@@ -32,8 +32,8 @@ test('the stub CDR answers only what the CDR serves', async () => {
 test('an address below the wrong base is not served', () => {
     expect(serves('GET', 'extensions/v1/admin/restriction')).toBe(true);
     expect(serves('GET', 'openehr/v1/admin/restriction')).toBe(false);
-    expect(serves('GET', /extensions\/v1\/ehr\/[0-9a-f-]+\/access_log/)).toBe(true);
-    expect(serves('GET', /openehr\/v1\/ehr\/[0-9a-f-]+\/access_log/)).toBe(false);
+    expect(serves('GET', /extensions\/v1\/ehr\/[0-9a-f-]+\/ehr_access/)).toBe(true);
+    expect(serves('GET', /openehr\/v1\/ehr\/[0-9a-f-]+\/ehr_access/)).toBe(false);
 });
 
 test('an address served for one method is not served for another', () => {

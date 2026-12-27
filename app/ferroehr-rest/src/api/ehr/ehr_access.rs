@@ -19,8 +19,8 @@
 //! `Last-Modified`. Each route runs the `EHR_STATUS` handler of its shape for
 //! [`EhrAccess`]. A read that carries the `EHR_ACCESS` itself is canonical
 //! JSON only, since canonical XML maps only published classes and no
-//! published class defines the settings; the versioned object and its
-//! revision history are canonical JSON or XML by `Accept`.
+//! published class defines the settings; its revision history is canonical JSON
+//! or XML by `Accept`.
 //!
 //! The replacement (`PUT /ehr/{ehr_id}/ehr_access`) is shaped on the
 //! ITS-REST `EHR_STATUS` update: `If-Match` names the current version, the
@@ -30,22 +30,19 @@
 //! writes meet one `EHR_ACCESS` writer gate and give one set of refusals.
 //!
 //! A directive may name data by category, which the deployment's category map
-//! reads, so one can cover nothing in a record. `POST
-//! /ehr/{ehr_id}/ehr_access/coverage` counts what data scopes cover before
-//! they are written, and the replacement names the directives that cover
-//! nothing in its `covers-nothing` header (#8158,
+//! reads, so one can cover nothing in a record. The
+//! replacement names the directives that cover nothing in its
+//! `covers-nothing` header (#8158,
 //! [`ferroehr::service::ehr::access_coverage`]).
 
 use axum::response::Response;
 use ferroehr::error::ServiceError;
-use ferroehr::service::ehr::access_coverage;
 use ferroehr::service::ehr::object::EhrObject;
 use ferroehr::service::response::ServiceResponse;
 use http::{HeaderValue, StatusCode};
 use openehr_its::rest::generated::ehr::EhrStatusUpdateParams;
 use openehr_its::rest::runtime::ApiError;
 use openehr_rm::prelude::EhrAccess;
-use serde_json::Value;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
 use crate::api::RequestParts;
@@ -63,11 +60,7 @@ pub(crate) fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(ehr_access_get_at_time, ehr_access_update))
         .routes(routes!(ehr_access_get_by_version_id))
-        .routes(routes!(ehr_access_get_coverage))
-        .routes(routes!(versioned_ehr_access_get))
         .routes(routes!(versioned_ehr_access_revision_history))
-        .routes(routes!(versioned_ehr_access_version_get_at_time))
-        .routes(routes!(versioned_ehr_access_version_get_by_id))
 }
 
 /// The `403` of a read of an EHR's access settings.
@@ -162,27 +155,6 @@ guarded_handler! {
 }
 
 guarded_handler! {
-    /// Read the `VERSIONED_EHR_ACCESS` of an EHR
-    /// (`GET /ehr/{ehr_id}/versioned_ehr_access`). **Our own extension**
-    /// (module docs).
-    #[utoipa::path(
-        get, path = "/ehr/{ehr_id}/versioned_ehr_access", tag = "EHR_ACCESS",
-        params(("ehr_id" = String, Path, description = "The EHR, by `EHR.ehr_id.value`.")),
-        responses(
-            (status = 200, description = "The VERSIONED_EHR_ACCESS: its uid, `owner_id` \
-                                          and `time_created`. `ETag` is the weak \
-                                          `W/\"<versioned_object_uid>\"` and \
-                                          `Last-Modified` the commit instant of its \
-                                          newest version.",
-             body = serde_json::Value),
-            EhrAccessRefusal,
-            SpecProfileConflict
-        )
-    )]
-    versioned_ehr_access_get => super::versioned_ehr_status::get::<EhrAccess>
-}
-
-guarded_handler! {
     /// Read the revision history of an EHR's `EHR_ACCESS`
     /// (`GET /ehr/{ehr_id}/versioned_ehr_access/revision_history`). **Our own
     /// extension** (module docs).
@@ -199,165 +171,6 @@ guarded_handler! {
     )]
     versioned_ehr_access_revision_history =>
         super::versioned_ehr_status::revision_history::<EhrAccess>
-}
-
-guarded_handler! {
-    /// Read the VERSION of an EHR's `EHR_ACCESS` extant at a point in time
-    /// (`GET /ehr/{ehr_id}/versioned_ehr_access/version`). **Our own
-    /// extension** (module docs).
-    #[utoipa::path(
-        get, path = "/ehr/{ehr_id}/versioned_ehr_access/version", tag = "EHR_ACCESS",
-        params(
-            ("ehr_id" = String, Path, description = "The EHR, by `EHR.ehr_id.value`."),
-            ("version_at_time" = Option<String>, Query,
-             description = "An extended ISO 8601 date-time: the version extant then. \
-                            Absent reads the newest version.")
-        ),
-        responses(
-            (status = 200, description = "The ORIGINAL_VERSION or IMPORTED_VERSION \
-                                          wrapping the EHR_ACCESS, with its commit \
-                                          audit, its weak `ETag` and its \
-                                          `Last-Modified`.",
-             headers(("redacted" = String, description = "`marking` when the \
-                      caller is a gate-keeper who is not the subject, who reads the \
-                      settings without their marking and a version without its \
-                      `signature`.")),
-             body = serde_json::Value),
-            EhrAccessRefusal,
-            SpecProfileConflict
-        )
-    )]
-    versioned_ehr_access_version_get_at_time =>
-        super::versioned_ehr_status::version_get_at_time::<EhrAccess>
-}
-
-guarded_handler! {
-    /// Read one VERSION of an EHR's `EHR_ACCESS`
-    /// (`GET /ehr/{ehr_id}/versioned_ehr_access/version/{version_uid}`).
-    /// **Our own extension** (module docs).
-    #[utoipa::path(
-        get, path = "/ehr/{ehr_id}/versioned_ehr_access/version/{version_uid}",
-        tag = "EHR_ACCESS",
-        params(
-            ("ehr_id" = String, Path, description = "The EHR, by `EHR.ehr_id.value`."),
-            ("version_uid" = String, Path,
-             description = "The version, its full `object_id::creating_system_id::\
-                            version_tree_id`.")
-        ),
-        responses(
-            (status = 200, description = "The ORIGINAL_VERSION or IMPORTED_VERSION of \
-                                          that uid, with its weak `ETag` and its \
-                                          `Last-Modified`.",
-             headers(("redacted" = String, description = "`marking` when the \
-                      caller is a gate-keeper who is not the subject, who reads the \
-                      settings without their marking and a version without its \
-                      `signature`.")),
-             body = serde_json::Value),
-            EhrAccessRefusal,
-            SpecProfileConflict
-        )
-    )]
-    versioned_ehr_access_version_get_by_id =>
-        super::versioned_ehr_status::version_get_by_id::<EhrAccess>
-}
-
-/// The answers a coverage read can give besides its `200`, as one response map
-/// for the OpenAPI document.
-struct CoverageRefusal;
-
-impl utoipa::IntoResponses for CoverageRefusal {
-    fn responses() -> ResponseMap {
-        json_responses(&[
-            (
-                400,
-                "`ehr_id` is not a UUID, or the body is no list of ACCESS_DATA_SCOPEs.",
-            ),
-            (401, NO_CREDENTIAL),
-            (403, READ_REFUSED),
-            (
-                404,
-                "No such EHR, an EHR an EHDS restriction or opt-out hides from the \
-                 caller, or one whose settings the caller may not read.",
-            ),
-            (415, "The body is not `application/json`."),
-            (
-                422,
-                "A scope parses and breaks the access settings' rules, such as one \
-                 that names nothing.",
-            ),
-        ])
-    }
-}
-
-/// The data scopes a coverage read counts.
-#[derive(Debug, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CoverageAsked {
-    /// The `ACCESS_DATA_SCOPE`s, each as a directive's `data` states it.
-    scopes: Vec<Value>,
-}
-
-guarded_handler! {
-    /// Count the compositions of an EHR some data scopes cover
-    /// (`POST /ehr/{ehr_id}/ehr_access/coverage`). **Our own extension**
-    /// (module docs).
-    ///
-    /// A read: it stores nothing. It says what a directive with these scopes
-    /// covers now, before the directive is written, so a restriction on a
-    /// category that covers nothing is known at once. A composition committed
-    /// later is covered as well.
-    #[utoipa::path(
-        post, path = "/ehr/{ehr_id}/ehr_access/coverage", tag = "EHR_ACCESS",
-        params(("ehr_id" = String, Path, description = "The EHR, by `EHR.ehr_id.value`.")),
-        request_body(content = serde_json::Value, content_type = "application/json",
-                     description = "`{ \"scopes\": [...] }`: the ACCESS_DATA_SCOPEs, each \
-                                    as a directive's `data` states it, held to the rules \
-                                    of the settings write.",
-                     example = json!({ "scopes": [{ "categories": [{
-                         "_type": "DV_CODED_TEXT", "value": "Laboratory reports",
-                         "defining_code": { "_type": "CODE_PHRASE",
-                             "terminology_id": { "_type": "TERMINOLOGY_ID",
-                                 "value": "http://hl7.eu/fhir/health-data-api/CodeSystem/eehrxf-document-priority-category-cs" },
-                             "code_string": "Laboratory-Reports" } }] }] })),
-        responses(
-            (status = 200, description = "`compositions`: how many compositions the counts \
-                                          are out of; `each`: how many each scope covers \
-                                          alone, in the order asked; `together`: how many \
-                                          they cover as one directive's `data`, every one \
-                                          when no scope is asked. A composition a \
-                                          professional has not released to the person yet \
-                                          is not counted for the person, and one a rule \
-                                          outside the settings refuses a gate-keeper is \
-                                          not counted for them.",
-             body = serde_json::Value,
-             example = json!({ "compositions": 12, "each": [3], "together": 3 })),
-            CoverageRefusal
-        )
-    )]
-    ehr_access_get_coverage => |state, parts| async move { coverage(&state, &parts).await }
-}
-
-/// The `ehr_access_get_coverage` operation.
-async fn coverage(state: &AppState, parts: &RequestParts) -> Result<Response, RestError> {
-    let ehr_id = parts.path.get("ehr_id").ok_or_else(|| {
-        RestError::from(ApiError::Internal(
-            "missing path parameter `ehr_id`".to_owned(),
-        ))
-    })?;
-    let ehr_id = parse_ehr_id(ehr_id)?;
-    let body = negotiate::decode::json_value(&parts.headers, &parts.body)?;
-    let asked: CoverageAsked = serde_json::from_value(body).map_err(|error| {
-        RestError::from(ApiError::BadRequest(format!(
-            "the body is no `{{ \"scopes\": [...] }}`: {error}"
-        )))
-    })?;
-    let scopes = access_coverage::read_scopes(&asked.scopes)?;
-    let counted = state.backend().access_coverage(ehr_id, &scopes).await?;
-    Ok(negotiate::body::respond(
-        &parts.headers,
-        StatusCode::OK,
-        &counted,
-    ))
 }
 
 /// The response header of a settings write that names the directives covering

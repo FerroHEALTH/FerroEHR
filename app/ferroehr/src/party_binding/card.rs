@@ -1,18 +1,17 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A patient's card: the name, date of birth and sex a patient list shows.
+//! A patient's card: the name, date of birth and sex of whom a record is about.
 //!
 //! The card of a `PERSON` of the patient template is read at the paths of
-//! `[authz.party_binding.patient]`, and a search by name and date of birth
-//! matches the same paths, compiled, in the party store. A `PERSON` of any
-//! other template gives the name its identities hold (`super::name`).
+//! `[authz.party_binding.patient]`. A `PERSON` of any other template gives the
+//! name its identities hold (`super::name`).
 //!
 //! The name is a `DV_TEXT` in `identities` and the date of birth and the sex
 //! are data values in `details` (RM demographic
 //! `master02-demographic_package.adoc` §Names and Addresses, §Party
 //! Identification); which `ELEMENT` holds each is the template's. No openEHR
-//! spec governs which values a list shows: our own design.
+//! spec governs which values a card holds: our own design.
 
 #![expect(
     clippy::disallowed_types,
@@ -26,46 +25,26 @@ use serde_json::Value;
 
 use super::derive::select;
 use super::name::{self, LegalPurposes};
-use super::{SelectorError, Step, TEXT, compile, parse};
+use super::{SelectorError, Step, parse};
 use crate::templates::identity::canonical_key;
 use crate::versioning::tree::Tree;
 
-/// The SQL/JSON filter that keeps a `DV_DATE`.
-const DATE: &str = " ? (@._type == \"DV_DATE\")";
-
-/// One card path: its steps, and its SQL/JSON form with the node ids as
-/// variables.
+/// One card path.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct CardPath {
     /// The parsed steps.
     steps: Vec<Step>,
-    /// The compiled SQL/JSON path, filtered to the value's types.
-    json_path: String,
-    /// The compiled path's variables, as a JSON object text.
-    variables: String,
     /// The RM types the value may be.
     types: &'static [&'static str],
 }
 
 impl CardPath {
-    /// The card path `path` of a value of `types`, compiled with `filter`.
-    fn new(
-        path: &str,
-        filter: &str,
-        types: &'static [&'static str],
-    ) -> Result<Self, SelectorError> {
-        let (Some(steps), Some((json_path, variables))) = (parse(path), compile(path, filter))
-        else {
-            return Err(SelectorError::Path {
-                path: path.to_owned(),
-            });
-        };
-        Ok(Self {
-            steps,
-            json_path,
-            variables,
-            types,
-        })
+    /// The card path `path` of a value of `types`.
+    fn new(path: &str, types: &'static [&'static str]) -> Result<Self, SelectorError> {
+        let steps = parse(path).ok_or_else(|| SelectorError::Path {
+            path: path.to_owned(),
+        })?;
+        Ok(Self { steps, types })
     }
 
     /// The text of the first value of the path's types in `body`, trimmed,
@@ -108,14 +87,6 @@ impl CardPath {
             .map(|text| text.trim().to_owned())
             .filter(|text| !text.is_empty())
     }
-
-    /// The compiled form a statement binds.
-    fn json(&self) -> JsonPath<'_> {
-        JsonPath {
-            path: &self.json_path,
-            variables: &self.variables,
-        }
-    }
 }
 
 /// The paths of the card's three values.
@@ -141,15 +112,11 @@ impl CardPaths {
     ) -> Result<Self, SelectorError> {
         const TEXTS: &[&str] = &["DV_TEXT", "DV_CODED_TEXT"];
         Ok(Self {
-            name: name
-                .map(|path| CardPath::new(path, TEXT, TEXTS))
-                .transpose()?,
+            name: name.map(|path| CardPath::new(path, TEXTS)).transpose()?,
             birth_date: birth_date
-                .map(|path| CardPath::new(path, DATE, &["DV_DATE"]))
+                .map(|path| CardPath::new(path, &["DV_DATE"]))
                 .transpose()?,
-            sex: sex
-                .map(|path| CardPath::new(path, TEXT, TEXTS))
-                .transpose()?,
+            sex: sex.map(|path| CardPath::new(path, TEXTS)).transpose()?,
         })
     }
 
@@ -163,15 +130,6 @@ impl CardPaths {
                 Some(path) => path.name(body, legal),
                 None => name::of_identities(body, legal),
             })
-        }
-    }
-
-    /// What a search of the patients of `template` matches against.
-    pub(super) fn search<'a>(&'a self, template: &'a str) -> PatientSearch<'a> {
-        PatientSearch {
-            template,
-            name: self.name.as_ref().map(CardPath::json),
-            birth_date: self.birth_date.as_ref().map(CardPath::json),
         }
     }
 }
@@ -204,27 +162,6 @@ pub(super) fn read(
     }
 }
 
-/// A compiled SQL/JSON path and its variables.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct JsonPath<'a> {
-    /// The path, filtered to the value's types.
-    pub path: &'a str,
-    /// The node ids it names, as a JSON object text.
-    pub variables: &'a str,
-}
-
-/// What a search of the patients matches against: the patient template and
-/// the compiled paths of the name and the date of birth.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PatientSearch<'a> {
-    /// The canonical id of the patient template.
-    pub template: &'a str,
-    /// The name's path, when the mapping names one.
-    pub name: Option<JsonPath<'a>>,
-    /// The date of birth's path, when the mapping names one.
-    pub birth_date: Option<JsonPath<'a>>,
-}
-
 /// Why a `PERSON` that holds a name is shown without one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -235,7 +172,7 @@ pub enum Untold {
     Parts,
 }
 
-/// What a patient list shows of one patient; a value its `PERSON` does not
+/// What a page shows of whom a record is about; a value its `PERSON` does not
 /// carry is `None`.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct PatientCard {
@@ -349,20 +286,6 @@ mod tests {
             ] }
         });
         assert_eq!(read(&body), PatientCard::default());
-    }
-
-    #[test]
-    fn a_search_carries_the_compiled_name_and_birth_date_paths() {
-        let paths = paths();
-        let search = paths.search("openehr-demographic-person.patient.v3.0.0");
-        let name = search.name.expect("a name path");
-        assert!(name.path.ends_with(TEXT), "{}", name.path);
-        assert!(name.variables.contains("id8"), "{}", name.variables);
-        let date_path = search.birth_date.expect("a birth date path").path;
-        assert!(
-            date_path.ends_with(DATE),
-            "the path ends at the date's value"
-        );
     }
 
     #[test]

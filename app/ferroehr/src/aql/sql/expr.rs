@@ -376,24 +376,6 @@ pub(super) fn jsonb_path(data: Expr, jp: &str, vars: Option<Expr>) -> Expr {
     call("jsonb_path_query_first", args)
 }
 
-/// `NULLIF(jsonb_path_query_array(data, '<jp>'::jsonpath), '[]'::jsonb)` —
-/// every fragment match as ONE jsonb array cell, SQL `NULL` when the path
-/// matches nothing (so absence keeps reading as a NULL cell / a false
-/// comparison, exactly as the scalar extraction reads it).
-pub(super) fn jsonb_path_array(data: Expr, jp: &str, vars: Option<Expr>) -> Expr {
-    let mut args = vec![data, cast(Expr::val(jp.to_owned()), "jsonpath")];
-    if let Some(vars) = vars {
-        args.push(vars);
-    }
-    call(
-        "nullif",
-        vec![
-            call("jsonb_path_query_array", args),
-            cast(Expr::val("[]"), "jsonb"),
-        ],
-    )
-}
-
 /// `<jsonb> #>> '{}'` — the scalar's text at the empty path.
 pub(super) fn as_text(e: Expr) -> Expr {
     e.binary(BinOper::Custom("#>>"), cast(Expr::val("{}"), "text[]"))

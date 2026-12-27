@@ -8,13 +8,12 @@
 //! patient is ever in it. A trail of one patient is asked with `POST /audit`,
 //! the patient's record in the body; the viewer reads the identifier and the
 //! namespace that record names its patient by and sends them on in a body too.
-//! Each patient a page names is read from the patient list by its subject id
-//! and namespace, sent in that search's body, so the page draws the name, date
-//! of birth, sex and masked subject id the list answers and never the
-//! identifier the record holds. The CDR writes every read to its access log.
+//! Each patient a page names is read by its subject id and namespace, sent as
+//! the parameters of a query, so the page draws the name, date of birth, sex
+//! and masked subject id and never the identifier the record holds. The CDR writes every read to its access log.
 //! No openEHR specification governs the trail: our own design.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use axum::extract::Query;
 use ferrohealth_secret::secret::Secret;
@@ -29,7 +28,7 @@ use uuid::Uuid;
 use crate::cdr::audit::{
     Action, AuditBundle, AuditEvent, AuditQuery, FHIR_JSON, PatientId, is_system,
 };
-use crate::cdr::patients::PatientQuery;
+use crate::cdr::patients::query::{PatientQuery, Reference};
 use crate::cdr::{Cdr, CdrError, Credential, Failure};
 use crate::config::Site;
 use crate::http::no_access::admitted;
@@ -80,7 +79,7 @@ pub async fn index(
     let zone = zone(&site);
     let filters = filters(query, &zone);
     let read = page(&cdr, &credential, &filters, None, &zone).await;
-    drawn(filters, None, read)
+    drawn(filters, None, read.map(Option::unwrap_or_default))
 }
 
 /// The patient a trail or its export is narrowed to, by the record.
@@ -113,34 +112,25 @@ pub async fn narrowed(
     let filters = filters(query, &zone);
     let Some(ehr_id) = input.ehr_id else {
         let read = page(&cdr, &credential, &filters, None, &zone).await;
-        return drawn(filters, None, read);
+        return drawn(filters, None, read.map(Option::unwrap_or_default));
     };
-    let record = PatientQuery {
-        ehr_id: Some(ehr_id),
-        limit: 1,
-        ..PatientQuery::default()
-    };
-    let ((subject, _), found) = futures::join!(
-        person(&cdr, &credential, &record),
+    let (mut subjects, found) = futures::join!(
+        patients_of(&cdr, &credential, BTreeSet::from([ehr_id])),
         sought(&cdr, &credential, ehr_id),
     );
     let (naming, read) = match found {
-        Ok(Sought::By(patient)) => (
-            Naming::Named,
-            page(&cdr, &credential, &filters, Some(patient), &zone).await,
-        ),
-        Ok(Sought::Not(naming)) => (
-            naming,
-            Ok(Listing {
-                rows: Vec::new(),
-                total: 0,
-            }),
-        ),
+        Ok(Sought::By(patient)) => {
+            match page(&cdr, &credential, &filters, Some(patient), &zone).await {
+                Ok(None) => (Naming::Shared, Ok(Listing::default())),
+                read => (Naming::Named, read.map(Option::unwrap_or_default)),
+            }
+        }
+        Ok(Sought::Not(naming)) => (naming, Ok(Listing::default())),
         Err(error) => (Naming::Named, Err(error)),
     };
     let patient = Chosen {
         ehr_id,
-        subject,
+        subject: subjects.remove(&ehr_id).unwrap_or(Subject::None),
         naming,
     };
     drawn(filters, Some(patient), read)
@@ -155,7 +145,8 @@ enum Sought {
 }
 
 /// The most records with one subject id that are looked through for another
-/// patient.
+/// patient. A record AQL leaves out is told by the trail itself
+/// ([`AuditBundle::names_another`]).
 const MOST_SHARING: u16 = 100;
 
 /// The patient the record `ehr_id` names, by the subject id and its namespace
@@ -167,17 +158,13 @@ async fn sought(cdr: &Cdr, credential: &Credential, ehr_id: Uuid) -> Result<Soug
     if !is_system(&subject.namespace) {
         // NOTE: FHIR R4 search §3.1.1.4.10: a token holds an identifier's system, and an audit
         // record keeps a namespace that is no URI beside it, where no parameter searches.
-        let query = PatientQuery {
-            subject_id: Some(subject.id.clone()),
-            limit: MOST_SHARING,
-            ..PatientQuery::default()
-        };
-        let list = cdr.patients(credential, &query).await?;
-        let shared = list.patients.iter().any(|patient| {
-            let namespace = patient.subject_namespace.as_deref();
-            patient.ehr_id != ehr_id && namespace.is_none_or(|name| !is_system(name))
+        let sharing = cdr
+            .records_sharing(credential, &subject.id, MOST_SHARING)
+            .await?;
+        let shared = sharing.iter().any(|(record, namespace)| {
+            *record != ehr_id && namespace.as_deref().is_none_or(|name| !is_system(name))
         });
-        if shared || list.total > u64::from(MOST_SHARING) {
+        if shared || sharing.len() >= usize::from(MOST_SHARING) {
             return Ok(Sought::Not(Naming::Shared));
         }
     }
@@ -243,14 +230,14 @@ pub struct Offered {
 /// The patients a term finds, or how the search failed.
 #[derive(Debug, Serialize)]
 pub struct Offers {
-    /// The patients, as the patient list orders them.
+    /// The patients, the newest record first.
     patients: Vec<Offered>,
     /// How the search failed, when it did.
     failure: Option<Failure>,
 }
 
-/// `POST /audit/patients`: the patients the patient list finds for a term,
-/// which the CDR writes to its access log as any search of it.
+/// `POST /audit/patients`: the patients a term finds, as the patient list
+/// does.
 pub async fn offers(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
@@ -266,8 +253,8 @@ pub async fn offers(
                 .patients
                 .into_iter()
                 .map(|patient| Offered {
-                    ehr_id: patient.ehr_id,
-                    person: Person::from(patient),
+                    ehr_id: patient.about.ehr_id,
+                    person: Person::from(patient.about),
                 })
                 .collect(),
             failure: None,
@@ -310,7 +297,7 @@ pub async fn export(
             Err(error) => return Ok(unread(&error)),
         },
     };
-    let Ok(mut search) = search(&filters, patient, &zone) else {
+    let Ok(mut search) = search(&filters, patient.clone(), &zone) else {
         laravel::abort!(StatusCode::BAD_REQUEST);
     };
     // NOTE: IHE ITI-81 §3.81.4.2, the CDR's Bundle is the download, its masking and access rules with it.
@@ -321,6 +308,13 @@ pub async fn export(
         Ok(bundle) => bundle,
         Err(error) => return Ok(unread(&error)),
     };
+    if let Some(patient) = &patient {
+        match serde_json::from_slice::<AuditBundle>(&bundle) {
+            Ok(read) if !read.names_another(patient) => {}
+            Ok(_) => laravel::abort!(404),
+            Err(_) => return Ok(unread(&CdrError::Shape)),
+        }
+    }
     let disposition = format!(
         "attachment; filename=\"audit-trail-{}-{}.json\"",
         filters.from, filters.to
@@ -395,18 +389,27 @@ fn search(
     })
 }
 
-/// The page `filters` choose, with each patient it names read from the
-/// patient list.
+/// The page `filters` choose, with each patient it names; `None` when a
+/// record of it is of another patient than `patient`, under the same id.
 async fn page(
     cdr: &Cdr,
     credential: &Credential,
     filters: &Filters,
     patient: Option<PatientId>,
     zone: &TimeZone,
-) -> Result<Listing, CdrError> {
-    let query = search(filters, patient, zone)?;
+) -> Result<Option<Listing>, CdrError> {
+    let query = search(filters, patient.clone(), zone)?;
     let bundle = cdr.audit_events(credential, &query).await?;
-    let people = people(cdr, credential, &bundle).await;
+    if patient.is_some_and(|patient| bundle.names_another(&patient)) {
+        return Ok(None);
+    }
+    let patients: Vec<PatientId> = bundle
+        .entry
+        .iter()
+        .filter_map(|entry| entry.resource.as_ref())
+        .filter_map(AuditEvent::patient)
+        .collect();
+    let people = named(cdr, credential, &patients).await;
     let rows = bundle
         .entry
         .iter()
@@ -415,89 +418,100 @@ async fn page(
             let subject = event.patient().map_or(Subject::None, |subject| {
                 people
                     .get(&key(&subject))
-                    .cloned()
-                    .unwrap_or(Subject::Unread)
+                    .map_or(Subject::Unread, |(named, _)| named.clone())
             });
             Row::of(event, subject)
         })
         .collect::<Vec<_>>();
     let shown = u64::try_from(rows.len()).unwrap_or(u64::MAX);
-    Ok(Listing {
+    Ok(Some(Listing {
         total: bundle.total.unwrap_or(shown),
         rows,
-    })
+    }))
 }
 
 /// The key one patient has among those a page names.
-fn key(patient: &PatientId) -> (Option<String>, String) {
-    (patient.namespace.clone(), patient.value.expose().to_owned())
+fn key(patient: &PatientId) -> Reference {
+    Reference {
+        namespace: patient.namespace.clone(),
+        id: patient.value.expose().to_owned(),
+    }
 }
 
-/// Each patient `bundle` names, by its namespace and subject id, as the
-/// patient list answers it.
-async fn people(
-    cdr: &Cdr,
-    credential: &Credential,
-    bundle: &AuditBundle,
-) -> BTreeMap<(Option<String>, String), Subject> {
-    let patients: BTreeMap<_, _> = bundle
-        .entry
-        .iter()
-        .filter_map(|entry| entry.resource.as_ref())
-        .filter_map(AuditEvent::patient)
-        .map(|patient| (key(&patient), patient))
-        .collect();
-    let reads = patients
-        .into_iter()
-        .map(|(key, patient)| async move { (key, named(cdr, credential, &patient).await.0) });
-    futures::future::join_all(reads).await.into_iter().collect()
-}
-
-/// The patient an audit record names and the EHR it holds for the patient,
-/// read by the subject id and its namespace together: two namespaces may issue
-/// one id, so an id whose EHR the list does not hold in that namespace, or
-/// whose namespace the record does not say, names nobody.
+/// Each of `patients`, by its namespace and subject id, with the EHR the CDR
+/// holds for it.
+///
+/// Two namespaces may issue one id, so an id whose EHR is not listed in that
+/// namespace, or whose namespace the record does not say, names nobody.
 pub(super) async fn named(
     cdr: &Cdr,
     credential: &Credential,
-    patient: &PatientId,
-) -> (Subject, Option<Uuid>) {
-    let subject_last = last_of(patient.value.expose());
-    if patient.namespace.is_none() {
-        return (Subject::Unplaced { subject_last }, None);
-    }
-    let query = PatientQuery {
-        subject_id: Some(patient.value.expose().to_owned()),
-        subject_namespace: patient.namespace.clone(),
-        limit: 1,
-        ..PatientQuery::default()
-    };
-    match person(cdr, credential, &query).await {
-        (Subject::Unlisted { .. }, _) => (Subject::Unlisted { subject_last }, None),
-        found => found,
+    patients: &[PatientId],
+) -> BTreeMap<Reference, (Subject, Option<Uuid>)> {
+    let subjects: BTreeSet<Reference> = patients.iter().map(key).collect();
+    let placed: BTreeSet<Reference> = subjects
+        .iter()
+        .filter(|subject| subject.namespace.is_some())
+        .cloned()
+        .collect();
+    let mut read = cdr
+        .records_about(credential, &placed)
+        .await
+        .inspect_err(unnamed)
+        // NOTE: no specification governs this: our own design; the failure is logged above, and
+        // each patient is then drawn as unread.
+        .ok();
+    subjects
+        .into_iter()
+        .map(|subject| {
+            let subject_last = last_of(&subject.id);
+            let named = if subject.namespace.is_none() {
+                (Subject::Unplaced { subject_last }, None)
+            } else {
+                match read.as_mut().map(|read| read.remove(&subject)) {
+                    None => (Subject::Unread, None),
+                    Some(None) => (Subject::Unlisted { subject_last }, None),
+                    Some(Some(about)) => {
+                        let ehr_id = about.ehr_id;
+                        let person = Person::from(about);
+                        (Subject::Known { person }, Some(ehr_id))
+                    }
+                }
+            };
+            (subject, named)
+        })
+        .collect()
+}
+
+/// The patient of each record of `ids`, as a row of another list names it.
+pub(super) async fn patients_of(
+    cdr: &Cdr,
+    credential: &Credential,
+    ids: BTreeSet<Uuid>,
+) -> BTreeMap<Uuid, Subject> {
+    match cdr.records_of(credential, &ids).await {
+        Ok(mut read) => {
+            ids.into_iter()
+                .map(|id| {
+                    let subject = read.remove(&id).map_or(
+                        Subject::Unlisted { subject_last: None },
+                        |about| Subject::Known {
+                            person: Person::from(about),
+                        },
+                    );
+                    (id, subject)
+                })
+                .collect()
+        }
+        Err(error) => {
+            unnamed(&error);
+            ids.into_iter().map(|id| (id, Subject::Unread)).collect()
+        }
     }
 }
 
-/// The first patient the patient list answers `query` with, and the EHR it
-/// holds for the patient.
-pub(super) async fn person(
-    cdr: &Cdr,
-    credential: &Credential,
-    query: &PatientQuery,
-) -> (Subject, Option<Uuid>) {
-    match cdr.patients(credential, query).await {
-        Ok(list) => list.patients.into_iter().next().map_or(
-            (Subject::Unlisted { subject_last: None }, None),
-            |patient| {
-                let ehr_id = patient.ehr_id;
-                let person = Person::from(patient);
-                (Subject::Known { person }, Some(ehr_id))
-            },
-        ),
-        Err(error) => {
-            let failure = error.failure();
-            tracing::warn!(read = "patient", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
-            (Subject::Unread, None)
-        }
-    }
+/// Logs why the patients of a page are not named.
+fn unnamed(error: &CdrError) {
+    let failure = error.failure();
+    tracing::warn!(read = "patients", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
 }

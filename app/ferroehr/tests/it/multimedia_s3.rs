@@ -25,6 +25,7 @@ use testcontainers::runners::AsyncRunner;
 use testcontainers::{ContainerAsync, GenericImage, ImageExt};
 use uuid::Uuid;
 
+use crate::whole_repository::WholeRepository as _;
 use bytes::Bytes;
 use ferroehr::extensions::multimedia::config::{MultimediaConfig, S3Config};
 use ferroehr::ids::VoId;

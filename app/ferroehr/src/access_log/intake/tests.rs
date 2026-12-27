@@ -13,6 +13,8 @@ use crate::system_log::event::{AuditEvent, EventActionCode, EventOutcome, Object
 use crate::system_log::retention::LogRetention;
 use openehr_rm::draft::access_log::access_log::access_log_entry::AccessLogEntry;
 
+mod parties;
+
 /// The access-log entry of alice's granted read of the EHR `ehr`, naming
 /// it as the read's object when `object` holds.
 fn read_entry(ehr: &str, object: bool) -> AccessLogEntry {

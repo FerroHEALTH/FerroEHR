@@ -137,14 +137,6 @@ fn object_id_from_template_paths() {
         ),
         Some("t.v1".to_owned())
     );
-    // The ADL 2 conversion names the template it reads.
-    assert_eq!(
-        object_id_from_path(
-            "definition_template_adl14_convert",
-            "/x/definition/template/adl1.4/vital_signs.v1/adl2"
-        ),
-        Some("vital_signs.v1".to_owned())
-    );
 }
 
 #[test]
@@ -188,10 +180,5 @@ fn object_id_from_demographic_paths() {
     assert_eq!(
         object_id_from_path("person_create", "/x/demographic/person"),
         None
-    );
-    // The physical party delete names the party it removed.
-    assert_eq!(
-        object_id_from_path("admin_party_delete", "/x/admin/party/p-7"),
-        Some("p-7".to_owned())
     );
 }

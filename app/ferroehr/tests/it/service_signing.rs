@@ -29,6 +29,7 @@ use sqlx::{PgPool, Row};
 use crate::fixtures::attestation_by;
 use crate::fixtures::{change_type, committer_proxy, composition, uid, uv};
 use crate::fixtures::{commit_audit, committer};
+use crate::whole_repository::WholeRepository as _;
 
 /// A wire `UPDATE_ATTESTATION` partial for an attestation committed WITH the
 /// version (`UPDATE_VERSION.attestations`) — the "Signing content at

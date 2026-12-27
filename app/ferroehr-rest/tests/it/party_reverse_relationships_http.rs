@@ -554,43 +554,21 @@ async fn the_create_representation_is_the_document_its_version_read_serves() {
     assert_eq!(written, version["data"]);
 }
 
-/// `reverse_relationships()` evaluated through FerroEHR's own extension
-/// route: our own design, since RM 1.2.0 makes it a function (SPECRM-124)
-/// that no released REST resource serves.
-async fn evaluated(app: &Router, uid_based_id: &str, query: &str) -> Value {
-    get_json(
-        app,
-        &format!(
-            "{}/demographic/party/{uid_based_id}/reverse_relationships{query}",
-            common::EXT
-        ),
-    )
-    .await
-}
-
+/// Under the development profile, whose PARTY carries no such attribute, an
+/// AQL query answers the parties that hold a relationship with this party as
+/// target, the ones `reverse_relationships()` refers to (SPECRM-124).
 #[tokio::test]
-async fn the_development_profile_evaluates_the_function_on_the_extension_route() {
+async fn aql_answers_the_holders_of_a_relationship_with_a_target() {
     let db = common::test_db().await;
     let development = common::router_for_profile(SpecProfile::Development, &db.pool()).await;
-    let stable = common::router_for_profile(SpecProfile::Stable, &db.pool()).await;
     let h = history(&development).await;
-    let target = vo_of(&h.target_v1);
-
-    let live = evaluated(&development, &target, "").await;
-    assert_eq!(live, reference(&vo_of(&h.source)), "{live}");
-    assert_eq!(live, read(&stable, &target).await["reverse_relationships"]);
-
-    assert_eq!(evaluated(&development, &h.target_v1, "").await, json!([]));
-    assert_eq!(
-        evaluated(&development, &h.target_v2, "").await,
-        reference(&vo_of(&h.source))
-    );
-    let named = committed_at(&development, &h.source).await;
-    let query = format!("?version_at_time={}", urlencoding::encode(&named));
-    assert_eq!(evaluated(&development, &target, &query).await, json!([]));
-
-    // The party body itself stays the RM 1.2.0 class, which has no such
-    // attribute.
-    let body = read(&development, &target).await;
-    assert!(body.get("reverse_relationships").is_none(), "{body}");
+    let holders = async |target: &str| {
+        let q = format!(
+            "SELECT p/uid/value FROM PARTY p WHERE p/relationships/target/id/value = '{target}'"
+        );
+        let uri = format!("{BASE}/query/aql?q={}", urlencoding::encode(&q));
+        get_json(&development, &uri).await["rows"].clone()
+    };
+    assert_eq!(holders(&vo_of(&h.target_v1)).await, json!([[h.source]]));
+    assert_eq!(holders(&vo_of(&h.source)).await, json!([]));
 }

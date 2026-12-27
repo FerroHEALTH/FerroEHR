@@ -36,6 +36,7 @@ use crate::access_policy::care::CareFacts;
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
 use crate::service::demographic::template::{TemplateFit, fit, refusal};
+use crate::service::terminology::bundle;
 use crate::service::terminology::fhir::Membership;
 
 /// The RM class of a policy, the root class its template must have.
@@ -109,7 +110,7 @@ impl FerroEhrService {
                 .enumerate()
             {
                 let path = format!("/conflict_rules/{at}/kinships/{index}");
-                wrong.extend(self.kinship(facts, &path, kinship).await?);
+                wrong.extend(self.kinship(facts, &path, kinship).await);
             }
             let scopes = rule.applies_to.as_deref().unwrap_or_default();
             let path = format!("/conflict_rules/{at}/applies_to");
@@ -256,16 +257,14 @@ impl FerroEhrService {
         facts: CareFacts<'_>,
         path: &str,
         kinship: &DvCodedText,
-    ) -> Result<Option<InvariantViolation>, ServiceError> {
+    ) -> Option<InvariantViolation> {
         if let Some(url) = facts.value_set(ValueSetBinding::Kinship) {
-            return Ok(self.in_value_set(path, url, kinship).await.refusal());
+            return self.in_value_set(path, url, kinship).await.refusal();
         }
         let phrase = &kinship.defining_code;
         let held = phrase.terminology_id.value == OPENEHR
-            && self
-                .value_set_validate(OPENEHR, SUBJECT_RELATIONSHIP, &phrase.code_string, None)
-                .await?;
-        Ok((!held).then(|| {
+            && bundle::value_set_validate(SUBJECT_RELATIONSHIP, &phrase.code_string);
+        (!held).then(|| {
             InvariantViolation::at(
                 path,
                 format!(
@@ -274,7 +273,7 @@ impl FerroEhrService {
                     phrase.terminology_id.value, phrase.code_string
                 ),
             )
-        }))
+        })
     }
 
     /// The refusals of the care roles `scopes` name, at `path`: each outside

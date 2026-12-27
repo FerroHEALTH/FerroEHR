@@ -348,7 +348,7 @@ async fn a_patient_grant_reaches_the_launch_context_ehr_on_its_routes() {
         "patient/composition-*.r",
         &json!({ "ehrId": launched }),
     );
-    for (base, route) in [(BASE, ""), (BASE, "/ehr_status"), (EXT, "/contribution")] {
+    for (base, route) in [(BASE, ""), (BASE, "/ehr_status"), (EXT, "/subject")] {
         let (status, body) = send_body(
             &app,
             get(&format!("{base}/ehr/{launched}{route}"), Some(&credential)),
@@ -372,10 +372,9 @@ async fn a_patient_grant_reaches_the_launch_context_ehr_on_its_routes() {
     }
 }
 
-/// A `user/` grant reaches the EHR-scoped extension routes, the contribution
-/// list among them, which name their EHR only by the `{ehr_id}` segment.
+/// A `user/` grant reaches the EHR-scoped extension routes, which name their EHR only by the `{ehr_id}` segment.
 #[tokio::test]
-async fn a_user_grant_reaches_the_contribution_list() {
+async fn a_user_grant_reaches_an_extension_route_of_an_ehr() {
     let issuer = issuer().await;
     let uri = issuer.uri();
     let (_pg, app) = common::app(config(&uri, false)).await;
@@ -383,7 +382,7 @@ async fn a_user_grant_reaches_the_contribution_list() {
     let (status, body) = send_body(
         &app,
         get(
-            &format!("{EXT}/ehr/{ehr}/contribution"),
+            &format!("{EXT}/ehr/{ehr}/subject"),
             Some(&token(&uri, "user/composition-*.r", &json!({}))),
         ),
     )

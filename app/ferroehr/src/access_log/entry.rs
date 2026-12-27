@@ -71,13 +71,15 @@ const LOG: &str = "ACCESS_LOG";
 /// The `ACCESS_QUERY.language` of a read of the access log through ITI-81.
 pub const LOG_SEARCH: &str = "FHIR search";
 
-/// Whether `event` writes an access-log entry: an access to EHR data, a
-/// refusal no operation record of its request covers, a read of the log, or a
-/// change to the log or to what it means.
+/// Whether `event` writes an access-log entry.
+///
+/// An access to EHR data does, a refusal no operation record of its request
+/// covers, a read of the log, a change to the log or to what it means, and an
+/// access that served several parties, which the entry has as its members.
 #[must_use]
 pub fn writes_entry(event: &AuditEvent) -> bool {
     match event.entry {
-        EntryScope::ByDomain => event.domain == AccessDomain::Ehr,
+        EntryScope::ByDomain => event.domain == AccessDomain::Ehr || event.parties.is_some(),
         EntryScope::Refusal
         | EntryScope::LogRead
         | EntryScope::LogChange
@@ -495,18 +497,15 @@ fn item(event: &AuditEvent) -> Option<AccessedItem> {
     })
 }
 
-/// The item a read of the EHR `ehr` names, as [`entry_of`] writes it for
-/// the access to one EHR a query served: the EHR, delivered when the query
-/// was granted, with no category or origin of its own.
+/// The item a read of the object `id` of class `class` names, as [`entry_of`]
+/// writes it for the access to one EHR a query served: the object, delivered
+/// when the query was granted, with no category or origin of its own.
 #[must_use]
-pub(crate) fn ehr_item(ehr: &str, delivered: bool) -> AccessedItem {
+pub(crate) fn read_item(class: &str, id: &str, delivered: bool) -> AccessedItem {
     AccessedItem {
-        object: Some(local_ref(
-            rm_type(ObjectClass::Ehr).unwrap_or_default(),
-            ehr,
-        )),
+        object: Some(local_ref(class, id)),
         version_id: None,
-        rm_type: rm_type(ObjectClass::Ehr).map(str::to_owned),
+        rm_type: Some(class.to_owned()),
         archetype_id: None,
         template_id: None,
         paths: None,

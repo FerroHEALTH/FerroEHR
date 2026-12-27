@@ -335,7 +335,8 @@ Every decision, a refusal included, is one access-log entry. It names the step,
 the code and the grounds: the `EHR_ACCESS` and `ACCESS_POLICY` versions, the
 directive or rule, the care relationship, and the justification with its
 reason (EHDS Art. 9 and Annex II 3.2). An access whose record cannot be written
-is refused `503`, so no access goes unrecorded.
+is refused `503`, so no access goes unrecorded. For two kinds of query the record
+does [not say whose data was read](../audit.md#what-a-querys-record-does-not-name).
 
 ## Fresh facts, never stale ones
 

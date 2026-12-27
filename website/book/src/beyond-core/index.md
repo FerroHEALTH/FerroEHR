@@ -68,12 +68,6 @@ feed and the ITI-81 retrieval carry. See
 [From source → Build features](../installation/from-source.md#build-features)
 for the exact list of settings a slim binary rejects.
 
-> [!NOTE]
-> One gap worth knowing if you build slim: `api.terminology` is a
-> *route* switch, and in a slim build those routes are simply not compiled in,
-> so the setting has no effect rather than failing loudly. The boot refusals cover the settings that would otherwise
-> lose or fail to deliver data.
-
 ## The capability set
 
 - **[EHR Extract & messaging](messaging.md):** export a whole EHR, clone it

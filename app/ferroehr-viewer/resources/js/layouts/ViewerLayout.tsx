@@ -18,7 +18,6 @@ import {
     CodeIcon,
     ContactIcon,
     FileClockIcon,
-    LanguagesIcon,
     LayersIcon,
     KeyRoundIcon,
     LayoutGridIcon,
@@ -102,28 +101,6 @@ function useNav(url: string): NavGroup[] {
                     icon: <WorkflowIcon aria-hidden="true" />,
                     isActive: within(url, '/archetypes'),
                 },
-                {
-                    title: t.terminology,
-                    icon: <LanguagesIcon aria-hidden="true" />,
-                    isActive: within(url, '/terminology'),
-                    items: [
-                        {
-                            title: t.lookUp,
-                            href: '/terminology',
-                            isActive: (url.split('?')[0] ?? url) === '/terminology',
-                        },
-                        {
-                            title: t.valueSets,
-                            href: '/terminology/value-sets',
-                            isActive: within(url, '/terminology/value-sets'),
-                        },
-                        {
-                            title: t.hierarchy,
-                            href: '/terminology/hierarchy',
-                            isActive: within(url, '/terminology/hierarchy'),
-                        },
-                    ],
-                },
             ],
         },
         {
@@ -175,39 +152,17 @@ function useNav(url: string): NavGroup[] {
                             isActive: within(url, '/server/activity'),
                         },
                         {
-                            title: t.serverIntegrity,
-                            href: '/server/integrity',
-                            isActive: within(url, '/server/integrity'),
-                        },
-                        {
                             title: t.serverRepository,
                             href: '/server/repository',
                             isActive: within(url, '/server/repository'),
-                        },
-                        {
-                            title: t.serverIdentity,
-                            href: '/server/identity',
-                            isActive: within(url, '/server/identity'),
                         },
                     ],
                 },
                 {
                     title: t.audit,
+                    href: '/audit',
                     icon: <ShieldCheckIcon aria-hidden="true" />,
                     isActive: within(url, '/audit'),
-                    defaultOpen: within(url, '/audit'),
-                    items: [
-                        {
-                            title: t.auditRecords,
-                            href: '/audit',
-                            isActive: within(url, '/audit') && !within(url, '/audit/delivery'),
-                        },
-                        {
-                            title: t.auditDelivery,
-                            href: '/audit/delivery',
-                            isActive: within(url, '/audit/delivery'),
-                        },
-                    ],
                 },
                 {
                     title: t.accessLog,

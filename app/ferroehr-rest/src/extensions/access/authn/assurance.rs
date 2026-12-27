@@ -40,15 +40,7 @@ use ferroehr::telemetry::stage::{self, Stage};
 ///
 /// The list is closed: an unlisted route, any route added later included, is
 /// judged patient data.
-const NO_PATIENT_DATA: &[&str] = &[
-    "/definition",
-    "/terminology",
-    "/admin/report",
-    "/admin/config",
-    "/admin/retention/policy",
-    "/admin/template",
-    "/admin/query",
-];
+const NO_PATIENT_DATA: &[&str] = &["/definition", "/admin/retention/policy"];
 
 /// Whether a matched route, relative to the API base path, serves patient
 /// data.
@@ -293,11 +285,10 @@ mod tests {
             "/query/{qualified_query_name}",
             "/demographic/person/{uid_based_id}",
             "/admin/ehr/{ehr_id}",
-            "/admin/load",
             "/message/export",
             "/fhir/r4/AuditEvent",
             "/admin/retention/due",
-            "/admin/configuration-of-something-new",
+            "/admin/templates-of-something-new",
         ] {
             assert!(is_patient_data_path(patient), "{patient}");
         }
@@ -306,11 +297,6 @@ mod tests {
             "/",
             "/definition/template/adl1.4",
             "/definition/query/{qualified_query_name}",
-            "/terminology/{terminology_id}",
-            "/admin/report/contribution/count",
-            "/admin/config",
-            "/admin/template/{template_id}",
-            "/admin/query/{qualified_query_name}/{version}",
             "/admin/retention/policy",
         ] {
             assert!(!is_patient_data_path(not_patient), "{not_patient}");
@@ -534,8 +520,11 @@ mod tests {
             gate.judge(&basic, Some(EHR)).expect_err("refused").0,
             PatientDataRefusal::InsufficientAssurance
         );
-        gate.judge(&basic, Some("/ferroehr/rest/extensions/v1/terminology/x"))
-            .expect("not patient data");
+        gate.judge(
+            &basic,
+            Some("/ferroehr/rest/extensions/v1/admin/retention/policy"),
+        )
+        .expect("not patient data");
     }
 
     /// Every generated route agrees with the audit classification: patient

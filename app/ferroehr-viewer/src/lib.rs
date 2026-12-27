@@ -23,6 +23,7 @@ pub mod manufacturer;
 pub mod preferences;
 pub mod routes;
 pub mod sign_in;
+pub mod terminology;
 pub mod testing;
 pub mod viewer;
 pub mod views;

@@ -25,11 +25,11 @@
 //! synthesis, promoted columns, VERSION and EHR fields stay outside the
 //! bindings as exact scalars.
 //!
-//! Elements of a list attribute inside one node's data (`links`,
-//! `participations`, `identifiers`) are not bindings: a test of such a path
-//! against a value holds when ANY element of the bound node satisfies it, and
-//! is unknown when the list is empty or absent. A list tail beside another
-//! path or inside a function reads its first element.
+//! An element of a list inside one node's data (`links`, `participations`,
+//! `identifiers`) is a binding too (`Builder::bind_elements`, #8439): the tests
+//! of a clause that go through one list read one element of it, the element the
+//! row shows when the SELECT opened the list, and an empty or absent list is one
+//! `NULL` binding, whose tests are unknown.
 //!
 //! `EXISTS <path>` is path-level (QUERY master03 §EXISTS: "true means the data
 //! associated with the specified path exists"): it reads through the SELECT
@@ -119,9 +119,8 @@ impl Builder<'_> {
     /// data items filtered by `FROM` and `WHERE` clauses", so an item counts
     /// only when some assignment of the WHERE bindings, with the shared steps
     /// fixed to the item's own nodes, makes the clause true; a plain
-    /// projection of the path keeps those rows. The elements of a list
-    /// attribute inside one node are not bindings, so they are not filtered
-    /// one by one: a kept node contributes all of them.
+    /// projection of the path keeps those rows. An element of a list inside one
+    /// node is such an item, so the elements are filtered one by one (#8439).
     ///
     /// # Errors
     /// [`AqlError`] from the WHERE lowering.
@@ -135,7 +134,7 @@ impl Builder<'_> {
         let mut shared = false;
         filter.for_each_path(&mut |t| {
             if let PathTarget::Data(leaf) | PathTarget::EhrStatus(leaf) = t {
-                shared |= leaf.source.0 == first.source && leaf.anchor.starts_with(&first.steps);
+                shared |= first.leads_to(leaf);
             }
         });
         if !shared {
@@ -179,7 +178,8 @@ impl Builder<'_> {
     }
 
     /// Binds, in `bindings`' FROM, every structure step the WHERE paths still
-    /// descend, and registers each binding so the paths read through it.
+    /// descend and an element of every list they cross, and registers each
+    /// binding so the paths read through it.
     /// Returns whether any step was bound.
     ///
     /// # Errors
@@ -207,12 +207,7 @@ impl Builder<'_> {
             let mut parent = start;
             for step in rest {
                 prefix.push(step.clone());
-                let existing = self
-                    .step_bindings
-                    .iter()
-                    .find(|b| b.source == leaf.source.0 && b.steps == prefix)
-                    .map(|b| b.alias.clone());
-                if let Some(alias) = existing {
+                if let Some(alias) = self.bound_step(leaf.source.0, &prefix) {
                     parent = alias;
                     continue;
                 }
@@ -235,11 +230,13 @@ impl Builder<'_> {
                 self.step_bindings.push(StepBinding {
                     source: leaf.source.0,
                     steps: prefix.clone(),
+                    list: Vec::new(),
                     alias: alias.clone(),
                 });
                 parent = alias;
                 bound = true;
             }
+            bound |= self.bind_elements(&leaf, &parent, Some(&mut *bindings))?;
         }
         Ok(bound)
     }
@@ -273,10 +270,8 @@ impl Builder<'_> {
                 )
                 .into()),
             },
-            // NOTE: QUERY master03 §WHERE is silent; a list tail beside another path
-            // or inside a function reads its first element, as a projection does.
             ir::Expr::Compare { .. } | ir::Expr::Like { .. } | ir::Expr::Matches { .. } => {
-                match self.list_test(expr, nested)? {
+                match self.attestation_test(expr, nested)? {
                     Some(test) => Ok(test),
                     None => self.scalar_test(expr),
                 }
@@ -343,14 +338,18 @@ impl Builder<'_> {
         }
     }
 
-    /// Lowers a test of one path against bound values when that path ends in a
-    /// list attribute inside its node's data: it holds when ANY element of the
-    /// bound node satisfies it (QUERY master03 §WHERE is silent on multi-valued
-    /// paths; our own design). `None` for every other test.
+    /// Lowers a test of a `v/attestations[...]/...` path against bound values
+    /// (QUERY master03 §Comparison operators is silent on a multi-valued
+    /// path): it holds when ANY attestation of the version satisfies it, and
+    /// is unknown when the version carries none. `None` for every other test.
     ///
     /// # Errors
     /// [`AqlError`] from the bound-value and path lowerings.
-    fn list_test(&mut self, expr: &ir::Expr, nested: bool) -> Result<Option<Expr>, AqlError> {
+    fn attestation_test(
+        &mut self,
+        expr: &ir::Expr,
+        nested: bool,
+    ) -> Result<Option<Expr>, AqlError> {
         let target = match expr {
             ir::Expr::Compare { lhs, rhs, .. } => match (lhs, rhs) {
                 (Operand::Path(t), b) | (b, Operand::Path(t)) if !matches!(b, Operand::Path(_)) => {
@@ -367,59 +366,9 @@ impl Builder<'_> {
                 return Ok(None);
             }
         };
-        let leaf = match target {
-            PathTarget::Data(leaf) | PathTarget::EhrStatus(leaf) => leaf,
-            PathTarget::Attestations { leaf, last: false } => {
-                return self.attestation_test(expr, leaf, nested);
-            }
-            PathTarget::Version { .. }
-            | PathTarget::Ehr { .. }
-            | PathTarget::Attestations { last: true, .. } => return Ok(None),
-        };
-        // NOTE: QUERY master03 §WHERE is silent; list elements inside one node are
-        // not bindings (an aggregate under this test still counts every element).
-        if leaf.fragment.is_empty() || !leaf.fragment_multi_valued() {
-            return Ok(None);
-        }
-        let Some((mode, test)) = self.value_test(expr)? else {
+        let PathTarget::Attestations { leaf, last: false } = target else {
             return Ok(None);
         };
-        if let PathTarget::EhrStatus(_) = target {
-            self.ensure_ehr_status_root(leaf.source.0)?;
-        }
-        if self.has_column_read(leaf, mode) {
-            return Ok(None);
-        }
-        let (at, rest) = self.walk_start(leaf)?;
-        if !rest.is_empty() {
-            return Ok(None);
-        }
-        let (items, value) = self.item_at(leaf, mode, &at)?;
-        let Some(mut sub) = items else {
-            return Ok(None);
-        };
-        if let Some(pred) = &leaf.root_predicate {
-            let src = self.source_node(leaf.source.0)?;
-            for cond in self.node_constraint_conds(&src, pred)? {
-                sub.and_where(cond);
-            }
-        }
-        Ok(Some(self.any_item(sub, test(value), nested)))
-    }
-
-    /// Lowers a test of a `v/attestations[...]/...` path against bound values
-    /// (QUERY master03 §Comparison operators is silent on a multi-valued
-    /// path): it holds when ANY attestation of the version satisfies it, and
-    /// is unknown when the version carries none.
-    ///
-    /// # Errors
-    /// [`AqlError`] from the bound-value and path lowerings.
-    fn attestation_test(
-        &mut self,
-        expr: &ir::Expr,
-        leaf: &LeafPath,
-        nested: bool,
-    ) -> Result<Option<Expr>, AqlError> {
         let Some((mode, test)) = self.value_test(expr)? else {
             return Ok(None);
         };

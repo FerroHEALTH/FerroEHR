@@ -15,7 +15,6 @@
 )]
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use serde_json::{Value, json};
 
@@ -46,35 +45,6 @@ async fn hold(db: &testkit::TestDb, ehr: EhrId) -> sqlx::Transaction<'static, sq
     tx
 }
 
-/// Waits until `writers` sessions of the database of `db` wait on a lock,
-/// so the writers spawned so far stand queued in their order.
-async fn queued(db: &testkit::TestDb, writers: usize) {
-    let writers = i64::try_from(writers).expect("a writer count");
-    let deadline = std::time::Instant::now() + Duration::from_secs(60);
-    loop {
-        let waiting: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM pg_stat_activity \
-             WHERE datname = current_database() AND wait_event_type = 'Lock'",
-        )
-        .fetch_one(&db.pool())
-        .await
-        .expect("read the waiting sessions");
-        if waiting >= writers {
-            return;
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "{waiting} of {writers} writers queued on the hold"
-        );
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-}
-
-/// Lets the spawned writers reach their commit statement.
-async fn settle() {
-    tokio::time::sleep(Duration::from_millis(400)).await;
-}
-
 /// The directory of `ehr`, created, and its version uid.
 async fn directory(svc: &FerroEhrService, ehr: EhrId) -> String {
     svc.create_directory(ehr, uv(&folder("root"), "249", None))
@@ -95,7 +65,9 @@ async fn one_directory_create_wins(writers: usize) {
             tokio::spawn(async move { Box::pin(svc.create_directory(ehr, request)).await })
         })
         .collect();
-    settle().await;
+    testkit::lock_waits::queued(&db.pool(), writers)
+        .await
+        .expect("every write waits on the hold");
     held.commit().await.expect("release the hold");
     let mut committed = 0;
     for task in tasks {
@@ -143,7 +115,9 @@ async fn one_directory_write_wins(writers: usize, delete: bool) {
             })
         })
         .collect();
-    settle().await;
+    testkit::lock_waits::queued(&db.pool(), writers)
+        .await
+        .expect("every write waits on the hold");
     held.commit().await.expect("release the hold");
     let mut committed = 0;
     for task in tasks {
@@ -206,7 +180,9 @@ async fn directory_writes_behind_a_status_flip_answer_409(writers: usize) {
             Box::pin(svc.replace_ehr_status(ehr, uv(&body, "251", Some(&status_uid)))).await
         })
     };
-    queued(&db, 1).await;
+    testkit::lock_waits::queued(&db.pool(), 1)
+        .await
+        .expect("every write waits on the hold");
     let updates: Vec<_> = (0..writers)
         .map(|n| {
             let svc = Arc::clone(&svc);
@@ -214,7 +190,9 @@ async fn directory_writes_behind_a_status_flip_answer_409(writers: usize) {
             tokio::spawn(async move { Box::pin(svc.update_directory(ehr, request)).await })
         })
         .collect();
-    queued(&db, 1 + writers).await;
+    testkit::lock_waits::queued(&db.pool(), 1 + writers)
+        .await
+        .expect("every write waits on the hold");
     held.commit().await.expect("release the hold");
     flip.await
         .expect("the status writer completes")

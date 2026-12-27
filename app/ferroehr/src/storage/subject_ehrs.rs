@@ -4,7 +4,7 @@
 //! The EHRs a set of subject references names, and the markings of their
 //! settings.
 //!
-//! A care relationship resource reads them to decide each subject it reveals
+//! A read of a care relationship reads them to decide each subject it reveals
 //! by that subject's record (#6076), and its write to judge its writer at
 //! the subject's confidentiality (#6141). No openEHR spec governs it: our own
 //! design.

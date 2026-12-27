@@ -126,10 +126,10 @@ of the access control groups of the draft openEHR access terminology `openehr_ac
   the EHR, such as a migration client, since the extract transfers the whole
   EHR and an import elsewhere must keep the person's directives. Those
   callers read the settings over the wire with
-  `GET /ferroehr/rest/extensions/v1/ehr/{ehr_id}/ehr_access` and its
-  `versioned_ehr_access` reads, a FerroEHR extension shaped on the
-  `EHR_STATUS` reads ([Resource walkthroughs](using-the-api/resources.md#ehr_access)),
-  which another product uses to exchange the directives.
+  `GET /ferroehr/rest/extensions/v1/ehr/{ehr_id}/ehr_access` and its revision
+  history, a FerroEHR extension shaped on the `EHR_STATUS` reads, or with AQL
+  ([Resource walkthroughs](using-the-api/resources.md#ehr_access)), which
+  another product uses to exchange the directives.
 - **Every write is checked:** a CONTRIBUTION, an EHR Extract import and an
   admin archive load that carry settings are refused whole naming the first
   defect: with `400` for settings of another scheme or a member the class does not
@@ -155,15 +155,14 @@ of the access control groups of the draft openEHR access terminology `openehr_ac
 - **Unreadable settings:** stored settings that do not read as the scheme
   hold the EHR closed. A request that names the EHR is refused with `500`,
   no query reaches it, and the server logs an error naming it. Only settings
-  stored before the write check can hold an EHR. An administrator repairs a
-  held EHR with
-  `POST /ferroehr/rest/extensions/v1/admin/ehr-access/repair`, body
-  `{"ehr_id": "…", "settings": {…}}`: the new settings must pass the write
-  check, the repair commits a new `EHR_ACCESS` version with its own commit
-  audit and contribution, and it writes an access record
-  (`ehr-access-repair:<versioned object uid>`) naming the administrator. The
-  repair is refused with `409` for an EHR that is not held; such an EHR
-  changes its settings with a CONTRIBUTION.
+  stored before the write check can hold an EHR. An operator repairs a
+  held EHR with `ferroehr ehr-access repair --operator NAME`, which reads
+  `{"ehr_id": "…", "settings": {…}}` from `--input FILE` or standard input: the
+  new settings must pass the write check, the repair commits a new `EHR_ACCESS`
+  version with its own commit audit and contribution, and it writes an access
+  record (`ehr-access-repair:<versioned object uid>`) naming the operator. The
+  repair is refused for an EHR that is not held; such an EHR changes its
+  settings with a CONTRIBUTION.
 - **Every replica decides by the committed settings:** the commit of an
   `EHR_ACCESS` version writes the EHR's settings into a side table in the
   same transaction, as a settings class and its facts, and notifies every
@@ -349,8 +348,8 @@ confidentiality of a datum is the highest of the three.
   `EHR_ACCESS` settings whole. A representative, and any other gate-keeper
   who is not the subject, reads them without `marking`, since the marking
   itself says the record is protected. That holds on every route that
-  serves the settings: `GET /ehr/{ehr_id}/ehr_access` and the
-  `versioned_ehr_access` reads, a CONTRIBUTION read with `Prefer:
+  serves the settings: `GET /ehr/{ehr_id}/ehr_access` at any
+  version, a CONTRIBUTION read with `Prefer:
   resolve_refs`, an EHR Extract (unless the caller holds an
   `export_ehr_extract` grant, whose extract moves the marking with the
   record) and AQL, where a whole `EHR_ACCESS` or its `settings` comes
@@ -490,26 +489,19 @@ openEHR specification governs this; it is our own design.
   scope with that category in its `categories`, which the
   [category map](installation/config-audit.md#the-audit-category-register)
   turns into templates and root archetypes. A category the map puts none of
-  your templates in hides nothing, so check it before you write the directive:
-  - `GET /ferroehr/rest/extensions/v1/access/categories` answers the map in
-    force: each category with its templates and archetypes, whether the entries
-    are your own (`declared`) or FerroEHR's (`shipped`), the stored templates
-    each category covers, and the stored templates no entry names
-    (`unmapped_templates`). It names no record, so every authenticated caller
-    reads it.
-  - `POST /ferroehr/rest/extensions/v1/ehr/{ehr_id}/ehr_access/coverage` with
-    `{ "scopes": [...] }` counts how many compositions of the record each
-    `ACCESS_DATA_SCOPE` covers now, and how many they cover together. It stores
-    nothing, and it counts as the access decision does.
-  - `PUT /ferroehr/rest/extensions/v1/ehr/{ehr_id}/ehr_access` answers a
-    `covers-nothing` header that lists each directive naming a category that
-    covers no composition now, as `directives[0]`. The write stands: the
-    directive also covers what is recorded later.
+  your templates in hides nothing, so check it before you write the directive.
+  An administrator reads your own map with
+  `GET /ferroehr/rest/extensions/v1/admin/registers/audit-categories`; while
+  you declare no template and no archetype,
+  [the map FerroEHR ships](installation/config-audit.md#the-audit-category-register)
+  applies.
 
-  Only a reader of the record's settings gets a count: the administrator, the
-  record's person and a gate-keeper. Every other caller gets the **404** of a
-  record that does not exist. The count leaves out what its reader is not told
-  of elsewhere: for the person, a result a professional has not released yet
+  `PUT /ferroehr/rest/extensions/v1/ehr/{ehr_id}/ehr_access` answers a
+  `covers-nothing` header that lists each directive naming a category that
+  covers no composition now, as `directives[0]`. The write stands: the
+  directive also covers what is recorded later. A composition the writer is not
+  told of elsewhere counts as not covered: for the person, a result a
+  professional has not released yet
   ([Delayed access](#delayed-access-by-the-person-ehds-art-33)), and for a
   gate-keeper, a composition a rule outside the settings refuses them.
 - **What the server reads of it.** The access evaluator reads every
@@ -531,8 +523,8 @@ openEHR specification governs this; it is our own design.
   write to an unknown target. No status, header or count says that a
   restriction exists.
 - **What it does not change.** Nothing is deleted, and storage and the
-  controller's own processing go on: the admin routes (dump, archive, erase,
-  the registers) see everything. It is not the GDPR Art. 18 restriction of
+  controller's own processing go on: the admin routes and the operator's
+  commands (dump, archive, erase) see everything. It is not the GDPR Art. 18 restriction of
   processing, which answers **403** and stops processing itself.
 - **The emergency override.** A caller an emergency
   [justification](#justified-access-outside-the-care-relationships) of the
@@ -645,9 +637,8 @@ the marker is the RM's own.
   `PERSON` and the coded relationship. FerroEHR writes this committer itself
   and refuses one the request states that differs, in the
   `openehr-audit-details` header or in a CONTRIBUTION body. Every read of the version carries it, an AQL query reads it with
-  `v/commit_audit/committer`, the contribution list extension flags the change
-  set with `inserted_by_person`, and the viewer names the committer "The patient"
-  or "A representative of the patient". The marker is part of the stored version, so a
+  `v/commit_audit/committer`, and the viewer names the committer "The patient" or
+  "A representative of the patient". The marker is part of the stored version, so a
   dump and its restore keep it.
 - **The composer.** A COMPOSITION the person or the representative commits
   names the person (`PARTY_SELF`) or their representative (`PARTY_RELATED`)

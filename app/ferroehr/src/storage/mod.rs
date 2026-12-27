@@ -51,7 +51,6 @@
 //!   registers.
 //! - [`access_policy`] — the versions of the controller's
 //!   `VERSIONED_ACCESS_POLICY`.
-//! - [`statistics`] — the counts and listings behind the admin statistics.
 //! - [`integrity`] — the reads of the storage-integrity sweep and the node rebuild.
 //! - [`template_repo`] — the OPT 1.4 `template_store` and the `template_ref`
 //!   registry of every template address a version may name.
@@ -200,10 +199,8 @@ pub mod marks;
 pub mod node_repo;
 pub mod node_write;
 pub mod party_heads;
-pub mod party_list;
 pub mod party_reverse;
 pub mod party_source;
-pub mod patient_list;
 pub mod policy_register;
 pub mod promoted;
 pub mod render;
@@ -211,11 +208,11 @@ pub mod row;
 pub mod shared;
 pub mod slim;
 pub(crate) mod sql_text;
-pub mod statistics;
 pub mod stored_query_repo;
 pub mod stored_text;
 pub mod structure;
 pub mod subject_ehrs;
+pub mod subject_persons;
 pub mod tag_repo;
 pub mod template_repo;
 pub mod undone_merge;

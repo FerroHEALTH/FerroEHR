@@ -4,36 +4,27 @@
 //! [`FhirTerminologyProvider`], the terminology calls answered against the one
 //! FHIR R4B terminology server through the published `ferrobridge-term` client.
 //!
-//! The one terminology server (`[terminology]`) is what the routing
-//! layer (`super::routing`) asks for every terminology the in-process
-//! `openehr-term` bundle (`super::bundle`) does not carry. BASE
+//! The one terminology server (`[terminology]`) answers for every terminology
+//! the in-process `openehr-term` bundle (`super::bundle`) does not carry. BASE
 //! `architecture_overview/master12-terminology.adoc` models this backend as an
 //! external "terminology query server"; the calls, the client and the server
 //! it points at are our own design. `ferrobridge-term` owns the HTTP exchange
 //! and the FHIR decoding over the generated `fhir-types` operation contracts
 //! (<https://docs.rs/ferrobridge-term/0.1.130>); this module owns the status
-//! mapping and the extract shape (the `fhir` cargo feature; a slim build
-//! refuses a configured server at boot).
+//! mapping (the `fhir` cargo feature; a slim build refuses a configured server
+//! at boot).
 //!
 //! # Call → FHIR operation mapping
 //!
 //! | call | FHIR R4B operation |
 //! |---|---|
-//! | `value_set_validate` | `ValueSet/$validate-code` |
-//! | `get_value_set` | `ValueSet/$expand` → [`TerminologyExtract`] |
+//! | `membership` / `value_set_validate` | `ValueSet/$validate-code` |
+//! | `get_value_set` | `ValueSet/$expand` |
 //! | `subsumes` | `CodeSystem/$subsumes` (outcome `subsumes`) |
-//! | `has_term` / `get_term` | `CodeSystem/$lookup` |
+//! | `term_existence` / `display` | `CodeSystem/$lookup` |
 //!
-//! The enumerating calls (`get_terminology_ids`, `get_terminology_description`,
-//! `has_terminology`) have no faithful FHIR operation, so the routing layer
-//! answers them from the in-process bundle. The `at_date` of `has_term`/`get_term`/`value_set_validate`
-//! is sent as the FHIR `date` input of `$lookup` and `$validate-code`.
-//!
-//! A `ValueSet/$expand` may nest members under `contains`. The flat `_terms_`
-//! keeps the membership view and `_relationships_` preserves the tree as
-//! `Term_relationship`s under the `CHILD_RELATION` name, defined in
-//! `_relations_` by the FHIR `child` concept property URI
-//! (`FHIR_CHILD_PROPERTY`), an `external_code` relation.
+//! A `ValueSet/$expand` may nest members under `contains`; every member with a
+//! code is of the value set, whatever its depth.
 //!
 //! NOTE: a value set, terminology or code the server does not know (HTTP `404`,
 //! or `$validate-code result=false`) is an unknown-entity refusal
@@ -41,15 +32,8 @@
 //! [`ServiceError::Fault`]; the fail-open choice belongs to the caller
 //! ([`config::TerminologyServerConfig::on_error`](super::config::TerminologyServerConfig::on_error)).
 
-use std::collections::BTreeMap;
-
 use crate::error::refusal::Missing;
 use crate::error::{INTERNAL_MESSAGE, ServiceError};
-#[cfg(not(feature = "fhir"))]
-use crate::service::terminology::browse::{Concept, ConceptPage, ValueSetPage};
-use crate::service::terminology::types::{
-    DefinedTerm, TermEntry, TermRelationship, TerminologyExtract, TerminologyRelation,
-};
 
 use super::config::TerminologyServerConfig;
 
@@ -57,13 +41,6 @@ use super::config::TerminologyServerConfig;
 /// it sits under.
 #[cfg(feature = "fhir")]
 const ENDPOINT_REFUSED: &str = "terminology.endpoint is refused";
-
-/// The `Term_relationship.relation_name` under which a FHIR `$expand`
-/// parent→child `contains` nesting is preserved.
-const CHILD_RELATION: &str = "child";
-/// The FHIR R4B concept-property URI that defines the parent→child relation,
-/// carried as the `Terminology_relation.external_code`.
-const FHIR_CHILD_PROPERTY: &str = "http://hl7.org/fhir/concept-properties#child";
 
 /// The `ferrobridge-term` client of the one server.
 #[cfg(feature = "fhir")]
@@ -82,9 +59,6 @@ enum Wire {}
 pub struct FhirTerminologyProvider {
     /// The client of the server, carrying the timeout and the credentials.
     wire: Wire,
-    /// The base URL without its userinfo, which a page link is rebuilt on.
-    #[cfg(feature = "fhir")]
-    base: url::Url,
     /// The base URL with any userinfo masked, the server's name on the trace
     /// record.
     endpoint: String,
@@ -110,16 +84,6 @@ enum Absence {
     /// A `404`/`410` with no classifying issue: the resource is unknown, and
     /// whether that is the system or the code is not stated.
     Unclassified,
-}
-
-/// A concept `CodeSystem/$lookup` found: its display, and each property
-/// whose value is text, by property code.
-#[derive(Debug, Clone, Default)]
-struct Looked {
-    /// `display`, the preferred display.
-    display: String,
-    /// The text of each `property` the server returned.
-    properties: BTreeMap<String, String>,
 }
 
 /// The three answers to "does this code exist in this code system": the
@@ -198,7 +162,6 @@ impl FhirTerminologyProvider {
         #[cfg(feature = "fhir")]
         Ok(Self {
             wire: wire::connect(cfg)?,
-            base: wire::base(cfg)?,
             endpoint: cfg.masked_url(),
             fail_on_error: cfg.refuses_on_error(),
         })
@@ -234,7 +197,7 @@ impl FhirTerminologyProvider {
         system: &str,
         code: &str,
     ) -> Result<TermExistence, ServiceError> {
-        match self.lookup(system, code, None).await? {
+        match self.lookup(system, code).await? {
             Ok(_) => Ok(TermExistence::Exists),
             Err(Absence::UnknownCode) => Ok(TermExistence::Absent),
             Err(Absence::UnknownSystem) => Ok(TermExistence::Unverifiable(
@@ -316,8 +279,7 @@ impl FhirTerminologyProvider {
     /// `value_set_validate` → FHIR `ValueSet/$validate-code`.
     ///
     /// `terminology_id` is passed as the FHIR `system`; `value_set_id` as the
-    /// value-set `url`; `at_date` as the FHIR `date`. A known value set
-    /// with a non-member code → `Ok(false)`.
+    /// value-set `url`. A known value set with a non-member code → `Ok(false)`.
     ///
     /// # Errors
     ///
@@ -330,37 +292,29 @@ impl FhirTerminologyProvider {
         terminology_id: &str,
         value_set_id: &str,
         candidate_code: &str,
-        at_date: Option<String>,
     ) -> Result<bool, ServiceError> {
         if candidate_code.is_empty() {
             return Err(ServiceError::precondition(
                 "candidate_code must not be empty",
             ));
         }
-        self.validate(value_set_id, terminology_id, candidate_code, at_date)
+        self.validate(value_set_id, terminology_id, candidate_code)
             .await?
             .map_err(|_absence| self.not_found("value set", value_set_id))
     }
 
-    /// `get_value_set` → FHIR `ValueSet/$expand`, mapped to a
-    /// [`TerminologyExtract`] (flat `terms` for membership; the `contains`
-    /// tree preserved as `relationships`). `terminology_id` is
-    /// unused — the value set is identified by its URL (`value_set_code`).
+    /// `get_value_set` → FHIR `ValueSet/$expand`: the codes of the value set at
+    /// `value_set_url`, each once and in order.
     ///
     /// # Errors
     ///
     /// `VersionedObjectDoesNotExist` when `$expand` answers `404`; exception
     /// on a transport fault / non-2xx / malformed response.
-    pub async fn get_value_set(
-        &self,
-        _terminology_id: &str,
-        value_set_code: &str,
-    ) -> Result<TerminologyExtract, ServiceError> {
-        let expansion = self
-            .expand(value_set_code)
+    pub async fn get_value_set(&self, value_set_url: &str) -> Result<Vec<String>, ServiceError> {
+        self.expand(value_set_url)
             .await?
-            .map_err(|_absence| self.not_found("value set", value_set_code))?;
-        Ok(expansion.into_extract(value_set_code))
+            .map(|codes| codes.into_iter().collect())
+            .map_err(|_absence| self.not_found("value set", value_set_url))
     }
 
     /// `subsumes` → FHIR `CodeSystem/$subsumes` (`codeA` = `ref_code`,
@@ -383,136 +337,18 @@ impl FhirTerminologyProvider {
             .map_err(|_absence| self.not_found("terminology", terminology_id))
     }
 
-    /// `has_term` → FHIR `CodeSystem/$lookup`: `true` when the lookup
-    /// resolves (`200`), `false` when the code is unknown (`404`). `at_date`
-    /// → the FHIR `date` parameter.
+    /// The display text of `code` in the code system `system` (FHIR
+    /// `CodeSystem/$lookup`).
     ///
     /// # Errors
     ///
-    /// Exception on a transport fault, any non-2xx status other than
-    /// `404`/`410`, or a malformed response body.
-    pub async fn has_term(
-        &self,
-        terminology_id: &str,
-        code: &str,
-        at_date: Option<String>,
-    ) -> Result<bool, ServiceError> {
-        Ok(self
-            .lookup(terminology_id, code, at_date.as_deref())
+    /// `VersionedObjectDoesNotExist` for an unknown term; exception on a
+    /// transport fault / non-2xx / malformed response, a lookup answer without
+    /// its `name` or `display` among them.
+    pub async fn display(&self, system: &str, code: &str) -> Result<String, ServiceError> {
+        self.lookup(system, code)
             .await?
-            .is_ok())
-    }
-
-    /// `get_term` → FHIR `CodeSystem/$lookup`, mapped to a single-term
-    /// [`TerminologyExtract`] (the `display` becomes the term text). `at_date`
-    /// → the FHIR `date` parameter.
-    ///
-    /// Each of `attributes` names a `$lookup` property: the term carries the
-    /// text of each one the server returned (UCUM's `printSymbol` among them),
-    /// and no attribute map when `attributes` is empty.
-    ///
-    /// # Errors
-    ///
-    /// `VersionedObjectDoesNotExist` when `$lookup` answers `404` (unknown
-    /// term); exception on a transport fault / non-2xx / malformed response,
-    /// a lookup answer without its `name` or `display` among them.
-    pub async fn get_term(
-        &self,
-        terminology_id: &str,
-        code: &str,
-        attributes: &[String],
-        at_date: Option<String>,
-    ) -> Result<TerminologyExtract, ServiceError> {
-        let Looked {
-            display: text,
-            mut properties,
-        } = self
-            .lookup(terminology_id, code, at_date.as_deref())
-            .await?
-            .map_err(|_absence| self.not_found("term", code))?;
-        let mut terms = BTreeMap::new();
-        terms.insert(
-            code.to_owned(),
-            TermEntry::Defined(DefinedTerm {
-                code: code.to_owned(),
-                code_system: None,
-                text,
-                language: None,
-                is_preferred_term: None,
-                attributes: (!attributes.is_empty()).then(|| {
-                    attributes
-                        .iter()
-                        .filter_map(|name| Some((name.clone(), properties.remove(name)?)))
-                        .collect()
-                }),
-            }),
-        );
-        Ok(TerminologyExtract {
-            terminology_id: terminology_id.to_owned(),
-            terminology_version: None,
-            terms: Some(terms),
-            relationships: None,
-            relations: None,
-        })
-    }
-
-    /// `has_value_set` → FHIR `ValueSet/$expand`: `true` when the value set
-    /// expands (`200`), `false` when it is unknown (`404`). `terminology_id`
-    /// is unused — the value set is identified by its URL.
-    ///
-    /// # Errors
-    ///
-    /// Exception on a transport fault, any non-2xx status other than
-    /// `404`/`410`, or a malformed response body.
-    pub async fn has_value_set(
-        &self,
-        _terminology_id: &str,
-        value_set_code: &str,
-    ) -> Result<bool, ServiceError> {
-        Ok(self.expand(value_set_code).await?.is_ok())
-    }
-}
-
-/// A `$expand` expansion reduced to the extract's membership + hierarchy.
-#[derive(Debug, Clone, Default)]
-struct Expansion {
-    /// Every member with a code, flattened (the membership view).
-    terms: BTreeMap<String, TermEntry>,
-    /// One `Term_relationship` per member that nests children.
-    relationships: Vec<TermRelationship>,
-}
-
-impl Expansion {
-    /// Map the expansion into a [`TerminologyExtract`]: the flat `terms` map
-    /// keyed by code (the membership view) plus, when the expansion nests
-    /// members, the parent→child tree preserved as `relationships`.
-    fn into_extract(self, terminology_id: &str) -> TerminologyExtract {
-        // The `child` relation is defined by the FHIR concept-property URI
-        // (an `external_code` relation), present only when a hierarchy was
-        // emitted.
-        let relations = (!self.relationships.is_empty()).then(|| {
-            let mut m = BTreeMap::new();
-            m.insert(
-                CHILD_RELATION.to_owned(),
-                TerminologyRelation::external(CHILD_RELATION, FHIR_CHILD_PROPERTY),
-            );
-            m
-        });
-        TerminologyExtract {
-            terminology_id: terminology_id.to_owned(),
-            terminology_version: None,
-            terms: if self.terms.is_empty() {
-                None
-            } else {
-                Some(self.terms)
-            },
-            relationships: if self.relationships.is_empty() {
-                None
-            } else {
-                Some(self.relationships)
-            },
-            relations,
-        }
+            .map_err(|_absence| self.not_found("term", code))
     }
 }
 
@@ -520,10 +356,6 @@ impl Expansion {
 /// [`Absence`], or a [`ServiceError`] for a fault.
 #[cfg(feature = "fhir")]
 mod wire;
-
-/// The reads a person browses the server with.
-#[cfg(feature = "fhir")]
-mod browse;
 
 /// A slim build holds no provider, so these are never called.
 #[cfg(not(feature = "fhir"))]
@@ -533,8 +365,7 @@ impl FhirTerminologyProvider {
         &self,
         _system: &str,
         _code: &str,
-        _at_date: Option<&str>,
-    ) -> std::future::Ready<Result<Result<Looked, Absence>, ServiceError>> {
+    ) -> std::future::Ready<Result<Result<String, Absence>, ServiceError>> {
         match self.wire {}
     }
 
@@ -544,7 +375,6 @@ impl FhirTerminologyProvider {
         _value_set_url: &str,
         _system: &str,
         _code: &str,
-        _at_date: Option<String>,
     ) -> std::future::Ready<Result<Result<bool, Absence>, ServiceError>> {
         match self.wire {}
     }
@@ -573,45 +403,8 @@ impl FhirTerminologyProvider {
     fn expand(
         &self,
         _value_set_url: &str,
-    ) -> std::future::Ready<Result<Result<Expansion, Absence>, ServiceError>> {
-        match self.wire {}
-    }
-
-    /// Unreachable: no provider exists without the `fhir` feature.
-    pub(super) fn search_concepts(
-        &self,
-        _system: &str,
-        _filter: &str,
-        _offset: u64,
-        _size: u32,
-    ) -> std::future::Ready<Result<ConceptPage, ServiceError>> {
-        match self.wire {}
-    }
-
-    /// Unreachable: no provider exists without the `fhir` feature.
-    pub(super) fn concept(
-        &self,
-        _system: &str,
-        _code: &str,
-    ) -> std::future::Ready<Result<Concept, ServiceError>> {
-        match self.wire {}
-    }
-
-    /// Unreachable: no provider exists without the `fhir` feature.
-    pub(super) fn value_sets(
-        &self,
-        _title: Option<&str>,
-        _size: u32,
-        _cursor: Option<&str>,
-    ) -> std::future::Ready<Result<ValueSetPage, ServiceError>> {
-        match self.wire {}
-    }
-
-    /// Unreachable: no provider exists without the `fhir` feature.
-    pub(super) fn value_set_count(
-        &self,
-        _value_set_url: &str,
-    ) -> std::future::Ready<Result<Option<u64>, ServiceError>> {
+    ) -> std::future::Ready<Result<Result<std::collections::BTreeSet<String>, Absence>, ServiceError>>
+    {
         match self.wire {}
     }
 
@@ -639,23 +432,19 @@ mod tests {
 
     #[cfg(feature = "fhir")]
     mod expansion {
+        use std::collections::BTreeSet;
+
         use ferrobridge_term::outcome::ExpansionContains;
 
         use super::super::wire::collect;
-        use super::super::{CHILD_RELATION, Expansion, FHIR_CHILD_PROPERTY};
-        use crate::service::terminology::types::TermEntry;
 
-        /// One `expansion.contains` entry of system `s`.
-        fn entry(
-            code: Option<&str>,
-            display: Option<&str>,
-            contains: Vec<ExpansionContains>,
-        ) -> ExpansionContains {
+        /// One `expansion.contains` entry.
+        fn entry(code: Option<&str>, contains: Vec<ExpansionContains>) -> ExpansionContains {
             ExpansionContains {
                 system: Some("s".to_owned()),
                 version: None,
                 code: code.map(str::to_owned),
-                display: display.map(str::to_owned),
+                display: None,
                 r#abstract: None,
                 inactive: None,
                 designations: Vec::new(),
@@ -663,122 +452,34 @@ mod tests {
             }
         }
 
-        fn expansion(members: &[ExpansionContains]) -> Expansion {
-            let mut out = Expansion::default();
-            for member in members {
-                collect(member, &mut out);
-            }
-            out
+        fn codes(members: &[ExpansionContains]) -> Vec<String> {
+            let mut out = BTreeSet::new();
+            collect(members, &mut out);
+            out.into_iter().collect()
         }
 
         #[test]
-        fn expansion_membership_and_flattening() {
-            let vs = expansion(&[
-                entry(Some("B"), Some("Buccal"), Vec::new()),
-                entry(
-                    Some("L"),
-                    None,
-                    vec![entry(Some("O"), Some("Occlusal"), Vec::new())],
-                ),
-            ]);
-            let ext = vs.into_extract("http://example/vs/surface");
-            let terms = ext.terms.expect("terms");
-            assert!(terms.contains_key("B"));
-            assert!(terms.contains_key("O")); // nested
-            assert!(!terms.contains_key("Z"));
-            assert_eq!(terms.len(), 3);
-            assert!(matches!(terms.get("L"), Some(TermEntry::Bare(_))));
-            assert!(matches!(terms.get("B"), Some(TermEntry::Defined(_))));
-        }
-
-        #[test]
-        fn expansion_hierarchy_preserved_as_relationships() {
-            // The parent→child `contains` tree survives as
-            // relationships, with the `child` relation defined by its FHIR
-            // property URI.
-            let vs = expansion(&[entry(
-                Some("L"),
-                Some("Lower"),
-                vec![entry(Some("O"), Some("Occlusal"), Vec::new())],
-            )]);
-            let ext = vs.into_extract("http://example/vs/surface");
-            let rels = ext.relationships.expect("relationships");
-            assert_eq!(rels.len(), 1);
-            assert_eq!(rels[0].origin_code, "L");
-            assert_eq!(rels[0].relation_name, CHILD_RELATION);
-            assert_eq!(rels[0].target_codes.as_deref(), Some(&["O".to_owned()][..]));
-            let relations = ext.relations.expect("relations");
-            let child = relations.get(CHILD_RELATION).expect("child relation");
-            assert_eq!(child.external_code.as_deref(), Some(FHIR_CHILD_PROPERTY));
-            assert_eq!(child.local_code, None);
-        }
-
-        #[test]
-        fn each_member_names_its_code_system() {
-            let mut hl7 = entry(Some("RESP"), Some("Responsible party"), Vec::new());
-            hl7.system =
-                Some("http://terminology.hl7.org/CodeSystem/v3-ParticipationType".to_owned());
-            let mut unnamed = entry(Some("U"), None, Vec::new());
-            unnamed.system = None;
-            let vs = expansion(&[hl7, entry(Some("B"), None, Vec::new()), unnamed]);
-            let terms = vs
-                .into_extract("http://example/vs/mixed")
-                .terms
-                .expect("terms");
-            let system = |code: &str| match terms.get(code).expect("a member") {
-                TermEntry::Defined(term) => term.code_system.clone(),
-                TermEntry::Bare(term) => term.code_system.clone(),
-            };
-            assert_eq!(system("RESP").as_deref(), Some("HL7_ParticipationType"));
-            assert_eq!(system("B").as_deref(), Some("s"));
-            assert_eq!(system("U"), None);
-        }
-
-        #[test]
-        fn flat_expansion_has_no_relationships() {
-            let vs = expansion(&[
-                entry(Some("A"), Some("Alpha"), Vec::new()),
-                entry(Some("B"), Some("Beta"), Vec::new()),
-            ]);
-            let ext = vs.into_extract("http://example/vs/flat");
-            assert_eq!(ext.terms.expect("terms").len(), 2);
-            assert!(ext.relationships.is_none());
-            assert!(ext.relations.is_none());
-        }
-
-        #[test]
-        fn an_abstract_entry_is_a_member_that_says_so() {
-            let mut grouper = entry(
-                Some("_Group"),
-                Some("Group"),
-                vec![entry(Some("O"), Some("Occlusal"), Vec::new())],
-            );
-            grouper.r#abstract = Some(true);
-            let ext = expansion(&[grouper]).into_extract("http://example/vs/abstract");
-            let terms = ext.terms.expect("terms");
-            let marked = |code: &str| match terms.get(code) {
-                Some(TermEntry::Defined(term)) => term.attributes.clone(),
-                other => panic!("{code} is a defined member, got {other:?}"),
-            };
+        fn a_nested_member_is_of_the_value_set() {
+            let nested = entry(Some("L"), vec![entry(Some("O"), Vec::new())]);
             assert_eq!(
-                marked("_Group"),
-                Some([("abstract".to_owned(), "true".to_owned())].into())
+                codes(&[entry(Some("B"), Vec::new()), nested]),
+                ["B", "L", "O"]
             );
-            assert_eq!(marked("O"), None);
+        }
+
+        #[test]
+        fn an_abstract_entry_is_a_member() {
+            let mut grouper = entry(Some("_Group"), vec![entry(Some("O"), Vec::new())]);
+            grouper.r#abstract = Some(true);
+            assert_eq!(codes(&[grouper]), ["O", "_Group"]);
         }
 
         #[test]
         fn an_abstract_grouper_without_a_code_still_holds_its_members() {
-            let vs = expansion(&[entry(
-                None,
-                Some("Occlusal group"),
-                vec![entry(Some("O"), None, Vec::new())],
-            )]);
-            let ext = vs.into_extract("http://example/vs/grouped");
-            let terms = ext.terms.expect("terms");
-            assert_eq!(terms.len(), 1);
-            assert!(matches!(terms.get("O"), Some(TermEntry::Bare(_))));
-            assert!(ext.relationships.is_none());
+            assert_eq!(
+                codes(&[entry(None, vec![entry(Some("O"), Vec::new())])]),
+                ["O"]
+            );
         }
     }
 }

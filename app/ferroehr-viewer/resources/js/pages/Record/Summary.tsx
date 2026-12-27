@@ -32,7 +32,6 @@ import { RecordedTime } from '@/components/RecordedTime';
 import { VitalSigns } from '@/components/VitalSigns';
 import { useViewerMessages } from '@/lang';
 import { isActiveOrder, isOpenOrder, orderStatus, problemsIn, useOnset } from '@/lib/clinical';
-import { withPrintSymbols } from '@/lib/units';
 import { useRecorded } from '@/lib/use-recorded';
 import { archivedSince, compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
@@ -180,13 +179,11 @@ export default function RecordSummary({
     ehrId,
     record,
     summary,
-    units,
     now,
 }: Readonly<{
     ehrId: string;
     record: Part<PatientRow>;
     summary: Summary;
-    units: Record<string, string>;
     now: string;
 }>) {
     const t = useViewerMessages().summary;
@@ -277,15 +274,7 @@ export default function RecordSummary({
                 <RecordHeader ehrId={ehrId} record={record} active="summary" now={now} />
                 <div className="grid gap-6 lg:grid-cols-3">
                     <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
-                        <VitalSigns
-                            ehrId={ehrId}
-                            record={record}
-                            vitals={
-                                summary.vitals.state === 'read'
-                                    ? { state: 'read', value: withPrintSymbols(summary.vitals.value, units) }
-                                    : summary.vitals
-                            }
-                        />
+                        <VitalSigns ehrId={ehrId} record={record} vitals={summary.vitals} />
                         <Card className="min-w-0">
                             <CardHeader>
                                 <CardTitle>{t.recent}</CardTitle>

@@ -16,6 +16,7 @@ use crate::fixtures::{if_match, object};
 use crate::policy_fixtures::{
     CARE_PROVIDER, care_provider, care_writer, create, granted, provider_team,
 };
+use crate::whole_repository::WholeRepository as _;
 use ferroehr::ids::VoId;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::types::PartyKind;

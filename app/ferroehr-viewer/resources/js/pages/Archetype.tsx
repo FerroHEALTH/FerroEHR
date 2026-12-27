@@ -1,38 +1,19 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import {
-    buttonVariants,
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-    PageHeader,
-    Table,
-    TableBody,
-    TableCaption,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-    useFormat,
-    useLocale,
-} from '@ferrohealth/ui';
-import { Head, Link } from '@inertiajs/react';
+import { buttonVariants, Card, CardContent, CardHeader, CardTitle, PageHeader, useLocale } from '@ferrohealth/ui';
+import { Head } from '@inertiajs/react';
 import { DownloadIcon } from 'lucide-react';
 import { useState } from 'react';
 
-import { DefinitionId } from '@/components/DefinitionId';
 import { type Fact, FactGrid } from '@/components/FactGrid';
 import { FailureNote } from '@/components/FailureNote';
 import { NodeTree } from '@/components/NodeTree';
 import { useViewerMessages } from '@/lang';
 import { archetypeHref, lifecycleText, terminologyName } from '@/lib/archetype';
-import { counted } from '@/lib/format';
 import { type Range, rangeText } from '@/lib/range';
-import { templateHref } from '@/lib/template';
 import type { FrameProps } from '@/types/global';
-import type { ArchetypeRow, Part } from '@/types/view';
+import type { Adl, Part } from '@/types/view';
 
 /** One node of the definition (`views::archetype::Node`). */
 type Node = {
@@ -52,12 +33,18 @@ type Node = {
 };
 
 /** What the archetype says of itself (`views::archetype::Description`). */
-type Description = { purpose: string | null; author: string | null; languages: string[]; licence: string | null };
+type Description = {
+    lifecycle: string | null;
+    purpose: string | null;
+    author: string | null;
+    languages: string[];
+    licence: string | null;
+};
 
 /** The page's props (`views::archetype::ArchetypePage`). */
 type ArchetypePage = {
     id: string;
-    header: Part<{ archetype: ArchetypeRow; templates: { id: string; compositions: number | null }[] }>;
+    adl: Part<Adl>;
     definition: Part<{ nodes: Node[]; description: Description }> | null;
 };
 
@@ -67,17 +54,15 @@ function held(facts: (Omit<Fact, 'value'> & { value: string | null })[]): Fact[]
 }
 
 /**
- * An archetype's page: its definition as a tree of nodes with an inspector, the templates that use
- * it, and what it says of itself.
+ * An archetype's page: its definition as a tree of nodes with an inspector, and what it says
+ * of itself.
  */
 export default function ArchetypePageView({ archetype }: Readonly<{ archetype: ArchetypePage }>) {
     const messages = useViewerMessages();
     const t = messages.archetype;
-    const { number } = useFormat();
     const locale = useLocale();
     const [selected, setSelected] = useState(0);
-    const { definition, header, id } = archetype;
-    const read = header.state === 'read' ? header.value : null;
+    const { definition, adl, id } = archetype;
     const nodes = definition?.state === 'read' ? definition.value.nodes : [];
     const description = definition?.state === 'read' ? definition.value.description : null;
     const node = nodes[selected] ?? nodes[0];
@@ -92,18 +77,18 @@ export default function ArchetypePageView({ archetype }: Readonly<{ archetype: A
                     : rangeText(range, t.to),
             )
             .join(' · ');
-    const line = read
-        ? [
-              read.archetype.concept,
-              `ADL ${read.archetype.adl}`,
-              read.archetype.lifecycle
-                  ? lifecycleText(read.archetype.lifecycle, messages.archetypes.states).toLocaleLowerCase(locale)
-                  : null,
-              counted(locale, read.templates.length, t.usedBy, number(read.templates.length)),
-          ]
-              .filter((part) => part !== null)
-              .join(' · ')
-        : undefined;
+    const line =
+        adl.state === 'read'
+            ? [
+                  nodes[0]?.name,
+                  `ADL ${adl.value}`,
+                  description?.lifecycle
+                      ? lifecycleText(description.lifecycle, messages.archetypes.states).toLocaleLowerCase(locale)
+                      : null,
+              ]
+                  .filter(Boolean)
+                  .join(' · ')
+            : undefined;
 
     return (
         <>
@@ -113,7 +98,7 @@ export default function ArchetypePageView({ archetype }: Readonly<{ archetype: A
                     title={id}
                     description={line}
                     secondary={
-                        read ? (
+                        adl.state === 'read' ? (
                             <a
                                 href={archetypeHref(id, 'download')}
                                 download
@@ -125,7 +110,7 @@ export default function ArchetypePageView({ archetype }: Readonly<{ archetype: A
                         ) : undefined
                     }
                 />
-                {header.state === 'failed' ? <FailureNote failure={header.failure} /> : null}
+                {adl.state === 'failed' ? <FailureNote failure={adl.failure} /> : null}
                 {definition?.state === 'failed' ? <FailureNote failure={definition.failure} /> : null}
                 {node ? (
                     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -176,67 +161,19 @@ export default function ArchetypePageView({ archetype }: Readonly<{ archetype: A
                         </Card>
                     </div>
                 ) : null}
-                <div className="flex flex-wrap items-start gap-6">
-                    {read ? (
-                        <section className="flex min-w-0 flex-[1_1_26rem] flex-col gap-2">
-                            <h2 className="text-base font-semibold">{t.templates}</h2>
-                            {read.templates.length > 0 ? (
-                                <Card className="overflow-x-auto py-0">
-                                    <Table>
-                                        <TableCaption className="sr-only">{t.templates}</TableCaption>
-                                        <TableHeader>
-                                            <TableRow>
-                                                <TableHead>{t.template}</TableHead>
-                                                <TableHead>{t.compositions}</TableHead>
-                                            </TableRow>
-                                        </TableHeader>
-                                        <TableBody>
-                                            {read.templates.map((template) => (
-                                                <TableRow key={template.id}>
-                                                    <TableCell>
-                                                        <Link
-                                                            href={templateHref(template.id)}
-                                                            className="font-medium underline underline-offset-4"
-                                                        >
-                                                            <DefinitionId id={template.id} />
-                                                        </Link>
-                                                    </TableCell>
-                                                    <TableCell className="tabular-nums">
-                                                        {template.compositions === null ? (
-                                                            <span
-                                                                className="text-muted-foreground"
-                                                                title={t.unknownTitle}
-                                                            >
-                                                                {t.unknown}
-                                                            </span>
-                                                        ) : (
-                                                            number(template.compositions)
-                                                        )}
-                                                    </TableCell>
-                                                </TableRow>
-                                            ))}
-                                        </TableBody>
-                                    </Table>
-                                </Card>
-                            ) : (
-                                <p className="text-muted-foreground text-sm">{t.noTemplates}</p>
-                            )}
-                        </section>
-                    ) : null}
-                    {description ? (
-                        <section className="flex min-w-0 flex-[1_1_26rem] flex-col gap-2">
-                            <h2 className="text-base font-semibold">{t.description}</h2>
-                            <FactGrid
-                                facts={held([
-                                    { id: 'purpose', label: t.purpose, value: description.purpose },
-                                    { id: 'author', label: t.author, value: description.author },
-                                    { id: 'languages', label: t.languages, value: description.languages.join(', ') },
-                                    { id: 'licence', label: t.licence, value: description.licence },
-                                ])}
-                            />
-                        </section>
-                    ) : null}
-                </div>
+                {description ? (
+                    <section className="flex flex-col gap-2">
+                        <h2 className="text-base font-semibold">{t.description}</h2>
+                        <FactGrid
+                            facts={held([
+                                { id: 'purpose', label: t.purpose, value: description.purpose },
+                                { id: 'author', label: t.author, value: description.author },
+                                { id: 'languages', label: t.languages, value: description.languages.join(', ') },
+                                { id: 'licence', label: t.licence, value: description.licence },
+                            ])}
+                        />
+                    </section>
+                ) : null}
             </div>
         </>
     );

@@ -252,9 +252,8 @@ JSON, and `usageReport.enabled=false` (Helm) or
 Two operator-facing HTTP surfaces have a page of their own, because each route
 carries its own switch, authorization class and status-code contract:
 
-- **The admin API** (`{base}/admin/…`, off by default): physical deletion, the
-  activity report, archiving to the cold tier, and whole-repository dump and
-  load.
+- **The admin API** (`{base}/admin/…`, off by default): physical deletion,
+  archiving to the cold tier, and whole-repository dump and load.
 - **The messaging API** (`/ferroehr/rest/extensions/v1/message/…`, always mounted): EHR Extract
   export and import.
 
@@ -302,7 +301,7 @@ Not every indicator blocks readiness, and the distinction is deliberate:
 | `db` | a pooled connection answers | yes |
 | `migrations` | this build's schema is present, re-tested on every probe | yes |
 | `audit_sender` | the audit posture: `DEGRADED` with the consequence stated when auditing is off (no access log, no EHDS logging component), and `DEGRADED` with its age when the oldest record of either log has waited more than three minutes past the last sealed window | no: reports `DEGRADED`, never `503` |
-| `audit_delivery` | each forwarder to an external Audit Record Repository (present when `[audit.syslog]` or `[audit.fhir_feed]` is on): the records waiting, those parked (refused by the repository, not renderable, or removed by retention before delivery), those delivered, and whether the last attempt reached it; `DEGRADED` when the repository is unreachable or a record is parked, until an operator retries or dismisses it (`GET /admin/audit-delivery`) | no: records wait in their spool or the store, so delivery problems never take the instance out of rotation |
+| `audit_delivery` | each forwarder to an external Audit Record Repository (present when `[audit.syslog]` or `[audit.fhir_feed]` is on): the records waiting, those parked (refused by the repository, not renderable, or removed by retention before delivery), those delivered, and whether the last attempt reached it; `DEGRADED` when the repository is unreachable or a record is parked, until an operator retries or dismisses it (`ferroehr audit-delivery`) | no: records wait in their spool or the store, so delivery problems never take the instance out of rotation |
 | `audit_chain` | the latest scheduled verification of the sealed windows of the system records and the access log (incremental from the last intact window, with a periodic full pass) (present when the local store is on and `[audit.store] verify_interval` is not `0`): `UP` while intact or before the first run, `DEGRADED` naming the finding count and the first damaged position, the reason the verification could not run, or the chain whose oldest unverified record waited longer than `[audit.store] max_verify_lag`; `audit_chain_intact` and [its runbook](operations-access-path.md#a-chain-verification-that-fails) | no: a damaged chain reports `DEGRADED` in the body, never `503`, because the trail keeps recording while the damage is investigated |
 | `access_log_checkpoints` | whether the access log is sealed and its checkpoints published outside the database (present when the local store is on): `UP` with an OpenPGP key and `[audit.access_log] publish_directory` while publication works, `DEGRADED` without the key, without the directory (removing the newest entries then goes undetected), or while a publication fails, naming which; [its runbook](operations-access-path.md#a-checkpoint-publication-that-fails) | no: the log keeps recording |
 | `policy_listeners` | whether each policy copy's `LISTEN` connection is up: `ehr_access`, `policy_registers`, `access_policy` and `registered_templates` (always present): `UP` while all four listen, `DEGRADED` naming each lost listener, while that copy reads the database on every request ([Running several instances](installation/several-instances.md)); `policy_listener_up` and [its runbook](operations-access-path.md#a-lost-policy-listener) | no: every decision stays correct while a listener is down, so the instance stays in rotation |
@@ -406,6 +405,20 @@ answers `403` to a caller without `authz.rbac.admin_role`.
 > `/management/env` and `/management/loggers` expose and change server
 > internals; keep them `admin_only`, and prefer binding the surface to an
 > internal-only port.
+
+**`/management/env` is redacted structurally, not by key name.** Passwords and
+password hashes, signing-key secrets and S3 secret keys render as
+`***`; every URL that can carry credentials (database, the FHIR audit
+feed, the syslog audit repository, the terminology server and its token
+endpoint, the OTLP collector, the object store,
+the SMART platform and public base URLs, the SCIM public base URL) keeps
+its host and path and masks the embedded credentials and query
+(`postgres://***@host:5432/db`). The usage-report endpoint refuses
+credentials, and the OIDC issuer and the SMART URLs are refused at boot
+when they carry them. Non-secret identifiers (usernames, roles, an OIDC
+issuer) stay visible. Redaction is a property of the configuration's
+secret types alone, with no key-name scan beside them, so no secret value
+can reach this response.
 
 ### Profiling: the on-demand CPU flamegraph
 

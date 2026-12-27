@@ -28,7 +28,7 @@ use crate::cdr::lifecycle::chosen_or_kept;
 use crate::cdr::status::{MODIFICATION, audit_details};
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::http::handlers::lost_answer::{Attempt, InState, Writer, committer};
-use crate::http::handlers::record::header;
+use crate::http::handlers::record::header_beside;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::http::middleware::readable_record::turned_from;
 use crate::views::composition::revisions;
@@ -120,7 +120,7 @@ pub async fn show(
     if let Some(page) = turned_from(&cdr, &credential, ehr_id, &status).await? {
         return Ok(page);
     }
-    let record = header(head)?;
+    let record = header_beside(head, false)?;
     let lifecycle = status_states(&cdr, &credential, ehr_id, status.as_ref().ok()).await;
     Ok(inertia::render(
         "Record/Status",

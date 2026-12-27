@@ -143,15 +143,26 @@ restriction of processing decide. The subject id shows its last four characters
 only. `name`, `birth_date` and `sex` are read from the subject's `PERSON` at
 the paths of
 [`[authz.party_binding.patient]`](../installation/config-authz.md#the-party-mapping),
-and are left out when this server has none to show. A `PERSON` of another
-template gives its name alone, by the rules of
-[the patient list](../operations-admin-apis.md#the-patient-list), and
-`name_unknown` says why a `PERSON` that holds a name shows none. `archived_at`
+and are left out when this server has none to show. The `PERSON` is the one
+`EHR_STATUS.subject` names by id, or the one that declares the subject as a
+record subject. `archived_at`
 says since when the EHR is [archived](../operations-admin-apis.md#archiving), and
 is absent when it is not: a query leaves archived content out, so an empty answer
 does not mean an empty record. The read is in the
 EHR's access log under the caller, and the `PERSON` it showed has a record of
 its own.
+
+A `PERSON` of another template, such as an employee who is a patient too, gives
+its name alone, read from `PARTY.identities`, where the reference model keeps the
+names of a party. FerroEHR takes the only identity, or of several the only one
+whose purpose is one of `legal_purposes`, `legal` and `legal name` by default.
+The name is that identity's only text, or the one text that holds all the others,
+as a full name holds the given and the family name. Of several names at the path
+of the patient template the legal one is taken too. A name these rules do not
+settle is never guessed: the answer then carries `name_unknown`, `several` for
+several names and no single legal one, `parts` for a name of which only parts are
+held. No openEHR specification says which name to show; the rules are our own
+design.
 
 A person can have more than one EHR, as after a merge at the patient index.
 `other_ehrs` then lists the ids of the others that the caller may read, and is
@@ -204,10 +215,20 @@ curl -u ferroehr:ferroehr \
 
 - `GET …/ehr_access` (optionally `?version_at_time=`) and
   `…/ehr_access/{version_uid}`: the `EHR_ACCESS` with its settings,
-- `GET …/versioned_ehr_access`: the `VERSIONED_EHR_ACCESS` object,
-- `GET …/versioned_ehr_access/revision_history`: the revision history,
-- `GET …/versioned_ehr_access/version` (optionally `?version_at_time=`) and
-  `…/version/{version_uid}`: a specific version.
+- `GET …/versioned_ehr_access/revision_history`: the revision history.
+
+AQL reads every version with its settings and its commit audit:
+
+```sql
+SELECT v/uid/value, a/settings, v/commit_audit/change_type/defining_code/code_string, v/commit_audit/committer
+FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS EHR_ACCESS a
+ORDER BY v/commit_audit/time_committed DESC
+```
+
+AQL applies the access decision, so an EHR that a restriction hides from an
+administrator answers no row. `GET /ferroehr/rest/extensions/v1/admin/ehr-access?ehr_id=…` reads the
+versions of such an EHR
+([the routes](../operations-admin-apis.md#legal-marks-restriction-objection-and-retention)).
 
 The access evaluator judges these reads as it judges any read of the EHR, and
 each writes an access-log entry. Only the administrator, the record's person
@@ -391,12 +412,19 @@ curl -u ferroehr:ferroehr \
   beside each other share a name. Read the tree without `path` then.
 - `GET /ehr/{ehr_id}/directory/{version_uid}`: a specific version, optionally
   `?path=`.
-- `GET …/ehr/{ehr_id}/versioned_directory/revision_history` below the
-  extensions root (`/ferroehr/rest/extensions/v1`): the directory's revision
-  history, each version with its commit audit, in the shape of the
-  `EHR_STATUS` revision history. The openEHR REST API serves no versioned
-  directory, so this read is FerroEHR's own extension; an EHR with no
-  directory answers **404**.
+
+The openEHR REST API serves no versioned directory. AQL lists its versions, a
+deletion among them, by the id of the versioned object, the part of a version
+id before the first `::`:
+
+```sql
+SELECT v/uid/value, v/commit_audit/time_committed/value,
+       v/commit_audit/committer, v/commit_audit/change_type/value,
+       v/commit_audit/description/value
+FROM EHR e CONTAINS VERSIONED_OBJECT vo CONTAINS VERSION v[ALL_VERSIONS]
+WHERE vo/uid/value = $directory
+ORDER BY v/commit_audit/time_committed/value
+```
 
 A folder tree names in `items` only the objects you may read, on every route
 that serves one and in AQL. An update never removes a reference its writer may
@@ -611,35 +639,22 @@ contribution, or **404**. Add `Prefer: resolve_refs` to get full VERSION objects
 instead of `OBJECT_REF`s (see
 [Content negotiation & errors](content-negotiation.md#prefer-resolve_refs)).
 
-`GET /ferroehr/rest/extensions/v1/ehr/{ehr_id}/contribution` (no uid) lists the
-EHR's contributions you may open, newest first. It is a FerroEHR extension (the
-openEHR REST API defines only the by-uid read), so it sits under the extensions
-root beside the openEHR API. Paginate with `?offset=` (default 0) and `?fetch=` (default 20, capped at
-100). It returns **200** with a JSON summary, **400** for an `offset` or `fetch`
-that is negative or no whole number, or **404** for an unknown EHR:
+AQL lists the EHR's contributions, through the versions they committed, newest
+first. Send the `ehr_id` as the `openehr-ehr-id` header:
 
-```json
-{
-  "rows": [
-    {
-      "uid": "…",
-      "time_committed": "…",
-      "committer": "…",
-      "change_type": "251",
-      "change_type_rubric": "amendment"
-    }
-  ],
-  "total": 123
-}
+```sql
+SELECT v/contribution/id/value, v/commit_audit/time_committed/value,
+       v/commit_audit/committer, v/commit_audit/change_type/value
+FROM EHR e CONTAINS VERSION v[ALL_VERSIONS]
+WHERE e/ehr_id/value = $ehr_id
+ORDER BY v/commit_audit/time_committed/value DESC
 ```
 
-`committer` is the audit committer's *name* only; the by-uid read returns the
-full `PARTY_PROXY`. `change_type` is the openEHR audit-change-type code and
-`change_type_rubric` its display rubric from the same terminology the by-uid
-read uses, so a client never maps codes locally. `total` counts **all** of the
-contributions you may open, not just the returned window. A contribution of
-which you may read no version is neither listed nor counted, and opening it
-answers **404**.
+A contribution that committed several versions answers a row for each, and
+`COUNT(DISTINCT v/contribution/id/value)` counts them. AQL answers the versions
+you may read, so a contribution of which you may read no version is not listed,
+and opening it answers **404**. A contribution that only signed a version
+committed none, so it is found in the version's `attestations`.
 
 > [!NOTE]
 > A contribution is committed as **canonical JSON only**: no released schema
@@ -648,80 +663,101 @@ answers **404**.
 > the answer of a create with `Prefer: return=representation` honour an XML
 > `Accept` under a `<contribution>` root of the ITS-XML `CONTRIBUTION` type (see
 > [Root elements no schema publishes](content-negotiation.md#root-elements-no-schema-publishes)).
-> Two answers stay JSON only and refuse an XML `Accept` with a **406**: a read
-> with `Prefer: resolve_refs`, whose versions are no `OBJECT_REF`s, and the
-> contribution list, a FerroEHR summary no schema defines. The FLAT and
+> A read with `Prefer: resolve_refs` stays JSON only and refuses an XML `Accept`
+> with a **406**, because its versions are no `OBJECT_REF`s. The FLAT and
 > STRUCTURED formats, when used, apply only to the inner composition `data` of
 > each version, never to the envelope.
 
-## The party list
+## A list of parties
 
 The Demographic API of ITS-REST reads one party by its id and publishes no
-list. FerroEHR's own extension lists the parties you may read, the newest
-commit first, and searches them:
+list. An application lists and searches the parties you may read with
+[AQL](../querying-aql.md), the newest first:
 
-```text
-POST {ext}/demographic/party-list
-Content-Type: application/json
-
-{"search": "voorb", "kind": "PERSON", "offset": 0, "limit": 25}
+```sql
+SELECT p FROM PARTY p ORDER BY p/uid/value DESC LIMIT 25 OFFSET 0
+SELECT COUNT(p/uid/value) FROM PARTY p
 ```
 
-Every member is optional: a part of a name in any case or a whole identifier
-as `search`, one RM class as `kind`, the parties before the page as `offset`,
-and `limit`, 1 to 100 parties, 25 when absent.
+`FROM PERSON p`, or another RM class, keeps one kind. A search compares the
+texts of the identities and the identifiers of the details, as parameters:
 
-```json
-{
-  "parties": [
-    {
-      "uid": "8849182c-82ad-4088-a07f-48ead4180515",
-      "kind": "ROLE",
-      "type": "hold_scopes",
-      "name": "hold_scopes",
-      "grants": ["hold_scopes"],
-      "performer": {
-        "uid": "7d44b88c-4199-4bad-97dc-d78268e01398",
-        "kind": "PERSON",
-        "type": "Healthcare professional",
-        "identifiers": [
-          {
-            "issuer": "urn:example:basic-user",
-            "type": "login",
-            "id": "ada",
-            "masked": false,
-            "account": true
-          }
-        ]
-      },
-      "relationships": 0
-    }
-  ],
-  "total": 1
-}
+```sql
+SELECT p FROM PARTY p
+WHERE p/identities/details/items/value/value LIKE $name
+   OR p/details/items/value/id = $identifier
+   OR p/details/items/items/value/id = $identifier
+ORDER BY p/uid/value DESC LIMIT 25
 ```
 
-| Member | What it says |
-|---|---|
-| `type` | The type of party, the text of its `name` attribute (RM `PARTY.type()`). For a role this is the role's name |
-| `name` | The party's own name, the one its `identities` hold. The person above has none, so the member is absent: show what identifies the person, not the type |
-| `name_unknown` | Why a name is absent that the party does hold: `several` names and no single legal one, or a name in `parts`, with its texts in `name_parts` |
-| `identifiers` | The `DV_IDENTIFIER`s of its details. The ones with `account: true` come first: they sign the person in, or name a client. Any other identifier of a person is `masked` to its last four characters |
-| `grants` | The codes of the operations a role grants (see [Operational policy](../access-policy.md)) |
-| `performer` | The party a role is performed by, told in the same way |
-| `roles` | The roles a party lists, told in the same way |
-| `relationships` | How many relationships the party itself holds |
-| `archived_at` | Since when the party is archived |
+The two identifier paths read an identifier held by itself and one held in a
+cluster. `LIKE` compares the case of letters, so send each spelling you accept. The
+parties a row points to, such as `ROLE.performer`, are read by their ids. A
+party that grants something or names a client is answered to an administrator
+only, as its own read is. AQL answers identifiers whole: mask what your user
+need not see. The access log
+names each party the query answered.
 
-Which identifier signs a person in comes from `[authz.party_binding]`: the
-binding key and the user name of the person's template. Every identifier of a
-patient, a `PERSON` of the template of `[authz.party_binding.patient]`, is
-masked.
+## A list of patients
 
-A caller needs what the rest of the Demographic API needs. A party that grants
-something or names a client is listed for an administrator only, as its own
-read is; a `performer` or a role you may not read is left out. Each party an
-answer names gets an entry in the access log.
+ITS-REST reads one EHR by its id or its subject and publishes no list. An
+application lists the records you may read with AQL, the newest first, each with
+the subject its `EHR_STATUS` names:
+
+```sql
+SELECT e/ehr_id/value, e/time_created/value,
+       e/ehr_status/is_queryable, e/ehr_status/is_modifiable,
+       e/ehr_status/subject/external_ref/id/value,
+       e/ehr_status/subject/external_ref/namespace
+FROM EHR e
+ORDER BY e/time_created/value DESC LIMIT 25 OFFSET 0
+
+SELECT COUNT(e/ehr_id/value) FROM EHR e
+```
+
+A second query reads the `PERSON`s of the page. A subject id in the namespace
+`demographic` is the id of a `PERSON`, so compare it with the version ids, as
+`$p0 = "{id}::*"`; a pseudonym or a number of another namespace is an identifier
+the `PERSON` holds:
+
+```sql
+SELECT p FROM PERSON p WHERE p/uid/value LIKE $p0 OR p/uid/value LIKE $p1
+SELECT p FROM PERSON p WHERE p/details/items/value/id matches {$i0, $i1}
+```
+
+Check that the `issuer` of the identifier is the namespace of the subject: two
+issuers may give the same number. A search asks the other way. Find the persons
+by name or date of birth, then the records whose subject is one of them:
+
+```sql
+SELECT p FROM PERSON p
+WHERE p/identities/details/items/value/value LIKE $name
+ORDER BY p/uid/value DESC LIMIT 51
+
+SELECT p FROM PERSON p
+WHERE p/details/items/value/value = $born
+ORDER BY p/uid/value DESC LIMIT 51
+
+SELECT e/ehr_id/value FROM EHR e
+WHERE e/ehr_status/subject/external_ref/id/value = $s0
+   OR (e/ehr_status/subject/external_ref/id/value = $s1
+       AND e/ehr_status/subject/external_ref/namespace = $n1)
+```
+
+These paths name no archetype, so they read a `PERSON` of your own templates
+too. Name the nodes of your archetype to compare the date of birth alone. The
+server enters by an index for an equality that stands on its own and reads far
+more for equalities under an `OR`, so send a query for each path you compare. A
+part of a name is found by an index when it has three characters or more, also
+when an `OR` holds each spelling and path; a shorter part can read the name of
+every person. Fetch one person more than you go on with, and say so when a search
+finds more.
+
+A query over the population leaves out a record that is archived, that is under
+a restriction or that is not queryable, and so does its count. Tell your users
+so, and let them open such a record by its EHR id:
+[whom the record is about](#whom-the-record-is-about) answers for an archived
+one and one that is not queryable.
 
 ## ITEM_TAG
 

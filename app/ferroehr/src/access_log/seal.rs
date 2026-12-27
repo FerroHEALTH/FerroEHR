@@ -68,9 +68,8 @@ struct Queries {
     insert_seal: &'static str,
     /// The seal state moved.
     update_state: &'static str,
-    /// The seals that cover an id in `[$1, $2]`, with whether folded.
-    seals: &'static str,
-    /// The windows after `$1`, up to a budget `$2` of entries.
+    /// The windows after `$1`, up to a budget `$2` of entries, each
+    /// with whether folded.
     next_seals: &'static str,
     /// The digest and last id of window `$1`.
     seal_at: &'static str,
@@ -100,11 +99,6 @@ macro_rules! queries {
                 VALUES ($1, $2, $3, $4, decode($5, 'hex'), decode($6, 'hex'), $7, $8, $9)"),
             update_state: concat!("UPDATE audit.", $state, " SET last_id = $1, window_no = $2, \
                 digest = decode($3, 'hex') WHERE singleton"),
-            seals: concat!("SELECT s.window_no, s.first_id, s.last_id, s.entries, \
-                encode(s.previous_digest, 'hex'), encode(s.digest, 'hex'), \
-                EXISTS (SELECT 1 FROM audit.", $fold, " f WHERE f.window_no = s.window_no) \
-                FROM audit.", $seal, " s WHERE s.last_id >= $1 AND s.first_id <= $2 \
-                ORDER BY s.window_no"),
             next_seals: concat!("WITH next AS ( \
                 SELECT s.*, sum(s.entries) OVER (ORDER BY s.window_no) - s.entries AS before \
                   FROM audit.", $seal, " s WHERE s.window_no > $1 ORDER BY s.window_no \

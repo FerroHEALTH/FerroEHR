@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { done, fixture, get, json, post, put, read, remove, type Answer } from '../answer.ts';
+import { fixture, get, json, post, put, read, type Answer } from '../answer.ts';
 
 /** A stored query's versions, below the root (ITS-REST 1.1.0 Definition API). */
 const STORED_QUERY = /openehr\/v1\/definition\/query\/(.+)/;
 
-/** The stored queries, one with its versions, its run, a saved version and a deleted one. */
+/** The stored queries, one with its versions, its run and a saved version. */
 export const answers: Answer[] = [
     get('openehr/v1/definition/query', fixture('stored-queries.json')),
     get(STORED_QUERY, ({ parts }) => {
@@ -19,5 +19,4 @@ export const answers: Answer[] = [
     // `aql` is the ad hoc run, which the page that writes the query answers.
     post(/openehr\/v1\/query\/(?!aql$)[^/]+/, fixture('stored-query-run.json')),
     post(/openehr\/v1\/query\/[^/]+\/[^/]+/, fixture('stored-query-run.json')),
-    remove(/extensions\/v1\/admin\/query\/[^/]+\/[^/]+/, done),
 ];

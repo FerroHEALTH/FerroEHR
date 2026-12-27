@@ -125,8 +125,8 @@ fn written(text: Option<String>) -> Option<String> {
 #[validate(anyone)]
 pub struct RestrictInput {
     /// The GDPR Art. 18(1) point or `national`.
-    #[validate(required.message("ground"))]
-    ground: Option<String>,
+    #[validate(required.message("ground"), one_of(GROUNDS).message("ground"))]
+    ground: String,
     /// The composition it covers, empty for the whole record.
     #[validate(uuid.message("covers"))]
     covers: Option<Uuid>,
@@ -154,12 +154,6 @@ pub async fn restrict(
     Path(ehr_id): Path<Uuid>,
     Valid(input): Valid<RestrictInput>,
 ) -> laravel::Result<Redirect> {
-    let Some(ground) = input
-        .ground
-        .filter(|ground| GROUNDS.contains(&ground.as_str()))
-    else {
-        invalid!(ground => "ground");
-    };
     let note = match input.note.filter(|note| !note.trim().is_empty()) {
         None => None,
         Some(note) => {
@@ -172,7 +166,7 @@ pub async fn restrict(
     let restrict = Restrict {
         ehr_id,
         vo_id: input.covers,
-        ground,
+        ground: input.ground,
         note,
     };
     match cdr.mark(&credential, Write::Restrict, &restrict).await {

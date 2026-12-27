@@ -469,7 +469,7 @@ fn relations(plan: &Value) -> Vec<String> {
 }
 
 /// The plan of `aql` on the party pool of `db`, built for `policy_parties`.
-async fn plan_of(
+pub(crate) async fn plan_of(
     db: &testkit::TestDb,
     aql: &str,
     policy_parties: ferroehr::aql::sql::readers::PolicyParties,

@@ -315,7 +315,9 @@ async fn a_write_waiting_on_another_raise_of_a_part_writes_its_entry() {
             .await
         })
     };
-    crate::commit_lock_order::wait_for_a_lock_waiter(&pool).await;
+    testkit::lock_waits::queued(&pool, 1)
+        .await
+        .expect("every write waits on the hold");
     raising.commit().await.expect("the first write commits");
     waiting
         .await
@@ -548,7 +550,9 @@ async fn a_raise_that_meets_the_sweeps_removal_is_refused() {
             .await
         })
     };
-    crate::commit_lock_order::wait_for_a_lock_waiter(&pool).await;
+    testkit::lock_waits::queued(&pool, 1)
+        .await
+        .expect("every write waits on the hold");
     sweeping.commit().await.expect("the removal commits");
     let refused = raising
         .await

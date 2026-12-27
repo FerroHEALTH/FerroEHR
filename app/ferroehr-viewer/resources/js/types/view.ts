@@ -38,10 +38,8 @@ export type PatientRow = {
 
 /** One EHR of the patient list (`views::patients::Row`). */
 export type ListedPatient = PatientRow & {
-    compositions: number;
-    lastCommitted: string | null;
-    /** Whether the subject's `PERSON` is archived. */
-    personArchived: boolean;
+    /** When the EHR was created, `null` for a record read by itself. */
+    created: string | null;
 };
 
 /** One composition of a record's list (`views::compositions::Row`). */
@@ -195,11 +193,9 @@ export type NamedParty = {
     /** The type of party, null when its name or its kind says the same. */
     type: string | null;
     name: string | null;
-    nameUnknown: NameUnknown | null;
     identifier: ShownIdentifier | null;
     /** The codes of the operations a role grants. */
     grants: string[];
-    archived: boolean;
 };
 
 /** One row of the party list (`views::party_list::Row`). */
@@ -237,14 +233,10 @@ export type TemplateRow = {
     uploaded: string;
 };
 
-/** One archetype of the archetype list, which is also an archetype's header (`views::archetypes::Row`). */
+/** One archetype of the archetype list (`views::archetypes::Row`). */
 export type ArchetypeRow = {
     id: string;
-    concept: string | null;
     adl: Adl;
-    templates: number;
-    lifecycle: string | null;
-    uploaded: string;
 };
 
 /** A care role: its text, its code and the code's terminology (`cdr::care_write::CareRole`). */
@@ -536,15 +528,3 @@ export type GrantView = {
 
 /** A purpose of use the CDR accepts (`cdr::purpose::Code`). */
 export type Purpose = { code: string; display: string | null };
-
-/** A concept beside another in its hierarchy (`cdr::terminology::Neighbour`). */
-export type Neighbour = { code: string; text: string | null };
-
-/** A concept with its names, its parents and its children (`cdr::terminology::Concept`). */
-export type Concept = {
-    code: string;
-    text: string | null;
-    designations: { language: string | null; use: string | null; text: string }[];
-    parents: Neighbour[];
-    children: Neighbour[];
-};

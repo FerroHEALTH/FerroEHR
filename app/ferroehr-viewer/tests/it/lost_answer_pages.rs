@@ -13,6 +13,7 @@
     reason = "the CDR's answers are built from the canonical JSON fixtures"
 )]
 
+use app::cdr::directory::{HELD, VERSIONS};
 use app::cdr::party_name::party_name;
 use app::views::party_form::Draft;
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
@@ -20,9 +21,10 @@ use openehr_its::json::from_canonical_value;
 use openehr_rm::v1_2::demographic::party::Party;
 use openehr_term::codes::VersionLifecycleState;
 use serde_json::{Value, json};
-use wiremock::matchers::{method, path};
+use wiremock::matchers::{body_partial_json, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
+use crate::care::{CONTRIBUTION, serve_care};
 use crate::lost_answer::{USER, document, lose_the_answer, serve, succession};
 use crate::support::{SESSION_COOKIE, Viewer};
 
@@ -54,9 +56,10 @@ struct Save {
     /// Where the CDR takes the next version, and where it serves them.
     at: String,
     versions: String,
-    /// Where the CDR serves the latest version, and whether in a list.
+    /// Where the CDR serves the latest version.
     latest: String,
-    listed: bool,
+    /// Whether AQL reads the latest version and a contribution commits the next.
+    contributed: bool,
     /// The change type and the reason of the write's audit.
     audit: (&'static str, Option<&'static str>),
     /// The page a save opens.
@@ -105,7 +108,7 @@ fn access(shown: Value, kept: &[usize]) -> Save {
         latest: at.clone(),
         at,
         versions: format!("{EXTENSIONS}/ehr/{EHR}/versioned_ehr_access"),
-        listed: false,
+        contributed: false,
         audit: ("251", Some(REASON)),
         opens: format!("/patients/{EHR}/access"),
     }
@@ -126,7 +129,7 @@ fn status() -> Save {
         latest: at.clone(),
         at,
         versions: format!("{API}/ehr/{EHR}/versioned_ehr_status"),
-        listed: false,
+        contributed: false,
         audit: ("251", Some(REASON)),
         opens: format!("/patients/{EHR}/status"),
     }
@@ -145,8 +148,8 @@ fn directory() -> Save {
         shown: document("directory.json"),
         latest: at.clone(),
         at,
-        versions: format!("{EXTENSIONS}/ehr/{EHR}/versioned_directory"),
-        listed: false,
+        versions: format!("{API}/ehr/{EHR}/directory"),
+        contributed: false,
         audit: ("251", Some(REASON)),
         opens: format!("/patients/{EHR}/directory"),
     }
@@ -184,7 +187,7 @@ fn party(uid: &str, segment: &str, identifier: &str) -> Save {
         at: format!("{API}/demographic/{segment}/{uid}"),
         latest: format!("{versions}/version"),
         versions,
-        listed: false,
+        contributed: false,
         audit: ("251", None),
         opens: format!("/parties/{uid}"),
     }
@@ -210,10 +213,10 @@ fn care(end: bool) -> Save {
             })
         },
         shown: document("care-relationships.json")[0].take(),
-        at: format!("{EXTENSIONS}/care_relationship/{CARE}"),
-        versions: format!("{EXTENSIONS}/versioned_care_relationship/{CARE}"),
-        latest: format!("{EXTENSIONS}/care_relationship"),
-        listed: true,
+        at: CONTRIBUTION.to_owned(),
+        versions: format!("{EXTENSIONS}/demographic/versioned_party_relationship/{CARE}"),
+        latest: String::new(),
+        contributed: true,
         audit: ("251", None),
         opens: page,
     }
@@ -241,6 +244,40 @@ enum Answered {
     Refused,
 }
 
+/// Mounts the two queries that read the versions of the directory: `held`, a
+/// version with its folders, and every version `history` lists.
+async fn serve_directory_versions(viewer: &Viewer, held: &str, history: &Value) {
+    let rows: Vec<Value> = history["items"]
+        .as_array()
+        .expect("the items")
+        .iter()
+        .map(|item| {
+            let audit = &item["audits"][0];
+            json!([
+                item["version_id"]["value"],
+                audit["system_id"],
+                audit["time_committed"],
+                audit["committer"],
+                audit["change_type"]["value"],
+                audit["change_type"]["defining_code"]["code_string"],
+                audit["description"],
+                null,
+            ])
+        })
+        .collect();
+    for (query, rows) in [(HELD, json!([[held]])), (VERSIONS, json!(rows))] {
+        Mock::given(method("POST"))
+            .and(path(format!("{API}/query/aql")))
+            .and(body_partial_json(json!({ "q": query })))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(json!({ "q": "", "rows": rows })),
+            )
+            .with_priority(1)
+            .mount(&viewer.cdr)
+            .await;
+    }
+}
+
 /// The answer to `save` over a CDR whose latest version is `held`, which the
 /// user committed right after the one the page shows with the audit `audit`,
 /// and the content the write sent.
@@ -253,12 +290,13 @@ async fn over(
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     viewer.serve_record().await.expect("the record's reads");
-    let latest = if save.listed {
-        json!([held])
+    let verb = if save.contributed {
+        serve_care(&viewer, &json!([held])).await;
+        "POST"
     } else {
-        held.clone()
+        serve(&viewer, &save.latest, held).await;
+        "PUT"
     };
-    serve(&viewer, &save.latest, &latest).await;
     let subject = format!("{API}/ehr/{EHR}/ehr_status");
     serve(&viewer, &subject, &document("ehr-status.json")).await;
     let next = save.next();
@@ -280,10 +318,11 @@ async fn over(
         &history,
     )
     .await;
+    serve_directory_versions(&viewer, save.replaces(), &history).await;
     match answered {
-        Answered::Lost => lose_the_answer(&viewer, "PUT", &save.at, 412).await,
+        Answered::Lost => lose_the_answer(&viewer, verb, &save.at, 412).await,
         Answered::Refused => {
-            Mock::given(method("PUT"))
+            Mock::given(method(verb))
                 .and(path(&save.at))
                 .respond_with(ResponseTemplate::new(412))
                 .expect(1)
@@ -308,9 +347,12 @@ async fn over(
     let received = viewer.cdr.received_requests().await.unwrap_or_default();
     let sent = received
         .iter()
-        .find(|request| request.method.as_str() == "PUT")
+        .find(|request| request.method.as_str() == verb && request.url.path() == save.at)
         .unwrap_or_else(|| panic!("{} sends no write", save.page));
-    let sent = serde_json::from_slice(&sent.body).expect("the content sent");
+    let mut sent: Value = serde_json::from_slice(&sent.body).expect("the content sent");
+    if save.contributed {
+        sent = sent["versions"][0]["data"].take();
+    }
     (answer, sent)
 }
 

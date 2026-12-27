@@ -11,7 +11,7 @@ import { readStructure } from './rm';
 
 /** The page's words and numbers in English. */
 const by = { magnitude: magnitudeWriter('en'), yes: 'Yes', no: 'No' };
-const how = { symbols: {}, words, by, when: (at: string) => at.slice(0, 16), lasts: durationWriter('en') };
+const how = { words, by, when: (at: string) => at.slice(0, 16), lasts: durationWriter('en') };
 
 describe('readStructure', () => {
     it('reads every element of a tree, one in a cluster by its trail and one without a value by its null flavour', () => {

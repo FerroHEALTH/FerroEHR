@@ -27,11 +27,6 @@ const ALLOWLIST: &[(&str, &str)] = &[
          OpenAPI documentation illustrations, never served wire",
     ),
     (
-        "api/ehr/ehr_access.rs",
-        "utoipa `example = json!(…)` ACCESS_DATA_SCOPE payload on the coverage \
-         operation's docs — a documentation illustration, never served wire",
-    ),
-    (
         "api/demographic/openapi_routes/examples.rs",
         "the payloads the demographic routes' `example = json!(…)` attributes \
          name — OpenAPI documentation illustrations, never served wire",

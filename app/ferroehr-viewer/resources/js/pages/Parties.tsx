@@ -19,7 +19,7 @@ import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
 import { IdentifierCell } from '@/components/IdentifierCell';
-import { PartyName, useRoleWords } from '@/components/PartyName';
+import { PartyName, usePartyWords } from '@/components/PartyName';
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
 import { partyHref, revealIdentifier } from '@/lib/party';
@@ -58,7 +58,7 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
     const { number } = useFormat();
     const locale = useLocale();
     const [term, setTerm] = useState(parties.search);
-    const roleWords = useRoleWords();
+    const words = usePartyWords();
     const { listing, search, kind } = parties;
     const read = listing.state === 'read' ? listing.value : null;
 
@@ -115,7 +115,7 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
             header: t.roles,
             meta: { phone: 'under' },
             enableSorting: false,
-            cell: ({ row }) => row.original.roles.map(roleWords).join(', '),
+            cell: ({ row }) => row.original.roles.map(words).join(', '),
         },
         {
             id: 'relationships',

@@ -187,9 +187,8 @@ trail](ehds-logging.md#the-ehds-logging-elements-mapped).
 
 What counts as **patient data**: every API route except the definition family
 (`/definition/...`: templates, archetypes, stored-query texts), terminology,
-the aggregate counts under `/admin/report`, and the admin routes that manage
-configuration, the retention policy, templates and
-stored queries. The list of exceptions is closed, so a route
+and the admin routes that manage the retention policy, templates and stored
+queries. The list of exceptions is closed, so a route
 added later is judged patient data until it is listed. The health family,
 `/rest/status`, discovery and `/management` are outside the API and never
 judged.

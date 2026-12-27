@@ -2,11 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
-    Alert,
-    AlertDescription,
-    AlertTitle,
     Badge,
-    Button,
     Card,
     CardContent,
     DataTable,
@@ -19,13 +15,10 @@ import {
     type DataTableColumn,
     type PageSize,
 } from '@ferrohealth/ui';
-import { Head, Link, router, usePage } from '@inertiajs/react';
-import { useState } from 'react';
+import { Head, Link, router } from '@inertiajs/react';
 
 import { FailureNote } from '@/components/FailureNote';
-import { EraseLogEntry, type Erasable } from '@/components/EraseLogEntry';
 import { PatientCell, type Subject } from '@/components/PatientCell';
-import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
 import { useLogWords } from '@/lib/access-log';
 import { fill } from '@/lib/format';
@@ -42,15 +35,10 @@ type Row = { listed: LogListed; ehrId: string | null; subject: Subject; authoris
 /** What the page shows (`views::access_review::Filters`). */
 type Filters = { from: string; to: string; refused: boolean; ground: Ground | null; page: number; size: PageSize };
 
-/** What a verification of the chain found (`views::access_review::Verified`). */
-type Verified = { intact: boolean; sealed: string | null };
-
 /** The page's props (`views::access_review::Review`). */
 type Review = {
     filters: Filters;
     listing: Part<{ rows: Row[]; total: number; emergency: number; refused: number }>;
-    checkpoint: Part<{ sequence: number; sealed: string } | null>;
-    verified: Part<Verified> | null;
 };
 
 /** The grounds the facet offers. */
@@ -66,59 +54,20 @@ const queryOf = (filters: Filters) => ({
     size: String(filters.size),
 });
 
-/** What the verification of the chain found, or how it failed. */
-function VerifiedAlert({ verified }: Readonly<{ verified: Part<Verified> }>) {
-    const t = useViewerMessages().accessReview;
-    const { moment } = useFormat();
-    if (verified.state === 'failed') return <FailureNote failure={verified.failure} />;
-    const { intact, sealed } = verified.value;
-    if (sealed === null) {
-        return (
-            <Alert>
-                <AlertTitle>{t.unsealed}</AlertTitle>
-                <AlertDescription>{t.unsealedLine}</AlertDescription>
-            </Alert>
-        );
-    }
-    return (
-        <Alert variant={intact ? 'default' : 'destructive'}>
-            <AlertTitle>{intact ? t.intact : t.damaged}</AlertTitle>
-            <AlertDescription>{fill(intact ? t.intactLine : t.damagedLine, { date: moment(sealed) })}</AlertDescription>
-        </Alert>
-    );
-}
-
 /**
  * The access log review: every access to every record of a range of days, a page at a time, each
- * patient by name, birth date and sex with the masked subject id, and the check of the log's chain.
+ * patient by name, birth date and sex with the masked subject id.
  */
 export default function AccessReview({ review }: Readonly<{ review: Review }>) {
     const t = useViewerMessages().accessReview;
     const log = useViewerMessages().accessLog;
     const words = useLogWords();
     const { number, moment, dayRange } = useFormat();
-    const [verifying, setVerifying] = useState(false);
-    const [signing, setSigning] = useState(false);
-    const [erased, setErased] = useState<Erasable | null>(null);
-    const errors: Partial<Record<string, string>> = usePage().props.errors;
-    const { filters, listing, checkpoint, verified } = review;
+    const { filters, listing } = review;
     const read = listing.state === 'read' ? listing.value : null;
 
     const visit = (changed: Partial<Filters>) =>
         router.get('/access-log', queryOf({ ...filters, page: 0, ...changed }));
-    const search = new URLSearchParams(queryOf(filters)).toString();
-    const verify = () =>
-        router.post(
-            `/access-log?${search}`,
-            {},
-            { preserveScroll: true, onStart: () => setVerifying(true), onFinish: () => setVerifying(false) },
-        );
-    const sign = () =>
-        router.post(
-            `/access-log/checkpoint?${search}`,
-            {},
-            { preserveScroll: true, onStart: () => setSigning(true), onFinish: () => setSigning(false) },
-        );
 
     const columns: DataTableColumn<Row>[] = [
         {
@@ -201,35 +150,15 @@ export default function AccessReview({ review }: Readonly<{ review: Review }>) {
             enableSorting: false,
             cell: ({ row }) => {
                 const { listed, ehrId } = row.original;
-                if (listed.kind !== 'entry') return null;
-                return (
-                    <span className="flex items-center justify-end gap-2">
-                        {ehrId === null ? null : (
-                            <Link
-                                href={logEntryHref(ehrId, listed.uid)}
-                                className="text-primary underline-offset-4 hover:underline"
-                                aria-label={fill(log.openEntry, { date: moment(listed.recorded) })}
-                            >
-                                {log.open}
-                            </Link>
-                        )}
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            aria-label={fill(t.eraseEntry, { date: moment(listed.recorded) })}
-                            onClick={() =>
-                                setErased({
-                                    uid: listed.uid,
-                                    recorded: listed.recorded,
-                                    who: words.who(listed.accessor),
-                                })
-                            }
-                        >
-                            {t.erase}
-                        </Button>
-                    </span>
-                );
+                return listed.kind === 'entry' && ehrId !== null ? (
+                    <Link
+                        href={logEntryHref(ehrId, listed.uid)}
+                        className="text-primary underline-offset-4 hover:underline"
+                        aria-label={fill(log.openEntry, { date: moment(listed.recorded) })}
+                    >
+                        {log.open}
+                    </Link>
+                ) : null;
             },
             meta: { oneLine: true },
         },
@@ -246,39 +175,15 @@ export default function AccessReview({ review }: Readonly<{ review: Review }>) {
         <>
             <Head title={t.title} />
             <div className="flex flex-col gap-6">
-                <PageHeader
-                    title={t.title}
-                    description={t.line}
-                    secondary={
-                        <Button type="button" variant="outline" disabled={verifying} onClick={verify}>
-                            {t.verify}
-                        </Button>
-                    }
-                />
-                <div role="status" className="empty:hidden">
-                    {verified ? <VerifiedAlert verified={verified} /> : null}
-                </div>
+                <PageHeader title={t.title} description={t.line} />
                 <Card className="py-4">
-                    <CardContent className="flex flex-row flex-wrap items-center justify-between gap-4 px-4">
-                        <div className="flex min-w-0 flex-col gap-1">
-                            <h2 className="text-sm font-medium">{t.checkpoint}</h2>
-                            {checkpoint.state === 'failed' ? (
-                                <FailureNote failure={checkpoint.failure} />
-                            ) : (
-                                <p className="text-muted-foreground text-sm">
-                                    {checkpoint.value === null
-                                        ? t.noCheckpoint
-                                        : fill(t.checkpointLine, {
-                                              date: moment(checkpoint.value.sealed),
-                                              sequence: number(checkpoint.value.sequence),
-                                          })}
-                                </p>
-                            )}
-                            <RefusalAlert code={errors.checkpoint} explain={t.signRefused} />
-                        </div>
-                        <Button type="button" variant="outline" disabled={signing} onClick={sign}>
-                            {t.sign}
-                        </Button>
+                    <CardContent className="flex min-w-0 flex-col gap-1 px-4">
+                        <h2 className="text-sm font-medium">{t.integrity}</h2>
+                        <p className="text-muted-foreground text-sm">{t.integrityLine}</p>
+                        <code className="text-sm break-words">ferroehr access-log verify</code>
+                        <code className="text-sm break-words">ferroehr access-log checkpoint</code>
+                        <p className="text-muted-foreground text-sm">{t.eraseLine}</p>
+                        <code className="text-sm break-words">ferroehr access-log erase</code>
                     </CardContent>
                 </Card>
                 {cards.length > 0 ? (
@@ -340,7 +245,6 @@ export default function AccessReview({ review }: Readonly<{ review: Review }>) {
                     }
                 />
                 <LoggedNote>{t.logged}</LoggedNote>
-                {erased ? <EraseLogEntry entry={erased} search={search} onClose={() => setErased(null)} /> : null}
             </div>
         </>
     );

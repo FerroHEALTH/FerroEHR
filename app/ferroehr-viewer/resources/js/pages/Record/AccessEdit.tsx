@@ -52,7 +52,7 @@ import type { AccessDirective, AccessSettings, Part, PatientRow } from '@/types/
 /** The page's props (`handlers::access::edit`). */
 type Props = {
     ehrId: string;
-    record: Part<PatientRow>;
+    record: Part<PatientRow> | null;
     settings: Part<AccessSettings>;
     now: string;
 };
@@ -226,10 +226,8 @@ function EditForm({
         event.preventDefault();
         form.put(recordHref(ehrId, 'access'));
     };
-    const rowError = Object.keys(errors).some((key) => key.startsWith('directives.'))
-        ? t.directiveErrors.name
-        : undefined;
-    const directiveError = errors.directives ? t.directiveErrors[errors.directives] : rowError;
+    const refused = Object.keys(errors).find((key) => key === 'directives' || key.startsWith('directives.'));
+    const directiveError = refused && (t.directiveErrors[errors[refused] ?? ''] ?? t.directiveErrors.name);
     const reasonError = errors.reason ? t.reasonErrors[errors.reason] : undefined;
     const shown = (row: Row): AccessDirective =>
         row.kept === undefined
@@ -420,7 +418,7 @@ export default function RecordAccessEdit({ ehrId, record, settings, now }: Reado
 RecordAccessEdit.layout = (props: Props): FrameProps => ({
     crumbs: [
         { nav: 'patients', href: '/patients' },
-        props.record.state === 'read' && props.record.value.name
+        props.record?.state === 'read' && props.record.value.name
             ? { title: props.record.value.name, href: recordHref(props.ehrId) }
             : { nav: 'record', href: recordHref(props.ehrId) },
         { nav: 'accessEdit' },

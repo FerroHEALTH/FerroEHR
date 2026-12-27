@@ -11,8 +11,8 @@
 //! terminology in a version container of its own, so a read of its source
 //! shows it there, read from the same store (draft access control package,
 //! The Relationship Store, conformance point AC-8). A care relationship is
-//! shown only to a caller that may read it on the care relationship
-//! resources (`care_visible`), and is logged per subject as they log it;
+//! shown only to a caller that may read it by its uid
+//! (`care_visible`), and is logged per subject as they log it;
 //! every other relationship is shown under the need of its own resource and
 //! logged by its container. No openEHR spec governs this: our own design over
 //! the draft package.
@@ -47,8 +47,8 @@ pub struct SourceRelationships {
     /// The relationship bodies the read shows, ordered by container.
     pub bodies: Vec<Value>,
     /// The containers of the shown relationships that are no care
-    /// relationship, each an access record of its own.
-    pub containers: Vec<String>,
+    /// relationship, which the access record names.
+    pub containers: Vec<Uuid>,
     /// The subjects the shown care relationships reveal.
     pub revealed: Revealed,
 }
@@ -178,7 +178,7 @@ impl FerroEhrService {
                 }
                 continue;
             }
-            out.containers.push(container.to_string());
+            out.containers.push(container.0);
             out.bodies.push(body);
         }
         Ok(out)

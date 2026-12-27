@@ -279,7 +279,7 @@ impl Builder<'_> {
     /// `LATEST_VERSION` root of an indexed type with no other condition, no
     /// contained source, no WHERE clause, no `DISTINCT`, a `LIMIT`, every
     /// SELECT column a path of the root's own data through single-valued
-    /// steps, which all bind after the page, and every sort key a promoted
+    /// steps and no list, which all bind after the page, and every sort key a promoted
     /// column of the root.
     fn late_eligible(&self, plan: &StreamPlan, root: &RmSource) -> bool {
         let ir = self.ir;
@@ -288,6 +288,7 @@ impl Builder<'_> {
                 if leaf.source.0 == plan.root()
                     && !leaf.is_whole_object()
                     && leaf.root_predicate.is_none()
+                    && !leaf.fragment_multi_valued()
                     && leaf.anchor.iter().all(|step| !step.multi_valued))
         };
         matches!(root.scope, VersionScope::Latest)

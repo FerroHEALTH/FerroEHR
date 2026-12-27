@@ -37,15 +37,13 @@ upload day. **Download OPT** saves an ADL 1.4 template's operational
 template as XML; an ADL 2 template offers **Download source**.
 **Build a query** opens the query builder on an ADL 1.4 template.
 
-**More** holds two actions:
+**Download an example composition**, under **More**, saves the canonical JSON the CDR
+generates for the template
+(`GET /definition/template/{release}/{template_id}/example`).
 
-- **Download an example composition** saves the canonical JSON the CDR
-  generates for the template
-  (`GET /definition/template/{release}/{template_id}/example`).
-- **Delete template** asks for the template id and then calls the CDR's own
-  `DELETE /admin/template/{template_id}` below `extensions/v1`, which
-  needs the admin API and the ADMIN role. While a composition uses the template the CDR answers `409`,
-  and the page says so.
+Whoever runs the CDR deletes a template, once no composition uses it, with a
+command the **Source** tab names to an administrator
+([Deleting a template](../templates-validation.md#deleting-a-template)).
 
 The page has four tabs:
 
@@ -63,8 +61,7 @@ The page has four tabs:
   version and languages. A FLAT path is the web template ids from the root
   joined by `/` (Simplified Formats, "FLAT format").
 - **Source:** an ADL 1.4 template as its OPT (`Accept: application/xml`) or
-  as ADL 2, one converted source per archetype root from the CDR's
-  `GET /definition/template/adl1.4/{template_id}/adl2` below `extensions/v1`.
+  as ADL 2, which the viewer converts from the OPT, one source per archetype root.
   An ADL 2 template shows its source (`Accept: text/plain`). The size and the SHA-256 of the
   text stand above it.
 - **Compositions:** the compositions committed against the template, at
@@ -82,8 +79,8 @@ and the version. The list is an AQL query run as you
 the records you may not read and writes your view to its access log.
 
 - **Search by patient** takes a part of a name, a date of birth, an
-  identifier or an EHR id and asks the CDR's patient list. A search that finds
-  more than 20 patients lists nothing and says how many it found.
+  identifier or an EHR id, as the [patient list](patients.md) does. A search
+  that finds more than 20 patients lists nothing and says so.
 - **Period** keeps the last 7, 30 or 365 days by the start of the context.
 - **Composer** offers the first 200 composers by name.
 

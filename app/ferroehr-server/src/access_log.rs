@@ -24,9 +24,35 @@ use ferroehr::versioning::signature::signer::Signer;
 use ferroehr::versioning::signature::trust::TrustedCertificates;
 use sqlx::PgPool;
 
+use crate::operator::{Operator, text};
+
+mod erase;
+
 /// `ferroehr access-log …` subcommands.
 #[derive(Debug, Subcommand)]
 pub enum AccessLogCmd {
+    /// The log as a whole.
+    #[command(flatten)]
+    Log(LogCmd),
+    /// Replace an entry by its tombstone before its retention ends, on the
+    /// ground of the law that orders it, and print the tombstone. It cannot be
+    /// undone. The log names the erasure and who ran it.
+    Erase {
+        /// The file with the erasure, a JSON object of `uid`, the entry's, and
+        /// `grounds`, one or more `DV_CODED_TEXT` naming the provisions that
+        /// order it; `-` reads standard input. The log shows the grounds, so
+        /// they name no person.
+        #[arg(long, value_name = "FILE", default_value = "-")]
+        input: PathBuf,
+        /// Who runs it.
+        #[command(flatten)]
+        operator: Operator,
+    },
+}
+
+/// The subcommands on the log as a whole.
+#[derive(Debug, Subcommand)]
+pub enum LogCmd {
     /// Print the checkpoint of the head of the access log, sealing it with the
     /// keyring's key when no append sealed it.
     Checkpoint,
@@ -130,7 +156,7 @@ pub fn spawn_schedule(
 ///
 /// # Errors
 /// The configuration does not load, the database or the keyring fails, the
-/// log does not verify, or a file does not read or write.
+/// log does not verify, an erasure is refused, or a file does not read or write.
 #[expect(
     clippy::print_stdout,
     reason = "the access-log subcommands' PURPOSE is console output \
@@ -141,6 +167,12 @@ pub async fn run(
     file: Option<&Path>,
     sets: &[(String, String)],
 ) -> anyhow::Result<()> {
+    let cmd = match cmd {
+        AccessLogCmd::Erase { input, operator } => {
+            return erase::run(&text(input).await?, operator, file, sets).await;
+        }
+        AccessLogCmd::Log(cmd) => cmd,
+    };
     let config = ferroehr::config::load(file, sets)?;
     config.validate()?;
     let signer =
@@ -148,15 +180,15 @@ pub async fn run(
     let pools = crate::pools::connect(&config, crate::pools::Opening::OneShot).await?;
     let checkpoints = build(&config, pools.audit.clone(), signer)?;
     let outcome = match cmd {
-        AccessLogCmd::Checkpoint => match checkpoints.seal().await? {
+        LogCmd::Checkpoint => match checkpoints.seal().await? {
             Some(checkpoint) => {
                 println!("{}", serde_json::to_string_pretty(&checkpoint)?);
                 Ok(())
             }
             None => Err(anyhow::anyhow!("the access log is empty: nothing to seal")),
         },
-        AccessLogCmd::Verify { checkpoint } => verify(&checkpoints, checkpoint.as_deref()).await,
-        AccessLogCmd::Export { ehr_id, output } => {
+        LogCmd::Verify { checkpoint } => verify(&checkpoints, checkpoint.as_deref()).await,
+        LogCmd::Export { ehr_id, output } => {
             let export = checkpoints.export(ehr_id).await?;
             let written = serde_json::to_string_pretty(&export)?;
             match output.as_deref() {
@@ -168,7 +200,7 @@ pub async fn run(
             }
             Ok(())
         }
-        AccessLogCmd::Import { input } => {
+        LogCmd::Import { input } => {
             let text = tokio::fs::read_to_string(input)
                 .await
                 .with_context(|| format!("reading the export {}", input.display()))?;

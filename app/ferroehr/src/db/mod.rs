@@ -359,7 +359,7 @@ pub enum DbError {
          baseline over the v5 schema. Prepare a new, empty database for v6 and start this server \
          against it, then move the records: dump them with the v5 server's archive export \
          (`POST /ferroehr/rest/extensions/v1/admin/dump`) and load the archive into \
-         this server (`POST /ferroehr/rest/extensions/v1/admin/load`)"
+         v6 with `ferroehr load`"
     )]
     V5Database {
         /// The v5 schema whose migration bookkeeping was found.

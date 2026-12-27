@@ -27,7 +27,7 @@ use uuid::Uuid;
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
-use crate::ids::{EhrId, VoId};
+use crate::ids::EhrId;
 use crate::storage::error::StorageError;
 use crate::storage::version_repo::meta::{CurrentMeta, current_meta_row};
 
@@ -318,34 +318,11 @@ pub struct EhrSummaryRead {
     pub access_revision: crate::storage::access_projection::Revision,
 }
 
-/// The versioned-object id of the EHR's directory — `EHR.directory`
-/// (`folders.item(1)`, RM ehr, EHR class `Directory_in_folders`).
-///
-/// Resolved as the lowest-`rank` LIVE hierarchy, falling back to the
-/// lowest-`rank` still-existing one so a read after a logical delete resolves
-/// to the deleted version (→ 204) rather than 404. `None` when the EHR
-/// indexes no hierarchy.
-///
-/// # Errors
-/// Returns [`StorageError::Database`] on a driver failure.
-pub async fn directory_vo(pool: &PgPool, ehr_id: EhrId) -> Result<Option<VoId>, StorageError> {
-    Ok(sqlx::query_scalar(
-        "SELECT f.vo_id FROM ehr_folder f \
-         JOIN version v ON v.vo_id = f.vo_id \
-         JOIN vo_head h ON h.vo_id = v.vo_id AND h.trunk_head_sys_version = v.sys_version \
-         WHERE f.ehr_id = $1 \
-         ORDER BY (v.lifecycle_state = '523'), f.rank \
-         LIMIT 1",
-    )
-    .bind(ehr_id)
-    .fetch_optional(&mut *acquire(pool).await?)
-    .await?)
-}
-
 /// Resolves the EHR's directory slot and its current version metadata.
 ///
-/// One `ehr_folder`⋈`version`⋈`audit` statement, ordered live-first by `rank`
-/// (the slot resolution [`directory_vo`] applies), projecting the current
+/// One `ehr_folder`⋈`version`⋈`audit` statement, ordered live-first by `rank`,
+/// so a read after a logical delete resolves to the deleted version (→ 204)
+/// rather than 404, projecting the current
 /// trunk version's `VERSION_TREE_ID` column ints, stored
 /// `creating_system_id` and audit `time_committed`; `None` when the EHR
 /// indexes no folder hierarchy. No openEHR spec governs the `ehr_folder`

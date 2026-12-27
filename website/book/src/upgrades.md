@@ -22,12 +22,12 @@ How to move a running deployment to a new release, and how long a release is sup
 - **Sweep for stale decomposition after a release that changes how content is
   decomposed.** The version body is unaffected and every read serves it
   correctly; what is stale is the decomposed index over it, which a
-  row-level query predicate depends on. `POST /ferroehr/rest/extensions/v1/admin/integrity/verify`
+  row-level query predicate depends on. `ferroehr integrity verify`
   reports each such version as `stale_decomposition` and
-  `POST /ferroehr/rest/extensions/v1/admin/integrity/rebuild-nodes`, run once unscoped, rewrites the
+  `ferroehr integrity rebuild-nodes`, run once unscoped, rewrites the
   rows from the stored document. The changelog names the affected object type
-  at each release that needs it. Both routes are on
-  [Admin & messaging APIs](storage-admin-apis.md#storage-integrity).
+  at each release that needs it. Both commands are on
+  [Storage integrity](storage-admin-apis.md#storage-integrity).
 - **Memberships move once, at the first boot of 6.0.0.** A store written by an
   earlier 6.0.0 pre-release holds each membership (`member_of`, and a Group
   membership of the membership archetype) in its member's party version. The
@@ -319,7 +319,7 @@ Preview an upgrade against what you have installed with
 `helm diff`, or render the new chart version and read it:
 
 ```shell
-helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc17 \
+helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc18 \
   -n ferroehr -f my-values.yaml | less
 ```
 
@@ -343,7 +343,7 @@ The check that closes that gap runs the image against your rendered
 configuration:
 
 ```shell
-FERROEHR_IMAGE=ghcr.io/ferrohealth/ferroehr:6.0.0-rc16 \
+FERROEHR_IMAGE=ghcr.io/ferrohealth/ferroehr:6.0.0-rc17 \
   deploy/helm/ci/boot-check.sh my-values.yaml
 ```
 

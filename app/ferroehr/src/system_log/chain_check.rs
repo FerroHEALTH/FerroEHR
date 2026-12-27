@@ -181,8 +181,8 @@ impl ChainCheck {
                 tracing::error!(
                     findings = total,
                     "the audit trail is damaged: records were modified or deleted outside \
-                     retention; see ferroehr audit-chain verify and POST \
-                     /admin/access-log/verify"
+                     retention; see ferroehr audit-chain verify and ferroehr \
+                     access-log verify"
                 );
                 findings.truncate(KEPT_FINDINGS);
                 for finding in &findings {

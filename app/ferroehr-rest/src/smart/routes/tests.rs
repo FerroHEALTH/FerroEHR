@@ -128,24 +128,6 @@ fn the_callers_own_routes_need_a_caller_and_no_grant() {
     }
 }
 
-/// The access log has its own access control, which its handler applies,
-/// so its routes need an authenticated caller and no clinical grant.
-#[test]
-fn the_access_log_needs_a_caller_and_no_clinical_grant() {
-    let table = routes();
-    let ext = "/ferroehr/rest/extensions/v1";
-    for template in [
-        format!("{ext}/ehr/{{ehr_id}}/access_log"),
-        format!("{ext}/ehr/{{ehr_id}}/access_log/{{uid}}"),
-    ] {
-        assert_eq!(
-            table.need(&Method::GET, Some(&template), &template),
-            Need::Now(Requirement::Caller),
-            "{template}"
-        );
-    }
-}
-
 #[test]
 fn the_families_follow_the_operation() {
     let table = routes();
@@ -276,39 +258,22 @@ fn the_demographic_api_needs_a_granted_client_or_the_product_scope() {
     }
 }
 
-/// The care relationship resources carry the DEMOGRAPHIC API's need on
-/// every method, the patient's own credential included (#6076).
+/// A care relationship is written with a contribution and its versions are
+/// read by its uid, each under the DEMOGRAPHIC API's need, the patient's own
+/// credential included (#6076).
 #[test]
-fn the_care_relationship_resources_need_what_the_demographic_api_needs() {
+fn a_care_relationship_is_written_and_read_under_the_demographic_need() {
     let table = routes();
-    let ext = "/ferroehr/rest/extensions/v1";
+    let versioned = "/ferroehr/rest/extensions/v1/demographic/versioned_party_relationship/\
+                     {versioned_object_uid}";
     for (method, template) in [
-        (Method::GET, format!("{ext}/care_relationship")),
-        (Method::POST, format!("{ext}/care_relationship")),
-        (
-            Method::GET,
-            format!("{ext}/care_relationship/{{relationship_uid}}"),
-        ),
-        (
-            Method::PUT,
-            format!("{ext}/care_relationship/{{relationship_uid}}"),
-        ),
-        (
-            Method::DELETE,
-            format!("{ext}/care_relationship/{{relationship_uid}}"),
-        ),
-        (
-            Method::GET,
-            format!("{ext}/demographic/person/{{uid_based_id}}/care_relationship"),
-        ),
         (
             Method::POST,
-            format!("{ext}/demographic/person/{{uid_based_id}}/care_relationship"),
+            "/ferroehr/rest/openehr/v1/demographic/contribution".to_owned(),
         ),
-        (
-            Method::GET,
-            format!("{ext}/versioned_care_relationship/{{relationship_uid}}/revision_history"),
-        ),
+        (Method::GET, versioned.to_owned()),
+        (Method::GET, format!("{versioned}/revision_history")),
+        (Method::GET, format!("{versioned}/version/{{version_uid}}")),
     ] {
         assert_eq!(
             table.need(&method, Some(&template), &template),
@@ -355,8 +320,8 @@ fn the_outbox_feed_needs_the_outbox_scope_alone() {
         assert!(check(&requirement, &reader).is_ok());
         assert!(check(&requirement, &platform).is_err());
     }
-    let report = format!("{ext}/admin/report/statistics");
-    let Need::Now(requirement) = table.need(&Method::GET, Some(&report), &report) else {
+    let other = format!("{ext}/admin/retention/policy");
+    let Need::Now(requirement) = table.need(&Method::GET, Some(&other), &other) else {
         panic!("an admin route is checked at once");
     };
     assert!(
@@ -386,8 +351,8 @@ fn the_existence_check_needs_the_existence_scope_alone() {
             "{other}"
         );
     }
-    let report = format!("{ext}/admin/report/statistics");
-    let Need::Now(requirement) = table.need(&Method::GET, Some(&report), &report) else {
+    let other = format!("{ext}/admin/retention/policy");
+    let Need::Now(requirement) = table.need(&Method::GET, Some(&other), &other) else {
         panic!("an admin route is checked at once");
     };
     assert!(

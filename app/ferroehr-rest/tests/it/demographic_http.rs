@@ -707,10 +707,6 @@ async fn versioned_party_relationship_reads_emit_versioning_headers() {
 
     for (uri, expected_etag) in [
         (
-            format!("{EXT}/demographic/versioned_party_relationship/{vo}"),
-            vo.clone(),
-        ),
-        (
             format!("{EXT}/demographic/versioned_party_relationship/{vo}/revision_history"),
             vo.clone(),
         ),
@@ -823,40 +819,6 @@ async fn party_relationship_delete_needs_the_version_uid() {
     .build();
     let (status, _h, body) = send(&app, req).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "version id: {body}");
-}
-
-#[tokio::test]
-async fn versioned_party_relationship_is_mounted() {
-    // A created relationship reads back its `VERSIONED_PARTY_RELATIONSHIP` as
-    // `200`; an unmounted path would `404`.
-    let (_pg, app) = common::app(common::api_config(false)).await;
-    let ovid = create(&app, "party_relationship", &held_relationship(&app).await).await;
-    let vo = vo_of(&ovid);
-
-    let req = common::req(
-        "GET",
-        format!("{EXT}/demographic/versioned_party_relationship/{vo}"),
-    )
-    .build();
-    let (status, v) = common::send_json(&app, req).await;
-    assert_eq!(status, StatusCode::OK, "v: {v}");
-    // The ehr-less relationship version spine serves the base RM
-    // `VERSIONED_OBJECT` — no `VERSIONED_PARTY_RELATIONSHIP` class exists in
-    // the RM demographic package — and its mandatory `owner_id` names the
-    // SERVING SYSTEM: an `OBJECT_REF` `{namespace: local, type: SYSTEM}` over a
-    // `HIER_OBJECT_ID`, per the released `VersionedParty` example (vendored
-    // ITS-REST OAS `demographic-codegen.openapi.yaml`). It is NOT a
-    // self-reference to the relationship's own container, which would merely
-    // duplicate the sibling `uid`.
-    assert_eq!(v["_type"], "VERSIONED_OBJECT");
-    assert_eq!(v["owner_id"]["_type"], "OBJECT_REF");
-    assert_eq!(v["owner_id"]["namespace"], "local");
-    assert_eq!(v["owner_id"]["type"], "SYSTEM");
-    assert_eq!(v["owner_id"]["id"]["_type"], "HIER_OBJECT_ID");
-    assert_ne!(
-        v["owner_id"]["id"]["value"], v["uid"]["value"],
-        "owner_id must name the owning system, never re-state the container uid"
-    );
 }
 
 /// The ITS-REST overview committal-header merge requirement holds on the

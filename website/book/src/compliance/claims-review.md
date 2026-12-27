@@ -2036,3 +2036,31 @@ Read on the release branch of the FerroEHR release candidate 6.0.0-rc16.
 - The texts named above as not read.
 - The public sandbox serves 6.0.0-rc15 until this candidate is rolled onto it by hand after its release (`deploy/hosted/README.md`, #6717).
 - The performance verdict of a release candidate is advisory.
+
+## The review of 2026-12-26, for 6.0.0-rc17
+
+**Extent:** partial. Not every text in scope was read for this release.
+
+- **Read, changed lines alone, since 6.0.0-rc16:** the pages of this book, the `README.md`, the text of the landing page and the README of the public sandbox. Of the [control matrix](control-matrix.md), its introduction and not its rows.
+- **Read whole:** the OCI labels of the three images and the Helm chart's description.
+- **Searched:** what this book, the `README.md`, `SECURITY.md` and the landing page say about recording every access, every read and every query; the earlier version numbers.
+- **Not read:** the unchanged rest of this book, the READMEs of the `openehr-*` crates, the viewer's About section and footer, and the pages of the public sandbox.
+
+Read on the release branch of the FerroEHR release candidate 6.0.0-rc17.
+
+### Changed on 2026-12-26, for 6.0.0-rc17
+
+- **What the access log names:** the record of an AQL query over parties (`FROM PERSON`, `FROM PARTY` and the like) does not say whose data it read, and neither does that of a `SELECT DISTINCT`. The texts said that every access is recorded, or that a query names every EHR it served, without that limit. The [audit page](../audit.md#what-a-querys-record-does-not-name) now states it, and these name it: the `README.md`, the [access log](../access-log.md), [querying with AQL](../querying-aql.md), the [threat model](../threat-model.md), the [access model](../explanation/access-model.md), [configuration](../installation/configuration.md), the viewer's [access log](../viewer/access-log.md) and [start page](../viewer/index.md), the [intended purpose](intended-purpose.md), the [compliance overview](index.md), [shared responsibility](shared-responsibility.md) for EHDS Art. 9, the [logging checklist](logging-checklist.md), the [logging performance](logging-performance.md), the [hazard log](hazard-log.md), the [CRA risk assessment](cra-risk-assessment.md) and the [CRA user information](cra-user-information.md).
+- **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), [upgrades](../upgrades.md), the chart README and [verifying releases](../verifying-releases.md) name image 6.0.0-rc17.
+
+### Read and kept on 2026-12-26, for 6.0.0-rc17
+
+- What the changed lines say about functions, interoperability and security, beside the changes above.
+
+### Left open on 2026-12-26, for 6.0.0-rc17
+
+- The [control matrix](control-matrix.md) lists access logging for reads and queries, aligned with NEN 7513 and EHDS Art. 9, as shipped (#3156). Its rows are made from the tracker, so the limit above does not stand there.
+- The viewer's own page of the access log says "Every access to every record", without that limit.
+- The texts named above as not read, and the pages of the FerroHEALTH book about the EHR system.
+- The public sandbox serves 6.0.0-rc16 until this candidate is rolled onto it by hand after its release (`deploy/hosted/README.md`, #6717).
+- The performance verdict of a release candidate is advisory.

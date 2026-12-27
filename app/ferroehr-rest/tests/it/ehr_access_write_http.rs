@@ -52,7 +52,7 @@ async fn new_ehr(app: &Router) -> (String, String) {
 }
 
 /// The `EHR_ACCESS` whose settings are `settings`.
-fn ehr_access(settings: &Value) -> Value {
+pub(crate) fn ehr_access(settings: &Value) -> Value {
     json!({
         "_type": "EHR_ACCESS",
         "archetype_node_id": "openEHR-EHR-EHR_ACCESS.generic.v1",
@@ -103,6 +103,15 @@ async fn versions(app: &Router, ehr: &str) -> usize {
         .map_or(0, Vec::len)
 }
 
+/// The newest `EHR_ACCESS` version of `ehr`, as a query answers the
+/// controller.
+async fn newest(app: &Router, ehr: &str) -> Value {
+    crate::ehr_access_read_http::queried_versions(app, ehr, "root")
+        .await
+        .expect("the rows")
+        .remove(0)
+}
+
 /// The controller replaces the settings: the answer names the new version in
 /// its `ETag` and its `Location` under the extensions root, the read returns
 /// the settings unchanged, and the version's committer is the caller the
@@ -151,19 +160,12 @@ async fn the_controller_replaces_the_settings() {
         "the settings come back unchanged"
     );
 
-    let uri = format!("{EXT}/ehr/{ehr}/versioned_ehr_access/version/{second}");
-    let (status, body) = send(&app, "GET", &uri, "root", None, None).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let written: Value = serde_json::from_str(&body).expect("JSON");
-    let audit = &written["commit_audit"];
-    assert_eq!(
-        audit["change_type"]["defining_code"]["code_string"],
-        json!("251"),
-        "{audit}"
-    );
+    let written = newest(&app, &ehr).await;
+    assert_eq!(written["version_uid"], json!(second));
+    assert_eq!(written["change_type"], json!("251"), "{written}");
     assert!(
-        audit["committer"].to_string().contains("root"),
-        "the server's committer for root: {audit}"
+        written["committer"].to_string().contains("root"),
+        "the server's committer for root: {written}"
     );
 
     let (status, _, answer) = put(
@@ -211,18 +213,13 @@ async fn a_gate_keeper_replaces_the_settings() {
         headers.get(header::ETAG).and_then(|v| v.to_str().ok()),
         Some(format!("W/\"{third}\"").as_str())
     );
-    let uri = format!("{EXT}/ehr/{ehr}/versioned_ehr_access/version/{third}");
-    let (status, body) = send(&app, "GET", &uri, "root", None, None).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let written: Value = serde_json::from_str(&body).expect("JSON");
+    let written = newest(&app, &ehr).await;
+    assert_eq!(written["version_uid"], json!(third));
     assert!(
-        written["commit_audit"]["committer"]
-            .to_string()
-            .contains("nurse"),
-        "the server's committer for the nurse: {}",
-        written["commit_audit"]
+        written["committer"].to_string().contains("nurse"),
+        "the server's committer for the nurse: {written}"
     );
-    assert_eq!(written["data"]["settings"], settings);
+    assert_eq!(written["settings"], settings);
 }
 
 /// An `If-Match` that names a version other than the current one is `412`

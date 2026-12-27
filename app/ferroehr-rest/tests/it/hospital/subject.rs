@@ -9,6 +9,7 @@
 
 use std::time::{Duration, Instant};
 
+use ferroehr::ids::EhrId;
 use http::StatusCode;
 use serde_json::{Value, json};
 
@@ -45,7 +46,6 @@ async fn disclosed(world: &World, request_id: &str) -> Vec<String> {
 
 /// Dr. Jansen holds the role of a clinician alone: she reads Eva's name with
 /// the flags of her record, the id masked, and the log names Eva's `PERSON`.
-/// The patient list stays closed to her.
 #[tokio::test]
 async fn a_clinician_reads_whose_record_she_opens() {
     let world = Box::pin(world()).await;
@@ -71,9 +71,68 @@ async fn a_clinician_reads_whose_record_she_opens() {
         vec![world.eva.clone()],
         "the read names the PERSON it disclosed"
     );
-    let list = format!("{EXT}/admin/patient-list");
-    let listed = call(&world.app, "jansen", "POST", &list, None, Some(&json!({}))).await;
-    assert_eq!(listed.status, StatusCode::FORBIDDEN, "{}", listed.body);
+}
+
+/// The records of the newest page an application asks for in AQL, each with the
+/// subject it names.
+const PAGE: &str = "SELECT e/ehr_id/value, e/ehr_status/subject/external_ref/id/value \
+     FROM EHR e ORDER BY e/time_created/value DESC LIMIT 50";
+
+/// AQL lists each record of the hospital, Eva's and the one Gina has as a patient,
+/// to the callers who may read its `EHR_STATUS` and to nobody else (#8418). A caller
+/// who may not is told of a record by neither its row nor its subject.
+#[tokio::test]
+async fn a_page_of_records_in_aql_holds_those_the_caller_reads() {
+    let world = Box::pin(world()).await;
+    let body = json!({ "q": PAGE });
+    let records = [&world.other_ehr, &world.ehr];
+    for (caller, purpose, readable) in [
+        ("jansen", "TREAT", vec![&world.ehr]),
+        ("devries", "TREAT", vec![&world.ehr]),
+        ("smit", "TREAT", vec![&world.ehr]),
+        ("bakker", "TREAT", vec![]),
+        ("gina", "TREAT", vec![]),
+        ("hans", "HOPERAT", records.to_vec()),
+        ("root", "HOPERAT", records.to_vec()),
+    ] {
+        let mut read = Vec::new();
+        for ehr in records {
+            let status = format!("{BASE}/ehr/{ehr}/ehr_status");
+            let single = call(&world.app, caller, "GET", &status, Some(purpose), None).await;
+            if single.status == StatusCode::OK {
+                read.push(ehr);
+            }
+        }
+        assert_eq!(read, readable, "{caller} reads these one by one");
+        let query = format!("{BASE}/query/aql");
+        let page = call(
+            &world.app,
+            caller,
+            "POST",
+            &query,
+            Some(purpose),
+            Some(&body),
+        )
+        .await;
+        assert_eq!(page.status, StatusCode::OK, "{caller}: {}", page.body);
+        let expected: Vec<Value> = readable
+            .into_iter()
+            .map(|ehr| {
+                let subject = if *ehr == world.ehr {
+                    &world.eva
+                } else {
+                    &world.people["gina"].person
+                };
+                json!([ehr, subject])
+            })
+            .collect();
+        assert_eq!(
+            page.json()["rows"],
+            json!(expected),
+            "{caller}: {}",
+            page.body
+        );
+    }
 }
 
 /// Dr. Bakker has no care relationship with Eva and Gina is kept out by Eva's
@@ -103,10 +162,8 @@ async fn who_may_not_read_the_record_learns_no_name() {
 #[tokio::test]
 async fn who_may_read_the_record_learns_that_it_is_archived() {
     let world = Box::pin(world()).await;
-    let archive = format!("{EXT}/admin/archive/ehrs");
-    let named = json!({ "ehr_ids": [world.ehr] });
-    let moved = call(&world.app, "hans", "POST", &archive, None, Some(&named)).await;
-    assert_eq!(moved.status, StatusCode::NO_CONTENT, "{}", moved.body);
+    let ehr = [world.ehr.parse::<EhrId>().expect("the EHR's id")];
+    world.svc.archive_ehrs(&ehr).await.expect("archived");
 
     let route = format!("{EXT}/ehr/{}/subject", world.ehr);
     let clinician = read(&world, "jansen", &route).await;
@@ -126,4 +183,12 @@ async fn who_may_read_the_record_learns_that_it_is_archived() {
             refused.body
         );
     }
+
+    world
+        .svc
+        .restore_archived_ehrs(&ehr)
+        .await
+        .expect("restored");
+    let back = read(&world, "jansen", &route).await;
+    assert!(back.json()["archived_at"].is_null(), "{}", back.body);
 }

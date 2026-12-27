@@ -49,37 +49,19 @@ pub(crate) const FHIR: &str = "/ferroehr/rest/fhir/r4";
 const EXTENSION_ROOTS: &[&str] = &[
     "/admin/access-delay",
     "/admin/access-log",
-    "/admin/audit-delivery",
     "/admin/access_policy",
-    "/admin/archive",
-    "/admin/config",
-    "/admin/dump",
     "/admin/ehr-access",
     "/admin/ehr-existence",
-    "/admin/integrity",
-    "/admin/load",
     "/admin/outbox",
-    "/admin/party",
-    "/admin/patient-list",
-    "/admin/pmir",
-    "/admin/query",
     "/admin/registers",
-    "/admin/report",
     "/admin/research-objection",
     "/admin/restriction",
     "/admin/retention",
-    "/admin/template",
-    "/care_relationship",
     "/definition/archetype",
-    "/definition/artefact",
-    "/demographic/party",
-    "/demographic/party-list",
     "/demographic/party_relationship",
     "/demographic/versioned_party_relationship",
     "/message",
     "/query/cohort",
-    "/terminology",
-    "/versioned_care_relationship",
 ];
 
 /// The full server path of a route a test names relative to its namespace:
@@ -802,6 +784,24 @@ fn sign(claims: &Value, omitted: Option<&str>) -> String {
     .expect("the committed test key");
     let token = encode(&header, &claims, &key).expect("encode");
     format!("Bearer {token}")
+}
+
+/// The operator `name` of a `ferroehr` command, as the binary names one.
+pub(crate) fn operator(name: &str) -> ferroehr::versioning::committer::CommitterIdentity {
+    ferroehr::versioning::committer::CommitterIdentity {
+        subject: name.to_owned(),
+        id_type: "operator",
+        issuer: None,
+        local_issuer: ferroehr::service::DEFAULT_SYSTEM_ID.into(),
+        client: Some("os:operator/1001".to_owned()),
+        person: false,
+        party: None,
+        representative: false,
+        bound: None,
+        system: false,
+        agent: None,
+        external: None,
+    }
 }
 
 /// Auditing on, recording to the local audit store with no retention or

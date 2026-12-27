@@ -19,6 +19,7 @@ import { Head } from '@inertiajs/react';
 import { FileTextIcon } from 'lucide-react';
 
 import { FailureNote } from '@/components/FailureNote';
+import { ManagementOff } from '@/components/ManagementOff';
 import { useViewerMessages } from '@/lang';
 import type { FrameProps } from '@/types/global';
 import type { Part } from '@/types/view';
@@ -27,7 +28,11 @@ import type { Part } from '@/types/view';
 type SettingsSection = { name: string; entries: { key: string; value: string | null }[] };
 
 /** The page's props (`handlers::settings::show`). */
-type Props = { sections: Part<SettingsSection[]> };
+type Props = {
+    /** The management endpoints the CDR has switched off, by their setting. */
+    off: string[];
+    sections: Part<SettingsSection[]>;
+};
 
 /** The badge every value carries: it comes from the CDR's file. */
 function FromFile() {
@@ -44,7 +49,7 @@ function FromFile() {
  * The Settings page: the configuration the CDR runs with, redacted, one card per section with each
  * setting's value and the From file badge, and the sections as links at the top.
  */
-export default function Settings({ sections }: Readonly<Props>) {
+export default function Settings({ off, sections }: Readonly<Props>) {
     const t = useViewerMessages().settings;
     /** What stands where a setting has no value, or an empty one. */
     const absent = (value: string | null) => (value === null ? t.unset : t.empty);
@@ -53,8 +58,11 @@ export default function Settings({ sections }: Readonly<Props>) {
             <Head title={t.title} />
             <div className="flex flex-col gap-6">
                 <PageHeader title={t.title} description={t.line} />
+                <ManagementOff endpoints={off} />
                 {sections.state === 'failed' ? (
-                    <FailureNote failure={sections.failure} />
+                    sections.failure.kind === 'off' ? null : (
+                        <FailureNote failure={sections.failure} />
+                    )
                 ) : (
                     <>
                         <div className="flex flex-wrap items-center gap-2 text-sm">

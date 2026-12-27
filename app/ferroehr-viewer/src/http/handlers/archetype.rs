@@ -2,24 +2,19 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! An archetype's page and its file: `GET /archetypes/{archetype_id}` draws
-//! its definition, the templates that use it and its description, and
-//! `…/download` serves its ADL source.
+//! its definition and its description, and `…/download` serves its ADL source.
 //!
 //! An archetype id is no patient data, so it travels in the path.
 
 use axum::extract::Path;
-use futures::StreamExt as _;
 use futures::future::try_join;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
-use crate::cdr::archetypes::Summary;
 use crate::cdr::dashboard::Adl;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::http::handlers::template::{file, unread};
-use crate::http::handlers::templates::AT_ONCE;
-use crate::views::archetype::{ArchetypePage, Definition, Header, User};
-use crate::views::archetypes::Row;
+use crate::views::archetype::{ArchetypePage, Definition};
 use crate::views::part::Part;
 use crate::views::user::Signed;
 
@@ -29,43 +24,24 @@ pub fn routes(route: &mut Router) {
     route.get("/archetypes/{archetype_id}/download", download);
 }
 
-/// The archetype `archetype_id` among both lists of the CDR, with its
-/// release: `Ok(None)` when neither holds it.
+/// The release of the archetype `archetype_id`, by the list of the CDR that
+/// holds it: `Ok(None)` when neither does.
 async fn held(
     cdr: &Cdr,
     credential: &Credential,
     archetype_id: &str,
-) -> Result<Option<(Adl, Summary)>, CdrError> {
+) -> Result<Option<Adl>, CdrError> {
     let (adl14, adl2) = try_join(
-        cdr.archetype_summaries(credential, Adl::Adl14),
-        cdr.archetype_summaries(credential, Adl::Adl2),
+        cdr.archetype_ids(credential, Adl::Adl14),
+        cdr.archetype_ids(credential, Adl::Adl2),
     )
     .await?;
-    Ok(adl14
-        .into_iter()
-        .map(|summary| (Adl::Adl14, summary))
-        .chain(adl2.into_iter().map(|summary| (Adl::Adl2, summary)))
-        .find(|(_, summary)| summary.archetype_id == archetype_id))
-}
-
-/// The templates `ids` with the compositions that use each.
-async fn users(cdr: &Cdr, credential: &Credential, ids: Vec<String>) -> Vec<User> {
-    futures::stream::iter(ids)
-        .map(async |id| {
-            let compositions = cdr.template_uses(credential, &id).await;
-            if let Err(error) = &compositions {
-                let failure = error.failure();
-                tracing::warn!(read = "template uses", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
-            }
-            User {
-                id,
-                // NOTE: a count the CDR does not answer is drawn as unknown, so a refusal never reads as zero.
-                compositions: compositions.ok(),
-            }
-        })
-        .buffered(AT_ONCE)
-        .collect()
-        .await
+    let holds = |ids: &[String]| ids.iter().any(|id| id == archetype_id);
+    Ok(if holds(&adl14) {
+        Some(Adl::Adl14)
+    } else {
+        holds(&adl2).then_some(Adl::Adl2)
+    })
 }
 
 /// The stack an ADL source is read on. The reader recurses with the nesting
@@ -104,34 +80,24 @@ pub async fn show(
     Signed(credential): Signed,
     Path(archetype_id): Path<String>,
 ) -> laravel::Result<Page> {
-    let (adl, summary) = match held(&cdr, &credential, &archetype_id).await {
+    let adl = match held(&cdr, &credential, &archetype_id).await {
         Ok(Some(found)) => found,
         Ok(None) => laravel::abort!(404),
         Err(error) => {
             return Ok(render(ArchetypePage {
                 id: archetype_id,
-                header: Part::of("archetype lists", Err(error), |header: Header| header),
+                adl: Part::of("archetype lists", Err(error), |adl: Adl| adl),
                 definition: None,
             }));
         }
     };
-    let (templates, source) = futures::future::join(
-        users(&cdr, &credential, summary.templates.clone()),
-        cdr.archetype_source(&credential, adl, &archetype_id),
-    )
-    .await;
-    let definition = match source {
+    let definition = match cdr.archetype_source(&credential, adl, &archetype_id).await {
         Ok(text) => read(text, adl).await,
         Err(error) => Err(error),
     };
     Ok(render(ArchetypePage {
         id: archetype_id,
-        header: Part::Read {
-            value: Header {
-                archetype: Row::of(adl, summary),
-                templates,
-            },
-        },
+        adl: Part::Read { value: adl },
         definition: Some(Part::of("archetype source", definition, |read| read)),
     }))
 }
@@ -153,7 +119,7 @@ pub async fn download(
     Path(archetype_id): Path<String>,
 ) -> laravel::Result<Response> {
     let adl = match held(&cdr, &credential, &archetype_id).await {
-        Ok(Some((adl, _))) => adl,
+        Ok(Some(adl)) => adl,
         Ok(None) => laravel::abort!(404),
         Err(error) => return unread("archetype lists", &error),
     };

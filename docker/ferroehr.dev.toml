@@ -28,7 +28,6 @@ profile = "sandbox"
 # the ADMIN-role user below). Production deployments keep this off unless
 # operationally needed.
 admin = true
-terminology = true
 
 # The issuer the Basic users bind under. A Basic user is a person and maps to
 # the PERSON carrying its binding key, which its party table places under the
@@ -88,11 +87,6 @@ status = "admin_only"
 # No token issuer beside the Basic users' one: the CDR reads an issuer's
 # metadata at boot, and the dev stack starts Keycloak only under its `keycloak`
 # profile.
-
-# The read-only terminology extension API (six GETs over the in-process
-# openEHR vocabulary bundle) is ON in the dev stack so the viewer's
-# terminology browser and code picker work out of the box. Off by default in
-# a bare deployment; this flag only mounts reads, never a provider.
 
 # The terminology server for the `terminology` compose profile — absent here
 # and added only by an overlay (docker/sut-terminology.yml), so the plain

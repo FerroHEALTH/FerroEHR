@@ -232,7 +232,6 @@ mod tests {
         assert_eq!(audit_for("ehr_create"), Some((Create, Ehr)));
         assert_eq!(audit_for("ehr_status_update"), Some((Update, Ehr)));
         assert_eq!(audit_for("composition_delete"), Some((Delete, Composition)));
-        assert_eq!(audit_for("admin_party_delete"), Some((Delete, Demographic)));
         assert_eq!(audit_for("directory_create"), Some((Create, Directory)));
         assert_eq!(audit_for("contribution_get"), Some((Read, Contribution)));
         assert_eq!(
@@ -254,10 +253,6 @@ mod tests {
         );
         assert_eq!(
             audit_for("definition_template_adl1.4_get"),
-            Some((Read, Template))
-        );
-        assert_eq!(
-            audit_for("definition_template_adl14_convert"),
             Some((Read, Template))
         );
         assert_eq!(audit_for("person_create"), Some((Create, Demographic)));

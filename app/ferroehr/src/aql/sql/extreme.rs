@@ -88,7 +88,7 @@ impl Builder<'_> {
             read.and_where(col(&held, column).eq(field));
         }
         let at = steps.last().unwrap_or(&held);
-        let (_, item) = self.item_at(leaf, ValueMode::Dated, at)?;
+        let item = self.item_at(leaf, ValueMode::Dated, at)?;
         read.expr(written(item));
         read.limit(1);
         Ok(Some(Expr::from(read)))

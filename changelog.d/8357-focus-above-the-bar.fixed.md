@@ -1,0 +1,1 @@
+- On a phone, a control of the viewer that takes the focus is no longer hidden behind the bar with the page's main action.

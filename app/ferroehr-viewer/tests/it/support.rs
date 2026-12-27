@@ -4,8 +4,9 @@
 //! The viewer a test drives: signed in at the suite's OpenID Provider and
 //! calling a `wiremock` CDR.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
+use std::sync::Mutex;
 
 use app::cdr::Cdr;
 use app::cdr::dashboard::{COMMITTED, COMPOSITIONS, EHRS, EHRS_SINCE};
@@ -16,11 +17,14 @@ use app::cdr::record::{RECENT, RESULTS, STEPS, VITALS, Vital};
 use app::config::{Config, Server, SignInSection, Site};
 use app::launch::{LaunchApp, LaunchSection};
 use app::sign_in::sign_in;
+use app::terminology::TerminologySection;
 use ferrohealth_config::units::Duration;
 use ferrohealth_secret::secret::Secret;
+use ferrohealth_secret::secret_url::SecretUrl;
 use ferrohealth_session::clock::ManualClock;
 use ferrohealth_session::config::oidc::OidcSection;
 use ferrohealth_session::config::session::SessionSection;
+use ferrohealth_smart::config::endpoint::EndpointSection;
 use ferrohealth_smart::jws::algorithm::Algorithm;
 use laravel::Application;
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
@@ -36,6 +40,12 @@ use wiremock::matchers::{
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::provider::Provider;
+
+/// Where the CDR answers an ad hoc query.
+pub(crate) const AQL: &str = "/ferroehr/rest/openehr/v1/query/aql";
+
+/// What a query for records and their subjects selects first.
+pub(crate) const RECORDS: &str = "SELECT e/ehr_id/value, e/time_created/value";
 
 /// The synthetic access token every test user signs in with.
 pub(crate) const ACCESS: &str = "synthetic-user-access-token";
@@ -112,6 +122,32 @@ fn unnamed(request: &wiremock::Request) -> bool {
     reads.q.contains("$ehr_id") && (compared.is_none() || named != compared.as_deref())
 }
 
+/// The queries over the access log that named their EHR as the scope.
+///
+/// A record its subject restricted answers `404` to such a query, and an
+/// administrator reads its log with the EHR in the query alone, so the same
+/// query asked after it may leave the scope out.
+#[derive(Default)]
+struct ScopedLog(Mutex<BTreeSet<Vec<u8>>>);
+
+impl ScopedLog {
+    /// Whether `request` asks one of them again without a scope; a query that
+    /// names one is held for the next.
+    fn asked_again(&self, request: &wiremock::Request) -> bool {
+        let over_log = std::str::from_utf8(&request.body)
+            .is_ok_and(|body| body.contains("FROM ACCESS_LOG_ENTRY"));
+        if !over_log {
+            return false;
+        }
+        let mut held = self.0.lock().expect("the lock is not poisoned");
+        if request.headers.contains_key("openehr-ehr-id") {
+            held.insert(request.body.clone());
+            return false;
+        }
+        held.contains(&request.body)
+    }
+}
+
 /// A CDR that never answers: a loopback port of its own, which no other server is
 /// given for as long as this lives, and what it does with a connection.
 struct Away {
@@ -170,6 +206,8 @@ pub(crate) struct Viewer {
     pub(crate) provider: Provider,
     /// The CDR.
     pub(crate) cdr: MockServer,
+    /// The FHIR terminology server the care roles are asked of.
+    pub(crate) terminology: MockServer,
     /// The clock of the sessions, which stands still until a case moves it.
     pub(crate) clock: ManualClock,
     /// The CDR that never answers, when the viewer calls one.
@@ -322,6 +360,7 @@ impl Viewer {
                 secure_cookie: false,
                 ..SessionSection::default()
             },
+            ..Config::default()
         };
         Self::on(config, provider, cdr, away).await
     }
@@ -363,14 +402,17 @@ impl Viewer {
         // NOTE: RM 1.2.0 EHR_STATUS.is_queryable and ITS-REST 1.1.0 docs/query/Request.md: a CDR
         // reads a query that names no EHR as one over the population, so a stub that answered it
         // would hide a record drawn as empty.
-        Mock::given(unnamed)
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .set_body_raw(r#"{"q":"","columns":[],"rows":[]}"#, "application/json"),
-            )
-            .with_priority(1)
-            .mount(&cdr)
-            .await;
+        let log = ScopedLog::default();
+        Mock::given(move |request: &wiremock::Request| {
+            !log.asked_again(request) && unnamed(request)
+        })
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_raw(r#"{"q":"","columns":[],"rows":[]}"#, "application/json"),
+        )
+        .with_priority(1)
+        .mount(&cdr)
+        .await;
         Mock::given(method("GET"))
             .and(path_regex(
                 "^/ferroehr/rest/openehr/v1/ehr/[0-9a-f-]{36}/ehr_status$",
@@ -382,6 +424,16 @@ impl Viewer {
             .with_priority(200)
             .mount(&cdr)
             .await;
+        let terminology = MockServer::start().await;
+        let config = Config {
+            terminology: Some(TerminologySection {
+                endpoint: EndpointSection {
+                    url: SecretUrl::new(format!("{}/r4b", terminology.uri())),
+                    ..EndpointSection::default()
+                },
+            }),
+            ..config
+        };
         let settings = config.resolve()?;
         let clock = ManualClock::new(jiff::Timestamp::now().as_second());
         let sign_in = sign_in(&settings, clock.clock()).await?;
@@ -391,6 +443,7 @@ impl Viewer {
             settings.sign_in,
             sign_in,
             Cdr::new(&settings.cdr)?,
+            settings.terminology,
             settings.launch,
         )
         .create();
@@ -398,6 +451,7 @@ impl Viewer {
             app,
             provider,
             cdr,
+            terminology,
             clock,
             _away: away,
         })
@@ -502,21 +556,13 @@ impl Viewer {
             .await;
     }
 
-    /// Mounts the reads of the record of the invented EHR: its row of the
-    /// patient list and each summary query.
+    /// Mounts the reads of the record of the invented EHR: whom it is about
+    /// and each summary query.
     pub(crate) async fn serve_record(&self) -> Result<(), Box<dyn Error>> {
         Mock::given(method("GET"))
             .and(path(CALLER))
             .respond_with(
                 ResponseTemplate::new(200).set_body_raw(r#"{"party":null}"#, "application/json"),
-            )
-            .mount(&self.cdr)
-            .await;
-        Mock::given(method("POST"))
-            .and(path("/ferroehr/rest/extensions/v1/admin/patient-list"))
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .set_body_raw(fixture("record.json")?, "application/json"),
             )
             .mount(&self.cdr)
             .await;
@@ -549,15 +595,49 @@ impl Viewer {
         self.serve_subject().await
     }
 
-    /// Mounts whom a record is about, the invented patient for each EHR.
+    /// Answers each query whose body holds every one of `parts` with the
+    /// result set `set`, before the answers of the other mounts.
+    pub(crate) async fn serve_queried(&self, parts: &[&str], set: impl Into<String>) {
+        parts
+            .iter()
+            .fold(Mock::given(method("POST")).and(path(AQL)), |mock, part| {
+                mock.and(body_string_contains(*part))
+            })
+            .respond_with(ResponseTemplate::new(200).set_body_raw(set.into(), "application/json"))
+            .with_priority(3)
+            .mount(&self.cdr)
+            .await;
+    }
+
+    /// Mounts the invented patients: the persons, and their records `records`
+    /// to each query of records that holds every one of `parts`.
+    pub(crate) async fn serve_people(
+        &self,
+        parts: &[&str],
+        records: impl Into<String>,
+    ) -> Result<(), Box<dyn Error>> {
+        self.serve_queried(&[&[RECORDS], parts].concat(), records)
+            .await;
+        self.serve_queried(
+            &["SELECT p FROM PERSON p"],
+            fixture("patient-persons.json")?,
+        )
+        .await;
+        Ok(())
+    }
+
+    /// Mounts whom a record is about, the invented patient for each EHR, under
+    /// the id the request names.
     pub(crate) async fn serve_subject(&self) -> Result<(), Box<dyn Error>> {
+        let subject = fixture("record-subject.json")?;
         Mock::given(method("GET"))
             .and(path_regex(SUBJECT))
             .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
-            .respond_with(
-                ResponseTemplate::new(200)
-                    .set_body_raw(fixture("record-subject.json")?, "application/json"),
-            )
+            .respond_with(move |request: &wiremock::Request| {
+                let asked = request.url.path().rsplit('/').nth(1).expect("an EHR id");
+                let named = subject.replace("7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821", asked);
+                ResponseTemplate::new(200).set_body_raw(named, "application/json")
+            })
             .mount(&self.cdr)
             .await;
         Ok(())
@@ -646,7 +726,7 @@ fn preferring(named: String, unnamed: String) -> impl wiremock::Respond {
     }
 }
 
-/// Serves the invented party `uid` of `parties.json` as the latest version
+/// Serves the invented party `uid` of `parties.json` or `login-parties.json` as the latest version
 /// of its `VERSIONED_PARTY`.
 #[expect(
     clippy::disallowed_types,
@@ -654,6 +734,7 @@ fn preferring(named: String, unnamed: String) -> impl wiremock::Respond {
 )]
 pub(crate) async fn serve_party(viewer: &Viewer, uid: &str) -> Result<(), Box<dyn Error>> {
     let set: serde_json::Value = serde_json::from_str(&fixture("parties.json")?)?;
+    let logins: serde_json::Value = serde_json::from_str(&fixture("login-parties.json")?)?;
     let party = set["rows"]
         .as_array()
         .and_then(|rows| {
@@ -663,6 +744,7 @@ pub(crate) async fn serve_party(viewer: &Viewer, uid: &str) -> Result<(), Box<dy
                     .is_some_and(|version| version.starts_with(uid))
             })
         })
+        .or_else(|| logins.get(uid))
         .ok_or("no such party")?;
     let mut version: serde_json::Value = serde_json::from_str(&fixture("party-version.json")?)?;
     version["uid"] = party["uid"].clone();
@@ -673,6 +755,22 @@ pub(crate) async fn serve_party(viewer: &Viewer, uid: &str) -> Result<(), Box<dy
         )))
         .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
         .respond_with(ResponseTemplate::new(200).set_body_json(version))
+        .mount(&viewer.cdr)
+        .await;
+    let Some(holder) = party["performer"]["id"]["value"]
+        .as_str()
+        .and_then(|performer| logins.get(performer))
+    else {
+        return Ok(());
+    };
+    Mock::given(method("POST"))
+        .and(path("/ferroehr/rest/openehr/v1/query/aql"))
+        .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
+        .and(body_string_contains("p/uid/value LIKE $p0"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(serde_json::json!({ "columns": [], "rows": [[holder]] })),
+        )
         .mount(&viewer.cdr)
         .await;
     Ok(())

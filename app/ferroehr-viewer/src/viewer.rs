@@ -30,6 +30,7 @@ use crate::launch::Launcher;
 use crate::log::{self, request_line};
 use crate::routes;
 use crate::sign_in::{self, Offer, ViewerPages};
+use crate::terminology::Terminology;
 
 /// Reads the viewer's file, reads the provider it names and builds the
 /// app, ready to run.
@@ -51,6 +52,7 @@ pub fn boot() -> Result<ApplicationBuilder, Error> {
         settings.sign_in,
         sign_in,
         cdr,
+        settings.terminology,
         settings.launch,
     ))
 }
@@ -83,13 +85,15 @@ pub fn install_tls_provider() {
 }
 
 /// The viewer app behind the proxies of `server`, over `site`, the sign-in
-/// `offer`, `sign_in`, `cdr` and the `launcher` of SMART apps.
+/// `offer`, `sign_in`, `cdr`, the `terminology` server and the `launcher` of
+/// SMART apps.
 pub fn configure(
     server: Server,
     site: Site,
     offer: SignInSection,
     sign_in: SignIn<ViewerPages>,
     cdr: Cdr,
+    terminology: Terminology,
     launcher: Option<Launcher>,
 ) -> ApplicationBuilder {
     let sessions = sign_in.sessions().clone();
@@ -108,7 +112,7 @@ pub fn configure(
         .with_config(|config, _| {
             // The product names every page's title, whatever `APP_NAME` says.
             config.app.name = String::from("FerroEHR");
-            // NOTE: NIST SP 800-38D; laravel-rust 0.5 encryption.md, "Configuration": cookies
+            // NOTE: NIST SP 800-38D; laravel-rust 0.6 encryption.md, "Configuration": cookies
             // default to AES-256-CBC, so the viewer seals them with AES-256-GCM.
             config.app.cipher = Cipher::Aes256Gcm;
         })
@@ -116,7 +120,7 @@ pub fn configure(
             head.defaults(Head::new().title_template(format!("%s - {}", config.app.name)));
         })
         .with_errors(|errors, _| {
-            // NOTE: laravel-rust 0.5 inertia.md, "Expired pages": a 303 sends an expired form
+            // NOTE: laravel-rust 0.6 inertia.md, "Expired pages": a 303 sends an expired form
             // back with a GET, and the notice is a message key, never text.
             errors.render(|_: &TokenMismatch, request, _| {
                 request
@@ -138,8 +142,9 @@ pub fn configure(
             };
             move |middleware, config| {
                 // NOTE: RFC 7239 §8.1: a forwarded header is believed only from a proxy the
-                // operator names; it says whether the browser is on https.
+                // operator names, and only the two a proxy is asked to set.
                 middleware.trust_proxies(server.trusted_proxies.iter().map(ToString::to_string));
+                middleware.trust_forwarded_headers(["X-Forwarded-For", "X-Forwarded-Proto"]);
                 middleware.append(policy.for_debug(config.app.debug));
                 middleware.append(privacy_headers);
                 middleware.append(layer(axum::middleware::from_fn(console_page::referer)));
@@ -156,6 +161,7 @@ pub fn configure(
         })
         .with_services(move |app| {
             app.instance(cdr);
+            app.instance(terminology);
             app.instance(sessions);
             app.instance(offer);
             app.instance(named);

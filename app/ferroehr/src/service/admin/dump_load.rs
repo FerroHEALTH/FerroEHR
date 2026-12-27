@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! Admin dump/load (`export_ehrs` / `load_ehrs`): every EHR to a file-system
-//! archive and back, a filesystem fault answering `file_not_writable` and a
-//! malformed archive a `400` naming the entry ([`ArchiveDefect`]).
+//! The dump and the load of a repository: every EHR and party to a file-system
+//! archive and back.
+//!
+//! A filesystem fault answers `file_not_writable` and a malformed archive a
+//! `400` naming the entry ([`ArchiveDefect`]).
 //!
 //! No openEHR spec defines an on-disk archive format, a
 //! container set, or a container-detection rule; the layout below is our own
@@ -14,7 +16,7 @@
 //! `versions/<version_uid>.xml`) to `file_sys_loc`, splitting the skeleton
 //! segments at `segment_split_size` kb. The entries are identical whichever
 //! container carries them: `compression_format` absent gives loose files, `zip`
-//! gives DEFLATE members of one `archive.zip`. `load_ehrs` receives no container
+//! gives DEFLATE members of one `archive.zip`. A load receives no container
 //! choice and detects it: a `manifest.json` in the directory is the loose form,
 //! else `archive.zip`, else `archive.7z`.
 //!
@@ -28,9 +30,9 @@
 //! `ALL/Version.xsd`'s `<version>` root (RM common master06 §Version and its
 //! Subtypes) in the nsv1 lineage, never split. A logically-deleted version
 //! stores no content, so it gets neither document nor `body_entry`. The
-//! manifest's `format` member tells `load_ehrs` which form the archive holds.
+//! manifest's `format` member tells a load which form the archive holds.
 //!
-//! `export_ehrs(an_ehr_id)` is EHR-scoped: `ehr`, `audit`, `contribution`,
+//! What a dump holds of an EHR is EHR-scoped: `ehr`, `audit`, `contribution`,
 //! `version`, `node`, `ehr_folder` (the `EHR.folders` membership rows — RM
 //! ehr master04 §Folders), `item_tag`, and any archive markers. Global
 //! DEFINITION artefacts (templates via `version.template_id`, `stored_query`)
@@ -110,8 +112,7 @@ const ARCHIVE_VERSION_FLOOR: u32 = 3;
 #[derive(Debug, Serialize, Deserialize)]
 struct Manifest {
     /// The [`ExportFormat`] member the export was written in, by its name.
-    /// `load_ehrs` is
-    /// passed no format, so this is what tells it whether the segments carry
+    /// A load is given no format, so this is what tells it whether the segments carry
     /// inline JSON payloads or `versions/*.xml` entry references.
     format: String,
     /// Archive schema version (this module's on-disk contract).
@@ -531,7 +532,7 @@ impl ArchiveWriter {
 }
 
 /// The read side of [`ArchiveWriter`], with the container DETECTED from what
-/// `file_sys_loc` holds (`load_ehrs` is passed no format — see the module docs).
+/// `file_sys_loc` holds (a load is given no format — see the module docs).
 enum ArchiveReader {
     Directory {
         dir: PathBuf,
@@ -1040,39 +1041,15 @@ fn resolve_versions(
 }
 
 impl FerroEhrService {
-    /// Exports every EHR to an archive under `file_sys_loc`.
-    ///
-    /// Returns a report of the failures alone, so an empty list means every EHR
-    /// was dumped.
+    /// Opens the location of a dump, so a refusal costs no read of the
+    /// repository.
     ///
     /// # Errors
     /// - `precondition_violation` (`400`) — a non-positive
     ///   `segment_split_size`.
     /// - [`ServiceError::Conflict`] (`409`) — `file_sys_loc` holds an archive
     ///   already.
-    /// - `file_not_writable` — the directory, a segment entry, a version-payload
-    ///   entry, a blob entry, or the manifest cannot be created/written.
-    /// - `exception` — a database/codec fault while collecting records or
-    ///   serializing a version payload, or a blob-store fault while exporting
-    ///   referenced multimedia.
-    /// - `service_overloaded` — the export record of an EHR could not be written.
-    pub async fn export_ehrs(
-        &self,
-        file_sys_loc: String,
-        spec: ExportSpec,
-    ) -> Result<Vec<DumpLoadFailReport>, ServiceError> {
-        let prepared = Self::prepare_export(&file_sys_loc, &spec)?;
-        self.run_export(prepared, &|_| {}).await?;
-        // Every EHR dumped successfully → no failure entries.
-        Ok(Vec::new())
-    }
-
-    /// Opens the location of a dump, so a refusal costs no read of the
-    /// repository.
-    ///
-    /// # Errors
-    /// The `400` of a non-positive `segment_split_size`, the `409` of a location
-    /// that holds an archive already, and `file_not_writable`.
+    /// - `file_not_writable` — the directory or the archive cannot be created.
     pub fn prepare_export(
         file_sys_loc: &str,
         spec: &ExportSpec,
@@ -1098,49 +1075,16 @@ impl FerroEhrService {
         })
     }
 
-    /// Populates the repository from an archive under `file_sys_loc`.
-    ///
-    /// A duplicate EHR id, a subject already held under another EHR, and a
-    /// version payload that does not read are reported and skipped. An EHR whose
-    /// settings name a code outside its value set, or one nobody could check, is
-    /// loaded and reported with `dump_status` `true`. The
-    /// container and the payload form are detected from the archive.
+    /// Opens the archive of a load and reads its manifest.
     ///
     /// # Errors
     /// - `file_not_writable` — `file_sys_loc` holds no archive container, or
     ///   the server's filesystem refuses a read of it.
-    /// - [`ServiceError::BadRequest`] of [`Malformed::Archive`] (`400`) —
-    ///   the caller's archive is malformed: the container, the manifest, a
-    ///   segment or a blob entry is absent, truncated or does not parse as this
-    ///   archive format, or the manifest declares a logical format that names
-    ///   no `EXPORT_FORMAT` member.
-    /// - [`ServiceError::BadRequest`] (`400`) naming the setting and its EHR —
-    ///   an `EHR_ACCESS` version carries settings of this server's scheme that
-    ///   do not parse; nothing of the archive is written.
+    /// - [`ServiceError::BadRequest`] of [`Malformed::Archive`] (`400`) — the
+    ///   container or the manifest is truncated or does not parse, or it
+    ///   declares a logical format that names no `EXPORT_FORMAT` member.
     /// - `precondition_violation` (`400`) — the archive predates the storage
-    ///   rewrite (an `archive_version` below the floor this server reads), or
-    ///   it carries externalized multimedia blobs but this server has no
-    ///   multimedia store configured.
-    /// - `unprocessable` — an archive record carries overlapping version
-    ///   validity periods (a corrupted/hand-crafted archive; the record's
-    ///   transaction is rolled back).
-    /// - `exception` — a database/codec fault while re-persisting, or a
-    ///   blob-store fault while importing.
-    /// - `service_overloaded` — the import record of a loaded EHR could not be written.
-    pub async fn load_ehrs(
-        &self,
-        file_sys_loc: String,
-    ) -> Result<Vec<DumpLoadFailReport>, ServiceError> {
-        let prepared = Self::prepare_load(&file_sys_loc)?;
-        Ok(self.run_load(prepared, &|_| {}).await?.reports)
-    }
-
-    /// Opens the archive of a load and reads its manifest.
-    ///
-    /// # Errors
-    /// The refusals of [`Self::load_ehrs`] that need no other entry: no archive,
-    /// a manifest that does not parse, one of an earlier storage, and one that
-    /// names no known format.
+    ///   rewrite (an `archive_version` below the floor this server reads).
     pub fn prepare_load(file_sys_loc: &str) -> Result<PreparedLoad, ServiceError> {
         let dir = PathBuf::from(file_sys_loc);
         // The caller names no format, so the container is detected from what the
@@ -1183,11 +1127,28 @@ impl FerroEhrService {
     /// Runs the load `prepared` opened, telling `on_progress` after each EHR
     /// and each demographic container.
     ///
+    /// A duplicate EHR id, a subject already held under another EHR, and a
+    /// version payload that does not read are reported and skipped. An EHR whose
+    /// settings name a code outside its value set, or one nobody could check, is
+    /// loaded and reported with `dump_status` `true`.
+    ///
     /// An EHR's access record is written once the EHR is stored, before the
     /// next one is read, so a run that stops has a record of every EHR it stored.
     ///
     /// # Errors
-    /// Those of [`Self::load_ehrs`] past the reading of the manifest.
+    /// - [`ServiceError::BadRequest`] of [`Malformed::Archive`] (`400`) — a
+    ///   segment or a blob entry is absent, truncated or does not parse.
+    /// - [`ServiceError::BadRequest`] (`400`) naming the setting and its EHR —
+    ///   an `EHR_ACCESS` version carries settings of this server's scheme that
+    ///   do not parse; nothing of the archive is written.
+    /// - `precondition_violation` (`400`) — the archive carries externalized
+    ///   multimedia blobs but this server has no multimedia store configured.
+    /// - `unprocessable` — an archive record carries overlapping version
+    ///   validity periods (a corrupted/hand-crafted archive; the record's
+    ///   transaction is rolled back).
+    /// - `exception` — a database/codec fault while re-persisting, or a
+    ///   blob-store fault while importing.
+    /// - `service_overloaded` — the import record of a loaded EHR could not be written.
     pub async fn run_load(
         &self,
         prepared: PreparedLoad,

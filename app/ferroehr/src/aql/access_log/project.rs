@@ -23,6 +23,7 @@ use serde::ser::{
     SerializeTupleStruct, Serializer,
 };
 
+use super::elements::Place;
 use super::path::LogPath;
 use crate::access_log::view::{LogReader, Restrictions, subject_removals};
 use crate::aql::cell::Cell;
@@ -55,20 +56,29 @@ impl Shown {
 }
 
 /// The cell `path` reads of `record`, shown as `shown`: what its last step
-/// reaches, `null` where it reaches nothing, and for a path that crosses a
-/// container the list of every value it reaches.
+/// reaches, `null` where it reaches nothing, reading the elements at `places`
+/// of the lists it crosses ([`super::elements::places_of`]).
 ///
 /// # Errors
 /// A [`serde_json::Error`] when the record does not serialise.
-pub fn cell(record: &AccessLogRecord, path: &LogPath, shown: &Shown) -> Result<Cell, Error> {
+pub fn cell(
+    record: &AccessLogRecord,
+    path: &LogPath,
+    places: &[Place],
+    shown: &Shown,
+) -> Result<Cell, Error> {
     let mut reach = Reach {
         steps: &path.steps,
+        places,
         shown,
         at: Vec::new(),
         reached: Vec::new(),
     };
     match shown {
         Shown::Nothing => {}
+        // A list with no element read has nothing below it, and neither has a step to one
+        // object its predicate does not hold for.
+        _ if places.iter().any(|(_, place)| place.is_none()) => {}
         _ if path.steps.is_empty() => {
             let whole = emitted(&mut reach, record)?;
             reach.reached.push(whole);
@@ -79,15 +89,11 @@ pub fn cell(record: &AccessLogRecord, path: &LogPath, shown: &Shown) -> Result<C
             crosses: false,
         })?,
     }
-    let reached = reach.reached;
-    Ok(Cell::of_text(if path.multiple {
-        format!("[{}]", reached.join(","))
-    } else {
-        reached
-            .into_iter()
-            .next()
-            .unwrap_or_else(|| "null".to_owned())
-    }))
+    Ok(reach
+        .reached
+        .into_iter()
+        .next()
+        .map_or_else(Cell::null, Cell::of_text))
 }
 
 /// The cell of the literal `primitive`.
@@ -121,6 +127,8 @@ pub type Error = serde_json::Error;
 struct Reach<'p> {
     /// The path's steps.
     steps: &'p [String],
+    /// The place of the element read of each list the path crosses.
+    places: &'p [Place],
     /// What of the record is shown.
     shown: &'p Shown,
     /// The member names from the record to the value being serialised.
@@ -130,6 +138,14 @@ struct Reach<'p> {
 }
 
 impl Reach<'_> {
+    /// Whether the element at `at` of the list `depth` steps reach is the one
+    /// read.
+    fn takes(&self, depth: usize, at: usize) -> bool {
+        self.places
+            .iter()
+            .any(|(list, place)| *list == depth && *place == Some(at))
+    }
+
     /// The members left out of the value at [`Self::at`], in the order the
     /// subject view removes them; empty for the whole record.
     fn removals(&self) -> Vec<&str> {
@@ -326,7 +342,10 @@ impl<'r, 'p> Serializer for Seek<'r, 'p> {
     );
 
     fn serialize_seq(self, _: Option<usize>) -> Result<SeekSeq<'r, 'p>, Error> {
-        Ok(SeekSeq(self.crosses.then_some(self)))
+        Ok(SeekSeq {
+            seek: self.crosses.then_some(self),
+            at: 0,
+        })
     }
 
     fn serialize_tuple(self, len: usize) -> Result<SeekSeq<'r, 'p>, Error> {
@@ -366,14 +385,25 @@ impl SerializeStruct for Seek<'_, '_> {
     }
 }
 
-/// A list the path crosses, its elements each followed by themselves, or
-/// passes by (`None`): a list in a list holds no member a step names.
-struct SeekSeq<'r, 'p>(Option<Seek<'r, 'p>>);
+/// A list the path crosses, the element it reads followed by itself, or passes
+/// by (`None`): a list in a list holds no member a step names.
+struct SeekSeq<'r, 'p> {
+    /// The path.
+    seek: Option<Seek<'r, 'p>>,
+    /// The place of the element that comes next.
+    at: usize,
+}
 
 impl SeekSeq<'_, '_> {
-    /// Follows the path into the element `value`.
+    /// Follows the path into the element `value` when it is the one read.
     fn element<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), Error> {
-        let Some(seek) = self.0.as_mut() else {
+        let at = self.at;
+        self.at += 1;
+        let Some(seek) = self
+            .seek
+            .as_mut()
+            .filter(|seek| seek.reach.takes(seek.depth, at))
+        else {
             return Ok(());
         };
         value.serialize(Seek {

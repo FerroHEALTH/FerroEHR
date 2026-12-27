@@ -45,16 +45,11 @@ use ferroehr::service::response::{ResourceMeta, ServiceResponse};
 use ferroehr::versioning::object_version_id::parse_uid_based_id;
 
 pub(crate) mod caller;
-mod care_query;
-pub(crate) mod care_relationship;
-pub(crate) mod care_relationship_versioned;
 mod contribution;
 pub(crate) mod openapi_routes;
 mod party;
 mod party_body;
-pub(crate) mod party_list;
 pub(crate) mod relationship;
-pub(crate) mod reverse;
 mod source;
 mod tags;
 mod versioned_party;

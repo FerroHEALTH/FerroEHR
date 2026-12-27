@@ -136,7 +136,7 @@ impl inertia::Middleware for HandleInertiaRequests {
                 Some(credential) => cdr.known_reach(credential).await,
                 None => None,
             };
-            // NOTE: laravel-rust 0.5 inertia.md, "Lazy and other props": a lazy prop is read after the
+            // NOTE: laravel-rust 0.6 inertia.md, "Lazy and other props": a lazy prop is read after the
             // handler, so a call of the page that failed is known to the state beside it. Only a page
             // behind a live session reads the state: our own design.
             let state = inertia::lazy(async move || match signed {
@@ -163,7 +163,7 @@ impl inertia::Middleware for HandleInertiaRequests {
         }
     }
 
-    // NOTE: laravel-rust 0.5 inertia.md, "History encryption": a page's props reach the
+    // NOTE: laravel-rust 0.6 inertia.md, "History encryption": a page's props reach the
     // browser's history encrypted, and the sign-out clears the key.
     fn configure(&self, config: inertia::Config) -> inertia::Config {
         config.encrypt_history(true)

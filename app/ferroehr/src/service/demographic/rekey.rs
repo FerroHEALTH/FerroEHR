@@ -7,9 +7,11 @@
 //!
 //! It refuses a new key that is the administrator's own login or a key
 //! already bound to another party, retires the old key in the same commit
-//! that binds the new one, and writes one access record carrying both, so an
-//! administrator cannot point a colleague's `PERSON` at their own login
-//! unseen. No openEHR spec governs the binding: our own design.
+//! that binds the new one, and writes one access record naming the `PERSON` and
+//! the issuer, so an administrator cannot point a colleague's `PERSON` at their
+//! own login unseen. A key can be a person's number, so neither value reaches a
+//! record, a log or an error: the versions of the `PERSON` hold both. No
+//! openEHR spec governs the binding: our own design.
 
 #![expect(
     clippy::disallowed_types,
@@ -23,7 +25,7 @@ use crate::error::refusal::Missing;
 use crate::error::{ServiceError, Violation};
 use crate::ids::VoId;
 use crate::party_binding::IdentifierSelector;
-use crate::party_binding::protect::{Rekey, rekey};
+use crate::party_binding::protect::rekey::{Rekey, rekey};
 use crate::service::FerroEhrService;
 use crate::service::demographic::precondition::Precondition;
 use crate::service::demographic::types::PartyKind;
@@ -32,14 +34,43 @@ use crate::system_log::event::EventActionCode;
 use crate::versioning::Kind;
 use crate::versioning::body::decoded;
 
+/// The re-key an operator hands over: the `PERSON`'s container and its new key,
+/// under the `identifier_issuer` of its `[auth.issuer.<name>.party]` table.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RekeyRequest {
+    /// The container id of the `PERSON`.
+    pub party_id: uuid::Uuid,
+    /// The `DV_IDENTIFIER.issuer` of the new key.
+    pub issuer: String,
+    /// The `DV_IDENTIFIER.id` of the new key.
+    pub id: String,
+}
+
+impl std::fmt::Debug for RekeyRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RekeyRequest")
+            .field("party_id", &self.party_id)
+            .finish_non_exhaustive()
+    }
+}
+
 /// A binding key: its `DV_IDENTIFIER.issuer` and its value.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct BindingKey {
     /// The `DV_IDENTIFIER.issuer`, the `identifier_issuer` of an
     /// `[auth.issuer.<name>.party]` table.
     pub issuer: String,
     /// The `DV_IDENTIFIER.id`.
     pub value: String,
+}
+
+impl std::fmt::Debug for BindingKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BindingKey")
+            .field("issuer", &self.issuer)
+            .finish_non_exhaustive()
+    }
 }
 
 impl FerroEhrService {
@@ -88,14 +119,11 @@ impl FerroEhrService {
         })?;
         let change = Rekey {
             party: party.0,
-            from: Some((from.issuer.clone(), from.value.clone())),
+            from: Some((from.issuer, from.value)),
             to: (to.issuer.clone(), to.value.clone()),
         };
         let precondition = Precondition::parse(None, Some(tree))?;
-        let object_id = format!(
-            "party:{}#binding-key:{}|{}>{}|{}",
-            party.0, from.issuer, from.value, to.issuer, to.value
-        );
+        let object_id = format!("party:{}#binding-key:{}", party.0, to.issuer);
         let record = self.party_record(EventActionCode::Update, object_id, None);
         // NOTE: our own design (#5762), the re-key's record joins the commit of the new
         // version, so a committed re-key always has it.
@@ -118,8 +146,8 @@ impl FerroEhrService {
         }
         committed.map_err(|e| match e.classified() {
             ServiceError::Conflict(_) => ServiceError::conflict(format!(
-                "the binding key {:?} of the issuer {:?} is already bound to another party",
-                to.value, to.issuer
+                "the binding key of the issuer {:?} is already bound to another party",
+                to.issuer
             )),
             other => other,
         })?;

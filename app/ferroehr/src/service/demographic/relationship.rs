@@ -263,19 +263,6 @@ impl FerroEhrService {
 
     // ── VERSIONED_PARTY_RELATIONSHIP (extension read surface) ─────────────────
 
-    /// The `VERSIONED_OBJECT` wrapper for a relationship. A non-relationship id
-    /// is `404`.
-    ///
-    /// No ITS-REST demographic contract governs this — our own extension by
-    /// analogy with the EHR group (assembly + owner NOTE in
-    /// `support::versioned_wrapper`).
-    pub(super) async fn versioned_relationship(&self, vo_id: VoId) -> Result<Value, ServiceError> {
-        self.ensure_any_relationship(vo_id, Missing::VersionedObject)
-            .await?;
-        self.versioned_wrapper(vo_id, "VERSIONED_OBJECT", "versioned party relationship")
-            .await
-    }
-
     /// The `REVISION_HISTORY` of a relationship: one item per version with its
     /// `OBJECT_VERSION_ID` and commit `AUDIT_DETAILS` (RM common master04
     /// §Revision History). A non-relationship id is `404`.
@@ -300,19 +287,6 @@ impl FerroEhrService {
         self.ensure_any_relationship(vo_id, Missing::ObjectVersion)
             .await?;
         self.demographic_version_envelope(vo_id, version, "party relationship")
-            .await
-    }
-
-    /// The `ORIGINAL_VERSION` extant at `at` (or the latest when `None`), with
-    /// `ETag`/`Location` metadata for the VERSION resource.
-    pub(super) async fn relationship_version_at_time(
-        &self,
-        vo_id: VoId,
-        at: Option<jiff::Timestamp>,
-    ) -> Result<ServiceResponse, ServiceError> {
-        self.ensure_any_relationship(vo_id, Missing::VersionedObject)
-            .await?;
-        self.demographic_version_envelope_at(vo_id, at, "party relationship")
             .await
     }
 }

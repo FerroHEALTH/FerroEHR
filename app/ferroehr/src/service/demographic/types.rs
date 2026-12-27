@@ -23,6 +23,18 @@ pub enum PartyKind {
     Role,
 }
 
+impl From<PartyKind> for crate::access_log::member::PartyClass {
+    fn from(kind: PartyKind) -> Self {
+        match kind {
+            PartyKind::Agent => Self::Agent,
+            PartyKind::Group => Self::Group,
+            PartyKind::Organisation => Self::Organisation,
+            PartyKind::Person => Self::Person,
+            PartyKind::Role => Self::Role,
+        }
+    }
+}
+
 impl PartyKind {
     /// The RM `_type` this resource family stores (`PERSON`, `ROLE`, …).
     #[must_use]

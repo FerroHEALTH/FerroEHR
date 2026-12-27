@@ -57,6 +57,4 @@ pub mod tags;
 pub mod template;
 pub mod template_compositions;
 pub mod templates;
-pub mod terminology;
 pub mod user;
-pub mod value_set;

@@ -27,7 +27,6 @@ use axum::response::{IntoResponse, Response};
 use http::{HeaderValue, StatusCode, header};
 
 use ferroehr::aql::error::AqlError;
-use ferroehr::error::refusal::Malformed;
 use ferroehr::error::{ErrorChain, ServiceError};
 use ferroehr::versioning::object_version_id::VersionIdError;
 use openehr_its::rest::runtime::ApiError;
@@ -58,6 +57,14 @@ impl RestError {
     #[must_use]
     pub fn status(&self) -> StatusCode {
         self.error.status()
+    }
+
+    /// Whether the access evaluator refused, under a `refused-*` code.
+    #[must_use]
+    pub(crate) fn is_the_evaluators(&self) -> bool {
+        self.details
+            .iter()
+            .any(|detail| matches!(detail, Detail::Refusal(_)))
     }
 
     /// This refusal as a problem of `kind`.
@@ -214,19 +221,14 @@ impl From<VersionIdError> for RestError {
 impl From<ServiceError> for RestError {
     /// Maps a service failure onto the wire error
     /// (`crate::overview::service_error::api_error`), with the problem type a
-    /// restriction, a query timeout, an AQL refusal and a malformed dump/load
-    /// archive carry.
+    /// restriction, a query timeout and an AQL refusal carry.
     fn from(e: ServiceError) -> Self {
         let kind = match &e {
             ServiceError::Restricted(_) => Some(Kind::ProcessingRestricted),
             ServiceError::Timeout(_) => Some(Kind::QueryTimeout),
             ServiceError::AccessRefreshing(_) => Some(Kind::AccessRefreshing),
-            ServiceError::BadRequest(refusal) if refusal.kind == Malformed::SearchUnmapped => {
-                Some(Kind::SearchUnmapped)
-            }
             _ => None,
         };
-        let archive = crate::overview::service_error::archive_fault(&e);
         let aql = match &e {
             ServiceError::BadRequest(err) => Some(err.clone()),
             _ => None,
@@ -238,12 +240,6 @@ impl From<ServiceError> for RestError {
         let refused = Self::from(crate::overview::service_error::api_error(e));
         let refused = match aql {
             Some(cause) => refused.with_aql_cause(&cause),
-            None => refused,
-        };
-        let refused = match archive {
-            Some(fault) => refused
-                .of_kind(Kind::ArchiveInvalid)
-                .with_detail(Detail::Archive(fault)),
             None => refused,
         };
         let refused = match evaluator {

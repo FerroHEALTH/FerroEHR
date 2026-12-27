@@ -16,7 +16,7 @@ use tracing_subscriber::layer::SubscriberExt as _;
 
 use super::{REQUEST_SPAN, RoundTrips, background, counted, ledger};
 use crate::common::{self, BASE, EXT};
-use crate::hospital::world::{PURPOSE, World, addressed, care, credential, day};
+use crate::hospital::world::{PURPOSE, World, care, credential, day};
 
 /// The requests sent before the measured ones.
 const WARM: u64 = 3;
@@ -78,7 +78,8 @@ const COMMIT: Ceiling = Ceiling {
     round_trips: 23,
     nested: 7,
     notifies: 0,
-    wal: 7084,
+    // NOTE: owner decision 2026-12-26 (#8440): the index over runs of characters, measured + 16.
+    wal: 7576,
 };
 
 /// A care relationship's commit, then the caseload query that reads the copy it kept (#6074).
@@ -206,14 +207,11 @@ impl Kind {
                     (&day(0), None),
                 );
                 (
-                    common::req(
-                        "POST",
-                        format!("{EXT}/demographic/person/{}/care_relationship", world.eva),
-                    )
-                    .auth(credential("client:adt"))
-                    .accept("application/json")
-                    .json(addressed(body).to_string())
-                    .build(),
+                    common::req("POST", format!("{EXT}/demographic/party_relationship"))
+                        .auth(credential("client:adt"))
+                        .accept("application/json")
+                        .json(body.to_string())
+                        .build(),
                     StatusCode::CREATED,
                 )
             }

@@ -21,7 +21,7 @@ use std::collections::BTreeSet;
 use sea_query::{Asterisk, Expr, ExprTrait as _, JoinType, Order, Query, SelectStatement};
 
 use crate::aql::error::{AqlError, SqlError};
-use crate::aql::ir::{Coercion, LeafPath, PathTarget, SelectValue, StructureStep};
+use crate::aql::ir::{Coercion, LeafPath, PathTarget, StructureStep};
 use crate::db::iden::Node;
 
 use super::expr::{col, derived_col, iden, order_coercion, type_cond};
@@ -175,20 +175,17 @@ impl Builder<'_> {
     /// Only a streaming statement with a sort and a `LIMIT`, no `DISTINCT` and
     /// no aggregate binds after its page. A prefix binds after it when every
     /// leaf through it is a SELECT data leaf, neither a whole object nor
-    /// guarded by a root predicate, whose steps are all single-valued; a WHERE
+    /// guarded by a root predicate, whose steps are all single-valued and which
+    /// crosses no list, whose elements are rows of the page; a WHERE
     /// leaf, or a sort key that does not read a promoted column, keeps every
     /// prefix it descends through in the page.
     pub(super) fn plan_deferral(&mut self) {
         let ir = self.ir;
-        let aggregates = ir
-            .select
-            .iter()
-            .any(|column| matches!(column.value, SelectValue::Aggregate { .. }));
         if !self.streaming
             || self.ctx.limit.is_none()
             || ir.order_by.is_empty()
             || ir.distinct
-            || aggregates
+            || ir.aggregates()
         {
             return;
         }
@@ -208,6 +205,7 @@ impl Builder<'_> {
                 PathTarget::Data(leaf)
                     if !leaf.is_whole_object()
                         && leaf.root_predicate.is_none()
+                        && !leaf.fragment_multi_valued()
                         && leaf.anchor.iter().all(|s| !s.multi_valued) =>
                 {
                     wanted.extend(prefixes(leaf));

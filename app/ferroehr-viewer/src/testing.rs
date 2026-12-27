@@ -11,18 +11,20 @@ use crate::cdr::Cdr;
 use crate::config::{Server, SignInSection, Site};
 use crate::launch::Launcher;
 use crate::sign_in::ViewerPages;
+use crate::terminology::Terminology;
 
 /// The viewer behind the proxies of `server`, over `site`, the sign-in
-/// `offer`, `sign_in`, `cdr` and `launcher`, configured for a test.
+/// `offer`, `sign_in`, `cdr`, `terminology` and `launcher`, configured for a test.
 pub fn configure(
     server: Server,
     site: Site,
     offer: SignInSection,
     sign_in: SignIn<ViewerPages>,
     cdr: Cdr,
+    terminology: Terminology,
     launcher: Option<Launcher>,
 ) -> ApplicationBuilder {
-    crate::viewer::configure(server, site, offer, sign_in, cdr, launcher)
+    crate::viewer::configure(server, site, offer, sign_in, cdr, terminology, launcher)
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_envs([
             ("APP_ENV", "testing"),

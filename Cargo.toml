@@ -12,7 +12,7 @@ resolver = "3"
 members = ["crates/*", "app/*", "tools/*"]
 
 [workspace.package]
-version = "6.0.0-rc16"
+version = "6.0.0-rc17"
 edition = "2024"
 rust-version = "1.99"
 license = "BUSL-1.1"
@@ -275,7 +275,7 @@ ferrohealth-health = { version = "=0.1.1", default-features = false }
 # level a response is compressed at, 3 by default; 0.17.2 sends a console's
 # refused form back to its own page (`console_page`, feature `console`).
 # Verified on crates.io 2026-12-23.
-ferrohealth-server = { version = "=0.17.2", default-features = false }
+ferrohealth-server = { version = "=0.17.3", default-features = false }
 # The family's telemetry (FerroSYS): the `[telemetry]` section, the console,
 # the one OpenTelemetry provider read by Prometheus and pushed over OTLP, the
 # request log with its `http.server.request.duration` histogram, and the panic
@@ -335,7 +335,7 @@ fhir-search = { version = "0.2.1", default-features = false }
 # Subscriber and Consumer (ITI-94, ITI-93) of `[pix]`, which reads every
 # Patient's `active` and links and rebuilds a subscription from its stored
 # Location.
-ihe-iti = { version = "=0.45.3", default-features = false }
+ihe-iti = { version = "=0.45.4", default-features = false }
 jsonwebtoken = { version = "12.0.0", features = ["aws_lc_rs"] }   # JWT encode for the test fixtures that mint tokens; aws-lc-rs crypto provider (matches the rustls stack)
 argon2 = "0.6"                      # password hashing (Argon2id); its `password-hash` feature re-exports the PHC string traits
 secrecy = "0.10"                   # wrap secrets, avoid logging
@@ -464,7 +464,7 @@ semver = "1.0.28"                  # Semantic Versioning 2.0.0 grammar for the I
 # forgery check, Inertia with history encryption and the CSP nonce. Pinned
 # exactly: a 0.x minor breaks the API, and the framework skills under
 # .agents/skills/ move with it. Verified against crates.io on 2026-12-23.
-laravel-rust = "=0.5.0"
+laravel-rust = "=0.6.0"
 
 # ── Observability (opentelemetry set is lockstep: keep versions equal) ────────
 tracing = "0.1"

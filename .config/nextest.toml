@@ -124,7 +124,8 @@ success-output = "final"
 
 # How many of the store's versions a read on the commit time reads, and the
 # plans of one since an instant, how long that store's migrations take (#8292),
-# and what the OR of the query builder costs (#8300).
+# what the OR of the query builder costs (#8300), and what a PERSON writes to
+# each relation (#8418).
 [[profile.ci.overrides]]
-filter = 'package(ferroehr) & binary(it) & (test(=latest_head_fan_out::a_read_on_the_commit_time_does_not_read_the_store) | test(=latest_head_fan_out::the_migrations_of_the_grown_store_are_timed) | test(=aql_or_condition::the_or_of_the_query_builder_is_measured_against_the_comparison_alone))'
+filter = 'package(ferroehr) & binary(it) & (test(=latest_head_fan_out::a_read_on_the_commit_time_does_not_read_the_store) | test(=latest_head_fan_out::the_migrations_of_the_grown_store_are_timed) | test(=aql_or_condition::the_or_of_the_query_builder_is_measured_against_the_comparison_alone) | test(=aql_text_parts::a_person_commit_writes_few_bytes_to_the_index))'
 success-output = "final"

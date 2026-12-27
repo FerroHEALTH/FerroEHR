@@ -89,7 +89,7 @@ pub struct FerroEhrConfig {
     pub authz: authz::AuthzConfig,
     /// `[api]` — the openEHR REST API: the base path, the system identifier,
     /// the `OPTIONS` identity, the `OpenAPI` UI, CORS, the clinical body tier
-    /// and the ADMIN and terminology groups.
+    /// and the ADMIN group.
     pub api: rest::ApiConfig,
     /// `[database]` — the shared `PostgreSQL` DSN, pool tuning, migrations
     /// and one table per storage domain.
@@ -218,9 +218,9 @@ impl FerroEhrConfig {
     /// Returns the effective configuration as a redacted JSON tree, the one
     /// redacted tree every rendering derives from.
     ///
-    /// The binary builds the `/management/env` and `GET /admin/config`
-    /// snapshot with it; [`Self::to_redacted_table`] renders it. No openEHR spec governs
-    /// configuration — our own design/extension.
+    /// The binary builds the `/management/env` snapshot with it;
+    /// [`Self::to_redacted_table`] renders it. No openEHR spec governs configuration
+    /// — our own design/extension.
     ///
     /// Redaction is a property of the leaf type alone: every secret field is a
     /// `ferrohealth-secret` `Secret`, whose [`Serialize`] writes

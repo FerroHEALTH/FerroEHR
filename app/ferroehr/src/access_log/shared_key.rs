@@ -75,6 +75,9 @@ pub struct SharedKey {
     /// Whether the access named an EHR, which decides whether the entry has
     /// an accessed item to hold its categories.
     names_ehr: bool,
+    /// Whether the access served several parties, which writes an entry in any
+    /// domain (`crate::access_log::entry::writes_entry`).
+    serves_parties: bool,
     decided: Option<Decided>,
     /// The JSON text of the retention the entry is kept under.
     retention: String,
@@ -167,6 +170,7 @@ impl Hash for SharedKey {
             })
             .hash(state);
         self.names_ehr.hash(state);
+        self.serves_parties.hash(state);
         self.decided.is_some().hash(state);
         if let Some(decided) = &self.decided {
             decided
@@ -245,6 +249,7 @@ impl SharedKey {
             token,
             decision,
             entry,
+            parties,
             query,
             decided,
             timestamp: _,
@@ -301,6 +306,9 @@ impl SharedKey {
             names_ehr: ehr_id
                 .as_deref()
                 .is_some_and(|id| HierObjectId::new(id).is_ok()),
+            // NOTE: our own design, each party is a member of the entry and a row of its own, so
+            // the key holds only that the access served them.
+            serves_parties: parties.is_some(),
             decided,
             retention: text_of(retention, 512)?,
         })
@@ -331,6 +339,7 @@ impl SharedKey {
         event.token.clone_from(&self.token);
         event.query.clone_from(&self.query);
         event.ehr_id = self.names_ehr.then(|| SOME_EHR.to_owned());
+        event.parties = self.serves_parties.then(std::sync::Arc::default);
         event.decided = self
             .decided
             .as_ref()

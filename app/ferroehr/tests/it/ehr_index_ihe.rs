@@ -197,21 +197,23 @@ async fn a_subject_is_resolved_through_the_pix_manager() {
     );
 }
 
-/// A patient merged at the source has two identifiers in the clinical domain,
-/// and the EHR of each is the patient's (PIXm 3.1.0 §2:3.83.4.2.2.1, #8330).
-#[tokio::test]
-async fn every_clinical_identifier_the_source_answers_finds_its_ehr() {
+/// Asserts that the EHRs of both identifiers of an answer are found, the second
+/// one stated with the `Identifier.use` `stated`.
+async fn finds_the_ehr_of_both(stated: Option<&str>) {
     let pix = MockServer::start().await;
     let ids = [Uuid::now_v7().to_string(), Uuid::now_v7().to_string()];
     let mut both = red_to_blue(&ids[0]);
     let second = red_to_blue(&ids[1]);
     let named =
         |parameter: &&Value| parameter.get("name") == Some(&Value::from("targetIdentifier"));
-    let second = second["parameter"]
+    let mut second = second["parameter"]
         .as_array()
         .and_then(|parameters| parameters.iter().find(named))
         .cloned()
         .expect("a target identifier");
+    if let Some(stated) = stated {
+        second["valueIdentifier"]["use"] = Value::from(stated);
+    }
     both["parameter"]
         .as_array_mut()
         .expect("parameters")
@@ -234,7 +236,22 @@ async fn every_clinical_identifier_the_source_answers_finds_its_ehr() {
         .expect("the cohort runs");
     found.sort();
     ehrs.sort();
-    assert_eq!(found, ehrs);
+    assert_eq!(found, ehrs, "the second stated as {stated:?}");
+}
+
+/// A patient merged at the source has two identifiers in the clinical domain,
+/// and the EHR of each is the patient's (PIXm 3.1.0 §2:3.83.4.2.2.1, #8330).
+#[tokio::test]
+async fn every_clinical_identifier_the_source_answers_finds_its_ehr() {
+    finds_the_ehr_of_both(None).await;
+}
+
+/// A PIX Manager may tell the identifier of a merged patient apart with FHIR R4
+/// `Identifier.use` `old`, as `FerroPIX` does. The record kept under it is the
+/// patient's all the same.
+#[tokio::test]
+async fn an_identifier_stated_as_old_finds_its_ehr() {
+    finds_the_ehr_of_both(Some("old")).await;
 }
 
 /// The IG's not-found answer is an answer: no EHR.

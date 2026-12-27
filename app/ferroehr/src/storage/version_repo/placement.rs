@@ -272,25 +272,6 @@ struct Composed {
     composer: Option<Box<serde_json::value::RawValue>>,
 }
 
-/// The template id the head of `vo_id` names, or `None` for an unknown
-/// object, a deleted head or an undeclared template.
-///
-/// No openEHR spec governs the SQL: our own design.
-///
-/// # Errors
-/// Returns [`StorageError::Database`] on a driver failure.
-pub async fn head_template(
-    tx: &mut PgConnection,
-    vo_id: VoId,
-) -> Result<Option<String>, StorageError> {
-    let template: Option<Option<String>> =
-        sqlx::query_scalar("SELECT template_id FROM vo_head WHERE vo_id = $1")
-            .bind(vo_id)
-            .fetch_optional(&mut *tx)
-            .await?;
-    Ok(template.flatten())
-}
-
 /// What a discard of `vo_id` is judged on: the template and the canonical
 /// body of its trunk head, and the instant its first version was committed.
 #[derive(Debug, Clone)]

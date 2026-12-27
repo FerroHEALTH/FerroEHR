@@ -271,7 +271,9 @@ async fn a_write_judged_again_commits_one_entry() {
             }))
         })
         .collect();
-    tokio::time::sleep(Duration::from_millis(400)).await;
+    testkit::lock_waits::queued(&pool, 4)
+        .await
+        .expect("every write waits on the hold");
     hold.commit().await.expect("release the hold");
     let mut xids = Vec::new();
     for task in tasks {

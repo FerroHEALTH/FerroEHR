@@ -13,9 +13,11 @@
 use std::collections::BTreeMap;
 
 use openehr_its::rest::generated::query::ResultSet;
-use openehr_rm::v1_2::data_types::text::term_mapping::TermMapping;
+use openehr_rm::v1_2::data_types::text::code_phrase::CodePhrase;
+use openehr_rm::v1_2::data_types::text::dv_text::DvText;
 use uuid::Uuid;
 
+use crate::cdr::parties::text_of;
 use crate::cdr::query::Scope;
 use crate::cdr::record::{Entries, Entry, MOST};
 use crate::cdr::{Cdr, CdrError, Credential};
@@ -34,12 +36,10 @@ macro_rules! listed {
             " WHERE e/ehr_id/value = $ehr_id",
             " ORDER BY c/context/start_time/value DESC LIMIT 201"
         );
-        #[doc = concat!("The entries of [`", stringify!($list), "`], one row for each section around one, which closes the row.")]
+        #[doc = concat!("The entries of [`", stringify!($list), "`], one row for each section around one, whose name closes the row.")]
         pub const $sections: &str = concat!(
             "SELECT c/uid/value, ", $alias, "/subject", $(", ", $cell,)+
-            ", s/name/value, s/name/defining_code/terminology_id/value,",
-            " s/name/defining_code/code_string, s/name/mappings",
-            " FROM EHR e CONTAINS COMPOSITION c CONTAINS SECTION s CONTAINS ", $class,
+            ", s/name FROM EHR e CONTAINS COMPOSITION c CONTAINS SECTION s CONTAINS ", $class,
             " WHERE e/ehr_id/value = $ehr_id",
             " ORDER BY c/context/start_time/value DESC LIMIT 1001"
         );
@@ -147,13 +147,24 @@ impl std::fmt::Debug for Heading {
 /// (`10160-0`) is that guide's section of the current medication.
 const PAST_ILLNESS: (&str, &str) = ("LOINC", "11348-0");
 
-/// Whether the code `code` of `terminology` is [`PAST_ILLNESS`], whatever
-/// version of the terminology it names ("LOINC(2.77)").
-fn is_past(terminology: &str, code: &str) -> bool {
-    let name = terminology
-        .split_once('(')
-        .map_or(terminology, |(name, _version)| name);
-    (name, code) == PAST_ILLNESS
+/// Whether `code` is [`PAST_ILLNESS`], whatever version of the terminology it
+/// names ("LOINC(2.77)").
+fn is_past(code: &CodePhrase) -> bool {
+    (code.terminology_id.name(), code.code_string.as_str()) == PAST_ILLNESS
+}
+
+/// Whether `name` is coded as the past, by its own code or by a mapping to the
+/// same meaning (RM 1.2.0 `data_types`, `TERM_MAPPING.match`).
+fn is_of_the_past(name: &DvText) -> bool {
+    let (code, mappings) = match name {
+        DvText::DvText(plain) => (None, &plain.mappings),
+        DvText::DvCodedText(coded) => (Some(&coded.defining_code), &coded.mappings),
+    };
+    code.is_some_and(is_past)
+        || mappings
+            .iter()
+            .flatten()
+            .any(|mapping| mapping.r#match == '=' && is_past(&mapping.target))
 }
 
 /// What two rows of the two lists have in common when they are one entry: its
@@ -179,38 +190,16 @@ fn key(entry: &Entry) -> Key {
 /// The headings of the rows of `set`, by the entry each row is of.
 ///
 /// # Errors
-/// Returns [`CdrError::Shape`] for a row without the four cells of a section,
-/// or whose mappings are none.
+/// Returns [`CdrError::Shape`] for a row that does not end in the name of a
+/// section.
 fn headings(mut set: ResultSet) -> Result<BTreeMap<Key, Vec<Heading>>, CdrError> {
     let mut found = Vec::with_capacity(set.rows.len());
     for row in &mut set.rows {
-        let at = row.len().checked_sub(4).ok_or(CdrError::Shape)?;
-        let mut cells = row.split_off(at).into_iter();
-        let mut text = || {
-            cells
-                .next()
-                .and_then(|cell| cell.as_str().map(str::to_owned))
-        };
-        let (name, terminology, code) = (text(), text(), text());
-        let mappings: Option<Vec<TermMapping>> = cells
-            .next()
-            .map(serde_json::from_value)
-            .transpose()
-            .map_err(|_unread| CdrError::Shape)?
-            .flatten();
-        let mapped = mappings.unwrap_or_default().iter().any(|mapping| {
-            mapping.r#match == '='
-                && is_past(
-                    mapping.target.terminology_id.name(),
-                    &mapping.target.code_string,
-                )
-        });
-        let coded = terminology
-            .zip(code)
-            .is_some_and(|(terminology, code)| is_past(&terminology, &code));
+        let cell = row.pop().ok_or(CdrError::Shape)?;
+        let name: DvText = serde_json::from_value(cell).map_err(|_unread| CdrError::Shape)?;
         found.push(Heading {
-            name: name.unwrap_or_default(),
-            past: coded || mapped,
+            name: text_of(&name).to_owned(),
+            past: is_of_the_past(&name),
         });
     }
     let mut by_entry: BTreeMap<Key, Vec<Heading>> = BTreeMap::new();
@@ -313,7 +302,7 @@ mod tests {
         }
     }
 
-    const PROBLEM_LIST: &str = r#","Problem List",null,null,null"#;
+    const PROBLEM_LIST: &str = r#",{"_type":"DV_TEXT","value":"Problem List"}"#;
 
     #[test]
     fn every_list_and_its_sections_parse() {
@@ -333,7 +322,7 @@ mod tests {
     fn an_entry_is_told_every_section_around_it() {
         let nested = [
             ("Asthma", PROBLEM_LIST),
-            ("Asthma", r#","Lungs",null,null,null"#),
+            ("Asthma", r#",{"_type":"DV_TEXT","value":"Lungs"}"#),
         ];
         assert_eq!(
             told(&[("Asthma", ""), ("Gout", "")], &nested, true),
@@ -352,7 +341,10 @@ mod tests {
     fn two_entries_that_read_alike_stand_each_under_one_heading() {
         let pairs = [
             ("Asthma", PROBLEM_LIST),
-            ("Asthma", r#","Past History of Illnesses",null,null,null"#),
+            (
+                "Asthma",
+                r#",{"_type":"DV_TEXT","value":"Past History of Illnesses"}"#,
+            ),
         ];
         assert_eq!(
             told(&[("Asthma", ""), ("Asthma", "")], &pairs, true),
@@ -365,25 +357,44 @@ mod tests {
 
     #[test]
     fn a_heading_is_of_the_past_by_its_code_alone() {
-        let mapping = |sign: &str, code: &str| {
+        let target = |code: &str| {
             format!(
-                r#","Vroeger",null,null,[{{"_type":"TERM_MAPPING","match":"{sign}","target":{{"_type":"CODE_PHRASE","terminology_id":{{"_type":"TERMINOLOGY_ID","value":"LOINC(2.77)"}},"code_string":"{code}"}}}}]"#
+                r#"{{"_type":"CODE_PHRASE","terminology_id":{{"_type":"TERMINOLOGY_ID","value":"LOINC(2.77)"}},"code_string":"{code}"}}"#
             )
         };
-        let same = mapping("=", "11348-0");
-        let broader = mapping(">", "11348-0");
-        let medication = mapping("=", "10160-0");
+        let mapped = |mappings: &[(&str, &str)]| {
+            let mappings: Vec<String> = mappings
+                .iter()
+                .map(|(sign, code)| {
+                    format!(
+                        r#"{{"_type":"TERM_MAPPING","match":"{sign}","target":{}}}"#,
+                        target(code)
+                    )
+                })
+                .collect();
+            format!(
+                r#",{{"_type":"DV_TEXT","value":"Vroeger","mappings":[{}]}}"#,
+                mappings.join(",")
+            )
+        };
+        let coded = |terminology: &str| {
+            format!(
+                r#",{{"_type":"DV_CODED_TEXT","value":"Vroeger","defining_code":{{"_type":"CODE_PHRASE","terminology_id":{{"_type":"TERMINOLOGY_ID","value":"{terminology}"}},"code_string":"11348-0"}}}}"#
+            )
+        };
+        let plain = |name: &str| format!(r#",{{"_type":"DV_TEXT","value":"{name}"}}"#);
         let cases = [
-            (r#","Past History of Illnesses",null,null,null"#, false),
-            (r#","Current & Past Medical History",null,null,null"#, false),
-            (r#","Vroeger","LOINC","11348-0",null"#, true),
-            (r#","Vroeger","SNOMED-CT","11348-0",null"#, false),
-            (same.as_str(), true),
-            (broader.as_str(), false),
-            (medication.as_str(), false),
+            (plain("Past History of Illnesses"), false),
+            (plain("Current & Past Medical History"), false),
+            (coded("LOINC"), true),
+            (coded("SNOMED-CT"), false),
+            (mapped(&[("=", "11348-0")]), true),
+            (mapped(&[(">", "11348-0")]), false),
+            (mapped(&[("=", "10160-0")]), false),
+            (mapped(&[("=", "10160-0"), ("=", "11348-0")]), true),
         ];
         for (tail, past) in cases {
-            let told = told(&[("Asthma", "")], &[("Asthma", tail)], true);
+            let told = told(&[("Asthma", "")], &[("Asthma", tail.as_str())], true);
             let found = told.first().and_then(Option::as_deref);
             assert_eq!(
                 found.map(|all| all.iter().map(|one| one.past).collect::<Vec<_>>()),
@@ -391,6 +402,19 @@ mod tests {
                 "{tail}"
             );
         }
+    }
+
+    // The names are read whole: a path into their mappings would answer a row per mapping (#8439).
+    #[test]
+    fn a_section_answers_one_row_an_entry() {
+        for aql in [PROBLEM_SECTIONS, MEDICATION_SECTIONS, ALLERGY_SECTIONS] {
+            assert!(aql.contains(", s/name FROM "), "{aql}");
+        }
+    }
+
+    #[test]
+    fn a_row_without_the_name_of_a_section_is_refused() {
+        assert!(headings(set(&[("Asthma", ",null")])).is_err());
     }
 
     #[test]

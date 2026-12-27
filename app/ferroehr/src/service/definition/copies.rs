@@ -23,7 +23,6 @@ use std::sync::{Arc, PoisonError, RwLock};
 use openehr_sdt::flat::cache::WebTemplateCache;
 
 use crate::service::definition::lineage::{ArchetypeLineageCache, archetype_lineage_cache};
-use crate::service::definition::summary::TemplateUsesCache;
 
 /// The definition copies of one revision.
 #[derive(Debug)]
@@ -34,8 +33,6 @@ pub(crate) struct Generation {
     pub(crate) web_templates: WebTemplateCache,
     /// The archetype specialisation lineage AQL widens a predicate with.
     pub(crate) lineage: ArchetypeLineageCache,
-    /// The templates that use each stored archetype.
-    pub(crate) uses: TemplateUsesCache,
     /// The canonical template ids the OPT 1.4 store held no template under
     /// at a read made at this revision or later, at most [`ABSENT`] (#6335).
     absent: RwLock<BTreeSet<String>>,
@@ -58,7 +55,6 @@ impl Generation {
             revision,
             web_templates: WebTemplateCache::default(),
             lineage: archetype_lineage_cache(),
-            uses: moka::future::Cache::builder().max_capacity(1).build(),
             absent: RwLock::new(BTreeSet::new()),
             texts: RwLock::new(BTreeMap::new()),
         }

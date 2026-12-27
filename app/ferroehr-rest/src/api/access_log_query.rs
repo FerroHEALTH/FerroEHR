@@ -1,25 +1,26 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The query parameters, the page and the record of a read of the access
-//! log's ITS-REST resources (#5130), which the EHR's log and the
-//! administrator's review share.
+//! Who reads the access log, for its AQL queries and the menu of a client,
+//! and the query parameters, the page and the record of the administrator's
+//! review (#5130).
 //!
-//! The resources follow the ITS-REST 1.1.0 conventions the draft's ITS-REST
+//! The review follows the ITS-REST 1.1.0 conventions the draft's ITS-REST
 //! page names: `offset` and `fetch` as the Query API's
 //! (`docs/specs/openehr/ITS-REST/specifications/parameters/query/offset.yaml`,
-//! `fetch.yaml`) and ISO 8601 date-times. A parameter a resource does not
-//! offer, or a value outside its form, is a `400`, so no parameter widens a
-//! view. A list answers no total count, since a count over a large log costs a
-//! scan. The log serves the person's right to the information on each access
-//! (EHDS Art 9(1) and (2), `docs/law/eu/ehds/text.html`) and its review (Annex
-//! II 3.3); the parameters, the paging and the absent count are our own design.
+//! `fetch.yaml`) and ISO 8601 date-times. A parameter the review does not
+//! offer, or a value outside its form, is a `400`. The log serves the person's
+//! right to the information on each access (EHDS Art 9(1) and (2),
+//! `docs/law/eu/ehds/text.html`) and its review (Annex II 3.3); the parameters
+//! and the paging are our own design.
 
 #![expect(
     clippy::disallowed_types,
-    reason = "a page of the access log is a JSON document of ITS-JSON records, the subject \
-              view among them, which no generated type carries"
+    reason = "a page of the access log is a JSON document of ITS-JSON records, which no \
+              generated type carries"
 )]
+
+use std::sync::Arc;
 
 use axum::response::{IntoResponse, Response};
 use http::{HeaderMap, StatusCode};
@@ -27,14 +28,14 @@ use openehr_its::rest::runtime::ApiError;
 use serde_json::{Value, json};
 
 use ferroehr::access_log::search::{LOG_QUERY, LogQuery};
-use ferroehr::access_log::view::{LogReader, LogStanding, Restrictions, view_of};
+use ferroehr::access_log::view::{LogStanding, OwnLog};
 use ferroehr::system_log::event::{EntryScope, QueryNaming};
 use fhir_search::token::Token;
 use openehr_rm::draft::access_control::terminology::log::Authorisation;
 use openehr_rm::draft::access_control::terminology::{CallerKind, Term};
 use openehr_rm::draft::access_log::access_log::access_log_record::AccessLogRecord;
 
-use crate::extensions::access::authn::current_principal;
+use crate::extensions::access::authn::{Principal, current_principal};
 use crate::extensions::access::authz::AuthzHandle;
 use crate::extensions::access::authz::classify::OperationClass;
 use crate::overview::error::RestError;
@@ -42,21 +43,8 @@ use crate::overview::params::query_pairs;
 use crate::state::AppState;
 use crate::system_log::middleware::AuditObject;
 
-/// The parameters of an EHR's log (the draft's ITS-REST page).
-pub(crate) const EHR_PARAMETERS: &[&str] = &[
-    "from",
-    "to",
-    "action",
-    "outcome",
-    "accessor_kind",
-    "justification",
-    "include_self",
-    "offset",
-    "fetch",
-];
-
 /// The parameters of the review of the whole log (the draft's ITS-REST page).
-pub(crate) const REVIEW_PARAMETERS: &[&str] = &[
+const REVIEW_PARAMETERS: &[&str] = &[
     "ehr_id",
     "party_namespace",
     "party_type",
@@ -72,12 +60,16 @@ pub(crate) const REVIEW_PARAMETERS: &[&str] = &[
     "fetch",
 ];
 
+/// The operation the log is read with: every query operation asks for the
+/// same grant, the search of AQL data.
+const LOG_READ: &str = "query_execute_adhoc_query";
+
 /// What the current caller may read of the access log, whichever resource
 /// names it: the subject of care and a representative read the subject view
 /// of the EHR the evaluator's caller is confined to (the EHR of the patient
 /// token's launch context, or of the subject the representation names,
-/// #5446, #5532, #5614), any other caller the admin class admits reads the
-/// full view, and any other caller is refused.
+/// #5446, #5532, #5614) and the entries that name their `PERSON`, any other
+/// caller the admin class admits reads the full view, and any other caller is refused.
 pub(crate) fn standing(state: &AppState) -> LogStanding {
     // NOTE: our own design, a server with authentication off is open, as the admin review is.
     let Some(principal) = current_principal() else {
@@ -88,10 +80,18 @@ pub(crate) fn standing(state: &AppState) -> LogStanding {
         caller.kind,
         CallerKind::Subject | CallerKind::Representative
     ) {
-        return if caller.own_ehrs.is_empty() {
+        let person = own_person(caller.kind, &principal);
+        return if caller.own_ehrs.is_empty() && person.is_none() {
             LogStanding::Refused
         } else {
-            LogStanding::Person(caller.own_ehrs.into())
+            LogStanding::Person(Arc::new(OwnLog {
+                ehrs: caller.own_ehrs,
+                person,
+                launch_only: crate::extensions::access::caller::patient_grants_only(
+                    Some(&principal),
+                    LOG_READ,
+                ),
+            }))
         };
     }
     let authz = state.authz();
@@ -106,23 +106,39 @@ pub(crate) fn standing(state: &AppState) -> LogStanding {
     }
 }
 
+/// The `PERSON` the log of a caller of `kind` is about: the one the login
+/// binding bound a subject of care to as themself, or the one a
+/// representative's stored representation names; `None` when neither names one
+/// this CDR stores.
+fn own_person(kind: CallerKind, principal: &Principal) -> Option<uuid::Uuid> {
+    match kind {
+        // NOTE: BASE `PARTY_REF.id`, a login may be bound to a party another repository keeps
+        // under an id of its own form, which legitimately names no container here.
+        CallerKind::Subject => principal.own.as_ref()?.id().parse().ok(),
+        CallerKind::Representative => principal
+            .represented
+            .as_ref()?
+            .portal
+            .as_ref()
+            .map(|portal| portal.subject),
+        _ => None,
+    }
+}
+
 /// The largest page served: our own design.
 const MAX_FETCH: i64 = 1000;
 
 /// The filter the query string `query` names, each parameter one of
-/// `offered`.
+/// [`REVIEW_PARAMETERS`].
 ///
 /// # Errors
-/// A `400` naming the first parameter `offered` does not hold, repeated, or
+/// A `400` naming the first parameter the review does not offer, repeated, or
 /// outside its form.
-pub(crate) fn log_query(query: Option<&str>, offered: &[&str]) -> Result<LogQuery, RestError> {
-    let mut filter = LogQuery {
-        without_own_log_reads: offered.contains(&"include_self"),
-        ..LogQuery::default()
-    };
+pub(crate) fn log_query(query: Option<&str>) -> Result<LogQuery, RestError> {
+    let mut filter = LogQuery::default();
     let mut seen: Vec<String> = Vec::new();
     for (name, value) in query.map_or_default(query_pairs) {
-        if !offered.contains(&name.as_str()) {
+        if !REVIEW_PARAMETERS.contains(&name.as_str()) {
             return Err(malformed(format!(
                 "the access log takes no `{name}` parameter here"
             )));
@@ -142,16 +158,13 @@ fn set(filter: &mut LogQuery, name: &str, value: String) -> Result<(), RestError
         "from" => filter.from = Some(instant(name, &value)?),
         "to" => filter.to = Some(instant(name, &value)?),
         "justification" => filter.justification = Some(justification(name, &value)?),
-        "include_self" => filter.without_own_log_reads = !boolean(name, &value)?,
         "offset" => filter.offset = count(name, &value, 0, i64::MAX)?,
         "fetch" => filter.fetch = count(name, &value, 1, MAX_FETCH)?,
         "ehr_id" => {
             crate::overview::version_id::parse_ehr_id(&value)?;
             filter.ehr_id = Some(value);
         }
-        "action" => filter.action = Some(term(name, &value)?),
         "outcome" => filter.outcome = Some(term(name, &value)?),
-        "accessor_kind" => filter.accessor_kind = Some(term(name, &value)?),
         "party_namespace" => filter.party.namespace = Some(value),
         "party_type" => filter.party.class = Some(value),
         "party_id" => filter.party.id = Some(value),
@@ -206,15 +219,6 @@ fn justification(name: &str, value: &str) -> Result<Authorisation, RestError> {
     }
 }
 
-/// `value`, `true` or `false`.
-fn boolean(name: &str, value: &str) -> Result<bool, RestError> {
-    match value {
-        "true" => Ok(true),
-        "false" => Ok(false),
-        _ => Err(malformed(format!("`{name}` is true or false"))),
-    }
-}
-
 /// `value`, an integer from `least` to `most`.
 fn count(name: &str, value: &str, least: i64, most: i64) -> Result<i64, RestError> {
     value
@@ -229,53 +233,29 @@ fn malformed(message: String) -> RestError {
     RestError::from(ApiError::BadRequest(message))
 }
 
-/// The page of `records` for `reader`, answered under `filter`'s paging,
-/// with `restrictions` applied to the subject view.
+/// The page of `records`, answered under `filter`'s paging.
 ///
 /// # Errors
 /// A `500` when a record has no JSON form.
-pub(crate) fn page(
-    records: &[AccessLogRecord],
-    filter: &LogQuery,
-    reader: LogReader,
-    restrictions: &Restrictions,
-) -> Result<Value, RestError> {
-    let entries = records
-        .iter()
-        .filter_map(|record| record_view(record, reader, restrictions).transpose())
-        .collect::<Result<Vec<_>, _>>()?;
+pub(crate) fn page(records: &[AccessLogRecord], filter: &LogQuery) -> Result<Value, RestError> {
+    let entries = serde_json::to_value(records).map_err(|error| {
+        RestError::from(crate::overview::error::internal_fault_caused(
+            "render the access-log records",
+            &error,
+        ))
+    })?;
     Ok(json!({ "offset": filter.offset, "fetch": filter.fetch, "entries": entries }))
 }
 
-/// `record` as `reader` reads it ([`view_of`]) under `restrictions`, its
-/// rendering failure a `500`.
-///
-/// # Errors
-/// A `500` when the record has no JSON form.
-pub(crate) fn record_view(
-    record: &AccessLogRecord,
-    reader: LogReader,
-    restrictions: &Restrictions,
-) -> Result<Option<Value>, RestError> {
-    view_of(record, reader, restrictions).map_err(|error| {
-        RestError::from(crate::overview::error::internal_fault_caused(
-            "render the access-log record",
-            &error,
-        ))
-    })
-}
-
-/// The answer to a read of the log, `answered` with the records it served,
+/// The answer to a review of the log, `answered` with the records it served,
 /// carrying the record of the read whatever it answers.
 ///
 /// That record writes its own access-log entry (the draft's recording rule 4;
-/// DICOM PS3.15 A.5.3.2 "Audit Log Used"), naming the EHR whose log was read,
-/// the entry read, the records served and the filter by its digest.
+/// DICOM PS3.15 A.5.3.2 "Audit Log Used"), naming the records served and
+/// the filter by its digest.
 pub(crate) fn recorded(
     headers: &HeaderMap,
     answered: Result<(Value, Option<usize>), RestError>,
-    ehr_id: Option<&str>,
-    uid: Option<&str>,
     query: Option<&str>,
 ) -> Response {
     let (mut resp, served) = match answered {
@@ -286,8 +266,6 @@ pub(crate) fn recorded(
         Err(error) => (error.into_response(), None),
     };
     resp.extensions_mut().insert(AuditObject {
-        ehr_id: ehr_id.map(str::to_owned),
-        uid: uid.map(str::to_owned),
         result_count: served.and_then(|served| u64::try_from(served).ok()),
         query: query.map(|text| QueryNaming::of(LOG_QUERY, text, None)),
         entry: EntryScope::LogRead,

@@ -367,6 +367,8 @@ struct Budget {
 // allocations are 650 and 716, the seal of the epoch bag among them on every request.
 // NOTE: our own design (#7958), without PostgreSQL 19's visibility-map block the EHR_STATUS commit,
 // update JSON and contribution representation WAL come down to their measure, with no margin.
+// NOTE: owner decision of 2026-12-26 (#8429), the demographic AQL ceilings rise to what naming the
+// 18 persons it serves costs, about 873 WAL bytes each, as an EHR a population AQL names costs 786.
 const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::CommitJson,
@@ -581,7 +583,8 @@ const BUDGETS: [Budget; 46] = [
         pings: 4,
         nested: 4,
         notifies: 0,
-        wal: 5193,
+        // NOTE: owner decision 2026-12-26 (#8440): the index over runs of characters, measured + 16.
+        wal: 5463,
         wire: 5373,
     },
     Budget {
@@ -600,15 +603,15 @@ const BUDGETS: [Budget; 46] = [
     Budget {
         path: Path::AqlParty,
         conversions: 2,
-        least: 1_934,
-        allocations: 1_994,
+        least: 2_154,
+        allocations: 2_214,
         peak_bytes: 107_199,
         round_trips: 1,
         pings: 1,
         nested: 1,
         notifies: 0,
-        wal: 1005,
-        wire: 8288,
+        wal: 16_838,
+        wire: 11_948,
     },
     Budget {
         path: Path::CommitPartyScored,
@@ -620,7 +623,8 @@ const BUDGETS: [Budget; 46] = [
         pings: 4,
         nested: 4,
         notifies: 0,
-        wal: 7720,
+        // NOTE: owner decision 2026-12-26 (#8440): the index over runs of characters, measured + 16.
+        wal: 8814,
         wire: 7725,
     },
     Budget {
@@ -711,7 +715,8 @@ const BUDGETS: [Budget; 46] = [
         pings: 4,
         nested: 4,
         notifies: 0,
-        wal: 5145,
+        // NOTE: owner decision 2026-12-26 (#8440): the index over runs of characters, measured + 16.
+        wal: 5431,
         wire: 6402,
     },
     Budget {
@@ -737,7 +742,8 @@ const BUDGETS: [Budget; 46] = [
         pings: 3,
         nested: 2,
         notifies: 0,
-        wal: 5341,
+        // NOTE: owner decision 2026-12-26 (#8440): the index over runs of characters, measured + 16.
+        wal: 5707,
         wire: 5030,
     },
     Budget {
@@ -750,7 +756,8 @@ const BUDGETS: [Budget; 46] = [
         pings: 3,
         nested: 2,
         notifies: 0,
-        wal: 5185,
+        // NOTE: owner decision 2026-12-26 (#8440): the index over runs of characters, measured + 16.
+        wal: 5439,
         wire: 4866,
     },
     Budget {
@@ -763,7 +770,8 @@ const BUDGETS: [Budget; 46] = [
         pings: 4,
         nested: 5,
         notifies: 0,
-        wal: 5358,
+        // NOTE: owner decision 2026-12-26 (#8440): the index over runs of characters, measured + 16.
+        wal: 5596,
         wire: 8224,
     },
     Budget {
@@ -776,7 +784,8 @@ const BUDGETS: [Budget; 46] = [
         pings: 3,
         nested: 2,
         notifies: 0,
-        wal: 5185,
+        // NOTE: owner decision 2026-12-26 (#8440): the index over runs of characters, measured + 16.
+        wal: 5439,
         wire: 4846,
     },
     Budget {
@@ -973,7 +982,8 @@ const BUDGETS: [Budget; 46] = [
         pings: 5,
         nested: 2,
         notifies: 0,
-        wal: 5416,
+        // NOTE: owner decision 2026-12-26 (#8440): the index over runs of characters, measured + 16.
+        wal: 5686,
         wire: 6087,
     },
 ];

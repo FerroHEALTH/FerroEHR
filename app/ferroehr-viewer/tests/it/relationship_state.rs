@@ -5,12 +5,20 @@
 //! `wiremock` CDR: a change and an end keep the state of the version they
 //! replace, and one that is out of use is not written at all.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a contribution is matched by the canonical JSON it holds"
+)]
+
 use laravel::testing::MakesHttpRequests as _;
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use openehr_term::codes::VersionLifecycleState::{self, Abandoned, Complete, Inactive, Incomplete};
-use wiremock::matchers::{header, method, path};
-use wiremock::{Mock, ResponseTemplate};
+use serde_json::json;
+use wiremock::matchers::{body_partial_json, header, method, path};
+use wiremock::{Mock, MockBuilder, ResponseTemplate};
 
+use crate::care::{CONTRIBUTION, serve_care};
+use crate::lost_answer::document;
 use crate::support::{SESSION_COOKIE, Viewer, fixture};
 
 /// The CDR's own extensions.
@@ -20,6 +28,9 @@ const EXTENSIONS: &str = "/ferroehr/rest/extensions/v1";
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
 const CARE: &str = "1e5f2a96-3b7c-4d8e-9f01-a2b3c4d5e6f7";
 const MEMBERSHIP: &str = "6f00ff00-0000-4000-8000-000000000001";
+
+/// Where the CDR serves the membership and takes its next version.
+const MEMBERSHIPS: &str = "/ferroehr/rest/extensions/v1/demographic/party_relationship/6f00ff00-0000-4000-8000-000000000001";
 
 /// Which of the two relationships a case writes.
 #[derive(Clone, Copy)]
@@ -44,24 +55,34 @@ impl Stored {
         format!("{}::example.cdr::1", self.uid())
     }
 
-    /// Where the CDR takes its next version.
-    fn at_cdr(self) -> String {
+    /// The write of its next version in the lifecycle state `code`, and the
+    /// status the CDR answers it with.
+    fn next(self, code: &str) -> (MockBuilder, u16) {
         match self {
-            Self::Care => format!("{EXTENSIONS}/care_relationship/{CARE}"),
+            Self::Care => {
+                let state = json!({ "defining_code": { "code_string": code } });
+                let sent = json!({ "versions": [{ "lifecycle_state": state }] });
+                let write = Mock::given(method("POST"))
+                    .and(path(CONTRIBUTION))
+                    .and(body_partial_json(sent));
+                (write, 201)
+            }
             Self::Membership => {
-                format!("{EXTENSIONS}/demographic/party_relationship/{MEMBERSHIP}")
+                let state = format!("lifecycle_state.code_string=\"{code}\"");
+                let write = Mock::given(method("PUT"))
+                    .and(path(MEMBERSHIPS))
+                    .and(header("openehr-version", state.as_str()));
+                (write, 204)
             }
         }
     }
 
     /// Where the CDR serves its versions.
     fn versioned(self) -> String {
-        match self {
-            Self::Care => format!("{EXTENSIONS}/versioned_care_relationship/{CARE}"),
-            Self::Membership => {
-                format!("{EXTENSIONS}/demographic/versioned_party_relationship/{MEMBERSHIP}")
-            }
-        }
+        format!(
+            "{EXTENSIONS}/demographic/versioned_party_relationship/{}",
+            self.uid()
+        )
     }
 
     /// Its page.
@@ -107,15 +128,14 @@ async fn holding(stored: Stored, state: VersionLifecycleState) -> (Viewer, Strin
             viewer.serve_record().await.expect("the record's reads");
             let status = format!("/ferroehr/rest/openehr/v1/ehr/{EHR}/ehr_status");
             serve(&viewer, &status, "ehr-status.json").await;
-            let listed = format!("{EXTENSIONS}/care_relationship");
-            serve(&viewer, &listed, "care-relationships.json").await;
+            serve_care(&viewer, &document("care-relationships.json")).await;
             let mut listed: Vec<PartyRelationship> =
                 serde_json::from_str(&fixture("care-relationships.json").expect("a fixture"))
                     .expect("the relationships");
             listed.remove(0)
         }
         Stored::Membership => {
-            serve(&viewer, &stored.at_cdr(), "membership.json").await;
+            serve(&viewer, MEMBERSHIPS, "membership.json").await;
             serde_json::from_str(&fixture("membership.json").expect("a fixture"))
                 .expect("a membership")
         }
@@ -162,13 +182,9 @@ async fn a_change_and_an_end_keep_the_state_of_the_version_they_replace() {
         for (state, code) in [(Complete, "532"), (Incomplete, "553")] {
             for end in [false, true] {
                 let (viewer, session) = holding(stored, state).await;
-                Mock::given(method("PUT"))
-                    .and(path(stored.at_cdr()))
-                    .and(header(
-                        "openehr-version",
-                        format!("lifecycle_state.code_string=\"{code}\"").as_str(),
-                    ))
-                    .respond_with(ResponseTemplate::new(204))
+                let (write, answered) = stored.next(code);
+                write
+                    .respond_with(ResponseTemplate::new(answered))
                     .expect(1)
                     .mount(&viewer.cdr)
                     .await;
@@ -188,11 +204,16 @@ async fn a_relationship_out_of_use_is_not_written() {
         for state in [Inactive, Abandoned] {
             for end in [false, true] {
                 let (viewer, session) = holding(stored, state).await;
-                Mock::given(method("PUT"))
-                    .respond_with(ResponseTemplate::new(204))
-                    .expect(0)
-                    .mount(&viewer.cdr)
-                    .await;
+                for write in [
+                    Mock::given(method("PUT")),
+                    Mock::given(method("POST")).and(path(CONTRIBUTION)),
+                ] {
+                    write
+                        .respond_with(ResponseTemplate::new(204))
+                        .expect(0)
+                        .mount(&viewer.cdr)
+                        .await;
+                }
                 written(&viewer, &session, stored, end)
                     .await
                     .assert_invalid_messages(&[("lifecycle", "lifecycle")]);

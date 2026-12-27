@@ -12,54 +12,15 @@ terminology server, FerroTERM, about every other code system.
 
 The server ships the openEHR terminology bundle (Terminology 3.1.0) and uses it
 by default, with no configuration and no external dependency. It answers the
-questions the platform needs while validating and querying: which terminologies
-exist, whether a code belongs to one, what a term's rubric is, whether one code
-subsumes another, and whether a code is a member of a value set.
+questions the platform needs while validating and querying: whether a code is a
+member of an openEHR value set, and which codes a value set holds.
 
-Enumeration is always the bundle's job. A lookup or a membership test goes to the
-bundle when the bundle knows that terminology, and only otherwise to the
-terminology server.
-
-### Exposing the lookups over REST
-
-You can also expose these lookups over a small read-only REST surface. It is a
-FerroEHR extension (no openEHR REST contract defines a terminology API) and it
-is **off by default**; while disabled, every route answers `404` as if it were
-not mounted. Turn it on with `FERROEHR__API__TERMINOLOGY=true` and it
-serves:
-
-| Method | Path | Purpose |
-|---|---|---|
-| `GET` | `/terminology` | list terminologies |
-| `GET` | `/terminology/{terminology_id}` | describe one terminology |
-| `GET` | `/terminology/{terminology_id}/term/{code}?attribute=&at_date=` | look up a term |
-| `GET` | `/terminology/{terminology_id}/concept?filter=&offset=&fetch=` | search the concepts by text |
-| `GET` | `/terminology/{terminology_id}/concept/{code}` | a concept with its other names, parents and children |
-| `GET` | `/terminology/{terminology_id}/subsumes?ref_code=&candidate=` | subsumption test |
-| `GET` | `/terminology/{terminology_id}/value_set?title=&fetch=&cursor=` | list the value sets |
-| `GET` | `/terminology/{terminology_id}/value_set/{value_set_id}` | get a value set |
-| `GET` | `/terminology/{terminology_id}/value_set/{value_set_id}/count` | count its codes |
-| `GET` | `/terminology/{terminology_id}/value_set/{value_set_id}/validate?candidate_code=&at_date=` | test membership |
-
-All paths are relative to the extensions root, `/ferroehr/rest/extensions/v1`,
-where FerroEHR serves its own extensions beside the openEHR API. An
-unknown terminology or value set is a `404`; a missing required query parameter
-is a `400`. Each member of a value set the terminology server
-expands names its code system in `code_system`: by the identifier openEHR content
-uses for the HL7 code systems of the access policy, such as
-`HL7_ParticipationType`, and by the URL the server gives for any other.
-A member the server marks abstract, a grouper no user selects, carries
-`"attributes": {"abstract": "true"}`; AQL `TERMINOLOGY('expand', ...)` still
-matches it.
-
-The search, a concept's hierarchy and the value set list each make one call to
-the terminology server: `ValueSet/$expand` with `filter`, `CodeSystem/$lookup`
-with the `parent` and `child` properties, and a `ValueSet` search by `title`.
-The CDR keeps no index of its own, so what matches is the server's decision.
-The openEHR terminology is answered in process and has no hierarchy. The value
-set list belongs to the server and to no single code system, so any
-terminology id the bundle does not know lists all of it. A page of it names
-the next one with `cursor`: send it back as it is.
+FerroEHR serves no route that browses a terminology. That is the work of a
+terminology server, over FHIR: `ValueSet/$expand` searches and lists codes,
+`CodeSystem/$lookup` answers one concept with its parents and children,
+`CodeSystem/$subsumes` compares two codes, `ValueSet/$validate-code` tests a
+membership and a `ValueSet` search lists the value sets. Ask your terminology
+server itself.
 
 ## The terminology server
 
@@ -156,13 +117,7 @@ The CDR speaks to the server through
 [`ferrobridge-term`](https://docs.rs/ferrobridge-term/0.1.130), FerroBRIDGE's
 FHIR terminology client, over the FHIR R4B operation definitions. Each
 operation is a `POST` of a `Parameters` resource to the operation's path under
-the configured base URL, so a code never travels in a URL. The `at_date` of a
-term lookup or a membership test is sent as the operation's `date` input. Each
-`attribute` a term lookup names is a `$lookup` property: the term's `attributes`
-carries the text of each one the server returned, so
-`/terminology/http:%2F%2Funitsofmeasure.org/term/mm%5BHg%5D?attribute=printSymbol`
-answers UCUM's print symbol for millimetres of mercury, and an `attribute`
-that names nothing is a `400`. Each
+the configured base URL, so a code never travels in a URL. Each
 call is made once, without a retry, so `[terminology] timeout` bounds the whole
 call on the commit path.
 
@@ -220,11 +175,11 @@ What the sandbox shows, and how it is arranged:
 
 - **The server is not on the public surface.** FerroTERM answers on the
   sandbox's private compose network alone; there is no route to it at
-  `sandbox.ferroehr.eu`, its own browser UI is off, and the CDR is its only
-  caller. You exercise it through the CDR: commit a composition against the
+  `sandbox.ferroehr.eu`, its own browser UI is off, and the CDR and
+  the viewer, for the care roles of its forms, are its only callers. You exercise it through the CDR: commit a composition against the
   `cnf.tpl.dv_coded_text_binding_sct` template with a code inside its bound
   value set and it is accepted, with a code outside it and the answer is `422`;
-  the `/terminology/*` routes look codes up; AQL `TERMINOLOGY()` expands a value
+  AQL `TERMINOLOGY()` expands a value
   set into a `MATCHES` operand.
 - **Fail-open**, the shipped default: a binding the server cannot resolve is
   accepted. No openEHR text decides between the two postures, so the
@@ -343,8 +298,6 @@ config:
     on_error: refuse      # fail-closed: an unresolvable binding rejects the commit
     endpoint:
       url: https://tx.example.org/fhir
-  api:
-    terminology: true     # the read-only /terminology/* extension API, off by default
 ```
 
 When the server sits behind an authorization server, declare the grant under

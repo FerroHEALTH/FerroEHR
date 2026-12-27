@@ -1,0 +1,65 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! `ferroehr party …`: the physical deletion of a demographic party.
+//!
+//! ITS-REST deletes a party logically only, so an erasure (Regulation (EU)
+//! 2016/679 Art. 17) is an operator's act: our own design.
+
+use std::path::{Path, PathBuf};
+
+use clap::Subcommand;
+use ferroehr::ids::VoId;
+use ferroehr::service::operator::Act;
+use ferroehr::system_log::event::{EventActionCode, ObjectClass};
+
+use crate::operator::{Operator, ids, text};
+
+/// `ferroehr party …` subcommands.
+#[derive(Debug, Subcommand)]
+pub enum PartyCmd {
+    /// Physically delete one party with every version of it and of each
+    /// relationship that names it. It cannot be undone. The access records
+    /// that name the party stay.
+    Delete {
+        /// The file with the party's container id; `-` reads standard input.
+        #[arg(long, value_name = "FILE", default_value = "-")]
+        id: PathBuf,
+        /// Who runs it.
+        #[command(flatten)]
+        operator: Operator,
+    },
+}
+
+/// Runs `ferroehr party delete` and says on stderr that the party is gone.
+///
+/// # Errors
+/// Anything but one id, an id that is no party, or a failure of the store.
+#[expect(
+    clippy::print_stderr,
+    reason = "the subcommand says what it did (.claude/rules/reliability.md §tools)"
+)]
+pub async fn run(
+    cmd: &PartyCmd,
+    file: Option<&Path>,
+    sets: &[(String, String)],
+) -> anyhow::Result<()> {
+    let PartyCmd::Delete { id, operator } = cmd;
+    let named: Vec<VoId> = ids(&text(id).await?)?;
+    let [party] = *named.as_slice() else {
+        anyhow::bail!("name one party: nothing is deleted");
+    };
+    let act = Act {
+        operation: "admin_party_delete",
+        action: EventActionCode::Delete,
+        object: ObjectClass::Demographic,
+        object_id: Some(party.to_string()),
+    };
+    crate::operator::run(operator, file, sets, async |session, _| {
+        let work = session.service.physical_party_delete(party);
+        Ok(session.act(act, work).await?)
+    })
+    .await?;
+    eprintln!("deleted the party {party} and the relationships that name it");
+    Ok(())
+}

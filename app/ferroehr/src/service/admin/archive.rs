@@ -81,8 +81,7 @@ impl FerroEhrService {
     /// reverse of [`Self::archive_ehrs`], and idempotent in the same way (an
     /// EHR with nothing archived restores nothing and succeeds).
     ///
-    /// NOTE: no specification governs archiving: this operation and its admin
-    /// route (`POST /admin/archive/ehrs/restore`) are our own extension.
+    /// NOTE: no specification governs archiving: our own design.
     ///
     /// # Errors
     /// - `versioned_object_does_not_exist` (`404`) — any EHR is unknown.

@@ -206,15 +206,6 @@ async fn the_policy_is_read_written_and_versioned() {
         body[0]["commit_audit"]["committer"]["_type"],
         "PARTY_IDENTIFIED"
     );
-
-    let (status, headers, body) = call(&app, "GET", "root", "/versioned", None, None).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["_type"], "VERSIONED_ACCESS_POLICY");
-    let uid = body["uid"]["value"].as_str().expect("a uid");
-    assert_eq!(
-        common::header(&headers, header::ETAG),
-        Some(format!("W/\"{uid}\"").as_str())
-    );
 }
 
 /// A body that is no access policy is refused `400`, and one that breaks the
@@ -261,7 +252,6 @@ async fn a_caller_without_the_admin_role_is_refused() {
         ("GET", "", None),
         ("PUT", "", Some(policy(false))),
         ("GET", "/history", None),
-        ("GET", "/versioned", None),
     ] {
         let (status, _, answer) = call(
             &app,

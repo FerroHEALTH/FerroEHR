@@ -8,6 +8,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
 use crate::cdr::Cdr;
+use crate::http::handlers::server::off;
 use crate::views::part::Part;
 use crate::views::settings::sections;
 use crate::views::user::Signed;
@@ -20,8 +21,12 @@ pub fn routes(route: &mut Router) {
 /// The Settings page.
 pub async fn show(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
     let configuration = cdr.configuration(&credential).await;
+    let sections = Part::managed("configuration", configuration, sections);
     inertia::render(
         "Settings",
-        props! { sections => Part::of("configuration", configuration, sections) },
+        props! {
+            off => off([("env", sections.is_off())]),
+            sections => sections,
+        },
     )
 }

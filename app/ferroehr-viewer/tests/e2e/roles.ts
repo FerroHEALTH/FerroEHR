@@ -7,8 +7,8 @@
 
 import { json, problem, type Asked, type Reply } from './answer.ts';
 
-/** The routes the CDR answers to an administrator alone. */
-const ADMINISTRATORS = /^extensions\/v1\/(admin\/|ehr\/[^/]+\/access_log|fhir\/)/;
+/** The routes the CDR answers to an administrator alone, beside the queries over an access log. */
+const ADMINISTRATORS = /^extensions\/v1\/(admin\/|fhir\/)/;
 
 /** What the role of `who` answers whatever it asks, or null for what the invented CDR answers. */
 export function roleReply(who: string | null, one: Asked): Reply | null {
@@ -26,6 +26,7 @@ export function roleReply(who: string | null, one: Asked): Reply | null {
     }
     // The sign-in check and the public status answer every account.
     if (one.below === 'status' || one.below === 'openehr/v1/definition/template/adl1.4') return null;
-    if (records && !ADMINISTRATORS.test(one.below)) return null;
+    const log = one.aql?.q.includes('FROM ACCESS_LOG_ENTRY');
+    if (records && !log && !ADMINISTRATORS.test(one.below)) return null;
     return problem({ status: 403, title: 'Forbidden', detail: 'the caller may not read this' });
 }

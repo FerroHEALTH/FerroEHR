@@ -87,8 +87,7 @@ impl TerminologyExpander for StoreTimeTerminology {
 // ── the single-version delete ────────────────────────────────────────────────
 
 impl FerroEhrService {
-    /// Admin extension `DELETE /admin/query/{qualified_name}/{version}`:
-    /// physically delete exactly one stored query (a single version row),
+    /// Physically delete exactly one stored query (a single version row),
     /// case-insensitive on the qualified name (matching the PUT store path),
     /// exact on the version.
     ///
@@ -207,8 +206,9 @@ impl FerroEhrService {
         let mut ast = openehr_query::parser::parse_str(query_text).map_err(|err| {
             ServiceError::bad_request(
                 format!(
-                    "stored query text is not valid AQL: {}",
-                    crate::error::ErrorChain::new(&err)
+                    "stored query text is not valid AQL: {}{}",
+                    crate::error::ErrorChain::new(&err),
+                    crate::aql::error::grammar_hint(&err)
                 ),
                 err,
             )

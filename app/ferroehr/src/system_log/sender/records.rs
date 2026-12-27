@@ -11,8 +11,8 @@ use super::ResolvedSubject;
 #[cfg(feature = "fhir")]
 use crate::access_log::entry::for_store;
 use crate::access_log::entry::writes_entry;
-use crate::access_log::member::Member;
-use crate::system_log::event::{AuditEvent, EntryScope};
+use crate::access_log::member::{Member, PartyClass, Target};
+use crate::system_log::event::{AuditEvent, EntryScope, ServedParties};
 use crate::system_log::message::AuditContext;
 use crate::system_log::store::AuditRecord;
 #[cfg(feature = "fhir")]
@@ -38,7 +38,8 @@ pub(super) struct Subjects {
 /// Member events ([`EntryScope::Member`]) that reached several EHRs join the
 /// record of their request's operation before them, which names no EHR, as
 /// its members, each with its subject and the count and categories of what
-/// it served ([`grouped`]). Every event time is cut to the microsecond the
+/// it served ([`grouped`]). The parties an event served become its members
+/// too ([`AuditEvent::parties`]). Every event time is cut to the microsecond the
 /// store keeps, so a document rendered from the record and one rendered from
 /// the store name the same instant.
 pub(super) fn render_records(
@@ -49,7 +50,10 @@ pub(super) fn render_records(
     #[cfg(not(feature = "fhir"))]
     let _: &AuditContext = ctx;
     let mut records: Vec<AuditRecord> = Vec::with_capacity(events.len());
-    let mut render = |mut event: AuditEvent, members: Vec<Member>| {
+    let mut render = |mut event: AuditEvent, mut members: Vec<Member>| {
+        if let Some(served) = &event.parties {
+            members.extend(party_members(served));
+        }
         event.timestamp = crate::system_log::content_digest::to_microsecond(event.timestamp);
         let (subject, namespace, failed) = subject_of(subjects, event.ehr_id.as_deref());
         event.subject_lookup_failed |= failed;
@@ -97,7 +101,7 @@ pub(super) fn render_records(
 fn member_of(subjects: Option<&Subjects>, event: &AuditEvent, ehr_id: uuid::Uuid) -> Member {
     let (subject, namespace, failed) = subject_of(subjects, event.ehr_id.as_deref());
     Member {
-        ehr_id,
+        target: Target::Ehr(ehr_id),
         subject,
         namespace,
         lookup_failed: failed || event.subject_lookup_failed,
@@ -107,6 +111,25 @@ fn member_of(subjects: Option<&Subjects>, event: &AuditEvent, ehr_id: uuid::Uuid
             .as_ref()
             .and_then(|category| serde_json::to_string(&category.content).ok()),
     }
+}
+
+/// The members the parties `served` make: each names its party, and a
+/// `PERSON` is its own subject of care, under the namespace this CDR names its
+/// parties in, as the subject of an EHR names it (EHDS Art. 9(2)).
+fn party_members(served: &ServedParties) -> impl Iterator<Item = Member> + '_ {
+    served.parties.iter().map(|(party, class)| {
+        let person = *class == PartyClass::Person;
+        Member {
+            target: Target::Party(*party, *class),
+            subject: person.then(|| party.to_string()),
+            namespace: person
+                .then(|| served.namespace.to_string())
+                .filter(|namespace| !namespace.is_empty()),
+            lookup_failed: false,
+            result_count: None,
+            categories: None,
+        }
+    })
 }
 
 /// The subject of `ehr_id` in `subjects`, its namespace, and whether its
@@ -223,15 +246,15 @@ mod tests {
         assert_eq!(records.len(), 1, "one record for the request");
         let record = &records[0];
         assert_eq!(record.event.ehr_id, None);
-        let named: Vec<(uuid::Uuid, Option<String>)> = record
+        let named: Vec<(Target, Option<String>)> = record
             .members
             .iter()
-            .map(|member| (member.ehr_id, member.subject.clone()))
+            .map(|member| (member.target, member.subject.clone()))
             .collect();
-        let expected: Vec<(uuid::Uuid, Option<String>)> = ehrs
+        let expected: Vec<(Target, Option<String>)> = ehrs
             .iter()
             .enumerate()
-            .map(|(n, ehr)| (*ehr, Some(format!("patient-{n}"))))
+            .map(|(n, ehr)| (Target::Ehr(*ehr), Some(format!("patient-{n}"))))
             .collect();
         assert_eq!(named, expected);
     }
@@ -271,6 +294,55 @@ mod tests {
         assert_eq!(records[1].subject.as_deref(), Some("patient-0"));
         assert_eq!(records[1].event.entry, EntryScope::ByDomain);
         assert!(records.iter().all(|record| record.members.is_empty()));
+    }
+
+    /// A demographic read that served several parties writes one record with an
+    /// entry, whose members name each party, a `PERSON` as its own subject and
+    /// a party of another class with none.
+    #[test]
+    fn the_parties_a_read_served_are_members_of_its_one_record() {
+        let (person, role) = (uuid::Uuid::now_v7(), uuid::Uuid::now_v7());
+        let mut read = AuditEvent::new(
+            EventActionCode::Read,
+            ObjectClass::Demographic,
+            EventOutcome::Success,
+        );
+        assert!(!writes_entry(&read), "a party read alone writes no entry");
+        read.parties = Some(std::sync::Arc::new(ServedParties {
+            namespace: "demographic".into(),
+            parties: vec![(person, PartyClass::Person), (role, PartyClass::Role)],
+        }));
+        let records = render_records(
+            vec![read],
+            &AuditContext::default(),
+            Some(&Subjects::default()),
+        );
+        assert_eq!(records.len(), 1, "one record for the request");
+        let record = &records[0];
+        assert!(writes_entry(&record.event), "it writes an entry");
+        let named: Vec<(Target, Option<&str>, Option<&str>)> = record
+            .members
+            .iter()
+            .map(|member| {
+                (
+                    member.target,
+                    member.subject.as_deref(),
+                    member.namespace.as_deref(),
+                )
+            })
+            .collect();
+        let own = person.to_string();
+        assert_eq!(
+            named,
+            vec![
+                (
+                    Target::Party(person, PartyClass::Person),
+                    Some(own.as_str()),
+                    Some("demographic")
+                ),
+                (Target::Party(role, PartyClass::Role), None, None),
+            ]
+        );
     }
 
     /// A member event with no operation record of its request before it

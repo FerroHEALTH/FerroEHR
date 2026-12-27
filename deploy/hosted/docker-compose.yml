@@ -499,9 +499,9 @@ services:
 
   # FerroTERM, the terminology server, beside the CDR on the same box (#3304):
   # no ports, no Caddy route, viewer off. It is reachable as ferroterm:8080 on
-  # the compose network alone, so the only caller is the CDR and a visitor
-  # exercises it through binding resolution, AQL TERMINOLOGY() and the CDR's
-  # /terminology/* routes. That is the SNOMED CT Affiliate Licence posture
+  # the compose network alone, so its callers are the CDR and the viewer. A visitor
+  # exercises it through binding resolution, AQL TERMINOLOGY() and the care
+  # roles a form of the viewer offers. That is the SNOMED CT Affiliate Licence posture
   # (clause 2.2.4: a public system may serve SNOMED-encoded data provided users
   # cannot extract a substantial portion and no fee is charged; clause 2.7:
   # measures so the release cannot be downloaded except by authorised users).
@@ -552,6 +552,9 @@ services:
         source: ${FERROTERM_INDEX_DIR:-./ferroterm-index}
         target: /data/index
         read_only: true
+    networks:
+      - default
+      - viewer-terminology
     read_only: true
     cap_drop: [ALL]
     security_opt:
@@ -589,6 +592,7 @@ services:
     networks:
       front:
         ipv4_address: 10.213.0.3
+      viewer-terminology: {}
     expose:
       - "3000"
 
@@ -648,6 +652,10 @@ secrets:
 # as `external: true`. This project creates it under the fixed name, so the
 # box's deploy.sh, which does not update itself, needs no step for it.
 networks:
+  # The viewer's own hop to FerroTERM, for the care roles of its forms. Internal,
+  # so it carries no route off the box, and Caddy is not on it.
+  viewer-terminology:
+    internal: true
   shared:
     name: ferroehr-sandbox-shared
   # The launcher's private hop to the CDR (#7522), which the launcher's project

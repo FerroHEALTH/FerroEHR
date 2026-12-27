@@ -3,8 +3,8 @@
 
 //! A template's page over a `wiremock` CDR: its tree and web template from
 //! the web template, its source as the OPT, the ADL 2 conversion or the ADL 2
-//! source, the download, an example composition (ITS-REST 1.1.0 Definition
-//! API), and its deletion through the CDR's own admin route.
+//! source, the download, and an example composition (ITS-REST 1.1.0
+//! Definition API).
 
 use std::error::Error;
 
@@ -38,12 +38,8 @@ async fn serve(
     Ok(())
 }
 
-/// The ADL 1.4 template converted to ADL 2, the CDR's own extension.
-const VITALS_ADL2: &str =
-    "/ferroehr/rest/extensions/v1/definition/template/adl1.4/Example%20vital%20signs.v1/adl2";
-
-/// The CDR's admin address of the ADL 1.4 template.
-const ADMIN_VITALS: &str = "/ferroehr/rest/extensions/v1/admin/template/Example%20vital%20signs.v1";
+/// An invented OPT of a composition with two observations.
+const TWO_ROOTS: &str = include_str!("../fixtures/two-observations.opt");
 
 /// A signed-in viewer over the fixtures and both templates' reads.
 async fn signed_in() -> Result<(Viewer, String), Box<dyn Error>> {
@@ -64,14 +60,6 @@ async fn signed_in() -> Result<(Viewer, String), Box<dyn Error>> {
         "application/xml",
         "template.opt",
         "application/xml",
-    )
-    .await?;
-    serve(
-        &viewer,
-        VITALS_ADL2,
-        "application/json",
-        "template-adl2-conversion.json",
-        "application/json",
     )
     .await?;
     serve(
@@ -168,6 +156,13 @@ async fn an_adl14_source_is_its_opt_with_size_and_digest() {
 #[tokio::test]
 async fn an_adl14_source_converts_to_adl2_root_by_root() {
     let (viewer, session) = signed_in().await.expect("the viewer serves");
+    Mock::given(method("GET"))
+        .and(path(VITALS))
+        .and(header("accept", "application/xml"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(TWO_ROOTS, "application/xml"))
+        .with_priority(1)
+        .mount(&viewer.cdr)
+        .await;
     let page = viewer
         .app
         .get("/templates/Example%20vital%20signs.v1/source?format=adl2")
@@ -176,10 +171,14 @@ async fn an_adl14_source_converts_to_adl2_root_by_root() {
     page.assert_ok();
     page.assert_inertia()
         .equals("template.source.value.format", "adl2")
-        .equals(
-            "template.source.value.text",
-            "archetype (adl_version=2.4; rm_release=1.1.0; generated)\n    openEHR-EHR-COMPOSITION.encounter.v1.0.0\n\narchetype (adl_version=2.4; rm_release=1.1.0; generated)\n    openEHR-EHR-OBSERVATION.blood_pressure.v2.0.0\n",
-        );
+        .equals("template.source.state", "read");
+    let drawn = page.text();
+    let at = |root: &str| {
+        drawn
+            .find(root)
+            .unwrap_or_else(|| panic!("{root} is drawn"))
+    };
+    assert!(at("openEHR-EHR-COMPOSITION.") < at("openEHR-EHR-OBSERVATION."));
 }
 
 #[tokio::test]
@@ -310,53 +309,4 @@ async fn an_example_the_cdr_refuses_is_no_file() {
         .cookie(SESSION_COOKIE, &session)
         .await
         .assert_status(502);
-}
-
-#[tokio::test]
-async fn a_delete_removes_the_template_through_the_admin_api() {
-    let viewer = Viewer::start().await.expect("the viewer starts");
-    let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    Mock::given(method("DELETE"))
-        .and(path(ADMIN_VITALS))
-        .respond_with(ResponseTemplate::new(204))
-        .expect(1)
-        .mount(&viewer.cdr)
-        .await;
-    viewer
-        .app
-        .delete("/templates/Example%20vital%20signs.v1")
-        .cookie(SESSION_COOKIE, &session)
-        .await
-        .assert_redirect_to("/templates");
-}
-
-/// Asserts that a delete the CDR answers with `status` comes back with `code`.
-async fn assert_delete_refused(status: u16, code: &str) {
-    let viewer = Viewer::start().await.expect("the viewer starts");
-    let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    Mock::given(method("DELETE"))
-        .and(path(ADMIN_VITALS))
-        .respond_with(ResponseTemplate::new(status))
-        .mount(&viewer.cdr)
-        .await;
-    viewer
-        .app
-        .delete("/templates/Example%20vital%20signs.v1")
-        .header(
-            "referer",
-            "http://localhost/templates/Example%20vital%20signs.v1",
-        )
-        .cookie(SESSION_COOKIE, &session)
-        .await
-        .assert_invalid_messages(&[("cdr", code)]);
-}
-
-#[tokio::test]
-async fn a_template_in_use_is_not_deleted() {
-    assert_delete_refused(409, "refused:409").await;
-}
-
-#[tokio::test]
-async fn a_delete_without_the_admin_role_is_refused() {
-    assert_delete_refused(403, "forbidden:403").await;
 }

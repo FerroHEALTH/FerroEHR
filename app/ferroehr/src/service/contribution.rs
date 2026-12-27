@@ -471,8 +471,13 @@ async fn commit_member_set(
 /// Reads the stored kind of every modification target of the plan in ONE
 /// batched statement.
 ///
+/// A care relationship the running request may not read
+/// (`care_hidden`) is left out, so a member that modifies,
+/// deletes or attests it is refused as one naming no stored object.
+///
 /// # Errors
-/// Storage errors from the batched read.
+/// Storage errors from the batched read, and those of
+/// that check.
 async fn read_target_kinds(
     cx: &FerroEhrService,
     plan: &[PlannedVersion],
@@ -484,14 +489,23 @@ async fn read_target_kinds(
         .collect();
     target_ids.sort_unstable();
     target_ids.dedup();
-    Ok(
+    let stored =
         crate::storage::version_repo::meta::object_kinds(domain_pool(cx, party_only), &target_ids)
             .await
-            .map_err(ServiceError::from)?
-            .into_iter()
-            .filter_map(|(id, kind)| Kind::from_type(&kind).map(|k| (id, k)))
-            .collect(),
-    )
+            .map_err(ServiceError::from)?;
+    let mut kinds = HashMap::with_capacity(stored.len());
+    for (id, kind) in stored {
+        let Some(kind) = Kind::from_type(&kind) else {
+            continue;
+        };
+        // NOTE: draft access control, ITS-REST Resources, Care Relationships, a relationship the
+        // caller may not read is answered as one that does not exist, on a write too (#7216).
+        if kind == Kind::PartyRelationship && cx.care_hidden(id).await? {
+            continue;
+        }
+        kinds.insert(id, kind);
+    }
+    Ok(kinds)
 }
 
 /// Refuses a COMPOSITION member `change` of a CONTRIBUTION into `ehr_id`

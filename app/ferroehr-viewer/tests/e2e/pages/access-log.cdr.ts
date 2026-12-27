@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { fixture, get, json, read, type Answer } from '../answer.ts';
+import { aql, json, read, type Answer } from '../answer.ts';
 
 /** A coded value of the access log. */
 export function coded(terminology: string, code: string, value: string) {
@@ -103,13 +103,29 @@ export function accessLogPage(offset = 0, rows?: number) {
     return { offset, fetch: 1000, entries: listed };
 }
 
-/** A record's access log and one of its entries: the draft access log package's resource. */
+/** `entries` as the result set of a query that selects the record alone. */
+function rows(entries: unknown[]) {
+    return json({ q: '', columns: [{ name: '#0', path: 'l' }], rows: entries.map((entry) => [entry]) });
+}
+
+/** Whether `q` reads the log of one record. */
+const ofRecord = (q: string) => q.includes('FROM ACCESS_LOG_ENTRY l WHERE l/ehr_id/value = $ehr_id');
+
+/** A record's access log and one of its entries, as AQL over the draft access log package answers them. */
 export const answers: Answer[] = [
-    get(/extensions\/v1\/ehr\/[0-9a-f-]+\/access_log/, ({ search }) => {
-        // Everything the CDR holds is 1,012 accesses, one full part and a rest.
-        const offset = Number(search.get('offset') ?? '0');
-        if (search.has('from')) return json(accessLogPage());
-        return json(accessLogPage(offset, offset === 0 ? 1000 : 12));
-    }),
-    get(/extensions\/v1\/ehr\/[0-9a-f-]+\/access_log\/.+/, fixture('access-log-entry.json')),
+    aql(
+        'of one record of an access log',
+        (q) => ofRecord(q) && q.includes('l/uid/value'),
+        rows([read('access-log-entry.json')]),
+    ),
+    aql(
+        "of a record's access log",
+        (q) => ofRecord(q) && !q.includes('l/uid/value'),
+        ({ aql: asked, body }) => {
+            // Everything the CDR holds is 1,012 accesses, one full part and a rest.
+            if (asked?.parameters.from) return rows(accessLogPage().entries);
+            const { offset } = JSON.parse(body) as { offset: number };
+            return rows(accessLogPage(offset, offset === 0 ? 1000 : 12).entries);
+        },
+    ),
 ];

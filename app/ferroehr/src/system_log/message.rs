@@ -266,7 +266,7 @@ fn build_objects(
         return objects;
     }
 
-    if object_class.is_patient_centric() {
+    if event.names_patient(subject) {
         objects.push(object(
             subject.map_or_else(|| missing.to_owned(), str::to_owned),
             OBJECT_TYPE_PERSON,

@@ -89,6 +89,7 @@ fn over_its_limit_a_callers_refusals_become_one_summary_with_the_ehr_ids() {
         Some(Summary {
             count: 3,
             ehr_ids: vec!["e3".to_owned(), "e4".to_owned()],
+            parties_unnamed: false,
         })
     );
     assert_eq!(due[0].user_id, "u1");
@@ -313,6 +314,7 @@ fn a_refusal_above_a_caller_rate_goes_into_the_callers_summary_from_the_first() 
         Some(Summary {
             count: 3,
             ehr_ids: vec!["e1".to_owned(), "e2".to_owned()],
+            parties_unnamed: false,
         })
     );
     assert_eq!(due[0].user_id, "hp-1", "the summary names its caller");

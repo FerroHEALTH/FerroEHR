@@ -117,6 +117,25 @@ pub fn child_occurrences(obj: &CObject) -> Option<&MultiplicityInterval> {
     }
 }
 
+/// Sets the occurrences of any [`CObject`].
+pub(crate) fn set_occurrences(obj: &mut CObject, occ: MultiplicityInterval) {
+    match obj {
+        CObject::CComplexObject(CComplexObject::CComplexObject(d)) => d.occurrences = Some(occ),
+        CObject::CComplexObject(CComplexObject::CArchetypeRoot(r)) => r.occurrences = Some(occ),
+        CObject::CComplexObjectProxy(p) => p.occurrences = Some(occ),
+        CObject::ArchetypeSlot(s) => s.occurrences = Some(occ),
+        CObject::CBoolean(o) => o.occurrences = Some(occ),
+        CObject::CInteger(o) => o.occurrences = Some(occ),
+        CObject::CReal(o) => o.occurrences = Some(occ),
+        CObject::CString(o) => o.occurrences = Some(occ),
+        CObject::CTerminologyCode(o) => o.occurrences = Some(occ),
+        CObject::CDate(o) => o.occurrences = Some(occ),
+        CObject::CTime(o) => o.occurrences = Some(occ),
+        CObject::CDateTime(o) => o.occurrences = Some(occ),
+        CObject::CDuration(o) => o.occurrences = Some(occ),
+    }
+}
+
 /// The `sibling_order` marker of any [`CObject`], if it carries one
 /// (`master04.5` §Class Definitions; the `before[…]`/`after[…]` anchor of
 /// `ADL2/master09.04` §Ordering of Sibling Nodes).

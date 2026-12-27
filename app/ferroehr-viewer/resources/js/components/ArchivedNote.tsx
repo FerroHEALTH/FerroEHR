@@ -18,7 +18,12 @@ export function ArchivedNote({ since }: Readonly<{ since: string }>) {
     return (
         <Alert variant="destructive">
             <AlertTitle>{fill(t.archived, { since: moment(since) })}</AlertTitle>
-            <AlertDescription>{`${t.archivedLine} ${t.archivedAsk}`}</AlertDescription>
+            <AlertDescription>
+                <p>
+                    {`${t.archivedLine} ${t.archivedAsk}`}{' '}
+                    <code className="font-mono text-xs">ferroehr archive restore-ehrs</code>
+                </p>
+            </AlertDescription>
         </Alert>
     );
 }

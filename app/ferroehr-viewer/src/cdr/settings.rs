@@ -3,9 +3,9 @@
 
 //! The configuration the CDR runs with.
 //!
-//! `GET {ext}admin/config` answers the redacted effective configuration as
-//! one tree of sections, the CDR's own extension. Every value comes from the
-//! CDR's file and its environment, so the viewer only reads it.
+//! `GET {management}env` answers the redacted effective configuration as one
+//! tree of sections, and `404` until the deployment opts it in. Every value
+//! comes from the CDR's file and its environment, so the viewer only reads it.
 
 use std::collections::BTreeMap;
 
@@ -43,10 +43,10 @@ impl Cdr {
         &self,
         credential: &Credential,
     ) -> Result<BTreeMap<String, Setting>, CdrError> {
-        let request = Request::new(Method::GET, String::from("/admin/config"));
+        let request = Request::new(Method::GET, String::from("/env"));
         decode(
             &self
-                .answer(&self.extensions, request, credential, StatusCode::OK)
+                .answer(&self.management, request, credential, StatusCode::OK)
                 .await?,
         )
     }

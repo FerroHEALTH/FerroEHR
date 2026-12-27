@@ -563,7 +563,7 @@ type SubjectCache = moka::future::Cache<String, Option<ResolvedSubject>>;
 /// Logs at `WARN` each sink the store still holds a cursor of that the
 /// configuration no longer names, with how many records it has not
 /// received: the cursor and its parked records stay until an operator
-/// forgets the sink (`POST /admin/audit-delivery/sinks/{sink}/forget`).
+/// forgets the sink (`ferroehr audit-delivery forget`).
 async fn warn_unconfigured_sinks(store: &AuditStore) {
     match store.unconfigured_sinks().await {
         Ok(sinks) => {

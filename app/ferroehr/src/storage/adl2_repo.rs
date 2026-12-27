@@ -13,7 +13,6 @@
 use sqlx::{PgConnection, PgPool, Row as _};
 
 use crate::db::acquire::acquire;
-use crate::storage::archetype_repo::{StoredArchetype, stored_archetype};
 use crate::storage::error::StorageError;
 
 /// The stored `kind` of a source archetype.
@@ -240,62 +239,23 @@ pub async fn archetype_adl(pool: &PgPool, hrid: &str) -> Result<Option<String>, 
     .await?)
 }
 
-/// The stored HRIDs of `kind` (every kind for `None`) in order, `offset` rows
-/// skipped and at most `limit` returned (`None` returns every row).
+/// The stored HRIDs of `kind` in order, `offset` rows skipped and at most `limit` returned (`None` returns every row).
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn list_hrids(
     pool: &PgPool,
-    kind: Option<&str>,
+    kind: &str,
     offset: i64,
     limit: Option<i64>,
 ) -> Result<Vec<String>, StorageError> {
     Ok(sqlx::query_scalar(
-        "SELECT hrid FROM adl2_artefact WHERE ($1::text IS NULL OR kind = $1) \
-         ORDER BY hrid OFFSET $2 LIMIT $3",
+        "SELECT hrid FROM adl2_artefact WHERE kind = $1 ORDER BY hrid OFFSET $2 LIMIT $3",
     )
     .bind(kind)
     .bind(offset)
     .bind(limit)
     .fetch_all(&mut *acquire(pool).await?)
-    .await?)
-}
-
-/// The stored ADL 2 archetypes (kind [`ARCHETYPE_KIND`]) in HRID order,
-/// `offset` rows skipped and at most `limit` returned (`None` returns every
-/// row).
-///
-/// # Errors
-/// [`StorageError::Database`] on a driver failure or a column that does not
-/// decode.
-pub async fn archetypes(
-    pool: &PgPool,
-    offset: i64,
-    limit: Option<i64>,
-) -> Result<Vec<StoredArchetype>, StorageError> {
-    let rows = sqlx::query(
-        "SELECT hrid AS id, adl, created_at FROM adl2_artefact WHERE kind = $1 \
-         ORDER BY hrid OFFSET $2 LIMIT $3",
-    )
-    .bind(ARCHETYPE_KIND)
-    .bind(offset)
-    .bind(limit)
-    .fetch_all(&mut *acquire(pool).await?)
-    .await?;
-    rows.iter().map(stored_archetype).collect()
-}
-
-/// How many artefacts of `kind` (every kind for `None`) are stored.
-///
-/// # Errors
-/// [`StorageError::Database`] on a driver failure.
-pub async fn count(pool: &PgPool, kind: Option<&str>) -> Result<i64, StorageError> {
-    Ok(sqlx::query_scalar(
-        "SELECT count(*) FROM adl2_artefact WHERE ($1::text IS NULL OR kind = $1)",
-    )
-    .bind(kind)
-    .fetch_one(&mut *acquire(pool).await?)
     .await?)
 }
 

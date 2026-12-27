@@ -27,10 +27,12 @@ use openehr_rm::draft::access_log::invariants::check_entry;
 use openehr_rm::v1_2::common::change_control::canonical_serializer_impl::canonical_object_without;
 use sqlx::PgConnection;
 
+use crate::access_log::member::PartyClass;
 use crate::access_log::shared_key::{SharedKey, SharedParts, SharedText};
 use crate::access_log::store::AccessLogError;
 use crate::access_log::stored_form;
 use crate::access_log::stored_form::parts::Derived;
+use crate::db::server_version::FindOrStore;
 use crate::digest::{hex, sha256};
 use crate::telemetry::stage::{self, Stage};
 use gather::{Job, Known, QUEUE, gather};
@@ -89,7 +91,7 @@ pub struct IntakeEntry {
     /// The search tokens of an indexed entry's projection, which the intake
     /// statement stores the ids of on the entry's row.
     tokens: Arc<[EntryToken]>,
-    /// The members of a grouped entry, one per EHR it reached
+    /// The members of a grouped entry, one per EHR or party it reached
     /// ([`crate::access_log::member`]), in the order served.
     members: Vec<IntakeMember>,
     /// The entry's uid and `time_recorded`, which its members name their
@@ -361,17 +363,20 @@ struct Columns<'e> {
 }
 
 /// The members of a batch as the statement reads them, `$9` to `$14`: the
-/// group's uid, the EHR, the lookup flag, the content digest and the result
-/// count of each in an array each, and its subject, namespace, known token
-/// ids and category content, four texts a member, in one array (#7667).
+/// group's uid, the EHR or the party, the lookup flag, the content digest and
+/// the result count of each in an array each, and its subject, namespace,
+/// known token ids and category content, four texts a member, in one array
+/// (#7667). A batch that names a party adds the class of each member's, absent
+/// for an EHR's, as `$15`; one of EHRs alone sends no byte more.
 #[derive(Debug, Default)]
 struct Members<'e> {
     groups: Vec<uuid::Uuid>,
-    ehrs: Vec<uuid::Uuid>,
+    targets: Vec<uuid::Uuid>,
     texts: Vec<Option<&'e str>>,
     failed: Vec<bool>,
     digests: Vec<Vec<u8>>,
     counts: Vec<Option<i64>>,
+    classes: Vec<Option<&'static str>>,
 }
 
 impl<'e> Members<'e> {
@@ -382,7 +387,15 @@ impl<'e> Members<'e> {
         for (member, known) in entry.members.iter().zip(known) {
             let member = &member.member;
             self.groups.push(group);
-            self.ehrs.push(member.ehr_id);
+            self.targets.push(member.target.id());
+            let class = member.target.party_class();
+            if class.is_some() || self.names_party() {
+                // NOTE: our own design, the first party of a batch gives every member before it
+                // its absent class, so a batch of EHRs alone builds no class.
+                self.classes
+                    .resize(self.targets.len().saturating_sub(1), None);
+                self.classes.push(class.map(PartyClass::as_str));
+            }
             self.texts.extend([
                 member.subject.as_deref(),
                 member.namespace.as_deref(),
@@ -399,18 +412,30 @@ impl<'e> Members<'e> {
         }
     }
 
-    /// `query` with the members bound as `$9` to `$14`.
+    /// Whether a member of the batch names a party.
+    fn names_party(&self) -> bool {
+        !self.classes.is_empty()
+    }
+
+    /// `query` with the members bound as `$9` to `$14`, and the class of each as
+    /// `$15` when one names a party.
     fn bound<O>(
         self,
         query: sqlx::query::QueryAs<'e, sqlx::Postgres, O, sqlx::postgres::PgArguments>,
     ) -> sqlx::query::QueryAs<'e, sqlx::Postgres, O, sqlx::postgres::PgArguments> {
-        query
+        let parties = self.names_party();
+        let query = query
             .bind(self.groups)
-            .bind(self.ehrs)
+            .bind(self.targets)
             .bind(self.texts)
             .bind(self.failed)
             .bind(self.digests)
-            .bind(self.counts)
+            .bind(self.counts);
+        if parties {
+            query.bind(self.classes)
+        } else {
+            query
+        }
     }
 }
 
@@ -523,6 +548,13 @@ pub const GROUPED: &str = intake_statement!(tokens_19!(), grouped);
 /// [`GROUPED`] on `PostgreSQL` 18 ([`PLAIN_18`]).
 pub const GROUPED_18: &str = intake_statement!(tokens_18!(), grouped);
 
+/// [`GROUPED`] for a batch in which a member names a party, whose class it
+/// reads from `$15`.
+pub const PARTIES: &str = intake_statement!(tokens_19!(), parties);
+
+/// [`PARTIES`] on `PostgreSQL` 18 ([`PLAIN_18`]).
+pub const PARTIES_18: &str = intake_statement!(tokens_18!(), parties);
+
 /// Write `entries`, checked and with no index, into the intake on `conn` in
 /// one statement, with no shared part stored before and no token id known:
 /// the audit domain's own records (#5762).
@@ -577,11 +609,14 @@ pub async fn take_in(
     let (mut columns, keys, texts) = columns_of(entries, &known_ids, stored);
     let members = std::mem::take(&mut columns.members);
     let grouped = !members.groups.is_empty();
-    let statement = match (crate::db::server_version::FindOrStore::of(conn), grouped) {
-        (crate::db::server_version::FindOrStore::DoSelect, false) => PLAIN,
-        (crate::db::server_version::FindOrStore::InsertThenRead, false) => PLAIN_18,
-        (crate::db::server_version::FindOrStore::DoSelect, true) => GROUPED,
-        (crate::db::server_version::FindOrStore::InsertThenRead, true) => GROUPED_18,
+    let find = FindOrStore::of(conn);
+    let statement = match (find, grouped, members.names_party()) {
+        (FindOrStore::DoSelect, false, _) => PLAIN,
+        (FindOrStore::InsertThenRead, false, _) => PLAIN_18,
+        (FindOrStore::DoSelect, true, false) => GROUPED,
+        (FindOrStore::InsertThenRead, true, false) => GROUPED_18,
+        (FindOrStore::DoSelect, true, true) => PARTIES,
+        (FindOrStore::InsertThenRead, true, true) => PARTIES_18,
     };
     let (query, units) = batch.bound(
         columns

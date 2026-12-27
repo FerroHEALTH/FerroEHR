@@ -7,16 +7,23 @@
 //! ITS-REST 1.1.0 EHR API: `GET {api}ehr/{ehr_id}/directory` answers the
 //! current `FOLDER`, `GET .../directory/{version_uid}` a version of it, and
 //! `PUT .../directory` commits a new version with `If-Match` the version it
-//! replaces. The versions are the CDR's extension
-//! `GET {extensions}ehr/{ehr_id}/versioned_directory/revision_history`.
+//! replaces. The versions are
+//! read with AQL, since ITS-REST has no versioned directory.
+
+#![expect(
+    clippy::disallowed_types,
+    reason = "the cells of a result set are ITS-REST-open JSON (RESULT_SET.rows)"
+)]
 
 use std::collections::BTreeMap;
 
 use http::{Method, StatusCode};
+use openehr_its::json::from_canonical_value;
 use openehr_its::rest::client::{ClientError, Request, path_segment};
 use openehr_rm::v1_2::common::directory::folder::Folder;
 use openehr_rm::v1_2::common::generic::revision_history::RevisionHistory;
 use openehr_term::codes::VersionLifecycleState;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::cdr::composition::VersionUid;
@@ -30,6 +37,22 @@ use crate::cdr::{Cdr, CdrError, Credential, decode};
 pub const COMPOSITIONS: &str = "SELECT v/uid/value, c/name/value, \
      c/archetype_details/template_id/value, v/commit_audit/time_committed/value \
      FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c WHERE e/ehr_id/value = $ehr_id";
+
+/// The newest version of the record's directory that holds its folders, which
+/// names the versioned object.
+pub const HELD: &str = "SELECT v/uid/value \
+     FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS FOLDER f \
+     WHERE e/ehr_id/value = $ehr_id ORDER BY v/commit_audit/time_committed/value DESC LIMIT 1";
+
+/// Every version of the versioned object `$object`, oldest first, with its
+/// commit audit and its attestations. A version that deletes the directory
+/// holds no `FOLDER`, so no class is named.
+pub const VERSIONS: &str = "SELECT v/uid/value, v/commit_audit/system_id, v/commit_audit/time_committed, \
+     v/commit_audit/committer, v/commit_audit/change_type/value, \
+     v/commit_audit/change_type/defining_code/code_string, v/commit_audit/description, v/attestations \
+     FROM EHR e CONTAINS VERSIONED_OBJECT vo CONTAINS VERSION v[ALL_VERSIONS] \
+     WHERE e/ehr_id/value = $ehr_id AND vo/uid/value = $object \
+     ORDER BY v/commit_audit/time_committed/value";
 
 /// A composition as a folder's reference names it.
 #[derive(Clone, PartialEq, Eq)]
@@ -107,30 +130,31 @@ impl Cdr {
         .await
     }
 
-    /// Reads the revision history of the directory of the EHR `ehr_id`
-    /// (`GET {extensions}ehr/{ehr_id}/versioned_directory/revision_history`),
-    /// `None` when the EHR never had one.
+    /// Reads the revision history of the directory of the EHR `ehr_id` with
+    /// [`HELD`] and [`VERSIONS`], `None` when the user reads no version of one.
     ///
     /// # Errors
-    /// Returns [`CdrError::Status`] for any answer but `200` and `404`, and
-    /// the errors of the call.
+    /// Returns [`CdrError::Status`] for a refused query, [`CdrError::Shape`]
+    /// for a result set of another shape, and the errors of the calls.
     pub async fn directory_history(
         &self,
         credential: &Credential,
         ehr_id: Uuid,
     ) -> Result<Option<RevisionHistory>, CdrError> {
-        let request = Request::new(
-            Method::GET,
-            format!("/ehr/{ehr_id}/versioned_directory/revision_history"),
-        );
-        match self
-            .answer(&self.extensions, request, credential, StatusCode::OK)
-            .await
-        {
-            Ok(answer) => decode(&answer).map(Some),
-            Err(error) if error.refused() == Some(StatusCode::NOT_FOUND) => Ok(None),
-            Err(error) => Err(error),
-        }
+        let scope = Scope::Record(ehr_id);
+        let none = BTreeMap::<&str, String>::new();
+        let held = self.query(credential, scope, HELD, &none).await?;
+        let Some(cell) = held.rows.first().and_then(|row| row.first()) else {
+            return Ok(None);
+        };
+        let object = cell
+            .as_str()
+            .and_then(|uid| uid.parse::<VersionUid>().ok())
+            .ok_or(CdrError::Shape)?
+            .object();
+        let parameters = BTreeMap::from([("object", object.to_string())]);
+        let set = self.query(credential, scope, VERSIONS, &parameters).await?;
+        revision_history(&set.rows).map(Some)
     }
 
     /// Reads the record's compositions by the uid of their versioned object.
@@ -204,4 +228,59 @@ impl Cdr {
             .await
             .map(drop)
     }
+}
+
+/// The `REVISION_HISTORY` the rows of [`VERSIONS`] state: each version with its
+/// commit audit and then its attestations.
+///
+/// # Errors
+/// Returns [`CdrError::Shape`] for rows of another shape, and for none.
+fn revision_history(rows: &[Vec<Value>]) -> Result<RevisionHistory, CdrError> {
+    let items = rows
+        .iter()
+        .map(|row| {
+            let [
+                uid,
+                system,
+                time,
+                committer,
+                change,
+                code,
+                description,
+                attestations,
+            ] = row.as_slice()
+            else {
+                return Err(CdrError::Shape);
+            };
+            let mut audit = json!({
+                "_type": "AUDIT_DETAILS",
+                "system_id": system,
+                "time_committed": time,
+                "committer": committer,
+                "change_type": {
+                    "_type": "DV_CODED_TEXT",
+                    "value": change,
+                    "defining_code": {
+                        "_type": "CODE_PHRASE",
+                        "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
+                        "code_string": code,
+                    },
+                },
+            });
+            if !description.is_null()
+                && let Some(members) = audit.as_object_mut()
+            {
+                members.insert(String::from("description"), description.clone());
+            }
+            let mut audits = vec![audit];
+            audits.extend(attestations.as_array().into_iter().flatten().cloned());
+            Ok(json!({
+                "_type": "REVISION_HISTORY_ITEM",
+                "version_id": { "_type": "OBJECT_VERSION_ID", "value": uid },
+                "audits": audits,
+            }))
+        })
+        .collect::<Result<Vec<Value>, CdrError>>()?;
+    from_canonical_value(&json!({ "_type": "REVISION_HISTORY", "items": items }))
+        .map_err(|_unread| CdrError::Shape)
 }

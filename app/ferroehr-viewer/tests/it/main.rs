@@ -32,11 +32,9 @@ mod archetype_upload;
 #[cfg(test)]
 mod archetypes;
 #[cfg(test)]
-mod archive;
 #[cfg(test)]
 mod audit;
 #[cfg(test)]
-mod audit_delivery;
 #[cfg(test)]
 mod audit_record;
 #[cfg(test)]
@@ -71,12 +69,12 @@ mod edited;
 mod ehrs;
 #[cfg(test)]
 mod export;
+mod extract;
 #[cfg(test)]
 mod give;
 #[cfg(test)]
 mod help;
 #[cfg(test)]
-mod identity;
 #[cfg(test)]
 mod justified;
 #[cfg(test)]
@@ -122,7 +120,6 @@ mod refused_record;
 #[cfg(test)]
 mod relationship_state;
 #[cfg(test)]
-mod repository;
 #[cfg(test)]
 mod retention;
 #[cfg(test)]
@@ -150,8 +147,6 @@ mod template_upload;
 #[cfg(test)]
 mod templates;
 #[cfg(test)]
-mod terminology;
 #[cfg(test)]
-mod value_set;
 #[cfg(test)]
 mod your_access;

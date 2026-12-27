@@ -9,7 +9,6 @@
 //! No openEHR spec governs the purpose of use: our own design (#6105).
 
 use crate::service::FerroEhrService;
-use crate::service::terminology::types::TermEntry;
 
 /// The purposes of use this deployment accepts.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,13 +49,8 @@ impl FerroEhrService {
         let mut codes = Vec::with_capacity(sender.purpose_codes().len());
         for code in sender.purpose_codes() {
             let display = match self.terminology_server() {
-                Some(server) => match server.get_term(system, code, &[], None).await {
-                    Ok(extract) => extract
-                        .terms
-                        .and_then(|mut terms| match terms.remove(code) {
-                            Some(TermEntry::Defined(term)) => Some(term.text),
-                            Some(TermEntry::Bare(_)) | None => None,
-                        }),
+                Some(server) => match server.display(system, code).await {
+                    Ok(text) => Some(text),
                     Err(error) => {
                         tracing::warn!(system, code, %error, "a purpose code has no display text");
                         None

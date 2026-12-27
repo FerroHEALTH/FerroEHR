@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The explicit CONTRIBUTION-level surface: get, commit and the paged list,
-//! plus the ITS-REST raw-wire commit seam (`create_ehr_contribution`).
+//! The explicit CONTRIBUTION-level surface: get and commit, plus the
+//! ITS-REST raw-wire commit seam (`create_ehr_contribution`).
 //!
 //! Spec: RM common `master06-change_control_package.adoc` §Contributions /
 //! §Committal and Audits. The version set is parsed in
@@ -23,11 +23,10 @@ use crate::ids::EhrId;
 use crate::service::ehr::access_view;
 use crate::service::response::{ContributionRead, ResourceMeta, ServiceResponse};
 use openehr_its::rest::generated::ehr::NewContribution;
+use serde_json::Value;
 use serde_json::value::RawValue;
-use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
 use crate::service::FerroEhrService;
@@ -209,84 +208,6 @@ impl FerroEhrService {
 // ── The CONTRIBUTION call surface ─────────────────────────────────────────────
 
 impl FerroEhrService {
-    /// The EHR contribution-list extension (`GET /ehr/{ehr_id}/contribution`
-    /// without a uid): the EHR's CONTRIBUTIONs newest first, paged, as
-    /// `{ "rows": [ { uid, time_committed, committer, inserted_by_person,
-    /// change_type, change_type_rubric } ], "total" }`. Both hold the
-    /// CONTRIBUTIONs [`Self::ehr_contribution`] serves the caller, no other.
-    ///
-    /// `committer` is the committer's `name`, `inserted_by_person` whether the
-    /// committer is `PARTY_SELF` or `PARTY_RELATED` (EHDS Art. 5), and
-    /// `change_type_rubric` the rubric of `change_type` in the
-    /// `audit_change_type` group. `offset` and `fetch` come clamped.
-    ///
-    /// NOTE: ITS-REST defines only the by-uid CONTRIBUTION GET; this listing is our own design.
-    ///
-    /// # Errors
-    /// [`ServiceError`] — the EHR-existence check fails (unknown EHR → 404), or a read fails.
-    pub async fn ehr_contribution_list_page(
-        &self,
-        an_ehr_id: EhrId,
-        offset: i64,
-        fetch: i64,
-    ) -> Result<Value, ServiceError> {
-        // Existence (the EHR-existence check → 404) + the unwindowed total in one call.
-        crate::storage::ehr_repo::require_processable_ehr(
-            &mut *acquire(&self.pool).await?,
-            an_ehr_id,
-        )
-        .await?;
-        let served = self.contributions_served(an_ehr_id).await?;
-        let total = crate::storage::version_repo::contribution::count_contributions(
-            &self.pool, an_ehr_id, &served, None, None,
-        )
-        .await?;
-        let rows = crate::storage::version_repo::contribution::list_contribution_summaries(
-            &self.pool, an_ehr_id, &served, offset, fetch,
-        )
-        .await?;
-        let rows: Vec<Value> = rows
-            .into_iter()
-            .map(|r| {
-                json!({
-                    "uid": r.uid.to_string(),
-                    "time_committed": r.time_committed.to_string(),
-                    "committer": r.committer,
-                    "inserted_by_person": r.person,
-                    "change_type_rubric":
-                        crate::versioning::audit::change_type_rubric(&r.change_type),
-                    "change_type": r.change_type,
-                })
-            })
-            .collect();
-        Ok(json!({ "rows": rows, "total": total }))
-    }
-
-    /// Which CONTRIBUTIONs of `ehr_id` the running request is served: judged by
-    /// their objects only where the access decision depends on the object.
-    ///
-    /// # Errors
-    /// [`ServiceError`] when the settings, the verdict or the objects cannot
-    /// be read.
-    async fn contributions_served(
-        &self,
-        ehr_id: EhrId,
-    ) -> Result<crate::storage::version_repo::contribution::Served, ServiceError> {
-        let settings = Box::pin(self.ehr_access_view(ehr_id)).await?.reads();
-        let withheld = crate::system_log::access_context::access_delay_enforced_on(ehr_id);
-        let among = if self.judged_by_object(ehr_id).await? {
-            Some(
-                crate::storage::version_repo::contribution::served_contributions(
-                    &self.pool, ehr_id, withheld,
-                )
-                .await?,
-            )
-        } else {
-            None
-        };
-        Ok(crate::storage::version_repo::contribution::Served { settings, among })
-    }
-
     /// The `POST /ehr/{ehr_id}/contribution` commit with the wire `Prefer`
     /// split: `return=representation` assembles the stored CONTRIBUTION body;
     /// `return=minimal` commits and returns just the metadata.

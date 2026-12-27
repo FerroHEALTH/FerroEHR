@@ -15,9 +15,7 @@ pub mod access_policy;
 pub mod access_review;
 pub mod access_settings;
 pub mod archetypes;
-pub mod archive;
 pub mod audit;
-pub mod audit_delivery;
 pub mod audit_record;
 pub mod caller;
 pub mod care;
@@ -33,18 +31,16 @@ pub mod contributions;
 pub mod dashboard;
 pub mod directory;
 pub mod ehrs;
+pub mod extract;
 pub mod filed;
 pub mod give;
 pub mod grants;
-pub mod identity;
-pub mod integrity;
 pub mod lifecycle;
 pub mod marks;
 pub mod membership;
 pub mod parties;
 pub mod party;
 pub mod party_edit;
-pub mod party_list;
 pub mod party_name;
 pub mod party_relate;
 pub mod party_write;
@@ -56,7 +52,6 @@ pub mod reach;
 pub mod record;
 pub mod record_subject;
 pub mod registers;
-pub mod repository;
 pub mod retention;
 pub mod server;
 pub mod settings;
@@ -69,9 +64,6 @@ pub mod tags;
 pub mod template;
 pub mod template_compositions;
 pub mod templates;
-pub mod terminology;
-pub mod units;
-pub mod work;
 
 use std::net::IpAddr;
 
@@ -352,7 +344,7 @@ impl CdrError {
     /// Whether the CDR answered a problem of its own type `slug`, the last
     /// segment of the type's URI.
     #[must_use]
-    pub fn is_problem(&self, slug: &str) -> bool {
+    fn is_problem(&self, slug: &str) -> bool {
         let (Self::Status { body, .. }
         | Self::Call {
             source: ClientError::Forbidden { body, .. },
@@ -529,9 +521,6 @@ pub enum Profile {
 #[derive(Debug, Clone)]
 pub struct Cdr {
     transport: ReqwestTransport,
-    /// The client of an answer read while the CDR writes it, which ends one
-    /// that stays silent for the time another call may take.
-    streaming: reqwest::Client,
     tls: PresentedTls,
     root: Url,
     public_root: Option<Url>,
@@ -571,11 +560,6 @@ impl Cdr {
         let fhir = below("fhir/r4/")?;
         Ok(Self {
             transport: ReqwestTransport::with_builder_timeout(builder(), settings.timeout)
-                .map_err(unbuilt)?,
-            streaming: builder()
-                .read_timeout(settings.timeout)
-                .redirect(reqwest::redirect::Policy::none())
-                .build()
                 .map_err(unbuilt)?,
             tls: settings.tls.clone(),
             root: settings.root.clone(),

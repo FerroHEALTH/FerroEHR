@@ -1,0 +1,83 @@
+{
+  "columns": [
+    {
+      "name": "uid"
+    },
+    {
+      "name": "system"
+    },
+    {
+      "name": "time"
+    },
+    {
+      "name": "committer"
+    },
+    {
+      "name": "change"
+    },
+    {
+      "name": "code"
+    },
+    {
+      "name": "description"
+    },
+    {
+      "name": "attestations"
+    }
+  ],
+  "rows": [
+    [
+      "d9b2c3f4-1a5e-4b7c-8f60-3c4d5e6f7a80::example.cdr::1",
+      "example.cdr",
+      {
+        "_type": "DV_DATE_TIME",
+        "value": "2019-03-03T08:12:00Z"
+      },
+      {
+        "_type": "PARTY_SELF"
+      },
+      "creation",
+      "249",
+      null,
+      null
+    ],
+    [
+      "d9b2c3f4-1a5e-4b7c-8f60-3c4d5e6f7a80::example.cdr::2",
+      "example.cdr",
+      {
+        "_type": "DV_DATE_TIME",
+        "value": "2026-11-28T09:02:00Z"
+      },
+      {
+        "_type": "PARTY_IDENTIFIED",
+        "name": "Sam Example"
+      },
+      "modification",
+      "251",
+      {
+        "_type": "DV_TEXT",
+        "value": "Added the outpatient folder"
+      },
+      null
+    ],
+    [
+      "d9b2c3f4-1a5e-4b7c-8f60-3c4d5e6f7a80::example.cdr::3",
+      "example.cdr",
+      {
+        "_type": "DV_DATE_TIME",
+        "value": "2026-12-02T14:20:00Z"
+      },
+      {
+        "_type": "PARTY_IDENTIFIED",
+        "name": "Sam Example"
+      },
+      "modification",
+      "251",
+      {
+        "_type": "DV_TEXT",
+        "value": "Moved the letters"
+      },
+      null
+    ]
+  ]
+}

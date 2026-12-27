@@ -10,8 +10,9 @@
 //! rebuilt and its path evaluated in Rust. A VERSION or EHR field, a function
 //! and an aggregate return their typed value, a `timestamptz` beside its
 //! session offset; a literal returns nothing. A `SELECT DISTINCT` keeps its
-//! cells in SQL, where PostgreSQL compares them, and so does a list of
-//! attestations, which PostgreSQL aggregates. No openEHR spec governs the
+//! cells in SQL, where PostgreSQL compares them, and so do a list of
+//! attestations, which PostgreSQL aggregates, and a cell read off the element
+//! of a list, which PostgreSQL has opened into rows. No openEHR spec governs the
 //! projection mechanics: our own design.
 
 use sea_query::Expr;
@@ -21,6 +22,7 @@ use crate::aql::ir::{Coercion, EhrField, PathTarget, SelectColumn, SelectValue, 
 use crate::db::iden::Node;
 
 use super::compact::root_columns;
+use super::elements::filtered;
 use super::expr::{cast, col, iden, leaf_path_string};
 use super::select::aggregate_mode;
 use super::{Builder, CellKind, ColumnRender, ColumnSpec, FragmentCell, NodeGroup, ValueMode};
@@ -92,8 +94,10 @@ impl Builder<'_> {
     }
 
     /// The cell of a projected path rendered in Rust, with its SQL columns
-    /// and its fallback `RESULT_SET` path, or `None` for an attestation path
-    /// and a data leaf with unbound structure steps.
+    /// and its fallback `RESULT_SET` path, or `None` for an attestation path,
+    /// a data leaf that crosses a list, whose element is a jsonb PostgreSQL
+    /// takes out of it ([`super::elements`]), one with a predicate PostgreSQL
+    /// decides, and one with unbound structure steps.
     fn rendered_path(
         &mut self,
         i: usize,
@@ -125,6 +129,9 @@ impl Builder<'_> {
             let cols = self.typed_columns(i, uid, false);
             return Ok(Some((CellKind::Column(render), cols, path)));
         }
+        if leaf.fragment_multi_valued() || !leaf.fragment.iter().all(filtered) {
+            return Ok(None);
+        }
         let (start, rest) = self.walk_start(leaf)?;
         if !rest.is_empty() {
             return Ok(None);
@@ -146,13 +153,11 @@ impl Builder<'_> {
             }
             None => false,
         };
-        let program = self.fragment_program(leaf)?;
-        let list = program.is_some() && leaf.fragment_multi_valued();
+        let program = self.fragment_program(&leaf.fragment)?;
         let group = self.node_group(&start);
         let cell = FragmentCell {
             group,
             path: program,
-            list,
             guarded,
         };
         Ok(Some((CellKind::Fragment(cell), sql_cols, path)))
@@ -203,8 +208,9 @@ impl Builder<'_> {
     }
 
     /// The index of the node group of `alias`, selecting its columns on
-    /// first use, its `data` without the references of a `FOLDER` the request
-    /// may not read ([`super::folder_refs`]).
+    /// first use, its `data` without the `items` of a `FOLDER` when the request
+    /// may not read them all: no cell reads them there, since a path into them
+    /// opens the list in SQL ([`super::folder_refs`]).
     fn node_group(&mut self, alias: &str) -> usize {
         if let Some(at) = self.node_groups.iter().position(|(held, _)| held == alias) {
             return at;
@@ -218,8 +224,10 @@ impl Builder<'_> {
             version_uid,
             template_id,
         );
-        if let (Some(refs), Some(data)) = (self.folder_refs(), columns.first_mut()) {
-            *data = super::folder_refs::readable(alias, data, &refs);
+        if self.folder_refs().is_some()
+            && let Some(data) = columns.first_mut()
+        {
+            *data = super::folder_refs::without_items(alias, data);
         }
         for (n, expr) in columns.into_iter().enumerate() {
             let name = format!("g{at}_{n}");

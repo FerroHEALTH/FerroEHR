@@ -10,8 +10,7 @@
 //! CDR holds one client to one such server, configured here. It is a field of
 //! the one config tree ([`crate::config::FerroEhrConfig`]) with no loader of its
 //! own. Absent, the default, no client is built and terminology stays on the
-//! in-process `openehr-term` bundle. The terminology extension API is
-//! `api.terminology`.
+//! in-process `openehr-term` bundle.
 //!
 //! NOTE: no openEHR spec governs the transport, the authentication or the
 //! configuration of that client — our own design.

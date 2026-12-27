@@ -23,6 +23,7 @@ use openehr_rm::v1_2::ehr_extract::common::extract::Extract;
 
 use crate::admin_fixture::archive_dir;
 use crate::fixtures::uv;
+use crate::whole_repository::WholeRepository as _;
 
 /// The subject's name, synthetic, which the refusal must never echo.
 const SUBJECT_NAME: &str = "Sybrand Veenstra";

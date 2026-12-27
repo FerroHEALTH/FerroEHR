@@ -180,7 +180,7 @@ fn pmir_subcommands_parse_and_name_their_operator() -> Result<(), clap::Error> {
 #[cfg(unix)]
 #[test]
 fn a_pmir_act_names_the_operator_and_the_effective_user() {
-    let account = ferroehr_server::pmir::os_account().expect("the effective user reads");
+    let account = ferroehr_server::operator::os_account().expect("the effective user reads");
     assert!(
         account.starts_with("os:"),
         "the account is the operating system's"
@@ -190,7 +190,7 @@ fn a_pmir_act_names_the_operator_and_the_effective_user() {
         account.ends_with(&uid),
         "the account names the effective uid"
     );
-    let committer = ferroehr_server::pmir::committer(" steward ", &account, "cdr.example.org");
+    let committer = ferroehr_server::operator::committer(" steward ", &account, "cdr.example.org");
     assert_eq!(committer.subject, "steward");
     assert_eq!(&*committer.local_issuer, "cdr.example.org");
     assert!(

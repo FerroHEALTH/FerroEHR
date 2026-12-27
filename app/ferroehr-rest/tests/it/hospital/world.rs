@@ -353,7 +353,8 @@ pub(crate) async fn replica(
     let mut svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(pool))
         .with_mapped_party_templates(sections.mapped_templates())
         .with_binding_mapping(mapping)
-        .with_grant_ceiling(GrantCeiling::new(Operation::ALL));
+        .with_grant_ceiling(GrantCeiling::new(Operation::ALL))
+        .with_spec_profile(config.spec_profile);
     if let Some(sender) = audit {
         svc = svc
             .with_audit(sender)
@@ -400,7 +401,8 @@ fn exp() -> i64 {
 /// The credential of the caller `name`: a member of staff's Keycloak token
 /// (any other name a new member of staff's, holding `USER`),
 /// the patient's own token or her representative's naming her EHR
-/// (`eva:<ehr>`, `frank:<ehr>`), each `fhirUser` the `Patient` or the
+/// (`eva:<ehr>`, `frank:<ehr>`), or that of a patient without one, whose
+/// token names no EHR (`noor:`), each `fhirUser` the `Patient` or the
 /// `RelatedPerson` acting for her (SMART App Launch 2.2 §fhirUser), or a
 /// system client's app-only token (`client:<id>`).
 pub(crate) fn credential(name: &str) -> String {
@@ -412,17 +414,20 @@ pub(crate) fn credential(name: &str) -> String {
         }));
     }
     if let Some((who, ehr)) = name.split_once(':') {
-        let user = if who == "eva" {
-            "Patient/eva".to_owned()
-        } else {
-            format!("RelatedPerson/{who}")
+        let (user, patient) = match who {
+            "eva" | "noor" => (format!("Patient/{who}"), who),
+            _ => (format!("RelatedPerson/{who}"), "eva"),
         };
-        return common::bearer(&json!({
+        let mut claims = json!({
             "iss": PATIENTS, "aud": AUDIENCE, "exp": exp(), "sub": format!("{who}-login"),
-            "fhirUser": user, "patient": "eva",
-            "ehrId": ehr, "scope": "patient/composition-*.cruds patient/aql-*.s",
+            "fhirUser": user, "patient": patient,
+            "scope": "patient/composition-*.cruds patient/aql-*.s",
             "roles": ["PATIENT"],
-        }));
+        });
+        if !ehr.is_empty() {
+            claims["ehrId"] = json!(ehr);
+        }
+        return common::bearer(&claims);
     }
     let (roles, groups): (&[&str], &[&str]) = STAFF
         .iter()
@@ -897,14 +902,20 @@ pub(crate) fn care(role: &str, source: &str, team: &str, span: (&str, Option<&st
     })
 }
 
-/// The body of a create on a care relationship route: `relationship` with no
-/// `source`, which the route's address names (#7978).
-pub(crate) fn addressed(mut relationship: Value) -> Value {
-    relationship
-        .as_object_mut()
-        .expect("a relationship is a JSON object")
-        .remove("source");
-    relationship
+/// The ADT system writes the relationship `body`; the uid of its first
+/// version.
+pub(crate) async fn relate(world: &World, body: &Value) -> String {
+    let created = call(
+        &world.app,
+        "client:adt",
+        "POST",
+        &format!("{EXT}/demographic/party_relationship"),
+        None,
+        Some(body),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    created.etag()
 }
 
 /// Today in UTC, moved by `days`, as `YYYY-MM-DD`.

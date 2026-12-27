@@ -1,22 +1,18 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { fixture, get, json, post, read, type Answer } from '../answer.ts';
+import { aql, json, post, read, type Answer } from '../answer.ts';
 
-/** The care relationships of a subject, below the root. */
-const CARE = 'extensions/v1/care_relationship';
-
-/** The value set of the care roles, below the root. */
-const CARE_ROLES =
-    'extensions/v1/terminology/HL7_ParticipationType/value_set/http:%2F%2Fterminology.hl7.org%2FValueSet%2Fv3-ParticipationType';
-
-/** A record's care relationships, the live ones or `all`, the roles they take and a new one. */
+/** A record's care relationships, ended ones too, each complete; and each version of one the pages write. */
 export const answers: Answer[] = [
-    get(CARE, ({ search }) => {
-        const relationships = read<{ time_validity: { upper_unbounded: boolean } }[]>('care-relationships.json');
-        const all = search.get('all') === 'true';
-        return json(relationships.filter((one) => all || one.time_validity.upper_unbounded));
-    }),
-    get(CARE_ROLES, fixture('care-roles.json')),
-    post(CARE, fixture('care-relationships.json', 201)),
+    aql(
+        'of the care relationships of a person',
+        (q) => q.includes('CONTAINS PARTY_RELATIONSHIP r') && q.includes('$person'),
+        () => json({ columns: [], rows: read<object[]>('care-relationships.json').map((one) => [one, '532']) }),
+    ),
+    post('openehr/v1/demographic/contribution', ({ body }) =>
+        body.includes('"under_care_of"') || body.includes('"523"')
+            ? { status: 201 }
+            : json({ message: 'the stub CDR takes care relationships alone' }, 422),
+    ),
 ];

@@ -8,7 +8,7 @@ import { recordHref } from '@/lib/ehr';
 import { useRecorded } from '@/lib/use-recorded';
 import type { NamedPatient } from '@/types/view';
 
-/** The patient a record names, as the patient list answers it (`views::audit::Subject`). */
+/** The patient a record names (`views::audit::Subject`). */
 export type Subject =
     | { state: 'none' }
     | {

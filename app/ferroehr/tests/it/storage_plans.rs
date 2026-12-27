@@ -165,6 +165,9 @@ pub(crate) struct Scan {
     /// reports this as a fraction rather than an integer
     /// (<https://www.postgresql.org/docs/19/sql-explain.html>).
     pub(crate) rows: f64,
+    /// Rows the node read and dropped by its filter or its recheck, averaged
+    /// over its loops.
+    pub(crate) dropped: f64,
     /// Whether the executor ever ran the node. A pruned partition does not
     /// appear in the plan at all; a node that appears but never ran was left
     /// unexecuted at run time, which is a different fact.
@@ -205,6 +208,10 @@ pub(crate) fn scans(plan: &Value) -> Vec<Scan> {
                     .get("Actual Rows")
                     .and_then(Value::as_f64)
                     .unwrap_or_default(),
+                dropped: ["Rows Removed by Filter", "Rows Removed by Index Recheck"]
+                    .iter()
+                    .filter_map(|member| node.get(member).and_then(Value::as_f64))
+                    .sum(),
                 executed: node
                     .get("Actual Loops")
                     .and_then(Value::as_i64)
@@ -258,7 +265,7 @@ pub(crate) fn render(scans: &[Scan]) -> String {
         .iter()
         .map(|scan| {
             format!(
-                "  {} on {} via {}{} → {} rows over {} loops{}",
+                "  {} on {} via {}{} → {} rows, {} dropped, over {} loops{}",
                 scan.node_type,
                 scan.relation,
                 scan.index.as_deref().unwrap_or("(no index)"),
@@ -266,6 +273,7 @@ pub(crate) fn render(scans: &[Scan]) -> String {
                     .as_deref()
                     .map_or_default(|cond| format!(" {cond}")),
                 scan.rows,
+                scan.dropped,
                 scan.loops,
                 if scan.executed {
                     ""
@@ -1257,6 +1265,70 @@ fn dated_composition(name: &str, start: &str) -> Value {
     c
 }
 
+/// Beside the store of [`seed`], one EHR with [`DATED_COMPOSITIONS`]
+/// compositions a minute apart, each with a link to every one of `targets`,
+/// and the statistics over them.
+async fn seed_dated(svc: &FerroEhrService, pool: &PgPool, targets: &[&str]) {
+    seed(svc, pool).await;
+    let ehr = crate::fixtures::create_ehr(svc).await;
+    for minute in 0..DATED_COMPOSITIONS {
+        let start = format!(
+            "2026-01-01T{:02}:{:02}:00Z",
+            minute.div_euclid(60),
+            minute.rem_euclid(60)
+        );
+        let mut dated = dated_composition(&format!("dated {minute}"), &start);
+        if !targets.is_empty() {
+            dated["links"] = targets
+                .iter()
+                .map(|target| {
+                    json!({
+                        "_type": "LINK",
+                        "meaning": { "_type": "DV_TEXT", "value": "issue" },
+                        "type": { "_type": "DV_TEXT", "value": "clinical" },
+                        "target": { "_type": "DV_EHR_URI", "value": target }
+                    })
+                })
+                .collect();
+        }
+        svc.create_composition(ehr, uv(&dated, "249", None))
+            .await
+            .expect("commit a dated composition");
+    }
+    pool.execute("ANALYZE")
+        .await
+        .expect("give the planner statistics over the dated compositions");
+    ferroehr::db::parent_statistics::refresh_pools(
+        &ferroehr::db::domain::DomainPools::from_shared(pool),
+    )
+    .await
+    .expect("analyze the partitioned parents");
+}
+
+/// Holds the page of ten rows of `aql` over the population to the start-time
+/// index, read no further than the page needs.
+async fn assert_page_off_the_start_time_index(pool: &PgPool, aql: &str) {
+    let plan = explain_aql(pool, aql_sql_limited(aql, Vec::new(), Some(10))).await;
+    let scans = scans(&plan);
+    let entry = on(&scans, "node_hot")
+        .into_iter()
+        .filter(|s| s.index.as_deref() == Some("idx_node_hot_composition_start"))
+        .collect::<Vec<_>>();
+    assert!(
+        !entry.is_empty(),
+        "#4090: {aql} enters through the start-time index:\n{}",
+        render(&scans)
+    );
+    assert!(
+        entry
+            .iter()
+            .all(|s| s.rows * s.loops < f64::from(DATED_COMPOSITIONS)),
+        "#4090: {aql} stops reading the index at the limit, short of the {DATED_COMPOSITIONS} \
+         dated compositions:\n{}",
+        render(&scans)
+    );
+}
+
 /// A population-wide ordered page reads the compositions in start-time order
 /// from `idx_node_hot_composition_start` and stops at the limit, so its cost
 /// does not grow with the number of compositions (#4090).
@@ -1265,53 +1337,32 @@ async fn the_newest_compositions_page_reads_the_start_time_index() {
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
     let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
-    seed(&svc, &pool).await;
-    let ehr = crate::fixtures::create_ehr(&svc).await;
-    for minute in 0..DATED_COMPOSITIONS {
-        let start = format!(
-            "2026-01-01T{:02}:{:02}:00Z",
-            minute.div_euclid(60),
-            minute.rem_euclid(60)
-        );
-        svc.create_composition(
-            ehr,
-            uv(
-                &dated_composition(&format!("dated {minute}"), &start),
-                "249",
-                None,
-            ),
-        )
-        .await
-        .expect("commit a dated composition");
-    }
-    pool.execute("ANALYZE")
-        .await
-        .expect("give the planner statistics over the dated compositions");
-    ferroehr::db::parent_statistics::refresh_pools(
-        &ferroehr::db::domain::DomainPools::from_shared(&pool),
-    )
-    .await
-    .expect("analyze the partitioned parents");
+    seed_dated(&svc, &pool, &[]).await;
+    assert_page_off_the_start_time_index(&pool, NEWEST_AQL).await;
+}
 
-    let plan = explain_aql(&pool, aql_sql_limited(NEWEST_AQL, Vec::new(), Some(10))).await;
-    let scans = scans(&plan);
-    let entry = on(&scans, "node_hot")
-        .into_iter()
-        .filter(|s| s.index.as_deref() == Some("idx_node_hot_composition_start"))
-        .collect::<Vec<_>>();
-    assert!(
-        !entry.is_empty(),
-        "#4090: the ordered page enters through the start-time index:\n{}",
-        render(&scans)
-    );
-    assert!(
-        entry
-            .iter()
-            .all(|s| s.rows * s.loops < f64::from(DATED_COMPOSITIONS)),
-        "#4090: the page stops reading the index at the limit, short of the {DATED_COMPOSITIONS} \
-         dated compositions:\n{}",
-        render(&scans)
-    );
+/// The same page with a list inside each composition opened into rows, or
+/// tested, still stops at its limit: the planner takes an opened list for a
+/// thousand rows, which moves no entry off its index and opens no list of a
+/// composition past the page (#8439).
+#[tokio::test]
+async fn a_page_over_a_list_in_each_composition_reads_the_start_time_index() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
+    seed_dated(&svc, &pool, &["ehr://x/1", "ehr://x/2"]).await;
+    let from = "FROM EHR e CONTAINS COMPOSITION c";
+    let newest = "ORDER BY c/context/start_time/value DESC";
+    for aql in [
+        format!("SELECT c/uid/value, c/links/target/value {from} {newest}"),
+        format!(
+            "SELECT c/uid/value, c/links/target/value {from} \
+             WHERE c/links/target/value = 'ehr://x/2' {newest}"
+        ),
+        format!("SELECT c/uid/value {from} WHERE c/links/target/value = 'ehr://x/2' {newest}"),
+    ] {
+        assert_page_off_the_start_time_index(&pool, &aql).await;
+    }
 }
 
 /// Every node type anywhere in a plan tree, outermost first.

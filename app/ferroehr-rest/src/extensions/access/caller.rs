@@ -373,7 +373,7 @@ fn own_ehrs(
 /// for the operation's family and permission, and no other grant covers
 /// every resource of them. A grant of another compartment on some templates
 /// leaves the caller confined, so no template it names widens its reach.
-fn patient_grants_only(principal: Option<&Principal>, op: &str) -> bool {
+pub(crate) fn patient_grants_only(principal: Option<&Principal>, op: &str) -> bool {
     let Some((principal, caller)) =
         principal.and_then(|p| p.access.caller().map(|caller| (p, caller)))
     else {

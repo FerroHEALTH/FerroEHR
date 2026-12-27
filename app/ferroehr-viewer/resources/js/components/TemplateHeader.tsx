@@ -1,20 +1,17 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { buttonVariants, ConfirmDialog, PageTabs, useFormat } from '@ferrohealth/ui';
-import { Link, router, usePage } from '@inertiajs/react';
+import { buttonVariants, PageHeader, PageTabs, useFormat } from '@ferrohealth/ui';
+import { Link } from '@inertiajs/react';
 import { BlocksIcon, DownloadIcon, FileJsonIcon } from 'lucide-react';
-import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
-import { PageHeader } from '@/components/PageHeader';
-import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
 import { fill } from '@/lib/format';
 import { buildHref, templateHref } from '@/lib/template';
 import type { Part, TemplateRow } from '@/types/view';
 
-/** What every tab of a template shows above it: its facts, its files, its deletion and the tabs. */
+/** What every tab of a template shows above it: its facts, its files and the tabs. */
 export function TemplateHeader({
     id,
     header,
@@ -22,17 +19,6 @@ export function TemplateHeader({
 }: Readonly<{ id: string; header: Part<TemplateRow>; tab: 'tree' | 'web' | 'source' | 'compositions' }>) {
     const t = useViewerMessages().template;
     const { number, date } = useFormat();
-    const [deleting, setDeleting] = useState(false);
-    const [processing, setProcessing] = useState(false);
-    const { errors } = usePage().props;
-    const remove = () =>
-        router.delete(templateHref(id), {
-            onStart: () => setProcessing(true),
-            onFinish: () => {
-                setProcessing(false);
-                setDeleting(false);
-            },
-        });
     const row = header.state === 'read' ? header.value : null;
     const line = row
         ? [
@@ -47,7 +33,6 @@ export function TemplateHeader({
         : undefined;
     return (
         <>
-            <RefusalAlert code={errors.cdr} explain={t.deleteStatus} />
             <PageHeader
                 title={id}
                 description={line}
@@ -80,12 +65,6 @@ export function TemplateHeader({
                                   icon: <FileJsonIcon aria-hidden="true" />,
                                   onSelect: () => window.location.assign(templateHref(id, 'example')),
                               },
-                              {
-                                  id: 'delete',
-                                  label: t.delete,
-                                  destructive: true,
-                                  onSelect: () => setDeleting(true),
-                              },
                           ]
                         : undefined
                 }
@@ -104,20 +83,6 @@ export function TemplateHeader({
                     },
                 ]}
             />
-            <ConfirmDialog
-                open={deleting}
-                onOpenChange={setDeleting}
-                title={fill(t.deleteTitle, { id })}
-                description={t.deleteLine}
-                confirmLabel={t.deleteConfirm}
-                onConfirm={remove}
-                destructive
-                typeToConfirm={id}
-                typeToConfirmLabel={t.deleteType}
-                processing={processing}
-            >
-                <p className="text-muted-foreground text-sm">{t.deleteRole}</p>
-            </ConfirmDialog>
         </>
     );
 }

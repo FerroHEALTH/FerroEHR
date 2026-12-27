@@ -11,8 +11,17 @@ const DIRECTORY = /openehr\/v1\/ehr\/[0-9a-f-]+\/directory/;
 export const answers: Answer[] = [
     get(DIRECTORY, fixture('directory.json')),
     get(/openehr\/v1\/ehr\/[0-9a-f-]+\/directory\/[^/]+/, fixture('directory.json')),
-    get(/extensions\/v1\/ehr\/[0-9a-f-]+\/versioned_directory\/revision_history/, fixture('directory-history.json')),
     put(DIRECTORY, done),
+    aql(
+        'of the versioned object of the directory',
+        (q) => q.startsWith('SELECT v/uid/value FROM') && q.includes('CONTAINS FOLDER f'),
+        json({ q: '', rows: [['d9b2c3f4-1a5e-4b7c-8f60-3c4d5e6f7a80::example.cdr::3']] }),
+    ),
+    aql(
+        'of the versions of the directory',
+        (q) => q.startsWith('SELECT v/uid/value, v/commit_audit/system_id'),
+        fixture('directory-versions.json'),
+    ),
     aql(
         'of the state of the directory',
         (q) => q.includes('v/lifecycle_state') && q.includes('CONTAINS FOLDER f'),

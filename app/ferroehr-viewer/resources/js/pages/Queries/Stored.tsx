@@ -11,18 +11,15 @@ import {
     type DataTableColumn,
     type PageSize,
 } from '@ferrohealth/ui';
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import { PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 
-import { DeleteQueryVersion } from '@/components/DeleteQueryVersion';
 import { Codes } from '@/components/Codes';
 import { FailureNote } from '@/components/FailureNote';
-import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
 import { copyQualified, storedHref, written } from '@/lib/stored';
-import { useReach } from '@/lib/reach';
 import type { FrameProps } from '@/types/global';
 import type { Part } from '@/types/view';
 
@@ -46,15 +43,12 @@ type Props = { queries: Part<StoredListed[]> };
  */
 export default function StoredQueries({ queries }: Readonly<Props>) {
     const t = useViewerMessages().stored;
-    const { administrator } = useReach();
     const { number, moment } = useFormat();
     const locale = useLocale();
-    const { errors } = usePage().props as { errors?: Partial<Record<string, string>> };
     const [filter, setFilter] = useState('');
     const [namespaces, setNamespaces] = useState<string[]>([]);
     const [parameters, setParameters] = useState<string[]>([]);
     const [page, setPage] = useState<{ index: number; size: PageSize }>({ index: 0, size: 25 });
-    const [deleting, setDeleting] = useState<StoredListed | null>(null);
     const all = queries.state === 'read' ? queries.value : [];
     const namespaceOf = (row: StoredListed) => row.namespace ?? t.noNamespace;
     const term = filter.trim().toLowerCase();
@@ -124,7 +118,6 @@ export default function StoredQueries({ queries }: Readonly<Props>) {
         <>
             <Head title={t.title} />
             <div className="flex flex-col gap-6">
-                <RefusalAlert code={errors?.cdr} />
                 <PageHeader
                     title={t.title}
                     description={t.line}
@@ -194,16 +187,6 @@ export default function StoredQueries({ queries }: Readonly<Props>) {
                         },
                         { id: 'versions', label: t.versions, href: storedHref(row.qualified, 'versions') },
                         { id: 'copy', label: t.copyName, onSelect: () => copyQualified(row.qualified, t.copied) },
-                        ...(administrator
-                            ? [
-                                  {
-                                      id: 'delete',
-                                      label: t.deleteVersion,
-                                      destructive: true,
-                                      onSelect: () => setDeleting(row),
-                                  },
-                              ]
-                            : []),
                     ]}
                     empty={
                         queries.state === 'read' ? (
@@ -222,17 +205,6 @@ export default function StoredQueries({ queries }: Readonly<Props>) {
                     </p>
                 ) : null}
             </div>
-            {deleting ? (
-                <DeleteQueryVersion
-                    qualified={deleting.qualified}
-                    version={deleting.version}
-                    kept={null}
-                    open
-                    onOpenChange={(open) => {
-                        if (!open) setDeleting(null);
-                    }}
-                />
-            ) : null}
         </>
     );
 }

@@ -18,7 +18,7 @@ const TEMPLATE: &str = "openEHR-EHR-COMPOSITION.res_uses_v1.v1.0.0";
 
 /// The COMPOSITION every template here specialises, as AOM2 `TEMPLATE`
 /// `Inv_is_specialised` asks, and its interface id.
-const TEMPLATE_PARENT: &str =
+pub(crate) const TEMPLATE_PARENT: &str =
     include_str!("../../../../corpus/fixtures/adl2/archetype/cnf_encounter.adls");
 const TEMPLATE_PARENT_ID: &str = "openEHR-EHR-COMPOSITION.cnf_encounter.v1";
 
@@ -37,7 +37,7 @@ fn release(version: &str) -> String {
 }
 
 /// An ADL2 template `hrid` filling its content with `reference`.
-fn template_using(hrid: &str, reference: &str) -> String {
+pub(crate) fn template_using(hrid: &str, reference: &str) -> String {
     format!(
         "template (adl_version=2.0.6; rm_release=1.1.0)\n    {hrid}\n\n\
          specialize\n    {TEMPLATE_PARENT_ID}\n\n\

@@ -269,13 +269,7 @@ async fn relationship_lifecycle_end_to_end() {
         "stale update, got {stale:?}"
     );
 
-    // VERSIONED_OBJECT + revision history + version-by-id
-    let vp = svc
-        .versioned_party_relationship_get(crate::fixtures::object(vo.clone()))
-        .await
-        .expect("versioned relationship")
-        .body;
-    assert_eq!(vp.body["_type"], "VERSIONED_OBJECT");
+    // revision history + version-by-id
     let rh = svc
         .party_relationship_revision_history(crate::fixtures::object(vo.clone()))
         .await
@@ -291,15 +285,6 @@ async fn relationship_lifecycle_end_to_end() {
         .expect("version by id")
         .body;
     assert_eq!(ov.body["_type"], "ORIGINAL_VERSION");
-
-    // version at-time (VERSION resource + ETag/Location meta)
-    let vat = svc
-        .party_relationship_version_get_at_time(crate::fixtures::object(vo.clone()), None)
-        .await
-        .expect("version at time")
-        .body;
-    assert_eq!(vat.body["_type"], "ORIGINAL_VERSION");
-    assert!(vat.meta.is_some());
 
     // delete (mandatory OBJECT_VERSION_ID) → 204; subsequent get → 204 (Null)
     let deleted = svc
@@ -365,9 +350,9 @@ async fn relationship_error_cases() {
         .expect("create");
     let vo = vo_uuid(&created.body);
     // reading the same id as a relationship works; reading a fresh (unknown) id
-    // as versioned_party_relationship is 404
+    // as its revision history is 404
     let vp_unknown = svc
-        .versioned_party_relationship_get(crate::fixtures::object(Uuid::now_v7().to_string()))
+        .party_relationship_revision_history(crate::fixtures::object(Uuid::now_v7().to_string()))
         .await;
     assert!(matches!(
         vp_unknown,

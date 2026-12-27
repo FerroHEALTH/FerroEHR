@@ -18,6 +18,7 @@
 use serde_json::{Value, json};
 
 use crate::policy_fixtures::{CARE_PROVIDER, as_admin, care_provider, create, deaf, granting};
+use crate::whole_repository::WholeRepository as _;
 use ferroehr::db::domain::{Domain, DomainPools};
 use ferroehr::error::ServiceError;
 use ferroehr::error::refusal::Invalid;

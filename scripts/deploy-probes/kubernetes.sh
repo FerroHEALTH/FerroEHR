@@ -36,7 +36,6 @@ K8S_RELEASE="ferroehr"
 K8S_PORT="${PROBE_K8S_PORT:-18081}"
 K8S_CDR="http://127.0.0.1:${K8S_PORT}"
 K8S_API="$K8S_CDR/ferroehr/rest/openehr/v1"
-K8S_EXT="$K8S_CDR/ferroehr/rest/extensions/v1"
 # The identity the documented Basic-auth overlay ships. The chart REFUSES to
 # render with authentication on and no mechanism configured, so every install
 # below carries deploy/helm/ci/basic-auth-values.yaml — which is the file the
@@ -924,11 +923,8 @@ YAML
 # of the release the probes above measured.
 
 k8s_term_install() {
-  # The chart's own terminology defaults, plus the CDR's read-only terminology
-  # routes — which is the surface an operator watches a resolution through, and
-  # the only way to see a call leave the CDR pod rather than infer it.
-  k8s_install --set terminology.enabled=true \
-              --set config.api.terminology=true "$@"
+  # The chart's own terminology defaults.
+  k8s_install --set terminology.enabled=true "$@"
 }
 
 # 300s: the terminology container's own startup probe allows five minutes, and a
@@ -1150,11 +1146,12 @@ probes_k8s_term_netpol() {
   assert_eq "1" "$(k8s_term_nc default "$ip")" \
     "the policy's podSelector is namespace-scoped, so another namespace must be refused too"
   # The admitted half, observed from the CDR's own pod rather than inferred: the
-  # CDR's read-only terminology route resolves the code THROUGH the Service, so
-  # a 200 here is a packet that left the CDR pod and arrived.
-  local enc code
-  enc="$(printf '%s' "$K8S_TERM_SYSTEM" | jq -sRr @uri)"
-  code="$(http_code -u "$K8S_BASIC" "$K8S_EXT/terminology/$enc/term/$K8S_TERM_CODE")"
+  # AQL subsumption test asks FerroTERM THROUGH the Service (AQL master03,
+  # §TERMINOLOGY), so a 200 here is a packet that left the CDR pod and arrived.
+  local code q
+  q="SELECT e/ehr_id/value FROM EHR e WHERE TERMINOLOGY('subsumes', 'hl7.org/fhir/r4', 'system=$K8S_TERM_SYSTEM&codeA=$K8S_TERM_CODE&codeB=$K8S_TERM_CODE') = true"
+  code="$(jq -n --arg q "$q" '{q: $q}' | http_code -u "$K8S_BASIC" \
+    -H 'Content-Type: application/json' --data-binary @- "$K8S_API/query/aql")"
   assert_eq "200" "$code" \
     "a policy that also refuses the caller it was written for is a broken recipe, not a hardened one"
   probe_done
@@ -1555,8 +1552,7 @@ probes_k8s_bridge() {
       "the bridge workload never installed, so nothing about it could be observed"
     return 0
   fi
-  # The CDR rolls too (this install leaves config.api.terminology at its
-  # default, which rewrites its ConfigMap), and the bridge fetches its template
+  # The CDR rolls too, and the bridge fetches its template
   # from it at boot, so the CDR settles first and its forward is rebuilt.
   k8s_rollout 180s
   k8s_pf_stop

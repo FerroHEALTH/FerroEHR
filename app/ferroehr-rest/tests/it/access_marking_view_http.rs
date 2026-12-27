@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The settings of a marked record at the wire (#6165): a gate-keeper who is
-//! not the subject reads the `EHR_ACCESS` without its marking, a version
-//! with no signature, and the response says so in `Redacted`; the
+//! not the subject reads the `EHR_ACCESS` without its marking, and
+//! the response says so in `Redacted`; the
 //! controller reads them whole (draft access control, The Decision
 //! Procedure, Reading and Writing the Settings, item 3).
 
@@ -42,8 +42,8 @@ async fn read(app: &axum::Router, uri: &str, user: &str) -> (StatusCode, Option<
 /// A record marked `R` whose settings name the nurse a gate-keeper, under a
 /// rule that clears `R` for the nurse and the administrator (the holder of
 /// `ADMIN`, the controller): the nurse reads
-/// the settings without the marking, the latest version also without its
-/// signature, each answer marked redacted; the administrator reads them
+/// the settings without the marking, on the resource, marked redacted, and in
+/// a query of the versions; the administrator reads them
 /// whole, with no such header.
 #[tokio::test]
 async fn a_gate_keeper_reads_the_settings_without_the_marking() {
@@ -95,27 +95,13 @@ async fn a_gate_keeper_reads_the_settings_without_the_marking() {
             (!whole).then_some("marking"),
             "{user}: the object's header"
         );
-        let (status, redacted, version) = read(
-            &app,
-            &format!("{EXT}/ehr/{ehr}/versioned_ehr_access/version"),
-            user,
-        )
-        .await;
-        assert_eq!(status, StatusCode::OK, "{user}: {version}");
+        let versions = crate::ehr_access_read_http::queried_versions(&app, &ehr, user)
+            .await
+            .expect("the rows");
         assert_eq!(
-            version["data"]["settings"].get("marking").is_some(),
+            versions[0]["settings"].get("marking").is_some(),
             whole,
             "{user}: the version's marking"
-        );
-        assert_eq!(
-            version.get("signature").is_some(),
-            whole,
-            "{user}: the version's signature"
-        );
-        assert_eq!(
-            redacted.as_deref(),
-            (!whole).then_some("marking"),
-            "{user}: the version's header"
         );
     }
 }

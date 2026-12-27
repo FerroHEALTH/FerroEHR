@@ -12,7 +12,7 @@
 //! reference, and every index on `node` against the members that are never
 //! shared. No openEHR spec governs storage: our own design.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use ferroehr::ids::{EhrId, VoId};
@@ -25,6 +25,7 @@ use ferroehr::storage::shared::{REFERENCES_HOLD, UNSHARED};
 
 use crate::admin_fixture::repository;
 use crate::fixtures::{composition, create_ehr, uv};
+use crate::whole_repository::WholeRepository as _;
 
 /// A file of the workspace, relative to this crate.
 fn fixture(rel: &str) -> String {
@@ -211,16 +212,30 @@ async fn aql_reads_and_filters_a_shared_member_as_written() {
          WHERE v/other_participations/performer/name = 'Lara Markham'"
     ))
     .await;
-    let evaluations = rows(format!("SELECT COUNT(v/uid/value) FROM {pinned}")).await;
-    assert_eq!(all.len(), 21, "every EVALUATION projects its list");
+    let evaluations = rows(format!(
+        "SELECT COUNT(v/name/value), COUNT(v/uid/value) FROM {pinned}"
+    ))
+    .await;
+    // A list answers a row per element, and a condition keeps the elements it holds for (#8439).
     let list = the_list();
-    assert!(
-        all.iter().all(|row| row[0] == list),
-        "each projected list is the list as written: {all:?}"
+    let [requester, performer] = list.as_array().expect("a list").as_slice() else {
+        panic!("the IPS entries carry two participations: {list}");
+    };
+    assert_eq!(
+        evaluations,
+        [json!([21, 0])],
+        "the IPS has 21 EVALUATIONs, none with a uid of its own"
+    );
+    let answered = |element: &Value| all.iter().filter(|row| row[0] == *element).count();
+    assert_eq!(
+        (answered(requester), answered(performer), all.len()),
+        (21, 21, 42),
+        "every EVALUATION projects each element as written: {all:?}"
     );
     assert_eq!(
-        named, all,
-        "the predicate keeps every EVALUATION: {evaluations:?}"
+        named,
+        vec![json!([performer]); 21],
+        "the predicate keeps the one participation it names of every EVALUATION"
     );
 }
 

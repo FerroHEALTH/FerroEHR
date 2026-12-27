@@ -343,7 +343,7 @@ impl HealthIndicator for AuditChainHealth {
                     });
                     Outcome::degraded(format!(
                         "audit trail DAMAGED at {at}: {total} finding(s){first}; see \
-                         ferroehr audit-chain verify and POST /admin/access-log/verify"
+                         ferroehr audit-chain verify and ferroehr access-log verify"
                     ))
                 }
                 ChainCheckState::Unverifiable { at, reason } => Outcome::degraded(format!(

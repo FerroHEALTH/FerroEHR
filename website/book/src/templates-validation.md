@@ -246,23 +246,26 @@ empty list, not an error.
 ## Deleting a template
 
 Deletes are deliberately not part of the openEHR definition API, and FerroEHR
-keeps them off the provisioning routes:
+serves no route for them. A command does each:
 
-- an **OPT 1.4** template is removed with
-  `DELETE /ferroehr/rest/extensions/v1/admin/template/{template_id}`,
-  behind the admin gate (see
-  [Admin & messaging APIs](operations-admin-apis.md));
-- an **ADL 2** artefact is removed with
-  `DELETE /ferroehr/rest/extensions/v1/definition/artefact/adl2/{artefact_id}`.
+- `ferroehr definitions delete-template TEMPLATE_ID` removes an **OPT 1.4**
+  template;
+- `ferroehr definitions delete-artefact ARTEFACT_ID` removes an **ADL 2**
+  archetype, template or operational template;
+- `ferroehr definitions delete-archetype ARCHETYPE_ID` removes an **ADL 1.4**
+  archetype.
 
-Both refuse with **409 Conflict** while any committed version still references
-the template, and the message names how many versions still hold the reference.
+Whoever runs the server runs them, each with `--operator NAME`, whom the audit
+record names.
+
+A template is not deleted while any committed version still references
+it, and the message names how many versions still hold the reference.
 A physical delete can never orphan committed clinical data. The count spans
 archived content too, so an archived composition's template cannot be deleted out
 from under it. Delete the compositions first.
 
-The ADL 2 delete also refuses with **409 Conflict** while another stored
-artefact still needs the one you delete, and the message names every one of
+An ADL 2 artefact is not deleted either while another stored
+artefact still needs it, and the message names every one of
 them. An artefact needs another when it does not compile without it: a
 template or archetype that fills a slot with it or references it through
 `use_archetype`, a specialised archetype whose parent it is, and every
@@ -282,12 +285,9 @@ below is relative to it:
 | Route | What it does |
 |---|---|
 | `GET|POST /definition/archetype/adl1.4` | List the stored ADL 1.4 archetype ids; upload one as `text/plain` ADL source |
-| `GET|DELETE /definition/archetype/adl1.4/{archetype_id}` | Retrieve the stored source verbatim; remove it |
-| `GET|POST /definition/archetype/adl2`, `…/adl2/count` | List the stored ADL 2 archetypes, upload one as `text/plain` ADL source, and count them |
+| `GET /definition/archetype/adl1.4/{archetype_id}` | Retrieve the stored source verbatim |
+| `GET|POST /definition/archetype/adl2` | List the stored ADL 2 archetypes; upload one as `text/plain` ADL source |
 | `GET /definition/archetype/adl2/{archetype_id}` | Retrieve the stored source verbatim |
-| `GET /definition/archetype/adl1.4/summaries`, `…/adl2/summaries` | List the stored archetypes of either release with each one's concept, lifecycle state, upload time and the ids of the templates that use it, paged by `offset` and `fetch` |
-| `GET /definition/artefact/adl2`, `…/adl2/count` | List and count *all* stored ADL 2 artefacts (archetypes, templates, OPTs) |
-| `DELETE /definition/artefact/adl2/{artefact_id}` | Remove one ADL 2 artefact no other stored artefact needs |
 
 Properties worth knowing before you build on these:
 
@@ -309,17 +309,15 @@ Properties worth knowing before you build on these:
 
 ### Converting ADL 1.4 to ADL 2 (a FerroEHR extension)
 
-Two read-only routes, also under the extensions root, convert what you
-stored in ADL 1.4 to ADL 2:
-
-| Route | What it converts |
-|---|---|
-| `GET /definition/archetype/adl1.4/{archetype_id}/adl2` | A stored ADL 1.4 archetype |
-| `GET /definition/template/adl1.4/{template_id}/adl2` | A stored ADL 1.4 operational template, one ADL 2 archetype per archetype root it embeds |
+A read-only route, also under the extensions root, converts a stored ADL 1.4
+archetype to ADL 2: `GET /definition/archetype/adl1.4/{archetype_id}/adl2`.
+For a template, read its OPT with `GET /definition/template/adl1.4/{template_id}`
+(`Accept: application/xml`) and convert it with `convert_opt_to_adl2` of the
+`openehr-adl` crate, which answers one ADL 2 source per archetype root.
 
 ```bash
 curl -s -H "Authorization: Bearer $TOKEN" \
-  "$FERROEHR/ferroehr/rest/extensions/v1/definition/template/adl1.4/vital_signs.v1/adl2"
+  "$FERROEHR/ferroehr/rest/extensions/v1/definition/archetype/adl1.4/openEHR-EHR-OBSERVATION.blood_pressure.v1/adl2"
 ```
 
 The answer is `application/json`:

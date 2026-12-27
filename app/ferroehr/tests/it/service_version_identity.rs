@@ -14,7 +14,6 @@ use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::admin::types::ExportSpec;
 use ferroehr::service::ehr::object::EhrObject;
-use ferroehr::service::platform_service::PlatformService;
 use ferroehr::storage::version_repo::read;
 use openehr_its::rest::generated::common::UpdateItemTag;
 use serde_json::{Value, json};
@@ -25,6 +24,7 @@ use crate::fixtures::{
     attestation_by, commit_audit, composition, create_ehr, first_version_uid, folder, lifecycle,
     uv, vo_of,
 };
+use crate::whole_repository::WholeRepository as _;
 
 /// A system that created none of the versions below.
 const OTHER: &str = "other.example.org";
@@ -290,18 +290,6 @@ async fn a_read_just_before_a_commit_answers_no_version_of_it() {
         .expect("the EHR_STATUS before the commit")
         .body;
     assert_ne!(status["is_queryable"], json!(false), "{status}");
-
-    let within = async |from: Option<String>, to: Option<String>| {
-        svc.admin_list_contributions(PlatformService::Ehr, Some((from, to)))
-            .await
-            .expect("the CONTRIBUTIONs list")
-            .len()
-    };
-    assert_eq!(within(Some(at.clone()), Some(at.clone())).await, 1);
-    let until_the_commit = within(None, Some(at.clone())).await;
-    let until_just_before = within(None, Some(beside(-400))).await;
-    assert_eq!(until_just_before + 1, until_the_commit);
-    assert_eq!(within(Some(beside(400)), None).await, 0);
 
     svc.create_directory(ehr, uv(&folder("root"), "249", None))
         .await

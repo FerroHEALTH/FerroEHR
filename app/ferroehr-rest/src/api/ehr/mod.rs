@@ -20,7 +20,6 @@
 )]
 
 pub mod access_delay;
-pub mod access_log;
 pub mod composition;
 mod composition_notices;
 pub mod contribution;

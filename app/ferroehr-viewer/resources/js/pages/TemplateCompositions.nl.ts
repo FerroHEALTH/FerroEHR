@@ -22,7 +22,7 @@ export const templateCompositions: typeof en.templateCompositions = {
     unnamed: 'Zonder naam',
     none: 'Nog geen compositie gebruikt dit template.',
     noMatch: 'Geen compositie past bij deze filters.',
-    tooMany: 'De zoekopdracht vindt {count} patiënten. Typ meer van de naam, of een geboortedatum.',
+    tooMany: 'De zoekopdracht vindt meer dan 20 patiënten. Typ meer van de naam, of een geboortedatum.',
     count: { one: '{count} compositie', other: '{count} composities' },
     today: '{count} vandaag',
     note: 'Deze lijst is een AQL-query die als u wordt uitgevoerd. Dossiers die u niet mag lezen ontbreken, en uw inzage wordt vastgelegd.',

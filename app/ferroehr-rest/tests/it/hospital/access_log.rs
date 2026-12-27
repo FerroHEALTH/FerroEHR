@@ -12,14 +12,23 @@
 use http::StatusCode;
 use serde_json::{Value, json};
 
+use crate::access_log_reads_http::log_of;
 use crate::common::EXT;
 use crate::hospital::abac::{answered, read};
 use crate::hospital::build::world;
 use crate::hospital::ledger::{Expect, Ledger};
 use crate::hospital::world::{Answer, World, call};
 
-/// The entries of a page of the log.
+/// The entries of the query that reads one EHR's log.
 fn entries(answer: &Answer) -> Vec<Value> {
+    crate::access_log_reads_http::entries(&answer.json())
+        .into_iter()
+        .cloned()
+        .collect()
+}
+
+/// The entries of a page of the review.
+fn reviewed(answer: &Answer) -> Vec<Value> {
     answer.json()["entries"]
         .as_array()
         .cloned()
@@ -70,7 +79,7 @@ async fn eva_reads_her_own_log_minus_what_article_9_3_withholds() {
         &world.app,
         &eva,
         "GET",
-        &format!("{EXT}/ehr/{}/access_log", world.ehr),
+        &log_of(&world.ehr, None),
         None,
         None,
     )
@@ -92,14 +101,14 @@ async fn eva_reads_her_own_log_minus_what_article_9_3_withholds() {
         &world.app,
         &eva,
         "GET",
-        &format!("{EXT}/ehr/{}/access_log", world.other_ehr),
+        &log_of(&world.other_ehr, None),
         None,
         None,
     )
     .await;
     assert_eq!(
         other.status,
-        StatusCode::NOT_FOUND,
+        StatusCode::FORBIDDEN,
         "another's log: {}",
         other.body
     );
@@ -118,7 +127,7 @@ async fn hans_reads_everything_and_the_chains_verify() {
         &world.app,
         "hans",
         "GET",
-        &format!("{EXT}/ehr/{}/access_log", world.ehr),
+        &log_of(&world.ehr, None),
         None,
         None,
     )
@@ -148,7 +157,7 @@ async fn hans_reads_everything_and_the_chains_verify() {
     .await;
     assert_eq!(review.status, StatusCode::OK, "{}", review.body);
     assert!(
-        entries(&review)
+        reviewed(&review)
             .iter()
             .any(|entry| entry["channel"]["request_id"] == json!(request)),
         "the review shows it: {}",

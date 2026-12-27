@@ -88,6 +88,35 @@ async fn contribute(app: &Router, ehr: &str, settings: &Value) -> (StatusCode, S
     .await
 }
 
+/// Every `EHR_ACCESS` version of `ehr`, newest first, as an AQL query answers
+/// `user`: its `version_uid`, `settings`, `change_type` code and `committer`;
+/// the answer when the query is refused.
+pub(crate) async fn queried_versions(
+    app: &Router,
+    ehr: &str,
+    user: &str,
+) -> Result<Vec<Value>, (StatusCode, String)> {
+    let q = "SELECT v/uid/value, a/settings, \
+             v/commit_audit/change_type/defining_code/code_string, v/commit_audit/committer \
+             FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS EHR_ACCESS a \
+             ORDER BY v/commit_audit/time_committed DESC";
+    let uri = format!("{BASE}/query/aql?q={}&ehr_id={ehr}", urlencoding::encode(q));
+    let (status, body) = send(app, "GET", &uri, user, Some("TREAT"), None).await;
+    if status != StatusCode::OK {
+        return Err((status, body));
+    }
+    let answer: Value = serde_json::from_str(&body).expect("a RESULT_SET");
+    Ok(answer["rows"]
+        .as_array()
+        .expect("rows")
+        .iter()
+        .map(|row| {
+            json!({ "version_uid": row[0], "settings": row[1], "change_type": row[2],
+                    "committer": row[3] })
+        })
+        .collect())
+}
+
 /// `GET uri` as `user` asking for `accept`: the status, headers and body.
 async fn read(
     app: &Router,
@@ -186,35 +215,38 @@ async fn the_directives_round_trip_through_the_reads() {
         "the default carries none: {first}"
     );
 
-    let versioned = format!("{EXT}/ehr/{ehr}/versioned_ehr_access");
-    let (_, headers, object) = read_json(&app, &versioned, "root").await;
-    assert_eq!(object["_type"], json!("VERSIONED_EHR_ACCESS"), "{object}");
-    assert_eq!(object["uid"]["value"], json!(vo));
-    assert_eq!(etag(&headers), vo);
-    let (_, _, history) = read_json(&app, &format!("{versioned}/revision_history"), "root").await;
+    let versioned = format!("{EXT}/ehr/{ehr}/versioned_ehr_access/revision_history");
+    let (_, _, history) = read_json(&app, &versioned, "root").await;
     assert_eq!(
         history["items"].as_array().map(Vec::len),
         Some(3),
         "{history}"
     );
-    let (_, headers, version) = read_json(&app, &format!("{versioned}/version"), "root").await;
-    assert_eq!(version["_type"], json!("ORIGINAL_VERSION"), "{version}");
-    assert_eq!(version["data"]["settings"], settings);
-    assert_eq!(etag(&headers), uid);
-    let (_, _, by_id) = read_json(&app, &format!("{versioned}/version/{uid}"), "root").await;
-    assert_eq!(by_id, version);
+    let queried = queried_versions(&app, &ehr, "root")
+        .await
+        .expect("the rows");
+    assert_eq!(
+        queried.len(),
+        3,
+        "a query answers every version: {queried:?}"
+    );
+    assert_eq!(queried[0]["version_uid"], json!(uid));
+    assert_eq!(queried[0]["settings"], settings);
+    assert_eq!(queried[0]["change_type"], json!("251"));
+    assert_eq!(
+        queried[2]["version_uid"],
+        json!(format!("{vo}::{DEFAULT_SYSTEM_ID}::1"))
+    );
+    assert!(queried[2]["settings"].is_null(), "the default carries none");
 
-    for uri in [current.clone(), format!("{versioned}/version")] {
-        let (status, _, body) = read(&app, &uri, "root", "application/xml").await;
-        assert_eq!(
-            status,
-            StatusCode::NOT_ACCEPTABLE,
-            "no XML class maps the settings: {body}"
-        );
-    }
-    let (status, headers, xml) = read(&app, &versioned, "root", "application/xml").await;
+    let (status, _, body) = read(&app, &current, "root", "application/xml").await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_ACCEPTABLE,
+        "no XML class maps the settings: {body}"
+    );
+    let (status, _, xml) = read(&app, &versioned, "root", "application/xml").await;
     assert_eq!(status, StatusCode::OK, "{xml}");
-    assert_eq!(etag(&headers), vo);
     let (status, _, body) = read(&app, &current, "root", "application/openehr.wt.flat+json").await;
     assert_eq!(status, StatusCode::NOT_ACCEPTABLE, "{body}");
 }
@@ -227,7 +259,7 @@ async fn an_absent_target_is_404() {
     keep(&svc, &pool, &ehr, &["root"], &[]).await;
     for uri in [
         format!("{EXT}/ehr/{NOBODY}/ehr_access"),
-        format!("{EXT}/ehr/{NOBODY}/versioned_ehr_access"),
+        format!("{EXT}/ehr/{NOBODY}/versioned_ehr_access/revision_history"),
         format!("{EXT}/ehr/{ehr}/ehr_access?version_at_time=2000-01-01T00:00:00Z"),
         format!("{EXT}/ehr/{ehr}/ehr_access/{NOBODY}::{DEFAULT_SYSTEM_ID}::1"),
     ] {
@@ -247,12 +279,7 @@ async fn a_caller_the_evaluator_refuses_reads_no_directives() {
     let drb = common::issuer_person(&pool, "https://medics.example", "drb").await;
     let deny = directive("consent", "deny", &json!({ "applies_to": naming(drb) }));
     keep(&svc, &pool, &ehr, &["nurse"], &[deny]).await;
-    for path in [
-        "ehr_access",
-        "versioned_ehr_access",
-        "versioned_ehr_access/revision_history",
-        "versioned_ehr_access/version",
-    ] {
+    for path in ["ehr_access", "versioned_ehr_access/revision_history"] {
         let uri = format!("{EXT}/ehr/{ehr}/{path}");
         let (status, body) = send(&app, "GET", &uri, "drb", Some("TREAT"), None).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{path}: {body}");
@@ -262,6 +289,14 @@ async fn a_caller_the_evaluator_refuses_reads_no_directives() {
         let (status, body) = send(&app, "GET", &uri, "psychiatrist", None, None).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{path}: {body}");
         assert!(!body.contains("refused-"), "{body}");
+    }
+    let held = queried_versions(&app, &ehr, "nurse")
+        .await
+        .expect("the rows");
+    assert_eq!(held.len(), 2, "the gate-keeper queries both: {held:?}");
+    for user in ["drb", "psychiatrist"] {
+        let rows = queried_versions(&app, &ehr, user).await.unwrap_or_default();
+        assert!(rows.is_empty(), "{user} is served no settings: {rows:?}");
     }
 }
 

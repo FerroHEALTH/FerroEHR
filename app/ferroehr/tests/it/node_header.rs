@@ -17,6 +17,7 @@ use ferroehr::storage::integrity::StorageParityScope;
 
 use crate::node_readers::served;
 use crate::storage_parity::seed_typed_value_compositions;
+use crate::whole_repository::WholeRepository as _;
 
 /// The AQL statements whose answers must not move: every header path the
 /// emitter reads from a column, the paths it rebuilds a member for, a whole

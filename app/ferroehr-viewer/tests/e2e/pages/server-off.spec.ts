@@ -24,6 +24,7 @@ test.describe('a CDR with its management endpoints off', () => {
             ['/activity', 'metrics = "admin_only"'],
             ['/logging', 'loggers = "admin_only"'],
             ['/api', 'info = "admin_only"'],
+            ['/repository', 'env = "admin_only"'],
         ] as const) {
             await page.goto(`${VIEWER}/server${name}`);
             await expect(page.getByText('This part of the CDR is switched off')).toHaveCount(1);

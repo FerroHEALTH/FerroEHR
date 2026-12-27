@@ -20,7 +20,6 @@ use crate::aql::error::{AqlError, AqlFeatureError, ExecError};
 use crate::aql::terminology::TerminologyExpander;
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
-use crate::versioning::audit::OPENEHR;
 
 use super::bundle;
 
@@ -46,8 +45,8 @@ fn is_fhir_service_api(service_api: &str) -> bool {
 impl TerminologyExpander for FerroEhrService {
     /// Resolve `TERMINOLOGY('expand', service_api, params_uri)` to the value
     /// set's codes: by `service_api` (FHIR → the terminology server; `"openehr"`
-    /// → the in-process bundle), fetch the expansion via `get_value_set`, and
-    /// return its code keys.
+    /// → the in-process bundle), ask `get_value_set`, which answers its
+    /// codes.
     ///
     /// # Errors
     ///
@@ -56,25 +55,22 @@ impl TerminologyExpander for FerroEhrService {
     /// is a 400 ([`AqlFeatureError::TerminologyValueSetNotFound`]); any other
     /// (server/transport) failure is a 500 ([`ExecError::Terminology`]).
     async fn expand(&self, service_api: &str, params_uri: &str) -> Result<Vec<String>, AqlError> {
-        let extract = if is_fhir_service_api(service_api) {
+        let codes = if is_fhir_service_api(service_api) {
             let server = self.terminology_server().ok_or_else(|| {
                 AqlFeatureError::UnknownTerminologyService(format!(
                     "{service_api} (no FHIR terminology server configured)"
                 ))
             })?;
-            // The server ignores `terminology_id` for `$expand`; the value set
-            // is identified by its URL, which `params_uri` carries.
             let url = expand_value_set_url(params_uri)?;
-            server.get_value_set(service_api, &url).await
+            server.get_value_set(&url).await
         } else if service_api == BUNDLE_SERVICE_API {
             // The bundle's value sets live under the `"openehr"` terminology;
             // `params_uri` is the group / code-set id.
-            bundle::get_value_set(OPENEHR, params_uri)
+            bundle::get_value_set(params_uri)
         } else {
             return Err(AqlFeatureError::UnknownTerminologyService(service_api.to_owned()).into());
         };
-        let extract = extract.map_err(|e| map_expand_error(e, service_api, params_uri))?;
-        Ok(codes_of(extract))
+        codes.map_err(|e| map_expand_error(e, service_api, params_uri))
     }
 
     /// Evaluates the Boolean `TERMINOLOGY()` operations (QUERY master03
@@ -118,11 +114,9 @@ impl TerminologyExpander for FerroEhrService {
             "validate" => {
                 let (system, url, code) = (arg("system")?, arg("url")?, arg("code")?);
                 if fhir {
-                    fhir_server()?
-                        .value_set_validate(system, url, code, None)
-                        .await
+                    fhir_server()?.value_set_validate(system, url, code).await
                 } else {
-                    bundle::value_set_validate(OPENEHR, url, code)
+                    Ok(bundle::value_set_validate(url, code))
                 }
             }
             "subsumes" => {
@@ -130,7 +124,7 @@ impl TerminologyExpander for FerroEhrService {
                 if fhir {
                     fhir_server()?.subsumes(system, code_a, code_b).await
                 } else {
-                    bundle::subsumes(system, code_a, code_b)
+                    bundle::subsumes(system)
                 }
             }
             other => {
@@ -159,29 +153,18 @@ impl TerminologyExpander for FerroEhrService {
             .or_else(|| uri.strip_prefix("terminology://openEHR/"))
         {
             let set = rest.split('?').next().unwrap_or(rest);
-            let extract = bundle::get_value_set(OPENEHR, set)
-                .map_err(|e| map_expand_error(e, "openehr", uri))?;
-            return Ok(codes_of(extract));
+            return bundle::get_value_set(set).map_err(|e| map_expand_error(e, "openehr", uri));
         }
         let server = self.terminology_server().ok_or_else(|| {
             AqlFeatureError::UnknownTerminologyService(format!(
                 "{uri} (no FHIR terminology server configured for URI operands)"
             ))
         })?;
-        let extract = server
-            .get_value_set("", uri)
+        server
+            .get_value_set(uri)
             .await
-            .map_err(|e| map_expand_error(e, "fhir", uri))?;
-        Ok(codes_of(extract))
+            .map_err(|e| map_expand_error(e, "fhir", uri))
     }
-}
-
-/// The code keys of an extract's `_terms_` map (the expansion's membership
-/// view), empty when the extract carries no terms.
-fn codes_of(extract: super::types::TerminologyExtract) -> Vec<String> {
-    extract
-        .terms
-        .map_or_default(|terms| terms.into_keys().collect())
 }
 
 /// The value-set URL a FHIR `TERMINOLOGY('expand', …)` names. QUERY master03

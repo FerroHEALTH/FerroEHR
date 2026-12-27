@@ -220,3 +220,38 @@ async fn the_forwarded_headers_of_any_other_sender_are_ignored() {
         "the viewer takes the request as it came, over http"
     );
 }
+
+// NOTE: RFC 7239 §8.1: a proxy that sets the other two may pass a client's X-Forwarded-Host on.
+#[tokio::test]
+async fn a_forwarded_host_reaches_no_redirect_and_no_address() {
+    const FORGED: &str = "evil.example.org";
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let behind_proxy = |request: laravel::testing::TestRequest| {
+        request
+            .with_ip([10, 0, 0, 5])
+            .header("x-forwarded-proto", "https")
+            .header("x-forwarded-for", "203.0.113.7")
+            .header("x-forwarded-host", FORGED)
+    };
+    let form = std::collections::BTreeMap::from([("locale", "xx")]);
+    let refused = viewer.app.put("http://viewer.example.org/language");
+    let refused = behind_proxy(refused).form(form.clone()).await;
+    assert_eq!(
+        refused.header("location"),
+        Some("https://viewer.example.org/")
+    );
+    let refused = viewer.app.put("http://viewer.example.org/language");
+    let refused = behind_proxy(refused)
+        .header("referer", format!("https://{FORGED}/patients"))
+        .form(form)
+        .await;
+    assert_eq!(
+        refused.header("location"),
+        Some("https://viewer.example.org/")
+    );
+    for page in ["/", "/sign-in", "/no-such-page"] {
+        let answer = viewer.app.get(format!("http://viewer.example.org{page}"));
+        let answer = carried(&behind_proxy(answer).await);
+        assert!(!answer.contains(FORGED), "{page} names the host: {answer}");
+    }
+}

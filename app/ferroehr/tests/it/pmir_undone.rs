@@ -24,7 +24,7 @@ use crate::pmir_operator::operator;
 use crate::pmir_refusals::{consumer, merged, national, receive};
 
 /// Commits a document named `name` to `ehr`; its version.
-async fn write(svc: &FerroEhrService, ehr: EhrId, name: &str) -> String {
+pub(crate) async fn write(svc: &FerroEhrService, ehr: EhrId, name: &str) -> String {
     svc.create_composition(ehr, uv(&composition(name), "249", None))
         .await
         .expect("the composition commits")
@@ -43,24 +43,24 @@ async fn revise(svc: &FerroEhrService, ehr: EhrId, preceding: &str) {
 }
 
 /// The object of the version `uid`.
-fn document(uid: &str) -> Uuid {
+pub(crate) fn document(uid: &str) -> Uuid {
     object(uid).0
 }
 
 /// Merges `a` into `b`.
-async fn merge(svc: &FerroEhrService, [a, b]: &[Known; 2]) {
+pub(crate) async fn merge(svc: &FerroEhrService, [a, b]: &[Known; 2]) {
     receive_merge(svc, a, b).await;
     applied(svc).await;
 }
 
 /// Undoes that merge.
-async fn undo(svc: &FerroEhrService, [a, b]: &[Known; 2]) {
+pub(crate) async fn undo(svc: &FerroEhrService, [a, b]: &[Known; 2]) {
     receive_revert(svc, a, b).await;
     applied(svc).await;
 }
 
 /// The review of the one undone merge.
-async fn review(svc: &FerroEhrService) -> Review {
+pub(crate) async fn review(svc: &FerroEhrService) -> Review {
     let listed = svc.undone_merges().await.expect("the list reads");
     let [one] = listed.undone_merges.as_slice() else {
         panic!("one merge is undone: {listed:?}");

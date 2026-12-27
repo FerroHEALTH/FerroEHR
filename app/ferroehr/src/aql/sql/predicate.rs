@@ -11,7 +11,7 @@
 //! function's declared signature. The WHERE clause's boolean structure and
 //! its step bindings live in the `condition` module.
 
-use sea_query::{Expr, ExprTrait};
+use sea_query::{Expr, ExprTrait, Query};
 
 use crate::aql::error::{AqlError, ExecError, SqlError};
 use crate::aql::ir::{
@@ -25,9 +25,12 @@ use openehr_query::lexer::CompOp;
 use super::archetype::archetype_predicate;
 use super::coerce::{RawPartner, coerce_rhs, coerce_value, numeric_value, raw_key, target_types};
 use super::compact::{subject_is_self, version_uid_text};
-use super::expr::{any_of, aql_like_to_sql, binoper, cast, col, fragment_source, jsonb_path};
+use super::expr::{
+    any_of, aql_like_to_sql, binoper, cast, col, derived_col, fragment_source, iden, jsonb_path,
+};
 use super::from::is_vo_root_type;
 use super::jsonpath::jsonpath;
+use super::value::path_items;
 use super::{Builder, ValueMode};
 
 impl Builder<'_> {
@@ -63,15 +66,23 @@ impl Builder<'_> {
                 .is_not_null()),
             crate::aql::ir::Expr::Like { path, pattern } => {
                 let pat = self.like_pattern(pattern)?;
-                Ok(self
+                let object = self.given_object(path, &pat);
+                let like = self
                     .value_expr(path, ValueMode::Value(Coercion::Text))?
-                    .like(pat))
+                    .like(pat);
+                Ok(match object {
+                    Some(object) => like.and(object),
+                    None => like,
+                })
             }
             crate::aql::ir::Expr::Matches {
                 path,
                 values,
                 coercion,
             } => {
+                if let Some(given) = self.given_ehrs(path, values)? {
+                    return Ok(given);
+                }
                 let (mode, members) = self.matches_members(values, *coercion)?;
                 Ok(self.value_expr(path, mode)?.is_in(members))
             }
@@ -443,23 +454,23 @@ impl Builder<'_> {
         if let Some(voa) = root.as_deref().filter(|_| is_version_uid(&sp.path)) {
             return Ok(version_uid_text(voa).binary(binoper(sp.op), cast(Expr::val(value), "text")));
         }
+        if sp.path == [SUBJECT_IS_SELF] {
+            return leaf_test(subject_is_self(node), sp, value);
+        }
         let jp = jsonpath(&sp.path);
         let refs = self.folder_refs();
-        let base = if sp.path == [SUBJECT_IS_SELF] {
-            subject_is_self(node)
-        } else {
-            let source = fragment_source(node, Some(&jp), root.as_deref(), refs.as_ref());
-            jsonb_path(source, &jp, None)
-        };
-        let types = sp.types.names();
-        if sp.coercion == Coercion::Raw {
-            let partner = RawPartner::of(value, types);
-            let (first, second) = partner.modes();
-            let second = second.map(|m| raw_key(base.clone(), m));
-            return Ok(partner.compare(binoper(sp.op), true, raw_key(base, first), second));
-        }
-        let lhs = coerce_value(base, ValueMode::Value(sp.coercion), types);
-        Ok(lhs.binary(binoper(sp.op), coerce_rhs(value, sp.coercion)?))
+        let source = fragment_source(node, Some(&jp), root.as_deref(), refs.as_ref());
+        object_leaf_test(source, sp, value)
+    }
+
+    /// The comparison of `sp` on the jsonb object `object`, made as the same
+    /// comparison in WHERE.
+    ///
+    /// # Errors
+    /// [`SqlError::UnboundParameter`] for an unbound parameter, and the
+    /// [`coerce_rhs`] refusals of a value the leaf's type cannot compare with.
+    pub(super) fn object_test(&self, object: Expr, sp: &StdPredicate) -> Result<Expr, AqlError> {
+        object_leaf_test(object, sp, self.bind_value(&sp.value)?)
     }
 
     /// The conditions of an RM source's class predicate on its node `alias`
@@ -516,6 +527,39 @@ impl Builder<'_> {
         }
         Ok(conds)
     }
+}
+
+/// The comparison of `sp` with `value` on what its path reads of the jsonb
+/// `object`; of a path that crosses a list, whether some item meets it, as a
+/// comparison in WHERE holds when some element does.
+fn object_leaf_test(
+    object: Expr,
+    sp: &StdPredicate,
+    value: sea_query::Value,
+) -> Result<Expr, AqlError> {
+    let jp = jsonpath(&sp.path);
+    if !sp.multi_valued {
+        return leaf_test(jsonb_path(object, &jp, None), sp, value);
+    }
+    let part = "part";
+    let mut some = Query::select();
+    some.expr(Expr::val(1))
+        .from_function(path_items(object, &format!("{jp}[*]"), None), iden(part))
+        .and_where(leaf_test(derived_col(part, part), sp, value)?);
+    Ok(Expr::exists(some))
+}
+
+/// The comparison of `sp` with `value` on the jsonb `leaf` its path reads.
+fn leaf_test(leaf: Expr, sp: &StdPredicate, value: sea_query::Value) -> Result<Expr, AqlError> {
+    let types = sp.types.names();
+    if sp.coercion == Coercion::Raw {
+        let partner = RawPartner::of(value, types);
+        let (first, second) = partner.modes();
+        let second = second.map(|m| raw_key(leaf.clone(), m));
+        return Ok(partner.compare(binoper(sp.op), true, raw_key(leaf, first), second));
+    }
+    let lhs = coerce_value(leaf, ValueMode::Value(sp.coercion), types);
+    Ok(lhs.binary(binoper(sp.op), coerce_rhs(value, sp.coercion)?))
 }
 
 /// Whether a standard predicate's path is a versioned object's `uid/value`.

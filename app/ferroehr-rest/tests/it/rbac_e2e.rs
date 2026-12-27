@@ -21,7 +21,6 @@ use ferroehr_rest::config::AppConfig;
 use ferroehr_rest::extensions::access::authz::AuthzHandle;
 
 use crate::common;
-use crate::common::EXT;
 use http::{Request, StatusCode};
 use serde_json::{Value, json};
 use testkit::syslog_tls::SyslogTlsListener;
@@ -630,87 +629,11 @@ async fn rbac_deny_is_audited() {
     );
 }
 
-// ── GET /admin/config — the redacted effective configuration ───────────────────
-
-/// A GET request with no `Authorization` header (the unauthenticated probe).
-fn get_unauth(path: &str) -> Request<Body> {
-    common::req("GET", common::full(path)).build()
-}
-
-/// Build the app with a populated redacted config snapshot in the observability
-/// bundle, so `GET /admin/config` returns a real body. The snapshot is produced
-/// by the production redaction method (`FerroEhrConfig::to_redacted_json`).
-async fn app_with_config_snapshot(snapshot: Value) -> (testkit::TestDb, Router) {
-    let (pg, svc) = service(None).await;
-    let obs = ferroehr_rest::extensions::management::Observability {
-        env_snapshot: Arc::new(snapshot),
-        ..Default::default()
-    };
-    let app = common::build_full(rest_config(), svc, authz(true), obs).await;
-    (pg, app)
-}
-
+/// Userinfo written into every URL key of the configuration never reaches
+/// `GET /management/env`: it serves the snapshot the binary builds with
+/// `FerroEhrConfig::to_redacted_json`, and each URL keeps its host and path with the userinfo masked.
 #[tokio::test]
-async fn admin_config_unauthenticated_is_401() {
-    let (_pg, app) = app(true, None).await;
-    let s = status(&app, get_unauth("/admin/config")).await;
-    assert_eq!(
-        s,
-        StatusCode::UNAUTHORIZED,
-        "an unauthenticated caller must not read /admin/config"
-    );
-}
-
-#[tokio::test]
-async fn admin_config_forbidden_for_user_role() {
-    let (_pg, app) = app(true, None).await;
-    let s = status(&app, req("GET", "/admin/config", &basic("user"))).await;
-    assert_eq!(
-        s,
-        StatusCode::FORBIDDEN,
-        "a USER must not reach the admin config view"
-    );
-}
-
-#[tokio::test]
-async fn admin_config_admin_gets_redacted_snapshot() {
-    // The production redaction method builds the snapshot from a config whose
-    // DB DSN carries a credential; the admin caller receives the tree with the
-    // credential masked (structural `SecretUrl` redaction), never the secret.
-    let mut cfg = ferroehr::config::FerroEhrConfig::default();
-    cfg.database.url = ferrohealth_secret::secret_url::SecretUrl::new(
-        "postgres://dbuser:TOP_SECRET_PW@db.internal:5432/ferroehr",
-    );
-    let snapshot = cfg.to_redacted_json().expect("redacted json");
-
-    let (_pg, app) = app_with_config_snapshot(snapshot).await;
-    let resp = app
-        .clone()
-        .oneshot(req("GET", "/admin/config", &basic("root")))
-        .await
-        .expect("oneshot");
-    assert_eq!(resp.status(), StatusCode::OK, "ADMIN clears the gate");
-    let bytes = http_body_util::BodyExt::collect(resp.into_body())
-        .await
-        .expect("body")
-        .to_bytes();
-    let body = String::from_utf8_lossy(&bytes);
-    assert!(
-        !body.contains("TOP_SECRET_PW"),
-        "the DB credential must not leak: {body}"
-    );
-    assert!(
-        body.contains("postgres://***@db.internal:5432/ferroehr"),
-        "the DSN must be present with credentials masked: {body}"
-    );
-}
-
-/// Userinfo written into every URL key of the configuration reaches neither
-/// `GET {base}/admin/config` nor `GET /management/env`: both serve the snapshot
-/// the binary builds with `FerroEhrConfig::to_redacted_json`, and each URL keeps
-/// its host and path with the userinfo masked.
-#[tokio::test]
-async fn no_url_userinfo_reaches_admin_config_or_management_env() {
+async fn no_url_userinfo_reaches_management_env() {
     use ferroehr::config::management::{AccessLevel, EndpointLevels, ManagementConfig};
     use ferrohealth_secret::secret_url::SecretUrl;
 
@@ -772,26 +695,26 @@ async fn no_url_userinfo_reaches_admin_config_or_management_env() {
         ..Default::default()
     };
     let app = common::build_full(rest_config(), svc, authz(true), obs).await;
-    for uri in [format!("{EXT}/admin/config"), "/management/env".to_owned()] {
-        let request = common::req("GET", &uri).auth(basic("root")).build();
-        let resp = app.clone().oneshot(request).await.expect("oneshot");
-        assert_eq!(resp.status(), StatusCode::OK, "{uri}");
-        let bytes = http_body_util::BodyExt::collect(resp.into_body())
-            .await
-            .expect("body")
-            .to_bytes();
-        let body = String::from_utf8_lossy(&bytes);
+    let request = common::req("GET", "/management/env")
+        .auth(basic("root"))
+        .build();
+    let resp = app.clone().oneshot(request).await.expect("oneshot");
+    assert_eq!(resp.status(), StatusCode::OK);
+    let bytes = http_body_util::BodyExt::collect(resp.into_body())
+        .await
+        .expect("body")
+        .to_bytes();
+    let body = String::from_utf8_lossy(&bytes);
+    assert!(
+        !body.contains("URL_PW_SENTINEL"),
+        "URL userinfo leaked: {body}"
+    );
+    // URL 11 was `[auth.scim] public_base_url`, which URL 10 replaces.
+    for n in (1..=13).filter(|n| ![4, 5, 11].contains(n)) {
         assert!(
-            !body.contains("URL_PW_SENTINEL"),
-            "URL userinfo leaked from {uri}: {body}"
+            body.contains(&format!("https://***@h{n}/p")),
+            "URL {n} lost its host and path: {body}"
         );
-        // URL 11 was `[auth.scim] public_base_url`, which URL 10 replaces.
-        for n in (1..=13).filter(|n| ![4, 5, 11].contains(n)) {
-            assert!(
-                body.contains(&format!("https://***@h{n}/p")),
-                "URL {n} lost its host and path in {uri}: {body}"
-            );
-        }
     }
 }
 

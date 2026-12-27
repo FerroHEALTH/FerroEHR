@@ -27,7 +27,7 @@ import { compositionHref, recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import { useReadingWords } from '@/lib/reading';
 import { useRecorded } from '@/lib/use-recorded';
-import { readComposition, type Reading, type UnitSymbols } from '@/lib/rm';
+import { readComposition, type Reading } from '@/lib/rm';
 import { useReach } from '@/lib/reach';
 import type { FrameProps } from '@/types/global';
 import type { CompositionRow, Failure, Part, PatientRow, Revision, ShownVersion } from '@/types/view';
@@ -155,7 +155,6 @@ export default function RecordComposition({
     composition,
     revisions,
     nearby,
-    units,
     now,
 }: Readonly<{
     ehrId: string;
@@ -163,13 +162,12 @@ export default function RecordComposition({
     composition: Part<ShownVersion>;
     revisions: Part<Revision[]>;
     nearby: Part<CompositionRow[]>;
-    units: UnitSymbols;
     now: string;
 }>) {
     const t = useViewerMessages().composition;
     const { barredTemplates } = useReach();
     const { written } = useRecorded();
-    const how = useReadingWords(units);
+    const how = useReadingWords();
     const shown = composition.state === 'read' ? composition.value : null;
     const reading = shown?.document ? readComposition(shown.document, how) : null;
     const latest = revisions.state === 'read' ? revisions.value[0]?.number : undefined;

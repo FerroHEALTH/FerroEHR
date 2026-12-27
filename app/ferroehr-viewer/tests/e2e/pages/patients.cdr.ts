@@ -1,84 +1,101 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { fixture, json, post, problem, read, type Answer } from '../answer.ts';
-import { ARCHIVED_EHR, ARCHIVED_SINCE, ARCHIVED_UNLISTED_EHR } from '../archived.ts';
+import { aql, fixture, json, post, read, type Answer } from '../answer.ts';
 
-/** What the viewer asks the patient list for. */
-type PatientQuery = {
-    name?: string;
-    birth_date?: string;
-    ehr_id?: string;
-    subject_id?: string;
-    subject_namespace?: string;
-    needs_attention?: boolean;
-    committed_since?: string;
-    compositions_over?: number;
-    not_archived?: boolean;
-    offset: number;
-    limit: number;
+/** One record as the CDR answers it: its id, creation, flags, subject id and namespace. */
+type RecordRow = [string, string, boolean, boolean, string, string];
+
+/** One invented person, as much of it as the stub reads. */
+type Person = {
+    uid: { value: string };
+    identities: { details: { items: { value: { value: string } }[] } }[];
+    details: { items: { archetype_node_id: string; value: { value?: string; id?: string; issuer?: string } }[] };
 };
 
-/** One invented patient of the fixture. */
-type Patient = {
-    ehr_id: string;
-    time_created?: string;
-    sex?: string;
-    subject_id?: string;
-    subject_namespace?: string;
-    name?: string;
-    birth_date?: string;
-    is_queryable: boolean;
-    is_modifiable: boolean;
-    compositions: number;
-    last_committed: string | null;
-    archived_at?: string;
-    person_archived_at?: string;
-};
+/** The invented records, newest first. */
+export const records = () => read<{ columns: unknown[]; rows: RecordRow[] }>('patients.json');
 
-/** The row of the archived record, which a search by name finds beside the fixture's. */
-export const archivedRow: Patient = {
-    ehr_id: ARCHIVED_EHR,
-    time_created: '2024-02-01T09:15:00Z',
-    is_queryable: true,
-    is_modifiable: true,
-    subject_id: '****7711',
-    subject_namespace: 'demographic',
-    name: 'Quinn Archive',
-    birth_date: '1949-05-17',
-    sex: 'Female',
-    compositions: 63,
-    last_committed: '2025-01-14T10:05:00Z',
-    archived_at: ARCHIVED_SINCE,
-    person_archived_at: ARCHIVED_SINCE,
-};
+/** The invented persons. */
+export const persons = () => read<{ columns: unknown[]; rows: [Person][] }>('patient-persons.json');
 
-/** The page of the invented patients `query` finds, as the CDR answers it. */
-function patientPage(query: PatientQuery) {
-    const { patients } = read<{ patients: Patient[] }>('patients.json');
-    const all = (query.name ? [...patients, archivedRow] : patients).filter(
-        (patient) =>
-            (!query.name || (patient.name ?? '').toLowerCase().includes(query.name.toLowerCase())) &&
-            (!query.birth_date || patient.birth_date === query.birth_date) &&
-            (!query.ehr_id || patient.ehr_id === query.ehr_id) &&
-            (!query.subject_id || (patient.subject_id ?? '').slice(-4) === query.subject_id.slice(-4)) &&
-            (!query.subject_namespace || patient.subject_namespace === query.subject_namespace) &&
-            (!query.needs_attention || !(patient.is_queryable && patient.is_modifiable)) &&
-            (!query.committed_since ||
-                (patient.last_committed !== null && patient.last_committed >= query.committed_since)) &&
-            (!query.not_archived || !(patient.archived_at || patient.person_archived_at)) &&
-            (query.compositions_over === undefined || patient.compositions > query.compositions_over),
+/** The values of `parameters` under `key` and a place. */
+const listed = (parameters: Record<string, string>, key: string) =>
+    Object.entries(parameters)
+        .filter(([name]) => new RegExp(`^${key}\\d+$`).test(name))
+        .map(([name, value]) => ({ place: name.slice(key.length), value }));
+
+/** The records the clauses of `q` keep. */
+function kept(q: string, parameters: Record<string, string>): RecordRow[] {
+    const ids = listed(parameters, 'e').map(({ value }) => value);
+    const subjects = listed(parameters, 's').map(({ place, value }) => ({
+        id: value,
+        namespace: parameters[`n${place}`],
+    }));
+    return records().rows.filter(
+        ([ehr, , , modifiable, id, namespace]) =>
+            (ids.length === 0 || ids.includes(ehr)) &&
+            (parameters.ehr === undefined || parameters.ehr === ehr) &&
+            (parameters.subject === undefined || parameters.subject === id) &&
+            (!q.includes('is_modifiable = false') || !modifiable) &&
+            (subjects.length === 0 ||
+                subjects.some((one) => one.id === id && (one.namespace === undefined || one.namespace === namespace))),
     );
-    return { patients: all.slice(query.offset, query.offset + query.limit), total: all.length };
 }
+
+/** The rows of `rows` the window of `q` takes, as the CDR pages them. */
+function windowed<T>(q: string, rows: T[]): T[] {
+    const [, limit, offset] = / LIMIT (\d+)(?: OFFSET (\d+))?$/.exec(q) ?? [];
+    return limit === undefined ? rows : rows.slice(Number(offset ?? 0), Number(offset ?? 0) + Number(limit));
+}
+
+/** The persons the clauses of `q` keep: those that carry an identifier, or those a search finds. */
+function people(q: string, parameters: Record<string, string>): [Person][] {
+    const carried = listed(parameters, 'i').map(({ value }) => value);
+    const part = parameters.name0?.replaceAll('*', '').toLowerCase();
+    // The invented persons hold their name and their dates beside each other, never in a cluster.
+    if (q.includes('/items/items/')) {
+        const alone = q.replaceAll(/ AND \(.*\)/g, '');
+        if (alone.includes('/items/items/')) return [];
+    }
+    return persons().rows.filter(([{ identities, details }]) => {
+        const name = identities[0]?.details.items[0]?.value.value ?? '';
+        const born = details.items.find((item) => item.archetype_node_id === 'id4')?.value.value;
+        return (
+            (carried.length === 0 || details.items.some(({ value }) => value.id && carried.includes(value.id))) &&
+            (part === undefined || name.toLowerCase().includes(part)) &&
+            (parameters.born === undefined || parameters.born === born)
+        );
+    });
+}
+
+/** Whether `q` asks for the persons of the patient list, which the party list never asks in these words. */
+export const asksForPatients = (q: string) =>
+    q.startsWith('SELECT p FROM PERSON p WHERE ') && (q.includes(' matches {$i0') || q.endsWith(' LIMIT 51'));
 
 /** The patient list and its search, and a new EHR. */
 export const answers: Answer[] = [
-    post('extensions/v1/admin/patient-list', ({ body }) => {
-        const query = JSON.parse(body) as PatientQuery;
-        if (query.ehr_id === ARCHIVED_UNLISTED_EHR) return problem({ status: 403, title: 'Forbidden' });
-        if (query.ehr_id === ARCHIVED_EHR) return json({ patients: [archivedRow], total: 1 });
-        return json(patientPage(query));
-    }),
+    aql(
+        'of the records with the subject each names',
+        (q) => q.startsWith('SELECT e/ehr_id/value, e/time_created/value, '),
+        ({ aql: asked }) =>
+            json({
+                columns: records().columns,
+                rows: windowed(asked?.q ?? '', kept(asked?.q ?? '', asked?.parameters ?? {})),
+            }),
+    ),
+    // The count of every record is the overview's too, whose file answers it.
+    aql(
+        'of the count of the records a search or a filter keeps',
+        (q) => q.startsWith('SELECT COUNT(e/ehr_id/value) FROM EHR e WHERE ') && !q.includes('$since'),
+        ({ aql: asked }) =>
+            json({ columns: [{ name: '#0' }], rows: [[kept(asked?.q ?? '', asked?.parameters ?? {}).length]] }),
+    ),
+    aql('of the persons of the patient list', asksForPatients, ({ aql: asked }) =>
+        json({
+            columns: persons().columns,
+            rows: windowed(asked?.q ?? '', people(asked?.q ?? '', asked?.parameters ?? {})),
+        }),
+    ),
     post('openehr/v1/ehr', fixture('ehr-created.json', 201)),
 ];

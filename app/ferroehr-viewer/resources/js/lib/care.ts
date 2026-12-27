@@ -17,7 +17,7 @@ export function searchParties(ehrId: string, sought: Sought, term: string): Prom
     return offersAt(`${recordHref(ehrId, 'care')}/offers`, { q: term, sought });
 }
 
-/** The care roles a relationship may take, as the CDR's terminology server lists them. */
+/** The care roles a relationship may take, as the site's terminology server lists them. */
 export async function readCareRoles(): Promise<CareRoles> {
     try {
         const answer = await fetch('/care-roles', {

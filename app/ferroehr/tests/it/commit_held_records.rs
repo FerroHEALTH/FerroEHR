@@ -128,7 +128,9 @@ async fn updates(
             (task, kept)
         })
         .collect();
-    tokio::time::sleep(Duration::from_millis(400)).await;
+    testkit::lock_waits::queued(pool, writers)
+        .await
+        .expect("every write waits on the hold");
     hold.commit().await.expect("release the hold");
     let mut outcomes = Vec::new();
     for (task, recorder) in tasks {
@@ -369,7 +371,9 @@ async fn a_directory_create_refused_after_its_intake_leaves_no_held_record() {
             (task, kept)
         })
         .collect();
-    tokio::time::sleep(Duration::from_millis(400)).await;
+    testkit::lock_waits::queued(&pool, 4)
+        .await
+        .expect("every write waits on the hold");
     hold.commit().await.expect("release the hold");
     let mut kept = Vec::new();
     for (task, recorder) in tasks {

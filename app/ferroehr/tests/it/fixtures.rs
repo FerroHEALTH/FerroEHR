@@ -605,6 +605,50 @@ pub(crate) async fn create_ehr(svc: &ferroehr::service::FerroEhrService) -> EhrI
         .expect("create_ehr")
 }
 
+/// The rows `aql` answers over the one EHR `ehr`.
+pub(crate) async fn queried(
+    svc: &ferroehr::service::FerroEhrService,
+    ehr: EhrId,
+    aql: &str,
+) -> Vec<Value> {
+    let request = ferroehr::service::query::request::AqlQueryRequest {
+        ehr_ids: vec![ehr],
+        ..ferroehr::service::query::request::AqlQueryRequest::default()
+    };
+    svc.execute_aql(aql, None, &request)
+        .await
+        .unwrap_or_else(|e| panic!("query {aql:?}: {e:?}"))
+        .result_set
+        .to_value()
+        .expect("a result set")["rows"]
+        .as_array()
+        .expect("rows")
+        .clone()
+}
+
+/// The uids of the CONTRIBUTIONs that committed a version of `ehr`, newest
+/// first.
+pub(crate) async fn contributions(
+    svc: &ferroehr::service::FerroEhrService,
+    ehr: EhrId,
+) -> Vec<String> {
+    let rows = queried(
+        svc,
+        ehr,
+        "SELECT v/contribution/id/value FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] \
+         ORDER BY v/commit_audit/time_committed/value DESC",
+    )
+    .await;
+    let mut uids: Vec<String> = Vec::new();
+    for row in &rows {
+        let uid = row[0].as_str().expect("a contribution uid").to_owned();
+        if !uids.contains(&uid) {
+            uids.push(uid);
+        }
+    }
+    uids
+}
+
 /// An `EHR_STATUS` whose `PARTY_SELF` subject carries an `external_ref` — RM
 /// ehr master04 §EHR Status (the subject 0..1 identifies the EHR).
 pub(crate) fn status_for_subject(subject_id: &str) -> Value {

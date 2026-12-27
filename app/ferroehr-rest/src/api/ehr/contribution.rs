@@ -20,7 +20,6 @@ use openehr_its::rest::runtime::ApiError;
 use openehr_rm::prelude::Contribution;
 
 use crate::api::RequestParts;
-use crate::api::definition::archetype::page;
 use crate::api::ehr::CONTRIBUTION_ROOT_TAG;
 use crate::negotiate;
 use crate::negotiate::WireFormat;
@@ -182,32 +181,4 @@ pub(crate) async fn get(state: AppState, parts: RequestParts) -> Result<Response
         };
     negotiate::resource::set_versioning_headers(&mut out, &meta, Tree::Ehr);
     Ok(out)
-}
-
-/// The `contribution_list` operation.
-pub(crate) async fn list(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
-    let h = &parts.headers;
-    let q = parts.query.as_deref();
-    let ok = StatusCode::OK;
-    // NOTE: no openEHR spec governs this — our own extension; the
-    // contract defines only the by-uid CONTRIBUTION GET.
-    let ehr_id_raw = parts.path.get("ehr_id").ok_or_else(|| {
-        RestError::from(ApiError::BadRequest(
-            "missing path parameter 'ehr_id'".to_owned(),
-        ))
-    })?;
-    let ehr_id = parse_ehr_id(ehr_id_raw)?;
-    // `offset` defaults to 0; `fetch` defaults to 20, which `0` asks for too, and
-    // is capped at 100. An offset past `i64::MAX` is past the end of every list.
-    let page = page(q)?;
-    let offset = i64::try_from(page.offset()).unwrap_or(i64::MAX);
-    let fetch = page.limit().map_or(20, |fetch| {
-        i64::try_from(fetch).unwrap_or(i64::MAX).min(100)
-    });
-    let body = state
-        .backend()
-        .ehr_contribution_list_page(ehr_id, offset, fetch)
-        .await?;
-    // A JSON-only DTO (no spec-typed canonical-XML shape) → `respond`.
-    Ok(negotiate::body::respond(h, ok, &body))
 }

@@ -349,13 +349,15 @@ patients are merged, a lookup of either one arrives at the survivor's record, so
 what is written about the other goes there. When the merge is undone, FerroEHR
 gives the references and identifiers back and moves no document: it cannot know
 whose one is. It opens a review instead, and the `pmir_undone_merges_open` gauge
-counts the ones that wait. An administrator works it off over the admin API:
+counts the ones that wait. An operator works it off with `ferroehr pmir`, on the host or in the
+container the server runs in; each command takes `--operator NAME`, whom the
+access log names:
 
-| Step | Admin API |
+| Step | Command |
 |---|---|
-| List the undone merges, those with something to decide first | `GET /admin/pmir/undone-merges` |
-| Read one: every document of either record with a version from that time, by whom and through which system it was written, and the query of the access log that says who read the record then | `GET /admin/pmir/undone-merges/{merge_id}` |
-| Leave documents where they stand, with a reason | `POST /admin/pmir/undone-merges/{merge_id}/decisions` with `{"decision": "leave", "objects": […], "reason": …}` |
+| List the undone merges, those with something to decide first | `ferroehr pmir undone-merges` |
+| Read one: every document of either record with a version from that time, by whom and through which system it was written, and the query of the access log that says who read the record then | `ferroehr pmir undone-merge MERGE_ID` |
+| Leave documents where they stand, with a reason | `ferroehr pmir decide MERGE_ID`, with `--input FILE` or standard input holding `{"decision": "leave", "objects": […], "reason": …}` |
 | Move documents into the other patient's record, with a reason | the same with `"decision": "move"`, and `"to": "<ehr_id>"` where that patient has more than one record |
 
 - The time runs from the receipt of the merge until its undoing was applied here.
@@ -366,7 +368,7 @@ counts the ones that wait. An administrator works it off over the admin API:
   (`FEEDER_AUDIT_DETAILS.subject`), the review shows it, masked.
 - Reading a review is recorded in the access log of both records.
 - `nothing-written` and `cannot-tell` are two answers. The second says why: a
-  patient who had no `PERSON` here, or a record that is not shown to you. Close
+  patient who had no `PERSON` here, or a record that cannot be read here. Close
   such a review with a decision that names no `objects`.
 - openEHR has no operation that moves a document. A move writes the latest version
   into the other patient's record as a new composition, with content, composer,
@@ -393,17 +395,16 @@ counts the ones that wait. An administrator works it off over the admin API:
   moved, or about a move that stopped half way.
 
 **An operator settles a refused message.** A refused message keeps what it
-split unresolved until an administrator acts on it, through the admin API
-(the Admin class and `[auth] product_scope`, with `[api] admin` on) or the
-CLI:
+split unresolved until an operator acts on it with `ferroehr pmir`, on the host or
+in the container the server runs in:
 
-| Step | Admin API | CLI |
-|---|---|---|
-| List the refused messages, and since when the feed is not whole: each with its refusal code, receipt and refusal time, apply attempts, the Registry's `Patient.id`s it names and the `PERSON`s it keeps split, as counts; no identifier value | `GET /admin/pmir/messages` | `ferroehr pmir list --operator <name>` |
-| Retry a message once its cause is fixed, such as a `[[pix.identifier_domain]]` entry or a grant added: it goes back to its arrival position and a running instance applies it next | `POST /admin/pmir/messages/{message_id}/retry` | `ferroehr pmir retry <id> --operator <name>` |
-| Settle it without applying it: `discard` keeps its splits, `lift-splits` removes them so its identifiers and record subjects resolve as before the message; the reason is recorded | `POST /admin/pmir/messages/{message_id}/settle` with `{"decision": …, "reason": …}` | `ferroehr pmir settle <id> --decision <decision> --reason <text> --operator <name>` |
+| Step | Command |
+|---|---|
+| List the refused messages, and since when the feed is not whole: each with its refusal code, receipt and refusal time, apply attempts, the Registry's `Patient.id`s it names and the `PERSON`s it keeps split, as counts; no identifier value | `ferroehr pmir list --operator <name>` |
+| Retry a message once its cause is fixed, such as a `[[pix.identifier_domain]]` entry or a grant added: it goes back to its arrival position and a running instance applies it next | `ferroehr pmir retry <id> --operator <name>` |
+| Settle it without applying it: `discard` keeps its splits, `lift-splits` removes them so its identifiers and record subjects resolve as before the message; the reason is recorded | `ferroehr pmir settle <id> --decision <decision> --reason <text> --operator <name>` |
 
-A retry is refused (`409`) once a message received after it that names one of
+A retry is refused once a message received after it that names one of
 the same identities has applied: applying the older announcement would roll
 the identity back, so settle it instead. A discarded message can still have
 its splits lifted. No step applies a message by the operator's choice of
@@ -468,7 +469,7 @@ The envelopes are PHI-free by design. The feed, its routes and its scope are on
 ## `[terminology]`
 
 The one FHIR terminology server the CDR asks; the table's presence turns it
-on. The terminology extension API is `api.terminology` (bool, `false`).
+on.
 
 | Key | Type | Default | Description |
 |---|---|---|---|
@@ -489,8 +490,8 @@ url = "http://ferroterm:8080/r4b"
 ```
 
 The server answers every terminology the bundled openEHR terminology does not
-carry: the `/terminology/*` extension API, AQL `TERMINOLOGY(…)` resolution, the
-ADL 2 binding check and the composition-commit binding checks below. A response
+carry: AQL `TERMINOLOGY(…)` resolution, the ADL 2 binding check and the
+composition-commit binding checks below. A response
 that is not a valid FHIR R4B `Parameters` or `ValueSet` resource (for example an
 `$expand` result missing the required `ValueSet.status` or
 `expansion.timestamp`) is treated as an upstream fault rather than partially

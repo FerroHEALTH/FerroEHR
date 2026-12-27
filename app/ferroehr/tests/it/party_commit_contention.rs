@@ -15,7 +15,6 @@
 )]
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use ferroehr::db::domain::DomainPools;
 use ferroehr::error::ServiceError;
@@ -161,7 +160,9 @@ async fn contend(
             (task, kept)
         })
         .collect();
-    tokio::time::sleep(Duration::from_millis(400)).await;
+    testkit::lock_waits::queued(&db.pool(), writers)
+        .await
+        .expect("every write waits on the hold");
     held.commit().await.expect("release the hold");
     let mut outcomes = Vec::new();
     for (task, recorder) in tasks {

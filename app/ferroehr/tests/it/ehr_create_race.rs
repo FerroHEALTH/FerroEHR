@@ -15,7 +15,6 @@
 )]
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use serde_json::json;
 
@@ -55,29 +54,6 @@ fn status(id: &str) -> serde_json::Value {
     })
 }
 
-/// Waits until a session of `db` waits on a lock: the create's statement,
-/// queued behind the uncommitted row of the other transaction.
-async fn queued(db: &testkit::TestDb) {
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    loop {
-        let waiting: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM pg_stat_activity \
-             WHERE datname = current_database() AND wait_event_type = 'Lock'",
-        )
-        .fetch_one(&db.pool())
-        .await
-        .expect("read the waiting sessions");
-        if waiting > 0 {
-            return;
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the create reaches its statement and waits on the other row"
-        );
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-}
-
 /// The versions stored in `ehr`.
 async fn versions(db: &testkit::TestDb, ehr: EhrId) -> i64 {
     sqlx::query_scalar("SELECT count(*) FROM version WHERE ehr_id = $1")
@@ -107,7 +83,9 @@ async fn a_create_whose_id_commits_under_its_statement_answers_409() {
             Box::pin(svc.create_ehr_with_id_meta(id, WriteRequest::new(None))).await
         })
     };
-    queued(&db).await;
+    testkit::lock_waits::queued(&db.pool(), 1)
+        .await
+        .expect("every write waits on the hold");
     other.commit().await.expect("commit the other create");
     let answer = create.await.expect("the create runs");
     let Err(ServiceError::Conflict(Refusal {
@@ -149,7 +127,9 @@ async fn a_create_whose_subject_commits_under_its_statement_answers_409() {
             Box::pin(svc.create_ehr_with_id_meta(id, request)).await
         })
     };
-    queued(&db).await;
+    testkit::lock_waits::queued(&db.pool(), 1)
+        .await
+        .expect("every write waits on the hold");
     other.commit().await.expect("commit the other create");
     let answer = create.await.expect("the create runs");
     let Err(ServiceError::Conflict(Refusal {

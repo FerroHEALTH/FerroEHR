@@ -9,12 +9,11 @@
 //! routes of `openapi_routes` call directly:
 //!
 //! `archetype` sits beside them as **our own extension** — the ADL 1.4 /
-//! ADL 2 archetype + artefact routes the release never surfaced; it is
+//! ADL 2 archetype routes the release never surfaced; it is
 //! governed by no ITS-REST operation and carries its
 //! own spec-silence flag.
 
 pub(crate) mod archetype;
-pub(crate) mod archetype_summary;
 pub(crate) mod conversion;
 pub(crate) mod openapi_routes;
 mod stored_query;

@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The ADL 1.4 to ADL 2 **conversion** wire: two read-only routes that convert
-//! a stored ADL 1.4 archetype or operational template and answer the ADL 2
-//! sources with the conversion log.
+//! The ADL 1.4 to ADL 2 **conversion** wire: a read-only route that converts
+//! a stored ADL 1.4 archetype and answers the ADL 2 source with the conversion
+//! log. An application converts a template it read over ITS-REST with
+//! `openehr-adl`.
 //!
 //! No openEHR specification defines a conversion operation: the released
 //! Definition API declares none, and no openEHR spec governs 1.4 to 2
-//! conversion. Both routes are therefore our own design, mounted under the
+//! conversion. The route is therefore our own design, mounted under the
 //! extensions root beside the archetype store, and excluded from ITS-REST wire
 //! conformance.
 
@@ -31,24 +32,20 @@ use super::archetype::path_segment;
 
 // NOTE: AM `ADL2/master01-preface.adoc` §Backward Compatibility requires a 1.4 to 2
 // conversion but defines no route or algorithm, so no specification governs
-// these routes: our own design.
-/// The conversion routes as a native `utoipa-axum` router (paths relative to
+// the route: our own design.
+/// The conversion route as a native `utoipa-axum` router (paths relative to
 /// the extensions root); every operation runs through [`guarded_dispatch`](crate::api::guarded_dispatch).
 pub(crate) fn conversion_routes() -> OpenApiRouter<AppState> {
-    OpenApiRouter::new()
-        .routes(routes!(definition_archetype_adl14_convert))
-        .routes(routes!(definition_template_adl14_convert))
+    OpenApiRouter::new().routes(routes!(definition_archetype_adl14_convert))
 }
 
 /// The answer of a conversion: one ADL 2 source per archetype root, each with
 /// its log, and the slot fills that joined the roots.
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 struct Conversion {
-    /// One converted source per archetype root; for a template the top root
-    /// comes first, then the embedded roots in document order.
+    /// The one converted source.
     roots: Vec<Root>,
-    /// The slot fills that joined the roots in the operational template;
-    /// empty for an archetype.
+    /// Always empty: an archetype has no filled slot.
     structure: Vec<Fill>,
 }
 
@@ -166,44 +163,6 @@ guarded_handler! {
     definition_archetype_adl14_convert => archetype_adl14_convert
 }
 
-guarded_handler! {
-    /// Convert a stored ADL 1.4 operational template to ADL 2
-    /// (`GET /definition/template/adl1.4/{template_id}/adl2`).
-    ///
-    /// **Our own extension: no ITS-REST operation governs this**, and no openEHR
-    /// specification defines a conversion operation (module docs). The template is decomposed into one source per
-    /// embedded archetype root; the store is only read.
-    #[utoipa::path(
-        get, path = "/definition/template/adl1.4/{template_id}/adl2", tag = "definition-archetype",
-        params(
-            ("template_id" = String, Path,
-             description = "The `template_id` of a stored ADL 1.4 operational \
-                            template, matched case-insensitively (BASE `master05` \
-                            §\"Composite Identifiers and Case\").",
-             example = "IDCR Allergies List.v0")
-        ),
-        responses(
-            (status = 200, description = "The at-coded ADL 2.4 conversion: one root per \
-                                          embedded archetype root, the template's \
-                                          top root first, each with its ADL 2 \
-                                          source, conversion log and \
-                                          `conversion_details`, and the slot fills \
-                                          that joined them in `structure`. No \
-                                          openEHR specification governs this \
-                                          conversion: our own design.",
-             body = Conversion),
-            NoCredential,
-            (status = 404, description = "No operational template with that id."),
-            (status = 406, description = "The conversion is served as \
-                                          `application/json` only."),
-            (status = 422, description = "The stored template no longer converts: \
-                                          it does not parse, or a root does not \
-                                          convert or print as ADL 2.")
-        )
-    )]
-    definition_template_adl14_convert => template_adl14_convert
-}
-
 /// The `definition_archetype_adl14_convert` operation.
 async fn archetype_adl14_convert(
     state: AppState,
@@ -211,23 +170,6 @@ async fn archetype_adl14_convert(
 ) -> Result<Response, RestError> {
     let archetype_id = path_segment(&parts, "archetype_id")?;
     let conversion = state.backend().adl14_convert_to_adl2(archetype_id).await?;
-    Ok(negotiate::body::respond(
-        &parts.headers,
-        StatusCode::OK,
-        &Conversion::from(conversion),
-    ))
-}
-
-/// The `definition_template_adl14_convert` operation.
-async fn template_adl14_convert(
-    state: AppState,
-    parts: RequestParts,
-) -> Result<Response, RestError> {
-    let template_id = path_segment(&parts, "template_id")?;
-    let conversion = state
-        .backend()
-        .adl14_convert_opt_to_adl2(template_id)
-        .await?;
     Ok(negotiate::body::respond(
         &parts.headers,
         StatusCode::OK,

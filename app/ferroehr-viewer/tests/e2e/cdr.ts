@@ -9,7 +9,7 @@
 
 import { roleReply } from './roles.ts';
 
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
 
 import { answered, json, problem, type Answer, type Asked, type Filed, type Reply } from './answer.ts';
@@ -30,20 +30,15 @@ const AQL = 'openehr/v1/query/aql';
 /** The sign-in check of a CDR account, which every account passes. */
 const SIGN_IN_CHECK = 'GET openehr/v1/definition/template/adl1.4';
 
-/** What a test asks of the stub itself stands below this path, which no CDR serves. */
-const STUB = '/stub/';
+/** The expansion a terminology server answers, which stands on this listener beside the CDR (FHIR R4B). */
+const EXPAND = '/r4b/ValueSet/$expand';
 
-/** The answers of every page file, and what its test asks of the stub. */
+/** The answers of every page file. */
 const filed: Filed[] = [];
-const controlled: Filed[] = [];
 const pages = new URL('./pages/', import.meta.url);
 for (const file of readdirSync(pages).filter((name) => name.endsWith('.cdr.ts'))) {
-    const { answers, controls = [] } = (await import(new URL(file, pages).href)) as {
-        answers: Answer[];
-        controls?: Answer[];
-    };
+    const { answers } = (await import(new URL(file, pages).href)) as { answers: Answer[] };
     filed.push(...answers.map((answer) => ({ ...answer, file })));
-    controlled.push(...controls.map((answer) => ({ ...answer, file })));
 }
 
 /**
@@ -117,8 +112,8 @@ function accountReply(who: string | null, one: Asked): Reply | null {
     }
     // An empty CDR holds no record; its status and its management surface answer as any other's.
     if (who !== 'synthetic-empty' || one.below === 'status' || one.below.startsWith('/')) return null;
-    if (one.aql) return json({ columns: [{ name: 'count' }], rows: [[0]] });
-    return json(one.below === 'extensions/v1/admin/patient-list' ? { patients: [], total: 0 } : []);
+    if (one.aql?.q.startsWith('SELECT COUNT')) return json({ columns: [{ name: 'count' }], rows: [[0]] });
+    return json(one.aql ? { columns: [], rows: [] } : []);
 }
 
 /**
@@ -152,10 +147,11 @@ async function reply(request: IncomingMessage): Promise<Reply> {
     const url = new URL(request.url ?? '/', BASE);
     if (request.method === 'GET' && url.pathname === '/up') return { status: 204 };
     if (url.pathname.startsWith(CLOSED)) return json({ message: 'the CDR mounts no such endpoint' }, 404);
-    const one = await asked(request, url);
-    if (one.below.startsWith(STUB)) {
-        return answered(controlled, one) ?? json({ message: 'the stub has no such handle' }, 404);
+    if (request.method === 'POST' && url.pathname === EXPAND) {
+        const roles = new URL('../fixtures/terminology/care-roles.json', import.meta.url);
+        return { type: 'application/fhir+json', body: readFileSync(roles) };
     }
+    const one = await asked(request, url);
     if (!serves(one.method, one.below)) {
         return json({ message: `the CDR serves no ${one.method} ${one.below}` }, 500);
     }
@@ -172,7 +168,7 @@ const server = createServer((request, response) => {
     void reply(request)
         .then((sent) => asPreferred(request, sent))
         .catch((error: unknown) => json({ message: `the stub CDR failed: ${String(error)}` }, 500))
-        .then(async ({ status = 200, type = 'application/json', headers = {}, body: sent, rest }) => {
+        .then(({ status = 200, type = 'application/json', headers = {}, body: sent }) => {
             // The page shows a failed read, and the run's log says which file to mend.
             if (status === 500) console.error(`${request.method} ${request.url}: ${String(sent)}`);
             response.writeHead(status, {
@@ -180,12 +176,7 @@ const server = createServer((request, response) => {
                 'cache-control': 'no-store',
                 ...headers,
             });
-            if (rest === undefined) {
-                response.end(sent);
-                return;
-            }
-            response.write(sent ?? '');
-            response.end(await rest);
+            response.end(sent);
         });
 });
 

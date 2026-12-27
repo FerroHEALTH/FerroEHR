@@ -14,6 +14,7 @@ use openehr_am::v2_4::aom2::constraint_model::c_complex_object::CComplexObject;
 use openehr_am::v2_4::aom2::constraint_model::c_object::CObject;
 
 use crate::adl14::walk::cco_data_mut;
+use crate::aom::access::set_occurrences;
 
 /// Materialise the ADL 1.4 default `occurrences` on container children.
 ///
@@ -49,24 +50,6 @@ fn one_to_one() -> openehr_base::prelude::MultiplicityInterval {
         upper_unbounded: false,
         lower_included: true,
         upper_included: true,
-    }
-}
-
-fn set_occurrences(obj: &mut CObject, occ: openehr_base::prelude::MultiplicityInterval) {
-    match obj {
-        CObject::CComplexObject(CComplexObject::CComplexObject(d)) => d.occurrences = Some(occ),
-        CObject::CComplexObject(CComplexObject::CArchetypeRoot(r)) => r.occurrences = Some(occ),
-        CObject::CComplexObjectProxy(p) => p.occurrences = Some(occ),
-        CObject::ArchetypeSlot(s) => s.occurrences = Some(occ),
-        CObject::CBoolean(o) => o.occurrences = Some(occ),
-        CObject::CInteger(o) => o.occurrences = Some(occ),
-        CObject::CReal(o) => o.occurrences = Some(occ),
-        CObject::CString(o) => o.occurrences = Some(occ),
-        CObject::CTerminologyCode(o) => o.occurrences = Some(occ),
-        CObject::CDate(o) => o.occurrences = Some(occ),
-        CObject::CTime(o) => o.occurrences = Some(occ),
-        CObject::CDateTime(o) => o.occurrences = Some(occ),
-        CObject::CDuration(o) => o.occurrences = Some(occ),
     }
 }
 

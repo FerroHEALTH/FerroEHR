@@ -93,13 +93,35 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   when some event's systolic is 140 or lower, and is unknown when the path
   reaches nothing; `NOT (A OR B)` equals `NOT A AND NOT B`; adding a test with
   `AND` never adds rows. Paths compared with each other, and paths inside a
-  function call, read through the same bindings. Elements of a list attribute
-  inside one node's data (`links`, `participations`, `identifiers`, ...) are
-  not bindings: a test of such a path against a value holds when **any**
-  element of the bound node satisfies it, and is unknown when the list is
-  empty or absent, so `NOT (c/links/target/value = 'x')` drops a composition
-  without links. Beside another path or inside a function, such a path reads
-  its first element.
+  function call, read through the same bindings.
+
+  A list inside one node's data (`links`, `context/participations`, the
+  `identifiers` of a performer, ...) binds the same way, one **element** per
+  binding. `WHERE c/context/participations/function/value = 'surgeon' AND
+  c/context/participations/performer/name = 'B'` holds only when one
+  participation is the surgeon and is B. A test on an empty list is unknown,
+  so `NOT (c/links/target/value = 'x')` drops a composition without links,
+  and keeps one with **some** link to another target. That is the rule for the
+  systolic above, so `NOT` means one thing for both kinds of list.
+
+  A predicate on a step asks of one element of the list whether it meets a
+  comparison, or several joined by `AND` and `OR`, so with `EXISTS` you can
+  ask for one, for none and for all:
+
+  | Question | Write |
+  |---|---|
+  | some link has the target `x` | `c/links/target/value = 'x'` |
+  | no link has the target `x` | `NOT EXISTS c/links[target/value = 'x']` |
+  | every link has the target `x` | `NOT EXISTS c/links[target/value != 'x']` |
+  | one participation is the surgeon and is B | `EXISTS c/context/participations[function/value = 'surgeon' AND performer/name = 'B']` |
+  | the surgeon has an identifier `A2` | `EXISTS c/context/participations[function/value = 'surgeon']/performer/identifiers[id = 'A2']` |
+
+  "No" and "every" also hold for a composition without links; add `EXISTS
+  c/links` to leave it out. A predicate takes `=`, `!=`, `<`, `<=`, `>` and
+  `>=` with a value or a `$parameter`. AQL has no `LIKE` and no
+  `MATCHES` value list in a predicate: write the values with `OR`. A predicate
+  inside another predicate is refused; name the inner list in the path, as the
+  last row does.
 
   `EXISTS <path>` asks whether the data at that path exists (the AQL
   specification's own definition). It reads through the `SELECT` bindings,
@@ -107,27 +129,46 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   bindings: `EXISTS` holds when any node on the path carries the data and
   `NOT EXISTS` when none does, whatever the other tests bind.
 
-  A list attribute in a projected path is read by one of two rules, depending
-  on what the list holds:
-  - **Row rule:** a list that holds structure nodes (`c/content`,
-    `p/identities`, `.../items`, `.../events`) gives one **row** per node.
-    `SELECT o/data[at0001]/events/time/value` over an observation with two
-    events answers two rows, one time each.
-  - **Cell rule:** a list inside one node's data (`links`,
-    `context/participations`, `composer/identifiers`, `mappings`,
-    `feeder_audit/originating_system_item_ids`) gives one **cell**. A path
-    that ends on the list answers the list itself, and a path that continues
-    below it answers the array of its matches, never a list inside a list.
-    Both are `null` where nothing matches, never `[]`: AQL answers `NULL`
-    for a missing data item (QUERY, §Result structure), and the RM leaves
-    an absent list `Void`, its invariants refusing an empty `links`,
-    `participations`, `identifiers` or `attestations`. AQL 1.1.0 does not
-    define the JSON of a multi-valued column; this shape is FerroEHR's own
-    decision. Over a composition with a placer and a filler order number,
-    `c/feeder_audit/originating_system_item_ids` answers
-    `[{"_type": "DV_IDENTIFIER", "id": "ORD-PLACER-1", ...}, {"_type": "DV_IDENTIFIER", "id": "ORD-FILLER-1", ...}]`
-    and `c/feeder_audit/originating_system_item_ids/id` answers
-    `["ORD-PLACER-1", "ORD-FILLER-1"]`.
+  A list in a projected path answers one **row** per element, both a list of
+  structure nodes (`c/content`, `p/identities`, `.../items`, `.../events`)
+  and a list inside one node's data (`links`, `context/participations`,
+  `composer/identifiers`, `mappings`, `other_reference_ranges`,
+  `feeder_audit/originating_system_item_ids`). AQL 1.1.0 does not say how many
+  rows such a path answers, so this is FerroEHR's own decision. A visit with a
+  surgeon and an anaesthetist answers two rows:
+
+  ```text
+  SELECT c/context/participations/function/value AS role,
+         c/context/participations/performer/name AS name
+  FROM EHR e CONTAINS COMPOSITION c
+  ```
+
+  | role | name |
+  |---|---|
+  | surgeon | A |
+  | anaesthetist | B |
+
+  - Paths over the same list read the same element, so a role stands beside its
+    own name, in `SELECT`, `WHERE` and `ORDER BY`. With `WHERE
+    c/context/participations/function/value = 'surgeon'` only the first row is
+    left.
+  - An empty list answers one row with a `null` cell, never no row.
+  - A path that ends on the list answers each element whole. To read a list in
+    one cell, select the object that holds it: `c/context`, or `s/name` for a
+    name with its `mappings`.
+  - The references of a folder (`f/items`) to objects you may not read answer
+    no row, and a condition, a sort or a count does not see them. A folder
+    with only such references answers as an empty one.
+  - A list below an element of another list (`participations/performer/identifiers`)
+    answers a row per element of the inner list, beside its own outer element.
+  - Two different lists answer every combination of their elements, and so do
+    two steps over one list with different predicates. Read them in two
+    queries when you do not want the combinations.
+  - A list you name only in `WHERE` adds no rows. A list you name only in
+    `ORDER BY` adds none either and sorts by its first element, so select the
+    list you sort on.
+  - `LIMIT` and `OFFSET` count the rows. Add a key that tells the elements
+    apart to `ORDER BY` when you page through them.
 
   Paths through different repeated steps of one variable are bound
   independently, so selecting both returns every combination of their nodes.
@@ -137,9 +178,9 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   counts when some assignment of the `WHERE` bindings, with the steps the
   item shares fixed to its own nodes, makes the clause true, so
   `SELECT COUNT(<systolic>) ... WHERE NOT (<systolic> < 140)` counts exactly
-  the readings that selecting `<systolic>` would return. List elements inside
-  one node are not filtered one by one: `COUNT(<links path>)` under a `WHERE`
-  on that path counts every link of a row the clause keeps. An aggregate adds
+  the readings that selecting `<systolic>` would return. The elements of a list
+  inside one node are filtered the same way: `COUNT(<links path>)` under a
+  `WHERE` on that path counts the links the clause keeps. An aggregate adds
   no rows, so `COUNT(*)` counts the rows the `WHERE` clause keeps whatever
   other aggregates sit beside it. `MIN` and `MAX` over a date or time compare
   instants and answer the value as it is stored, so `2024-05` stays `2024-05`
@@ -151,7 +192,8 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   date-time, ordinal or any other value with a 400, since the RM defines
   addition for amounts only.
 - **`ORDER BY`**, **`LIMIT`**, and **`OFFSET`** behave as you expect. A sort
-  key is an identified path, not a column alias (AQL 1.1.0 §ORDER BY); quantities
+  key is an identified path, not a column alias (AQL 1.1.0 §ORDER BY). An
+  aggregate answers one row, so an `ORDER BY` beside it changes nothing; quantities
   order by their openEHR magnitude semantics. A `DV_DURATION`'s `value` is a
   string and orders as text (`P40D` after `P30M`); the whole `DV_DURATION`
   orders by the duration it names.
@@ -174,10 +216,8 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
 - **A comparison in a predicate answers as the same comparison in `WHERE`**:
   `CONTAINS ELEMENT el[value/magnitude > 100]` compares numbers, a date/time
   compares instants and a whole data value compares with a value of its own
-  kind, by the rules above. A predicate on a step below a node
-  (`.../value[value > '2020']/...`) compares a string, a number or a Boolean
-  leaf; any other leaf there is refused with a 400 that asks you to move the
-  comparison to `WHERE`.
+  kind, by the rules above. This holds on every step of a path, a list inside
+  one node's data included.
 - **Date/time comparisons accept reduced precision** on both sides: openEHR
   admits partial values (`2019`, `1985-06`), and the engine compares them by
   flooring to the first instant they contain (a partial date assumes the first
@@ -320,14 +360,12 @@ curl -u ferroehr:ferroehr -H 'Content-Type: application/json' -d '{
 ```
 
 On the URL, each parameter can also be its **own query-string key**, which is
-the form the openEHR request documentation shows and is usually easier to build
-by hand:
+the form the openEHR request documentation shows. Write a space as `%20`: a `+` in
+the URL is a plus sign (RFC 3986), and `curl --data-urlencode` writes a space as `+`:
 
 ```shell
-curl -u ferroehr:ferroehr --get \
-  --data-urlencode 'q=SELECT c FROM EHR e CONTAINS COMPOSITION c WHERE c/name/value = $name' \
-  --data-urlencode 'name=Vital signs' \
-  http://localhost:8080/ferroehr/rest/openehr/v1/query/aql
+curl -u ferroehr:ferroehr \
+  'http://localhost:8080/ferroehr/rest/openehr/v1/query/aql?q=SELECT%20c%20FROM%20EHR%20e%20CONTAINS%20COMPOSITION%20c%20WHERE%20c/name/value%20=%20$name&name=Vital%20signs'
 ```
 
 Four details about the URL form: the leading `$` is optional (`$name` and `name`
@@ -722,7 +760,17 @@ read: the role check that admits a party read admits the query, and the per-EHR
 access decision, which governs EHR content, does not apply to parties. The SMART `aql-…` scopes that govern every
 query still apply. The query runs on the demographic database credential, and
 its access record is filed under the demographic domain with the number of rows
-served.
+served. The record names each party the answer came from, also when the query
+shows only a part of it, and an aggregate names every party it read: a query
+that served several writes one access-log entry with a member per party, and one
+that served a single party writes the record a read of that party by its id
+does ([the access log](access-log.md)). A care relationship is
+recorded by its subject, and a query joined to an EHR by the EHR. Recording
+never changes the answer: it refuses, limits and orders nothing. A `SELECT
+DISTINCT` cannot say which parties its rows came from, and an aggregate that
+read more than 10,000 rows does not name them; the one record of the statement [says
+so](audit.md#what-a-querys-record-does-not-name) (`parties_unnamed` in its
+`summary`).
 
 **Policy parties.** A caller without the administrator role never receives
 a policy party through any root: a system's `AGENT`, a policy `ROLE`, an
@@ -761,7 +809,7 @@ apart from any clinical query right, and the query follows the rules of the
 | Caller | Reads |
 |---|---|
 | A caller the admin class admits | every EHR's entries in the full view; an `ehr_id` scope narrows them |
-| The patient, or a representative bound to them | the entries of the EHR they are confined to, in the subject view, without those about data held from them |
+| The patient, or a representative bound to them | the entries of the EHR they are confined to, named by `ehr_id`, or for a person without an EHR those that name their `PERSON`, in the subject view, without those about data held from them |
 | Anyone else | nothing: `403` |
 
 In the subject view a path the view leaves out (the credential, the delegation,
@@ -771,20 +819,29 @@ column is `null` and a condition on it matches nothing, so it cannot be probed
 through `WHERE`. An accessor member the access policy's EHDS Art. 9(3)
 restrictions withhold is left out of the column for the accessor kinds they
 name, and reads as absent in a condition for every entry, since a condition
-cannot tell the kinds apart without reading the member. A person who scopes
+cannot tell the kinds apart without reading the member. A person without an
+EHR, whose login is bound to a `PERSON`, reads the entries that name that
+`PERSON` with a query that names no `ehr_id`. For a person who has an EHR such a
+query is refused with `403`, whatever they sign in with, and so is any other
+query of a person that names no EHR. A person who scopes
 another EHR gets `404`. The SMART `aql-…`
 scopes that govern every query still apply.
 
 **Paths and conditions.** Paths name the entry's attributes as the draft model
 defines them, checked against that model. A path that crosses a list, such as
-`l/items/version_id/value`, reads as the list of every value it reaches, and a
-condition on it holds when any member matches. `WHERE` takes the comparison
+`l/items/version_id/value`, answers a row per element, as a list in a
+composition does: the paths over one list read one element, in `SELECT` and in
+`WHERE`, an empty list answers one row with a `null` cell, and a condition on it
+is unknown. The rows of one entry come in the order of its list, and `LIMIT`
+and `fetch` count rows. `WHERE` takes the comparison
 operators, `LIKE`, `matches` over a value list, `EXISTS`, `AND`, `OR` and `NOT`;
 `ORDER BY`, `LIMIT`, `OFFSET` and the `offset` and `fetch` parameters page the
 entries as they page any query. Without `ORDER BY` the newest entries come
 first. `l/time_recorded/value` compares as an instant, written as an ISO 8601
-date-time with its offset. Aggregates, functions, `SELECT DISTINCT`, path
-predicates and `TERMINOLOGY()` are refused.
+date-time with its offset. A predicate on a step, such as
+`NOT EXISTS l/items[rm_type = 'COMPOSITION']`, asks of one element as it does
+in a composition. Aggregates, functions, `SELECT DISTINCT`, a predicate on the
+variable (`l[...]`) and `TERMINOLOGY()` are refused.
 
 **Every query is recorded.** A query of the log is a read of the log, and it
 writes its own access-log entry: the action `read`, the query named by its
@@ -875,6 +932,9 @@ you reach it by path from the `VERSION` variable, not with
 `CONTAINS ATTESTATION`. A path below `attestations` is any attribute of
 `ATTESTATION`: `is_pending`, `reason/value`, `proof`, `items/value`,
 `committer/name`, `time_committed/value` and the others the class declares.
+Selected without `LAST`, the attestations of a version are one cell with the
+array of the values the path reaches, and a condition holds when any of them
+meets it.
 
 When a pending attestation is signed, the RM adds a second `ATTESTATION`
 with `is_pending = false` and keeps the pending one. A version that was
@@ -914,7 +974,7 @@ signed and then marked pending again, so it is not the worklist.
   returns the flat list of that attribute, one entry per attestation that
   has it, so `v/attestations/committer/name` over two attestations answers
   `["A", "B"]`. A version with no attestation answers `null` in each of
-  these columns, never `[]`, by the cell rule above.
+  these columns, never `[]`.
 - **A predicate on `attestations`** tests attributes of each attestation
   (`[is_pending=true]`, `[reason/value=$reason]`). An archetype or name
   predicate is refused: `ATTESTATION` has neither.

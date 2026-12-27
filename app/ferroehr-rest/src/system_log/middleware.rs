@@ -15,8 +15,8 @@
 //! the response leaves; a record that cannot be written turns the response into
 //! `503` (#5747). An auth rejection always records a failure, a login record
 //! marks only a verified Basic credential's cache miss unless
-//! `suppress_login_events` is on, and an operation whose act wrote its own
-//! record ([`EntryScope::Written`]) gets no second one.
+//! `suppress_login_events` is on, and an operation whose commit holds its
+//! record gets no second one.
 
 #![expect(
     clippy::disallowed_types,
@@ -93,9 +93,7 @@ pub struct AuditObject {
     /// The query the operation ran, named and never quoted.
     pub query: Option<QueryNaming>,
     /// Whether the operation's record writes an access-log entry by its
-    /// domain or as a read of the access log itself, or whether the act wrote
-    /// wrote the record itself ([`EntryScope::Written`]), so the
-    /// middleware writes none.
+    /// domain or as a read of the access log itself.
     pub entry: EntryScope,
 }
 
@@ -306,23 +304,20 @@ pub async fn middleware(State(state): State<AppState>, req: Request, next: Next)
     };
     let recorder = WriteRecorder::default();
     recorder.prime(crate::system_log::written::builder(&state, &facts));
-    let (resp, addressed) = run_recorded(recorder.clone(), req, next, &facts).await;
+    let resp = run_recorded(recorder.clone(), req, next, &facts).await;
     let status = resp.status();
 
     let op = resp.extensions().get::<AuditOpId>().copied();
     let caller = Caller::of(&resp);
-    let object = touched(&resp, addressed);
+    let object = resp.extensions().get::<AuditObject>().cloned();
 
     let fresh_auth = resp.extensions().get::<FreshAuthentication>().is_some();
     let refusal = crate::system_log::refusals::is_refusal(&resp);
 
     let mut records = Vec::new();
-    // NOTE: our own design (#5602, #5762), the act or its commit wrote the operation record
-    // itself, so a second one would be a second record of one event.
-    let written = recorder.holds_operation_record()
-        || object
-            .as_ref()
-            .is_some_and(|object| object.entry == EntryScope::Written);
+    // NOTE: our own design (#5762), a commit of the request wrote the operation record, so a
+    // second one would be a second record of one event.
+    let written = recorder.holds_operation_record();
     let mut op_recorded = written;
     // NOTE: Regulation (EU) 2025/327 Annex II 3.2 logs access to personal electronic health
     // data (#7478), so a response that disclosed none is no access event.
@@ -334,7 +329,7 @@ pub async fn middleware(State(state): State<AppState>, req: Request, next: Next)
         && accessed
     {
         op_recorded = true;
-        records.push(operation_record(
+        let mut operation = operation_record(
             &state,
             op,
             classes,
@@ -343,8 +338,9 @@ pub async fn middleware(State(state): State<AppState>, req: Request, next: Next)
             caller,
             &facts,
             object.as_ref(),
-        ));
-        records.extend(crate::system_log::served::records(
+        );
+        let served = crate::system_log::served::records(
+            &mut operation,
             &state,
             &resp,
             op,
@@ -352,7 +348,9 @@ pub async fn middleware(State(state): State<AppState>, req: Request, next: Next)
             facts.client_ip.as_deref(),
             facts.timestamp,
             &facts.access,
-        ));
+        );
+        records.push(operation);
+        records.extend(served);
     }
 
     // The authentication record: a rejected access attempt is a failed
@@ -443,24 +441,14 @@ pub(super) fn operation_record(
     event
 }
 
-/// What the handler said the request touched, with the object it `addressed`
-/// standing in where the response names none, as a refusal does.
-fn touched(resp: &Response, addressed: Option<String>) -> Option<AuditObject> {
-    let mut object = resp.extensions().get::<AuditObject>().cloned();
-    if let Some(addressed) = addressed {
-        object.get_or_insert_default().uid.get_or_insert(addressed);
-    }
-    object
-}
-
 /// Run the rest of the stack under the request's write `recorder`
-/// ([`run_published`]), with the object a layer inside named.
+/// ([`run_published`]).
 async fn run_recorded(
     recorder: WriteRecorder,
     req: Request,
     next: Next,
     facts: &RequestFacts,
-) -> (Response, Option<String>) {
+) -> Response {
     // NOTE: boxed, so the stack below the audit layer carries a pointer, not the request.
     Box::pin(crate::system_log::written::run(
         recorder,
@@ -699,7 +687,6 @@ async fn route_ehr_id(req: Request) -> (Request, Option<String>) {
 fn object_id_from_path(op: &str, path: &str) -> Option<String> {
     match op {
         _ if op.starts_with("definition_template_adl1.4") => segment_after(path, "adl1.4"),
-        "definition_template_adl14_convert" => segment_after(path, "adl1.4"),
         _ if op.starts_with("definition_template_adl2") => segment_after(path, "adl2"),
         // /definition/query/{name} and /query/{name} — but never /query/aql.
         _ if op.starts_with("definition_query") => segment_after(path, "query"),
@@ -713,7 +700,6 @@ fn object_id_from_path(op: &str, path: &str) -> Option<String> {
         _ if op.starts_with("person_") => segment_after(path, "person"),
         _ if op.starts_with("role_") => segment_after(path, "role"),
         _ if op.starts_with("versioned_party_") => segment_after(path, "versioned_party"),
-        "admin_party_delete" => segment_after(path, "party"),
         _ => None,
     }
 }

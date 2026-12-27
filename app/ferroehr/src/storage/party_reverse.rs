@@ -42,7 +42,8 @@ macro_rules! relationships_of_v {
 
 /// The columns [`reverse_of`] reads, from the index row `t`, the source head
 /// `h`, the relationship `r` and the source version `v` its siblings are
-/// counted in.
+/// counted in; the kind of a standalone relationship's source is its own
+/// head's, by key.
 macro_rules! reverse_columns {
     () => {
         "SELECT h.vo_id AS source_vo_id, \
@@ -51,6 +52,14 @@ macro_rules! reverse_columns {
                 v.kind = 'PARTY_RELATIONSHIP' AS standalone, \
                 CASE WHEN v.kind = 'PARTY_RELATIONSHIP' \
                      THEN r.rel -> 'source' -> 'id' ->> 'value' END AS source_ref, \
+                CASE WHEN v.kind = 'PARTY_RELATIONSHIP' \
+                     THEN (SELECT s.kind FROM vo_head s \
+                            WHERE s.vo_id = (SELECT CASE WHEN x.root ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' \
+                                                         THEN x.root::uuid END \
+                                               FROM (SELECT lower(split_part( \
+                                                   r.rel -> 'source' -> 'id' ->> 'value', '::', 1)) \
+                                                   AS root) x)) \
+                     ELSE v.kind END AS source_kind, \
                 r.rel -> 'uid' ->> 'value' AS uid, \
                 r.ord AS position, \
                 (SELECT count(*) = 1 FROM jsonb_array_elements(v.body::jsonb -> 'relationships') sib(rel) \
@@ -170,6 +179,9 @@ pub struct ReverseRelationship {
     /// The `source/id/value` of a standalone relationship, which names the
     /// source party's container; `None` for one a party carries inline.
     pub source_ref: Option<String>,
+    /// The kind of the source party, by the store that holds it; `None` for
+    /// one it does not hold.
+    pub source_kind: Option<String>,
     /// The relationship's `uid/value`.
     pub uid: Option<String>,
     /// The relationship's 1-based position in the source's `relationships`.
@@ -245,6 +257,7 @@ pub async fn reverse_of(
             name: row.try_get("name")?,
             standalone: row.try_get("standalone")?,
             source_ref: row.try_get("source_ref")?,
+            source_kind: row.try_get("source_kind")?,
             uid: row.try_get("uid")?,
             position: row.try_get("position")?,
             name_unique: row.try_get("name_unique")?,

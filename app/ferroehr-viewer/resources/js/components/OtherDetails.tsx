@@ -11,7 +11,7 @@ import { readStructure } from '@/lib/rm';
  */
 export function OtherDetails({ document }: Readonly<{ document: string | null }>) {
     const none = useViewerMessages().ehrStatus.none;
-    const how = useReadingWords({});
+    const how = useReadingWords();
     const lines = document === null ? [] : readStructure(document, how);
     if (lines.length === 0) return none;
     return (

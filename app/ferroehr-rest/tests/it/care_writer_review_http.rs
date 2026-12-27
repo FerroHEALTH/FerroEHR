@@ -108,15 +108,49 @@ fn care_of(patient: &str, carer: &str, from: &str) -> Value {
         "target": reference(carer) })
 }
 
-/// Writes `body` as the administrator; the status and the answer.
-async fn relate(app: &Router, body: &Value) -> (StatusCode, String) {
+/// The route a care relationship is written at.
+#[derive(Clone, Copy)]
+enum Route {
+    /// Its own resource.
+    Relationship,
+    /// The released demographic CONTRIBUTION.
+    Contribution,
+}
+
+/// The term `code` of the openEHR terminology, whose text is `rubric`.
+fn openehr(code: &str, rubric: &str) -> Value {
+    let mut term = coded("openehr", code);
+    term["value"] = json!(rubric);
+    term
+}
+
+/// Writes `body` at `route` as the administrator; the status and the answer.
+async fn relate(app: &Router, route: Route, body: &Value) -> (StatusCode, String) {
+    let (uri, sent) = match route {
+        Route::Relationship => (
+            format!("{EXT}/demographic/party_relationship"),
+            body.clone(),
+        ),
+        Route::Contribution => {
+            let audit = json!({ "change_type": openehr("249", "creation"),
+                "committer": { "_type": "PARTY_IDENTIFIED",
+                    "identifiers": [{ "_type": "DV_IDENTIFIER",
+                        "issuer": ferroehr::service::DEFAULT_SYSTEM_ID, "id": "root" }] } });
+            let version = json!({ "data": body, "commit_audit": audit,
+                "lifecycle_state": openehr("532", "complete") });
+            (
+                format!("{BASE}/demographic/contribution"),
+                json!({ "versions": [version], "audit": audit }),
+            )
+        }
+    };
     send(
         app,
         "POST",
-        &format!("{EXT}/demographic/party_relationship"),
+        &uri,
         "root",
         None,
-        Some(("application/json", body.to_string())),
+        Some(("application/json", sent.to_string())),
     )
     .await
 }
@@ -140,6 +174,17 @@ async fn flagged(pool: &PgPool, expected: i64) -> i64 {
 
 #[tokio::test]
 async fn a_write_to_a_marked_record_is_flagged_for_review() {
+    Box::pin(flags_a_marked_write(Route::Relationship)).await;
+}
+
+#[tokio::test]
+async fn a_contribution_to_a_marked_record_is_flagged_for_review() {
+    Box::pin(flags_a_marked_write(Route::Contribution)).await;
+}
+
+/// A write at `route` to a record at `N` is no review, one a writer named for
+/// `R` makes is, and one to a record at `V` nobody is named for is refused.
+async fn flags_a_marked_write(route: Route) {
     let mapping = crate::party_binding_http::mapping().with_admin_role("ADMIN");
     let (_db, pool, svc, app) = Box::pin(app_with(mapping)).await;
     crate::access_policy_care_http::provider(&app).await;
@@ -152,12 +197,12 @@ async fn a_write_to_a_marked_record_is_flagged_for_review() {
         "confidentialities": [coded("HL7_Confidentiality", "R")] }] });
     put_policy(&app, &writers).await;
 
-    let (status, body) = relate(&app, &care_of(&patient, &carer, "2026-11-01")).await;
+    let (status, body) = relate(&app, route, &care_of(&patient, &carer, "2026-11-01")).await;
     assert_eq!(status, StatusCode::CREATED, "at N: {body}");
     assert_eq!(flagged(&pool, 1).await, 0, "a write at N is no review");
 
     common::commit_access_settings(&svc, ehr.parse().expect("an EHR id"), marked("R")).await;
-    let (status, body) = relate(&app, &care_of(&patient, &carer, "2026-11-02")).await;
+    let (status, body) = relate(&app, route, &care_of(&patient, &carer, "2026-11-02")).await;
     assert_eq!(status, StatusCode::CREATED, "a writer named for R: {body}");
     assert_eq!(
         flagged(&pool, 1).await,
@@ -166,7 +211,7 @@ async fn a_write_to_a_marked_record_is_flagged_for_review() {
     );
 
     common::commit_access_settings(&svc, ehr.parse().expect("an EHR id"), marked("V")).await;
-    let (status, body) = relate(&app, &care_of(&patient, &carer, "2026-11-03")).await;
+    let (status, body) = relate(&app, route, &care_of(&patient, &carer, "2026-11-03")).await;
     assert_eq!(
         status,
         StatusCode::FORBIDDEN,

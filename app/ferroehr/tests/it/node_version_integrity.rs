@@ -28,6 +28,7 @@ use crate::admin_fixture::{repository, seed_full_ehr};
 use crate::fixtures::{composition, uv};
 use crate::pseudonymisation_boundary::a_person;
 use crate::typed_body::typed;
+use crate::whole_repository::WholeRepository as _;
 
 /// The two schemas that hold a `version` and a `node` relation.
 const DOMAINS: [&str; 2] = ["clinical", "party"];

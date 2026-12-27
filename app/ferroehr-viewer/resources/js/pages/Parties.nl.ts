@@ -26,9 +26,9 @@ export const parties: typeof en.parties = {
     open: 'Partij openen',
     unnamed: 'Geen eigen naam',
     grant: 'Machtiging',
+    scopes: 'Wat het toestaat',
     of: 'van',
     holderHidden: 'Je mag niet zien van wie deze is.',
-    archived: 'Gearchiveerd',
     identifierLabel: 'de identificatie van {name}',
     revealRefused: 'Het CDR gaf de identificatie niet vrij.',
     grants: {

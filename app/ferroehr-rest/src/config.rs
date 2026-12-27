@@ -22,8 +22,8 @@ pub struct AppConfig {
     /// base URL and the base of a `DPoP` proof's `htu` hang off it. `None`
     /// when the deployment names no public URL.
     pub public_root: Option<PublicRoot>,
-    /// `[api]` — the REST API, the System-Options identity and the ADMIN and
-    /// terminology groups.
+    /// `[api]` — the REST API, the System-Options identity and the ADMIN
+    /// group.
     pub api: ApiConfig,
     /// `[auth]` — authentication: the `ferrohealth-smart` section (issuers,
     /// Basic users, product scope), the vendor adapter tables, the SMART App
@@ -167,6 +167,5 @@ mod tests {
         assert!(!c.api.admin);
         assert!(!c.auth.smart.discovery);
         assert!(c.auth.scim.is_none());
-        assert!(!c.api.terminology);
     }
 }

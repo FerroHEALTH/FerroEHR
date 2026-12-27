@@ -103,10 +103,6 @@ TERM_FT_OVERLAY="docker-compose.terminology.yml"
 TERM_FT_TEMPLATE="corpus/templates/dt_coded_text_binding_sct.opt"
 TERM_FT_MEMBER="corpus/fixtures/composition/terminology_binding_sct_member.json"
 TERM_FT_NON_MEMBER="corpus/fixtures/composition/terminology_binding_sct_non_member.json"
-# The shaped seed's code system and value set, by canonical URL: neither is in
-# the bundled openEHR terminology, so only FerroTERM can answer for them.
-TERM_FT_SYSTEM="http://cnf.example.test/fhir/CodeSystem/sct-shaped"
-TERM_FT_VALUE_SET="http://cnf.example.test/fhir/ValueSet/sct-shaped-disorders"
 
 # The overlay stack: base file + overlay, the s3 profile the other families
 # assume, and ferroterm explicitly. `--wait` returns once FerroTERM's own
@@ -139,18 +135,6 @@ term_ft_template() {
   case "$code" in 201|204|409) return 0 ;; *) return 1 ;; esac
 }
 
-# The CDR's own /terminology/* membership test for one candidate code, as
-# "<status> <body>". Both canonical URLs travel as single path segments, so
-# their slashes are percent-encoded.
-term_ft_api_validate() {
-  local code="$1" system value_set
-  system="$(jq -rn --arg s "$TERM_FT_SYSTEM" '$s | @uri')"
-  value_set="$(jq -rn --arg s "$TERM_FT_VALUE_SET" '$s | @uri')"
-  curl -s -u "$BASIC" -w ' %{http_code}' \
-    "$EXT/terminology/${system}/value_set/${value_set}/validate?candidate_code=$code" \
-    | awk '{ status = $NF; $NF = ""; sub(/ $/, ""); print status " " $0 }'
-}
-
 probes_terminology_ferroterm() {
   bold "terminology — FerroTERM beside the CDR over the shaped seed (the overlay)"
 
@@ -167,8 +151,6 @@ probes_terminology_ferroterm() {
     "with external terminology off the member composition commits"
   assert_eq "201" "$(term_ft_commit_code "$TERM_FT_NON_MEMBER")" \
     "with external terminology off nothing checks membership, so the non-member commits too"
-  assert_eq "404" "$(term_ft_api_validate 1000002 | cut -d' ' -f1)" \
-    "without the overlay the /terminology/* extension API is off, as the base config ships it"
   probe_done
 
   probe "P-FT-UP" "$PROBE_WORKING" "compose" "#3304" \
@@ -196,26 +178,14 @@ probes_terminology_ferroterm() {
     "1000003 is in the code system but not in the value set, so the binding refuses it"
   probe_done
 
-  probe "P-FT-API" "$PROBE_WORKING" "compose" "#3476" \
-    "with the overlay on, the CDR's /terminology/* routes answer membership from FerroTERM, as the overlay header says"
-  local member non_member
-  member="$(term_ft_api_validate 1000002)"
-  non_member="$(term_ft_api_validate 1000003)"
-  assert_not_contains "$member" "terminology API is disabled" \
-    "the overlay switches the extension API on; a 404 here means its header claims a route it never enabled"
-  assert_eq '200 {"valid":true}' "$member" \
-    "1000002 is in sct-shaped-disorders, and only FerroTERM holds that value set"
-  assert_eq '200 {"valid":false}' "$non_member" \
-    "1000003 is not, so the answer differs and cannot come from a constant"
-  probe_done
-
   probe "P-FT-CARE-ROLES" "$PROBE_WORKING" "compose" "#8110" \
-    "with the overlay on, the CDR lists HL7's care roles, which the viewer offers for a care relationship"
+    "with the overlay on, FerroTERM expands HL7's care roles, which the viewer offers for a care relationship"
   local roles
-  roles="$(curl -s -u "$BASIC" \
-    "$EXT/terminology/HL7_ParticipationType/value_set/$(jq -rn '"http://terminology.hl7.org/ValueSet/v3-ParticipationType" | @uri')")"
+  roles="$(curl -s --get \
+    --data-urlencode 'url=http://terminology.hl7.org/ValueSet/v3-ParticipationType' \
+    "http://localhost:${TERM_FT_PORT}/r4b/ValueSet/\$expand")"
   assert_eq "ATND CON PART RESP" \
-    "$(jq -r '[.terms // {} | keys[] | select(IN("ATND", "CON", "PART", "RESP"))] | sort | join(" ")' <<<"$roles" 2>/dev/null)" \
+    "$(jq -r '[.expansion.contains | .. | objects | .code // empty | select(IN("ATND", "CON", "PART", "RESP"))] | sort | join(" ")' <<<"$roles" 2>/dev/null)" \
     "the ferroehr image carries HL7's v3-ParticipationType beside the shaped seed: ${roles:0:200}"
   probe_done
 
@@ -352,10 +322,10 @@ probes_terminology() {
   probe "P-TERM-VALIDATE" "$PROBE_WORKING" "server" "#2236" \
     "the CDR answers a real SNOMED code through its terminology server"
   wait_http "$CDR/health/readiness" 90 >/dev/null || true
-  local system
-  system="$(jq -rn '"http://snomed.info/sct" | @uri')"
-  assert_eq "200" "$(http_code -u "$BASIC" "$EXT/terminology/${system}/term/73211009")" \
-    "the /terminology/* route reaches FerroTERM for a terminology the bundle does not carry"
+  local q="SELECT e/ehr_id/value FROM EHR e WHERE TERMINOLOGY('subsumes', 'hl7.org/fhir/r4', 'system=http://snomed.info/sct&codeA=73211009&codeB=44054006') = true"
+  assert_eq "200" "$(jq -n --arg q "$q" '{q: $q}' | http_code -u "$BASIC" \
+    -H 'Content-Type: application/json' --data-binary @- "$API/query/aql")" \
+    "AQL TERMINOLOGY() reaches FerroTERM for a terminology the bundle does not carry"
   probe_done
 
   # fail_on_error is the whole safety story: a terminology server that cannot

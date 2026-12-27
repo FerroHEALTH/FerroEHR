@@ -184,7 +184,7 @@ pub struct AuditRecord {
     /// record of no access to EHR data.
     pub entry:
         Option<Box<openehr_rm::draft::access_log::access_log::access_log_entry::AccessLogEntry>>,
-    /// The EHRs the access reached beside the entry, each a member of it
+    /// The EHRs and parties the access reached beside the entry, each a member of it
     /// ([`crate::access_log::member`]); empty for an entry that groups none.
     pub members: Vec<crate::access_log::member::Member>,
 }

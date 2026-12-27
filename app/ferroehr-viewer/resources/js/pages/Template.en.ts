@@ -43,23 +43,7 @@ export const template = {
     build: 'Build a query',
     useInBuild: 'Use in Build',
     example: 'Download an example composition',
-    delete: 'Delete template…',
-    deleteTitle: 'Delete {id}?',
-    deleteLine:
-        'The CDR no longer validates a composition against this template. It refuses the deletion while a composition uses the template.',
-    deleteConfirm: 'Delete template',
-    deleteType: 'Type the template id:',
-    deleteRole: "Needs the CDR's admin API and ADMIN role.",
-    deleteStatus: {
-        '404': 'The CDR holds no such template any more.',
-        '405': 'The admin API of this CDR is off.',
-        '409': 'A composition uses this template, so the CDR keeps it.',
-    } as Record<string, string>,
-};
-
-/** What the shell says once after a write of the page. */
-export const notices = {
-    templateDeleted: 'The CDR deleted the template.',
+    byCommand: 'Whoever runs the CDR deletes this template, once no composition uses it, with',
 };
 
 declare module '@/lang/compose' {

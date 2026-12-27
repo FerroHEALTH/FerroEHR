@@ -597,43 +597,68 @@ fn a_paged_query_of_ehr_rows_binds_its_first_row_from_the_offset() {
 }
 
 /// A path into the `items` of a `FOLDER` reads them without the references
-/// to objects the request may not read, wherever the statement reads them: in
-/// a cell it builds, in the stored columns it hands to the executor and in a
-/// condition. A query that reads no folder carries none of it.
+/// to objects the request may not read, wherever the statement opens them: in
+/// a cell, a condition, a sort key and an aggregate, with a limit and without
+/// (#8439). A query that reads no folder carries none of it.
 #[test]
 fn a_folder_is_read_without_the_references_a_verdict_withholds() {
-    const FILTER: &str = "folder_ref_head";
+    const FILTER: &str = "FROM vo_head folder_ref_head";
+    const OPENED: &str = "jsonb_path_query(";
+    const FROM: &str = "FROM EHR e CONTAINS FOLDER f WHERE e/ehr_id/value = $ehr";
     let lineage = Arc::new(ArchetypeLineage::default());
     let ehr = Uuid::now_v7();
-    let built = |aql: &str| {
-        let ctx = ctx(pinned(ehr, 1, lab_results()), &lineage);
+    let built = |aql: &str, limit: Option<i64>| {
+        let mut ctx = ctx(pinned(ehr, 1, lab_results()), &lineage);
+        ctx.limit = limit;
         crate::aql::sql::build_executed(&plan(aql), &ehr_param(ehr), &ctx)
             .expect("the request builds")
             .sql
             .to_string()
     };
-    for aql in [
-        "SELECT f/items FROM EHR e CONTAINS FOLDER f WHERE e/ehr_id/value = $ehr",
-        "SELECT f/items/id/value FROM EHR e CONTAINS FOLDER f WHERE e/ehr_id/value = $ehr",
+    let asked = |select: &str, tail: &str| ["SELECT", select, FROM, tail].join(" ");
+    for (select, tail) in [
+        ("f/items", ""),
+        ("f/items/id/value", ""),
+        ("f/name/value, f/items/id/value", ""),
+        ("DISTINCT f/items", ""),
+        ("DISTINCT f/items/id/value", ""),
+        ("COUNT(f/items)", ""),
+        ("COUNT(DISTINCT f/items/id/value)", ""),
+        ("MAX(f/items/id/value)", ""),
+        ("f/items/id/value", "ORDER BY f/items/id/value"),
+        ("f/items/id/value", "AND f/items/type = 'x'"),
+        ("e/ehr_id/value", "AND f/items/id/value = 'x'"),
+        ("e/ehr_id/value", "AND NOT f/items/id/value = 'x'"),
+        ("e/ehr_id/value", "AND EXISTS f/items[id/value = 'x']"),
+        ("e/ehr_id/value", "AND NOT EXISTS f/items[id/value = 'x']"),
+        ("f/items[id/value = 'x']/type", ""),
+        ("COUNT(f/name/value)", "AND f/items/id/value = 'x'"),
     ] {
-        let sql = built(aql);
-        let stored = sql
-            .split_once(" AS \"g0_0\"")
-            .map_or("", |(before, _)| before);
-        assert!(stored.contains(FILTER), "{aql}, for the executor: {sql}");
+        for limit in [None, Some(5)] {
+            let sql = built(&asked(select, tail), limit);
+            let filters: Vec<usize> = sql
+                .split(OPENED)
+                .map(|part| part.matches(FILTER).count())
+                .collect();
+            let [outside, opened @ ..] = filters.as_slice() else {
+                panic!("a statement: {sql}");
+            };
+            assert_eq!(*outside, 0, "{select} {tail} filters where it opens: {sql}");
+            assert!(!opened.is_empty(), "{select} {tail} opens the list: {sql}");
+            assert!(
+                opened.iter().all(|filters| *filters == 1),
+                "{select} {tail} opens each list behind one filter: {sql}"
+            );
+        }
     }
-    for aql in [
-        "SELECT DISTINCT f/items FROM EHR e CONTAINS FOLDER f WHERE e/ehr_id/value = $ehr",
-        "SELECT DISTINCT f/items/id/value FROM EHR e CONTAINS FOLDER f \
-         WHERE e/ehr_id/value = $ehr",
-    ] {
-        let sql = built(aql);
-        assert!(sql.contains(FILTER), "{aql}, in the statement: {sql}");
-    }
-    let naming = "SELECT e/ehr_id/value FROM EHR e CONTAINS FOLDER f \
-                  WHERE e/ehr_id/value = $ehr AND f/items/id/value = 'x'";
-    let sql = built(naming);
-    assert!(sql.contains(FILTER), "in a condition: {sql}");
-    let other = built(PINNED);
+    let sorted = built(&asked("f/name/value", "ORDER BY f/items/id/value"), None);
+    assert!(sorted.contains(FILTER), "a sort key alone: {sorted}");
+    let named = built(&asked("f/name/value", ""), None);
+    assert!(!named.contains(FILTER), "no list is read: {named}");
+    assert!(
+        named.contains("- 'items'"),
+        "the row handed to the executor holds no reference: {named}"
+    );
+    let other = built(PINNED, None);
     assert!(!other.contains(FILTER), "no folder is read: {other}");
 }

@@ -165,7 +165,7 @@ async fn the_check_needs_the_existence_scope() {
     let (status, _, body) = send(
         &app,
         "GET",
-        &common::full("/admin/report/contribution/count"),
+        &common::full("/admin/retention/policy"),
         &privacy(),
     )
     .await;

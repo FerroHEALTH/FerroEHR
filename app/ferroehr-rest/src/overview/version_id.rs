@@ -70,14 +70,6 @@ pub(crate) fn parse_vo_id(raw: &str) -> Result<VoId, ApiError> {
     parse_uuid(raw, "versioned object id").map(VoId)
 }
 
-/// Parse the id of a demographic PARTY an admin request names.
-///
-/// # Errors
-/// [`ApiError::BadRequest`] if `raw` is not a UUID.
-pub(crate) fn parse_party_id(raw: &str) -> Result<VoId, ApiError> {
-    parse_uuid(raw, "party id").map(VoId)
-}
-
 /// Parse a full `{version_uid}` path parameter into a BASE
 /// [`openehr_base::prelude::ObjectVersionId`].
 ///

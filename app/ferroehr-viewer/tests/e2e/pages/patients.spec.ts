@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
+import { ARCHIVED_EHR } from '../archived';
 import { capture } from '../capture';
 import { choose, pick } from '../pick';
 
@@ -12,7 +13,7 @@ test('the patient list', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 1, name: 'Patients' })).toBeVisible();
     await expect(page.getByText('Jordan Sample')).toBeVisible();
     await expect(page.getByText('No demographics')).toBeVisible();
-    await expect(page.getByText('Records under a restriction of processing', { exact: false })).toBeVisible();
+    await expect(page.getByText(/^\d.* listed records · Restricted, archived and not queryable records/)).toBeVisible();
     await capture(page, 'patients');
 });
 
@@ -28,30 +29,39 @@ test('a patient search', async ({ page }) => {
     await capture(page, 'patients-search');
 });
 
-test('the patient list narrowed to the records that need attention', async ({ page }) => {
+test('the patient list narrowed to the records that take no change', async ({ page }) => {
     await page.goto('/patients');
-    await pick(page, 'Status', 'Needs attention');
-    await expect(page.getByText('Not queryable').filter({ visible: true }).first()).toBeVisible();
+    await pick(page, 'Status', 'Not modifiable');
+    await expect(page.getByText('Charlie Test')).toBeVisible();
     await expect(page.getByText('Jordan Sample')).toHaveCount(0);
-    await capture(page, 'patients-attention');
+    await capture(page, 'patients-read-only');
 });
 
-test('an archived patient is marked in the list, and can be left out', async ({ page }) => {
+/** Searches the patient list for `term`. */
+async function search(page: Page, term: string) {
     await page.goto('/patients');
-    await page.getByRole('searchbox', { name: 'Name, birth date, subject id or EHR id' }).fill('quinn');
-    await page
-        .getByRole('search', { name: 'Name, birth date, subject id or EHR id' })
-        .getByRole('button', { name: 'Search', exact: true })
-        .click();
+    await page.getByRole('searchbox', { name: 'Name, birth date, subject id or EHR id' }).fill(term);
+    await page.getByRole('searchbox', { name: 'Name, birth date, subject id or EHR id' }).press('Enter');
+}
+
+test('a patient is found by date of birth and by subject id', async ({ page }) => {
+    for (const term of ['14-03-1957', 'SYN-000-1177']) {
+        await search(page, term);
+        await expect(page.getByText('Robin Example')).toBeVisible();
+        await expect(page.getByText('Jordan Sample')).toHaveCount(0);
+        expect(page.url()).not.toMatch(/1957|SYN-/);
+    }
+});
+
+test('an archived record is not listed, and its EHR id finds it', async ({ page }) => {
+    await search(page, 'quinn');
+    await expect(page.getByText('No listed record matches this search.')).toBeVisible();
+    await expect(page.getByText(/Search for the EHR id to open one\./)).toBeVisible();
+    await capture(page, 'patients-no-match');
+    await search(page, ARCHIVED_EHR);
     await expect(page.getByText('Quinn Archive')).toBeVisible();
     await expect(page.getByText('Archived', { exact: true }).filter({ visible: true }).first()).toBeVisible();
-    await expect(page.getByText('Person archived').filter({ visible: true }).first()).toBeVisible();
     await capture(page, 'patients-archived');
-    await page.getByRole('button', { name: 'Status' }).click();
-    await choose(page.getByRole('option', { name: 'Not archived' }));
-    await page.keyboard.press('Escape');
-    await expect(page.getByText('No patient matches this search.')).toBeVisible();
-    await expect(page.getByText('Quinn Archive')).toHaveCount(0);
 });
 
 test('a revealed subject id', async ({ page }) => {
@@ -94,7 +104,7 @@ test('a record is deleted after its id is typed', async ({ page }) => {
     await page.getByRole('button', { name: 'More actions' }).click();
     await choose(page.getByRole('menuitem', { name: 'Delete EHR…' }));
     await expect(page.getByRole('alertdialog', { name: 'Delete this EHR?' })).toBeVisible();
-    await expect(page.getByText(/removes the EHR and all 214 compositions/)).toBeVisible();
+    await expect(page.getByText(/removes the EHR and all its compositions/)).toBeVisible();
     await expect(page.getByText('Type the first 8 characters of the EHR id:')).toBeVisible();
     await page.getByRole('alertdialog').getByRole('textbox').fill('7d2f9a1c');
     await capture(page, 'delete-ehr', { fullPage: false });

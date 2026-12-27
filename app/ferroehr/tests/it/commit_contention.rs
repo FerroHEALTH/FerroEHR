@@ -54,11 +54,6 @@ async fn hold(db: &testkit::TestDb, ehr: EhrId) -> sqlx::Transaction<'static, sq
     tx
 }
 
-/// Lets the spawned writers reach their commit statement.
-async fn settle() {
-    tokio::time::sleep(Duration::from_millis(400)).await;
-}
-
 /// `writers` updates of `vo`, each naming `preceding` (or none), held until
 /// all have judged their gate read; their outcomes.
 async fn updates(
@@ -77,7 +72,9 @@ async fn updates(
             tokio::spawn(async move { Box::pin(svc.update_composition(ehr, vo, request)).await })
         })
         .collect();
-    settle().await;
+    testkit::lock_waits::queued(&db.pool(), writers)
+        .await
+        .expect("every write waits on the hold");
     held.commit().await.expect("release the hold");
     let mut outcomes = Vec::new();
     for task in tasks {
@@ -189,7 +186,9 @@ async fn a_delete_of_a_version_an_update_superseded_is_409() {
             Box::pin(svc.delete_composition(ehr, &latest, WriteRequest::new(()), &Unscoped)).await
         })
     };
-    settle().await;
+    testkit::lock_waits::queued(&db.pool(), 2)
+        .await
+        .expect("every write waits on the hold");
     held.commit().await.expect("release the hold");
     let updated = updating.await.expect("the update completes");
     let deleted = deleting.await.expect("the delete completes");
@@ -222,7 +221,9 @@ async fn two_deletes_of_one_version_one_wins_the_other_finds_it_deleted() {
             })
         })
         .collect();
-    settle().await;
+    testkit::lock_waits::queued(&db.pool(), 2)
+        .await
+        .expect("every write waits on the hold");
     held.commit().await.expect("release the hold");
     let mut outcomes = Vec::new();
     for task in tasks {
@@ -258,7 +259,9 @@ async fn a_create_into_an_ehr_deactivated_while_it_waits_is_409() {
         let request: WriteRequest<_> = uv(&composition("raced"), "249", None);
         tokio::spawn(async move { Box::pin(svc.create_composition(ehr, request)).await })
     };
-    settle().await;
+    testkit::lock_waits::queued(&db.pool(), 1)
+        .await
+        .expect("every write waits on the hold");
     held.commit().await.expect("commit the deactivation");
     let refused = creating
         .await
@@ -327,7 +330,9 @@ async fn a_status_writing_contribution_and_a_put_of_its_composition_both_complet
         });
         tokio::spawn(async move { Box::pin(svc.create_ehr_contribution(ehr, contribution)).await })
     };
-    settle().await;
+    testkit::lock_waits::queued(&db.pool(), 2)
+        .await
+        .expect("every write waits on the hold");
     held.commit().await.expect("release the hold");
     let bound = Duration::from_secs(60);
     let put = tokio::time::timeout(bound, putting)
@@ -384,7 +389,9 @@ async fn two_contributions_supplying_one_uid_one_commits_the_other_is_409() {
             tokio::spawn(async move { Box::pin(svc.create_ehr_contribution(ehr, body)).await })
         })
         .collect();
-    settle().await;
+    testkit::lock_waits::queued(&db.pool(), 2)
+        .await
+        .expect("every write waits on the hold");
     held.commit().await.expect("release the hold");
     let mut outcomes = Vec::new();
     for task in tasks {

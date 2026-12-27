@@ -1,0 +1,13 @@
+{
+  "columns": [
+    { "name": "#0", "path": "v/contribution/id/value" },
+    { "name": "#1", "path": "v/commit_audit/time_committed/value" },
+    { "name": "#2", "path": "v/commit_audit/committer" },
+    { "name": "#3", "path": "v/commit_audit/change_type/value" }
+  ],
+  "rows": [
+    ["c7e2d1f0-4a5b-4c6d-8e7f-90a1b2c3a4b1", "2099-12-18T10:42:00Z", { "_type": "PARTY_IDENTIFIED", "name": "Sam Example" }, "creation"],
+    ["c7e2d1f0-4a5b-4c6d-8e7f-90a1b2c3a4b1", "2099-12-18T10:42:00Z", { "_type": "PARTY_IDENTIFIED", "name": "Sam Example" }, "creation"],
+    ["f4d8a0b1-2c3d-4e5f-8a9b-0c1d2e3f02ac", "2099-12-02T14:20:00Z", { "_type": "PARTY_SELF" }, "modification"]
+  ]
+}

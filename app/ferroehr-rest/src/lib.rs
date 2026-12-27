@@ -21,7 +21,7 @@
 //!   audit middleware + operation classification).
 //! - [`extensions`] — everything the specs do **not** govern, quarantined and
 //!   flagged: authentication + authorization ([`extensions::access`]),
-//!   management/observability, `OpenAPI` serving, terminology, eventing, the
+//!   management/observability, `OpenAPI` serving, eventing, the
 //!   ITI-81 audit retrieval, and each config-gated so a stock server exposes
 //!   only the standardised ITS-REST surface.
 //! - [`scim`] — the SCIM 2.0 service provider (RFC 7643, RFC 7644), which no

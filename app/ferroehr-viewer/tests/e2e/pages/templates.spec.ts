@@ -48,23 +48,16 @@ test("a template's source", async ({ page }) => {
     await page.goto('/templates/Example%20vital%20signs.v1/source');
     await expect(page.getByRole('radio', { name: 'OPT (XML)' })).toBeChecked();
     await expect(page.getByText('<concept>Vital signs</concept>')).toBeVisible();
+    await expect(page.getByText('ferroehr definitions delete-template')).toBeVisible();
     await capture(page, 'template-source');
 });
 
-test("a template's example is downloaded and the template deleted after its id is typed", async ({ page }) => {
+test("a template's example is downloaded", async ({ page }) => {
     await page.goto('/templates/Example%20vital%20signs.v1');
-    const more = page.getByRole('button', { name: 'More actions' });
-    await more.click();
+    await page.getByRole('button', { name: 'More actions' }).click();
     const download = page.waitForEvent('download');
     await choose(page.getByRole('menuitem', { name: 'Download an example composition' }));
     expect((await download).suggestedFilename()).toBe('Example_vital_signs.v1.example.json');
-    await more.click();
-    await choose(page.getByRole('menuitem', { name: 'Delete template…' }));
-    const dialog = page.getByRole('alertdialog', { name: 'Delete Example vital signs.v1?' });
-    await dialog.getByRole('textbox').fill('Example vital signs.v1');
-    await capture(page, 'delete-template', { fullPage: false });
-    await dialog.getByRole('button', { name: 'Delete template', exact: true }).click();
-    await expect(page.getByText('The CDR deleted the template.')).toBeVisible();
 });
 
 test("a template's compositions", async ({ page }, info) => {

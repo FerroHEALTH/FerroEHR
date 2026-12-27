@@ -262,7 +262,7 @@ party table's `identifier_issuer` as `issuer` and its `identifier_type` as
   their binding.
 - The binding key never changes once set (RFC 7643 §2.2): a version that
   changes it is refused with `403`, and
-  [`POST /admin/party/binding-key`](../operations-admin-apis.md) is the one
+  [`ferroehr party-binding rekey`](../operations-admin-apis.md#re-keying-a-professionals-binding-key) is the one
   change.
 - The professional `ROLE` is created or retired only by a SCIM client,
   just-in-time creation under its admission rules, or an administrator.

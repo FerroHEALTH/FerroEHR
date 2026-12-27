@@ -1,12 +1,11 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The ADL 1.4 / ADL 2 **archetype + artefact** wire — **our own extension**.
+//! The ADL 1.4 / ADL 2 **archetype** wire — **our own extension**.
 //!
 //! No openEHR ITS-REST operation governs any route in this module: the released
 //! Definition API provisions operational templates only, declaring no archetype
-//! resource, generic artefact resource, count, or DELETE, for ADL 1.4 and
-//! ADL 2 alike.
+//! resource for ADL 1.4 and ADL 2 alike.
 //!
 //! Every route here is therefore excluded from ITS-REST wire conformance and
 //! gates the `Adl14ArchetypeProvisioning` / `Adl2ArchetypeProvisioning`
@@ -15,7 +14,7 @@
 //! consistent Definition API, but every branch is ours.
 //!
 //! The routes mount inside the ITS-REST API router, so the full paths are
-//! `{base_path}/definition/{archetype,artefact}/…`, which keeps the auth,
+//! `{base_path}/definition/archetype/…`, which keeps the auth,
 //! ATNA-audit and PEP middleware stack uniform. There is no separate config
 //! gate: the archetype surface lives and dies with the DEFINITION group.
 //!
@@ -39,7 +38,7 @@ use crate::overview::error::RestError;
 use crate::state::AppState;
 use crate::{negotiate, params};
 
-/// The archetype/artefact extension routes as a native `utoipa-axum` router —
+/// The archetype extension routes as a native `utoipa-axum` router —
 /// **no ITS-REST contract** (see the module docs). Group-relative paths
 /// (nested under `base_path`); every operation runs through
 /// [`guarded_dispatch`](crate::api::guarded_dispatch) onto its handler.
@@ -52,19 +51,12 @@ pub(crate) fn archetype_routes() -> OpenApiRouter<AppState> {
             definition_archetype_adl14_list,
             definition_archetype_adl14_upload
         ))
-        .routes(routes!(
-            definition_archetype_adl14_get,
-            definition_archetype_adl14_delete
-        ))
+        .routes(routes!(definition_archetype_adl14_get))
         .routes(routes!(
             definition_archetype_adl2_list,
             definition_archetype_adl2_upload
         ))
         .routes(routes!(definition_archetype_adl2_get))
-        .routes(routes!(definition_archetype_adl2_count))
-        .routes(routes!(definition_artefact_adl2_list))
-        .routes(routes!(definition_artefact_adl2_count))
-        .routes(routes!(definition_artefact_adl2_delete))
 }
 
 /// The `text/plain` media type ADL source text is exchanged in on these routes.
@@ -214,41 +206,7 @@ guarded_handler! {
     definition_archetype_adl14_get => archetype_adl14_get
 }
 
-guarded_handler! {
-    /// Delete one ADL 1.4 source archetype
-    /// (`DELETE /definition/archetype/adl1.4/{archetype_id}`).
-    ///
-    /// **Our own extension — no ITS-REST operation governs this** (module
-    /// docs). This is a definition-store
-    /// removal, not a clinical delete: no VERSION is produced, so the success is a
-    /// bodyless `204`.
-    #[utoipa::path(
-        delete, path = "/definition/archetype/adl1.4/{archetype_id}", tag = "definition-archetype",
-        params(
-            ("archetype_id" = String, Path,
-             description = "The `ARCHETYPE_ID` (case-insensitive, per BASE \
-                            `master05` §\"Composite Identifiers and Case\").",
-             example = "openEHR-EHR-COMPOSITION.prescription.v1")
-        ),
-        responses(
-            (status = 204, description = "Removed. No body — the definition store \
-                                          holds no version history for source \
-                                          archetypes, so nothing survives to \
-                                          return."),
-            NoCredential,
-            (status = 403, description = "The authenticated principal carries the \
-                                          configured read-only role: this route \
-                                          writes the definition store, so it is \
-                                          refused before the store is touched.",
-             body = serde_json::Value),
-            (status = 404, description = "No archetype with that id.",
-             body = serde_json::Value)
-        )
-    )]
-    definition_archetype_adl14_delete => archetype_adl14_delete
-}
-
-// ── ADL 2 archetypes + artefacts ─────────────────────────────────────────────
+// ── ADL 2 archetypes ─────────────────────────────────────────────────────────
 
 guarded_handler! {
     /// List the stored ADL 2 archetypes (`GET /definition/archetype/adl2`).
@@ -283,29 +241,6 @@ guarded_handler! {
         )
     )]
     definition_archetype_adl2_list => archetype_adl2_list
-}
-
-guarded_handler! {
-    /// Count the stored ADL 2 archetypes (`GET /definition/archetype/adl2/count`).
-    ///
-    /// **Our own extension — no ITS-REST operation governs this** (module
-    /// docs). The response body is a bare JSON number —
-    /// the count IS the resource, and wrapping it in an object would invent a
-    /// schema no spec defines.
-    #[utoipa::path(
-        get, path = "/definition/archetype/adl2/count", tag = "definition-archetype",
-        responses(
-            (status = 200, description = "The total number of stored \
-                                          `AUTHORED_ARCHETYPE`s, as a bare JSON \
-                                          number.",
-             body = i64, example = json!(0)),
-            NoCredential,
-            (status = 406, description = "The count is served as \
-                                          `application/json` only.",
-             body = serde_json::Value)
-        )
-    )]
-    definition_archetype_adl2_count => archetype_adl2_count
 }
 
 guarded_handler! {
@@ -393,110 +328,6 @@ guarded_handler! {
     definition_archetype_adl2_get => archetype_adl2_get
 }
 
-guarded_handler! {
-    /// List every stored ADL 2 artefact (`GET /definition/artefact/adl2`).
-    ///
-    /// **Our own extension — no ITS-REST operation governs this** (module
-    /// docs). It lists the whole
-    /// AOM2 artefact union (archetypes + templates + OPTs), which no released route
-    /// exposes: `/definition/template/adl2` lists templates only.
-    #[utoipa::path(
-        get, path = "/definition/artefact/adl2", tag = "definition-archetype",
-        params(
-            ("offset" = Option<u64>, Query,
-             description = "0-based offset into the id list.",
-             example = 0),
-            ("fetch" = Option<u64>, Query,
-             description = "Number of ids to return from `offset` \
-                            (absent or `0` = all).",
-             example = 20)
-        ),
-        responses(
-            (status = 200, description = "Every stored AOM2 artefact HRID, \
-                                          ascending; `[]` on an empty store.",
-             body = Vec<String>,
-             example = json!(["openEHR-EHR-COMPOSITION.cnf_minimal.v1.0.0"])),
-            (status = 400, description = "`offset`/`fetch` is not a non-negative \
-                                          integer.", body = serde_json::Value),
-            NoCredential,
-            (status = 406, description = "An id list is served as \
-                                          `application/json` only.",
-             body = serde_json::Value)
-        )
-    )]
-    definition_artefact_adl2_list => artefact_adl2_list
-}
-
-guarded_handler! {
-    /// Count every stored ADL 2 artefact (`GET /definition/artefact/adl2/count`).
-    ///
-    /// **Our own extension — no ITS-REST operation governs this** (module
-    /// docs). The body
-    /// is a bare JSON number, as for the archetype count.
-    #[utoipa::path(
-        get, path = "/definition/artefact/adl2/count", tag = "definition-archetype",
-        responses(
-            (status = 200, description = "The total number of stored AOM2 \
-                                          artefacts, as a bare JSON number.",
-             body = i64, example = json!(0)),
-            NoCredential,
-            (status = 406, description = "The count is served as \
-                                          `application/json` only.",
-             body = serde_json::Value)
-        )
-    )]
-    definition_artefact_adl2_count => artefact_adl2_count
-}
-
-guarded_handler! {
-    /// Delete one stored ADL 2 artefact
-    /// (`DELETE /definition/artefact/adl2/{artefact_id}`).
-    ///
-    /// **Our own extension — no ITS-REST operation governs this** (module
-    /// docs). It deletes over the whole AOM2
-    /// artefact union — archetype, template or OPT. The released ADL 2 group has no
-    /// DELETE at all.
-    #[utoipa::path(
-        delete, path = "/definition/artefact/adl2/{artefact_id}", tag = "definition-archetype",
-        params(
-            ("artefact_id" = String, Path,
-             description = "The AOM2 artefact HRID (case-insensitive, per BASE \
-                            `master05` §\"Composite Identifiers and Case\").",
-             example = "openEHR-EHR-COMPOSITION.cnf_minimal.v1.0.0")
-        ),
-        responses(
-            (status = 204, description = "Removed. No body — the definition store \
-                                          keeps no version history for AOM2 \
-                                          artefacts."),
-            NoCredential,
-            (status = 403, description = "The authenticated principal carries the \
-                                          configured read-only role: this route \
-                                          writes the definition store, so it is \
-                                          refused before the store is touched.",
-             body = serde_json::Value),
-            (status = 404, description = "No artefact with that id. This is also \
-                                          the answer for a syntactically malformed \
-                                          HRID: the store key is opaque and \
-                                          case-insensitively matched, so an \
-                                          unparseable id is simply an id nothing \
-                                          is stored under.",
-             body = serde_json::Value),
-            (status = 409, description = "The artefact is a template kind that \
-                                          compositions still reference (the count \
-                                          is named in the body): deleting it would \
-                                          orphan committed content, so the store \
-                                          refuses. Archived content counts too. \
-                                          Also when another stored artefact does \
-                                          not compile without it (a slot filler, \
-                                          `use_archetype` or specialisation \
-                                          parent, directly or through another): \
-                                          the body names every one.",
-             body = serde_json::Value)
-        )
-    )]
-    definition_artefact_adl2_delete => artefact_adl2_delete
-}
-
 // ── operations ────────────────────────────────────────────────────────────────
 
 /// The `definition_archetype_adl14_list` operation.
@@ -573,16 +404,6 @@ pub(crate) async fn archetype_adl14_get(
     Ok(adl_text_response(adl))
 }
 
-/// The `definition_archetype_adl14_delete` operation.
-pub(crate) async fn archetype_adl14_delete(
-    state: AppState,
-    parts: RequestParts,
-) -> Result<Response, RestError> {
-    let archetype_id = path_segment(&parts, "archetype_id")?;
-    state.backend().delete_archetype(&archetype_id).await?;
-    Ok(negotiate::body::empty(StatusCode::NO_CONTENT))
-}
-
 /// The `definition_archetype_adl2_list` operation.
 pub(crate) async fn archetype_adl2_list(
     state: AppState,
@@ -592,47 +413,6 @@ pub(crate) async fn archetype_adl2_list(
     let q = parts.query.as_deref();
     let ids = state.backend().list_archetypes_adl2(page(q)?).await?;
     Ok(negotiate::body::respond(h, StatusCode::OK, &ids))
-}
-
-/// The `definition_archetype_adl2_count` operation.
-pub(crate) async fn archetype_adl2_count(
-    state: AppState,
-    parts: RequestParts,
-) -> Result<Response, RestError> {
-    let h = &parts.headers;
-    let count = state.backend().archetypes_count_adl2().await?;
-    Ok(negotiate::body::respond(h, StatusCode::OK, &count))
-}
-
-/// The `definition_artefact_adl2_list` operation.
-pub(crate) async fn artefact_adl2_list(
-    state: AppState,
-    parts: RequestParts,
-) -> Result<Response, RestError> {
-    let h = &parts.headers;
-    let q = parts.query.as_deref();
-    let ids = state.backend().list_artefacts(page(q)?).await?;
-    Ok(negotiate::body::respond(h, StatusCode::OK, &ids))
-}
-
-/// The `definition_artefact_adl2_count` operation.
-pub(crate) async fn artefact_adl2_count(
-    state: AppState,
-    parts: RequestParts,
-) -> Result<Response, RestError> {
-    let h = &parts.headers;
-    let count = state.backend().artefacts_count().await?;
-    Ok(negotiate::body::respond(h, StatusCode::OK, &count))
-}
-
-/// The `definition_artefact_adl2_delete` operation.
-pub(crate) async fn artefact_adl2_delete(
-    state: AppState,
-    parts: RequestParts,
-) -> Result<Response, RestError> {
-    let artefact_id = path_segment(&parts, "artefact_id")?;
-    state.backend().delete_artefact(&artefact_id).await?;
-    Ok(negotiate::body::empty(StatusCode::NO_CONTENT))
 }
 
 /// Render stored ADL source as `text/plain` — the media type the module's

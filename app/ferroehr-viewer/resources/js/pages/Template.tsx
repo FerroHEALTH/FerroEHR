@@ -17,6 +17,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import { BlocksIcon } from 'lucide-react';
 import { Fragment, useState } from 'react';
 
+import { ByCommand } from '@/components/ByCommand';
 import { FailureNote } from '@/components/FailureNote';
 import { NodeTree } from '@/components/NodeTree';
 import { TemplateHeader } from '@/components/TemplateHeader';
@@ -171,6 +172,16 @@ export default function TemplatePageView({ template }: Readonly<{ template: Temp
             <Head title={id} />
             <div className="flex flex-col gap-6">
                 <TemplateHeader id={id} header={header} tab={tab} />
+                {tab === 'source' && row ? (
+                    <ByCommand
+                        line={t.byCommand}
+                        commands={[
+                            row.adl === '1.4'
+                                ? 'ferroehr definitions delete-template'
+                                : 'ferroehr definitions delete-artefact',
+                        ]}
+                    />
+                ) : null}
                 {onlyAdl14 ? <p className="text-muted-foreground text-sm">{t.adl2NoWeb}</p> : null}
                 {nodesPart?.state === 'failed' ? <FailureNote failure={nodesPart.failure} /> : null}
                 {tab === 'tree' && node ? (

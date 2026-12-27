@@ -5,8 +5,7 @@
 //! (`GET /definition/query`), a query reads its own
 //! (`GET /definition/query/{qualified_query_name}`), a run posts its
 //! parameters to `POST /query/{qualified_query_name}[/{version}]` (ITS-REST
-//! 1.1.0 Definition and Query APIs), and a delete is the CDR's
-//! `DELETE /admin/query/{qualified_query_name}/{version}`.
+//! 1.1.0 Definition and Query APIs).
 
 use std::collections::BTreeMap;
 
@@ -349,49 +348,4 @@ async fn a_run_the_cdr_refuses_is_drawn_with_its_status() {
         .equals("run.state", "failed")
         .equals("run.failure.kind", "refused")
         .equals("run.failure.status", 400);
-}
-
-#[tokio::test]
-async fn a_delete_removes_one_version_through_the_admin_api() {
-    let viewer = Viewer::start().await.expect("the viewer starts");
-    let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    Mock::given(method("DELETE"))
-        .and(path(format!(
-            "/ferroehr/rest/extensions/v1/admin/query/{NAME}/1.1.0"
-        )))
-        .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
-        .respond_with(ResponseTemplate::new(204))
-        .expect(1)
-        .mount(&viewer.cdr)
-        .await;
-    viewer
-        .app
-        .delete(format!("/queries/stored/{NAME}/versions/1.1.0"))
-        .header(
-            "referer",
-            format!("http://localhost/queries/stored/{NAME}/versions"),
-        )
-        .cookie(SESSION_COOKIE, &session)
-        .await
-        .assert_redirect_to("/queries/stored");
-}
-
-#[tokio::test]
-async fn a_delete_the_cdr_refuses_comes_back_with_its_status() {
-    let viewer = Viewer::start().await.expect("the viewer starts");
-    let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    Mock::given(method("DELETE"))
-        .respond_with(ResponseTemplate::new(403))
-        .mount(&viewer.cdr)
-        .await;
-    viewer
-        .app
-        .delete(format!("/queries/stored/{NAME}/versions/1.1.0"))
-        .header(
-            "referer",
-            format!("http://localhost/queries/stored/{NAME}/versions"),
-        )
-        .cookie(SESSION_COOKIE, &session)
-        .await
-        .assert_invalid_messages(&[("cdr", "forbidden:403")]);
 }

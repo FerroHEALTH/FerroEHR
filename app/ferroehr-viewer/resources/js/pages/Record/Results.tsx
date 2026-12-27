@@ -28,7 +28,6 @@ import { useViewerMessages } from '@/lang';
 import { boundSide, flagOf, writtenAccuracy, writtenValue, type Flag } from '@/lib/clinical';
 import { durationWriter } from '@/lib/duration';
 import { summarisedText } from '@/lib/rm';
-import { withPrintSymbols } from '@/lib/units';
 import { compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import { magnitudeWriter, type WriteMagnitude } from '@/lib/magnitude';
@@ -73,7 +72,6 @@ type Props = {
     record: Part<PatientRow>;
     results: Part<Analyte[]>;
     cut: boolean;
-    units: Record<string, string>;
     now: string;
 };
 
@@ -281,11 +279,11 @@ function AnalyteResults({ ehrId, series }: Readonly<{ ehrId: string; series: Ser
  * for the one picked its results over time against its reference range and as a table. Each
  * result opens the composition that holds it.
  */
-export default function RecordResults({ ehrId, record, cut, results, units, now }: Readonly<Props>) {
+export default function RecordResults({ ehrId, record, cut, results, now }: Readonly<Props>) {
     const t = useViewerMessages().results;
     const { day } = useRecorded();
     const write = magnitudeWriter(useLocale());
-    const all = results.state === 'read' ? seriesOf(withPrintSymbols(results.value, units), t.unnamed) : [];
+    const all = results.state === 'read' ? seriesOf(results.value, t.unnamed) : [];
     const [picked, setPicked] = useState<string | null>(null);
     const shown = all.find((series) => series.key === picked) ?? all[0];
     return (

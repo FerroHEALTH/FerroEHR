@@ -108,25 +108,16 @@ pub(crate) struct RbacGate {
 ///
 /// Matched by method and path suffix, so the base path is irrelevant:
 ///
-/// - `POST /ehr/{ehr_id}/ehr_access/coverage`: a count of what data scopes cover.
 /// - `POST /message/export`: a query by an `EXTRACT_SPEC` (RM `ehr_extract`).
 /// - `POST /message/import-check`: the dry run of an import, which commits nothing.
-/// - `POST /admin/integrity/verify`: the storage-parity sweep.
-/// - `POST /admin/access-log/verify`: the access log against its checkpoint.
 /// - `POST /query/cohort`: AQL over a population the demographic domain selects.
-/// - `POST /admin/patient-list` and `POST /demographic/party-list`: a list and its search.
 /// - `POST /fhir/r4/AuditEvent/_search`: the audit search, its parameters in the body.
 ///
 /// No openEHR spec governs role semantics: our own design.
 const EXTENSION_READ_ROUTES: &[(&str, &str)] = &[
-    ("POST", "/ehr_access/coverage"),
     ("POST", "/message/export"),
     ("POST", "/message/import-check"),
-    ("POST", "/admin/integrity/verify"),
-    ("POST", "/admin/access-log/verify"),
     ("POST", "/query/cohort"),
-    ("POST", "/admin/patient-list"),
-    ("POST", "/demographic/party-list"),
     ("POST", "/fhir/r4/AuditEvent/_search"),
 ];
 
@@ -135,33 +126,11 @@ const EXTENSION_READ_ROUTES: &[(&str, &str)] = &[
 /// principal included, because they disclose no personal data.
 ///
 /// The accepted purposes of use are what a caller must declare to reach any
-/// record (#6105), and the categories of data in force are what a person names
-/// to restrict their own (#8158); the reach is the caller's own (#8287). Our own design: no openEHR spec governs role semantics.
+/// record (#6105); the reach is the caller's own (#8287). Our own design: no
+/// openEHR spec governs role semantics.
 /// Matched by method + path SUFFIX so the configured base path is irrelevant.
-const EXTENSION_AUTHENTICATED_ROUTES: &[(&str, &str)] = &[
-    ("GET", "/access/categories"),
-    ("GET", "/access/purposes"),
-    ("GET", "/access/reach"),
-];
-
-/// Extension routes that are [`OperationClass::Admin`] despite not sitting under
-/// `/admin/` — the destructive half of the shared-definition surface.
-///
-/// Each physically deletes a deployment-wide definition every EHR validates
-/// against.
-///
-/// The class is OUR OWN DESIGN, on the blast radius. ITS-REST
-/// `Requests_and_responses.md` §Authentication and authorization "does not
-/// mandate a specific authentication scheme", so no released clause requires
-/// or forbids this, and the uploads
-/// staying Clinical is a deliberate asymmetry: an upload is additive and
-/// reversible, a delete is neither.
-///
-/// Matched by method + path SUFFIX so the configured base path is irrelevant.
-const EXTENSION_ADMIN_ROUTES: &[(&str, &str)] = &[
-    ("DELETE", "/definition/archetype/adl1.4/{archetype_id}"),
-    ("DELETE", "/definition/artefact/adl2/{artefact_id}"),
-];
+const EXTENSION_AUTHENTICATED_ROUTES: &[(&str, &str)] =
+    &[("GET", "/access/purposes"), ("GET", "/access/reach")];
 
 /// Extension routes that tell a caller about themself alone.
 ///
@@ -225,10 +194,7 @@ impl RbacGate {
                 .get(&(method.clone(), mp.to_owned()))
                 .and_then(|row| row.class)
                 .unwrap_or_else(|| {
-                    let admin = mp.contains("/admin/")
-                        || EXTENSION_ADMIN_ROUTES
-                            .iter()
-                            .any(|(verb, suffix)| method.as_str() == *verb && mp.ends_with(suffix));
+                    let admin = mp.contains("/admin/");
                     let authenticated = EXTENSION_AUTHENTICATED_ROUTES
                         .iter()
                         .chain(EXTENSION_OWN_ROUTES)

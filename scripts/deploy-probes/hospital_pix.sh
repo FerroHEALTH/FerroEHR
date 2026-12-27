@@ -344,26 +344,30 @@ hp_revert_lisa() {
   [[ "$PIX_CODE" = 200 || "$PIX_CODE" = 201 ]] || probe_fail "the steward's revert" "$PIX_CODE ${PIX_BODY:0:300}"
 }
 
+# Runs `ferroehr pmir` with the arguments on instance 1, as the operator of the probe.
+hp_pmir() {
+  hdc exec -T ferroehr /usr/local/bin/ferroehr pmir "$@" --operator probe
+}
+
 # Finds the document Dr. Jansen wrote into Lisa's record while it was merged in the
 # review of the undone merge, and moves it into the other record.
 hp_undone_merge() {
   local ext=/ferroehr/rest/extensions/v1 merge object moved
   object="$(hv c_meanwhile)"
   object="${object%%::*}"
-  h_call 1 admin GET "$ext/admin/pmir/undone-merges"
-  merge="$(jq -r '.undone_merges[0].id // empty' <<<"$H_BODY")"
-  [[ "$H_CODE" = 200 && -n "$merge" ]] || probe_fail "the undone merge" "$H_CODE ${H_BODY:0:300}"
-  h_call 1 admin GET "$ext/admin/pmir/undone-merges/$merge"
-  assert_eq "200 open $(hv ehr_lisa)" \
-    "$H_CODE $(jq -r --arg o "$object" '"\(.state) \(.documents[] | select(.object_id == $o) | .ehr_id)"' <<<"$H_BODY")" \
+  merge="$(hp_pmir undone-merges | jq -r '.undone_merges[0].id // empty')"
+  [[ -n "$merge" ]] || probe_fail "the undone merge" "none is listed"
+  assert_eq "open $(hv ehr_lisa)" \
+    "$(hp_pmir undone-merge "$merge" | jq -r --arg o "$object" \
+      '"\(.state) \(.documents[] | select(.object_id == $o) | .ehr_id)"')" \
     "the review names the document and the record it stands in"
   h_call 2 p:anna GET "$ext/ehr/$(hv ehr_lisa)/subject" "" TREAT
   assert_eq "200 true" "$H_CODE $(jq -r 'has("under_review_since")' <<<"$H_BODY")" \
     "Dr. Jansen is told that Lisa's record is under review"
-  h_call 1 admin POST "$ext/admin/pmir/undone-merges/$merge/decisions" \
-    "$(jq -nc --arg o "$object" '{decision:"move",objects:[$o],reason:"written for the other patient"}')"
-  moved="$(jq -r --arg o "$object" '.documents[] | select(.object_id == $o) | "\(.decided.decision) \(.decided.to_ehr_id)"' <<<"$H_BODY")"
-  assert_eq "200 move $(hv ehr_lisa_dup)" "$H_CODE $moved" "the document is moved into the other record"
+  moved="$(jq -nc --arg o "$object" '{decision:"move",objects:[$o],reason:"written for the other patient"}' \
+    | hp_pmir decide "$merge" \
+    | jq -r --arg o "$object" '.documents[] | select(.object_id == $o) | "\(.decided.decision) \(.decided.to_ehr_id)"')"
+  assert_eq "move $(hv ehr_lisa_dup)" "$moved" "the document is moved into the other record"
   h_call 1 p:anna GET "/ehr/$(hv ehr_lisa)/composition/$object" "" TREAT
   assert_eq "204" "$H_CODE" "Lisa's record holds it no longer"
 }
@@ -385,17 +389,19 @@ hp_feed_stopped() {
 # Waits until instance `n` holds the feed for whole, and asserts that it says it
 # was not (#8342).
 hp_feed_whole() {
-  local n="$1" tries=0 standing=""
+  local n="$1" service=ferroehr tries=0 standing=""
+  [[ "$n" = 1 ]] || service="ferroehr-$n"
   while (( tries < 60 )); do
-    h_call "$n" admin GET /ferroehr/rest/extensions/v1/admin/pmir/messages
-    standing="$(jq -r '.feed | if . == null then "unchecked"
+    standing="$(hdc exec -T "$service" /usr/local/bin/ferroehr pmir list --operator probe 2>/dev/null \
+      | jq -r '.feed | if . == null then "unchecked"
       elif .stopped_since then "stopped" elif .reading_since then "reading"
-      elif .behind_until then "whole again" else "whole" end' <<<"$H_BODY")"
+      elif .behind_until then "whole again" else "whole" end' || true)"
     [[ "$standing" = "whole again" ]] && break
     tries=$((tries + 1))
     sleep 2
   done
-  assert_eq "200 whole again" "$H_CODE $standing" "the feed is whole again on instance $n"
+  [[ "$standing" = "whole again" ]] || hp_feed_log
+  assert_eq "whole again" "$standing" "the feed is whole again on instance $n"
 }
 
 hospital_pix_merge() {
@@ -465,6 +471,5 @@ hospital_pix_merge() {
       "the missed revert is applied, and Dr. Jansen is refused the duplicate record on instance $n"
     hp_feed_whole "$n"
   done
-  [[ "$H_CODE" = 200 ]] || hp_feed_log
   probe_done
 }

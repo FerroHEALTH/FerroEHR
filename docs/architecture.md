@@ -513,10 +513,11 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
     from the BMM properties with `additionalProperties: false`, and the 1.2.0
     BMM lists `reverse_relationships` among the functions, so a member in the
     body would be refused by a development reader, FerroEHR's own included,
-    when the document comes back. The evaluated function is served instead on
-    the extension route `GET {extensions}/demographic/party/{uid_based_id}/reverse_relationships`
-    (optional `version_at_time`), under the same pinning rule, in both
-    profiles: a JSON array of `LOCATABLE_REF`s, `[]` when none.
+    when the document comes back. In both profiles AQL answers the question the
+    function asks: `SELECT p FROM PARTY p WHERE p/relationships/target/id/value = $party`
+    for the relationships held inside a party, and
+    `SELECT r FROM PARTY_RELATIONSHIP r WHERE r/target/id/value = $party` for
+    those in a container of their own.
 - **Which EHR belongs to which subject** is the `ehr` table's subject columns,
   promoted from `EHR_STATUS.subject.external_ref` on every EHR create and
   `EHR_STATUS` update. A cohort, the AQL demographic join and the EHR index
@@ -637,12 +638,12 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   leaves the log by, and records the window in `access_log_seal_fold` with
   the grounds its tombstones named; its seal stays, so the seals still
   follow one another (`access_log::gap`). An erasure a law orders takes the
-  tombstone path through `POST /admin/access-log/erase`, which writes the
+  tombstone path through `ferroehr access-log erase`, which writes the
   tombstone and the access-log entry recording the erasure in one
   transaction through the audit store (`AuditStore::erase_entry`), so the
   log holds both or neither and the act is stored once, as its entry; the
-  act names its record `EntryScope::Written`, and the middleware writes no
-  operation record of its own for such a response. Every mounted operation
+  act tells its write recorder so (`WriteRecorder`), and the operator's act
+  writes no operation record beside it. Every mounted operation
   has a row in `ferroehr-rest::api::operation` naming its audit action and
   resource class; there is no fallback class, the dispatcher refuses an
   operation without a row before its handler runs, and the route-coverage
@@ -668,7 +669,14 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   (`audit.access_log_member_uid`), EHR and subject, so the trail, the ITI-81
   search, the export, the deliveries, the seals and the verifier take it as
   an entry; the expiry and an erasure of the group replace its members with
-  it, and an erasure of a member replaces that member alone. A management
+  it, and an erasure of a member replaces that member alone. A request that
+  served several parties of the demographic model names them on its own event
+  (`AuditEvent::parties`), so the record is an entry with a member per party
+  (`party_id` and `party_class`, `audit/0022_access_log_party_members.sql`); a
+  `PERSON` is its member's subject, which the ITI-81 search finds without an
+  EHR, and one party alone keeps the system
+  record of a read by id. The digest of a party member has a tag of its own,
+  so the digest of an EHR member is unchanged. A management
   route that touches EHRs records one access per EHR from the service
   (`emit_mark_access`, `emit_extract_audit`).
   Without a key in the keyring no seal is signed, and no key of
@@ -833,14 +841,14 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   starting with it configured first runs, so a sink delivers every record
   written from then on; a sink taken out of the configuration keeps its
   cursor and parked records, is named at `WARN` at start with how many
-  records it has not received, and is removed only by `POST
-  {ext}/admin/audit-delivery/forget`. A record a sink cannot render or its
+  records it has not received, and is removed only by
+  `ferroehr audit-delivery forget`. A record a sink cannot render or its
   repository refuses is parked (`delivery_parked`: counted in
   `atna_audit_parked_total`, the `audit_delivery` indicator `DEGRADED` while
   any is parked, logged at `ERROR` by its id) and the cursor moves past it
   only because it is parked; it stays until an operator retries it (offered
   before the cursor's next record), alone or with every other, or dismisses
-  it (`{ext}/admin/audit-delivery`, each act a system record naming the
+  it (`ferroehr audit-delivery`, each act a system record naming the
   operator). The cursor's row also holds what the sink delivered on the UTC
   day, when it last did, and the class of its last failed attempt, which
   `ihe-atna`'s forwarder reports (`Outbox::failed`), so every replica shows an
@@ -848,17 +856,14 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   replaces a record a configured sink has not delivered only a day after its
   end (`DELIVERY_GRACE_DAYS`), and parks it then ('reaped', 'tombstoned');
   a tombstone has no projection to deliver. Our own design.
-  The log is read over ITS-REST (#5130): `GET {ext}/ehr/{ehr_id}/access_log`
-  and its `/{uid}` serve the subject view (`access_log::view`) to the
-  patient token's launch-context EHR and a bound representative's
-  represented EHR, and the full view to the caller the admin class admits;
-  `GET {ext}/admin/access-log`, `/chain` and `/checkpoint` serve the review.
-  `access_log::search` pages the records over the trigger's search columns,
-  the coded filters (`action`, `outcome`, `accessor_kind`) taken as a FHIR
-  token `terminology_id|code` and compared by `defining_code`, never by
-  rubric (#5687, our own design),
-  `service::admin::access_log_read` holds the EHR check and the EHDS Art.
-  3(3) holds the person's view leaves out, the subject view withholds what
+  One EHR's log is read with AQL (#5130, #8418), which serves the subject
+  view (`access_log::view`) to the patient token's launch-context EHR and a
+  bound representative's represented EHR, and the full view to the caller the
+  admin class admits; `GET {ext}/admin/access-log` serves the review.
+  `access_log::search` pages the review over the trigger's search columns,
+  the coded filter `outcome` taken as a FHIR token `terminology_id|code` and
+  compared by `defining_code`, never by rubric (#5687, our own design).
+  The person's view leaves out the EHDS Art. 3(3) holds and withholds what
   the access policy's Art. 9(3) `log_restrictions` name (#5570), and every
   read writes its own `LogRead` entry naming the log it read. AQL reads the
   log as the top-level class `ACCESS_LOG_ENTRY` (#5131): `aql::access_log`
@@ -866,8 +871,7 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   never inside or around an `EHR`), its `sql` statement reads the trigger's
   search columns where a path has one (the `(ehr_id, time_recorded)` index
   serves the person's lookup) and the canonical form elsewhere, and
-  `service::query::access_log` applies the caller's `LogStanding` (the REST
-  resources' rules, decided once in `api::access_log_query::standing`), reads
+  `service::query::access_log` applies the caller's `LogStanding` (decided once in `api::access_log_query::standing`), reads
   each column out of `access_log::view::view_of` under the policy's
   restrictions and reports a `LogRead` the query's record writes; a withheld
   path reads as absent in a condition (`view::subject_withholds`).
@@ -946,9 +950,9 @@ serialized JSON; AQL 1.1.0 leaves this open, so the reading is our own
 (#5751). A Real binds as its shortest round-trip decimal cast to `numeric`,
 never through `float8` (#5753). The emitter uses no
 jsonpath item methods (their date/time conversions depend on the session
-TimeZone and are not index-legal), no `JSON_TABLE`, and no GIN index (it
-emits no GIN-servable operator; the baseline removed the index). Five
-value indexes give a filter an entry: `idx_node_hot_value_search` on
+TimeZone and are not index-legal), no `JSON_TABLE`, and one GIN index,
+over the parts of a party's texts (below). Five
+btree value indexes give a filter an entry: `idx_node_hot_value_search` on
 `ext.node_search_text`, the text an equality on a text leaf of an ELEMENT
 value compares against from the typed value columns or the stored fragment
 (#4437); `idx_node_hot_value_code` on `ext.node_code`, the code an equality
@@ -965,6 +969,15 @@ fragment, which an equality of `value/value` with a text in plain decimal
 form (`'19500101'`) reads beside the search text, since such a value's
 search text is its symbol (#6090). It costs 72 bytes of WAL per ordinal or
 scale value a commit writes, and nothing on a commit without one.
+In the party store `idx_node_hot_value_grams` holds every three characters in
+a row of each `ELEMENT` text (`ext.text_grams`), those of digits, dots and
+hyphens alone left out, so a date writes nothing to it. A `LIKE` that names three
+characters in a row, alone or in an `OR` whose every arm an index serves,
+enters by the parties that hold them (`aql::sql::grams`), whatever their
+archetype. A shorter part and one of digits, dots and hyphens have no entry. A
+part many parties hold may read all of those. The clinical store has no such
+index: it adds an entry per character of every text to each commit. The
+function is our own, so the schema needs no extension.
 The WHERE lowering adds, for a top-level comparison one of them serves, a
 FROM item of the versions some row of which carries a value the
 comparison keeps (`aql::sql::anchor`), so the statement
@@ -1060,9 +1073,8 @@ clinical classes is refused.
 
 Base path `/ferroehr/rest/openehr/v1`, implementing the generated ITS-REST
 1.1.0 server traits over `axum` with a `tower-http` middleware stack and
-content negotiation (canonical JSON/XML via `openehr-its`). Extensions: admin
-API (plus the own-design activity-report, archive/restore and dump/load routes under
-the same gate), the `/message` group (EHR-Extract export/import over the RM EHR
+content negotiation (canonical JSON/XML via `openehr-its`). Extensions: the
+legal marks, the registers and the policy under the admin API's gate, the `/message` group (EHR-Extract export/import over the RM EHR
 Extract model; ITS-REST publishes no such API, so the routes are our own design),
 the always-on public health family (`/health`, `/health/liveness`,
 `/health/readiness`), `/rest/status`, the ops-introspection `/management/*`
@@ -1113,8 +1125,9 @@ which is what makes an optional stage safe to disable:
    the whole EHR (RM EHR Extract IM, `X_VERSIONED_EHR_ACCESS`). Who writes and
    reads them is our own design (`service::ehr::access_rule`). Those callers
    read them over the wire through FerroEHR's own extension,
-   `GET {extensions}/ehr/{ehr_id}/ehr_access` and `…/versioned_ehr_access`
-   with its version and revision-history reads, and replace them with
+   `GET {extensions}/ehr/{ehr_id}/ehr_access` and
+   `…/versioned_ehr_access/revision_history`, or every version through AQL
+   (`VERSION v[ALL_VERSIONS] CONTAINS EHR_ACCESS a`), and replace them with
    `PUT {extensions}/ehr/{ehr_id}/ehr_access`, since ITS-REST 1.1.0 has no
    `EHR_ACCESS` operation (#5517). The `PUT` commits the one-version
    CONTRIBUTION the contribution route would, so both writes meet one writer
@@ -2023,7 +2036,7 @@ relationship's own commit audit. The two forms are one model:
 
 - A party read serves, in `relationships`, the stored relationships whose
   source it is, each decided and logged per subject as a read of the
-  relationship resource is (#6076), so the served instance meets
+  relationship by its uid is (#6076), so the served instance meets
   `Source_valid` and `Relationships_validity` (conformance point AC-8,
   #7190). The read finds them through `idx_version_hot_ehr`, whose third key
   in the party domain is a relationship version's source container (party
@@ -2545,9 +2558,8 @@ with no `DV_IDENTIFIER` type, an ambiguous binding, a contested identifier, a
 pseudonym of another `PERSON`, a record subject or identifier with no live `PERSON` to hold it or a refused
 commit refuses the message: it keeps its splits and is logged, and
 the next message applies. An operator then acts on it (#5725,
-`identity_feed::operator`, `GET /admin/pmir/messages`, `POST
-…/{message_id}/retry` and `…/settle`, `ferroehr pmir`): a retry puts it back
-to `received` at its own `sequence`, so it applies next, under the
+`identity_feed::operator`, `ferroehr pmir`): a retry puts it back to `received`
+at its own `sequence`, so it applies next, under the
 transaction-level advisory lock every apply holds, and is refused when an
 applied message with a higher `sequence` names one of its `identities` (the
 Registry `Patient.id`s each row keeps after it applies), since each
@@ -3114,7 +3126,7 @@ adapter (`ferroehr-rest`) calls directly:
 | Query | `service::query` | ITS-REST Query API, AQL |
 | Validity checking | `service::validity` | RM and AM invariants at commit |
 | System log | `ferroehr::system_log` and `ferroehr::access_log` (the draft openEHR access log's store; dual DICOM PS3.15 + FHIR `AuditEvent`/BALP rendering, written and sent by the shared FerroAUDIT crates `ihe-atna` and `ehds-logging`; local Audit Record Repository in the `audit` schema, on by default; syslog + ITI-20 ATX:FHIR Feed forwarding sinks; the ITI-81 retrieval as the read side; ITI-19 mTLS via `[server.tls]`) | IHE ATNA, BALP |
-| Admin | `service::admin` (+archive/dump-load) | ITS-REST Admin API plus our own extension routes |
+| Admin | `service::admin` (+archive/dump-load) | ITS-REST Admin API plus our own extension routes; archive, dump, load, integrity and party deletion by subcommand (`service::operator` records each) |
 | EHR index | `service::ehr_index` over the `ehr` subject columns or an IHE PIX Manager | our own extension |
 | Terminology | `service::terminology` (in-process `openehr-term` bundle + one FHIR R4B terminology server, FerroTERM in every shipped deployment, reached through the published `ferrobridge-term` client with an optional OAuth2 client-credentials grant; commit-time ac-code constraint-binding resolution) | TERM, AQL terminology function |
 | Message | `service::message` | `/message` extension (RM EHR Extract) |

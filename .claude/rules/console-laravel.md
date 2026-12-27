@@ -9,16 +9,16 @@ paths: ["app/*-console/**", "app/*/resources/**", "app/*/package.json", "app/*/v
 
 The reference a worker reads before touching a FerroHEALTH console
 (FerroPIX first, then FerroTERM, FerroBRIDGE, FerroFED, FerroTASK and the
-FerroEHR viewer). It covers `laravel-rust` 0.5.0 with Inertia 3, React 19,
+FerroEHR viewer). It covers `laravel-rust` 0.6.0 with Inertia 3, React 19,
 shadcn on Base UI, Tailwind 4 and Vite Plus. It ships in FerroUI's agent kit
 (`agent-kit/README.md`), and a product copies it unchanged.
 
 Citation keys:
 
-- `FW <doc> §<section>`: the framework guide at tag v0.5.0, the same
+- `FW <doc> §<section>`: the framework guide at tag v0.6.0, the same
   Markdown the crate bundles (`<docs>/<doc>.md`, located with
   `docs-path.mjs`, section 11).
-- `FW src <path>`: framework source at v0.5.0.
+- `FW src <path>`: framework source at v0.6.0.
 - **ref app**: a production laravel-rust 0.4 application with Inertia,
   React 19 and shadcn on Base UI that the owner built and whose patterns
   this playbook reuses. It is cited without name or path.
@@ -136,7 +136,7 @@ tables), `src/` (app, main, testing, lib, routes, handlers, middleware with
 an example `inspire` command, event and listener), `resources/`
 (`js/app.tsx`, `js/pages/Welcome.tsx`, `js/pages/Error.tsx`,
 `views/app.html`, `css/app.css`), `tests/` (`welcome.rs`, `api.rs`),
-`AGENTS.md`, `CLAUDE.md` (`@AGENTS.md`) and `.agents/skills/` (eight
+`AGENTS.md`, `CLAUDE.md` (`@AGENTS.md`) and `.agents/skills/` (nine
 skills). The ref app came from Laravel CLI 0.5.5.
 
 A console is the `app/<name>/` folder that holds a `package.json` beside a
@@ -175,7 +175,7 @@ event and listener, the queue worker script. Do not enable `database-*`,
 Cargo caches lean).
 
 ```toml
-laravel-rust = { version = "=0.5.0", features = ["opentelemetry"] }  # defaults: inertia, minijinja
+laravel-rust = { version = "=0.6.0", features = ["opentelemetry"] }  # defaults: inertia, minijinja
 [profile.release]
 debug = "line-tables-only"   # file and line in error frames (FW errors §Reporting errors)
 ```
@@ -251,7 +251,13 @@ the defaults, §Tower layers). Limits: JSON or form body 2 MB (`LimitBody`),
 multipart 16 MB (`LimitUploads`), 30 s per request then 503 (`Timeout`), per
 route (FW middleware §Limits). `trust_proxies([...])` with named networks;
 the ref app refuses `"*"`, which lets a direct client choose its address
-(FW middleware §Trusting proxies). In production only `APP_URL`'s host is
+(FW middleware §Trusting proxies).
+`trust_forwarded_headers(["X-Forwarded-For", "X-Forwarded-Proto"])` stands
+right after it in every console: these are the two headers the console asks
+of a proxy, which passes `Host` on unchanged. Left out, a trusted proxy that
+passes a client's `X-Forwarded-Host` along lets that client choose the host of
+`request.origin()`, which `Redirect::back()` and every generated URL read (FW
+middleware §Trusting proxies). In production only `APP_URL`'s host is
 served (§Trusting hosts). `SecurityHeaders` adds `X-Frame-Options:
 SAMEORIGIN` and `nosniff` only; HSTS and `frame-ancestors 'none'` are yours
 (§Security headers).
@@ -288,8 +294,10 @@ client IP.
 `Status` (FW errors). `APP_DEBUG=false` in production, always: the debug
 page shows the request and the error chain (§Debug mode). In `with_errors`:
 `report_all`, `report::<T>`, `dont_report::<T>()`, `render(...)`,
-`capture_backtraces(true)` with `error.frames()` (§Customizing the error
-handler). The ref app reports only the error's type, status and frames,
+`capture_backtraces(true)` with `error.frames()` (§Reporting errors).
+`error.location()` is the `?` that converted the error, at no cost; the
+frames start there too, and only a reporter that sends whole traces needs
+them. The ref app reports only the error's type, status and frames,
 never its message, because a message may quote personal data. Unmatched
 URLs run no route middleware, so `web.rs` ends with the fallback to render
 the Inertia `Error` page (FW inertia §Error pages).
@@ -377,7 +385,11 @@ Family recipe (Judgement):
 - **Forms.** `<Form action method>` first, `useForm` for programmatic
   state; the handler takes `Valid<T>` last and redirects; a failure
   redirects back with `errors`; `invalid!(field => "...")` for checks rules
-  cannot express (§Forms, §Validation errors). Precognition:
+  cannot express (§Forms, §Validation errors). A field no two rows may share
+  is `distinct(code).message("twice")` on the list, which names the field of
+  every row that repeats it (`concepts.0.code`); a closed set the page also
+  draws is one constant, `one_of(KINDS)` (FW validation §Contains and
+  distinct, §Text and choices). Precognition:
   `route.precognitive()` (FW CHANGELOG v0.4.0).
 - **Redirects.** 302 becomes 303 after PUT, PATCH, DELETE; to the OpenID
   Provider use `inertia::location(url)` (§Redirects).
@@ -457,8 +469,10 @@ Recipe (Judgement, proved on the PIX spike):
 4. On sign-out, `inertia.clear_history()`.
 
 Avoid: the session guard with `model::Users` (needs a database), Laravel's
-social login (owner: too weak), password hashing, remember-me cookies, any
-token in a prop or in the laravel session.
+social login (owner: too weak), password hashing, remember-me cookies,
+Laravel's two-factor sign-in, `RequirePassword` and personal access tokens
+(the second factor and the tokens are the OpenID Provider's), any token in a
+prop or in the laravel session.
 
 ## 6. i18n recipe
 
@@ -577,7 +591,7 @@ and Fluent goes, because every page string now renders in React.
 - **Must-have cases.** CSP header present with the nonce on the page's
   script, debug mode report-only; locale; guest redirect; each page's
   component and props; each product API refusal status rendered as its
-  page.
+  page; a trusted proxy's `X-Forwarded-Host` changes no redirect.
 - **Browser, CI only.** Playwright with `@axe-core/playwright` on the tags
   `wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa`, waiting for finite
   animations first and failing on any "Content Security Policy" console
@@ -633,12 +647,17 @@ and Fluent goes, because every page string now renders in React.
   new `<docs>/upgrade.md` in full; apply every section newer than the start,
   oldest first; update local skill copies; `cargo fmt`, `cargo clippy
   --all-targets`, `cargo test`, `cargo run -- route:list`.
-- Family rules: one issue and one PR per product per upgrade; pin `=0.5.0`
-  (Judgement, stricter than `"0.5"` plus the lockfile); re-read the
+- Family rules: one issue and one PR per product per upgrade; pin `=0.6.0`
+  (Judgement, stricter than `"0.6"` plus the lockfile); re-read the
   CHANGELOG and docs index for features that replace own code, filing a
   Task for each one not adopted; copy the skills verbatim from the
   starter kit `laravel/rust` at the matching tag and record the commit (ref
   app rule).
+- 0.6.0 items for consoles: `trust_forwarded_headers` (section 3),
+  `distinct(field)` and `one_of(CONSTANT)` (section 4). The new table names,
+  route parameters, login throttle, two-factor sign-in, password confirmation
+  and personal access tokens reach no console: it has no model, no
+  `route.resource` and no user of its own (FW upgrade §v0.6.0; section 5).
 - 0.5.0 items for consoles: `Request::ip_network()` for an own rate limit
   key, since a guest's limit and the login throttle count an IPv6 `/64` as
   one address (FW upgrade §v0.5.0).
@@ -669,7 +688,7 @@ and Fluent goes, because every page string now renders in React.
   skills, then crate source, and a skill that disagrees with the docs is
   an `upstream-report`.
 - **Family adaptation (Judgement).** FerroUI's agent kit holds it once
-  (`agent-kit/README.md`): the eight skills verbatim under `.agents/skills/`
+  (`agent-kit/README.md`): the nine skills verbatim under `.agents/skills/`
   at the repository root, symlinked into `.claude/skills/`; this playbook
   as `.claude/rules/console-laravel.md`; the family skills; the
   `ui-implementer` and `ui-reviewer` agents; and the hooks that refuse an
@@ -698,6 +717,7 @@ and Fluent goes, because every page string now renders in React.
 - `let _ = client::fake();` drops the fake at once; bind it.
 - The default cipher is AES-256-CBC; force GCM.
 - `TRUSTED_PROXIES="*"` lets a direct client pick its address.
+- `trust_proxies` alone believes `X-Forwarded-Host` as well; name the headers.
 - A language switch needs a visit to apply the new head.
 - Deep tests need `RUST_MIN_STACK=8388608`.
 - Test database pools cap the acquire timeout at 5 s (only relevant if a
@@ -710,7 +730,7 @@ and Fluent goes, because every page string now renders in React.
 2. Scaffold once with `laravel new scratch --rust` outside the repo; record
    the CLI version and the starter-kit commit.
 3. Create `app/<product>-console` as a workspace member from the minimal
-   set; `laravel-rust = "=0.5.0"` with `opentelemetry`; `[lib] name =
+   set; `laravel-rust = "=0.6.0"` with `opentelemetry`; `[lib] name =
    "app"`; BUSL-1.1 SPDX headers.
 4. `src/app.rs`: AES-256-GCM; head title template; logging
    (`continue_incoming_traces(false)`, path-free exporter); errors

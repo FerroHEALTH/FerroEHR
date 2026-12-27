@@ -1,20 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The ADMIN group's parameter and report types: the activity-report time
-//! filter and the dump/load formats, spec and failure report.
-
-/// A statistics time filter: an optional `(lower, upper)` pair of ISO 8601
-/// date-time bounds, each independently optional (open bounds allowed).
-///
-/// NOTE: the range is treated as **closed** `[lower, upper]` — the
-/// default openEHR `Interval` bound inclusivity — matched against each
-/// CONTRIBUTION/version audit `time_committed`. An invalid ISO bound is a `400`
-/// (rejected at the service boundary before the query runs), and so is a
-/// bounded pair with `lower > upper`: BASE
-/// `org.openehr.base.foundation_types.interval.adoc` §Invariants
-/// (`Limits_consistent`) makes such a pair no `Interval` at all.
-pub type StatTimeRange = Option<(Option<String>, Option<String>)>;
+//! The ADMIN group's report types: the dump/load formats, spec and
+//! failure report.
 
 /// The logical serialization flavour a dump is written in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,16 +30,12 @@ impl ExportFormat {
 impl std::str::FromStr for ExportFormat {
     type Err = ();
 
-    /// Parse a format name ASCII-case-insensitively (the same
-    /// case rule [`crate::service::platform_service::PlatformService`] states:
-    /// BASE `master05` §"Composite Identifiers and Case" — case alone must not
-    /// make two spellings name different things). No openEHR spec governs how
-    /// a member is spelled on a REST wire; `export_ehrs` has no released
-    /// endpoint at all, so the transport is our own design/extension.
+    /// Parse a format name ASCII-case-insensitively (BASE `master05`
+    /// §"Composite Identifiers and Case" — case alone must not make two spellings name different things). No openEHR spec governs how
+    /// an operator spells a member: our own design.
     ///
     /// # Errors
-    /// `Err(())` when the text names neither member; the caller decides
-    /// the wire status.
+    /// `Err(())` when the text names neither member.
     fn from_str(raw: &str) -> Result<Self, Self::Err> {
         Self::ALL
             .iter()
@@ -145,7 +129,7 @@ impl ExportSpec {
 }
 
 /// The dump or load outcome of one entity (an `EHR`, a `PARTY`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct DumpLoadFailReport {
     /// Type name of entity (`entity_type`, 1..1).
     pub entity_type: String,
@@ -155,6 +139,7 @@ pub struct DumpLoadFailReport {
     /// `true` = successfully dumped/loaded; `false` = failed for this entity.
     pub dump_status: bool,
     /// Detailed error information, if available (`error`, 0..1).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }
 

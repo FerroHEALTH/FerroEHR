@@ -6,29 +6,42 @@
 //! disclosed through `reverse_relationships`.
 //!
 //! The handler that knows what it served sets a response extension, and the
-//! audit middleware ([`crate::system_log::middleware`]) writes one record per
-//! entry beside the operation's own, so the caller identity stays in the one
-//! place that has it. Each EHR served is a member of the operation's one
-//! access-log entry, rendered per subject as IHE BALP 1.1.4 §1:52.4.1.6 asks
-//! (one `AuditEvent` per subject), and the entry is the record of the group
-//! of events EHDS Annex II 3.2 names; each party served is a record of its
-//! own. Carrying the entries as a response extension is our own design.
+//! audit middleware ([`crate::system_log::middleware`]) writes what it names
+//! beside the operation's own record, so the caller identity stays in the one
+//! place that has it. Each EHR served, and each party of a read that served
+//! several, is a member of the operation's one access-log entry, rendered per
+//! subject as IHE BALP 1.1.4 §1:52.4.1.6 asks (one `AuditEvent` per subject),
+//! and the entry is the record of the group of events EHDS Annex II 3.2
+//! names; a party served alone gets the record a read of it by id writes.
+//! Carrying the entries as a response extension is our own design.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use axum::response::Response;
+use indexmap::IndexMap;
+use uuid::Uuid;
 
+use ferroehr::access_log::member::PartyClass;
+use ferroehr::system_log::binding::Summary;
 use ferroehr::system_log::categories::{AccessedContent, ContentIds};
 use ferroehr::system_log::event::{
     AuditEvent, EntryScope, EventActionCode, EventOutcome, EventType, ObjectClass, QueryNaming,
+    ServedParties,
 };
 
 use crate::state::AppState;
 use crate::system_log::middleware::{AccessContext, Caller, fill_access, fill_common};
 
 /// The access records for everything the response served beyond the
-/// addressed object: [`AuditServedEhrs`] and [`AuditServedParties`].
+/// addressed object: [`AuditServedEhrs`] and [`AuditServedParties`], the
+/// parties of a read that served several in `operation`, its own record.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the operation's record and the parts every record of the request is filled from"
+)]
 pub(super) fn records(
+    operation: &mut AuditEvent,
     state: &AppState,
     resp: &Response,
     op: &'static str,
@@ -39,7 +52,7 @@ pub(super) fn records(
 ) -> Vec<AuditEvent> {
     let mut records = served_ehr_records(state, resp, op, caller, client_ip, timestamp, access);
     records.extend(served_party_records(
-        resp, op, caller, client_ip, timestamp, access, state,
+        operation, resp, op, caller, client_ip, timestamp, access, state,
     ));
     records
 }
@@ -111,35 +124,45 @@ impl AuditServedEhrs {
 ///
 /// They are the source parties named by a target party's
 /// `reverse_relationships`, the subjects without an EHR a care relationship
-/// revealed, and the parties a demographic query served.
+/// revealed, and each party a demographic query served, thousands of them
+/// when an aggregate read as many.
 ///
 /// Its fields are private so every writer goes through [`Self::add`], for the
 /// reason [`AuditServedEhrs`] gives.
 #[derive(Debug, Clone, Default)]
 pub struct AuditServedParties {
-    /// The disclosed party container ids, in first-served order, each once.
-    parties: Vec<String>,
+    /// The disclosed parties, by container and class, in first-served order.
+    parties: IndexMap<Uuid, PartyClass>,
+    /// Whether the response served parties it does not name here.
+    unnamed: bool,
 }
 
 impl AuditServedParties {
-    /// Records on `resp` each of `parties` the response does not record
-    /// already, after those it does, so each gets one access record.
-    pub fn add(resp: &mut Response, parties: impl IntoIterator<Item = String>) {
+    /// Records on `resp` each of `parties`, a container and its class, the
+    /// response does not record already, after those it does, so each is
+    /// recorded once.
+    pub fn add(resp: &mut Response, parties: impl IntoIterator<Item = (Uuid, PartyClass)>) {
         let mut parties = parties.into_iter().peekable();
         if parties.peek().is_none() {
             return;
         }
         let held = resp.extensions_mut().get_or_insert_default::<Self>();
-        for party in parties {
-            if !held.parties.contains(&party) {
-                held.parties.push(party);
-            }
+        for (party, class) in parties {
+            held.parties.entry(party).or_insert(class);
         }
     }
 
-    /// The disclosed party container ids, in first-served order, each once.
+    /// Records on `resp` that it served parties it does not name, which its
+    /// operation's record then says.
+    pub fn leave_unnamed(resp: &mut Response) {
+        resp.extensions_mut()
+            .get_or_insert_default::<Self>()
+            .unnamed = true;
+    }
+
+    /// The disclosed parties, by container and class, in first-served order.
     #[must_use]
-    pub fn parties(&self) -> &[String] {
+    pub fn parties(&self) -> &IndexMap<Uuid, PartyClass> {
         &self.parties
     }
 }
@@ -195,9 +218,20 @@ fn served_ehr_records(
     records
 }
 
-/// One access record per party a read disclosed beside the one it
-/// addressed ([`AuditServedParties`]), under the operation's own event type.
+/// The records of the parties a read disclosed beside the one it addressed
+/// ([`AuditServedParties`]).
+///
+/// Several become the members of `operation`'s one entry, so they cost no
+/// record each and none is returned. One alone gets the record a read of it by
+/// id writes, under the operation's own event type, and so does each party of
+/// an operation on an EHR, whose entry is that EHR's. Parties the response
+/// served unnamed are said on `operation` itself.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the operation's record and the parts every record of the request is filled from"
+)]
 fn served_party_records(
+    operation: &mut AuditEvent,
     resp: &Response,
     op: &'static str,
     caller: Caller<'_>,
@@ -209,8 +243,29 @@ fn served_party_records(
     let Some(served) = resp.extensions().get::<AuditServedParties>() else {
         return Vec::new();
     };
+    if served.unnamed {
+        operation.summary = Some(Summary {
+            count: operation.result_count.unwrap_or_default(),
+            ehr_ids: Vec::new(),
+            parties_unnamed: true,
+        });
+    }
+    if served.parties().len() > 1
+        && operation.ehr_id.is_none()
+        && operation.entry == EntryScope::ByDomain
+    {
+        operation.parties = Some(Arc::new(ServedParties {
+            namespace: state.backend().party_namespace(),
+            parties: served
+                .parties()
+                .iter()
+                .map(|(party, class)| (*party, *class))
+                .collect(),
+        }));
+        return Vec::new();
+    }
     let mut records = Vec::with_capacity(served.parties().len());
-    for party in served.parties() {
+    for party in served.parties().keys() {
         let mut event = AuditEvent::new(
             EventActionCode::Read,
             ObjectClass::Demographic,
@@ -218,7 +273,7 @@ fn served_party_records(
         );
         event.event_type = Some(EventType::rest(op));
         fill_common(&mut event, caller, client_ip.map(str::to_owned), timestamp);
-        event.object_id = Some(party.clone());
+        event.object_id = Some(party.to_string());
         fill_access(&mut event, access, state);
         records.push(event);
     }
@@ -232,8 +287,15 @@ mod tests {
     #[test]
     fn a_second_writer_adds_to_the_records_of_the_first() {
         let mut resp = Response::new(axum::body::Body::empty());
-        AuditServedParties::add(&mut resp, ["person".to_owned()]);
-        AuditServedParties::add(&mut resp, ["source".to_owned(), "person".to_owned()]);
+        let (person, source) = (Uuid::now_v7(), Uuid::now_v7());
+        AuditServedParties::add(&mut resp, [(person, PartyClass::Person)]);
+        AuditServedParties::add(
+            &mut resp,
+            [
+                (source, PartyClass::Organisation),
+                (person, PartyClass::Person),
+            ],
+        );
         AuditServedEhrs::add(&mut resp, [("ehr".to_owned(), 1)], BTreeMap::new(), None);
         AuditServedEhrs::add(
             &mut resp,
@@ -245,7 +307,17 @@ mod tests {
             .extensions()
             .get::<AuditServedParties>()
             .expect("parties");
-        assert_eq!(parties.parties(), ["person", "source"]);
+        assert_eq!(
+            parties
+                .parties()
+                .iter()
+                .map(|(id, class)| (*id, *class))
+                .collect::<Vec<_>>(),
+            [
+                (person, PartyClass::Person),
+                (source, PartyClass::Organisation)
+            ]
+        );
         let ehrs = resp.extensions().get::<AuditServedEhrs>().expect("ehrs");
         assert_eq!(
             ehrs.served(),

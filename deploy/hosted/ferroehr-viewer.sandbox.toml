@@ -26,6 +26,10 @@ territory = "NL"
 base_url = "http://ferroehr-front:8080/ferroehr/rest/"
 public_base_url = "https://sandbox.ferroehr.eu/ferroehr/rest/"
 
+[terminology.endpoint]
+# FerroTERM, for the care roles a form offers, over a network of their own.
+url = "http://ferroterm:8080/r4b"
+
 [sign_in]
 # The CDR account form, checked by the CDR with HTTP Basic.
 basic = true

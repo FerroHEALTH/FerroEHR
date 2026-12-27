@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The patient list's props: a page of EHRs with each subject's name, date
+//! The patient list's props: a page of records with each subject's name, date
 //! of birth, sex and masked subject id, and the search that chose them.
 //!
-//! The search term is parsed here into what the CDR searches by: an EHR id,
+//! The search term is parsed here into what a search compares: an EHR id,
 //! a date of birth, a subject id or a part of the name.
 
 use std::fmt;
@@ -13,7 +13,8 @@ use jiff::civil::Date;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::cdr::patients::{NameUnknown, Patient, PatientList, PatientQuery};
+use crate::cdr::patients::query::PatientQuery;
+use crate::cdr::patients::{NameUnknown, Patient, PatientList};
 use crate::cdr::record_subject::RecordSubject;
 use crate::views::part::Part;
 
@@ -27,12 +28,8 @@ pub struct Row {
     /// Whom the record is about.
     #[serde(flatten)]
     pub head: Head,
-    /// The compositions the EHR holds.
-    pub compositions: u64,
-    /// The last commit to one of them.
-    pub last_committed: Option<String>,
-    /// Whether the subject's `PERSON` is archived.
-    pub person_archived: bool,
+    /// When the EHR was created, `None` for a record read by itself.
+    pub created: Option<String>,
 }
 
 impl fmt::Debug for Row {
@@ -46,10 +43,8 @@ impl fmt::Debug for Row {
 impl From<Patient> for Row {
     fn from(patient: Patient) -> Self {
         Self {
-            compositions: patient.compositions,
-            last_committed: patient.last_committed.clone(),
-            person_archived: patient.person_archived_at.is_some(),
-            head: Head::from(RecordSubject::from(patient)),
+            created: patient.created,
+            head: Head::from(patient.about),
         }
     }
 }
@@ -112,10 +107,13 @@ impl From<RecordSubject> for Head {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Listing {
-    /// The EHRs, newest first.
+    /// The records, newest first.
     pub rows: Vec<Row>,
-    /// The EHRs of the whole list.
+    /// The records of the whole list.
     pub total: u64,
+    /// Whether the search found more persons than those whose records these
+    /// are.
+    pub more: bool,
     /// The zero-based page.
     pub index: u32,
     /// The page size.
@@ -129,6 +127,7 @@ impl Listing {
         Self {
             rows: list.patients.into_iter().map(Row::from).collect(),
             total: list.total,
+            more: list.more,
             index,
             size,
         }
@@ -141,52 +140,10 @@ impl Listing {
 pub struct Patients {
     /// The search the page shows, empty for the whole list.
     pub search: String,
-    /// The filters the page keeps.
-    pub narrowing: Narrowing,
-    /// Whether the CDR refused the search because its deployment does not say
-    /// where a patient's name or date of birth is.
-    pub unsearchable: bool,
+    /// Whether the page keeps only the records that take no change.
+    pub read_only: bool,
     /// The page.
     pub listing: Part<Listing>,
-    /// The moment the page was drawn, an RFC 3339 instant, which a last commit
-    /// is written against ("Today 10:42") so the server and browser renders agree.
-    pub now: String,
-}
-
-/// The filters of the list.
-///
-/// The canvas draws three (`EHR-FindPatient`): a status that needs attention, a
-/// commit in the last two days and more than 100 compositions. The fourth
-/// leaves archived records out. No specification governs them: our own design.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "each is a filter of its own, on or off in any combination"
-)]
-pub struct Narrowing {
-    /// Only EHRs whose status is not queryable or not modifiable.
-    pub attention: bool,
-    /// Only EHRs committed to in the last two days.
-    pub recent: bool,
-    /// Only EHRs holding more than 100 compositions.
-    pub large: bool,
-    /// Only EHRs, and in a search only patients, that are not archived.
-    pub unarchived: bool,
-}
-
-impl Narrowing {
-    /// `query` kept to these filters, a recent commit counted back from `now`.
-    #[must_use]
-    pub fn apply(self, mut query: PatientQuery, now: jiff::Timestamp) -> PatientQuery {
-        query.needs_attention = self.attention;
-        query.committed_since = self
-            .recent
-            .then(|| (now - jiff::SignedDuration::from_hours(48)).to_string());
-        query.compositions_over = self.large.then_some(100);
-        query.not_archived = self.unarchived;
-        query
-    }
 }
 
 /// Which page of which size a request asks for.
@@ -254,7 +211,7 @@ fn birth_date(word: &str) -> Option<Date> {
     Date::new(year.parse().ok()?, month.parse().ok()?, day.parse().ok()?).ok()
 }
 
-/// The patient a row of another list names, as the patient list answers it.
+/// The patient a row of another list names.
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Person {
@@ -278,8 +235,8 @@ impl fmt::Debug for Person {
     }
 }
 
-impl From<Patient> for Person {
-    fn from(patient: Patient) -> Self {
+impl From<RecordSubject> for Person {
+    fn from(patient: RecordSubject) -> Self {
         Self {
             name: patient.name,
             name_unknown: patient.name_unknown,
@@ -292,8 +249,8 @@ impl From<Patient> for Person {
     }
 }
 
-/// The characters of a subject id a page shows, as many as the CDR's patient
-/// list leaves unmasked.
+/// The characters of a subject id a page shows, as many as the CDR leaves
+/// unmasked.
 const SHOWN: usize = 4;
 
 /// The last characters of the subject id `id`; `None` for one so short that
@@ -314,12 +271,12 @@ pub fn last_of(id: &str) -> Option<String> {
 pub enum Subject {
     /// The row names no patient.
     None,
-    /// The patient list holds the subject.
+    /// A record of the subject is listed.
     Known {
         /// The patient.
         person: Person,
     },
-    /// The patient list holds no EHR of the patient.
+    /// No record of the patient is listed.
     #[serde(rename_all = "camelCase")]
     Unlisted {
         /// The last characters of the subject id the row names, when it does.
@@ -331,7 +288,7 @@ pub enum Subject {
         /// The last characters of the subject id.
         subject_last: Option<String>,
     },
-    /// The patient list could not be read for the patient.
+    /// The patient could not be read.
     Unread,
 }
 
@@ -359,28 +316,7 @@ mod tests {
     }
 
     #[test]
-    fn each_filter_sets_what_the_cdr_keeps() {
-        let now: jiff::Timestamp = "2026-12-18T10:00:00Z".parse().expect("an instant");
-        let query = Narrowing {
-            attention: true,
-            recent: true,
-            large: true,
-            unarchived: true,
-        }
-        .apply(PatientQuery::default(), now);
-        assert!(query.needs_attention);
-        assert!(query.not_archived);
-        assert_eq!(
-            query.committed_since.as_deref(),
-            Some("2026-12-16T10:00:00Z")
-        );
-        assert_eq!(query.compositions_over, Some(100));
-        let none = Narrowing::default().apply(PatientQuery::default(), now);
-        assert_eq!(none, PatientQuery::default());
-    }
-
-    #[test]
-    fn a_term_is_read_as_what_the_cdr_searches_by() {
+    fn a_term_is_read_as_what_a_search_compares() {
         let query = Window::new(Some(2), Some(50)).query("  ada  van Voorbeeld 04-03-1971 ");
         assert_eq!(query.name.as_deref(), Some("ada van Voorbeeld"));
         assert_eq!(query.birth_date.as_deref(), Some("1971-03-04"));

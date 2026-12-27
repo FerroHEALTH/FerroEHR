@@ -11,23 +11,12 @@
 
 pub mod access_delay;
 pub mod access_log;
-pub mod access_log_erasure;
 pub mod access_policy;
-pub mod access_repair;
-pub mod archive;
-pub mod audit_delivery;
-pub mod binding_key;
 mod body;
-pub mod dump_load;
 pub mod ehr_access;
 pub mod existence;
-pub mod integrity;
 pub mod marks;
 pub(crate) mod openapi_routes;
 pub(crate) mod operations;
 pub mod outbox;
-pub mod patient_list;
-pub mod pmir_messages;
 pub mod registers;
-pub mod report;
-pub mod undone_merges;

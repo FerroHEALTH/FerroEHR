@@ -564,21 +564,17 @@ async fn the_delay_holds_on_the_callers_own_record_by_the_party_binding() {
     }
 }
 
-/// How many compositions of `ehr` the coverage of the whole record counts for
-/// `credential`.
+/// How many compositions of `ehr` an AQL query counts for `credential`.
 async fn counted(app: &Router, ehr: &str, credential: &str) -> Value {
-    let uri = format!("{EXT}/ehr/{ehr}/ehr_access/coverage");
-    let body = json!({ "scopes": [] }).to_string();
-    let body = Some(("application/json", body));
-    let (status, body) = send(app, "POST", &uri, credential, body).await;
+    let q = urlencoding::encode("SELECT COUNT(c/uid/value) FROM EHR e CONTAINS COMPOSITION c");
+    let uri = format!("{BASE}/query/aql?q={q}&ehr_id={ehr}");
+    let (status, body) = send(app, "GET", &uri, credential, None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    serde_json::from_str::<Value>(&body).expect("the counts")["compositions"].clone()
+    serde_json::from_str::<Value>(&body).expect("a RESULT_SET")["rows"][0][0].clone()
 }
 
-/// The count of what a directive covers (#8158) leaves out a composition held
-/// back from the person, so it does not tell them that a result waits.
 #[tokio::test]
-async fn the_coverage_count_tells_the_person_of_no_held_composition() {
+async fn a_count_tells_the_person_of_no_held_composition() {
     let (_db, pool, _svc, app) = app_with(true, &[PROFESSIONAL, "gina"]).await;
     let jansen = staff(PROFESSIONAL, &["USER"]);
     let gina = staff("gina", &["USER"]);
@@ -589,6 +585,49 @@ async fn the_coverage_count_tells_the_person_of_no_held_composition() {
     let (status, body) = send(&app, "POST", &release, &jansen, None).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "release: {body}");
     assert_eq!(counted(&app, &own, &gina).await, json!(1));
+}
+
+/// The write of a restriction names the directives that cover nothing (#8158).
+///
+/// A composition held back from the person counts as none there, so the answer
+/// does not tell them that a result waits; with no delay the directive covers
+/// it.
+#[tokio::test]
+async fn a_write_of_the_settings_tells_the_person_of_no_held_composition() {
+    for (delayed, named) in [(true, Some("directives[0]")), (false, None)] {
+        let (_db, pool, svc, app) = Box::pin(app_with(delayed, &[PROFESSIONAL, "gina"])).await;
+        let gina = staff("gina", &["USER"]);
+        let jansen = staff(PROFESSIONAL, &["USER"]);
+        let own = own_ehr(&app, &pool, "gina", &jansen).await;
+        commit_as(&app, &own, &jansen).await;
+        let person = common::bound_person(&pool, &common::logins_of(ISSUER), "gina")
+            .await
+            .expect("the login's PERSON is committed");
+        let mut settings = common::access_settings("open", &[person]);
+        let ehr = own.parse().expect("an EHR id");
+        common::commit_access_settings(&svc, ehr, settings.clone()).await;
+        let current = svc
+            .ehr_object_latest_meta(ehr, ferroehr::service::ehr::object::EhrObject::Access)
+            .await
+            .expect("the EHR_ACCESS reads")
+            .expect("a current version")
+            .uid;
+        let mut directive = common::access_directive("restriction", &[]);
+        directive["data"] = json!([crate::access_category_http::category("Patient-Summaries")]);
+        settings["directives"] = json!([directive]);
+        let body = crate::ehr_access_write_http::ehr_access(&settings);
+        let write = common::req("PUT", format!("{EXT}/ehr/{own}/ehr_access"))
+            .auth(&gina)
+            .if_match(format!("\"{current}\""))
+            .json(body.to_string());
+        let (status, headers, body) = common::send(&app, write.build()).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+        assert_eq!(
+            headers.get("covers-nothing").and_then(|v| v.to_str().ok()),
+            named,
+            "delayed: {delayed}"
+        );
+    }
 }
 
 /// With the access-delay register off the person reads new data immediately (Art. 3(1))

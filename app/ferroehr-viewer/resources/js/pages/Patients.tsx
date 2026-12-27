@@ -31,58 +31,45 @@ import { revealSubject } from '@/lib/subject';
 import type { Part, ListedPatient } from '@/types/view';
 
 /** A page of the list (`views::patients::Listing`). */
-type Listing = { rows: ListedPatient[]; total: number; index: number; size: PageSize };
+type Listing = {
+    rows: ListedPatient[];
+    total: number;
+    /** Whether a search found more persons than the 50 whose records these are. */
+    more: boolean;
+    index: number;
+    size: PageSize;
+};
 
 /** The page a failed read draws its table at. */
 const firstPage = { index: 0, size: 25 as PageSize, total: 0 };
 
-/** The filters the list keeps (`views::patients::Narrowing`). */
-type Narrowing = { attention: boolean; recent: boolean; large: boolean; unarchived: boolean };
-
 /** The page's props (`views::patients::Patients`). */
 type Patients = {
     search: string;
-    narrowing: Narrowing;
-    /** Whether the CDR has no place to search a name or a date of birth in. */
-    unsearchable: boolean;
+    /** Whether the list keeps only the records that take no change. */
+    readOnly: boolean;
     listing: Part<Listing>;
-    now: string;
 };
 
 /**
- * The patient list: every EHR of the CDR newest first, each with its subject's name, date of birth
+ * The patient list: the records AQL answers newest first, each with its subject's name, date of birth
  * and sex, and a search by name, date of birth, subject id or EHR id that travels in a POST body.
  */
 export default function PatientsPage({ patients }: Readonly<{ patients: Patients }>) {
     const { patients: t, nameUnknown } = useViewerMessages();
     const { administrator } = useReach();
-    const { number, recent } = useFormat();
+    const { moment, number } = useFormat();
     const locale = useLocale();
     const { day } = useRecorded();
     const [term, setTerm] = useState(patients.search);
-    const { listing, search, narrowing } = patients;
+    const { listing, search, readOnly } = patients;
     const read = listing.state === 'read' ? listing.value : null;
     if (!administrator) return <OpenById asked={search} />;
 
-    const visit = (q: string, page = 0, size?: PageSize, kept: Narrowing = narrowing) => {
-        const narrowed = kept.attention || kept.recent || kept.large || kept.unarchived;
-        if (q === '' && !narrowed) router.get('/patients', size ? { page, size } : {});
-        else router.post('/patients', { q, page, size, ...kept });
+    const visit = (q: string, page = 0, size?: PageSize, kept = readOnly) => {
+        if (q === '' && !kept) router.get('/patients', size ? { page, size } : {});
+        else router.post('/patients', { q, page, size, read_only: kept });
     };
-    const facet = (title: string, choices: { value: keyof Narrowing; label: string }[]) => (
-        <DataTableFacet
-            title={title}
-            options={choices}
-            selected={choices.filter(({ value }) => narrowing[value]).map(({ value }) => value)}
-            onChange={(selected) =>
-                visit(search, 0, read?.size, {
-                    ...narrowing,
-                    ...Object.fromEntries(choices.map(({ value }) => [value, selected.includes(value)])),
-                })
-            }
-            clearLabel={t.clearFilter}
-        />
-    );
     const reveal = (ehrId: string) => async () => {
         const subject = await revealSubject(ehrId);
         if (subject === null) toast(t.revealRefused);
@@ -148,18 +135,11 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
             ),
         },
         {
-            id: 'compositions',
-            header: t.compositions,
+            id: 'created',
+            header: t.created,
             meta: { oneLine: true, phone: 'hide' },
             enableSorting: false,
-            cell: ({ row }) => <span className="tabular-nums">{number(row.original.compositions)}</span>,
-        },
-        {
-            id: 'lastCommit',
-            header: t.lastCommit,
-            meta: { phone: 'hide' },
-            enableSorting: false,
-            cell: ({ row }) => (row.original.lastCommitted ? recent(row.original.lastCommitted, patients.now) : ''),
+            cell: ({ row }) => (row.original.created ? moment(row.original.created) : ''),
         },
         {
             id: 'status',
@@ -169,7 +149,6 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
             cell: ({ row }) => (
                 <span className="inline-flex flex-wrap gap-1">
                     {row.original.archivedAt !== null ? <StatusBadge tone="warn">{t.archived}</StatusBadge> : null}
-                    {row.original.personArchived ? <StatusBadge tone="warn">{t.personArchived}</StatusBadge> : null}
                     {row.original.queryable ? null : <StatusBadge tone="warn">{t.notQueryable}</StatusBadge>}
                     {row.original.modifiable ? null : <StatusBadge tone="warn">{t.notModifiable}</StatusBadge>}
                     {row.original.queryable && row.original.modifiable ? (
@@ -215,16 +194,15 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
                         placeholder: t.search,
                     }}
                     filters={
-                        <>
-                            {facet(t.status, [
-                                { value: 'attention', label: t.needsAttention },
-                                { value: 'unarchived', label: t.leaveOutArchived },
-                            ])}
-                            {facet(t.lastCommit, [{ value: 'recent', label: t.lastTwoDays }])}
-                            {facet(t.compositions, [{ value: 'large', label: t.overHundred }])}
-                        </>
+                        <DataTableFacet
+                            title={t.status}
+                            options={[{ value: 'readOnly', label: t.notModifiable }]}
+                            selected={readOnly ? ['readOnly'] : []}
+                            onChange={(selected) => visit(search, 0, read?.size, selected.length > 0)}
+                            clearLabel={t.clearFilter}
+                        />
                     }
-                    optionalColumns={['born', 'sex', 'subject', 'ehr', 'compositions', 'lastCommit']}
+                    optionalColumns={['born', 'sex', 'subject', 'ehr', 'created']}
                     hiddenColumns={[]}
                     onSortingChange={() => undefined}
                     onPageChange={({ index, size }) => visit(search, index, size)}
@@ -234,10 +212,8 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
                     ]}
                     empty={
                         listing.state === 'read' ? (
-                            <p className="text-muted-foreground text-sm">{search === '' ? t.none : t.noMatch}</p>
-                        ) : search !== '' && listing.failure.status === 400 ? (
-                            <p role="alert" className="text-sm">
-                                {patients.unsearchable ? t.unsearchable : t.tooBroad}
+                            <p className="text-muted-foreground text-sm">
+                                {search === '' && !readOnly ? t.none : t.noMatch}
                             </p>
                         ) : (
                             <FailureNote failure={listing.failure} />
@@ -245,10 +221,13 @@ export default function PatientsPage({ patients }: Readonly<{ patients: Patients
                     }
                 />
                 {/* The line stands under every list and every search alike, so it says nothing of this one. */}
+                {read?.more ? (
+                    <p role="status" className="text-sm">
+                        {t.tooBroad}
+                    </p>
+                ) : null}
                 <p className="text-muted-foreground text-sm">
-                    {listing.state === 'read'
-                        ? `${counted(locale, listing.value.total, t.count, number(listing.value.total))} · `
-                        : null}
+                    {read && !read.more ? `${counted(locale, read.total, t.count, number(read.total))} · ` : null}
                     {t.restrictedLine}
                 </p>
             </div>

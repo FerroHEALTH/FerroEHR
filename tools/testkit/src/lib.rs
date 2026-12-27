@@ -37,6 +37,7 @@ mod cluster;
 pub mod https;
 pub mod isolated;
 pub mod json_literals;
+pub mod lock_waits;
 pub mod ml_dsa;
 pub mod roles;
 pub mod seeded;
@@ -145,6 +146,14 @@ pub enum TestkitError {
         template: String,
         /// Deadline that elapsed.
         seconds: u64,
+    },
+    /// Fewer writes than a test spawned reached the lock it holds.
+    #[error("testkit: {waiting} of {sessions} sessions wait on a lock")]
+    NotQueued {
+        /// The sessions that wait.
+        waiting: i64,
+        /// The sessions the test spawned.
+        sessions: usize,
     },
     /// A test under nextest asked for an isolated database outside the
     /// nextest test group that keeps the isolated cluster to one test at a

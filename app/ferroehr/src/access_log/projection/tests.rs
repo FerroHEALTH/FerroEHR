@@ -252,6 +252,7 @@ pub(crate) fn events(
     refused.summary = Some(Summary {
         count: 2,
         ehr_ids: vec![EHR.to_owned()],
+        parties_unnamed: false,
     });
     let mut query = AuditEvent::new(
         EventActionCode::Execute,

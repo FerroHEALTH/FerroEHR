@@ -520,16 +520,6 @@ impl FerroEhrService {
         })
     }
 
-    /// The `ARCHETYPE_HRID`s of all stored ADL2 artefacts, paged in SQL.
-    ///
-    /// # Errors
-    ///
-    /// A database failure (`500`).
-    pub async fn list_artefacts(&self, page: Page) -> Result<Vec<String>, ServiceError> {
-        let (offset, limit) = page_bounds(page);
-        Ok(adl2_repo::list_hrids(&self.pool, None, offset, limit).await?)
-    }
-
     /// The `ARCHETYPE_HRID`s of the stored ADL2 archetypes, paged in SQL.
     ///
     /// # Errors
@@ -537,7 +527,7 @@ impl FerroEhrService {
     /// A database failure (`500`).
     pub async fn list_archetypes_adl2(&self, page: Page) -> Result<Vec<String>, ServiceError> {
         let (offset, limit) = page_bounds(page);
-        Ok(adl2_repo::list_hrids(&self.pool, Some(ARCHETYPE_KIND), offset, limit).await?)
+        Ok(adl2_repo::list_hrids(&self.pool, ARCHETYPE_KIND, offset, limit).await?)
     }
 
     /// Delete the ADL2 artefact `an_id` (case-insensitive).
@@ -595,24 +585,6 @@ impl FerroEhrService {
         // every other replica at its next request (#5948).
         self.definitions.confirm(revision);
         Ok(())
-    }
-
-    /// Total stored ADL2 artefacts.
-    ///
-    /// # Errors
-    ///
-    /// A database failure (`500`).
-    pub async fn artefacts_count(&self) -> Result<i64, ServiceError> {
-        Ok(adl2_repo::count(&self.pool, None).await?)
-    }
-
-    /// Total stored ADL2 artefacts of kind `archetype`.
-    ///
-    /// # Errors
-    ///
-    /// A database failure (`500`).
-    pub async fn archetypes_count_adl2(&self) -> Result<i64, ServiceError> {
-        Ok(adl2_repo::count(&self.pool, Some(ARCHETYPE_KIND)).await?)
     }
 
     /// The wire list for `GET /definition/template/adl2`: the ADL2 templates and

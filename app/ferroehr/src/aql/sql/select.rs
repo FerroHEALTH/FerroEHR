@@ -21,7 +21,7 @@ use sea_query::{
 
 use crate::aql::error::{AqlError, SqlError};
 use crate::aql::ir::{
-    AggFunc, Coercion, LeafPath, PathTarget, QueryIr, SelectColumn, SelectValue, StructureStep,
+    AggFunc, Coercion, LeafPath, PathTarget, SelectColumn, SelectValue, StructureStep,
 };
 use crate::db::iden::VersionRow;
 
@@ -38,86 +38,6 @@ impl Builder<'_> {
             specs.push(self.emit_select_column(i, col)?);
         }
         Ok(specs)
-    }
-
-    /// Append the hidden access-logging columns: the EHR id of each bound
-    /// `EHR` source and each bound VO root, after the projection.
-    ///
-    /// Returns their SQL aliases, or empty when this plan cannot carry them:
-    /// `SELECT DISTINCT`, where an extra column changes which rows are
-    /// distinct. An aggregate projection, where an ungrouped column is not
-    /// valid SQL, carries per row the array of the distinct EHRs its
-    /// aggregate read instead, so each EHR that contributed is named (#5639).
-    /// The contract is on [`super::ACCESS_EHR_PREFIX`].
-    ///
-    /// Beside each, for a query a request judges, it appends whether that EHR
-    /// carries `EHR_ACCESS` settings ([`super::ACCESS_SETTLED_PREFIX`]),
-    /// returned second.
-    pub(super) fn build_access_ehr_columns(&mut self, ir: &QueryIr) -> (Vec<String>, Vec<String>) {
-        let aggregates = ir
-            .select
-            .iter()
-            .any(|column| matches!(column.value, SelectValue::Aggregate { .. }));
-        let served = self.served_ehr_ids();
-        if ir.distinct || served.is_empty() {
-            return (Vec::new(), Vec::new());
-        }
-        let mut aliases = Vec::with_capacity(served.len());
-        let mut settled = Vec::with_capacity(served.len());
-        for (i, ehr) in served.into_iter().enumerate() {
-            let alias = format!("{}{i}", super::ACCESS_EHR_PREFIX);
-            // NOTE: our own design (#5588), only a query a request judges records grounds,
-            // so only its statement asks which served EHRs carry settings.
-            if self.ctx.ehr_access.groups().is_some() {
-                let flag = format!("{}{i}", super::ACCESS_SETTLED_PREFIX);
-                let held = super::access::settled(&self.ctx.ehr_access, ehr.clone());
-                let held = if aggregates {
-                    contributing(ehr.clone(), Some(held))
-                } else {
-                    held
-                };
-                self.q.expr_as(held, iden(flag.as_str()));
-                settled.push(flag);
-            }
-            // NOTE: our own design (#5639), every EHR whose data an aggregate read is accessed
-            // (EHDS Art. 9), so the aggregate names them as an array beside its own columns.
-            let ehr = if aggregates {
-                contributing(ehr, None)
-            } else {
-                ehr
-            };
-            self.q.expr_as(ehr, iden(alias.as_str()));
-            aliases.push(alias);
-        }
-        (aliases, settled)
-    }
-
-    /// Append the hidden version-locator columns: one `(vo_id, sys_version)`
-    /// pair per bound VO root, under the same two exclusions as the access-EHR
-    /// columns, so the origins of the served data aggregate over exactly the
-    /// version rows that were served (#3212).
-    pub(super) fn build_access_version_columns(&mut self, ir: &QueryIr) -> Vec<(String, String)> {
-        let aggregates = ir
-            .select
-            .iter()
-            .any(|column| matches!(column.value, SelectValue::Aggregate { .. }));
-        let roots = self.served_roots();
-        if ir.distinct || aggregates || roots.is_empty() {
-            return Vec::new();
-        }
-        let mut aliases = Vec::with_capacity(roots.len());
-        // NOTE: our own design (#7630), the locator names the version row the root was served
-        // through: a root's node rows carry the content key, an earlier version's when its content is shared.
-        for (i, (_, version)) in roots.iter().enumerate() {
-            let vo = format!("{}{i}", super::ACCESS_VO_PREFIX);
-            let sv = format!("{}{i}", super::ACCESS_SV_PREFIX);
-            self.q
-                .expr_as(col(version, VersionRow::VoId), iden(vo.as_str()));
-            self.q
-                .expr_as(col(version, VersionRow::SysVersion), iden(sv.as_str()));
-            aliases.push((vo, sv));
-        }
-        aliases
     }
 
     /// Append the hidden policy and definition revisions, read from the
@@ -164,14 +84,9 @@ impl Builder<'_> {
     /// above it would make whole, and for an order that binds a value, which
     /// the window would bind apart and so sort once more.
     fn first_served_row(&self, order: &WindowStatement) -> Option<Expr> {
-        let aggregates = self
-            .ir
-            .select
-            .iter()
-            .any(|column| matches!(column.value, SelectValue::Aggregate { .. }));
         let bounded_sort =
             !self.ir.order_by.is_empty() && self.ctx.limit.is_some_and(|limit| limit >= 0);
-        if self.ir.distinct || aggregates || bounded_sort {
+        if self.ir.distinct || self.ir.aggregates() || bounded_sort {
             return None;
         }
         let mut window = SqlWriterValues::new("$", true);
@@ -402,8 +317,9 @@ impl Builder<'_> {
     /// `EVENT` read the same `EVENT`. A step matching several nodes yields a row
     /// per node (BASE `architecture_overview/master11-paths.adoc` §Archetype path
     /// Predicate); one matching none yields one row with `NULL` cells, so the
-    /// projection removes no row. The row grain is our own design, since the
-    /// specification leaves it open.
+    /// projection removes no row. A list inside a node's data is bound the same
+    /// way, a row per element (`Builder::bind_elements`). The row grain is our
+    /// own design (#8439 for the lists), since the specification leaves it open.
     ///
     /// # Errors
     /// [`AqlError`] from resolving a path's source node or a step predicate.
@@ -421,19 +337,14 @@ impl Builder<'_> {
             if ehr_status {
                 self.ensure_ehr_status_root(leaf.source.0)?;
             }
-            if leaf.anchor.is_empty() {
+            if leaf.anchor.is_empty() && !leaf.fragment_multi_valued() {
                 continue;
             }
             let mut parent = self.source_node(leaf.source.0)?;
             let mut prefix: Vec<StructureStep> = Vec::with_capacity(leaf.anchor.len());
             for step in &leaf.anchor {
                 prefix.push(step.clone());
-                let existing = self
-                    .step_bindings
-                    .iter()
-                    .find(|b| b.source == leaf.source.0 && b.steps == prefix)
-                    .map(|b| b.alias.clone());
-                if let Some(alias) = existing {
+                if let Some(alias) = self.bound_step(leaf.source.0, &prefix) {
                     parent = alias;
                     continue;
                 }
@@ -460,12 +371,23 @@ impl Builder<'_> {
                 self.step_bindings.push(super::StepBinding {
                     source: leaf.source.0,
                     steps: prefix.clone(),
+                    list: Vec::new(),
                     alias: alias.clone(),
                 });
                 parent = alias;
             }
+            self.bind_elements(&leaf, &parent, None)?;
         }
         Ok(())
+    }
+
+    /// The alias of the node bound for the structure steps `steps` below
+    /// `source`, if any.
+    pub(super) fn bound_step(&self, source: usize, steps: &[StructureStep]) -> Option<String> {
+        self.step_bindings
+            .iter()
+            .find(|b| b.list.is_empty() && b.source == source && b.steps == steps)
+            .map(|b| b.alias.clone())
     }
 
     /// The deepest node bound for `leaf`'s anchor prefix, and the anchor steps
@@ -481,10 +403,7 @@ impl Builder<'_> {
         let mut rest = leaf.anchor.as_slice();
         let mut depth = 0;
         for binding in &self.step_bindings {
-            if binding.source != leaf.source.0
-                || binding.steps.len() <= depth
-                || !leaf.anchor.starts_with(&binding.steps)
-            {
+            if !binding.list.is_empty() || binding.steps.len() <= depth || !binding.leads_to(leaf) {
                 continue;
             }
             let Some(below) = leaf.anchor.get(binding.steps.len()..) else {
@@ -733,20 +652,5 @@ impl Builder<'_> {
             PathTarget::Attestations { .. } => true,
             PathTarget::Version { .. } | PathTarget::Ehr { .. } => false,
         }
-    }
-}
-
-/// The distinct EHRs `ehr` names among the rows an aggregate reads, as an
-/// array, each only where `held` holds when one is given (#5639).
-fn contributing(ehr: Expr, held: Option<Expr>) -> Expr {
-    match held {
-        None => Expr::cust_with_exprs(
-            "array_agg(DISTINCT $1) FILTER (WHERE $2 IS NOT NULL)",
-            [ehr.clone(), ehr],
-        ),
-        Some(held) => Expr::cust_with_exprs(
-            "array_agg(DISTINCT $1) FILTER (WHERE $2 IS NOT NULL AND $3)",
-            [ehr.clone(), ehr, held],
-        ),
     }
 }

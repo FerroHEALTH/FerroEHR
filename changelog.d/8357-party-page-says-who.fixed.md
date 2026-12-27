@@ -1,0 +1,1 @@
+- The header of a party's page in the viewer says what the party list says: a person without a name of their own is no longer titled with the type of party, a login name is shown whole, a role names the party that performs it and a grant is shown in words. The party list answers for one party when the request names its `uid`.

@@ -26,6 +26,7 @@ use sqlx::{Connection, PgConnection, PgPool, Row};
 
 use crate::access_log::checkpoint::Sealer;
 use crate::access_log::intake::take_in_unindexed;
+use crate::access_log::member::{Member, PartyClass, Target};
 use crate::access_log::stored_form;
 use crate::db::acquire::{AcquireError, acquire};
 use crate::versioning::signature::signer::{AttestError, Signer};
@@ -142,7 +143,7 @@ macro_rules! entry_parts {
          r.uid AS entry_uid, r.time_recorded AS recorded_at, r.ehr_id AS entry_ehr, \
          r.request_id, r.resource_id, r.form AS stored_form, r.member_group, \
          r.member_subject, r.member_namespace, r.member_failed, r.member_count, \
-         r.member_categories"
+         r.member_categories, r.member_class AS resource_class"
     };
 }
 pub(crate) use entry_parts;
@@ -655,7 +656,7 @@ pub(crate) fn document_of(row: &PgRow, shared: Option<&str>) -> Result<String, A
 fn assembled(
     row: &PgRow,
     shared: Option<&str>,
-) -> Result<(String, Option<crate::access_log::member::Member>), AccessLogError> {
+) -> Result<(String, Option<Member>), AccessLogError> {
     let chain_seq: i64 = row.try_get("chain_seq")?;
     let columns = row_columns(row)?;
     let form: i16 = row.try_get("stored_form")?;
@@ -679,7 +680,7 @@ fn assembled(
 /// [`AccessLogError::Unreadable`] when the group's access details do not read.
 fn dress(
     row: &PgRow,
-    member: crate::access_log::member::Member,
+    member: Member,
     entry: AccessLogEntry,
 ) -> Result<AccessLogEntry, AccessLogError> {
     let chain_seq: i64 = row.try_get("chain_seq")?;
@@ -693,24 +694,27 @@ fn dress(
 
 /// The member the record `row` holds, with the uid of its group's entry;
 /// `None` for an entry, which names no group. A member's tombstone reads as
-/// a member with no EHR.
+/// a member with neither an EHR nor a party.
 ///
 /// # Errors
 /// The store errors when a column does not read, and
-/// [`AccessLogError::Unreadable`] when the member's result count is negative.
-pub(crate) fn member_of(
-    row: &PgRow,
-) -> Result<Option<(uuid::Uuid, crate::access_log::member::Member)>, AccessLogError> {
+/// [`AccessLogError::Unreadable`] when the member's result count is negative or
+/// its party does not read.
+pub(crate) fn member_of(row: &PgRow) -> Result<Option<(uuid::Uuid, Member)>, AccessLogError> {
     let Some(group) = row.try_get::<Option<uuid::Uuid>, _>("member_group")? else {
         return Ok(None);
     };
-    let Some(ehr_id) = row.try_get::<Option<uuid::Uuid>, _>("entry_ehr")? else {
-        return Ok(None);
+    let target = match row.try_get::<Option<uuid::Uuid>, _>("entry_ehr")? {
+        Some(ehr) => Target::Ehr(ehr),
+        None => match party_of(row)? {
+            Some(target) => target,
+            None => return Ok(None),
+        },
     };
     Ok(Some((
         group,
-        crate::access_log::member::Member {
-            ehr_id,
+        Member {
+            target,
             subject: row.try_get("member_subject")?,
             namespace: row.try_get("member_namespace")?,
             lookup_failed: row.try_get("member_failed")?,
@@ -727,6 +731,30 @@ pub(crate) fn member_of(
             categories: row.try_get("member_categories")?,
         },
     )))
+}
+
+/// The party the member `row` holds names, from its resource; `None` for one
+/// that names none.
+///
+/// # Errors
+/// The store errors when a column does not read, and
+/// [`AccessLogError::Unreadable`] for a class or an id this build does not
+/// write.
+fn party_of(row: &PgRow) -> Result<Option<Target>, AccessLogError> {
+    let Some(class) = row.try_get::<Option<&str>, _>("resource_class")? else {
+        return Ok(None);
+    };
+    let id: Option<&str> = row.try_get("resource_id")?;
+    match (
+        PartyClass::of_name(class),
+        id.and_then(stored_form::column_uuid),
+    ) {
+        (Some(class), Some(id)) => Ok(Some(Target::Party(id, class))),
+        _ => Err(AccessLogError::Unreadable {
+            chain_seq: row.try_get("chain_seq")?,
+            source: serde::de::Error::custom("a member's party does not read"),
+        }),
+    }
 }
 
 /// The columns of the record `row` holds that its renderer joins its stored

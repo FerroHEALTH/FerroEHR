@@ -54,11 +54,18 @@ use ferroehr::service::FerroEhrService;
 use ferroehr::telemetry::{self, indicators};
 use ferrohealth_telemetry::request_log::RequestLog;
 pub mod access_log;
+pub mod archive;
 pub mod audit_chain;
+pub mod audit_delivery;
 mod config_check;
 pub mod db_cmd;
 pub mod definitions;
+pub mod dump_load;
+pub mod ehr_access;
 pub mod instances;
+pub mod integrity;
+pub mod operator;
+pub mod party;
 pub mod party_binding;
 pub mod pmir;
 pub mod policy;
@@ -125,13 +132,14 @@ pub enum Command {
         #[arg(long, value_enum, default_value_t = ReportEvent::Start)]
         event: ReportEvent,
     },
-    /// The definition store: `load` templates from files before `serve`.
+    /// The definition store: `load` templates from files before `serve`, or
+    /// delete a template, an archetype or a stored query nothing uses.
     Definitions {
         /// Which step to run.
         #[command(subcommand)]
         cmd: definitions::DefinitionsCmd,
     },
-    /// The access log: seal a checkpoint, verify, export and import.
+    /// The access log: seal a checkpoint, verify, export, import and erase.
     AccessLog {
         /// Which step to run.
         #[command(subcommand)]
@@ -144,13 +152,17 @@ pub enum Command {
         #[command(subcommand)]
         cmd: audit_chain::AuditChainCmd,
     },
+    /// What whoever runs the server does to the record it holds.
+    #[command(flatten)]
+    Operator(operator::OperatorCmd),
     /// The party binding side table: `refill` it after a mapping change.
     PartyBinding {
         /// Which step to run.
         #[command(subcommand)]
         cmd: party_binding::PartyBindingCmd,
     },
-    /// The PMIR feed: list, retry or settle the messages refused, or read the patients back.
+    /// The PMIR feed: the messages refused, the patients read back and the
+    /// merges that were undone.
     Pmir {
         /// Which step to run.
         #[command(subcommand)]
@@ -203,12 +215,11 @@ pub(crate) async fn dispatch(cli: Cli) -> anyhow::Result<()> {
         Some(Command::Definitions { cmd }) => Box::pin(definitions::run(&cmd, config, set)).await,
         Some(Command::AccessLog { cmd }) => Box::pin(access_log::run(&cmd, config, set)).await,
         Some(Command::AuditChain { cmd }) => Box::pin(audit_chain::run(&cmd, config, set)).await,
+        Some(Command::Operator(cmd)) => cmd.run(config, set).await,
         Some(Command::PartyBinding { cmd }) => {
             Box::pin(party_binding::run(&cmd, config, set)).await
         }
-        Some(Command::Pmir { cmd }) => {
-            Box::pin(pmir::run(&cmd, &ferroehr::config::load(config, set)?)).await
-        }
+        Some(Command::Pmir { cmd }) => Box::pin(pmir::run(&cmd, config, set)).await,
         Some(Command::UsageReport { print: _, event }) => {
             usage_report_cmd::run(event, config, set).await
         }
@@ -805,7 +816,7 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     sampled.extend(audit_handle.as_ref().map(AuditHandle::runtime_pool));
     telemetry.start_samplers(sampled);
 
-    // `/management/env` and `GET {base}/admin/config` serve the whole config
+    // `/management/env` serves the whole config
     // tree, redacted by its `Secret`/`SecretUrl` leaf types.
     let env_snapshot = Arc::new(
         config
@@ -855,10 +866,14 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     tracing::info!(provider = ehr_index.name(), "EHR index provider");
 
     let audit_enabled = audit_sender.is_some();
-    let service = Arc::new(
-        assemble_service(&config, &pools, audit_sender, signer, deployment, ehr_index)?
-            .with_access_log(access_log.clone()),
-    );
+    let service = Arc::new(assemble_service(
+        &config,
+        &pools,
+        audit_sender,
+        signer,
+        deployment,
+        ehr_index,
+    )?);
     let publication = access_log::spawn_schedule(&config, &access_log)?;
     if audit_enabled {
         indicators.push(Arc::new(indicators::AccessLogCheckpointsHealth::new(

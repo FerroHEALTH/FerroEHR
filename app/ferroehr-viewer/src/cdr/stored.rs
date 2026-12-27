@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The CDR's stored queries: the versions of one
-//! (ITS-REST 1.1.0 Definition API), a run of one (Query API) and the
-//! deletion of one version (the CDR's own admin route).
+//! (ITS-REST 1.1.0 Definition API) and a run of one (Query API).
 
 use http::{Method, StatusCode};
 use openehr_its::rest::client::{Answer, ClientError, Request, path_segment};
@@ -137,37 +136,6 @@ impl Cdr {
         self.answer(&self.api, request, credential, StatusCode::OK)
             .await
             .map(drop)
-    }
-
-    /// Deletes the one version `version` of the stored query `name`
-    /// (`DELETE {ext}admin/query/{qualified_query_name}/{version}`, the
-    /// CDR's own admin route, which answers `204`).
-    ///
-    /// # Errors
-    /// Returns [`CdrError::Status`] for any answer but `204`, the `404` of a
-    /// version the CDR does not hold among them, and the errors of the call.
-    pub async fn delete_stored(
-        &self,
-        credential: &Credential,
-        name: &QualifiedQueryName,
-        version: QueryVersion,
-    ) -> Result<(), CdrError> {
-        let request = Request::new(
-            Method::DELETE,
-            format!(
-                "/admin/query/{}/{}",
-                path_segment(name),
-                path_segment(&version)
-            ),
-        );
-        self.answer(
-            &self.extensions,
-            request,
-            credential,
-            StatusCode::NO_CONTENT,
-        )
-        .await
-        .map(drop)
     }
 }
 

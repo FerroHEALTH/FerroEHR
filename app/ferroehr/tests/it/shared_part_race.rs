@@ -15,34 +15,11 @@
 )]
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use ferroehr::db::domain::DomainPools;
 use ferroehr::ids::EhrId;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::version_update::WriteRequest;
-
-/// Waits until a session of `db` waits on a lock.
-async fn queued(db: &testkit::TestDb) {
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    loop {
-        let waiting: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM pg_stat_activity \
-             WHERE datname = current_database() AND wait_event_type = 'Lock'",
-        )
-        .fetch_one(&db.pool())
-        .await
-        .expect("read the waiting sessions");
-        if waiting > 0 {
-            return;
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the commit reaches its part and waits on the other row"
-        );
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-}
 
 /// The ids of the shared parts `db` holds, and the shared part each commit
 /// audit names.
@@ -100,7 +77,9 @@ async fn a_commit_whose_part_commits_under_it_names_that_row() {
             .await
         })
     };
-    queued(&db).await;
+    testkit::lock_waits::queued(&db.pool(), 1)
+        .await
+        .expect("every write waits on the hold");
     other.commit().await.expect("commit the other writer");
     create
         .await
