@@ -27,7 +27,7 @@ const form = (field: FormField): TemplateForm => ({
     template: 't',
     language: 'en',
     settings: ['225', '238'],
-    groups: [{ name: 'g', archetype: null, fields: [field] }],
+    groups: [{ key: 't/x', sections: [], name: 'g', archetype: null, required: true, fields: [field] }],
 });
 
 const stored = { 'w|magnitude': '71.5', 'w|units': 'kg', 'w|magnitude_status': '~' };

@@ -71,6 +71,8 @@ mod ehrs;
 mod export;
 mod extract;
 #[cfg(test)]
+mod form_cards;
+#[cfg(test)]
 mod give;
 #[cfg(test)]
 mod help;

@@ -37,6 +37,9 @@ const PRECISION: &str = "vital_signs2/body_temperature/any_event:0/temperature|p
 /// The temperature's unit, as the form names it.
 pub(crate) const UNIT: &str = "vital_signs2/body_temperature/any_event:0/temperature|units";
 
+/// The magnitude of the pulse, an entry of its own.
+pub(crate) const PULSE: &str = "vital_signs2/pulse_heart_beat/any_event:0/rate|magnitude";
+
 /// The new composition page of the invented EHR.
 fn page() -> String {
     format!("/patients/{EHR}/compositions/new")
@@ -524,4 +527,29 @@ async fn a_site_without_a_territory_writes_no_composition() {
     commit(&viewer, &session, &posted())
         .await
         .assert_invalid_messages(&[("territory", "none")]);
+}
+
+/// Every value the form refuses is named by one answer, in whichever entry it
+/// stands.
+#[tokio::test]
+async fn a_commit_names_each_refused_value_and_nothing_is_sent() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_form(&viewer).await;
+    Mock::given(method("POST"))
+        .and(path_regex(r"/composition$"))
+        .respond_with(ResponseTemplate::new(201))
+        .expect(0)
+        .mount(&viewer.cdr)
+        .await;
+    let mut form = posted();
+    form.values.insert(TEMPERATURE, "warm");
+    form.values.insert(PULSE, "fast");
+    commit(&viewer, &session, &form)
+        .await
+        .assert_invalid_messages(&[
+            (&format!("values.{TEMPERATURE}"), "decimal"),
+            (&format!("values.{PULSE}"), "decimal"),
+        ])
+        .assert_valid(&[&format!("values.{UNIT}")]);
 }
