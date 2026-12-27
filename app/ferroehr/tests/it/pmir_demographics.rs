@@ -34,7 +34,6 @@ fn places() -> PatientSection {
         name: Some("/identities[id6]/details[id7]/items[id8]".to_owned()),
         birth_date: Some("/details[id2]/items[id4]".to_owned()),
         sex: Some("/details[id2]/items[id5]".to_owned()),
-        ..PatientSection::default()
     }
 }
 
