@@ -301,10 +301,20 @@ ORDER BY l/time_recorded/value DESC
 keeps the accesses a stated emergency admitted. AQL counts nothing of the log, so
 an application counts the rows of its own query.
 
+A reviewer who looks for one accessor, one login or one request compares its path:
+
+| Looking for | Compare |
+|---|---|
+| the party who accessed | `l/accessor/party/external_ref/id/value`, with `l/accessor/party/external_ref/namespace` and `l/accessor/party/external_ref/type` |
+| the login | `l/accessor/credential/issuer` and `l/accessor/credential/subject` |
+| one request | `l/channel/request_id` |
+| one record | `l/ehr_id/value` |
+
 An entry that was removed, because its retention ended or a law ordered it, leaves
 a tombstone, which is no `ACCESS_LOG_ENTRY`: no query answers it. `ferroehr
 access-log export` writes the log of one EHR with its entries and its
-tombstones, in the order the log holds them.
+tombstones, in the order the log holds them. That is the only way to find a removed
+entry, so a reviewer who does not know the EHR cannot find it.
 
 **The caller's authorisation selects the view, and no query widens it.**
 
@@ -336,7 +346,8 @@ them out with `AND NOT (l/accessor/kind/defining_code/code_string =
 'datasubject' AND l/items/rm_type = 'ACCESS_LOG_RECORD')`. Every read of the log
 writes an access-log entry whose item names the log it read, with the query named
 by its digest, and a refused read writes one too. A
-tombstone keeps no EHR, so a removed entry is read through the review.
+tombstone keeps no EHR: a removed entry is found by [exporting the log of its
+record](#reading-the-access-log-over-its-rest) alone.
 
 ### Restricting the subject view (EHDS Art. 9(3))
 

@@ -277,6 +277,8 @@ no contact point, no relative.
   patient by name, and count the party store and its backups among the
   places that identify your patients
   ([The pseudonymisation boundary](../pseudonymisation.md#the-subject-link-in-the-party-domain)).
+  The three values stand in the stored message too, until it is applied. A refused
+  message keeps them until an operator settles it.
 - **Only where nothing is.** A value is written where the `PERSON` holds none.
   What somebody wrote stays, and so does what the feed wrote before: a name that
   changes at the index later is not taken over.

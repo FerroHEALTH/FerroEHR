@@ -26,7 +26,9 @@ confirmed the event
   prune took events from is answered `410`.
 - **At least once.** The cursor moves only when the reader acknowledges. A
   reader that reads, delivers and stops before acknowledging reads the same
-  rows again, so a consumer deduplicates on `contribution_id`.
+  rows again, and a [lifted mark](#when-a-mark-is-lifted) brings back commits
+  a reader may know. A second event has the same `contribution_id`: take from
+  it what you do not hold yet.
 - **PHI-free envelopes.** An event carries ids, version numbers and metadata.
   To read the clinical content, a consumer calls the authenticated REST API.
 - **Commits never wait on a reader.** A reader that is down loses nothing inside
@@ -162,24 +164,49 @@ goes on in this order:
 
 1. Read from the record itself what was committed since the last event it
    handled, up to now, with an AQL query over that window. An EHR under a
-   restriction or a research objection is not in the answer. The feed no longer
+   restriction or a research objection is not in the answer, and neither is a
+   document under a restriction of its own. The feed no longer
    says which EHRs or parties were erased in it, so check the ones you hold.
-2. Acknowledge `pruned_through`.
+2. Go on from `pruned_through`. Acknowledge it when your cursor lies below it:
+   until then every read from the cursor answers `410`. A reader restored from a
+   backup can have its cursor above it already. It has nothing to acknowledge, and
+   reads with `after=<pruned_through>` until it is past its cursor.
 3. Read the feed as before. It serves some commits the first step already
-   found, so deduplicate on `contribution_id`.
+   found, by the same `contribution_id`.
 
-Until it acknowledges, every read from the cursor answers `410`.
+What a restriction or an objection kept out of the first step comes
+[when it is lifted](#when-a-mark-is-lifted).
 
-When the restriction or the objection of an EHR is lifted, the feed serves the
-reader every commit of that EHR, those it had before included, so it misses
-nothing that the first step left out. It says nothing of the EHR before that. The
-same holds for a new reader that reads the record before its first
-acknowledgement.
+A new reader does the same: it reads the record once, then the feed from the
+oldest event the outbox holds. Acknowledge only a `seq` you have read up to. An
+event acknowledged unread is not served again.
 
 A directive or an access policy can also keep data out of that query. When it
 ends, the feed serves the new `EHR_ACCESS` version of the EHR, and the reader reads
 that EHR again. After a change of the access policy, or of its own roles and
 grants, it does the first step again over the whole record.
+
+### When a mark is lifted
+
+While a restriction or a research objection stands, a read of the record shows
+nothing it hides, and the feed says nothing of it. The server does not know which
+readers read the record in that time. So when the last mark is lifted, the feed
+serves what it hid again, to every reader:
+
+- **The mark of an EHR:** every commit of that EHR, those from before the mark
+  included. A document that is still under a restriction of its own is left out.
+- **The restriction of one document:** every commit that wrote or attested the
+  document, once the EHR carries no mark either.
+
+A reader that had these commits already gets them a second time, with a new `seq`,
+the same `contribution_id` and the same `committed_at`. Do not skip an event because you
+know its `contribution_id`: look at its `versions`, and take each version you do not
+hold. You may have been refused one while the mark stood.
+
+The events are written before the mark goes, 500 commits at a time, so commits
+and other readers do not wait for a large record. The lift answers when they are
+all written. If it fails or is cut off before that, the mark stands and the feed
+still says nothing: lift it again.
 
 ### Granting a reader again
 
@@ -242,8 +269,9 @@ admitted. An erasure tombstone is served to every reader whatever the erased
 EHR's settings were, since the controller tells each recipient of an erasure
 (GDPR Art. 19).
 
-**An event left out arrives later.** The server remembers for each reader what it
-was not served. Once the mark is lifted, or the directive or the policy no longer
+**An event left out arrives later.** When a mark is lifted, the feed serves
+[what it hid](#when-a-mark-is-lifted) to every reader. The server also remembers for
+each reader what it was not served. Once the directive or the policy no longer
 denies the data, the event is in the feed for that reader, also when its cursor
 has passed the first row. The feed says nothing of it before. A consumer handles
 it as any other event, with three things to know:

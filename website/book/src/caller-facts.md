@@ -289,14 +289,16 @@ curl -sS "$API/query/aql" -H "Authorization: Bearer $TOKEN" -H "Content-Type: ap
   -d '{"q": "SELECT e/ehr_id/value FROM EHR e", "caseload": "all"}'
 
 # 2. Whom a record is about: the subject its status names, then that person with name,
-#    birth date and sex
-SUBJECT="$(curl -sS "$API/ehr/$EHR_ID/ehr_status" -H "Authorization: Bearer $TOKEN" \
-  | jq -r '.subject.external_ref.id.value')"
-jq -n --arg id "$SUBJECT" '{q: "SELECT p FROM PERSON p WHERE p/details/items/value/id = $id",
-    query_parameters: {id: $id}}' \
+#    birth date and sex, by the person's own id or by an identifier with its issuer
+curl -sS "$API/ehr/$EHR_ID/ehr_status" -H "Authorization: Bearer $TOKEN" \
+  | jq '.subject.external_ref | {q: "SELECT p FROM PERSON p WHERE p/uid/value LIKE $uid
+      OR (p/details/items/value/id = $id AND p/details/items/value/issuer = $issuer)",
+    query_parameters: {uid: "\(.id.value | split("::")[0])::*", id: .id.value, issuer: .namespace}}' \
   | curl -sS "$API/query/aql" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d @-
 ```
 
+If the second question finds two persons, the reference names nobody: show no name
+([whom the record is about](using-the-api/resources.md#whom-the-record-is-about)).
 The list holds only patients whose record the caller may read, and each record it
 names gets an entry in its access log. An application that signs in with SMART
 scopes needs the scope of a query, `user/aql-*.s`.

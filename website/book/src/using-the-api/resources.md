@@ -120,14 +120,25 @@ Precondition Failed** with the current version id in `ETag`.
 
 ### Whom the record is about
 
-`EHR_STATUS` names the subject by a reference and holds no name. When the
-reference is one of a `PERSON` of this server, AQL answers that `PERSON`, by its
-id or by the identifier it carries:
+`EHR_STATUS` names the subject by a reference, an id in a namespace, and holds no
+name. When the reference is one of a `PERSON` of this server, AQL answers that
+`PERSON`. The reference is the `PERSON`'s own id, or an identifier the `PERSON`
+carries, whose `issuer` is the namespace:
 
 ```sql
 SELECT p FROM PERSON p WHERE p/uid/value LIKE $person
-SELECT p FROM PERSON p WHERE p/details/items/value/id = $subject_id
+SELECT p FROM PERSON p
+WHERE p/details/items/value/id = $subject_id
+  AND p/details/items/value/issuer = $subject_namespace
 ```
+
+`$person` is the id followed by `::*`.
+
+Always compare the issuer. Hospital number 1234567 of one issuer and
+1234567 of another are two persons, and a query on the number alone shows the name of
+the wrong one. The two conditions of the query can also be met by two identifiers of one
+person, so check in the answer that one identifier holds both. If two persons are
+left, the reference tells neither: show no name.
 
 The names are in `PERSON.identities`, and the archetype of the `PERSON` says where a
 date of birth and a sex are. A person can hold several names, each with its

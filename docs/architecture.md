@@ -315,8 +315,9 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   `adl2_artefact` and `stored_query`; the change-event `event_outbox` with its
   `event_outbox_reader` cursors, which the readers the `read_change_feed`
   grants name move over the outbox feed (`extensions::outbox`), and
-  `event_outbox_withheld`, what a legal mark or a denial kept from a reader (a
-  lifted mark writes again for a reader that caught up outside the feed); and
+  `event_outbox_withheld`, what a legal mark or a denial kept from a reader (the
+  lift of the last mark writes the commits it hid again for every reader,
+  `extensions::outbox::lifted`); and
   `blob_ref`, which records that a version references an externalized
   multimedia blob so collection is an index probe rather than a scan of `node`.
   Each replica holds the addresses `template_ref` registers in memory
@@ -2519,6 +2520,8 @@ with since when (`ehr.undone_merges`, #8421), so the statement that opens a reco
 tells it at no cost and `ferroehr-notices` carries it. The applier writes the mark
 once the undoing stands, each look at the review writes it again where it is missing,
 the decision that closes the review takes it away, and every start marks what waits.
+A dump leaves it out, since the merge stands in the party store of the server that
+wrote it, and a mark of a merge that store does not hold is taken away (#8487).
 
 **The PMIR Patient Identity Consumer** (#5693,
 `service::demographic::identity_feed`). Under `[pix]` FerroEHR subscribes to
