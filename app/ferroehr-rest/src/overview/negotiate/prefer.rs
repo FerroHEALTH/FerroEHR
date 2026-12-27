@@ -211,15 +211,16 @@ pub(crate) async fn shown(
     minimal_status: StatusCode,
     representation: impl Future<Output = Result<Response, RestError>>,
 ) -> Response {
-    let status = match representation.await {
+    let (status, cause) = match representation.await {
         Ok(rendered) if rendered.status().is_success() => {
             return declaring(rendered, AppliedPreference::Representation);
         }
-        Ok(refused) => refused.status(),
-        Err(error) => error.status(),
+        Ok(refused) => (refused.status(), None),
+        Err(error) => (error.status(), error.fault()),
     };
     tracing::warn!(
         status = status.as_u16(),
+        cause,
         "a stored write is answered without its representation, which could not be read or rendered"
     );
     declaring(empty(minimal_status), AppliedPreference::Minimal)

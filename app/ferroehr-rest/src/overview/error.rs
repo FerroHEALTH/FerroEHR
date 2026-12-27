@@ -59,6 +59,16 @@ impl RestError {
         self.error.status()
     }
 
+    /// The curated message of a server fault, for a log line; `None` for a
+    /// refusal, whose message may repeat what the request sent.
+    #[must_use]
+    pub(crate) fn fault(self) -> Option<String> {
+        match self.error {
+            ApiError::Internal(message) | ApiError::ServiceUnavailable(message) => Some(message),
+            _ => None,
+        }
+    }
+
     /// Whether the access evaluator refused, under a `refused-*` code.
     #[must_use]
     pub(crate) fn is_the_evaluators(&self) -> bool {

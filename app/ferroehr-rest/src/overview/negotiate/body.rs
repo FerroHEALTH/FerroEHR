@@ -277,8 +277,7 @@ fn no_xml_form(
 ) -> Response {
     if ferroehr::error::stored_incomplete(stored) {
         return ApiError::NotAcceptable(
-            "this version is incomplete and lacks a value the XML schema demands; request it as \
-             application/json"
+            "this version lacks a value the XML schema demands; request it as application/json"
                 .to_owned(),
         )
         .into_response_body();

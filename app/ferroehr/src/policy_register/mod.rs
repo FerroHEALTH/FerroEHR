@@ -231,7 +231,9 @@ impl LiveRegisters {
     /// As [`Self::refresh`].
     pub async fn refresh_if_stale(&self) -> Result<(), RegisterError> {
         if self.listened.must_read() {
-            self.refresh().await?;
+            self.refresh()
+                .await
+                .inspect_err(|_| self.listened.mark_stale())?;
         }
         Ok(())
     }
@@ -277,7 +279,9 @@ impl LiveRegisters {
     ) -> Result<(), RegisterError> {
         // NOTE: our own design (#6048), the pending notification is taken: `heads` is newer.
         let _notified = self.listened.must_read();
-        self.install(&heads.registers).await?;
+        self.install(&heads.registers)
+            .await
+            .inspect_err(|_| self.listened.mark_stale())?;
         self.confirmed.fetch_max(heads.revision, Ordering::AcqRel);
         Ok(())
     }
@@ -411,5 +415,25 @@ mod tests {
     #[test]
     fn the_shipped_map_is_the_category_default() {
         assert!(!shipped_categories().is_empty());
+    }
+
+    /// Registers that could not be read stay pending, so the next request or
+    /// notification reads them again.
+    #[tokio::test]
+    async fn a_failed_read_leaves_the_registers_to_be_read_again() {
+        let pool = PgPool::connect_lazy("postgres://localhost/unused").expect("a lazy pool");
+        pool.close().await;
+        let live = LiveRegisters::new(pool);
+        live.listened.connected().await;
+        live.refresh_if_stale().await.expect_err("a closed pool");
+        assert!(live.listened.must_read(), "a failed refresh stays pending");
+        let heads = policy_register::PolicyHeads {
+            registers: vec![(Register::AuditCategories.as_str().to_owned(), 1)],
+            access_policy: 0,
+            revision: 1,
+        };
+        live.confirm(&heads).await.expect_err("a closed pool");
+        assert!(!live.holds(1), "nothing is confirmed");
+        assert!(live.listened.must_read(), "a failed confirm stays pending");
     }
 }
