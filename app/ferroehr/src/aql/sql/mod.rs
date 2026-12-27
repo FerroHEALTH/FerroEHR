@@ -54,6 +54,7 @@ mod param;
 mod pinned;
 mod predicate;
 mod project;
+mod range;
 pub mod readers;
 mod scope;
 mod select;

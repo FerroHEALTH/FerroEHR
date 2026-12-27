@@ -1,0 +1,1 @@
+- **An AQL count or a list ordered by a measured value answers faster when the query names the archetype.** A condition on a magnitude, an event time or a history origin now enters through the index on that value together with the archetype, when the statement reads every match; `=` and `matches` on a magnitude use the index too. The answers are the same (#8473).

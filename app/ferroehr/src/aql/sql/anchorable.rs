@@ -8,7 +8,7 @@
 
 use openehr_query::lexer::CompOp;
 
-use crate::aql::ir::{self, Coercion, LeafPath, Operand, PathTarget, QueryDomain, TypedLit};
+use crate::aql::ir::{self, Bind, Coercion, LeafPath, Operand, PathTarget, QueryDomain, TypedLit};
 
 use super::Builder;
 use super::anchor::{RangeEntry, Ranged, leaf_step, ranged, text_leaf};
@@ -23,11 +23,11 @@ pub(super) enum Anchorable<'q> {
         leaf: &'q LeafPath,
         texts: Vec<&'q str>,
     },
-    /// The range comparisons of one leaf, each operator with its bound.
+    /// The range comparisons of one leaf and what each keeps.
     Range {
         leaf: &'q LeafPath,
         ranged: Ranged,
-        bounds: Vec<(CompOp, &'q Operand)>,
+        bounds: Vec<Bound<'q>>,
     },
     /// An `EXISTS` of a path whose last node step binds only types
     /// `idx_node_hot_ehr_entry` holds, in a clinical statement that streams
@@ -36,6 +36,15 @@ pub(super) enum Anchorable<'q> {
     /// A `LIKE` that names a part of a text, or an `OR` that holds one, each
     /// arm of which an index of the party store serves.
     Part { arms: Vec<Arm<'q>> },
+}
+
+/// The values one comparison of a range leaf keeps.
+#[derive(Clone, Copy)]
+pub(super) enum Bound<'q> {
+    /// Those the operator relates to the bound.
+    Compared(CompOp, &'q Operand),
+    /// Those of a `matches` list, which is never empty.
+    OneOf(&'q [Bind]),
 }
 
 impl<'a> Builder<'a> {
@@ -80,21 +89,10 @@ impl<'a> Builder<'a> {
                         found.push(Anchorable::Part { arms });
                     }
                 }
-                // NOTE: AQL QUERY master03 §WHERE (`identifiedExpr`): the grammar puts the
-                // path on the left of a comparison and the terminal on its right.
-                ir::Expr::Compare {
-                    lhs: Operand::Path(PathTarget::Data(leaf)),
-                    op,
-                    rhs: bound @ (Operand::Literal(_) | Operand::Param(_)),
-                    coercion,
-                } if self.range_entry != RangeEntry::Off => {
-                    let Some(reads) = ranged(leaf, *op, *coercion) else {
-                        continue;
-                    };
-                    let leaf: &LeafPath = leaf;
-                    if !leaf_step(self.ir, leaf).is_some_and(|(types, _)| reads.binds(types))
-                        || self.archetype_leads(leaf)
-                    {
+                ir::Expr::Compare { .. } | ir::Expr::Matches { .. }
+                    if let Some((leaf, reads, bound)) = self.bounded(expr) =>
+                {
+                    if self.archetype_leads(leaf) && !self.reads_every_match(filter, leaf) {
                         continue;
                     }
                     let same = found.iter_mut().find_map(|conjunct| match conjunct {
@@ -106,11 +104,11 @@ impl<'a> Builder<'a> {
                         _ => None,
                     });
                     match same {
-                        Some(bounds) => bounds.push((*op, bound)),
+                        Some(bounds) => bounds.push(bound),
                         None => found.push(Anchorable::Range {
                             leaf,
                             ranged: reads,
-                            bounds: vec![(*op, bound)],
+                            bounds: vec![bound],
                         }),
                     }
                 }
@@ -126,6 +124,37 @@ impl<'a> Builder<'a> {
             }
         }
         found
+    }
+
+    /// The leaf `expr` compares with a bound or a list a range index serves,
+    /// what it reads of a node row and what it keeps.
+    fn bounded<'q>(&self, expr: &'q ir::Expr) -> Option<(&'q LeafPath, Ranged, Bound<'q>)> {
+        if self.range_entry == RangeEntry::Off {
+            return None;
+        }
+        let (leaf, op, coercion, bound): (&LeafPath, _, _, _) = match expr {
+            // NOTE: AQL QUERY master03 §WHERE (`identifiedExpr`): the grammar puts the
+            // path on the left of a comparison and the terminal on its right.
+            ir::Expr::Compare {
+                lhs: Operand::Path(PathTarget::Data(leaf)),
+                op,
+                rhs: bound @ (Operand::Literal(_) | Operand::Param(_)),
+                coercion,
+            } => (leaf, *op, *coercion, Bound::Compared(*op, bound)),
+            ir::Expr::Matches {
+                path: PathTarget::Data(leaf),
+                values,
+                coercion: Coercion::Magnitude,
+            } if !values.is_empty() => {
+                let bound = Bound::OneOf(values);
+                (leaf, CompOp::Eq, Coercion::Magnitude, bound)
+            }
+            _ => return None,
+        };
+        let reads = ranged(leaf, op, coercion)?;
+        leaf_step(self.ir, leaf)
+            .is_some_and(|(types, _)| reads.binds(types))
+            .then_some((leaf, reads, bound))
     }
 
     /// The leaf `expr` compares and the texts it compares it with, when `expr`
@@ -173,31 +202,6 @@ impl<'a> Builder<'a> {
             }
             _ => None,
         }
-    }
-
-    /// Whether the archetype of `leaf`'s source, rather than a range on the
-    /// leaf, is the statement's entry: the source names an archetype and the
-    /// node the range reads does not. The range indexes key a row by its own
-    /// `archetype_node_id`, and an at-code such as `at0004` is shared by every
-    /// archetype, so it keeps the rows of all of them (#7554). No openEHR spec
-    /// governs access paths: our own design.
-    fn archetype_leads(&self, leaf: &LeafPath) -> bool {
-        let names_archetype = |constraint: Option<&ir::ArchetypeConstraint>| {
-            matches!(
-                constraint,
-                Some(ir::ArchetypeConstraint::Archetype(_) | ir::ArchetypeConstraint::Param(_))
-            )
-        };
-        let source = match self.ir.sources.get(leaf.source.0) {
-            Some(ir::Source::Rm(source)) => source.constraint.archetype.as_ref(),
-            _ => None,
-        };
-        // The node the range reads is the last structure step, or the source itself.
-        let step = match leaf.anchor.last() {
-            Some(step) => step.predicate.as_ref().and_then(|p| p.archetype.as_ref()),
-            None => source,
-        };
-        names_archetype(source) && !names_archetype(step)
     }
 
     /// Whether an equality of `leaf` with one of `texts` has an anchor: the
@@ -307,14 +311,16 @@ mod tests {
         let sibling = ["c/uid/value, ", units].concat();
         let equal = [leaf, " = 7"].concat();
         // The OBSERVATION's archetype is the entry over a range on an at-code
-        // node, so a range fences nothing there; an equality still does.
+        // node, so a range fences nothing there unless the statement reads every
+        // match (#8473); an equality of a text still does.
         for (select, filter, fenced) in [
             ("c/uid/value", Some(over.as_str()), false),
             (projected.as_str(), Some(over.as_str()), false),
             (sibling.as_str(), Some(over.as_str()), false),
             (sibling.as_str(), Some(kpa.as_str()), true),
             (time, Some(over.as_str()), false),
-            (count.as_str(), Some(over.as_str()), false),
+            (count.as_str(), Some(over.as_str()), true),
+            (count.as_str(), Some(equal.as_str()), true),
             ("c/uid/value", Some(equal.as_str()), false),
             ("c/uid/value", None, false),
         ] {
@@ -343,6 +349,59 @@ mod tests {
                       CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.timed.v1] \
                       WHERE o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/magnitude > 7";
         assert_eq!(walked_and_built(shared), (0, false, 0), "{shared}");
+    }
+
+    /// Beside an archetype the ranges of a statement that reads every match are
+    /// one entry with it, and none where another entry may read less or the
+    /// statement may stop at its LIMIT (#8473).
+    #[test]
+    fn a_range_beside_an_archetype_enters_with_it_when_every_match_is_read() {
+        let items = "o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/magnitude";
+        let over = [items, " > 7"].concat();
+        let count = "count(o)";
+        let from = "FROM EHR e CONTAINS COMPOSITION c \
+                    CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.timed.v1]";
+        let time = "o/data[at0001]/events[at0002]/time/value > '2026-01-01'";
+        let named = "e/ehr_id/value = '7d44b88c-4199-4bad-97dc-d78268e01398'";
+        for (select, filter, order, walked, built) in [
+            (count, over.clone(), "", 1, 1),
+            (count, [&over, " AND ", time].concat(), "", 2, 1),
+            (count, [items, " matches {7, 8}"].concat(), "", 1, 1),
+            (
+                "o",
+                over.clone(),
+                [" ORDER BY ", items].concat().as_str(),
+                1,
+                1,
+            ),
+            (
+                "o",
+                over.clone(),
+                " ORDER BY c/context/start_time/value",
+                0,
+                0,
+            ),
+            ("o", over.clone(), "", 0, 0),
+            (
+                count,
+                [&over, " AND c/context/start_time/value > '2026'"].concat(),
+                "",
+                0,
+                0,
+            ),
+            (count, [&over, " AND ", named].concat(), "", 0, 0),
+            (count, [&over, " OR ", &over].concat(), "", 0, 0),
+        ] {
+            let aql = format!("SELECT {select} {from} WHERE {filter}{order}");
+            assert_eq!(walked_and_built(&aql), (walked, walked > 0, built), "{aql}");
+        }
+        let every = [
+            "SELECT count(o) FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c \
+             CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.timed.v1] WHERE ",
+            over.as_str(),
+        ]
+        .concat();
+        assert_eq!(walked_and_built(&every), (0, false, 0), "{every}");
     }
 
     /// A statement over an OBSERVATION that names no archetype, whose ranges
@@ -383,7 +442,8 @@ mod tests {
                 1,
             ),
             (format!("{items}/value/value matches {{'a', 'b'}}"), 1),
-            (format!("{items}/value/magnitude = 7"), 0),
+            (format!("{items}/value/magnitude = 7"), 1),
+            (format!("{items}/value/magnitude matches {{7, 8}}"), 1),
             (format!("{items}/value/magnitude != 7"), 0),
             (
                 format!("{items}/value/magnitude > 1 OR {items}/value/magnitude > 1"),

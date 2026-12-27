@@ -1,15 +1,18 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! What the `OR` of the viewer's query builder costs over a whole CDR (#8300).
+//! What a condition on a value costs over a whole CDR: the `OR` of the
+//! viewer's query builder (#8300), and a comparison beside an archetype (#8473).
 //!
 //! "At least 350" also has to find a value stored as "> 300", so the builder
 //! compares the magnitude or reads its `magnitude_status` (RM `data_types`,
 //! `DV_QUANTIFIED.magnitude_status`). A range has an index anchor only as a
-//! conjunct of its own, and none under an archetype source over an at-code
-//! node (#7554), which is what the builder writes. The case prints the time,
-//! the buffers and the estimated cost of both forms, and bounds none. No
-//! openEHR spec governs access paths: our own design.
+//! conjunct of its own. Beside an archetype over an at-code node, which is what
+//! the builder writes, a statement that reads every match enters by the archetype
+//! and the range together (`ferroehr::aql::sql`, #8473). The case prints the
+//! time, the buffers and the estimated cost of each form. It bounds only the
+//! buffers of the count beside an archetype, against the same count entered by
+//! the archetype alone. No openEHR spec governs access paths: our own design.
 
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::query::request::AqlQueryRequest;
@@ -71,6 +74,23 @@ async fn store(svc: &FerroEhrService, pool: &PgPool) {
     }
 }
 
+/// Prints what `aql` costs with the store in memory, as `what`, and returns
+/// the buffers it read.
+async fn measured(pool: &PgPool, what: &str, aql: &str) -> f64 {
+    // The second run, with the store in memory.
+    explain(pool, aql, true).await;
+    let plan = explain(pool, aql, true).await;
+    println!(
+        "{what}: {} ms, {} buffers, estimated cost {}",
+        plan[0]["Execution Time"],
+        plan[0]["Plan"]["Shared Hit Blocks"],
+        plan[0]["Plan"]["Total Cost"]
+    );
+    plan[0]["Plan"]["Shared Hit Blocks"]
+        .as_f64()
+        .expect("the root plan node reports its buffers")
+}
+
 /// The one number `aql` counts.
 async fn counted(svc: &FerroEhrService, aql: &str) -> Value {
     svc.execute_aql(aql, None, &AqlQueryRequest::default())
@@ -121,16 +141,52 @@ async fn the_or_of_the_query_builder_is_measured_against_the_comparison_alone() 
                  WHERE {filter} ORDER BY c/context/start_time/value DESC LIMIT 50"
             );
             for (shape, aql) in [("count", count(source, filter)), ("list", list)] {
-                // The second run, with the store in memory.
-                explain(&pool, &aql, true).await;
-                let plan = explain(&pool, &aql, true).await;
-                println!(
-                    "{what}, {form}, {shape}: {} ms, {} buffers, estimated cost {}",
-                    plan[0]["Execution Time"],
-                    plan[0]["Plan"]["Shared Hit Blocks"],
-                    plan[0]["Plan"]["Total Cost"]
-                );
+                measured(&pool, &format!("{what}, {form}, {shape}"), &aql).await;
             }
         }
+    }
+
+    // A condition said twice under an `OR` answers the same and has no entry of
+    // its own, so the statement enters by the archetype alone (#8473).
+    let magnitude = format!("{VALUE}/magnitude");
+    for (what, condition, most) in [
+        ("one value in thirty", format!("{magnitude} >= 350"), 0.2),
+        ("one value", format!("{magnitude} = 350"), 0.2),
+        (
+            "two values",
+            format!("{magnitude} matches {{350, 351}}"),
+            0.2,
+        ),
+        (
+            "a window",
+            format!("{magnitude} >= 350 AND {magnitude} < 353"),
+            0.2,
+        ),
+        ("every value", format!("{magnitude} >= 0"), 1.5),
+    ] {
+        let twice = format!("({condition}) OR ({condition})");
+        let (entered, plain) = (count(named, &condition), count(named, &twice));
+        assert_eq!(
+            counted(&svc, &entered).await,
+            counted(&svc, &plain).await,
+            "{what}: the entry changes no count"
+        );
+        let entry = measured(&pool, &format!("{what}, by the value, count"), &entered).await;
+        let archetype = measured(&pool, &format!("{what}, by the archetype, count"), &plain).await;
+        let page = |filter: &str| {
+            format!(
+                "SELECT c/uid/value AS uid, {magnitude} AS m FROM EHR e CONTAINS COMPOSITION c \
+                 CONTAINS OBSERVATION {named} WHERE {filter} ORDER BY {magnitude} DESC LIMIT 50"
+            )
+        };
+        for (entry, filter) in [("value", &condition), ("archetype", &twice)] {
+            let what = format!("{what}, by the {entry}, ordered list");
+            measured(&pool, &what, &page(filter)).await;
+        }
+        assert!(
+            entry <= archetype * most,
+            "{what}: the count reads at most {most} of the {archetype} buffers it reads by the \
+             archetype alone: {entry}"
+        );
     }
 }
