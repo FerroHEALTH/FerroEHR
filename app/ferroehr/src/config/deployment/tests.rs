@@ -604,12 +604,10 @@ fn a_patient_index_whose_merges_are_not_followed_is_a_gap() {
 
     let mut follows = asks(SubjectIndex::Pixm);
     follows.pix = Some(PixConfig::default());
-    for config in [follows, asks(SubjectIndex::Local)] {
-        assert_eq!(
-            DeploymentPosture::evaluate(&config, &distinct_clusters()).gaps,
-            Vec::<DeploymentGap>::new()
-        );
-    }
+    let gaps =
+        |config: &FerroEhrConfig| DeploymentPosture::evaluate(config, &distinct_clusters()).gaps;
+    assert_eq!(gaps(&follows), []);
+    assert_eq!(gaps(&asks(SubjectIndex::Local)), []);
 }
 
 /// The category map is the audit category register, so a map that
