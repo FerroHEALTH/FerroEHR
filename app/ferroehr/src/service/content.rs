@@ -17,6 +17,7 @@
               which has no typed form"
 )]
 
+use openehr_base::prelude::UidBasedId;
 use openehr_rm::prelude::Composition;
 use serde_json::Value;
 
@@ -75,16 +76,13 @@ impl Content<Composition> {
     #[must_use]
     pub fn uid(&self) -> Option<&str> {
         match self {
-            Content::Read(rm) => rm.uid.as_ref().map(|uid| uid.value()),
+            Content::Read(rm) => rm.uid.as_ref().map(UidBasedId::value),
             Content::Lacking(value) => value.pointer("/uid/value").and_then(Value::as_str),
         }
     }
 }
 
-impl<T> WriteRequest<Content<T>>
-where
-    Body: From<T>,
-{
+impl<T> WriteRequest<Content<T>> {
     /// The request over the body of `kind` it commits.
     ///
     /// A demographic draft is always its canonical value, which its checks read
@@ -97,7 +95,10 @@ where
     pub(in crate::service) fn into_body(
         self,
         kind: Kind,
-    ) -> Result<WriteRequest<Body>, ServiceError> {
+    ) -> Result<WriteRequest<Body>, ServiceError>
+    where
+        Body: From<T>,
+    {
         let (incomplete, signed) = (self.may_lack_values(), self.signature.is_some());
         self.try_map(|content| match content {
             Content::Read(rm) if incomplete && kind.is_demographic() => {

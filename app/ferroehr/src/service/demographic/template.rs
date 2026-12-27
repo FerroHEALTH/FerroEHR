@@ -469,12 +469,11 @@ pub(crate) fn demographic_rules(
     };
     let typed_rm = match body {
         Body::Canonical(data) => {
-            match kind {
-                Kind::PartyRelationship => relationship_check(data, incomplete)?,
-                _ => {
-                    let container = container.ok_or_else(missing)?;
-                    party_invariants(kind.as_str(), data, incomplete, container)?;
-                }
+            if kind == Kind::PartyRelationship {
+                relationship_check(data, incomplete)?;
+            } else {
+                let container = container.ok_or_else(missing)?;
+                party_invariants(kind.as_str(), data, incomplete, container)?;
             }
             return Ok(None);
         }
