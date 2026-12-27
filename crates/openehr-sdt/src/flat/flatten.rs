@@ -114,6 +114,18 @@ fn fill<'a, I: Instance<'a>>(
     let scheme_in_ctx = ctx.children.contains_key("id_scheme");
     let root = doc.occurrence_mut(&wt.tree.id, None);
     walk(&wt.tree, composition, root, reached);
+    if let Some(setting) = composition.attr("context").and_then(|c| c.attr("setting"))
+        && !crate::flat::ctx_emit::setting_fits_ctx(setting)
+        && let Some(context) = wt.tree.children.iter().find(|c| c.aql_path == "/context")
+    {
+        let slot = root.occurrence_mut(&context.id, None);
+        map::emit::emit_leaf(
+            setting,
+            "DV_CODED_TEXT",
+            None,
+            slot.occurrence_mut("setting", None),
+        );
+    }
     match composition.attr("composer") {
         Some(composer) if !map::parties::ref_type_survives(composer, "PERSON") => {
             if let Some(raw) = composer.to_raw() {

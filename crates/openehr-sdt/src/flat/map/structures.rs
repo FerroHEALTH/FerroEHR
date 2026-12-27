@@ -596,15 +596,17 @@ mod tests {
 
         // A bare (non-versioned) composition uid names the versioned object.
         let mut bare = SimNode::default();
-        bare.attrs.insert(
-            "composition_uid".into(),
-            json!("4cdc3017-cf42-4f2f-9c5e-5f39e8e64a7e"),
-        );
+        // master05 §INSTRUCTION_DETAILS: the three rows are `Required: yes`.
+        for (suffix, value) in [
+            ("composition_uid", "4cdc3017-cf42-4f2f-9c5e-5f39e8e64a7e"),
+            ("path", "/content[x]"),
+            ("activity_id", "activities[at0001]"),
+        ] {
+            bare.attrs.insert(suffix.into(), json!(value));
+        }
         let (_, v) = build_rm_attr("_instruction_details", &[bare], "ACTION", "p")
             .unwrap()
             .unwrap();
-        // The bare node carries no `|activity_id`, which INSTRUCTION_DETAILS
-        // makes mandatory, so the partial object is read where it stands.
         let Attr::One(RmValue::Object(details)) = v else {
             panic!("an INSTRUCTION_DETAILS object, got {v:?}")
         };

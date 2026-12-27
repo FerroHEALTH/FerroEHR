@@ -235,3 +235,29 @@ fn a_time_at_the_epoch_is_kept() {
         .to_string();
     assert!(text.contains("1970-01-01T00:00:00Z"), "{text}");
 }
+
+/// master05 §`EVENT_CONTEXT`, `/setting`: a setting `ctx/setting` cannot carry,
+/// here one with its rubric in another language, is written on its path and
+/// reads back as it is stored. A code of the openEHR group is no external one,
+/// so it needs no `|terminology` (master05 §`DV_CODED_TEXT`).
+#[test]
+fn a_setting_with_another_rubric_reads_back() {
+    let wt = template();
+    let mut doc = document(&[]);
+    let setting = "test_all_types/context/setting";
+    doc.insert(format!("{setting}|code"), json!("225"));
+    doc.insert(format!("{setting}|value"), json!("hogar"));
+    let built = composition_from_flat(&doc, &wt, NOW).unwrap_or_else(|e| panic!("{e}"));
+    let stored = &built["context"]["setting"];
+    assert_eq!(stored["value"], json!("hogar"));
+    assert_eq!(
+        stored["defining_code"]["terminology_id"]["value"],
+        json!("openehr")
+    );
+
+    let flat = composition_to_flat(&built, &wt).unwrap_or_else(|e| panic!("{e}"));
+    assert!(!flat.contains_key("ctx/setting"), "one form alone");
+    assert_eq!(flat[&format!("{setting}|value")], json!("hogar"));
+    let again = composition_from_flat(&flat, &wt, NOW).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(again["context"]["setting"], *stored);
+}

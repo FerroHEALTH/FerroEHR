@@ -357,7 +357,13 @@ fn merge_root_ctx_spellings(ctx_node: Option<&SimNode>, data_root: &SimNode) -> 
     fill("location", context_attr("_location", ""));
     fill(
         "setting",
-        context_attr("setting", "code").or_else(|| context_attr("setting", "value")),
+        // A setting the group does not have stands on its path alone.
+        context_attr("setting", "code")
+            .or_else(|| context_attr("setting", "value"))
+            .filter(|token| {
+                let token = token.as_str();
+                token.is_some_and(|token| map::coded_from_group("setting", token).is_ok())
+            }),
     );
     if merged.is_empty() {
         None
@@ -949,9 +955,15 @@ fn direct_rm_path(host: &str, seg: &str) -> Option<DirectPath> {
             attr: "width",
             rm_type: "DV_DURATION",
         },
-        ("INTERVAL_EVENT", "math_function") => Leaf {
+        ("INTERVAL_EVENT", "math_function") => CodedGroup {
             attr: "math_function",
-            rm_type: "DV_CODED_TEXT",
+            group: "event_math_function",
+        },
+        // RM `participation.adoc` has `performer` 1..1, which a template that constrains the
+        // participation need not name.
+        ("PARTICIPATION", "performer") => Leaf {
+            attr: "performer",
+            rm_type: "PARTY_PROXY",
         },
         // master05 §EVENT_CONTEXT `/start_time` and `/setting`.
         ("EVENT_CONTEXT", "start_time") => Leaf {
@@ -1095,7 +1107,9 @@ fn build_party_ref(node: &SimNode, path: &str) -> Result<Obj, FlatError> {
 }
 
 /// The DV_CODED_TEXT of a direct path bound to an openEHR group: a bare
-/// `|code` resolves its rubric (master06 §setting), `|value` stands as given.
+/// `|code` resolves its rubric (master06 §setting), `|value` stands as given,
+/// and a code of the group is no external one, so it needs no `|terminology`
+/// (master05 §DV_CODED_TEXT).
 ///
 /// # Errors
 /// [`FlatError`] from the leaf build.
@@ -1109,8 +1123,21 @@ fn coded_group_value(node: &SimNode, group: &str, sub_path: &str) -> Result<Obj,
             map::known::refuse_unread(node, "DV_CODED_TEXT", "", &|| sub_path.to_owned())?;
             map::coded_from_group(group, code).map_err(|e| e.under(|| format!("{sub_path}|code")))
         }
+        None if !node.attrs.contains_key("terminology") && names_code_of(node, group) => {
+            let mut named = node.clone();
+            named
+                .attrs
+                .insert(Cow::Borrowed("terminology"), Value::from("openehr"));
+            map::build_leaf(&named, "DV_CODED_TEXT", sub_path)
+        }
         None => map::build_leaf(node, "DV_CODED_TEXT", sub_path),
     }
+}
+
+/// Whether the `|code` of `node` is one of the openEHR `group`.
+fn names_code_of(node: &SimNode, group: &str) -> bool {
+    let code = node.attrs.get("code").and_then(Value::as_str);
+    code.is_some_and(|code| openehr_term::bundle::openehr().is_valid_code(group, code))
 }
 
 /// Builds an `ACTION.ism_transition` from `/current_state`, `/transition`,
@@ -1162,7 +1189,10 @@ fn build_ism_coded(node: &SimNode, group: Option<&str>, path: &str) -> Result<Ob
         map::known::refuse_unread(node, "DV_CODED_TEXT", "", &|| path.to_owned())?;
         return map::coded_from_group(group, code).map_err(|e| e.under(|| format!("{path}|code")));
     }
-    map::build_leaf(node, "DV_CODED_TEXT", path)
+    match group {
+        Some(group) => coded_group_value(node, group, path),
+        None => map::build_leaf(node, "DV_CODED_TEXT", path),
+    }
 }
 
 /// Apply one `_`-segment RM attribute family onto the RM object under
@@ -1887,13 +1917,14 @@ mod tests {
 
     /// ITS-JSON `Data_structures/HISTORY.json` gives `events` `minItems: 1`,
     /// so neither a synthesised nor a completed HISTORY carries `events: []`.
+    /// Its `origin` is a time only the document or its context gives.
     #[test]
     fn a_history_without_an_event_carries_no_events_member() {
         let built = structural_container("HISTORY", "at0001", "History").unwrap();
         assert!(!built.is_set("events"), "{built:?}");
         let mut obj = access::construct("HISTORY").unwrap();
         fill_structural_mandatory(&mut *obj, "HISTORY").unwrap();
-        assert!(obj.is_set("origin") && !obj.is_set("events"), "{obj:?}");
+        assert!(!obj.is_set("origin") && !obj.is_set("events"), "{obj:?}");
     }
 
     /// The two `_` families a PARTY leaf consumes itself.
