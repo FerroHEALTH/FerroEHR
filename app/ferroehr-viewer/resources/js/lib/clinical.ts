@@ -22,15 +22,31 @@ export function aboutText(about: About, words: Pick<EntryWords, 'about' | 'anoth
 }
 
 /**
- * The lists a problem stands in: `open` when no end is recorded, `history` when the record says that it
- * is past or inactive and names no end, and `ended`. A problem is called active only where the record
+ * The lists a problem stands in: `open` when no end is recorded or it came back or is in remission, `history` when the record says that it
+ * is past or inactive, and `ended`. A problem is called active only where the record
  * says so; the archetype gives a missing date of resolution no meaning.
  */
 export type ProblemList = 'open' | 'history' | 'ended';
 
+/**
+ * When a problem ended or went into remission (`problem_diagnosis` `at0030` holds either), in words: the bare
+ * date beside a standing that says which, and with its meaning beside any other; `null` without a date.
+ */
+export function useEnded(): (problem: Problem) => string | null {
+    const t = useViewerMessages().problems;
+    const { day } = useRecorded();
+    return ({ resolved, standing }) => {
+        if (resolved === null) return null;
+        const date = day(resolved);
+        return standing === 'resolved' || standing === 'remission' ? date : fill(t.ended, { date });
+    };
+}
+
 /** The list each standing belongs to. */
 const LISTED: Readonly<Record<ProblemStanding, ProblemList>> = {
     active: 'open',
+    relapsed: 'open',
+    remission: 'open',
     open: 'open',
     past: 'history',
     inactive: 'history',

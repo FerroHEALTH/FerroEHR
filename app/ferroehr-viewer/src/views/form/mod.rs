@@ -11,6 +11,7 @@
 //! composition they sit under, which no specification governs: our own
 //! design, as the canvas draws one card per archetype.
 
+mod asked;
 mod duration;
 mod event;
 pub(crate) mod kinds;
@@ -430,13 +431,18 @@ fn label(node: &WebTemplateNode) -> String {
 
 impl Field {
     fn of(field: &FormField<'_>) -> Self {
-        let inputs: Vec<Input> = field
+        let mut inputs: Vec<Input> = field
             .node
             .inputs
             .iter()
             .map(|input| Input::of(&field.key, input))
             .chain(proportion_type(field))
             .collect();
+        if let Some(terminology) = asked::terminology(field) {
+            let other = |input: &Input| input.suffix.as_deref() == Some("other");
+            let at = inputs.iter().position(other).unwrap_or(inputs.len());
+            inputs.insert(at, terminology);
+        }
         let unwritten = is_unwritable(field.node);
         Self {
             key: field.key.clone(),
@@ -540,8 +546,9 @@ impl Field {
     /// its `|code`, where the Web Template's input has no suffix.
     ///
     /// # Errors
-    /// Returns [`Unwritten::Value`] for a value its input refuses, and for a
-    /// number of more decimals than the template takes.
+    /// Returns [`Unwritten::Value`] for a value its input refuses, for a
+    /// number of more decimals than the template takes, and for a blank
+    /// input the value is not stored without.
     pub(crate) fn write(
         &self,
         values: &BTreeMap<String, Option<String>>,
@@ -576,6 +583,12 @@ impl Field {
                     document.insert(input.key.clone(), value);
                 }
             }
+        }
+        if let Some(input) = self.left_out(values).filter(|_| written) {
+            return Err(Unwritten::Value {
+                key: input.key.clone(),
+                refusal: Refusal::Required,
+            });
         }
         // NOTE: Simplified Formats `master05`, `DV_DURATION`: the value is one ISO 8601 text under
         // the bare key, where the Web Template asks each component.

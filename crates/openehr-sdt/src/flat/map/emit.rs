@@ -188,6 +188,38 @@ fn emit_symbol_code<'a, I: Instance<'a>>(rm: I, out: &mut SimNode) {
     }
 }
 
+/// Whether `text` is a `DV_TEXT` of a value alone, all a String suffix of
+/// master05 carries.
+pub(super) fn is_plain_text<'a, I: Instance<'a>>(text: I) -> bool {
+    text.rm_type().is_none_or(|class| class == "DV_TEXT") && states_value_alone(text)
+}
+
+/// Whether the text or coded text `text` has none of the optional parts of a
+/// `DV_TEXT` beside its value.
+pub(crate) fn states_value_alone<'a, I: Instance<'a>>(text: I) -> bool {
+    ![
+        "hyperlink",
+        "formatting",
+        "mappings",
+        "language",
+        "encoding",
+    ]
+    .iter()
+    .any(|part| text.is_present(part))
+}
+
+/// Whether the master05 keys carry the leaf `value` whole. One with an attribute
+/// no table has a row for goes out as `|raw` (master04 §Raw canonical JSON).
+pub(crate) fn leaf_survives<'a, I: Instance<'a>>(value: I) -> bool {
+    match value.rm_type() {
+        Some("DV_TEXT" | "DV_PARAGRAPH" | "DV_CODED_TEXT") => !value.is_present("hyperlink"),
+        Some("DV_ORDINAL" | "DV_SCALE") => value.attr("symbol").is_none_or(|symbol| {
+            states_value_alone(symbol) && at(symbol, &["defining_code", "preferred_term"]).is_none()
+        }),
+        _ => true,
+    }
+}
+
 fn emit_multimedia<'a, I: Instance<'a>>(rm: I, out: &mut SimNode) {
     if let Some(uri) = rm.attr("uri") {
         put(out, "", uri.attr("value"));
@@ -196,12 +228,7 @@ fn emit_multimedia<'a, I: Instance<'a>>(rm: I, out: &mut SimNode) {
         put(out, "mediatype", mt.attr("code_string"));
     }
     put(out, "alternatetext", rm.attr("alternate_text"));
-    if let Some(size) = rm
-        .attr("size")
-        .filter(|s| s.as_i64().is_some_and(|n| n > 0))
-    {
-        put(out, "size", Some(size));
-    }
+    put(out, "size", rm.attr("size"));
     if let Some(ca) = rm.attr("compression_algorithm") {
         put(out, "compression_algorithm", ca.attr("code_string"));
     }
@@ -309,14 +336,16 @@ pub(super) fn emit_interval<'a, I: Instance<'a>>(iv: I, t: &str, out: &mut SimNo
     if let Some(upper) = iv.attr("upper") {
         emit_leaf(upper, t, None, out.occurrence_mut("upper", None));
     }
-    for (field, default) in [
-        ("lower_unbounded", false),
-        ("upper_unbounded", false),
-        ("lower_included", true),
-        ("upper_included", true),
+    for (field, limit, default) in [
+        ("lower_unbounded", "lower", false),
+        ("upper_unbounded", "upper", false),
+        ("lower_included", "lower", true),
+        ("upper_included", "upper", true),
     ] {
         if let Some(b) = iv.attr(field).and_then(Instance::as_bool)
-            && b != default
+            // A side with neither a limit nor the flag reads as unbounded, so a stored
+            // `false` there is written out.
+            && (b != default || (field.ends_with("unbounded") && iv.attr(limit).is_none()))
         {
             out.attrs.insert(Cow::Borrowed(field), json!(b));
         }
@@ -375,18 +404,23 @@ fn emit_locatable_attrs<'a, I: Instance<'a>>(rm: I, out: &mut SimNode) {
     }
 }
 
-/// Whether every party of both FEEDER_AUDIT_DETAILS survives the master05
-/// suffixes ([`parties::ref_type_survives`]); otherwise the audit is `|raw`.
+/// Whether both FEEDER_AUDIT_DETAILS survive the master05 suffixes: no
+/// `other_details`, which has no row, and each party
+/// ([`parties::ref_type_survives`]); otherwise the audit is `|raw`.
 fn audit_parties_survive<'a, I: Instance<'a>>(fa: I) -> bool {
     ["originating_system_audit", "feeder_system_audit"]
         .iter()
         .filter_map(|details| fa.attr(details))
-        .flat_map(|details| {
-            ["location", "subject", "provider"]
-                .iter()
-                .filter_map(move |party| details.attr(party))
-        })
-        .all(|party| parties::ref_type_survives(party, "PERSON"))
+        .all(|details| !details.is_present("other_details"))
+        && ["originating_system_audit", "feeder_system_audit"]
+            .iter()
+            .filter_map(|details| fa.attr(details))
+            .flat_map(|details| {
+                ["location", "subject", "provider"]
+                    .iter()
+                    .filter_map(move |party| details.attr(party))
+            })
+            .all(|party| parties::ref_type_survives(party, "PERSON"))
 }
 
 /// The ELEMENT families: `_null_flavour` and `_null_reason` (master05
@@ -523,6 +557,14 @@ fn is_locatable(ty: &str) -> bool {
 
 /// LINK → `|type`/`|meaning`/`|target` (master05 §LINK).
 fn emit_link<'a, I: Instance<'a>>(link: I, out: &mut SimNode) {
+    if !["type", "meaning"]
+        .iter()
+        .all(|part| link.attr(part).is_none_or(is_plain_text))
+        && let Some(raw) = link.to_raw()
+    {
+        out.raw = Some(raw);
+        return;
+    }
     for (attr, suffix) in [
         ("type", "type"),
         ("meaning", "meaning"),
@@ -587,9 +629,30 @@ fn emit_audit_details<'a, I: Instance<'a>>(d: I, out: &mut SimNode) {
     }
 }
 
+/// Whether the three master05 suffixes carry `det` whole: no `wf_details`, and a
+/// reference of the namespace and type the builder writes, which have no row.
+fn instruction_details_survive<'a, I: Instance<'a>>(det: I) -> bool {
+    let of = |steps: &[&str]| at(det, steps).and_then(Instance::as_str);
+    let versioned = of(&["instruction_id", "id", "value"]).is_some_and(|id| id.contains("::"));
+    let class = if versioned {
+        "COMPOSITION"
+    } else {
+        "VERSIONED_COMPOSITION"
+    };
+    !det.is_present("wf_details")
+        && of(&["instruction_id", "namespace"]).is_none_or(|name| name == "EHR")
+        && of(&["instruction_id", "type"]).is_none_or(|name| name == class)
+}
+
 /// INSTRUCTION_DETAILS (master05 §INSTRUCTION_DETAILS): `|path`,
 /// `|composition_uid` and `|activity_id` on the `_instruction_details` node.
 fn emit_instruction_details<'a, I: Instance<'a>>(det: I, out: &mut SimNode) {
+    if !instruction_details_survive(det)
+        && let Some(raw) = det.to_raw()
+    {
+        out.raw = Some(raw);
+        return;
+    }
     if let Some(iid) = det.attr("instruction_id") {
         if let Some(v) = iid.attr("path").and_then(Instance::to_value) {
             out.attrs.insert(Cow::Borrowed("path"), v);

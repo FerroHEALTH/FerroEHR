@@ -10,6 +10,7 @@ use std::sync::Mutex;
 
 use app::cdr::Cdr;
 use app::cdr::dashboard::{COMMITTED, COMPOSITIONS, EHRS, EHRS_SINCE};
+use app::cdr::drafts::DRAFTS;
 use app::cdr::filed::{
     ALLERGIES, ALLERGY_SECTIONS, MEDICATION, MEDICATION_SECTIONS, PROBLEM_SECTIONS, PROBLEMS,
 };
@@ -568,6 +569,7 @@ impl Viewer {
             .await;
         for (aql, name) in [
             (RECENT, "record-recent.json"),
+            (DRAFTS, "record-no-sections.json"),
             (PROBLEMS, "record-problems.json"),
             (MEDICATION, "record-medication.json"),
             (ALLERGIES, "record-allergies.json"),
@@ -809,3 +811,11 @@ pub(crate) async fn serve_party(viewer: &Viewer, uid: &str) -> Result<(), Box<dy
 
 /// Where the CDR answers whom one EHR is about.
 pub(crate) const SUBJECT: &str = "^/ferroehr/rest/extensions/v1/ehr/[0-9a-f-]+/subject$";
+
+/// The version `original`, canonical JSON, as the `IMPORTED_VERSION` a CDR that
+/// received it answers.
+pub(crate) fn imported(original: &str) -> Result<String, Box<dyn Error>> {
+    let copy = fixture("composition-imported.json")?;
+    let open = copy.trim_end().strip_suffix('}').ok_or("an object")?;
+    Ok(format!("{open},\"item\":{original}}}"))
+}

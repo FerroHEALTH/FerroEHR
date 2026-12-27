@@ -76,6 +76,7 @@ describe('where an order stands', () => {
     const order = {
         about: null,
         composition: null,
+        draft: null,
         medication: 'Amoxicillin',
         directions: null,
         route: null,
@@ -87,7 +88,7 @@ describe('where an order stands', () => {
         state: null,
         sections: [],
     };
-    const left = (code: string | null) => ({ ...order, state: { code, step: null, at: null } });
+    const left = (code: string | null) => ({ ...order, state: { code, step: null, at: null, draft: null } });
 
     it('is what its latest step says, before its stop', () => {
         expect(orderStatus(order, now)).toBe('active');
@@ -141,6 +142,7 @@ describe('where an order stands', () => {
         const problem = {
             about,
             composition: null,
+            draft: null,
             name: 'Anaemia',
             terminology: null,
             code: null,
@@ -157,6 +159,12 @@ describe('where an order stands', () => {
         const past = { ...own, standing: 'past' as const };
         expect(problemsIn([past], 'open')).toEqual([]);
         expect(problemsIn([past, own], 'history')).toEqual([past]);
+        // A cancer that came back, or is in remission, is a current illness (#8398).
+        for (const standing of ['relapsed', 'remission'] as const) {
+            const back = { ...own, standing, resolved: '2021-08' };
+            expect(problemsIn([back], 'open')).toEqual([back]);
+            expect(problemsIn([back], 'ended')).toEqual([]);
+        }
         const words = { about: 'About {who}, not the patient', another: 'another person' };
         expect(aboutText(about, words)).toBe('About foetus, not the patient');
         expect(aboutText({ relationship: 'foetus', name: 'Foetus 1' }, words)).toBe(

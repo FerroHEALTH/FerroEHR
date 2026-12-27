@@ -27,6 +27,7 @@ import {
 import { Head, Link, router } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
 
+import { DraftNote } from '@/components/DraftNote';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
@@ -168,12 +169,15 @@ function References({
                                         ]}
                                     >
                                         {reference.version ? (
-                                            <Link
-                                                href={compositionHref(ehrId, reference.version)}
-                                                className="underline underline-offset-4"
-                                            >
-                                                {reference.name}
-                                            </Link>
+                                            <span className="flex flex-col items-start gap-1">
+                                                <Link
+                                                    href={compositionHref(ehrId, reference.version)}
+                                                    className="underline underline-offset-4"
+                                                >
+                                                    {reference.name}
+                                                </Link>
+                                                <DraftNote draft={reference.draft} />
+                                            </span>
                                         ) : (
                                             <span className="text-muted-foreground font-normal">
                                                 {unnamed ? null : `${archived ? words.archivedName : t.unknown} `}

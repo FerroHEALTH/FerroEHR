@@ -16,6 +16,7 @@ import { useState } from 'react';
 
 import { Codes } from '@/components/Codes';
 import { EmptyList } from '@/components/ArchivedNote';
+import { DraftNote } from '@/components/DraftNote';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordedTime } from '@/components/RecordedTime';
 import { RecordHeader } from '@/components/RecordHeader';
@@ -86,14 +87,18 @@ export default function RecordCompositions({
             id: 'composition',
             header: t.composition,
             enableSorting: false,
-            cell: ({ row }) =>
-                row.original.uid ? (
-                    <Link href={compositionHref(ehrId, row.original.uid)} className="font-medium hover:underline">
-                        {row.original.name ?? t.unnamed}
-                    </Link>
-                ) : (
-                    <span className="font-medium">{row.original.name ?? t.unnamed}</span>
-                ),
+            cell: ({ row }) => (
+                <span className="flex flex-col items-start gap-1">
+                    {row.original.uid ? (
+                        <Link href={compositionHref(ehrId, row.original.uid)} className="font-medium hover:underline">
+                            {row.original.name ?? t.unnamed}
+                        </Link>
+                    ) : (
+                        <span className="font-medium">{row.original.name ?? t.unnamed}</span>
+                    )}
+                    <DraftNote draft={row.original.draft} />
+                </span>
+            ),
         },
         {
             id: 'template',

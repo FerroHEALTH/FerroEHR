@@ -42,9 +42,13 @@ export type ListedPatient = PatientRow & {
     created: string | null;
 };
 
+/** How far a version that is no finished one is: being written, or given up (`cdr::lifecycle::Draft`). */
+export type Draft = 'incomplete' | 'abandoned';
+
 /** One composition of a record's list (`views::compositions::Row`). */
 export type CompositionRow = {
     uid: string | null;
+    draft: Draft | null;
     name: string | null;
     template: string | null;
     composer: string | null;
@@ -73,6 +77,8 @@ export type ShownVersion = {
     /** The composition as canonical JSON, none for a deleted version. */
     document: string | null;
     commit: Commit;
+    /** Where it was committed first, null for a version written here. */
+    original: { commit: Commit; system: string } | null;
     lifecycle: string;
     signed: boolean;
     attestations: number;
@@ -91,6 +97,7 @@ export type FolderReference = {
     object: string | null;
     /** The latest version of the composition, null for anything the record's compositions do not hold. */
     version: string | null;
+    draft: Draft | null;
     name: string | null;
     template: string | null;
     committed: string | null;
@@ -115,12 +122,13 @@ export type About = { relationship: string | null; name: string | null };
 export type Summarised = { code: string; text: string | null; width: string | null };
 
 /** The state a step left an order in, its code null when the record leaves it open (`views::record::State`). */
-export type OrderState = { code: string | null; step: string | null; at: string | null };
+export type OrderState = { code: string | null; step: string | null; at: string | null; draft: Draft | null };
 
 /** A problem or diagnosis of a record (`views::record::Problem`). */
 export type Problem = {
     about: About | null;
     composition: string | null;
+    draft: Draft | null;
     name: string | null;
     terminology: string | null;
     code: string | null;
@@ -134,7 +142,15 @@ export type Problem = {
 };
 
 /** Where a problem stands (`views::record::problem::Standing`). */
-export type ProblemStanding = 'active' | 'open' | 'past' | 'inactive' | 'resolved' | 'refuted';
+export type ProblemStanding =
+    | 'active'
+    | 'relapsed'
+    | 'remission'
+    | 'open'
+    | 'past'
+    | 'inactive'
+    | 'resolved'
+    | 'refuted';
 
 /** The names of the sections around an entry, or `null` when they are not known. */
 export type Sections = string[] | null;
@@ -143,6 +159,7 @@ export type Sections = string[] | null;
 export type Order = {
     about: About | null;
     composition: string | null;
+    draft: Draft | null;
     medication: string | null;
     directions: string | null;
     route: string | null;
@@ -162,6 +179,7 @@ export type Vital = 'bloodPressure' | 'pulse' | 'temperature' | 'respiration' | 
 export type Reading = {
     vital: Vital;
     composition: string | null;
+    draft: Draft | null;
     time: string | null;
     value: string | null;
     status: string | null;

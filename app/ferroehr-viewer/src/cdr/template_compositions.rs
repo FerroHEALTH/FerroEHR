@@ -17,15 +17,21 @@ use uuid::Uuid;
 
 use crate::cdr::CdrError;
 use crate::cdr::compositions::{COMPOSER, MOST_VALUES, texts};
+use crate::cdr::lifecycle::Draft;
 
-/// What every query of the list reads from.
-const FROM: &str = "FROM EHR e CONTAINS COMPOSITION c \
+/// What a page of the list reads from.
+const FROM: &str = "FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c \
      WHERE c/archetype_details/template_id/value = $template";
 
-/// The columns of a page: the record, the version id, the name, the composer
-/// and the start of the context.
-const COLUMNS: &str = "SELECT e/ehr_id/value, c/uid/value, c/name/value, \
-     c/composer/name, c/context/start_time/value ";
+/// What its count reads from: no version is told.
+const COUNTED: &str = "FROM EHR e CONTAINS COMPOSITION c \
+     WHERE c/archetype_details/template_id/value = $template";
+
+/// The columns of a page: the record, the version id and its lifecycle state, the
+/// name, the composer and the start of the context.
+const COLUMNS: &str = "SELECT e/ehr_id/value, c/uid/value, \
+     v/lifecycle_state/defining_code/code_string, c/name/value, c/composer/name, \
+     c/context/start_time/value ";
 
 /// The first composers by name, at most [`MOST_COMPOSERS`] of them.
 pub const COMPOSERS: &str = "SELECT DISTINCT c/composer/name \
@@ -115,7 +121,7 @@ impl Narrowing {
     pub fn count(&self) -> (String, BTreeMap<String, String>) {
         let (clause, parameters) = self.clause();
         (
-            format!("SELECT COUNT(c/uid/value) {FROM}{clause}"),
+            format!("SELECT COUNT(c/uid/value) {COUNTED}{clause}"),
             parameters,
         )
     }
@@ -128,6 +134,8 @@ pub struct Committed {
     pub ehr_id: Uuid,
     /// The version id, `{uuid}::{system}::{version}`.
     pub uid: Option<String>,
+    /// Whether the version is a draft, `None` for a finished one.
+    pub draft: Option<Draft>,
     /// The name.
     pub name: Option<String>,
     /// The composer's name.
@@ -143,13 +151,13 @@ impl std::fmt::Debug for Committed {
 }
 
 impl Committed {
-    /// The compositions of `set`, one per row of five cells.
+    /// The compositions of `set`, one per row of six cells.
     ///
     /// # Errors
     /// Returns [`CdrError::Shape`] when a row has another number of cells or
-    /// names no record.
+    /// names no record or no lifecycle state.
     pub fn of(set: ResultSet) -> Result<Vec<Self>, CdrError> {
-        texts(set, 5)?
+        texts(set, 6)?
             .into_iter()
             .map(|row| {
                 let mut cells = row.into_iter();
@@ -159,6 +167,7 @@ impl Committed {
                         .and_then(|id| Uuid::parse_str(&id).ok())
                         .ok_or(CdrError::Shape)?,
                     uid: next(),
+                    draft: Draft::of(next().as_deref())?,
                     name: next(),
                     composer: next(),
                     start: next(),

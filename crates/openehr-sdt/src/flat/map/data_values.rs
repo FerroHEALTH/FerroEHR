@@ -56,6 +56,20 @@ pub(super) fn build_leaf(
     Ok(Some(value))
 }
 
+/// The `rm_type` value a document gives at `node`, whose key is `key`.
+///
+/// # Errors
+/// [`FlatError::InvalidValue`] when its parts form none, so that what was given
+/// is never passed over, and the refusals of [`build_leaf`], each below `key`.
+pub(super) fn stated(node: &SimNode, rm_type: &str, key: &str) -> Result<Obj, FlatError> {
+    build_leaf(node, rm_type, None)
+        .map_err(|e| e.under(|| key.to_owned()))?
+        .ok_or_else(|| FlatError::InvalidValue {
+            path: key.to_owned(),
+            reason: format!("the datum parts do not form a valid {rm_type}"),
+        })
+}
+
 /// Build the value of `node` from its suffixes alone, without its `_`
 /// families. `Ok(None)` as for [`build_leaf`].
 ///
@@ -94,9 +108,8 @@ pub(super) fn attach_value_internal(
     }
     if base == "DV_MULTIMEDIA"
         && let Some(t) = single(node, "_thumbnail")
-        && let Some(dv) = build_leaf(t, "DV_MULTIMEDIA", None)?
     {
-        map.put("thumbnail", o(dv))?;
+        map.put("thumbnail", o(stated(t, "DV_MULTIMEDIA", "/_thumbnail")?))?;
     }
     if DV_ORDERED.contains(&base) {
         attach_ordered_internal(map, base, node)?;
@@ -160,9 +173,8 @@ fn put_code_phrase(
     attr: &str,
 ) -> Result<(), FlatError> {
     match single(node, family)
-        .map(build_code_phrase)
+        .map(|n| stated(n, "CODE_PHRASE", &format!("/{family}")))
         .transpose()?
-        .flatten()
     {
         Some(cp) => map.put(attr, o(cp)),
         None => Ok(()),
@@ -234,7 +246,7 @@ fn build_core(
     match base {
         "DV_TEXT" | "DV_PARAGRAPH" => build_text(node, base),
         "DV_CODED_TEXT" => build_coded_text(node, base, wt),
-        "CODE_PHRASE" => build_code_phrase(node),
+        "CODE_PHRASE" => build_code_phrase(node, wt),
         "DV_QUANTITY" => build_quantity(node),
         "DV_COUNT" => build_count(node),
         "DV_PROPORTION" => build_proportion(node),
@@ -311,10 +323,18 @@ fn build_coded_text(
     let Some((code, code_str)) = code_attr(node) else {
         return Ok(None);
     };
-    let terminology = node
-        .text("terminology")?
-        .or_else(|| wt_terminology(wt))
-        .unwrap_or("local");
+    // master05 §DV_CODED_TEXT: `|value` and `|terminology` are "only required for external
+    // terminologies". A code of the template is none, nor is an at-code; any other names its own.
+    let external = wt_coded_value(wt, code_str).is_none() && !code_str.starts_with("at");
+    if wt.is_none() && attr(node, "value").is_none() {
+        return Err(missing("value"));
+    }
+    let terminology = match node.text("terminology")?.or_else(|| wt_terminology(wt)) {
+        Some(terminology) => terminology,
+        // Without a `|value` either, the value set check names the code's key.
+        None if external && attr(node, "value").is_some() => return Err(missing("terminology")),
+        None => "local",
+    };
     let mut o = access::construct(ty)?;
     match attr(node, "value") {
         Some(value) => o.put_datum("value", value)?,
@@ -336,13 +356,26 @@ fn build_coded_text(
     Ok(Some(o))
 }
 
-/// master05 §CODE_PHRASE. `pub(super)` — reused for `_language`/`_encoding`/
-/// `_charset`/`target` sub-code-phrases.
-pub(super) fn build_code_phrase(node: &SimNode) -> Result<Option<Obj>, FlatError> {
+/// The refusal of a value without its required `suffix`.
+fn missing(suffix: &str) -> FlatError {
+    FlatError::MissingRequiredSuffix {
+        key: format!("|{suffix}"),
+    }
+}
+
+/// master05 §CODE_PHRASE, whose `|terminology` is `Required: yes`; a template
+/// that binds one supplies it.
+fn build_code_phrase(
+    node: &SimNode,
+    wt: Option<&WebTemplateNode>,
+) -> Result<Option<Obj>, FlatError> {
     let Some(code) = attr(node, "code") else {
         return Ok(None);
     };
-    let terminology = node.text("terminology")?.unwrap_or("local");
+    let terminology = node
+        .text("terminology")?
+        .or_else(|| wt_terminology(wt))
+        .ok_or_else(|| missing("terminology"))?;
     code_phrase_obj(code, terminology, attr(node, "preferred_term")).map(Some)
 }
 
@@ -474,7 +507,11 @@ fn build_ordinal(
     }) else {
         return Ok(None);
     };
-    let terminology = node.text("terminology")?.unwrap_or("local");
+    // master05 §DV_ORDINAL has no `|terminology` row: a code is one of the template's.
+    let terminology = node
+        .text("terminology")?
+        .or_else(|| wt_terminology(wt))
+        .unwrap_or("local");
     let mut symbol = access::construct("DV_CODED_TEXT")?;
     match attr(node, "value") {
         Some(value) => symbol.put_datum("value", value)?,
@@ -509,22 +546,21 @@ fn build_amount_temporal(
 }
 
 /// master05 §DV_MULTIMEDIA: bare = `uri`; `media_type` + `size` are RM-mandatory
-/// (`size` defaults to 0 when the FLAT lacks `|size`).
+/// and `Required: yes`, so one the document leaves out is refused by its key.
 fn build_multimedia(node: &SimNode) -> Result<Option<Obj>, FlatError> {
     let mut o = access::construct("DV_MULTIMEDIA")?;
-    let mut carries_content = false;
     if let Some(uri) = node.bare() {
         let mut dv_uri = access::construct("DV_URI")?;
         dv_uri.put_datum("value", uri)?;
         o.put("uri", typed::o(dv_uri))?;
-        carries_content = true;
     }
     if let Some(mt) = attr(node, "mediatype") {
         o.put(
             "media_type",
             typed::o(code_phrase_obj(mt, "IANA_media-types", None)?),
         )?;
-        carries_content = true;
+    } else {
+        return Err(missing("mediatype"));
     }
     put_suffixes(&mut *o, node, &[("alternatetext", "alternate_text")])?;
     if let Some(ca) = node.text("compression_algorithm")? {
@@ -545,15 +581,9 @@ fn build_multimedia(node: &SimNode) -> Result<Option<Obj>, FlatError> {
     }
     if let Some(d) = attr(node, "data") {
         o.put_datum("data", d)?;
-        carries_content = true;
     }
-    // NOTE: master05 §DV_MULTIMEDIA marks `|size` required and published documents leave it out, so
-    // a missing one reads as 0, our own design; one that is no Integer is refused.
-    match attr(node, "size") {
-        Some(size) => o.put_datum("size", size)?,
-        None => o.put("size", RmValue::Integer(0))?,
-    }
-    Ok(carries_content.then_some(o))
+    o.put_datum("size", attr(node, "size").ok_or_else(|| missing("size"))?)?;
+    Ok(Some(o))
 }
 
 fn build_parsable(node: &SimNode) -> Result<Option<Obj>, FlatError> {
@@ -562,10 +592,11 @@ fn build_parsable(node: &SimNode) -> Result<Option<Obj>, FlatError> {
     };
     let mut o = access::construct("DV_PARSABLE")?;
     o.put_datum("value", value)?;
-    match attr(node, "formalism") {
-        Some(formalism) => o.put_datum("formalism", formalism)?,
-        None => o.put("formalism", s(""))?,
-    }
+    // master05 §DV_PARSABLE: `Required: Yes`, and how to read the value is the sender's to say.
+    o.put_datum(
+        "formalism",
+        attr(node, "formalism").ok_or_else(|| missing("formalism"))?,
+    )?;
     Ok(Some(o))
 }
 
@@ -592,16 +623,14 @@ pub(super) fn build_term_mapping(node: &SimNode) -> Result<Obj, FlatError> {
     };
     o.put_datum("match", relation)?;
     put_code_phrase(&mut *o, node, "target", "target")?;
-    if let Some(p) = single(node, "purpose")
-        && let Some(purpose) = build_leaf(p, "DV_CODED_TEXT", None)?
-    {
-        o.put("purpose", typed::o(purpose))?;
+    if let Some(p) = single(node, "purpose") {
+        o.put("purpose", typed::o(stated(p, "DV_CODED_TEXT", "/purpose")?))?;
     }
     Ok(o)
 }
 
 /// master05 §DV_INTERVAL: `/lower`, `/upper` (of type `t`) + the boundary flags
-/// (defaults: unbounded=false, included=true). `pub(super)` — reused by the
+/// ([`complete_flags`]). `pub(super)` — reused by the
 /// `_normal_range` family in [`super::structures`].
 ///
 /// # Errors
@@ -619,21 +648,40 @@ pub(super) fn build_interval(node: &SimNode, t: &str, path: &str) -> Result<Obj,
                 key: format!("{path}/{bound}|{suffix}"),
             });
         }
-        if let Some(dv) = build_leaf(n, t, None)? {
-            iv.put(bound, o(dv))?;
+        iv.put(bound, o(stated(n, t, &format!("{path}/{bound}"))?))?;
+    }
+    for name in [
+        "lower_unbounded",
+        "upper_unbounded",
+        "lower_included",
+        "upper_included",
+    ] {
+        if let Some(flag) = node.flag(name).map_err(|e| e.under(|| path.to_owned()))? {
+            iv.put(name, RmValue::Boolean(flag))?;
         }
     }
-    // master05 §DV_INTERVAL: each flag is a BOOLEAN and has the default the table states.
-    for (name, default) in [
-        ("lower_unbounded", false),
-        ("upper_unbounded", false),
-        ("lower_included", true),
-        ("upper_included", true),
-    ] {
-        let flag = node.flag(name).map_err(|e| e.under(|| path.to_owned()))?;
-        iv.put(name, RmValue::Boolean(flag.unwrap_or(default)))?;
-    }
+    complete_flags(&mut *iv)?;
     Ok(iv)
+}
+
+/// Sets each boundary flag of `interval` the document leaves out: a side with a
+/// limit is bounded and includes it (master05 §DV_INTERVAL), and a side without
+/// one is unbounded, which excludes a limit (BASE `interval.adoc`).
+///
+/// NOTE: master05 gives `|lower_unbounded` the default `false` and does not say what a side without a limit is then: our own design reads it as unbounded, in a value and in a range alike (#8201).
+///
+/// # Errors
+/// [`FlatError::Rm`], never for this class.
+pub(crate) fn complete_flags(interval: &mut dyn RmObject) -> Result<(), FlatError> {
+    for (limit, unbounded, included) in [
+        ("lower", "lower_unbounded", "lower_included"),
+        ("upper", "upper_unbounded", "upper_included"),
+    ] {
+        let limited = interval.is_set(limit);
+        interval.or_put(unbounded, || Ok(RmValue::Boolean(!limited)))?;
+        interval.or_put(included, || Ok(RmValue::Boolean(limited)))?;
+    }
+    Ok(())
 }
 
 /// master05 §REFERENCE_RANGE: a `range` (DV_INTERVAL`<T>`) + a `meaning` (DV_TEXT,
@@ -656,7 +704,7 @@ pub(super) fn build_reference_range(node: &SimNode, t: &str, path: &str) -> Resu
     } else {
         "DV_TEXT"
     };
-    let meaning = build_leaf(given, meaning_type, None)?.ok_or_else(missing)?;
+    let meaning = stated(given, meaning_type, "/meaning")?;
     typed::make(
         "REFERENCE_RANGE",
         [("meaning", o(meaning)), ("range", o(range))],

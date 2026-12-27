@@ -9,6 +9,7 @@ use std::fmt;
 
 use serde::Serialize;
 
+use crate::cdr::lifecycle::Draft;
 use crate::cdr::record::{Entries, Entry};
 use crate::views::record::about::About;
 use crate::views::record::names;
@@ -17,12 +18,14 @@ use crate::views::record::names;
 #[derive(Clone, PartialEq, Eq, Serialize)]
 pub struct State {
     /// Its code in the openEHR group `instruction states`, `None` when the
-    /// record does not say which of its orders the step carries out.
+    /// record does not say which of its orders the step carries out, and for a step of a draft.
     pub code: Option<String>,
     /// The careflow step that led to it, by its text.
     pub step: Option<String>,
     /// When.
     pub at: Option<String>,
+    /// Whether the step is one of a draft, which settles no state.
+    pub draft: Option<Draft>,
 }
 
 impl fmt::Debug for State {
@@ -105,7 +108,12 @@ impl From<Entries> for Steps {
                 .or_default()
                 .push(Step {
                     path,
-                    state: State { code, step, at },
+                    state: State {
+                        code,
+                        step,
+                        at,
+                        draft: entry.draft,
+                    },
                 });
         }
         steps
@@ -116,7 +124,7 @@ impl Steps {
     /// Tells each of `orders` the state its latest step left it in.
     ///
     /// NOTE: our own design, an order whose state the record leaves open is told so and is never
-    /// taken for a current one: a step can name a composition that holds several orders.
+    /// taken for a current one: a step can be a draft, or name a composition of several orders.
     pub fn tell(&self, orders: &mut [Order]) {
         let mut held: BTreeMap<String, usize> = BTreeMap::new();
         let mut by_name: BTreeMap<(String, String), usize> = BTreeMap::new();
@@ -149,17 +157,20 @@ impl Steps {
             let own: Vec<&Step> = steps.iter().filter(|step| alone || named(step)).collect();
             // An ended instruction stays ended, whatever a step recorded late says.
             let ended = own.iter().find(|step| {
-                step.state
-                    .code
-                    .as_deref()
-                    .is_some_and(|code| ENDED.contains(&code))
+                let code = step.state.code.as_deref();
+                step.state.draft.is_none() && code.is_some_and(|code| ENDED.contains(&code))
             });
             order.state = match ended.or(own.first()) {
+                Some(step) if step.state.draft.is_some() => Some(State {
+                    code: None,
+                    ..step.state.clone()
+                }),
                 Some(step) => Some(step.state.clone()),
                 None if !steps.is_empty() || self.more => Some(State {
                     code: None,
                     step: None,
                     at: None,
+                    draft: None,
                 }),
                 None => None,
             };
@@ -175,6 +186,8 @@ pub struct Order {
     pub about: Option<About>,
     /// The version id of the composition that holds it.
     pub composition: Option<String>,
+    /// Whether that version is a draft, `None` for a finished one.
+    pub draft: Option<Draft>,
     /// The medication ordered.
     pub medication: Option<String>,
     /// The dose and timing as written.
@@ -212,6 +225,7 @@ impl From<Entry> for Order {
         Self {
             about: entry.subject.as_ref().and_then(About::other),
             composition: entry.composition,
+            draft: entry.draft,
             medication: cells.next().flatten(),
             directions: cells.next().flatten(),
             route: cells.next().flatten(),
@@ -297,6 +311,30 @@ mod tests {
             vec![None],
             told(one(), done, false),
             "of another instruction"
+        );
+    }
+
+    // RM 1.2.0 common, Version Lifecycle: a draft may be partial and is not reviewed.
+    #[test]
+    fn a_step_of_a_draft_settles_no_state() {
+        let path = "/content[openEHR-EHR-INSTRUCTION.medication_order.v3]";
+        let one = || vec![order("a::x::1", "Order")];
+        let drafted = |at, code| Entry {
+            draft: Some(Draft::Incomplete),
+            ..step("a::x::1", path, at, code)
+        };
+        let states = told(one(), vec![drafted("3", "532")], false);
+        let state = states[0].as_ref().expect("a state");
+        assert_eq!(
+            (None, Some(Draft::Incomplete)),
+            (code(Some(state)), state.draft)
+        );
+        assert_eq!(Some("a step"), state.step.as_deref());
+        let both = vec![drafted("3", "245"), step("a::x::1", path, "2", "528")];
+        assert_eq!(
+            Some("528"),
+            code(told(one(), both, false)[0].as_ref()),
+            "a finished end stands"
         );
     }
 

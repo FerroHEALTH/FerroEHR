@@ -1,3 +1,4 @@
+| `merges_not_followed` | accepted by name: the server asks FerroPIX who a patient is and does not hear of its merges, so after one a lookup finds the survivor's EHR alone. Before real patients, declare `config.pix` as [`[pix]`](config-integrations.md#pix) has it, with HTTPS on both servers, and take the name out of `config.deployment.accepts` |
 # Kubernetes & Helm
 
 The `ferroehr` Helm chart deploys FerroEHR as a hardened, production-shaped
@@ -309,7 +310,7 @@ retention the controller declares in its access policy.
 
 The chart ships `values-production.yaml` beside `values.yaml`. Layered over
 the defaults, it runs `config.deployment.profile: production` with every
-separation that profile checks made, except one it accepts by name:
+separation that profile checks made, except two it accepts by name:
 
 | Gap | In the overlay |
 |---|---|

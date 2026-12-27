@@ -17,6 +17,7 @@ import {
 import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 
+import { DraftNote } from '@/components/DraftNote';
 import { FailureNote } from '@/components/FailureNote';
 import { TemplateHeader } from '@/components/TemplateHeader';
 import { RecordedTime } from '@/components/RecordedTime';
@@ -115,17 +116,21 @@ export default function TemplateCompositions({ page }: Readonly<Props>) {
             header: t.composition,
             meta: { phone: 'under' },
             enableSorting: false,
-            cell: ({ row }) =>
-                row.original.uid ? (
-                    <Link
-                        href={compositionHref(row.original.ehrId, row.original.uid)}
-                        className="decoration-border font-medium underline underline-offset-3 hover:decoration-current"
-                    >
-                        {row.original.name ?? t.unnamed}
-                    </Link>
-                ) : (
-                    (row.original.name ?? t.unnamed)
-                ),
+            cell: ({ row }) => (
+                <span className="flex flex-col items-start gap-1">
+                    {row.original.uid ? (
+                        <Link
+                            href={compositionHref(row.original.ehrId, row.original.uid)}
+                            className="decoration-border font-medium underline underline-offset-3 hover:decoration-current"
+                        >
+                            {row.original.name ?? t.unnamed}
+                        </Link>
+                    ) : (
+                        <span>{row.original.name ?? t.unnamed}</span>
+                    )}
+                    <DraftNote draft={row.original.draft} />
+                </span>
+            ),
         },
         {
             id: 'start',

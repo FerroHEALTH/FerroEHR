@@ -117,6 +117,11 @@ async fn a_page_reads_the_compositions_the_count_and_the_filters() {
         )
         .equals("compositions.listing.value.rows.1.version", 2)
         .equals(
+            "compositions.listing.value.rows.1.draft",
+            Option::<String>::None,
+        )
+        .equals("compositions.listing.value.rows.6.draft", "incomplete")
+        .equals(
             "compositions.listing.value.rows.4.composer",
             Option::<String>::None,
         )

@@ -269,6 +269,25 @@ export default function RecordVersions({ ehrId, uid, record, revisions, version,
                                                   },
                                               ]
                                             : []),
+                                        ...(version.value.original
+                                            ? [
+                                                  {
+                                                      id: 'received',
+                                                      label: t.received,
+                                                      value: version.value.original.system,
+                                                  },
+                                                  {
+                                                      id: 'committed-there',
+                                                      label: t.committedThere,
+                                                      value: moment(version.value.original.commit.committed),
+                                                  },
+                                                  {
+                                                      id: 'committer-there',
+                                                      label: t.committerThere,
+                                                      value: committerOf(version.value.original.commit),
+                                                  },
+                                              ]
+                                            : []),
                                         {
                                             id: 'attestations',
                                             label: t.attestations,

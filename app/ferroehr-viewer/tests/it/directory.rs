@@ -162,6 +162,11 @@ async fn the_page_draws_the_tree_its_references_and_its_versions() {
             "Multidisciplinary discharge summary with the medication reconciliation",
         )
         .equals(
+            "directory.value.folders.2.references.0.draft",
+            Option::<String>::None,
+        )
+        .equals("directory.value.folders.2.references.1.draft", "incomplete")
+        .equals(
             "directory.value.folders.4.references.0.name",
             Option::<String>::None,
         )

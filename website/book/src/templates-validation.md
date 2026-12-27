@@ -634,6 +634,30 @@ The FLAT and STRUCTURED examples leave a `DV_STATE` node out, and an element
 whose value the template leaves open does not offer `DV_STATE` among its
 alternatives. The gap is reported upstream in #3936.
 
+### What a refusal of a value looks like
+
+FerroEHR stores what a FLAT or STRUCTURED document says and makes up nothing. A
+key it cannot place, a value of another type than the mapping tables give and a
+required part that is missing each answer `422`, and the answer names the key and
+never the value. The parts most often left out are `|terminology` beside a code
+that is not one of the template's, `|formalism` of a parsable value, `|size` and
+`|mediatype` of a multimedia value, and the name or id of a participation.
+
+These values are filled in when the document gives none:
+
+| Value | Filled in with |
+|---|---|
+| `ctx/time` | the time of the server |
+| `ctx/setting` | `238`, other care |
+| the origin of a history | `ctx/history_origin`, else its earliest event, else `ctx/time` |
+| the time of an event | the origin of its history |
+| the subject of an entry | the patient |
+| an activity's `action_archetype_id` | `/.*/` |
+| an interval event's `math_function` | `640`, actual |
+| the composition's `category` | the one code of the template, else `433`, event |
+| the text and terminology of a template's code | those of the template |
+| a side of a range without a limit | unbounded |
+
 ### One value for one place
 
 A key without an index names the first instance, as `:0` does:

@@ -61,10 +61,11 @@ pub(crate) fn emit<'a, I: Instance<'a>>(composition: I, out: &mut SimNode) {
     if let Some(t) = at(&["end_time", "value"]).and_then(Instance::to_value) {
         set_bare(out, "end_time", t);
     }
-    // master06 §setting: emit the code (round-trips through `resolve`, which
-    // accepts either a code or a value).
-    if let Some(code) =
-        at(&["setting", "defining_code", "code_string"]).and_then(Instance::to_value)
+    // master06 §setting: the code alone, which reads back with its rubric; any other
+    // setting is written on its master05 §EVENT_CONTEXT path by the flattener.
+    if let Some(setting) = at(&["setting"]).filter(|setting| setting_fits_ctx(*setting))
+        && let Some(code) = crate::flat::instance::at(setting, &["defining_code", "code_string"])
+            .and_then(Instance::to_value)
     {
         set_bare(out, "setting", code);
     }
@@ -73,6 +74,18 @@ pub(crate) fn emit<'a, I: Instance<'a>>(composition: I, out: &mut SimNode) {
     }
     // NOTE: master06 shortcuts are lossy for health_care_facility and
     // participations, so the master05 §EVENT_CONTEXT rows carry them.
+}
+
+/// Whether `ctx/setting` carries `setting` whole: a code of the openEHR group
+/// with the rubric the code is read back with.
+pub(crate) fn setting_fits_ctx<'a, I: Instance<'a>>(setting: I) -> bool {
+    let text =
+        |steps: &[&str]| crate::flat::instance::at(setting, steps).and_then(Instance::as_str);
+    let rubric = text(&["defining_code", "code_string"])
+        .and_then(|code| openehr_term::bundle::openehr().rubric("setting", code, "en"));
+    rubric.is_some()
+        && rubric == text(&["value"])
+        && text(&["defining_code", "terminology_id", "value"]) == Some("openehr")
 }
 
 /// Emits a party's `external_ref` as `ctx/composer_id`, with
