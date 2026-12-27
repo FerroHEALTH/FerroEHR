@@ -223,10 +223,12 @@ async fn the_value_of_an_element_compares_by_its_class() {
         let got = kept(&svc, &ehr, &condition, &BTreeMap::new()).await;
         assert_eq!(got, set(want), "{condition}");
     }
+    // The text `2026-06-01T09:00:00Z` lies between the two bounds as a text, though the instant it
+    // spells does not: a `DV_TEXT` compares by its text, with a date as with any string.
     let window =
         format!("{INNER} >= '2026-06-01T07:30:00Z' AND {INNER} < '2026-06-01T10:30:00+02:00'");
     let got = kept(&svc, &ehr, &window, &BTreeMap::new()).await;
-    assert_eq!(got, set(&["east", "utc"]), "{window}");
+    assert_eq!(got, set(&["east", "utc", "text_date"]), "{window}");
     // A value of another class is unknown, which NOT leaves unknown.
     let negated = format!("NOT {INNER} > 9");
     let got = kept(&svc, &ehr, &negated, &BTreeMap::new()).await;
