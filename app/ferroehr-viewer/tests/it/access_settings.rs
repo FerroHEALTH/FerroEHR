@@ -493,11 +493,16 @@ async fn a_directive_the_form_cannot_commit_is_refused_on_the_form() {
     let mut backwards = added("consent", "permit");
     backwards.from = Some("2027-02-01");
     backwards.until = Some("2027-01-01");
-    for (row, message) in [
-        (added("restriction", "permit"), "effect"),
-        (added("controller_rule", "deny"), "kind"),
-        (backwards, "period"),
-        (kept(7, "Gone", false), "kept"),
+    for (row, field, message) in [
+        (added("restriction", "permit"), "directives", "effect"),
+        (
+            added("controller_rule", "deny"),
+            "directives.0.kind",
+            "kind",
+        ),
+        (added("consent", "allow"), "directives.0.effect", "effect"),
+        (backwards, "directives", "period"),
+        (kept(7, "Gone", false), "directives", "kept"),
     ] {
         let edit = Edit {
             version: VERSION,
@@ -506,7 +511,7 @@ async fn a_directive_the_form_cannot_commit_is_refused_on_the_form() {
         };
         put(&viewer, &session, &edit)
             .await
-            .assert_invalid_messages(&[("directives", message)]);
+            .assert_invalid_messages(&[(field, message)]);
     }
     let blank = Edit {
         version: VERSION,
@@ -516,6 +521,25 @@ async fn a_directive_the_form_cannot_commit_is_refused_on_the_form() {
     put(&viewer, &session, &blank)
         .await
         .assert_invalid_messages(&[("directives.0.name", "name")]);
+}
+
+#[tokio::test]
+async fn a_stored_directive_two_rows_keep_is_refused_on_both() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_current(&viewer).await;
+    let twice = Edit {
+        version: VERSION,
+        directives: vec![
+            kept(0, "Mental health notes hidden", true),
+            added("consent", "permit"),
+            kept(0, "Hidden again", true),
+        ],
+        reason: "Patient asked",
+    };
+    put(&viewer, &session, &twice)
+        .await
+        .assert_invalid_messages(&[("directives.0.kept", "kept"), ("directives.2.kept", "kept")]);
 }
 
 #[tokio::test]

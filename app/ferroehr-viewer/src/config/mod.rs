@@ -114,9 +114,9 @@ pub struct Config {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Server {
-    /// The proxies whose `X-Forwarded-*` headers are believed, each an
-    /// address or a CIDR block. Empty, the headers of every request are
-    /// ignored.
+    /// The proxies whose `X-Forwarded-For` and `X-Forwarded-Proto` are
+    /// believed, each an address or a CIDR block. Empty, the headers of every
+    /// request are ignored. The viewer reads no other forwarded header.
     pub trusted_proxies: Vec<TrustedProxy>,
 }
 
@@ -297,7 +297,7 @@ pub struct Settings {
 /// page (`503`).
 ///
 /// A call to the CDR ends sooner, so that a page says which part did not read.
-// NOTE: laravel-rust 0.5 middleware.md, "Timeouts": the framework's own limit is as long, and it
+// NOTE: laravel-rust 0.6 middleware.md, "Timeouts": the framework's own limit is as long, and it
 // offers no value to read it from.
 pub const REQUEST_LIMIT: Duration = Duration::from_secs(30);
 

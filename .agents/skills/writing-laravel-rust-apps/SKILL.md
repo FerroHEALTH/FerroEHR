@@ -23,7 +23,7 @@ Start with `<docs>/documentation.md` for the full table of contents, or open the
 | Routing, handlers, middleware, requests, responses | `routing.md`, `handlers.md`, `middleware.md`, `requests.md`, `responses.md`, `urls.md` |
 | Validation & errors | `validation.md`, `errors.md` |
 | Models, relationships, factories, queries, migrations | `models.md`, `model-relationships.md`, `factories.md`, `queries.md`, `migrations.md`, `pagination.md` |
-| Auth, authorization, verification, passwords | `authentication.md`, `authorization.md`, `verification.md`, `passwords.md` |
+| Auth, 2FA, API tokens, authorization, verification, passwords, social login | `authentication.md`, `two-factor-authentication.md`, `api-authentication.md`, `authorization.md`, `verification.md`, `passwords.md`, `social-login.md` |
 | Queues, events, mail, notifications, scheduling, workflows | `queues.md`, `events.md`, `mail.md`, `notifications.md`, `scheduling.md`, `workflows.md` |
 | AI agents, tools, streaming, media, embeddings, classification | `ai.md` |
 | Cache, session, storage, HTTP client, rate limiting | `cache.md`, `session.md`, `filesystem.md`, `http-client.md`, `rate-limiting.md` |
