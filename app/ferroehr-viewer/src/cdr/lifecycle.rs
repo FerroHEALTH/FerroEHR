@@ -19,8 +19,8 @@ use openehr_rm::v1_2::demographic::party::Party;
 use openehr_rm::v1_2::ehr::ehr_access::EhrAccess;
 use openehr_rm::v1_2::ehr::ehr_status::EhrStatus;
 use openehr_term::codes::VersionLifecycleState;
-use serde::Deserialize;
 use serde::de::{DeserializeOwned, IgnoredAny};
+use serde::{Deserialize, Serialize};
 use url::Url;
 use uuid::Uuid;
 
@@ -41,6 +41,34 @@ pub fn version_header(state: VersionLifecycleState) -> String {
 /// The state `coded` names, `None` for a code of no lifecycle state.
 fn named(coded: &DvCodedText) -> Option<VersionLifecycleState> {
     VersionLifecycleState::from_code(&coded.defining_code.code_string)
+}
+
+/// A version whose author has not finished it (RM 1.2.0 common, "Version
+/// Lifecycle"): what it holds may be partial and unreviewed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Draft {
+    /// It is being written, `553|incomplete|`.
+    Incomplete,
+    /// It was given up, `801|abandoned|`.
+    Abandoned,
+}
+
+impl Draft {
+    /// Whether the version whose state has the code `code` is a draft, `None` for
+    /// one that is not.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Shape`] for no code and for one of no lifecycle state: a
+    /// version that could be a draft is never told as a finished one.
+    pub fn of(code: Option<&str>) -> Result<Option<Self>, CdrError> {
+        match code.and_then(VersionLifecycleState::from_code) {
+            Some(VersionLifecycleState::Incomplete) => Ok(Some(Self::Incomplete)),
+            Some(VersionLifecycleState::Abandoned) => Ok(Some(Self::Abandoned)),
+            Some(_) => Ok(None),
+            None => Err(CdrError::Shape),
+        }
+    }
 }
 
 /// The state of `version`, `None` for a code of no lifecycle state.
@@ -365,8 +393,8 @@ mod tests {
     use openehr_query::parser::parse_str;
 
     use super::{
-        ACCESS_VERSION_STATE, DIRECTORY_STATE, DIRECTORY_VERSION_STATE, Enveloped, chosen_or_kept,
-        states_after, version_header,
+        ACCESS_VERSION_STATE, DIRECTORY_STATE, DIRECTORY_VERSION_STATE, Draft, Enveloped,
+        chosen_or_kept, states_after, version_header,
     };
 
     #[test]
@@ -377,6 +405,22 @@ mod tests {
             ACCESS_VERSION_STATE,
         ] {
             assert!(parse_str(aql).is_ok(), "{aql}");
+        }
+    }
+
+    /// RM 1.2.0 common, "Version Lifecycle"; the openEHR group `version lifecycle state`.
+    #[test]
+    fn a_draft_is_told_and_a_version_without_a_state_is_refused() {
+        for (code, draft) in [
+            ("532", None),
+            ("553", Some(Draft::Incomplete)),
+            ("800", None),
+            ("801", Some(Draft::Abandoned)),
+        ] {
+            assert_eq!(Draft::of(Some(code)).expect("a state"), draft, "{code}");
+        }
+        for code in [None, Some("249"), Some("complete")] {
+            assert!(Draft::of(code).is_err(), "{code:?}");
         }
     }
 

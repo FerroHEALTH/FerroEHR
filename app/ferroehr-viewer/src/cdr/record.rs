@@ -21,6 +21,7 @@ use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
 use uuid::Uuid;
 
 use crate::cdr::filed::Heading;
+use crate::cdr::lifecycle::Draft;
 use crate::cdr::query::Scope;
 use crate::cdr::subject::of_the_patient;
 use crate::cdr::{Cdr, CdrError, Credential};
@@ -39,9 +40,10 @@ pub const MOST_RESULTS: usize = 500;
 pub const MOST_RECENT: usize = 4;
 
 /// The record's latest compositions, newest first.
-pub const RECENT: &str = "SELECT c/uid/value, c/name/value, c/composer/name, \
-     c/context/start_time/value \
-     FROM EHR e CONTAINS COMPOSITION c \
+pub const RECENT: &str = "SELECT c/uid/value, \
+     v/lifecycle_state/defining_code/code_string, \
+     c/name/value, c/composer/name, c/context/start_time/value \
+     FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c \
      WHERE e/ehr_id/value = $ehr_id \
      ORDER BY c/context/start_time/value DESC LIMIT 4";
 
@@ -58,6 +60,7 @@ pub const RECENT: &str = "SELECT c/uid/value, c/name/value, c/composer/name, \
 /// symbol, its proportion or the null flavour and reason of its absence, and a
 /// magnitude with its `DV_QUANTIFIED.magnitude_status` and its precision.
 pub const RESULTS: &str = "SELECT c/uid/value, \
+     v/lifecycle_state/defining_code/code_string, \
      o/subject, \
      o/data[at0001]/events[at0002]/data[at0003]/items[at0005]/value/value, \
      a/items[at0024]/value/value, \
@@ -87,7 +90,7 @@ pub const RESULTS: &str = "SELECT c/uid/value, \
      o/data[at0001]/events[at0002]/math_function/defining_code/code_string, \
      o/data[at0001]/events[at0002]/math_function/value, \
      o/data[at0001]/events[at0002]/width/value \
-     FROM EHR e CONTAINS COMPOSITION c \
+     FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c \
      CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.laboratory_test_result.v1] \
      CONTAINS CLUSTER a[openEHR-EHR-CLUSTER.laboratory_test_analyte.v1] \
      WHERE e/ehr_id/value = $ehr_id \
@@ -111,12 +114,13 @@ pub const MOST_STEPS: usize = 1000;
 /// administration (`543|active step|`) changes no state. A step on a medication
 /// that names no instruction comes without an id.
 pub const STEPS: &str = "SELECT a/instruction_details/instruction_id/id/value, \
+     v/lifecycle_state/defining_code/code_string, \
      a/instruction_details/instruction_id/path, \
      a/time/value, \
      a/ism_transition/current_state/defining_code/code_string, \
      a/ism_transition/current_state/value, \
      a/ism_transition/careflow_step/value \
-     FROM EHR e CONTAINS COMPOSITION c CONTAINS ACTION a \
+     FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c CONTAINS ACTION a \
      WHERE e/ehr_id/value = $ehr_id \
      AND (a/ism_transition/current_state/defining_code/code_string \
      matches {'527', '528', '530', '531', '532', '533'} \
@@ -167,7 +171,7 @@ pub static VITALS: LazyLock<[(Vital, String); 7]> = LazyLock::new(|| {
         (
             Vital::BloodPressure,
             format!(
-                "SELECT c/uid/value, o/subject, \
+                "SELECT c/uid/value, v/lifecycle_state/defining_code/code_string, o/subject, \
          o/data[at0001]/events[at0006]/time/value, \
          o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude, \
          o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/normal_status/code_string, \
@@ -180,7 +184,7 @@ pub static VITALS: LazyLock<[(Vital, String); 7]> = LazyLock::new(|| {
          o/data[at0001]/events[at0006]/math_function/defining_code/code_string, \
          o/data[at0001]/events[at0006]/math_function/value, \
          o/data[at0001]/events[at0006]/width/value \
-         FROM EHR e CONTAINS COMPOSITION c \
+         FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c \
          CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2] \
          WHERE e/ehr_id/value = $ehr_id \
          AND {about} \
@@ -190,7 +194,7 @@ pub static VITALS: LazyLock<[(Vital, String); 7]> = LazyLock::new(|| {
         (
             Vital::Pulse,
             format!(
-                "SELECT c/uid/value, o/subject, \
+                "SELECT c/uid/value, v/lifecycle_state/defining_code/code_string, o/subject, \
          o/data[at0002]/events[at0003]/time/value, \
          o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude, \
          o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/normal_status/code_string, \
@@ -200,7 +204,7 @@ pub static VITALS: LazyLock<[(Vital, String); 7]> = LazyLock::new(|| {
          o/data[at0002]/events[at0003]/math_function/defining_code/code_string, \
          o/data[at0002]/events[at0003]/math_function/value, \
          o/data[at0002]/events[at0003]/width/value \
-         FROM EHR e CONTAINS COMPOSITION c \
+         FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c \
          CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.pulse.v2] \
          WHERE e/ehr_id/value = $ehr_id \
          AND {about} \
@@ -210,7 +214,7 @@ pub static VITALS: LazyLock<[(Vital, String); 7]> = LazyLock::new(|| {
         (
             Vital::Temperature,
             format!(
-                "SELECT c/uid/value, o/subject, \
+                "SELECT c/uid/value, v/lifecycle_state/defining_code/code_string, o/subject, \
          o/data[at0002]/events[at0003]/time/value, \
          o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude, \
          o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/normal_status/code_string, \
@@ -220,7 +224,7 @@ pub static VITALS: LazyLock<[(Vital, String); 7]> = LazyLock::new(|| {
          o/data[at0002]/events[at0003]/math_function/defining_code/code_string, \
          o/data[at0002]/events[at0003]/math_function/value, \
          o/data[at0002]/events[at0003]/width/value \
-         FROM EHR e CONTAINS COMPOSITION c \
+         FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c \
          CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.body_temperature.v2] \
          WHERE e/ehr_id/value = $ehr_id \
          AND {about} \
@@ -230,7 +234,7 @@ pub static VITALS: LazyLock<[(Vital, String); 7]> = LazyLock::new(|| {
         (
             Vital::Respiration,
             format!(
-                "SELECT c/uid/value, o/subject, \
+                "SELECT c/uid/value, v/lifecycle_state/defining_code/code_string, o/subject, \
          o/data[at0001]/events[at0002]/time/value, \
          o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/magnitude, \
          o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/normal_status/code_string, \
@@ -240,7 +244,7 @@ pub static VITALS: LazyLock<[(Vital, String); 7]> = LazyLock::new(|| {
          o/data[at0001]/events[at0002]/math_function/defining_code/code_string, \
          o/data[at0001]/events[at0002]/math_function/value, \
          o/data[at0001]/events[at0002]/width/value \
-         FROM EHR e CONTAINS COMPOSITION c \
+         FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c \
          CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.respiration.v2] \
          WHERE e/ehr_id/value = $ehr_id \
          AND {about} \
@@ -250,7 +254,7 @@ pub static VITALS: LazyLock<[(Vital, String); 7]> = LazyLock::new(|| {
         (
             Vital::Spo2,
             format!(
-                "SELECT c/uid/value, o/subject, \
+                "SELECT c/uid/value, v/lifecycle_state/defining_code/code_string, o/subject, \
          o/data[at0001]/events[at0002]/time/value, \
          o/data[at0001]/events[at0002]/data[at0003]/items[at0006]/value/numerator, \
          o/data[at0001]/events[at0002]/data[at0003]/items[at0006]/value/normal_status/code_string, \
@@ -259,7 +263,7 @@ pub static VITALS: LazyLock<[(Vital, String); 7]> = LazyLock::new(|| {
          o/data[at0001]/events[at0002]/math_function/defining_code/code_string, \
          o/data[at0001]/events[at0002]/math_function/value, \
          o/data[at0001]/events[at0002]/width/value \
-         FROM EHR e CONTAINS COMPOSITION c \
+         FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c \
          CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.pulse_oximetry.v1] \
          WHERE e/ehr_id/value = $ehr_id \
          AND {about} \
@@ -269,13 +273,13 @@ pub static VITALS: LazyLock<[(Vital, String); 7]> = LazyLock::new(|| {
         (
             Vital::Consciousness,
             format!(
-                "SELECT c/uid/value, o/subject, \
+                "SELECT c/uid/value, v/lifecycle_state/defining_code/code_string, o/subject, \
          o/data[at0001]/events[at0002]/time/value, \
          o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/value, \
          o/data[at0001]/events[at0002]/math_function/defining_code/code_string, \
          o/data[at0001]/events[at0002]/math_function/value, \
          o/data[at0001]/events[at0002]/width/value \
-         FROM EHR e CONTAINS COMPOSITION c \
+         FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c \
          CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.acvpu.v1] \
          WHERE e/ehr_id/value = $ehr_id \
          AND {about} \
@@ -285,13 +289,13 @@ pub static VITALS: LazyLock<[(Vital, String); 7]> = LazyLock::new(|| {
         (
             Vital::News2,
             format!(
-                "SELECT c/uid/value, o/subject, \
+                "SELECT c/uid/value, v/lifecycle_state/defining_code/code_string, o/subject, \
          o/data[at0001]/events[at0002]/time/value, \
          o/data[at0001]/events[at0002]/data[at0003]/items[at0028]/value/magnitude, \
          o/data[at0001]/events[at0002]/math_function/defining_code/code_string, \
          o/data[at0001]/events[at0002]/math_function/value, \
          o/data[at0001]/events[at0002]/width/value \
-         FROM EHR e CONTAINS COMPOSITION c \
+         FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c \
          CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.news2.v1] \
          WHERE e/ehr_id/value = $ehr_id \
          AND {about} \
@@ -307,6 +311,8 @@ pub static VITALS: LazyLock<[(Vital, String); 7]> = LazyLock::new(|| {
 pub struct Entry {
     /// The composition's version id.
     pub composition: Option<String>,
+    /// Whether its version is a draft, `None` for a finished one.
+    pub draft: Option<Draft>,
     /// Whom the entry is about, `None` for a row that is no entry.
     pub subject: Option<PartyProxy>,
     /// The text of each further cell, `None` where it is empty or no text.
@@ -333,10 +339,12 @@ pub struct Entries {
 }
 
 impl Entry {
-    /// The entries of `set`, one per row.
+    /// The entries of `set`, one per row, whose second column is the lifecycle
+    /// state of the version that holds each.
     ///
     /// # Errors
-    /// Returns [`CdrError::Shape`] when a row has no cell.
+    /// Returns [`CdrError::Shape`] for a row without a state, which could be a
+    /// draft and is never drawn as finished.
     pub fn of(set: ResultSet) -> Result<Vec<Self>, CdrError> {
         set.rows
             .into_iter()
@@ -354,8 +362,10 @@ impl Entry {
                     }
                 });
                 let composition = cells.next().ok_or(CdrError::Shape)?;
+                let draft = Draft::of(cells.next().flatten().as_deref())?;
                 Ok(Self {
                     composition,
+                    draft,
                     subject: None,
                     cells: cells.collect(),
                     headings: None,
@@ -364,7 +374,7 @@ impl Entry {
             .collect()
     }
 
-    /// The rows of `set`, whose second column is each entry's subject.
+    /// The rows of `set`, whose third column is each entry's subject.
     ///
     /// # Errors
     /// Returns [`CdrError::Shape`] for a row that holds no subject the
@@ -372,11 +382,11 @@ impl Entry {
     pub(super) fn about(mut set: ResultSet) -> Result<Vec<Self>, CdrError> {
         let mut subjects = Vec::with_capacity(set.rows.len());
         for row in &mut set.rows {
-            if row.len() < 2 {
+            if row.len() < 3 {
                 return Err(CdrError::Shape);
             }
             let subject: PartyProxy =
-                serde_json::from_value(row.remove(1)).map_err(|_unread| CdrError::Shape)?;
+                serde_json::from_value(row.remove(2)).map_err(|_unread| CdrError::Shape)?;
             subjects.push(subject);
         }
         let mut rows = Self::of(set)?;
@@ -421,8 +431,7 @@ impl Cdr {
     /// `most` rows and whether there are more.
     ///
     /// # Errors
-    /// Returns [`CdrError::Shape`] when a row has no cell, and the errors of
-    /// [`Cdr::query`].
+    /// Returns the errors of [`Entry::of`] and of [`Cdr::query`].
     pub async fn entries(
         &self,
         credential: &Credential,
@@ -440,7 +449,7 @@ impl Cdr {
         Ok(Entries { rows, more })
     }
 
-    /// Runs the query `aql` over the entries of the EHR `ehr_id`, whose second
+    /// Runs the query `aql` over the entries of the EHR `ehr_id`, whose third
     /// column is each entry's subject, as [`Cdr::entries`].
     ///
     /// # Errors

@@ -29,7 +29,7 @@ export const answers: Answer[] = [
     ),
     aql(
         'of the compositions a folder can refer to',
-        (q) => q.startsWith('SELECT v/uid/value, c/name/value, c/archetype_details'),
+        (q) => q.startsWith('SELECT v/uid/value, v/lifecycle_state/defining_code/code_string, c/name/value, c/arch'),
         ({ aql: asked }) =>
             isArchived(asked?.parameters.ehr_id) ? json({ q: '', rows: [] }) : fixture('directory-compositions.json'),
     ),

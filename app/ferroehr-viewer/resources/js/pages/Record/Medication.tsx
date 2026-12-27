@@ -7,6 +7,7 @@ import { useState } from 'react';
 
 import { AboutNote } from '@/components/AboutNote';
 import { CutNote } from '@/components/CutNote';
+import { DraftNote } from '@/components/DraftNote';
 import { EmptyList } from '@/components/ArchivedNote';
 import { FailureNote } from '@/components/FailureNote';
 import { FiledUnder } from '@/components/FiledUnder';
@@ -65,6 +66,7 @@ export default function RecordMedication({ ehrId, record, cut, orders, unnamed, 
                     ) : (
                         <span className="font-medium">{row.original.medication ?? t.unnamed}</span>
                     )}
+                    <DraftNote draft={row.original.draft} />
                     <AboutNote about={row.original.about} />
                     <FiledUnder sections={row.original.sections} />
                 </span>
@@ -108,6 +110,7 @@ export default function RecordMedication({ ehrId, record, cut, orders, unnamed, 
                             {t.states[status]}
                         </StatusBadge>
                         {step === '' ? null : <span className="text-muted-foreground text-xs">{step}</span>}
+                        <DraftNote draft={state?.draft ?? null} />
                     </span>
                 );
             },

@@ -3,6 +3,7 @@
 
 import { aql, done, fixture, get, json, read, remove, type Answer, type Asked, type Reply } from '../answer.ts';
 import { isArchived } from '../archived.ts';
+import { DRAFTS_EHR, draftedRows } from '../drafts.ts';
 
 /** The archetype each other clinical list of a record reads, with the fixture that holds its rows. */
 const LISTS: [string, string][] = [
@@ -24,7 +25,7 @@ type Problems = { columns: unknown[]; rows: unknown[][] };
 /** The problems of `LONG_EHR`: 201 resolved ones, one more than the viewer reads. */
 function manyProblems(): Problems {
     const list = read<Problems>('record-problems.json');
-    const resolved = list.rows.filter((row) => row[8] !== null);
+    const resolved = list.rows.filter((row) => row[9] !== null);
     const rows = Array.from({ length: 201 }, (_, index) => {
         const uid = `4d5e6f7a-0000-4d5e-9f0a-${String(index).padStart(12, '0')}::example.cdr::1`;
         return [uid, ...(resolved[index % resolved.length] ?? []).slice(1)];
@@ -45,9 +46,10 @@ function results(): { columns: unknown[]; rows: unknown[][] } {
     const [uid] = list.rows[0] ?? [];
     const at = ['2026-12-18T09:50:00Z', 'City Lab'];
     const self = { _type: 'PARTY_SELF' };
-    const troponin = [uid, self, 'Blood tests', 'Troponin T', 5, 'ng/L', null, 0, 14, '< 14 ng/L', ...at, '<'];
+    const troponin = [uid, '532', self, 'Blood tests', 'Troponin T', 5, 'ng/L', null, 0, 14, '< 14 ng/L', ...at, '<'];
     const influenza = [
         uid,
+        '532',
         self,
         'Swab',
         'Influenza A RNA',
@@ -63,6 +65,7 @@ function results(): { columns: unknown[]; rows: unknown[][] } {
     ];
     const ferritin = (value: number, time: string) => [
         uid,
+        '532',
         self,
         'Blood tests',
         'Ferritin',
@@ -90,6 +93,7 @@ function results(): { columns: unknown[]; rows: unknown[][] } {
     const bare = [null, null, null, null, null];
     const potassium = (value: number, time: string, precision: number) => [
         uid,
+        '532',
         self,
         'Blood tests',
         'Potassium',
@@ -105,18 +109,18 @@ function results(): { columns: unknown[]; rows: unknown[][] } {
     ];
     const extra = [
         potassium(4, '2026-12-17T22:00:00Z', 1),
-        [uid, self, 'Blood tests', 'Blood group', null, ...bare, ...at, null, 'Example'],
-        [uid, self, 'Blood tests', 'Thyrotropin', 0.0004, 'mIU/L', 'LL', 0.4, 4, '0.4 to 4 mIU/L', ...at],
-        [uid, self, 'Swab', LONG_ANALYTE, null, ...bare, ...at, null, 'Not detected'],
+        [uid, '532', self, 'Blood tests', 'Blood group', null, ...bare, ...at, null, 'Example'],
+        [uid, '532', self, 'Blood tests', 'Thyrotropin', 0.0004, 'mIU/L', 'LL', 0.4, 4, '0.4 to 4 mIU/L', ...at],
+        [uid, '532', self, 'Swab', LONG_ANALYTE, null, ...bare, ...at, null, 'Not detected'],
     ];
     // The oldest C-reactive protein, three weeks before the others, was below what the test measures.
     const listed = list.rows.map((row) =>
-        row[3] === 'C-reactive protein' && String(row[10]).startsWith('2026-11-27')
-            ? [...row.slice(0, 4), 5, ...row.slice(5), '<']
+        row[4] === 'C-reactive protein' && String(row[11]).startsWith('2026-11-27')
+            ? [...row.slice(0, 5), 5, ...row.slice(6), '<']
             : row,
     );
-    // The query answers the newest first; the column at index 10 holds the time.
-    const time = (row: unknown[]) => Date.parse(String(row[10]));
+    // The query answers the newest first; the column at index 11 holds the time.
+    const time = (row: unknown[]) => Date.parse(String(row[11]));
     const dated = [...listed, troponin, influenza, ...extra].sort((a, b) => time(b) - time(a));
     return { ...list, rows: [...dated, ...times] };
 }
@@ -150,8 +154,28 @@ function orders(): Rows {
     const list = read<Rows>('record-medication.json');
     const at = '2026-12-16T09:00:00Z';
     const self = { _type: 'PARTY_SELF' };
-    const naproxen = [CANCELLED, self, 'Naproxen 250 mg', '250 mg, twice a day', 'Oral', at, null, 'Dr Kim Example'];
-    const ibuprofen = [RESUMED, self, 'Ibuprofen 400 mg', '400 mg as needed', 'Oral', at, null, 'Dr Kim Example'];
+    const naproxen = [
+        CANCELLED,
+        '532',
+        self,
+        'Naproxen 250 mg',
+        '250 mg, twice a day',
+        'Oral',
+        at,
+        null,
+        'Dr Kim Example',
+    ];
+    const ibuprofen = [
+        RESUMED,
+        '532',
+        self,
+        'Ibuprofen 400 mg',
+        '400 mg as needed',
+        'Oral',
+        at,
+        null,
+        'Dr Kim Example',
+    ];
     return { ...list, rows: [...list.rows, naproxen, ibuprofen] };
 }
 
@@ -162,10 +186,10 @@ function steps(): Rows {
     return {
         ...list,
         rows: [
-            [RESUMED, path, '2026-12-18T09:00:00Z', '245', 'active', 'Medication recommenced'],
-            [RESUMED, path, '2026-12-17T12:00:00Z', '530', 'suspended', 'Administrations suspended'],
-            [CANCELLED, path, '2026-12-17T10:00:00Z', '528', 'cancelled', 'Medication course cancelled'],
-            [null, null, '2026-12-16T10:00:00Z', '532', 'completed', 'Medication course completed'],
+            [RESUMED, '532', path, '2026-12-18T09:00:00Z', '245', 'active', 'Medication recommenced'],
+            [RESUMED, '532', path, '2026-12-17T12:00:00Z', '530', 'suspended', 'Administrations suspended'],
+            [CANCELLED, '532', path, '2026-12-17T10:00:00Z', '528', 'cancelled', 'Medication course cancelled'],
+            [null, '532', null, '2026-12-16T10:00:00Z', '532', 'completed', 'Medication course completed'],
         ],
     };
 }
@@ -174,13 +198,21 @@ function steps(): Rows {
 function allergies(): Rows {
     const list = read<Rows>('record-allergies.json');
     const [uid] = list.rows[0] ?? [];
-    return { ...list, rows: [...list.rows, [uid, FOETUS, 'Rhesus D antigen', 'Haemolysis']] };
+    return { ...list, rows: [...list.rows, [uid, '532', FOETUS, 'Rhesus D antigen', 'Haemolysis']] };
 }
 
 /** `reply` for a record, and no row for an archived one. */
 function listed(reply: (asked: Asked) => Reply): (asked: Asked) => Reply {
-    return (asked) => (isArchived(asked.aql?.parameters.ehr_id) ? json({ columns: [], rows: [] }) : reply(asked));
+    return (asked) => {
+        const ehrId = asked.aql?.parameters.ehr_id;
+        if (isArchived(ehrId)) return json({ columns: [], rows: [] });
+        const drafted = ehrId === DRAFTS_EHR ? draftedRows(asked.aql?.q ?? '') : null;
+        return drafted === null ? reply(asked) : json({ columns: [], rows: drafted });
+    };
 }
+
+/** How a query of a list opens: the version that holds each row and its lifecycle state. */
+const WITH_STATE = 'SELECT c/uid/value, v/lifecycle_state/defining_code/code_string, ';
 
 /** Whether `q` asks for the entries of a list, and not for the sections around them. */
 const ofRecord = (q: string) => q.startsWith('SELECT c/uid/value, ') && !q.includes(' CONTAINS SECTION s ');
@@ -233,8 +265,18 @@ export const answers: Answer[] = [
         ),
     ),
     aql(
+        'of the drafts of a record',
+        (q) => q.startsWith(`${WITH_STATE}c/name/value FROM`),
+        listed(() => json({ columns: [], rows: [] })),
+    ),
+    aql(
+        'of the finished versions beneath the drafts of a record',
+        (q) => q.startsWith('SELECT v/uid/value FROM EHR e CONTAINS VERSIONED_OBJECT vo ') && q.includes('$object0'),
+        listed(() => json({ columns: [], rows: [] })),
+    ),
+    aql(
         'of the newest compositions of a record',
-        (q) => q.startsWith('SELECT c/uid/value, c/name/value, c/composer/name, c/context'),
+        (q) => q.startsWith(`${WITH_STATE}c/name/value, c/composer/name, c/context`),
         listed(() => fixture('record-recent.json')),
     ),
 ];

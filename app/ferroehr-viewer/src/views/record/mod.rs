@@ -15,7 +15,9 @@ use std::fmt;
 
 use serde::Serialize;
 
+use crate::cdr::drafts::OverFinished;
 use crate::cdr::filed::Heading;
+use crate::cdr::lifecycle::Draft;
 use crate::cdr::record::Entry;
 use crate::views::part::Part;
 use crate::views::record::about::About;
@@ -29,6 +31,8 @@ use crate::views::record::reading::Reading;
 pub struct Recent {
     /// The composition's version id.
     pub composition: Option<String>,
+    /// Whether that version is a draft, `None` for a finished one.
+    pub draft: Option<Draft>,
     /// Its name.
     pub name: Option<String>,
     /// The name of its composer.
@@ -48,6 +52,7 @@ impl From<Entry> for Recent {
         let mut cells = entry.cells.into_iter();
         Self {
             composition: entry.composition,
+            draft: entry.draft,
             name: cells.next().flatten(),
             composer: cells.next().flatten(),
             start: cells.next().flatten(),
@@ -106,6 +111,8 @@ pub struct Item {
     pub about: Option<About>,
     /// The version id of the composition that holds it.
     pub composition: Option<String>,
+    /// Whether that version is a draft, `None` for a finished one.
+    pub draft: Option<Draft>,
     /// The substance.
     pub title: Option<String>,
     /// The manifestation of a reaction, and a status that is no code of the
@@ -133,6 +140,7 @@ impl From<Entry> for Item {
         Self {
             about: entry.subject.as_ref().and_then(About::other),
             composition: entry.composition,
+            draft: entry.draft,
             title,
             details: [reaction, status.filter(|_text| certainty.is_none())]
                 .into_iter()
@@ -155,6 +163,40 @@ pub struct Cut {
     pub allergies: bool,
 }
 
+/// A draft that stands over a finished version, with the way to both.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Unfinished {
+    /// The draft's version id.
+    pub composition: String,
+    /// Its name.
+    pub name: Option<String>,
+    /// Its state.
+    pub draft: Draft,
+    /// The version id of the latest finished version.
+    pub finished: String,
+    /// The number of that version.
+    pub number: Option<u32>,
+}
+
+impl fmt::Debug for Unfinished {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Unfinished").finish_non_exhaustive()
+    }
+}
+
+impl From<OverFinished> for Unfinished {
+    fn from(row: OverFinished) -> Self {
+        Self {
+            composition: row.uid.to_string(),
+            name: row.name,
+            draft: row.draft,
+            number: row.finished.number(),
+            finished: row.finished.to_string(),
+        }
+    }
+}
+
 /// The summary of a record.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -163,6 +205,10 @@ pub struct Summary {
     pub cut: Cut,
     /// How many compositions the user may read.
     pub total: Part<u64>,
+    /// The drafts that stand over a finished version.
+    pub drafts: Part<Vec<Unfinished>>,
+    /// Whether the record holds more drafts than were read.
+    pub more_drafts: bool,
     /// The latest compositions.
     pub recent: Part<Vec<Recent>>,
     /// The problems and diagnoses.
@@ -204,6 +250,7 @@ mod sample {
     pub(super) fn row(subject: PartyProxy, composition: &str, cells: &[&str]) -> Entry {
         Entry {
             composition: Some(composition.to_owned()),
+            draft: None,
             subject: Some(subject),
             cells: cells
                 .iter()

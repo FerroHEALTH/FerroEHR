@@ -7,6 +7,7 @@ use std::fmt;
 
 use serde::Serialize;
 
+use crate::cdr::lifecycle::Draft;
 use crate::cdr::record::{Entry, Vital};
 use crate::views::record::about::About;
 use crate::views::record::event::Summarised;
@@ -20,6 +21,8 @@ pub struct Reading {
     pub vital: Vital,
     /// The version id of the composition that holds it.
     pub composition: Option<String>,
+    /// Whether that version is a draft, `None` for a finished one.
+    pub draft: Option<Draft>,
     /// The time of its event.
     pub time: Option<String>,
     /// Its value: a magnitude, or the text of a coded value.
@@ -88,6 +91,7 @@ impl Reading {
         Self {
             vital,
             composition: entry.composition,
+            draft: entry.draft,
             time: cell(true),
             value: cell(true),
             status: cell(measured),
@@ -143,6 +147,7 @@ mod tests {
         let cells = ["t", "60", "L", "mm[Hg]", "30", "<", "~"];
         let entry = |cells: &[&str]| Entry {
             composition: None,
+            draft: None,
             subject: None,
             cells: cells.iter().map(|cell| Some((*cell).to_owned())).collect(),
             headings: None,
