@@ -229,8 +229,8 @@ impl Builder<'_> {
                 alias
             } else {
                 let below = names.get(upto..end).unwrap_or_default();
-                let list = format!("{}[*]", jsonpath(below));
-                let items = path_items(of(item.as_ref(), below), &list, None);
+                let each = format!("{}[*]", jsonpath(below));
+                let items = path_items(of(item.as_ref(), below), &each, None);
                 let alias = opened.name(steps);
                 opened.rows.from_function(items, iden(&alias));
                 alias

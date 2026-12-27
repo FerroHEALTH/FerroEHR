@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The two sides of a standard predicate (QUERY master03 §Standard predicate):
-//! a path, and a value, a parameter or "another openEHR path". Both paths are
-//! read from the object the predicate stands on (`AqlParser.g4`,
+//! The two sides of a standard predicate (QUERY master03 §Standard predicate).
+//!
+//! The left one is a path, the right one a value, a parameter or "another openEHR
+//! path". Both paths are read from the object the predicate stands on (`AqlParser.g4`,
 //! `standardPredicate`, `pathPredicateOperand`).
 
 use openehr_query::ast::{ObjectPath, PathPredicateOperand};

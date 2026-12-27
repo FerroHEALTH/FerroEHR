@@ -531,6 +531,9 @@ const CORPUS: &[&str] = &[
     "SELECT c/name/value FROM COMPOSITION c NOT CONTAINS OBSERVATION o",
     "SELECT c/name/value FROM COMPOSITION c WHERE c/context/start_time/value > '2020-01-01'",
     "SELECT c/name/value FROM COMPOSITION c[context/setting/value = 'x'] WHERE c/name/value MATCHES {'a','b'}",
+    "SELECT c/name/value FROM COMPOSITION c[links/meaning/value = links/type/value]",
+    "SELECT c/name/value FROM COMPOSITION c[context/end_time/value > context/start_time/value]",
+    "SELECT e/ehr_id/value FROM EHR e[ehr_id/value != system_id/value]",
     "SELECT c/name/value FROM COMPOSITION c WHERE NOT (c/name/value LIKE 'a*') AND EXISTS c/name/value",
     "SELECT c/name/value FROM COMPOSITION c LIMIT 5",
 ];
@@ -696,6 +699,9 @@ const ALIAS_PATTERNS: &[&str] = &[
     // The distinct rows of a sorted `SELECT DISTINCT` (`aql::sql::distinct`).
     r"^d[rc]$",
     r"^dp[0-9]+_(vo|sv|num|cap)$",
+    // The node rows and list items the paths of a predicate go through
+    // (`aql::sql::standard`).
+    r"^part[0-9]*$",
     r"^hit$",
 ];
 
