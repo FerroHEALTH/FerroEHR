@@ -32,6 +32,7 @@ K8S_PIX_ISSUER_SVC="probe-pix-issuer"
 K8S_PIX_ISSUER="http://localhost:8180/machines"
 K8S_PIX_AUDIENCE="http://localhost:8080/fhir"
 K8S_PIX_SOURCE_CLIENT="probe-source"
+K8S_PIX_CONSUMER="ferroehr"
 K8S_PIX_SOURCE_SYSTEM="urn:oid:2.999.1.1"
 K8S_PIX_CLINICAL="urn:oid:2.999.7.1"
 K8S_PIX_DB_SECRET="probe-ferropix-db"
@@ -108,7 +109,7 @@ config:
   pseudonym_domain:
     - namespace: "$K8S_PIX_CLINICAL"
       name: "Probe clinical domain"
-      consumer_client_ids: [ferroehr]
+      consumer_client_ids: [$K8S_PIX_CONSUMER]
 extraContainers:
   - name: issuer
     image: $K8S_MACHINES_IMAGE
@@ -157,9 +158,11 @@ ${pixm_url:+      url: "$pixm_url"
 YAML
 }
 
-# The Service and NetworkPolicy that let the CDR reach the issuer beside
-# FerroPIX, whichever release runs it.
+# The Service and NetworkPolicy that let FerroPIX's client, the CDR unless $1
+# names another workload, reach the issuer beside FerroPIX, whichever release
+# runs it.
 k8s_pix_issuer_route() {
+  local client="${1:-ferroehr}"
   kc apply -f - >/dev/null 2>&1 <<YAML
 apiVersion: v1
 kind: Service
@@ -178,7 +181,7 @@ spec:
   policyTypes: [Ingress]
   ingress:
     - ports: [{ port: 8180, protocol: TCP }]
-      from: [{ podSelector: { matchLabels: { app.kubernetes.io/name: ferroehr } } }]
+      from: [{ podSelector: { matchLabels: { app.kubernetes.io/name: $client } } }]
 YAML
 }
 
