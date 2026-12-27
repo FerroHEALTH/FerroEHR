@@ -289,7 +289,7 @@ async fn an_instant_is_found_at_every_offset() {
     let long = format!("{INNER} matches {{'{}'}}", long.join("', '"));
     let of_the_long = [same, &["birth"]].concat();
     let dated = [same, &["other", "birth"]].concat();
-    let every_one = [&dated[..], &["text"]].concat();
+    let every_one: Vec<&str> = dated.iter().copied().chain(["text"]).collect();
     for (condition, want) in [
         (format!("{INNER} = '2026-06-01T10:00:00Z'"), same),
         (format!("{INNER} = '2026-06-02T00:00:00+14:00'"), same),
