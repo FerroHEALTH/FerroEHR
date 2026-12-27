@@ -203,10 +203,13 @@ the same `contribution_id` and the same `committed_at`. Do not skip an event bec
 know its `contribution_id`: look at its `versions`, and take each version you do not
 hold. You may have been refused one while the mark stood.
 
-The events are written before the mark goes, 500 commits at a time, so commits
-and other readers do not wait for a large record. The lift answers when they are
-all written. If it fails or is cut off before that, the mark stands and the feed
-still says nothing: lift it again.
+Nothing is told before the lift stands. The events of a whole EHR are written
+before the mark goes, 500 commits at a time, so commits and other readers do not
+wait for a large record. The lift answers when they are all written. If it fails or
+is cut off before that, as a `503` of the request timeout says, the mark stands and
+the feed still says nothing. Lift it again: it goes on with the commits that are not
+in the feed yet. The events of one document are written with its lift, so both
+stand or neither does.
 
 ### Granting a reader again
 

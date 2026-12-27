@@ -176,10 +176,10 @@ impl FerroEhrService {
     /// Lifts `mark` of `ehr_id`, a research objection by its withdrawal or by
     /// the `ground` that overrides it, and records `record`.
     ///
-    /// What no other mark hides any more is written to the change feed first,
-    /// outside the transaction of the lift ([`lifted`]), and again when the
-    /// marks of the EHR changed meanwhile, so a lift beside this one leaves out
-    /// nothing.
+    /// What no other mark hides any more is written to the change feed
+    /// ([`lifted`]): of a whole EHR before the lift, and again when its marks
+    /// changed meanwhile, so a lift beside this one leaves out nothing; of one
+    /// document in the transaction of the lift.
     async fn lift(
         &self,
         ehr_id: EhrId,
@@ -194,12 +194,13 @@ impl FerroEhrService {
             let shown = lifted::shown_by(&mut tx, ehr_id, mark)
                 .await
                 .map_err(ServiceError::Storage)?;
-            if shown.is_some() && shown != written && self.outbox_written() {
+            let shown = shown.filter(|_| self.outbox_written());
+            if let Some(whole) = shown.as_ref().filter(|shown| shown.before_the_lift())
+                && shown != written
+            {
                 tx.rollback().await.map_err(ServiceError::Database)?;
                 drop(conn);
-                if let Some(shown) = &shown {
-                    self.write_again(ehr_id, shown).await?;
-                }
+                self.write_before_the_lift(ehr_id, whole).await?;
                 written = shown;
                 continue;
             }
@@ -219,6 +220,11 @@ impl FerroEhrService {
                         .await
                         .map_err(ServiceError::Storage)?;
                 }
+            }
+            if let Some(document) = shown.as_ref().filter(|shown| !shown.before_the_lift()) {
+                lifted::write_with_the_lift(&mut tx, ehr_id, document)
+                    .await
+                    .map_err(ServiceError::Storage)?;
             }
             return self.commit_mark_recorded(tx, Some(record)).await;
         }

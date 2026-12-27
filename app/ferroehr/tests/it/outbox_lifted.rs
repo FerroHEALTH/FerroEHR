@@ -261,3 +261,124 @@ async fn marks_lifted_at_once_leave_out_nothing() {
         assert!(told.contains(&commit), "{commit} is served: {told:?}");
     }
 }
+
+/// Holds the rows of the restriction register of `ehr`, so a lift stops at them
+/// until the transaction ends.
+async fn hold_register(
+    pool: &sqlx::PgPool,
+    ehr: EhrId,
+) -> sqlx::Transaction<'static, sqlx::Postgres> {
+    let mut tx = pool.begin().await.expect("a transaction");
+    sqlx::query("SELECT 1 FROM clinical.restriction WHERE ehr_id = $1 FOR UPDATE")
+        .bind(ehr)
+        .execute(&mut *tx)
+        .await
+        .expect("the register is held");
+    tx
+}
+
+/// Drives `lifting` until it waits for the register another transaction holds.
+async fn until_it_waits<F>(pool: &sqlx::PgPool, lifting: &mut std::pin::Pin<&mut F>)
+where
+    F: Future,
+{
+    let waits = async {
+        loop {
+            let waiting: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity \
+                 WHERE datname = current_database() AND wait_event_type = 'Lock' \
+                   AND query LIKE 'UPDATE restriction SET lifted_at%')",
+            )
+            .fetch_one(pool)
+            .await
+            .expect("the sessions");
+            if waiting {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    tokio::select! {
+        _ = lifting.as_mut() => panic!("the lift ended while the register was held"),
+        waited = tokio::time::timeout(Duration::from_secs(30), waits) => {
+            waited.expect("the lift reaches the register");
+        }
+    }
+}
+
+/// A reader that reads and acknowledges while a lift is under way is told
+/// nothing before the lift stands, and every commit after it: of one document
+/// and of a whole EHR.
+#[tokio::test]
+async fn a_reader_that_polls_during_a_lift_loses_nothing() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (svc, _) = granted_feed(&pool).await;
+    let system = Reader::new(CallerKind::System, None);
+    let ehr = crate::fixtures::create_ehr(&svc).await;
+    let (document, its_commit) = committed(&svc, &pool, ehr, "restricted").await;
+    read_and_acknowledge(&svc, &pool, &system).await;
+
+    for (vo_id, expected) in [
+        (Some(document), vec![its_commit]),
+        (None, commits_of(&pool, ehr).await),
+    ] {
+        restrict(&svc, ehr, vo_id).await;
+        let held = hold_register(&pool, ehr).await;
+        let mut lifting = std::pin::pin!(svc.lift_restriction(ehr, vo_id.map(VoId)));
+        until_it_waits(&pool, &mut lifting).await;
+        assert_eq!(
+            read_and_acknowledge(&svc, &pool, &system).await,
+            Vec::<Value>::new(),
+            "nothing is told before the lift stands"
+        );
+        held.rollback().await.expect("the register is free");
+        lifting.await.expect("the restriction is lifted");
+        assert_eq!(read_and_acknowledge(&svc, &pool, &system).await, expected);
+        assert_eq!(
+            read_and_acknowledge(&svc, &pool, &system).await,
+            Vec::<Value>::new(),
+            "and once"
+        );
+    }
+}
+
+/// A lift that was cut off after it wrote the commits leaves the mark, and the
+/// next one writes none of them a second time.
+#[tokio::test]
+async fn a_lift_that_was_cut_off_goes_on_where_it_stopped() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (svc, _) = granted_feed(&pool).await;
+    let system = Reader::new(CallerKind::System, None);
+    let ehr = crate::fixtures::create_ehr(&svc).await;
+    committed(&svc, &pool, ehr, "note").await;
+    read_and_acknowledge(&svc, &pool, &system).await;
+    restrict(&svc, ehr, None).await;
+    let rows = async || -> i64 {
+        sqlx::query_scalar("SELECT max(seq) FROM clinical.event_outbox")
+            .fetch_one(&pool)
+            .await
+            .expect("the highest row")
+    };
+
+    let held = hold_register(&pool, ehr).await;
+    {
+        let mut lifting = std::pin::pin!(svc.lift_restriction(ehr, None));
+        until_it_waits(&pool, &mut lifting).await;
+    }
+    let written = rows().await;
+    held.rollback().await.expect("the register is free");
+    assert_eq!(
+        events(&svc, &system).await,
+        Vec::<Value>::new(),
+        "the mark stands"
+    );
+
+    lift(&svc, ehr, None).await;
+    assert_eq!(rows().await, written, "nothing is written twice");
+    assert_eq!(
+        read_and_acknowledge(&svc, &pool, &system).await,
+        commits_of(&pool, ehr).await
+    );
+}

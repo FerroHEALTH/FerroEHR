@@ -11,13 +11,19 @@
 //! know which reader read what. So a lift writes the commits again for every
 //! reader, which knows the ones it has by their `contribution_id`.
 //!
-//! They are written while the mark still stands, a step at a time and each
-//! step in a transaction of its own, so a commit or a read of the feed waits
-//! for one step at most. The feed serves no event of a marked EHR, and a lift
-//! that fails midway leaves the mark, so repeating it writes them all.
-//! No openEHR spec governs eventing: our own design.
+//! For a whole EHR they are written while the mark still stands, a step at a
+//! time and each step in a transaction of its own, so a read of the feed waits
+//! for one step at most. The feed serves no event of a marked EHR and records
+//! it as withheld from a reader that passed it, so nothing is told or lost
+//! before the lift. A lift that is cut off leaves the mark, and the next one
+//! writes only what the feed does not hold yet ([`held`]).
+//!
+//! The feed does not look at the restriction of a single document, so a reader
+//! would be told of it, be refused and acknowledge. Its few commits are written
+//! in the transaction of the lift. No openEHR spec governs eventing: our own
+//! design.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 use sqlx::PgConnection;
@@ -50,14 +56,20 @@ pub(crate) enum Mark {
 pub(crate) struct Shown {
     /// The one document, or `None` for the whole EHR.
     document: Option<VoId>,
+    /// Since when the mark stands, for the whole EHR.
+    since: Option<jiff::Timestamp>,
     /// The documents a restriction of their own still hides.
     hidden: Vec<Uuid>,
 }
+
+/// The digests of the envelopes the feed holds already, by contribution.
+type Held = BTreeMap<Uuid, Vec<i64>>;
 
 /// One version, or one attestation of a version, as an event names it.
 #[derive(sqlx::FromRow)]
 struct EntryRow {
     contribution_id: Uuid,
+    committed_at: jiff_sqlx::Timestamp,
     vo_id: Uuid,
     kind: String,
     sys_version: i32,
@@ -84,6 +96,14 @@ impl EntryRow {
     }
 }
 
+/// One commit, with the entries its event names.
+struct Commit {
+    id: Uuid,
+    committed_at: jiff::Timestamp,
+    objects: BTreeSet<Uuid>,
+    entries: Vec<Value>,
+}
+
 /// What lifting `mark` of `ehr_id` would bring back; `None` when the EHR does
 /// not carry it or another mark still hides the same.
 ///
@@ -97,14 +117,15 @@ pub(crate) async fn shown_by(
     ehr_id: EhrId,
     mark: Mark,
 ) -> Result<Option<Shown>, StorageError> {
-    let marks: Option<(bool, bool)> = sqlx::query_as(
-        "SELECT restricted_at IS NOT NULL, \
-             research_objected_at IS NOT NULL AND research_objection_ground IS NULL \
-         FROM ehr WHERE id = $1 FOR UPDATE",
-    )
-    .bind(ehr_id)
-    .fetch_optional(&mut *tx)
-    .await?;
+    let marks: Option<(Option<jiff_sqlx::Timestamp>, Option<jiff_sqlx::Timestamp>)> =
+        sqlx::query_as(
+            "SELECT restricted_at, \
+                 CASE WHEN research_objection_ground IS NULL THEN research_objected_at END \
+             FROM ehr WHERE id = $1 FOR UPDATE",
+        )
+        .bind(ehr_id)
+        .fetch_optional(&mut *tx)
+        .await?;
     let mut hidden: Vec<Uuid> = sqlx::query_scalar(
         "SELECT DISTINCT vo_id FROM restriction \
          WHERE ehr_id = $1 AND vo_id IS NOT NULL AND lifted_at IS NULL ORDER BY vo_id",
@@ -112,153 +133,236 @@ pub(crate) async fn shown_by(
     .bind(ehr_id)
     .fetch_all(&mut *tx)
     .await?;
-    let document = match (mark, marks) {
-        (Mark::Restriction(None), Some((true, false)))
-        | (Mark::ResearchObjection, Some((false, true))) => None,
-        (Mark::Restriction(Some(vo_id)), Some((false, false))) if hidden.contains(&vo_id.0) => {
+    let (document, since) = match (mark, marks) {
+        (Mark::Restriction(None), Some((Some(since), None)))
+        | (Mark::ResearchObjection, Some((None, Some(since)))) => (None, Some(since.to_jiff())),
+        (Mark::Restriction(Some(vo_id)), Some((None, None))) if hidden.contains(&vo_id.0) => {
             hidden.retain(|held| *held != vo_id.0);
-            Some(vo_id)
+            (Some(vo_id), None)
         }
         _ => return Ok(None),
     };
-    Ok(Some(Shown { document, hidden }))
+    Ok(Some(Shown {
+        document,
+        since,
+        hidden,
+    }))
+}
+
+impl Shown {
+    /// Whether the feed withholds the events until the lift, so they are written
+    /// before it; those of a single document are written with it.
+    pub(crate) const fn before_the_lift(&self) -> bool {
+        self.document.is_none()
+    }
+}
+
+/// The commits of `ehr_id` that `shown` names, oldest first. An event names what
+/// its commit wrote, a document that stays hidden left out: its versions, then
+/// the attestations it added to a version that was there. An attestation signed
+/// with its version has no entry of its own, as in the first event.
+// The versions are found from their heads, by the key each tier has; the cold tier has
+// no index on the EHR or the contribution.
+async fn commits(
+    conn: &mut PgConnection,
+    ehr_id: EhrId,
+    shown: &Shown,
+) -> Result<Vec<Commit>, StorageError> {
+    let rows: Vec<EntryRow> = sqlx::query_as(
+        "SELECT e.contribution_id, ca.time_committed AS committed_at, e.vo_id, e.kind, \
+             e.sys_version, e.trunk_version, e.branch_number, e.branch_version, \
+             e.change_type, e.template_id \
+         FROM ( \
+             SELECT v.contribution_id, v.vo_id, v.kind, v.sys_version, v.trunk_version, \
+                 v.branch_number, v.branch_version, a.change_type, v.template_id, \
+                 false AS attested \
+             FROM vo_head h \
+             JOIN version v ON v.tier = h.tier AND v.vo_id = h.vo_id \
+             JOIN commit_audit_facts a ON a.id = v.commit_audit_id \
+             WHERE h.ehr_id = $1 AND h.vo_id <> ALL($2) \
+             UNION ALL \
+             SELECT t.contribution_id, v.vo_id, v.kind, v.sys_version, v.trunk_version, \
+                 v.branch_number, v.branch_version, $3::text, NULL::text, true \
+             FROM vo_head h \
+             JOIN vo_attestation t ON t.tier = h.tier AND t.vo_id = h.vo_id \
+             JOIN version v ON v.tier = t.tier AND v.vo_id = t.vo_id \
+                 AND v.sys_version = t.sys_version \
+             WHERE h.ehr_id = $1 AND h.vo_id <> ALL($2) AND NOT t.at_committal) e \
+         JOIN contribution c ON c.id = e.contribution_id \
+         JOIN commit_audit_facts ca ON ca.id = c.commit_audit_id \
+         ORDER BY ca.time_committed, c.id, e.attested, e.vo_id, e.sys_version",
+    )
+    .bind(ehr_id)
+    .bind(&shown.hidden)
+    .bind(change_type::ATTESTATION)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut commits: Vec<Commit> = Vec::new();
+    for row in rows {
+        let entry = row.entry();
+        match commits
+            .last_mut()
+            .filter(|last| last.id == row.contribution_id)
+        {
+            Some(last) => {
+                last.objects.insert(row.vo_id);
+                last.entries.push(entry);
+            }
+            None => commits.push(Commit {
+                id: row.contribution_id,
+                committed_at: row.committed_at.to_jiff(),
+                objects: BTreeSet::from([row.vo_id]),
+                entries: vec![entry],
+            }),
+        }
+    }
+    if let Some(document) = shown.document {
+        commits.retain(|commit| commit.objects.contains(&document.0));
+    }
+    Ok(commits)
+}
+
+/// The events an earlier lift of the mark that stands since `since` wrote before
+/// it was cut off, each as its contribution and the digest of its envelope.
+///
+/// Only one that every reader still has before it, or has recorded as withheld,
+/// counts. The first event of a commit never does, since a reader can have read
+/// it before the mark.
+async fn held(
+    conn: &mut PgConnection,
+    ehr_id: EhrId,
+    since: Option<jiff::Timestamp>,
+) -> Result<Held, StorageError> {
+    let rows: Vec<(Uuid, i64)> = sqlx::query_as(
+        "SELECT o.contribution_id, hashtextextended(o.envelope::text, 0) \
+         FROM event_outbox o \
+         WHERE o.ehr_id = $1 AND o.reader IS NULL AND o.contribution_id IS NOT NULL \
+           AND o.committed_at > $2::timestamptz \
+           AND o.committed_at > (o.envelope ->> 'committed_at')::timestamptz \
+           AND NOT EXISTS (SELECT 1 FROM event_outbox_reader r \
+                 WHERE r.last_seq >= o.seq AND NOT EXISTS ( \
+                     SELECT 1 FROM event_outbox_withheld w \
+                     WHERE w.reader = r.reader AND w.seq = o.seq))",
+    )
+    .bind(ehr_id)
+    .bind(since.map(|since| since.to_string()))
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut held = Held::new();
+    for (contribution, digest) in rows {
+        held.entry(contribution).or_default().push(digest);
+    }
+    Ok(held)
+}
+
+/// Writes the events of `commits` for every reader, but for those `held`, and
+/// returns how many.
+///
+/// What was recorded as withheld of a commit goes with its new event, so a
+/// reader is served one for the two.
+async fn write(
+    conn: &mut PgConnection,
+    ehr_id: EhrId,
+    commits: &[Commit],
+    held: &Held,
+) -> Result<u64, StorageError> {
+    let (known, digests): (Vec<Uuid>, Vec<i64>) = commits
+        .iter()
+        .filter_map(|commit| held.get(&commit.id).map(|digests| (commit.id, digests)))
+        .flat_map(|(id, digests)| digests.iter().map(move |digest| (id, *digest)))
+        .unzip();
+    let (ids, envelopes): (Vec<Uuid>, Vec<Json<Value>>) = commits
+        .iter()
+        .map(|commit| {
+            let envelope = outbox_envelope(
+                commit.id,
+                Some(ehr_id),
+                commit.committed_at,
+                &commit.entries,
+            );
+            (commit.id, Json(envelope))
+        })
+        .unzip();
+    // The retention of a row counts from now, as of one written again for one reader.
+    let written = sqlx::query(
+        "WITH gate AS (SELECT pg_advisory_xact_lock_shared( \
+             hashtext(current_schema() || '.event_outbox'), 0)), \
+         fresh AS MATERIALIZED ( \
+             SELECT c.id, c.envelope, c.n \
+             FROM unnest($2::uuid[], $3::jsonb[]) WITH ORDINALITY c (id, envelope, n) \
+             WHERE (c.id, hashtextextended(c.envelope::text, 0)) NOT IN ( \
+                 SELECT h.id, h.digest FROM unnest($4::uuid[], $5::bigint[]) h (id, digest))), \
+         replaced AS ( \
+             DELETE FROM event_outbox_withheld \
+             WHERE ehr_id = $1 AND contribution_id IN (SELECT id FROM fresh)) \
+         INSERT INTO event_outbox (contribution_id, ehr_id, envelope, committed_at) \
+         SELECT f.id, $1, f.envelope, now() FROM gate CROSS JOIN fresh f ORDER BY f.n",
+    )
+    .bind(ehr_id)
+    .bind(&ids)
+    .bind(&envelopes)
+    .bind(&known)
+    .bind(&digests)
+    .execute(&mut *conn)
+    .await?
+    .rows_affected();
+    Ok(written)
+}
+
+/// Writes the commits of the one document `shown` names again for every reader,
+/// inside `tx`, the transaction that has lifted its restriction.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(crate) async fn write_with_the_lift(
+    tx: &mut PgConnection,
+    ehr_id: EhrId,
+    shown: &Shown,
+) -> Result<(), StorageError> {
+    let commits = commits(tx, ehr_id, shown).await?;
+    let written = write(tx, ehr_id, &commits, &Held::new()).await?;
+    log(written);
+    Ok(())
+}
+
+/// Logs that `written` commits are in the feed again.
+fn log(written: u64) {
+    tracing::info!(
+        written,
+        "the commits a legal mark hid are written to the change feed again"
+    );
 }
 
 impl FerroEhrService {
-    /// Writes the commits of `ehr_id` that `shown` names again for every
-    /// reader, oldest first, [`STEP`] commits to a transaction.
-    ///
-    /// An event names what its commit wrote, a document that stays hidden left
-    /// out. What was recorded as withheld of such a commit goes, so a reader
-    /// is served one event for the two.
+    /// Writes the commits of `ehr_id` that `shown` names again for every reader,
+    /// [`STEP`] commits to a transaction, while the mark of the EHR stands. What
+    /// a lift that was cut off wrote already is not written a second time.
     ///
     /// # Errors
     /// A database failure; the steps before it stay written.
-    pub(crate) async fn write_again(
+    pub(crate) async fn write_before_the_lift(
         &self,
         ehr_id: EhrId,
         shown: &Shown,
     ) -> Result<(), ServiceError> {
-        let commits: Vec<(Uuid, jiff_sqlx::Timestamp)> = sqlx::query_as(
-            "SELECT c.id, a.time_committed \
-             FROM contribution c JOIN commit_audit_facts a ON a.id = c.commit_audit_id \
-             WHERE c.ehr_id = $1 AND ($2::uuid IS NULL OR c.id IN ( \
-                 SELECT contribution_id FROM version WHERE vo_id = $2 \
-                 UNION ALL SELECT contribution_id FROM vo_attestation WHERE vo_id = $2)) \
-             ORDER BY a.time_committed, c.id",
-        )
-        .bind(ehr_id)
-        .bind(shown.document)
-        .fetch_all(&mut *acquire(&self.pool).await?)
-        .await?;
-        let mut attested = self.attested(ehr_id, &shown.hidden).await?;
+        let mut conn = acquire(&self.pool).await?;
+        let held = held(&mut conn, ehr_id, shown.since)
+            .await
+            .map_err(ServiceError::Storage)?;
+        let commits = commits(&mut conn, ehr_id, shown)
+            .await
+            .map_err(ServiceError::Storage)?;
+        drop(conn);
         let mut written = 0_u64;
         for step in commits.chunks(STEP) {
+            let mut conn = acquire(&self.pool).await?;
             written = written.saturating_add(
-                self.write_step(ehr_id, step, &shown.hidden, &mut attested)
-                    .await?,
+                write(&mut conn, ehr_id, step, &held)
+                    .await
+                    .map_err(ServiceError::Storage)?,
             );
         }
-        tracing::info!(
-            written,
-            "the commits a legal mark hid are written to the change feed again"
-        );
+        log(written);
         Ok(())
-    }
-
-    /// The entries of the attestations added to a version of `ehr_id` after
-    /// its commit, by the contribution that added them; one signed with its
-    /// version has no entry of its own, as in the first event.
-    async fn attested(
-        &self,
-        ehr_id: EhrId,
-        hidden: &[Uuid],
-    ) -> Result<BTreeMap<Uuid, Vec<Value>>, ServiceError> {
-        let rows: Vec<EntryRow> = sqlx::query_as(
-            "SELECT t.contribution_id, v.vo_id, v.kind, v.sys_version, v.trunk_version, \
-                 v.branch_number, v.branch_version, $3::text AS change_type, \
-                 NULL::text AS template_id \
-             FROM version v JOIN vo_attestation t \
-                 ON t.tier = v.tier AND t.vo_id = v.vo_id AND t.sys_version = v.sys_version \
-             WHERE v.ehr_id = $1 AND v.vo_id <> ALL($2) AND NOT t.at_committal \
-             ORDER BY t.time_committed, t.id",
-        )
-        .bind(ehr_id)
-        .bind(hidden)
-        .bind(change_type::ATTESTATION)
-        .fetch_all(&mut *acquire(&self.pool).await?)
-        .await?;
-        let mut entries: BTreeMap<Uuid, Vec<Value>> = BTreeMap::new();
-        for row in rows {
-            entries
-                .entry(row.contribution_id)
-                .or_default()
-                .push(row.entry());
-        }
-        Ok(entries)
-    }
-
-    /// Writes one step of `commits`, each with its versions and then its
-    /// entries of `attested`; a commit with neither gets no event. Returns how
-    /// many it wrote.
-    async fn write_step(
-        &self,
-        ehr_id: EhrId,
-        commits: &[(Uuid, jiff_sqlx::Timestamp)],
-        hidden: &[Uuid],
-        attested: &mut BTreeMap<Uuid, Vec<Value>>,
-    ) -> Result<u64, ServiceError> {
-        let ids: Vec<Uuid> = commits.iter().map(|(id, _)| *id).collect();
-        let mut conn = acquire(&self.pool).await?;
-        let rows: Vec<EntryRow> = sqlx::query_as(
-            "SELECT v.contribution_id, v.vo_id, v.kind, v.sys_version, v.trunk_version, \
-                 v.branch_number, v.branch_version, a.change_type, v.template_id \
-             FROM version v JOIN commit_audit_facts a ON a.id = v.commit_audit_id \
-             WHERE v.ehr_id = $1 AND v.contribution_id = ANY($2) AND v.vo_id <> ALL($3) \
-             ORDER BY v.vo_id, v.sys_version",
-        )
-        .bind(ehr_id)
-        .bind(&ids)
-        .bind(hidden)
-        .fetch_all(&mut *conn)
-        .await?;
-        let mut entries: BTreeMap<Uuid, Vec<Value>> = BTreeMap::new();
-        for row in rows {
-            entries
-                .entry(row.contribution_id)
-                .or_default()
-                .push(row.entry());
-        }
-        let (ids, envelopes): (Vec<Uuid>, Vec<Json<Value>>) = commits
-            .iter()
-            .filter_map(|(id, committed_at)| {
-                let mut named = entries.remove(id).unwrap_or_default();
-                named.extend(attested.remove(id).unwrap_or_default());
-                (!named.is_empty()).then(|| {
-                    let at = committed_at.to_jiff();
-                    (*id, Json(outbox_envelope(*id, Some(ehr_id), at, &named)))
-                })
-            })
-            .unzip();
-        // The retention of a row counts from now, as of one written again for one reader.
-        let written = sqlx::query(
-            "WITH gate AS (SELECT pg_advisory_xact_lock_shared( \
-                 hashtext(current_schema() || '.event_outbox'), 0)), \
-             replaced AS ( \
-                 DELETE FROM event_outbox_withheld \
-                 WHERE ehr_id = $1 AND contribution_id = ANY($2)) \
-             INSERT INTO event_outbox (contribution_id, ehr_id, envelope, committed_at) \
-             SELECT c.id, $1, c.envelope, now() \
-             FROM gate CROSS JOIN unnest($2::uuid[], $3::jsonb[]) \
-                 WITH ORDINALITY c (id, envelope, n) \
-             ORDER BY c.n",
-        )
-        .bind(ehr_id)
-        .bind(&ids)
-        .bind(&envelopes)
-        .execute(&mut *conn)
-        .await?
-        .rows_affected();
-        Ok(written)
     }
 }
