@@ -52,6 +52,9 @@ pub struct Conformance {
     pub violations: Vec<ValidationMessage>,
     /// The codes nobody could judge, which refuse nothing.
     pub unchecked: Vec<UncheckedCode>,
+    /// The codes whose value set only a terminology server knows, for the caller
+    /// that has one to ask.
+    pub bound: Vec<ConstraintBindingCheck>,
 }
 
 impl Conformance {
@@ -60,6 +63,7 @@ impl Conformance {
         Self {
             violations: v.out,
             unchecked: v.unchecked,
+            bound: v.bindings,
         }
     }
 }
@@ -159,35 +163,6 @@ pub struct ConstraintBindingCheck {
     /// The instance code (`CODE_PHRASE.code_string`) whose membership is in
     /// question.
     pub instance_code: String,
-}
-
-/// Collects the [`ConstraintBindingCheck`]s a template's bindings raise for an
-/// instance, through the same walk as [`validate_archetype_conformance`].
-#[must_use]
-pub fn collect_constraint_binding_checks(
-    composition: &Value,
-    wt: &WebTemplate,
-) -> Vec<ConstraintBindingCheck> {
-    let v = Validator {
-        collect_bindings: true,
-        ..Validator::default()
-    };
-    node_ids::run(v, composition, wt).bindings
-}
-
-/// [`collect_constraint_binding_checks`] over a typed RM resource.
-#[must_use]
-pub fn collect_constraint_binding_checks_typed<T: openehr_rm::v1_2::access::AsRm + ?Sized>(
-    root: &T,
-    wt: &WebTemplate,
-) -> Vec<ConstraintBindingCheck> {
-    let v = Validator {
-        collect_bindings: true,
-        ..Validator::default()
-    };
-    let root =
-        openehr_rm::v1_2::access::RmRef::Object(openehr_rm::v1_2::access::as_rm_object(root));
-    node_ids::run(v, root, wt).bindings
 }
 
 /// Validate the `|other` open-value-set rules on a FLAT input map, before
@@ -428,11 +403,7 @@ struct Validator {
     /// When set, lower existence, occurrences and cardinality limits are zero (RM
     /// common master06 §"Incomplete Content").
     relax_lower_bounds: bool,
-    /// When set, the walk records the constraint-binding questions into
-    /// [`Self::bindings`].
-    collect_bindings: bool,
-    /// The collected constraint-binding checks (empty unless
-    /// [`Self::collect_bindings`]).
+    /// The codes whose value set only a terminology server knows.
     bindings: Vec<ConstraintBindingCheck>,
     /// The codes nobody can judge by the names of their terminologies.
     unchecked: Vec<UncheckedCode>,
@@ -602,9 +573,7 @@ impl Validator {
             self.check_name_type(instance, wt, &wt.aql_path);
         }
 
-        if self.collect_bindings && !wt.constraint_bindings.is_empty() {
-            self.collect_node_bindings(instance, wt);
-        }
+        self.collect_node_bindings(instance, wt);
 
         // A promoted ELEMENT's null constraints are checked by `check_group`.
         if wt.rm_type == "ELEMENT" {
@@ -965,6 +934,11 @@ impl Validator {
             .collect();
         conforming.sort_by_key(|c| c.rm_type != it);
         if conforming.is_empty() {
+            // An unconstrained value admits every data value, the ones the simplified
+            // formats have no table for among them (ADL 1.4 and 2 cADL, "Any" constraints).
+            if candidates.iter().all(|c| c.implicit) {
+                return;
+            }
             self.push(
                 &first.aql_path,
                 format!(

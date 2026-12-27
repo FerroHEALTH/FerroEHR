@@ -36,6 +36,7 @@ use crate::error::refusal::Missing;
 use crate::error::{INTERNAL_MESSAGE, ServiceError};
 
 use super::config::TerminologyServerConfig;
+use crate::versioning::notice::Unchecked;
 
 /// The refusal of the client-credentials grant, naming the configuration key
 /// it sits under.
@@ -112,27 +113,6 @@ pub enum Membership {
     NotMember,
     /// No verdict, and why.
     Unchecked(Unchecked),
-}
-
-/// Why nobody could say whether a code is in its value set.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Unchecked {
-    /// The server did not answer, or answered with a fault.
-    Unreachable,
-    /// The server does not know the value set or the code's terminology; the
-    /// answer does not say which.
-    UnknownToServer,
-}
-
-impl Unchecked {
-    /// The reason as one token.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Unreachable => "unreachable",
-            Self::UnknownToServer => "unknown-to-server",
-        }
-    }
 }
 
 impl FhirTerminologyProvider {

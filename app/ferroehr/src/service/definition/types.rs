@@ -4,6 +4,8 @@
 //! The DEFINITION data shapes shared with the REST adapter: the wire
 //! template-list filter and the served ADL2 template.
 
+use crate::versioning::notice::Unchecked;
+
 /// The template-list filter carried by the ITS-REST
 /// `definition_template_*_list` operations.
 ///
@@ -42,4 +44,31 @@ pub struct Adl2Template {
     /// The rendered representation (ADL2 source, or the
     /// `OperationalTemplateV2` canonical JSON).
     pub payload: String,
+}
+
+/// What the upload of an ADL 2 artefact stored.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Adl2Stored {
+    /// Its `ARCHETYPE_HRID`.
+    pub id: String,
+    /// The term bindings nobody could verify, for which VETDF asks a warning:
+    /// "codes for inaccessible terminologies should be flagged with a warning
+    /// indicating that no verification was possible" (AM AOM2
+    /// `master03-archetype_package.adoc` §Validity Rules).
+    pub unverified: Vec<UnverifiedBinding>,
+}
+
+/// One external term binding nobody could verify.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnverifiedBinding {
+    /// The key of the binding: a node's code or a path.
+    pub key: String,
+    /// The terminology the binding names.
+    pub terminology: String,
+    /// The bound term, as written.
+    pub target: String,
+    /// The code system asked about: the one the target names, or the terminology.
+    pub system: String,
+    /// Why nobody could verify it.
+    pub reason: Unchecked,
 }

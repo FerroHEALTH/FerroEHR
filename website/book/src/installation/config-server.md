@@ -169,12 +169,8 @@ min_version = "1.3"
 | `reload_interval` | duration | unset | How often the certificate, key and client CA are read again while the server runs. The files are always read again on `SIGHUP`. A changed pair is served, and a changed client CA verifies, from the next handshake on without a restart; a read that fails is logged and the running configuration stays. |
 | `healthcheck_identity_file` | path | unset | The client certificate chain and key, in one PEM, that `ferroehr healthcheck` presents to a listener requiring one. |
 
-Before 5.5.0, `client_ca_file` alone meant that every client presents a
-certificate. From 5.5.0, `client_auth` decides it and defaults to `none`, so a
-configuration carried over from an earlier release set `client_ca_file` and no
-`client_auth`, and 5.5.0 served it without asking a client certificate. Such a
-configuration is now refused at load. Set `client_auth = "required"` beside
-`client_ca_file` to keep mutual TLS (GHSA-52mf-qg39-4q4j).
+Set `client_auth = "required"` beside `client_ca_file` for mutual TLS: the file
+alone is refused at load (GHSA-52mf-qg39-4q4j).
 
 `ferroehr healthcheck` speaks TLS to a TLS listener over the loopback and
 accepts exactly the leaf certificate in `certificate_file`.

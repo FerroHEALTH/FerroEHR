@@ -41,8 +41,6 @@ audit category register) is kept once per distinct configuration in
 names the policy it was written under. A record therefore renders the same
 document after the configuration changes, and the verification below reports a
 policy whose text no longer matches its digest, as it reports a changed record.
-Release 5.6.0 starts on an empty audit store: its migration refuses a store
-that holds records written by an earlier release, and names the remedy.
 
 Four controls sit on top of it, and they are separate on purpose:
 

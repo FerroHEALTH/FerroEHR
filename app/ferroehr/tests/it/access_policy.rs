@@ -340,7 +340,11 @@ async fn a_change_on_one_replica_decides_the_next_read_on_another() {
         );
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    reader.refresh_access_policy().await.expect("a read");
+    reader
+        .access_policy()
+        .refresh_if_stale()
+        .await
+        .expect("a read");
     assert_eq!(reader.access_policy().in_force().version, 0);
     let seen = listened.notifications();
     create(&writer, &policy(true)).await;
@@ -349,7 +353,8 @@ async fn a_change_on_one_replica_decides_the_next_read_on_another() {
         "the commit notifies"
     );
     reader
-        .refresh_access_policy()
+        .access_policy()
+        .refresh_if_stale()
         .await
         .expect("the notified read");
     let in_force = reader.access_policy().in_force();
@@ -368,9 +373,17 @@ async fn a_replica_without_its_listener_reads_on_every_request() {
     let writer = replica(&db.pool());
     let reader = replica(&db.pool());
     assert!(!reader.access_policy().listened().is_listening());
-    reader.refresh_access_policy().await.expect("a read");
+    reader
+        .access_policy()
+        .refresh_if_stale()
+        .await
+        .expect("a read");
     create(&writer, &policy(false)).await;
-    reader.refresh_access_policy().await.expect("a read");
+    reader
+        .access_policy()
+        .refresh_if_stale()
+        .await
+        .expect("a read");
     assert_eq!(reader.access_policy().in_force().version, 1);
 }
 

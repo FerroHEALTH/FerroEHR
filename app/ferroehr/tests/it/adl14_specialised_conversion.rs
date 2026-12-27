@@ -33,7 +33,7 @@ async fn convert_and_store(svc: &FerroEhrService, name: &str) -> Result<String, 
         .unwrap_or_else(|e| panic!("upload {name}: {e:?}"));
     let conversion = svc.adl14_convert_to_adl2(id).await?;
     let root = conversion.roots.first().expect("one converted root");
-    svc.template_adl2_upload(&root.adl2).await
+    Ok(svc.template_adl2_upload(&root.adl2).await?.id)
 }
 
 #[tokio::test]

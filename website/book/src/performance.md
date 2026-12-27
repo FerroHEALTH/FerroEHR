@@ -278,8 +278,8 @@ FerroEHR's own measurement.
 
 ## The access path at scale
 
-Release 5.7.2 puts the access evaluator, its care relationships and
-controller rules, and a signed access-log entry on every clinical request. The
+The access evaluator, its care relationships and controller rules, and a signed
+access-log entry are on every clinical request. The
 performance gate (`scripts/perf/gate.sh`), which judges each change against
 its base and each release against the previous one, side by side on one host,
 measures that whole path: its configuration commits an access policy

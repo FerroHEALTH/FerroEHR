@@ -265,7 +265,7 @@ async fn fixture(svc: &FerroEhrService) -> Fixture {
         svc,
         PartyKind::Role,
         &system_client_under(
-            &template,
+            &template.id,
             "openEHR-DEMOGRAPHIC-ROLE.system_client-hospital.v1",
             agent,
         ),

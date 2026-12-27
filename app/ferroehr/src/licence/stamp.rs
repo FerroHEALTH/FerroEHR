@@ -36,9 +36,6 @@ use uuid::Uuid;
 pub const FAIL_SAFE_KEY: &[u8] = b"ferroehr/unlicensed/v1";
 /// Domain separator prefixed to a licence id to form its stamp material.
 pub const LICENCE_KEY_PREFIX: &[u8] = b"ferroehr/licence/v1/";
-/// Width of the stamp, in bits.
-pub const STAMP_BITS: u32 = 16;
-
 /// The identifier is not a version-7 UUID, so it carries no timestamp to stamp.
 #[derive(Debug, thiserror::Error)]
 #[error("identifier {0} is not a version 7 UUID")]

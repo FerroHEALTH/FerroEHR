@@ -1875,6 +1875,80 @@
               }
             }
           }
+        },
+        "hl7v2": {
+          "description": "FerroBRIDGE HL7 v2 listener (MLLP): its port, its own Service, the peers admitted to it and its TLS. The senders themselves are rows of the state store, added at the operator API, so no key names one.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "ingressFrom": {
+              "description": "The peers admitted to the HL7 v2 port and to no other; at least one is required while enabled. Constrained as bridge.networkPolicy.ingressFrom is.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/narrowingNetworkPolicyPeer"
+              }
+            },
+            "service": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "ClusterIP",
+                    "NodePort",
+                    "LoadBalancer"
+                  ]
+                },
+                "port": {
+                  "$ref": "#/definitions/port"
+                },
+                "nodePort": {
+                  "description": "The node port of a NodePort or LoadBalancer Service; null lets the cluster choose.",
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "maximum": 65535
+                },
+                "externalTrafficPolicy": {
+                  "description": "Local keeps the address a sender connects from, which the NetworkPolicy and FerroBRIDGE read.",
+                  "type": "string",
+                  "enum": [
+                    "Local",
+                    "Cluster"
+                  ]
+                },
+                "annotations": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "tls": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "existingSecret": {
+                  "description": "An EXISTING Secret holding tls.crt, tls.key and ca.crt, the CA of the senders client certificates. Empty: plain MLLP.",
+                  "type": "string"
+                },
+                "minVersion": {
+                  "type": "string",
+                  "enum": [
+                    "1.2",
+                    "1.3"
+                  ]
+                }
+              }
+            }
+          }
         }
       }
     }

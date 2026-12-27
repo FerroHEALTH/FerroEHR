@@ -25,7 +25,7 @@ description
 definition
     ROLE[id1] matches {
         identities matches {
-            PARTY_IDENTITY[id2] matches {
+            PARTY_IDENTITY[id2] occurrences matches {0..1} matches {
                 details matches {
                     ITEM_TREE[id3] matches {
                         items matches {

@@ -960,6 +960,15 @@ point inside it.
 /etc/ferrobridge/secrets/cdr
 {{- end }}
 
+{{- define "ferroehr.bridgeHl7v2TlsDir" -}}
+/etc/ferrobridge/secrets/hl7v2-tls
+{{- end }}
+
+{{- /* The Service of the HL7 v2 listener, apart from FerroBRIDGE's HTTP one. */}}
+{{- define "ferroehr.bridgeHl7v2Fullname" -}}
+{{- printf "%s-hl7v2" (include "ferroehr.bridgeFullname" . | trunc 57 | trimSuffix "-") }}
+{{- end }}
+
 {{- define "ferroehr.bridgeMappingsDir" -}}
 /etc/ferrobridge/mappings
 {{- end }}
@@ -1185,6 +1194,9 @@ config.auth.issuer names, or one of kind `federation`.
 {{- if hasKey (dig "server" (dict) $config) "listen" -}}
 {{- $owned = append $owned "bridge.config.server.listen (the image listens on 0.0.0.0:8080, which the Service, the probes and the NetworkPolicy name)" -}}
 {{- end -}}
+{{- range $key := list "enabled" "listen" "tls" "plain" -}}
+{{- if hasKey (dig "hl7v2" (dict) $config) $key -}}{{- $owned = append $owned (printf "bridge.config.hl7v2.%s (bridge.hl7v2 writes the listener together with its port, its Service and its NetworkPolicy rule)" $key) -}}{{- end -}}
+{{- end -}}
 {{- $stateConfig := dig "state" (dict) $config -}}
 {{- range $key := list "url_file" "seal" "numbers" -}}
 {{- if hasKey $stateConfig $key -}}{{- $owned = append $owned (printf "bridge.config.state.%s (bridge.state writes the store's DSN and keys)" $key) -}}{{- end -}}
@@ -1208,6 +1220,28 @@ config.auth.issuer names, or one of kind `federation`.
 {{- end -}}
 {{- if $owned -}}
 {{- fail (printf "bridge.config sets a key the chart already writes into FerroBRIDGE's config.toml, and an injection that overwrites cannot be told apart from one that agrees: %s. Drop the key." (join "; " $owned)) -}}
+{{- end -}}
+{{- /* The HL7 v2 listener writes through the facade and translates every
+       table value on the terminology server, so FerroBRIDGE refuses to start
+       on `[hl7v2] enabled` without either
+       (https://ferrobridge.eu/docs/operate/hl7v2-face.html#turning-it-on). */ -}}
+{{- if $.Values.bridge.hl7v2.enabled -}}
+{{- $missing := list -}}
+{{- if not $facadeOn -}}{{- $missing = append $missing "bridge.config.facade.enabled=true" -}}{{- end -}}
+{{- if not (or $.Values.terminology.enabled (hasKey $config "terminology")) -}}{{- $missing = append $missing "terminology.enabled=true, or bridge.config.terminology for a server of your own" -}}{{- end -}}
+{{- if $missing -}}
+{{- fail (printf "bridge.hl7v2.enabled=true needs FerroBRIDGE's FHIR facade, which its messages are written through, and a terminology server, which translates every HL7 table value: set %s." (join "; " $missing)) -}}
+{{- end -}}
+{{- $hl7v2 := deepCopy (dig "hl7v2" (dict) $config) -}}
+{{- $_ := set $hl7v2 "enabled" true -}}
+{{- if $.Values.bridge.hl7v2.tls.existingSecret -}}
+{{- $dir := include "ferroehr.bridgeHl7v2TlsDir" $ -}}
+{{- $_ := set $hl7v2 "listen" "0.0.0.0:2575" -}}
+{{- $_ := set $hl7v2 "tls" (dict "certificate_file" (printf "%s/tls.crt" $dir) "key_file" (printf "%s/tls.key" $dir) "client_ca_file" (printf "%s/ca.crt" $dir) "min_version" $.Values.bridge.hl7v2.tls.minVersion) -}}
+{{- else -}}
+{{- $_ := set $hl7v2 "plain" (dict "bind" "0.0.0.0:2575") -}}
+{{- end -}}
+{{- $_ := set $config "hl7v2" $hl7v2 -}}
 {{- end -}}
 {{- /* The state store and the facade's two required tables, conditioned as
        FerroBRIDGE itself conditions them (its configuration reference:

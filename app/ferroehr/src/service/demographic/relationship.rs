@@ -46,7 +46,7 @@ use crate::versioning::Kind;
 use crate::versioning::body::Body;
 use crate::versioning::change::Change;
 use crate::versioning::object_version_id::{TreeId, object_version_id};
-use crate::versioning::read::{VersionRead, demographic_current, object_kind};
+use crate::versioning::read::{demographic_current, object_kind};
 
 /// The current version of a `PARTY_RELATIONSHIP`, resolved in ONE lean
 /// `version`⋈`audit` read (no node reassembly): the identity a `412` echoes.
@@ -74,36 +74,6 @@ impl CurrentRelationship {
 }
 
 impl FerroEhrService {
-    /// Load a version of a relationship, verifying its kind and ehr-less-ness. A
-    /// wrong-kind or unknown id is `404`.
-    async fn load_relationship_version(
-        &self,
-        vo_id: VoId,
-        version: Option<TreeId>,
-        at: Option<jiff::Timestamp>,
-    ) -> Result<VersionRead, ServiceError> {
-        // The granular status: a version-addressed read that misses is
-        // `object_version_does_not_exist`, a current read the generic
-        // `versioned_object_does_not_exist`, as for a party.
-        let miss = || {
-            support::missing(
-                "PARTY_RELATIONSHIP",
-                vo_id,
-                version.is_some() || at.is_some(),
-            )
-        };
-        support::load_ehrless(
-            &self.demographic_pool,
-            self.spec_profile,
-            vo_id,
-            version,
-            at,
-            Some(Kind::PartyRelationship),
-        )
-        .await?
-        .ok_or_else(miss)
-    }
-
     /// Confirm `vo_id` is a relationship (any version) — the check for the
     /// `versioned_party_relationship` reads. A non-relationship id is `404`,
     /// reported with the caller-supplied granular status
@@ -181,23 +151,27 @@ impl FerroEhrService {
                 |body, envelope| Change::create(Kind::PartyRelationship, body, None, envelope),
             )
             .await?;
-        let read_back = self.read_relationship(committed.vo_id, Some(committed.tree), None);
+        let read_back = self.read_relationship(committed.vo_id, committed.tree);
         demographic_answer(served, &committed, read_back).await
     }
 
-    /// Retrieve a relationship by its versioned-object id, optionally at a specific version or instant (else
-    /// the latest). A deleted current version resolves to `Null` (→ `204`); an
-    /// unknown or wrong-kind id is `404`.
-    pub(super) async fn read_relationship(
+    /// The stored form of the version `version` of a relationship, for the
+    /// answer of the write that committed it.
+    async fn read_relationship(
         &self,
         vo_id: VoId,
-        version: Option<TreeId>,
-        at: Option<jiff::Timestamp>,
+        version: TreeId,
     ) -> Result<ServiceResponse, ServiceError> {
-        let read = self.load_relationship_version(vo_id, version, at).await?;
-        if read.deleted() {
-            return Ok(ServiceResponse::plain(Value::Null));
-        }
+        let read = support::load_ehrless(
+            &self.demographic_pool,
+            self.spec_profile,
+            vo_id,
+            Some(version),
+            None,
+            Some(Kind::PartyRelationship),
+        )
+        .await?
+        .ok_or_else(|| support::missing("PARTY_RELATIONSHIP", vo_id, true))?;
         Ok(support::version_response(vo_id, read)?)
     }
 
@@ -232,7 +206,7 @@ impl FerroEhrService {
             .await?;
         // Metadata + in-hand body, unless the commit rewrote it: then the
         // stored form is read back.
-        let read_back = self.read_relationship(committed.vo_id, Some(committed.tree), None);
+        let read_back = self.read_relationship(committed.vo_id, committed.tree);
         demographic_answer(served, &committed, read_back).await
     }
 
