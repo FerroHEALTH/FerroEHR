@@ -246,3 +246,21 @@ test('a newer version keeps the edited input', async ({ page }) => {
     await expect(page.getByRole('textbox', { name: /^Temperature/ })).toHaveValue('999');
     await capture(page, 'composition-edit-stale');
 });
+
+test('a composition received from another system opens, is compared and can be edited', async ({ page }) => {
+    const received =
+        '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::records.example-hospital-north.org::2';
+    await page.goto(received);
+    await expect(page.getByRole('heading', { level: 2, name: 'Vital signs' })).toBeVisible();
+    const origin = page.getByRole('note').filter({ hasText: 'Received from records.example-hospital-north.org' });
+    await expect(origin).toContainText('Committed there 18 Dec 2026');
+    await expect(origin).toContainText('Dr Maximiliane-Charlotte van den Bergh-Oosterhuis');
+    await expect(origin).toContainText('Stored here 20 Dec 2026');
+    await capture(page, 'composition-received');
+    await page.goto(`${received}/versions`);
+    await expect(page.getByRole('heading', { level: 2, name: 'Changes from v1 to v2' })).toBeVisible();
+    await expect(page.getByText('Committer there')).toBeVisible();
+    await capture(page, 'composition-received-versions');
+    await page.goto(`${received}/edit`);
+    await expect(page.getByRole('textbox', { name: /^Temperature/ })).toBeVisible();
+});

@@ -10,7 +10,7 @@ use laravel::testing::MakesHttpRequests as _;
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
+use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture, imported};
 
 /// The invented EHR.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
@@ -248,4 +248,117 @@ async fn a_document_the_cdr_refuses_answers_its_failure() {
     answer.assert_ok();
     answer.assert_json_path("failure.status", 406);
     answer.assert_json_path("failure.kind", "refused");
+}
+
+/// The system the invented composition was received from.
+const SENDER: &str = "records.example-hospital-north.org";
+
+/// Mounts the version `number` of the invented composition as one received
+/// from [`SENDER`].
+async fn serve_imported(viewer: &Viewer, number: u32) {
+    let original = fixture(&format!("composition-version-{number}.json"))
+        .expect("a fixture")
+        .replace("example.cdr", SENDER);
+    Mock::given(method("GET"))
+        .and(path(version_path(number).replace("example.cdr", SENDER)))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_raw(imported(&original).expect("a version"), "application/json"),
+        )
+        .mount(&viewer.cdr)
+        .await;
+}
+
+// RM 1.2.0 common, IMPORTED_VERSION: its commit audit is its own, distinct from that of its item.
+#[tokio::test]
+async fn a_version_received_from_another_system_opens_with_both_audits() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_beside(&viewer).await;
+    serve_imported(&viewer, 2).await;
+    let page = viewer
+        .app
+        .get(format!(
+            "/patients/{EHR}/compositions/{OBJECT}::{SENDER}::2"
+        ))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("composition.state", "read")
+        .equals("composition.value.name", "Vital signs")
+        .equals("composition.value.lifecycle", "complete")
+        .equals(
+            "composition.value.commit.committer",
+            "Record exchange of Example Hospital",
+        )
+        .equals("composition.value.commit.committed", "2026-12-19T08:20:00Z")
+        .equals("composition.value.original.commit.committer", "Sam Example")
+        .equals(
+            "composition.value.original.commit.committed",
+            "2026-12-18T11:05:00Z",
+        )
+        .equals("composition.value.original.system", SENDER);
+}
+
+#[tokio::test]
+async fn a_version_written_here_has_no_original_beside_it() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_beside(&viewer).await;
+    serve_version(&viewer, 1).await;
+    viewer
+        .app
+        .get(format!(
+            "/patients/{EHR}/compositions/{OBJECT}::example.cdr::1"
+        ))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_inertia()
+        .equals("composition.value.original", ());
+}
+
+#[tokio::test]
+async fn two_versions_received_from_another_system_are_compared() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_beside(&viewer).await;
+    serve_imported(&viewer, 1).await;
+    serve_imported(&viewer, 2).await;
+    viewer
+        .app
+        .get(format!(
+            "/patients/{EHR}/compositions/{OBJECT}::{SENDER}::2/versions"
+        ))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_inertia()
+        .equals("version.value.number", 2)
+        .equals("version.value.original.system", SENDER)
+        .equals("previous.state", "read")
+        .equals("previous.value.number", 1);
+}
+
+#[tokio::test]
+async fn the_edit_form_and_a_contribution_open_a_received_version() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_beside(&viewer).await;
+    serve_imported(&viewer, 2).await;
+    let uid = format!("{OBJECT}::{SENDER}::2");
+    for (page, version) in [
+        (format!("compositions/{uid}/edit"), "version"),
+        (format!("contributions/new?version={uid}"), "draft.version"),
+    ] {
+        viewer
+            .app
+            .get(format!("/patients/{EHR}/{page}"))
+            .cookie(SESSION_COOKIE, &session)
+            .await
+            .assert_inertia()
+            .equals(&format!("{version}.state"), "read")
+            .equals(&format!("{version}.value.uid"), uid.as_str())
+            .equals(&format!("{version}.value.name"), "Vital signs")
+            .equals(&format!("{version}.value.lifecycle"), "532");
+    }
 }

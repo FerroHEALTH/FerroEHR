@@ -6,10 +6,13 @@
 //! with nothing written.
 //!
 //! The import replays each `ORIGINAL_VERSION` unmodified (RM common
-//! `master06-change_control_package.adoc` §The Copy Operation) and does not
-//! re-validate it (#2988), so a composition whose template this CDR does not
-//! hold lands unchecked. The dry run reports that before the import runs. No
-//! openEHR specification governs it: our own extension of the message group
+//! `master06-change_control_package.adoc` §The Copy Operation) and refuses
+//! none for its template (#2988), so a composition whose template this CDR does
+//! not hold is stored. The dry run reports that before the import runs, and the
+//! import keeps such a finding with the version (`import_beside`, #8335). The dry
+//! run opens no transaction, so unlike the import it asks the terminology server
+//! what a commit asks it.
+//! No openEHR specification governs it: our own extension of the message group
 //! (#7791).
 
 #![expect(
@@ -29,8 +32,18 @@ use crate::storage::ehr_repo;
 use crate::versioning::Kind;
 use crate::versioning::import::{ImportContainer, ImportVersion};
 use crate::versioning::lifecycle::state;
+use crate::versioning::notice::ImportNotices;
 use openehr_base::validate::InvariantViolation;
 use openehr_rm::v1_2::ehr_extract::common::extract::Extract;
+
+/// What an import of a whole EHR stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Imported {
+    /// The EHR the clone landed under.
+    pub ehr_id: EhrId,
+    /// The count of what no template checked.
+    pub notices: ImportNotices,
+}
 
 /// What the dry run of an import found.
 #[derive(Debug)]
@@ -183,11 +196,7 @@ impl FerroEhrService {
                     "{}::{}::{}",
                     container.vo_id, version.creating_system_id, version.tree
                 );
-                let template_id = version
-                    .data
-                    .pointer("/archetype_details/template_id/value")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned);
+                let template_id = template_of(&version.data);
                 let outcome = self
                     .composition_outcome(&version.data, template_id.as_deref(), version)
                     .await?;
@@ -234,6 +243,13 @@ impl FerroEhrService {
             Err(e) => Err(e),
         }
     }
+}
+
+/// The template a composition's `data` names.
+pub(super) fn template_of(data: &Value) -> Option<String> {
+    data.pointer("/archetype_details/template_id/value")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
 }
 
 /// The subject the head `EHR_STATUS` version of `containers` names, as its

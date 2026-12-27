@@ -5,11 +5,12 @@
 //! history, and its content in each format the CDR serves.
 //!
 //! ITS-REST 1.1.0 EHR API: `GET {api}ehr/{ehr_id}/versioned_composition/
-//! {versioned_object_uid}/version/{version_uid}` answers the
-//! `ORIGINAL_VERSION`, `.../revision_history` its `REVISION_HISTORY`, and
-//! `GET {api}ehr/{ehr_id}/composition/{uid_based_id}` the composition in the
-//! format the `Accept` header names (canonical JSON or XML, or the simplified
-//! FLAT and STRUCTURED formats, ITS-REST `master02` §MIME Types).
+//! {versioned_object_uid}/version/{version_uid}` answers an
+//! `ORIGINAL_VERSION`, or an `IMPORTED_VERSION` for one received from another
+//! system, `.../revision_history` its `REVISION_HISTORY`, and `GET
+//! {api}ehr/{ehr_id}/composition/{uid_based_id}` the composition in the format
+//! the `Accept` header names (canonical JSON or XML, or the simplified FLAT and
+//! STRUCTURED formats, ITS-REST `master02` §MIME Types).
 
 use std::fmt;
 use std::str::FromStr;
@@ -17,6 +18,8 @@ use std::str::FromStr;
 use http::{Method, StatusCode};
 use openehr_its::rest::client::{ClientError, Request, path_segment};
 use openehr_rm::v1_2::common::change_control::original_version::OriginalVersion;
+use openehr_rm::v1_2::common::change_control::version::Version;
+use openehr_rm::v1_2::common::generic::audit_details::AuditDetails;
 use openehr_rm::v1_2::common::generic::revision_history::RevisionHistory;
 use openehr_rm::v1_2::composition::composition::Composition;
 use uuid::Uuid;
@@ -107,6 +110,41 @@ impl VersionUid {
     }
 }
 
+/// One version of a composition as the CDR holds it: written here, or received
+/// from another system.
+pub struct Held {
+    /// The version as its author committed it.
+    pub original: OriginalVersion<Composition>,
+    /// How this CDR committed the copy it received, `None` for a version written
+    /// here.
+    pub imported: Option<Box<AuditDetails>>,
+}
+
+impl fmt::Debug for Held {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Held")
+            .field("imported", &self.imported.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+impl From<Version<Composition>> for Held {
+    // NOTE: RM 1.2.0 common, IMPORTED_VERSION: the content, the state and the id are those of the
+    // ORIGINAL_VERSION in its item, and the commit audit is its own.
+    fn from(version: Version<Composition>) -> Self {
+        match version {
+            Version::OriginalVersion(original) => Self {
+                original: *original,
+                imported: None,
+            },
+            Version::ImportedVersion(copy) => Self {
+                original: *copy.item,
+                imported: Some(copy.commit_audit),
+            },
+        }
+    }
+}
+
 /// The formats a composition is read in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -147,13 +185,16 @@ impl Cdr {
         credential: &Credential,
         ehr_id: Uuid,
         uid: &VersionUid,
-    ) -> Result<OriginalVersion<Composition>, CdrError> {
+    ) -> Result<Held, CdrError> {
         let path = format!(
             "/ehr/{ehr_id}/versioned_composition/{}/version/{}",
             uid.object(),
             path_segment(uid)
         );
-        self.send(Request::new(Method::GET, path), credential).await
+        let version: Version<Composition> = self
+            .send(Request::new(Method::GET, path), credential)
+            .await?;
+        Ok(Held::from(version))
     }
 
     /// Reads the revision history of the versioned composition `object` of

@@ -191,16 +191,21 @@ fn emit_symbol_code<'a, I: Instance<'a>>(rm: I, out: &mut SimNode) {
 /// Whether `text` is a `DV_TEXT` of a value alone, all a String suffix of
 /// master05 carries.
 pub(super) fn is_plain_text<'a, I: Instance<'a>>(text: I) -> bool {
-    text.rm_type().is_none_or(|class| class == "DV_TEXT")
-        && ![
-            "hyperlink",
-            "formatting",
-            "mappings",
-            "language",
-            "encoding",
-        ]
-        .iter()
-        .any(|part| text.is_present(part))
+    text.rm_type().is_none_or(|class| class == "DV_TEXT") && states_value_alone(text)
+}
+
+/// Whether the text or coded text `text` has none of the optional parts of a
+/// `DV_TEXT` beside its value.
+pub(crate) fn states_value_alone<'a, I: Instance<'a>>(text: I) -> bool {
+    ![
+        "hyperlink",
+        "formatting",
+        "mappings",
+        "language",
+        "encoding",
+    ]
+    .iter()
+    .any(|part| text.is_present(part))
 }
 
 /// Whether the master05 keys carry the leaf `value` whole. One with an attribute
@@ -209,16 +214,7 @@ pub(crate) fn leaf_survives<'a, I: Instance<'a>>(value: I) -> bool {
     match value.rm_type() {
         Some("DV_TEXT" | "DV_PARAGRAPH" | "DV_CODED_TEXT") => !value.is_present("hyperlink"),
         Some("DV_ORDINAL" | "DV_SCALE") => value.attr("symbol").is_none_or(|symbol| {
-            ![
-                "hyperlink",
-                "formatting",
-                "mappings",
-                "language",
-                "encoding",
-            ]
-            .iter()
-            .any(|part| symbol.is_present(part))
-                && at(symbol, &["defining_code", "preferred_term"]).is_none()
+            states_value_alone(symbol) && at(symbol, &["defining_code", "preferred_term"]).is_none()
         }),
         _ => true,
     }
