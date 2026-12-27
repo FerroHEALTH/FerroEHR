@@ -980,19 +980,32 @@ where
 /// each naming `template` in place of its own when one is given.
 fn import_of(exported: &Value, template: Option<&str>) -> Extract {
     let mut extract = exported.clone();
-    for chapter in extract["chapters"].as_array_mut().expect("chapters") {
-        let Some(items) = chapter["items"].as_array_mut() else {
+    for chapter in extract
+        .get_mut("chapters")
+        .and_then(Value::as_array_mut)
+        .expect("chapters")
+    {
+        let Some(items) = chapter.get_mut("items").and_then(Value::as_array_mut) else {
             continue;
         };
-        items.retain(|item| item["item"]["_type"] == "X_VERSIONED_COMPOSITION");
+        items.retain(|item| {
+            item.pointer("/item/_type").and_then(Value::as_str) == Some("X_VERSIONED_COMPOSITION")
+        });
         for item in items {
             if let Some(template) = template {
-                for version in item["item"]["versions"].as_array_mut().expect("versions") {
-                    version["data"]["archetype_details"]["template_id"]["value"] = json!(template);
+                for version in item
+                    .pointer_mut("/item/versions")
+                    .and_then(Value::as_array_mut)
+                    .expect("versions")
+                {
+                    *version
+                        .pointer_mut("/data/archetype_details/template_id/value")
+                        .expect("the template it names") = json!(template);
                 }
             }
-            let object = item["item"]["uid"]["value"]
-                .as_str()
+            let object = item
+                .pointer("/item/uid/value")
+                .and_then(Value::as_str)
                 .expect("the versioned object's uid")
                 .to_owned();
             let renewed = item

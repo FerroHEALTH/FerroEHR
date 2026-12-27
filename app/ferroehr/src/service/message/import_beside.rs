@@ -204,15 +204,20 @@ impl FerroEhrService {
         let has_terminology_server = self.terminology_server().is_some();
         let mut held: BTreeMap<String, Held> = BTreeMap::new();
         let (mut noted, mut jobs) = (Vec::new(), Vec::new());
-        for (vo_id, version) in containers
+        // Collected, since the borrows of a lazy chain held over an await are not `Send`
+        // for every lifetime.
+        let versions: Vec<(VoId, &ImportVersion)> = containers
             .iter()
             .filter(|container| container.kind == Kind::Composition)
             .flat_map(|container| {
-                let vo_id = container.vo_id;
-                container.versions.iter().map(move |one| (vo_id, one))
+                container
+                    .versions
+                    .iter()
+                    .map(move |version| (container.vo_id, version))
             })
             .filter(|(_, version)| !version.data.is_null())
-        {
+            .collect();
+        for (vo_id, version) in versions {
             let template_id = template_of(&version.data);
             let found = match &template_id {
                 None => None,
