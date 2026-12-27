@@ -12,10 +12,9 @@
 //! (`migrations/audit/0004_baseline_access_log.sql`). A read renders the
 //! document from the entry's content. The entry is written into the intake
 //! before the response and chained after
-//! (`migrations/audit/0006_baseline_intake.sql`). A record an act wrote as its
-//! entry in its own transaction ([`EntryScope::Written`]) is written by that
-//! act alone, so it is stored once. No openEHR spec governs
-//! audit storage: our own design.
+//! (`migrations/audit/0006_baseline_intake.sql`). A record read back
+//! from its entry ([`EntryScope::Written`]) is never stored again. No openEHR
+//! spec governs audit storage: our own design.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -40,7 +39,7 @@ use crate::system_log::render::{CompiledPolicy, StoredRecord};
 
 /// The records of a batch that are stored by their columns, with their
 /// retention ends, and the records that are stored as their entry; a record
-/// whose act wrote its entry itself is neither.
+/// read back from its entry is neither.
 pub(super) fn split(
     records: Vec<AuditRecord>,
     ends: &[RecordEnd],
@@ -238,8 +237,8 @@ impl AuditStore {
     /// Every intake row is chained first, so an entry written moments ago is
     /// in the log the tombstone replaces it in, and the record of the
     /// erasure is chained before this returns. The record is written once,
-    /// as its entry: the act names it [`EntryScope::Written`], so the request
-    /// writes no second record of it.
+    /// as its entry, and the act tells its write recorder so, which leaves the
+    /// operator's act no second record of it.
     ///
     /// # Errors
     /// [`AuditError::AccessLog`] when the tombstone or the entry cannot be

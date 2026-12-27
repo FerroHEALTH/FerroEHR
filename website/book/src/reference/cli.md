@@ -24,16 +24,17 @@ Commands:
   db              Database schema utilities (apply or verify the migrations, or erase the instance), then exit
   usage-report    The usage report to `FerroPULSE`: print the report this instance would send, without sending it
   definitions     The definition store: `load` templates from files before `serve`, or delete a template, an archetype or a stored query nothing uses
-  access-log      The access log: seal a checkpoint, verify, export and import
+  access-log      The access log: seal a checkpoint, verify, export, import and erase
   audit-chain     The system chain, the records outside the access log: seal its head and verify it
   dump            Write every EHR and party to an archive on this machine, then exit
   load            Store the EHRs and parties of an archive `dump` wrote, then exit
   archive         Archival storage: move EHRs and parties there and back
   integrity       The two stored copies of each version: compare them, or derive the rows AQL reads again
   audit-delivery  The delivery of the audit records to the configured sinks
+  ehr-access      The access settings of an EHR: repair ones that do not parse
   party           The demographic parties: physically delete one
   party-binding   The party binding side table: `refill` it after a mapping change
-  pmir            The PMIR feed: list, retry or settle the messages refused, or read the patients back
+  pmir            The PMIR feed: the messages refused, the patients read back and the merges that were undone
   report          Write a redacted report of what this deployment runs (build, features, specification pins, migration level, posture, licence, manufacturer and configuration), the file a complaint or an incident report attaches
   help            Print this message or the help of the given subcommand(s)
 
@@ -418,7 +419,7 @@ Options:
 ## `ferroehr access-log`
 
 ```text
-The access log: seal a checkpoint, verify, export and import
+The access log: seal a checkpoint, verify, export, import and erase
 
 Usage: ferroehr access-log [OPTIONS] <COMMAND>
 
@@ -427,6 +428,7 @@ Commands:
   verify      Verify the access log against its newest checkpoint, or the one in `--checkpoint`, and print every finding. Exits non-zero when the log does not verify
   export      Export one EHR's access log, with the checkpoint it verifies against, for the EHR's transfer to another system
   import      Import an EHR's access log another system exported, verified against its checkpoint and `[audit.access_log] trusted_key_files`, and record the import as an entry of this system's log
+  erase       Replace an entry by its tombstone before its retention ends, on the ground of the law that orders it, and print the tombstone. It cannot be undone. The log names the erasure and who ran it
   help        Print this message or the help of the given subcommand(s)
 
 Options:
@@ -516,6 +518,32 @@ Options:
 
       --input <FILE>
           The export to import
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr access-log erase`
+
+```text
+Replace an entry by its tombstone before its retention ends, on the ground of the law that orders it, and print the tombstone. It cannot be undone. The log names the erasure and who ran it
+
+Usage: ferroehr access-log erase [OPTIONS] --operator <NAME>
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --input <FILE>
+          The file with the erasure, a JSON object of `uid`, the entry's, and `grounds`, one or more `DV_CODED_TEXT` naming the provisions that order it; `-` reads standard input. The log shows the grounds, so they name no person
+          
+          [default: -]
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
 
       --set <KEY=VALUE>
           One configuration key set over the file and the environment, as `key=value`; repeatable
@@ -1019,6 +1047,54 @@ Options:
           Print help
 ```
 
+## `ferroehr ehr-access`
+
+```text
+The access settings of an EHR: repair ones that do not parse
+
+Usage: ferroehr ehr-access [OPTIONS] <COMMAND>
+
+Commands:
+  repair  Replace the settings of an EHR held closed by `EHR_ACCESS` settings that do not parse, and print the version that commits. An EHR whose settings parse is refused: a CONTRIBUTION changes those
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr ehr-access repair`
+
+```text
+Replace the settings of an EHR held closed by `EHR_ACCESS` settings that do not parse, and print the version that commits. An EHR whose settings parse is refused: a CONTRIBUTION changes those
+
+Usage: ferroehr ehr-access repair [OPTIONS] --operator <NAME>
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --input <FILE>
+          The file with the repair, a JSON object of `ehr_id` and `settings`, the whole new `EHR_ACCESS.settings` object; `-` reads standard input
+          
+          [default: -]
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
 ## `ferroehr party`
 
 ```text
@@ -1243,16 +1319,19 @@ Options:
 ## `ferroehr pmir`
 
 ```text
-The PMIR feed: list, retry or settle the messages refused, or read the patients back
+The PMIR feed: the messages refused, the patients read back and the merges that were undone
 
 Usage: ferroehr pmir [OPTIONS] <COMMAND>
 
 Commands:
-  list       Print the refused messages still to retry or settle, oldest first, as JSON: each with its refusal code, receipt and refusal time, attempts, the Registry's identities it names and the `PERSON`s it keeps split, as counts. No identifier value is printed
-  retry      Put a refused message back at its arrival position once its cause is fixed, such as a `[[pix.identifier_domain]]` entry or a grant added; a running replica applies it next. Refused when a message received after it that names one of its identities has applied
-  read-back  Read every patient the feed tied to a `PERSON` back from the Registry, for changes the feed cannot tell of: a message passed over at the Registry, or a subscription switched off and on again within a minute. A running replica begins within a minute; `list` says how far it is
-  settle     Close a refused message without applying it: `discard` keeps its splits, `lift-splits` removes them so its identifiers and record subjects resolve as before the message. A discarded message may still have its splits lifted
-  help       Print this message or the help of the given subcommand(s)
+  list           Print the refused messages still to retry or settle, oldest first, as JSON: each with its refusal code, receipt and refusal time, attempts, the Registry's identities it names and the `PERSON`s it keeps split, as counts. No identifier value is printed
+  retry          Put a refused message back at its arrival position once its cause is fixed, such as a `[[pix.identifier_domain]]` entry or a grant added; a running replica applies it next. Refused when a message received after it that names one of its identities has applied
+  read-back      Read every patient the feed tied to a `PERSON` back from the Registry, for changes the feed cannot tell of: a message passed over at the Registry, or a subscription switched off and on again within a minute. A running replica begins within a minute; `list` says how far it is
+  settle         Close a refused message without applying it: `discard` keeps its splits, `lift-splits` removes them so its identifiers and record subjects resolve as before the message. A discarded message may still have its splits lifted
+  undone-merges  Print the undone merges as JSON, those with something to decide first
+  undone-merge   Print as JSON what was written to the records of the two patients while one merge stood: each document with who wrote it, through which system, and why it cannot be moved. The access log names each record as read
+  decide         Decide on documents written while a merge stood, and print the review as it stands then. `leave` keeps each where it is, and with no `objects` closes a review that has none left to decide on. `move` writes each into the other patient's record and then deletes it here
+  help           Print this message or the help of the given subcommand(s)
 
 Options:
       --config <PATH>
@@ -1358,6 +1437,82 @@ Options:
 
       --operator <NAME>
           The operator the row and the access record name
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr pmir undone-merges`
+
+```text
+Print the undone merges as JSON, those with something to decide first
+
+Usage: ferroehr pmir undone-merges [OPTIONS] --operator <NAME>
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr pmir undone-merge`
+
+```text
+Print as JSON what was written to the records of the two patients while one merge stood: each document with who wrote it, through which system, and why it cannot be moved. The access log names each record as read
+
+Usage: ferroehr pmir undone-merge [OPTIONS] --operator <NAME> <MERGE_ID>
+
+Arguments:
+  <MERGE_ID>
+          The undone merge's id, as `undone-merges` prints it
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr pmir decide`
+
+```text
+Decide on documents written while a merge stood, and print the review as it stands then. `leave` keeps each where it is, and with no `objects` closes a review that has none left to decide on. `move` writes each into the other patient's record and then deletes it here
+
+Usage: ferroehr pmir decide [OPTIONS] --operator <NAME> <MERGE_ID>
+
+Arguments:
+  <MERGE_ID>
+          The undone merge's id
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --input <FILE>
+          The file with the decision, a JSON object of `decision` (`leave` or `move`), `objects`, `reason` and, for a move, `to` (the EHR, where the other patient has more than one) and `even_if_from_a_system`; `-` reads standard input. The reason names no identifier
+          
+          [default: -]
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
 
   -h, --help
           Print help

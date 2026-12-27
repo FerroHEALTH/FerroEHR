@@ -214,8 +214,8 @@ own id sequence, holds, seals and tag, unless it names one.
   removes a system record at its own end and keeps its position and content
   digest; once every record of a sealed window is reaped, the window's
   reaped positions are removed and the window recorded as folded.
-- **The erasure is recorded once.** `POST /admin/access-log/erase` writes the
-  tombstone and the entry that records the erasure in one transaction; the
+- **The erasure is recorded once.** `ferroehr access-log erase` writes
+  the tombstone and the entry that records the erasure in one transaction; the
   erasure is not written a second time as an `audit_event` record.
 
 ## Retrieving audit records (ITI-81)

@@ -3,7 +3,6 @@
 
 import {
     Badge,
-    Button,
     Card,
     CardContent,
     DataTable,
@@ -17,10 +16,8 @@ import {
     type PageSize,
 } from '@ferrohealth/ui';
 import { Head, Link, router } from '@inertiajs/react';
-import { useState } from 'react';
 
 import { FailureNote } from '@/components/FailureNote';
-import { EraseLogEntry, type Erasable } from '@/components/EraseLogEntry';
 import { PatientCell, type Subject } from '@/components/PatientCell';
 import { useViewerMessages } from '@/lang';
 import { useLogWords } from '@/lib/access-log';
@@ -66,13 +63,11 @@ export default function AccessReview({ review }: Readonly<{ review: Review }>) {
     const log = useViewerMessages().accessLog;
     const words = useLogWords();
     const { number, moment, dayRange } = useFormat();
-    const [erased, setErased] = useState<Erasable | null>(null);
     const { filters, listing } = review;
     const read = listing.state === 'read' ? listing.value : null;
 
     const visit = (changed: Partial<Filters>) =>
         router.get('/access-log', queryOf({ ...filters, page: 0, ...changed }));
-    const search = new URLSearchParams(queryOf(filters)).toString();
 
     const columns: DataTableColumn<Row>[] = [
         {
@@ -155,35 +150,15 @@ export default function AccessReview({ review }: Readonly<{ review: Review }>) {
             enableSorting: false,
             cell: ({ row }) => {
                 const { listed, ehrId } = row.original;
-                if (listed.kind !== 'entry') return null;
-                return (
-                    <span className="flex items-center justify-end gap-2">
-                        {ehrId === null ? null : (
-                            <Link
-                                href={logEntryHref(ehrId, listed.uid)}
-                                className="text-primary underline-offset-4 hover:underline"
-                                aria-label={fill(log.openEntry, { date: moment(listed.recorded) })}
-                            >
-                                {log.open}
-                            </Link>
-                        )}
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            aria-label={fill(t.eraseEntry, { date: moment(listed.recorded) })}
-                            onClick={() =>
-                                setErased({
-                                    uid: listed.uid,
-                                    recorded: listed.recorded,
-                                    who: words.who(listed.accessor),
-                                })
-                            }
-                        >
-                            {t.erase}
-                        </Button>
-                    </span>
-                );
+                return listed.kind === 'entry' && ehrId !== null ? (
+                    <Link
+                        href={logEntryHref(ehrId, listed.uid)}
+                        className="text-primary underline-offset-4 hover:underline"
+                        aria-label={fill(log.openEntry, { date: moment(listed.recorded) })}
+                    >
+                        {log.open}
+                    </Link>
+                ) : null;
             },
             meta: { oneLine: true },
         },
@@ -207,6 +182,8 @@ export default function AccessReview({ review }: Readonly<{ review: Review }>) {
                         <p className="text-muted-foreground text-sm">{t.integrityLine}</p>
                         <code className="text-sm break-words">ferroehr access-log verify</code>
                         <code className="text-sm break-words">ferroehr access-log checkpoint</code>
+                        <p className="text-muted-foreground text-sm">{t.eraseLine}</p>
+                        <code className="text-sm break-words">ferroehr access-log erase</code>
                     </CardContent>
                 </Card>
                 {cards.length > 0 ? (
@@ -268,7 +245,6 @@ export default function AccessReview({ review }: Readonly<{ review: Review }>) {
                     }
                 />
                 <LoggedNote>{t.logged}</LoggedNote>
-                {erased ? <EraseLogEntry entry={erased} search={search} onClose={() => setErased(null)} /> : null}
             </div>
         </>
     );

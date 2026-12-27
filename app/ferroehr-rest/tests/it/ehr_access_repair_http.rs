@@ -4,13 +4,12 @@
 //! The repair of an EHR held closed by `EHR_ACCESS` settings that do not
 //! parse, end to end over the assembled router (#4853).
 //!
-//! The tests assert that an administrator's repair commits a new
+//! The tests assert that an operator's repair commits a new
 //! `EHR_ACCESS` version with its own commit audit and contribution, that the
 //! EHR is then served under the new settings, that the repair is an access
-//! record naming the administrator, and that it is refused without the admin
-//! role, for an EHR that is not held, and for settings that do not parse. No
-//! openEHR specification governs FerroEHR's access-control scheme: our own
-//! design.
+//! record naming the operator, and that it is refused for an EHR that is not
+//! held, and for settings that do not parse. No openEHR specification governs
+//! FerroEHR's access-control scheme: our own design.
 
 use ferroehr::service::ehr::access_projection::Rebuild;
 use std::sync::Arc;
@@ -19,7 +18,12 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::Body;
 use ferroehr::config::authz::AuthzConfig;
+use ferroehr::error::ServiceError;
+use ferroehr::service::FerroEhrService;
+use ferroehr::service::operator::Act;
+use ferroehr::service::response::ResourceMeta;
 use ferroehr::service::version_update::WriteRequest;
+use ferroehr::system_log::event::{EventActionCode, ObjectClass};
 use ferroehr::system_log::sender::{AuditHandle, start};
 use ferroehr::system_log::store::AuditStore;
 use ferroehr_rest::extensions::access::authz::AuthzHandle;
@@ -49,7 +53,7 @@ async fn restricted_to(pool: &PgPool, user: &str) -> Value {
 
 /// An audited app with RBAC on, an administrator and two clinicians, over
 /// [`HELD`], whose stored settings no longer parse, and [`OPEN`].
-async fn app() -> (testkit::TestDb, PgPool, Router) {
+async fn app() -> (testkit::TestDb, PgPool, Router, Arc<FerroEhrService>) {
     let (db, pool) = common::migrated_pool().await;
     let (sender, _handle): (_, AuditHandle) = start(common::local_audit(), None, pool.clone())
         .await
@@ -92,8 +96,9 @@ async fn app() -> (testkit::TestDb, PgPool, Router) {
     let mut authz = AuthzConfig::default();
     authz.rbac.enabled = true;
     let authz = AuthzHandle::build(&authz, &config.api.base_path).map(Arc::new);
-    let app = common::build_full(config, Arc::new(svc), authz, Observability::default()).await;
-    (db, pool, app)
+    let svc = Arc::new(svc);
+    let app = common::build_full(config, Arc::clone(&svc), authz, Observability::default()).await;
+    (db, pool, app, svc)
 }
 
 /// The CONTRIBUTION that commits `settings` as the second `EHR_ACCESS`
@@ -146,39 +151,32 @@ fn access_contribution(ehr: &Value, settings: &Value) -> Value {
     })
 }
 
-/// Sends `method path` as `user`, with an optional JSON body.
-async fn send(
-    app: &Router,
-    method: &str,
-    path: &str,
-    user: &str,
-    body: Option<Value>,
-) -> (StatusCode, String) {
-    let req = Request::builder()
-        .method(method)
-        .uri(common::full(path))
+/// Reads `path` as `user`.
+async fn get(app: &Router, path: &str, user: &str) -> (StatusCode, String) {
+    let req = Request::get(common::full(path))
         .header(header::AUTHORIZATION, basic(user))
-        .header(header::ACCEPT, "application/json");
-    let req = match body {
-        Some(body) => req
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(body.to_string())),
-        None => req.body(Body::empty()),
-    }
-    .expect("request");
+        .header(header::ACCEPT, "application/json")
+        .body(Body::empty())
+        .expect("request");
     common::send_body(app, req).await
 }
 
-/// `user` asks for the repair of `ehr` with `settings`.
-async fn repair(app: &Router, user: &str, ehr: &str, settings: &Value) -> (StatusCode, String) {
-    send(
-        app,
-        "POST",
-        "/admin/ehr-access/repair",
-        user,
-        Some(json!({ "ehr_id": ehr, "settings": settings })),
-    )
-    .await
+/// The operator repairs `ehr` with `settings`, as `ferroehr ehr-access repair`
+/// does.
+async fn repair(
+    svc: &FerroEhrService,
+    ehr: &str,
+    settings: &Value,
+) -> Result<ResourceMeta, ServiceError> {
+    let act = Act {
+        operation: "admin_ehr_access_repair",
+        action: EventActionCode::Update,
+        object: ObjectClass::ApplicationActivity,
+        object_id: None,
+    };
+    let ehr = ehr.parse().expect("an EHR id");
+    let repair = svc.repair_ehr_access_settings(ehr, settings.clone());
+    svc.operate(common::operator("root"), act, repair).await
 }
 
 /// The `(action, principal)` of every stored access record on `resource`,
@@ -209,34 +207,33 @@ async fn trail(pool: &PgPool, resource: &str, expected: usize) -> Vec<(String, S
     }
 }
 
-/// The administrator's repair commits the third `EHR_ACCESS` version as a
+/// The operator's repair commits the third `EHR_ACCESS` version as a
 /// modification under its own contribution, the EHR is served again under the
-/// new settings, and the repair is an access record naming the administrator.
+/// new settings, and the repair is an access record naming the operator.
 #[tokio::test]
-async fn an_administrator_repairs_a_held_ehr() {
-    let (_db, pool, app) = Box::pin(app()).await;
+async fn an_operator_repairs_a_held_ehr() {
+    let (_db, pool, app, svc) = Box::pin(app()).await;
     let ehr = format!("/ehr/{HELD}");
     assert_eq!(
-        send(&app, "GET", &ehr, "bob", None).await.0,
+        get(&app, &ehr, "bob").await.0,
         StatusCode::INTERNAL_SERVER_ERROR,
         "the EHR is held before the repair"
     );
 
-    let (status, body) = repair(&app, "root", HELD, &restricted_to(&pool, "carol").await).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let answer: Value = serde_json::from_str(&body).expect("a JSON answer");
-    let version_uid = answer["version_uid"].as_str().expect("version_uid");
-    assert!(version_uid.ends_with("::3"), "{answer}");
-    assert_eq!(answer["ehr_id"], json!(HELD));
+    let repaired = repair(&svc, HELD, &restricted_to(&pool, "carol").await)
+        .await
+        .expect("the held EHR is repaired");
+    let version_uid = repaired.uid.as_str();
+    assert!(version_uid.ends_with("::3"), "{version_uid}");
 
-    let (status, body) = send(&app, "GET", &ehr, "carol", None).await;
+    let (status, body) = get(&app, &ehr, "carol").await;
     assert_eq!(
         status,
         StatusCode::OK,
         "the new settings name carol their gate-keeper: {body}"
     );
     assert_eq!(
-        send(&app, "GET", &ehr, "bob", None).await.0,
+        get(&app, &ehr, "bob").await.0,
         StatusCode::FORBIDDEN,
         "the new settings no longer name bob"
     );
@@ -264,40 +261,32 @@ async fn an_administrator_repairs_a_held_ehr() {
     );
 }
 
-/// The repair is refused without the admin role, for an EHR that is not held,
-/// for an unknown EHR, and for settings that do not parse; none of them
-/// commits.
+/// The repair is refused for an EHR that is not held, for an unknown EHR, and
+/// for settings that do not parse; none of them commits.
 #[tokio::test]
-async fn the_repair_is_refused_unless_an_administrator_repairs_a_held_ehr() {
-    let (_db, pool, app) = Box::pin(app()).await;
+async fn the_repair_is_refused_unless_it_mends_a_held_ehr() {
+    let (_db, pool, app, svc) = Box::pin(app()).await;
     let fixed = restricted_to(&pool, "carol").await;
 
-    let (status, body) = repair(&app, "bob", HELD, &fixed).await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
-
-    let (status, body) = repair(&app, "root", OPEN, &fixed).await;
-    assert_eq!(status, StatusCode::CONFLICT, "{body}");
-
-    let (status, body) = repair(&app, "root", "66666666-7777-4888-9999-000000000000", &fixed).await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
-
+    assert!(matches!(
+        repair(&svc, OPEN, &fixed).await,
+        Err(ServiceError::Conflict(_))
+    ));
+    assert!(matches!(
+        repair(&svc, "66666666-7777-4888-9999-000000000000", &fixed).await,
+        Err(ServiceError::NotFound(_))
+    ));
     let mut unreadable = fixed.clone();
     unreadable["default_access"] = json!("bogus");
-    let (status, body) = repair(&app, "root", HELD, &unreadable).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-
-    let (status, body) = repair(&app, "root", HELD, &json!({ "_type": "OTHER_SCHEME" })).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-
-    let (status, body) = send(
-        &app,
-        "POST",
-        "/admin/ehr-access/repair",
-        "root",
-        Some(json!({ "ehr_id": HELD })),
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    for settings in [unreadable, json!({ "_type": "OTHER_SCHEME" })] {
+        assert!(
+            matches!(
+                repair(&svc, HELD, &settings).await,
+                Err(ServiceError::BadRequest(_))
+            ),
+            "{settings}"
+        );
+    }
 
     let versions: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM version WHERE kind = 'EHR_ACCESS' AND ehr_id = ANY($1)",
@@ -311,9 +300,7 @@ async fn the_repair_is_refused_unless_an_administrator_repairs_a_held_ehr() {
     .expect("count the versions");
     assert_eq!(versions, 3, "no refused repair commits");
     assert_eq!(
-        send(&app, "GET", &format!("/ehr/{HELD}"), "bob", None)
-            .await
-            .0,
+        get(&app, &format!("/ehr/{HELD}"), "bob").await.0,
         StatusCode::INTERNAL_SERVER_ERROR,
         "the EHR stays held"
     );

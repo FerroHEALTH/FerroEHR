@@ -11,6 +11,7 @@ use ferroehr::error::ServiceError;
 use ferroehr::ids::VoId;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::admin::types::ExportSpec;
+use ferroehr::service::demographic::identity_feed::undone::State;
 use ferroehr::service::demographic::rekey::BindingKey;
 use ferroehr::service::demographic::types::PartyKind;
 use ferroehr::service::operator::Act;
@@ -23,7 +24,10 @@ use sqlx::PgPool;
 
 use crate::admin_fixture::{archive_dir, person, repository, seed_full_ehr};
 use crate::party_binding_source::{LOGIN, create, mapping, professional};
+use crate::pmir_no_holder::announced;
 use crate::pmir_operator::operator;
+use crate::pmir_refusals::consumer;
+use crate::pmir_undone::{document, merge, review, undo, write};
 use crate::whole_repository::WholeRepository as _;
 
 /// The recorded service, the handle that drains its trail, and its database.
@@ -287,6 +291,66 @@ async fn a_rekey_is_recorded_without_a_key() {
             "no record holds a key"
         );
     }
+}
+
+/// A decision on a document of an undone merge is one record that names the
+/// merge and the operator, a refused one included, beside the access-log entry
+/// of the record it was made on.
+#[tokio::test]
+async fn a_decision_on_an_undone_merge_is_recorded_once_with_its_outcome() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (svc, handle) = recording(consumer(&db, true).await, &pool).await;
+    let both = announced(&svc).await;
+    merge(&svc, &both).await;
+    let theirs = document(&write(&svc, both[1].ehr, "of A").await);
+    undo(&svc, &both).await;
+    let id = review(&svc).await.merge.id;
+    let named = id.to_string();
+    let decide = Act {
+        object: ObjectClass::Demographic,
+        ..act(
+            "admin_undone_merge_decide",
+            EventActionCode::Update,
+            Some(&named),
+        )
+    };
+    let left = svc
+        .operate(
+            operator(),
+            decide.clone(),
+            svc.undone_merge_leave(id, &[theirs], "theirs"),
+        )
+        .await
+        .expect("left where it stands");
+    assert_eq!(left.state, State::Decided);
+    let refused = svc
+        .operate(
+            operator(),
+            decide,
+            svc.undone_merge_leave(id, &[theirs], "again"),
+        )
+        .await
+        .expect_err("decided on before");
+    assert!(matches!(refused, ServiceError::Conflict(_)), "{refused:?}");
+    drained(svc, handle).await;
+
+    let steward = Some("steward".to_owned());
+    assert_eq!(
+        records(&pool, "admin_undone_merge_decide").await,
+        [
+            (steward.clone(), Some(named.clone()), 0),
+            (steward.clone(), Some(named), 4)
+        ]
+    );
+    assert_eq!(
+        entries(&pool, &format!("undone-merge:{theirs}"))
+            .await
+            .into_iter()
+            .map(|(action, _, principal)| (action, principal))
+            .collect::<Vec<_>>(),
+        [(Some("U".to_owned()), steward)]
+    );
 }
 
 /// An act that is refused is recorded too, with the object it named.

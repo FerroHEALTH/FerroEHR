@@ -26,6 +26,7 @@ use crate::system_log::content_digest::to_microsecond;
 use crate::system_log::event::{
     AuditEvent, EntryScope, EventActionCode, EventOutcome, EventType, ObjectClass,
 };
+use crate::system_log::recorder;
 use crate::versioning::audit::dv_date_time;
 use openehr_rm::draft::access_log::access_log::access_log_record::AccessLogRecord;
 use openehr_rm::draft::access_log::access_log::access_log_tombstone::AccessLogTombstone;
@@ -100,6 +101,7 @@ impl FerroEhrService {
         };
         #[cfg(not(feature = "fhir"))]
         let erased: Option<Result<Option<AccessLogTombstone>, AuditError>> = None;
+        let entered = erased.is_some();
         let tombstone = match erased {
             Some(erased) => erased.map_err(unrecorded)?,
             None => log
@@ -108,6 +110,11 @@ impl FerroEhrService {
                 .map_err(refused)?,
         }
         .ok_or_else(removed)?;
+        // NOTE: our own design (#5602), the erasure's own entry is the one record of the act, so
+        // the operator's act writes none.
+        if entered && let Some(recorder) = recorder::current() {
+            recorder.wrote_operation_record();
+        }
         Ok(tombstone)
     }
 

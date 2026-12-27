@@ -436,10 +436,29 @@ content digest, so its window's seal verifies after the content is gone
 ([Tamper evidence](audit-integrity.md#tamper-evidence)). A
 tombstone is never replaced again, and the database refuses any other change
 to it. An erasure a law orders before the period ends takes the same path
-through `POST {ext}/admin/access-log/erase`, with the law's provisions as the
-tombstone's grounds; the erasure is an access record of its own
-(`access-log-erasure:<uid>`) naming the administrator
-([Admin APIs](operations-admin-apis.md)).
+through `ferroehr access-log erase --operator NAME`, with the law's provisions as
+the tombstone's grounds:
+
+```sh
+ferroehr access-log erase --operator j.jansen --input - <<'JSON'
+{
+  "uid": "0193f1a2-7c1e-7b4a-9f00-2c6d1e8b5a01",
+  "grounds": [{
+    "_type": "DV_CODED_TEXT",
+    "value": "Erasure for a legal obligation",
+    "defining_code": {
+      "terminology_id": { "value": "http://data.europa.eu/eli/reg/2016/679/oj" },
+      "code_string": "art_17.par_1.pnt_e"
+    }
+  }]
+}
+JSON
+```
+
+The entry's `uid` is `l/uid/value` in AQL `FROM ACCESS_LOG_ENTRY l`. The command
+prints the tombstone, and refuses an unknown uid and an entry that was removed
+before. The erasure is an access record of its own (`access-log-erasure:<uid>`)
+naming the operator.
 
 **A tombstone is kept as long again, then its window folds.** A tombstone
 holds no EHR, no accessor and no purpose, but its content digest is a hash

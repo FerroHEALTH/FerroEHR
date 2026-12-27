@@ -349,13 +349,15 @@ patients are merged, a lookup of either one arrives at the survivor's record, so
 what is written about the other goes there. When the merge is undone, FerroEHR
 gives the references and identifiers back and moves no document: it cannot know
 whose one is. It opens a review instead, and the `pmir_undone_merges_open` gauge
-counts the ones that wait. An administrator works it off over the admin API:
+counts the ones that wait. An operator works it off with `ferroehr pmir`, on the host or in the
+container the server runs in; each command takes `--operator NAME`, whom the
+access log names:
 
-| Step | Admin API |
+| Step | Command |
 |---|---|
-| List the undone merges, those with something to decide first | `GET /admin/pmir/undone-merges` |
-| Read one: every document of either record with a version from that time, by whom and through which system it was written, and the query of the access log that says who read the record then | `GET /admin/pmir/undone-merges/{merge_id}` |
-| Leave documents where they stand, with a reason | `POST /admin/pmir/undone-merges/{merge_id}/decisions` with `{"decision": "leave", "objects": […], "reason": …}` |
+| List the undone merges, those with something to decide first | `ferroehr pmir undone-merges` |
+| Read one: every document of either record with a version from that time, by whom and through which system it was written, and the query of the access log that says who read the record then | `ferroehr pmir undone-merge MERGE_ID` |
+| Leave documents where they stand, with a reason | `ferroehr pmir decide MERGE_ID`, with `--input FILE` or standard input holding `{"decision": "leave", "objects": […], "reason": …}` |
 | Move documents into the other patient's record, with a reason | the same with `"decision": "move"`, and `"to": "<ehr_id>"` where that patient has more than one record |
 
 - The time runs from the receipt of the merge until its undoing was applied here.
@@ -366,7 +368,7 @@ counts the ones that wait. An administrator works it off over the admin API:
   (`FEEDER_AUDIT_DETAILS.subject`), the review shows it, masked.
 - Reading a review is recorded in the access log of both records.
 - `nothing-written` and `cannot-tell` are two answers. The second says why: a
-  patient who had no `PERSON` here, or a record that is not shown to you. Close
+  patient who had no `PERSON` here, or a record that cannot be read here. Close
   such a review with a decision that names no `objects`.
 - openEHR has no operation that moves a document. A move writes the latest version
   into the other patient's record as a new composition, with content, composer,

@@ -155,15 +155,14 @@ of the access control groups of the draft openEHR access terminology `openehr_ac
 - **Unreadable settings:** stored settings that do not read as the scheme
   hold the EHR closed. A request that names the EHR is refused with `500`,
   no query reaches it, and the server logs an error naming it. Only settings
-  stored before the write check can hold an EHR. An administrator repairs a
-  held EHR with
-  `POST /ferroehr/rest/extensions/v1/admin/ehr-access/repair`, body
-  `{"ehr_id": "…", "settings": {…}}`: the new settings must pass the write
-  check, the repair commits a new `EHR_ACCESS` version with its own commit
-  audit and contribution, and it writes an access record
-  (`ehr-access-repair:<versioned object uid>`) naming the administrator. The
-  repair is refused with `409` for an EHR that is not held; such an EHR
-  changes its settings with a CONTRIBUTION.
+  stored before the write check can hold an EHR. An operator repairs a
+  held EHR with `ferroehr ehr-access repair --operator NAME`, which reads
+  `{"ehr_id": "…", "settings": {…}}` from `--input FILE` or standard input: the
+  new settings must pass the write check, the repair commits a new `EHR_ACCESS`
+  version with its own commit audit and contribution, and it writes an access
+  record (`ehr-access-repair:<versioned object uid>`) naming the operator. The
+  repair is refused for an EHR that is not held; such an EHR changes its
+  settings with a CONTRIBUTION.
 - **Every replica decides by the committed settings:** the commit of an
   `EHR_ACCESS` version writes the EHR's settings into a side table in the
   same transaction, as a settings class and its facts, and notifies every

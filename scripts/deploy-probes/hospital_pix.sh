@@ -344,26 +344,30 @@ hp_revert_lisa() {
   [[ "$PIX_CODE" = 200 || "$PIX_CODE" = 201 ]] || probe_fail "the steward's revert" "$PIX_CODE ${PIX_BODY:0:300}"
 }
 
+# Runs `ferroehr pmir` with the arguments on instance 1, as the operator of the probe.
+hp_pmir() {
+  hdc exec -T ferroehr /usr/local/bin/ferroehr pmir "$@" --operator probe
+}
+
 # Finds the document Dr. Jansen wrote into Lisa's record while it was merged in the
 # review of the undone merge, and moves it into the other record.
 hp_undone_merge() {
   local ext=/ferroehr/rest/extensions/v1 merge object moved
   object="$(hv c_meanwhile)"
   object="${object%%::*}"
-  h_call 1 admin GET "$ext/admin/pmir/undone-merges"
-  merge="$(jq -r '.undone_merges[0].id // empty' <<<"$H_BODY")"
-  [[ "$H_CODE" = 200 && -n "$merge" ]] || probe_fail "the undone merge" "$H_CODE ${H_BODY:0:300}"
-  h_call 1 admin GET "$ext/admin/pmir/undone-merges/$merge"
-  assert_eq "200 open $(hv ehr_lisa)" \
-    "$H_CODE $(jq -r --arg o "$object" '"\(.state) \(.documents[] | select(.object_id == $o) | .ehr_id)"' <<<"$H_BODY")" \
+  merge="$(hp_pmir undone-merges | jq -r '.undone_merges[0].id // empty')"
+  [[ -n "$merge" ]] || probe_fail "the undone merge" "none is listed"
+  assert_eq "open $(hv ehr_lisa)" \
+    "$(hp_pmir undone-merge "$merge" | jq -r --arg o "$object" \
+      '"\(.state) \(.documents[] | select(.object_id == $o) | .ehr_id)"')" \
     "the review names the document and the record it stands in"
   h_call 2 p:anna GET "$ext/ehr/$(hv ehr_lisa)/subject" "" TREAT
   assert_eq "200 true" "$H_CODE $(jq -r 'has("under_review_since")' <<<"$H_BODY")" \
     "Dr. Jansen is told that Lisa's record is under review"
-  h_call 1 admin POST "$ext/admin/pmir/undone-merges/$merge/decisions" \
-    "$(jq -nc --arg o "$object" '{decision:"move",objects:[$o],reason:"written for the other patient"}')"
-  moved="$(jq -r --arg o "$object" '.documents[] | select(.object_id == $o) | "\(.decided.decision) \(.decided.to_ehr_id)"' <<<"$H_BODY")"
-  assert_eq "200 move $(hv ehr_lisa_dup)" "$H_CODE $moved" "the document is moved into the other record"
+  moved="$(jq -nc --arg o "$object" '{decision:"move",objects:[$o],reason:"written for the other patient"}' \
+    | hp_pmir decide "$merge" \
+    | jq -r --arg o "$object" '.documents[] | select(.object_id == $o) | "\(.decided.decision) \(.decided.to_ehr_id)"')"
+  assert_eq "move $(hv ehr_lisa_dup)" "$moved" "the document is moved into the other record"
   h_call 1 p:anna GET "/ehr/$(hv ehr_lisa)/composition/$object" "" TREAT
   assert_eq "204" "$H_CODE" "Lisa's record holds it no longer"
 }

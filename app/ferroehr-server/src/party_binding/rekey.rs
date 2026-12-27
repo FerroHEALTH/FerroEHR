@@ -15,7 +15,7 @@ use ferroehr::service::operator::Act;
 use ferroehr::system_log::access_context::with_roles;
 use ferroehr::system_log::event::{EventActionCode, ObjectClass};
 
-use crate::operator::Operator;
+use crate::operator::{Operator, document};
 
 /// Runs `ferroehr party-binding rekey` with the change `text` holds, in the
 /// administrator role, which alone writes a party a login binds.
@@ -50,8 +50,7 @@ pub(super) async fn run(
     Ok(())
 }
 
-/// The `PERSON` and the new key `text` names. A key can be a person's number,
-/// so a refusal says where the text stops reading and quotes none of it.
+/// The `PERSON` and the new key `text` names.
 ///
 /// # Errors
 /// `text` is no change of a binding key.
@@ -60,14 +59,10 @@ fn change(text: &str) -> anyhow::Result<(uuid::Uuid, BindingKey)> {
         party_id,
         issuer,
         id,
-    } = serde_json::from_str(text).map_err(|refused| {
-        anyhow::anyhow!(
-            "the change does not read at line {} column {}: it is a JSON object of the texts \
-             party_id, issuer and id",
-            refused.line(),
-            refused.column()
-        )
-    })?;
+    } = document(
+        text,
+        "the change of a key: a JSON object of the texts party_id, issuer and id",
+    )?;
     Ok((party_id, BindingKey { issuer, value: id }))
 }
 

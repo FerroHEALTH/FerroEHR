@@ -11,9 +11,7 @@
 
 pub mod access_delay;
 pub mod access_log;
-pub mod access_log_erasure;
 pub mod access_policy;
-pub mod access_repair;
 mod body;
 pub mod ehr_access;
 pub mod existence;
@@ -22,4 +20,3 @@ pub(crate) mod openapi_routes;
 pub(crate) mod operations;
 pub mod outbox;
 pub mod registers;
-pub mod undone_merges;

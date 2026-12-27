@@ -1,31 +1,28 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The erasure of an access-log entry a law orders, end to end over the
-//! assembled router (#5128).
+//! The erasure of an access-log entry a law orders, as `ferroehr
+//! access-log erase` runs it (#5128).
 //!
-//! The tests assert that an administrator's erasure replaces the entry by a
+//! The tests assert that an operator's erasure replaces the entry by a
 //! tombstone naming the erasure's grounds, that the chain still verifies, that
-//! the act is an access record naming the administrator, and that it is
-//! refused without the admin role, for an unknown uid, for a tombstone and
-//! without grounds. No openEHR specification defines an access log: our own
-//! design.
+//! the act is an access record naming the operator, and that it is refused for
+//! an unknown uid and for a tombstone, and recorded then too. No openEHR
+//! specification defines an access log: our own design.
 
-use std::sync::Arc;
 use std::time::Duration;
 
-use axum::Router;
-use axum::body::Body;
 use ferroehr::access_log::store::AccessLogStore;
-use ferroehr::config::authz::AuthzConfig;
+use ferroehr::error::ServiceError;
+use ferroehr::service::FerroEhrService;
+use ferroehr::service::operator::Act;
 use ferroehr::system_log::config::{AuditConfig, FhirFeedConfig, SyslogConfig};
+use ferroehr::system_log::event::{EventActionCode, ObjectClass};
 use ferroehr::system_log::sender::{AuditHandle, start};
 use ferroehr::system_log::store::AuditStore;
 use ferroehr::system_log::store::chains::VerifyScope;
-use ferroehr_rest::extensions::access::authz::AuthzHandle;
-use ferroehr_rest::extensions::management::Observability;
-use http::{Request, StatusCode, header};
 use openehr_rm::draft::access_log::access_log::access_log_record::AccessLogRecord;
+use openehr_rm::draft::access_log::access_log::access_log_tombstone::AccessLogTombstone;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use stub_server::MockServer;
@@ -37,14 +34,6 @@ use crate::common;
 
 /// The uid of the entry the tests erase.
 const UID: &str = "0193f1a2-7c1e-7b4a-9f00-2c6d1e8b5a01";
-
-fn basic(name: &str) -> String {
-    use base64::Engine;
-    format!(
-        "Basic {}",
-        base64::engine::general_purpose::STANDARD.encode(format!("{name}:pw").as_bytes())
-    )
-}
 
 /// A `DV_CODED_TEXT` of `terminology`.
 fn coded(terminology: &str, code: &str) -> Value {
@@ -71,14 +60,13 @@ fn entry() -> Value {
     })
 }
 
-/// An audited app with RBAC on, an administrator and a clinician, over an
-/// access log that holds [`entry`].
-async fn app() -> (testkit::TestDb, PgPool, Router) {
+/// An audited service over an access log that holds [`entry`].
+async fn app() -> (testkit::TestDb, PgPool, FerroEhrService) {
     app_auditing(common::local_audit()).await
 }
 
 /// [`app`] over the audit sinks `audit` configures.
-async fn app_auditing(audit: AuditConfig) -> (testkit::TestDb, PgPool, Router) {
+async fn app_auditing(audit: AuditConfig) -> (testkit::TestDb, PgPool, FerroEhrService) {
     let (db, pool) = common::migrated_pool().await;
     let (sender, _handle): (_, AuditHandle) = start(audit, None, pool.clone())
         .await
@@ -93,32 +81,20 @@ async fn app_auditing(audit: AuditConfig) -> (testkit::TestDb, PgPool, Router) {
         .await
         .expect("the entry appends");
 
-    let mut config = common::api_config(true);
-    common::with_basic_users(
-        &mut config,
-        &svc,
-        &pool,
-        &[("root", &["ADMIN"]), ("bob", &["USER"])],
-    )
-    .await;
-    let mut authz = AuthzConfig::default();
-    authz.rbac.enabled = true;
-    let authz = AuthzHandle::build(&authz, &config.api.base_path).map(Arc::new);
-    let app = common::build_full(config, Arc::new(svc), authz, Observability::default()).await;
-    (db, pool, app)
+    (db, pool, svc)
 }
 
-/// `user` asks for the erasure that `body` describes.
-async fn erase(app: &Router, user: &str, body: &Value) -> (StatusCode, String) {
-    let req = Request::builder()
-        .method("POST")
-        .uri(common::full("/admin/access-log/erase"))
-        .header(header::AUTHORIZATION, basic(user))
-        .header(header::ACCEPT, "application/json")
-        .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(body.to_string()))
-        .expect("request");
-    common::send_body(app, req).await
+/// The operator erases the entry `uid` as a court ordered.
+async fn erase(svc: &FerroEhrService, uid: &str) -> Result<AccessLogTombstone, ServiceError> {
+    let act = Act {
+        operation: "admin_access_log_erase",
+        action: EventActionCode::Delete,
+        object: ObjectClass::ApplicationActivity,
+        object_id: None,
+    };
+    let grounds = serde_json::from_value(ordered()).expect("the grounds read");
+    let erasure = svc.erase_access_log_entry(uid, grounds);
+    svc.operate(common::operator("root"), act, erasure).await
 }
 
 /// The grounds of an erasure a court orders.
@@ -175,16 +151,15 @@ async fn failed_erasure(pool: &PgPool) {
     }
 }
 
-/// The administrator's erasure answers the tombstone, which names the
+/// The operator's erasure answers the tombstone, which names the
 /// erasure's grounds and keeps the entry's link, the chain still verifies,
-/// and the act is an access record naming the administrator.
+/// and the act is an access record naming the operator.
 #[tokio::test]
-async fn an_administrator_erases_an_entry_by_its_tombstone() {
-    let (_db, pool, app) = Box::pin(app()).await;
+async fn an_operator_erases_an_entry_by_its_tombstone() {
+    let (_db, pool, svc) = Box::pin(app()).await;
 
-    let (status, body) = erase(&app, "root", &json!({ "uid": UID, "grounds": ordered() })).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let tombstone: Value = serde_json::from_str(&body).expect("a JSON answer");
+    let tombstone = erase(&svc, UID).await.expect("the entry is erased");
+    let tombstone = serde_json::to_value(&tombstone).expect("a JSON answer");
     assert_eq!(
         tombstone["_type"],
         json!("ACCESS_LOG_TOMBSTONE"),
@@ -213,11 +188,9 @@ async fn an_administrator_erases_an_entry_by_its_tombstone() {
         .expect("verify");
     assert!(findings.is_empty(), "{findings:?}");
 
-    let (status, body) = erase(&app, "root", &json!({ "uid": UID, "grounds": ordered() })).await;
-    assert_eq!(
-        status,
-        StatusCode::CONFLICT,
-        "a tombstone is not erased again: {body}"
+    assert!(
+        matches!(erase(&svc, UID).await, Err(ServiceError::Conflict(_))),
+        "a tombstone is not erased again"
     );
 
     // The drain writes the queue in order, so once the refused second erasure
@@ -241,31 +214,17 @@ async fn an_administrator_erases_an_entry_by_its_tombstone() {
     );
 }
 
-/// The erasure is refused without the admin role, for an unknown uid, and
-/// without grounds, and each refusal leaves the entry in place.
+/// The erasure of an unknown uid is refused and recorded, and leaves the entry
+/// in place.
 #[tokio::test]
-async fn an_erasure_is_refused_without_the_role_a_record_or_grounds() {
-    let (_db, pool, app) = Box::pin(app()).await;
+async fn an_erasure_of_an_unknown_entry_is_refused() {
+    let (_db, pool, svc) = Box::pin(app()).await;
 
-    let (status, _) = erase(&app, "bob", &json!({ "uid": UID, "grounds": ordered() })).await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
-    let unknown = "0193f1a2-7c1e-7b4a-9f00-000000000000";
-    let (status, _) = erase(
-        &app,
-        "root",
-        &json!({ "uid": unknown, "grounds": ordered() }),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    for body in [
-        json!({ "uid": UID }),
-        json!({ "uid": UID, "grounds": [] }),
-        json!({ "uid": UID, "grounds": ["court-order"] }),
-        json!({ "grounds": ordered() }),
-    ] {
-        let (status, answer) = erase(&app, "root", &body).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}: {answer}");
-    }
+    assert!(matches!(
+        erase(&svc, "0193f1a2-7c1e-7b4a-9f00-000000000000").await,
+        Err(ServiceError::NotFound(_))
+    ));
+    failed_erasure(&pool).await;
 
     assert!(matches!(
         AccessLogStore::new(pool.clone())
@@ -391,12 +350,13 @@ async fn an_erasure_is_one_record_on_every_sink() {
         .respond_with(ResponseTemplate::new(201))
         .mount(&arr)
         .await;
-    let (_db, pool, app) = Box::pin(app_auditing(every_sink(&syslog, &arr))).await;
+    let (_db, pool, svc) = Box::pin(app_auditing(every_sink(&syslog, &arr))).await;
 
-    let (status, body) = erase(&app, "root", &json!({ "uid": UID, "grounds": ordered() })).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let (status, body) = erase(&app, "root", &json!({ "uid": UID, "grounds": ordered() })).await;
-    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    erase(&svc, UID).await.expect("the entry is erased");
+    assert!(matches!(
+        erase(&svc, UID).await,
+        Err(ServiceError::Conflict(_))
+    ));
 
     let frames = frames_until_refused(&mut syslog).await;
     let on_syslog = frames.iter().filter(|f| done_erasure_frame(f)).count();

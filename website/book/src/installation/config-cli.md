@@ -317,8 +317,11 @@ docker compose exec ferroehr /usr/local/bin/ferroehr party-binding grant \
 ferroehr dump <directory>    ferroehr load <directory>
 ferroehr integrity verify | rebuild-nodes
 ferroehr archive ehrs | restore-ehrs | parties | restore-parties
+ferroehr ehr-access repair
 ferroehr party delete
 ferroehr party-binding rekey
+ferroehr pmir undone-merges | undone-merge | decide
+ferroehr access-log erase
 ferroehr definitions delete-template | delete-archetype | delete-artefact | delete-query
 ferroehr audit-delivery list | retry | retry-all | dismiss | forget
 ```
@@ -331,8 +334,11 @@ input, since every account of a machine can read its command lines. The commands
 are described where their subject is:
 [dump, load and integrity](../storage-admin-apis.md),
 [archiving, deleting and re-keying](../operations-admin-apis.md),
-[definitions](../templates-validation.md#deleting-a-template) and
-[audit delivery](../audit.md#how-a-record-is-delivered).
+[definitions](../templates-validation.md#deleting-a-template),
+[audit delivery](../audit.md#how-a-record-is-delivered),
+[unreadable access settings](../access-control.md),
+[undone merges](config-integrations.md) and
+[an erasure from the access log](../ehds-logging.md#retention-and-who-chooses-it).
 
 ### `ferroehr access-log …`
 

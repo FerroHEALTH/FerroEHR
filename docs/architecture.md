@@ -638,12 +638,12 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   leaves the log by, and records the window in `access_log_seal_fold` with
   the grounds its tombstones named; its seal stays, so the seals still
   follow one another (`access_log::gap`). An erasure a law orders takes the
-  tombstone path through `POST /admin/access-log/erase`, which writes the
+  tombstone path through `ferroehr access-log erase`, which writes the
   tombstone and the access-log entry recording the erasure in one
   transaction through the audit store (`AuditStore::erase_entry`), so the
   log holds both or neither and the act is stored once, as its entry; the
-  act names its record `EntryScope::Written`, and the middleware writes no
-  operation record of its own for such a response. Every mounted operation
+  act tells its write recorder so (`WriteRecorder`), and the operator's act
+  writes no operation record beside it. Every mounted operation
   has a row in `ferroehr-rest::api::operation` naming its audit action and
   resource class; there is no fallback class, the dispatcher refuses an
   operation without a row before its handler runs, and the route-coverage

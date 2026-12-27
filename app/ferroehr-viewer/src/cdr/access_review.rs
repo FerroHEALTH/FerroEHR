@@ -1,24 +1,21 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The access log review: a page of the access log across the CDR's EHRs
-//! and the erasure of an entry a law orders.
+//! The access log review: a page of the access log across the CDR's EHRs.
 //!
-//! Both are the CDR's own extension (`{extensions}admin/access-log` and
-//! `/erase` below it), for its admin role alone.
+//! It is the CDR's own extension (`{extensions}admin/access-log`), for its
+//! admin role alone.
 //! Each record is the draft `ACCESS_LOG_RECORD` FerroEHR proposes, read as
 //! `openehr-rm`'s own type. The CDR writes every read of the log to the log itself.
 
 use http::{Method, StatusCode};
 use jiff::Timestamp;
-use openehr_its::rest::client::{ClientError, Request};
+use openehr_its::rest::client::Request;
 use openehr_rm::draft::access_control::terminology::Term as _;
 use openehr_rm::draft::access_control::terminology::log::{Authorisation, Outcome};
 use openehr_rm::draft::access_log::access_log::access_log_record::AccessLogRecord;
-use openehr_rm::v1_2::data_types::text::dv_text::DvText;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
-use crate::cdr::care_write::coded;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::views::access_log::Ground;
 
@@ -60,25 +57,6 @@ pub struct ReviewPage {
     pub counts: ReviewCounts,
 }
 
-/// The provision of a law that orders an erasure, as the administrator names
-/// it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Provision {
-    /// The law: its European Legislation Identifier, or another code system.
-    pub law: String,
-    /// The provision's code within the law.
-    pub code: String,
-    /// The provision in words, which the tombstone shows.
-    pub words: String,
-}
-
-/// The body of an erasure: the entry and the grounds its tombstone names.
-#[derive(Serialize)]
-struct Erasure<'a> {
-    uid: &'a str,
-    grounds: [DvText; 1],
-}
-
 impl Cdr {
     /// Reads a page of the access log across every EHR
     /// (`GET {extensions}admin/access-log`).
@@ -116,31 +94,5 @@ impl Cdr {
                 .answer(&self.extensions, request, credential, StatusCode::OK)
                 .await?,
         )
-    }
-
-    /// Replaces the entry `uid` of the access log by its tombstone, on the
-    /// ground of `provision` (`POST {extensions}admin/access-log/erase`).
-    ///
-    /// # Errors
-    /// Returns [`CdrError::Status`] for any answer but `200`, among them the
-    /// `404` of an unknown entry and the `409` of one removed before, and the
-    /// errors of the call.
-    pub async fn erase_access_log_entry(
-        &self,
-        credential: &Credential,
-        uid: &str,
-        provision: &Provision,
-    ) -> Result<(), CdrError> {
-        let erasure = Erasure {
-            uid,
-            grounds: [coded(&provision.words, &provision.code, &provision.law)],
-        };
-        let mut request = Request::new(Method::POST, String::from("/admin/access-log/erase"));
-        request
-            .json_body(&erasure, None)
-            .map_err(|source: ClientError| CdrError::Call { source })?;
-        self.answer(&self.extensions, request, credential, StatusCode::OK)
-            .await
-            .map(drop)
     }
 }

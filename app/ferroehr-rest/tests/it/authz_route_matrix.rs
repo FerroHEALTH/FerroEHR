@@ -389,9 +389,6 @@ const ADMIN_READ: &[(&str, &str)] = &[
     ("GET", "/admin/outbox/{reader}"),
     // The existence check names ids and statuses, never content (#7367).
     ("GET", "/admin/ehr-existence"),
-    // What was written while two patients were merged, by version ids (#8332).
-    ("GET", "/admin/pmir/undone-merges"),
-    ("GET", "/admin/pmir/undone-merges/{merge_id}"),
     // The operational-policy registers and their versions (#5442).
     ("GET", "/admin/registers/{register}"),
     ("GET", "/admin/registers/{register}/history"),
@@ -427,24 +424,8 @@ const ADMIN_WRITE: &[(&str, &str)] = &[
     // health professional (#4351).
     ("POST", "/admin/access-delay"),
     ("POST", "/admin/access-delay/release"),
-    // The acts on the audit delivery: a retry or dismissal of a parked record
-    // and the forgetting of a sink (#6242).
-    // The administrator re-key of a PERSON's binding key (#5013).
-    // The repair of an EHR held closed by access settings that do not parse
-    // commits a new EHR_ACCESS version (#4853).
-    ("POST", "/admin/ehr-access/repair"),
-    // The erasure of an access-log entry a law orders replaces it by its
-    // tombstone (#5128).
-    ("POST", "/admin/access-log/erase"),
-    // The repair the parity sweep is the diagnosis for. Unlike the sweep it
-    // REPLACES stored rows, so it stays out of EXTENSION_READ_ROUTES and a
-    // read-only server refuses it (#3143).
-    // A checkpoint of the access log is a new, signed record (#5129).
     // The outbox acknowledgement moves the reader's cursor (#4786).
     ("POST", "/admin/outbox/{reader}/ack"),
-    // A decision on a document written while two patients were merged is a
-    // recorded act of an administrator (#8332).
-    ("POST", "/admin/pmir/undone-merges/{merge_id}/decisions"),
     // A new version of an operational-policy register decides every request
     // after it (#5442).
     ("PUT", "/admin/registers/{register}"),

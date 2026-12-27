@@ -1,9 +1,7 @@
 # op	generated	class	is_write	audit	smart_permission	smart_read	smart_write
 admin_access_delay_register	false	-	-	Some((Read, ApplicationActivity))	-	false	false
-admin_access_log_erase	false	-	-	Some((Delete, ApplicationActivity))	-	false	false
 admin_delay_access	false	-	-	Some((Create, ApplicationActivity))	-	false	false
 admin_ehr_access_commit	false	-	-	Some((Update, ApplicationActivity))	-	false	false
-admin_ehr_access_repair	false	-	-	Some((Update, ApplicationActivity))	-	false	false
 admin_ehr_access_versions	false	-	-	Some((Read, ApplicationActivity))	-	false	false
 admin_ehr_delete	true	Some(Admin)	true	Some((Delete, Ehr))	Delete	false	false
 admin_ehr_delete_all	true	Some(Admin)	true	Some((Delete, Ehr))	Delete	false	false
