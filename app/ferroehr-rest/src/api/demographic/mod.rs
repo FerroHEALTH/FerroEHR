@@ -304,7 +304,7 @@ mod tests {
             statuses: (created, created),
             meta: Some(&meta()),
         };
-        let resp = stored.answer(async { Ok(body::empty(created)) }).await;
+        let resp = stored.answer(|| async { Ok(body::empty(created)) }).await;
         assert_eq!(etag(&resp), Some(format!("W/\"{UID}\"").as_str()));
         assert_eq!(
             location(&resp),

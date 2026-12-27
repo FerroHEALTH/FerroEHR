@@ -182,6 +182,7 @@ impl FerroEhrService {
         let (refs, items, preceding) = (&refs, &items, &preceding);
         let (materials, unresolved, validated) = (&materials, &unresolved, &validated);
         let unsigned = &AtomicBool::new(false);
+        let recorder = &crate::system_log::recorder::current().filter(|_| self.records_writes());
         let committed = self
             .commit_gated(&self.pool, tags, move || {
                 async move |conn| {
@@ -222,7 +223,18 @@ impl FerroEhrService {
                         ));
                     };
                     let (folder, not_stored) = kept.put_into(folder, &mut envelope.signature)?;
-                    unsigned.store(not_stored, Ordering::Relaxed);
+                    // The record joins the commit, so a stored directory always has it.
+                    if not_stored
+                        && !unsigned.swap(true, Ordering::Relaxed)
+                        && let Some(recorder) = recorder
+                    {
+                        recorder.defer(vec![self.mark_record(
+                            EventActionCode::Update,
+                            ehr_id,
+                            Some(target.vo_id),
+                            UNSIGNED,
+                        )]);
+                    }
                     Ok(Write::new(
                         Some(ehr_id),
                         Change::modify(target.vo_id, Kind::Folder, folder, None, None, envelope),
@@ -238,8 +250,12 @@ impl FerroEhrService {
                     .object_marked(target.restricted))
                 }
             })
-            .await?;
-        if unsigned.load(Ordering::Relaxed) {
+            .await;
+        if let Some(recorder) = recorder {
+            drop(recorder.take_deferred());
+        }
+        let committed = committed?;
+        if recorder.is_none() && unsigned.load(Ordering::Relaxed) {
             self.emit_mark_access(
                 EventActionCode::Update,
                 ehr_id,

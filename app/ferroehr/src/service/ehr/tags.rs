@@ -196,13 +196,15 @@ impl FerroEhrService {
         let stored =
             crate::storage::tag_repo::replace_tags(&mut tx, scope, target, version, new_tags)
                 .await?;
+        // Read before the commit, so nothing that fails here answers a stored list as an error.
+        let stored = stored.iter().map(&item).collect::<Result<Vec<_>, _>>()?;
         self.commit_recorded(
             tx,
             &crate::system_log::recorder::WriteFacts::default(),
             Vec::new(),
         )
         .await?;
-        stored.iter().map(&item).collect()
+        Ok(stored)
     }
 
     /// Writes the item `tags` a direct write brought in its headers beside the

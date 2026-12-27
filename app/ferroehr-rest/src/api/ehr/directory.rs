@@ -174,7 +174,7 @@ async fn directory_answer(
         meta: Some(meta),
     };
     stored
-        .answer(async {
+        .answer(|| async {
             let written = written_directory(state, ehr_id, meta).await?;
             Ok(negotiate::body::respond_rm::<Folder>(
                 h,

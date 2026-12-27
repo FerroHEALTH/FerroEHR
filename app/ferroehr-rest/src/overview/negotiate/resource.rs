@@ -225,8 +225,8 @@ fn set_resource_headers(
 /// A write that is stored, and what its answer names: the one door through
 /// which a versioned write of any route is answered.
 ///
-/// Both answers are a [`Response`] and no `Result`, and take what the route
-/// reads and renders as a future of their own, so nothing that fails after the
+/// Both answers are a [`Response`] and no `Result`, and run what the route
+/// reads and renders on their own, so nothing that fails after the
 /// commit turns a stored write into an error ([`answer_stored`]).
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Stored<'a> {
@@ -248,26 +248,22 @@ impl Stored<'_> {
     /// The answer the request's `Prefer` asks for, whose `representation` is
     /// read and rendered only when it is asked for.
     ///
-    /// The representation is boxed here once, so no route carries it on its stack.
-    pub(crate) fn answer(
-        self,
-        representation: impl Future<Output = Result<Response, RestError>>,
-    ) -> impl Future<Output = Response> {
-        let representation = Box::pin(representation);
-        async move {
-            let named = self.meta.map(|meta| Named::Uid(&meta.uid));
-            self.identified(answer_stored(self.headers, self.statuses, named, representation).await)
-        }
+    /// The representation is boxed when it runs, so no route carries it on its stack.
+    pub(crate) async fn answer<R>(self, representation: impl FnOnce() -> R) -> Response
+    where
+        R: Future<Output = Result<Response, RestError>>,
+    {
+        let named = self.meta.map(|meta| Named::Uid(&meta.uid));
+        self.identified(answer_stored(self.headers, self.statuses, named, representation).await)
     }
 
     /// The answer that carries `representation` whatever `Prefer` says, for a
     /// form the `Accept` chose.
-    pub(crate) fn shown(
-        self,
-        representation: impl Future<Output = Result<Response, RestError>>,
-    ) -> impl Future<Output = Response> {
-        let representation = Box::pin(representation);
-        async move { self.identified(shown(self.statuses.0, representation).await) }
+    pub(crate) async fn shown<R>(self, representation: impl FnOnce() -> R) -> Response
+    where
+        R: Future<Output = Result<Response, RestError>>,
+    {
+        self.identified(shown(self.statuses.0, Box::pin(representation())).await)
     }
 
     /// [`Self::answer`] over the canonical `body` of the RM type `T` the
@@ -281,7 +277,7 @@ impl Stored<'_> {
     where
         T: DeserializeOwned + ToXml,
     {
-        self.answer(async {
+        self.answer(|| async {
             let body = at_hand(body)?;
             Ok(respond_rm::<T>(
                 self.headers,

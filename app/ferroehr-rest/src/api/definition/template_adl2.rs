@@ -110,7 +110,7 @@ pub(super) async fn upload(state: &AppState, parts: &RequestParts) -> Result<Res
         h,
         (created, created),
         Some(Named::TemplateId(hrid)),
-        async { Ok(text_response(created, source)) },
+        || async { Ok(text_response(created, source)) },
     )
     .await;
     if let Ok(value) = HeaderValue::from_str(&location) {

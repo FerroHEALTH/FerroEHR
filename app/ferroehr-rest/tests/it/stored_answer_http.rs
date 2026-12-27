@@ -211,6 +211,12 @@ async fn rows(db: &testkit::TestDb, table: &str) -> i64 {
 #[tokio::test]
 async fn an_accept_nothing_serves_stores_nothing_without_prefer() {
     let (db, app) = common::test_router().await;
+    let template = req("POST", format!("{BASE}/definition/template/adl1.4"))
+        .header("content-type", "application/xml")
+        .body(common::ips_opt_xml())
+        .build();
+    let (status, _, said) = send(&app, template).await;
+    assert_eq!(status, StatusCode::CREATED, "the template: {said}");
     let ehr = create_ehr(&app).await;
     let person = crate::demographic_http::person_body();
     let audit = json!({ "change_type": coded("249", "creation"),

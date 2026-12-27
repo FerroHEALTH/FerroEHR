@@ -171,23 +171,28 @@ pub(crate) enum Named<'a> {
 /// asked for it, the identifier `named`, or no body, with the preference it
 /// applied declared.
 ///
-/// The caller hands over what it would read and render as a future, which runs
-/// only when it is asked for. The answer is no `Result`: a representation that
+/// The caller hands over what would read and render it, which runs only when
+/// it is asked for, boxed, so an answer without a body pays nothing for it. The answer is no `Result`: a representation that
 /// cannot be read or rendered is left out.
 ///
 /// NOTE: ITS-REST overview, HTTP status codes, `201` is "The request has been fulfilled", and
 /// RFC 7240 §2 lets a server leave a preference unapplied: what is stored is answered as stored.
-pub(crate) async fn answer_stored(
+pub(crate) async fn answer_stored<R>(
     headers: &HeaderMap,
     (minimal_status, repr_status): (StatusCode, StatusCode),
     named: Option<Named<'_>>,
-    representation: impl Future<Output = Result<Response, RestError>>,
-) -> Response {
+    representation: impl FnOnce() -> R,
+) -> Response
+where
+    R: Future<Output = Result<Response, RestError>>,
+{
     let uid = named.map(|named| match named {
         Named::Uid(id) | Named::TemplateId(id) => id,
     });
     match (resolve_write_preference(headers, uid), named) {
-        (AppliedPreference::Representation, _) => shown(minimal_status, representation).await,
+        (AppliedPreference::Representation, _) => {
+            shown(minimal_status, Box::pin(representation())).await
+        }
         (applied @ AppliedPreference::Identifier(_), Some(named)) => {
             let status = identifier_status(minimal_status, repr_status);
             let out = match named {
@@ -292,7 +297,7 @@ pub(crate) async fn write_collection(
         })
         .await
     } else {
-        answer_stored(headers, (minimal_status, repr_status), None, async {
+        answer_stored(headers, (minimal_status, repr_status), None, || async {
             Ok(respond(headers, repr_status, body))
         })
         .await
@@ -334,8 +339,8 @@ mod tests {
         ] {
             let asked = headers(&[("prefer", "return=representation")]);
             let named = Some(Named::Uid("uid"));
-            let unread = async { Err(at_hand(&serde_json::Value::Null).expect_err("nothing")) };
-            let unrendered = async { Ok(empty(StatusCode::NOT_ACCEPTABLE)) };
+            let unread = || async { Err(at_hand(&serde_json::Value::Null).expect_err("nothing")) };
+            let unrendered = || async { Ok(empty(StatusCode::NOT_ACCEPTABLE)) };
             for answer in [
                 answer_stored(&asked, (minimal, repr), named, unread).await,
                 answer_stored(&asked, (minimal, repr), named, unrendered).await,
@@ -346,7 +351,7 @@ mod tests {
                     Some("return=minimal")
                 );
             }
-            let read = async { Ok(empty(repr)) };
+            let read = || async { Ok(empty(repr)) };
             let answer = answer_stored(&asked, (minimal, repr), named, read).await;
             assert_eq!(answer.status(), repr);
             assert_eq!(
@@ -366,7 +371,7 @@ mod tests {
                 &headers(&[("prefer", prefer)]),
                 (StatusCode::NO_CONTENT, StatusCode::OK),
                 Some(Named::Uid("uid")),
-                async { panic!("nothing asked for a representation") },
+                || async { panic!("nothing asked for a representation") },
             )
             .await;
             assert_eq!(answer.status(), status);

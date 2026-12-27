@@ -344,7 +344,7 @@ async fn update(state: AppState, parts: RequestParts) -> Result<Response, RestEr
                 meta: Some(&meta),
             };
             let resp = stored
-                .answer(async {
+                .answer(|| async {
                     let written =
                         super::written_object(&state, ehr_id, EhrObject::Access, &meta).await?;
                     Ok(negotiate::body::respond_rm::<EhrAccess>(

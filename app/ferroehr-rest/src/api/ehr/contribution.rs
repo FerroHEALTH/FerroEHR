@@ -94,7 +94,7 @@ pub(crate) async fn create(state: AppState, parts: RequestParts) -> Result<Respo
         match negotiate::resolve_accept(h, CONTRIBUTION_FORMATS, WireFormat::CanonicalJson) {
             Some(fmt @ (WireFormat::Flat | WireFormat::Structured)) => {
                 stored
-                    .answer(async {
+                    .answer(|| async {
                         let body = negotiate::prefer::at_hand(&resp.body)?;
                         crate::formats::dispatch::contribution_to_simplified(
                             &state, created, body, fmt,

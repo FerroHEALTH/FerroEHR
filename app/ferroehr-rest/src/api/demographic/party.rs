@@ -75,9 +75,9 @@ async fn respond_written(
     base_path: &str,
     statuses: (StatusCode, StatusCode),
     tags: &HeaderTags,
-    mut resp: ServiceResponse,
+    resp: ServiceResponse,
 ) -> Response {
-    let meta = resp.meta.clone();
+    let ServiceResponse { mut body, meta } = resp;
     let stored = Stored {
         headers: h,
         base_path,
@@ -87,16 +87,16 @@ async fn respond_written(
         meta: meta.as_ref(),
     };
     let mut out = stored
-        .answer(async {
-            negotiate::prefer::at_hand(&resp.body)?;
-            let served = written_reverse_relationships(state, h, &mut resp).await?;
-            let held = written_relationships(state, &mut resp).await?;
+        .answer(|| async {
+            negotiate::prefer::at_hand(&body)?;
+            let served = written_reverse_relationships(state, h, meta.as_ref(), &mut body).await?;
+            let held = written_relationships(state, meta.as_ref(), &mut body).await?;
             let stable =
                 state.config().spec_profile == ferroehr::config::profile::SpecProfile::Stable;
             let mut out = if stable {
-                respond_released_party(kind, h, statuses.1, &resp.body)
+                respond_released_party(kind, h, statuses.1, &body)
             } else {
-                respond_party(kind, h, statuses.1, &resp.body)
+                respond_party(kind, h, statuses.1, &body)
             };
             super::source::audit(&mut out, served, held);
             Ok(out)
@@ -274,17 +274,18 @@ pub(super) async fn add_reverse_relationships(
 async fn written_reverse_relationships(
     state: &AppState,
     h: &HeaderMap,
-    resp: &mut ServiceResponse,
+    meta: Option<&ResourceMeta>,
+    body: &mut serde_json::Value,
 ) -> Result<ReverseRelationships, RestError> {
     if !serves_reverse_relationships(state.config().spec_profile, h) {
         return Ok(ReverseRelationships::default());
     }
-    let Some(meta) = resp.meta.as_ref() else {
+    let Some(meta) = meta else {
         return Ok(ReverseRelationships::default());
     };
     let vo_id = parse_uid_based_id(&meta.uid)?.vo_id;
     let at = pinned_instant(true, Some(meta));
-    add_reverse_relationships(state, vo_id, at, &mut resp.body).await
+    add_reverse_relationships(state, vo_id, at, body).await
 }
 
 /// Adds to the representation a create or update returns the standalone
@@ -295,14 +296,15 @@ async fn written_reverse_relationships(
 /// The read's own refusals.
 async fn written_relationships(
     state: &AppState,
-    resp: &mut ServiceResponse,
+    meta: Option<&ResourceMeta>,
+    body: &mut serde_json::Value,
 ) -> Result<SourceRelationships, RestError> {
-    let Some(meta) = resp.meta.as_ref() else {
+    let Some(meta) = meta else {
         return Ok(SourceRelationships::default());
     };
     let vo_id = parse_uid_based_id(&meta.uid)?.vo_id;
     let at = pinned_instant(true, Some(meta));
-    super::source::hold(state, vo_id, at, &mut resp.body).await
+    super::source::hold(state, vo_id, at, body).await
 }
 
 /// Logically deletes a party: `204` plus the deleted version's `ETag`, and no
