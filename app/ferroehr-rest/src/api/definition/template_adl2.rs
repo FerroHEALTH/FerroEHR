@@ -28,7 +28,7 @@ use openehr_rm::prelude::Composition;
 use crate::api::RequestParts;
 use crate::negotiate;
 use crate::negotiate::WireFormat;
-use crate::negotiate::prefer::AppliedPreference;
+use crate::negotiate::prefer::Named;
 use crate::overview::error::RestError;
 use crate::state::AppState;
 
@@ -111,7 +111,17 @@ pub(super) async fn upload(state: &AppState, parts: &RequestParts) -> Result<Res
     // 201_Template_adl2_upload: the body follows `Prefer` — the OPT source on
     // representation, `{template_id}` on identifier, empty on minimal — with
     // `Location` and the weak `ETag` in every case.
-    let mut resp = upload_response(h, &location, hrid, source);
+    let created = StatusCode::CREATED;
+    let mut resp = negotiate::prefer::answer_stored(
+        h,
+        (created, created),
+        Some(Named::TemplateId(hrid)),
+        async { Ok(text_response(created, source)) },
+    )
+    .await;
+    if let Ok(value) = HeaderValue::from_str(&location) {
+        resp.headers_mut().insert(header::LOCATION, value);
+    }
     // NOTE: the weak `ETag` is the resolved `ARCHETYPE_HRID` (AM `v2_4`), whose SEMVER
     // `release_version` changes whenever the served artefact does.
     negotiate::resource::set_etag(&mut resp, hrid);
@@ -215,7 +225,7 @@ async fn render(
                 .backend()
                 .template_adl2_source(template_id, version)
                 .await?;
-            let mut resp = text_response(StatusCode::OK, None, template.payload);
+            let mut resp = text_response(StatusCode::OK, template.payload);
             negotiate::resource::set_etag(&mut resp, &template.hrid);
             Ok(resp)
         }
@@ -243,7 +253,7 @@ async fn render(
 /// with text not acceptable → [`Adl2Repr::Json`]; only `application/xml` → `None`
 /// (→ `406`, the response declares no XML body).
 fn negotiate_get(headers: &HeaderMap) -> Option<Adl2Repr> {
-    let Some(accept) = headers.get(header::ACCEPT).and_then(|v| v.to_str().ok()) else {
+    let Some(accept) = negotiate::accept(headers) else {
         return Some(Adl2Repr::Source); // absent → text/plain source
     };
     if accept.trim().is_empty() {
@@ -275,17 +285,10 @@ fn negotiate_get(headers: &HeaderMap) -> Option<Adl2Repr> {
     }
 }
 
-/// A `text/plain` response for ADL2 source (the artefact interchange form), with
-/// an optional `Location` header.
-fn text_response(status: StatusCode, location: Option<&str>, source: String) -> Response {
+/// A `text/plain` response for ADL2 source, the artefact interchange form.
+fn text_response(status: StatusCode, source: String) -> Response {
     // axum's `String` responder already sets `Content-Type: text/plain; charset=utf-8`.
-    let mut resp = (status, source).into_response();
-    if let Some(loc) = location
-        && let Ok(value) = HeaderValue::from_str(loc)
-    {
-        resp.headers_mut().insert(header::LOCATION, value);
-    }
-    resp
+    (status, source).into_response()
 }
 
 /// An `application/json` response carrying a pre-serialized
@@ -296,41 +299,5 @@ fn json_response(status: StatusCode, json: String) -> Response {
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/json"),
     );
-    resp
-}
-
-/// Render the `201 Created` for an ADL2 template upload per `Prefer`
-/// (`201_Template_adl2_upload`): `return=representation` → the OPT source
-/// (text/plain); `return=identifier` → a `{template_id}` JSON body
-/// (`schemas/others/TemplateIdentifier.yaml`); missing/`return=minimal` → an
-/// empty body. `Location` is set on every case, and the applied preference is
-/// declared through the shared [`negotiate::prefer::set_preference_applied`] seam
-/// (`Requests_and_responses.md` §Representation details negotiation).
-fn upload_response(headers: &HeaderMap, location: &str, hrid: &str, source: String) -> Response {
-    let applied =
-        if negotiate::prefer::prefers(headers, negotiate::prefer::Preference::Representation) {
-            AppliedPreference::Representation
-        } else if negotiate::prefer::prefers(headers, negotiate::prefer::Preference::Identifier) {
-            AppliedPreference::Identifier(hrid)
-        } else {
-            AppliedPreference::Minimal
-        };
-    let mut resp = match applied {
-        AppliedPreference::Representation => {
-            text_response(StatusCode::CREATED, Some(location), source)
-        }
-        AppliedPreference::Identifier(id) => {
-            let body = serde_json::json!({ "template_id": id });
-            let mut resp = (StatusCode::CREATED, axum::Json(body)).into_response();
-            if let Ok(value) = HeaderValue::from_str(location) {
-                resp.headers_mut().insert(header::LOCATION, value);
-            }
-            resp
-        }
-        AppliedPreference::Minimal => {
-            negotiate::body::empty_with_location(StatusCode::CREATED, location)
-        }
-    };
-    negotiate::prefer::set_preference_applied(&mut resp, applied);
     resp
 }

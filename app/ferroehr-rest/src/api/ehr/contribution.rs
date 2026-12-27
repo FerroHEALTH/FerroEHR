@@ -23,9 +23,8 @@ use crate::api::RequestParts;
 use crate::api::ehr::CONTRIBUTION_ROOT_TAG;
 use crate::negotiate;
 use crate::negotiate::WireFormat;
-use crate::negotiate::prefer::AppliedPreference;
 use crate::overview::error::RestError;
-use crate::overview::negotiate::resource::Tree;
+use crate::overview::negotiate::resource::{Stored, Tree};
 use crate::overview::version_id::{parse_ehr_id, parse_uuid};
 use crate::state::AppState;
 
@@ -81,48 +80,35 @@ pub(crate) async fn create(state: AppState, parts: RequestParts) -> Result<Respo
         .backend()
         .ehr_contribution_commit(ehr_id, body, want_repr)
         .await?;
-    // NOTE: RFC 7240 §2, the CONTRIBUTION is stored, so one that cannot be read back is
-    // answered as `return=minimal` is.
-    let h = negotiate::prefer::readable(h, &resp.body);
-    let want_repr = want_repr && !resp.body.is_null();
-    let simplified =
-        match negotiate::resolve_accept(&h, CONTRIBUTION_FORMATS, WireFormat::CanonicalJson) {
-            Some(fmt @ (WireFormat::Flat | WireFormat::Structured)) if want_repr => Some(
-                crate::formats::dispatch::contribution_to_simplified(
-                    &state, created, &resp.body, fmt,
-                )
-                .await,
-            ),
-            _ => None,
-        };
-    let (h, simplified) = negotiate::prefer::stored(&h, simplified);
     // 201_CONTRIBUTION: ETag(contribution_uid) + Location; body per
     // Prefer, in the negotiated inner form on a Simplified `Accept`.
-    let mut out = if let Some(mut out) = simplified {
-        if let Some(meta) = &resp.meta {
-            negotiate::resource::set_resource_headers(
-                &mut out,
-                &base,
-                Tree::Ehr,
-                Some("contribution"),
-                meta,
-            );
-        }
-        // The body is rendered for `want_repr` only, so the applied preference
-        // is representation (§Representation details negotiation).
-        negotiate::prefer::set_preference_applied(&mut out, AppliedPreference::Representation);
-        out
-    } else {
-        negotiate::resource::write_rm::<Contribution>(
-            &h,
-            &base,
-            created,
-            created,
-            Some("contribution"),
-            &resp,
-            CONTRIBUTION_ROOT_TAG,
-        )
+    let stored = Stored {
+        headers: h,
+        base_path: &base,
+        tree: Tree::Ehr,
+        segment: Some("contribution"),
+        statuses: (created, created),
+        meta: resp.meta.as_ref(),
     };
+    let mut out =
+        match negotiate::resolve_accept(h, CONTRIBUTION_FORMATS, WireFormat::CanonicalJson) {
+            Some(fmt @ (WireFormat::Flat | WireFormat::Structured)) => {
+                stored
+                    .answer(async {
+                        let body = negotiate::prefer::at_hand(&resp.body)?;
+                        crate::formats::dispatch::contribution_to_simplified(
+                            &state, created, body, fmt,
+                        )
+                        .await
+                    })
+                    .await
+            }
+            _ => {
+                stored
+                    .answer_rm::<Contribution>(&resp.body, CONTRIBUTION_ROOT_TAG)
+                    .await
+            }
+        };
     if let Some(meta) = &resp.meta {
         negotiate::resource::set_notices(&mut out, &state.config().api.extensions_path(), meta);
     }

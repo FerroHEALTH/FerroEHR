@@ -197,3 +197,73 @@ async fn an_incomplete_version_is_abandoned_and_retrieved_with_the_content_it_ha
     let (status, said, _) = commit(&app, &ehr, &folder(None), draft, Some(&uid)).await;
     assert_eq!(status, StatusCode::CREATED, "retrieved as it was: {said}");
 }
+
+/// The number of rows of `table` in the store.
+async fn rows(db: &testkit::TestDb, table: &str) -> i64 {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) FROM {table}")))
+        .fetch_one(&db.pool())
+        .await
+        .expect("a count")
+}
+
+/// `Accept` is judged before the store on every write that answers with a
+/// body, whatever its `Prefer`, and every line of it counts (RFC 9110 §5.3).
+#[tokio::test]
+async fn an_accept_nothing_serves_stores_nothing_without_prefer() {
+    let (db, app) = common::test_router().await;
+    let ehr = create_ehr(&app).await;
+    let person = crate::demographic_http::person_body();
+    let audit = json!({ "change_type": coded("249", "creation"),
+        "committer": { "_type": "PARTY_IDENTIFIED", "name": "Tester" } });
+    let parties = json!({ "_type": "CONTRIBUTION", "audit": audit, "versions": [{
+        "_type": "ORIGINAL_VERSION", "commit_audit": audit,
+        "lifecycle_state": coded("532", "complete"), "data": person }] });
+    let composition = common::ips_canonical_composition().to_string();
+    let stored = (
+        rows(&db, "clinical.version").await,
+        rows(&db, "party.version").await,
+    );
+    let compositions = format!("{BASE}/ehr/{ehr}/composition");
+    for (uri, body) in [
+        (compositions.clone(), composition.clone()),
+        (
+            format!("{BASE}/demographic/contribution"),
+            parties.to_string(),
+        ),
+    ] {
+        let request = req("POST", uri.clone())
+            .header("accept", "text/csv")
+            .json(body)
+            .build();
+        let (status, _, said) = send(&app, request).await;
+        assert_eq!(status, StatusCode::NOT_ACCEPTABLE, "{uri}: {said}");
+    }
+    let after = (
+        rows(&db, "clinical.version").await,
+        rows(&db, "party.version").await,
+    );
+    assert_eq!(after, stored, "nothing is stored");
+
+    let request = req("POST", compositions.clone())
+        .header("accept", "text/csv")
+        .header("accept", "application/json")
+        .json(composition)
+        .build();
+    let (status, headers, said) = send(&app, request).await;
+    assert_eq!(status, StatusCode::CREATED, "both lines count: {said}");
+
+    // A tag list has no XML, and the `204` of a replaced one negotiates nothing.
+    let tags = format!("{compositions}/{}/tags", etag_uid(&headers));
+    for (prefer, expected) in [
+        ("return=representation", StatusCode::NOT_ACCEPTABLE),
+        ("return=minimal", StatusCode::NO_CONTENT),
+    ] {
+        let request = req("PUT", tags.clone())
+            .header("accept", "application/xml")
+            .header("prefer", prefer)
+            .json(json!([{ "key": "seen", "value": prefer }]).to_string())
+            .build();
+        let (status, _, said) = send(&app, request).await;
+        assert_eq!(status, expected, "{prefer}: {said}");
+    }
+}

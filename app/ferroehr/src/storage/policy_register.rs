@@ -170,7 +170,7 @@ pub async fn history(pool: &PgPool, register: &str) -> Result<Vec<RegisterRow>, 
 }
 
 /// Append version `replaces + 1` of `register` on `conn`, when `replaces` is
-/// still the newest version; `None` when it is not.
+/// still the newest version, and return it as stored; `None` when it is not.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -180,7 +180,7 @@ pub async fn append(
     replaces: i64,
     document: &str,
     committer: &str,
-) -> Result<Option<i64>, StorageError> {
+) -> Result<Option<RegisterRow>, StorageError> {
     // NOTE: the advisory lock serializes writers of one register, so the version check holds.
     sqlx::query("SELECT pg_advisory_xact_lock(hashtext('policy_register:' || $1))")
         .bind(register)
@@ -197,17 +197,18 @@ pub async fn append(
     let Some(version) = replaces.checked_add(1) else {
         return Ok(None);
     };
-    sqlx::query(
+    let written = sqlx::query(
         "INSERT INTO policy_register (register, version, document, committer) \
-         VALUES ($1, $2, $3::jsonb, $4)",
+         VALUES ($1, $2, $3::jsonb, $4) \
+         RETURNING version, document::text AS document, committer, committed_at",
     )
     .bind(register)
     .bind(version)
     .bind(document)
     .bind(committer)
-    .execute(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?;
-    Ok(Some(version))
+    read_row(&written).map(Some)
 }
 
 /// One register row read off the database.

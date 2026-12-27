@@ -123,6 +123,7 @@ guarded_handler! {
 
 /// The `admin_ehr_access_commit` operation.
 async fn commit(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
+    negotiate::require_acceptable(&parts.headers, &[negotiate::WireFormat::CanonicalJson])?;
     let body = negotiate::decode::json_value(&parts.headers, &parts.body)?;
     let ehr_id = parse_ehr_id(required_str(&body, "ehr_id")?)?;
     let preceding = required_str(&body, "preceding_version_uid")?;

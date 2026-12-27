@@ -29,6 +29,7 @@ use crate::overview::item_tag_header::{
     H_ITEM_TAG, H_VERSION_ITEM_TAG, ItemTagHeaderEntry, emit_item_tag_header,
     item_tag_to_header_entry, parse_item_tag_header, validate_item_tag_entries,
 };
+use crate::overview::negotiate::prefer::{Preference, prefers};
 use crate::state::AppState;
 
 /// The resource family a wrapper-header write addresses, and with it the
@@ -189,7 +190,11 @@ pub(crate) async fn replace(
     parts: &RequestParts,
 ) -> Result<Response, RestError> {
     let h = &parts.headers;
-    crate::negotiate::require_acceptable(h, &[crate::negotiate::WireFormat::CanonicalJson])?;
+    // NOTE: `Accept_canonical.yaml` lists XML for this operation, and the `204` of
+    // `return=minimal` negotiates nothing, so only an answer with a body is judged.
+    if prefers(h, Preference::Representation) || prefers(h, Preference::Identifier) {
+        crate::negotiate::require_acceptable(h, &[crate::negotiate::WireFormat::CanonicalJson])?;
+    }
     let body = crate::overview::negotiate::decode::typed_json(h, &parts.body, "JSON array body")?;
     let if_match = crate::overview::version_id::if_match(h)?;
     let tags = write(state, target, uid, body, if_match.as_deref()).await?;
@@ -198,7 +203,8 @@ pub(crate) async fn replace(
         StatusCode::NO_CONTENT,
         StatusCode::OK,
         &openehr_its::json::to_canonical_value(&tags),
-    );
+    )
+    .await;
     crate::negotiate::resource::set_etag(&mut resp, &tags_state(&tags));
     Ok(resp)
 }

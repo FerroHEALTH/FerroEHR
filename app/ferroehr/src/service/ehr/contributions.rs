@@ -75,12 +75,11 @@ impl FerroEhrService {
                     .map(|read| read.body),
             }
         };
-        let body = served::or_unread(body.await);
         let meta = ResourceMeta::new(ehr_id.to_string(), committed.id.to_string())
             .with_last_modified(committed.time_committed)
             .with_unchecked(&committed.versions)
             .with_content(self.written_content(None, &committed.versions).await);
-        Ok(ServiceResponse::new(body, meta))
+        Ok(ServiceResponse::stored(meta, body).await)
     }
 
     /// Decode a wire CONTRIBUTION body through the generated `NewContribution`

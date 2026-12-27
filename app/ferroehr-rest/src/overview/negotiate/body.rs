@@ -380,11 +380,15 @@ mod tests {
         ] {
             let bare = respond_rm::<Composition>(&xml, StatusCode::OK, &stored, "composition");
             assert_eq!(bare.status(), status);
-            let mut version = original_version_envelope();
-            version["data"] = stored;
-            let version =
-                respond_rm::<Version<Composition>>(&xml, StatusCode::OK, &version, "version");
-            assert_eq!(version.status(), status);
+            // A version whose state demands every value is damaged without one.
+            for (state, status) in [("553", status), ("532", StatusCode::INTERNAL_SERVER_ERROR)] {
+                let mut version = original_version_envelope();
+                version["lifecycle_state"]["defining_code"]["code_string"] = state.into();
+                version["data"] = stored.clone();
+                let version =
+                    respond_rm::<Version<Composition>>(&xml, StatusCode::OK, &version, "version");
+                assert_eq!(version.status(), status, "{state}");
+            }
         }
     }
 

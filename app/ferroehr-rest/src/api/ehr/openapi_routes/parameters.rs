@@ -112,13 +112,6 @@ pub(super) const VERSIONED_COMPOSITION_UID: &str = "\
     VERSIONED_COMPOSITION.uid.value — a HIER_OBJECT_ID in UUID form \
     (`Resources.md` §\"Identifier types\").";
 
-/// Describes `openehr-item-tag` on a directory commit.
-pub(super) const DIRECTORY_ITEM_TAG: &str = "\
-    Item tags to set on the directory's VERSIONED_OBJECT target; an empty \
-    value removes all (`Requests_and_responses.md` §\"openehr-item-tag and \
-    openehr-version-item-tag\", \"Usage in Requests\"). MAY be echoed back in \
-    the response header of the same name.";
-
 /// Describes `Prefer` on the replacement of a tag list.
 pub(super) const TAG_LIST_PREFER: &str = "\
     `return=minimal` (the default when the header is absent — \

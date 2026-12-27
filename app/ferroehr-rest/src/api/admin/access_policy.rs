@@ -211,6 +211,7 @@ async fn write(state: AppState, parts: RequestParts) -> Result<Response, RestErr
                 .to_owned(),
         )));
     }
+    negotiate::require_acceptable(&parts.headers, &[negotiate::WireFormat::CanonicalJson])?;
     let precondition = precondition(&parts)?;
     let body = negotiate::decode::json_value(&parts.headers, &parts.body)?;
     let version = state

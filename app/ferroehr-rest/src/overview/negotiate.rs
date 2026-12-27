@@ -44,6 +44,8 @@
 //! `415 Unsupported Media Type`"). Selection applies to canonical RM documents
 //! only; the OPT 1.4 template representation is always v1 (`openehr_its::opt14`).
 
+use std::borrow::Cow;
+
 use http::{HeaderMap, header};
 
 use openehr_its::rest::runtime::ApiError;
@@ -117,6 +119,18 @@ fn header_str(headers: &HeaderMap, name: header::HeaderName) -> Option<&str> {
     headers.get(name).and_then(|v| v.to_str().ok())
 }
 
+/// The `Accept` of a request, `None` when it states none.
+///
+/// NOTE: RFC 9110 §5.3, field lines of one name are one comma-separated list in their order.
+pub(crate) fn accept(headers: &HeaderMap) -> Option<Cow<'_, str>> {
+    headers
+        .get_all(header::ACCEPT)
+        .iter()
+        .filter_map(|line| line.to_str().ok())
+        .map(Cow::Borrowed)
+        .reduce(|list, line| Cow::Owned(format!("{list}, {line}")))
+}
+
 /// The media type token of a header range (parameters after `;` stripped).
 fn media_token(range: &str) -> &str {
     range.split(';').next().unwrap_or(range).trim()
@@ -167,13 +181,13 @@ pub(crate) fn resolve_accept(
     allowed: &[WireFormat],
     default: WireFormat,
 ) -> Option<WireFormat> {
-    let Some(accept) = header_str(headers, header::ACCEPT) else {
+    let Some(accept) = accept(headers) else {
         return Some(default);
     };
     if accept.trim().is_empty() {
         return Some(default);
     }
-    let per_format = rank_allowed_formats(accept, allowed);
+    let per_format = rank_allowed_formats(&accept, allowed);
     let mut best: Option<(WireFormat, f64, u8)> = None;
     for (slot, &fmt) in per_format.iter().zip(allowed) {
         let Some((q, spec)) = *slot else {
@@ -368,10 +382,10 @@ fn best_xml_range(accept: &str) -> Option<&str> {
 /// answers `406` rather than quietly serving a format the client ranked lower.
 /// No openEHR spec governs the parameter — our own design/extension.
 pub(crate) fn accept_xml_namespace(headers: &HeaderMap) -> Option<Namespace> {
-    let Some(accept) = header_str(headers, header::ACCEPT) else {
+    let Some(accept) = accept(headers) else {
         return Some(Namespace::V2);
     };
-    let Some(range) = best_xml_range(accept) else {
+    let Some(range) = best_xml_range(&accept) else {
         return Some(Namespace::V2);
     };
     match xml_lineage_of(range) {
@@ -516,6 +530,22 @@ mod tests {
 
     /// q-values pick the highest-weight acceptable format even when it is not
     /// the server default (RFC 9110 §12.5.1).
+    /// RFC 9110 §5.3: two `Accept` lines are one list.
+    #[test]
+    fn every_accept_line_counts() {
+        let mut lines = headers(&[("accept", "text/csv")]);
+        assert!(require_acceptable(&lines, CANONICAL).is_err());
+        lines.append(
+            header::ACCEPT,
+            http::HeaderValue::from_static("application/xml;version=1"),
+        );
+        assert_eq!(
+            resolve_accept(&lines, CANONICAL, WireFormat::CanonicalJson),
+            Some(WireFormat::CanonicalXml)
+        );
+        assert_eq!(accept_xml_namespace(&lines), Some(Namespace::V1));
+    }
+
     #[test]
     fn accept_qvalue_prefers_highest_weight() {
         // XML at q=1 beats JSON at q=0.5.

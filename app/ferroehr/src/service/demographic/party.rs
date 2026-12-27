@@ -130,7 +130,7 @@ impl FerroEhrService {
             )
             .await?;
         let read_back = self.read_party(kind, committed.vo_id, Some(committed.tree), None);
-        demographic_answer(served, &committed, read_back).await
+        Ok(demographic_answer(served, &committed, read_back).await)
     }
 
     /// Retrieve a party by its versioned-object id, optionally at a specific version (`version`) or
@@ -218,7 +218,7 @@ impl FerroEhrService {
             .commit_direct_update(addressed, precondition, request, "PARTY update")
             .await?;
         let read_back = self.read_party(kind, committed.vo_id, Some(committed.tree), None);
-        demographic_answer(served, &committed, read_back).await
+        Ok(demographic_answer(served, &committed, read_back).await)
     }
 
     /// The current party version metadata (the latest `version_uid` a `412`

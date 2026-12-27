@@ -223,3 +223,49 @@ async fn data_the_spool_gives_back_or_a_uri_keeps_is_stored_as_without_offload()
     assert_eq!(with_offload, without);
     assert!(with_offload.iter().all(|m| m["data"] == json!(text)));
 }
+
+/// A party write whose stored version cannot be read back after the commit is
+/// answered as stored (ITS-REST overview `Requests_and_responses.md` §HTTP
+/// status codes): an offloading server reads every party write back.
+#[tokio::test]
+async fn a_party_write_that_cannot_be_read_back_is_answered_as_stored() {
+    let (db, offloading, _inline, _engine, _ehr) = routers().await;
+    // `jsonb` takes the number and the reader of a stored body does not.
+    sqlx::raw_sql(
+        "CREATE FUNCTION party.unreadable() RETURNS trigger LANGUAGE plpgsql AS \
+         $$ BEGIN NEW.body := left(NEW.body, -1) || ',\"x\":1e999}'; RETURN NEW; END $$; \
+         CREATE TRIGGER unreadable BEFORE INSERT ON party.version \
+         FOR EACH ROW EXECUTE FUNCTION party.unreadable()",
+    )
+    .execute(&db.pool())
+    .await
+    .expect("a trigger that stores a body no read decodes");
+    let uri = format!("{BASE}/demographic/person");
+    let person = crate::demographic_http::person_body().to_string();
+    let mut uid = String::new();
+    for (prefer, applied) in [
+        ("return=minimal", "return=minimal"),
+        ("return=representation", "return=minimal"),
+        ("return=identifier", "return=identifier"),
+    ] {
+        let request = common::req("POST", uri.clone())
+            .header("prefer", prefer)
+            .json(person.clone())
+            .build();
+        let (status, headers, said) = common::send(&offloading, request).await;
+        assert_eq!(status, StatusCode::CREATED, "{prefer}: {said}");
+        assert_eq!(headers["preference-applied"], applied, "{prefer}");
+        assert!(headers.contains_key(header::LOCATION), "{prefer}");
+        uid = common::etag_uid(&headers);
+    }
+    let object = uid.split("::").next().expect("an object id");
+    let request = common::req("PUT", format!("{uri}/{object}"))
+        .if_match(format!("\"{uid}\""))
+        .prefer_representation()
+        .json(person)
+        .build();
+    let (status, headers, said) = common::send(&offloading, request).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{said}");
+    assert_eq!(headers["preference-applied"], "return=minimal");
+    assert!(common::etag_uid(&headers).ends_with("::2"), "{headers:?}");
+}

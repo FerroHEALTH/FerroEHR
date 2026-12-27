@@ -224,7 +224,7 @@ fn set_item_tag_headers(resp_out: &mut Response, resp: &ServiceResponse) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::overview::negotiate::resource::{error_with_meta, set_resource_headers};
+    use crate::overview::negotiate::resource::{Stored, error_with_meta};
     use http::{HeaderValue, header};
 
     const BASE: &str = "/ferroehr/rest/openehr/v1";
@@ -293,10 +293,18 @@ mod tests {
     /// A create/update write DOES carry `Location` (overview §Location:
     /// creation responses; §"Prefer minimal…": "the newly created or updated
     /// resource").
-    #[test]
-    fn write_headers_add_the_creation_location() {
-        let mut resp = body::empty(http::StatusCode::CREATED);
-        set_resource_headers(&mut resp, BASE, Tree::Demographic, Some("person"), &meta());
+    #[tokio::test]
+    async fn write_headers_add_the_creation_location() {
+        let created = http::StatusCode::CREATED;
+        let stored = Stored {
+            headers: &http::HeaderMap::new(),
+            base_path: BASE,
+            tree: Tree::Demographic,
+            segment: Some("person"),
+            statuses: (created, created),
+            meta: Some(&meta()),
+        };
+        let resp = stored.answer(async { Ok(body::empty(created)) }).await;
         assert_eq!(etag(&resp), Some(format!("W/\"{UID}\"").as_str()));
         assert_eq!(
             location(&resp),

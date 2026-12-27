@@ -107,21 +107,6 @@ pub(crate) fn envelope(contribution_id: Uuid, audit: &Value, versions: &[Value])
     })
 }
 
-/// The CONTRIBUTION a stored commit is answered with: `read`, or `Null` when it
-/// cannot be read back.
-///
-/// NOTE: ITS-REST overview, HTTP status codes, `201` is "The request has been fulfilled": the set is
-/// stored, so a failed read of it leaves the representation out and never refuses the commit.
-pub(crate) fn or_unread(read: Result<Value, ServiceError>) -> Value {
-    read.unwrap_or_else(|error| {
-        tracing::warn!(
-            error = %crate::error::ErrorChain::new(&error),
-            "a stored CONTRIBUTION is answered without its representation, which could not be read"
-        );
-        Value::Null
-    })
-}
-
 /// The CONTRIBUTION `committed` as its read serves it without resolving its
 /// references, built from what its commit wrote under `audit` in the EHR
 /// `ehr_id` or, with `None`, the demographic tree: its uid, its audit as

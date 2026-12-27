@@ -23,9 +23,8 @@ use crate::api::RequestParts;
 use crate::api::ehr::CONTRIBUTION_ROOT_TAG;
 use crate::negotiate;
 use crate::overview::error::RestError;
-use crate::overview::negotiate::resource::Tree;
+use crate::overview::negotiate::resource::{Stored, Tree};
 use crate::state::AppState;
-use ferroehr::service::response::ServiceResponse;
 
 /// The `contribution_create` operation.
 pub(crate) async fn create(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
@@ -41,14 +40,17 @@ pub(crate) async fn create(state: AppState, parts: RequestParts) -> Result<Respo
         .await?;
     // 201_demographic_CONTRIBUTION + ETag(contribution_uid)/Location;
     // body per Prefer (oneOf[Contribution, Identifier]).
-    Ok(write_shared(
-        &negotiate::prefer::readable(h, &resp.body),
-        &base,
-        "contribution",
-        StatusCode::CREATED,
-        StatusCode::CREATED,
-        &resp,
-    ))
+    let stored = Stored {
+        headers: h,
+        base_path: &base,
+        tree: Tree::Demographic,
+        segment: Some("contribution"),
+        statuses: (StatusCode::CREATED, StatusCode::CREATED),
+        meta: resp.meta.as_ref(),
+    };
+    Ok(stored
+        .answer_rm::<Contribution>(&resp.body, CONTRIBUTION_ROOT_TAG)
+        .await)
 }
 
 /// The `contribution_get` operation.
@@ -91,47 +93,4 @@ pub(crate) async fn get(state: AppState, parts: RequestParts) -> Result<Response
     );
     negotiate::resource::set_versioning_headers(&mut out, &meta, Tree::Demographic);
     Ok(out)
-}
-
-/// A create response of the committed CONTRIBUTION, honouring `Prefer`
-/// and setting the demographic `ETag` + the creation `Location` (overview
-/// §Location — `201 Created` is exactly the case it scopes the header to).
-///
-/// The body + `Preference-Applied` go through the shared
-/// [`negotiate::prefer::write_negotiated`] seam: `return=representation` → the
-/// CONTRIBUTION, `return=identifier` → the `{uid}` body at a `201`/`200`
-/// (never `204`, §"Prefer only identifier"), otherwise the applied default
-/// `return=minimal`.
-fn write_shared(
-    h: &http::HeaderMap,
-    base: &str,
-    segment: &str,
-    minimal_status: StatusCode,
-    repr_status: StatusCode,
-    resp: &ServiceResponse,
-) -> Response {
-    let mut out = negotiate::prefer::write_negotiated(
-        h,
-        minimal_status,
-        repr_status,
-        resp.meta.as_ref().map(|m| m.uid.as_str()),
-        |status| {
-            negotiate::body::respond_rm::<Contribution>(
-                h,
-                status,
-                &resp.body,
-                CONTRIBUTION_ROOT_TAG,
-            )
-        },
-    );
-    if let Some(meta) = resp.meta.as_ref() {
-        negotiate::resource::set_resource_headers(
-            &mut out,
-            base,
-            Tree::Demographic,
-            Some(segment),
-            meta,
-        );
-    }
-    out
 }

@@ -182,7 +182,7 @@ impl FerroEhrService {
             )
             .await?;
         let read_back = self.read_relationship(committed.vo_id, Some(committed.tree), None);
-        demographic_answer(served, &committed, read_back).await
+        Ok(demographic_answer(served, &committed, read_back).await)
     }
 
     /// Retrieve a relationship by its versioned-object id, optionally at a specific version or instant (else
@@ -233,7 +233,7 @@ impl FerroEhrService {
         // Metadata + in-hand body, unless the commit rewrote it: then the
         // stored form is read back.
         let read_back = self.read_relationship(committed.vo_id, Some(committed.tree), None);
-        demographic_answer(served, &committed, read_back).await
+        Ok(demographic_answer(served, &committed, read_back).await)
     }
 
     /// Commit the logical delete of the relationship `vo_id` under

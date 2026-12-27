@@ -30,12 +30,12 @@ use openehr_rm::prelude::Folder;
 
 use ferroehr::error::ServiceError;
 use ferroehr::ids::EhrId;
-use ferroehr::service::response::{RawServiceResponse, ResourceMeta, ServiceResponse};
+use ferroehr::service::response::{RawServiceResponse, ResourceMeta};
 
 use crate::api::RequestParts;
 use crate::negotiate;
 use crate::overview::error::RestError;
-use crate::overview::negotiate::resource::Tree;
+use crate::overview::negotiate::resource::{Stored, Tree};
 use crate::overview::version_id::{parse_ehr_id, parse_version_uid, require_if_match};
 use crate::state::AppState;
 
@@ -119,24 +119,8 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
     )?;
     match state.backend().update_directory(ehr_id, uv).await {
         Ok(meta) => {
-            let written =
-                if negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation) {
-                    Some(written_directory(&state, ehr_id, &meta).await)
-                } else {
-                    None
-                };
-            let (h, repr) = negotiate::prefer::stored(h, written);
-            let repr = repr.unwrap_or_default();
-            let resp = ServiceResponse::new(repr, meta);
-            Ok(negotiate::resource::write_rm::<Folder>(
-                &h,
-                &base,
-                no_content,
-                ok,
-                Some("directory"),
-                &resp,
-                openehr_its::xml::LOCATABLE_ROOT,
-            ))
+            let statuses = (no_content, ok);
+            Ok(directory_answer(&state, h, (&base, ehr_id), statuses, &meta).await)
         }
         Err(e @ ServiceError::VersionConflict(_)) => {
             let meta = state
@@ -172,6 +156,36 @@ async fn written_directory(
     super::composition::stored_body(read.body)
 }
 
+/// The answer to the stored directory version `meta` names, with the minimal
+/// and representation `statuses`.
+async fn directory_answer(
+    state: &AppState,
+    h: &http::HeaderMap,
+    (base_path, ehr_id): (&str, EhrId),
+    statuses: (StatusCode, StatusCode),
+    meta: &ResourceMeta,
+) -> Response {
+    let stored = Stored {
+        headers: h,
+        base_path,
+        tree: Tree::Ehr,
+        segment: Some("directory"),
+        statuses,
+        meta: Some(meta),
+    };
+    stored
+        .answer(async {
+            let written = written_directory(state, ehr_id, meta).await?;
+            Ok(negotiate::body::respond_rm::<Folder>(
+                h,
+                statuses.1,
+                &written,
+                openehr_its::xml::LOCATABLE_ROOT,
+            ))
+        })
+        .await
+}
+
 /// `directory_create` — commit the EHR's first directory version.
 ///
 /// # Errors
@@ -195,23 +209,7 @@ pub(crate) async fn create(state: AppState, parts: RequestParts) -> Result<Respo
         None,
     )?;
     let meta = state.backend().create_directory(ehr_id, uv).await?;
-    let written = if negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation) {
-        Some(written_directory(&state, ehr_id, &meta).await)
-    } else {
-        None
-    };
-    let (h, repr) = negotiate::prefer::stored(h, written);
-    let repr = repr.unwrap_or_default();
-    let resp = ServiceResponse::new(repr, meta);
-    Ok(negotiate::resource::write_rm::<Folder>(
-        &h,
-        &base,
-        created,
-        created,
-        Some("directory"),
-        &resp,
-        openehr_its::xml::LOCATABLE_ROOT,
-    ))
+    Ok(directory_answer(&state, h, (&base, ehr_id), (created, created), &meta).await)
 }
 
 /// `directory_delete` — commit a `523|deleted|` version of the EHR's

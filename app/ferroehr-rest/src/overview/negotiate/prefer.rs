@@ -11,10 +11,9 @@
               step per route, consumed by the typed decode"
 )]
 
-use std::borrow::Cow;
-
 use axum::response::Response;
 use http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
+use openehr_its::rest::runtime::ApiError;
 
 use super::body::{body, empty, respond};
 use crate::overview::error::RestError;
@@ -117,7 +116,7 @@ impl AppliedPreference<'_> {
 /// is assumed to be `return=minimal`", §Representation details negotiation).
 /// RFC 7240 §3 permits an unsolicited `Preference-Applied`, and stating the
 /// applied default is what makes the behaviour uniform across write paths.
-pub(crate) fn set_preference_applied(resp: &mut Response, applied: AppliedPreference<'_>) {
+fn set_preference_applied(resp: &mut Response, applied: AppliedPreference<'_>) {
     resp.headers_mut().insert(
         PREFERENCE_APPLIED,
         HeaderValue::from_static(applied.token()),
@@ -146,48 +145,6 @@ fn resolve_write_preference<'a>(
     }
 }
 
-/// What a stored write is answered with: the headers to render the answer
-/// under, and its representation when the caller asked for one, which is
-/// `written`.
-///
-/// NOTE: RFC 7240 §2, a server may leave a preference unapplied. The write is stored, so a
-/// representation that cannot be read leaves it answered as `return=minimal` is, never as
-/// refused.
-pub(crate) fn stored<T>(
-    headers: &HeaderMap,
-    written: Option<Result<T, RestError>>,
-) -> (Cow<'_, HeaderMap>, Option<T>) {
-    match written.transpose() {
-        Ok(representation) => (Cow::Borrowed(headers), representation),
-        Err(error) => {
-            tracing::warn!(
-                status = error.status().as_u16(),
-                "a stored write is answered without its representation, which could not be read"
-            );
-            (Cow::Owned(unasked(headers)), None)
-        }
-    }
-}
-
-/// `headers` stating no preference, under which a stored write is answered when
-/// its representation is not at hand.
-fn unasked(headers: &HeaderMap) -> HeaderMap {
-    let mut unasked = headers.clone();
-    unasked.remove(PREFER);
-    unasked
-}
-
-/// The headers a stored write is answered under when it was read back as `body`:
-/// `headers`, stating no preference when a representation was asked for and none
-/// could be read.
-pub(crate) fn readable<'a>(headers: &'a HeaderMap, body: &serde_json::Value) -> Cow<'a, HeaderMap> {
-    if body.is_null() && prefers(headers, Preference::Representation) {
-        Cow::Owned(unasked(headers))
-    } else {
-        Cow::Borrowed(headers)
-    }
-}
-
 /// The status of an applied `return=identifier` write: the minimal status
 /// unless that is `204 No Content`, which the identifier variant forbids —
 /// "the status will be `201 Created` or `200 OK`, never `204 No Content`"
@@ -201,40 +158,90 @@ fn identifier_status(minimal_status: StatusCode, repr_status: StatusCode) -> Sta
     }
 }
 
-/// The single `Prefer` seam for a create/update response: resolve the
-/// preference the write can apply, render its body, and declare it.
+/// The identifier a stored write answers `return=identifier` with.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Named<'a> {
+    /// The `{uid}` of a resource (`Identifier.yaml`).
+    Uid(&'a str),
+    /// The `{template_id}` of a template (`TemplateIdentifier.yaml`).
+    TemplateId(&'a str),
+}
+
+/// The one answer of a write that is stored: `representation` when the caller
+/// asked for it, the identifier `named`, or no body, with the preference it
+/// applied declared.
 ///
-/// NOTE: RFC 7240 §2, a server may leave a preference unapplied. The write is stored, so a
-/// `representation` that does not render leaves it answered as `return=minimal` is.
-pub(crate) fn write_negotiated(
+/// The caller hands over what it would read and render as a future, which runs
+/// only when it is asked for. The answer is no `Result`: a representation that
+/// cannot be read or rendered is left out.
+///
+/// NOTE: ITS-REST overview, HTTP status codes, `201` is "The request has been fulfilled", and
+/// RFC 7240 §2 lets a server leave a preference unapplied: what is stored is answered as stored.
+pub(crate) async fn answer_stored(
     headers: &HeaderMap,
-    minimal_status: StatusCode,
-    repr_status: StatusCode,
-    uid: Option<&str>,
-    representation: impl FnOnce(StatusCode) -> Response,
+    (minimal_status, repr_status): (StatusCode, StatusCode),
+    named: Option<Named<'_>>,
+    representation: impl Future<Output = Result<Response, RestError>>,
 ) -> Response {
-    let mut applied = resolve_write_preference(headers, uid);
-    let mut out = match applied {
-        AppliedPreference::Representation => {
-            let rendered = representation(repr_status);
-            if rendered.status().is_success() {
-                rendered
-            } else {
-                tracing::warn!(
-                    status = rendered.status().as_u16(),
-                    "a stored write is answered without its representation, which did not render"
-                );
-                applied = AppliedPreference::Minimal;
-                empty(minimal_status)
-            }
+    let uid = named.map(|named| match named {
+        Named::Uid(id) | Named::TemplateId(id) => id,
+    });
+    match (resolve_write_preference(headers, uid), named) {
+        (AppliedPreference::Representation, _) => shown(minimal_status, representation).await,
+        (applied @ AppliedPreference::Identifier(_), Some(named)) => {
+            let status = identifier_status(minimal_status, repr_status);
+            let out = match named {
+                Named::Uid(uid) => identifier_response(headers, status, uid),
+                Named::TemplateId(id) => body(
+                    status,
+                    APPLICATION_JSON,
+                    openehr_its::json::to_canonical_json(&serde_json::json!({ "template_id": id })),
+                ),
+            };
+            declaring(out, applied)
         }
-        AppliedPreference::Identifier(uid) => {
-            identifier_response(headers, identifier_status(minimal_status, repr_status), uid)
+        _ => declaring(empty(minimal_status), AppliedPreference::Minimal),
+    }
+}
+
+/// The answer of a stored write that carries `representation` whatever `Prefer`
+/// says, or no body with `minimal_status` when it cannot be read or rendered
+/// ([`answer_stored`]).
+pub(crate) async fn shown(
+    minimal_status: StatusCode,
+    representation: impl Future<Output = Result<Response, RestError>>,
+) -> Response {
+    let status = match representation.await {
+        Ok(rendered) if rendered.status().is_success() => {
+            return declaring(rendered, AppliedPreference::Representation);
         }
-        AppliedPreference::Minimal => empty(minimal_status),
+        Ok(refused) => refused.status(),
+        Err(error) => error.status(),
     };
+    tracing::warn!(
+        status = status.as_u16(),
+        "a stored write is answered without its representation, which could not be read or rendered"
+    );
+    declaring(empty(minimal_status), AppliedPreference::Minimal)
+}
+
+/// `out` declaring the preference it applied.
+fn declaring(mut out: Response, applied: AppliedPreference<'_>) -> Response {
     set_preference_applied(&mut out, applied);
     out
+}
+
+/// The body a stored write is answered with, as the service handed it over.
+///
+/// # Errors
+/// A `500` for the `null` of a stored write the service could not read back.
+pub(crate) fn at_hand(body: &serde_json::Value) -> Result<&serde_json::Value, RestError> {
+    if body.is_null() {
+        return Err(RestError::from(ApiError::Internal(
+            "the stored version could not be read back".to_owned(),
+        )));
+    }
+    Ok(body)
 }
 
 /// Render a `return=identifier` response body: `{ "uid": "<uid>" }` in JSON, or
@@ -272,27 +279,33 @@ fn xml_escape(s: &str) -> String {
 /// applied preference declared either way.
 // NOTE: the release is silent on a tag write's `return=identifier` answer, and RFC 7240 §4.2
 // lets the server pick it; by owner decision (#4475) it is the stored tag list.
-pub(crate) fn write_collection(
+pub(crate) async fn write_collection(
     headers: &HeaderMap,
     minimal_status: StatusCode,
     repr_status: StatusCode,
     body: &serde_json::Value,
 ) -> Response {
-    if !prefers(headers, Preference::Representation) && prefers(headers, Preference::Identifier) {
-        let mut out = respond(headers, repr_status, body);
+    let mut out = if prefers(headers, Preference::Identifier) {
+        shown(minimal_status, async {
+            Ok(respond(headers, repr_status, body))
+        })
+        .await
+    } else {
+        answer_stored(headers, (minimal_status, repr_status), None, async {
+            Ok(respond(headers, repr_status, body))
+        })
+        .await
+    };
+    if out.status() == repr_status && !prefers(headers, Preference::Representation) {
         set_preference_applied(&mut out, AppliedPreference::Identifier(""));
-        return out;
     }
-    write_negotiated(headers, minimal_status, repr_status, None, |status| {
-        respond(headers, status, body)
-    })
+    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use http::HeaderValue;
-    use openehr_its::rest::runtime::ApiError;
 
     fn headers(pairs: &[(&str, &str)]) -> HeaderMap {
         let mut h = HeaderMap::new();
@@ -312,64 +325,51 @@ mod tests {
             .map(str::to_owned)
     }
 
-    #[test]
-    fn a_representation_that_cannot_be_read_leaves_the_preference_unapplied() {
-        let asked = headers(&[("prefer", "return=representation"), ("accept", "a/b")]);
-        let (under, read) = stored(&asked, Some(Ok("body")));
-        assert_eq!((under.as_ref(), read), (&asked, Some("body")));
-        let unread = RestError::from(ApiError::Internal("unread".to_owned()));
-        let (under, read) = stored::<&str>(&asked, Some(Err(unread)));
-        assert_eq!(read, None);
-        assert!(!prefers(&under, Preference::Representation));
-        assert!(
-            under.contains_key("accept"),
-            "the rest of the request holds"
-        );
-        let answer = write_negotiated(
-            &under,
-            StatusCode::NO_CONTENT,
-            StatusCode::OK,
-            Some("uid"),
-            |_| panic!("there is no representation"),
-        );
-        assert_eq!(answer.status(), StatusCode::NO_CONTENT);
-        assert_eq!(
-            preference_applied(&answer).as_deref(),
-            Some("return=minimal")
-        );
-    }
-
-    #[test]
-    fn a_stored_write_read_back_as_nothing_states_no_preference() {
-        let asked = headers(&[("prefer", "return=representation"), ("accept", "a/b")]);
-        let read = serde_json::json!({});
-        assert_eq!(readable(&asked, &read).as_ref(), &asked);
-        let under = readable(&asked, &serde_json::Value::Null);
-        assert!(!prefers(&under, Preference::Representation));
-        assert!(under.contains_key("accept"));
-        let identifier = headers(&[("prefer", "return=identifier")]);
-        assert_eq!(
-            readable(&identifier, &serde_json::Value::Null).as_ref(),
-            &identifier,
-            "an identifier needs no read"
-        );
-    }
-
-    #[test]
-    fn a_representation_that_does_not_render_leaves_the_stored_write_a_success() {
-        let asked = headers(&[("prefer", "return=representation")]);
+    #[tokio::test]
+    async fn a_stored_write_is_a_success_whatever_its_representation_does() {
         for (minimal, repr) in [
             (StatusCode::CREATED, StatusCode::CREATED),
             (StatusCode::NO_CONTENT, StatusCode::OK),
         ] {
-            let answer = write_negotiated(&asked, minimal, repr, Some("uid"), |_| {
-                empty(StatusCode::NOT_ACCEPTABLE)
-            });
-            assert_eq!(answer.status(), minimal);
+            let asked = headers(&[("prefer", "return=representation")]);
+            let named = Some(Named::Uid("uid"));
+            let unread = async { Err(at_hand(&serde_json::Value::Null).expect_err("nothing")) };
+            let unrendered = async { Ok(empty(StatusCode::NOT_ACCEPTABLE)) };
+            for answer in [
+                answer_stored(&asked, (minimal, repr), named, unread).await,
+                answer_stored(&asked, (minimal, repr), named, unrendered).await,
+            ] {
+                assert_eq!(answer.status(), minimal);
+                assert_eq!(
+                    preference_applied(&answer).as_deref(),
+                    Some("return=minimal")
+                );
+            }
+            let read = async { Ok(empty(repr)) };
+            let answer = answer_stored(&asked, (minimal, repr), named, read).await;
+            assert_eq!(answer.status(), repr);
             assert_eq!(
                 preference_applied(&answer).as_deref(),
-                Some("return=minimal")
+                Some("return=representation")
             );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_representation_nobody_asked_for_is_never_read() {
+        for (prefer, status, applied) in [
+            ("return=minimal", StatusCode::NO_CONTENT, "return=minimal"),
+            ("return=identifier", StatusCode::OK, "return=identifier"),
+        ] {
+            let answer = answer_stored(
+                &headers(&[("prefer", prefer)]),
+                (StatusCode::NO_CONTENT, StatusCode::OK),
+                Some(Named::Uid("uid")),
+                async { panic!("nothing asked for a representation") },
+            )
+            .await;
+            assert_eq!(answer.status(), status);
+            assert_eq!(preference_applied(&answer).as_deref(), Some(applied));
         }
     }
 
