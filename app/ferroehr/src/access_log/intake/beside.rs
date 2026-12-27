@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 
 use sqlx::PgConnection;
 
-use super::{GroupWriter, IntakeEntry, PLAIN, PLAIN_18, columns_of, tokens};
+use super::{GroupWriter, IntakeEntry, PLAIN, PLAIN_18, columns_of, lean, tokens};
 use crate::access_log::store::AccessLogError;
 use crate::db::server_version::FindOrStore;
 use crate::storage::sql_text::SqlText;
@@ -20,7 +20,7 @@ use crate::storage::sql_text::SqlText;
 /// The select item of a guarded statement's last row that answers, as JSON,
 /// each token unit [`BESIDE`] resolved, its ids and the generation they were
 /// read in, as [`PLAIN`]'s rows answer them.
-pub const INTAKE_RESOLVED: &str = ", (SELECT json_agg(json_build_array(t.record, t.tokens, \
+const INTAKE_RESOLVED: &str = ", (SELECT json_agg(json_build_array(t.record, t.tokens, \
      (SELECT tg.generation FROM tg)) ORDER BY t.record) FROM tok t) AS intake_resolved";
 
 /// The condition that holds the entries of a guarded write to the
@@ -43,6 +43,31 @@ pub const BESIDE: &str = intake_ctes!(tokens_19!(), beside_gate!());
 /// [`BESIDE`] on `PostgreSQL` 18 ([`PLAIN_18`]).
 pub const BESIDE_18: &str = intake_ctes!(tokens_18!(), beside_gate!());
 
+/// [`BESIDE`] for entries that bring nothing new ([`lean::LEAN`]), on every
+/// server.
+pub const BESIDE_LEAN: &str = lean_ctes!(beside_gate!());
+
+/// The intake CTEs a guarded write's statement carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum BesideForm {
+    /// [`BESIDE_LEAN`].
+    Lean,
+    /// [`BESIDE`], or [`BESIDE_18`] on `PostgreSQL` 18.
+    Whole(FindOrStore),
+}
+
+impl BesideForm {
+    /// The select item of the statement's last row that answers the token
+    /// units its intake resolved: none for [`BesideForm::Lean`], which sends
+    /// no token's text.
+    pub(crate) const fn resolved(self) -> &'static str {
+        match self {
+            Self::Lean => ", NULL::json AS intake_resolved",
+            Self::Whole(_) => INTAKE_RESOLVED,
+        }
+    }
+}
+
 /// One token unit an intake statement resolved: its position, its ids and
 /// the generation they were read in.
 type Answered = (i32, Vec<i32>, Option<i64>);
@@ -59,6 +84,9 @@ pub struct BesideIntake {
     tokens: Vec<Option<String>>,
     generation: Option<i64>,
     units: Vec<tokens::Unit>,
+    /// The codings of the entries that the writers do not know stored.
+    codings: Vec<[Option<String>; 4]>,
+    lean: bool,
     resolved: std::sync::Mutex<Vec<Answered>>,
 }
 
@@ -83,12 +111,24 @@ impl BesideIntake {
         }
         let mut batch = known.batch(&entries)?;
         let known_ids = std::mem::take(&mut batch.known);
+        let settled = batch.settled;
         let (tokens, generation, units) = batch.values();
-        let needs = super::gather::needed(&entries)
+        let needs: Vec<_> = super::gather::needed(&entries)
             .into_iter()
             .map(|(digest, need)| (digest.to_owned(), need))
             .collect();
+        let sent = needs
+            .iter()
+            .filter(|(digest, _)| !stored.contains(digest))
+            .count();
+        let codings = entries
+            .iter()
+            .filter(|entry| !known.holds_coding(entry))
+            .map(|entry| entry.coding().map(|text| text.map(str::to_owned)))
+            .collect();
         Ok(Self {
+            lean: lean::takes(&entries, settled, sent),
+            codings,
             stored,
             needs,
             entries: std::sync::Mutex::new(entries),
@@ -100,6 +140,16 @@ impl BesideIntake {
         })
     }
 
+    /// The form of the intake the statement carries on the server `conn`
+    /// reached.
+    pub(crate) fn form(&self, conn: &PgConnection) -> BesideForm {
+        if self.lean {
+            BesideForm::Lean
+        } else {
+            BesideForm::Whole(FindOrStore::of(conn))
+        }
+    }
+
     /// The parts the entries name, with how long each must be kept, which
     /// the writers learn once the statement committed.
     pub(super) fn needs(&self) -> impl Iterator<Item = (&str, super::gather::Need)> {
@@ -109,7 +159,7 @@ impl BesideIntake {
     }
 
     /// The column of a guarded statement's last row that answers the ids its
-    /// token units resolved to ([`INTAKE_RESOLVED`]).
+    /// token units resolved to (`BesideForm::resolved`).
     pub const RESOLVED: &str = "intake_resolved";
 
     /// Keeps the ids the statement answered in `row`'s [`Self::RESOLVED`],
@@ -138,6 +188,11 @@ impl BesideIntake {
                 .unwrap_or_else(std::sync::PoisonError::into_inner),
         );
         known.learn(&self.units, &resolved);
+        known.learn_codings(
+            self.codings
+                .iter()
+                .map(|coding| coding.each_ref().map(Option::as_deref)),
+        );
     }
 
     /// Binds the entries to `query` in placeholder order, with no
@@ -179,17 +234,18 @@ impl BesideIntake {
 }
 
 impl BesideIntake {
-    /// Writes the entries on `conn` in the intake statement alone ([`PLAIN`]),
-    /// for a write that commits no statement of its own to carry them (an
+    /// Writes the entries on `conn` in the intake statement alone ([`PLAIN`]
+    /// or [`lean::LEAN`]), for a write that commits no statement of its own to carry them (an
     /// identical re-send); on a connection outside a transaction it commits on
     /// its own.
     ///
     /// # Errors
     /// The database error of the statement.
     pub async fn write_alone(&self, conn: &mut PgConnection) -> Result<(), sqlx::Error> {
-        let statement = match FindOrStore::of(conn) {
-            FindOrStore::DoSelect => PLAIN,
-            FindOrStore::InsertThenRead => PLAIN_18,
+        let statement = match self.form(conn) {
+            BesideForm::Lean => lean::LEAN,
+            BesideForm::Whole(FindOrStore::DoSelect) => PLAIN,
+            BesideForm::Whole(FindOrStore::InsertThenRead) => PLAIN_18,
         };
         self.bind(sqlx::query(statement))
             .execute(conn)
@@ -212,13 +268,14 @@ pub fn refused_stale(error: &sqlx::Error) -> bool {
     db.code().as_deref() == Some("23503") && db.constraint().is_none()
 }
 
-/// Writes the intake CTEs of `form`'s server ([`BESIDE`] or [`BESIDE_18`])
-/// into `sql`, their placeholders the leading ones from `first`
+/// Writes the intake CTEs of `form` ([`BESIDE_LEAN`], [`BESIDE`] or
+/// [`BESIDE_18`]) into `sql`, their placeholders the leading ones from `first`
 /// ([`SqlText::leading`]).
-pub(crate) fn beside_ctes(sql: &mut SqlText, first: usize, form: FindOrStore) {
+pub(crate) fn beside_ctes(sql: &mut SqlText, first: usize, form: BesideForm) {
     let mut rest = match form {
-        FindOrStore::DoSelect => BESIDE,
-        FindOrStore::InsertThenRead => BESIDE_18,
+        BesideForm::Lean => BESIDE_LEAN,
+        BesideForm::Whole(FindOrStore::DoSelect) => BESIDE,
+        BesideForm::Whole(FindOrStore::InsertThenRead) => BESIDE_18,
     };
     while let Some(at) = rest.find('$') {
         let (piece, tail) = rest.split_at(at);

@@ -6,7 +6,7 @@
 //! governs the SQL: our own design.
 
 use super::{Beside, DIRECTORY_SLOT_LOCK, SetMember};
-use crate::db::server_version::FindOrStore;
+use crate::access_log::intake::beside::BesideForm;
 use crate::storage::sql_text::{SqlText, Token};
 use crate::storage::version_repo::audit_shared::{SharedPlan, SharedRef, shared_value};
 use crate::storage::version_repo::{commit, ehr_create, fence, head_upsert};
@@ -383,10 +383,10 @@ fn reservation_cte(sql: &mut SqlText, reservation: Token) {
 }
 /// The text of a guarded statement, its leading placeholders those of the
 /// fence check when `fence` ([`fence::PARAMS`]), then, when `intake` names
-/// the server's form, those of the intake it carries
+/// its form, those of the intake it carries
 /// ([`crate::access_log::intake::beside::BesideIntake::PARAMS`]), and last,
 /// when `unread`, those of [`unread_held`], with what the statement checks.
-fn opened(fence: bool, intake: Option<FindOrStore>, unread: bool) -> (SqlText, Checks) {
+fn opened(fence: bool, intake: Option<BesideForm>, unread: bool) -> (SqlText, Checks) {
     let fenced = if fence { fence::PARAMS } else { 0 };
     let carried = if intake.is_some() {
         crate::access_log::intake::beside::BesideIntake::PARAMS
@@ -402,10 +402,10 @@ fn opened(fence: bool, intake: Option<FindOrStore>, unread: bool) -> (SqlText, C
 }
 
 /// The intake CTEs of the access-log entries a guarded statement writes
-/// beside its CONTRIBUTION `c` when `intake` names the server's form, in place
+/// beside its CONTRIBUTION `c` when `intake` names its form, in place
 /// of a reservation (#7557), their placeholders leading after the fence
 /// check's.
-fn intake_ctes(sql: &mut SqlText, fence: bool, intake: Option<FindOrStore>) {
+fn intake_ctes(sql: &mut SqlText, fence: bool, intake: Option<BesideForm>) {
     if let Some(form) = intake {
         sql.push(", ");
         let first = if fence { fence::PARAMS + 1 } else { 1 };
@@ -420,7 +420,7 @@ fn intake_ctes(sql: &mut SqlText, fence: bool, intake: Option<FindOrStore>) {
 fn flags_row(
     sql: &mut SqlText,
     audit: &'static str,
-    (notified, create, intake): (&'static str, bool, bool),
+    (notified, create, intake): (&'static str, bool, Option<BesideForm>),
     plan: &SharedPlan,
 ) {
     sql.push(
@@ -433,8 +433,8 @@ fn flags_row(
     .push(".time_committed, c.id AS contribution_id")
     .push(notified);
     plan.learned_column(sql);
-    if intake {
-        sql.push(crate::access_log::intake::beside::INTAKE_RESOLVED);
+    if let Some(form) = intake {
+        sql.push(form.resolved());
     }
     ehr_create::row(sql, create);
     sql.push(" FROM k LEFT JOIN ")
@@ -529,7 +529,7 @@ pub(in crate::storage::version_repo) fn statement(
     beside: Beside,
     placement: head_upsert::Placement,
     plan: &SharedPlan,
-    (fence, intake, unread): (bool, Option<FindOrStore>, bool),
+    (fence, intake, unread): (bool, Option<BesideForm>, bool),
 ) -> String {
     let after_nodes = 33 + crate::storage::node_write::node_array_count();
     let beside_params = match beside {
@@ -622,7 +622,7 @@ pub(in crate::storage::version_repo) fn statement(
     } else {
         notified
     };
-    flags_row(&mut sql, "a", (notified, false, intake.is_some()), plan);
+    flags_row(&mut sql, "a", (notified, false, intake), plan);
     sql.finish()
 }
 /// The parameters one member binds beside its node arrays: five of its audit,
@@ -644,7 +644,7 @@ const MEMBER_SCALARS: usize = 26;
 pub(super) fn set_statement(
     members: &[SetMember<'_>],
     plan: &SharedPlan,
-    (fence, create, intake): (bool, bool, Option<FindOrStore>),
+    (fence, create, intake): (bool, bool, Option<BesideForm>),
 ) -> String {
     let n = members.len();
     let stride = MEMBER_SCALARS + crate::storage::node_write::node_array_count();
@@ -721,6 +721,6 @@ pub(super) fn set_statement(
     );
     reservation_cte(&mut sql, Token::Param(12));
     intake_ctes(&mut sql, fence, intake);
-    flags_row(&mut sql, "ca", ("", create, intake.is_some()), plan);
+    flags_row(&mut sql, "ca", ("", create, intake), plan);
     sql.finish()
 }

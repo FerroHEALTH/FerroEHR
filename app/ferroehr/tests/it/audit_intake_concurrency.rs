@@ -93,7 +93,8 @@ async fn concurrent_statements_with_a_shared_part_all_commit() {
 }
 
 /// Requests through the gathered writer, many at once naming one shared
-/// part, are each answered with success, and every entry is written.
+/// part, are each answered with success, every entry is written, and the
+/// sealed log verifies, whichever intake statement each batch took (#8471).
 #[tokio::test]
 async fn the_gathered_writer_answers_every_overlapping_request() {
     let db = testkit::db().await.expect("testkit database");
@@ -112,4 +113,15 @@ async fn the_gathered_writer_answers_every_overlapping_request() {
         }
     }
     every_entry_once(&pool).await;
+    let store = ferroehr::access_log::store::AccessLogStore::new(pool);
+    let log = &ferroehr::access_log::seal::ACCESS_LOG;
+    store.seal_committed(log).await.expect("the log is sealed");
+    let findings: Vec<String> = store
+        .verify_windows(log, false)
+        .await
+        .expect("the verification runs")
+        .into_iter()
+        .map(|finding| finding.finding)
+        .collect();
+    assert_eq!(findings, Vec::<String>::new(), "every window verifies");
 }

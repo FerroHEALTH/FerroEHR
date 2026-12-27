@@ -23,6 +23,7 @@ use super::audit_shared::{
     AuditShares, SharedPart, SharedPlan, SharedRef, SinglePart, shared_value, store_parts,
 };
 use super::head_upsert::Placement;
+use crate::access_log::intake::beside::BesideForm;
 use crate::db::server_version::FindOrStore;
 use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
@@ -381,7 +382,7 @@ type ByPart<T> = [T; 3];
 /// this replica's copies alone did not read when `unread` (#7658).
 fn guarded_texts(
     beside: super::guarded::Beside,
-    shape: (bool, Option<FindOrStore>, bool),
+    shape: (bool, Option<BesideForm>, bool),
 ) -> ByPart<[String; 3]> {
     SinglePart::ALL.map(|part| {
         Placement::ALL
@@ -389,19 +390,20 @@ fn guarded_texts(
     })
 }
 
-/// The texts of one guarded shape `beside` with no intake and with the
-/// intake of each server form.
-type ByIntake = [ByPart<[String; 3]>; 3];
+/// The texts of one guarded shape `beside` with no intake and with each
+/// form of one.
+type ByIntake = [ByPart<[String; 3]>; 4];
 
 /// The texts of one guarded shape `beside` without and with the check of the
 /// access fences (#6851).
 type ByFence = [ByIntake; 2];
 
 /// The intake a guarded statement carries, in [`ByIntake`] order.
-const INTAKES: [Option<FindOrStore>; 3] = [
+const INTAKES: [Option<BesideForm>; 4] = [
     None,
-    Some(FindOrStore::DoSelect),
-    Some(FindOrStore::InsertThenRead),
+    Some(BesideForm::Lean),
+    Some(BesideForm::Whole(FindOrStore::DoSelect)),
+    Some(BesideForm::Whole(FindOrStore::InsertThenRead)),
 ];
 
 /// [`guarded_texts`] of `beside` every way, read by a gate read when not
@@ -419,7 +421,7 @@ fn folded_texts(shape: Shape) -> ByPart<[String; 3]> {
 /// The statement text `folded` runs: its shape, what it writes beside the
 /// version, what the version does with its object's episodes, and whether
 /// how the statement names its audit's shared part (`part`).
-fn folded_text(folded: &Folded<'_>, part: SinglePart, intake: Option<FindOrStore>) -> &'static str {
+fn folded_text(folded: &Folded<'_>, part: SinglePart, intake: Option<BesideForm>) -> &'static str {
     use super::guarded::Beside;
     static CONTRIBUTION: LazyLock<ByPart<String>> = LazyLock::new(|| {
         SinglePart::ALL.map(|part| {
@@ -443,11 +445,12 @@ fn folded_text(folded: &Folded<'_>, part: SinglePart, intake: Option<FindOrStore
         LazyLock::new(|| guarded_texts(Beside::Party { door: true }, (false, None, false)));
     let pick = |both: &'static ByFence, guard: &super::guarded::Guard| {
         let [plain, fenced] = both;
-        let [none, select, insert] = if guard.fence.is_some() { fenced } else { plain };
+        let [none, lean, select, insert] = if guard.fence.is_some() { fenced } else { plain };
         match intake {
             None => none,
-            Some(FindOrStore::DoSelect) => select,
-            Some(FindOrStore::InsertThenRead) => insert,
+            Some(BesideForm::Lean) => lean,
+            Some(BesideForm::Whole(FindOrStore::DoSelect)) => select,
+            Some(BesideForm::Whole(FindOrStore::InsertThenRead)) => insert,
         }
     };
     let (texts, version): (&'static ByPart<[String; 3]>, _) = match folded {
@@ -501,7 +504,7 @@ pub async fn commit_folded(
     let new = shared == SharedRef::New(0);
     let form = FindOrStore::of(tx);
     let intake = match &folded {
-        Folded::Guarded { guard, .. } => guard.intake.as_ref().map(|_| form),
+        Folded::Guarded { guard, .. } => guard.intake_form(tx),
         _ => None,
     };
     let sql = folded_text(&folded, SinglePart::of(shared, form), intake);

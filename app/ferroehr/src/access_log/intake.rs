@@ -520,6 +520,8 @@ impl<'e> Columns<'e> {
 
 #[macro_use]
 mod statement;
+#[macro_use]
+pub mod lean;
 
 /// The write of a batch, its entries' rows and shared parts in one statement.
 ///
@@ -580,7 +582,8 @@ pub async fn take_in_unindexed(
 }
 
 /// Write `entries` into the intake on `conn`, in their order, in one
-/// statement ([`PLAIN`]).
+/// statement ([`PLAIN`], or [`lean::LEAN`] for a small batch that names only
+/// what `stored` and `known` hold).
 ///
 /// The shared parts they name go in with them, but for those whose digest
 /// `stored` names, which the store already keeps for at least as long as the
@@ -607,10 +610,12 @@ pub async fn take_in(
     let mut batch = known.batch(entries)?;
     let known_ids = std::mem::take(&mut batch.known);
     let (mut columns, keys, texts) = columns_of(entries, &known_ids, stored);
+    let lean = reserved_by.is_none() && lean::takes(entries, batch.settled, keys.len());
     let members = std::mem::take(&mut columns.members);
     let grouped = !members.groups.is_empty();
     let find = FindOrStore::of(conn);
     let statement = match (find, grouped, members.names_party()) {
+        _ if lean => lean::LEAN,
         (FindOrStore::DoSelect, false, _) => PLAIN,
         (FindOrStore::InsertThenRead, false, _) => PLAIN_18,
         (FindOrStore::DoSelect, true, false) => GROUPED,
@@ -628,6 +633,9 @@ pub async fn take_in(
     let query = if grouped { members.bound(query) } else { query };
     let resolved: Vec<(i32, Vec<i32>, Option<i64>)> = query.fetch_all(&mut *conn).await?;
     known.learn(&units, &resolved);
+    if !lean {
+        known.learn_codings(entries.iter().map(IntakeEntry::coding));
+    }
     Ok(())
 }
 
