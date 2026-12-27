@@ -776,7 +776,7 @@ async fn no_reading_raises_on_any_text() {
         .collect();
     readings.push("ext.openehr_timestamp(v)".to_owned());
     // The reading of a time of the day (`aql::sql::class`).
-    readings.push("ext.openehr_timestamp('T' || substring(v, '^[^Zz+-]+') || 'Z')".to_owned());
+    readings.push("ext.openehr_timestamp('T' || ltrim(v, 'Tt'))".to_owned());
     for class in ["DV_DATE", "DV_TIME", "DV_DATE_TIME", "DV_DURATION"] {
         readings.push(format!(
             "ext.openehr_magnitude(jsonb_build_object('_type', '{class}', 'value', v))"

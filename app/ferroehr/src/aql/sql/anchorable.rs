@@ -171,8 +171,8 @@ impl<'a> Builder<'a> {
             }
             _ => return None,
         };
-        // NOTE: our own design, a long list of times equals stored ones in more ranges of
-        // texts than an index is an entry for (`super::instants`).
+        // NOTE: our own design, a text that may be a time equals stored ones no range of
+        // texts holds (`super::instants`).
         let enters =
             text_leaf(&leaf.fragment) != Some(TextLeaf::Value) || instants::enterable(&texts);
         (!texts.is_empty() && enters).then_some((leaf, texts))

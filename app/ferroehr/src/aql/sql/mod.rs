@@ -52,6 +52,7 @@ mod head;
 mod instants;
 pub(crate) mod jsonpath;
 mod late;
+mod listed;
 pub(crate) mod one_ehr;
 mod or_exists;
 pub mod own_records;

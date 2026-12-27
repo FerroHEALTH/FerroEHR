@@ -20,7 +20,14 @@
 -- grants, which CREATE OR REPLACE keeps. The functions 0002 measured keep their
 -- shape: one comparison more, and no second error trap.
 --
--- No index holds a value these functions compute, so nothing is rebuilt.
+-- No index expression calls these functions. Two indexed columns hold what
+-- openehr_timestamp answered at the write: context_start of a composition
+-- (idx_node_hot_composition_start) and event_time of an event or a history
+-- (idx_node_hot_event_time). They are plain columns, so nothing is rebuilt and
+-- none is filled again. The commit check refuses an hour 24, a minute 60 and a
+-- second 60, so the answers of 0002 and of this file differ for one stored text
+-- alone, a time whose fraction makes it longer than 1000 characters: its column
+-- keeps the instant, and the function now answers NULL for the same text.
 --
 -- No openEHR spec governs storage helpers: our own design.
 --

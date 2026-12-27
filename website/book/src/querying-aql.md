@@ -210,7 +210,7 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   |---|---|---|
   | `DV_QUANTITY`, `DV_COUNT`, `DV_PROPORTION`, `DV_ORDINAL`, `DV_SCALE`, a whole `DV_DURATION` | a number | its magnitude or value |
   | `DV_DATE`, `DV_DATE_TIME` | an ISO 8601 date or date-time | the instant, whatever the offset, format or precision |
-  | `DV_TIME` | an ISO 8601 time | the seconds since the start of its day, whatever the format or precision; its offset does not move it, as openEHR defines the magnitude of a time |
+  | `DV_TIME` | an ISO 8601 time | the time with its offset applied, whatever the format or precision |
   | `DV_TEXT`, `DV_CODED_TEXT`, a URI, a `DV_PARSABLE`, a `DV_IDENTIFIER` | a string | its text, for an identifier its `id` |
   | `DV_BOOLEAN` | `true` or `false` | the Boolean |
 
@@ -223,14 +223,25 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   to any string that is no date, under `!=` too. `ORDER BY` sorts dates and
   times first, then numbers, then texts, each by its own order. AQL 1.1.0 does
   not say how values of two types compare; this reading is FerroEHR's own.
+- **Two times with an offset compare on one timeline**: `10:45:00+02:00` is
+  `08:45:00Z` and comes before `09:00:00Z`. The openEHR Reference Model asks for
+  the offset so that times from different time zones can be compared. FerroEHR's
+  own part, on which openEHR is silent: a time without an offset is read in the
+  time zone of the database server, and a time does not wrap at midnight, so
+  `23:00-05:00` comes after `23:30Z`.
+- **A date is an instant too**, the start of its day: `2026-06-01` is
+  `2026-06-01T00:00:00`, and a partial date its first day, so `2026-06` is the
+  first of June and no later than `2026-06-01`. A value without an offset is read
+  in the time zone of the database server. openEHR does not say how a partial
+  date or one without an offset compares; this reading is FerroEHR's own.
 - **A text such as `2026` or `104500` may be a date and a time.** The stored
   value decides: `= '2026'` finds a `DV_DATE` of 2026, a `DV_TIME` of 20:26 and
   the text `2026`.
 - **Two whole values compare only where openEHR calls them strictly
   comparable**: two of the same type, two `DV_QUANTITY` of the same units and
-  units system, two `DV_PROPORTION` of the same `type`. So 10 mg and 9 g, or a
-  `DV_DATE` and a `DV_DATE_TIME`, are unknown to each other. No unit is
-  converted. A number you write has no unit, so `value > 100` looks at the
+  units system (UCUM where none is set), two `DV_PROPORTION` of the same
+  `type`. So 10 mg and 9 g, or a `DV_DATE` and a `DV_DATE_TIME`, are unknown to
+  each other. No unit is converted. A number you write has no unit, so `value > 100` looks at the
   magnitude alone: compare `value/units` beside it. To compare without this
   rule, compare the `magnitude` or the `value` of both.
 - **A whole text or code compares by its string**: `c/name = 'Report'` is
@@ -245,10 +256,24 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
 - **`DISTINCT` and `COUNT(DISTINCT)` go by the value as it is stored**:
   `10:00+02:00` and `08:00Z` are one instant to `=` and two values to
   `DISTINCT`.
-- **An equality of `value/value` with a string** enters by an index, for a date
-  and a time by every text they may be stored as. A `matches` list of more than
-  about a hundred times of day does not, nor one of more than 17 texts such as
-  `2026` that are a year and a time.
+- **An equality of `value/value` with a string** uses an index, for a date with
+  every text it may be stored as. A string that can be read as a time does not
+  (`10:45`, `104500`, and also `12` and `2026`), nor does a `matches` list that
+  holds one: narrow such a query by EHR or by archetype.
+- **Queries that answer differently after 6.0.0-rc17.** `V` is the `value` of an
+  `ELEMENT`, `S` is `c/context/start_time`:
+
+  | query | before | now | to ask it another way |
+  |---|---|---|---|
+  | `S >= V`, `V` a `DV_DATE` ("diagnosed before this encounter") | compared the two as instants | no row: a date and a date-time are two types | `S/value >= V/value` |
+  | `S/value >= V/value`, a date kept in a `DV_TEXT` | read the text as a date | no row: a text is no date | store it as a `DV_DATE` |
+  | `V/value <= S/value`, `V` the date of the encounter itself | compared the texts, so the same day counted | the start of the day in the server's time zone; an encounter early that day with an offset ahead of the server is before it | compare with a day: `V/value < '2026-06-02'` |
+  | `V/value >= '2026-06-01'`, a `DV_DATE_TIME` with an offset | compared the texts | by instant, the literal being midnight in the server's time zone | write the offset: `'2026-06-01T00:00:00+02:00'` |
+  | `V/value > '2026-06'`, a `DV_DATE` of 2026-06-01 | the row, as the longer text | no row: both are the first of June | `V/value >= '2026-06'` |
+  | `V/value = S/value`, a `DV_DATE` and midnight of that day | no row | the row | |
+  | `V/value = '2026-06-01T10:00:00Z'` | the same text only | every way that instant is written | `LIKE` finds the text as it is stored |
+  | `V/value < NOW()`, a `DV_TIME` | the row, as text | no row: a time has no date | compare with `CURRENT_TIME()` |
+  | `V/value != 'unknown'`, a date | the row | no row | `V/value != 'unknown' OR V/value > '0001-01-01'` |
 - **Numbers compare exactly**: a Real literal or parameter compares as the
   decimal written, so a magnitude of 17 significant digits equals the same
   literal. A Boolean compared with a number, or a number with a Boolean, is

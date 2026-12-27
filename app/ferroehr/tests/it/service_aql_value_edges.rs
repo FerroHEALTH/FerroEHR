@@ -129,9 +129,10 @@ async fn a_text_that_is_no_date_fails_no_query() {
     }
 }
 
-/// A time compares by the seconds since the start of its day, whatever its
-/// format, precision or offset, and a text that may be a year or a time is read
-/// as what the data value it stands in is.
+/// A time compares by its instant on one day, whatever its format or precision
+/// and with its offset applied (RM `data_types` master07 §General Approach: "on
+/// the same timeline"), and a text that may be a year or a time is read as what
+/// the data value it stands in is. The server of the cases is on UTC.
 #[tokio::test]
 async fn a_time_equals_itself_in_every_format() {
     let (_db, svc) = crate::fixtures::service().await;
@@ -157,48 +158,71 @@ async fn a_time_equals_itself_in_every_format() {
     )
     .await;
     let quarter = ["compact", "extended", "minute", "comma"];
-    let evening = ["evening", "evening_west"];
     for path in [INNER, WHOLE] {
         for (test, times, others) in [
             ("= '104500'", &quarter[..], &[][..]),
             ("= '10:45'", &quarter, &[]),
-            ("= 'T10:45:00+01:00'", &quarter, &[]),
+            ("= 'T11:45:00+01:00'", &quarter, &[]),
+            ("= 'T10:45:00+01:00'", &[], &[]),
+            // Rounded to the microsecond a timestamp holds, with the index and without.
+            ("= '10:44:59.9999999'", &quarter, &[]),
             ("= '1045'", &quarter, &["code"]),
-            ("= '20:26'", &evening, &[]),
-            ("= '2026'", &evening, &["year"]),
-            ("= '2026-05'", &evening, &["may"]),
+            ("= '08:00Z'", &["hour_east"], &[]),
+            ("= '1000+0200'", &["hour_east"], &[]),
+            ("< '09:00Z'", &["hour_east"], &[]),
+            // 20:26 five hours behind UTC is past midnight there, and does not wrap.
+            ("> '23:00Z'", &["evening_west"], &[]),
+            ("= '20:26'", &["evening"], &[]),
+            ("= '2026'", &["evening"], &["year"]),
+            ("= '2026-05'", &["evening_west"], &["may"]),
             ("= '2026-05-01'", &[], &["may"]),
             (
                 "!= '20:26'",
                 &quarter,
-                &["hour", "hour_east", "code", "score"],
+                &["hour", "hour_east", "evening_west", "code", "score"],
             ),
             ("matches {'104500', '2026-05-01'}", &quarter, &["may"]),
-            ("matches {'20:26', '10:45'}", &quarter, &evening),
-            ("= '10'", &["hour", "hour_east"], &["score"]),
+            ("matches {'20:26', '10:45'}", &quarter, &["evening"]),
+            (
+                "matches {'08:00Z', '10'}",
+                &["hour", "hour_east"],
+                &["score"],
+            ),
+            ("= '10'", &["hour"], &["score"]),
         ] {
             let mut want = [times, others].concat();
             // The number of an ordinal compares with a string as it is written
             // where the path ends on the number itself (#6090).
-            if path == INNER && ["!= '20:26'", "= '10'"].contains(&test) {
+            if path == INNER && ["!= '20:26'", "= '10'", "matches {'08:00Z', '10'}"].contains(&test)
+            {
                 want.push("ten");
             }
             keeps(&svc, &ehr, &format!("{path} {test}"), &want).await;
         }
-        let three = "WHERE c/name/value matches {'evening', 'compact', 'hour'}";
-        let sorted = format!("SELECT c/name/value {FROM} {three} ORDER BY {path}");
+        let in_order = ["hour_east", "hour", "compact", "evening", "evening_west"];
+        let named = format!("WHERE c/name/value matches {{'{}'}}", in_order.join("', '"));
+        let sorted = format!("SELECT c/name/value {FROM} {named} ORDER BY {path}");
         assert_eq!(
             everywhere(&svc, &sorted).await,
-            [json!(["hour"]), json!(["compact"]), json!(["evening"])],
+            in_order.map(|name| json!([name])),
             "{sorted}"
         );
-        let extremes = format!("SELECT MIN({path}), MAX({path}) {FROM} {three}");
+        let extremes = format!("SELECT MIN({path}), MAX({path}) {FROM} {named}");
         assert_eq!(
             everywhere(&svc, &extremes).await,
-            [json!(["10", "2026"])],
+            [json!(["10:00:00+02:00", "2026-05:00"])],
             "{extremes}"
         );
     }
+}
+
+/// The first `count` of the days 1 to 28 of every month from 1990 on.
+pub(crate) fn dates(count: usize) -> Vec<String> {
+    (1990..2100)
+        .flat_map(|y| (1..=12).flat_map(move |m| (1..=28).map(move |d| (y, m, d))))
+        .map(|(y, m, d)| format!("{y}-{m:02}-{d:02}"))
+        .take(count)
+        .collect()
 }
 
 /// A date-time equals the same instant at the farthest offsets either way and
@@ -226,6 +250,11 @@ async fn an_instant_is_found_at_every_offset() {
     let ehr = seeded(&svc, stored).await;
     let same = &["utc", "east", "west", "compact", "comma"][..];
     let listed = format!("{INNER} matches {{'{}'}}", births.join("', '"));
+    // A thousand dates, and one more that is the instant of five values.
+    let mut long = dates(1_000);
+    long.push("2026-06-01T10:00:00Z".to_owned());
+    let long = format!("{INNER} matches {{'{}'}}", long.join("', '"));
+    let of_the_long = [same, &["birth"]].concat();
     for (condition, want) in [
         (format!("{INNER} = '2026-06-01T10:00:00Z'"), same),
         (format!("{INNER} = '2026-06-02T00:00:00+14:00'"), same),
@@ -239,6 +268,7 @@ async fn an_instant_is_found_at_every_offset() {
             &["other", "birth", "text"],
         ),
         (listed.clone(), &["birth"]),
+        (long, &of_the_long),
     ] {
         keeps(&svc, &ehr, &condition, want).await;
     }
@@ -254,6 +284,9 @@ async fn two_whole_values_compare_only_where_the_rm_compares_them() {
     let of = |magnitude: f64, units: &str| json!({ "_type": "DV_QUANTITY", "magnitude": magnitude, "units": units });
     let mut in_a_system = of(10.0, "mg");
     in_a_system["units_system"] = json!("http://example.org/units");
+    // UCUM is the system a quantity has when it names none (RM `DV_QUANTITY.units_system`).
+    let mut in_ucum = of(10.0, "mg");
+    in_ucum["units_system"] = json!("http://unitsofmeasure.org");
     let proportion = |numerator: f64, denominator: f64, kind: u8| {
         json!({
             "_type": "DV_PROPORTION",
@@ -276,6 +309,7 @@ async fn two_whole_values_compare_only_where_the_rm_compares_them() {
             pair("ordinal_count", ordinal(10), count(9)),
             pair("date_date_time", day, date_time("2026-06-01T10:00:00Z")),
             pair("milligrams", of(10.0, "mg"), of(9.0, "mg")),
+            pair("ucum", in_ucum, of(9.0, "mg")),
             pair("percents", percent(50.0), percent(40.0)),
             pair("durations", duration("P2D"), duration("PT24H")),
             pair("ordinals", ordinal(10), ordinal(9)),
@@ -283,7 +317,7 @@ async fn two_whole_values_compare_only_where_the_rm_compares_them() {
     )
     .await;
     let none = BTreeMap::new();
-    let greater = &["milligrams", "percents", "durations", "ordinals"][..];
+    let greater = &["milligrams", "ucum", "percents", "durations", "ordinals"][..];
     let magnitudes = format!("{WHOLE}/magnitude > {OTHER}/magnitude");
     for (condition, want) in [
         (format!("{WHOLE} > {OTHER}"), greater),
@@ -293,15 +327,18 @@ async fn two_whole_values_compare_only_where_the_rm_compares_them() {
         (format!("{WHOLE} = {OTHER}"), &[]),
         (format!("NOT {WHOLE} > {OTHER}"), &[]),
         // The magnitudes are numbers, which compare as such.
-        (magnitudes.clone(), &["units", "systems", "milligrams"]),
+        (
+            magnitudes.clone(),
+            &["units", "systems", "milligrams", "ucum"],
+        ),
         (
             format!("{magnitudes} AND {WHOLE}/units = {OTHER}/units"),
-            &["systems", "milligrams"],
+            &["systems", "milligrams", "ucum"],
         ),
         // A bare number has no unit.
         (
             format!("{WHOLE} >= 10 AND {WHOLE}/units = 'mg'"),
-            &["units", "systems", "milligrams"],
+            &["units", "systems", "milligrams", "ucum"],
         ),
         // A duration equals the text it is written as, on either path.
         (format!("{WHOLE} = 'P1D'"), &["duration_quantity"]),
@@ -355,7 +392,8 @@ async fn documents_of_a_template_compare_by_the_class_it_gives() {
     let odd = holding("odd", text("20260601 12345678901234567890"));
     seeded(&svc, vec![odd]).await;
     for (test, want) in [
-        ("= '104500'", &["104500", "10:45:00+02:00"][..]),
+        ("= '104500'", &["104500"][..]),
+        ("= '08:45:00Z'", &["10:45:00+02:00"]),
         ("= '10:30'", &["1030"]),
         ("= '10:00:00'", &["10"]),
         ("= '2026-06-01T10:00:00Z'", &same),
