@@ -201,8 +201,8 @@ pub struct WebTemplateNode {
 
     /// Archetype constraint bindings in force on this node
     /// (`AM/docs/ADL1.4/master08-adl.adoc` §Constraint_bindings), resolvable only by
-    /// a terminology service: see
-    /// [`crate::flat::validation::collect_constraint_binding_checks`].
+    /// a terminology service: the validation of an instance records the question
+    /// each one raises.
     #[serde(skip)]
     pub constraint_bindings: Vec<WebTemplateConstraintBinding>,
 

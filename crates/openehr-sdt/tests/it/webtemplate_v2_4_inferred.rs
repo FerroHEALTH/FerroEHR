@@ -420,7 +420,7 @@ fn an_attribute_at_its_node_and_as_its_family_is_refused() {
     for (pairs, keys) in [
         (&both[..], [node_key, family]),
         (
-            &pair[..],
+            &*pair,
             [format!("{entry}/language"), format!("{entry}/_language")],
         ),
     ] {
