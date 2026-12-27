@@ -76,6 +76,24 @@ const caller = {
     },
 };
 
+/** The system that sent the invented composition this CDR received. */
+const SENDER = 'records.example-hospital-north.org';
+
+/** The version `original` as this CDR answers the copy it received (RM 1.2.0 common, `IMPORTED_VERSION`). */
+function received(original: ReturnType<typeof unfinished>, number: string): object {
+    const text = JSON.stringify(original).replaceAll('example.cdr', SENDER);
+    const item = JSON.parse(text) as { commit_audit: object };
+    const committer = { _type: 'PARTY_IDENTIFIED', name: 'Dr Maximiliane-Charlotte van den Bergh-Oosterhuis' };
+    const copy = read<{ commit_audit: object }>('composition-imported.json');
+    const day = 18 + Number(number);
+    const time = { _type: 'DV_DATE_TIME', value: `2026-12-${String(day)}T08:20:00Z` };
+    return {
+        ...copy,
+        commit_audit: { ...copy.commit_audit, time_committed: time },
+        item: { ...item, commit_audit: { ...item.commit_audit, committer } },
+    };
+}
+
 /** The version id of a composition whose entries say more than their values. */
 const ENTRIES = '5b6c7d8e-4f5a-4b6c-9d0e-2f3a4b5c6d7e::example.cdr::1';
 
@@ -178,6 +196,8 @@ export const answers: Answer[] = [
             return json({ ...version, data: { ...version.data, content: entries } });
         }
         const name = uid.endsWith('::1') ? 'composition-version-1.json' : 'composition-version-2.json';
+        const [, system, number] = decodeURIComponent(uid).split('::');
+        if (system === SENDER) return json(received(read<Version>(name), number ?? '1'));
         const saved = savedVersions.get(uid);
         if (saved) return json(inState({ ...read<Version>(name), data: saved.data }, saved.state));
         const state = UNFINISHED[uid.split('::')[0] ?? ''];

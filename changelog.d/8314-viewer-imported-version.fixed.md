@@ -1,0 +1,1 @@
+- The viewer opens a composition that this CDR received from another system (`IMPORTED_VERSION`). Its page, its comparison, its edit form and a contribution that changes it could not read one. The page now says from which system the version came, with the commit there and the one here. A party received from another system opens too.
