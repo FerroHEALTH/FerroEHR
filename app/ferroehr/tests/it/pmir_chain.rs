@@ -15,6 +15,7 @@ use crate::pmir_no_holder::{Known, applied, known, next};
 use crate::pmir_refusals::{
     FEED, apply, consumer, merged, message, national, receive, refused, sender, trc,
 };
+use crate::pmir_registry::decided;
 use crate::policy_fixtures::{create, delete};
 use ferroehr::ids::EhrId;
 use ferroehr::service::FerroEhrService;
@@ -160,19 +161,23 @@ async fn a_revert_that_waits_holds_through_the_merges_applied_before_it() {
     let db = testkit::db().await.expect("testkit database");
     let svc = consumer(&db, true).await;
     let [a, b, c, _] = &announced(&svc).await;
-    let notices = [merges(a, b), states(b, &NATS[..2])];
-    receive(&svc, "merge-a", &notices).await;
+    let merge = [merges(a, b), states(b, &NATS[..2])];
+    receive(&svc, "merge-a", &merge).await;
     let revert = [states(a, &["NAT-A"]), states(b, &["NAT-B"])];
     receive(&svc, "revert-a", &revert).await;
-    let notices = [merges(b, c), states(c, &["NAT-B", "NAT-C"])];
-    receive(&svc, "merge-b", &notices).await;
+    let onward = [merges(b, c), states(c, &["NAT-B", "NAT-C"])];
+    receive(&svc, "merge-b", &onward).await;
 
+    // The Registry is asked before the revert and the next merge are decided there.
+    decided(&merge);
     applied(&svc).await;
     assert_eq!(
         reach(&svc, ["NAT-B"]).await,
         [vec![b.ehr]],
         "the merge is applied and its revert is known"
     );
+    decided(&revert);
+    decided(&onward);
     applied(&svc).await;
     applied(&svc).await;
     let two = sorted(vec![b.ehr, c.ehr]);

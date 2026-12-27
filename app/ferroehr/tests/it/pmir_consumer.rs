@@ -47,6 +47,7 @@ use uuid::Uuid;
 use crate::ehr_index_ihe::CLINICAL;
 use crate::fixtures::create_ehr_subject;
 use crate::patient_index::{NATIONAL, identifier, patient, replica, revise, sorted};
+use crate::pmir_registry::apply_next;
 use crate::policy_fixtures::{ISSUER, care_writer, create, granted};
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
@@ -107,6 +108,7 @@ fn merged_patient(merged: &str, survivor: &str) -> Patient {
 
 /// The ITI-93 message `id` reporting `notices`, as FHIR JSON.
 fn message(id: &str, notices: &[Notice]) -> Vec<u8> {
+    crate::pmir_registry::decided(notices);
     let registry = Url::parse(REGISTRY).expect("a URL");
     let destination = Url::parse(FEED).expect("a URL");
     let history = Uuid::now_v7().to_string();
@@ -191,9 +193,7 @@ impl Patients {
         .expect("the announcement is stored");
         assert!(
             matches!(
-                svc.pmir_apply_next(Uuid::now_v7())
-                    .await
-                    .expect("the apply runs"),
+                apply_next(svc).await.expect("the apply runs"),
                 Some(Applied::Applied(_))
             ),
             "the announcement applies"
@@ -281,10 +281,7 @@ async fn a_merge_and_its_revert_apply_on_both_replicas_and_the_split_holds_from_
         vec![patients.ehrs[0]],
         "a merge widens nothing before it is applied"
     );
-    let applied = two
-        .pmir_apply_next(Uuid::now_v7())
-        .await
-        .expect("the apply runs");
+    let applied = apply_next(&two).await.expect("the apply runs");
     assert!(matches!(applied, Some(Applied::Applied(_))), "{applied:?}");
     assert_eq!(
         trc(&one, "NAT-A").await,
@@ -317,10 +314,7 @@ async fn a_merge_and_its_revert_apply_on_both_replicas_and_the_split_holds_from_
     );
     assert_eq!(trc(&two, "NAT-B").await, vec![patients.ehrs[1]]);
 
-    let applied = one
-        .pmir_apply_next(Uuid::now_v7())
-        .await
-        .expect("the apply runs");
+    let applied = apply_next(&one).await.expect("the apply runs");
     assert!(matches!(applied, Some(Applied::Applied(_))), "{applied:?}");
     assert_eq!(trc(&two, "NAT-A").await, vec![patients.ehrs[0]]);
     assert_eq!(trc(&two, "NAT-B").await, vec![patients.ehrs[1]]);
@@ -365,10 +359,7 @@ async fn a_message_applies_to_a_person_stored_with_a_fault() {
     one.pmir_receive(&sender(), Some("application/fhir+json"), &link, FEED)
         .await
         .expect("the link is stored");
-    let applied = one
-        .pmir_apply_next(Uuid::now_v7())
-        .await
-        .expect("the apply runs");
+    let applied = apply_next(&one).await.expect("the apply runs");
     assert!(matches!(applied, Some(Applied::Applied(_))), "{applied:?}");
     assert_eq!(trc(&one, "NAT-A2").await, vec![patients.ehrs[0]]);
 }
@@ -387,17 +378,13 @@ async fn a_redelivered_or_late_message_changes_nothing_a_second_time() {
     }
     assert!(
         matches!(
-            one.pmir_apply_next(Uuid::now_v7())
-                .await
-                .expect("the apply runs"),
+            apply_next(&one).await.expect("the apply runs"),
             Some(Applied::Applied(_))
         ),
         "the message applies"
     );
     assert_eq!(
-        two.pmir_apply_next(Uuid::now_v7())
-            .await
-            .expect("the apply runs"),
+        apply_next(&two).await.expect("the apply runs"),
         None,
         "a redelivery was stored once and applies once"
     );
@@ -411,9 +398,7 @@ async fn a_redelivered_or_late_message_changes_nothing_a_second_time() {
     .expect("the revert is stored");
     assert!(
         matches!(
-            two.pmir_apply_next(Uuid::now_v7())
-                .await
-                .expect("the apply runs"),
+            apply_next(&two).await.expect("the apply runs"),
             Some(Applied::Applied(_))
         ),
         "the message applies"
@@ -426,12 +411,7 @@ async fn a_redelivered_or_late_message_changes_nothing_a_second_time() {
         !late.stored,
         "a message arriving again after a later one is not stored again"
     );
-    assert_eq!(
-        one.pmir_apply_next(Uuid::now_v7())
-            .await
-            .expect("the apply runs"),
-        None
-    );
+    assert_eq!(apply_next(&one).await.expect("the apply runs"), None);
     assert_eq!(trc(&two, "NAT-A").await, vec![patients.ehrs[0]]);
     assert_eq!(
         index(&two, &patients.subject(1)).await,
@@ -455,9 +435,7 @@ async fn an_unlink_stops_resolving_at_receipt_and_a_link_adds_the_identifier() {
     one.pmir_receive(&sender(), Some("application/fhir+json"), &link, FEED)
         .await
         .expect("the link is stored");
-    one.pmir_apply_next(Uuid::now_v7())
-        .await
-        .expect("the apply runs");
+    apply_next(&one).await.expect("the apply runs");
     assert_eq!(
         trc(&two, "NAT-B2").await,
         vec![patients.ehrs[1]],
@@ -480,9 +458,7 @@ async fn an_unlink_stops_resolving_at_receipt_and_a_link_adds_the_identifier() {
         "the unlinked identifier resolves on no replica from receipt"
     );
     assert_eq!(trc(&one, "NAT-B").await, vec![patients.ehrs[1]]);
-    one.pmir_apply_next(Uuid::now_v7())
-        .await
-        .expect("the apply runs");
+    apply_next(&one).await.expect("the apply runs");
     assert_eq!(trc(&two, "NAT-B2").await, Vec::<EhrId>::new());
     assert_eq!(trc(&two, "NAT-B").await, vec![patients.ehrs[1]]);
 }
@@ -502,9 +478,7 @@ async fn a_message_about_a_merged_identity_that_states_neither_merge_nor_revert_
     )
     .await
     .expect("the merge is stored");
-    one.pmir_apply_next(Uuid::now_v7())
-        .await
-        .expect("the apply runs");
+    apply_next(&one).await.expect("the apply runs");
     // NOTE: the merged identity is announced inactive with no replaced-by link: neither its
     // merge nor its revert, which the consumer refuses rather than guesses.
     let deactivated = Patient {
@@ -521,10 +495,7 @@ async fn a_message_about_a_merged_identity_that_states_neither_merge_nor_revert_
     two.pmir_receive(&sender(), Some("application/fhir+json"), &unstated, FEED)
         .await
         .expect("the message is stored");
-    let applied = two
-        .pmir_apply_next(Uuid::now_v7())
-        .await
-        .expect("the apply runs");
+    let applied = apply_next(&two).await.expect("the apply runs");
     assert_eq!(
         applied,
         Some(Applied::Refused(
@@ -553,10 +524,5 @@ async fn a_message_that_departs_from_the_profiles_is_refused_and_stores_nothing(
         )
         .await;
     assert!(refused.is_err(), "a Patient is no message");
-    assert_eq!(
-        one.pmir_apply_next(Uuid::now_v7())
-            .await
-            .expect("the apply runs"),
-        None
-    );
+    assert_eq!(apply_next(&one).await.expect("the apply runs"), None);
 }

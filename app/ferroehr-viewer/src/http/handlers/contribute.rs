@@ -40,7 +40,7 @@ use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::config::Site;
 use crate::http::handlers::compose::{
-    CHANGE_TYPES, Edited, Event, OpenedForm, Refused, context, template_of,
+    CHANGE_TYPES, Edited, Event, OpenedForm, Refused, context, document, raise, template_of,
 };
 use crate::http::handlers::composition::version_uid;
 use crate::http::handlers::lost_answer::committer;
@@ -289,15 +289,15 @@ impl std::fmt::Debug for ContributionInput {
 
 /// Why a staged change gives no version.
 enum Unstaged {
-    /// A field of it is refused.
-    Field(Refused),
+    /// Fields of it are refused.
+    Fields(Vec<Refused>),
     /// A read it needs failed.
     Cdr(CdrError),
 }
 
-impl From<Refused> for Unstaged {
-    fn from(refused: Refused) -> Self {
-        Self::Field(refused)
+impl From<Vec<Refused>> for Unstaged {
+    fn from(refused: Vec<Refused>) -> Self {
+        Self::Fields(refused)
     }
 }
 
@@ -309,10 +309,10 @@ impl From<CdrError> for Unstaged {
 
 /// The refusal of `field` with `code`.
 fn field(field: &str, code: &'static str) -> Unstaged {
-    Unstaged::Field(Refused {
+    Unstaged::Fields(vec![Refused {
         field: field.to_owned(),
         code,
-    })
+    }])
 }
 
 /// The commit a change is staged for: the record, who signed in and where.
@@ -332,7 +332,7 @@ impl Desk<'_> {
     /// The version the staged change `staged` commits.
     ///
     /// # Errors
-    /// Returns [`Unstaged::Field`] for a kind the page does not stage or a
+    /// Returns [`Unstaged::Fields`] for a kind the page does not stage or a
     /// field its form refuses, and [`Unstaged::Cdr`] for a read the CDR
     /// refused or failed.
     async fn change(&self, staged: Staged) -> Result<Change, Unstaged> {
@@ -355,10 +355,8 @@ impl Desk<'_> {
             start: &staged.start,
             setting: &staged.setting,
         };
-        let context = context(self.site, self.composer.as_ref(), &form, event)?;
-        let document = form
-            .document(&staged.values, context, self.locale)
-            .map_err(Refused::from)?;
+        let context = context(self.site, self.composer.as_ref(), &form, event);
+        let document = document(&form, context, &staged.values, self.locale)?;
         let built =
             composition(&document, &wt, self.now).map_err(|_unbuilt| field("values", "refused"))?;
         Ok(Change {
@@ -390,8 +388,8 @@ impl Desk<'_> {
             .map_err(|_unopened| field("values", "unopened"))?;
         let next = edited
             .with_draft(state == VersionLifecycleState::Incomplete)
-            .next(&staged.values, &wt)
-            .map_err(Refused::from)?;
+            .next_or_refusals(&staged.values, &wt)
+            .map_err(|all| all.into_iter().map(Refused::from).collect::<Vec<_>>())?;
         Ok(Change {
             kind,
             replaces: Some(uid),
@@ -483,14 +481,21 @@ pub async fn commit(
         locale,
     };
     let mut changes = Vec::with_capacity(input.changes.len());
+    let mut refusals = Vec::new();
     for (index, staged) in input.changes.into_iter().enumerate() {
         match desk.change(staged).await {
             Ok(change) => changes.push(change),
-            Err(Unstaged::Field(refused)) => {
-                invalid!(format!("changes.{index}.{}", refused.field) => refused.code);
+            Err(Unstaged::Fields(refused)) => {
+                refusals.extend(refused.into_iter().map(|one| Refused {
+                    field: format!("changes.{index}.{}", one.field),
+                    code: one.code,
+                }));
             }
             Err(Unstaged::Cdr(error)) => return failed(&error),
         }
+    }
+    if !refusals.is_empty() {
+        return raise(refusals);
     }
     let audit = Audit {
         committer: committer.stated(known),

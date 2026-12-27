@@ -132,10 +132,10 @@ pub(crate) fn start(
         .context("[pix] needs [server] public_base_url")?;
     let subscription = Subscription::new(pix, &root.at(FEED_PATH))
         .context("building the ITI-94 subscriber of [pix.endpoint]")?;
+    service.spawn_pmir_applier(uuid::Uuid::now_v7(), subscription.clone());
     tokio::spawn(read_back(Arc::clone(service), subscription.clone()));
     tokio::spawn(keep_subscribed(Arc::clone(service), subscription));
     indicators.push(Arc::new(FeedHealth::new(Arc::clone(service))));
-    service.spawn_pmir_applier(uuid::Uuid::now_v7());
     indicators.push(Arc::new(RefusedMessagesHealth::new(
         Arc::clone(service),
         pix.refused_degraded_at,
