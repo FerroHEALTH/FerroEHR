@@ -534,28 +534,37 @@ pub async fn read_root_texts(
     Ok(out)
 }
 
-/// Reads the first stored content version's `(archetype_node_id, category
-/// code)` pair — the two scalars the cross-version invariants compare.
+/// The `archetype_node_id`, category code and template id
+/// [`first_root_and_template`] reads.
+pub type RootAndTemplate = (Option<String>, Option<String>, Option<String>);
+
+/// Reads the first stored content version's `archetype_node_id` and category
+/// code, and the template of the latest version when it holds content — the
+/// scalars an update is compared with.
 ///
 /// Read as text off the materialized body over BOTH storage tiers
 /// (`version`: the read runs before the commit path's thaw, and an
 /// archived first version still fixes the invariants).
 ///
 /// `None` when no content version exists (e.g. every prior version deleted);
-/// either scalar is `None` when the stored body lacks that field.
+/// a scalar is `None` when the stored version lacks it.
 ///
 /// # Errors
 /// Returns [`StorageError::Database`] on a driver failure.
-pub async fn first_version_root(
+pub async fn first_root_and_template(
     tx: &mut PgConnection,
     vo_id: VoId,
-) -> Result<Option<(Option<String>, Option<String>)>, StorageError> {
-    // Two text scalars off the root row, which holds the root's own members:
-    // never an inflate and a Value parse for a two-field comparison.
+) -> Result<Option<RootAndTemplate>, StorageError> {
+    // Text scalars off the root row, which holds the root's own members:
+    // never an inflate and a Value parse for a comparison of fields.
     Ok(sqlx::query_as(
         "SELECT COALESCE(n.data->>'archetype_node_id', \
                          ext.node_archetype_node_id(n.archetype, n.rm_version)), \
-                n.data #>> '{category,defining_code,code_string}' \
+                n.data #>> '{category,defining_code,code_string}', \
+                (SELECT t.template_id FROM vo_head h \
+                 JOIN version t ON t.tier = h.tier AND t.vo_id = h.vo_id \
+                  AND t.sys_version = h.trunk_head_sys_version \
+                 WHERE h.vo_id = f.vo_id AND t.body IS NOT NULL) \
          FROM (SELECT tier, vo_id, content_key FROM version \
                WHERE vo_id = $1 AND body IS NOT NULL \
                ORDER BY sys_version LIMIT 1) f \

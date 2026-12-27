@@ -23,7 +23,9 @@ use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::service::demographic::validate::Container;
-use crate::service::ehr::kind_rules::reject_duplicate_singleton;
+use crate::service::ehr::kind_rules::{
+    creates_one_of_a_kind, refuse_second, reject_duplicate_singleton,
+};
 use crate::service::ehr::status::SubjectColumns;
 use crate::storage::version_repo::gate::{self, Ask, Gate, Shape};
 use crate::system_log::categories::AccessedContent;
@@ -262,7 +264,8 @@ async fn confirmed_gate(
 ///
 /// # Errors
 /// The `VERSIONED_COMPOSITION` cross-version rejections (RM ehr
-/// `versioned_composition.adoc`), the folder item-reference violations (judged
+/// `versioned_composition.adoc`), that of another template, the `409` of a
+/// second object of what an EHR holds one of ([`refuse_second`]), the folder item-reference violations (judged
 /// AFTER the set's own inserts so the verdict never depends on member order; a
 /// violation rolls the whole set back), and the commit-engine
 /// placement/storage/signing errors.
@@ -299,6 +302,15 @@ async fn write_contribution(
             !write.status_commits.is_empty(),
         )
         .await?;
+    }
+    let judged = ehr_id.filter(|_| write.changes.iter().any(|(_, c)| creates_one_of_a_kind(c)));
+    if let Some(ehr_id) = judged {
+        // A set that reactivates its EHR passed the gate above without a lock, and
+        // writes the row later: it takes the exclusive lock before the shared one.
+        if !write.needs_content_permission {
+            crate::storage::ehr_repo::ehr_is_modifiable_locked(&mut tx, ehr_id, true).await?;
+        }
+        crate::storage::ehr_repo::hold_one_of_a_kind(&mut tx, ehr_id).await?;
     }
     // NOTE: BASE Architecture Overview, Access control of access settings: the
     // gate-keeper rule is judged against the settings current in this transaction.
@@ -346,6 +358,15 @@ async fn write_contribution(
     )
     .await
     .map_err(body_target_not_found_is_bad_request)?;
+    if let Some(ehr_id) = judged {
+        let created: Vec<VoId> = outcome
+            .versions
+            .iter()
+            .filter(|v| v.sys_version == 1)
+            .map(|v| v.vo_id)
+            .collect();
+        refuse_second(&mut tx, ehr_id, &created).await?;
+    }
     if let Some(ehr_id) = ehr_id {
         let own: Vec<VoId> = outcome.versions.iter().map(|v| v.vo_id).collect();
         for folder in &write.folder_commits {
@@ -657,9 +678,7 @@ async fn check_typed(
 /// # Errors
 /// [`ServiceError::Unprocessable`] for missing `data`, an unrecognized kind or
 /// failed validation; [`ServiceError::Conflict`] for a duplicate EHR singleton
-/// or folder hierarchy (an EHR holds exactly one `EHR_STATUS`/`EHR_ACCESS` —
-/// RM ehr, EHR class; FOLDER hierarchies follow the CNF
-/// master08-func_tc_ehr_contribution E.2 criterion).
+/// (an EHR holds exactly one `EHR_STATUS`/`EHR_ACCESS`, RM ehr, EHR class).
 async fn create_change(
     cx: &FerroEhrService,
     v: &mut PlannedVersion,
@@ -687,7 +706,7 @@ async fn create_change(
     )
     .await?;
     if let Some(ehr_id) = ehr_id {
-        reject_duplicate_singleton(cx, ehr_id, kind, &body).await?;
+        reject_duplicate_singleton(cx, ehr_id, kind).await?;
     }
     Ok(Change::Create {
         allocated,

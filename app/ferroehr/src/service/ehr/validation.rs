@@ -131,7 +131,7 @@ fn exceeds_node_count(value: &Value, limit: usize) -> bool {
 /// NOTE: the openEHR RM does not define this cardinality; the CNF schedule
 /// records it as "under debate in the openEHR SEC"
 /// (`CNF/docs/platform_test_schedule/master07-func_tc_ehr_composition.adoc`).
-pub(super) fn persistent_template(body: &Body) -> Option<String> {
+pub(in crate::service) fn persistent_template(body: &Body) -> Option<String> {
     (body.category_code() == Some(code::PERSISTENT))
         .then(|| body.template_id().map(str::to_owned))
         .flatten()

@@ -1,0 +1,1 @@
+- A CONTRIBUTION answers `409` for a second live persistent composition of one template in an EHR and `422` for an update that changes the template of a composition, as `POST` and `PUT` do. Of two that create the persistent composition at once, one is stored. Imports, extracts and loaded dumps are not judged by these rules.

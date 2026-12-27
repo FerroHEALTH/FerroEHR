@@ -7,6 +7,7 @@
 //! outbox row, judged again when what the gate read judged moved before it
 //! ran. A set the statement does not cover (another kind, an attestation, a
 //! target whose latest version is not the one named or was created elsewhere,
+//! a creation of what an EHR holds one of,
 //! more members than [`SET_LIMIT`]) commits on the per-member path. No openEHR spec governs how
 //! a commit is run against the database: our own design.
 
@@ -16,6 +17,7 @@ use uuid::Uuid;
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
+use crate::service::ehr::kind_rules::creates_one_of_a_kind;
 use crate::service::write::{ATTEMPTS, Contended, MOVED, Materials};
 use crate::storage::version_repo::fence::FenceHeld;
 use crate::storage::version_repo::gate::{self, Ask, Gate, Shape};
@@ -51,7 +53,8 @@ pub(crate) enum Outcome {
 
 /// Whether `changes` is a set the one statement can cover by its shape alone.
 ///
-/// It is at most [`SET_LIMIT`] COMPOSITION members, none with an attestation,
+/// It is at most [`SET_LIMIT`] COMPOSITION members, none with an attestation
+/// and none creating what an EHR holds one of ([`creates_one_of_a_kind`]),
 /// every modify and delete naming the version it continues as one `system_id`
 /// created, the only versions the statement continues.
 pub(crate) fn covers(changes: &[(AuditInput, Change)], system_id: &str) -> bool {
@@ -59,7 +62,11 @@ pub(crate) fn covers(changes: &[(AuditInput, Change)], system_id: &str) -> bool 
         && changes.iter().all(|(_, change)| match change {
             Change::Create {
                 kind, attestations, ..
-            } => *kind == Kind::Composition && attestations.is_empty(),
+            } => {
+                *kind == Kind::Composition
+                    && attestations.is_empty()
+                    && !creates_one_of_a_kind(change)
+            }
             Change::Modify {
                 kind,
                 attestations,
@@ -299,10 +306,12 @@ enum Placed {
 }
 
 /// The members of `changes`, each with what `gate` found of its target at
-/// `placed`, its modify invariants judged on the gate's first root.
+/// `placed`, its modify invariants judged on the gate's first root and its
+/// template on the stored one.
 ///
 /// # Errors
-/// A modify's `VERSIONED_COMPOSITION` invariant refusal.
+/// A modify's `VERSIONED_COMPOSITION` invariant refusal, or that of another
+/// template.
 fn members(
     changes: Vec<(AuditInput, Change)>,
     placed: Vec<Option<usize>>,
@@ -312,6 +321,10 @@ fn members(
     for ((audit, change), at) in changes.into_iter().zip(placed) {
         let found = at.and_then(|at| gate.targets.get(at));
         if let (Change::Modify { body, .. }, Some(found)) = (&change, found) {
+            crate::validation::versioned::ensure_same_template(
+                found.stored_template.as_deref(),
+                body.template_id(),
+            )?;
             crate::validation::versioned::check_versioned_composition_first_root(
                 found.first_root.clone(),
                 body,

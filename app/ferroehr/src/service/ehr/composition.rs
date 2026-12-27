@@ -747,28 +747,6 @@ pub(super) fn guard_of(gate: &Gate, head: Option<i32>) -> Guard {
     }
 }
 
-/// Refuse an update declaring a different template than the version it
-/// supersedes, a semantic `422`.
-///
-/// The RM ehr `versioned_composition.adoc` pins `archetype_node_id` and
-/// `is_persistent` across versions but not `template_id`, so this convention
-/// is our own design.
-///
-/// # Errors
-/// [`ServiceError::Unprocessable`] on a template-id mismatch.
-fn ensure_same_template(stored: Option<&str>, incoming: Option<&str>) -> Result<(), ServiceError> {
-    match (stored, incoming) {
-        (Some(stored), Some(incoming)) if stored != incoming => Err(ServiceError::content_invalid(
-            Violation::new(format!(
-                "is {incoming} on the update, but the stored composition was committed \
-                 against template {stored} (template_id mismatch)"
-            ))
-            .with_path("COMPOSITION.archetype_details.template_id"),
-        )),
-        _ => Ok(()),
-    }
-}
-
 /// The pre-checks an update is judged on after its `If-Match`, off its gate
 /// read: a deleted tip answers `404` (RM common master06 §Logical Deletion),
 /// an EHR that is not modifiable `409` (RM ehr master04 §EHR Active Status),
@@ -792,5 +770,8 @@ fn ensure_updatable(
     if gate.is_modifiable == Some(false) {
         return Err(crate::versioning::change::precondition::not_modifiable_error(ehr_id));
     }
-    ensure_same_template(target.stored_template.as_deref(), template_id)
+    crate::validation::versioned::ensure_same_template(
+        target.stored_template.as_deref(),
+        template_id,
+    )
 }

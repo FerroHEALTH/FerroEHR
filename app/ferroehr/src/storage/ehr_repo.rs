@@ -27,7 +27,7 @@ use uuid::Uuid;
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
-use crate::ids::EhrId;
+use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
 use crate::storage::version_repo::meta::{CurrentMeta, current_meta_row};
 
@@ -458,36 +458,101 @@ pub async fn existing_vo_roots<'e>(
     .await?)
 }
 
-/// Whether the EHR already has a LIVE folder hierarchy with that root identity.
+/// The class of the advisory lock an EHR's writes take before they add what
+/// the EHR holds one of ([`hold_one_of_a_kind`]), distinct from every other
+/// advisory lock class.
+pub const ONE_OF_A_KIND_LOCK: i32 = 0x0D1E_C7A2;
+
+/// Makes the writes of `ehr_id` that add what an EHR holds one of wait for
+/// each other, to the end of the transaction `tx`.
 ///
-/// The root must carry the given `archetype_node_id` AND name — the LOCATABLE
-/// identity pair that distinguishes same-archetype siblings (RM common, paths:
-/// the name predicate disambiguates same-archetype nodes). Backs the
-/// CONTRIBUTION-route duplicate-directory rejection.
+/// The statement takes the EHR row before the advisory lock, the order every
+/// multi-object writer keeps. No openEHR spec governs how a commit runs
+/// against the database: our own design.
 ///
 /// # Errors
 /// Returns [`StorageError::Database`] on a driver failure.
-pub async fn live_folder_root_exists(
-    pool: &PgPool,
+pub async fn hold_one_of_a_kind(tx: &mut PgConnection, ehr_id: EhrId) -> Result<(), StorageError> {
+    sqlx::query(
+        "WITH e AS MATERIALIZED (SELECT id FROM ehr WHERE id = $2 FOR SHARE) \
+         SELECT pg_advisory_xact_lock($1, hashtext(e.id::text)) FROM e",
+    )
+    .bind(ONE_OF_A_KIND_LOCK)
+    .bind(ehr_id)
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
+/// A version whose like the EHR already holds ([`second_of_a_kind`]).
+#[derive(sqlx::FromRow)]
+pub(crate) struct Second {
+    /// The kind of the versioned object.
+    pub(crate) kind: String,
+    /// The template a COMPOSITION was committed against.
+    pub(crate) template_id: Option<String>,
+    /// The archetype of the root node.
+    pub(crate) archetype: Option<String>,
+    /// The name of the root node.
+    pub(crate) name: Option<String>,
+}
+
+/// One of the objects `created` the EHR holds a second live one of, read on
+/// the transaction `tx` that created them.
+///
+/// A FOLDER hierarchy is one of its root, the pair of archetype and name
+/// (RM common, the name predicate tells siblings of one archetype apart). A
+/// COMPOSITION of the category `persistent` is one of its template. An object
+/// deleted earlier in `tx` is not live. Meant to run under
+/// [`hold_one_of_a_kind`].
+///
+/// # Errors
+/// Returns [`StorageError::Database`] on a driver failure.
+pub(crate) async fn second_of_a_kind(
+    tx: &mut PgConnection,
     ehr_id: EhrId,
-    root_archetype_node_id: &str,
-    root_name: &str,
-) -> Result<bool, StorageError> {
-    Ok(sqlx::query_scalar(
-        "SELECT EXISTS( \
-           SELECT 1 FROM ehr_folder f \
-           JOIN version v ON v.vo_id = f.vo_id \
-           JOIN vo_head h ON h.vo_id = v.vo_id AND h.trunk_head_sys_version = v.sys_version \
-           JOIN node n ON n.vo_id = v.vo_id AND n.sys_version = v.content_key \
-             AND n.num = 0 \
-           WHERE f.ehr_id = $1 AND v.lifecycle_state <> '523' \
-             AND COALESCE(n.data->>'archetype_node_id', ext.node_archetype_node_id(n.archetype, n.rm_version)) = $2 \
-             AND n.name = $3)",
+    created: &[VoId],
+    persistent: &str,
+) -> Result<Option<Second>, StorageError> {
+    Ok(sqlx::query_as(
+        "WITH made AS ( \
+           SELECT v.vo_id, v.kind, v.template_id, n.name, \
+                  COALESCE(n.data->>'archetype_node_id', \
+                           ext.node_archetype_node_id(n.archetype, n.rm_version)) AS archetype, \
+                  n.data #>> '{category,defining_code,code_string}' AS category \
+           FROM vo_head h \
+           JOIN version v ON v.tier = h.tier AND v.vo_id = h.vo_id \
+             AND v.sys_version = h.trunk_head_sys_version \
+           JOIN node n ON n.tier = v.tier AND n.vo_id = v.vo_id \
+             AND n.sys_version = v.content_key AND n.num = 0 \
+           WHERE h.vo_id = ANY($2)) \
+         SELECT m.kind, m.template_id, m.archetype, m.name FROM made m \
+         WHERE (m.kind = 'FOLDER' AND EXISTS ( \
+             SELECT 1 FROM ehr_folder f \
+             JOIN vo_head h ON h.vo_id = f.vo_id \
+             JOIN version v ON v.tier = h.tier AND v.vo_id = h.vo_id \
+               AND v.sys_version = h.trunk_head_sys_version \
+             JOIN node n ON n.tier = v.tier AND n.vo_id = v.vo_id \
+               AND n.sys_version = v.content_key AND n.num = 0 \
+             WHERE f.ehr_id = $1 AND f.vo_id <> m.vo_id AND v.lifecycle_state <> '523' \
+               AND n.name = m.name \
+               AND COALESCE(n.data->>'archetype_node_id', \
+                            ext.node_archetype_node_id(n.archetype, n.rm_version)) \
+                   = m.archetype)) \
+            OR (m.kind = 'COMPOSITION' AND m.category = $3 AND EXISTS ( \
+             SELECT 1 FROM version v \
+             JOIN vo_head h ON h.vo_id = v.vo_id AND h.trunk_head_sys_version = v.sys_version \
+             JOIN node n ON n.tier = v.tier AND n.vo_id = v.vo_id \
+               AND n.sys_version = v.content_key AND n.num = 0 \
+             WHERE v.ehr_id = $1 AND v.kind = 'COMPOSITION' AND v.vo_id <> m.vo_id \
+               AND v.lifecycle_state <> '523' AND v.template_id = m.template_id \
+               AND n.data #>> '{category,defining_code,code_string}' = $3)) \
+         LIMIT 1",
     )
     .bind(ehr_id)
-    .bind(root_archetype_node_id)
-    .bind(root_name)
-    .fetch_one(&mut *acquire(pool).await?)
+    .bind(created)
+    .bind(persistent)
+    .fetch_optional(tx)
     .await?)
 }
 

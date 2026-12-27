@@ -1,0 +1,1 @@
+- One directory root is created once in an EHR, also when one CONTRIBUTION creates it twice or two writes create it at once: the second is refused with `409` and nothing of its set is stored. A CONTRIBUTION that deletes the directory and creates it again is accepted.

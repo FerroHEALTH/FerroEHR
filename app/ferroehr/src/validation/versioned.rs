@@ -33,9 +33,12 @@ use crate::validation::category::code;
 ///   version's — the persistence category (`431|persistent|`) is fixed for
 ///   the container's life.
 ///
+/// With them runs [`ensure_same_template`] against the latest version, off the
+/// same read.
+///
 /// # Errors
-/// [`ServiceError::Unprocessable`] naming the violated invariant (→ 422);
-/// [`ServiceError::Database`] if the first-version root read fails.
+/// [`ServiceError::Unprocessable`] naming the violated invariant, or on another
+/// template (→ 422); [`ServiceError::Database`] if the read fails.
 pub(crate) async fn check_versioned_composition_invariants(
     tx: &mut PgConnection,
     vo_id: VoId,
@@ -44,8 +47,38 @@ pub(crate) async fn check_versioned_composition_invariants(
     // NOTE: no openEHR spec governs the `spec_profile` gate — our own
     // design/extension: this write-path read compares two root fields and
     // serves nothing, so it stays ungated.
-    let first_root = crate::storage::node_repo::first_version_root(tx, vo_id).await?;
-    check_versioned_composition_first_root(first_root, body)
+    let Some((archetype, category, template)) =
+        crate::storage::node_repo::first_root_and_template(tx, vo_id).await?
+    else {
+        return Ok(());
+    };
+    ensure_same_template(template.as_deref(), body.template_id())?;
+    check_versioned_composition_first_root(Some((archetype, category)), body)
+}
+
+/// Refuse an update declaring a different template than the version it
+/// supersedes, a semantic `422`.
+///
+/// The RM ehr `versioned_composition.adoc` pins `archetype_node_id` and
+/// `is_persistent` across versions but not `template_id`, so this convention
+/// is our own design.
+///
+/// # Errors
+/// [`ServiceError::Unprocessable`] on a template-id mismatch.
+pub(crate) fn ensure_same_template(
+    stored: Option<&str>,
+    incoming: Option<&str>,
+) -> Result<(), ServiceError> {
+    match (stored, incoming) {
+        (Some(stored), Some(incoming)) if stored != incoming => Err(ServiceError::content_invalid(
+            Violation::new(format!(
+                "is {incoming} on the update, but the stored composition was committed \
+                 against template {stored} (template_id mismatch)"
+            ))
+            .with_path("COMPOSITION.archetype_details.template_id"),
+        )),
+        _ => Ok(()),
+    }
 }
 
 /// The pure half of [`check_versioned_composition_invariants`]: compare the
