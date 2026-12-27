@@ -190,7 +190,7 @@ impl Builder<'_> {
         };
         let child = match held {
             Some(tree)
-                if !joins_operands(tree) && !(read && matches!(tree, ContainsTree::Or(..))) =>
+                if !(joins_operands(tree) || read && matches!(tree, ContainsTree::Or(..))) =>
             {
                 if let Some((_, types)) = &folder {
                     self.each_referred_to(types, tree)?;

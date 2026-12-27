@@ -63,7 +63,7 @@ pub(super) enum Place {
 impl Place {
     /// The types of the leading steps of `path` that are node rows of their own:
     /// an object below a node holds none.
-    fn nodes<'p>(self, path: &'p PredicatePath) -> &'p [TypeSet] {
+    fn nodes(self, path: &PredicatePath) -> &[TypeSet] {
         match self {
             Self::Row => &path.nodes,
             Self::Object => &[],
@@ -72,7 +72,7 @@ impl Place {
 
     /// How many of the names of `path` lead to each node row and each list it
     /// goes through, shortest first.
-    fn opened<'p>(self, path: &'p PredicatePath) -> impl Iterator<Item = usize> + use<'p> {
+    fn opened(self, path: &PredicatePath) -> impl Iterator<Item = usize> + use<'_> {
         let nodes = self.nodes(path).len();
         let lists = path.lists.iter().copied().filter(move |end| *end > nodes);
         (1..=nodes).chain(lists)
@@ -80,7 +80,7 @@ impl Place {
 
     /// The first `end` steps of `path`: their names, and the types of the node
     /// rows among them.
-    fn steps<'p>(self, path: &'p PredicatePath, end: usize) -> Steps<'p> {
+    fn steps(self, path: &PredicatePath, end: usize) -> Steps<'_> {
         let nodes = self.nodes(path);
         Steps {
             names: path.names.get(..end).unwrap_or_default(),
