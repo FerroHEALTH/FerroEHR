@@ -1,0 +1,60 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: BUSL-1.1
+
+# .github/workflows/compile-check.yml
+#
+# Clippy over named packages of one branch, on request and nothing else: the
+# compile check of ci.yml's clippy job without the rest of the pipeline, so a
+# change is known to compile before it opens a pull request. It judges no
+# merge: `conclusion` in ci.yml stays the one required check. It saves no
+# cache and holds no secret.
+#
+#   gh workflow run compile-check.yml --ref <branch> -f packages="<package> <package>"
+name: Compile check
+
+on:
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: "Packages to check, separated by a space"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: compile-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  clippy:
+    name: compile check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read # the checkout
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The cache that ci.yml's clippy job saves on main: its key holds the id of
+      # the job, so this job has the same one.
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+        with:
+          components: clippy
+          cache-save-if: false
+      # `CARGO_BUILD_WARNINGS=deny` denies the warnings at the end, so one run
+      # names every finding (https://doc.rust-lang.org/cargo/reference/config.html#buildwarnings).
+      - name: clippy over the named packages
+        env:
+          CARGO_BUILD_WARNINGS: deny
+          PACKAGES: ${{ inputs.packages }}
+        run: |
+          set -euo pipefail
+          read -ra names <<<"$PACKAGES"
+          args=()
+          for name in "${names[@]}"; do
+            [[ "$name" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || { echo "::error::'$name' is no package name"; exit 1; }
+            args+=(-p "$name")
+          done
+          cargo clippy --locked "${args[@]}" --all-targets --all-features --keep-going
