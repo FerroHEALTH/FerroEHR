@@ -13,9 +13,7 @@ use ferroehr::service::FerroEhrService;
 
 use crate::fixtures::create_ehr;
 use crate::service_aql_committer::{commit_as, person};
-use crate::storage_plans::{
-    EXPLAIN, Scan, analyze_as_autovacuum, aql_sql_with, explain_aql, render, scans,
-};
+use crate::storage_plans::{Scan, analyze_as_autovacuum, aql_sql_with, explain_aql, render, scans};
 
 /// The indexes the scans of `relation` read.
 fn indexes<'a>(scans: &'a [Scan], relation: &str) -> Vec<&'a str> {

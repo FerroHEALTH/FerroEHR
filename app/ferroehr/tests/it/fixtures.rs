@@ -223,7 +223,7 @@ pub(crate) fn tree(raw: impl AsRef<str>) -> TreeId {
 pub(crate) async fn relationship_now(
     svc: &ferroehr::service::FerroEhrService,
     raw: impl AsRef<str>,
-) -> Result<Value, ferroehr::service::ServiceError> {
+) -> Result<Value, ferroehr::error::ServiceError> {
     let vo_id = object(raw);
     let history = svc
         .party_relationship_revision_history(vo_id)

@@ -1670,7 +1670,8 @@ async fn an_archive_without_a_member_version_6_always_writes_is_refused_naming_i
         .load_ehrs(dir.clone())
         .await
         .expect_err("an archive that lacks the member must be refused");
-    let mut causes = std::iter::successors(Some(&error as &dyn std::error::Error), |e| e.source());
+    let refusal: &dyn std::error::Error = &error;
+    let mut causes = std::iter::successors(Some(refusal), |e| e.source());
     assert!(
         causes.any(|cause| cause.to_string().contains("signature_client_supplied")),
         "the refusal names the member: {error:?}"
