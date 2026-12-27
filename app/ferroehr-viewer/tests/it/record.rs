@@ -8,8 +8,9 @@
 
 use std::collections::BTreeMap;
 
-use app::cdr::filed::{PROBLEM_SECTIONS, PROBLEMS};
-use app::cdr::record::VITALS;
+use app::cdr::drafts::DRAFTS;
+use app::cdr::filed::{ALLERGIES, MEDICATION, PROBLEM_SECTIONS, PROBLEMS};
+use app::cdr::record::{RECENT, RESULTS, VITALS};
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
 use serde::Serialize;
 use wiremock::matchers::{
@@ -27,6 +28,12 @@ const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
 #[derive(Serialize)]
 struct RecordQuery<'a> {
     q: &'a str,
+    query_parameters: BTreeMap<&'a str, &'a str>,
+}
+
+/// The compositions the query of the finished versions names.
+#[derive(Serialize)]
+struct Finished<'a> {
     query_parameters: BTreeMap<&'a str, &'a str>,
 }
 
@@ -197,6 +204,56 @@ async fn a_list_whose_sections_do_not_read_is_drawn_as_its_failure() {
         .assert_inertia()
         .equals("problems.state", "failed")
         .equals("problems.failure.status", 503);
+}
+
+/// Answers the query `aql` over the record with `rows`, before its fixture.
+async fn answer_rows(viewer: &Viewer, aql: &str, rows: &str) {
+    Mock::given(method("POST"))
+        .and(path(AQL))
+        .and(body_partial_json(RecordQuery {
+            q: aql,
+            query_parameters: BTreeMap::from([("ehr_id", EHR)]),
+        }))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_raw(format!(r#"{{"rows":[{rows}]}}"#), "application/json"),
+        )
+        .with_priority(1)
+        .mount(&viewer.cdr)
+        .await;
+}
+
+/// A problem that came back after a dated remission is a current illness, and the
+/// page keeps the date beside its state (`problem_diagnosis` `at0030`, "resolution or
+/// remission").
+#[tokio::test]
+async fn a_stated_status_wins_over_a_date_of_remission() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let row = |name: &str, phase: &str, remission: &str| {
+        format!(
+            r#"["4d5e6f7a-3b4c-4d5e-9f0a-1b2c3d4e5f6a::example.cdr::1","532",{{"_type":"PARTY_SELF"}},
+            "{name}",null,null,"2019",null,"Dr Kim Example","2021-08",
+            null,null,null,null,null,null,null,{phase},null,{remission}]"#
+        )
+    };
+    let rows = [
+        row("Breast cancer", r#""at0097""#, "null"),
+        row("Lymphoma", "null", r#""at0090""#),
+        row("Fractured wrist", "null", "null"),
+    ];
+    answer_rows(&viewer, PROBLEMS, &rows.join(",")).await;
+    viewer.serve_record().await.expect("the record's reads");
+    viewer
+        .app
+        .get(format!("/patients/{EHR}/problems"))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_inertia()
+        .equals("problems.value.0.standing", "relapsed")
+        .equals("problems.value.0.resolved", "2021-08")
+        .equals("problems.value.1.standing", "remission")
+        .equals("problems.value.2.standing", "resolved");
 }
 
 #[tokio::test]
@@ -592,4 +649,142 @@ async fn a_record_the_cdr_does_not_name_opens_its_administration() {
         answer.assert_ok();
         answer.assert_inertia().equals("record", ());
     }
+}
+
+/// The versioned object of a composition whose latest version is a draft.
+const DRAFTED: &str = "2b3c4d5e-1f2a-4b3c-9d4e-5f6a7b8c9d0e";
+
+/// RM 1.2.0 common, "Version Lifecycle": an `incomplete` version may be partial
+/// and is not reviewed, so each list says on its row that it is one.
+#[tokio::test]
+async fn every_list_of_a_record_marks_the_rows_of_a_draft() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let entry = |state: &str, cells: &str| {
+        format!(r#"["{DRAFTED}::example.cdr::3","{state}",{{"_type":"PARTY_SELF"}},{cells}]"#)
+    };
+    let both = |cells: &str| format!("{},{}", entry("553", cells), entry("532", cells));
+    for (aql, rows) in [
+        (PROBLEMS, both(r#""Asthma""#)),
+        (MEDICATION, both(r#""Amoxicillin 500 mg""#)),
+        (ALLERGIES, both(r#""Latex""#)),
+        (RESULTS, both(r#""Blood tests","Potassium",4.1"#)),
+        (
+            VITALS[1].1.as_str(),
+            entry("553", r#""2026-12-18T10:42:00Z",104,"H","/min""#),
+        ),
+        (
+            RECENT,
+            format!(
+                r#"["{DRAFTED}::example.cdr::3","801","Laboratory results"],
+                ["{DRAFTED}::example.cdr::2","532","Laboratory results"]"#
+            ),
+        ),
+    ] {
+        answer_rows(&viewer, aql, &rows).await;
+    }
+    viewer.serve_record().await.expect("the record's reads");
+    let summary = viewer
+        .app
+        .get(format!("/patients/{EHR}"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    let summary = summary.assert_inertia();
+    for list in ["problems", "medication", "allergies"] {
+        summary
+            .equals(&format!("summary.{list}.value.0.draft"), "incomplete")
+            .equals(
+                &format!("summary.{list}.value.1.draft"),
+                Option::<String>::None,
+            );
+    }
+    summary
+        .equals("summary.recent.value.0.draft", "abandoned")
+        .equals("summary.recent.value.1.draft", Option::<String>::None)
+        .equals("summary.vitals.value.1.draft", "incomplete")
+        .equals("summary.vitals.value.0.draft", Option::<String>::None);
+    for (page, list) in [
+        ("problems", "problems"),
+        ("medication", "orders"),
+        ("results", "results"),
+    ] {
+        viewer
+            .app
+            .get(format!("/patients/{EHR}/{page}"))
+            .cookie(SESSION_COOKIE, &session)
+            .await
+            .assert_inertia()
+            .equals(&format!("{list}.value.0.draft"), "incomplete")
+            .equals(&format!("{list}.value.1.draft"), Option::<String>::None);
+    }
+}
+
+/// A row without a state could be a draft, so its list is not drawn as finished.
+#[tokio::test]
+async fn a_list_whose_rows_name_no_state_is_drawn_as_its_failure() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let row = format!(r#"["{DRAFTED}::example.cdr::3",null,{{"_type":"PARTY_SELF"}},"Latex"]"#);
+    answer_rows(&viewer, ALLERGIES, &row).await;
+    viewer.serve_record().await.expect("the record's reads");
+    viewer
+        .app
+        .get(format!("/patients/{EHR}"))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_inertia()
+        .equals("summary.allergies.state", "failed");
+}
+
+/// A draft over a finished version takes its place in every list, so the
+/// summary leads to both; a draft that was never finished hides nothing.
+#[tokio::test]
+async fn the_summary_leads_to_the_finished_version_beneath_a_draft() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let first = "3c4d5e6f-2a3b-4c5d-8e9f-0a1b2c3d4e5f";
+    let never = "4d5e6f7a-3b4c-4d5e-9f0a-1b2c3d4e5f6a";
+    let drafts = format!(
+        r#"["{DRAFTED}::example.cdr::4","553","Laboratory results"],
+        ["{first}::example.cdr::1","553","Nursing note"],
+        ["{never}::example.cdr::2","801","Admission note"]"#
+    );
+    answer_rows(&viewer, DRAFTS, &drafts).await;
+    Mock::given(method("POST"))
+        .and(path(AQL))
+        .and(body_string_contains("CONTAINS VERSIONED_OBJECT vo"))
+        .and(body_partial_json(Finished {
+            query_parameters: BTreeMap::from([
+                ("ehr_id", EHR),
+                ("object0", DRAFTED),
+                ("object1", never),
+            ]),
+        }))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            format!(r#"{{"rows":[["{DRAFTED}::example.cdr::2"],["{DRAFTED}::example.cdr::1"]]}}"#),
+            "application/json",
+        ))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    viewer.serve_record().await.expect("the record's reads");
+    let page = viewer
+        .app
+        .get(format!("/patients/{EHR}"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_inertia()
+        .has_count("summary.drafts.value", 1)
+        .equals("summary.drafts.value.0.name", "Laboratory results")
+        .equals("summary.drafts.value.0.draft", "incomplete")
+        .equals(
+            "summary.drafts.value.0.composition",
+            format!("{DRAFTED}::example.cdr::4"),
+        )
+        .equals(
+            "summary.drafts.value.0.finished",
+            format!("{DRAFTED}::example.cdr::2"),
+        )
+        .equals("summary.drafts.value.0.number", 2)
+        .equals("summary.moreDrafts", false);
 }

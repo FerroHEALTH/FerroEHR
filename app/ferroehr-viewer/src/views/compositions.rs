@@ -10,6 +10,7 @@ use std::fmt;
 use serde::Serialize;
 
 use crate::cdr::compositions::Listed;
+use crate::cdr::lifecycle::Draft;
 use crate::views::part::Part;
 
 /// One composition of the page, as the page draws it.
@@ -18,6 +19,8 @@ use crate::views::part::Part;
 pub struct Row {
     /// The version id, `{uuid}::{system}::{version}`.
     pub uid: Option<String>,
+    /// Whether that version is a draft, `None` for a finished one.
+    pub draft: Option<Draft>,
     /// The name.
     pub name: Option<String>,
     /// The template id.
@@ -50,6 +53,7 @@ impl From<Listed> for Row {
         let version = listed.uid.as_deref().and_then(version_of);
         Self {
             uid: listed.uid,
+            draft: listed.draft,
             name: listed.name,
             template: listed.template,
             composer: listed.composer,
@@ -115,6 +119,7 @@ mod tests {
     fn listed(uid: Option<&str>) -> Listed {
         Listed {
             uid: uid.map(str::to_owned),
+            draft: None,
             name: None,
             template: None,
             composer: None,

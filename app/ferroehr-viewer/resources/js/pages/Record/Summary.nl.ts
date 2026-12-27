@@ -6,6 +6,13 @@ import type * as en from './Summary.en';
 /** The words of `pages/Record/Summary.tsx` in Dutch. */
 export const summary: typeof en.summary = {
     tab: 'Samenvatting',
+    overFinished: {
+        one: '{count} concept vervangt een afgeronde versie in de lijsten.',
+        other: '{count} concepten vervangen een afgeronde versie in de lijsten.',
+    },
+    finishedVersion: 'Afgeronde versie',
+    finishedNumber: 'Afgeronde versie {number}',
+    moreDrafts: 'Het dossier bevat meer concepten dan er zijn gelezen.',
     recent: 'Recente composities',
     all: 'Alle {count}',
     allPlain: 'Alle',

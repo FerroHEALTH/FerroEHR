@@ -30,6 +30,7 @@ pub mod contribute;
 pub mod contributions;
 pub mod dashboard;
 pub mod directory;
+pub mod drafts;
 pub mod ehrs;
 pub mod extract;
 pub mod filed;

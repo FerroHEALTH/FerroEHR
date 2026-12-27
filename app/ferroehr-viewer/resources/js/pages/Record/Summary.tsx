@@ -25,24 +25,38 @@ import type { ReactNode } from 'react';
 import { AboutNote } from '@/components/AboutNote';
 import { CutNote } from '@/components/CutNote';
 import { EmptyList } from '@/components/ArchivedNote';
+import { DraftNote } from '@/components/DraftNote';
 import { FailureNote } from '@/components/FailureNote';
 import { useFiledUnder } from '@/components/FiledUnder';
+import { OverFinished, type Unfinished } from '@/components/OverFinished';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RecordedTime } from '@/components/RecordedTime';
 import { VitalSigns } from '@/components/VitalSigns';
 import { useViewerMessages } from '@/lang';
-import { isActiveOrder, isOpenOrder, orderStatus, problemsIn, useOnset } from '@/lib/clinical';
+import { isActiveOrder, isOpenOrder, orderStatus, problemsIn, useEnded, useOnset } from '@/lib/clinical';
 import { useRecorded } from '@/lib/use-recorded';
 import { archivedSince, compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { About, Order, Part, PatientRow, Problem, Reading, Sections } from '@/types/view';
+import type { About, Draft, Order, Part, PatientRow, Problem, Reading, Sections } from '@/types/view';
 
 /** A composition of the recent list (`views::record::Recent`). */
-type Recent = { composition: string | null; name: string | null; composer: string | null; start: string | null };
+type Recent = {
+    composition: string | null;
+    draft: Draft | null;
+    name: string | null;
+    composer: string | null;
+    start: string | null;
+};
 
 /** An entry a rail card draws: what it names and the details beside it. */
-type Item = { about: About | null; composition: string | null; title: string | null; details: string[] };
+type Item = {
+    about: About | null;
+    composition: string | null;
+    draft: Draft | null;
+    title: string | null;
+    details: string[];
+};
 
 /** An allergy or intolerance (`views::record::Item`). */
 type Allergy = Item & { certainty: Certainty | null; sections: Sections };
@@ -59,6 +73,8 @@ const isPast = (row: Allergy): row is PastAllergy => row.certainty === 'resolved
 /** The summary's lists (`views::record::Summary`). */
 type Summary = {
     total: Part<number>;
+    drafts: Part<Unfinished[]>;
+    moreDrafts: boolean;
     recent: Part<Recent[]>;
     problems: Part<Problem[]>;
     medication: Part<Order[]>;
@@ -104,6 +120,7 @@ function Rail({
                 {part.value.map((item, index) => (
                     <li key={index} className="flex flex-col">
                         <span className="text-sm font-medium">{item.title ?? t.unnamed}</span>
+                        <DraftNote draft={item.draft} />
                         <AboutNote about={item.about} />
                         {item.details.length > 0 ? (
                             <span className="text-muted-foreground text-sm">{item.details.join(' · ')}</span>
@@ -159,6 +176,7 @@ function PastAllergies({ rows }: Readonly<{ rows: PastAllergy[] }>) {
                             .filter((words) => words !== null)
                             .join(' · ')}
                     </span>
+                    <DraftNote draft={row.draft} />
                     <AboutNote about={row.about} />
                 </li>
             ))}
@@ -190,6 +208,8 @@ export default function RecordSummary({
     const { number } = useFormat();
     const { written } = useRecorded();
     const onset = useOnset();
+    const ended = useEnded();
+    const { standings } = useViewerMessages().problems;
     const locale = useLocale();
     const title = record.state === 'read' ? (record.value.name ?? t.unnamedRecord) : t.unnamedRecord;
     const { recent } = summary;
@@ -234,8 +254,14 @@ export default function RecordSummary({
             .map((row) => ({
                 about: row.about,
                 composition: row.composition,
+                draft: row.draft,
                 title: row.name,
-                details: detailed(row.onset ? onset(row.onset) : null, filedUnder(row.sections)),
+                details: detailed(
+                    row.standing === 'relapsed' || row.standing === 'remission' ? standings[row.standing] : null,
+                    ended(row),
+                    row.onset ? onset(row.onset) : null,
+                    filedUnder(row.sections),
+                ),
             })),
     );
     const medication = mapPart(summary.medication, (rows) =>
@@ -245,6 +271,7 @@ export default function RecordSummary({
             .map((row) => ({
                 about: row.about,
                 composition: row.composition,
+                draft: row.draft,
                 title: row.medication,
                 details: detailed(
                     isActiveOrder(row, now) ? null : states[orderStatus(row, now)],
@@ -272,6 +299,7 @@ export default function RecordSummary({
             <Head title={title} />
             <div className="flex flex-col gap-6">
                 <RecordHeader ehrId={ehrId} record={record} active="summary" now={now} />
+                <OverFinished ehrId={ehrId} drafts={summary.drafts} more={summary.moreDrafts} />
                 <div className="grid gap-6 lg:grid-cols-3">
                     <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
                         <VitalSigns ehrId={ehrId} record={record} vitals={summary.vitals} />
@@ -318,16 +346,19 @@ export default function RecordSummary({
                                                             { label: t.composer, value: row.composer ?? '' },
                                                         ]}
                                                     >
-                                                        {row.composition ? (
-                                                            <Link
-                                                                href={compositionHref(ehrId, row.composition)}
-                                                                className="hover:underline"
-                                                            >
-                                                                {row.name ?? t.unnamed}
-                                                            </Link>
-                                                        ) : (
-                                                            (row.name ?? t.unnamed)
-                                                        )}
+                                                        <span className="flex flex-col items-start gap-1">
+                                                            {row.composition ? (
+                                                                <Link
+                                                                    href={compositionHref(ehrId, row.composition)}
+                                                                    className="hover:underline"
+                                                                >
+                                                                    {row.name ?? t.unnamed}
+                                                                </Link>
+                                                            ) : (
+                                                                (row.name ?? t.unnamed)
+                                                            )}
+                                                            <DraftNote draft={row.draft} />
+                                                        </span>
                                                     </TableCell>
                                                     <TableCell phone="under">{row.composer ?? ''}</TableCell>
                                                     <TableCell phone="under" oneLine className="text-muted-foreground">

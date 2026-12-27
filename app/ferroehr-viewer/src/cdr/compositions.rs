@@ -16,16 +16,21 @@
 use std::collections::BTreeMap;
 
 use crate::cdr::CdrError;
+use crate::cdr::lifecycle::Draft;
 use crate::cdr::query::like_literal;
 use openehr_its::rest::generated::query::ResultSet;
 
-/// What every query of the list reads from.
-const FROM: &str = "FROM EHR e CONTAINS COMPOSITION c WHERE e/ehr_id/value = $ehr_id";
+/// What a page of the list reads from.
+const FROM: &str = "FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c \
+     WHERE e/ehr_id/value = $ehr_id";
 
-/// The columns of a page: the version id, the name, the template, the
-/// composer and the start of the context.
-const COLUMNS: &str = "SELECT c/uid/value, c/name/value, \
-     c/archetype_details/template_id/value, c/composer/name, \
+/// What its count reads from: no version is told.
+const COUNTED: &str = "FROM EHR e CONTAINS COMPOSITION c WHERE e/ehr_id/value = $ehr_id";
+
+/// The columns of a page: the version id and its lifecycle state, the name, the
+/// template, the composer and the start of the context.
+const COLUMNS: &str = "SELECT c/uid/value, v/lifecycle_state/defining_code/code_string, \
+     c/name/value, c/archetype_details/template_id/value, c/composer/name, \
      c/context/start_time/value ";
 
 /// The count of the narrowed list.
@@ -120,7 +125,7 @@ impl Narrowing {
     #[must_use]
     pub fn count(&self) -> (String, BTreeMap<String, String>) {
         let (clause, parameters) = self.clause();
-        (format!("{COUNT}{FROM}{clause}"), parameters)
+        (format!("{COUNT}{COUNTED}{clause}"), parameters)
     }
 }
 
@@ -129,6 +134,8 @@ impl Narrowing {
 pub struct Listed {
     /// The version id, `{uuid}::{system}::{version}`.
     pub uid: Option<String>,
+    /// Whether the version is a draft, `None` for a finished one.
+    pub draft: Option<Draft>,
     /// The name.
     pub name: Option<String>,
     /// The template id.
@@ -172,25 +179,27 @@ pub(crate) fn texts(set: ResultSet, width: usize) -> Result<Vec<Vec<Option<Strin
 }
 
 impl Listed {
-    /// The compositions of `set`, one per row of five cells.
+    /// The compositions of `set`, one per row of six cells.
     ///
     /// # Errors
-    /// Returns [`CdrError::Shape`] when a row has another number of cells.
+    /// Returns [`CdrError::Shape`] when a row has another number of cells or no
+    /// lifecycle state.
     pub fn of(set: ResultSet) -> Result<Vec<Self>, CdrError> {
-        Ok(texts(set, 5)?
+        texts(set, 6)?
             .into_iter()
             .map(|row| {
                 let mut cells = row.into_iter();
                 let mut next = || cells.next().flatten();
-                Self {
+                Ok(Self {
                     uid: next(),
+                    draft: Draft::of(next().as_deref())?,
                     name: next(),
                     template: next(),
                     composer: next(),
                     start: next(),
-                }
+                })
             })
-            .collect())
+            .collect()
     }
 }
 

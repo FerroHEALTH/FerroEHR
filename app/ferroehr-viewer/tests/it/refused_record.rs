@@ -268,7 +268,7 @@ async fn every_query_over_a_record_names_it_and_no_other_query_names_one() {
 struct Allergies {
     q: &'static str,
     columns: Vec<()>,
-    rows: Vec<(String, Patient, String, String)>,
+    rows: Vec<(String, &'static str, Patient, String, String)>,
 }
 
 /// The subject of an entry that is about the patient (RM `PARTY_SELF`).
@@ -293,6 +293,7 @@ async fn a_list_the_limit_cuts_off_says_so_and_a_whole_one_does_not() {
             .map(|index| {
                 (
                     String::from(VERSION),
+                    "532",
                     Patient {
                         class: "PARTY_SELF",
                     },

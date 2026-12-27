@@ -19,7 +19,7 @@ function kept(parameters: Parameters) {
     const [templates, composers] = [chosen('template'), chosen('composer')];
     const part = (parameters.name ?? '').replaceAll('*', '').toLowerCase();
     const rows = set.rows.filter(
-        ([, name, template, composer]) =>
+        ([, , name, template, composer]) =>
             !isArchived(parameters.ehr_id) &&
             (name ?? '').toLowerCase().includes(part) &&
             (templates.length === 0 || templates.includes(template ?? '')) &&
@@ -32,7 +32,10 @@ function kept(parameters: Parameters) {
 export const answers: Answer[] = [
     aql(
         'of the compositions of a record',
-        (q) => q.startsWith('SELECT c/uid/value, c/name/value, c/archetype_details/template_id/value, c/composer/name'),
+        (q) =>
+            q.startsWith(
+                'SELECT c/uid/value, v/lifecycle_state/defining_code/code_string, c/name/value, c/archetype_details',
+            ),
         ({ aql: query }) => json(kept(query?.parameters ?? {}).set),
     ),
     aql(
