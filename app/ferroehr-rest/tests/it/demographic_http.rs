@@ -767,28 +767,68 @@ async fn party_relationship_create_is_mounted_with_headers() {
     );
     assert_eq!(
         header(&h, header::LOCATION),
-        Some(format!("{EXT}/demographic/party_relationship/{uid}").as_str())
+        Some(
+            format!(
+                "{EXT}/demographic/versioned_party_relationship/{}/version/{uid}",
+                vo_of(&uid)
+            )
+            .as_str()
+        )
     );
     let v: Value = serde_json::from_str(&body).expect("json body");
     assert_eq!(v["_type"], "PARTY_RELATIONSHIP");
 }
 
+/// The `Location` of a create and of an update answers the version it names,
+/// and the last item of the revision history names the current one (#8418).
 #[tokio::test]
-async fn party_relationship_get_is_mounted() {
+async fn a_relationship_is_read_at_the_location_of_its_version() {
     let (_pg, app) = common::app(common::api_config(false)).await;
-    let ovid = create(&app, "party_relationship", &held_relationship(&app).await).await;
-    let vo = vo_of(&ovid);
+    let relationship = held_relationship(&app).await.to_string();
+    let post = common::req("POST", format!("{EXT}/demographic/party_relationship"))
+        .json(relationship.clone())
+        .build();
+    let (status, created, body) = send(&app, post).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let first = etag_uid(&created);
+    let vo = vo_of(&first);
+    let put = common::req("PUT", format!("{EXT}/demographic/party_relationship/{vo}"))
+        .if_match(format!("W/\"{first}\""))
+        .json(relationship)
+        .build();
+    let (status, updated, body) = send(&app, put).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let second = etag_uid(&updated);
 
-    let req = common::req("GET", format!("{EXT}/demographic/party_relationship/{vo}")).build();
-    let (status, h, body) = send(&app, req).await;
+    for (written, uid) in [(&created, &first), (&updated, &second)] {
+        let at = header(written, header::LOCATION).expect("a Location");
+        let (status, h, body) = get_json(&app, at.to_owned()).await;
+        assert_eq!(status, StatusCode::OK, "{at}: {body}");
+        assert_eq!(
+            header(&h, header::ETAG),
+            Some(format!("W/\"{uid}\"").as_str())
+        );
+        let v: Value = serde_json::from_str(&body).expect("json body");
+        assert_eq!(v["data"]["_type"], "PARTY_RELATIONSHIP");
+        assert_eq!(v["data"]["uid"]["value"], uid.as_str());
+    }
+    assert_eq!(current_relationship(&app, vo).await, second);
+}
 
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        header(&h, header::ETAG),
-        Some(format!("W/\"{ovid}\"").as_str())
-    );
-    let v: Value = serde_json::from_str(&body).expect("json body");
-    assert_eq!(v["_type"], "PARTY_RELATIONSHIP");
+/// The `version_uid` of the current version of the relationship `vo`, the
+/// last item of its revision history (RM common, `REVISION_HISTORY.items`:
+/// "in most-recent-last order").
+async fn current_relationship(app: &Router, vo: &str) -> String {
+    let at = format!("{EXT}/demographic/versioned_party_relationship/{vo}/revision_history");
+    let (status, _h, body) = get_json(app, at).await;
+    assert_eq!(status, StatusCode::OK, "still readable: {body}");
+    let history: Value = serde_json::from_str(&body).expect("json body");
+    history["items"]
+        .as_array()
+        .and_then(|items| items.last())
+        .and_then(|item| item["version_id"]["value"].as_str())
+        .expect("a version")
+        .to_owned()
 }
 
 /// A relationship delete takes the party delete rule (our own extension
@@ -807,10 +847,11 @@ async fn party_relationship_delete_needs_the_version_uid() {
     .build();
     let (status, _h, body) = send(&app, req).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "container id: {body}");
-    let (status, h, body) =
-        get_json(&app, format!("{EXT}/demographic/party_relationship/{vo}")).await;
-    assert_eq!(status, StatusCode::OK, "still readable: {body}");
-    assert_eq!(etag_uid(&h), ovid, "the latest version is unchanged");
+    assert_eq!(
+        current_relationship(&app, &vo).await,
+        ovid,
+        "the latest version is unchanged"
+    );
 
     let req = common::req(
         "DELETE",

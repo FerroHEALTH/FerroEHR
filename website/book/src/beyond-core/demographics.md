@@ -105,9 +105,15 @@ relative to it:
 | Method | Path | Purpose |
 |---|---|---|
 | `POST` | `/demographic/party_relationship` | create a relationship |
-| `GET`/`PUT`/`DELETE` | `/demographic/party_relationship/{uid_based_id}` | read / update / delete |
+| `PUT`/`DELETE` | `/demographic/party_relationship/{uid_based_id}` | update / delete |
 | `GET` | `/demographic/versioned_party_relationship/{versioned_object_uid}/revision_history` | revision history |
-| `GET` | `/demographic/versioned_party_relationship/{versioned_object_uid}/version[/{version_uid}]` | version at a time / by id |
+| `GET` | `/demographic/versioned_party_relationship/{versioned_object_uid}/version/{version_uid}` | one version |
+
+To read a relationship as it stands, read its revision history: the last item
+names the current version, and the read by that id answers it as `data`. The
+`Location` of a create or an update is the address of the version it wrote.
+AQL finds the current relationships of a party by either end:
+`SELECT r FROM PARTY_RELATIONSHIP r WHERE r/target/id/value = $party`.
 
 A `PARTY_RELATIONSHIP` is a versioned object in its own right, not a party, so
 it has its own versioned-container routes rather than appearing under

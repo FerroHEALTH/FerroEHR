@@ -22,7 +22,6 @@
               canonical fragment the version read produced"
 )]
 
-use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use openehr_rm::draft::access_control::terminology::{CareRelationship, Term};
@@ -42,7 +41,6 @@ use crate::party_binding::grants::operation::{Operation, PROVIDER};
 use crate::party_binding::policy_mark::carries;
 use crate::service::FerroEhrService;
 use crate::service::demographic::care_relationship::{Revealed, not_care};
-use crate::service::response::ReadBody;
 use crate::storage::access_projection::EhrSubject;
 use crate::versioning::object_version_id::parse_uid_based_id;
 use crate::versioning::tree::Tree;
@@ -194,33 +192,6 @@ impl FerroEhrService {
         self.care_decided(vo_id, listed).await
     }
 
-    /// [`Self::relationship_revealed`] on the stored `body` a raw read
-    /// serves, parsed only when its text names the `under_care_of` code.
-    ///
-    /// # Errors
-    /// As [`Self::relationship_revealed`], and the fault of a stored body
-    /// that does not parse.
-    pub(super) async fn raw_relationship_revealed(
-        &self,
-        vo_id: VoId,
-        body: &ReadBody,
-    ) -> Result<Option<Revealed>, ServiceError> {
-        let data = match body {
-            ReadBody::Value(value) => Some(Cow::Borrowed(value)),
-            // NOTE: our own design, the stored text is our own jsonb rendering, which escapes no
-            // ASCII, so a body whose text lacks the code carries no care relationship.
-            ReadBody::RawJson(text) if text.bytes().is_ok_and(|b| !names_care(b)) => {
-                return Ok(None);
-            }
-            ReadBody::RawJson(_) => {
-                Some(Cow::Owned(body.clone().into_value().map_err(|error| {
-                    ServiceError::exception(format!("the stored relationship {vo_id}: {error}"))
-                })?))
-            }
-        };
-        self.relationship_revealed(vo_id, data.as_deref()).await
-    }
-
     /// What the request may reveal of the relationship `vo_id` as an
     /// object, decided on its head's fact or, for a head that holds none, on
     /// its last version that holds data; `None` when that is no care
@@ -335,12 +306,6 @@ pub(crate) fn reveal(visible: &[Listed], records: &Records) -> Revealed {
     revealed
 }
 
-/// Whether the stored text `bytes` names the `under_care_of` code.
-fn names_care(bytes: &[u8]) -> bool {
-    let code = CareRelationship::UnderCareOf.code().as_bytes();
-    bytes.windows(code.len()).any(|window| window == code)
-}
-
 /// The care relationship the stored body `data` of `vo_id` states; `None`
 /// when it carries no `under_care_of` code.
 ///
@@ -371,12 +336,9 @@ mod tests {
 
     use super::*;
 
-    /// Only a stored text that names the `under_care_of` code is read
-    /// further, and only a body that carries it is a care relationship.
+    /// Only a body that carries the `under_care_of` code is a care relationship.
     #[test]
     fn only_the_care_code_makes_a_care_relationship() {
-        assert!(names_care(br#"{"code_string":"under_care_of"}"#));
-        assert!(!names_care(br#"{"code_string":"acts_for"}"#));
         let other = json!({ "_type": "PARTY_RELATIONSHIP",
             "name": { "_type": "DV_TEXT", "value": "under care of" } });
         assert_eq!(
