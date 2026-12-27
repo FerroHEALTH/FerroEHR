@@ -101,7 +101,7 @@ impl FerroEhrService {
     /// statement, on `first`, the gate read its planning made, and on a new
     /// one for each later attempt; or hand it back for the per-member path
     /// when a target's latest version is not one this system continues.
-    /// `places` says where the members stand in their request, and which of
+    /// `order` says where the members stand in their request, and which of
     /// them the set is judged on ([`refuse_second`]).
     ///
     /// # Errors
@@ -113,7 +113,7 @@ impl FerroEhrService {
         ehr_id: EhrId,
         (supplied_uid, audit): (Option<Uuid>, &AuditInput),
         changes: Vec<(AuditInput, Change)>,
-        (mut first, places): (Option<Gate>, &Places),
+        (mut first, order): (Option<Gate>, &Places),
     ) -> Result<Outcome, ServiceError> {
         let targets: Vec<VoId> = changes
             .iter()
@@ -158,7 +158,7 @@ impl FerroEhrService {
                 }
                 Placed::Elsewhere => return Err(ServiceError::overloaded(MOVED, Contended)),
             };
-            let members = members(materials.take_first()?, placed, (&gate, places))?;
+            let members = members(materials.take_first()?, placed, (&gate, order))?;
             let set = Set {
                 ehr_id,
                 supplied_uid,
@@ -195,7 +195,7 @@ impl FerroEhrService {
                     ready,
                     (&signing_ctx, held.as_ref().map_or_default(Held::recording)),
                     fence.as_deref(),
-                    places,
+                    order,
                 )
                 .await;
             if let Some(outcome) = self.settle_held(&mut conn, held, outcome).await? {
@@ -207,7 +207,7 @@ impl FerroEhrService {
 
     /// Write `ready` with `recording`, how its one guarded statement takes
     /// the records the caller holds, and in a transaction when a member
-    /// writes rows after it or `places` names one to judge ([`refuse_second`]),
+    /// writes rows after it or `order` names one to judge ([`refuse_second`]),
     /// whose last statement checks `fence`.
     ///
     /// # Errors
@@ -220,14 +220,14 @@ impl FerroEhrService {
         ready: ReadySet<'_>,
         (signing_ctx, recording): (&SigningCtx<'_>, Recording),
         fence: Option<&FenceHeld>,
-        places: &Places,
+        order: &Places,
     ) -> Result<CommittedContribution, ServiceError> {
-        if !places.judged() && !ready.needs_transaction(signing_ctx) {
+        if !order.judged() && !ready.needs_transaction(signing_ctx) {
             return Box::pin(ready.commit(conn, signing_ctx, recording)).await;
         }
         let mut tx = sqlx::Connection::begin(&mut *conn).await?;
         let ehr_id = ready.ehr_id();
-        if places.judged() {
+        if order.judged() {
             crate::storage::ehr_repo::hold_one_of_a_kind(&mut tx, ehr_id).await?;
         }
         // NOTE: our own design (#5762, #7557), the records are held (#6256) before this commit
@@ -235,8 +235,8 @@ impl FerroEhrService {
         let written = Box::pin(ready.commit(&mut tx, signing_ctx, recording)).await;
         self.seams.before_commit_check().await;
         let outcome = written?;
-        if places.judged() {
-            refuse_second(&mut tx, ehr_id, &places.alive(&outcome.versions)).await?;
+        if order.judged() {
+            refuse_second(&mut tx, ehr_id, &order.alive(&outcome.versions)).await?;
         }
         self.fence_hold(&mut tx, fence).await?;
         // NOTE: our own design (#5762), the records commit here, after a last statement read
@@ -323,10 +323,10 @@ enum Placed {
 fn members(
     changes: Vec<(AuditInput, Change)>,
     placed: Vec<Option<usize>>,
-    (gate, places): (&Gate, &Places),
+    (gate, order): (&Gate, &Places),
 ) -> Result<Vec<Member>, ServiceError> {
     let mut members = Vec::with_capacity(changes.len());
-    for (((audit, change), at), place) in changes.into_iter().zip(placed).zip(places.of()) {
+    for (((audit, change), at), place) in changes.into_iter().zip(placed).zip(order.of()) {
         let found = at.and_then(|at| gate.targets.get(at));
         if let (Change::Modify { body, .. }, Some(found)) = (&change, found) {
             crate::validation::versioned::ensure_same_template(

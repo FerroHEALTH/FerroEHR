@@ -459,9 +459,10 @@ pub async fn existing_vo_roots<'e>(
 }
 
 /// The class of the advisory lock an EHR's writes take before they bring to
-/// life what the EHR holds one of, distinct from every other advisory lock
-/// class: a transaction takes it by [`hold_one_of_a_kind`], and the one
-/// statement of `POST /directory` in its guard.
+/// life what the EHR holds one of, distinct from every other lock class.
+///
+/// A transaction takes it by [`hold_one_of_a_kind`], and the one statement of
+/// `POST /directory` in its guard.
 pub const ONE_OF_A_KIND_LOCK: i32 = 0x0D1E_C7A2;
 
 /// Makes the writes of `ehr_id` that bring to life what an EHR holds one of wait for

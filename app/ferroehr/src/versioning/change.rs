@@ -1092,11 +1092,10 @@ pub(crate) async fn commit_contribution(
     ehr_id: Option<EhrId>,
     supplied_uid: Option<Uuid>,
     contribution_audit: &AuditInput,
-    (changes, attests, restriction, places): (
-        Vec<(AuditInput, Change)>,
+    (changes, places): (Vec<(AuditInput, Change)>, &[usize]),
+    (attests, restriction): (
         Vec<PendingAttest>,
         Option<crate::storage::ehr_repo::Restriction>,
-        &[usize],
     ),
     ctx: &SigningCtx<'_>,
 ) -> Result<CommittedContribution, ServiceError> {
