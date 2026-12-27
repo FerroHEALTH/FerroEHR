@@ -318,8 +318,9 @@ impl Projector {
         Ok(rows)
     }
 
-    /// Digest every EHR row that carries a subject and no digest: rows
-    /// written before the projection existed or in another digest form.
+    /// Digest every EHR row that carries a subject and no digest: a run
+    /// that finds the digests in another form clears them first
+    /// ([`access_care::clear`]).
     async fn digest_ehrs(&self, namespace: &str) -> Result<(), StorageError> {
         let mut conn = acquire(&self.clinical).await?;
         loop {

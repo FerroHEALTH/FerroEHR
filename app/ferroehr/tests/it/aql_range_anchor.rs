@@ -550,11 +550,9 @@ async fn seed_times(svc: &FerroEhrService) -> usize {
     committed + 1
 }
 
-/// The statements that fill `event_time` from the stored times, as the v5
-/// migration that introduced the column filled it for the rows stored before
-/// it: the reading the insert path performs, run over rows the test rewrote.
-fn migration_fill() -> Vec<String> {
-    [
+/// The statements that fill `event_time` from the stored times: the reading
+/// the insert path performs, run over rows the test rewrote.
+const FILL_EVENT_TIME: [&str; 2] = [
         "UPDATE clinical.node \
             SET event_time = ext.openehr_timestamp( \
                 CASE WHEN time_compact THEN data ->> 'time' ELSE data #>> '{time,value}' END) \
@@ -563,15 +561,11 @@ fn migration_fill() -> Vec<String> {
             SET event_time = ext.openehr_timestamp( \
                 CASE WHEN origin_compact THEN data ->> 'origin' ELSE data #>> '{origin,value}' END) \
           WHERE rm_type = 'HISTORY'",
-    ]
-    .map(str::to_owned)
-    .to_vec()
-}
+];
 
 /// Rewrites the time of every fifth event and the origin of every fifth
 /// history, counted in the stored order, to a text no ISO 8601 reading has,
-/// which the commit path refuses and only a row stored by an earlier release
-/// can hold, and fills the column as the migration does.
+/// which the commit path refuses, and fills the column.
 async fn store_unreadable_times(pool: &PgPool) -> u64 {
     let mut rewritten = 0;
     for (types, key) in [
@@ -595,13 +589,11 @@ async fn store_unreadable_times(pool: &PgPool) -> u64 {
         .expect("rewrite a stored time")
         .rows_affected();
     }
-    let fill = migration_fill();
-    assert_eq!(fill.len(), 2, "the migration fills events and histories");
-    for statement in fill {
-        sqlx::query(sqlx::AssertSqlSafe(statement))
+    for statement in FILL_EVENT_TIME {
+        sqlx::query(statement)
             .execute(pool)
             .await
-            .expect("fill the column as the migration does");
+            .expect("fill the column");
     }
     rewritten
 }

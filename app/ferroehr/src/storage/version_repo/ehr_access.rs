@@ -3,8 +3,7 @@
 
 //! The reads of the `EHR_ACCESS` objects the access rules decide by.
 //!
-//! One EHR's current body on a commit's own transaction, and the EHRs that
-//! hold none. No openEHR spec governs the storage SQL: our own design.
+//! No openEHR spec governs the storage SQL: our own design.
 
 use sqlx::{PgPool, Row};
 
@@ -12,19 +11,6 @@ use crate::db::acquire::acquire;
 use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
 use crate::storage::stored_text::body_of;
-
-/// Every EHR that holds no `EHR_ACCESS` versioned object.
-///
-/// # Errors
-/// Returns [`StorageError::Database`] on a driver failure.
-pub async fn ehrs_without_ehr_access(pool: &PgPool) -> Result<Vec<EhrId>, StorageError> {
-    const SQL: &str = "SELECT e.id FROM ehr e WHERE NOT EXISTS \
-                       (SELECT 1 FROM vo_head h WHERE h.ehr_id = e.id AND h.kind = 'EHR_ACCESS') \
-                       ORDER BY e.id";
-    Ok(sqlx::query_scalar(SQL)
-        .fetch_all(&mut *acquire(pool).await?)
-        .await?)
-}
 
 /// The current `EHR_ACCESS` body of `ehr_id` as canonical JSON text, read on
 /// the commit's own transaction; `None` when the EHR has none or its current
