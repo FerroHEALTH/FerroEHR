@@ -10,7 +10,7 @@
 //! domain. What somebody wrote in a `PERSON` is never changed, a null flavour
 //! included. The sex is written as the code the template itself binds to the FHIR
 //! `administrative-gender` stated (openEHR AM, ADL2 `master07.13-adl_terminology.adoc`
-//! §Term_bindings Sub-section), and not at all where it binds none (#8369).
+//! §`Term_bindings` Sub-section), and not at all where it binds none (#8369).
 //! No specification governs these rules: our own design (#8337, PMIR
 //! 1.6.0 §2:3.93.4.1.3).
 

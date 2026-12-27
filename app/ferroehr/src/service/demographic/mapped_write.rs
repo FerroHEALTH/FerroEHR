@@ -88,7 +88,7 @@ impl FerroEhrService {
     /// The template alone says what its codes mean, so no mapping from one code
     /// system to another is kept here. A binding names its term by a URI of the
     /// `<system>/id/<code>` form (ADL2 `master07.13-adl_terminology.adoc`
-    /// §Term_bindings Sub-section), or in an OPT 1.4 by a code phrase.
+    /// §`Term_bindings` Sub-section), or in an OPT 1.4 by a code phrase.
     ///
     /// # Errors
     /// The [`Self::web_template`] refusals when the template does not resolve.

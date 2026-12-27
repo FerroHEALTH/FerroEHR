@@ -21,7 +21,7 @@ use uuid::Uuid;
 
 use crate::ids::EhrId;
 use crate::storage::error::StorageError;
-use crate::storage::version_repo::commit::outbox_envelope;
+use crate::storage::version_repo::commit::{outbox_envelope, outbox_version};
 use crate::versioning::object_version_id::TreeId;
 
 /// A legal mark of a whole EHR that keeps its events from every reader.
@@ -46,6 +46,22 @@ struct VersionRow {
     branch_version: i32,
     change_type: String,
     template_id: Option<String>,
+}
+
+impl VersionRow {
+    /// The version as the event of its commit names it.
+    fn entry(&self) -> Value {
+        let tree =
+            TreeId::from_columns(self.trunk_version, self.branch_number, self.branch_version);
+        outbox_version(
+            self.vo_id,
+            &self.kind,
+            self.sys_version,
+            &tree.to_string(),
+            &self.change_type,
+            self.template_id.as_deref(),
+        )
+    }
 }
 
 /// Writes the commits of `ehr_id` again for each reader that caught up while
