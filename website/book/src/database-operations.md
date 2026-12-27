@@ -377,13 +377,16 @@ and on `ehr` while autovacuum has never analyzed it:
 - after it applies the migrations, as the migration credential;
 - at boot, again 1, 5 and 15 minutes later, and then every hour, as each
   store's serving role, so a server that starts on an empty or young store
-  has its parents' statistics within minutes of its first writes.
+  has its parents' statistics within minutes of its first writes;
+- a second after this server has committed its 64th, 256th, 1024th, 4096th and
+  16384th version since it started, on the tables those writes moved past
+  autovacuum's point, so a new store plans its first queries on what it holds.
 
 After `ferroehr load` loads an archive and after `scaleseed seed` seeds a store,
 it analyzes every table of the stores written.
 
-Rows committed one request at a time are left to autovacuum, which analyzes
-them within about a minute of passing that point.
+Between those, rows committed one request at a time are left to autovacuum,
+which analyzes them within about a minute of passing that point.
 
 Without these statistics an AQL `CONTAINS` can read every COMPOSITION's
 nodes. `ANALYZE` needs the `MAINTAIN` privilege on the table, and the

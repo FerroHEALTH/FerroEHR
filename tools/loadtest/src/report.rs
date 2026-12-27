@@ -43,6 +43,9 @@ pub(crate) struct Report {
     pub(crate) p95_ms: f64,
     pub(crate) p99_ms: f64,
     pub(crate) by_operation: BTreeMap<&'static str, OperationReport>,
+    /// The same per operation, each kind run alone after the mix (`--alone`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) alone: Option<BTreeMap<&'static str, OperationReport>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) audit: Option<AuditReport>,
 }
@@ -66,6 +69,27 @@ pub(crate) struct AuditReport {
     pub(crate) page_size: usize,
 }
 
+/// The figures of `timings` per operation kind.
+pub(crate) fn by_operation(timings: &[(Op, Duration)]) -> BTreeMap<&'static str, OperationReport> {
+    let mut by_kind: BTreeMap<&'static str, Vec<Duration>> = BTreeMap::new();
+    for (op, d) in timings {
+        by_kind.entry(op.name()).or_default().push(*d);
+    }
+    by_kind
+        .into_iter()
+        .map(|(name, mut ds)| {
+            ds.sort_unstable();
+            let figures = OperationReport {
+                count: ds.len(),
+                p50_ms: millis(percentile(&ds, 50)),
+                p95_ms: millis(percentile(&ds, 95)),
+                p99_ms: millis(percentile(&ds, 99)),
+            };
+            (name, figures)
+        })
+        .collect()
+}
+
 impl Report {
     /// Summarises `timings`, measured over `elapsed` with `workers` workers.
     pub(crate) fn new(
@@ -75,23 +99,6 @@ impl Report {
     ) -> anyhow::Result<Self> {
         let mut all: Vec<Duration> = timings.iter().map(|(_, d)| *d).collect();
         all.sort_unstable();
-        let mut by_kind: BTreeMap<&'static str, Vec<Duration>> = BTreeMap::new();
-        for (op, d) in timings {
-            by_kind.entry(op.name()).or_default().push(*d);
-        }
-        let by_operation = by_kind
-            .into_iter()
-            .map(|(name, mut ds)| {
-                ds.sort_unstable();
-                let figures = OperationReport {
-                    count: ds.len(),
-                    p50_ms: millis(percentile(&ds, 50)),
-                    p95_ms: millis(percentile(&ds, 95)),
-                    p99_ms: millis(percentile(&ds, 99)),
-                };
-                (name, figures)
-            })
-            .collect();
         let seconds = elapsed.as_secs_f64();
         if seconds <= 0.0 {
             bail!("the measured phase took no time");
@@ -105,7 +112,8 @@ impl Report {
             p50_ms: millis(percentile(&all, 50)),
             p95_ms: millis(percentile(&all, 95)),
             p99_ms: millis(percentile(&all, 99)),
-            by_operation,
+            by_operation: by_operation(timings),
+            alone: None,
             audit: None,
         })
     }
