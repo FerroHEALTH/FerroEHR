@@ -13,18 +13,16 @@ use crate::aql::error::{AqlError, SqlError};
 use crate::aql::ir::Coercion;
 
 use super::ValueMode;
-use super::class::{self, Stored, temporal_kinds};
+use super::class::{self, Stored, TemporalKinds, moment, reading, temporal_kinds};
 use super::expr::{as_text, call, cast};
 
 /// Apply the value coercion to a jsonb extraction base (QUERY master03
 /// §Comparison operators; `DV_ORDERED` ordered-magnitude via `ext.openehr_magnitude`).
 pub(super) fn coerce_value(stored: Stored, mode: ValueMode, types: &[String]) -> Expr {
-    if let ValueMode::Raw(key) = mode {
-        return class::key(stored, key, types);
-    }
-    let base = stored.value;
+    let Stored { value: base, kind } = stored;
     match mode {
-        ValueMode::Projection | ValueMode::Raw(_) => base,
+        ValueMode::Raw(key) => class::key(Stored { value: base, kind }, key, types),
+        ValueMode::Projection => base,
         ValueMode::Value(Coercion::Magnitude) => {
             if types.iter().any(|t| t.starts_with("DV_")) {
                 call("openehr_magnitude", vec![base])
@@ -37,7 +35,7 @@ pub(super) fn coerce_value(stored: Stored, mode: ValueMode, types: &[String]) ->
         // precision, so the leaf reads through the total `ext.openehr_timestamp`
         // — floor completion, NULL for garbage.
         ValueMode::Value(Coercion::Temporal) => {
-            call("openehr_timestamp", vec![temporal_text(base, types)])
+            moment(TemporalKinds::Date, temporal_text(base, types))
         }
         ValueMode::Dated => dated(temporal_text(base, types)),
         // NOTE: QUERY master03 §LIKE takes data that "has a String representation", which the
@@ -77,9 +75,12 @@ fn temporal_text(base: Expr, types: &[String]) -> Expr {
 /// read the instant twice an item.
 fn dated(text: Expr) -> Expr {
     Expr::cust_with_exprs(
-        "(SELECT CASE WHEN dated.instant IS NOT NULL THEN ROW(dated.instant, dated.written) END \
-         FROM (SELECT openehr_timestamp(stored.written) AS instant, stored.written \
-               FROM (SELECT $1 AS written OFFSET 0) stored OFFSET 0) dated)",
+        format!(
+            "(SELECT CASE WHEN dated.instant IS NOT NULL THEN ROW(dated.instant, dated.written) END \
+             FROM (SELECT {} AS instant, stored.written \
+                   FROM (SELECT $1 AS written OFFSET 0) stored OFFSET 0) dated)",
+            reading(TemporalKinds::Date, "stored.written")
+        ),
         [text],
     )
 }
@@ -133,7 +134,7 @@ pub(super) fn coerce_rhs(value: sea_query::Value, coercion: Coercion) -> Result<
             if !matches!(&value, sea_query::Value::String(Some(s)) if temporal_kinds(s).is_some()) {
                 return Err(SqlError::UncoercibleTemporal.into());
             }
-            call("openehr_timestamp", vec![cast(Expr::val(value), "text")])
+            moment(TemporalKinds::Date, cast(Expr::val(value), "text"))
         }
         // A mixed-type comparison that reaches a bound value here has no path
         // opposite it (a function), so the value keeps its own type.

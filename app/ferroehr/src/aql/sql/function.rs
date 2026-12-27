@@ -15,8 +15,8 @@ use crate::aql::error::{AqlError, SqlError};
 use crate::aql::ir::{Coercion, Operand};
 use openehr_query::ast::{BuiltinFunction, DateTimeFunction, NumericFunction, StringFunction};
 
-use super::class::Key;
-use super::expr::{call, cast};
+use super::class::{Key, TemporalKinds, moment};
+use super::expr::cast;
 use super::{Builder, ValueMode};
 
 /// `value`, which `what` gives as a `held`, read as a `wanted`.
@@ -42,7 +42,7 @@ pub(super) fn read_as(
             Expr::cust_with_exprs("to_jsonb($1) #>> '{}'::text[]", [value])
         }
         (_, Coercion::Text | Coercion::Raw) => cast(value, "text"),
-        (Coercion::Text, Coercion::Temporal) => call("openehr_timestamp", vec![value]),
+        (Coercion::Text, Coercion::Temporal) => moment(TemporalKinds::Date, value),
         _ => {
             return Err(SqlError::MismatchedKind {
                 what: what.to_owned(),

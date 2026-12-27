@@ -195,6 +195,15 @@ impl<'a> Candidates<'a> {
     fn moments(self, kinds: TemporalKinds) -> bool {
         self.dated || self.any(kinds.types())
     }
+
+    /// The kinds of date/time that a text of `named` compares with on this leaf.
+    fn kinds(self, named: Option<TemporalKinds>) -> impl Iterator<Item = TemporalKinds> {
+        named
+            .map_or(&[][..], TemporalKinds::each)
+            .iter()
+            .copied()
+            .filter(move |kind| self.moments(*kind))
+    }
 }
 
 /// A stored value as a statement reads it.
@@ -530,28 +539,26 @@ impl Partner {
             sea_query::Value::String(Some(s)) => temporal_kinds(s),
             _ => None,
         };
-        let kinds = kinds.map_or(&[][..], TemporalKinds::each);
         Self::text(cast(Expr::val(value), "text"), kinds, leaf, moment)
     }
 
     /// The partner the string a function gives makes for `leaf`: each row's own
     /// text says whether it is a date or a time, as a literal of it would.
     pub(super) fn computed(text: Expr, leaf: Candidates<'_>) -> Self {
-        Self::text(text, TemporalKinds::Any.each(), leaf, computed_moment)
+        Self::text(text, Some(TemporalKinds::Any), leaf, computed_moment)
     }
 
-    /// The partner the string `text` makes for `leaf`, a date/time of each of
-    /// `kinds` as `named` reads it.
+    /// The partner the string `text` makes for `leaf`, a date/time of `kinds` as
+    /// `named` reads it.
     fn text(
         text: Expr,
-        kinds: &[TemporalKinds],
+        kinds: Option<TemporalKinds>,
         leaf: Candidates<'_>,
         named: fn(TemporalKinds, Expr) -> Expr,
     ) -> Self {
-        let moments = kinds
-            .iter()
-            .filter(|kind| leaf.moments(**kind))
-            .map(|kind| (*kind, named(*kind, text.clone())))
+        let moments = leaf
+            .kinds(kinds)
+            .map(|kind| (kind, named(kind, text.clone())))
             .collect();
         Self::Text { text, moments }
     }
@@ -622,8 +629,7 @@ impl Members {
                 self.flags.insert(b);
             }
             sea_query::Value::String(Some(text)) => {
-                let kinds = temporal_kinds(&text).map_or(&[][..], TemporalKinds::each);
-                for kind in kinds.iter().filter(|kind| leaf.moments(**kind)) {
+                for kind in leaf.kinds(temporal_kinds(&text)) {
                     match kind {
                         TemporalKinds::Time => self.times.push(text.clone()),
                         TemporalKinds::Date | TemporalKinds::Any => self.dates.push(text.clone()),

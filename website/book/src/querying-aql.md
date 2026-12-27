@@ -222,7 +222,9 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   holds the text `3` is unknown to one that holds the number. A date is unknown
   to any string that is no date, under `!=` too. `ORDER BY` sorts dates and
   times first, then numbers, then texts, each by its own order. AQL 1.1.0 does
-  not say how values of two types compare; this reading is FerroEHR's own.
+  not say how values of two types compare; this reading is FerroEHR's own. The
+  [changelog](changelog.md) of 6.0.0 lists the queries that gave other rows before,
+  each with another way to ask it.
 - **Two times with an offset compare on one timeline**: `10:45:00+02:00` is
   `08:45:00Z` and comes before `09:00:00Z`. The openEHR Reference Model asks for
   the offset so that times from different time zones can be compared. FerroEHR's
@@ -230,10 +232,13 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   time zone of the database server, and a time does not wrap at midnight, so
   `23:00-05:00` comes after `23:30Z`.
 - **A date is an instant too**, the start of its day: `2026-06-01` is
-  `2026-06-01T00:00:00`, and a partial date its first day, so `2026-06` is the
-  first of June and no later than `2026-06-01`. A value without an offset is read
-  in the time zone of the database server. openEHR does not say how a partial
-  date or one without an offset compares; this reading is FerroEHR's own.
+  `2026-06-01T00:00:00`, a partial date its first day, and a partial time zero in
+  what it leaves out, so `2026-06` is the first of June and no later than
+  `2026-06-01`. A value without an offset is read in the time zone of the database
+  server. openEHR does not say how a partial date or one without an offset
+  compares; this reading is FerroEHR's own. On a path that holds a date/time alone,
+  such as `c/context/start_time`, a string that is no ISO 8601 date/time is refused
+  with a 400.
 - **A text such as `2026` or `104500` may be a date and a time.** The stored
   value decides: `= '2026'` finds a `DV_DATE` of 2026, a `DV_TIME` of 20:26 and
   the text `2026`.
@@ -260,20 +265,6 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   every text it may be stored as. A string that can be read as a time does not
   (`10:45`, `104500`, and also `12` and `2026`), nor does a `matches` list that
   holds one: narrow such a query by EHR or by archetype.
-- **Queries that answer differently after 6.0.0-rc17.** `V` is the `value` of an
-  `ELEMENT`, `S` is `c/context/start_time`:
-
-  | query | before | now | to ask it another way |
-  |---|---|---|---|
-  | `S >= V`, `V` a `DV_DATE` ("diagnosed before this encounter") | compared the two as instants | no row: a date and a date-time are two types | `S/value >= V/value` |
-  | `S/value >= V/value`, a date kept in a `DV_TEXT` | read the text as a date | no row: a text is no date | store it as a `DV_DATE` |
-  | `V/value <= S/value`, `V` the date of the encounter itself | compared the texts, so the same day counted | the start of the day in the server's time zone; an encounter early that day with an offset ahead of the server is before it | compare with a day: `V/value < '2026-06-02'` |
-  | `V/value >= '2026-06-01'`, a `DV_DATE_TIME` with an offset | compared the texts | by instant, the literal being midnight in the server's time zone | write the offset: `'2026-06-01T00:00:00+02:00'` |
-  | `V/value > '2026-06'`, a `DV_DATE` of 2026-06-01 | the row, as the longer text | no row: both are the first of June | `V/value >= '2026-06'` |
-  | `V/value = S/value`, a `DV_DATE` and midnight of that day | no row | the row | |
-  | `V/value = '2026-06-01T10:00:00Z'` | the same text only | every way that instant is written | `LIKE` finds the text as it is stored |
-  | `V/value < NOW()`, a `DV_TIME` | the row, as text | no row: a time has no date | compare with `CURRENT_TIME()` |
-  | `V/value != 'unknown'`, a date | the row | no row | `V/value != 'unknown' OR V/value > '0001-01-01'` |
 - **Numbers compare exactly**: a Real literal or parameter compares as the
   decimal written, so a magnitude of 17 significant digits equals the same
   literal. A Boolean compared with a number, or a number with a Boolean, is
@@ -314,11 +305,6 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   as it sorts them without `DISTINCT`, by the value and not by its text. A sort
   key must be a selected column. Rows whose keys tie follow their selected
   columns, so pages neither repeat nor skip a row.
-- **Date/time comparisons accept reduced precision** on both sides: openEHR
-  admits partial values (`2019`, `1985-06`), and the engine compares them by
-  flooring to the first instant they contain (a partial date assumes the first
-  month/day, a partial time assumes zero). A comparison value that is not an
-  ISO 8601 date/time at all is refused with a 400.
 
 ### Entries about someone else
 
