@@ -1128,9 +1128,8 @@ pub(crate) async fn commit_contribution(
         let place = places.get(index).copied();
         let mut known = restriction::Known::at(contribution_time);
         known.restriction.clone_from(&restriction);
-        // Each change writes its own `commit_audit` + `version` under the shared
-        // contribution through the folded CTE, at the contribution's one `now()`,
-        // so the signature is computable up front.
+        // Each change writes its own `commit_audit` and `version` under the shared
+        // contribution, at its one `now()`, so the signature is computable up front.
         let (change_committed, _cid, change_references) = apply_change(
             tx,
             CommitScope {
@@ -1146,11 +1145,8 @@ pub(crate) async fn commit_contribution(
         )
         .await
         .map_err(|error| error.at_place(place))?;
-        references.extend(
-            change_references
-                .into_iter()
-                .map(|r| (place.or(Some(index)), r)),
-        );
+        let member = place.or(Some(index));
+        references.extend(change_references.into_iter().map(|r| (member, r)));
         committed.push(change_committed);
     }
     crate::versioning::party_refs::check(tx, &references).await?;
