@@ -637,7 +637,7 @@ impl Work<'_> {
                         .await?
                 }
             };
-            let incomplete = matches!(lifecycle.as_str(), state::INCOMPLETE);
+            let incomplete = state::may_lack_values(&lifecycle);
             let body = decoded(Kind::Person, person.body, incomplete)?;
             let envelope = WriteEnvelope {
                 lifecycle_state: Some(lifecycle),

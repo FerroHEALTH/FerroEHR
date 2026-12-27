@@ -1,0 +1,1 @@
+- A draft that lacks a mandatory value can be abandoned (state `801`) through a CONTRIBUTION with the content it has. The server judged the abandoned version as a complete one and refused it.
