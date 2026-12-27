@@ -351,6 +351,8 @@ async fn a_predicate_on_a_step_asks_of_one_element() {
         ("l/accessor[credential/subject = 'other']/party", 0),
         ("l/action[defining_code/code_string = 'R']", 6),
         ("l/action[defining_code/code_string > 'R']", 0),
+        ("l/action[value = 'read']/defining_code/code_string", 6),
+        ("l/action[value = 'write']/defining_code/code_string", 0),
     ] {
         assert_eq!(ids(&format!("EXISTS {path}")).await, held, "{path}");
         assert_eq!(

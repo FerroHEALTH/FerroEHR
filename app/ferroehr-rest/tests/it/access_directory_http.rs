@@ -185,6 +185,7 @@ async fn a_directory_is_read_without_and_written_back_with_what_is_hidden() {
     assert_eq!(rows(&app, &ehr, &naming(&seen[0])).await.len(), 1);
     assert_eq!(rows(&app, &ehr, &naming(&hidden[0])).await.len(), 0);
     assert_no_row_tells_of(&app, &ehr, &seen, &hidden).await;
+    assert_no_predicate_tells_of(&app, &ehr, &seen, &hidden).await;
 
     let mut renamed = current;
     renamed["name"]["value"] = json!("renamed");
@@ -210,7 +211,6 @@ async fn assert_no_row_tells_of(app: &Router, ehr: &str, seen: &[String; 2], hid
     let none = Vec::<Value>::new();
     let greatest = seen.iter().max().expect("two seen compositions");
     let least = seen.iter().min().expect("two seen compositions");
-    let not_naming = format!("WHERE NOT EXISTS f/items[id/value = '{}']", hidden[0]);
     let all = vec![
         json!(["covered", null]),
         json!(["mixed", seen[1]]),
@@ -250,36 +250,6 @@ async fn assert_no_row_tells_of(app: &Router, ehr: &str, seen: &[String; 2], hid
             "WHERE NOT EXISTS f/items".to_owned(),
             names(&["covered"]),
         ),
-        (
-            "f/name/value".to_owned(),
-            not_naming,
-            names(&["covered", "mixed", "record"]),
-        ),
-        (
-            "f/name/value".to_owned(),
-            format!("WHERE EXISTS f/items[id/value = '{}']", hidden[0]),
-            none.clone(),
-        ),
-        (
-            "f/name/value".to_owned(),
-            format!("WHERE EXISTS f/items[id/value = '{}']", seen[0]),
-            names(&["record"]),
-        ),
-        (
-            "f/name/value".to_owned(),
-            format!("WHERE NOT EXISTS f/items[id/value = '{}']", seen[0]),
-            names(&["covered", "mixed"]),
-        ),
-        (
-            "f/name/value".to_owned(),
-            format!("WHERE NOT EXISTS f/items[id/value != '{}']", seen[0]),
-            names(&["covered", "record"]),
-        ),
-        (
-            format!("COUNT(f/items[id/value = '{}'])", hidden[1]),
-            String::new(),
-            vec![json!([0])],
-        ),
         (format!("COUNT({ID})"), String::new(), vec![json!([2])]),
         ("COUNT(f/items)".to_owned(), String::new(), vec![json!([2])]),
         (
@@ -313,6 +283,54 @@ async fn assert_no_row_tells_of(app: &Router, ehr: &str, seen: &[String; 2], hid
         ["mixed", "record"]
     };
     assert_eq!(rows(app, ehr, &sorted).await, names(&first), "{sorted}");
+}
+
+/// A predicate on the references asks of those the caller may read alone, for
+/// some, for none and for all of them (#8439).
+async fn assert_no_predicate_tells_of(
+    app: &Router,
+    ehr: &str,
+    seen: &[String; 2],
+    hidden: &[String; 2],
+) {
+    let names = |names: &[&str]| names.iter().map(|name| json!([name])).collect::<Vec<_>>();
+    for (select, tail, expected) in [
+        (
+            "f/name/value".to_owned(),
+            format!("WHERE NOT EXISTS f/items[id/value = '{}']", hidden[0]),
+            names(&["covered", "mixed", "record"]),
+        ),
+        (
+            "f/name/value".to_owned(),
+            format!("WHERE EXISTS f/items[id/value = '{}']", hidden[0]),
+            Vec::new(),
+        ),
+        (
+            "f/name/value".to_owned(),
+            format!("WHERE EXISTS f/items[id/value = '{}']", seen[0]),
+            names(&["record"]),
+        ),
+        (
+            "f/name/value".to_owned(),
+            format!("WHERE NOT EXISTS f/items[id/value = '{}']", seen[0]),
+            names(&["covered", "mixed"]),
+        ),
+        (
+            "f/name/value".to_owned(),
+            format!("WHERE NOT EXISTS f/items[id/value != '{}']", seen[0]),
+            names(&["covered", "record"]),
+        ),
+        (
+            format!("COUNT(f/items[id/value = '{}'])", hidden[1]),
+            String::new(),
+            vec![json!([0])],
+        ),
+    ] {
+        let q = format!("SELECT {select} FROM EHR e CONTAINS FOLDER f {tail}");
+        let mut answered = rows(app, ehr, &q).await;
+        answered.sort_by_key(Value::to_string);
+        assert_eq!(answered, expected, "{q}");
+    }
 }
 
 /// Naming a hidden composition in the directory is refused as naming one no
