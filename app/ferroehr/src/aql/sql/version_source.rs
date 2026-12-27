@@ -31,6 +31,9 @@ use super::from::{
 use super::head::is_root_only;
 use super::{Builder, VoGroup};
 
+/// A VERSION operand: its source id and what it contains.
+type Operand<'t> = (usize, Option<&'t Contained>);
+
 /// The content of one version row: its node rows, the root included.
 #[derive(Debug, Clone)]
 pub(super) struct VersionContent {
@@ -198,7 +201,7 @@ impl Builder<'_> {
         &self,
         sid: usize,
         contained: Option<&'t Contained>,
-    ) -> Result<(VersionScope, Option<(usize, Option<&'t Contained>)>), AqlError> {
+    ) -> Result<(VersionScope, Option<Operand<'t>>), AqlError> {
         let Some(Source::Version(outer)) = self.ir.sources.get(sid) else {
             return Err(SqlError::Unsupported("an operand that is no VERSION".to_owned()).into());
         };
