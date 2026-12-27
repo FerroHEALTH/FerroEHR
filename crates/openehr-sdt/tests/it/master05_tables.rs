@@ -2220,8 +2220,8 @@ fn master05_code_phrase() {
     let flat = flat_leaf("DV_TEXT", value);
     let enforced = "RM data_types §CODE_PHRASE declares `terminology_id` and `code_string` \
                     1..1; the flat build REJECTS a CODE_PHRASE leaf without `|code` \
-                    (`FlatError::InvalidValue`) and defaults an absent `|terminology` to \
-                    the template's terminology, else `local`";
+                    (`FlatError::InvalidValue`) and takes an absent `|terminology` from \
+                    the template's terminology, else it is refused";
     check(
         &flat,
         &format!("{LEAF}/_language"),
@@ -2798,7 +2798,7 @@ fn master05_dv_parsable() {
                 At(Str),
                 "Yes",
                 "RM data_types §DV_PARSABLE declares `formalism` 1..1; the flat build \
-                 substitutes an empty string rather than rejecting",
+                 refuses a leaf without it by its key",
             ),
             row("/_charset", At(Sub("|code")), "no", ""),
             row("/_language", At(Sub("|code")), "no", ""),
@@ -2826,7 +2826,7 @@ fn master05_dv_multimedia() {
     merge(&mut value, json!({"thumbnail": multimedia}));
     let flat = flat_leaf("DV_MULTIMEDIA", value);
     let enforced = "RM data_types §DV_MULTIMEDIA declares `media_type` 1..1 and `size` 1..1; \
-                    the flat build omits an absent `|mediatype`/`|size` rather than rejecting";
+                    the flat build refuses a leaf without either by its key";
     check(
         &flat,
         LEAF,

@@ -208,10 +208,14 @@ pub(crate) fn resolve(ctx: Option<&SimNode>, now: &str) -> Result<CtxDefaults, F
     out.instruction_narrative = bare_str("instruction_narrative")?.map(str::to_owned);
 
     if let Some(s) = bare_str("setting")? {
-        out.setting = Some(coded_from_group("setting", s)?);
+        out.setting = Some(group_code("setting", s, "setting")?);
     }
     if let Some(s) = bare_str("action_ism_transition_current_state")? {
-        out.action_ism_current_state = Some(coded_from_group("instruction_states", s)?);
+        out.action_ism_current_state = Some(group_code(
+            "instruction_states",
+            s,
+            "action_ism_transition_current_state",
+        )?);
     }
 
     // Compute into locals first — these read the `id_namespace`/`id_scheme`
@@ -229,6 +233,16 @@ pub(crate) fn resolve(ctx: Option<&SimNode>, now: &str) -> Result<CtxDefaults, F
     out.participations = participations;
     out.links = links;
     Ok(out)
+}
+
+/// The code of `group` the text `token` of `ctx/<key>` names, by its code or its
+/// rubric (master06, "either value or code is accepted").
+///
+/// # Errors
+/// [`FlatError::InvalidValue`] naming the key, for a token the group does not
+/// have.
+fn group_code(group: &str, token: &str, key: &str) -> Result<Obj, FlatError> {
+    coded_from_group(group, token).map_err(|e| e.under(|| format!("ctx/{key}")))
 }
 
 /// The text of the bare `ctx/<name>` value.
@@ -312,12 +326,10 @@ fn resolve_workflow(ctx: &SimNode, d: &CtxDefaults) -> Result<Option<Obj>, FlatE
         return Ok(None);
     };
     let part = |key: &str| suffix_text(wf, "work_flow_id", key);
-    let Some(id) = part("id")? else {
-        return Ok(None);
-    };
     let missing = |key: &str| FlatError::MissingRequiredSuffix {
         key: format!("ctx/work_flow_id|{key}"),
     };
+    let id = part("id")?.ok_or_else(|| missing("id"))?;
     let ty = part("type")?.ok_or_else(|| missing("type"))?;
     let scheme = part("id_scheme")?
         .or(d.id_scheme.as_deref())
@@ -416,6 +428,12 @@ fn resolve_participations(ctx: &SimNode, d: &CtxDefaults) -> Result<Vec<Obj>, Fl
             "PARTICIPATION",
             [("function", o(typed::dv_text(function)?))],
         )?;
+        // `PARTICIPATION.performer` is 1..1, and only the sender knows who took part.
+        if name.is_none() && id.is_none() && identifiers.is_empty() {
+            return Err(FlatError::MissingRequiredSuffix {
+                key: format!("ctx/participation_name:{i}"),
+            });
+        }
         // The performer is a PARTY_IDENTIFIED (master06 §Participation); its
         // identifiers make it identified even without a name.
         let performer = if identifiers.is_empty() {
@@ -438,7 +456,8 @@ fn resolve_participations(ctx: &SimNode, d: &CtxDefaults) -> Result<Vec<Obj>, Fl
         };
         p.put("performer", o(performer))?;
         if let Some(m) = mode {
-            p.put("mode", o(coded_from_group("participation_mode", m)?))?;
+            let key = format!("participation_mode:{i}");
+            p.put("mode", o(group_code("participation_mode", m, &key)?))?;
         }
         out.push(p);
     }
@@ -468,8 +487,12 @@ fn participation_identifiers(node: &SimNode, index: usize) -> Result<Vec<Obj>, F
         by_index.entry(j).or_default().push((field, value));
     }
     by_index
-        .into_values()
-        .map(|fields| crate::flat::map::parties::identifier_from_fields(&fields))
+        .into_iter()
+        .map(|(j, fields)| {
+            crate::flat::map::parties::identifier_from_fields(&fields, || {
+                format!("ctx/participation_identifiers:{index}|id:{j}")
+            })
+        })
         .collect()
 }
 
@@ -482,18 +505,28 @@ fn parse_compact_identifiers(compact: &str, index: usize) -> Result<Vec<Obj>, Fl
         let [issuer, assigner, id, id_type] = parts.as_slice() else {
             return Err(FlatError::InvalidValue {
                 path: format!("ctx/participation_identifiers:{index}"),
-                reason: format!("compact identifier {entry:?} must be issuer::assigner::id::type"),
+                reason: "each compact identifier must be issuer::assigner::id::type".to_owned(),
             });
         };
-        out.push(typed::make(
-            "DV_IDENTIFIER",
-            [
-                ("issuer", s(*issuer)),
-                ("assigner", s(*assigner)),
-                ("id", s(*id)),
-                ("type", s(*id_type)),
-            ],
-        )?);
+        if id.is_empty() {
+            return Err(FlatError::InvalidValue {
+                path: format!("ctx/participation_identifiers:{index}"),
+                reason: "each compact identifier needs its id".to_owned(),
+            });
+        }
+        let mut identifier = access::construct("DV_IDENTIFIER")?;
+        // A part left empty states nothing, so the attribute stays unset.
+        for (field, part) in [
+            ("issuer", issuer),
+            ("assigner", assigner),
+            ("id", id),
+            ("type", id_type),
+        ] {
+            if !part.is_empty() {
+                identifier.put(field, s(*part))?;
+            }
+        }
+        out.push(identifier);
     }
     Ok(out)
 }

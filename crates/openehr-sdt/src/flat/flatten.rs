@@ -193,7 +193,7 @@ fn walk<'a, I: Instance<'a>>(
     if node.has_input() {
         // A value not conforming to the declared leaf type is embedded as `|raw`
         // (master04 §Raw canonical JSON).
-        if !leaf_type_conforms(rm, &node.rm_type) {
+        if !leaf_type_conforms(rm, &node.rm_type) || !map::emit::leaf_survives(rm) {
             out.raw = rm.to_raw();
             // A value `|raw` cannot carry either is left out, and said to be.
             if out.raw.is_some() {

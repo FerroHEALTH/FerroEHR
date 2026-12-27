@@ -7,7 +7,7 @@
 use openehr_rm::v1_2::access;
 use openehr_rm::v1_2::access::{RmObject, RmRef};
 
-use crate::flat::build::{DEFAULT_TIME, is_entry_family};
+use crate::flat::build::is_entry_family;
 use crate::flat::ctx;
 use crate::flat::error::FlatError;
 use crate::flat::typed::{self, Build, Obj, o, s};
@@ -90,6 +90,7 @@ pub(crate) fn apply_node_defaults(
             None => Ok(()),
         },
         "ACTIVITY" => match &defaults.activity_timing {
+            // The formalism of every `timing` example of master05 §§INSTRUCTION, ACTIVITY.
             Some(timing) => obj.or_put("timing", || {
                 Ok(o(typed::make(
                     "DV_PARSABLE",
@@ -131,24 +132,31 @@ fn apply_common_entry_defaults(
 
 /// The OBSERVATION defaults: the HISTORY origin (`ctx/history_origin`, else
 /// the earliest event time, master05 §OBSERVATION, else the context time),
-/// and each EVENT's time, the origin (master06 §time).
+/// and each EVENT's time, the origin (master06 §time), in its `data` and its
+/// `state`, the two histories RM `observation.adoc` gives it.
 fn apply_observation_defaults(
     obj: &mut dyn RmObject,
     defaults: &ctx::CtxDefaults,
 ) -> Result<(), FlatError> {
-    let Some(history) = obj.object_mut("data") else {
-        return Ok(());
-    };
+    for attribute in ["data", "state"] {
+        if let Some(history) = obj.object_mut(attribute) {
+            apply_history_defaults(history, defaults)?;
+        }
+    }
+    Ok(())
+}
+
+/// The origin and event times of one `HISTORY`, where the document states none.
+fn apply_history_defaults(
+    history: &mut dyn RmObject,
+    defaults: &ctx::CtxDefaults,
+) -> Result<(), FlatError> {
     let origin = defaults
         .history_origin
         .clone()
         .or_else(|| earliest_event_time(history))
         .unwrap_or_else(|| defaults.time.clone());
-    if !history.is_set("origin")
-        || typed::str_at(history, &["origin", "value"]) == Some(DEFAULT_TIME)
-    {
-        history.put("origin", o(typed::dv_date_time(&origin)?))?;
-    }
+    history.or_put("origin", || Ok(o(typed::dv_date_time(&origin)?)))?;
     let Some(RmRef::Object(origin_now)) = history.attribute("origin") else {
         return Ok(());
     };
@@ -157,9 +165,7 @@ fn apply_observation_defaults(
         return Ok(());
     };
     for ev in events {
-        if !ev.is_set("time") || typed::str_at(ev, &["time", "value"]) == Some(DEFAULT_TIME) {
-            ev.put("time", o(origin_now.clone_box()))?;
-        }
+        ev.or_put("time", || Ok(o(origin_now.clone_box())))?;
     }
     Ok(())
 }
@@ -170,7 +176,6 @@ fn earliest_event_time(history: &dyn RmObject) -> Option<String> {
     history
         .items("events")?
         .filter_map(|event| typed::str_at(event, &["time", "value"]))
-        .filter(|time| *time != DEFAULT_TIME)
         .filter_map(|time| super::instant::instant(time).map(|at| (at, time)))
         .min_by_key(|(at, _)| *at)
         .map(|(_, time)| time.to_owned())
@@ -186,9 +191,7 @@ fn apply_action_defaults(
         .action_time
         .clone()
         .unwrap_or_else(|| defaults.time.clone());
-    if !obj.is_set("time") || typed::str_at(obj, &["time", "value"]) == Some(DEFAULT_TIME) {
-        obj.put("time", o(typed::dv_date_time(&time)?))?;
-    }
+    obj.or_put("time", || Ok(o(typed::dv_date_time(&time)?)))?;
     let Some(state) = &defaults.action_ism_current_state else {
         return Ok(());
     };

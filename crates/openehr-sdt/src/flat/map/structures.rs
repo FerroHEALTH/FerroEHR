@@ -6,7 +6,7 @@
 //! (`simplified_formats/master05-rm_mapping.adoc`; master04 §"RM Attributes
 //! prefix").
 
-use super::{Attr, data_values, parties};
+use super::{Attr, data_values, known, parties};
 use crate::flat::error::FlatError;
 use crate::flat::sim::SimNode;
 use crate::flat::typed::{self, Build, Obj, o, s};
@@ -27,6 +27,19 @@ pub(super) fn build_rm_attr(
 ) -> Result<Option<(&'static str, Attr)>, FlatError> {
     let name = seg.trim_start_matches('_');
     let first = || occurrences.iter().find(|o| !o.is_empty());
+    if let Some((class, many)) = known::family_class(name) {
+        let at = || format!("{path}/{seg}");
+        if !many {
+            known::refuse_index(occurrences, &at)?;
+        }
+        for (i, node) in occurrences.iter().enumerate() {
+            if node.raw.is_some() {
+                continue;
+            }
+            let at = || if many { format!("{}:{i}", at()) } else { at() };
+            known::refuse_unread(node, class, host_base, &at)?;
+        }
+    }
     // A single-valued family takes its value whole from `|raw` (master04 §Raw
     // canonical JSON) or builds it from the master05 suffixes.
     let single = |types: &[&str], build: fn(&SimNode) -> Result<Obj, FlatError>| {
@@ -38,7 +51,7 @@ pub(super) fn build_rm_attr(
     };
     let leaf = |rm_type: &str| -> Result<Option<Attr>, FlatError> {
         Ok(match first() {
-            Some(o) => data_values::build_leaf(o, rm_type, None)?.map(Attr::object),
+            Some(o) => Some(Attr::object(family_value(o, rm_type, path, seg)?)),
             None => None,
         })
     };
@@ -65,7 +78,13 @@ pub(super) fn build_rm_attr(
         }
         "feeder_audit" => single(&["FEEDER_AUDIT"], build_feeder_audit)?
             .map(|v| ("feeder_audit", Attr::object(v))),
-        "null_flavour" => leaf("DV_CODED_TEXT")?.map(|v| ("null_flavour", v)),
+        "null_flavour" => match first().map(null_flavour_code).transpose()?.flatten() {
+            Some(code) => Some((
+                "null_flavour",
+                Attr::object(super::coded_from_group("null_flavours", code)?),
+            )),
+            None => leaf("DV_CODED_TEXT")?.map(|v| ("null_flavour", v)),
+        },
         "null_reason" => leaf("DV_TEXT")?.map(|v| ("null_reason", v)),
         "guideline_id" | "work_flow_id" => {
             let attr = if name == "guideline_id" {
@@ -73,11 +92,7 @@ pub(super) fn build_rm_attr(
             } else {
                 "workflow_id"
             };
-            first()
-                .map(parties::build_object_ref)
-                .transpose()?
-                .flatten()
-                .map(|v| (attr, Attr::object(v)))
+            single(&["OBJECT_REF"], parties::build_object_ref)?.map(|v| (attr, Attr::object(v)))
         }
         "provider" => single(super::PARTY_PROXY_CLASSES, |o| {
             parties::build_party(o, "PERSON")
@@ -92,10 +107,12 @@ pub(super) fn build_rm_attr(
             Attr::Many(participations(occurrences, seg, path)?),
         )),
         "instruction_details" => match first() {
-            Some(o) => Some((
-                "instruction_details",
-                Attr::object(build_instruction_details(o, &format!("{path}/{seg}"))?),
-            )),
+            Some(o) => {
+                let at = format!("{path}/{seg}");
+                let details = super::raw_value(o, &at, &["INSTRUCTION_DETAILS"])
+                    .unwrap_or_else(|| build_instruction_details(o, &at))?;
+                Some(("instruction_details", Attr::object(details)))
+            }
             None => None,
         },
         "expiry_time" => leaf("DV_DATE_TIME")?.map(|v| ("expiry_time", v)),
@@ -108,11 +125,7 @@ pub(super) fn build_rm_attr(
         "reason" => Some((
             "reason",
             Attr::Many(build_each(occurrences, |o| {
-                data_values::build_leaf(o, "DV_TEXT", None)?.ok_or_else(|| {
-                    FlatError::MissingRequiredSuffix {
-                        key: "|value".to_owned(),
-                    }
-                })
+                family_value(o, "DV_TEXT", path, seg)
             })?),
         )),
         "end_time" => leaf("DV_DATE_TIME")?.map(|v| ("end_time", v)),
@@ -140,9 +153,9 @@ pub(super) fn build_rm_attr(
             None => None,
         },
         "thumbnail" => leaf("DV_MULTIMEDIA")?.map(|v| ("thumbnail", v)),
-        "charset" => code_phrase_family(first())?.map(|v| ("charset", v)),
-        "language" => code_phrase_family(first())?.map(|v| ("language", v)),
-        "encoding" => code_phrase_family(first())?.map(|v| ("encoding", v)),
+        "charset" => leaf("CODE_PHRASE")?.map(|v| ("charset", v)),
+        "language" => leaf("CODE_PHRASE")?.map(|v| ("language", v)),
+        "encoding" => leaf("CODE_PHRASE")?.map(|v| ("encoding", v)),
         "mapping" => Some((
             "mappings",
             Attr::Many(build_each(occurrences, data_values::build_term_mapping)?),
@@ -158,15 +171,31 @@ pub(super) fn build_rm_attr(
     Ok(out)
 }
 
-/// The CODE_PHRASE a single-valued `_`-family occurrence builds.
+/// The `rm_type` value of one occurrence of the family `seg`, taken from `|raw`
+/// or built from its master05 suffixes.
 ///
 /// # Errors
-/// [`FlatError::Rm`] for a datum the CODE_PHRASE refuses.
-fn code_phrase_family(occurrence: Option<&SimNode>) -> Result<Option<Attr>, FlatError> {
-    Ok(match occurrence {
-        Some(o) => data_values::build_code_phrase(o)?.map(Attr::object),
-        None => None,
-    })
+/// [`FlatError::InvalidRaw`] for a `|raw` value of another class, and the
+/// refusals of the value's own build.
+fn family_value(node: &SimNode, rm_type: &str, path: &str, seg: &str) -> Result<Obj, FlatError> {
+    let types: &[&str] = match rm_type {
+        "DV_TEXT" => &["DV_TEXT", "DV_CODED_TEXT"],
+        _ => &[rm_type],
+    };
+    super::raw_value(node, &format!("{path}/{seg}"), types)
+        .unwrap_or_else(|| data_values::stated(node, rm_type, ""))
+}
+
+/// The code of a null flavour given by its `|code` alone, or beside the
+/// `openehr` terminology: RM `element.adoc` takes it from the openEHR group
+/// `null flavours`, which holds its rubric.
+///
+/// # Errors
+/// [`SimNode::text`]'s refusal of a suffix that is no text.
+fn null_flavour_code(node: &SimNode) -> Result<Option<&str>, FlatError> {
+    let own = !node.attrs.contains_key("value")
+        && matches!(node.text("terminology")?, None | Some("openehr"));
+    Ok(node.text("code")?.filter(|_| own))
 }
 
 /// The `PARTICIPATION` of each non-empty occurrence, taken from `|raw` or built
@@ -181,8 +210,12 @@ fn participations(occurrences: &[SimNode], seg: &str, path: &str) -> Result<Vec<
         .enumerate()
         .filter(|(_, o)| !o.is_empty())
         .map(|(i, o)| {
-            super::raw_value(o, &format!("{path}/{seg}:{i}"), &["PARTICIPATION"])
-                .unwrap_or_else(|| parties::build_participation(o))
+            super::raw_value(o, &format!("{path}/{seg}:{i}"), &["PARTICIPATION"]).unwrap_or_else(
+                || {
+                    parties::build_participation(o)
+                        .map_err(|e| e.under(|| format!("{path}/{seg}:{i}")))
+                },
+            )
         })
         .collect()
 }
@@ -248,15 +281,21 @@ fn build_feeder_audit(node: &SimNode) -> Result<Obj, FlatError> {
         }
     }
     // master05: only one of `original_content` / `original_content_multimedia`.
-    if let Some(o) = single(node, "original_content")
-        && let Some(dv) = data_values::build_leaf(o, "DV_PARSABLE", None)?
-    {
-        fa.put("original_content", typed::o(dv))?;
-    }
-    if let Some(o) = single(node, "original_content_multimedia")
-        && let Some(dv) = data_values::build_leaf(o, "DV_MULTIMEDIA", None)?
-    {
-        fa.put("original_content", typed::o(dv))?;
+    for (seg, class) in [
+        ("original_content", "DV_PARSABLE"),
+        ("original_content_multimedia", "DV_MULTIMEDIA"),
+    ] {
+        let Some(o) = single(node, seg) else {
+            continue;
+        };
+        if fa.is_set("original_content") {
+            return Err(FlatError::InvalidValue {
+                path: format!("/{seg}"),
+                reason: "stands beside /original_content: send one of them".to_owned(),
+            });
+        }
+        let content = data_values::stated(o, class, &format!("/{seg}"))?;
+        fa.put("original_content", typed::o(content))?;
     }
     for (seg, key) in [
         ("originating_system_item_id", "originating_system_item_ids"),
@@ -286,7 +325,9 @@ fn build_audit_details(node: &SimNode) -> Result<Obj, FlatError> {
         if let Some(p) = single(node, party) {
             // master05 §FEEDER_AUDIT_DETAILS: `subject` is a PARTY_PROXY (may be
             // PARTY_SELF); `location`/`provider` are PARTY_IDENTIFIED.
-            d.put(party, o(parties::build_party(p, "PERSON")?))?;
+            let built =
+                parties::build_party(p, "PERSON").map_err(|e| e.under(|| format!("/{party}")))?;
+            d.put(party, o(built))?;
         }
     }
     Ok(d)
@@ -313,13 +354,9 @@ fn build_instruction_details(node: &SimNode, path: &str) -> Result<Obj, FlatErro
             ("id", o(id)),
         ],
     )?;
-    if let Some(p) = node.attrs.get("path") {
-        lref.put_datum("path", p)?;
-    }
+    lref.put("path", s(parties::required(node, "path")?))?;
     let mut details = typed::make("INSTRUCTION_DETAILS", [("instruction_id", o(lref))])?;
-    if let Some(aid) = node.attrs.get("activity_id") {
-        details.put_datum("activity_id", aid)?;
-    }
+    details.put("activity_id", s(parties::required(node, "activity_id")?))?;
     Ok(details)
 }
 

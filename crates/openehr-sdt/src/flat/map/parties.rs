@@ -45,9 +45,14 @@ pub(super) fn emit_identifier<'a, I: Instance<'a>>(rm: I, out: &mut SimNode) {
 /// `|assigner` / `|type`.
 pub(super) fn build_identifier(node: &SimNode) -> Result<Obj, FlatError> {
     let mut o = access::construct("DV_IDENTIFIER")?;
+    // RM `dv_identifier.adoc` has `id` 1..1, so one given in neither way is refused.
     match node.attrs.get("id").or_else(|| node.bare()) {
         Some(id) => o.put_datum("id", id)?,
-        None => o.put("id", s(""))?,
+        None => {
+            return Err(FlatError::MissingRequiredSuffix {
+                key: "|id".to_owned(),
+            });
+        }
     }
     // `issuer`/`assigner`/`type` are optional; only set when present so an empty
     // string is never fabricated (which would break the round-trip).
@@ -60,17 +65,23 @@ pub(super) fn build_identifier(node: &SimNode) -> Result<Obj, FlatError> {
 }
 
 /// A DV_IDENTIFIER from `(field, datum)` pairs of `id`/`issuer`/`assigner`/
-/// `type`, with an empty `id` when none is given (master05 §PARTICIPATION,
-/// master06 §Participation).
+/// `type` (master05 §PARTICIPATION, master06 §Participation); `id_key` is the
+/// key its `id` stands under.
 ///
 /// # Errors
-/// [`FlatError::Rm`] for a datum that is no string.
-pub(crate) fn identifier_from_fields(fields: &[(&str, &Value)]) -> Result<Obj, FlatError> {
+/// [`FlatError::Rm`] for a datum that is no string, and
+/// [`FlatError::MissingRequiredSuffix`] naming `id_key` without an `id`.
+pub(crate) fn identifier_from_fields(
+    fields: &[(&str, &Value)],
+    id_key: impl FnOnce() -> String,
+) -> Result<Obj, FlatError> {
     let mut o = access::construct("DV_IDENTIFIER")?;
     for (field, value) in fields {
         o.put_datum(field, value)?;
     }
-    o.or_put("id", || Ok(s("")))?;
+    if !o.is_set("id") {
+        return Err(FlatError::MissingRequiredSuffix { key: id_key() });
+    }
     Ok(o)
 }
 
@@ -100,15 +111,13 @@ pub(crate) fn required<'a>(node: &'a SimNode, suffix: &str) -> Result<&'a str, F
 }
 
 /// An OBJECT_REF from `|id` (+ `|type`/`|id_scheme`(or `|scheme`)/`|namespace`).
-/// `None` when no `|id` is present. master05 §OBJECT_REF: `type`, `id.value`,
+/// master05 §OBJECT_REF: `type`, `id.value`,
 /// `namespace` are required.
 ///
 /// # Errors
 /// [`FlatError::MissingRequiredSuffix`] naming the first absent one.
-pub(super) fn build_object_ref(node: &SimNode) -> Result<Option<Obj>, FlatError> {
-    let Some(id) = node.text("id")? else {
-        return Ok(None);
-    };
+pub(super) fn build_object_ref(node: &SimNode) -> Result<Obj, FlatError> {
+    let id = required(node, "id")?;
     let ty = required(node, "type")?;
     let ns = required(node, "namespace")?;
     let scheme = match node.text("id_scheme")? {
@@ -116,7 +125,7 @@ pub(super) fn build_object_ref(node: &SimNode) -> Result<Option<Obj>, FlatError>
         None => node.text("scheme")?,
     };
     if let Some(scheme) = scheme {
-        return typed::generic_object_ref(ns, ty, id, scheme).map(Some);
+        return typed::generic_object_ref(ns, ty, id, scheme);
     }
     // NOTE: BASE `object_ref.adoc`, `id` is any OBJECT_ID and only a GENERIC_ID has a scheme, so an
     // id without one is read as the UID it has to be: our own design, no scheme is invented.
@@ -128,7 +137,6 @@ pub(super) fn build_object_ref(node: &SimNode) -> Result<Option<Obj>, FlatError>
             ("type", s(ty)),
         ],
     )
-    .map(Some)
 }
 
 // ── PARTY_PROXY family (master05 §§PARTY_SELF, PARTY_IDENTIFIED, PARTY_RELATED) ─
@@ -195,11 +203,37 @@ pub(crate) fn emit_party<'a, I: Instance<'a>>(p: I, out: &mut SimNode) {
 /// The relationship child decides the subtype, so it is read here rather than
 /// through [`super::build_rm_attr`].
 pub(crate) fn build_party(node: &SimNode, default_party_type: &str) -> Result<Obj, FlatError> {
-    let explicit_self = node.text("_type")? == Some("PARTY_SELF");
-    let relationship = relationship_child(node);
+    let relationship = relationship_child(node)?;
     let identifiers = build_party_identifiers(node)?;
+    let class = node.text("_type")?;
+    let agrees = match class {
+        None | Some("PARTY_SELF") => true,
+        Some("PARTY_IDENTIFIED") => relationship.is_none(),
+        Some("PARTY_RELATED") => relationship.is_some(),
+        Some(_) => false,
+    };
+    if !agrees {
+        return Err(FlatError::InvalidValue {
+            path: "|_type".to_owned(),
+            reason: "names another class than the keys beside it build".to_owned(),
+        });
+    }
 
-    if explicit_self {
+    if class == Some("PARTY_SELF") {
+        // RM `party_self.adoc`: it has an `external_ref` and nothing else.
+        let beside = if node.attrs.contains_key("name") {
+            Some("|name")
+        } else if !identifiers.is_empty() {
+            Some("/_identifier")
+        } else {
+            relationship.map(|_| "/relationship")
+        };
+        if let Some(key) = beside {
+            return Err(FlatError::InvalidValue {
+                path: key.to_owned(),
+                reason: "has no place on a PARTY_SELF".to_owned(),
+            });
+        }
         let mut p = access::construct("PARTY_SELF")?;
         if let Some(ext) = external_ref(node, default_party_type)? {
             p.put("external_ref", o(ext))?;
@@ -233,9 +267,8 @@ fn identified_party(
     for identifier in identifiers {
         p.push_obj("identifiers", identifier)?;
     }
-    if let Some(r) = relationship
-        && let Some(rel) = data_values::build_leaf(r, "DV_CODED_TEXT", None)?
-    {
+    if let Some(r) = relationship {
+        let rel = data_values::stated(r, "DV_CODED_TEXT", "/relationship")?;
         p.put("relationship", o(rel))?;
     }
     Ok(p)
@@ -267,16 +300,44 @@ pub(crate) fn composer_fits_ctx<'a, I: Instance<'a>>(composer: I) -> bool {
 /// (master05 §PARTY_RELATED) or its class (`|_type`).
 pub(crate) fn exceeds_ctx(node: &SimNode) -> bool {
     node.children.contains_key(IDENTIFIER_SEGMENT)
-        || relationship_child(node).is_some()
+        || node.children.contains_key("relationship")
+        || node.children.contains_key(RELATIONSHIP_TABLE_SEGMENT)
         || node.attrs.contains_key("_type")
 }
 
 /// Whether the inlined performer of `participation` survives the master05
-/// suffixes, whose builder fills `PERSON` in as its reference type.
+/// suffixes, whose builder makes a PARTY_IDENTIFIED or PARTY_RELATED of it and
+/// fills `PERSON` in as its reference type.
 pub(crate) fn performer_survives<'a, I: Instance<'a>>(participation: I) -> bool {
-    participation
-        .attr("performer")
-        .is_none_or(|performer| ref_type_survives(performer, PERFORMER_REF_TYPE))
+    participation.attr("performer").is_none_or(|performer| {
+        performer.rm_type() != Some("PARTY_SELF")
+            && ref_type_survives(performer, PERFORMER_REF_TYPE)
+    })
+}
+
+/// Whether the master05 §PARTICIPATION suffixes carry `participation` whole: a
+/// plain `function`, no `time` ("Entries with a constrained participation `time`
+/// interval require the canonical RM JSON form") and a `mode` whose text is the
+/// rubric its code is read back by.
+fn participation_survives<'a, I: Instance<'a>>(participation: I) -> bool {
+    let mode = |steps: &[&str]| {
+        participation
+            .attr("mode")
+            .and_then(|mode| at(mode, steps))
+            .and_then(Instance::as_str)
+    };
+    let mode_reads_back = match (mode(&["value"]), mode(&["defining_code", "code_string"])) {
+        (Some(value), Some(code)) => {
+            openehr_term::bundle::openehr().rubric("participation_mode", code, "en") == Some(value)
+        }
+        _ => participation.attr("mode").is_none(),
+    };
+    performer_survives(participation)
+        && !participation.is_present("time")
+        && participation
+            .attr("function")
+            .is_none_or(emit::is_plain_text)
+        && mode_reads_back
 }
 
 /// The `PARTY_REF.type` the performer builder fills in: a participation's
@@ -329,8 +390,10 @@ fn build_party_identifiers(node: &SimNode) -> Result<Vec<Obj>, FlatError> {
 /// (`|name`/`|id`/`|id_scheme`/`|id_namespace`, `|identifiers_*:i`), and a
 /// PARTY_RELATED `/relationship` child.
 pub(super) fn emit_participation<'a, I: Instance<'a>>(p: I, out: &mut SimNode) {
-    if !performer_survives(p) {
-        out.raw = p.to_raw();
+    if !participation_survives(p)
+        && let Some(raw) = p.to_raw()
+    {
+        out.raw = Some(raw);
         return;
     }
     if let Some(f) = at(p, &["function", "value"]).and_then(Instance::to_value) {
@@ -401,7 +464,8 @@ pub(super) fn build_participation(node: &SimNode) -> Result<Obj, FlatError> {
     if let Some(mode) = node.text("mode")? {
         p.put(
             "mode",
-            o(super::coded_from_group("participation_mode", mode)?),
+            o(super::coded_from_group("participation_mode", mode)
+                .map_err(|e| e.under(|| "|mode".to_owned()))?),
         )?;
     }
     Ok(p)
@@ -413,6 +477,17 @@ pub(super) fn build_participation(node: &SimNode) -> Result<Obj, FlatError> {
 fn build_performer(node: &SimNode) -> Result<Obj, FlatError> {
     let relationship = single(node, "relationship");
     let identifiers = build_inline_identifiers(node)?;
+    // RM `participation.adoc` has `performer` 1..1, and master05 no key for a PARTY_SELF, so a
+    // participation that names nobody is refused.
+    let names_nobody = !node.attrs.contains_key("name")
+        && !node.attrs.contains_key("id")
+        && identifiers.is_empty()
+        && relationship.is_none();
+    if names_nobody {
+        return Err(FlatError::MissingRequiredSuffix {
+            key: "|name".to_owned(),
+        });
+    }
     identified_party(node, PERFORMER_REF_TYPE, relationship, identifiers)
 }
 
@@ -436,8 +511,8 @@ fn build_inline_identifiers(node: &SimNode) -> Result<Vec<Obj>, FlatError> {
         by_index.entry(idx).or_default().push((field, value));
     }
     by_index
-        .into_values()
-        .map(|fields| identifier_from_fields(&fields))
+        .into_iter()
+        .map(|(i, fields)| identifier_from_fields(&fields, || format!("|identifiers_id:{i}")))
         .collect()
 }
 
@@ -448,8 +523,20 @@ fn single<'a>(node: &'a SimNode, name: &str) -> Option<&'a SimNode> {
 
 /// The PARTY_RELATED `relationship` child of a party node, under either
 /// spelling master05 §PARTY_RELATED gives it.
-fn relationship_child(node: &SimNode) -> Option<&SimNode> {
-    single(node, "relationship").or_else(|| single(node, RELATIONSHIP_TABLE_SEGMENT))
+///
+/// # Errors
+/// [`FlatError::InvalidValue`] for a document that uses both.
+fn relationship_child(node: &SimNode) -> Result<Option<&SimNode>, FlatError> {
+    match (
+        single(node, "relationship"),
+        single(node, RELATIONSHIP_TABLE_SEGMENT),
+    ) {
+        (Some(_), Some(_)) => Err(FlatError::InvalidValue {
+            path: format!("/{RELATIONSHIP_TABLE_SEGMENT}"),
+            reason: "stands beside /relationship: send one of them".to_owned(),
+        }),
+        (example, table) => Ok(example.or(table)),
+    }
 }
 
 /// The master05 §PARTY_RELATED table spelling of the relationship sub-path,
@@ -561,7 +648,7 @@ mod tests {
             ("id_scheme", json!("HOSPITAL-NS")),
             ("namespace", json!("HOSPITAL-NS")),
         ]);
-        let o = canon(&build_object_ref(&node).unwrap().unwrap());
+        let o = canon(&build_object_ref(&node).unwrap());
         assert_eq!(o["type"], json!("GUIDELINE"));
         assert_eq!(o["id"]["value"], json!("3445"));
         assert_eq!(o["id"]["scheme"], json!("HOSPITAL-NS"));
