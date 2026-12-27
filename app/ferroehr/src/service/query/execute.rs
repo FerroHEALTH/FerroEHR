@@ -188,7 +188,7 @@ impl FerroEhrService {
         let bounds = apply_result_ceiling(limit, self.query_result_ceiling)?;
         // Multi-EHR scoping (`ehr_ids: List<UUID>`): an absent id raises
         // `ehr_id_does_not_exist`.
-        let archived_ehrs = self.check_ehr_ids(&request.ehr_ids).await?;
+        self.check_ehr_ids(&request.ehr_ids).await?;
         let pinned = pinned_ehrs(ir, params, request);
         let mut ehr_access = Box::pin(self.domain_condition(ir.domain, request, pinned.as_deref()))
             .await
@@ -287,7 +287,6 @@ impl FerroEhrService {
         outcome.served_ehr_content = served_ehr_content;
         outcome.domain = ir.domain;
         outcome.served_unnamed = served.unnamed || ehrs_unnamed;
-        outcome.archived_ehrs = archived_ehrs;
         care.record(&mut outcome, served.named.as_deref());
         Ok(outcome)
     }
@@ -391,29 +390,28 @@ impl FerroEhrService {
         Ok(Planned::Single(plan))
     }
 
-    /// Check that every EHR the request scopes exists, and count those of them
-    /// that are archived. An empty list scopes nothing (the population gate over
-    /// `is_queryable` EHRs applies).
+    /// Check that every EHR the request scopes exists. An empty list scopes
+    /// nothing (the population gate over `is_queryable` EHRs applies).
     ///
     /// # Errors
     ///
     /// [`Failure`] (all labelled `analysis_error`) on a database fault during
     /// the existence check (exception), or a listed EHR that does not exist
     /// (`ehr_id_does_not_exist`).
-    pub(super) async fn check_ehr_ids(&self, ids: &[EhrId]) -> Result<usize, Failure> {
+    pub(super) async fn check_ehr_ids(&self, ids: &[EhrId]) -> Result<(), Failure> {
         if ids.is_empty() {
-            return Ok(0);
+            return Ok(());
         }
         // Verify existence in one round-trip and report the first absent id, as
         // a set: a cohort names 100 000 EHRs and a probe per id is quadratic (#3159).
         let present = self.visible_ehr_ids(ids).await.map_err(Failure::analysis)?;
-        if let Some(missing) = ids.iter().find(|id| !present.contains_key(&id.0)) {
+        if let Some(missing) = ids.iter().find(|id| !present.contains(&id.0)) {
             return Err(Failure::analysis(ServiceError::not_found(
                 Missing::Ehr,
                 format!("no EHR with id {missing}"),
             )));
         }
-        Ok(present.values().filter(|archived| **archived).count())
+        Ok(())
     }
 }
 

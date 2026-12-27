@@ -148,9 +148,6 @@ pub struct QueryOutcome {
     /// ids, or an aggregate over more rows of parties than
     /// [`crate::aql::sql::MAX_NAMED_PARTIES`]. The access record says so.
     pub served_unnamed: bool,
-    /// How many of the EHRs the request names as its scope are archived, whole
-    /// or in part: AQL reads nothing of what is archived.
-    pub archived_ehrs: usize,
     /// The storage domain the query read: the access record of a demographic
     /// query is filed under the demographic domain.
     pub domain: crate::aql::ir::QueryDomain,
@@ -185,7 +182,6 @@ impl QueryOutcome {
             served_ehr_content: BTreeMap::new(),
             served_parties: Vec::new(),
             served_unnamed: false,
-            archived_ehrs: 0,
             domain: crate::aql::ir::QueryDomain::Clinical,
             statement: None,
             log_read: None,

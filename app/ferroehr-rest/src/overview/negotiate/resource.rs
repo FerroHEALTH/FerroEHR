@@ -133,18 +133,6 @@ pub(crate) fn set_import_notices(resp: &mut Response, notices: ImportNotices) {
     }
 }
 
-/// Say in the [`H_NOTICES`] header that `archived` of the EHRs a request names
-/// are archived, whole or in part, as `archived=<count>`, beside what it says
-/// already; none sets no header. Our own design (#8240).
-pub(crate) fn set_archived_notice(resp: &mut Response, archived: usize) {
-    if archived == 0 {
-        return;
-    }
-    if let Ok(value) = HeaderValue::from_str(&format!("archived={archived}")) {
-        resp.headers_mut().append(H_NOTICES, value);
-    }
-}
-
 /// Set the `Last-Modified` header to `at`, an HTTP-date (RFC 9110 §8.8.2).
 pub(crate) fn set_last_modified(resp: &mut Response, at: jiff::Timestamp) {
     if let Ok(lm) = HeaderValue::from_str(&http_date(at)) {

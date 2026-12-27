@@ -753,10 +753,6 @@ when an `OR` holds each spelling and path; a shorter part can read the name of
 every person. Fetch one person more than you go on with, and say so when a search
 finds more.
 
-A query whose request names its EHRs by `ehr_id` says in its answer how many of
-them are archived: `ferroehr-notices: archived=1`. The header is absent when none
-is, and it is FerroEHR's own.
-
 A query over the population leaves out a record that is archived, that is under
 a restriction or that is not queryable, and so does its count. Tell your users
 so, and let them open such a record by its EHR id:
