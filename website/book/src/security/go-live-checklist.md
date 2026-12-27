@@ -73,7 +73,8 @@ in deployment.accepts (which is then stated on every boot and on /management/sta
 The gaps are `shared_credential`, `shared_cluster`, `open_subject_namespace`,
 `audit_off`, `no_category_map`, `open_ehr_access_default`,
 `migrate_on_runtime_credential`, `auth_off`, `rbac_off`, `plaintext_listener`,
-`plaintext_audit_feed`, `plaintext_object_store` and `unverified_database`. `shared_cluster` is read from
+`plaintext_audit_feed`, `plaintext_object_store`, `unverified_database` and
+`merges_not_followed`. `shared_cluster` is read from
 `pg_control_system().system_identifier` on each pool, the audit pool included,
 rather than from the DSN text, so two names for one cluster do not pass it.
 
@@ -98,6 +99,11 @@ The syslog feed has no gap of its own: it sends over RFC 5425 TLS only.
 with an `http://` URL, and `plaintext_object_store` when the multimedia store is
 on with `an http:// url = true`. Use `https://` for both, or accept the gap by name
 where the repository or the store is reached on a trusted segment.
+
+`merges_not_followed` opens when the server asks a patient identity source
+(`record.subject_index = "pixm"`) and has no `[pix]` table. After a merge there, a
+lookup finds the survivor's EHR alone. Subscribe with
+[`[pix]`](../installation/config-integrations.md#pix) before real patients.
 
 `unverified_database` opens when a database URL to a host on the network
 names an `sslmode` short of `verify-full`, `require` included, since it

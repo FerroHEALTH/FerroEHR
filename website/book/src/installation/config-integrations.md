@@ -226,7 +226,10 @@ discard, so asking for it breaks data minimisation
 ## `[pix]`
 
 Without this table a server with `record.subject_index = "pixm"` does not hear
-of merges and splits, and says so in a `WARN` line at every start.
+of merges and splits: after a merge a lookup finds the survivor's EHR alone. That is
+the gap [`merges_not_followed`](configuration.md#deploymentprofile): the server names it in a `WARN`
+line at every start and on `GET /management/status`, and one under
+`production` starts only when `deployment.accepts` names it.
 
 **`[pix]` applies FerroPIX's merges, unmerges and links.** FerroEHR becomes
 an IHE PMIR Patient Identity Consumer: it subscribes to the Patient Identity

@@ -290,7 +290,8 @@ curl -s -X PUT -H "Authorization: Bearer $SRC" \
 > [!IMPORTANT]
 > **The quickstart does not follow FerroPIX's merges.** When two patients are
 > merged there, a lookup in FerroEHR finds the survivor's EHR alone, and a split
-> is not announced either; the server says so in a `WARN` line at every start.
+> is not announced either; the server names this gap, `merges_not_followed`, in a
+> `WARN` line at every start and on `GET /management/status`.
 > Following them takes the [`[pix]`](config-integrations.md#pix) table and HTTPS
 > on both servers
 > ([IHE PMIR ITI-93](https://profiles.ihe.net/ITI/PMIR/ITI-93.html) §2:3.93.5),
