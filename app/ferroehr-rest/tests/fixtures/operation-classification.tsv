@@ -127,7 +127,6 @@ organisation_tags_update	true	Some(Clinical)	true	Some((Update, Demographic))	Up
 organisation_update	true	Some(Clinical)	true	Some((Update, Demographic))	Update	false	false
 party_relationship_create	false	-	-	Some((Create, Demographic))	-	false	false
 party_relationship_delete	false	-	-	Some((Delete, Demographic))	-	false	false
-party_relationship_get	false	-	-	Some((Read, Demographic))	-	false	false
 party_relationship_revision_history	false	-	-	Some((Read, Demographic))	-	false	false
 party_relationship_update	false	-	-	Some((Update, Demographic))	-	false	false
 party_relationship_version_get_by_id	false	-	-	Some((Read, Demographic))	-	false	false

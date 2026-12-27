@@ -15,7 +15,7 @@ use sqlx::{PgConnection, PgPool};
 use crate::db::acquire::acquire;
 use crate::ids::VoId;
 use crate::storage::error::StorageError;
-use crate::versioning::notice::Notice;
+use crate::versioning::notice::{Notice, NoticedVersion};
 
 /// Records `notices` of the version `sys_version` of `vo_id`, with no
 /// statement when there are none.
@@ -37,6 +37,54 @@ pub async fn record(
         .bind(Json(notices))
         .execute(&mut *tx)
         .await?;
+    Ok(())
+}
+
+/// Records the notices of the imported `versions`, each found by its own
+/// identity, in one statement; none runs when there are none.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(crate) async fn record_imported(
+    tx: &mut PgConnection,
+    versions: &[NoticedVersion],
+) -> Result<(), StorageError> {
+    if versions.is_empty() {
+        return Ok(());
+    }
+    let (mut trunks, mut branches, mut branch_versions) = (Vec::new(), Vec::new(), Vec::new());
+    for version in versions {
+        let (trunk, branch, branch_version) = version.tree.columns();
+        trunks.push(trunk);
+        branches.push(branch);
+        branch_versions.push(branch_version);
+    }
+    let objects: Vec<uuid::Uuid> = versions.iter().map(|one| one.vo_id.0).collect();
+    let systems: Vec<&str> = versions
+        .iter()
+        .map(|one| one.creating_system_id.as_str())
+        .collect();
+    let notices: Vec<Json<&[Notice]>> = versions
+        .iter()
+        .map(|one| Json(one.notices.as_slice()))
+        .collect();
+    sqlx::query(
+        "INSERT INTO version_notice (vo_id, sys_version, notices) \
+         SELECT v.vo_id, v.sys_version, n.notices \
+         FROM unnest($1::uuid[], $2::text[], $3::int4[], $4::int4[], $5::int4[], $6::jsonb[]) \
+             AS n (vo_id, creating_system_id, trunk_version, branch_number, branch_version, notices) \
+         JOIN version v ON v.vo_id = n.vo_id AND v.creating_system_id = n.creating_system_id \
+             AND v.trunk_version = n.trunk_version AND v.branch_number = n.branch_number \
+             AND v.branch_version = n.branch_version",
+    )
+    .bind(objects)
+    .bind(systems)
+    .bind(trunks)
+    .bind(branches)
+    .bind(branch_versions)
+    .bind(notices)
+    .execute(&mut *tx)
+    .await?;
     Ok(())
 }
 

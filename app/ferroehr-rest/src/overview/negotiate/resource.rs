@@ -13,6 +13,7 @@ use openehr_its::xml::runtime::ToXml;
 use serde::de::DeserializeOwned;
 
 use ferroehr::service::response::{RawServiceResponse, ReadBody, ResourceMeta, ServiceResponse};
+use ferroehr::versioning::notice::ImportNotices;
 
 use super::body::{empty, respond_read, respond_rm, respond_typed};
 use super::coding::Precompressed;
@@ -108,6 +109,27 @@ pub(crate) fn set_notices(resp: &mut Response, extensions_path: &str, meta: &Res
         if let Ok(link) = HeaderValue::from_str(&link) {
             resp.headers_mut().append(header::LINK, link);
         }
+    }
+}
+
+/// Set the [`H_NOTICES`] header of an import to what no template checked, each
+/// kind with something to count; none sets no header. The versions list their
+/// own notices. Our own design (#8335).
+pub(crate) fn set_import_notices(resp: &mut Response, notices: ImportNotices) {
+    let counted: Vec<String> = [
+        ("template-missing", notices.template_missing),
+        ("template-refused", notices.template_refused),
+        ("not-checked", notices.not_checked),
+    ]
+    .into_iter()
+    .filter(|(_, count)| *count > 0)
+    .map(|(kind, count)| format!("{kind}={count}"))
+    .collect();
+    if counted.is_empty() {
+        return;
+    }
+    if let Ok(value) = HeaderValue::from_str(&counted.join(", ")) {
+        resp.headers_mut().insert(H_NOTICES, value);
     }
 }
 

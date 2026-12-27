@@ -1,0 +1,376 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The check of an import's compositions against their templates, run beside
+//! the import (#8335).
+//!
+//! An import stores what the source committed and refuses none of it for its
+//! template (RM common `master06-change_control_package.adoc` §The Copy
+//! Operation), so nothing waits for the check but the notices it finds. It
+//! starts before the import's transaction, runs on the CPU pool while the
+//! versions are stored, and its notices are written in that same transaction
+//! just before it commits.
+//!
+//! It asks no terminology server: the transaction would hold its connection and
+//! its locks while a server is slow or gone. A code whose value set only that
+//! server knows is noted as not checked. No openEHR spec governs any of it: our
+//! own design.
+
+#![expect(
+    clippy::disallowed_types,
+    reason = "owner-approved 2026-08-03 (#1694 family 3): EHR-Extract/dump-load compose over \
+              verbatim stored content (RM common master06 §Copying)"
+)]
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, LazyLock};
+
+use futures::StreamExt;
+use openehr_base::validate::InvariantViolation;
+use openehr_sdt::flat::validation;
+use openehr_sdt::flat::webtemplate::model::WebTemplate;
+use openehr_sdt::rm_instance;
+use serde_json::Value;
+use sqlx::PgConnection;
+use tokio::sync::Semaphore;
+use tokio::task::JoinSet;
+
+use super::import_check::template_of;
+use crate::cpu_pool::{self, CpuPoolError};
+use crate::error::ServiceError;
+use crate::ids::VoId;
+use crate::service::FerroEhrService;
+use crate::versioning::Kind;
+use crate::versioning::import::{ImportContainer, ImportVersion};
+use crate::versioning::lifecycle::state;
+use crate::versioning::notice::{ImportNotices, Notice, NoticedVersion, Violation};
+
+/// How many compositions the imports of this server check at once: half the
+/// cores, so the other half serves the reads and writes beside them.
+static AT_ONCE: LazyLock<usize> = LazyLock::new(|| {
+    std::thread::available_parallelism().map_or(1, |cores| cores.get().div_ceil(2))
+});
+
+/// The turns of [`AT_ONCE`], one for all imports together.
+static TURNS: LazyLock<Semaphore> = LazyLock::new(|| Semaphore::new(*AT_ONCE));
+
+/// The checks of one import while they run. Dropping it, as an import that
+/// fails or is cancelled does, starts no further check.
+#[derive(Debug)]
+pub(super) struct Checking {
+    /// The versions noted without a check, for lack of their template.
+    noted: Vec<NoticedVersion>,
+    /// The one task that hands the compositions to the CPU pool.
+    task: JoinSet<Result<Vec<NoticedVersion>, CpuPoolError>>,
+}
+
+/// One composition version to check.
+struct Job {
+    /// The version, its notices still to be found.
+    version: NoticedVersion,
+    /// Its content.
+    data: Arc<Value>,
+    /// Whether it is `553|incomplete|`, whose lower bounds are relaxed.
+    incomplete: bool,
+    /// The template it names, `None` when it names none.
+    template: Option<(String, Arc<WebTemplate>)>,
+    /// Whether this server has a terminology server, which a commit would ask.
+    has_terminology_server: bool,
+}
+
+impl Job {
+    /// The version with what the check of a commit finds in it.
+    fn checked(mut self) -> NoticedVersion {
+        let mut found = if self.incomplete {
+            rm_instance::validate_rm_and_terminology_incomplete_as(&self.data, "COMPOSITION")
+        } else {
+            rm_instance::validate_rm_and_terminology(&self.data, "COMPOSITION")
+        };
+        let mut notices = Vec::new();
+        if let Some((_, template)) = &self.template {
+            let conformance = if self.incomplete {
+                validation::conformance_incomplete(&self.data, template)
+            } else {
+                validation::conformance(&self.data, template)
+            };
+            found.extend(conformance.violations);
+            notices.extend(conformance.unchecked.into_iter().map(Notice::from));
+            if self.has_terminology_server {
+                notices.extend(
+                    validation::collect_constraint_binding_checks(&self.data, template)
+                        .into_iter()
+                        .map(Notice::from),
+                );
+            }
+        }
+        if !found.is_empty() {
+            notices.push(Notice::TemplateRefused {
+                counted: true,
+                template_id: self.template.map(|(id, _)| id),
+                violations: found
+                    .into_iter()
+                    .map(|one| Violation::from(InvariantViolation::at(one.path, one.message)))
+                    .collect(),
+            });
+        }
+        self.version.notices = notices;
+        self.version
+    }
+}
+
+/// The step a check that never ended leaves in the log.
+const UNFINISHED: &str = "checking the imported versions";
+
+/// Runs `job` once it has its turn among the imports and in the CPU pool.
+async fn check(job: Job) -> Result<NoticedVersion, CpuPoolError> {
+    // NOTE: our own design, the semaphore is never closed; a check without a turn would still
+    // stand under the CPU pool's own bound.
+    let _turn = TURNS.acquire().await.ok();
+    cpu_pool::run(move || job.checked()).await
+}
+
+impl Checking {
+    /// Starts the check of `jobs`.
+    fn start(noted: Vec<NoticedVersion>, jobs: Vec<Job>) -> Self {
+        let mut task = JoinSet::new();
+        if !jobs.is_empty() {
+            task.spawn(async move {
+                let mut running =
+                    futures::stream::iter(jobs.into_iter().map(check)).buffer_unordered(*AT_ONCE);
+                let mut found = Vec::new();
+                while let Some(one) = running.next().await {
+                    let one = one?;
+                    if !one.notices.is_empty() {
+                        found.push(one);
+                    }
+                }
+                Ok(found)
+            });
+        }
+        Self { noted, task }
+    }
+
+    /// Writes the notices of every version on `tx`, the transaction that holds
+    /// those versions, once the last check has ended; the count over all.
+    ///
+    /// # Errors
+    /// [`ServiceError::Internal`] when the runtime shuts down first, and a
+    /// database failure of the write.
+    pub(super) async fn recorded(
+        self,
+        tx: &mut PgConnection,
+    ) -> Result<ImportNotices, ServiceError> {
+        let found = self.found().await?;
+        crate::storage::version_notice::record_imported(tx, &found).await?;
+        Ok(ImportNotices::of(&found))
+    }
+
+    /// Every version with a notice, once the last check has ended.
+    async fn found(mut self) -> Result<Vec<NoticedVersion>, ServiceError> {
+        while let Some(ended) = self.task.join_next().await {
+            let found = match ended {
+                Ok(found) => found.map_err(|e| ServiceError::internal(UNFINISHED, e))?,
+                Err(failed) if failed.is_panic() => std::panic::resume_unwind(failed.into_panic()),
+                Err(failed) => return Err(ServiceError::internal(UNFINISHED, failed)),
+            };
+            self.noted.extend(found);
+        }
+        Ok(self.noted)
+    }
+}
+
+/// What this server has of the template a composition names.
+#[derive(Clone)]
+enum Held {
+    /// The template, ready to check against.
+    Built(Arc<WebTemplate>),
+    /// No operational template of that name.
+    Missing,
+    /// A template that cannot be built, with why.
+    Unusable(String),
+}
+
+impl FerroEhrService {
+    /// Starts the check of every composition version of `containers`, beside
+    /// whatever the import does next. The templates are read here, so the check
+    /// itself waits for nothing but the processor.
+    ///
+    /// # Errors
+    /// A storage failure of a template's read.
+    pub(super) async fn check_beside(
+        &self,
+        containers: &[ImportContainer],
+    ) -> Result<Checking, ServiceError> {
+        let has_terminology_server = self.terminology_server().is_some();
+        let mut held: BTreeMap<String, Held> = BTreeMap::new();
+        let (mut noted, mut jobs) = (Vec::new(), Vec::new());
+        // Collected, since the borrows of a lazy chain held over an await are not `Send`
+        // for every lifetime.
+        let versions: Vec<(VoId, &ImportVersion)> = containers
+            .iter()
+            .filter(|container| container.kind == Kind::Composition)
+            .flat_map(|container| {
+                container
+                    .versions
+                    .iter()
+                    .map(move |version| (container.vo_id, version))
+            })
+            .filter(|(_, version)| !version.data.is_null())
+            .collect();
+        for (vo_id, version) in versions {
+            let template_id = template_of(&version.data);
+            let found = match &template_id {
+                None => None,
+                Some(id) => {
+                    if let Some(known) = held.get(id) {
+                        Some(known.clone())
+                    } else {
+                        let read = self.held(id).await?;
+                        held.insert(id.clone(), read.clone());
+                        Some(read)
+                    }
+                }
+            };
+            let template = match (template_id, found) {
+                (Some(id), Some(Held::Built(template))) => Some((id, template)),
+                (Some(template_id), Some(Held::Missing)) => {
+                    let notice = Notice::TemplateMissing {
+                        counted: true,
+                        template_id,
+                    };
+                    noted.push(noticed(vo_id, version, vec![notice]));
+                    continue;
+                }
+                (Some(id), Some(Held::Unusable(message))) => {
+                    let notice = Notice::TemplateRefused {
+                        counted: true,
+                        template_id: Some(id),
+                        violations: vec![Violation {
+                            path: String::new(),
+                            message,
+                        }],
+                    };
+                    noted.push(noticed(vo_id, version, vec![notice]));
+                    continue;
+                }
+                _ => None,
+            };
+            jobs.push(Job {
+                version: noticed(vo_id, version, Vec::new()),
+                data: Arc::clone(&version.data),
+                incomplete: version.lifecycle_state == state::INCOMPLETE,
+                template,
+                has_terminology_server,
+            });
+        }
+        Ok(Checking::start(noted, jobs))
+    }
+
+    /// What this server has of the template `template_id`.
+    async fn held(&self, template_id: &str) -> Result<Held, ServiceError> {
+        if !self.registered_templates.holds(template_id).await? {
+            return Ok(Held::Missing);
+        }
+        match self.web_template(template_id).await {
+            Ok(template) => Ok(Held::Built(template)),
+            Err(ServiceError::Unprocessable { violation, .. }) => {
+                Ok(Held::Unusable(violation.to_string()))
+            }
+            Err(e) => Err(e),
+        }
+    }
+}
+
+/// The identity of `version` of the object `vo_id`, with `notices`.
+fn noticed(vo_id: VoId, version: &ImportVersion, notices: Vec<Notice>) -> NoticedVersion {
+    NoticedVersion {
+        vo_id,
+        creating_system_id: version.creating_system_id.clone(),
+        tree: version.tree,
+        notices,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::{AT_ONCE, Checking, Job, NoticedVersion, TURNS};
+    use crate::ids::VoId;
+    use crate::service::terminology::binding::tests::{bound_template, coded_instance};
+    use crate::versioning::notice::{Notice, Unchecked};
+    use crate::versioning::object_version_id::TreeId;
+
+    /// The check of a composition whose one code stands in an external value set.
+    fn job(has_terminology_server: bool) -> Job {
+        Job {
+            version: NoticedVersion {
+                vo_id: VoId(uuid::Uuid::from_u128(1)),
+                creating_system_id: "source.example.org".to_owned(),
+                tree: TreeId::trunk(1),
+                notices: Vec::new(),
+            },
+            data: Arc::new(coded_instance("278149003")),
+            incomplete: false,
+            template: Some(("Invented.Bound.v1".to_owned(), Arc::new(bound_template()))),
+            has_terminology_server,
+        }
+    }
+
+    /// The reasons nobody checked a code of `version`.
+    fn reasons(version: &NoticedVersion) -> Vec<Unchecked> {
+        version
+            .notices
+            .iter()
+            .filter_map(|notice| match notice {
+                Notice::NotChecked { reason, .. } => Some(*reason),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// An import asks no terminology server, and says of each code that only
+    /// the server could judge that it was not asked.
+    #[test]
+    fn a_code_only_a_terminology_server_knows_is_noted_as_not_asked() {
+        assert_eq!(reasons(&job(true).checked()), [Unchecked::ServerNotAsked]);
+        assert_eq!(
+            reasons(&job(false).checked()),
+            [],
+            "without a terminology server a commit asks nobody either"
+        );
+    }
+
+    /// An import that fails or is cancelled drops its checks: those that have
+    /// no turn yet never run, and let go of what they were to check.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn dropped_checks_that_have_no_turn_yet_never_run() {
+        let every_turn = u32::try_from(*AT_ONCE).expect("the cores of a machine");
+        let held = TURNS
+            .acquire_many(every_turn)
+            .await
+            .expect("the semaphore is never closed");
+        let waiting = job(false);
+        let data = Arc::clone(&waiting.data);
+        let checking = Checking::start(Vec::new(), vec![waiting]);
+        assert_eq!(Arc::strong_count(&data), 2, "the check waits for its turn");
+        drop(checking);
+        let let_go = async {
+            while Arc::strong_count(&data) > 1 {
+                tokio::task::yield_now().await;
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(30), let_go)
+            .await
+            .expect("the dropped check lets go of the composition");
+        drop(held);
+    }
+
+    /// The checks of one import leave turns for the rest of the server.
+    #[test]
+    fn half_the_cores_at_most_check_for_imports() {
+        let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+        assert!(*AT_ONCE >= 1);
+        assert!(*AT_ONCE * 2 <= cores + 1, "{} of {cores}", *AT_ONCE);
+    }
+}

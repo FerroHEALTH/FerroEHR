@@ -31,7 +31,6 @@ use crate::service::demographic::types::PartyKind;
 use crate::service::ehr::tags::tag_target_tail;
 use crate::service::response::{RawServiceResponse, ResourceMeta, ServiceResponse};
 use crate::service::version_update::WriteRequest;
-use crate::versioning::Kind;
 use crate::versioning::body::Body;
 use crate::versioning::envelope::ContributionText;
 use crate::versioning::object_version_id::{TreeId, UidAddress};
@@ -388,28 +387,10 @@ impl FerroEhrService {
         &self,
         address: UidAddress,
         version_at_time: Option<String>,
-    ) -> Result<RelationshipRead<ServiceResponse>, ServiceError> {
+    ) -> Result<RelationshipRead, ServiceError> {
         let (vo_id, version, at) = self.gated_address(address, version_at_time).await?;
         let body = self.read_relationship(vo_id, version, at).await?;
         let care = self.relationship_revealed(vo_id, Some(&body.body)).await?;
-        Ok(RelationshipRead { body, care })
-    }
-
-    /// [`Self::party_relationship_get`], with the body kept as the stored text
-    /// where nothing needs it parsed.
-    ///
-    /// # Errors
-    /// As [`Self::party_relationship_get`].
-    pub async fn party_relationship_get_raw(
-        &self,
-        address: UidAddress,
-        version_at_time: Option<String>,
-    ) -> Result<RelationshipRead<RawServiceResponse>, ServiceError> {
-        let (vo_id, version, at) = self.gated_address(address, version_at_time).await?;
-        let body = self
-            .demographic_read_raw(Kind::PartyRelationship, vo_id, version, at)
-            .await?;
-        let care = self.raw_relationship_revealed(vo_id, &body.body).await?;
         Ok(RelationshipRead { body, care })
     }
 
@@ -472,7 +453,7 @@ impl FerroEhrService {
     pub async fn party_relationship_revision_history(
         &self,
         vo_id: VoId,
-    ) -> Result<RelationshipRead<ServiceResponse>, ServiceError> {
+    ) -> Result<RelationshipRead, ServiceError> {
         self.policy_read_gate(vo_id).await?;
         let body = ServiceResponse::plain(self.relationship_revision_history(vo_id).await?);
         let care = self.relationship_object_revealed(vo_id).await?;
@@ -495,7 +476,7 @@ impl FerroEhrService {
         &self,
         vo_id: VoId,
         version: TreeId,
-    ) -> Result<RelationshipRead<ServiceResponse>, ServiceError> {
+    ) -> Result<RelationshipRead, ServiceError> {
         self.policy_read_gate(vo_id).await?;
         let body = ServiceResponse::plain(self.relationship_version(vo_id, version).await?);
         let care = self

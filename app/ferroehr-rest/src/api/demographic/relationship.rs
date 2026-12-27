@@ -9,7 +9,8 @@
 //! extension and are **excluded from any
 //! conformance-profile claim**. The envelope mirrors the party CRUD + versioned
 //! reads with one fixed `party_relationship` / `versioned_party_relationship`
-//! segment; because there is no wire contract, the generated party `*Params`
+//! segment, and one version is read at its `versioned_party_relationship`
+//! address, which each write names in `Location`; because there is no wire contract, the generated party `*Params`
 //! structs are reused by analogy.
 //!
 //! NOTE (no openEHR spec governs role semantics on an unspecified route: our
@@ -45,7 +46,6 @@ use crate::overview::error::RestError;
 use crate::overview::negotiate::resource::Tree;
 use crate::state::AppState;
 use ferroehr::service::response::ServiceResponse;
-use ferroehr::versioning::object_version_id::parse_uid_based_id;
 
 /// The `PARTY_RELATIONSHIP` extension routes as a native `utoipa-axum` router,
 /// on our own wire with no ITS-REST contract
@@ -57,7 +57,6 @@ pub(crate) fn relationship_routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(party_relationship_create))
         .routes(routes!(
-            party_relationship_get,
             party_relationship_update,
             party_relationship_delete
         ))
@@ -172,7 +171,7 @@ guarded_handler! {
                                  identifier `ETag`s (`Requests_and_responses.md` \
                                  §\"ETag and Last-Modified\")."),
                  ("Location" = String,
-                  description = "`<base_path>/demographic/party_relationship/<version_uid>`: \
+                  description = "`<base_path>/demographic/versioned_party_relationship/<versioned_object_uid>/version/<version_uid>`: \
                                  the URL of the newly created resource (§Location: \
                                  used \"in `201 Created` responses when a new resource \
                                  is successfully created\")."),
@@ -252,113 +251,6 @@ guarded_handler! {
         )
     )]
     party_relationship_create => create
-}
-
-guarded_handler! {
-    /// Retrieve a `PARTY_RELATIONSHIP` by uid-based id
-    /// (`GET /demographic/party_relationship/{uid_based_id}`).
-    ///
-    /// **Our own extension: no ITS-REST operation governs this** (see
-    /// [`party_relationship_create`] and the module docs) and is excluded from any
-    /// conformance-profile claim.
-    #[utoipa::path(
-        get, path = "/demographic/party_relationship/{uid_based_id}", tag = "demographic-relationship",
-        params(
-            ("uid_based_id" = String, Path,
-             description = "Either an OBJECT_VERSION_ID (a specific `version_uid`) or \
-                            a HIER_OBJECT_ID (`versioned_object_uid`) for the latest \
-                            / at-time version: the dual form the released party \
-                            reads use (`Resources.md` §\"Identifier types\" and \
-                            §\"Multiple identifiers for the same resource\"), applied \
-                            here to an extension resource.",
-             example = "1f2a3b4c-5d6e-4f70-8192-a3b4c5d6e7f8::openEHRSys.example.com::1"),
-            ("version_at_time" = Option<String>, Query,
-             description = "A given time in the extended ISO 8601 format; when the \
-                            path id is a `versioned_object_uid`, selects the version \
-                            extant at that instant (latest when omitted). The \
-                            timezone is optional: server-local when absent.",
-             example = "2015-01-20T19:30:22.765+01:00"),
-            ("Accept" = Option<String>, Header,
-             description = "`application/json` (default) or `application/xml`. A \
-                            Simplified-only `Accept` is `406`.",
-             example = "application/json")
-        ),
-        responses(
-            (status = 200, description = "The relationship as canonical JSON/XML. No \
-                                          `Location`: §Location says the header \"MUST \
-                                          NOT be used to indicate an alternate \
-                                          representation of an existing resource (e.g. \
-                                          via `GET` method)\" \
-                                          (`Requests_and_responses.md`), a rule this \
-                                          extension follows.",
-             body = serde_json::Value,
-             headers(
-                 ("ETag" = String,
-                  description = "The weak entity tag `W/\"<version_uid>\"` of the \
-                                 served version (§\"ETag and Last-Modified\": \
-                                 identifier `ETag`s are weak-type)."),
-                 ("Last-Modified" = String,
-                  description = "The served version's commit instant as an HTTP-date, \
-                                 \"derived from \
-                                 VERSION.commit_audit.time_committed.value\" \
-                                 (§\"ETag and Last-Modified\").")
-             ),
-             example = json!({
-                 "_type": "PARTY_RELATIONSHIP",
-                 "uid": { "_type": "OBJECT_VERSION_ID", "value": "1f2a3b4c-5d6e-4f70-8192-a3b4c5d6e7f8::openEHRSys.example.com::1" },
-                 "name": { "_type": "DV_TEXT", "value": "carer" },
-                 "archetype_node_id": "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.carer.v1",
-                 "source": {
-                     "_type": "PARTY_REF",
-                     "namespace": "demographic",
-                     "type": "PERSON",
-                     "id": { "_type": "HIER_OBJECT_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515" }
-                 },
-                 "target": {
-                     "_type": "PARTY_REF",
-                     "namespace": "demographic",
-                     "type": "PERSON",
-                     "id": { "_type": "HIER_OBJECT_ID", "value": "6cb19121-4307-4648-9da0-d62e4d51f19b" }
-                 }
-             })),
-            (status = 204, description = "The version the request selects is a \
-                                          deletion marker: a successful read of a \
-                                          logically deleted resource, mirroring the \
-                                          released party read's own `204` branch \
-                                          (`specifications/responses/204_deleted_at_time.yaml`)."),
-            (status = 400, description = "The `uid_based_id` is neither an \
-                                          OBJECT_VERSION_ID nor a HIER_OBJECT_ID, or \
-                                          `version_at_time` is not an extended ISO \
-                                          8601 instant: the overview table's `400` \
-                                          row, \"syntactically invalid content\" \
-                                          (`Requests_and_responses.md` §\"HTTP status \
-                                          codes\").",
-             body = serde_json::Value),
-            NoCredential,
-            (status = 404, description = "No such relationship or version, or a care \
-                                          relationship the caller may not read: the \
-                                          overview table's `404` row, \"The origin \
-                                          service did not find the target resource or \
-                                          is not willing to disclose that one exists\".",
-             body = serde_json::Value),
-            (status = 406, description = "The `Accept` header cannot be satisfied: an \
-                                          untemplated resource is served in the \
-                                          canonical formats only, so a Simplified-only \
-                                          `Accept` is refused (`Resources.md` \
-                                          §\"Simplified Formats\").",
-             body = serde_json::Value),
-            (status = 415, description = "The request DECLARES a Simplified \
-                                          `Content-Type`. A `GET` sends no payload, \
-                                          but the declaration is refused before the \
-                                          read because an untemplated resource has no \
-                                          template to expand one against \
-                                          (`Resources.md` §\"Simplified Formats\"). An \
-                                          absent `Content-Type` declares nothing to \
-                                          refuse.",
-             body = serde_json::Value)
-        )
-    )]
-    party_relationship_get => get
 }
 
 guarded_handler! {
@@ -452,7 +344,7 @@ guarded_handler! {
                   description = "The weak entity tag `W/\"<version_uid>\"` of the NEW \
                                  version (§\"ETag and Last-Modified\")."),
                  ("Location" = String,
-                  description = "`<base_path>/demographic/party_relationship/<new version_uid>`: \
+                  description = "`<base_path>/demographic/versioned_party_relationship/<versioned_object_uid>/version/<new version_uid>`: \
                                  the version this update created (§Location + \
                                  §\"Prefer minimal, identifier or full representation \
                                  response\": \"the newly created or updated \
@@ -476,7 +368,7 @@ guarded_handler! {
                   description = "The weak entity tag `W/\"<version_uid>\"` of the new \
                                  version."),
                  ("Location" = String,
-                  description = "`<base_path>/demographic/party_relationship/<new version_uid>`."),
+                  description = "`<base_path>/demographic/versioned_party_relationship/<versioned_object_uid>/version/<new version_uid>`."),
                  ("Last-Modified" = String,
                   description = "The new version's commit instant as an HTTP-date."),
                  ("Preference-Applied" = String,
@@ -665,7 +557,6 @@ guarded_handler! {
 /// operation governs it: see the module docs).
 /// The `party_relationship_create` operation.
 pub(crate) async fn create(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
-    const SEG: &str = "party_relationship";
     let h = &parts.headers;
     // NOTE: our own design (#4330): PARTY_RELATIONSHIP is an extension, served beside the
     // openEHR base path, so its `Location` names the extensions root.
@@ -687,35 +578,14 @@ pub(crate) async fn create(state: AppState, parts: RequestParts) -> Result<Respo
     Ok(write_relationship(
         h,
         &base,
-        SEG,
         StatusCode::CREATED,
         StatusCode::CREATED,
         &resp,
     ))
 }
 
-/// The `party_relationship_get` operation.
-pub(crate) async fn get(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
-    let h = &parts.headers;
-    // PARTY_RELATIONSHIP is not templated → no Simplified-Formats mapping;
-    // reject a simplified Content-Type/Accept uniformly.
-    crate::formats::dispatch::guard_non_templated(h)?;
-    let p = parts.decode(AgentGetParams::from_request, AgentGetParams::PARAMS)?;
-    let read = state
-        .backend()
-        .party_relationship_get_raw(parse_uid_based_id(&p.uid_based_id)?, p.version_at_time)
-        .await?;
-    Ok(super::source::relationship_read(
-        h,
-        read.body,
-        read.care,
-        state.precompressed(),
-    ))
-}
-
 /// The `party_relationship_update` operation.
 pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
-    const SEG: &str = "party_relationship";
     let h = &parts.headers;
     // NOTE: our own design (#4330): PARTY_RELATIONSHIP is an extension, served beside the
     // openEHR base path, so its `Location` names the extensions root.
@@ -740,7 +610,6 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
         Ok(resp) => Ok(write_relationship(
             h,
             &base,
-            SEG,
             StatusCode::NO_CONTENT,
             StatusCode::OK,
             &resp,
@@ -816,11 +685,11 @@ pub(crate) async fn delete(state: AppState, parts: RequestParts) -> Result<Respo
 
 /// A create/update relationship response honouring `Prefer` (canonical
 /// JSON/XML via the concrete `PARTY_RELATIONSHIP` type) and setting the
-/// demographic `ETag`/`Location`.
+/// demographic `ETag` and the `Location` of the version, the address its read
+/// answers at.
 fn write_relationship(
     h: &http::HeaderMap,
     base: &str,
-    segment: &str,
     minimal_status: StatusCode,
     repr_status: StatusCode,
     resp: &ServiceResponse,
@@ -836,11 +705,13 @@ fn write_relationship(
         |status| respond_rm::<PartyRelationship>(h, status, &resp.body, LOCATABLE_ROOT),
     );
     if let Some(meta) = resp.meta.as_ref() {
+        let object = meta.uid.split("::").next().unwrap_or(&meta.uid);
+        let segment = format!("versioned_party_relationship/{object}/version");
         negotiate::resource::set_resource_headers(
             &mut out,
             base,
             Tree::Demographic,
-            Some(segment),
+            Some(&segment),
             meta,
         );
     }

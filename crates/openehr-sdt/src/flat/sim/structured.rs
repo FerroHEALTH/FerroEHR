@@ -277,14 +277,12 @@ fn parse_child_property<'a, D: Doc<'a>>(
     place: Place,
 ) -> Result<(), FlatError> {
     if key.is_empty() {
-        node.attrs.insert(Cow::Borrowed(""), value.value()?);
-        return Ok(());
+        return put_datum(node, "", key, value);
     }
     if let Some(chain) = key.strip_prefix('|') {
         // Validate the suffix-chain syntax by parsing it as a key tail.
         FlatKey::parse(&format!("x|{chain}"))?;
-        put_datum(node, chain, value)?;
-        return Ok(());
+        return put_datum(node, chain, key, value);
     }
     // A segment name, optionally `:i`-indexed (rule 2 allows indices to
     // remain in property names).
@@ -318,11 +316,11 @@ fn parse_child_property<'a, D: Doc<'a>>(
                 &segment.name,
                 base.saturating_add(u32::try_from(i).unwrap_or(u32::MAX)),
             );
-            parse_occurrence(occ, item)?;
+            parse_occurrence(occ, key, item)?;
         }
     } else if place == Place::Root {
         let occ = node.occurrence_mut(&segment.name, segment.index);
-        parse_occurrence(occ, value)?;
+        parse_occurrence(occ, key, value)?;
     } else {
         return Err(FlatError::MalformedPath {
             path: key.to_owned(),
@@ -332,8 +330,13 @@ fn parse_child_property<'a, D: Doc<'a>>(
     Ok(())
 }
 
-/// One occurrence value: a scalar (bare-only leaf) or a nested object.
-fn parse_occurrence<'a, D: Doc<'a>>(occ: &mut SimNode, value: D) -> Result<(), FlatError> {
+/// One occurrence value of the property `property`: a scalar (bare-only leaf) or a
+/// nested object.
+fn parse_occurrence<'a, D: Doc<'a>>(
+    occ: &mut SimNode,
+    property: &str,
+    value: D,
+) -> Result<(), FlatError> {
     if let Some(entries) = value.entries()? {
         for (key, val) in entries {
             if !val.present() && !is_kept_empty(&key, val)? {
@@ -343,14 +346,20 @@ fn parse_occurrence<'a, D: Doc<'a>>(occ: &mut SimNode, value: D) -> Result<(), F
         }
         Ok(())
     } else {
-        occ.attrs.insert(Cow::Borrowed(""), value.value()?);
-        Ok(())
+        put_datum(occ, "", property, value)
     }
 }
 
 /// Sets the datum part `chain` of `node` to `value`, as
-/// [`SimNode::put_datum`] does, the `|raw` datum in the form `value` keeps.
-fn put_datum<'a, D: Doc<'a>>(node: &mut SimNode, chain: &str, value: D) -> Result<(), FlatError> {
+/// [`SimNode::put_datum`] does, the `|raw` datum in the form `value` keeps;
+/// refuses a part the property `property` gives a second time.
+fn put_datum<'a, D: Doc<'a>>(
+    node: &mut SimNode,
+    chain: &str,
+    property: &str,
+    value: D,
+) -> Result<(), FlatError> {
+    node.free(chain, property)?;
     if chain == "raw" {
         node.raw = Some(value.raw()?);
     } else {
@@ -449,12 +458,11 @@ fn parse_ctx_item<'a, D: Doc<'a>>(occ: &mut SimNode, value: D, key: &str) -> Res
                     ),
                 });
             };
-            put_datum(occ, chain, val)?;
+            put_datum(occ, chain, key, val)?;
         }
         Ok(())
     } else {
-        occ.attrs.insert(Cow::Borrowed(""), value.value()?);
-        Ok(())
+        put_datum(occ, "", key, value)
     }
 }
 
@@ -499,6 +507,23 @@ mod tests {
     use super::*;
     use crate::flat::sim::flat::{emit_flat, parse_flat};
     use serde_json::json;
+
+    /// An index may stay in a property name (master04 §Structured format), so one
+    /// instance can be written under two names, and the second is refused.
+    #[test]
+    fn one_instance_under_two_names_is_refused() {
+        for (first, second) in [("v", "v:0"), ("v:0", "v")] {
+            let input = json!({"root": {"o": [{first: ["a"], second: ["b"]}]}});
+            let text = serde_json::to_vec(&input).unwrap();
+            assert!(
+                matches!(
+                    parse_structured_text(&text).unwrap(),
+                    Err(FlatError::GivenTwice { .. })
+                ),
+                "{first} and {second} are one instance"
+            );
+        }
+    }
 
     /// master04 §Structured format worked example (abridged): the same data
     /// as the FLAT example nests to this exact shape.

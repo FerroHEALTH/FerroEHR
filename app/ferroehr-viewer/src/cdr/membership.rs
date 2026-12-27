@@ -27,7 +27,7 @@ use crate::cdr::care_write::{ACCESS, CareRole, archetyped, coded};
 use crate::cdr::parties::{PartyKind, elements, object_id};
 use crate::cdr::party_relate::Period;
 use crate::cdr::party_write::{Referred, element, tree};
-use crate::cdr::{Cdr, CdrError, Credential, decode};
+use crate::cdr::{Cdr, CdrError, Credential};
 
 /// The archetype FerroEHR ships for a membership of a care team.
 const ARCHETYPE: &str = "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.member_of.v1";
@@ -218,29 +218,6 @@ impl Cdr {
         self.answer(&self.extensions, request, credential, StatusCode::CREATED)
             .await
             .map(drop)
-    }
-
-    /// Reads the latest version of the relationship `uid`
-    /// (`GET {ext}demographic/party_relationship/{uid}`).
-    ///
-    /// # Errors
-    /// Returns [`CdrError::Status`] for any answer but `200`, the `404` of a
-    /// relationship the CDR does not hold and the `204` of a deleted one
-    /// among them, and the errors of the call.
-    pub async fn relationship(
-        &self,
-        credential: &Credential,
-        uid: Uuid,
-    ) -> Result<PartyRelationship, CdrError> {
-        let request = Request::new(
-            Method::GET,
-            format!("/demographic/party_relationship/{uid}"),
-        );
-        decode(
-            &self
-                .answer(&self.extensions, request, credential, StatusCode::OK)
-                .await?,
-        )
     }
 }
 

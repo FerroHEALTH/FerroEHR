@@ -28,28 +28,43 @@ struct Known {
 }
 
 impl Cdr {
-    /// Reads the party the user of `credential` is to the CDR
+    /// Reads the party the user of `credential` is to the CDR, the one it
+    /// records as the committer of what they write
     /// (`GET {extensions}access/caller`), `None` for one it knows by their
-    /// login alone and for one who is no professional.
+    /// login alone.
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
     /// of the call.
-    pub async fn caller(
-        &self,
-        credential: &Credential,
-    ) -> Result<Option<PartyIdentifiedData>, CdrError> {
+    pub async fn known(&self, credential: &Credential) -> Result<Option<PartyProxy>, CdrError> {
         let request = Request::new(Method::GET, String::from("/access/caller"));
         let answer = self
             .answer(&self.extensions, request, credential, StatusCode::OK)
             .await?;
         let known: Known = decode(&answer)?;
-        Ok(match known.party {
-            Some(PartyProxy::PartyIdentified(PartyIdentified::PartyIdentified(party))) => {
-                Some(party)
-            }
-            _ => None,
-        })
+        Ok(known.party)
+    }
+
+    /// Reads whom the user of `credential` writes a composition as ([`named`] of
+    /// [`Cdr::known`]).
+    ///
+    /// # Errors
+    /// Returns the errors of [`Cdr::known`].
+    pub async fn caller(
+        &self,
+        credential: &Credential,
+    ) -> Result<Option<PartyIdentifiedData>, CdrError> {
+        Ok(self.known(credential).await?.and_then(named))
+    }
+}
+
+/// The professional `party` names, `None` for the record's own person and their
+/// representative.
+#[must_use]
+pub fn named(party: PartyProxy) -> Option<PartyIdentifiedData> {
+    match party {
+        PartyProxy::PartyIdentified(PartyIdentified::PartyIdentified(party)) => Some(party),
+        _ => None,
     }
 }
 

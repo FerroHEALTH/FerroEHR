@@ -238,7 +238,7 @@ impl Cdr {
     pub async fn add_care_relationship(
         &self,
         credential: &Credential,
-        committer: Committer,
+        committer: &Committer,
         source: Uuid,
         care: &NewCare,
     ) -> Result<(), CdrError> {
@@ -262,12 +262,17 @@ impl Cdr {
     pub async fn commit_care(
         &self,
         credential: &Credential,
-        committer: Committer,
+        committer: &Committer,
         change: Change<PartyRelationship>,
     ) -> Result<(), CdrError> {
+        let known = if committer.is_account() {
+            self.known(credential).await?
+        } else {
+            None
+        };
         let repeatable = change.replaces.is_some();
         let audit = Audit {
-            committer,
+            committer: committer.stated(known),
             kind: change.kind,
             description: None,
         };
