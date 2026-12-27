@@ -184,7 +184,10 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   no rows, so `COUNT(*)` counts the rows the `WHERE` clause keeps whatever
   other aggregates sit beside it. `MIN` and `MAX` over a date or time compare
   instants and answer the value as it is stored, so `2024-05` stays `2024-05`
-  and an offset stays the one it was written with. `COUNT(DISTINCT)` compares numbers by value
+  and an offset stays the one it was written with. On a path that may hold any
+  data value they answer the first and the last value of `ORDER BY` on that path,
+  as a number, a string or the stored date/time: over a whole `DV_QUANTITY` that
+  is its magnitude. `COUNT(DISTINCT)` compares numbers by value
   (`120` and `120.0` are one value), a stored JSON `null` counts as no value,
   and `AVG` returns a decimal mean. `SUM` and `AVG` add numbers and amounts:
   over a whole data value they read the magnitude of a `DV_QUANTITY`,
@@ -197,15 +200,34 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   order by their openEHR magnitude semantics. A `DV_DURATION`'s `value` is a
   string and orders as text (`P40D` after `P30M`); the whole `DV_DURATION`
   orders by the duration it names.
-- **A whole data value** (a path ending on an `ELEMENT`'s `value`, not on its
-  `magnitude` or `value`) compares with a value of its own kind and never by
-  its JSON: a number with the magnitude of a whole `DV_QUANTITY`, `DV_COUNT`,
-  `DV_PROPORTION` or `DV_DURATION` or the value of a `DV_ORDINAL` or
-  `DV_SCALE`, an ISO 8601 date or date-time with a whole `DV_DATE` or
-  `DV_DATE_TIME`, and a time with a whole `DV_TIME`. Any other pair is
-  unknown, so neither the comparison nor its `NOT` keeps the row, and
-  `ORDER BY` sorts the values by the same keys. AQL 1.1.0 does not say how a
-  whole data value compares; this reading is FerroEHR's own.
+- **What is stored decides how it compares.** An `ELEMENT` may hold any data
+  value, so on its `value` and on `value/value` FerroEHR looks at the type of
+  the stored value, row by row:
+
+  | stored value | compares with | by |
+  |---|---|---|
+  | `DV_QUANTITY`, `DV_COUNT`, `DV_PROPORTION`, `DV_ORDINAL`, `DV_SCALE`, a whole `DV_DURATION` | a number | its magnitude or value |
+  | `DV_DATE`, `DV_DATE_TIME` | an ISO 8601 date or date-time | the instant, whatever the offset, format or precision |
+  | `DV_TIME` | an ISO 8601 time | the instant |
+  | `DV_TEXT`, `DV_CODED_TEXT`, a URI, a `DV_PARSABLE`, a `DV_IDENTIFIER` | a string | its text, for an identifier its `id` |
+  | `DV_BOOLEAN` | `true` or `false` | the Boolean |
+
+  The same rule holds for a literal, a parameter, another path and a function
+  such as `NOW()`, on either side, and `matches {a, b}` answers what
+  `= a OR = b` answers. Any other pair is unknown, so neither the comparison
+  nor its `NOT` keeps the row. A quoted number still equals the number of an
+  ordinal on `value/value` (`= '3'`), but orders with no number. Units are not
+  converted: compare `value/units` beside a quantity. `ORDER BY` sorts dates and
+  times first, then numbers, then texts, each by its own order. AQL 1.1.0 does
+  not say how values of two types compare; this reading is FerroEHR's own.
+- **A whole text or code compares by its string**: `c/name = 'Report'` is
+  `c/name/value = 'Report'`, and `c/language = 'en'` compares the code. `LIKE`
+  and the string functions read the same string, and the ISO 8601 text of a
+  date or time. AQL lets `LIKE` read data that has a string representation, and
+  makes it an `=` when the pattern has no wildcard.
+- **An equality of `value/value` with a time of day** (`= '10:30'`) enters by no
+  index, so narrow it by an archetype or an EHR. A date, a date-time and any
+  other text enter by one.
 - **Numbers compare exactly**: a Real literal or parameter compares as the
   decimal written, so a magnitude of 17 significant digits equals the same
   literal. A Boolean compared with a number, or a number with a Boolean, is

@@ -32,6 +32,7 @@ use super::ir::{
     NodeConstraint, PathTarget, SUBJECT_IS_SELF, SourceId, StdPredicate, StructureStep, TypeSet,
     TypedLit,
 };
+use super::sql::class::{DATE_TIME_TYPES, text_member};
 
 /// The variable → source bindings gathered from the FROM clause. Built by
 /// [`super::lower`]; consumed here to resolve identified-path roots.
@@ -191,6 +192,7 @@ pub(super) fn analyze_rm_path(
     }
 
     let coercion = leaf_coercion(&parent_types, last_name.as_deref(), &current);
+    let dated = may_be_dated(&parent_types, last_name.as_deref(), coercion);
     Ok(LeafPath {
         source,
         root_predicate,
@@ -198,6 +200,7 @@ pub(super) fn analyze_rm_path(
         fragment,
         types: current,
         coercion,
+        dated,
     })
 }
 
@@ -213,19 +216,67 @@ fn leaf_coercion(parent_types: &TypeSet, last: Option<&str>, types: &TypeSet) ->
     }
 }
 
-/// The candidate types and the [`Coercion`] of the leaf an object path of
-/// attribute `names` reaches from a node of `node_types`, and whether the path
-/// crosses a list, the same typing a `WHERE` path gets ([`analyze_rm_path`]).
+/// Whether the leaf read under `coercion` by the attribute `last` on a parent of
+/// `parent_types` is the `value` of a date/time in some rows and of another
+/// data value in others ([`LeafPath::dated`]).
+fn may_be_dated(parent_types: &TypeSet, last: Option<&str>, coercion: Coercion) -> bool {
+    coercion == Coercion::Raw
+        && last == Some("value")
+        && DATE_TIME_TYPES.iter().any(|t| parent_types.contains(t))
+}
+
+/// The path of the string `target` stands for in a comparison or an order when
+/// it names a whole text, code or identifier ([`text_member`]), as
+/// `c/name/value` for `c/name`; any other path unchanged.
+///
+/// With `rendition`, for `LIKE` and the string functions, a whole date/time or
+/// duration stands for its ISO 8601 text too: QUERY master03 §LIKE takes data
+/// that "has a String representation", as in its own example
+/// `c/context/start_time LIKE '2019-0?-*'`.
+pub(crate) fn as_text(mut target: PathTarget, rendition: bool) -> PathTarget {
+    let (PathTarget::Data(leaf)
+    | PathTarget::EhrStatus(leaf)
+    | PathTarget::Attestations { leaf, .. }) = &mut target
+    else {
+        return target;
+    };
+    let iso = rendition && (all_date_time(&leaf.types) || leaf.types.names() == ["DV_DURATION"]);
+    let Some(member) = text_member(leaf.types.names()).or(iso.then_some("value")) else {
+        return target;
+    };
+    let string = TypeSet::single("String");
+    leaf.coercion = leaf_coercion(&leaf.types, Some(member), &string);
+    leaf.types = string;
+    leaf.fragment.push(FragmentStep {
+        name: member.to_owned(),
+        predicate: None,
+        multi_valued: false,
+    });
+    target
+}
+
+/// How the leaf of an object path compares, as the same `WHERE` path does.
+struct LeafTyping {
+    types: TypeSet,
+    coercion: Coercion,
+    /// Whether the leaf may be the `value` of a date/time ([`LeafPath::dated`]).
+    dated: bool,
+    /// Whether the path crosses a list.
+    multi_valued: bool,
+}
+
+/// The typing of the leaf an object path of attribute `names` reaches from a
+/// node of `node_types`, the one a `WHERE` path gets ([`analyze_rm_path`]).
 ///
 /// # Errors
 /// [`AnalysisError::UnresolvableAttribute`] or
 /// [`AnalysisError::AttributeNotInProfile`] for a step the RM does not define
 /// on the candidate types.
-pub(super) fn leaf_typing(
+fn leaf_typing(
     node_types: &TypeSet,
     names: &[String],
     profile: crate::config::profile::SpecProfile,
-) -> Result<(TypeSet, Coercion, bool), AqlError> {
+) -> Result<LeafTyping, AqlError> {
     let mut parent = node_types.clone();
     let mut current = node_types.clone();
     let mut multi = false;
@@ -236,7 +287,12 @@ pub(super) fn leaf_typing(
         multi |= container;
     }
     let coercion = leaf_coercion(&parent, names.last().map(String::as_str), &current);
-    Ok((current, coercion, multi))
+    Ok(LeafTyping {
+        dated: may_be_dated(&parent, names.last().map(String::as_str), coercion),
+        types: current,
+        coercion,
+        multi_valued: multi,
+    })
 }
 
 /// The attribute `attr` of the class `ty`, or its function `attr` when a path
@@ -383,7 +439,7 @@ fn categorize(name: &str) -> Option<Cat> {
         "DV_DATE" | "DV_TIME" | "DV_DATE_TIME" | "DV_TEMPORAL" => Some(Cat::Temporal),
         "Boolean" | "DV_BOOLEAN" => Some(Cat::Bool),
         "String" | "DV_TEXT" | "DV_CODED_TEXT" | "DV_IDENTIFIER" | "DV_URI" | "DV_EHR_URI"
-        | "DV_PARSABLE" | "CODE_PHRASE" | "TERM_MAPPING" => Some(Cat::Text),
+        | "DV_PARSABLE" | "CODE_PHRASE" => Some(Cat::Text),
         _ => None,
     }
 }
@@ -585,7 +641,7 @@ fn apply_standard(
         )
         .into());
     }
-    let parts: Vec<String> = sp.path.parts.iter().map(|p| p.name.clone()).collect();
+    let mut parts: Vec<String> = sp.path.parts.iter().map(|p| p.name.clone()).collect();
     let value = bind_from_operand(&sp.operand)?;
     // `name/value = <text|param>` is the common name shortcut.
     if sp.op == CompOp::Eq && parts == ["name", "value"] {
@@ -619,14 +675,19 @@ fn apply_standard(
         });
         return Ok(());
     }
-    let (types, coercion, multi_valued) = leaf_typing(node.types, &parts, node.profile)?;
+    let mut leaf = leaf_typing(node.types, &parts, node.profile)?;
+    if let Some(member) = text_member(leaf.types.names()) {
+        parts.push(member.to_owned());
+        leaf.types = TypeSet::single("String");
+    }
     out.standard.push(StdPredicate {
         path: parts,
         op: sp.op,
         value,
-        types,
-        coercion,
-        multi_valued,
+        types: leaf.types,
+        coercion: leaf.coercion,
+        dated: leaf.dated,
+        multi_valued: leaf.multi_valued,
     });
     Ok(())
 }

@@ -23,7 +23,8 @@ use openehr_query::ast::{BuiltinFunction, DateTimeFunction, NumericFunction, Str
 use openehr_query::lexer::CompOp;
 
 use super::archetype::archetype_predicate;
-use super::coerce::{RawPartner, coerce_rhs, coerce_value, numeric_value, raw_key, target_types};
+use super::class::{self, Candidates, Members, Partner, Stored, TemporalKinds};
+use super::coerce::{coerce_rhs, coerce_value};
 use super::compact::{subject_is_self, version_uid_text};
 use super::expr::{
     any_of, aql_like_to_sql, binoper, cast, col, derived_col, fragment_source, iden, jsonb_path,
@@ -83,6 +84,11 @@ impl Builder<'_> {
                 if let Some(given) = self.given_ehrs(path, values)? {
                     return Ok(given);
                 }
+                if *coercion == Coercion::Raw {
+                    return self
+                        .raw_members(path, values)?
+                        .test(|key| self.value_expr(path, ValueMode::Raw(key)));
+                }
                 let (mode, members) = self.matches_members(values, *coercion)?;
                 Ok(self.value_expr(path, mode)?.is_in(members))
             }
@@ -115,43 +121,79 @@ impl Builder<'_> {
         if let Some(expr) = self.ehr_id_typed_compare(lhs, op, rhs)? {
             return Ok(expr);
         }
-        if coercion == Coercion::Raw
-            && let Some((target, value, leaf_left)) = self.raw_sides(lhs, rhs)?
+        if let Some((target, partner, leaf_left)) = self.raw_partner(lhs, rhs, coercion)? {
+            return partner.compare(op, leaf_left, |key| {
+                self.value_expr(target, ValueMode::Raw(key))
+            });
+        }
+        if let (Operand::Path(left), Operand::Path(right)) = (lhs, rhs)
+            && let Some(readings) = class::shared_readings(left, right)
         {
-            let partner = RawPartner::of(value, target_types(target));
-            let (first, second) = partner.modes();
-            let first = self.value_expr(target, first)?;
-            let second = second.map(|m| self.value_expr(target, m)).transpose()?;
-            return Ok(partner.compare(binoper(op), leaf_left, first, second));
+            let tests = readings
+                .into_iter()
+                .map(|(l, r)| {
+                    let l = self.value_expr(left, l)?;
+                    Ok(l.binary(binoper(op), self.value_expr(right, r)?))
+                })
+                .collect::<Result<Vec<_>, AqlError>>()?;
+            return Ok(class::by_class(tests));
         }
         let l = self.operand_value(lhs, coercion)?;
         let r = self.operand_value(rhs, coercion)?;
         Ok(l.binary(binoper(op), r))
     }
 
-    /// The path, the bound value opposite it and whether the path is on the
-    /// left, for a comparison of one path with a literal or a parameter, which
-    /// a mixed-type (`Raw`) leaf compares by [`RawPartner`]; `None` for any
-    /// other pair of operands.
+    /// The path, what it is compared with by class ([`Partner`]) and whether
+    /// the path is on the left, for a comparison under `coercion` of one
+    /// mixed-type (`Raw`) path with a literal, a parameter or a function; `None`
+    /// for any other pair of operands.
     ///
     /// # Errors
-    /// [`SqlError::UnboundParameter`] for an unbound parameter.
-    pub(super) fn raw_sides<'o>(
-        &self,
+    /// [`AqlError`] from the parameter and function lowerings.
+    pub(super) fn raw_partner<'o>(
+        &mut self,
         lhs: &'o Operand,
         rhs: &'o Operand,
-    ) -> Result<Option<(&'o PathTarget, sea_query::Value, bool)>, AqlError> {
+        coercion: Coercion,
+    ) -> Result<Option<(&'o PathTarget, Partner, bool)>, AqlError> {
         let (target, other, leaf_left) = match (lhs, rhs) {
+            _ if coercion != Coercion::Raw => return Ok(None),
+            (Operand::Path(_), Operand::Path(_)) => return Ok(None),
             (Operand::Path(t), other) => (t, other, true),
             (other, Operand::Path(t)) => (t, other, false),
             _ => return Ok(None),
         };
-        let value = match other {
-            Operand::Literal(lit) => super::expr::literal_value(lit),
-            Operand::Param(p) => self.param_value(p)?,
-            Operand::Path(_) | Operand::Function { .. } => return Ok(None),
+        let leaf = Candidates::of(target);
+        let partner = match other {
+            Operand::Literal(lit) => Partner::of(super::expr::literal_value(lit), leaf),
+            Operand::Param(p) => Partner::of(self.param_value(p)?, leaf),
+            Operand::Function { func, args } => {
+                let call = self.scalar_fn_expr(*func, args)?;
+                match returned(*func) {
+                    Returned::Number => Partner::Number(call),
+                    Returned::Flag => Partner::Flag(call),
+                    Returned::Text(kinds) => Partner::text(call, kinds, leaf),
+                }
+            }
+            Operand::Path(_) => return Ok(None),
         };
-        Ok(Some((target, value, leaf_left)))
+        Ok(Some((target, partner, leaf_left)))
+    }
+
+    /// The items of a `matches` list on the mixed-type leaf `path`, by class.
+    ///
+    /// # Errors
+    /// [`SqlError::UnboundParameter`] for an unbound parameter.
+    pub(super) fn raw_members(
+        &self,
+        path: &PathTarget,
+        values: &[Bind],
+    ) -> Result<Members, AqlError> {
+        let mut members = Members::default();
+        for bind in values {
+            members.add(self.bind_value(bind)?, Candidates::of(path));
+        }
+        Ok(members)
     }
 
     /// The SQL `LIKE` pattern of an AQL pattern (QUERY master03
@@ -167,9 +209,8 @@ impl Builder<'_> {
     }
 
     /// The extraction mode and the coerced members of a `matches` value list
-    /// (QUERY master03 §matches): a mixed-type leaf matched against numeric
-    /// literals compares by its number ([`ValueMode::RawNumeric`]), and against
-    /// any other list by its text ([`ValueMode::RawText`]).
+    /// (QUERY master03 §matches) on a leaf of one known type; a mixed-type leaf
+    /// has [`Self::raw_members`].
     ///
     /// # Errors
     /// [`AqlError`] from binding or coercing a member.
@@ -178,25 +219,11 @@ impl Builder<'_> {
         values: &[Bind],
         coercion: Coercion,
     ) -> Result<(ValueMode, Vec<Expr>), AqlError> {
-        let numeric = coercion == Coercion::Raw
-            && values
-                .iter()
-                .any(|b| matches!(b, Bind::Literal(TypedLit::Integer(_) | TypedLit::Real(_))));
-        let mode = match (numeric, coercion) {
-            (true, _) => ValueMode::RawNumeric,
-            (false, Coercion::Raw) => ValueMode::RawText,
-            (false, coercion) => ValueMode::Value(coercion),
-        };
-        let mut members = Vec::with_capacity(values.len());
-        for b in values {
-            let v = self.bind_value(b)?;
-            members.push(match (numeric, coercion) {
-                (true, _) => numeric_value(v)?,
-                (false, Coercion::Raw) => coerce_rhs(v, Coercion::Text)?,
-                (false, coercion) => coerce_rhs(v, coercion)?,
-            });
-        }
-        Ok((mode, members))
+        let members = values
+            .iter()
+            .map(|bind| coerce_rhs(self.bind_value(bind)?, coercion))
+            .collect::<Result<_, _>>()?;
+        Ok((ValueMode::Value(coercion), members))
     }
 
     /// The EHR-id comparison of `WHERE`: fires for a comparison between an
@@ -371,9 +398,6 @@ impl Builder<'_> {
         coercion: Coercion,
     ) -> Result<Expr, AqlError> {
         match op {
-            // A mixed-type leaf beside another path or a function compares by
-            // its text, which a whole data value has none of (`coerce`).
-            Operand::Path(t) if coercion == Coercion::Raw => self.value_expr(t, ValueMode::RawText),
             Operand::Path(t) => self.value_expr(t, ValueMode::Value(coercion)),
             Operand::Literal(lit) => coerce_rhs(super::expr::literal_value(lit), coercion),
             Operand::Param(p) => coerce_rhs(self.param_value(p)?, coercion),
@@ -443,7 +467,7 @@ impl Builder<'_> {
     /// identifier (RM common master06 §Version Identification), which the
     /// stored fragment does not carry, and every other path reads the fragment
     /// under the leaf's [`Coercion`], a mixed-type leaf by the value opposite
-    /// it ([`RawPartner`]).
+    /// it ([`Partner`]).
     ///
     /// # Errors
     /// [`SqlError::UnboundParameter`] for an unbound parameter, and the
@@ -455,7 +479,7 @@ impl Builder<'_> {
             return Ok(version_uid_text(voa).binary(binoper(sp.op), cast(Expr::val(value), "text")));
         }
         if sp.path == [SUBJECT_IS_SELF] {
-            return leaf_test(subject_is_self(node), sp, value);
+            return leaf_test(Stored::whole(subject_is_self(node)), sp, value);
         }
         let jp = jsonpath(&sp.path);
         let refs = self.folder_refs();
@@ -537,29 +561,69 @@ fn object_leaf_test(
     sp: &StdPredicate,
     value: sea_query::Value,
 ) -> Result<Expr, AqlError> {
-    let jp = jsonpath(&sp.path);
+    // The `value` of a data value of any type is read off the data value, whose
+    // `_type` says how it compares.
+    let (path, stored): (&[String], fn(Expr) -> Stored) = match sp.path.split_last() {
+        Some((_, whole)) if sp.dated => (whole, Stored::below),
+        _ => (&sp.path, Stored::whole),
+    };
+    let jp = jsonpath(path);
     if !sp.multi_valued {
-        return leaf_test(jsonb_path(object, &jp, None), sp, value);
+        return leaf_test(stored(jsonb_path(object, &jp, None)), sp, value);
     }
     let part = "part";
     let mut some = Query::select();
     some.expr(Expr::val(1))
         .from_function(path_items(object, &format!("{jp}[*]"), None), iden(part))
-        .and_where(leaf_test(derived_col(part, part), sp, value)?);
+        .and_where(leaf_test(stored(derived_col(part, part)), sp, value)?);
     Ok(Expr::exists(some))
 }
 
-/// The comparison of `sp` with `value` on the jsonb `leaf` its path reads.
-fn leaf_test(leaf: Expr, sp: &StdPredicate, value: sea_query::Value) -> Result<Expr, AqlError> {
+/// The comparison of `sp` with `value` on the value its path reads.
+fn leaf_test(leaf: Stored, sp: &StdPredicate, value: sea_query::Value) -> Result<Expr, AqlError> {
     let types = sp.types.names();
     if sp.coercion == Coercion::Raw {
-        let partner = RawPartner::of(value, types);
-        let (first, second) = partner.modes();
-        let second = second.map(|m| raw_key(leaf.clone(), m));
-        return Ok(partner.compare(binoper(sp.op), true, raw_key(leaf, first), second));
+        let candidates = Candidates {
+            types,
+            dated: sp.dated,
+        };
+        return Partner::of(value, candidates)
+            .compare(sp.op, true, |key| Ok(class::key(leaf.clone(), key, types)));
     }
     let lhs = coerce_value(leaf, ValueMode::Value(sp.coercion), types);
     Ok(lhs.binary(binoper(sp.op), coerce_rhs(value, sp.coercion)?))
+}
+
+/// The class of the value a function answers.
+enum Returned {
+    Number,
+    Flag,
+    /// A string, and the kinds of date/time it is.
+    Text(Option<TemporalKinds>),
+}
+
+/// The class of what `func` answers (QUERY master03 §String functions, §Numeric
+/// functions, §Date and time functions, whose results are ISO 8601 strings).
+const fn returned(func: BuiltinFunction) -> Returned {
+    match func {
+        BuiltinFunction::Numeric(_)
+        | BuiltinFunction::String(StringFunction::Length | StringFunction::Position) => {
+            Returned::Number
+        }
+        BuiltinFunction::String(StringFunction::Contains) => Returned::Flag,
+        BuiltinFunction::String(
+            StringFunction::Substring | StringFunction::Concat | StringFunction::ConcatWs,
+        )
+        | BuiltinFunction::DateTime(DateTimeFunction::CurrentTimezone) => Returned::Text(None),
+        BuiltinFunction::DateTime(DateTimeFunction::CurrentTime) => {
+            Returned::Text(Some(TemporalKinds::Time))
+        }
+        BuiltinFunction::DateTime(
+            DateTimeFunction::CurrentDate
+            | DateTimeFunction::CurrentDateTime
+            | DateTimeFunction::Now,
+        ) => Returned::Text(Some(TemporalKinds::Date)),
+    }
 }
 
 /// Whether a standard predicate's path is a versioned object's `uid/value`.

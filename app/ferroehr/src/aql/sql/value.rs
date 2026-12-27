@@ -29,12 +29,13 @@ use crate::aql::ir::{
 use crate::db::iden::{Ehr, Node, VersionRow};
 use crate::storage::promoted::{PROMOTED_LEAVES, PromotedKind};
 
-use super::coerce::{coerce_value, raw_order_modes, target_types};
+use super::class::{Candidates, Key, Stored, Texts, order_keys};
+use super::coerce::coerce_value;
 use super::compact::{compact_read, subject_is_self};
 use super::elements::filtered;
 use super::expr::{
-    call, cast, col, derived_col, extract_base, fragment_source, iden, order_coercion, to_jsonb,
-    version_field_expr,
+    as_text, call, cast, col, derived_col, extract_base, fragment_source, iden, order_coercion,
+    to_jsonb, version_field_expr,
 };
 use super::folder_refs::FolderRefs;
 use super::from::{attribute_child, is_vo_root_type};
@@ -316,11 +317,43 @@ impl Builder<'_> {
         Ok(coerce_value(base, mode, leaf.types.names()))
     }
 
+    /// The value `leaf` reads off the node `at` its anchor reaches.
+    ///
+    /// # Errors
+    /// [`AqlError`] from the fragment path's lowering.
+    fn node_read(&self, leaf: &LeafPath, at: &str) -> Result<Stored, AqlError> {
+        self.with_kind(leaf, |leaf| self.node_jsonb(leaf, at))
+    }
+
+    /// The jsonb `read` answers for `leaf`, with that of the `_type` beside it
+    /// for a leaf that may be the `value` of a date/time.
+    ///
+    /// # Errors
+    /// The error of `read`.
+    pub(super) fn with_kind(
+        &self,
+        leaf: &LeafPath,
+        read: impl Fn(&LeafPath) -> Result<Expr, AqlError>,
+    ) -> Result<Stored, AqlError> {
+        if leaf.dated && self.crosses_unbound_list(leaf) {
+            // The read answers the first match, and both must be of one data value.
+            return Ok(Stored::below(read(&leaf.holder())?));
+        }
+        let kind = leaf
+            .dated
+            .then(|| read(&leaf.kind()).map(as_text))
+            .transpose()?;
+        Ok(Stored {
+            value: read(leaf)?,
+            kind,
+        })
+    }
+
     /// The jsonb `leaf` reads off the node `at` its anchor reaches.
     ///
     /// # Errors
     /// [`AqlError`] from the fragment path's lowering.
-    fn node_read(&self, leaf: &LeafPath, at: &str) -> Result<Expr, AqlError> {
+    fn node_jsonb(&self, leaf: &LeafPath, at: &str) -> Result<Expr, AqlError> {
         if !leaf.fragment.iter().all(filtered) {
             return self.first_item(self.node_data(leaf, at), &leaf.fragment);
         }
@@ -462,7 +495,8 @@ impl Builder<'_> {
         // read of the abstract `id` compares it as text, as `Text` does.
         if !matches!(
             mode,
-            ValueMode::Value(Coercion::Text | Coercion::Raw) | ValueMode::RawText
+            ValueMode::Value(Coercion::Text | Coercion::Raw)
+                | ValueMode::Raw(Key::Text(Texts::Written | Texts::Strings))
         ) || !leaf.anchor.is_empty()
             || leaf.root_predicate.is_some()
             || leaf.fragment.iter().any(|s| s.predicate.is_some())
@@ -563,7 +597,7 @@ impl Builder<'_> {
 
     /// ORDER BY (QUERY master03 §ORDER BY): multi-key, ASC/DESC, Ordered types
     /// compared by ordered-magnitude via the key's own [`Coercion`], and a
-    /// mixed-type leaf by the keys of `coerce::raw_order_modes`. Returns the
+    /// mixed-type leaf by the keys of [`order_keys`]. Returns the
     /// window that orders as the statement does.
     ///
     /// With `hidden`, each sort key is also an output column of its own
@@ -622,11 +656,12 @@ impl Builder<'_> {
             {
                 vec![col(&alias, Ehr::Id)]
             } else {
+                let path = crate::aql::analyze::as_text(path, false);
                 let coercion = order_coercion(&path);
                 if coercion == Coercion::Raw {
-                    raw_order_modes(target_types(&path))
+                    order_keys(Candidates::of(&path))
                         .into_iter()
-                        .map(|mode| self.value_expr(&path, mode))
+                        .map(|key| self.value_expr(&path, ValueMode::Raw(key)))
                         .collect::<Result<Vec<_>, _>>()?
                 } else {
                     vec![self.value_expr(&path, ValueMode::Value(coercion))?]
@@ -773,6 +808,16 @@ fn fragment_read(
                 extract_base(super::expr::member_data(alias, first), Some(path), vars),
             ],
         );
+    }
+    if let (["value", "_type"], Some(path), true) = (names.as_slice(), jp, plain) {
+        let value_type = col(alias, Node::ValueType);
+        return sea_query::CaseStatement::new()
+            .case(
+                value_type.clone().is_null(),
+                extract_base(super::expr::member_data(alias, first), Some(path), vars),
+            )
+            .finally(to_jsonb(value_type))
+            .into();
     }
     let reads = typed_reads(&names);
     let Some(path) = jp

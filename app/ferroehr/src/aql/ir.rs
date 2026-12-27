@@ -336,6 +336,10 @@ pub struct LeafPath {
     pub types: TypeSet,
     /// The typed extraction/comparison strategy.
     pub coercion: Coercion,
+    /// Whether the leaf is the `value` of a data value that may be a `DV_DATE`,
+    /// `DV_TIME` or `DV_DATE_TIME` and may be another: the `_type` beside it
+    /// says which ([`Self::kind`]).
+    pub dated: bool,
 }
 
 impl LeafPath {
@@ -442,6 +446,9 @@ pub struct StdPredicate {
     pub types: TypeSet,
     /// The typed comparison strategy of the leaf.
     pub coercion: Coercion,
+    /// Whether the leaf is the `value` of a data value that may be a date/time
+    /// ([`LeafPath::dated`]).
+    pub dated: bool,
     /// Whether the path crosses a list, any item of which may meet the test.
     pub multi_valued: bool,
 }

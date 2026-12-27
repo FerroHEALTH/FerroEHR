@@ -11,9 +11,10 @@ use openehr_query::lexer::CompOp;
 use crate::aql::ir::{self, Coercion, LeafPath, Operand, PathTarget, QueryDomain, TypedLit};
 
 use super::Builder;
-use super::anchor::{RangeEntry, Ranged, leaf_step, ranged, text_leaf};
+use super::anchor::{RangeEntry, Ranged, TextLeaf, leaf_step, ranged, text_leaf};
 use super::entry::ehr_type_indexed;
 use super::grams::Arm;
+use super::instants;
 
 /// A top-level conjunct of the WHERE clause an index serves
 /// ([`Builder::anchorable`]).
@@ -134,10 +135,7 @@ impl<'a> Builder<'a> {
     where
         'a: 'q,
     {
-        match expr {
-            // NOTE: a `Raw` (mixed-type) equality with a string compares as text,
-            // the numeric branch being taken on a numeric literal alone
-            // (`Builder::value_test`), which no string operand is.
+        let (leaf, texts): (&LeafPath, Vec<&str>) = match expr {
             ir::Expr::Compare {
                 lhs,
                 op: CompOp::Eq,
@@ -156,7 +154,7 @@ impl<'a> Builder<'a> {
                         return None;
                     }
                 };
-                Some((leaf, vec![text]))
+                (leaf, vec![text])
             }
             // NOTE: AQL QUERY master03 §matches: a value list holds when the leaf
             // matches one of its items, so it reads as the equalities above.
@@ -169,10 +167,15 @@ impl<'a> Builder<'a> {
                     .iter()
                     .map(|bind| self.anchor_text(bind))
                     .collect::<Option<Vec<_>>>()?;
-                (!texts.is_empty()).then_some((leaf, texts))
+                (leaf, texts)
             }
-            _ => None,
-        }
+            _ => return None,
+        };
+        // NOTE: our own design, a time of day equals a stored `DV_TIME` at any offset, whose
+        // texts have no order an index of texts could enter by (`super::instants`).
+        let timed = text_leaf(&leaf.fragment) == Some(TextLeaf::Value)
+            && texts.iter().any(|text| instants::is_time(text));
+        (!texts.is_empty() && !timed).then_some((leaf, texts))
     }
 
     /// Whether the archetype of `leaf`'s source, rather than a range on the
