@@ -105,8 +105,7 @@ pub(crate) async fn get_at_time<T: EhrObjectType>(
         .meta
         .as_ref()
         .filter(|_| T::OBJECT == EhrObject::Status)
-        .map(ResourceMeta::record_notices)
-        .unwrap_or_default();
+        .map_or_default(ResourceMeta::record_notices);
     let resp = super::expand_read_if_requested(&state, q, resp).await?;
     let headers = h.clone();
     let served = state.precompressed();

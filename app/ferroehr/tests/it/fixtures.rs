@@ -613,7 +613,7 @@ pub(crate) async fn record_notices(
 ) -> ferroehr::storage::ehr_repo::RecordNotices {
     let opened = svc.ehr_read(ehr).await.expect("the EHR reads").meta;
     let status = svc
-        .ehr_object_raw(ehr, ferroehr::service::ehr::object::EhrObject::Status, None)
+        .ehr_object_raw(ehr, EhrObject::Status, None)
         .await
         .expect("its EHR_STATUS reads")
         .meta;
