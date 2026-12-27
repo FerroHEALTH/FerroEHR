@@ -228,7 +228,7 @@ impl FerroEhrService {
             .map(|text| serde_json::from_str(&text))
             .transpose()
             .map_err(|e| ServiceError::internal("read a stored FOLDER body", e))?;
-        let asked = stored.as_ref().map(named).unwrap_or_default();
+        let asked = stored.as_ref().map_or_default(named);
         if asked.is_empty() {
             return Ok(Kept::default());
         }
