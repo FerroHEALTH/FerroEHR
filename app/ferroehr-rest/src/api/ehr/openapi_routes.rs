@@ -1673,21 +1673,20 @@ guarded_handler! {
                                           well-formed body whose contradiction with \
                                           the URL cannot be followed — no released \
                                           sentence assigns this rejection; our \
-                                          adjudicated handling), or the body \
-                                          declares a DIFFERENT `template_id` than the \
-                                          stored composition it supersedes \
+                                          adjudicated handling), or it breaks an \
+                                          invariant of RM ehr VERSIONED_COMPOSITION, \
+                                          which fixes the `archetype_node_id` of the \
+                                          root and `is_persistent` for every version \
                                           (`Requests_and_responses.md` §\"HTTP status \
                                           codes\", the `422` row; ITS-REST \
                                           `specifications/responses/422.yaml`: \"the \
                                           underlying template is not known or is not \
                                           validating the supplied resource\"). The \
-                                          template-change rejection specifically is \
-                                          OUR OWN CONVENTION: no released text forbids \
-                                          changing `archetype_details.template_id` \
-                                          across the versions of one \
-                                          VERSIONED_COMPOSITION, and the conformance \
-                                          catalogue carries the rule as a \
-                                          register-backed, reported-only expectation."),
+                                          body may name another `template_id` than the \
+                                          version it follows, a later version of the \
+                                          template for one: those invariants do not \
+                                          name the template, and the content is \
+                                          validated against the one it names."),
             answers::RestrictedWrite
         )
     )]
@@ -2504,9 +2503,7 @@ guarded_handler! {
                                           DESIGN — no released ITS-REST text assigns \
                                           a branch to it — chosen for the `409` \
                                           row's \"conflict\" meaning (§\"HTTP status \
-                                          codes\"). The update of a deleted directory brings it \
-                                          back, and is refused the same way when another \
-                                          live hierarchy has its root."),
+                                          codes\")."),
             (status = 412, description = "`If-Match` does not name the latest \
                                           directory version, so the update was not \
                                           performed (`Requests_and_responses.md` \
@@ -3309,7 +3306,8 @@ guarded_handler! {
                                           (`contribution_create.yaml`), and \
                                           `409.yaml` is that error — \"returned when \
                                           a resource with same identifier(s) \
-                                          already exists\". The other three triggers are OUR OWN DESIGN, \
+                                          already exists\". The other three \
+                                          triggers are OUR OWN DESIGN, \
                                           adjudicated, because no released text \
                                           assigns them a code: the EHR is not \
                                           modifiable (`EHR_STATUS.is_modifiable = \
@@ -3318,17 +3316,16 @@ guarded_handler! {
                                           ehr master04 §\"EHR Active Status\", the \
                                           refusal is spec-required, the code is \
                                           ours); a member would create a SECOND \
-                                          EHR_STATUS / EHR_ACCESS or re-create an \
-                                          existing root FOLDER hierarchy (RM ehr, \
+                                          EHR_STATUS / EHR_ACCESS (RM ehr, \
                                           EHR class: `ehr_status` 1..1); and a \
                                           `523|deleted|` member targeting the \
                                           EHR_STATUS, which the same 1..1 \
-                                          cardinality forbids. Bringing a deleted FOLDER hierarchy back to \
-                                          life is judged as creating it. The rule \
-                                          counts what is live once the whole set is \
-                                          written, so a set that \
-                                          deletes the first and creates it again is \
-                                          accepted. The refusal names the member."),
+                                          cardinality forbids. A FOLDER hierarchy is \
+                                          accepted beside every other, one of the \
+                                          same root and name included: RM ehr \
+                                          master04 §\"Folders\", \"at any time, an \
+                                          entirely new Folder hierarchy may be \
+                                          added\"."),
             (status = 412, description = "A member's `preceding_version_uid` names \
                                           an EXISTING VERSIONED_OBJECT but a \
                                           version that does not exist or has \
@@ -3408,10 +3405,7 @@ guarded_handler! {
                                           (`reason`, `is_pending`, `items`); a \
                                           Simplified-Format body \
                                           without the `openehr-template-id` header \
-                                          or not fitting that template; a modification member naming another template \
-                                          than the version it follows (another version \
-                                          of a template included; the CNF test schedule \
-                                          has that update refused); and any \
+                                          or not fitting that template; and any \
                                           member failing template or RM-invariant \
                                           validation — each member is validated \
                                           exactly as the direct commit route would \

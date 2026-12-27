@@ -40,7 +40,7 @@ impl Builder<'_> {
             return None;
         }
         self.gates
-            .on_head(HEAD)
+            .on_head(HEAD, None)
             .into_iter()
             .reduce(sea_query::ExprTrait::and)
             .map(FolderRefs)

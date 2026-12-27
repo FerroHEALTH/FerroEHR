@@ -402,9 +402,10 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   queued behind it reads the flipped row and is judged again.
   A directory create, update or delete takes the same shape (#6257): its gate
   read finds the directory by its slot (`gate::Shape::Directory`, the
-  lowest-rank live hierarchy, else the lowest-rank one) and which of the
-  FOLDER's local `items` exist, and a new hierarchy's `ehr_folder` row rides
-  in the guarded statement. Two creates that take one rank at once are
+  lowest-rank live hierarchy, else the lowest-rank one), and a new
+  hierarchy's `ehr_folder` row rides in the guarded statement. What the
+  FOLDER's `items` name is not read (RM ehr master04 §Folders: "or other
+  target object"). Two creates that take one rank at once are
   refused by `pk_ehr_folder`, and the second is judged again and answers
   `409` for the live directory (#6296).
   An EHR create takes the same shape (#6836): its gate read finds no EHR

@@ -57,7 +57,6 @@ async fn every_gate_read_settles_on_a_generic_plan() {
         targets,
         shape,
         addressed: None,
-        items: &[],
     };
     let asks = [
         ask(&[], Shape::Plain),
@@ -70,10 +69,7 @@ async fn every_gate_read_settles_on_a_generic_plan() {
         ask(one, Shape::Members),
         ask(&vo_ids, Shape::Members),
         ask(&[], Shape::Status),
-        Ask {
-            items: &[vo_ids[0].0],
-            ..ask(&[], Shape::Directory)
-        },
+        ask(&[], Shape::Directory),
     ];
     let mut clinical = ferroehr::db::acquire::acquire(&pools.clinical)
         .await
@@ -143,7 +139,6 @@ async fn a_gate_read_brings_an_archived_target_back_to_the_hot_tier() {
             targets: &[created.vo_id],
             shape: Shape::Update,
             addressed: None,
-            items: &[],
         },
     )
     .await
@@ -165,7 +160,6 @@ async fn a_gate_read_brings_an_archived_target_back_to_the_hot_tier() {
             targets: &[created.vo_id],
             shape: Shape::Update,
             addressed: None,
-            items: &[],
         },
     )
     .await

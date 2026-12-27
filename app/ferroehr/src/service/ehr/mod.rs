@@ -32,9 +32,8 @@
 //! this chapter and storage directly: the EHR-existence gate is
 //! `storage::ehr_repo::require_ehr`, `current_vo` and `invalidate_ehr_access`
 //! are `FerroEhrService` methods here, and in the commit
-//! transaction it runs `kind_rules::refuse_second_root` (one directory of each root)
-//! and `FerroEhrService::sync_ehr_subject` (`EHR_STATUS` commit), the same
-//! functions the direct create and update paths run inline. SQL row I/O is a storage seam
+//! transaction it runs `FerroEhrService::sync_ehr_subject` (`EHR_STATUS`
+//! commit), the same function the direct create and update paths run inline. SQL row I/O is a storage seam
 //! ([`crate::storage::ehr_repo`] / [`crate::storage::version_repo`]); no openEHR
 //! spec governs the schema — our own design.
 

@@ -1,16 +1,15 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! What an EHR holds one of, and what an update keeps, on every way in.
+//! What a commit does not refuse, on every way in, and what stays right after.
 //!
-//! A FOLDER hierarchy of one root is created once (CNF
-//! `master08-func_tc_ehr_contribution` §`commit_contribution` E.2). A
-//! persistent COMPOSITION is not held to one per template: RM ehr master04
-//! §Persistent Compositions names "the possibility of more than one instance of
-//! some, e.g. multiple condition-specific problem lists". An update keeps the
-//! template of the version it follows (CNF master07
-//! `update_composition-wrong_template`). ITS-REST overview §openehr-version has
-//! `POST` and `PUT` run as the CONTRIBUTION does, so one rule holds for all three.
+//! An update may name another template than the version it follows: RM ehr
+//! `versioned_composition.adoc` fixes `archetype_node_id` and `is_persistent`
+//! across the versions of a COMPOSITION and nothing else. An EHR may hold more
+//! than one persistent COMPOSITION of a template, and FOLDER hierarchies of
+//! one root and name side by side (RM ehr master04 §Persistent Compositions,
+//! §Folders). ITS-REST overview §openehr-version has `POST` and `PUT` run as
+//! the CONTRIBUTION does, so the three accept alike.
 
 #![expect(
     clippy::disallowed_methods,
@@ -24,6 +23,10 @@ use serde_json::{Value, json};
 
 use crate::common::{self, BASE, create_ehr, etag_uid, req, send};
 use crate::composition_validation_http::{item_narrowing_composition, item_narrowing_opt};
+use crate::smart_http::{config, issuer, token};
+use ferroehr::db::domain::DomainPools;
+use ferroehr::error::ServiceError;
+use ferroehr::service::FerroEhrService;
 
 const FIRST: &str = "cnf.tpl.problem_list";
 const SECOND: &str = "cnf.tpl.medication_list";
@@ -60,6 +63,29 @@ fn composition(template: &str, category: (&str, &str)) -> Value {
     });
     let mut composition = item_narrowing_composition(template, &item);
     composition["category"] = coded(category.0, category.1);
+    composition
+}
+
+/// An event COMPOSITION of `template`.
+fn event(template: &str) -> Value {
+    composition(template, ("433", "event"))
+}
+
+/// An event COMPOSITION that names no template.
+fn untemplated() -> Value {
+    let mut composition = event(FIRST);
+    composition["archetype_details"]
+        .as_object_mut()
+        .expect("an object")
+        .remove("template_id");
+    composition
+}
+
+/// An update no version of an event COMPOSITION may be: a persistent one (RM
+/// ehr `versioned_composition.adoc`, `Persistent_validity`).
+fn of_another_persistence() -> Value {
+    let mut composition = untemplated();
+    composition["category"] = coded("431", "persistent");
     composition
 }
 
@@ -168,18 +194,26 @@ async fn stored(db: &testkit::TestDb, kind: &str) -> (i64, i64) {
     .expect("the stored versions")
 }
 
-/// An EHR in a store that holds two templates of one root archetype, whose
-/// category is `category`.
-async fn templates(category: &str) -> (testkit::TestDb, Router, String) {
-    let (db, app) = common::test_router().await;
-    for (template, uid) in [
+/// Two templates of one root archetype, whose category is `category`.
+fn opts(category: &str) -> [(&'static str, String); 2] {
+    [
         (FIRST, "3f6c1d52-8a4e-4c1b-9d7f-51b0e2a6c701"),
         (SECOND, "b1a7e9c4-2d3f-4e58-8c60-7f4d9e1b2a02"),
-    ] {
+    ]
+    .map(|(template, uid)| {
         let opt = item_narrowing_opt(template, uid, "ELEMENT").replace(
             "<code_list>433</code_list>",
             &format!("<code_list>{category}</code_list>"),
         );
+        (template, opt)
+    })
+}
+
+/// An EHR in a store that holds two templates of one root archetype, whose
+/// category is `category`.
+async fn templates(category: &str) -> (testkit::TestDb, Router, String) {
+    let (db, app) = common::test_router().await;
+    for (template, opt) in opts(category) {
         let request = req("POST", format!("{BASE}/definition/template/adl1.4"))
             .header("content-type", "application/xml")
             .body(opt)
@@ -191,27 +225,45 @@ async fn templates(category: &str) -> (testkit::TestDb, Router, String) {
     (db, app, ehr)
 }
 
+/// RM ehr master04 §Folders: "at any time, an entirely new Folder hierarchy may
+/// be added, which will be referenced by a new member of the `EHR.folders`
+/// attribute". The directory stays the first of them, and its paths are read
+/// in it alone (ITS-REST `parameters/query/path.yaml`: "FOLDERs in the
+/// directory").
 #[tokio::test]
-async fn one_directory_root_is_created_once() {
+async fn hierarchies_of_one_root_and_name_stand_side_by_side() {
     let (db, app) = common::test_router().await;
     let ehr = create_ehr(&app).await;
-    let (root, episodes) = (folder("directory", "root"), folder("episodes", "root"));
-
-    let (status, said) = commit(&app, &ehr, &[creation(&root), creation(&root)]).await;
-    assert_eq!(status, StatusCode::CONFLICT, "twice in one set: {said}");
-    assert_eq!(stored(&db, "FOLDER").await, (0, 0), "nothing is stored");
-
-    let named = folder("directory", "other");
-    let set = [creation(&root), creation(&episodes), creation(&named)];
+    let with = |sub: &str| {
+        let mut root = folder("directory", "root");
+        root["folders"] = json!([folder("directory", sub)]);
+        root
+    };
+    let set = [creation(&with("a")), creation(&with("b"))];
     let (status, said) = commit(&app, &ehr, &set).await;
-    assert_eq!(status, StatusCode::CREATED, "different roots: {said}");
+    assert_eq!(status, StatusCode::CREATED, "two in one set: {said}");
+    let (status, said) = commit(&app, &ehr, &[creation(&with("c"))]).await;
+    assert_eq!(status, StatusCode::CREATED, "one more: {said}");
     assert_eq!(stored(&db, "FOLDER").await, (3, 3));
 
-    let (status, said) = commit(&app, &ehr, &[creation(&episodes)]).await;
-    assert_eq!(status, StatusCode::CONFLICT, "one it already holds: {said}");
-    let (status, _, said) = post(&app, &ehr, "directory", &root).await;
+    let (status, _, said) = post(&app, &ehr, "directory", &with("d")).await;
     assert_eq!(status, StatusCode::CONFLICT, "POST /directory: {said}");
     assert_eq!(stored(&db, "FOLDER").await, (3, 3), "nothing is stored");
+
+    for (path, expected) in [
+        ("a", StatusCode::OK),
+        ("b", StatusCode::NOT_FOUND),
+        ("c", StatusCode::NOT_FOUND),
+    ] {
+        let uri = format!("{BASE}/ehr/{ehr}/directory?path={path}");
+        let (status, _, said) = send(&app, req("GET", uri).build()).await;
+        assert_eq!(status, expected, "{path}: {said}");
+    }
+    let names = "SELECT f/name/value FROM EHR e CONTAINS FOLDER f";
+    let expected = ["a", "b", "c", "root", "root", "root"];
+    assert_eq!(cells(&app, names).await, expected);
+    let below = "SELECT s/name/value FROM EHR e CONTAINS FOLDER f CONTAINS FOLDER s";
+    assert_eq!(cells(&app, below).await, ["a", "b", "c"]);
 }
 
 /// RM ehr master04 §Persistent Compositions: "the possibility of more than one
@@ -238,36 +290,211 @@ async fn an_ehr_holds_more_than_one_persistent_composition_of_one_template() {
     assert_eq!(stored(&db, "COMPOSITION").await, (4, 6));
 }
 
-/// One member takes the one guarded statement, and a FOLDER beside it the
-/// path that writes member by member: both keep the template.
+/// Updates the COMPOSITION version `preceding` to `data` in each way in: a
+/// `PUT`, a set the one guarded statement writes, and a set written member by
+/// member for the FOLDER beside it.
+async fn update(
+    app: &Router,
+    ehr: &str,
+    way: usize,
+    (preceding, data): (&str, &Value),
+) -> (StatusCode, String) {
+    let changed = modification(preceding, data);
+    match way {
+        0 => {
+            let object = preceding.split("::").next().expect("an object id");
+            let request = req("PUT", format!("{BASE}/ehr/{ehr}/composition/{object}"))
+                .if_match(format!("\"{preceding}\""))
+                .json(data.to_string())
+                .build();
+            let (status, _, said) = send(app, request).await;
+            (status, said)
+        }
+        1 => commit(app, ehr, &[changed]).await,
+        _ => {
+            let beside = creation(&folder("directory", "root"));
+            commit(app, ehr, &[changed, beside]).await
+        }
+    }
+}
+
+/// The first cells of the rows of `q`, sorted.
+async fn cells(app: &Router, q: &str) -> Vec<String> {
+    cells_of(app, q, None).await
+}
+
+/// [`cells`] as the bearer of `credential` reads them.
+async fn cells_of(app: &Router, q: &str, credential: Option<&str>) -> Vec<String> {
+    let mut request = req("POST", format!("{BASE}/query/aql"));
+    if let Some(credential) = credential {
+        request = request.auth(credential);
+    }
+    let request = request.json(json!({ "q": q }).to_string()).build();
+    let (status, _, said) = send(app, request).await;
+    assert_eq!(status, StatusCode::OK, "{q}: {said}");
+    let answer: Value = serde_json::from_str(&said).expect("a RESULT_SET");
+    let mut cells: Vec<String> = answer["rows"]
+        .as_array()
+        .expect("rows")
+        .iter()
+        .map(|row| row[0].as_str().unwrap_or("null").to_owned())
+        .collect();
+    cells.sort_unstable();
+    cells
+}
+
+const TEMPLATE_OF_LATEST: &str =
+    "SELECT c/archetype_details/template_id/value FROM EHR e CONTAINS COMPOSITION c";
+const TEMPLATE_OF_ALL: &str = "SELECT c/archetype_details/template_id/value \
+     FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c";
+
+/// Each version is read, queried and kept with the template it names.
 #[tokio::test]
-async fn an_update_keeps_the_template_on_every_way_in() {
+async fn an_update_may_name_another_template_on_every_way_in() {
+    for way in 0..3 {
+        let (db, app, ehr) = templates("433").await;
+        let (status, first, said) = post(&app, &ehr, "composition", &event(FIRST)).await;
+        assert_eq!(status, StatusCode::CREATED, "{said}");
+        let (status, said) = update(&app, &ehr, way, (&first, &event(SECOND))).await;
+        assert!(status.is_success(), "way {way}: {status}: {said}");
+        assert_eq!(stored(&db, "COMPOSITION").await, (1, 2));
+
+        for (uid, template) in [(first.clone(), FIRST), (next(&first), SECOND)] {
+            let path = format!("{BASE}/ehr/{ehr}/composition/{uid}");
+            let (status, _, said) = send(&app, req("GET", path.as_str()).build()).await;
+            assert_eq!(status, StatusCode::OK, "{said}");
+            let read: Value = serde_json::from_str(&said).expect("a COMPOSITION");
+            let named = &read["archetype_details"]["template_id"]["value"];
+            assert_eq!(named, template, "way {way}");
+            for form in ["flat", "structured"] {
+                let request = req("GET", path.as_str())
+                    .header("accept", format!("application/openehr.wt.{form}+json"))
+                    .build();
+                let (status, _, said) = send(&app, request).await;
+                assert_eq!(status, StatusCode::OK, "{form} of {template}: {said}");
+            }
+        }
+
+        assert_eq!(cells(&app, TEMPLATE_OF_LATEST).await, [SECOND]);
+        assert_eq!(cells(&app, TEMPLATE_OF_ALL).await, [SECOND, FIRST]);
+        for (template, latest) in [(FIRST, 0), (SECOND, 1)] {
+            let only = format!("WHERE c/archetype_details/template_id/value = '{template}'");
+            let found = cells(&app, &format!("{TEMPLATE_OF_LATEST} {only}")).await;
+            assert_eq!(found.len(), latest, "the latest of {template}");
+            let found = cells(&app, &format!("{TEMPLATE_OF_ALL} {only}")).await;
+            assert_eq!(found, [template]);
+        }
+
+        let svc = FerroEhrService::new(&DomainPools::from_shared(&db.pool()));
+        for template in [FIRST, SECOND] {
+            let deleted = Box::pin(svc.admin_template_delete(template)).await;
+            assert!(
+                matches!(deleted, Err(ServiceError::Conflict(_))),
+                "a version still uses {template}: {deleted:?}"
+            );
+        }
+    }
+}
+
+/// The new version is judged by the template it names, which the store has to
+/// hold (ITS-REST `responses/422.yaml`: "the underlying template is not known").
+#[tokio::test]
+async fn an_update_to_an_unknown_template_is_refused_on_every_way_in() {
     let (db, app, ehr) = templates("433").await;
-    let event = ("433", "event");
-    let (status, first, said) = post(&app, &ehr, "composition", &composition(FIRST, event)).await;
+    let (status, first, said) = post(&app, &ehr, "composition", &event(FIRST)).await;
     assert_eq!(status, StatusCode::CREATED, "{said}");
-    let other = composition(SECOND, event);
-
-    let object = first.split("::").next().expect("an object id");
-    let request = req("PUT", format!("{BASE}/ehr/{ehr}/composition/{object}"))
-        .header("if-match", format!("\"{first}\""))
-        .json(other.to_string())
-        .build();
-    let (status, _, said) = send(&app, request).await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "PUT: {said}");
-
-    let changed = modification(&first, &other);
-    let beside = creation(&folder("directory", "root"));
-    for set in [vec![changed.clone()], vec![changed, beside]] {
-        let (status, said) = commit(&app, &ehr, &set).await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{said}");
+    for way in 0..3 {
+        let unknown = event("cnf.tpl.not_uploaded");
+        let (status, said) = update(&app, &ehr, way, (&first, &unknown)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{way}: {said}");
     }
     assert_eq!(stored(&db, "COMPOSITION").await, (1, 1));
     assert_eq!(stored(&db, "FOLDER").await, (0, 0));
+}
 
-    let same = modification(&first, &composition(FIRST, event));
-    let (status, said) = commit(&app, &ehr, &[same]).await;
-    assert_eq!(status, StatusCode::CREATED, "the same template: {said}");
+/// A template, none, and another one: each version stands on its own (#8515).
+#[tokio::test]
+async fn a_version_without_a_template_may_stand_between_two_that_name_one() {
+    for way in 0..2 {
+        let (db, app, ehr) = templates("433").await;
+        let (status, first, said) = post(&app, &ehr, "composition", &event(FIRST)).await;
+        assert_eq!(status, StatusCode::CREATED, "{said}");
+        let (status, said) = update(&app, &ehr, way, (&first, &untemplated())).await;
+        assert!(status.is_success(), "none: {status}: {said}");
+        let second = next(&first);
+        let (status, said) = update(&app, &ehr, way, (&second, &event(SECOND))).await;
+        assert!(status.is_success(), "another: {status}: {said}");
+        assert_eq!(stored(&db, "COMPOSITION").await, (1, 3));
+        assert_eq!(cells(&app, TEMPLATE_OF_LATEST).await, [SECOND]);
+        assert_eq!(cells(&app, TEMPLATE_OF_ALL).await, [SECOND, FIRST, "null"]);
+    }
+}
+
+/// `composition-<templateId>` is "access to compositions of a given template"
+/// (SMART on openEHR master08 §Resource Scopes): an update needs it for the
+/// version it follows and the one it writes, and a read or a query of earlier
+/// versions for the template each names.
+#[tokio::test]
+async fn a_scope_covers_the_template_of_each_version() {
+    let issuer = issuer().await;
+    let uri = issuer.uri();
+    let (db, app) = common::app(config(&uri, false)).await;
+    let svc = FerroEhrService::new(&DomainPools::from_shared(&db.pool()));
+    for (_, opt) in opts("433") {
+        svc.template_adl14_upload(&opt)
+            .await
+            .expect("the template uploads");
+    }
+    let bearer = |scope: &str| token(&uri, scope, &json!({}));
+    let every = bearer("user/composition-*.cruds user/aql-*.s");
+    let request = req("POST", format!("{BASE}/ehr")).auth(&every).build();
+    let (status, headers, said) = send(&app, request).await;
+    assert_eq!(status, StatusCode::CREATED, "{said}");
+    let ehr = etag_uid(&headers);
+    let request = req("POST", format!("{BASE}/ehr/{ehr}/composition"))
+        .auth(&every)
+        .json(event(FIRST).to_string())
+        .build();
+    let (status, headers, said) = send(&app, request).await;
+    assert_eq!(status, StatusCode::CREATED, "{said}");
+    let first = etag_uid(&headers);
+
+    let object = first.split("::").next().expect("an object id");
+    let put = |credential: &str| {
+        req("PUT", format!("{BASE}/ehr/{ehr}/composition/{object}"))
+            .auth(credential)
+            .if_match(format!("\"{first}\""))
+            .json(event(SECOND).to_string())
+            .build()
+    };
+    let of = |template: &str| format!("user/composition-{template}.cruds");
+    for one in [FIRST, SECOND] {
+        let (status, _, said) = send(&app, put(&bearer(&of(one)))).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{one} alone: {said}");
+    }
+    assert_eq!(stored(&db, "COMPOSITION").await, (1, 1));
+    let both = bearer(&format!("{} {}", of(FIRST), of(SECOND)));
+    let (status, _, said) = send(&app, put(&both)).await;
+    assert!(status.is_success(), "both: {status}: {said}");
+
+    let second = next(&first);
+    for (template, covered, other, latest) in [
+        (FIRST, &first, &second, Vec::new()),
+        (SECOND, &second, &first, vec![SECOND]),
+    ] {
+        let reader = bearer(&format!("{} user/aql-*.s", of(template)));
+        for (uid, expected) in [(covered, StatusCode::OK), (other, StatusCode::FORBIDDEN)] {
+            let request = req("GET", format!("{BASE}/ehr/{ehr}/composition/{uid}"))
+                .auth(&reader)
+                .build();
+            let (status, _, said) = send(&app, request).await;
+            assert_eq!(status, expected, "{template}, {uid}: {said}");
+        }
+        let found = cells_of(&app, TEMPLATE_OF_LATEST, Some(&reader)).await;
+        assert_eq!(found, latest, "the latest, read by {template}");
+        let found = cells_of(&app, TEMPLATE_OF_ALL, Some(&reader)).await;
+        assert_eq!(found, [template], "every version, read by {template}");
+    }
 }
 
 /// A refusal of a set names the member by its place in the request, on the one
@@ -275,11 +502,10 @@ async fn an_update_keeps_the_template_on_every_way_in() {
 #[tokio::test]
 async fn a_refused_member_is_named_by_its_place() {
     let (_db, app, ehr) = templates("433").await;
-    let event = ("433", "event");
-    let (status, first, said) = post(&app, &ehr, "composition", &composition(FIRST, event)).await;
+    let (status, first, said) = post(&app, &ehr, "composition", &event(FIRST)).await;
     assert_eq!(status, StatusCode::CREATED, "{said}");
-    let changed = modification(&first, &composition(SECOND, event));
-    let new = creation(&composition(FIRST, event));
+    let changed = modification(&first, &of_another_persistence());
+    let new = creation(&event(FIRST));
     for set in [[new, changed.clone()], [attested(&first), changed]] {
         let (status, said) = commit(&app, &ehr, &set).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{said}");
@@ -287,7 +513,7 @@ async fn a_refused_member_is_named_by_its_place() {
     }
 
     // A live version cannot become an abandoned one (RM common master06 §Version Lifecycle).
-    let same = composition(FIRST, event);
+    let same = event(FIRST);
     let illegal = after(
         &first,
         ("251", "modification"),
@@ -300,43 +526,32 @@ async fn a_refused_member_is_named_by_its_place() {
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{said}");
         assert!(said.contains("versions[1]"), "{said}");
     }
-
-    let root = folder("directory", "root");
-    let set = [
-        creation(&folder("episodes", "root")),
-        creation(&root),
-        creation(&root),
-    ];
-    let (status, said) = commit(&app, &ehr, &set).await;
-    assert_eq!(status, StatusCode::CONFLICT, "{said}");
-    assert!(said.contains("versions[2]"), "{said}");
 }
 
-/// The owner and the version named are judged before the template (ITS-REST
+/// The owner and the version named are judged before the content (ITS-REST
 /// `contribution_create`, `400` for a target that does not exist; the `412`
 /// is that of `If-Match`), so a refusal shows nothing of another EHR's object.
 #[tokio::test]
-async fn a_target_is_judged_before_its_template() {
+async fn a_target_is_judged_before_its_content() {
     let (db, app, ehr) = templates("433").await;
-    let event = ("433", "event");
-    let first = composition(FIRST, event);
+    let first = event(FIRST);
     let (status, v1, said) = post(&app, &ehr, "composition", &first).await;
     assert_eq!(status, StatusCode::CREATED, "{said}");
     let other = create_ehr(&app).await;
-    let changed = modification(&v1, &composition(SECOND, event));
+    let changed = modification(&v1, &of_another_persistence());
     let beside = creation(&folder("directory", "root"));
     let sets = [vec![changed.clone()], vec![changed, beside]];
 
     for set in &sets {
         let (status, said) = commit(&app, &other, set).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "another EHR's: {said}");
-        assert!(!said.contains(FIRST), "{said}");
+        assert!(!said.contains("persistent"), "{said}");
     }
 
     for member in [deletion(&v1), attested(&v1)] {
         let (status, said) = commit(&app, &other, std::slice::from_ref(&member)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "another EHR's: {said}");
-        assert!(!said.contains(FIRST), "{said}");
+        assert!(!said.contains("persistent"), "{said}");
     }
     assert_eq!(stored(&db, "COMPOSITION").await, (1, 1));
 
@@ -350,79 +565,25 @@ async fn a_target_is_judged_before_its_template() {
     assert_eq!(stored(&db, "FOLDER").await, (0, 0));
 }
 
+/// A deleted hierarchy may come back beside one of its root and name.
 #[tokio::test]
-async fn a_deleted_directory_root_comes_back_only_when_no_other_has_it() {
+async fn a_deleted_hierarchy_comes_back_beside_another_of_its_root() {
     let (db, app) = common::test_router().await;
     let ehr = create_ehr(&app).await;
     let root = folder("directory", "root");
     let (status, first, said) = post(&app, &ehr, "directory", &root).await;
     assert_eq!(status, StatusCode::CREATED, "{said}");
     let (status, said) = commit(&app, &ehr, &[deletion(&first), creation(&root)]).await;
-    assert_eq!(
-        status,
-        StatusCode::CREATED,
-        "deleted and created again: {said}"
-    );
+    assert_eq!(status, StatusCode::CREATED, "deleted and created: {said}");
     assert_eq!(stored(&db, "FOLDER").await, (1, 3));
-
-    let deleted = next(&first);
-    let (status, said) = commit(&app, &ehr, &[restoration(&deleted, &root)]).await;
-    assert_eq!(status, StatusCode::CONFLICT, "while another has it: {said}");
-    let renamed = folder("directory", "older");
-    let (status, said) = commit(&app, &ehr, &[restoration(&deleted, &renamed)]).await;
-    assert_eq!(
-        status,
-        StatusCode::CREATED,
-        "under a root of its own: {said}"
-    );
+    let back = restoration(&next(&first), &root);
+    let (status, said) = commit(&app, &ehr, &[back]).await;
+    assert_eq!(status, StatusCode::CREATED, "brought back: {said}");
     assert_eq!(stored(&db, "FOLDER").await, (2, 4));
 }
 
-/// A live directory may take the name of another live root: an EHR that was
-/// imported with two of one root updates each. No specification governs this:
-/// our own design.
-#[tokio::test]
-async fn a_live_directory_may_be_renamed_to_another_root() {
-    let (db, app) = common::test_router().await;
-    let ehr = create_ehr(&app).await;
-    let (root, older) = (folder("directory", "root"), folder("directory", "older"));
-    let (status, first, said) = post(&app, &ehr, "directory", &root).await;
-    assert_eq!(status, StatusCode::CREATED, "{said}");
-    let (status, said) = commit(&app, &ehr, &[creation(&older)]).await;
-    assert_eq!(status, StatusCode::CREATED, "{said}");
-    let (status, said) = commit(&app, &ehr, &[modification(&first, &older)]).await;
-    assert_eq!(status, StatusCode::CREATED, "renamed: {said}");
-    assert_eq!(stored(&db, "FOLDER").await, (2, 3));
-}
-
-/// An EHR can hold two directories of one root, here by a rename. A set is
-/// judged on what it brings to life alone, so it attests and updates either.
-#[tokio::test]
-async fn a_set_is_not_refused_for_a_directory_it_only_attests_or_updates() {
-    let (db, app) = common::test_router().await;
-    let ehr = create_ehr(&app).await;
-    let (root, older) = (folder("directory", "root"), folder("directory", "older"));
-    let (status, first, said) = post(&app, &ehr, "directory", &root).await;
-    assert_eq!(status, StatusCode::CREATED, "{said}");
-    let (status, said) = commit(&app, &ehr, &[creation(&older)]).await;
-    assert_eq!(status, StatusCode::CREATED, "{said}");
-    let (status, said) = commit(&app, &ehr, &[modification(&first, &older)]).await;
-    assert_eq!(status, StatusCode::CREATED, "two of one root: {said}");
-
-    let set = [creation(&folder("episodes", "a")), attested(&first)];
-    let (status, said) = commit(&app, &ehr, &set).await;
-    assert_eq!(status, StatusCode::CREATED, "attested: {said}");
-    let set = [
-        creation(&folder("episodes", "b")),
-        modification(&next(&first), &older),
-    ];
-    let (status, said) = commit(&app, &ehr, &set).await;
-    assert_eq!(status, StatusCode::CREATED, "updated: {said}");
-    assert_eq!(stored(&db, "FOLDER").await, (4, 6));
-}
-
-/// A set that makes its EHR modifiable again writes the EHR row after it took
-/// the lock of the rule, and creates a directory beside a composition.
+/// A set that makes its EHR modifiable again creates a directory beside a
+/// composition.
 #[tokio::test]
 async fn a_set_that_reactivates_its_ehr_creates_a_directory() {
     let (db, app, ehr) = templates("431").await;
@@ -496,102 +657,36 @@ async fn at_once(
     answers
 }
 
-/// Runs `writes` at once ([`at_once`]): one is stored and every other answers
-/// `409`, or for a `PUT` that finds another directory in place, `412`.
-async fn one_wins(db: &testkit::TestDb, app: &Router, ehr: &str, writes: Vec<Request<Body>>) {
-    let puts: Vec<bool> = writes.iter().map(|w| w.method() == "PUT").collect();
-    let answers = at_once(db, app, ehr, writes).await;
-    let mut stored = 0;
-    for ((status, said), put) in answers.into_iter().zip(puts) {
-        if status.is_success() {
-            stored += 1;
-        } else {
-            let refused = status == StatusCode::CONFLICT
-                || (put && status == StatusCode::PRECONDITION_FAILED);
-            assert!(refused, "{status}: {said}");
-        }
-    }
-    assert_eq!(stored, 1, "exactly one is stored");
-}
-
-fn set_of(member: &Value) -> Value {
-    json!({ "_type": "CONTRIBUTION", "versions": [member],
-        "audit": audit("249", "creation") })
-}
-
+/// Every hierarchy a CONTRIBUTION adds is stored, whatever runs beside it:
+/// none takes the rank of another in `EHR.folders`. Of the `POST /directory`
+/// at most one is, and the others answer that the EHR has a directory.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn of_writes_that_create_one_directory_root_at_once_one_is_stored() {
+async fn hierarchies_added_at_once_are_all_stored_and_one_directory_is_created() {
     let (db, app) = common::test_router().await;
     let ehr = create_ehr(&app).await;
     let root = folder("directory", "root");
-    let set = set_of(&creation(&root));
+    let set = json!({ "_type": "CONTRIBUTION", "versions": [creation(&root)],
+        "audit": audit("249", "creation") });
     let writes = vec![
         posted(&ehr, "contribution", &set),
         posted(&ehr, "contribution", &set),
         posted(&ehr, "directory", &root),
-    ];
-    one_wins(&db, &app, &ehr, writes).await;
-    assert_eq!(stored(&db, "FOLDER").await, (1, 1));
-}
-
-/// The deleted directory is brought back by `PUT /directory` and by a
-/// CONTRIBUTION, each beside a write that creates its root.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn of_a_directory_brought_back_and_its_root_created_at_once_one_is_stored() {
-    let (db, app) = common::test_router().await;
-    let root = folder("directory", "root");
-    for by_put in [true, false] {
-        let ehr = create_ehr(&app).await;
-        let (status, first, said) = post(&app, &ehr, "directory", &root).await;
-        assert_eq!(status, StatusCode::CREATED, "{said}");
-        let (status, said) = commit(&app, &ehr, &[deletion(&first)]).await;
-        assert_eq!(status, StatusCode::CREATED, "{said}");
-        let deleted = next(&first);
-        let (live, versions) = stored(&db, "FOLDER").await;
-        let writes = if by_put {
-            let back = req("PUT", format!("{BASE}/ehr/{ehr}/directory"))
-                .if_match(format!("\"{deleted}\""))
-                .json(root.to_string())
-                .build();
-            vec![
-                back,
-                posted(&ehr, "contribution", &set_of(&creation(&root))),
-            ]
-        } else {
-            let back = set_of(&restoration(&deleted, &root));
-            vec![
-                posted(&ehr, "contribution", &back),
-                posted(&ehr, "directory", &root),
-            ]
-        };
-        one_wins(&db, &app, &ehr, writes).await;
-        assert_eq!(stored(&db, "FOLDER").await, (live + 1, versions + 1));
-    }
-}
-
-/// A CONTRIBUTION that adds a hierarchy of another root is stored whatever
-/// `POST /directory` does beside it: neither takes the other's rank in
-/// `EHR.folders`. The `POST` finds the slot free, or the other directory in it.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_hierarchy_of_another_root_is_stored_beside_a_new_directory() {
-    let (db, app) = common::test_router().await;
-    let ehr = create_ehr(&app).await;
-    let set = set_of(&creation(&folder("episodes", "root")));
-    let writes = vec![
-        posted(&ehr, "contribution", &set),
-        posted(&ehr, "directory", &folder("directory", "root")),
+        posted(&ehr, "directory", &root),
     ];
     let answers = at_once(&db, &app, &ehr, writes).await;
-    let [(added, said), (created, refused)] = answers.as_slice() else {
-        panic!("two answers: {answers:?}");
-    };
-    assert_eq!(*added, StatusCode::CREATED, "{said}");
-    let hierarchies = if *created == StatusCode::CREATED {
-        2
-    } else {
-        assert_eq!(*created, StatusCode::CONFLICT, "{refused}");
-        assert!(refused.contains("already has a directory"), "{refused}");
-        1
-    };
-    assert_eq!(stored(&db, "FOLDER").await, (hierarchies, hierarchies));
+    let (sets, directories) = answers.split_at(2);
+    for (status, said) in sets {
+        assert_eq!(*status, StatusCode::CREATED, "{said}");
+    }
+    let mut created = 0;
+    for (status, said) in directories {
+        if *status == StatusCode::CREATED {
+            created += 1;
+        } else {
+            assert_eq!(*status, StatusCode::CONFLICT, "{said}");
+            assert!(said.contains("already has a directory"), "{said}");
+        }
+    }
+    assert!(created <= 1, "one directory: {directories:?}");
+    assert_eq!(stored(&db, "FOLDER").await, (2 + created, 2 + created));
 }

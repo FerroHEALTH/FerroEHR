@@ -534,36 +534,28 @@ pub async fn read_root_texts(
     Ok(out)
 }
 
-/// The `archetype_node_id`, category code and template id
-/// [`first_root_and_template`] reads.
-pub type RootAndTemplate = (Option<String>, Option<String>, Option<String>);
-
-/// Reads the first stored content version's `archetype_node_id` and category
-/// code, and the template of the version `follows` when it holds content — the
-/// scalars an update that follows it is compared with.
+/// Reads the first stored content version's `(archetype_node_id, category
+/// code)` pair — the two scalars the cross-version invariants compare.
 ///
 /// Read as text off the materialized body over BOTH storage tiers
 /// (`version`: the read runs before the commit path's thaw, and an
 /// archived first version still fixes the invariants).
 ///
 /// `None` when no content version exists (e.g. every prior version deleted);
-/// a scalar is `None` when the stored version lacks it.
+/// either scalar is `None` when the stored body lacks that field.
 ///
 /// # Errors
 /// Returns [`StorageError::Database`] on a driver failure.
-pub async fn first_root_and_template(
+pub async fn first_version_root(
     tx: &mut PgConnection,
     vo_id: VoId,
-    follows: i32,
-) -> Result<Option<RootAndTemplate>, StorageError> {
-    // Text scalars off the root row, which holds the root's own members:
-    // never an inflate and a Value parse for a comparison of fields.
+) -> Result<Option<(Option<String>, Option<String>)>, StorageError> {
+    // Two text scalars off the root row, which holds the root's own members:
+    // never an inflate and a Value parse for a two-field comparison.
     Ok(sqlx::query_as(
         "SELECT COALESCE(n.data->>'archetype_node_id', \
                          ext.node_archetype_node_id(n.archetype, n.rm_version)), \
-                n.data #>> '{category,defining_code,code_string}', \
-                (SELECT t.template_id FROM version t \
-                 WHERE t.vo_id = f.vo_id AND t.sys_version = $2 AND t.body IS NOT NULL) \
+                n.data #>> '{category,defining_code,code_string}' \
          FROM (SELECT tier, vo_id, content_key FROM version \
                WHERE vo_id = $1 AND body IS NOT NULL \
                ORDER BY sys_version LIMIT 1) f \
@@ -571,7 +563,6 @@ pub async fn first_root_and_template(
           AND n.sys_version = f.content_key AND n.num = 0",
     )
     .bind(vo_id)
-    .bind(follows)
     .fetch_optional(&mut *tx)
     .await?)
 }

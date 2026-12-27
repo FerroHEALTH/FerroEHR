@@ -294,7 +294,6 @@ impl FerroEhrService {
                             targets: &[],
                             shape: Shape::Status,
                             addressed: None,
-                            items: &[],
                         },
                     )
                     .await?;

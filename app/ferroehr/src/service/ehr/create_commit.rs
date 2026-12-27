@@ -84,7 +84,6 @@ impl FerroEhrService {
                 targets: &[],
                 shape: Shape::Plain,
                 addressed: None,
-                items: &[],
             };
             let gate = gate::read(&mut conn, ask).await?;
             self.ensure_gate_policy_held().await?;

@@ -136,7 +136,6 @@ impl FerroEhrService {
                     targets: &targets,
                     shape: Shape::Members,
                     addressed: None,
-                    items: &[],
                 };
                 let gate = gate::read(&mut conn, ask).await?;
                 self.ensure_gate_policy_held().await?;
@@ -305,12 +304,11 @@ enum Placed {
 }
 
 /// The members of `changes`, each with what `gate` found of its target at
-/// `placed`, its modify invariants judged on the gate's first root and its
-/// template on the stored one.
+/// `placed`, its modify invariants judged on the gate's first root.
 ///
 /// # Errors
-/// A modify's `VERSIONED_COMPOSITION` invariant refusal, or that of another
-/// template, each naming its member by its place in the request.
+/// A modify's `VERSIONED_COMPOSITION` invariant refusal, naming its member by
+/// its place in the request.
 fn members(
     changes: Vec<(AuditInput, Change)>,
     placed: Vec<Option<usize>>,
@@ -320,11 +318,6 @@ fn members(
     for (((audit, change), at), index) in changes.into_iter().zip(placed).zip(0..) {
         let found = at.and_then(|at| gate.targets.get(at));
         if let (Change::Modify { body, .. }, Some(found)) = (&change, found) {
-            crate::validation::versioned::ensure_same_template(
-                found.stored_template.as_deref(),
-                body.template_id(),
-            )
-            .map_err(|error| error.at_place(listed.place(index)))?;
             crate::validation::versioned::check_versioned_composition_first_root(
                 found.first_root.clone(),
                 body,

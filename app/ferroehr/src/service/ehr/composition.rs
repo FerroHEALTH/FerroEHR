@@ -31,7 +31,7 @@ use crate::service::ehr::scope::ScopeJudge;
 use crate::service::response::{RawServiceResponse, ResourceMeta, ServiceResponse};
 use crate::service::version_update::{HeaderTags, WriteRequest};
 use crate::service::write::{Materials, Resolved, first_attempt};
-use crate::storage::version_repo::gate::{self, Ask, Gate, Shape, Target};
+use crate::storage::version_repo::gate::{self, Ask, Gate, Shape};
 use crate::storage::version_repo::guarded::Guard;
 use crate::storage::version_repo::read::VersionAt;
 use crate::system_log::categories::ContentIds;
@@ -102,7 +102,6 @@ impl FerroEhrService {
                         targets: &[],
                         shape: Shape::Plain,
                         addressed: None,
-                        items: &[],
                     },
                 )
                 .await?;
@@ -380,7 +379,6 @@ impl FerroEhrService {
     /// EHR or is already deleted; [`ServiceError::VersionConflict`] on an
     /// `If-Match` mismatch (→ 412); [`ServiceError::Conflict`] when the EHR is
     /// not modifiable (→ 409); [`ServiceError::Unprocessable`] on a
-    /// template-id mismatch with the stored composition or a
     /// `VERSIONED_COMPOSITION` invariant violation;
     /// [`ServiceError::ValidationFailed`] when RM/terminology/template
     /// validation fails (→ 422); [`ServiceError::Database`] on a storage
@@ -436,7 +434,6 @@ impl FerroEhrService {
                         targets: &[vo_id],
                         shape: Shape::Update,
                         addressed: None,
-                        items: &[],
                     },
                 )
                 .await?;
@@ -470,7 +467,7 @@ impl FerroEhrService {
                         "an unresolved update reached its write",
                     ));
                 };
-                ensure_updatable(&gate, (tip, &pre), template_id.as_deref(), (ehr_id, vo_id))?;
+                ensure_updatable(&gate, tip, (ehr_id, vo_id))?;
                 if let Some(validation) = first_attempt(validated) {
                     validation?;
                 }
@@ -602,7 +599,6 @@ impl FerroEhrService {
                         targets: &[vo_id],
                         shape: Shape::Delete,
                         addressed: Some(tree.columns()),
-                        items: &[],
                     },
                 )
                 .await?;
@@ -737,16 +733,14 @@ pub(super) fn guard_of(gate: &Gate, head: Option<i32>) -> Guard {
 
 /// The pre-checks an update is judged on after its `If-Match`, off its gate
 /// read: a deleted tip answers `404` (RM common master06 §Logical Deletion),
-/// an EHR that is not modifiable `409` (RM ehr master04 §EHR Active Status),
-/// and a template other than the stored one `422`, in that order.
+/// then an EHR that is not modifiable `409` (RM ehr master04 §EHR Active
+/// Status).
 ///
 /// # Errors
-/// [`ServiceError::NotFound`], [`ServiceError::Conflict`] and
-/// [`ServiceError::Unprocessable`] as above.
+/// [`ServiceError::NotFound`] and [`ServiceError::Conflict`] as above.
 fn ensure_updatable(
     gate: &Gate,
-    (tip, target): (&crate::storage::version_repo::placement::TipRow, &Target),
-    template_id: Option<&str>,
+    tip: &crate::storage::version_repo::placement::TipRow,
     (ehr_id, vo_id): (EhrId, VoId),
 ) -> Result<(), ServiceError> {
     if tip.lifecycle_state == crate::versioning::lifecycle::state::DELETED {
@@ -758,8 +752,5 @@ fn ensure_updatable(
     if gate.is_modifiable == Some(false) {
         return Err(crate::versioning::change::precondition::not_modifiable_error(ehr_id));
     }
-    crate::validation::versioned::ensure_same_template(
-        target.stored_template.as_deref(),
-        template_id,
-    )
+    Ok(())
 }

@@ -9,8 +9,7 @@
 //! and definition revisions (`access_revision!`), the database `now()`, and
 //! for each target object its latest version with the next storage
 //! ordinal and its own restriction mark. An update reads beside them the
-//! stored template and the first content version's root fields, and a delete
-//! the content identity of the version it deletes. A target whose tip
+//! first content version's root fields, and a delete the content identity of the version it deletes. A target whose tip
 //! the read finds archived is brought back to the hot tier by a statement of
 //! its own, so every shape's read settles on a generic plan (#6392). A
 //! commit that rides selects beside them the party store's revisions and the
@@ -36,8 +35,8 @@ use crate::storage::version_repo::placement::{Placement, TipRow};
 pub enum Shape {
     /// The tip alone: a create, or a write that judges no stored content.
     Plain,
-    /// The stored template and the first content version's root fields,
-    /// which a COMPOSITION update is judged on.
+    /// The first content version's root fields, which a COMPOSITION update is
+    /// judged on.
     Update,
     /// The content identity of the tip, which a logical delete's access
     /// record is classified by (EHDS Annex II 3.2(c)).
@@ -48,8 +47,8 @@ pub enum Shape {
     /// in place of [`Ask::targets`] (#6257).
     Status,
     /// The tip of the EHR's directory, found by its slot in place of
-    /// [`Ask::targets`], which of [`Ask::items`] exist in the EHR (#6257),
-    /// and the highest rank in `EHR.folders` (#6318).
+    /// [`Ask::targets`] (#6257), and the highest rank in `EHR.folders`
+    /// (#6318).
     Directory,
 }
 
@@ -89,9 +88,6 @@ pub struct Ask<'a> {
     /// delete addresses, whose template its SMART scope is judged on
     /// ([`Shape::Delete`]); `None` reads none.
     pub addressed: Option<(i32, i32, i32)>,
-    /// The versioned objects a FOLDER's local `items` reference, which
-    /// [`Shape::Directory`] reads the existing ones of.
-    pub items: &'a [Uuid],
 }
 
 /// The EHR and the targets as one gate read found them.
@@ -110,9 +106,6 @@ pub struct Gate {
     pub policy: Option<i64>,
     /// The definition revision the statement read.
     pub definitions: Option<i64>,
-    /// Which of [`Ask::items`] exist as versioned objects in the EHR, in any
-    /// tier and lifecycle state ([`Shape::Directory`]).
-    pub known_items: Vec<Uuid>,
     /// The highest rank of the EHR's hierarchies in `EHR.folders`, `0` when
     /// it has none ([`Shape::Directory`]); a new hierarchy takes the next,
     /// so one another write took first is refused by its key.
@@ -134,8 +127,6 @@ pub struct Target {
     /// The head ordinal of any lineage its head row records, which a guarded
     /// commit requires unchanged; `None` when the object has no head row.
     pub head: Option<i32>,
-    /// The tip body's template id ([`Shape::Update`]).
-    pub stored_template: Option<String>,
     /// The first content version's `(archetype_node_id, category code)`
     /// ([`Shape::Update`]); `None` when no content version exists.
     pub first_root: Option<(Option<String>, Option<String>)>,
@@ -210,14 +201,13 @@ impl Form {
 /// the statement's snapshot when `door`.
 ///
 /// `$1` the EHR, `$2` the target (an array in a form of several, unread in a
-/// form of none), `$3` to `$5` the tree id of the version a delete addresses,
-/// `$6` the items a FOLDER references and `$7` the snapshot the ride's facts
-/// copy holds.
+/// form of none), `$3` to `$5` the tree id of the version a delete addresses
+/// and `$6` the snapshot the ride's facts copy holds.
 fn statement(form: Form, door: bool) -> String {
     let shape = form.shape;
     let update = if shape.updates() {
         concat!(
-            ", tb.stored_template, fv.found AS first_found, fv.ani AS first_ani, ",
+            ", fv.found AS first_found, fv.ani AS first_ani, ",
             "fv.category AS first_category"
         )
     } else {
@@ -225,12 +215,9 @@ fn statement(form: Form, door: bool) -> String {
     };
     let update_join = if shape.updates() {
         concat!(
-            " LEFT JOIN LATERAL ( ",
-            "    SELECT CASE WHEN tip.has_body THEN tip.template_id END AS stored_template ",
-            ") tb ON true ",
             // The first version with content, read off its root row, which holds
             // the root's own members: no statement inflates a stored body.
-            "LEFT JOIN LATERAL ( ",
+            " LEFT JOIN LATERAL ( ",
             "    SELECT true AS found, COALESCE(n.data->>'archetype_node_id', ",
             "             ext.node_archetype_node_id(n.archetype, n.rm_version)) AS ani, ",
             "           n.data #>> '{category,defining_code,code_string}' AS category ",
@@ -265,7 +252,7 @@ fn statement(form: Form, door: bool) -> String {
     sql.push("SELECT ");
     if door {
         sql.push(concat!(
-            party_revisions!("$7"),
+            party_revisions!("$6"),
             "pg_current_snapshot()::text AS fence_snapshot, "
         ));
     }
@@ -282,7 +269,7 @@ fn statement(form: Form, door: bool) -> String {
         .push(update)
         .push(delete)
         .push(addressed(shape))
-        .push(known_items(shape))
+        .push(folder_rank(shape))
         .push(" FROM (VALUES (1)) AS one (x) LEFT JOIN ehr e ON e.id = $1 ");
     tip_join(&mut sql, &targets(form));
     sql.push(update_join)
@@ -351,15 +338,11 @@ fn addressed(shape: Shape) -> &'static str {
     }
 }
 
-/// Which of `$6` exist as versioned objects in the EHR, as
-/// `ehr_repo::existing_vo_roots` reads them, and the EHR's highest folder
-/// rank ([`Shape::Directory`]).
-fn known_items(shape: Shape) -> &'static str {
+/// The EHR's highest folder rank ([`Shape::Directory`]).
+fn folder_rank(shape: Shape) -> &'static str {
     if shape == Shape::Directory {
         concat!(
-            ", ARRAY(SELECT DISTINCT kv.vo_id FROM version kv ",
-            "  WHERE kv.ehr_id = $1 AND kv.vo_id = ANY($6::uuid[])) AS known_items, ",
-            "(SELECT COALESCE(MAX(fr.rank), 0) FROM ehr_folder fr WHERE fr.ehr_id = $1) ",
+            ", (SELECT COALESCE(MAX(fr.rank), 0) FROM ehr_folder fr WHERE fr.ehr_id = $1) ",
             "  AS folder_rank"
         )
     } else {
@@ -449,8 +432,7 @@ pub async fn read(conn: &mut PgConnection, ask: Ask<'_>) -> Result<Gate, Storage
     let query = query
         .bind(ask.addressed.map(|(trunk, _, _)| trunk))
         .bind(ask.addressed.map(|(_, branch, _)| branch))
-        .bind(ask.addressed.map(|(_, _, version)| version))
-        .bind(ask.items);
+        .bind(ask.addressed.map(|(_, _, version)| version));
     let query = if door {
         query.bind(held.as_deref())
     } else {
@@ -500,11 +482,6 @@ pub async fn read(conn: &mut PgConnection, ask: Ask<'_>) -> Result<Gate, Storage
         now,
         policy: first.try_get("policy_revision")?,
         definitions: first.try_get("definition_revision")?,
-        known_items: if ask.shape == Shape::Directory {
-            first.try_get("known_items")?
-        } else {
-            Vec::new()
-        },
         folder_rank: if ask.shape == Shape::Directory {
             first.try_get("folder_rank")?
         } else {
@@ -527,15 +504,12 @@ fn target(
     shape: Shape,
 ) -> Result<Target, StorageError> {
     let tip = crate::storage::version_repo::placement::tip_from_row(row, true)?;
-    let (stored_template, first_root) = if shape.updates() {
-        let first_root = match row.try_get::<Option<bool>, _>("first_found")? {
-            Some(true) => Some((row.try_get("first_ani")?, row.try_get("first_category")?)),
-            _ => None,
+    let first_root =
+        if shape.updates() && row.try_get::<Option<bool>, _>("first_found")? == Some(true) {
+            Some((row.try_get("first_ani")?, row.try_get("first_category")?))
+        } else {
+            None
         };
-        (row.try_get("stored_template")?, first_root)
-    } else {
-        (None, None)
-    };
     let content = match (&tip, shape) {
         (Some(tip), shape)
             if shape.deletes() && row.try_get::<Option<bool>, _>("has_body")? == Some(true) =>
@@ -558,7 +532,6 @@ fn target(
         },
         restricted: row.try_get("object_restricted")?,
         head: row.try_get("head")?,
-        stored_template,
         first_root,
         content,
         addressed_template,

@@ -27,7 +27,7 @@ use uuid::Uuid;
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
-use crate::ids::{EhrId, VoId};
+use crate::ids::EhrId;
 use crate::storage::error::StorageError;
 use crate::storage::version_repo::meta::{CurrentMeta, current_meta_row};
 
@@ -383,113 +383,6 @@ pub async fn ehr_is_modifiable_locked(
 /// Whether an EHR is restricted and the revision of its access settings row;
 /// `None` when the EHR does not exist.
 pub type Restriction = Option<(bool, crate::storage::access_projection::Revision)>;
-
-/// Which of `roots` exist as versioned objects in `ehr_id`.
-///
-/// Reads the full physical store (`version`: hot + cold, so an
-/// archived target still resolves), in any lifecycle state (a logically
-/// deleted object still resolves — its container remains, RM common
-/// master06 §Logical Deletion).
-///
-/// # Errors
-/// Returns [`StorageError::Database`] on a driver failure.
-pub async fn existing_vo_roots<'e>(
-    executor: impl PgExecutor<'e>,
-    ehr_id: EhrId,
-    roots: &[Uuid],
-) -> Result<Vec<Uuid>, StorageError> {
-    Ok(sqlx::query_scalar(
-        "SELECT DISTINCT vo_id FROM version WHERE ehr_id = $1 AND vo_id = ANY($2)",
-    )
-    .bind(ehr_id)
-    .bind(roots)
-    .fetch_all(executor)
-    .await?)
-}
-
-/// The class of the advisory lock an EHR's writes take before they bring a
-/// FOLDER hierarchy to life, distinct from every other lock class.
-///
-/// A transaction takes it by [`hold_folder_roots`], and the one statement of
-/// `POST /directory` in its guard.
-pub const FOLDER_ROOT_LOCK: i32 = 0x0D1E_C7A2;
-
-/// Makes the writes of `ehr_id` that bring a FOLDER hierarchy to life wait for
-/// each other, to the end of the transaction `tx`.
-///
-/// The statement takes the EHR row before the advisory lock, the order every
-/// multi-object writer keeps. No openEHR spec governs how a commit runs
-/// against the database: our own design.
-///
-/// # Errors
-/// Returns [`StorageError::Database`] on a driver failure.
-pub async fn hold_folder_roots(tx: &mut PgConnection, ehr_id: EhrId) -> Result<(), StorageError> {
-    sqlx::query(
-        "WITH e AS MATERIALIZED (SELECT id FROM ehr WHERE id = $2 FOR SHARE) \
-         SELECT pg_advisory_xact_lock($1, hashtext(e.id::text)) FROM e",
-    )
-    .bind(FOLDER_ROOT_LOCK)
-    .bind(ehr_id)
-    .execute(tx)
-    .await?;
-    Ok(())
-}
-
-/// A FOLDER hierarchy whose root the EHR already holds ([`second_root`]).
-#[derive(sqlx::FromRow)]
-pub struct SecondRoot {
-    /// The object.
-    pub vo_id: VoId,
-    /// The archetype of the root node.
-    pub archetype: Option<String>,
-    /// The name of the root node.
-    pub name: Option<String>,
-}
-
-impl std::fmt::Debug for SecondRoot {
-    // The archetype and the name are the record's own words, so neither is shown.
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SecondRoot")
-            .field("vo_id", &self.vo_id)
-            .finish_non_exhaustive()
-    }
-}
-
-/// The last of the FOLDER hierarchies `alive` whose root another live one of
-/// the EHR has, read on the transaction `tx` that brought them to life.
-///
-/// A root is the pair of archetype and name (RM common, the name predicate
-/// tells siblings of one archetype apart). A hierarchy deleted earlier in `tx`
-/// is not live. Meant to run under [`hold_folder_roots`].
-///
-/// # Errors
-/// Returns [`StorageError::Database`] on a driver failure.
-pub async fn second_root(
-    tx: &mut PgConnection,
-    ehr_id: EhrId,
-    alive: &[VoId],
-) -> Result<Option<SecondRoot>, StorageError> {
-    Ok(sqlx::query_as(
-        "WITH roots AS ( \
-           SELECT f.vo_id, n.name, \
-                  COALESCE(n.data->>'archetype_node_id', \
-                           ext.node_archetype_node_id(n.archetype, n.rm_version)) AS archetype \
-           FROM ehr_folder f \
-           JOIN vo_head h ON h.vo_id = f.vo_id \
-           JOIN node n ON n.tier = h.tier AND n.vo_id = h.vo_id \
-             AND n.sys_version = h.trunk_head_content_key AND n.num = 0 \
-           WHERE f.ehr_id = $1 AND h.lifecycle_state <> '523') \
-         SELECT m.vo_id, m.archetype, m.name FROM roots m \
-         WHERE m.vo_id = ANY($2) AND EXISTS ( \
-             SELECT 1 FROM roots o \
-             WHERE o.vo_id <> m.vo_id AND o.name = m.name AND o.archetype = m.archetype) \
-         ORDER BY array_position($2, m.vo_id) DESC LIMIT 1",
-    )
-    .bind(ehr_id)
-    .bind(alive)
-    .fetch_optional(tx)
-    .await?)
-}
 
 /// Whether the EHR `ehr_id` is restricted (`ehr.restricted_at`) and the
 /// revision of its access settings row, read on the commit's transaction in

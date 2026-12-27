@@ -384,7 +384,7 @@ pub(super) async fn resolve_modify(
     if judged {
         crate::validation::versioned::check_versioned_composition_invariants(
             tx,
-            (vo_id, next.preceding.sys_version),
+            vo_id,
             &content.body,
         )
         .await?;

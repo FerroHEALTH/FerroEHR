@@ -103,7 +103,7 @@ fn head_cond(h: &str, version_alias: &str, latest: bool, gates: super::gates::Ga
     let mut cond = col(h, VoHead::VoId)
         .eq(col(version_alias, VersionRow::VoId))
         .and(col(h, VoHead::RestrictedAt).is_null());
-    for predicate in gates.on_head(h) {
+    for predicate in gates.on_head(h, (!latest).then_some(version_alias)) {
         cond = cond.and(predicate);
     }
     if latest {
