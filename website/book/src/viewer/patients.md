@@ -257,10 +257,6 @@ draft** when it was given up. A draft over a finished version takes its place in
 every list, so the summary names such drafts at the top, each with a link to the
 latest finished version.
 
-![A record with drafts: a draft that replaces a finished version, and the entries of drafts marked in each list](img/record-summary-drafts.png)
-
-[The same page in the dark theme](img/record-summary-drafts-dark.png)
-
 ![A record's summary: the latest vital signs with their NEWS2 score, the recent compositions, the problems, the medication and the allergies of an invented patient](img/record-summary.png)
 
 [The same page in the dark theme](img/record-summary-dark.png)
