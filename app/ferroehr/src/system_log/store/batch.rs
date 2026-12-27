@@ -274,6 +274,8 @@ macro_rules! intake {
         /// learned under the token epoch in `$11`, under key `_`, refused when
         /// retention has moved the epoch since. With `$10` set, the statement
         /// answers the ids it resolved and the epoch.
+        // The two tokens of the request a document names (BALP 1.1.4 entity:transaction) are
+        // the same on every record, so the statement holds them and a row asks for them by `+`.
         const INSERT_BATCH: &str = concat!(
             "WITH own_xid AS MATERIALIZED (SELECT pg_catalog.pg_current_xact_id() AS taken), \
              lk AS MATERIALIZED (SELECT pg_catalog.pg_advisory_xact_lock_shared( \
@@ -282,8 +284,19 @@ macro_rules! intake {
              'audit.audit_search_token_epoch'::regclass), 0) AS epoch FROM lk), \
              pol AS MATERIALIZED (SELECT coalesce((SELECT p.digest FROM audit.audit_render_policy p \
              WHERE p.id = $2::integer), audit.audit_event_intake_unknown_policy($2::integer)) AS digest), \
-             tok AS MATERIALIZED (SELECT t.record, t.tokens FROM audit.search_tokens_of($3::integer[], \
-             $4::text[], $5::text[], $6::text[], $7::boolean[], jsonb_array_length($1::jsonb)) t), \
+             req AS MATERIALIZED (SELECT coalesce(array_agg(e.ord::integer), '{}'::integer[]) AS records, \
+             count(*)::integer AS n \
+             FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS e(row, ord) WHERE e.row ? '+'), \
+             tok AS MATERIALIZED (SELECT t.record, t.tokens FROM req CROSS JOIN LATERAL \
+             audit.search_tokens_of($3::integer[] || req.records || req.records, \
+             $4::text[] || array_fill('entity-type'::text, ARRAY[req.n]) \
+             || array_fill('entity.identifier=request_id'::text, ARRAY[req.n]), \
+             $5::text[] || array_fill( \
+             'https://profiles.ihe.net/ITI/BALP/CodeSystem/BasicAuditEntityType'::text, ARRAY[req.n]) \
+             || array_fill(NULL::text, ARRAY[req.n]), \
+             $6::text[] || array_fill('XrequestId'::text, ARRAY[req.n]) \
+             || array_fill(NULL::text, ARRAY[req.n]), \
+             $7::boolean[] || array_fill(true, ARRAY[2 * req.n]), jsonb_array_length($1::jsonb)) t), \
              written AS (INSERT INTO audit.audit_event (",
             $(stringify!($column), ", ",)+
             $(stringify!($wrapped), ", ",)+
@@ -390,14 +403,19 @@ pub(super) async fn insert(
     let ids = columns.iter().map(|columns| columns.id).collect();
     let rows = columns
         .iter()
+        .zip(records)
         .zip((0..).map(|record| tokens.known.get(record).cloned().flatten()))
-        .map(|(columns, held)| {
+        .map(|((columns, written), held)| {
             let record = columns.record(&policy.digest);
             let digest = content_digest::of(&record).map_err(AuditError::Digest)?;
             Ok(Row {
                 record,
                 digest,
                 map_digest: columns.map_digest,
+                // A slim build renders no document, so its records carry no token.
+                names_request: cfg!(feature = "fhir")
+                    && held.is_none()
+                    && written.event.names_request(),
                 held,
             })
         })
@@ -430,14 +448,16 @@ fn nonempty<T>(values: Vec<T>) -> Option<Vec<T>> {
 
 /// One row of the intake: a record's columns and its content digest, written
 /// as a JSON object that names, by its [`key`], each column the record sets,
-/// each digest in base64, and under `_` the `search_tokens` the writers know
-/// its tokens resolved to.
+/// each digest in base64, under `_` the `search_tokens` the writers know its
+/// tokens resolved to, and `+` when the statement adds the tokens of its
+/// request.
 struct Row<'a> {
     record: Record<'a>,
     digest: [u8; 32],
     /// The category map digest, sent as its bytes in base64; the statement
     /// writes the column's `sha256:` text from them.
     map_digest: Option<crate::system_log::categories::MapDigest>,
+    names_request: bool,
     held: Option<std::sync::Arc<[i32]>>,
 }
 
@@ -526,6 +546,9 @@ impl Serialize for Row<'_> {
                 map.serialize_entry(column, document)?;
             }
         }
+        if self.names_request {
+            map.serialize_entry("+", &1)?;
+        }
         if let Some(held) = &self.held {
             map.serialize_entry("_", &**held)?;
         }
@@ -557,9 +580,10 @@ pub(crate) struct TokenArgs {
     /// The token epoch the `known` sets were learned under, when there is
     /// one.
     pub(crate) epoch: Option<i64>,
-    /// The tokens of each record sent as text, by its 1-based position,
-    /// which the written statement teaches the writers.
-    pub(crate) taught: Vec<(i32, super::known_tokens::Tokens)>,
+    /// The tokens of each record sent as text, by its 1-based position and
+    /// whether it names its request, which the written statement teaches the
+    /// writers.
+    pub(crate) taught: Vec<(i32, bool, super::known_tokens::Tokens)>,
 }
 
 #[cfg(feature = "fhir")]
@@ -591,7 +615,8 @@ impl TokenArgs {
         Ok(args)
     }
 
-    /// [`Self::of`], each record whose tokens `known` knows resolved naming
+    /// [`Self::of`] the tokens `records` of `written`, each record whose tokens
+    /// `known` knows resolved naming
     /// their `search_tokens` in place of the tokens, and each other record's
     /// tokens kept to be taught.
     ///
@@ -599,15 +624,19 @@ impl TokenArgs {
     /// As [`Self::of`].
     pub(crate) fn of_known(
         mut records: Vec<std::collections::BTreeSet<crate::system_log::search::SearchToken>>,
+        written: &[AuditRecord],
         known: &super::known_tokens::KnownTokens,
     ) -> Result<Self, AuditError> {
-        let (epoch, held) = known.named(records.iter());
+        let requested = || written.iter().map(|record| record.event.names_request());
+        let (epoch, held) = known.named(records.iter().zip(requested()));
         let mut taught = Vec::new();
-        for ((record, tokens), named) in (1..).zip(&mut records).zip(&held) {
+        for (((record, tokens), named), requested) in
+            (1..).zip(&mut records).zip(&held).zip(requested())
+        {
             if named.is_some() {
                 tokens.clear();
             } else if !tokens.is_empty() {
-                taught.push((record, tokens.clone()));
+                taught.push((record, requested, tokens.clone()));
             }
         }
         let mut args = Self::of(records)?;
@@ -640,5 +669,48 @@ impl TokenArgs {
                 i32::try_from(offset + i64::from(run.count)).map_err(AuditError::TokenCount)?;
         }
         Ok(args)
+    }
+}
+
+#[cfg(all(test, feature = "fhir"))]
+mod tests {
+    use super::INSERT_BATCH;
+    use crate::system_log::event::{AuditEvent, EventActionCode, EventOutcome, ObjectClass};
+    use crate::system_log::fhir::{Facts, search_facts};
+    use crate::system_log::message::AuditContext;
+    use crate::system_log::search::fact_tokens;
+    use crate::system_log::store::AuditElement;
+
+    /// The two tokens the statement adds for a record that names its request are
+    /// those its document has beside the ones the writer sends.
+    #[test]
+    fn the_statement_adds_the_tokens_of_the_request() {
+        let mut event = AuditEvent::new(
+            EventActionCode::Read,
+            ObjectClass::Demographic,
+            EventOutcome::Success,
+        );
+        event.request_id = Some("req-7".to_owned());
+        assert!(event.names_request());
+        let read = |facts| {
+            let facts = search_facts(&event, &AuditContext::default(), None, facts);
+            fact_tokens(facts.expect("the facts of a record that renders"), &event)
+        };
+        let whole = read(Facts::Whole);
+        let added: Vec<_> = whole.difference(&read(Facts::BesideRequest)).collect();
+        assert_eq!(added.len(), 2, "{added:?}");
+        for token in added {
+            assert!(AuditElement::shares(token.parameter));
+            for text in [
+                Some(token.parameter),
+                token.system.as_deref(),
+                token.code.as_deref(),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                assert!(INSERT_BATCH.contains(&format!("'{text}'::text")), "{text}");
+            }
+        }
     }
 }

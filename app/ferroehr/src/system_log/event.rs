@@ -573,6 +573,38 @@ impl AuditEvent {
                 && subject == self.object_id.as_deref())
     }
 
+    /// The EHR an administrative operation changed, such as a restriction of
+    /// processing: its record names the EHR, and the patient behind it, as the
+    /// record of an access to one does.
+    ///
+    /// One that only read, such as the read of an audit record, or that changed
+    /// nothing names neither. A linkage record names a party, and the EHR beside
+    /// it would make the audit store a map from parties to their EHRs.
+    // NOTE: no specification governs which entities the record of an extension operation names:
+    // our own design (#8365), on the BALP 1.1.4 patterns the deletion of an EHR follows.
+    pub(crate) fn operated_ehr(&self) -> Option<&str> {
+        self.ehr_id.as_deref().filter(|_| {
+            self.object == ObjectClass::ApplicationActivity
+                && self.action != EventActionCode::Read
+                && self.outcome == EventOutcome::Success
+                && self.domain != AccessDomain::Linkage
+        })
+    }
+
+    /// Whether the document of this record names its request in an entity of its
+    /// own: a record of a `RESTful` interaction that is no classified access,
+    /// whose EHDS access record names it itself.
+    // NOTE: BALP 1.1.4 IHE.BasicAudit.Create, Read, Update, Delete and Query, and the Patient
+    // patterns derived from them, define entity:transaction 0..1; no pattern has it for a sign-in.
+    pub(crate) fn names_request(&self) -> bool {
+        self.category.is_none()
+            && !matches!(
+                self.object,
+                ObjectClass::Authentication | ObjectClass::Extract
+            )
+            && self.request_id.as_deref().is_some_and(|id| !id.is_empty())
+    }
+
     /// Construct an event with the given class + outcome, defaulting the runtime
     /// fields (the caller fills user/ip/ids). `timestamp` is set to now.
     #[must_use]

@@ -618,6 +618,7 @@ pub async fn start(
     let CompiledPolicy {
         context: ctx,
         categories,
+        ..
     } = policy.compile()?;
     let live = Arc::new(LiveContext::new(policy, ctx));
     let mut workers = Vec::new();
