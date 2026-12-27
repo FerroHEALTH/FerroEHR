@@ -656,7 +656,7 @@ impl Builder<'_> {
             {
                 vec![col(&alias, Ehr::Id)]
             } else {
-                let path = crate::aql::analyze::as_text(path, false);
+                let path = crate::aql::operand::as_text(path, false);
                 let coercion = order_coercion(&path);
                 if coercion == Coercion::Raw {
                     order_keys(Candidates::of(&path))

@@ -14,15 +14,16 @@ use openehr_query::ast::{
 use openehr_rm::v1_2::model;
 
 use super::analyze::{
-    Binding, BindingKind, Bindings, analyze_path, as_text, param_name, resolve_ehr_predicate,
+    Binding, BindingKind, Bindings, analyze_path, param_name, resolve_ehr_predicate,
     resolve_node_predicate, typed_lit,
 };
 use super::error::{AnalysisError, AqlError, AqlFeatureError};
 use super::ir::{
     AggFunc, Bind, Coercion, Contained, ContainsTree, EhrConstraint, EhrPredicate, EhrSource, Expr,
     LikePattern, Link, Operand, OrderKey, PathTarget, QueryDomain, QueryIr, RmSource, SelectColumn,
-    SelectValue, Source, SourceId, TypeSet, TypedLit, VersionScope, VersionSource,
+    SelectValue, Source, SourceId, TypeSet, VersionScope, VersionSource,
 };
+use super::operand::{as_text, compared, comparison_coercion, retype_temporal, target_coercion};
 use super::version_path::{last_attestation, resolve_version_predicate};
 use crate::versioning::Kind;
 
@@ -763,52 +764,5 @@ fn bind_from_value_item(item: &ValueListItem) -> Result<Bind, AqlError> {
         ValueListItem::Primitive(p) => Ok(Bind::Literal(typed_lit(p))),
         ValueListItem::Parameter(p) => Ok(Bind::Param(param_name(p))),
         ValueListItem::Terminology(_) => Err(AqlFeatureError::MatchesTerminology.into()),
-    }
-}
-
-/// The operand `op` as it is compared, or read as a string with `rendition`: a
-/// path to a whole text by its string ([`as_text`]).
-fn compared(op: Operand, rendition: bool) -> Operand {
-    match op {
-        Operand::Path(target) => Operand::Path(as_text(target, rendition)),
-        other => other,
-    }
-}
-
-/// The coercion for a comparison: the data-leaf operand's coercion drives it
-/// (left preferred, then right); non-path/scalar pairs fall back to
-/// [`Coercion::Raw`].
-fn comparison_coercion(lhs: &Operand, rhs: &Operand) -> Coercion {
-    if let Operand::Path(t) = lhs {
-        return target_coercion(t);
-    }
-    if let Operand::Path(t) = rhs {
-        return target_coercion(t);
-    }
-    Coercion::Raw
-}
-
-fn target_coercion(t: &PathTarget) -> Coercion {
-    match t {
-        PathTarget::Data(l)
-        | PathTarget::EhrStatus(l)
-        | PathTarget::Attestations { leaf: l, .. } => l.coercion,
-        PathTarget::Version { field, .. } => field.coercion(),
-        PathTarget::Ehr { field, .. } => {
-            if *field == super::ir::EhrField::TimeCreated {
-                Coercion::Temporal
-            } else {
-                Coercion::Text
-            }
-        }
-    }
-}
-
-/// Retype a string literal operand as a temporal when the comparison context is
-/// temporal (QUERY §Built-in Types/Dates and Times: a quoted value is typed
-/// from its identified-path context, not the literal).
-fn retype_temporal(op: &mut Operand) {
-    if let Operand::Literal(TypedLit::String(s)) = op {
-        *op = Operand::Literal(TypedLit::Temporal(std::mem::take(s)));
     }
 }
