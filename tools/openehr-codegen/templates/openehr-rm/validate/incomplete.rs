@@ -475,7 +475,7 @@ fn judge_item_table(node: &Map<String, Value>, out: &mut Vec<InvariantViolation>
         .into_iter()
         .flatten()
         .map(|row| row.get("items").and_then(Value::as_array))
-        .map(|cells| cells.map(Vec::as_slice).unwrap_or_default())
+        .map(|cells| cells.map_or_default(Vec::as_slice))
         .collect();
     let is_cluster = |cell: &Value| cell.get("_type").and_then(Value::as_str) == Some("CLUSTER");
     if rows.iter().copied().flatten().any(is_cluster) {
