@@ -19,6 +19,8 @@ const RC16: i64 = 23;
 ///
 /// Without its door the store is the one a dump of the candidate restores.
 const ADDED_SINCE: &[&[&str]] = &[
+    &["CREATE INDEX idx_commit_audit_time_brin \
+         ON clinical.commit_audit_facts USING brin (time_committed) WITH (pages_per_range = 16)"],
     &["ALTER TABLE clinical.access_projection_state DROP COLUMN heads_without_archetype"],
     &[
         "DROP INDEX clinical.idx_version_hot_at_time",
