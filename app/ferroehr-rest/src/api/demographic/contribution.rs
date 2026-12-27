@@ -33,6 +33,7 @@ pub(crate) async fn create(state: AppState, parts: RequestParts) -> Result<Respo
     let base = state.config().api.base_path.clone();
     // A CONTRIBUTION commit is a `NewContribution` wrapper DTO, JSON only: no
     // released schema defines its XML (#1605).
+    negotiate::require_acceptable(h, negotiate::CANONICAL)?;
     let body = negotiate::decode::contribution_text(h, &parts.body)?;
     let resp = state
         .backend()
@@ -41,7 +42,7 @@ pub(crate) async fn create(state: AppState, parts: RequestParts) -> Result<Respo
     // 201_demographic_CONTRIBUTION + ETag(contribution_uid)/Location;
     // body per Prefer (oneOf[Contribution, Identifier]).
     Ok(write_shared(
-        h,
+        &negotiate::prefer::readable(h, &resp.body),
         &base,
         "contribution",
         StatusCode::CREATED,

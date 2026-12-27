@@ -52,6 +52,7 @@ pub(crate) async fn create(state: AppState, parts: RequestParts) -> Result<Respo
         ContributionCreateParams::from_request,
         ContributionCreateParams::PARAMS,
     )?;
+    negotiate::require_acceptable(h, CONTRIBUTION_FORMATS)?;
     let ehr_id = parse_ehr_id(&p.ehr_id)?;
     // NOTE: a CONTRIBUTION commit is a wrapper DTO, not a single
     // canonical RM value with a defined canonical-XML shape — so it is
@@ -80,43 +81,48 @@ pub(crate) async fn create(state: AppState, parts: RequestParts) -> Result<Respo
         .backend()
         .ehr_contribution_commit(ehr_id, body, want_repr)
         .await?;
-    // 201_CONTRIBUTION: ETag(contribution_uid) + Location; body per
-    // Prefer, in the negotiated inner form on a Simplified `Accept`.
-    let mut out =
-        match negotiate::resolve_accept(h, CONTRIBUTION_FORMATS, WireFormat::CanonicalJson) {
-            Some(fmt @ (WireFormat::Flat | WireFormat::Structured)) if want_repr => {
-                let mut out = crate::formats::dispatch::contribution_to_simplified(
+    // NOTE: RFC 7240 §2, the CONTRIBUTION is stored, so one that cannot be read back is
+    // answered as `return=minimal` is.
+    let h = negotiate::prefer::readable(h, &resp.body);
+    let want_repr = want_repr && !resp.body.is_null();
+    let simplified =
+        match negotiate::resolve_accept(&h, CONTRIBUTION_FORMATS, WireFormat::CanonicalJson) {
+            Some(fmt @ (WireFormat::Flat | WireFormat::Structured)) if want_repr => Some(
+                crate::formats::dispatch::contribution_to_simplified(
                     &state, created, &resp.body, fmt,
                 )
-                .await?;
-                if let Some(meta) = &resp.meta {
-                    negotiate::resource::set_resource_headers(
-                        &mut out,
-                        &base,
-                        Tree::Ehr,
-                        Some("contribution"),
-                        meta,
-                    );
-                }
-                // This branch is `want_repr` only, so the applied
-                // preference is representation (§Representation details
-                // negotiation).
-                negotiate::prefer::set_preference_applied(
-                    &mut out,
-                    AppliedPreference::Representation,
-                );
-                out
-            }
-            _ => negotiate::resource::write_rm::<Contribution>(
-                h,
-                &base,
-                created,
-                created,
-                Some("contribution"),
-                &resp,
-                CONTRIBUTION_ROOT_TAG,
+                .await,
             ),
+            _ => None,
         };
+    let (h, simplified) = negotiate::prefer::stored(&h, simplified);
+    // 201_CONTRIBUTION: ETag(contribution_uid) + Location; body per
+    // Prefer, in the negotiated inner form on a Simplified `Accept`.
+    let mut out = if let Some(mut out) = simplified {
+        if let Some(meta) = &resp.meta {
+            negotiate::resource::set_resource_headers(
+                &mut out,
+                &base,
+                Tree::Ehr,
+                Some("contribution"),
+                meta,
+            );
+        }
+        // The body is rendered for `want_repr` only, so the applied preference
+        // is representation (§Representation details negotiation).
+        negotiate::prefer::set_preference_applied(&mut out, AppliedPreference::Representation);
+        out
+    } else {
+        negotiate::resource::write_rm::<Contribution>(
+            &h,
+            &base,
+            created,
+            created,
+            Some("contribution"),
+            &resp,
+            CONTRIBUTION_ROOT_TAG,
+        )
+    };
     if let Some(meta) = &resp.meta {
         negotiate::resource::set_notices(&mut out, &state.config().api.extensions_path(), meta);
     }

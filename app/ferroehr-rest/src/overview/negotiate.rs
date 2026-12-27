@@ -83,6 +83,19 @@ pub(crate) enum WireFormat {
     WebTemplate,
 }
 
+impl WireFormat {
+    /// The media type that names the format on the wire.
+    const fn media_type(self) -> &'static str {
+        match self {
+            Self::CanonicalJson => APPLICATION_JSON,
+            Self::CanonicalXml => APPLICATION_XML,
+            Self::Flat => APPLICATION_WT_FLAT_JSON,
+            Self::Structured => APPLICATION_WT_STRUCTURED_JSON,
+            Self::WebTemplate => APPLICATION_WT_JSON,
+        }
+    }
+}
+
 pub(crate) const APPLICATION_JSON: &str = "application/json";
 pub(crate) const APPLICATION_XML: &str = "application/xml";
 const TEXT_XML: &str = "text/xml";
@@ -366,6 +379,43 @@ pub(crate) fn accept_xml_namespace(headers: &HeaderMap) -> Option<Namespace> {
         XmlLineage::Selected(ns) => Some(ns),
         XmlLineage::Unrecognized => None,
     }
+}
+
+/// Refuses a request whose `Accept` names no representation of `allowed`, before
+/// the operation does anything.
+///
+/// # Errors
+/// [`ApiError::NotAcceptable`] when none of `allowed` is acceptable, or XML is
+/// asked for in a lineage this server does not serve (`Resources.md` §XML Format
+/// and §JSON Format: such a service "MUST respond with HTTP status code `406 Not
+/// Acceptable`").
+pub(crate) fn require_acceptable(
+    headers: &HeaderMap,
+    allowed: &[WireFormat],
+) -> Result<(), ApiError> {
+    match resolve_accept(headers, allowed, WireFormat::CanonicalJson) {
+        Some(WireFormat::CanonicalXml) if accept_xml_namespace(headers).is_none() => {
+            Err(unserved_lineage())
+        }
+        Some(_) => Ok(()),
+        None => Err(ApiError::NotAcceptable(format!(
+            "this operation answers in {}",
+            allowed
+                .iter()
+                .map(|format| format.media_type())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ))),
+    }
+}
+
+/// The `406` of canonical XML asked for in a lineage this server does not serve.
+pub(crate) fn unserved_lineage() -> ApiError {
+    ApiError::NotAcceptable(
+        "canonical XML is served in the openEHR ITS-XML lineages \
+         `version=1` and `version=2` (default)"
+            .to_owned(),
+    )
 }
 
 /// Refuse a request whose `Content-Type` declares canonical XML in a lineage

@@ -1,0 +1,1 @@
+- A write whose `Accept` names nothing the operation answers in is refused with `406` before anything is stored, also when it asks for no representation. A stored write is always answered as stored: a CONTRIBUTION that cannot be read back, or content that has no XML form, answers `201`, `200` or `204` with its `ETag` and `Location` and `Preference-Applied: return=minimal`.

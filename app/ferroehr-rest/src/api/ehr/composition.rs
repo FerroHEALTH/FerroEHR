@@ -18,8 +18,6 @@ use axum::response::Response;
 use http::{HeaderValue, StatusCode, header};
 use serde_json::Value;
 
-use openehr_base::prelude::UidBasedId;
-
 use openehr_base::prelude::ObjectVersionId;
 use openehr_its::rest::generated::ehr::{
     CompositionCreateParams, CompositionDeleteParams, CompositionGetParams,
@@ -184,6 +182,7 @@ pub(crate) async fn create(
         CompositionCreateParams::from_request,
         CompositionCreateParams::PARAMS,
     )?;
+    negotiate::require_acceptable(&parts.headers, COMPOSITION_FORMATS)?;
     let ehr_id = parse_ehr_id(&p.ehr_id)?;
     let body = decode_composition_body(&state, &parts).await?;
     release_body(&mut parts);
@@ -440,6 +439,7 @@ pub(crate) async fn update(
         CompositionUpdateParams::from_request,
         CompositionUpdateParams::PARAMS,
     )?;
+    negotiate::require_acceptable(&parts.headers, COMPOSITION_FORMATS)?;
     let ehr_id = parse_ehr_id(&p.ehr_id)?;
     let uid = parse_uid_based_id(&p.uid_based_id)?;
     let body = decode_composition_body(&state, &parts).await?;
@@ -449,14 +449,11 @@ pub(crate) async fn update(
     // NOTE: OAS-grounded (docs text silent) with no assigned status; the
     // fitting released row is 422 (Requests_and_responses.md §HTTP status codes).
     if let Some(body_uid) = body.uid.as_ref() {
-        // A body `uid` names its versioned object through the
-        // `OBJECT_VERSION_ID.object_id` (BASE `base_types` §Functions); a
-        // HIER_OBJECT_ID names no VERSION, so it fails the comparison.
-        let body_vo = match body_uid {
-            UidBasedId::ObjectVersionId(ovid) => object_id_uuid(ovid),
-            UidBasedId::HierObjectId(_) => None,
-        };
-        if body_vo != Some(uid.vo_id.0) {
+        // A body `uid` names its versioned object as a version of it
+        // (`OBJECT_VERSION_ID.object_id`, BASE `base_types` §Functions) or by
+        // its own `versioned_object_uid`, the form the path takes.
+        let named = parse_uid_based_id(body_uid.value()).ok();
+        if named.is_none_or(|named| named.vo_id != uid.vo_id) {
             return Err(ApiError::Unprocessable(format!(
                 "the body COMPOSITION.uid {:?} does not identify the \
                          versioned object addressed by the request path ({})",

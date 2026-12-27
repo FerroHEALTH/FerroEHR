@@ -164,10 +164,27 @@ pub(crate) fn stored<T>(
                 status = error.status().as_u16(),
                 "a stored write is answered without its representation, which could not be read"
             );
-            let mut unasked = headers.clone();
-            unasked.remove(PREFER);
-            (Cow::Owned(unasked), None)
+            (Cow::Owned(unasked(headers)), None)
         }
+    }
+}
+
+/// `headers` stating no preference, under which a stored write is answered when
+/// its representation is not at hand.
+fn unasked(headers: &HeaderMap) -> HeaderMap {
+    let mut unasked = headers.clone();
+    unasked.remove(PREFER);
+    unasked
+}
+
+/// The headers a stored write is answered under when it was read back as `body`:
+/// `headers`, stating no preference when a representation was asked for and none
+/// could be read.
+pub(crate) fn readable<'a>(headers: &'a HeaderMap, body: &serde_json::Value) -> Cow<'a, HeaderMap> {
+    if body.is_null() && prefers(headers, Preference::Representation) {
+        Cow::Owned(unasked(headers))
+    } else {
+        Cow::Borrowed(headers)
     }
 }
 
@@ -186,6 +203,9 @@ fn identifier_status(minimal_status: StatusCode, repr_status: StatusCode) -> Sta
 
 /// The single `Prefer` seam for a create/update response: resolve the
 /// preference the write can apply, render its body, and declare it.
+///
+/// NOTE: RFC 7240 §2, a server may leave a preference unapplied. The write is stored, so a
+/// `representation` that does not render leaves it answered as `return=minimal` is.
 pub(crate) fn write_negotiated(
     headers: &HeaderMap,
     minimal_status: StatusCode,
@@ -193,9 +213,21 @@ pub(crate) fn write_negotiated(
     uid: Option<&str>,
     representation: impl FnOnce(StatusCode) -> Response,
 ) -> Response {
-    let applied = resolve_write_preference(headers, uid);
+    let mut applied = resolve_write_preference(headers, uid);
     let mut out = match applied {
-        AppliedPreference::Representation => representation(repr_status),
+        AppliedPreference::Representation => {
+            let rendered = representation(repr_status);
+            if rendered.status().is_success() {
+                rendered
+            } else {
+                tracing::warn!(
+                    status = rendered.status().as_u16(),
+                    "a stored write is answered without its representation, which did not render"
+                );
+                applied = AppliedPreference::Minimal;
+                empty(minimal_status)
+            }
+        }
         AppliedPreference::Identifier(uid) => {
             identifier_response(headers, identifier_status(minimal_status, repr_status), uid)
         }
@@ -305,6 +337,40 @@ mod tests {
             preference_applied(&answer).as_deref(),
             Some("return=minimal")
         );
+    }
+
+    #[test]
+    fn a_stored_write_read_back_as_nothing_states_no_preference() {
+        let asked = headers(&[("prefer", "return=representation"), ("accept", "a/b")]);
+        let read = serde_json::json!({});
+        assert_eq!(readable(&asked, &read).as_ref(), &asked);
+        let under = readable(&asked, &serde_json::Value::Null);
+        assert!(!prefers(&under, Preference::Representation));
+        assert!(under.contains_key("accept"));
+        let identifier = headers(&[("prefer", "return=identifier")]);
+        assert_eq!(
+            readable(&identifier, &serde_json::Value::Null).as_ref(),
+            &identifier,
+            "an identifier needs no read"
+        );
+    }
+
+    #[test]
+    fn a_representation_that_does_not_render_leaves_the_stored_write_a_success() {
+        let asked = headers(&[("prefer", "return=representation")]);
+        for (minimal, repr) in [
+            (StatusCode::CREATED, StatusCode::CREATED),
+            (StatusCode::NO_CONTENT, StatusCode::OK),
+        ] {
+            let answer = write_negotiated(&asked, minimal, repr, Some("uid"), |_| {
+                empty(StatusCode::NOT_ACCEPTABLE)
+            });
+            assert_eq!(answer.status(), minimal);
+            assert_eq!(
+                preference_applied(&answer).as_deref(),
+                Some("return=minimal")
+            );
+        }
     }
 
     #[test]

@@ -469,15 +469,10 @@ pub(crate) fn guard_non_templated(headers: &HeaderMap) -> Result<(), RestError> 
                 .to_owned(),
         )));
     }
-    if negotiate::resolve_accept(headers, negotiate::CANONICAL, WireFormat::CanonicalJson).is_none()
-    {
-        return Err(RestError::from(ApiError::NotAcceptable(
-            "Simplified Formats are not defined for this resource; supported response \
-             formats: application/json, application/xml"
-                .to_owned(),
-        )));
-    }
-    Ok(())
+    Ok(negotiate::require_acceptable(
+        headers,
+        negotiate::CANONICAL,
+    )?)
 }
 
 /// Whether the request body arrived in a simplified data-instance format
@@ -602,5 +597,14 @@ mod tests {
         );
         assert!(guard_non_templated(&headers(&[("content-type", "application/json")])).is_ok());
         assert!(guard_non_templated(&headers(&[("accept", "application/xml")])).is_ok());
+        for refused in ["text/csv", "application/xml; version=3"] {
+            assert_eq!(
+                guard_non_templated(&headers(&[("accept", refused)]))
+                    .unwrap_err()
+                    .status(),
+                StatusCode::NOT_ACCEPTABLE,
+                "{refused} is refused before anything is stored (Resources.md §XML Format)"
+            );
+        }
     }
 }
