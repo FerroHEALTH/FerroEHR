@@ -13,7 +13,9 @@ use ferroehr::error::ServiceError;
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::ehr::scope::Unscoped;
-use ferroehr::storage::version_repo::read::{Body, StoredVersion, VersionAt, read_one};
+use ferroehr::storage::version_repo::read::{
+    Body, READ_CURRENT_SQL, StoredVersion, VERSION_AT_SQL, VersionAt, read_one,
+};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -21,6 +23,7 @@ use uuid::Uuid;
 use crate::fixtures::{commit_audit, composition, db_now, deleting, first_version_uid, uv};
 use crate::latest_head::head_on_trunk;
 use crate::service_branching::{FOREIGN, foreign_extract, import_foreign};
+use crate::storage_plans::{EXPLAIN, Scan, aql_sql, explain_aql, explain_tx, on, render, scans};
 
 /// The id this system gives the versions it creates.
 const LOCAL: &str = ferroehr::service::DEFAULT_SYSTEM_ID;
@@ -316,4 +319,104 @@ async fn a_start_brings_a_stored_composition_to_its_latest_version() {
     assert_eq!(head_state(&pool, store.object).await, "523");
     let again = store.svc.point_records_at_latest().await.expect("the step");
     assert_eq!(again, 0, "a head at the latest version stays");
+}
+
+/// How often the object of the plan case is changed: often enough that reading
+/// every version costs the planner more than probing one.
+const CHANGES: u32 = 40;
+
+/// The plan of `statement` for `object`, at `at` when the statement asks a time.
+async fn plan_of(pool: &PgPool, statement: &str, object: VoId, at: Option<String>) -> Vec<Scan> {
+    let mut tx = explain_tx(pool).await;
+    let explain = sqlx::AssertSqlSafe(format!("{EXPLAIN}{statement}"));
+    let read = sqlx::query_scalar(explain).bind(object);
+    let plan: Value = match at {
+        None => read,
+        Some(at) => read.bind(at),
+    }
+    .fetch_one(&mut *tx)
+    .await
+    .expect("explain the read");
+    tx.rollback().await.expect("roll the explain back");
+    scans(&plan)
+}
+
+/// Only a read at a time enters by the index over the commit times. A read of
+/// the latest version that took it would walk every version of the object
+/// (#3453).
+#[tokio::test]
+async fn only_a_read_at_a_time_enters_by_the_index_over_the_commit_times() {
+    const AT_TIME: Option<&str> = Some("idx_version_hot_at_time");
+    let (db, svc) = crate::fixtures::service().await;
+    let pool = db.pool();
+    let ehr = crate::fixtures::create_ehr(&svc).await;
+    let first = svc
+        .create_composition(ehr, uv(&composition("changed often"), "249", None))
+        .await
+        .expect("the first version");
+    let (object, at) = (first.vo_id, first.time_committed.to_string());
+    let mut latest = first.version_uid();
+    for change in 0..CHANGES {
+        let body = composition(&format!("change {change}"));
+        latest = svc
+            .update_composition(ehr, object, uv(&body, "251", Some(&latest)))
+            .await
+            .expect("a change")
+            .version_uid();
+    }
+    for _ in 0..CHANGES {
+        svc.create_composition(ehr, uv(&composition("never changed"), "249", None))
+            .await
+            .expect("a composition of one version");
+    }
+    sqlx::query("ANALYZE")
+        .execute(&pool)
+        .await
+        .expect("the statistics");
+
+    let since = format!("{READ_CURRENT_SQL} AND v.committed_at >= timestamptz '2000-01-01 00:00:00Z'");
+    for statement in [READ_CURRENT_SQL, since.as_str()] {
+        let plan = plan_of(&pool, statement, object, None).await;
+        let versions = on(&plan, "version_hot");
+        assert!(
+            !versions.is_empty()
+                && versions.iter().all(|scan| {
+                    scan.index.as_deref() != AT_TIME
+                        && scan.index_cond.as_deref().is_some_and(|cond| {
+                            cond.contains("vo_id") && cond.contains("sys_version")
+                        })
+                }),
+            "the latest version is read by its key:\n{}",
+            render(&plan)
+        );
+    }
+
+    for predicate in ["", "[LATEST_VERSION]"] {
+        let aql = format!(
+            "SELECT v/uid/value FROM EHR e CONTAINS VERSION v{predicate} CONTAINS COMPOSITION c"
+        );
+        let plan = scans(&explain_aql(&pool, aql_sql(&aql, vec![ehr])).await);
+        let versions = on(&plan, "version_hot");
+        assert!(
+            !versions.is_empty() && versions.iter().all(|scan| scan.index.as_deref() != AT_TIME),
+            "{aql} asks no time:\n{}",
+            render(&plan)
+        );
+    }
+
+    let plan = plan_of(&pool, VERSION_AT_SQL, object, Some(at)).await;
+    let entry = on(&plan, "version_hot").first().map(|scan| {
+        (
+            scan.index.as_deref(),
+            scan.index_cond
+                .as_deref()
+                .is_some_and(|cond| cond.contains("vo_id") && cond.contains("committed_at")),
+        )
+    });
+    assert_eq!(
+        entry,
+        Some((AT_TIME, true)),
+        "a read at a time enters by the commit times of the object:\n{}",
+        render(&plan)
+    );
 }

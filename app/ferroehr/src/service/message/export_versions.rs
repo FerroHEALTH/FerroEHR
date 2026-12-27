@@ -6,7 +6,7 @@
 //!
 //! The latest version is the one added last, on the trunk or a branch (RM
 //! common `VERSIONED_OBJECT.latest_version`). A branch version "cannot be copied
-//! without [its] corresponding preceding versions on the same branch (if any)
+//! without \[its\] corresponding preceding versions on the same branch (if any)
 //! and trunk versions also being copied" (RM common master06 §Copying), so the
 //! versions before it on its branch and the trunk version it starts from go with
 //! it.

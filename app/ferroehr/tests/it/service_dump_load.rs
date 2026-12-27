@@ -1342,6 +1342,58 @@ async fn an_imported_version_round_trips_through_the_archive() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// An imported version whose own commit audit names no instant is refused, and
+/// nothing of its EHR is loaded.
+///
+/// `PostgreSQL` reads `-infinity` as a time, and a version stored with it would be
+/// in no answer at an instant.
+#[tokio::test]
+async fn an_imported_version_committed_at_no_instant_is_refused() {
+    let (_src_db, _src_pool, source) = repository().await;
+    let (_mid_db, _mid_pool, middle) = repository().await;
+    let (_dst_db, dst_pool, target) = repository().await;
+    let ehr = seed_full_ehr(&source).await;
+    let exported = source.export_ehr(ehr).await.expect("export_ehrs");
+    let extract = openehr_its::json::from_canonical_value(&exported).expect("EXTRACT");
+    middle.import_ehr(None, extract).await.expect("import_ehr");
+    let dir = archive_dir();
+    let reports = middle
+        .export_ehrs(dir.clone(), ExportSpec::canonical_json(1024))
+        .await
+        .expect("export");
+    assert_clean(&reports, "export");
+
+    let manifest = manifest_of(&dir);
+    let segment = manifest["segments"][0].as_str().expect("a segment");
+    with_first_record(&dir, segment, |record| {
+        let imported = record["versions"]
+            .as_array()
+            .expect("the versions")
+            .iter()
+            .find(|version| version["wrapped_original"].is_object())
+            .expect("an imported version")["commit_audit_id"]
+            .clone();
+        let audit = record["audits"]
+            .as_array_mut()
+            .expect("the audits")
+            .iter_mut()
+            .find(|audit| audit["id"] == imported)
+            .expect("its audit");
+        audit["time_committed"] = json!("-infinity");
+    });
+
+    target
+        .load_ehrs(dir.clone())
+        .await
+        .expect_err("a commit time that is no instant is refused");
+    assert!(
+        !ehr_row_exists(&dst_pool, ehr.into()).await,
+        "a refused load commits nothing"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// #1685: the archive carries the `vo_attestation` rows, so a restored version
 /// keeps BOTH attestation classes — one committed WITH the version
 /// (`UPDATE_VERSION.attestations`, inside the signed canonical form — RM

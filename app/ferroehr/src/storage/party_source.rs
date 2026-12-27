@@ -53,25 +53,31 @@ macro_rules! candidates {
     };
 }
 
-/// The relationships of [`candidates`] at `$3` (now when `NULL`), with the
-/// body of the version each shows: the one its head row names now, or the one
-/// it committed last by `$3`, when that version still names `$1`.
+/// The relationships of [`candidates`] with the body of the version each shows,
+/// when that version still names `$1`: the one its head row names, or, with the
+/// placeholder of an instant, the one it committed last by then.
 macro_rules! shown {
-    () => {
+    (@ $version:expr) => {
         concat!(
             candidates!(),
             "CROSS JOIN LATERAL ( \
                  SELECT x.kind, x.body FROM version x \
-                 WHERE x.tier = h.tier AND x.vo_id = h.vo_id \
-                   AND CASE WHEN $3::timestamptz IS NULL \
-                            THEN x.sys_version = h.trunk_head_sys_version \
-                            ELSE x.committed_at <= $3::timestamptz END \
-                 ORDER BY x.committed_at DESC, x.sys_version DESC LIMIT 1 \
-             ) AS v \
+                 WHERE x.tier = h.tier AND x.vo_id = h.vo_id AND ",
+            $version,
+            ") AS v \
              WHERE v.body IS NOT NULL AND ",
             source_key!("v"),
             " = $1::uuid "
         )
+    };
+    () => {
+        shown!(@ "x.sys_version = h.trunk_head_sys_version")
+    };
+    ($at:literal) => {
+        shown!(@ concat!(
+            at_or_before!("x", $at),
+            " ORDER BY x.committed_at DESC, x.sys_version DESC LIMIT 1"
+        ))
     };
 }
 
@@ -108,16 +114,18 @@ pub async fn relationships_of(
     at: Option<jiff::Timestamp>,
     policy_parties: bool,
 ) -> Result<Vec<SourceRelationship>, StorageError> {
-    // NOTE: our own design, one statement for both reads: with no instant the
-    // lateral takes the latest version, with one the version committed last by it.
-    let rows = sqlx::query(concat!(
-        "SELECT h.vo_id, v.body ",
-        shown!(),
-        "ORDER BY h.vo_id"
-    ))
-    .bind(source)
-    .bind(policy_parties)
-    .bind(at.map(jiff_sqlx::Timestamp::from))
+    macro_rules! list_sql {
+        ($($at:literal)?) => {
+            concat!("SELECT h.vo_id, v.body ", shown!($($at)?), "ORDER BY h.vo_id")
+        };
+    }
+    let rows = match at {
+        None => sqlx::query(list_sql!()).bind(source).bind(policy_parties),
+        Some(at) => sqlx::query(list_sql!("$3"))
+            .bind(source)
+            .bind(policy_parties)
+            .bind(jiff_sqlx::Timestamp::from(at)),
+    }
     .fetch_all(&mut *conn)
     .await?;
     rows.into_iter()
@@ -160,21 +168,32 @@ pub async fn read_beside(
     at: Option<jiff::Timestamp>,
     policy_parties: bool,
 ) -> Result<ReadBeside, StorageError> {
-    let rows = sqlx::query(concat!(
-        "SELECT false AS held, t.target_vo_id, t.target_version, t.target_type, t.key, \
-                t.value, t.target_path, NULL::uuid AS vo_id, NULL::text AS body \
-         FROM item_tag t \
-         WHERE t.ehr_id IS NULL AND t.target_vo_id = $1 \
-           AND (t.target_version IS NULL OR t.target_version = $4) \
-         UNION ALL \
-         SELECT true, NULL, NULL, NULL, NULL, NULL, NULL, h.vo_id, v.body ",
-        shown!(),
-        "ORDER BY held, key, target_path NULLS FIRST, vo_id"
-    ))
+    macro_rules! beside_sql {
+        ($($at:literal)?) => {
+            concat!(
+                "SELECT false AS held, t.target_vo_id, t.target_version, t.target_type, t.key, \
+                        t.value, t.target_path, NULL::uuid AS vo_id, NULL::text AS body \
+                 FROM item_tag t \
+                 WHERE t.ehr_id IS NULL AND t.target_vo_id = $1 \
+                   AND (t.target_version IS NULL OR t.target_version = $3) \
+                 UNION ALL \
+                 SELECT true, NULL, NULL, NULL, NULL, NULL, NULL, h.vo_id, v.body ",
+                shown!($($at)?),
+                "ORDER BY held, key, target_path NULLS FIRST, vo_id"
+            )
+        };
+    }
+    let read = match at {
+        None => sqlx::query(beside_sql!()),
+        Some(_) => sqlx::query(beside_sql!("$4")),
+    }
     .bind(source)
     .bind(policy_parties)
-    .bind(at.map(jiff_sqlx::Timestamp::from))
-    .bind(version)
+    .bind(version);
+    let rows = match at {
+        None => read,
+        Some(at) => read.bind(jiff_sqlx::Timestamp::from(at)),
+    }
     .fetch_all(&mut *conn)
     .await?;
     let mut beside = ReadBeside::default();

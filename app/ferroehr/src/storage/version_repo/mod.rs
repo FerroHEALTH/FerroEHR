@@ -60,10 +60,10 @@ macro_rules! audit_of_version {
 /// added later is not. The body is the row's `v.body`; `NULL` is a logically
 /// deleted version (master06 §Logical Deletion).
 macro_rules! version_select {
-    ($tail:literal) => {
+    ($tail:expr) => {
         version_select!(""; $tail)
     };
-    ($head:expr; $tail:literal) => {
+    ($head:expr; $tail:expr) => {
         concat!(
             "SELECT ",
             $head,
