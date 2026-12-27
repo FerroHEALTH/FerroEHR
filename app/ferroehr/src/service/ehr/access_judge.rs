@@ -589,9 +589,10 @@ impl FerroEhrService {
             .map(|ehr| EhrId(*ehr))
             .filter(|ehr_id| access.judgement(*ehr_id).is_none())
             .collect();
+        let carried: std::collections::HashSet<&uuid::Uuid> = result.settled_ehrs.iter().collect();
         for (ehr, _) in &result.served_ehrs {
             let ehr_id = EhrId(*ehr);
-            if !result.settled_ehrs.contains(ehr) && access.judgement(ehr_id).is_none() {
+            if !carried.contains(ehr) && access.judgement(ehr_id).is_none() {
                 access.judge_unsettled(ehr_id);
             }
         }

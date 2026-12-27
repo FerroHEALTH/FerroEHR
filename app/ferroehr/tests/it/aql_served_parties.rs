@@ -145,7 +145,7 @@ async fn each_party_is_named_with_its_class() {
 }
 
 /// An aggregate names each party it read, and one that read none names none;
-/// a `SELECT DISTINCT` names none, as over EHRs.
+/// a `SELECT DISTINCT` names those whose `uid` it selects.
 #[tokio::test]
 async fn an_aggregate_names_every_person_it_read() {
     let (_db, svc) = mapped().await;
@@ -164,6 +164,14 @@ async fn an_aggregate_names_every_person_it_read() {
             Vec::new(),
         ),
         ("SELECT DISTINCT p/name/value FROM PERSON p", Vec::new()),
+        (
+            "SELECT DISTINCT p/name/value, p/uid/value FROM PERSON p",
+            vec![jane, bram],
+        ),
+        (
+            "SELECT DISTINCT v/uid/value FROM VERSION v CONTAINS PERSON p",
+            vec![jane, bram],
+        ),
     ] {
         let outcome = query(&svc, aql, &AqlQueryRequest::default()).await;
         assert_eq!(served(&outcome), ids(&expected), "{aql}");

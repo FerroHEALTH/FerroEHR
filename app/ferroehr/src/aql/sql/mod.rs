@@ -27,6 +27,7 @@ mod archetype;
 mod attestation;
 mod care;
 mod caseload;
+pub(crate) mod class;
 mod coerce;
 mod committed_by;
 mod compact;
@@ -34,19 +35,24 @@ pub mod composition_reads;
 mod condition;
 mod contained;
 mod defer;
+mod distinct;
 mod elements;
 mod entry;
 pub(crate) mod expr;
 mod extreme;
+mod field;
 mod fold;
 mod folder_refs;
 mod from;
+mod function;
 mod gates;
 mod given;
 mod grams;
 mod head;
+mod instants;
 pub(crate) mod jsonpath;
 mod late;
+mod listed;
 pub(crate) mod one_ehr;
 mod or_exists;
 pub mod own_records;
@@ -67,7 +73,6 @@ mod value;
 mod version_source;
 
 use crate::access_log::member::PartyClass;
-use crate::db::iden::{Ehr, Node};
 use crate::ids::EhrId;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -80,7 +85,6 @@ use super::ir::{Coercion, Params, QueryDomain, QueryIr};
 use super::lineage::ArchetypeLineage;
 
 use elements::StepBinding;
-use expr::col;
 use readers::{EhrAccessReaders, PolicyParties};
 
 /// Static execution context the SQL generator needs beyond the IR: the CDR
@@ -298,6 +302,10 @@ pub struct Layout {
     /// per bound VO root, with the class of them all when the root has one
     /// ([`ACCESS_OBJECT_PREFIX`]).
     pub access_object_cols: Vec<(String, Option<PartyClass>)>,
+    /// The SELECT columns that name whom the rows of a `SELECT DISTINCT` were
+    /// served from, or `None` where they do not name each one
+    /// ([`ACCESS_EHR_PREFIX`]).
+    pub selected_ids: Option<Vec<SelectedId>>,
     /// Whether the statement selects, on its first served row, the facts of
     /// the versions it served for the access record, with the revisions
     /// beside them (#6839): a statement with version-locator or
@@ -315,7 +323,9 @@ pub struct Layout {
 /// A statement is one access to every EHR it served (NEN 7513, EHDS Art. 9),
 /// so it carries the EHR id of each bound `EHR` source and VO root beside the
 /// projection, and the served set is read off the served rows. A `SELECT
-/// DISTINCT` carries none and is recorded as a statement-level access; an
+/// DISTINCT` carries none, since a further column changes which rows are
+/// distinct: whom it served is read off its own columns where they hold the
+/// ids ([`Layout::selected_ids`]), and else its record says it is unnamed. An
 /// aggregate carries per row the array of the EHRs it read (#5639). No openEHR
 /// spec governs this: our own design.
 pub const ACCESS_EHR_PREFIX: &str = "access_ehr_";
@@ -394,6 +404,16 @@ pub const MAX_NAMED_PARTIES: usize = 10_000;
 /// openEHR spec governs this: our own design.
 pub const ACCESS_CLASS_PREFIX: &str = "access_class_";
 
+/// A SELECT column that holds the id of an EHR or a party a row was served
+/// from ([`Layout::selected_ids`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SelectedId {
+    /// The position of the column in the projection.
+    pub column: usize,
+    /// The class of the party; `None` for an EHR.
+    pub class: Option<PartyClass>,
+}
+
 /// Where the class of a served demographic object is read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ServedClass {
@@ -405,9 +425,9 @@ pub enum ServedClass {
 
 /// The alias prefix of the hidden sort-key columns of a served-facts statement.
 ///
-/// A statement that selects the served facts ([`Layout::served_facts`])
-/// carries them, and the statement wrapped around it orders by them. No
-/// openEHR spec governs this: our own design.
+/// A statement that selects the served facts ([`Layout::served_facts`]) and a
+/// sorted `SELECT DISTINCT` carry them, and the statement wrapped around it orders
+/// by them. No openEHR spec governs this: our own design.
 pub const ORDER_KEY_PREFIX: &str = "ord_k_";
 
 // `SqlxValues` is not `Debug`; project the bound-value count instead so the
@@ -445,19 +465,9 @@ enum ValueMode {
     /// A date/time's instant with its text as stored, which
     /// [`coerce::written`] reads back.
     Dated,
-    /// A mixed-type (`Raw`) leaf's number: a JSON number, or the magnitude of
-    /// a whole numeric `DV_ORDERED` ([`coerce::raw_numeric`]); NULL otherwise.
-    RawNumeric,
-    /// A mixed-type leaf's text when it is a JSON string, number or Boolean;
-    /// NULL for a whole object ([`coerce::raw_text`]).
-    RawText,
-    /// The instant of a mixed-type leaf that is a whole date/time value of the
-    /// kinds given; NULL otherwise ([`coerce::raw_temporal`]).
-    RawTemporal(coerce::TemporalKinds),
-    /// A mixed-type leaf's amount for `SUM` and `AVG`: a JSON number, or the
-    /// magnitude of a whole `DV_AMOUNT`; any other value fails the statement
-    /// ([`coerce::raw_amount`]).
-    RawAmount,
+    /// What a key reads of a mixed-type (`Raw`) leaf, by the class of the value
+    /// the row holds ([`class::key`]).
+    Raw(class::Key),
 }
 
 /// The shared SQL-builder state; its `impl` blocks are fanned across the
@@ -522,6 +532,9 @@ struct Builder<'a> {
     /// set while a plain `COUNT` lowers its argument, so the row stands for
     /// its rebuilt fragment, which is never `NULL` (`crate::storage::slim`).
     presence_only: bool,
+    /// What the test being lowered has to tell apart: three answers under a
+    /// `NOT` of the WHERE clause, two anywhere else.
+    truth: class::Truth,
     /// The EHDS Art. 8 and Art. 3(3) access gates, read once when the builder
     /// starts (`crate::system_log::access_context`).
     gates: gates::Gates<'a>,
@@ -568,6 +581,7 @@ impl<'a> Builder<'a> {
             streaming: false,
             range_entry: anchor::RangeEntry::default(),
             presence_only: false,
+            truth: class::Truth::Two,
             gates: gates::Gates::current(
                 ir.domain,
                 ctx.policy_parties,
@@ -595,30 +609,6 @@ impl<'a> Builder<'a> {
             .cloned()
             .zip(self.group_vos.iter().cloned())
             .chain(self.branch_roots.iter().cloned())
-            .collect()
-    }
-
-    /// The EHR id of every EHR a row of this query is drawn from: each bound
-    /// `EHR` source's `id`, then the `ehr_id` of each served root no source
-    /// covers.
-    ///
-    /// A query that reads only the `ehr` row (`FROM EHR e` with no
-    /// containment, or an `ehr_status` path) binds no versioned-object root
-    /// and still serves the EHR its row names, so the access log
-    /// ([`ACCESS_EHR_PREFIX`]) reads this one list. A root linked to an `EHR`
-    /// source names that source's EHR, so its column would repeat the
-    /// source's and its settings probe the source's (#5782). No openEHR spec
-    /// governs this: our own design.
-    fn served_ehr_ids(&self) -> Vec<sea_query::Expr> {
-        self.ehr_alias
-            .values()
-            .map(|alias| col(alias, Ehr::Id))
-            .chain(
-                self.served_roots()
-                    .iter()
-                    .filter(|(root, _)| !self.roots_linked_to_ehr.contains_key(root))
-                    .map(|(root, _)| col(root, Node::EhrId)),
-            )
             .collect()
     }
 
@@ -721,24 +711,25 @@ impl Builder<'_> {
         let (access_ehr_cols, access_settled_cols) = b.build_access_ehr_columns(ir);
         let access_version_cols = b.build_access_version_columns(ir);
         let access_class_cols = b.build_access_class_columns(ir, access_version_cols.len());
+        let selected_ids = b.build_selected_ids(ir);
         let locators = served::locators(&access_version_cols, &columns);
         // NOTE: our own design (#6320, #6839), a statement that selects its served facts reads
         // the revisions beside them, so no row of the query proper carries them.
         let revisions = clinical && ctx.ehr_access.groups().is_some() && locators.is_empty();
         b.build_where()?;
         let access_object_cols = b.build_access_object_columns(ir);
-        let (order, keys) = b.build_order_by(!locators.is_empty() || b.deferred.is_some())?;
+        let (order, mut keys) =
+            b.build_order_by(!locators.is_empty() || b.deferred.is_some() || ir.distinct)?;
+        b.drop_duplicates(&columns, &mut keys);
         b.build_paging();
         if revisions {
             b.build_revision_columns(crate::party_binding::request::reads_door(), &order);
         }
-        if ir.distinct {
-            b.q.distinct();
-        }
         let served_facts = !locators.is_empty();
         // NOTE: our own design (#7553), a page whose steps bind after it holds its served facts
-        // too: the wrap selects them through, and the rows name the cells bound after it.
-        let mut visible = (served_facts && b.named.versions.is_none())
+        // too, which the wrap selects through beside the cells bound after it. A DISTINCT holds
+        // none, for they would tell equal cells of two versions apart.
+        let mut visible = (served_facts && b.named.versions.is_none() && !ir.distinct)
             .then(|| b.held_facts())
             .flatten();
         let statement = match b.deferred.take() {
@@ -779,6 +770,7 @@ impl Builder<'_> {
                 access_version_cols,
                 access_class_cols,
                 access_object_cols,
+                selected_ids,
                 served_facts,
                 revisions,
             }),

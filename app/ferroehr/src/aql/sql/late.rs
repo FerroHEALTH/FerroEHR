@@ -32,7 +32,7 @@ use crate::storage::access_projection::POLICY_REVISIONS;
 use super::anchor::ValueAnchor;
 use super::defer::{PARENT_KEY, bound_rows};
 use super::entry::{Entry, SUBTREE_AGG, SUBTREE_ROWS, ehr_type_indexed};
-use super::expr::{col, derived_col, hot, iden, order_coercion};
+use super::expr::{col, derived_col, hot, iden};
 use super::stream::{StreamPlan, subtree_rows};
 use super::value::promoted_column;
 use super::{
@@ -305,7 +305,7 @@ impl Builder<'_> {
                 .all(|column| matches!(&column.value, SelectValue::Path(target) if of_root(target)))
             && ir.order_by.iter().all(|key| match &key.path {
                 PathTarget::Data(leaf) if of_root(&key.path) => {
-                    let mode = ValueMode::Value(order_coercion(&key.path));
+                    let mode = ValueMode::Value(key.path.coercion());
                     promoted_column(ir, leaf, mode).is_some()
                 }
                 _ => false,

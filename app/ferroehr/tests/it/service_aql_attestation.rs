@@ -224,7 +224,7 @@ fn first_cells(rows: &[Value]) -> Vec<String> {
 
 /// Commit the COMPOSITION `data` through a CONTRIBUTION whose member carries
 /// `attestations` at committal (`UPDATE_VERSION.attestations`).
-async fn commit_with(
+pub(crate) async fn commit_with(
     svc: &FerroEhrService,
     ehr: EhrId,
     data: Value,

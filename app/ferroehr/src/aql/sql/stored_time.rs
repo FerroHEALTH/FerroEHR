@@ -14,7 +14,7 @@ use std::borrow::Cow;
 
 use openehr_query::lexer::CompOp;
 
-use super::coerce::temporal_kinds;
+use super::class::temporal_kinds;
 use crate::aql::ir::{
     Bind, EhrConstraint, EhrField, Expr, Operand, ParamValue, Params, PathTarget, QueryIr, Source,
     TypedLit, VersionField, VersionScope,
