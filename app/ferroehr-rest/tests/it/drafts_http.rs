@@ -198,7 +198,7 @@ async fn a_half_filled_composition_is_saved_and_finished_later() {
     assert_eq!(status, StatusCode::NO_CONTENT, "finished: {said}");
 }
 
-/// RM ehr VERSIONED_COMPOSITION: `Archetype_node_id_valid` and
+/// RM ehr `VERSIONED_COMPOSITION`: `Archetype_node_id_valid` and
 /// `Persistent_validity` hold `for_all v in all_versions`. A draft that lacked
 /// the value binds nothing, and the first version that states it does.
 #[tokio::test]
