@@ -443,6 +443,14 @@ async fn an_export_with_a_page_that_fails_is_no_file() {
 async fn a_record_the_cdr_does_not_name_opens_its_log() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/ferroehr/rest/openehr/v1/ehr/{EHR}/ehr_status"
+        )))
+        .respond_with(ResponseTemplate::new(404))
+        .with_priority(1)
+        .mount(&viewer.cdr)
+        .await;
     Mock::given(method("POST"))
         .and(path(QUERY))
         .and(header(SCOPE, EHR))

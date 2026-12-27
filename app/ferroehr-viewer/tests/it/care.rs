@@ -208,8 +208,10 @@ async fn a_subject_nobody_at_the_cdr_is_has_no_relationship() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     serve_status(&viewer).await;
+    // Before the persons `serve_status` answers with, whom the header asks for too.
     asked("FROM PERSON p", "SYN-000-4821")
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "q": "", "rows": [] })))
+        .with_priority(1)
         .mount(&viewer.cdr)
         .await;
     let page = viewer

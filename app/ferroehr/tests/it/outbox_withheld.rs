@@ -53,18 +53,21 @@ pub(crate) async fn commits_of(pool: &sqlx::PgPool, ehr: EhrId) -> Vec<Value> {
 }
 
 /// Reads everything there is for `reader`, acknowledges the highest `seq` of
-/// the outbox as a reader that keeps up does, and returns the contributions
-/// it was served.
+/// the outbox, held or pruned, as a reader that keeps up does, and returns the
+/// contributions it was served.
 pub(crate) async fn read_and_acknowledge(
     svc: &FerroEhrService,
     pool: &sqlx::PgPool,
     reader: &Reader,
 ) -> Vec<Value> {
     let events = served(svc, reader, 100).await;
-    let tail: i64 = sqlx::query_scalar("SELECT max(seq) FROM clinical.event_outbox")
-        .fetch_one(pool)
-        .await
-        .expect("the tail");
+    let tail: i64 = sqlx::query_scalar(
+        "SELECT GREATEST((SELECT max(seq) FROM clinical.event_outbox), h.pruned_through) \
+         FROM clinical.event_outbox_horizon h",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("the tail");
     svc.outbox_acknowledge(OutboxDomain::Clinical, READER, tail)
         .await
         .expect("acknowledge the tail");

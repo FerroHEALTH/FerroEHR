@@ -52,7 +52,8 @@ fn stated(who: &Patient, national: &str, more: &Value) -> Value {
 fn ada() -> Value {
     json!({ "name": [{ "use": "official", "given": ["Ada"], "family": "Voorbeeld" }],
         "birthDate": "1971-03-04", "gender": "female",
-        "address": [{ "city": "Nergens" }], "telecom": [{ "system": "phone", "value": "000" }] })
+        "address": [{ "city": "Nergens" }],
+        "telecom": [{ "system": "phone", "value": "555-0199" }] })
 }
 
 /// A message of the feed that states `patient`.
@@ -124,7 +125,7 @@ async fn the_setting_writes_the_three_and_nothing_else_and_changes_none_later() 
     let held = person(&db).await;
     assert_eq!(card(&held), told("Ada Voorbeeld", "1971-03-04"));
     let text = held.to_string();
-    for value in ["Nergens", "000\""] {
+    for value in ["Nergens", "555-0199"] {
         assert!(!text.contains(value), "only the three are taken over");
     }
 
