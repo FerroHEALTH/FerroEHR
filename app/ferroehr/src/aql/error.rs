@@ -569,8 +569,8 @@ pub enum ExecError {
     /// (BASE Artefact Identification §Supporting Archetype-based Querying).
     #[error(
         "the query on {archetype} is not answered, since the stored artefact {artefact} may \
-         specialise it and declares a parent that does not read; delete that artefact and \
-         upload it again"
+         specialise it and declares a parent that does not read; `ferroehr definitions \
+         repair-artefact` derives it from the stored source again"
     )]
     UnreadableParent {
         /// The queried archetype.

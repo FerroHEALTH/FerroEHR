@@ -12,7 +12,9 @@ use openehr_am::v2_4::aom2::archetype::archetype::Archetype;
 
 use crate::service::FerroEhrService;
 use crate::service::definition::binding_uri::code_system_and_code;
+use crate::service::definition::types::UnverifiedBinding;
 use crate::service::terminology::fhir::TermExistence;
+use crate::versioning::notice::Unchecked;
 
 /// A memoised [`TerminologyResolver`] for ADL2 VETDF validation.
 ///
@@ -27,6 +29,8 @@ pub(super) struct AdlTerminologyResolver {
     /// `(terminology_id, external target)` → the target's existence, for every
     /// binding the terminology service could answer.
     resolved: HashMap<(String, String), bool>,
+    /// The bindings it could not answer.
+    pub(super) unverified: Vec<UnverifiedBinding>,
 }
 
 impl TerminologyResolver for AdlTerminologyResolver {
@@ -44,47 +48,50 @@ impl FerroEhrService {
     ///
     /// A target URI in the IHTSDO form (`…/id/<code>`) is asked as its FHIR
     /// `(system, code)` ([`code_system_and_code`]), any other as written under
-    /// the binding's terminology id. Only a definite answer is recorded; a
-    /// binding the service cannot verify is logged and left open, so VETDF is not
+    /// the binding's terminology id. Only a definite answer decides; a binding
+    /// the service cannot verify is logged and kept as unverified, so VETDF is not
     /// raised (`master03` §Validity Rules). The `local` and `openehr` ids are
     /// excluded by [`external_term_bindings`].
     pub(super) async fn adl2_terminology_resolver(
         &self,
         archetype: &Archetype,
     ) -> AdlTerminologyResolver {
-        let mut resolved = HashMap::new();
+        let mut resolver = AdlTerminologyResolver::default();
         for binding in external_term_bindings(archetype) {
             let (system, code) = code_system_and_code(&binding.target)
                 .unwrap_or_else(|| (binding.terminology_id.clone(), binding.target.clone()));
-            let existence = match self.terminology_server() {
-                Some(server) => server.term_existence(&system, &code).await,
-                None => Ok(TermExistence::Unverifiable(
-                    "no terminology server is configured",
-                )),
+            let (reason, detail) = match self.terminology_server() {
+                None => (Unchecked::NoTerminologyServer, String::new()),
+                Some(server) => match server.term_existence(&system, &code).await {
+                    Ok(found @ (TermExistence::Exists | TermExistence::Absent)) => {
+                        resolver.resolved.insert(
+                            (binding.terminology_id, binding.target),
+                            found == TermExistence::Exists,
+                        );
+                        continue;
+                    }
+                    Ok(TermExistence::Unverifiable(detail)) => {
+                        (Unchecked::UnknownToServer, detail.to_owned())
+                    }
+                    Err(e) => (Unchecked::Unreachable, e.to_string()),
+                },
             };
-            match existence {
-                Ok(TermExistence::Exists) => {
-                    resolved.insert((binding.terminology_id, binding.target), true);
-                }
-                Ok(TermExistence::Absent) => {
-                    resolved.insert((binding.terminology_id, binding.target), false);
-                }
-                Ok(TermExistence::Unverifiable(reason)) => tracing::warn!(
-                    terminology = %binding.terminology_id,
-                    target = %binding.target,
-                    system = %system,
-                    reason,
-                    "VETDF: no verification was possible for this term binding; accepted unverified"
-                ),
-                Err(e) => tracing::warn!(
-                    terminology = %binding.terminology_id,
-                    target = %binding.target,
-                    system = %system,
-                    error = %e,
-                    "VETDF: the terminology server could not be asked; accepted unverified"
-                ),
-            }
+            tracing::warn!(
+                terminology = %binding.terminology_id,
+                target = %binding.target,
+                system = %system,
+                reason = reason.as_str(),
+                detail,
+                "VETDF: no verification was possible for this term binding; accepted unverified"
+            );
+            resolver.unverified.push(UnverifiedBinding {
+                key: binding.key,
+                terminology: binding.terminology_id,
+                target: binding.target,
+                system,
+                reason,
+            });
         }
-        AdlTerminologyResolver { resolved }
+        resolver
     }
 }

@@ -1816,8 +1816,8 @@ a default template of each (`party_binding::policy::DEFINITIONS`, from `app/ferr
 through the normal definition path only when no definition of its id is
 stored, never refusing a deployment's change and never re-seeding over it. It
 replaces one stored text only: one a former release shipped under that id, whose
-digest `deploy/definitions/former.sha256` records, by the present one, which only
-adds to it (`seed_default_definitions`). After that they are ordinary
+digest `deploy/definitions/former.sha256` records, by the present
+one (`seed_default_definitions`). After that they are ordinary
 definitions, versioned and replaced through the definition API, and every
 write of a policy party is validated against its own template. The
 recognition runs with or without a party mapping and enters no mapping

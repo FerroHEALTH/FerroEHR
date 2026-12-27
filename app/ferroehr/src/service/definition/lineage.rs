@@ -82,13 +82,15 @@ impl FerroEhrService {
                     artefact = unplaced.artefact,
                     parent = unplaced.parent,
                     "a stored archetype declares a parent that does not read: a query on an \
-                     archetype it may specialise is refused until it is deleted and uploaded again"
+                     archetype it may specialise is refused until `ferroehr definitions \
+                     repair-artefact` has repaired it"
                 );
             } else {
                 tracing::error!(
                     artefact = unplaced.artefact,
                     parent = unplaced.parent,
-                    "a stored archetype has an identifier that does not read: no query can name it"
+                    "a stored archetype has an identifier that does not read: no query can name it \
+                     until `ferroehr definitions repair-artefact` has repaired it"
                 );
             }
         }
@@ -147,9 +149,10 @@ fn judge(unplaced: &[Unplaced]) -> Outcome {
     };
     let consequence = if first.is_named() {
         "declares a parent that does not read, so a query on an archetype it may specialise is \
-         refused until it is deleted and uploaded again"
+         refused until `ferroehr definitions repair-artefact` has repaired it"
     } else {
-        "has an identifier that does not read, so no query can name it"
+        "has an identifier that does not read, so no query can name it until `ferroehr definitions \
+         repair-artefact` has repaired it"
     };
     let others = match unplaced.len().saturating_sub(1) {
         0 => String::new(),
