@@ -53,9 +53,9 @@ use sea_query::{Expr, ExprTrait as _};
 use crate::aql::ir::{Coercion, PathTarget};
 
 use super::ValueMode;
-use super::anchor::{SetElement, in_hidden_set};
 use super::coerce::{is_number, numeric_cast};
 use super::expr::{binoper, call, cast, order_coercion};
+use super::listed::{SetElement, in_hidden_set};
 
 /// What a comparison or an order reads of a mixed-type leaf.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -58,7 +58,7 @@
 //! the Planner with Explicit JOIN Clauses"). No openEHR spec governs access
 //! paths: our own design.
 
-use sea_query::{ArrayType, Expr, ExprTrait, JoinType, Query, SelectStatement, Value};
+use sea_query::{Expr, ExprTrait, JoinType, Query, SelectStatement};
 
 use openehr_query::lexer::CompOp;
 
@@ -70,8 +70,8 @@ use crate::db::iden::{Node, RelationshipTarget, VersionRow, VoHead};
 
 use super::Builder;
 use super::anchorable::Anchorable;
-use super::class::{TemporalKinds, reading};
 use super::expr::{binoper, call, col, derived_col, hot, iden};
+use super::listed::{SetElement, in_hidden_set};
 
 /// The RM type of the one structure node that carries a `value`, as a SQL
 /// LITERAL: the value indexes are partial on it, and a partial index serves a
@@ -749,42 +749,6 @@ pub(super) fn held_value(node: &str, function: &str, column: Node) -> Expr {
             col(node, Node::Data),
         ],
     )
-}
-
-/// Whether `value` equals one of `members`, bound as one array of
-/// `element`s and read through an initplan, so a custom plan sees the set no
-/// better than the generic plan does and the statement settles on the
-/// generic one (`PostgreSQL` docs, `PREPARE`, "Notes"; #6544).
-pub(super) fn in_hidden_set<'a>(
-    value: Expr,
-    members: impl Iterator<Item = &'a str>,
-    element: SetElement,
-) -> Expr {
-    let template = match element {
-        SetElement::Text => "$1 = ANY(CAST((SELECT CAST($2 AS text[])) AS text[]))".to_owned(),
-        SetElement::Numeric => {
-            "$1 = ANY(CAST((SELECT CAST($2 AS numeric[])) AS numeric[]))".to_owned()
-        }
-        SetElement::Moment(kinds) => format!(
-            "$1 = ANY(CAST((SELECT array_agg({}) FROM unnest(CAST($2 AS text[])) AS listed(v)) \
-             AS timestamptz[]))",
-            reading(kinds, "listed.v")
-        ),
-    };
-    let members = Value::Array(
-        ArrayType::String,
-        Some(Box::new(members.map(Value::from).collect())),
-    );
-    Expr::cust_with_exprs(template, [value, Expr::val(members)])
-}
-
-/// The element type the members of a hidden set are bound as.
-#[derive(Debug, Clone, Copy)]
-pub(super) enum SetElement {
-    Text,
-    Numeric,
-    /// The date/time of these kinds that a text names, each text read once.
-    Moment(TemporalKinds),
 }
 
 /// Whether `text` is how a number renders as text, `-?digits[.digits]`: a
