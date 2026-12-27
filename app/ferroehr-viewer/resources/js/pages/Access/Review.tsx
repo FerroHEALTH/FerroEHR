@@ -38,7 +38,7 @@ type Filters = { from: string; to: string; refused: boolean; ground: Ground | nu
 /** The page's props (`views::access_review::Review`). */
 type Review = {
     filters: Filters;
-    listing: Part<{ rows: Row[]; total: number; emergency: number; refused: number }>;
+    listing: Part<{ rows: Row[]; more: boolean }>;
 };
 
 /** The grounds the facet offers. */
@@ -62,7 +62,7 @@ export default function AccessReview({ review }: Readonly<{ review: Review }>) {
     const t = useViewerMessages().accessReview;
     const log = useViewerMessages().accessLog;
     const words = useLogWords();
-    const { number, moment, dayRange } = useFormat();
+    const { moment } = useFormat();
     const { filters, listing } = review;
     const read = listing.state === 'read' ? listing.value : null;
 
@@ -163,13 +163,6 @@ export default function AccessReview({ review }: Readonly<{ review: Review }>) {
             meta: { oneLine: true },
         },
     ];
-    const cards = read
-        ? [
-              { id: 'total', label: t.accesses, value: read.total, line: dayRange(filters.from, filters.to) },
-              { id: 'emergency', label: t.emergency, value: read.emergency, line: t.emergencyLine },
-              { id: 'refused', label: t.refused, value: read.refused, line: t.refusedLine },
-          ]
-        : [];
 
     return (
         <>
@@ -186,25 +179,12 @@ export default function AccessReview({ review }: Readonly<{ review: Review }>) {
                         <code className="text-sm break-words">ferroehr access-log erase</code>
                     </CardContent>
                 </Card>
-                {cards.length > 0 ? (
-                    <div className="grid gap-4 sm:grid-cols-3">
-                        {cards.map((card) => (
-                            <Card key={card.id} className="py-4">
-                                <CardContent className="flex flex-col gap-1 px-4">
-                                    <span className="text-muted-foreground text-sm">{card.label}</span>
-                                    <span className="text-2xl font-semibold tabular-nums">{number(card.value)}</span>
-                                    <span className="text-muted-foreground text-xs">{card.line}</span>
-                                </CardContent>
-                            </Card>
-                        ))}
-                    </div>
-                ) : null}
                 <DataTable
                     caption={t.caption}
                     columns={columns}
                     rows={read?.rows ?? []}
                     rowId={(row) => row.listed.uid}
-                    page={{ index: filters.page, size: filters.size, total: read?.total ?? 0 }}
+                    page={{ index: filters.page, size: filters.size, more: read?.more ?? false }}
                     sorting={[]}
                     filters={
                         <>

@@ -19,7 +19,7 @@ use openehr_rm::prelude::EhrStatus;
 
 use ferroehr::error::ServiceError;
 use ferroehr::service::ehr::object::EhrObject;
-use ferroehr::service::response::ServiceResponse;
+use ferroehr::service::response::{ResourceMeta, ServiceResponse};
 
 use ferroehr::versioning::object_version_id::parse_uid_based_id;
 
@@ -100,10 +100,16 @@ pub(crate) async fn get_at_time<T: EhrObjectType>(
         .backend()
         .ehr_object_raw(ehr_id, T::OBJECT, p.version_at_time)
         .await?;
+    // An `EHR_STATUS` opens the record; an `EHR_ACCESS` is read beside it.
+    let notices = resp
+        .meta
+        .as_ref()
+        .filter(|_| T::OBJECT == EhrObject::Status)
+        .map_or_default(ResourceMeta::record_notices);
     let resp = super::expand_read_if_requested(&state, q, resp).await?;
     let headers = h.clone();
     let served = state.precompressed();
-    super::answered(super::expand_requested(q)?, move || {
+    let mut out = super::answered(super::expand_requested(q)?, move || {
         negotiate::resource::read_raw_rm::<T>(
             &headers,
             resp,
@@ -112,7 +118,9 @@ pub(crate) async fn get_at_time<T: EhrObjectType>(
             served,
         )
     })
-    .await
+    .await?;
+    negotiate::resource::set_record_notices(&mut out, notices);
+    Ok(out)
 }
 
 /// The `ehr_status_update` operation.

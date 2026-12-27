@@ -168,6 +168,9 @@ const shell: ShellWords = {
         archivedAsk: 'Wie het CDR beheert, zet het terug met',
         archivedEmpty: 'Dit dossier is gearchiveerd. De inhoud wordt niet getoond.',
         archivedName: 'Geen naam, want dit dossier is gearchiveerd',
+        undoneMerge: 'Dit dossier was tot {since} samengevoegd met dat van een andere patiënt',
+        undoneMergeLine:
+            'Documenten uit die tijd kunnen van iemand anders zijn. Controleer ze met de patiënt voordat u erop vertrouwt.',
     },
     hold: {
         title: 'Een compositie achterhouden voor de persoon',

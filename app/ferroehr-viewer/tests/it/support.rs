@@ -628,18 +628,18 @@ impl Viewer {
         Ok(())
     }
 
-    /// Mounts whom a record is about, the invented patient for each EHR, under
-    /// the id the request names.
+    /// Mounts the invented persons, of whom the status of every EHR names the first
+    /// as its subject.
     pub(crate) async fn serve_subject(&self) -> Result<(), Box<dyn Error>> {
-        let subject = fixture("record-subject.json")?;
-        Mock::given(method("GET"))
-            .and(path_regex(SUBJECT))
+        Mock::given(method("POST"))
+            .and(path(AQL))
             .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
-            .respond_with(move |request: &wiremock::Request| {
-                let asked = request.url.path().rsplit('/').nth(1).expect("an EHR id");
-                let named = subject.replace("7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821", asked);
-                ResponseTemplate::new(200).set_body_raw(named, "application/json")
-            })
+            .and(body_string_contains("SELECT p FROM PERSON p"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_raw(fixture("patient-persons.json")?, "application/json"),
+            )
+            .with_priority(4)
             .mount(&self.cdr)
             .await;
         Ok(())
@@ -809,8 +809,9 @@ pub(crate) async fn serve_party(viewer: &Viewer, uid: &str) -> Result<(), Box<dy
     Ok(())
 }
 
-/// Where the CDR answers whom one EHR is about.
-pub(crate) const SUBJECT: &str = "^/ferroehr/rest/extensions/v1/ehr/[0-9a-f-]+/subject$";
+/// Where the CDR answers the status of one EHR, which names its subject and says
+/// what holds of the whole record.
+pub(crate) const STATUS: &str = "^/ferroehr/rest/openehr/v1/ehr/[0-9a-f-]+/ehr_status$";
 
 /// The version `original`, canonical JSON, as the `IMPORTED_VERSION` a CDR that
 /// received it answers.

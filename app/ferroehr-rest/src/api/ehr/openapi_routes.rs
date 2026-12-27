@@ -120,6 +120,15 @@ guarded_handler! {
                                  Last-Modified\": the value \"is usually taken from \
                                  e.g. … EHR.ehr_id.value\" and the `W/` weakness \
                                  indicator is required since Release 1.1.0)."),
+                 ("ferroehr-notices" = String,
+                  description = "OUR EXTENSION (no openEHR spec governs it): what holds \
+                                 of the whole record, each since when. \
+                                 `archived=<instant>`: it is archived, whole or in \
+                                 part, and AQL answers none of that. \
+                                 `undone-merge=<instant>`: a merge of this patient \
+                                 with another was undone, and nobody has decided yet \
+                                 whose the documents written meanwhile are. Both are \
+                                 separated by `, `; absent when neither holds."),
                  ("Link" = String,
                   description = "One `<{base}/ehr/{ehr_id}>; rel=\"related\"` (RFC \
                                  8288) for each other EHR of the same person that the \
@@ -268,6 +277,15 @@ guarded_handler! {
                  ("ETag" = String,
                   description = "The weak entity tag `W/\"<ehr_id>\"` \
                                  (§\"ETag and Last-Modified\")."),
+                 ("ferroehr-notices" = String,
+                  description = "OUR EXTENSION (no openEHR spec governs it): what holds \
+                                 of the whole record, each since when. \
+                                 `archived=<instant>`: it is archived, whole or in \
+                                 part, and AQL answers none of that. \
+                                 `undone-merge=<instant>`: a merge of this patient \
+                                 with another was undone, and nobody has decided yet \
+                                 whose the documents written meanwhile are. Both are \
+                                 separated by `, `; absent when neither holds."),
              ),
              example = json!(examples::ehr())),
             (status = 400, description = "`ehr_id` is malformed — it is not a UUID \
@@ -488,6 +506,15 @@ guarded_handler! {
                                  (§\"ETag and Last-Modified\"). The bare EHR_STATUS \
                                  body carries no commit audit, so the instant comes \
                                  from the version metadata."),
+                 ("ferroehr-notices" = String,
+                  description = "OUR EXTENSION (no openEHR spec governs it): what holds \
+                                 of the whole record, each since when. \
+                                 `archived=<instant>`: it is archived, whole or in \
+                                 part, and AQL answers none of that. \
+                                 `undone-merge=<instant>`: a merge of this patient \
+                                 with another was undone, and nobody has decided yet \
+                                 whose the documents written meanwhile are. Both are \
+                                 separated by `, `; absent when neither holds."),
              ),
              example = json!(stored(examples::ehr_status(true), examples::EHR_STATUS, 2))),
             answers::MalformedVersionAtTime,

@@ -863,10 +863,8 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   One EHR's log is read with AQL (#5130, #8418), which serves the subject
   view (`access_log::view`) to the patient token's launch-context EHR and a
   bound representative's represented EHR, and the full view to the caller the
-  admin class admits; `GET {ext}/admin/access-log` serves the review.
-  `access_log::search` pages the review over the trigger's search columns,
-  the coded filter `outcome` taken as a FHIR token `terminology_id|code` and
-  compared by `defining_code`, never by rubric (#5687, our own design).
+  admin class admits, who reads across EHRs with the same class and no EHR named
+  (#8419).
   The person's view leaves out the EHDS Art. 3(3) holds and withholds what
   the access policy's Art. 9(3) `log_restrictions` name (#5570), and every
   read writes its own `LogRead` entry naming the log it read. AQL reads the
@@ -2516,7 +2514,11 @@ until when it stood, whose record subjects were whose, and whether a person stil
 has to look. The review reads the versions committed to either record in that time
 from the clinical store. The decisions stand there too (`undone_merge_decision`),
 under the merge's id and no person's, so neither domain holds the link of the
-other.
+other. While a review waits, the `ehr` row of both records names the merge by its id
+with since when (`ehr.undone_merges`, #8421), so the statement that opens a record
+tells it at no cost and `ferroehr-notices` carries it. The applier writes the mark
+once the undoing stands, each look at the review writes it again where it is missing,
+the decision that closes the review takes it away, and every start marks what waits.
 
 **The PMIR Patient Identity Consumer** (#5693,
 `service::demographic::identity_feed`). Under `[pix]` FerroEHR subscribes to

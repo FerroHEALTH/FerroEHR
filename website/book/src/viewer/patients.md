@@ -8,8 +8,9 @@ Each row shows:
 
 - **Patient, Born and Sex:** read from the subject's `PERSON` in the CDR's
   demographic store. The date of birth and the sex are those of the CDR's own
-  patient archetype; a person of another archetype shows a name alone, by the
-  [rules for whom a record is about](../using-the-api/resources.md#whom-the-record-is-about).
+  patient archetype; a person of another archetype shows a name alone. Of several
+  names the one whose purpose is *legal*, *legal name* or *wettelijke naam* is shown,
+  and a name these rules do not settle is never guessed.
   A record whose subject has no `PERSON` there, such as one under a pseudonym from
   an identity source, or whose `PERSON` is archived, says *No demographics*.
 - **Subject:** the namespace and the subject id with all but its last four
@@ -131,6 +132,9 @@ the *Queryable* and *Modifiable* badges of its current `EHR_STATUS` and the
 line that your view is logged. You see it on every record you may read, with no
 administrator's role
 ([whom the record is about](../using-the-api/resources.md#whom-the-record-is-about)).
+A record that is archived says so on every page, and so does one that was joined with
+another patient's while nobody has decided whose the documents of that time are
+([what holds of the whole record](../using-the-api/resources.md#what-holds-of-the-whole-record)).
 Where the CDR holds no name for the subject, the header says *Name not known
 here* and why, and keeps the namespace and the last characters of the subject
 id. A person with several names of whom the CDR cannot tell the legal one is

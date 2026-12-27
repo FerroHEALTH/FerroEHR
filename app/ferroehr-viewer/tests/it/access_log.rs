@@ -490,7 +490,7 @@ async fn a_reviewer_reads_the_log_of_a_record_refused_to_them() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     for refused in [
-        format!("/ferroehr/rest/extensions/v1/ehr/{EHR}/subject"),
+        format!("/ferroehr/rest/openehr/v1/ehr/{EHR}/ehr_status"),
         String::from("/ferroehr/rest/extensions/v1/admin/restriction"),
     ] {
         Mock::given(method("GET"))

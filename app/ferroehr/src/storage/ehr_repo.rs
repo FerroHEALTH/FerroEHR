@@ -20,7 +20,11 @@
               round-trip drops forward-compatible keys (the openEHR release strategy: minors are compatible supersets)"
 )]
 
+use std::collections::BTreeMap;
+
 use serde_json::Value;
+use sqlx::postgres::PgRow;
+use sqlx::types::Json;
 use sqlx::{PgConnection, PgExecutor, PgPool, Row};
 use uuid::Uuid;
 
@@ -158,36 +162,38 @@ pub async fn ehrs_by_subject_ids(
     .await?)
 }
 
-/// What the row of an EHR says of the EHR itself.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct EhrState {
-    /// The `EHR_STATUS.is_queryable` in force. The current status leaves it
-    /// out when it is a draft that does not state it.
-    pub is_queryable: bool,
-    /// The `EHR_STATUS.is_modifiable` in force, as [`Self::is_queryable`].
-    pub is_modifiable: bool,
-    /// Since when the EHR is archived, whole or in part. No openEHR spec
-    /// governs storage tiering: our own design.
+/// What the row of an EHR tells whoever opens the record of the whole of it.
+///
+/// It is the same for every reader and names nobody. No openEHR spec governs
+/// either fact: our own design.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RecordNotices {
+    /// Since when the EHR is archived, whole or in part.
     pub archived_at: Option<jiff::Timestamp>,
+    /// Since when a merge of the record's subject with another person is undone
+    /// while nobody has decided yet whose the documents written meanwhile are
+    /// (#8332).
+    pub undone_merge_since: Option<jiff::Timestamp>,
 }
 
-/// The state of the EHR `ehr_id`; `None` for one that does not exist.
-///
-/// # Errors
-/// Returns [`StorageError::Database`] on a driver failure.
-pub async fn ehr_state(pool: &PgPool, ehr_id: EhrId) -> Result<Option<EhrState>, StorageError> {
-    let row: Option<(bool, bool, Option<jiff_sqlx::Timestamp>)> =
-        sqlx::query_as("SELECT is_queryable, is_modifiable, archived_at FROM ehr WHERE id = $1")
-            .bind(ehr_id)
-            .fetch_optional(&mut *acquire(pool).await?)
-            .await?;
-    Ok(
-        row.map(|(is_queryable, is_modifiable, archived_at)| EhrState {
-            is_queryable,
-            is_modifiable,
-            archived_at: archived_at.map(jiff_sqlx::Timestamp::to_jiff),
-        }),
-    )
+/// The undone merges a record waits on, each with since when
+/// (`ehr.undone_merges`).
+pub type UndoneMerges = BTreeMap<Uuid, jiff::Timestamp>;
+
+impl RecordNotices {
+    /// The notices of `row`, which selects `record_notices!`.
+    ///
+    /// # Errors
+    /// Returns [`StorageError::Database`] when a column does not decode.
+    pub(in crate::storage) fn read(row: &PgRow) -> Result<Self, StorageError> {
+        let undone: Option<Json<UndoneMerges>> = row.try_get("undone_merges")?;
+        Ok(Self {
+            archived_at: row
+                .try_get::<Option<jiff_sqlx::Timestamp>, _>("archived_at")?
+                .map(jiff_sqlx::Timestamp::to_jiff),
+            undone_merge_since: undone.and_then(|Json(merges)| merges.into_values().min()),
+        })
+    }
 }
 
 /// The promoted subject `(subject_id, subject_namespace)` of an EHR.
@@ -216,7 +222,7 @@ pub async fn ehr_subject_columns(
 macro_rules! ehr_summary_select {
     ($head:expr) => {
         concat!(
-        "SELECT ", $head, "e.system_id, e.time_created, e.restricted_at IS NOT NULL AS restricted, ",
+        "SELECT ", $head, record_notices!(), "e.system_id, e.time_created, e.restricted_at IS NOT NULL AS restricted, ",
         access_revision!("e.id"),
         ", s.vo_id AS status_vo, a.vo_id AS access_vo, \
                 COALESCE(f.folders, ARRAY[]::uuid[]) AS folders, f.folders_changed_at \
@@ -287,6 +293,7 @@ pub async fn ehr_summary_read(
             .try_get::<Option<jiff_sqlx::Timestamp>, _>("folders_changed_at")?
             .map(jiff_sqlx::Timestamp::to_jiff),
         restricted: row.try_get("restricted")?,
+        notices: RecordNotices::read(&row)?,
         access_revision: crate::storage::access_projection::Revision::read(&row)?,
     }))
 }
@@ -314,6 +321,8 @@ pub struct EhrSummaryRead {
     pub folders_changed_at: Option<jiff::Timestamp>,
     /// Whether the whole EHR is under a restriction of processing.
     pub restricted: bool,
+    /// What the row tells of the whole record.
+    pub notices: RecordNotices,
     /// The revision of the EHR's access settings row.
     pub access_revision: crate::storage::access_projection::Revision,
 }

@@ -442,6 +442,7 @@ impl FerroEhrService {
             }
         }
         let withheld = work.withheld();
+        let undid = work.undid();
         let changes = work.changes().await?;
         if !changes.is_empty() {
             let description = message.description();
@@ -491,6 +492,10 @@ impl FerroEhrService {
             changes = message.events.len(),
             "an ITI-93 message is applied"
         );
+        drop(conn);
+        if undid {
+            self.mark_undone_by(&message.message_id).await;
+        }
         Ok(())
     }
 }

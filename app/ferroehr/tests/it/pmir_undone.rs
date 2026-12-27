@@ -18,7 +18,7 @@ use ihe_iti::pmir::server::notification::Notice;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::fixtures::{composition, object, uv};
+use crate::fixtures::{composition, object, record_notices, uv};
 use crate::pmir_no_holder::{Known, announced, applied, known, receive_merge, receive_revert};
 use crate::pmir_operator::operator;
 use crate::pmir_refusals::{consumer, merged, national, receive};
@@ -109,7 +109,11 @@ async fn every_document_written_meanwhile_is_named_and_decided_on() {
     assert_eq!(open.state, State::Open);
     assert_eq!(open.cannot_tell, Vec::<Untold>::new());
     assert_eq!(open.records.len(), 2);
-    assert!(open.records.iter().all(|r| r.access_log.contains("&from=")));
+    assert!(
+        open.records
+            .iter()
+            .all(|r| r.access_log.contains("l/time_recorded/value >= "))
+    );
     let named: Vec<(Uuid, Side, bool)> = open
         .documents
         .iter()
@@ -307,8 +311,8 @@ async fn a_moved_document_stands_in_the_other_record_and_is_deleted_here() {
     undo(&svc, &both).await;
     svc.undone_merges_open().await.expect("they are counted");
     for known in [a, b] {
-        let about = svc.record_subject(known.ehr).await.expect("the subject");
-        assert!(about.under_review_since.is_some(), "a reader is told");
+        let told = record_notices(&svc, known.ehr).await;
+        assert!(told.undone_merge_since.is_some(), "a reader is told");
     }
 
     let open = review(&svc).await;
@@ -349,8 +353,8 @@ async fn a_moved_document_stands_in_the_other_record_and_is_deleted_here() {
         ))
     );
     for known in [a, b] {
-        let about = svc.record_subject(known.ehr).await.expect("the subject");
-        assert_eq!(about.under_review_since, None, "nothing waits any more");
+        let told = record_notices(&svc, known.ehr).await;
+        assert_eq!(told.undone_merge_since, None, "nothing waits any more");
     }
     let again = relocate(&svc, &open, &[document(&written)], false).await;
     assert!(matches!(again, Err(ServiceError::Conflict(_))), "{again:?}");
@@ -541,6 +545,74 @@ async fn reading_a_review_is_recorded_for_both_records() {
     assert_eq!(read, records);
 }
 
+/// The records are marked with the undoing itself, a start marks those of a store
+/// of an earlier release, and a mark a decision left behind goes with the next
+/// look, while that of another merge stays (#8421).
+#[tokio::test]
+async fn the_mark_of_a_record_follows_the_review() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let svc = consumer(&db, true).await;
+    let both = announced(&svc).await;
+    let [a, b] = &both;
+    let told = async |ehr: EhrId| record_notices(&svc, ehr).await.undone_merge_since;
+    merge(&svc, &both).await;
+    write(&svc, b.ehr, "of A").await;
+    assert_eq!(told(b.ehr).await, None, "the merge stands");
+    undo(&svc, &both).await;
+    let since = told(a.ehr).await;
+    assert!(since.is_some(), "told before anybody looked into it");
+    assert_eq!(told(b.ehr).await, since);
+
+    let marks = "UPDATE clinical.ehr SET undone_merges = $1::jsonb WHERE id = $2";
+    for ehr in [a.ehr, b.ehr] {
+        sqlx::query(marks)
+            .bind(None::<String>)
+            .bind(ehr)
+            .execute(&pool)
+            .await
+            .expect("a store of an earlier release");
+    }
+    assert_eq!(told(a.ehr).await, None);
+    svc.mark_undone_merges()
+        .await
+        .expect("the start marks them");
+    assert_eq!((told(a.ehr).await, told(b.ehr).await), (since, since));
+
+    let open = review(&svc).await;
+    let left: String =
+        sqlx::query_scalar("SELECT undone_merges::text FROM clinical.ehr WHERE id = $1")
+            .bind(a.ehr)
+            .fetch_one(&pool)
+            .await
+            .expect("the mark reads");
+    assert!(left.contains(&open.merge.id.to_string()), "{left}");
+    let objects: Vec<Uuid> = open.documents.iter().map(|one| one.object_id).collect();
+    leave(&svc, &open, &objects, "theirs")
+        .await
+        .expect("they stay");
+    assert_eq!((told(a.ehr).await, told(b.ehr).await), (None, None));
+
+    let other = "2026-01-01T00:00:00Z";
+    let both_left = left.replacen('{', &format!("{{\"{}\": \"{other}\", ", Uuid::now_v7()), 1);
+    sqlx::query(marks)
+        .bind(Some(both_left))
+        .bind(a.ehr)
+        .execute(&pool)
+        .await
+        .expect("a mark is left behind");
+    svc.undone_merges_open().await.expect("they are counted");
+    assert_eq!(told(a.ehr).await, Some(other.parse().expect("an instant")));
+    let kept: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM clinical.ehr, jsonb_object_keys(undone_merges) WHERE id = $1",
+    )
+    .bind(a.ehr)
+    .fetch_one(&pool)
+    .await
+    .expect("the marks are counted");
+    assert_eq!(kept, 1, "the decided one is gone");
+}
+
 /// A system that moves the last document closes the review with no call here.
 #[tokio::test]
 async fn an_open_review_is_looked_into_again() {
@@ -561,8 +633,8 @@ async fn an_open_review_is_looked_into_again() {
         .await
         .expect("the time passes");
     assert_eq!(svc.undone_merges_open().await.expect("they are counted"), 0);
-    let about = svc.record_subject(b.ehr).await.expect("the subject");
-    assert_eq!(about.under_review_since, None);
+    let told = record_notices(&svc, b.ehr).await;
+    assert_eq!(told.undone_merge_since, None);
 }
 
 #[tokio::test]

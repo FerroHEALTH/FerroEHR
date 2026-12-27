@@ -3,9 +3,15 @@
 
 //! Whom a record is about: the head every page of a record shows.
 //!
-//! The CDR answers it for one EHR to whoever may read that EHR
-//! (`GET {extensions}ehr/{ehr_id}/subject`, its own extension), and writes the
-//! read to its access log. An administrator also opens pages of a record they
+//! The `EHR_STATUS` of the record names the subject and says whether the record is
+//! queryable and modifiable (ITS-REST 1.1.0, `GET {api}ehr/{ehr_id}/ehr_status`),
+//! and the `PERSON` the subject is holds the name, the date of birth and the sex,
+//! read with AQL as the patient list reads them. A header of the status says what
+//! holds of the whole record: since when it is archived, and since when a merge of
+//! its patient is undone while nobody has decided whose its documents are. The CDR
+//! writes both reads to its access log.
+//!
+//! An administrator also opens pages of a record they
 //! may not read, its legal marks and its access log among them. Of such a
 //! record the CDR says that it is there where it answers its restriction
 //! register (`GET {extensions}admin/restriction`, its own extension), which it
@@ -15,16 +21,38 @@
 use std::fmt;
 
 use http::{Method, StatusCode};
-use openehr_its::rest::client::Request;
+use openehr_its::rest::client::{Answer, Request};
 use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::cdr::marks::{Register, Restrictions};
-use crate::cdr::patients::NameUnknown;
+use crate::cdr::patients::{NameUnknown, PartySelf};
 use crate::cdr::{Cdr, CdrError, Credential, decode};
 
-/// The subject of one record, as the CDR answers it.
-#[derive(Clone, PartialEq, Eq, Deserialize)]
+/// The header in which the CDR says what holds of the whole record, its own
+/// extension.
+const NOTICES: &str = "ferroehr-notices";
+
+/// As much of an `EHR_STATUS` as the head of a record shows.
+#[derive(Deserialize)]
+struct Status {
+    subject: Option<PartySelf>,
+    // NOTE: RM ehr_status.adoc: both flags are 1..1, but a draft status can be stored without
+    // one, which then says nothing against the record.
+    is_queryable: Option<bool>,
+    is_modifiable: Option<bool>,
+}
+
+/// Since when the fact `kind` holds of the whole record `answer` opens.
+fn since(answer: &Answer, kind: &str) -> Option<String> {
+    answer.header(NOTICES)?.split(", ").find_map(|notice| {
+        let (told, since) = notice.split_once('=')?;
+        (told == kind).then(|| since.to_owned())
+    })
+}
+
+/// The subject of one record.
+#[derive(Clone, PartialEq, Eq)]
 pub struct RecordSubject {
     /// The EHR id.
     pub ehr_id: Uuid,
@@ -38,7 +66,7 @@ pub struct RecordSubject {
     pub subject_namespace: Option<String>,
     /// The subject's name.
     pub name: Option<String>,
-    /// Why the CDR names nobody, when its `PERSON` holds a name.
+    /// Why nobody is named, when the `PERSON` holds a name.
     pub name_unknown: Option<NameUnknown>,
     /// The subject's date of birth, `YYYY-MM-DD`.
     pub birth_date: Option<String>,
@@ -46,6 +74,9 @@ pub struct RecordSubject {
     pub sex: Option<String>,
     /// Since when the EHR is archived, whole or in part, when it is.
     pub archived_at: Option<String>,
+    /// Since when a merge of the subject with another patient is undone while
+    /// nobody has decided whose the documents written meanwhile are.
+    pub undone_merge_since: Option<String>,
 }
 
 impl fmt::Debug for RecordSubject {
@@ -80,15 +111,27 @@ impl Cdr {
         credential: &Credential,
         ehr_id: Uuid,
     ) -> Result<Option<RecordSubject>, CdrError> {
-        let request = Request::new(Method::GET, format!("/ehr/{ehr_id}/subject"));
-        match self
-            .answer(&self.extensions, request, credential, StatusCode::OK)
+        let request = Request::new(Method::GET, format!("/ehr/{ehr_id}/ehr_status"));
+        let answer = match self
+            .answer(&self.api, request, credential, StatusCode::OK)
             .await
         {
-            Ok(answer) => decode(&answer).map(Some),
-            Err(error) if error.refused() == Some(StatusCode::NOT_FOUND) => Ok(None),
-            Err(error) => Err(error),
-        }
+            Ok(answer) => answer,
+            Err(error) if error.refused() == Some(StatusCode::NOT_FOUND) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        let status: Status = decode(&answer)?;
+        let subject = status.subject.and_then(PartySelf::subject);
+        let flags = (
+            status.is_queryable.unwrap_or(true),
+            status.is_modifiable.unwrap_or(true),
+        );
+        let about = self.named(credential, ehr_id, flags, subject).await?;
+        Ok(Some(RecordSubject {
+            archived_at: since(&answer, "archived"),
+            undone_merge_since: since(&answer, "undone-merge"),
+            ..about
+        }))
     }
 
     /// Reads whom the EHR `ehr_id` is about for a page an administrator opens

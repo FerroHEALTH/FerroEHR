@@ -10,7 +10,6 @@
 //! spec-silence flag.
 
 pub mod access_delay;
-pub mod access_log;
 pub mod access_policy;
 mod body;
 pub mod ehr_access;

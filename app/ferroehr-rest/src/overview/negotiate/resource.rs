@@ -14,6 +14,7 @@ use serde::de::DeserializeOwned;
 
 use ferroehr::service::definition::types::UnverifiedBinding;
 use ferroehr::service::response::{RawServiceResponse, ReadBody, ResourceMeta, ServiceResponse};
+use ferroehr::storage::ehr_repo::RecordNotices;
 use ferroehr::versioning::notice::ImportNotices;
 
 use super::body::{empty, respond_read, respond_rm, respond_typed};
@@ -82,10 +83,13 @@ pub(crate) fn set_redacted(resp: &mut Response) {
         .insert(H_REDACTED, HeaderValue::from_static(REDACTED));
 }
 
-/// The response header that counts what a commit accepted without anyone
-/// checking it: `not-checked=2`. It names no path, code or value, since a
-/// header ends up in proxy logs. No openEHR spec governs it: our own design
-/// (#8189).
+/// The response header of what a client is to know beside the answer.
+///
+/// A commit counts in it what it accepted without anyone checking it,
+/// `not-checked=2`, and an answer that opens a record says since when a fact of
+/// the whole record holds, `archived=2026-12-20T08:30:00Z`. It names no path,
+/// code, value or person, since a header ends up in proxy logs. No openEHR spec
+/// governs it: our own design (#8189, #8421).
 pub(crate) const H_NOTICES: &str = "ferroehr-notices";
 
 /// The relation type of the link to a version's notices (RFC 8288 §2.1.2).
@@ -187,6 +191,25 @@ pub(crate) fn set_import_notices(resp: &mut Response, notices: ImportNotices) {
         return;
     }
     if let Ok(value) = HeaderValue::from_str(&counted.join(", ")) {
+        resp.headers_mut().insert(H_NOTICES, value);
+    }
+}
+
+/// Set the [`H_NOTICES`] header of an answer that opens a record to what holds
+/// of the whole of it, each since when: `archived`, and `undone-merge` while
+/// nobody has decided whose the documents written during a merge that is undone
+/// are. Neither sets no header. Our own design (#8421).
+pub(crate) fn set_record_notices(resp: &mut Response, notices: RecordNotices) {
+    let told: Vec<String> = [
+        ("archived", notices.archived_at),
+        ("undone-merge", notices.undone_merge_since),
+    ]
+    .into_iter()
+    .filter_map(|(kind, since)| Some(format!("{kind}={}", since?)))
+    .collect();
+    if !told.is_empty()
+        && let Ok(value) = HeaderValue::from_str(&told.join(", "))
+    {
         resp.headers_mut().insert(H_NOTICES, value);
     }
 }

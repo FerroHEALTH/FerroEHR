@@ -69,6 +69,8 @@ pub(super) struct Work<'a> {
     added: BTreeSet<(Uuid, String, String)>,
     released_types: BTreeMap<String, String>,
     withheld: Vec<Uuid>,
+    /// Whether this apply undid a merge.
+    undid: bool,
     /// For an identity this apply unmerged that had no `PERSON` when it was
     /// merged: the identities its pseudonyms may stand with.
     freed: BTreeMap<String, BTreeSet<String>>,
@@ -87,6 +89,7 @@ impl<'a> Work<'a> {
             added: BTreeSet::new(),
             released_types: BTreeMap::new(),
             withheld: Vec::new(),
+            undid: false,
             freed: BTreeMap::new(),
         }
     }
@@ -266,6 +269,11 @@ impl Work<'_> {
         std::mem::take(&mut self.withheld)
     }
 
+    /// Whether this apply undid a merge.
+    pub(super) const fn undid(&self) -> bool {
+        self.undid
+    }
+
     /// A merge of `event.id` into the identity its `replaced-by` link names:
     /// the merged `PERSON`'s record subjects move onto the survivor's, but for
     /// one the survivor declares itself, which both keep. An identity merged
@@ -428,6 +436,7 @@ impl Work<'_> {
             .bind(&self.message.message_id)
             .execute(&mut *tx)
             .await?;
+        self.undid = true;
         sqlx::query(
             "UPDATE pmir_identity SET merged_into = NULL, updated_at = now() WHERE pix_id = $1",
         )
