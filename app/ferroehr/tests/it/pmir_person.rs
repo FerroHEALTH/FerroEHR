@@ -30,7 +30,7 @@ use ferroehr::service::ehr_index::types::SubjectRef;
 
 /// One replica over `db` whose patient index hands out the pseudonyms of
 /// [`CLINICAL`], with the type of the national domain named.
-async fn consumer(db: &testkit::TestDb) -> FerroEhrService {
+pub(crate) async fn consumer(db: &testkit::TestDb) -> FerroEhrService {
     let index =
         match crate::ehr_index_ihe::service(db, "https://pix.example/fhir").ehr_index_provider() {
             EhrIndexProvider::Ihe(source) => EhrIndexProvider::Ihe(Arc::clone(source)),
@@ -47,14 +47,14 @@ async fn consumer(db: &testkit::TestDb) -> FerroEhrService {
 }
 
 /// One patient as the index knows them, with the EHR their pseudonym names.
-struct Patient {
-    pix: String,
-    pseudonym: String,
+pub(crate) struct Patient {
+    pub(crate) pix: String,
+    pub(crate) pseudonym: String,
     ehr: EhrId,
 }
 
 impl Patient {
-    async fn registered(svc: &FerroEhrService) -> Self {
+    pub(crate) async fn registered(svc: &FerroEhrService) -> Self {
         let pseudonym = Uuid::now_v7().to_string();
         Self {
             pix: Uuid::now_v7().to_string(),
@@ -94,7 +94,7 @@ async fn declared(db: &testkit::TestDb) -> Vec<Vec<String>> {
 }
 
 /// How many versions of a `PERSON` the store holds.
-async fn versions(db: &testkit::TestDb) -> i64 {
+pub(crate) async fn versions(db: &testkit::TestDb) -> i64 {
     sqlx::query_scalar("SELECT count(*) FROM party.version WHERE kind = 'PERSON'")
         .fetch_one(&db.pool())
         .await

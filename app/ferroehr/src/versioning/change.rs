@@ -162,14 +162,14 @@ impl Committed {
     /// outbox row is written inside the commit transaction by storage; this
     /// only builds the payload (README cross-ruling: extensions build payloads).
     pub(crate) fn envelope_entry(&self) -> Value {
-        serde_json::json!({
-            "vo_id": self.vo_id,
-            "kind": self.kind.as_str(),
-            "sys_version": self.sys_version,
-            "version_tree_id": self.tree.to_string(),
-            "change_type": self.change_type,
-            "template_id": self.template_id,
-        })
+        crate::storage::version_repo::commit::outbox_version(
+            self.vo_id.0,
+            self.kind.as_str(),
+            self.sys_version,
+            &self.tree.to_string(),
+            &self.change_type,
+            self.template_id.as_deref(),
+        )
     }
 }
 

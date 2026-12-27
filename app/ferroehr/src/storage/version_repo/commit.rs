@@ -739,6 +739,26 @@ pub fn outbox_envelope(
     })
 }
 
+/// One version as an [`outbox_envelope`] names it: its identity and
+/// provenance, never clinical content.
+pub(crate) fn outbox_version(
+    vo_id: Uuid,
+    kind: &str,
+    sys_version: i32,
+    version_tree_id: &str,
+    change_type: &str,
+    template_id: Option<&str>,
+) -> Value {
+    serde_json::json!({
+        "vo_id": vo_id,
+        "kind": kind,
+        "sys_version": sys_version,
+        "version_tree_id": version_tree_id,
+        "change_type": change_type,
+        "template_id": template_id,
+    })
+}
+
 /// Writes the contribution-outbox event row inside the commit transaction it
 /// announces.
 ///

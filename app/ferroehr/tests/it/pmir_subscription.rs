@@ -29,6 +29,7 @@ pub(crate) fn subscription(registry: &MockServer) -> Subscription {
         feed_client_id: "ferropix".to_owned(),
         identifier_domain: Vec::new(),
         refused_degraded_at: 1,
+        demographics: false,
     };
     Subscription::new(&config, FEED).expect("the subscriber builds")
 }

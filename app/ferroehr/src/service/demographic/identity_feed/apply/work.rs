@@ -22,6 +22,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::super::body::{self, SubjectRef, named};
+use super::super::demographics::Demographics;
 use super::super::plan;
 use super::super::receive::Origin;
 use super::super::{ChangeKind, FeedEvent, Identifier, Refusal};
@@ -472,6 +473,9 @@ impl Work<'_> {
         for identifier in announced {
             self.gain(tx, holder, identifier).await?;
         }
+        if let Some(stated) = &event.demographics {
+            self.fill(holder, stated).await?;
+        }
         if event.kind == ChangeKind::Delete {
             sqlx::query(
                 "UPDATE pmir_identity SET person_id = NULL, updated_at = now() WHERE pix_id = $1",
@@ -481,6 +485,24 @@ impl Work<'_> {
             .await?;
         } else {
             Self::bind(tx, &event.id, Some(holder), None).await?;
+        }
+        Ok(())
+    }
+
+    /// Writes what `stated` says of who the patient is into `holder`, where it
+    /// holds nothing.
+    async fn fill(&mut self, holder: Uuid, stated: &Demographics) -> Result<(), ApplyError> {
+        let service = self.service;
+        let Some(person) = self.person(holder).await? else {
+            return Ok(());
+        };
+        let values = service
+            .unheld(&person.template, &person.body, stated)
+            .await?;
+        if !values.is_empty() {
+            person.body = service
+                .mapped_party_body(Some(&person.body), &person.template, &values)
+                .await?;
         }
         Ok(())
     }

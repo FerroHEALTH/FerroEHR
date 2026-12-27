@@ -22,6 +22,7 @@
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
+use crate::extensions::outbox::caught_up::{self, Mark};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::storage::marks;
@@ -77,7 +78,7 @@ impl FerroEhrService {
             .await
             .map_err(ServiceError::Storage)?;
         let record = self.mark_record(EventActionCode::Create, ehr_id, vo_id, "restriction");
-        self.commit_act_recorded(tx, vec![record]).await?;
+        self.commit_mark_recorded(tx, Some(record)).await?;
         Ok(())
     }
 
@@ -86,6 +87,8 @@ impl FerroEhrService {
     /// Lifting writes the register rather than erasing it, so the sequence
     /// GDPR Art. 18(3) asks about survives. Returns nothing: a lift with
     /// nothing to lift is a no-op that succeeded.
+    /// A lift for the whole EHR writes its commits again for the change-feed
+    /// readers that caught up while it stood.
     ///
     /// # Errors
     /// The [`Self::restrict_processing`] rejections, minus the ground check.
@@ -97,11 +100,16 @@ impl FerroEhrService {
         self.check_mark_target(ehr_id, vo_id).await?;
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await.map_err(ServiceError::Database)?;
+        if vo_id.is_none() {
+            caught_up::write_missed(&mut tx, ehr_id, Mark::Restriction)
+                .await
+                .map_err(ServiceError::Storage)?;
+        }
         marks::lift_restriction(&mut tx, ehr_id, vo_id)
             .await
             .map_err(ServiceError::Storage)?;
         let record = self.mark_record(EventActionCode::Delete, ehr_id, vo_id, "restriction");
-        self.commit_act_recorded(tx, vec![record]).await?;
+        self.commit_mark_recorded(tx, Some(record)).await?;
         Ok(())
     }
 
@@ -152,6 +160,11 @@ impl FerroEhrService {
         self.check_mark_target(ehr_id, None).await?;
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await.map_err(ServiceError::Database)?;
+        if !objected || ground.is_some() {
+            caught_up::write_missed(&mut tx, ehr_id, Mark::ResearchObjection)
+                .await
+                .map_err(ServiceError::Storage)?;
+        }
         if objected {
             marks::set_research_objection(&mut tx, ehr_id, ground)
                 .await
@@ -167,7 +180,7 @@ impl FerroEhrService {
             EventActionCode::Delete
         };
         let record = self.mark_record(action, ehr_id, None, "research-objection");
-        self.commit_act_recorded(tx, vec![record]).await?;
+        self.commit_mark_recorded(tx, Some(record)).await?;
         Ok(())
     }
 
@@ -308,7 +321,7 @@ impl FerroEhrService {
                 ))
             })?;
         let record = self.mark_record(EventActionCode::Update, ehr_id, None, "retention-anchor");
-        self.commit_act_recorded(tx, vec![record]).await?;
+        self.commit_mark_recorded(tx, Some(record)).await?;
         Ok(())
     }
 
@@ -376,11 +389,9 @@ impl FerroEhrService {
         } else {
             EventActionCode::Delete
         };
-        let records = owner
-            .map(|ehr_id| self.mark_record(action, ehr_id, Some(vo_id), "retention-hold"))
-            .into_iter()
-            .collect();
-        self.commit_act_recorded(tx, records).await?;
+        let record =
+            owner.map(|ehr_id| self.mark_record(action, ehr_id, Some(vo_id), "retention-hold"));
+        self.commit_mark_recorded(tx, record).await?;
         Ok(())
     }
 
@@ -471,6 +482,23 @@ impl FerroEhrService {
         event.result_count = Some(1);
         self.stamp_committer(&mut event);
         event
+    }
+
+    /// Commit `tx`, an act on a mark of one record, with `record` reserved, and
+    /// with the EHR and the object it names in the operation's own record, so
+    /// an audit repository asked for either finds whose record it is (#8365).
+    async fn commit_mark_recorded(
+        &self,
+        tx: crate::system_log::reservation::RecordedTx<'_>,
+        record: Option<AuditEvent>,
+    ) -> Result<(), ServiceError> {
+        let facts = crate::system_log::recorder::WriteFacts {
+            ehr_id: record.as_ref().and_then(|act| act.ehr_id.clone()),
+            object_id: record.as_ref().and_then(|act| act.object_id.clone()),
+            ..crate::system_log::recorder::WriteFacts::default()
+        };
+        self.commit_recorded(tx, &facts, record.into_iter().collect())
+            .await
     }
 
     /// Commit `tx`, an act no write facts describe, with `records` reserved

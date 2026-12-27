@@ -161,13 +161,25 @@ The reader may then have missed any commit between its position and now. It
 goes on in this order:
 
 1. Read from the record itself what was committed since the last event it
-   handled, up to now, with an AQL query over that window. The feed no longer
+   handled, up to now, with an AQL query over that window. An EHR under a
+   restriction or a research objection is not in the answer. The feed no longer
    says which EHRs or parties were erased in it, so check the ones you hold.
 2. Acknowledge `pruned_through`.
 3. Read the feed as before. It serves some commits the first step already
    found, so deduplicate on `contribution_id`.
 
 Until it acknowledges, every read from the cursor answers `410`.
+
+When the restriction or the objection of an EHR is lifted, the feed serves the
+reader every commit of that EHR, those it had before included, so it misses
+nothing that the first step left out. It says nothing of the EHR before that. The
+same holds for a new reader that reads the record before its first
+acknowledgement.
+
+A directive or an access policy can also keep data out of that query. When it
+ends, the feed serves the new `EHR_ACCESS` version of the EHR, and the reader reads
+that EHR again. After a change of the access policy, or of its own roles and
+grants, it does the first step again over the whole record.
 
 ### Granting a reader again
 

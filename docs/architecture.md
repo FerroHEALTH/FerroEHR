@@ -315,7 +315,8 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   `adl2_artefact` and `stored_query`; the change-event `event_outbox` with its
   `event_outbox_reader` cursors, which the readers the `read_change_feed`
   grants name move over the outbox feed (`extensions::outbox`), and
-  `event_outbox_withheld`, what a legal mark or a denial kept from a reader; and
+  `event_outbox_withheld`, what a legal mark or a denial kept from a reader (a
+  lifted mark writes again for a reader that caught up outside the feed); and
   `blob_ref`, which records that a version references an externalized
   multimedia blob so collection is an index probe rather than a scan of `node`.
   Each replica holds the addresses `template_ref` registers in memory
@@ -2557,7 +2558,11 @@ under its domain's `DV_IDENTIFIER` type, which `[[pix.identifier_domain]]`
 names or the patient `PERSON`s already carry that domain with. An announced
 identity with a pseudonym of the clinical domain (`[pixm] assigning_authority`)
 that no `PERSON` declares gets its `PERSON` made, with the pseudonym as its
-record subject (#8337). A message about a merged identity
+record subject (#8337). Who the `Patient` says the patient is, is
+dropped at receipt; `[pix] demographics` has the name, the date of birth
+and the sex, by the template's own term binding (#8369), written where the
+`PERSON` holds none (`identity_feed::demographics`). A message about a
+merged identity
 that states neither the merge nor its revert, a linked identifier of a domain
 with no `DV_IDENTIFIER` type, an ambiguous binding, a contested identifier, a
 pseudonym of another `PERSON`, a record subject or identifier with no live `PERSON` to hold it or a refused

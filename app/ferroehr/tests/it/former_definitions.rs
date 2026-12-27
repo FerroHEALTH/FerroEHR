@@ -21,7 +21,8 @@ use crate::patient_index::{NATIONAL, PATIENT, identifier, patient, revise};
 use crate::policy_fixtures::{as_admin, create, granting, of_client};
 use crate::policy_parties::{self, AGENT, body, mapped};
 
-/// Each text a former release shipped, with the release that began to.
+/// Each text a former release shipped that has no place for a death, with the
+/// release that began to.
 const FORMER: [(&str, &str); 2] = [
     (
         "v6.0.0-rc1",
@@ -32,6 +33,10 @@ const FORMER: [(&str, &str); 2] = [
         include_str!("former_definitions/patient.v3.0.0-rc10.adls"),
     ),
 ];
+
+/// The text of v6.0.0-rc17, which has a place for a death and says nothing of
+/// what its sex codes mean.
+const BEFORE_BINDINGS: &str = include_str!("former_definitions/patient.v3.0.0-rc17.adls");
 
 /// A replica over `db`, before its boot seeds the definitions.
 fn replica(db: &testkit::TestDb) -> FerroEhrService {
@@ -313,7 +318,9 @@ fn the_record_of_former_texts_is_the_texts_former_releases_shipped() {
     };
     let expected: Vec<String> = FORMER
         .iter()
-        .map(|(_, text)| line(text, PATIENT))
+        .map(|(_, text)| *text)
+        .chain([BEFORE_BINDINGS])
+        .map(|text| line(text, PATIENT))
         .chain(unbounded_names().iter().map(|(id, text)| line(text, id)))
         .collect();
     let sorted = |mut lines: Vec<String>| {
@@ -375,4 +382,41 @@ async fn a_patient_holds_a_death_as_far_as_it_is_known() {
         !matches!(refused, Ok(TemplateFit::Complete)),
         "a date alone does not say that the patient died: {refused:?}"
     );
+}
+
+/// A store of the last release takes the text that says what the sex codes
+/// mean, and a patient committed before it stays as it is (#8369).
+#[tokio::test]
+async fn a_store_of_the_last_release_learns_what_the_sex_codes_mean() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = granting(replica(&db)).await;
+    sqlx::query("UPDATE adl2_artefact SET adl = $2 WHERE hrid = $1")
+        .bind(PATIENT)
+        .bind(BEFORE_BINDINGS)
+        .execute(&db.pool())
+        .await
+        .expect("the store of the former release");
+    let mut body = known();
+    body["details"]["items"]
+        .as_array_mut()
+        .expect("the details have items")
+        .push(element(
+            "id5",
+            &json!({ "_type": "DV_CODED_TEXT", "value": "Female",
+                "defining_code": { "_type": "CODE_PHRASE",
+                    "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "local" },
+                    "code_string": "at11" } }),
+        ));
+    let (vo, uid) = create(&svc, PartyKind::Person, &body)
+        .await
+        .expect("a patient of the former release");
+    assert_eq!(
+        seeded(&svc).await,
+        Seeded::Replaced(format!("{PATIENT}.adls"))
+    );
+    assert_eq!(
+        fit(&svc, &body).await.expect("the present text takes it"),
+        TemplateFit::Complete
+    );
+    revise(&svc, vo, &uid, &body).await;
 }

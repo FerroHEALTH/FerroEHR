@@ -13,7 +13,7 @@
 //! mapping from SCIM or OpenID Connect to a demographic template: our own
 //! design.
 
-use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateNode};
+use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateCodedValue, WebTemplateNode};
 
 use crate::config::binding::person::{PatientSection, Sections, Source};
 use crate::error::ServiceError;
@@ -262,6 +262,28 @@ fn collect(node: &WebTemplateNode, wanted: &str, found: &mut Vec<String>) {
     }
     for child in &node.children {
         collect(child, wanted, found);
+    }
+}
+
+/// The coded options the web template draws at the value of `path`.
+pub(super) fn options<'t>(node: &'t WebTemplateNode, path: &str) -> Vec<&'t WebTemplateCodedValue> {
+    let wanted = format!("{}/value", path.trim_end_matches("/value"));
+    let mut found = Vec::new();
+    collect_options(node, &wanted, &mut found);
+    found
+}
+
+/// Collects the coded options of the nodes at `wanted` under `node`.
+fn collect_options<'t>(
+    node: &'t WebTemplateNode,
+    wanted: &str,
+    found: &mut Vec<&'t WebTemplateCodedValue>,
+) {
+    if plain(&node.aql_path) == wanted {
+        found.extend(node.inputs.iter().flat_map(|input| &input.list));
+    }
+    for child in &node.children {
+        collect_options(child, wanted, found);
     }
 }
 
