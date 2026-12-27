@@ -27,17 +27,22 @@
 //! would otherwise stay without statistics. [`scheduled`] runs it at boot, 1,
 //! 5 and 15 minutes later, so a server that starts on an empty or young store
 //! plans on its parents' statistics within minutes of its first writes, and
-//! then every [`REFRESH_INTERVAL`] (#7687). After a bulk load, an archive
-//! load or a `scaleseed` seed, [`refresh_loaded`] analyzes every table of the
-//! stores it wrote, since a backend reports its changed rows to the
+//! then every [`REFRESH_INTERVAL`] (#7687). A store that grows between those
+//! offsets is refreshed as it grows: when this process has committed each of
+//! [`GROWN_AT`] versions, [`Reach::Grown`] analyzes what they left behind, so
+//! the first queries of a new store plan on what it holds (#8471). After a bulk
+//! load, an archive load or a `scaleseed` seed, [`refresh_loaded`] analyzes
+//! every table of the stores it wrote, since a backend reports its changed rows to the
 //! statistics a moment after its writes commit (§27.2 The Cumulative
 //! Statistics System).
 //!
 //! No openEHR spec governs planner statistics: our own design.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use sqlx::{PgConnection, PgPool};
+use tokio::sync::Notify;
 
 use crate::db::DbError;
 use crate::db::acquire::acquire;
@@ -57,6 +62,55 @@ pub const EARLY_REFRESHES: [Duration; 4] = [
     Duration::from_mins(5),
     Duration::from_mins(15),
 ];
+
+/// The versions this process has committed at which [`scheduled`] refreshes a
+/// store that grew, each four times the one before; past the last of them
+/// autovacuum's own visits keep up.
+pub const GROWN_AT: [u64; 5] = [64, 256, 1_024, 4_096, 16_384];
+
+/// How long after a mark of [`GROWN_AT`] the refresh waits, since a backend
+/// reports its changed rows at most once a second (PostgreSQL 18, §27.2 The
+/// Cumulative Statistics System).
+const REPORTED_AFTER: Duration = Duration::from_secs(1);
+
+/// The versions committed, and the wake of whoever waits for the next mark of
+/// [`GROWN_AT`].
+#[derive(Debug, Default)]
+pub struct Growth {
+    committed: AtomicU64,
+    grown: Notify,
+}
+
+impl Growth {
+    /// No version committed yet.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            committed: AtomicU64::new(0),
+            grown: Notify::const_new(),
+        }
+    }
+
+    /// Counts one committed version, and wakes the waiter when it is one of
+    /// [`GROWN_AT`].
+    pub fn count(&self) {
+        let committed = self
+            .committed
+            .fetch_add(1, Ordering::Relaxed)
+            .saturating_add(1);
+        if GROWN_AT.contains(&committed) {
+            self.grown.notify_one();
+        }
+    }
+
+    /// Waits for the next mark; one passed while nobody waited answers at once.
+    pub async fn grown(&self) {
+        self.grown.notified().await;
+    }
+}
+
+/// The versions this process committed, over every store.
+pub static COMMITTED: Growth = Growth::new();
 
 /// The tables one [`refresh`] analyzed, and the ones its role may not.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -80,6 +134,10 @@ pub enum Reach {
     /// `ehr` while never analyzed, and every table whose changed rows passed
     /// the point at which autovacuum analyzes it.
     Behind,
+    /// As [`Reach::Behind`], and a partitioned parent only when a partition of
+    /// it passed that point, so an established store that a few writes did not
+    /// move analyzes nothing.
+    Grown,
     /// Every table: a bulk load wrote them.
     Loaded,
 }
@@ -88,13 +146,20 @@ pub enum Reach {
 /// partitioned parents, `ehr` while never analyzed, every table whose
 /// changed rows passed the point at which autovacuum analyzes it (the
 /// stores set no per-table threshold), and every table when `$2` says a bulk
-/// load wrote them.
+/// load wrote them; when `$3` says the store grew, a parent only while a
+/// partition of it is behind.
 const TARGETS_SQL: &str = "SELECT format('%I.%I', n.nspname, c.relname), \
      has_table_privilege(c.oid, 'MAINTAIN') \
      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
      LEFT JOIN pg_stat_all_tables s ON s.relid = c.oid \
      WHERE n.nspname = ANY($1) \
-       AND (c.relkind = 'p' \
+       AND ((c.relkind = 'p' AND (NOT $3 OR EXISTS ( \
+                SELECT FROM pg_inherits i JOIN pg_class p ON p.oid = i.inhrelid \
+                  JOIN pg_stat_all_tables ps ON ps.relid = p.oid \
+                 WHERE i.inhparent = c.oid AND ps.n_mod_since_analyze > \
+                    current_setting('autovacuum_analyze_threshold')::float8 \
+                    + current_setting('autovacuum_analyze_scale_factor')::float8 \
+                      * greatest(p.reltuples, 0)))) \
             OR (c.relkind = 'r' AND c.relname = 'ehr' \
                 AND s.last_analyze IS NULL AND s.last_autoanalyze IS NULL) \
             OR (c.relkind = 'r' AND c.relname <> '_sqlx_migrations' AND $2) \
@@ -122,6 +187,7 @@ pub async fn refresh(
     let targets: Vec<(String, bool)> = sqlx::query_as(TARGETS_SQL)
         .bind(schemas)
         .bind(reach == Reach::Loaded)
+        .bind(reach == Reach::Grown)
         .fetch_all(&mut *conn)
         .await?;
     let mut refreshed = Refreshed::default();
@@ -148,6 +214,21 @@ pub async fn refresh(
 pub async fn refresh_store(pool: &PgPool, store: Domain) -> Result<Refreshed, DbError> {
     let mut conn = acquire(pool).await?;
     refresh(&mut conn, &[store.as_str()], Reach::Behind).await
+}
+
+/// [`refresh`] of what the writes to each store left behind
+/// ([`Reach::Grown`]), on its own pool.
+///
+/// # Errors
+/// [`DbError::Acquire`] when a pool yields no connection, or whatever
+/// [`refresh`] returns for the first store that fails.
+pub async fn refresh_grown(pools: &DomainPools) -> Result<Refreshed, DbError> {
+    let mut refreshed = Refreshed::default();
+    for store in STORES {
+        let mut conn = acquire(pools.get(store)).await?;
+        refreshed.absorb(refresh(&mut conn, &[store.as_str()], Reach::Grown).await?);
+    }
+    Ok(refreshed)
 }
 
 /// Analyze every table of `store` and its partitioned parents on the pool that
@@ -213,12 +294,23 @@ pub fn report(outcome: &Result<Refreshed, DbError>) {
 }
 
 /// Refresh the parents' statistics at each of [`EARLY_REFRESHES`] and then
-/// every [`REFRESH_INTERVAL`].
+/// every [`REFRESH_INTERVAL`], and what [`COMMITTED`] left behind at each of
+/// [`GROWN_AT`].
 pub async fn scheduled(pools: DomainPools) {
-    refreshing(&EARLY_REFRESHES, REFRESH_INTERVAL, || async {
+    let by_the_clock = refreshing(&EARLY_REFRESHES, REFRESH_INTERVAL, || async {
         report(&refresh_pools(&pools).await);
-    })
-    .await;
+    });
+    tokio::join!(by_the_clock, following_growth(&pools));
+}
+
+/// Refreshes what [`COMMITTED`] left behind at each of [`GROWN_AT`]. It ends
+/// only when the runtime drops it.
+async fn following_growth(pools: &DomainPools) {
+    loop {
+        COMMITTED.grown().await;
+        tokio::time::sleep(REPORTED_AFTER).await;
+        report(&refresh_grown(pools).await);
+    }
 }
 
 /// Run `refresh` at each offset of `early` from now, then every `then` after
