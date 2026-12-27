@@ -291,13 +291,12 @@ fn statement(form: Form, door: bool) -> String {
     };
     let persistent = if form.persistent {
         concat!(
-            "EXISTS (SELECT 1 FROM version pv ",
-            "    JOIN vo_head ph ON ph.vo_id = pv.vo_id ",
-            "                   AND ph.trunk_head_sys_version = pv.sys_version ",
-            "    JOIN node pn ON pn.tier = pv.tier AND pn.vo_id = pv.vo_id ",
-            "                AND pn.sys_version = pv.content_key AND pn.num = 0 ",
-            "    WHERE pv.ehr_id = $1 AND pv.kind = 'COMPOSITION' AND pv.lifecycle_state <> $5 ",
-            "      AND pv.template_id = $3 ",
+            // Off the head rows, which one index finds in either tier.
+            "EXISTS (SELECT 1 FROM vo_head ph ",
+            "    JOIN node pn ON pn.tier = ph.tier AND pn.vo_id = ph.vo_id ",
+            "                AND pn.sys_version = ph.trunk_head_content_key AND pn.num = 0 ",
+            "    WHERE ph.ehr_id = $1 AND ph.kind = 'COMPOSITION' AND ph.lifecycle_state <> $5 ",
+            "      AND ph.template_id = $3 ",
             "      AND pn.data #>> '{category,defining_code,code_string}' = $4)"
         )
     } else {

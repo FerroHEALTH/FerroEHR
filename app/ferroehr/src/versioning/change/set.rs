@@ -126,6 +126,11 @@ impl ReadySet<'_> {
         self.uid
     }
 
+    /// The EHR the set commits into.
+    pub(crate) fn ehr_id(&self) -> EhrId {
+        self.set.ehr_id
+    }
+
     /// The versions the set commits, as its response and its audit records
     /// name them.
     pub(crate) fn versions(&self) -> impl Iterator<Item = &Committed> {

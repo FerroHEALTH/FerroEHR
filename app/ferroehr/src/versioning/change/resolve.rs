@@ -369,6 +369,8 @@ pub(super) async fn resolve_modify(
 ) -> Result<ResolvedWrite, ServiceError> {
     let kind = content.kind;
     let lifecycle = content_lifecycle(ctx, &content.body, content.lifecycle_state.take())?;
+    // A direct update is judged on its gate read before it gets here.
+    let judged = kind == Kind::Composition && matches!(at.preplaced, super::Placed::Locked);
     let next = next_version(
         tx,
         at.ehr_id,
@@ -379,6 +381,14 @@ pub(super) async fn resolve_modify(
         at.preplaced,
     )
     .await?;
+    if judged {
+        crate::validation::versioned::check_versioned_composition_invariants(
+            tx,
+            (vo_id, next.preceding.sys_version),
+            &content.body,
+        )
+        .await?;
+    }
     person::refuse_composing_for_others(kind, &content.body)?;
     if let committer::composer::Settled::UnlessUnchanged(stated) =
         committer::composer::settle(kind, &mut content.body)?

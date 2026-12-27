@@ -8,6 +8,7 @@
 //! fixes what a create commits; no openEHR spec governs how it is run
 //! against the database: our own design.
 
+use super::kind_rules::Places;
 use crate::error::ServiceError;
 use crate::error::refusal::{Clash, Refusal};
 use crate::ids::EhrId;
@@ -146,6 +147,7 @@ impl FerroEhrService {
                             .map_or_default(crate::system_log::reservation::Held::recording),
                     ),
                     fence.as_deref(),
+                    &Places::default(),
                 )
                 .await
                 .map_err(|error| conflict(error, ehr_id, &new_ehr));

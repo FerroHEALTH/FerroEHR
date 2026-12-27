@@ -33,22 +33,24 @@ use crate::validation::category::code;
 ///   version's — the persistence category (`431|persistent|`) is fixed for
 ///   the container's life.
 ///
-/// With them runs [`ensure_same_template`] against the latest version, off the
-/// same read.
+/// With them runs [`ensure_same_template`] against the version `follows`, the
+/// ordinal of the one the update supersedes, off the same read. The caller has
+/// judged that version to be the latest of an object of its own EHR, so a
+/// refusal shows nothing of another's.
 ///
 /// # Errors
 /// [`ServiceError::Unprocessable`] naming the violated invariant, or on another
 /// template (→ 422); [`ServiceError::Database`] if the read fails.
 pub(crate) async fn check_versioned_composition_invariants(
     tx: &mut PgConnection,
-    vo_id: VoId,
+    (vo_id, follows): (VoId, i32),
     body: &Body,
 ) -> Result<(), ServiceError> {
     // NOTE: no openEHR spec governs the `spec_profile` gate — our own
     // design/extension: this write-path read compares two root fields and
     // serves nothing, so it stays ungated.
     let Some((archetype, category, template)) =
-        crate::storage::node_repo::first_root_and_template(tx, vo_id).await?
+        crate::storage::node_repo::first_root_and_template(tx, vo_id, follows).await?
     else {
         return Ok(());
     };
@@ -59,9 +61,12 @@ pub(crate) async fn check_versioned_composition_invariants(
 /// Refuse an update declaring a different template than the version it
 /// supersedes, a semantic `422`.
 ///
-/// The RM ehr `versioned_composition.adoc` pins `archetype_node_id` and
-/// `is_persistent` across versions but not `template_id`, so this convention
-/// is our own design.
+/// NOTE: CNF master07 `update_composition-wrong_template` has the update that references a
+/// different template refused with "an error related to the `template_id` mismatch".
+///
+/// RM ehr `versioned_composition.adoc` itself pins `archetype_node_id` and
+/// `is_persistent` alone. Another version of one template has another
+/// `template_id`, so it is refused too; the status is our own choice.
 ///
 /// # Errors
 /// [`ServiceError::Unprocessable`] on a template-id mismatch.

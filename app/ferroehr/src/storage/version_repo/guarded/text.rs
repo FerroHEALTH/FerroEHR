@@ -7,6 +7,7 @@
 
 use super::{Beside, DIRECTORY_SLOT_LOCK, SetMember};
 use crate::db::server_version::FindOrStore;
+use crate::storage::ehr_repo::ONE_OF_A_KIND_LOCK;
 use crate::storage::sql_text::{SqlText, Token};
 use crate::storage::version_repo::audit_shared::{SharedPlan, SharedRef, shared_value};
 use crate::storage::version_repo::{commit, ehr_create, fence, head_upsert};
@@ -18,7 +19,8 @@ enum Lead {
     Content,
     /// As [`Lead::Content`], and the directory slot as its gate read found it
     /// ([`super::DirectorySlot`]): the highest rank at `$first`, the slot's object
-    /// at `$first + 1` and its head at `$first + 2`.
+    /// at `$first + 1`, its head at `$first + 2` and whether the write adds a
+    /// hierarchy at `$first + 3`.
     Directory {
         /// The parameter of the highest rank.
         first: usize,
@@ -275,17 +277,25 @@ fn guard_ctes(
 /// `ehr`, which joins its tip requirement: the highest rank and the slot's
 /// head as its gate read found them ([`super::DirectorySlot`]), read by
 /// `directory_slot_held` once its argument took the EHR's
-/// [`super::DIRECTORY_SLOT_LOCK`]; `true` otherwise.
+/// [`super::DIRECTORY_SLOT_LOCK`]; `true` otherwise. A new hierarchy
+/// (`$first + 3`) takes [`ONE_OF_A_KIND_LOCK`] before it, so a CONTRIBUTION that
+/// adds one or brings one back waits for it, or is seen by it.
 fn slot_held(sql: &mut SqlText, ehr: Token, lead: Lead) {
     match lead {
         // NOTE: RM ehr master04 §Folders allows many live hierarchies, so overlapping
         // directory writes serialise on a lock and read the slot afresh (#6354).
         Lead::Directory { first } => {
-            sql.push("directory_slot_held( (SELECT true FROM (SELECT pg_advisory_xact_lock( ")
-                .integer(i64::from(DIRECTORY_SLOT_LOCK))
-                .push(", hashtext(")
+            // NOTE: our own design (#8498), the EHR row is read before either lock, the order
+            // every writer keeps, and the sort hands the aggregate the locks in their order.
+            sql.push("directory_slot_held( (SELECT count(pg_advisory_xact_lock(l.class, hashtext(")
                 .token(ehr)
-                .push("::text))) l), ")
+                .push("::text))) > 0 FROM (SELECT w.class FROM (SELECT count(*) FROM e) AS r, (VALUES (1, ")
+                .integer(i64::from(ONE_OF_A_KIND_LOCK))
+                .push(", ")
+                .param(first + 3)
+                .push("::bool), (2, ")
+                .integer(i64::from(DIRECTORY_SLOT_LOCK))
+                .push(", true)) AS w (ord, class, wanted) WHERE w.wanted ORDER BY w.ord) AS l), ")
                 .token(ehr)
                 .push("::uuid, ")
                 .param(first)

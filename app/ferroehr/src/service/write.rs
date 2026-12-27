@@ -16,11 +16,12 @@ use sqlx::{PgConnection, PgPool};
 use crate::error::ServiceError;
 use crate::ids::EhrId;
 use crate::service::FerroEhrService;
-use crate::service::ehr::kind_rules::{creates_one_of_a_kind, refuse_second};
+use crate::service::ehr::kind_rules::{Alive, comes_to_life, refuse_second};
 use crate::service::version_update::{HeaderTags, WriteRequest};
 use crate::storage::error::StorageError;
 use crate::storage::version_repo::fence::FenceHeld;
 use crate::storage::version_repo::guarded::GuardFlags;
+use crate::storage::version_repo::placement::Placement;
 use crate::system_log::categories::AccessedContent;
 use crate::system_log::event::{
     AccessDomain, AuditEvent, EventActionCode, EventOutcome, EventType, ObjectClass,
@@ -193,12 +194,17 @@ impl FerroEhrService {
                 }
                 self.seams.after_gate().await;
                 let fence = guard.fence.clone();
-                // A new directory is judged on its slot, which is the stricter rule.
-                let persistent = write.change.kind() == Kind::Composition
-                    && creates_one_of_a_kind(&write.change);
+                // A new directory is judged on its slot, which is the stricter rule, and one
+                // brought back as a new hierarchy of its root is.
+                let revives = write
+                    .placement
+                    .as_ref()
+                    .is_some_and(Placement::follows_deleted);
+                let judged = comes_to_life(&write.change, revives)
+                    && (revives || write.change.kind() != Kind::Folder);
                 let ready = prepare_write(&mut conn, write, guard, &signing_ctx).await?;
                 let transaction =
-                    persistent || ready.needs_transaction(&signing_ctx) || !tags.is_empty();
+                    judged || ready.needs_transaction(&signing_ctx) || !tags.is_empty();
                 if unread && transaction {
                     return Err(run_again("transaction"));
                 }
@@ -212,7 +218,7 @@ impl FerroEhrService {
                     let tx = sqlx::Connection::begin(&mut *conn).await?;
                     self.commit_fenced(
                         tx,
-                        (ready, &tags, persistent),
+                        (ready, &tags, judged),
                         &signing_ctx,
                         recording,
                         fence.as_deref(),
@@ -247,15 +253,15 @@ impl FerroEhrService {
 
     /// Commits `ready` with the item `tags` of its request in the transaction
     /// `tx`, whose last statement reads the access `fence` again before the COMMIT.
-    /// The creation of a `persistent` COMPOSITION is judged in it ([`refuse_second`]).
+    /// A write `judged` on what an EHR holds one of is judged in it ([`refuse_second`]).
     ///
     /// # Errors
-    /// The commit's refusals, the `409` of a second persistent COMPOSITION, a refused or failed tag write, a moved fence, a record-subject collision at
+    /// The commit's refusals, the `409` of a second object of what an EHR holds one of, a refused or failed tag write, a moved fence, a record-subject collision at
     /// the COMMIT, and a failed commit.
     async fn commit_fenced(
         &self,
         mut tx: sqlx::Transaction<'_, sqlx::Postgres>,
-        (ready, tags, persistent): (Ready, &HeaderTags, bool),
+        (ready, tags, judged): (Ready, &HeaderTags, bool),
         signing_ctx: &SigningCtx<'_>,
         recording: Recording,
         fence: Option<&FenceHeld>,
@@ -263,7 +269,7 @@ impl FerroEhrService {
         // NOTE: our own design (#5762, #7557), the records are held (#6256) before this
         // commit and its statement inserts their reservation, or writes them itself.
         let ehr_id = ready.ehr_id();
-        let judged = ehr_id.filter(|_| persistent);
+        let judged = ehr_id.filter(|_| judged);
         if let Some(ehr_id) = judged {
             crate::storage::ehr_repo::hold_one_of_a_kind(&mut tx, ehr_id).await?;
         }
@@ -271,7 +277,11 @@ impl FerroEhrService {
         self.seams.before_commit_check().await;
         let committed = written?;
         if let Some(ehr_id) = judged {
-            refuse_second(&mut tx, ehr_id, &[committed.vo_id]).await?;
+            let alive = Alive {
+                vo_id: committed.vo_id,
+                place: None,
+            };
+            refuse_second(&mut tx, ehr_id, &[alive]).await?;
         }
         self.store_header_tags(&mut tx, (ehr_id, &committed), tags)
             .await?;

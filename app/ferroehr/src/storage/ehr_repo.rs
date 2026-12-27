@@ -458,12 +458,13 @@ pub async fn existing_vo_roots<'e>(
     .await?)
 }
 
-/// The class of the advisory lock an EHR's writes take before they add what
-/// the EHR holds one of ([`hold_one_of_a_kind`]), distinct from every other
-/// advisory lock class.
+/// The class of the advisory lock an EHR's writes take before they bring to
+/// life what the EHR holds one of, distinct from every other advisory lock
+/// class: a transaction takes it by [`hold_one_of_a_kind`], and the one
+/// statement of `POST /directory` in its guard.
 pub const ONE_OF_A_KIND_LOCK: i32 = 0x0D1E_C7A2;
 
-/// Makes the writes of `ehr_id` that add what an EHR holds one of wait for
+/// Makes the writes of `ehr_id` that bring to life what an EHR holds one of wait for
 /// each other, to the end of the transaction `tx`.
 ///
 /// The statement takes the EHR row before the advisory lock, the order every
@@ -484,73 +485,81 @@ pub async fn hold_one_of_a_kind(tx: &mut PgConnection, ehr_id: EhrId) -> Result<
     Ok(())
 }
 
-/// A version whose like the EHR already holds ([`second_of_a_kind`]).
+/// An object whose like the EHR already holds ([`second_of_a_kind`]).
 #[derive(sqlx::FromRow)]
-pub(crate) struct Second {
+pub struct Second {
+    /// The object.
+    pub vo_id: VoId,
     /// The kind of the versioned object.
-    pub(crate) kind: String,
+    pub kind: String,
     /// The template a COMPOSITION was committed against.
-    pub(crate) template_id: Option<String>,
+    pub template_id: Option<String>,
     /// The archetype of the root node.
-    pub(crate) archetype: Option<String>,
+    pub archetype: Option<String>,
     /// The name of the root node.
-    pub(crate) name: Option<String>,
+    pub name: Option<String>,
 }
 
-/// One of the objects `created` the EHR holds a second live one of, read on
-/// the transaction `tx` that created them.
+impl std::fmt::Debug for Second {
+    // The name and the template are the record's own words, so neither is shown.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Second")
+            .field("vo_id", &self.vo_id)
+            .field("kind", &self.kind)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The last of the objects `alive` the EHR holds a second live one of, read
+/// on the transaction `tx` that brought them to life.
 ///
 /// A FOLDER hierarchy is one of its root, the pair of archetype and name
 /// (RM common, the name predicate tells siblings of one archetype apart). A
 /// COMPOSITION of the category `persistent` is one of its template. An object
-/// deleted earlier in `tx` is not live. Meant to run under
-/// [`hold_one_of_a_kind`].
+/// deleted earlier in `tx` is not live. The heads of the EHR are found by its
+/// key and their root nodes by theirs, so an archived object costs no scan.
+/// Meant to run under [`hold_one_of_a_kind`].
 ///
 /// # Errors
 /// Returns [`StorageError::Database`] on a driver failure.
-pub(crate) async fn second_of_a_kind(
+pub async fn second_of_a_kind(
     tx: &mut PgConnection,
     ehr_id: EhrId,
-    created: &[VoId],
+    alive: &[VoId],
     persistent: &str,
 ) -> Result<Option<Second>, StorageError> {
     Ok(sqlx::query_as(
         "WITH made AS ( \
-           SELECT v.vo_id, v.kind, v.template_id, n.name, \
+           SELECT h.vo_id, h.kind, h.template_id, n.name, \
                   COALESCE(n.data->>'archetype_node_id', \
                            ext.node_archetype_node_id(n.archetype, n.rm_version)) AS archetype, \
                   n.data #>> '{category,defining_code,code_string}' AS category \
            FROM vo_head h \
-           JOIN version v ON v.tier = h.tier AND v.vo_id = h.vo_id \
-             AND v.sys_version = h.trunk_head_sys_version \
-           JOIN node n ON n.tier = v.tier AND n.vo_id = v.vo_id \
-             AND n.sys_version = v.content_key AND n.num = 0 \
-           WHERE h.vo_id = ANY($2)) \
-         SELECT m.kind, m.template_id, m.archetype, m.name FROM made m \
+           JOIN node n ON n.tier = h.tier AND n.vo_id = h.vo_id \
+             AND n.sys_version = h.trunk_head_content_key AND n.num = 0 \
+           WHERE h.vo_id = ANY($2) AND h.lifecycle_state <> '523') \
+         SELECT m.vo_id, m.kind, m.template_id, m.archetype, m.name FROM made m \
          WHERE (m.kind = 'FOLDER' AND EXISTS ( \
              SELECT 1 FROM ehr_folder f \
              JOIN vo_head h ON h.vo_id = f.vo_id \
-             JOIN version v ON v.tier = h.tier AND v.vo_id = h.vo_id \
-               AND v.sys_version = h.trunk_head_sys_version \
-             JOIN node n ON n.tier = v.tier AND n.vo_id = v.vo_id \
-               AND n.sys_version = v.content_key AND n.num = 0 \
-             WHERE f.ehr_id = $1 AND f.vo_id <> m.vo_id AND v.lifecycle_state <> '523' \
+             JOIN node n ON n.tier = h.tier AND n.vo_id = h.vo_id \
+               AND n.sys_version = h.trunk_head_content_key AND n.num = 0 \
+             WHERE f.ehr_id = $1 AND f.vo_id <> m.vo_id AND h.lifecycle_state <> '523' \
                AND n.name = m.name \
                AND COALESCE(n.data->>'archetype_node_id', \
                             ext.node_archetype_node_id(n.archetype, n.rm_version)) \
                    = m.archetype)) \
             OR (m.kind = 'COMPOSITION' AND m.category = $3 AND EXISTS ( \
-             SELECT 1 FROM version v \
-             JOIN vo_head h ON h.vo_id = v.vo_id AND h.trunk_head_sys_version = v.sys_version \
-             JOIN node n ON n.tier = v.tier AND n.vo_id = v.vo_id \
-               AND n.sys_version = v.content_key AND n.num = 0 \
-             WHERE v.ehr_id = $1 AND v.kind = 'COMPOSITION' AND v.vo_id <> m.vo_id \
-               AND v.lifecycle_state <> '523' AND v.template_id = m.template_id \
+             SELECT 1 FROM vo_head h \
+             JOIN node n ON n.tier = h.tier AND n.vo_id = h.vo_id \
+               AND n.sys_version = h.trunk_head_content_key AND n.num = 0 \
+             WHERE h.ehr_id = $1 AND h.kind = 'COMPOSITION' AND h.vo_id <> m.vo_id \
+               AND h.lifecycle_state <> '523' AND h.template_id = m.template_id \
                AND n.data #>> '{category,defining_code,code_string}' = $3)) \
-         LIMIT 1",
+         ORDER BY array_position($2, m.vo_id) DESC LIMIT 1",
     )
     .bind(ehr_id)
-    .bind(created)
+    .bind(alive)
     .bind(persistent)
     .fetch_optional(tx)
     .await?)

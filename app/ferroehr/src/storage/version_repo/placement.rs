@@ -12,6 +12,7 @@ use sqlx::{PgConnection, Row};
 use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
 use crate::storage::stored_text::body_of;
+use crate::versioning::lifecycle::state::DELETED;
 
 /// The preceding lineage-tip row read for the version-tree placement
 /// decision: the addressed version (`expected = Some((t, b, v))`) or the
@@ -89,6 +90,17 @@ pub struct Placement {
     /// The transaction timestamp — the commit instant every row of this
     /// transaction stamps.
     pub now: jiff::Timestamp,
+}
+
+impl Placement {
+    /// Whether the preceding version is a logical delete (RM common master06
+    /// §Logical Deletion).
+    #[must_use]
+    pub fn follows_deleted(&self) -> bool {
+        self.tip
+            .as_ref()
+            .is_some_and(|tip| tip.lifecycle_state == DELETED)
+    }
 }
 
 /// The leading data-modifying CTEs that bring an archived object back to the

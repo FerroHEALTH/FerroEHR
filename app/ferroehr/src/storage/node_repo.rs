@@ -539,8 +539,8 @@ pub async fn read_root_texts(
 pub type RootAndTemplate = (Option<String>, Option<String>, Option<String>);
 
 /// Reads the first stored content version's `archetype_node_id` and category
-/// code, and the template of the latest version when it holds content — the
-/// scalars an update is compared with.
+/// code, and the template of the version `follows` when it holds content — the
+/// scalars an update that follows it is compared with.
 ///
 /// Read as text off the materialized body over BOTH storage tiers
 /// (`version`: the read runs before the commit path's thaw, and an
@@ -554,6 +554,7 @@ pub type RootAndTemplate = (Option<String>, Option<String>, Option<String>);
 pub async fn first_root_and_template(
     tx: &mut PgConnection,
     vo_id: VoId,
+    follows: i32,
 ) -> Result<Option<RootAndTemplate>, StorageError> {
     // Text scalars off the root row, which holds the root's own members:
     // never an inflate and a Value parse for a comparison of fields.
@@ -561,10 +562,8 @@ pub async fn first_root_and_template(
         "SELECT COALESCE(n.data->>'archetype_node_id', \
                          ext.node_archetype_node_id(n.archetype, n.rm_version)), \
                 n.data #>> '{category,defining_code,code_string}', \
-                (SELECT t.template_id FROM vo_head h \
-                 JOIN version t ON t.tier = h.tier AND t.vo_id = h.vo_id \
-                  AND t.sys_version = h.trunk_head_sys_version \
-                 WHERE h.vo_id = f.vo_id AND t.body IS NOT NULL) \
+                (SELECT t.template_id FROM version t \
+                 WHERE t.vo_id = f.vo_id AND t.sys_version = $2 AND t.body IS NOT NULL) \
          FROM (SELECT tier, vo_id, content_key FROM version \
                WHERE vo_id = $1 AND body IS NOT NULL \
                ORDER BY sys_version LIMIT 1) f \
@@ -572,6 +571,7 @@ pub async fn first_root_and_template(
           AND n.sys_version = f.content_key AND n.num = 0",
     )
     .bind(vo_id)
+    .bind(follows)
     .fetch_optional(&mut *tx)
     .await?)
 }

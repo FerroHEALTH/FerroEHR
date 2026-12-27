@@ -6,10 +6,10 @@
 //! it, and one statement writing the CONTRIBUTION, every version and the
 //! outbox row, judged again when what the gate read judged moved before it
 //! ran. A set the statement does not cover (another kind, an attestation, a
-//! target whose latest version is not the one named or was created elsewhere,
-//! a creation of what an EHR holds one of,
-//! more members than [`SET_LIMIT`]) commits on the per-member path. No openEHR spec governs how
-//! a commit is run against the database: our own design.
+//! target whose latest version is not the one named, is deleted or was created
+//! elsewhere, more members than [`SET_LIMIT`]) commits on the per-member path.
+//! No openEHR spec governs how a commit is run against the database: our own
+//! design.
 
 use openehr_base::v1_3::base_types::identification::lexical::composite_ids_equal;
 use uuid::Uuid;
@@ -17,7 +17,7 @@ use uuid::Uuid;
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
-use crate::service::ehr::kind_rules::creates_one_of_a_kind;
+use crate::service::ehr::kind_rules::{Places, refuse_second};
 use crate::service::write::{ATTEMPTS, Contended, MOVED, Materials};
 use crate::storage::version_repo::fence::FenceHeld;
 use crate::storage::version_repo::gate::{self, Ask, Gate, Shape};
@@ -53,8 +53,7 @@ pub(crate) enum Outcome {
 
 /// Whether `changes` is a set the one statement can cover by its shape alone.
 ///
-/// It is at most [`SET_LIMIT`] COMPOSITION members, none with an attestation
-/// and none creating what an EHR holds one of ([`creates_one_of_a_kind`]),
+/// It is at most [`SET_LIMIT`] COMPOSITION members, none with an attestation,
 /// every modify and delete naming the version it continues as one `system_id`
 /// created, the only versions the statement continues.
 pub(crate) fn covers(changes: &[(AuditInput, Change)], system_id: &str) -> bool {
@@ -62,11 +61,7 @@ pub(crate) fn covers(changes: &[(AuditInput, Change)], system_id: &str) -> bool 
         && changes.iter().all(|(_, change)| match change {
             Change::Create {
                 kind, attestations, ..
-            } => {
-                *kind == Kind::Composition
-                    && attestations.is_empty()
-                    && !creates_one_of_a_kind(change)
-            }
+            } => *kind == Kind::Composition && attestations.is_empty(),
             Change::Modify {
                 kind,
                 attestations,
@@ -106,17 +101,19 @@ impl FerroEhrService {
     /// statement, on `first`, the gate read its planning made, and on a new
     /// one for each later attempt; or hand it back for the per-member path
     /// when a target's latest version is not one this system continues.
+    /// `places` says where the members stand in their request, and which of
+    /// them the set is judged on ([`refuse_second`]).
     ///
     /// # Errors
     /// The EHR's `404` and `409`, `access-refreshing` for a moved policy, the
     /// `412` of a version superseded meanwhile, the per-member refusals, and
     /// `service_overloaded` once the attempts are spent.
-    pub(crate) async fn commit_member_set(
+    pub(in crate::service) async fn commit_member_set(
         &self,
         ehr_id: EhrId,
         (supplied_uid, audit): (Option<Uuid>, &AuditInput),
         changes: Vec<(AuditInput, Change)>,
-        mut first: Option<Gate>,
+        (mut first, places): (Option<Gate>, &Places),
     ) -> Result<Outcome, ServiceError> {
         let targets: Vec<VoId> = changes
             .iter()
@@ -161,7 +158,7 @@ impl FerroEhrService {
                 }
                 Placed::Elsewhere => return Err(ServiceError::overloaded(MOVED, Contended)),
             };
-            let members = members(materials.take_first()?, placed, &gate)?;
+            let members = members(materials.take_first()?, placed, (&gate, places))?;
             let set = Set {
                 ehr_id,
                 supplied_uid,
@@ -198,6 +195,7 @@ impl FerroEhrService {
                     ready,
                     (&signing_ctx, held.as_ref().map_or_default(Held::recording)),
                     fence.as_deref(),
+                    places,
                 )
                 .await;
             if let Some(outcome) = self.settle_held(&mut conn, held, outcome).await? {
@@ -209,27 +207,37 @@ impl FerroEhrService {
 
     /// Write `ready` with `recording`, how its one guarded statement takes
     /// the records the caller holds, and in a transaction when a member
-    /// writes rows after it, whose last statement checks `fence`.
+    /// writes rows after it or `places` names one to judge ([`refuse_second`]),
+    /// whose last statement checks `fence`.
     ///
     /// # Errors
-    /// The [`ReadySet::commit`] errors, `access-refreshing` when the fences
+    /// The [`ReadySet::commit`] errors, the `409` of a second object of what an
+    /// EHR holds one of, `access-refreshing` when the fences
     /// refuse the transaction, and a failed begin or commit.
-    pub(crate) async fn commit_ready_set(
+    pub(in crate::service) async fn commit_ready_set(
         &self,
         conn: &mut sqlx::PgConnection,
         ready: ReadySet<'_>,
         (signing_ctx, recording): (&SigningCtx<'_>, Recording),
         fence: Option<&FenceHeld>,
+        places: &Places,
     ) -> Result<CommittedContribution, ServiceError> {
-        if !ready.needs_transaction(signing_ctx) {
+        if !places.judged() && !ready.needs_transaction(signing_ctx) {
             return Box::pin(ready.commit(conn, signing_ctx, recording)).await;
         }
         let mut tx = sqlx::Connection::begin(&mut *conn).await?;
+        let ehr_id = ready.ehr_id();
+        if places.judged() {
+            crate::storage::ehr_repo::hold_one_of_a_kind(&mut tx, ehr_id).await?;
+        }
         // NOTE: our own design (#5762, #7557), the records are held (#6256) before this commit
         // and its statement inserts their reservation, or writes them itself.
         let written = Box::pin(ready.commit(&mut tx, signing_ctx, recording)).await;
         self.seams.before_commit_check().await;
         let outcome = written?;
+        if places.judged() {
+            refuse_second(&mut tx, ehr_id, &places.alive(&outcome.versions)).await?;
+        }
         self.fence_hold(&mut tx, fence).await?;
         // NOTE: our own design (#5762), the records commit here, after a last statement read
         // the fences (#6851) past any lock the write waited on.
@@ -311,24 +319,26 @@ enum Placed {
 ///
 /// # Errors
 /// A modify's `VERSIONED_COMPOSITION` invariant refusal, or that of another
-/// template.
+/// template, each naming its member by its place in the request.
 fn members(
     changes: Vec<(AuditInput, Change)>,
     placed: Vec<Option<usize>>,
-    gate: &Gate,
+    (gate, places): (&Gate, &Places),
 ) -> Result<Vec<Member>, ServiceError> {
     let mut members = Vec::with_capacity(changes.len());
-    for ((audit, change), at) in changes.into_iter().zip(placed) {
+    for (((audit, change), at), place) in changes.into_iter().zip(placed).zip(places.of()) {
         let found = at.and_then(|at| gate.targets.get(at));
         if let (Change::Modify { body, .. }, Some(found)) = (&change, found) {
             crate::validation::versioned::ensure_same_template(
                 found.stored_template.as_deref(),
                 body.template_id(),
-            )?;
+            )
+            .map_err(|error| error.for_member(*place))?;
             crate::validation::versioned::check_versioned_composition_first_root(
                 found.first_root.clone(),
                 body,
-            )?;
+            )
+            .map_err(|error| error.for_member(*place))?;
         }
         let deleted = found
             .and_then(|found| found.content.as_ref())

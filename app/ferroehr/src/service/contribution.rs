@@ -23,9 +23,7 @@ use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::service::demographic::validate::Container;
-use crate::service::ehr::kind_rules::{
-    creates_one_of_a_kind, refuse_second, reject_duplicate_singleton,
-};
+use crate::service::ehr::kind_rules::{Places, refuse_second, reject_duplicate_singleton};
 use crate::service::ehr::status::SubjectColumns;
 use crate::storage::version_repo::gate::{self, Ask, Gate, Shape};
 use crate::system_log::categories::AccessedContent;
@@ -99,7 +97,7 @@ pub(crate) async fn commit_version_set(
     let (supplied_uid, contribution_audit, plan) = planned?;
 
     let target_kinds = match &gate {
-        Some(gate) => kinds_of(gate),
+        Some(gate) => kinds_of(gate, ehr_id),
         None => read_target_kinds(cx, &plan, party_only).await?,
     };
 
@@ -107,6 +105,7 @@ pub(crate) async fn commit_version_set(
     refuse_content_into_inactive_ehr(modifiable, &plan)?;
 
     let mut changes: Vec<(AuditInput, Change)> = Vec::with_capacity(plan.len());
+    let mut places: Vec<usize> = Vec::with_capacity(plan.len());
     // 666 attestations of existing versions (committing no new version).
     let mut attests: Vec<PendingAttest> = Vec::new();
     for mut v in plan {
@@ -129,6 +128,7 @@ pub(crate) async fn commit_version_set(
             .await
             .map_err(|e| e.for_member(index))?;
         changes.push(change);
+        places.push(index);
     }
 
     // Whether the set needs the content-write gate; the gate itself runs
@@ -159,6 +159,7 @@ pub(crate) async fn commit_version_set(
         }
     }
 
+    let places = Places::new(places, &changes, gate.as_ref());
     let outcome = write_contribution(
         cx,
         ehr_id,
@@ -167,6 +168,7 @@ pub(crate) async fn commit_version_set(
             supplied_uid,
             audit: &contribution_audit,
             changes,
+            places,
             attests,
             status_commits,
             folder_commits,
@@ -203,6 +205,8 @@ struct ContributionWrite<'a> {
     supplied_uid: Option<Uuid>,
     audit: &'a AuditInput,
     changes: Vec<(AuditInput, Change)>,
+    /// Where each of `changes` stands in the request, and which are judged.
+    places: Places,
     attests: Vec<PendingAttest>,
     /// The promoted columns of the `EHR_STATUS` bodies the set commits,
     /// captured before `changes` moves into the commit engine (the
@@ -260,7 +264,7 @@ async fn confirmed_gate(
 }
 
 /// Takes the locks a set judges its rules under, the EHR row first, and
-/// returns the EHR when the set creates what it holds one of
+/// returns the EHR when the set brings to life what it holds one of
 /// ([`refuse_second`]).
 ///
 /// # Errors
@@ -286,7 +290,7 @@ async fn lock_set(
         )
         .await?;
     }
-    let judged = ehr_id.filter(|_| write.changes.iter().any(|(_, c)| creates_one_of_a_kind(c)));
+    let judged = ehr_id.filter(|_| write.places.judged());
     if let Some(ehr_id) = judged {
         // A set that reactivates its EHR passed the gate above without a lock, and
         // writes the row later: it takes the exclusive lock before the shared one.
@@ -346,21 +350,6 @@ async fn write_contribution(
         }
         None => Vec::new(),
     };
-    for (_, change) in &write.changes {
-        if let Change::Modify {
-            vo_id,
-            kind: Kind::Composition,
-            body,
-            ..
-        } = change
-        {
-            crate::validation::versioned::check_versioned_composition_invariants(
-                &mut tx, *vo_id, body,
-            )
-            .await
-            .map_err(body_target_not_found_is_bad_request)?;
-        }
-    }
     // NOTE: our own design (#6256), from here the set may land, so the request is
     // never run again, whatever its copies held.
     crate::policy_register::observed::wrote();
@@ -369,19 +358,13 @@ async fn write_contribution(
         ehr_id,
         write.supplied_uid,
         write.audit,
-        (write.changes, write.attests, None),
+        (write.changes, write.attests, None, write.places.of()),
         &cx.signing_ctx(),
     )
     .await
     .map_err(body_target_not_found_is_bad_request)?;
     if let Some(ehr_id) = judged {
-        let created: Vec<VoId> = outcome
-            .versions
-            .iter()
-            .filter(|v| v.sys_version == 1)
-            .map(|v| v.vo_id)
-            .collect();
-        refuse_second(&mut tx, ehr_id, &created).await?;
+        refuse_second(&mut tx, ehr_id, &write.places.alive(&outcome.versions)).await?;
     }
     if let Some(ehr_id) = ehr_id {
         let own: Vec<VoId> = outcome.versions.iter().map(|v| v.vo_id).collect();
@@ -461,13 +444,16 @@ fn plan_targets(plan: &[PlannedVersion]) -> Vec<VoId> {
     targets
 }
 
-/// The stored kind of every target the gate read found.
-fn kinds_of(gate: &Gate) -> HashMap<VoId, Kind> {
+/// The stored kind of every target the gate read found in the EHR `ehr_id`: an
+/// object of another EHR is one that does not exist here, and nothing of it
+/// reaches a refusal.
+fn kinds_of(gate: &Gate, ehr_id: Option<EhrId>) -> HashMap<VoId, Kind> {
     gate.targets
         .iter()
         .filter_map(|target| {
             let tip = target.placement.tip.as_ref()?;
-            Kind::from_type(&tip.kind).map(|kind| (target.vo_id, kind))
+            let kind = Kind::from_type(&tip.kind)?;
+            (tip.ehr_id == ehr_id).then_some((target.vo_id, kind))
         })
         .collect()
 }
@@ -492,7 +478,7 @@ async fn commit_member_set(
         return Ok(None);
     };
     let changes = std::mem::take(&mut write.changes);
-    let first = write.gate.take();
+    let first = (write.gate.take(), &write.places);
     match cx
         .commit_member_set(ehr_id, (write.supplied_uid, write.audit), changes, first)
         .await?

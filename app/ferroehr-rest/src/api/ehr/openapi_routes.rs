@@ -2510,7 +2510,9 @@ guarded_handler! {
                                           DESIGN — no released ITS-REST text assigns \
                                           a branch to it — chosen for the `409` \
                                           row's \"conflict\" meaning (§\"HTTP status \
-                                          codes\")."),
+                                          codes\"). The update of a deleted directory brings it \
+                                          back, and is refused the same way when another \
+                                          live hierarchy has its root."),
             (status = 412, description = "`If-Match` does not name the latest \
                                           directory version, so the update was not \
                                           performed (`Requests_and_responses.md` \
@@ -3313,7 +3315,7 @@ guarded_handler! {
                                           (`contribution_create.yaml`), and \
                                           `409.yaml` is that error — \"returned when \
                                           a resource with same identifier(s) \
-                                          already exists\". The other three \
+                                          already exists\". The other four \
                                           triggers are OUR OWN DESIGN, \
                                           adjudicated, because no released text \
                                           assigns them a code: the EHR is not \
@@ -3325,10 +3327,18 @@ guarded_handler! {
                                           ours); a member would create a SECOND \
                                           EHR_STATUS / EHR_ACCESS or re-create an \
                                           existing root FOLDER hierarchy (RM ehr, \
-                                          EHR class: `ehr_status` 1..1); and a \
+                                          EHR class: `ehr_status` 1..1); a member would create a second live persistent \
+                                          COMPOSITION of one template (the CNF test \
+                                          schedule allows one create, and calls that \
+                                          rule under debate); and a \
                                           `523|deleted|` member targeting the \
                                           EHR_STATUS, which the same 1..1 \
-                                          cardinality forbids."),
+                                          cardinality forbids. Bringing a deleted FOLDER hierarchy or \
+                                          persistent COMPOSITION back to life is judged \
+                                          as creating it. Both rules count what is live \
+                                          once the whole set is written, so a set that \
+                                          deletes the first and creates it again is \
+                                          accepted. The refusal names the member."),
             (status = 412, description = "A member's `preceding_version_uid` names \
                                           an EXISTING VERSIONED_OBJECT but a \
                                           version that does not exist or has \
@@ -3408,7 +3418,10 @@ guarded_handler! {
                                           (`reason`, `is_pending`, `items`); a \
                                           Simplified-Format body \
                                           without the `openehr-template-id` header \
-                                          or not fitting that template; and any \
+                                          or not fitting that template; a modification member naming another template \
+                                          than the version it follows (another version \
+                                          of a template included; the CNF test schedule \
+                                          has that update refused); and any \
                                           member failing template or RM-invariant \
                                           validation — each member is validated \
                                           exactly as the direct commit route would \

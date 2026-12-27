@@ -1074,7 +1074,8 @@ pub(crate) fn record_commit(committed: &Committed) {
 /// `contribution_audit` is the CONTRIBUTION's audit, and each change carries
 /// its own; `attests` are `666|attestation|` items on existing versions;
 /// `restriction` is the EHR's restriction and settings revision when the
-/// caller read them on this transaction, so no change reads them again.
+/// caller read them on this transaction; `places` is where each change stands
+/// in the request, which its refusal names, empty when no request lists them.
 /// Every audit takes the one commit instant this function reads, and keeps
 /// its own committer. The locks of the existing objects are taken first in
 /// ascending `vo_id` order, as an import takes them
@@ -1091,10 +1092,11 @@ pub(crate) async fn commit_contribution(
     ehr_id: Option<EhrId>,
     supplied_uid: Option<Uuid>,
     contribution_audit: &AuditInput,
-    (changes, attests, restriction): (
+    (changes, attests, restriction, places): (
         Vec<(AuditInput, Change)>,
         Vec<PendingAttest>,
         Option<crate::storage::ehr_repo::Restriction>,
+        &[usize],
     ),
     ctx: &SigningCtx<'_>,
 ) -> Result<CommittedContribution, ServiceError> {
@@ -1121,6 +1123,7 @@ pub(crate) async fn commit_contribution(
     let mut references = Vec::new();
     let mut committed = Vec::with_capacity(changes.len() + attests.len());
     for (index, (version_audit, change)) in changes.into_iter().enumerate() {
+        let place = places.get(index).copied();
         // Each change writes its own `commit_audit` + `version` under the shared
         // contribution through the folded CTE, at the contribution's one `now()`,
         // so the signature is computable up front.
@@ -1140,8 +1143,10 @@ pub(crate) async fn commit_contribution(
             change,
             false,
         )
-        .await?;
-        references.extend(change_references.into_iter().map(|r| (Some(index), r)));
+        .await
+        .map_err(|error| error.at_place(place))?;
+        let member = Some(place.unwrap_or(index));
+        references.extend(change_references.into_iter().map(|r| (member, r)));
         committed.push(change_committed);
     }
     crate::versioning::party_refs::check(tx, &references).await?;
