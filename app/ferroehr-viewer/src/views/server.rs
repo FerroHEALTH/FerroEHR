@@ -30,7 +30,7 @@ impl From<FullStatus> for Standings {
 
 /// The separations the CDR checks, by the token its status names them with,
 /// in the order the page lists them.
-const SAFEGUARDS: [&str; 13] = [
+const SAFEGUARDS: [&str; 14] = [
     "migrate_on_runtime_credential",
     "open_subject_namespace",
     "audit_off",
@@ -44,6 +44,7 @@ const SAFEGUARDS: [&str; 13] = [
     "plaintext_audit_feed",
     "plaintext_object_store",
     "unverified_database",
+    "merges_not_followed",
 ];
 
 /// Where one safeguard stands.
@@ -110,7 +111,7 @@ mod tests {
             gaps: vec![String::from("audit_off"), String::from("future_gap")],
             accepted: vec![String::from("shared_cluster")],
         });
-        assert_eq!(rows.len(), 14);
+        assert_eq!(rows.len(), 15);
         let first: Vec<(&str, Standing)> = rows
             .iter()
             .take(4)
