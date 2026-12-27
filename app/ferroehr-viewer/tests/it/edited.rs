@@ -1637,9 +1637,9 @@ fn the_form_counts_the_values_it_does_not_show() -> Result<()> {
     );
 
     let mut values = untouched(&edited);
-    assert_eq!(edited.unlisted(&values), Some(height.key.as_str()));
+    assert_eq!(edited.unlisted(&values), [height.key.as_str()]);
     values.insert(height.key.clone(), Some(String::from("cm")));
-    assert_eq!(edited.unlisted(&values), None);
+    assert_eq!(edited.unlisted(&values), Vec::<&str>::new());
     let next = to_canonical_value(&edited.next(&values, &wt)?);
     let units = next.pointer("/content/2/data/events/0/data/items/0/value/units");
     assert_eq!(units, Some(&json!("cm")));
@@ -1679,14 +1679,14 @@ fn a_stored_code_the_template_refuses_is_replaced_by_a_listed_one() -> Result<()
 
         let mut values = untouched(&edited);
         assert_eq!(values.get(&refused.key), Some(&Some(value.to_owned())));
-        assert_eq!(edited.unlisted(&values), Some(refused.key.as_str()));
+        assert_eq!(edited.unlisted(&values), [refused.key.as_str()]);
         assert_eq!(
             to_canonical_value(&edited.next(&values, &wt)?),
             stored,
             "nothing is corrected without the person"
         );
         values.insert(refused.key.clone(), Some(String::from("ABC")));
-        assert_eq!(edited.unlisted(&values), None);
+        assert_eq!(edited.unlisted(&values), Vec::<&str>::new());
         let next = edited.next(&values, &wt)?;
         let element = first_element(&to_canonical_value(&next))?;
         let chosen = &element["value"]["defining_code"];

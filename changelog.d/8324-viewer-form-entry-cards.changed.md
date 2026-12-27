@@ -1,0 +1,2 @@
+- The viewer's composition form draws one card per entry, under the names of its sections, as nested as the template has them. A section's entries shared one card without their names, so a problem and its exclusion could be mixed up. An entry the template does not ask for starts folded when it holds nothing (#8324).
+- A refused save in the viewer names every value the form refuses, with its sections, its entry and its field, and leads to each. It named one at a time. A contribution names those of all its changes (#8324).

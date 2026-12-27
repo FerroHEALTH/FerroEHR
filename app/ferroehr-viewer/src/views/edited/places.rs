@@ -20,6 +20,7 @@ use crate::preferences::Locale;
 use crate::views::edited::keys::{
     element_of, is_bound, is_data, is_of_the_element, says_why_null, uid_key,
 };
+use crate::views::form::cards::Group;
 use crate::views::form::kinds::below;
 use crate::views::form::{Choice, Clearing, Field, Input, LockReason, Locked, text_of};
 use crate::views::number::shown;
@@ -335,29 +336,53 @@ impl<'v> Places<'v> {
         })
     }
 
-    /// How many elements of the item whose fields are `fields` hold a value
-    /// that none of them shows.
-    pub(super) fn more(&self, fields: &[Field]) -> usize {
-        // The item is the second segment of a key, whatever its index.
-        let item = |key: &str| -> Option<String> {
-            let mut segments = key.split(['/', '|']);
-            let (root, item) = (segments.next()?, segments.next()?);
-            Some(format!("{root}/{}", item.split(':').next()?))
+    /// How many elements hold a value that no field of `groups` shows, by group.
+    ///
+    /// Such an element counts at the entry it stands in, whichever occurrence
+    /// that is, and one of an entry with no field at the first group it shares
+    /// the most sections with. One of an item the form does not draw counts
+    /// nowhere.
+    pub(super) fn more(&self, groups: &[Group]) -> Vec<usize> {
+        // The place of a key in the template: its segments, whatever their index.
+        let place = |key: &str| -> Vec<String> {
+            let segments = key.split('/').map(|segment| segment.split(':').next());
+            segments.flatten().map(str::to_owned).collect()
         };
-        let of = fields.first().and_then(|field| item(&field.key));
-        let shown: BTreeSet<String> = fields
+        let shown: BTreeSet<String> = groups
             .iter()
+            .flat_map(|group| &group.fields)
             .filter_map(|field| element_of(&field.key, self.document))
             .collect();
-        self.document
+        let places: Vec<Vec<String>> = groups.iter().map(|group| place(&group.key)).collect();
+        let mut more = vec![0_usize; groups.len()];
+        for key in self
+            .document
             .keys()
             .filter_map(|key| key.strip_suffix("/_uid"))
-            .filter(|key| of.is_some() && item(key) == of && !shown.contains(*key))
-            .filter(|key| {
-                let node = self.marked(key).and_then(|nodes| nodes.first());
-                node.is_some_and(|node| node.get("value").is_some())
-            })
-            .count()
+            .filter(|key| !shown.contains(*key))
+        {
+            let node = self.marked(key).and_then(|nodes| nodes.first());
+            if node.is_none_or(|node| node.get("value").is_none()) {
+                continue;
+            }
+            let at = place(key);
+            let shared = |group: &Vec<String>| {
+                let pairs = group.iter().zip(&at);
+                pairs.take_while(|(one, other)| one == other).count()
+            };
+            // The last of several maxima wins, so the groups go in reverse. The root alone is no item.
+            let nearest = places
+                .iter()
+                .map(shared)
+                .enumerate()
+                .rev()
+                .max_by_key(|(_, shared)| *shared)
+                .filter(|(_, shared)| *shared > 1);
+            if let Some(count) = nearest.and_then(|(index, _)| more.get_mut(index)) {
+                *count = count.saturating_add(1);
+            }
+        }
+        more
     }
 
     /// What `document` holds of the value of the field `key`, as texts: its
