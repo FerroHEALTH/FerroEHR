@@ -200,7 +200,8 @@ FerroEHR does not, and it does not carry a validity interval either.
 - **`vo_head` is the one mutable row per object**, and the only row a commit
   updates. `trunk_head_sys_version` IS `LATEST_VERSION`, the RM's
   `latest_version`: the version added last, on the trunk or a branch.
-  `head_sys_version` is the highest ordinal, which the next commit counts on from. It also carries the lifecycle state, the template, the tier,
+  `head_sys_version` is the highest ordinal, which the next commit counts on
+  from. It also carries the lifecycle state, the template, the tier,
   the archive marker and the legal marks, so "what is current" is one
   primary-key probe. `trunk_head_content_key` names the version whose node
   rows hold the head's content: a version identical to its predecessor reads
