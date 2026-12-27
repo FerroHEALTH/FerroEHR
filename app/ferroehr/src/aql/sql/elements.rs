@@ -16,14 +16,20 @@
 //! has bound already, so a binding reads no row of the store. The bound alias
 //! has one column, of the alias's own name, as a function in FROM has
 //! (PostgreSQL docs §7.2.1.4 Table Functions).
+//!
+//! A predicate on a step (QUERY master03 §Predicates) is a filter of the
+//! jsonpath where that compares as WHERE does, and a condition on the element
+//! where it does not: a date or a time, a whole data value, and a value of more
+//! than one type, such as the `id/value` of a reference.
 
-use sea_query::{Expr, FunctionCall, JoinType, Query, SelectStatement};
+use sea_query::{Expr, ExprTrait as _, FunctionCall, JoinType, Query, SelectStatement};
 
 use crate::aql::error::AqlError;
 use crate::aql::ir::{FragmentStep, LeafPath, StructureStep};
 
 use super::Builder;
 use super::expr::{derived_col, extract_base, fragment_source, iden};
+use super::jsonpath::filter_holds;
 use super::value::path_items;
 
 /// One bound step prefix: the steps from `source` down, and the alias of the
@@ -115,11 +121,8 @@ impl Builder<'_> {
             let alias = format!("{prefix}{}", self.next_ctr());
             let inner = format!("{alias}_n");
             let mut rows = Query::select();
-            rows.expr_as(derived_col(&inner, &inner), iden(&alias))
-                .from_function(
-                    self.element_rows(leaf, at, under.as_ref(), end)?,
-                    iden(&inner),
-                );
+            rows.expr_as(derived_col(&inner, &inner), iden(&alias));
+            self.open_list(leaf, at, under.as_ref(), end, (&mut rows, &inner))?;
             if let Some(host) = host.as_deref_mut() {
                 host.from_function(one_or_empty(rows, &alias), iden(&alias));
             } else if self.streaming {
@@ -155,8 +158,7 @@ impl Builder<'_> {
         let mark = self.step_bindings.len();
         for end in lists {
             let alias = format!("f{}", self.next_ctr());
-            let items = self.element_rows(leaf, at, under.as_ref(), end)?;
-            sub.from_function(items, iden(&alias));
+            self.open_list(leaf, at, under.as_ref(), end, (&mut *sub, &alias))?;
             under = Some(self.hold_element(leaf, end, alias));
         }
         let made = self.step_bindings.split_off(mark);
@@ -194,33 +196,104 @@ impl Builder<'_> {
     /// The jsonb the steps of `leaf` below `element` reach.
     fn below_element(&self, leaf: &LeafPath, element: &BoundElement) -> Result<Expr, AqlError> {
         let steps: &[FragmentStep] = leaf.fragment.get(element.depth..).unwrap_or_default();
-        let (jp, vars) = self.steps_path(steps)?.unzip();
-        Ok(extract_base(element.value(), jp.as_deref(), vars.flatten()))
+        self.first_item(element.value(), steps)
     }
 
-    /// The elements the fragment steps of `leaf` up to `end` reach, from the
-    /// element `under`, or from the data of the node `at` without one.
-    fn element_rows(
+    /// The first item `steps` reach from the jsonb `data`, `data` itself
+    /// without a step.
+    ///
+    /// # Errors
+    /// [`AqlError`] from a step predicate's lowering.
+    pub(super) fn first_item(&self, data: Expr, steps: &[FragmentStep]) -> Result<Expr, AqlError> {
+        let Some(at) = steps.iter().position(|step| !filtered(step)) else {
+            let (jp, vars) = self.steps_path(steps)?.unzip();
+            return Ok(extract_base(data, jp.as_deref(), vars.flatten()));
+        };
+        let (upto, below) = steps.split_at(at + 1);
+        let alias = format!("item{}", steps.len());
+        let read = self.first_item(derived_col(&alias, &alias), below)?;
+        let mut sub = Query::select();
+        sub.expr(read.clone());
+        self.open_items(&mut sub, data, upto, &alias)?;
+        if !below.is_empty() {
+            sub.and_where(read.is_not_null());
+        }
+        // NOTE: PostgreSQL docs §9.16.2, jsonb_path_query answers the items of a path in the
+        // order of the document, so the one row is the first match.
+        sub.limit(1);
+        Ok(Expr::from(sub))
+    }
+
+    /// Adds to the FROM of `rows`, under `alias`, the items `steps` reach from
+    /// the jsonb `data`, a predicate no jsonpath filter decides being a condition
+    /// of `rows`.
+    ///
+    /// # Errors
+    /// [`AqlError`] from a step predicate's lowering.
+    pub(super) fn open_items(
+        &self,
+        rows: &mut SelectStatement,
+        data: Expr,
+        steps: &[FragmentStep],
+        alias: &str,
+    ) -> Result<(), AqlError> {
+        let before = steps.len().saturating_sub(1);
+        let (data, steps) = match steps.iter().take(before).rposition(|s| !filtered(s)) {
+            Some(at) => {
+                let (upto, below) = steps.split_at(at + 1);
+                (self.first_item(data, upto)?, below)
+            }
+            None => (data, steps),
+        };
+        let mut steps = steps.to_vec();
+        let held = steps
+            .last_mut()
+            .filter(|step| !filtered(step))
+            .and_then(|step| step.predicate.take());
+        let (jp, vars) = self
+            .steps_path(&steps)?
+            .unwrap_or_else(|| ("$".to_owned(), None));
+        rows.from_function(path_items(data, &jp, vars), iden(alias));
+        if let Some(pred) = held {
+            for cond in self.object_conds(&derived_col(alias, alias), &pred)? {
+                rows.and_where(cond);
+            }
+        }
+        Ok(())
+    }
+
+    /// Opens in `rows`, under the alias beside it, the list the fragment steps of
+    /// `leaf` up to `end` reach, from the element `under`, or from the data of
+    /// the node `at` without one.
+    fn open_list(
         &self,
         leaf: &LeafPath,
         at: &str,
         under: Option<&BoundElement>,
         end: usize,
-    ) -> Result<FunctionCall, AqlError> {
+        (rows, alias): (&mut SelectStatement, &str),
+    ) -> Result<(), AqlError> {
         let from = under.map_or(0, |element| element.depth);
         let steps: &[FragmentStep] = leaf.fragment.get(from..end).unwrap_or_default();
-        let (jp, vars) = self
-            .steps_path(steps)?
-            .unwrap_or_else(|| ("$".to_owned(), None));
-        let data = if let Some(element) = under {
-            element.value()
-        } else {
-            let root = self.root_version_alias(at);
-            let refs = self.folder_refs();
-            fragment_source(at, Some(&jp), root.as_deref(), refs.as_ref())
+        let data = match under {
+            Some(element) => element.value(),
+            None => self.node_data(leaf, at),
         };
-        Ok(path_items(data, &jp, vars))
+        self.open_items(rows, data, steps, alias)
     }
+
+    /// The jsonb of the node `at` that the fragment steps of `leaf` start in.
+    pub(super) fn node_data(&self, leaf: &LeafPath, at: &str) -> Expr {
+        let first = leaf.fragment.first().map(|step| format!("$.{}", step.name));
+        let root = self.root_version_alias(at);
+        let refs = self.folder_refs();
+        fragment_source(at, first.as_deref(), root.as_deref(), refs.as_ref())
+    }
+}
+
+/// Whether a jsonpath filter decides the predicate of `step`, or it has none.
+pub(super) fn filtered(step: &FragmentStep) -> bool {
+    step.predicate.as_ref().is_none_or(filter_holds)
 }
 
 /// The `LATERAL` FROM item of `rows`, whose one column is `alias`: its rows,

@@ -255,6 +255,31 @@ async fn assert_no_row_tells_of(app: &Router, ehr: &str, seen: &[String; 2], hid
             not_naming,
             names(&["covered", "mixed", "record"]),
         ),
+        (
+            "f/name/value".to_owned(),
+            format!("WHERE EXISTS f/items[id/value = '{}']", hidden[0]),
+            none.clone(),
+        ),
+        (
+            "f/name/value".to_owned(),
+            format!("WHERE EXISTS f/items[id/value = '{}']", seen[0]),
+            names(&["record"]),
+        ),
+        (
+            "f/name/value".to_owned(),
+            format!("WHERE NOT EXISTS f/items[id/value = '{}']", seen[0]),
+            names(&["covered", "mixed"]),
+        ),
+        (
+            "f/name/value".to_owned(),
+            format!("WHERE NOT EXISTS f/items[id/value != '{}']", seen[0]),
+            names(&["covered", "record"]),
+        ),
+        (
+            format!("COUNT(f/items[id/value = '{}'])", hidden[1]),
+            String::new(),
+            vec![json!([0])],
+        ),
         (format!("COUNT({ID})"), String::new(), vec![json!([2])]),
         ("COUNT(f/items)".to_owned(), String::new(), vec![json!([2])]),
         (

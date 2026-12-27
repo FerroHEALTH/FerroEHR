@@ -67,7 +67,7 @@ fn path(text: &str) -> LogPath {
     else {
         panic!("a path column");
     };
-    resolve(&path, "l").expect("resolves")
+    resolve(&path, "l", &mut Vec::new()).expect("resolves")
 }
 
 /// The places the cells of `path` are compared at: the first, the second and no

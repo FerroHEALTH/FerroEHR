@@ -212,13 +212,20 @@ async fn aql_reads_and_filters_a_shared_member_as_written() {
          WHERE v/other_participations/performer/name = 'Lara Markham'"
     ))
     .await;
-    let evaluations = rows(format!("SELECT COUNT(v/uid/value) FROM {pinned}")).await;
+    let evaluations = rows(format!(
+        "SELECT COUNT(v/name/value), COUNT(v/uid/value) FROM {pinned}"
+    ))
+    .await;
     // A list answers a row per element, and a condition keeps the elements it holds for (#8439).
     let list = the_list();
     let [requester, performer] = list.as_array().expect("a list").as_slice() else {
         panic!("the IPS entries carry two participations: {list}");
     };
-    assert_eq!(evaluations, [json!([21])], "the EVALUATIONs");
+    assert_eq!(
+        evaluations,
+        [json!([21, 0])],
+        "the IPS has 21 EVALUATIONs, none with a uid of its own"
+    );
     let answered = |element: &Value| all.iter().filter(|row| row[0] == *element).count();
     assert_eq!(
         (answered(requester), answered(performer), all.len()),

@@ -21,6 +21,8 @@
 //!   error, a reassembly failure, or a projected version body outside the
 //!   active `spec_profile`), surfaced during execution.
 
+use openehr_query::lexer::Token;
+use openehr_query::parser::ParseError;
 use thiserror::Error;
 
 /// The single error type returned by [`crate::aql::plan`] and the SQL/execution
@@ -39,6 +41,28 @@ pub enum AqlError {
     /// An execution / `RESULT_SET` assembly failure.
     #[error(transparent)]
     Exec(#[from] ExecError),
+}
+
+/// What to write instead, for a query that left the grammar at a `LIKE`, a
+/// `matches` or a value list; empty for any other.
+///
+/// A predicate in brackets holds comparisons joined by `AND` and `OR`, and no
+/// `LIKE` and no value list (QUERY `AqlParser.g4`, `nodePredicate`), which only
+/// `WHERE` takes (§LIKE, §matches).
+#[must_use]
+pub fn grammar_hint(error: &ParseError) -> &'static str {
+    let at_operator = matches!(error, ParseError::Syntax { faults } if faults.iter().any(|fault| {
+        matches!(
+            fault.found,
+            Some(Token::Like | Token::Matches | Token::LeftCurly)
+        )
+    }));
+    if at_operator {
+        "; a predicate in brackets takes comparisons joined by AND and OR, with no LIKE and no \
+         value list: write `[a = 'x' OR a = 'y']`, or test the path in WHERE"
+    } else {
+        ""
+    }
 }
 
 /// A construct that is syntactically valid AQL but outside the accepted feature
@@ -126,7 +150,9 @@ pub enum AqlFeatureError {
     /// A `matches` node predicate carrying a `{/regex/}` — cADL, not AQL value
     /// matching. QUERY §Predicates/Node predicate.
     #[error(
-        "regex node predicates ({{/../}}) are not supported (QUERY §Predicates/Node predicate)"
+        "regex node predicates ({{/../}}) are not supported; compare in the predicate with \
+         `=` and `OR`, or match the path in WHERE with LIKE \
+         (QUERY §Predicates/Node predicate)"
     )]
     RegexNodePredicate,
 
@@ -415,14 +441,6 @@ pub enum SqlError {
     /// A SELECT / WHERE construct the SQL generator does not render yet.
     #[error("SQL generation for `{0}` is not supported yet")]
     Unsupported(String),
-
-    /// A comparison in a predicate on a path step below a node whose leaf the
-    /// step's filter would compare by its serialized JSON. WHERE compares it.
-    #[error(
-        "SQL generation for a comparison of `{0}` in a predicate on a path step below a \
-         node is not supported yet: move it to WHERE"
-    )]
-    UnsupportedStepLeaf(String),
 
     /// A `$parameter` referenced during SQL generation had no supplied value
     /// (should have been caught by [`super::plan`]; a defensive guard).

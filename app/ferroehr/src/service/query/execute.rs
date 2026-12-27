@@ -363,7 +363,8 @@ impl FerroEhrService {
         }
         // Miss: full parse → terminology expansion → lowering.
         let mut ast = parse_str(aql).map_err(|e| {
-            let message = format!("invalid AQL: {}", ErrorChain::new(&e));
+            let hint = aql::error::grammar_hint(&e);
+            let message = format!("invalid AQL: {}{hint}", ErrorChain::new(&e));
             Failure::analysis(ServiceError::bad_request(message, e))
         })?;
         // A query over the access log stands apart from the clinical engine and its

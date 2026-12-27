@@ -76,6 +76,9 @@ pub fn cell(
     };
     match shown {
         Shown::Nothing => {}
+        // A list with no element read has nothing below it, and neither has a step to one
+        // object its predicate does not hold for.
+        _ if places.iter().any(|(_, place)| place.is_none()) => {}
         _ if path.steps.is_empty() => {
             let whole = emitted(&mut reach, record)?;
             reach.reached.push(whole);

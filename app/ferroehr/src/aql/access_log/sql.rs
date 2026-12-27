@@ -24,7 +24,7 @@ use sea_query_sqlx::{SqlxBinder as _, SqlxValues};
 
 use super::elements::{self, Opened};
 use super::part::Part;
-use super::path::{Leaf, LogPath};
+use super::path::{Leaf, LogList, LogPath};
 use super::{LogCondition, LogPlan, LogQueryError, LogValue, feature};
 use crate::access_log::view::{LogReader, Restrictions, subject_withholds};
 use crate::aql::error::AqlError;
@@ -277,14 +277,14 @@ impl Builder<'_> {
         if let Some(about) = about {
             select.and_where(about);
         }
-        let opened = open(
+        let opened = self.open(
             &mut select,
             elements::selected(plan, self.reader, self.restrictions),
             &[],
-            "l",
-        );
+            ("l", false),
+        )?;
         if let Some(filter) = &plan.filter {
-            select.and_where(self.clause(filter, &opened)?);
+            select.and_where(self.clause(filter, &opened, "w")?);
         }
         let mut read: Vec<Expr> = plan.order.iter().map(|(path, _)| self.key(path)).collect();
         if read.is_empty() {
@@ -317,21 +317,70 @@ impl Builder<'_> {
     }
 
     /// The `WHERE` clause `filter`, its tests of one list reading one element:
-    /// the one the row reads when it is in `opened`, else some element of it.
-    fn clause(&self, filter: &LogCondition, opened: &[Opened]) -> Result<Expr, AqlError> {
+    /// the one the row reads when it is in `opened`, else some element of it,
+    /// opened under an alias of `prefix`.
+    fn clause(
+        &self,
+        filter: &LogCondition,
+        opened: &[Opened],
+        prefix: &str,
+    ) -> Result<Expr, AqlError> {
         let withheld = |path: &LogPath| matches!(self.reach(path), Reach::Withheld);
         let lists = elements::tested(filter, opened, &withheld);
         if lists.is_empty() {
             return self.condition(filter, opened);
         }
-        let mut one = Query::select();
-        one.expr(Expr::val(1));
-        let mut some = Query::select();
-        some.expr(Expr::val(1))
-            .from_subquery(one, Alias::new("one"));
-        let bound = open(&mut some, lists, opened, "w");
+        let mut some = one_row();
+        let bound = self.open(&mut some, lists, opened, (prefix, true))?;
         some.and_where(self.condition(filter, &bound)?);
         Ok(Expr::exists(some))
+    }
+
+    /// Joins to `select` an element of each list of `lists`, under an alias of
+    /// the prefix given, and returns `held` with them, marked as opened by the
+    /// clause alone when `tested`.
+    ///
+    /// The predicate of a list reads the element before it is kept, and a list
+    /// below that element in an `EXISTS` of its own, so the predicate holds
+    /// when some item of that list meets it.
+    fn open(
+        &self,
+        select: &mut SelectStatement,
+        lists: Vec<LogList>,
+        held: &[Opened],
+        (prefix, tested): (&str, bool),
+    ) -> Result<Vec<Opened>, AqlError> {
+        let mut opened = held.to_vec();
+        for (at, list) in lists.into_iter().enumerate() {
+            let alias = format!("{prefix}{at}");
+            let kept = match list.held_to() {
+                Some((predicate, bare)) => {
+                    // The bare list comes first, so a path of the predicate reads this element.
+                    let mut within = vec![Opened {
+                        list: bare,
+                        alias: elements::unheld(&alias),
+                        tested: false,
+                    }];
+                    within.extend(opened.iter().cloned());
+                    Some(self.clause(predicate, &within, &format!("{alias}_"))?)
+                }
+                None => None,
+            };
+            let outer = elements::innermost(&opened, &list.steps, &list.predicates);
+            let (data, rest) = if let Some((outer, rest)) = outer {
+                (element(outer), rest)
+            } else {
+                let part = Part::of(list.steps.first().map(String::as_str)).sql();
+                (Expr::cust(part), list.steps.as_slice())
+            };
+            elements::join(select, data, rest, &alias, kept);
+            opened.push(Opened {
+                list,
+                alias,
+                tested,
+            });
+        }
+        Ok(opened)
     }
 
     /// Where `path` is read for this reader.
@@ -361,7 +410,7 @@ impl Builder<'_> {
             LogCondition::Or(left, right) => {
                 self.condition(left, held)?.or(self.condition(right, held)?)
             }
-            LogCondition::Exists(path) => self.exists(path, held),
+            LogCondition::Exists(path) => self.exists(path, held)?,
             LogCondition::Compare { path, op, value } => {
                 self.test(path, held, |operand, typed| {
                     self.compare(path, operand, typed, *op, value)
@@ -380,26 +429,53 @@ impl Builder<'_> {
         })
     }
 
-    /// `EXISTS path`: whether the reader sees a value at `path`.
-    fn exists(&self, path: &LogPath, held: &[Opened]) -> Expr {
-        match self.reach(path) {
-            Reach::Withheld => truth(false),
-            Reach::Column(name, _) => column(name).is_not_null(),
+    /// `EXISTS path`: whether the reader sees a value at `path`, below the
+    /// elements the row reads, and whatever the other tests of the clause read.
+    ///
+    /// # Errors
+    /// [`AqlError`] from a predicate on a step.
+    fn exists(&self, path: &LogPath, held: &[Opened]) -> Result<Expr, AqlError> {
+        let part = match self.reach(path) {
+            Reach::Withheld => return Ok(truth(false)),
+            Reach::Column(name, _) => return Ok(column(name).is_not_null()),
             Reach::Single(part, steps) => {
-                Expr::cust_with_values(format!("({part} #> $1::text[]) IS NOT NULL"), [steps])
+                return Ok(Expr::cust_with_values(
+                    format!("({part} #> $1::text[]) IS NOT NULL"),
+                    [steps],
+                ));
             }
-            Reach::Many(part) => match elements::innermost(held, &path.steps) {
-                Some((list, [])) => element(list).is_not_null(),
+            Reach::Many(part) => part,
+        };
+        let row: Vec<Opened> = held.iter().filter(|o| !o.tested).cloned().collect();
+        let of_row = elements::innermost(&row, &path.steps, &path.predicates);
+        let depth = of_row.map_or(0, |(list, _)| list.list.steps.len());
+        if path.predicates.iter().any(|(at, _)| *at > depth) {
+            let mut lists: Vec<LogList> = path.crossed().collect();
+            lists.retain(|list| !row.iter().any(|opened| opened.list == *list));
+            let mut some = one_row();
+            let bound = self.open(&mut some, lists, &row, ("x", false))?;
+            let value = match elements::innermost(&bound, &path.steps, &path.predicates) {
+                Some((list, [])) => element(list),
                 Some((list, rest)) => Expr::cust_with_exprs(
-                    "coalesce(jsonb_path_exists($1, ($2)::jsonpath), FALSE)",
-                    [element(list), Expr::val(elements::json_path(rest))],
+                    "($1 #> ($2)::text[])",
+                    [element(list), Expr::val(format!("{{{}}}", rest.join(",")))],
                 ),
-                None => Expr::cust_with_values(
-                    format!("jsonb_path_exists({}, $1::jsonpath)", part.sql()),
-                    [elements::json_path(&path.steps)],
-                ),
-            },
+                None => return Err(unopened()),
+            };
+            some.and_where(value.is_not_null());
+            return Ok(Expr::exists(some));
         }
+        Ok(match of_row {
+            Some((list, [])) => element(list).is_not_null(),
+            Some((list, rest)) => Expr::cust_with_exprs(
+                "coalesce(jsonb_path_exists($1, ($2)::jsonpath), FALSE)",
+                [element(list), Expr::val(elements::json_path(rest))],
+            ),
+            None => Expr::cust_with_values(
+                format!("jsonb_path_exists({}, $1::jsonpath)", part.sql()),
+                [elements::json_path(&path.steps)],
+            ),
+        })
     }
 
     /// The test `on` builds over `path`'s value, of the element `held` has opened
@@ -420,10 +496,9 @@ impl Builder<'_> {
                 typed,
             )?,
             Reach::Many(_) => {
-                let Some((list, rest)) = elements::innermost(held, &path.steps) else {
-                    return Err(feature(LogQueryError::Unsupported(
-                        "test of a list its clause has not opened",
-                    )));
+                let Some((list, rest)) = elements::innermost(held, &path.steps, &path.predicates)
+                else {
+                    return Err(unopened());
                 };
                 on(
                     Expr::cust_with_exprs(
@@ -568,26 +643,23 @@ impl Builder<'_> {
     }
 }
 
-/// Joins to `select` an element of each list of `lists`, under an alias of
-/// `prefix`, and returns `held` with them.
-fn open(
-    select: &mut SelectStatement,
-    lists: Vec<Vec<String>>,
-    held: &[Opened],
-    prefix: &str,
-) -> Vec<Opened> {
-    let mut opened = held.to_vec();
-    for (at, steps) in lists.into_iter().enumerate() {
-        let alias = format!("{prefix}{at}");
-        if let Some((outer, rest)) = elements::innermost(&opened, &steps) {
-            elements::join(select, element(outer), rest, &alias);
-        } else {
-            let part = Part::of(steps.first().map(String::as_str)).sql();
-            elements::join(select, Expr::cust(part), &steps, &alias);
-        }
-        opened.push(Opened { steps, alias });
-    }
-    opened
+/// A statement that selects `1` once, for lists to be joined to.
+fn one_row() -> SelectStatement {
+    let mut one = Query::select();
+    one.expr(Expr::val(1));
+    let mut select = Query::select();
+    select
+        .expr(Expr::val(1))
+        .from_subquery(one, Alias::new("one"));
+    select
+}
+
+/// The refusal of a read of a list the statement has not opened, a lowering
+/// defect.
+fn unopened() -> AqlError {
+    feature(LogQueryError::Unsupported(
+        "test of a list its clause has not opened",
+    ))
 }
 
 /// The element `list` opened, as jsonb.

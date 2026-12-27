@@ -16,17 +16,20 @@
 
 use sea_query::{Alias, Expr, Func, JoinType, Query, SelectStatement};
 
-use super::path::LogPath;
+use super::path::{LogList, LogPath, list_at};
 use super::{LogCell, LogCondition, LogPlan};
 use crate::access_log::view::{LogReader, Restrictions, subject_withholds};
 
 /// A list opened, and the alias its element is read under.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) struct Opened {
-    /// The steps from the entry to the list.
-    pub(super) steps: Vec<String>,
+    /// The list.
+    pub(super) list: LogList,
     /// The alias of its element, `v`, and the element's place, `n`.
     pub(super) alias: String,
+    /// Whether the WHERE clause alone opened it: an `EXISTS` asks for its path's
+    /// existence whatever the other tests read, so it does not read this one.
+    pub(super) tested: bool,
 }
 
 /// The place of the element a row reads of one list a path crosses: the number
@@ -36,12 +39,8 @@ pub type Place = (usize, Option<usize>);
 /// The lists the `SELECT` paths of `plan` open for `reader`, each after the
 /// list it lies in. A path the subject view leaves out opens none.
 #[must_use]
-pub fn selected(
-    plan: &LogPlan,
-    reader: LogReader,
-    restrictions: &Restrictions,
-) -> Vec<Vec<String>> {
-    let mut lists: Vec<Vec<String>> = Vec::new();
+pub fn selected(plan: &LogPlan, reader: LogReader, restrictions: &Restrictions) -> Vec<LogList> {
+    let mut lists: Vec<LogList> = Vec::new();
     for column in &plan.columns {
         let LogCell::Path(path) = &column.value else {
             continue;
@@ -50,8 +49,8 @@ pub fn selected(
             continue;
         }
         for list in path.crossed() {
-            if !lists.iter().any(|held| held == list) {
-                lists.push(list.to_vec());
+            if !lists.contains(&list) {
+                lists.push(list);
             }
         }
     }
@@ -68,16 +67,16 @@ pub fn place_column(at: usize) -> String {
 /// The place of the element `path` reads of each list it crosses, when a row
 /// reads the elements at `places` of `lists` ([`selected`]).
 #[must_use]
-pub fn places_of(path: &LogPath, lists: &[Vec<String>], places: &[Option<i64>]) -> Vec<Place> {
+pub fn places_of(path: &LogPath, lists: &[LogList], places: &[Option<i64>]) -> Vec<Place> {
     path.crossed()
         .map(|list| {
             let place = lists
                 .iter()
-                .position(|held| held == list)
+                .position(|held| *held == list)
                 .and_then(|at| places.get(at).copied().flatten())
                 .and_then(|place| usize::try_from(place).ok())
                 .and_then(|place| place.checked_sub(1));
-            (list.len(), place)
+            (list.steps.len(), place)
         })
         .collect()
 }
@@ -89,12 +88,12 @@ pub(super) fn tested(
     filter: &LogCondition,
     held: &[Opened],
     withheld: &impl Fn(&LogPath) -> bool,
-) -> Vec<Vec<String>> {
+) -> Vec<LogList> {
     fn collect(
         condition: &LogCondition,
         held: &[Opened],
         withheld: &impl Fn(&LogPath) -> bool,
-        lists: &mut Vec<Vec<String>>,
+        lists: &mut Vec<LogList>,
     ) {
         match condition {
             LogCondition::Constant(_) | LogCondition::Exists(_) => {}
@@ -110,10 +109,8 @@ pub(super) fn tested(
                     return;
                 }
                 for list in path.crossed() {
-                    if !held.iter().any(|opened| opened.steps == list)
-                        && !lists.iter().any(|found| found == list)
-                    {
-                        lists.push(list.to_vec());
+                    if !held.iter().any(|opened| opened.list == list) && !lists.contains(&list) {
+                        lists.push(list);
                     }
                 }
             }
@@ -124,14 +121,19 @@ pub(super) fn tested(
     lists
 }
 
-/// The innermost list of `held` that `steps` goes through, and the steps left
-/// below it.
+/// The innermost list of `held` that `steps`, with the `predicates` on them, go
+/// through, and the steps left below it.
 pub(super) fn innermost<'h, 's>(
     held: &'h [Opened],
     steps: &'s [String],
+    predicates: &[(usize, LogCondition)],
 ) -> Option<(&'h Opened, &'s [String])> {
     held.iter()
-        .filter_map(|opened| Some((opened, steps.strip_prefix(opened.steps.as_slice())?)))
+        .filter_map(|opened| {
+            let rest = steps.strip_prefix(opened.list.steps.as_slice())?;
+            let reached = list_at(steps, predicates, opened.list.steps.len());
+            (reached == opened.list).then_some((opened, rest))
+        })
         .min_by_key(|(_, rest)| rest.len())
 }
 
@@ -141,9 +143,22 @@ pub(super) fn json_path(steps: &[String]) -> String {
     std::iter::once("$".to_owned()).chain(members).collect()
 }
 
+/// The alias the elements of the list opened as `alias` have before its
+/// predicate holds them.
+pub(super) fn unheld(alias: &str) -> String {
+    format!("{alias}_p")
+}
+
 /// Joins to `select`, under `alias`, the elements of the list `steps` reach
-/// from `data`, and one row of `NULL` for a list with none.
-pub(super) fn join(select: &mut SelectStatement, data: Expr, steps: &[String], alias: &str) {
+/// from `data` that meet `held`, read under [`unheld`], and one row of `NULL`
+/// for a list with none.
+pub(super) fn join(
+    select: &mut SelectStatement,
+    data: Expr,
+    steps: &[String],
+    alias: &str,
+    held: Option<Expr>,
+) {
     let rows = format!("{alias}_e");
     let elements =
         Func::cust(Alias::new("jsonb_path_query"))
@@ -161,6 +176,16 @@ pub(super) fn join(select: &mut SelectStatement, data: Expr, steps: &[String], a
     )
     .expr_as(Expr::cust("row_number() OVER ()"), Alias::new("n"))
     .from_function(elements, Alias::new(&rows));
+    if let Some(held) = held {
+        // The place is taken before the predicate, so it is the element's own in the list.
+        let placed = Alias::new(unheld(alias));
+        let mut kept = Query::select();
+        kept.column((placed.clone(), Alias::new("v")))
+            .column((placed.clone(), Alias::new("n")))
+            .from_subquery(sub, placed)
+            .and_where(held);
+        sub = kept;
+    }
     select.join_lateral(
         JoinType::LeftJoin,
         sub,

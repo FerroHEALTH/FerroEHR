@@ -31,6 +31,7 @@ use crate::storage::promoted::{PROMOTED_LEAVES, PromotedKind};
 
 use super::coerce::{coerce_value, raw_order_modes, target_types};
 use super::compact::{compact_read, subject_is_self};
+use super::elements::filtered;
 use super::expr::{
     call, cast, col, derived_col, extract_base, fragment_source, iden, order_coercion, to_jsonb,
     version_field_expr,
@@ -112,16 +113,6 @@ impl Builder<'_> {
             .as_ref()
             .map(|p| self.node_constraint_conds(&src, p))
             .transpose()?;
-        let fragment = self.fragment_path(leaf)?;
-        let jp = fragment.as_ref().map(|(jp, _)| jp.clone());
-        let presence = self.presence_only;
-        let refs = self.folder_refs();
-        let refs = refs.as_ref();
-        let extract = |alias: &str, root: Option<&str>| -> Expr {
-            let vars = fragment.as_ref().and_then(|(_, v)| v.clone());
-            fragment_read(alias, leaf, jp.as_deref(), vars, presence, (root, refs))
-        };
-
         let (start, rest) = self.walk_start(leaf)?;
         if rest.is_empty() {
             let value = if let Some(read) = self.event_time_of(leaf, mode) {
@@ -129,7 +120,7 @@ impl Builder<'_> {
             } else if let Some(read) = self.element_read(leaf)? {
                 coerce_value(read, mode, leaf.types.names())
             } else {
-                let base = extract(&start, self.root_version_alias(&start).as_deref());
+                let base = self.node_read(leaf, &start)?;
                 coerce_value(base, mode, leaf.types.names())
             };
             // A root predicate guards the inline read: the value only exists
@@ -150,7 +141,7 @@ impl Builder<'_> {
                 sub.and_where(cond);
             }
         }
-        let base = extract(&last, None);
+        let base = self.node_read(leaf, &last)?;
         sub.expr(coerce_value(base, mode, leaf.types.names()));
         // NOTE: QUERY master03 §ORDER BY is silent on a key reaching several nodes;
         // an unbound step reads the first match in document order.
@@ -330,6 +321,9 @@ impl Builder<'_> {
     /// # Errors
     /// [`AqlError`] from the fragment path's lowering.
     fn node_read(&self, leaf: &LeafPath, at: &str) -> Result<Expr, AqlError> {
+        if !leaf.fragment.iter().all(filtered) {
+            return self.first_item(self.node_data(leaf, at), &leaf.fragment);
+        }
         let (jp, vars) = self.fragment_path(leaf)?.unzip();
         let root = self.root_version_alias(at);
         let refs = self.folder_refs();

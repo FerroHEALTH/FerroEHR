@@ -26,6 +26,7 @@ use crate::access_log::view::{
     LOG_REFUSED, LogReader, LogStanding, OwnLog, Restrictions, withheld,
 };
 use crate::aql::access_log::elements;
+use crate::aql::access_log::path::LogList;
 use crate::aql::access_log::project::{Shown, cell, literal};
 use crate::aql::access_log::shapes::shaped_statement;
 use crate::aql::access_log::sql::LogScope;
@@ -241,7 +242,7 @@ fn result(plan: &LogPlan, rows: Vec<Vec<Cell>>) -> QueryResult {
 fn row(
     plan: &LogPlan,
     record: &AccessLogRecord,
-    (lists, places): (&[Vec<String>], &[Option<i64>]),
+    (lists, places): (&[LogList], &[Option<i64>]),
     reader: LogReader,
     restrictions: &Restrictions,
 ) -> Result<Vec<Cell>, serde_json::Error> {

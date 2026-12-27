@@ -23,6 +23,7 @@
 pub mod elements;
 mod part;
 pub mod path;
+mod predicate;
 pub mod project;
 pub mod shapes;
 pub mod sql;
@@ -74,10 +75,10 @@ pub enum LogQueryError {
         /// The class it was looked up on.
         class: String,
     },
-    /// A predicate on a step of a path.
+    /// A predicate on the variable of a path.
     #[error(
-        "`{0}`: a query over the access log takes no path predicate; constrain the entries in \
-         WHERE (FerroEHR access-log extension; QUERY §Identified paths)"
+        "`{0}`: a path over the access log takes no predicate on its variable; constrain the \
+         entries in WHERE (FerroEHR access-log extension; QUERY §Identified paths)"
     )]
     PathPredicate(String),
     /// The draft model table lacks a class the entry's attributes name.
@@ -98,7 +99,9 @@ pub enum LogQueryError {
         expected: &'static str,
     },
     /// An `ORDER BY` key that reaches a list.
-    #[error("`{0}` reaches a list of values, which orders nothing; order by a single value")]
+    #[error(
+        "`{0}` goes through a list or a predicate, which orders nothing; order by a single value"
+    )]
     MultipleOrder(String),
     /// A `$parameter` the request does not bind.
     #[error("parameter `${0}` is referenced but not supplied in query_parameters")]
@@ -340,8 +343,8 @@ impl Planner {
     }
 
     /// `path`, typed.
-    fn path(&self, path: &openehr_query::ast::IdentifiedPath) -> Result<LogPath, AqlError> {
-        resolve(path, &self.variable).map_err(feature)
+    fn path(&mut self, path: &openehr_query::ast::IdentifiedPath) -> Result<LogPath, AqlError> {
+        resolve(path, &self.variable, &mut self.params).map_err(feature)
     }
 
     /// The `WHERE` condition `condition`.
@@ -371,7 +374,7 @@ impl Planner {
                 };
                 let path = self.comparable(path)?;
                 let value = match rhs {
-                    Terminal::Primitive(primitive) => literal(primitive)?,
+                    Terminal::Primitive(primitive) => literal(primitive).map_err(feature)?,
                     Terminal::Parameter(name) => self.parameter(name),
                     Terminal::Path(_) => {
                         return Err(feature(LogQueryError::Unsupported(
@@ -407,7 +410,7 @@ impl Planner {
                 let values = items
                     .iter()
                     .map(|item| match item {
-                        ValueListItem::Primitive(primitive) => literal(primitive),
+                        ValueListItem::Primitive(primitive) => literal(primitive).map_err(feature),
                         ValueListItem::Parameter(name) => Ok(self.parameter(name)),
                         ValueListItem::Terminology(_) => {
                             Err(feature(LogQueryError::Unsupported("TERMINOLOGY()")))
@@ -420,25 +423,20 @@ impl Planner {
     }
 
     /// `path`, typed, when it reaches a primitive a condition can test.
-    fn comparable(&self, path: &openehr_query::ast::IdentifiedPath) -> Result<LogPath, AqlError> {
-        let path = self.path(path)?;
-        if path.leaf == path::Leaf::Object {
-            return Err(feature(LogQueryError::NotComparable(path.text)));
-        }
-        Ok(path)
+    fn comparable(
+        &mut self,
+        path: &openehr_query::ast::IdentifiedPath,
+    ) -> Result<LogPath, AqlError> {
+        primitive_leaf(self.path(path)?).map_err(feature)
     }
 
     /// The `$parameter` `raw`, recorded.
     fn parameter(&mut self, raw: &str) -> LogValue {
-        let name = param_name(raw);
-        if !self.params.contains(&name) {
-            self.params.push(name.clone());
-        }
-        LogValue::Parameter(name)
+        parameter(raw, &mut self.params)
     }
 
     /// The `ORDER BY` key `key`.
-    fn order(&self, key: &OrderByExpr) -> Result<(LogPath, bool), AqlError> {
+    fn order(&mut self, key: &OrderByExpr) -> Result<(LogPath, bool), AqlError> {
         let path = self.comparable(&key.path)?;
         if !path.lists.is_empty() {
             return Err(feature(LogQueryError::MultipleOrder(path.text)));
@@ -447,17 +445,37 @@ impl Planner {
     }
 }
 
+/// `path` when it reaches a primitive a condition can test.
+///
+/// # Errors
+/// [`LogQueryError::NotComparable`] for one that reaches an object.
+fn primitive_leaf(path: LogPath) -> Result<LogPath, LogQueryError> {
+    if path.leaf == path::Leaf::Object {
+        return Err(LogQueryError::NotComparable(path.text));
+    }
+    Ok(path)
+}
+
+/// The `$parameter` `raw`, recorded in `params`.
+fn parameter(raw: &str, params: &mut Vec<String>) -> LogValue {
+    let name = param_name(raw);
+    if !params.contains(&name) {
+        params.push(name.clone());
+    }
+    LogValue::Parameter(name)
+}
+
 /// The literal `primitive` as a value to compare with.
-fn literal(primitive: &Primitive) -> Result<LogValue, AqlError> {
+fn literal(primitive: &Primitive) -> Result<LogValue, LogQueryError> {
     Ok(LogValue::Literal(match primitive {
         Primitive::String(text) => ParamValue::Str(text.clone()),
         Primitive::Integer(number) => ParamValue::Int(*number),
         Primitive::Real(number) => ParamValue::Real(*number),
         Primitive::Boolean(flag) => ParamValue::Bool(*flag),
         Primitive::Null => {
-            return Err(feature(LogQueryError::Unsupported(
+            return Err(LogQueryError::Unsupported(
                 "comparison with NULL; test presence with EXISTS",
-            )));
+            ));
         }
     }))
 }

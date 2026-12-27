@@ -630,21 +630,35 @@ fn a_folder_is_read_without_the_references_a_verdict_withholds() {
         ("e/ehr_id/value", "AND f/items/id/value = 'x'"),
         ("e/ehr_id/value", "AND NOT f/items/id/value = 'x'"),
         ("e/ehr_id/value", "AND EXISTS f/items[id/value = 'x']"),
+        ("e/ehr_id/value", "AND NOT EXISTS f/items[id/value = 'x']"),
+        ("f/items[id/value = 'x']/type", ""),
         ("COUNT(f/name/value)", "AND f/items/id/value = 'x'"),
     ] {
         for limit in [None, Some(5)] {
             let sql = built(&asked(select, tail), limit);
-            let opened = sql.matches(OPENED).count();
-            assert!(opened > 0, "{select} {tail} opens the list: {sql}");
-            assert_eq!(
-                sql.matches(FILTER).count(),
-                opened,
-                "{select} {tail} opens no list unfiltered: {sql}"
+            let filters: Vec<usize> = sql
+                .split(OPENED)
+                .map(|part| part.matches(FILTER).count())
+                .collect();
+            let [outside, opened @ ..] = filters.as_slice() else {
+                panic!("a statement: {sql}");
+            };
+            assert_eq!(*outside, 0, "{select} {tail} filters where it opens: {sql}");
+            assert!(!opened.is_empty(), "{select} {tail} opens the list: {sql}");
+            assert!(
+                opened.iter().all(|filters| *filters == 1),
+                "{select} {tail} opens each list behind one filter: {sql}"
             );
         }
     }
     let sorted = built(&asked("f/name/value", "ORDER BY f/items/id/value"), None);
     assert!(sorted.contains(FILTER), "a sort key alone: {sorted}");
+    let named = built(&asked("f/name/value", ""), None);
+    assert!(!named.contains(FILTER), "no list is read: {named}");
+    assert!(
+        named.contains("- 'items'"),
+        "the row handed to the executor holds no reference: {named}"
+    );
     let other = built(PINNED, None);
     assert!(!other.contains(FILTER), "no folder is read: {other}");
 }

@@ -101,8 +101,27 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   c/context/participations/performer/name = 'B'` holds only when one
   participation is the surgeon and is B. A test on an empty list is unknown,
   so `NOT (c/links/target/value = 'x')` drops a composition without links,
-  and keeps one with **some** link to another target. To ask that no link has
-  that target, write `NOT EXISTS c/links[target/value = 'x']`.
+  and keeps one with **some** link to another target. That is the rule for the
+  systolic above, so `NOT` means one thing for both kinds of list.
+
+  A predicate on a step asks of one element of the list whether it meets a
+  comparison, or several joined by `AND` and `OR`, so with `EXISTS` you can
+  ask for one, for none and for all:
+
+  | Question | Write |
+  |---|---|
+  | some link has the target `x` | `c/links/target/value = 'x'` |
+  | no link has the target `x` | `NOT EXISTS c/links[target/value = 'x']` |
+  | every link has the target `x` | `NOT EXISTS c/links[target/value != 'x']` |
+  | one participation is the surgeon and is B | `EXISTS c/context/participations[function/value = 'surgeon' AND performer/name = 'B']` |
+  | the surgeon has an identifier `A2` | `EXISTS c/context/participations[function/value = 'surgeon']/performer/identifiers[id = 'A2']` |
+
+  "No" and "every" also hold for a composition without links; add `EXISTS
+  c/links` to leave it out. A predicate takes `=`, `!=`, `<`, `<=`, `>` and
+  `>=` with a value or a `$parameter`. AQL has no `LIKE` and no
+  `MATCHES` value list in a predicate: write the values with `OR`. A predicate
+  inside another predicate is refused; name the inner list in the path, as the
+  last row does.
 
   `EXISTS <path>` asks whether the data at that path exists (the AQL
   specification's own definition). It reads through the `SELECT` bindings,
@@ -197,10 +216,8 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
 - **A comparison in a predicate answers as the same comparison in `WHERE`**:
   `CONTAINS ELEMENT el[value/magnitude > 100]` compares numbers, a date/time
   compares instants and a whole data value compares with a value of its own
-  kind, by the rules above. A predicate on a step below a node
-  (`.../value[value > '2020']/...`) compares a string, a number or a Boolean
-  leaf; any other leaf there is refused with a 400 that asks you to move the
-  comparison to `WHERE`.
+  kind, by the rules above. This holds on every step of a path, a list inside
+  one node's data included.
 - **Date/time comparisons accept reduced precision** on both sides: openEHR
   admits partial values (`2019`, `1985-06`), and the engine compares them by
   flooring to the first instant they contain (a partial date assumes the first
@@ -821,8 +838,10 @@ operators, `LIKE`, `matches` over a value list, `EXISTS`, `AND`, `OR` and `NOT`;
 `ORDER BY`, `LIMIT`, `OFFSET` and the `offset` and `fetch` parameters page the
 entries as they page any query. Without `ORDER BY` the newest entries come
 first. `l/time_recorded/value` compares as an instant, written as an ISO 8601
-date-time with its offset. Aggregates, functions, `SELECT DISTINCT`, path
-predicates and `TERMINOLOGY()` are refused.
+date-time with its offset. A predicate on a step, such as
+`NOT EXISTS l/items[rm_type = 'COMPOSITION']`, asks of one element as it does
+in a composition. Aggregates, functions, `SELECT DISTINCT`, a predicate on the
+variable (`l[...]`) and `TERMINOLOGY()` are refused.
 
 **Every query is recorded.** A query of the log is a read of the log, and it
 writes its own access-log entry: the action `read`, the query named by its
@@ -955,7 +974,7 @@ signed and then marked pending again, so it is not the worklist.
   returns the flat list of that attribute, one entry per attestation that
   has it, so `v/attestations/committer/name` over two attestations answers
   `["A", "B"]`. A version with no attestation answers `null` in each of
-  these columns, never `[]`, by the cell rule above.
+  these columns, never `[]`.
 - **A predicate on `attestations`** tests attributes of each attestation
   (`[is_pending=true]`, `[reason/value=$reason]`). An archetype or name
   predicate is refused: `ATTESTATION` has neither.

@@ -523,6 +523,24 @@ async fn paths_into_relationships_contacts_roles_and_capabilities() {
             "SELECT p/uid/value FROM ACTOR p WHERE p/roles/id/value = $target",
             &jane,
         ),
+        (
+            "SELECT p/uid/value FROM ACTOR p WHERE EXISTS p/roles[id/value = $target]",
+            &jane,
+        ),
+        (
+            "SELECT p/uid/value FROM PERSON p WHERE EXISTS p/relationships[target/id/value = $target]",
+            &jane,
+        ),
+        (
+            "SELECT p/uid/value FROM PERSON p WHERE EXISTS p/roles[type = 'ROLE'] \
+             AND NOT EXISTS p/roles[id/value != $target]",
+            &jane,
+        ),
+        (
+            "SELECT p/uid/value FROM ORGANISATION p \
+             WHERE NOT EXISTS p/roles[id/value = $target]",
+            &acme,
+        ),
     ] {
         let target = if aql.contains("roles") {
             party_id(&nurse)

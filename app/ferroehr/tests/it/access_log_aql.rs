@@ -296,6 +296,135 @@ async fn a_withheld_path_through_a_list_opens_no_row() {
     }
 }
 
+/// A predicate on a step asks of one element, in a cell, under `EXISTS` and
+/// under `NOT EXISTS`, "none of them is x" (QUERY `master03-syntax.adoc`
+/// §Predicates, §EXISTS, #8439).
+#[tokio::test]
+async fn a_predicate_on_a_step_asks_of_one_element() {
+    let fx = logged().await;
+    let mut value = serde_json::to_value(entry(6, fx.first)).expect("the entry writes");
+    let mut second = value["items"][0].clone();
+    second["rm_type"] = json!("EHR_STATUS");
+    second["was_delivered"] = json!(false);
+    second["origins"] = json!([
+        { "_type": "ACCESS_ORIGIN", "system_id": "one" },
+        { "_type": "ACCESS_ORIGIN", "system_id": "two" }
+    ]);
+    value["items"]
+        .as_array_mut()
+        .expect("the items")
+        .push(second);
+    append(&fx, vec![value]).await;
+
+    let reviewer = request(LogStanding::Reviewer);
+    let ids = async |condition: &str| {
+        let aql = format!(
+            "SELECT l/uid/value FROM ACCESS_LOG_ENTRY l WHERE {condition} \
+             ORDER BY l/time_recorded/value"
+        );
+        rows(&fx.svc, &aql, &reviewer).await.len()
+    };
+    for (path, held) in [
+        ("l/items[rm_type = 'EHR_STATUS']", 1),
+        ("l/items[rm_type != 'EHR_STATUS']", 6),
+        (
+            "l/items[rm_type = 'EHR_STATUS' AND was_delivered = true]",
+            0,
+        ),
+        ("l/items[rm_type = 'EHR_STATUS' OR was_delivered = true]", 6),
+        ("l/items[was_delivered = false]/version_id/value", 1),
+        ("l/items[origins/system_id = 'two']", 1),
+        (
+            "l/items[rm_type = 'EHR_STATUS']/origins[system_id = 'two']",
+            1,
+        ),
+        (
+            "l/items[rm_type = 'COMPOSITION']/origins[system_id = 'two']",
+            0,
+        ),
+        (
+            "l/items/origins[system_id = 'one' OR system_id = 'three']",
+            1,
+        ),
+        ("l/authorisations[name = 'ACCESS_POLICY']", 6),
+        ("l/accessor[credential/subject = 'a1b2c3']/party", 6),
+        ("l/accessor[credential/subject = 'other']/party", 0),
+        ("l/action[defining_code/code_string = 'R']", 6),
+        ("l/action[defining_code/code_string > 'R']", 0),
+    ] {
+        assert_eq!(ids(&format!("EXISTS {path}")).await, held, "{path}");
+        assert_eq!(
+            ids(&format!("NOT EXISTS {path}")).await,
+            6 - held,
+            "none: {path}"
+        );
+    }
+    assert_eq!(
+        ids("l/items/rm_type = 'EHR_STATUS' AND EXISTS l/items/origins[system_id = 'cdr.example.org']")
+            .await,
+        1,
+        "an EXISTS asks of the whole list, whatever element another test reads"
+    );
+
+    let sixth = "WHERE l/uid/value = '0193f1a2-7c1e-7b4a-9f00-000000000006'";
+    for (select, expected) in [
+        (
+            "l/items[rm_type = 'EHR_STATUS']/origins/system_id",
+            json!([["one"], ["two"]]),
+        ),
+        (
+            "l/items[rm_type = 'EHR_STATUS']/rm_type, l/items[was_delivered = true]/rm_type",
+            json!([["EHR_STATUS", "COMPOSITION"]]),
+        ),
+        ("l/items[rm_type = 'PERSON']/rm_type", json!([[null]])),
+        (
+            "l/accessor[credential/subject = 'a1b2c3']/credential/subject",
+            json!([["a1b2c3"]]),
+        ),
+        (
+            "l/accessor[credential/subject = 'other']/credential/subject",
+            json!([[null]]),
+        ),
+    ] {
+        let aql = format!("SELECT {select} FROM ACCESS_LOG_ENTRY l {sixth}");
+        assert_eq!(
+            Value::from(rows(&fx.svc, &aql, &reviewer).await),
+            expected,
+            "{select}"
+        );
+    }
+
+    // A parameter in a predicate is bound to each run's value.
+    for (given, held) in [("EHR_STATUS", 1), ("COMPOSITION", 6), ("PERSON", 0)] {
+        let asked = AqlQueryRequest {
+            parameters: serde_json::from_value(json!({ "given": given })).expect("parameters"),
+            ..request(LogStanding::Reviewer)
+        };
+        let aql = "SELECT l/uid/value FROM ACCESS_LOG_ENTRY l \
+                   WHERE EXISTS l/items[rm_type = $given]";
+        assert_eq!(rows(&fx.svc, aql, &asked).await.len(), held, "{given}");
+    }
+
+    // What the person is not shown holds no predicate, so neither polarity tells of its value.
+    let person = request(LogStanding::person(vec![fx.first], None));
+    for subject in ["a1b2c3", "other"] {
+        let shown = format!("l/accessor[credential/subject = '{subject}']/party");
+        for (condition, held) in [
+            (format!("EXISTS {shown}"), 0),
+            (format!("NOT EXISTS {shown}"), 4),
+        ] {
+            let aql = format!("SELECT l/uid/value FROM ACCESS_LOG_ENTRY l WHERE {condition}");
+            assert_eq!(
+                rows(&fx.svc, &aql, &person).await.len(),
+                held,
+                "{condition}"
+            );
+        }
+        let aql = format!("SELECT {shown}/external_ref/namespace FROM ACCESS_LOG_ENTRY l {sixth}");
+        assert_eq!(rows(&fx.svc, &aql, &person).await, [json!([null])], "{aql}");
+    }
+}
+
 /// An entry that names a composition held from the person answers none of its
 /// items' rows, those of its other items included, and a page is cut from the
 /// rows the person is shown (EHDS Art. 3(3), #8439).
