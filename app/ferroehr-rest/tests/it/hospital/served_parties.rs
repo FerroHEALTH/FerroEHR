@@ -142,6 +142,35 @@ async fn entries_and_members(world: &World, request_id: &str) -> (i64, i64) {
     .expect("read the access log")
 }
 
+/// What the record of the request `request_id` says of the parties or EHRs it
+/// does not name, from the system log or the access log, whichever holds it,
+/// once it has landed.
+async fn said_of_the_unnamed(world: &World, request_id: &str) -> Value {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        // NOTE: a record that is no classified access renders no request id, so the search index
+        // of the access log names the request.
+        let said: Option<Value> = sqlx::query_scalar(
+            "SELECT t.summary FROM audit.access_trail t \
+               LEFT JOIN audit.access_log_search() s \
+                 ON t.chain = 'access_log' AND s.chain_seq = t.chain_seq \
+              WHERE coalesce(s.request_id, t.request_id) = $1 AND t.summary IS NOT NULL",
+        )
+        .bind(request_id)
+        .fetch_optional(&world.pool)
+        .await
+        .expect("read both logs");
+        if let Some(said) = said {
+            return said;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "no record of {request_id} says whom it does not name"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
 /// The answer of the AQL query `aql` to `caller`, which must be `200`.
 async fn query(world: &World, caller: &str, aql: &str) -> Answer {
     let answer = call(
@@ -440,16 +469,9 @@ async fn a_stored_query_names_its_parties_and_a_distinct_one_says_it_cannot() {
         let distinct = query(&world, caller, &aql).await;
         let answered = distinct.json()["rows"].as_array().map_or(0, Vec::len);
         assert!(answered > 0, "{aql}: {}", distinct.body);
-        let said: Option<Value> = sqlx::query_scalar(
-            "SELECT summary FROM audit.audit_event \
-             WHERE request_id = $1 AND summary IS NOT NULL",
-        )
-        .bind(distinct.request_id())
-        .fetch_one(&world.pool)
-        .await
-        .expect("the record of the statement");
+        let said = said_of_the_unnamed(&world, &distinct.request_id()).await;
         let mut expected = json!({ "count": answered, "ehr_ids": [] });
         expected[unnamed] = json!(true);
-        assert_eq!(said, Some(expected), "{aql}");
+        assert_eq!(said, expected, "{aql}");
     }
 }
