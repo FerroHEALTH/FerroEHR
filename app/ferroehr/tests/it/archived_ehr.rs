@@ -96,8 +96,11 @@ async fn a_restore_that_fails_leaves_the_mark() {
     assert_eq!(archived_at(&svc, ehr).await, since);
 }
 
+/// The archival travels with an EHR, and the mark of an undone merge does not:
+/// the merge stands in the party store it came from, so the server that loads
+/// the record could not decide on it (#8487).
 #[tokio::test]
-async fn a_loaded_ehr_keeps_the_mark_of_the_one_exported() {
+async fn a_loaded_ehr_keeps_its_archival_and_no_undone_merge() {
     let (_source_db, source_pool, source) = repository().await;
     let (_target_db, _target_pool, target) = repository().await;
     let archived = seed_full_ehr(&source).await;
@@ -114,8 +117,8 @@ async fn a_loaded_ehr_keeps_the_mark_of_the_one_exported() {
     .execute(&source_pool)
     .await
     .expect("a merge of its patient waits for a decision");
-    let undone = record_notices(&source, kept).await;
-    assert!(undone.undone_merge_since.is_some());
+    let undone = async |svc| record_notices(svc, kept).await.undone_merge_since;
+    assert!(undone(&source).await.is_some());
 
     let dir = archive_dir();
     let exported = source
@@ -127,7 +130,8 @@ async fn a_loaded_ehr_keeps_the_mark_of_the_one_exported() {
     assert!(loaded.is_empty(), "every EHR is loaded: {loaded:?}");
 
     assert_eq!(archived_at(&target, archived).await, since);
-    assert_eq!(record_notices(&target, kept).await, undone);
+    assert_eq!(undone(&target).await, None);
+    assert!(undone(&source).await.is_some());
 }
 
 /// Runs the statement by which the migration that adds the mark fills it.

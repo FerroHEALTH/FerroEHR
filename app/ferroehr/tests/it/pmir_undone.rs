@@ -593,24 +593,21 @@ async fn the_mark_of_a_record_follows_the_review() {
         .expect("they stay");
     assert_eq!((told(a.ehr).await, told(b.ehr).await), (None, None));
 
-    let other = "2026-01-01T00:00:00Z";
-    let both_left = left.replacen('{', &format!("{{\"{}\": \"{other}\", ", Uuid::now_v7()), 1);
+    // The decided one, and one of a merge this party store does not hold.
+    let unknown = format!("{{\"{}\": \"2026-01-01T00:00:00Z\", ", Uuid::now_v7());
+    let both_left = left.replacen('{', &unknown, 1);
     sqlx::query(marks)
         .bind(Some(both_left))
         .bind(a.ehr)
         .execute(&pool)
         .await
-        .expect("a mark is left behind");
+        .expect("two marks are left behind");
     svc.undone_merges_open().await.expect("they are counted");
-    assert_eq!(told(a.ehr).await, Some(other.parse().expect("an instant")));
-    let kept: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM clinical.ehr, jsonb_object_keys(undone_merges) WHERE id = $1",
-    )
-    .bind(a.ehr)
-    .fetch_one(&pool)
-    .await
-    .expect("the marks are counted");
-    assert_eq!(kept, 1, "the decided one is gone");
+    assert_eq!(
+        told(a.ehr).await,
+        None,
+        "nobody can decide on either, so neither is told"
+    );
 }
 
 /// A system that moves the last document closes the review with no call here.

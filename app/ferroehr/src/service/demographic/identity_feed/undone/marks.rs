@@ -66,24 +66,31 @@ impl FerroEhrService {
         Ok(())
     }
 
-    /// Takes away the marks of the reviews that are closed, where the store did not
-    /// answer when they were. A mark of a merge this store does not hold, as an
-    /// archive of another server brings one, stays.
+    /// Takes away the marks nobody can decide on any more: of a review that was
+    /// closed while the clinical store did not answer, and of a merge the party
+    /// store does not hold, as after a restore of one of the two.
     pub(super) async fn settle_marks(&self) -> Result<(), ServiceError> {
         let marked = marked(&mut *acquire(&self.pool).await?).await?;
         if marked.is_empty() {
             return Ok(());
         }
-        let closed: Vec<Uuid> = {
+        let waiting: Vec<Uuid> = {
             let mut conn = acquire(&self.demographic_pool).await?;
-            sqlx::query_scalar("SELECT id FROM pmir_merge WHERE id = ANY($1) AND review = 'closed'")
-                .bind(&marked)
-                .fetch_all(&mut *conn)
-                .await
-                .map_err(StorageError::from)?
+            sqlx::query_scalar(
+                "SELECT id FROM pmir_merge \
+                 WHERE id = ANY($1) AND review IS DISTINCT FROM 'closed'",
+            )
+            .bind(&marked)
+            .fetch_all(&mut *conn)
+            .await
+            .map_err(StorageError::from)?
         };
-        if !closed.is_empty() {
-            unmark(&mut *acquire(&self.pool).await?, &closed).await?;
+        let settled: Vec<Uuid> = marked
+            .into_iter()
+            .filter(|merge| !waiting.contains(merge))
+            .collect();
+        if !settled.is_empty() {
+            unmark(&mut *acquire(&self.pool).await?, &settled).await?;
         }
         Ok(())
     }

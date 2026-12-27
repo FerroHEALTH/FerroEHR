@@ -11,7 +11,6 @@
 
 use serde_json::Value;
 use sqlx::postgres::PgRow;
-use sqlx::types::Json;
 use sqlx::{Connection as _, PgConnection, PgPool, Postgres, Row as _, Transaction};
 use uuid::Uuid;
 
@@ -21,7 +20,6 @@ use crate::storage::dump_repo::{
     ArchiveRow, AttestationRow, AuditRow, ContributionRow, EhrRow, FolderRankRow, ItemTagRow,
     NoticeRow, Scope, VersionRecord,
 };
-use crate::storage::ehr_repo::UndoneMerges;
 use crate::storage::error::StorageError;
 
 fn audit_row(r: &PgRow) -> Result<AuditRow, StorageError> {
@@ -170,7 +168,7 @@ pub async fn ehr_row(
     ehr_id: EhrId,
 ) -> Result<Option<EhrRow>, StorageError> {
     let row = sqlx::query(
-        "SELECT system_id, time_created::text, subject_id, subject_namespace, undone_merges \
+        "SELECT system_id, time_created::text, subject_id, subject_namespace \
          FROM ehr WHERE id = $1",
     )
     .bind(ehr_id)
@@ -185,9 +183,6 @@ pub async fn ehr_row(
         time_created: row.try_get("time_created")?,
         subject_id: row.try_get("subject_id")?,
         subject_namespace: row.try_get("subject_namespace")?,
-        undone_merges: row
-            .try_get::<Option<Json<UndoneMerges>>, _>("undone_merges")?
-            .map(|Json(merges)| merges),
     }))
 }
 
@@ -431,7 +426,7 @@ pub async fn notices(
             Ok(NoticeRow {
                 vo_id: r.try_get("vo_id")?,
                 sys_version: r.try_get("sys_version")?,
-                notices: r.try_get::<Json<_>, _>("notices")?.0,
+                notices: r.try_get::<sqlx::types::Json<_>, _>("notices")?.0,
             })
         })
         .collect()

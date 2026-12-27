@@ -21,7 +21,6 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::ids::{EhrId, VoId};
-use crate::storage::ehr_repo::UndoneMerges;
 
 pub mod read;
 pub mod write;
@@ -50,10 +49,6 @@ pub struct EhrRow {
     /// The promoted subject namespace.
     #[serde(deserialize_with = "Option::deserialize")]
     pub subject_namespace: Option<String>,
-    /// The undone merges nobody has decided on (#8421). `default` tolerates
-    /// archives dumped before they were kept.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub undone_merges: Option<UndoneMerges>,
 }
 
 /// One archived `commit_audit` row.
