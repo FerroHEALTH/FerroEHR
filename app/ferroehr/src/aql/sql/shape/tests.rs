@@ -604,6 +604,7 @@ fn a_paged_query_of_ehr_rows_binds_its_first_row_from_the_offset() {
 fn a_folder_is_read_without_the_references_a_verdict_withholds() {
     const FILTER: &str = "FROM vo_head folder_ref_head";
     const OPENED: &str = "jsonb_path_query(";
+    const FROM: &str = "FROM EHR e CONTAINS FOLDER f WHERE e/ehr_id/value = $ehr";
     let lineage = Arc::new(ArchetypeLineage::default());
     let ehr = Uuid::now_v7();
     let built = |aql: &str, limit: Option<i64>| {
@@ -614,7 +615,7 @@ fn a_folder_is_read_without_the_references_a_verdict_withholds() {
             .sql
             .to_string()
     };
-    let from = "FROM EHR e CONTAINS FOLDER f WHERE e/ehr_id/value = $ehr";
+    let asked = |select: &str, tail: &str| ["SELECT", select, FROM, tail].join(" ");
     for (select, tail) in [
         ("f/items", ""),
         ("f/items/id/value", ""),
@@ -632,7 +633,7 @@ fn a_folder_is_read_without_the_references_a_verdict_withholds() {
         ("COUNT(f/name/value)", "AND f/items/id/value = 'x'"),
     ] {
         for limit in [None, Some(5)] {
-            let sql = built(&format!("SELECT {select} {from} {tail}"), limit);
+            let sql = built(&asked(select, tail), limit);
             let opened = sql.matches(OPENED).count();
             assert!(opened > 0, "{select} {tail} opens the list: {sql}");
             assert_eq!(
@@ -642,10 +643,7 @@ fn a_folder_is_read_without_the_references_a_verdict_withholds() {
             );
         }
     }
-    let sorted = built(
-        &format!("SELECT f/name/value {from} ORDER BY f/items/id/value"),
-        None,
-    );
+    let sorted = built(&asked("f/name/value", "ORDER BY f/items/id/value"), None);
     assert!(sorted.contains(FILTER), "a sort key alone: {sorted}");
     let other = built(PINNED, None);
     assert!(!other.contains(FILTER), "no folder is read: {other}");
