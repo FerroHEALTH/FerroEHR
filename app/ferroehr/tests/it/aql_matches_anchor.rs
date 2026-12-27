@@ -26,7 +26,6 @@ use ferroehr::config::profile::SpecProfile;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::types::PartyKind;
 use ferroehr::service::version_update::WriteRequest;
-use sea_query::PostgresQueryBuilder;
 use serde_json::{Value, json};
 use sqlx::Executor as _;
 
@@ -102,10 +101,9 @@ fn a_long_list_of_dates_is_read_once() {
             "SELECT c/uid/value {FROM_OBSERVATION} WHERE {ELEMENT}/value/value matches {{'{}'}}",
             dates(count).join("', '")
         );
-        let (sql, binds) = aql_sql_with(&aql, &params(), Vec::new(), None)
-            .sql
-            .build(PostgresQueryBuilder);
-        (sql.matches("openehr_timestamp(").count(), binds.0.len())
+        let made = aql_sql_with(&aql, &params(), Vec::new(), None);
+        let readings = made.sql.matches("openehr_timestamp(").count();
+        (readings, made.values.0.0.len())
     };
     let (readings, binds) = shape(200);
     assert_eq!(shape(1_000), (readings, binds));
