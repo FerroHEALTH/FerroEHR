@@ -13,6 +13,7 @@ use sea_query::{Expr, Func};
 use crate::aql::error::AqlError;
 use crate::aql::ir::{AggFunc, Coercion, PathTarget, SelectValue};
 
+use super::class::Key;
 use super::expr::iden;
 use super::select::aggregate_mode;
 use super::{Builder, ValueMode};
@@ -113,7 +114,7 @@ impl Builder<'_> {
         // Only numbers add: a text or a date/time has no sum (QUERY master03 §SUM).
         let sum = matches!(
             mode,
-            ValueMode::Value(Coercion::Magnitude) | ValueMode::RawAmount
+            ValueMode::Value(Coercion::Magnitude) | ValueMode::Raw(Key::Amount)
         )
         .then(|| (SHARED_SUM, Func::sum(walk.item.clone())));
         for (name, agg) in [

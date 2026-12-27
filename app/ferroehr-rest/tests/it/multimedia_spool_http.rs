@@ -230,6 +230,15 @@ async fn data_the_spool_gives_back_or_a_uri_keeps_is_stored_as_without_offload()
 #[tokio::test]
 async fn a_party_write_that_cannot_be_read_back_is_answered_as_stored() {
     let (db, offloading, _inline, _engine, _ehr) = routers().await;
+    let uri = format!("{BASE}/demographic/person");
+    let person = crate::demographic_http::person_body().to_string();
+    // The update is judged on its predecessor, so that one is stored whole.
+    let request = common::req("POST", uri.clone())
+        .json(person.clone())
+        .build();
+    let (status, headers, said) = common::send(&offloading, request).await;
+    assert_eq!(status, StatusCode::CREATED, "{said}");
+    let whole = common::etag_uid(&headers);
     // `jsonb` takes the number and the reader of a stored body does not.
     sqlx::raw_sql(
         "CREATE FUNCTION party.unreadable() RETURNS trigger LANGUAGE plpgsql AS \
@@ -240,9 +249,7 @@ async fn a_party_write_that_cannot_be_read_back_is_answered_as_stored() {
     .execute(&db.pool())
     .await
     .expect("a trigger that stores a body no read decodes");
-    let uri = format!("{BASE}/demographic/person");
-    let person = crate::demographic_http::person_body().to_string();
-    let mut uid = String::new();
+    let mut damaged = String::new();
     for (prefer, applied) in [
         ("return=minimal", "return=minimal"),
         ("return=representation", "return=minimal"),
@@ -256,16 +263,30 @@ async fn a_party_write_that_cannot_be_read_back_is_answered_as_stored() {
         assert_eq!(status, StatusCode::CREATED, "{prefer}: {said}");
         assert_eq!(headers["preference-applied"], applied, "{prefer}");
         assert!(headers.contains_key(header::LOCATION), "{prefer}");
-        uid = common::etag_uid(&headers);
+        damaged = common::etag_uid(&headers);
     }
-    let object = uid.split("::").next().expect("an object id");
-    let request = common::req("PUT", format!("{uri}/{object}"))
-        .if_match(format!("\"{uid}\""))
-        .prefer_representation()
-        .json(person)
-        .build();
-    let (status, headers, said) = common::send(&offloading, request).await;
+    let update = |uid: &str| {
+        let object = uid.split("::").next().expect("an object id");
+        common::req("PUT", format!("{uri}/{object}"))
+            .if_match(format!("\"{uid}\""))
+            .prefer_representation()
+            .json(person.clone())
+            .build()
+    };
+    let (status, headers, said) = common::send(&offloading, update(&whole)).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{said}");
     assert_eq!(headers["preference-applied"], "return=minimal");
     assert!(common::etag_uid(&headers).ends_with("::2"), "{headers:?}");
+
+    // An update whose predecessor does not read is refused before its commit.
+    let versions = || async {
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM party.version")
+            .fetch_one(&db.pool())
+            .await
+            .expect("a count")
+    };
+    let before = versions().await;
+    let (status, _, said) = common::send(&offloading, update(&damaged)).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{said}");
+    assert_eq!(versions().await, before, "nothing is stored");
 }

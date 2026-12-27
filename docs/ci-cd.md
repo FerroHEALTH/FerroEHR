@@ -113,9 +113,10 @@ every lane of `nightly.yml` when it carries `ci:heavy`. Adding the label
 starts the run. None of these runs is in `conclusion`.
 
 `nightly-report.yml` reads every scheduled run of CI, Nightly, SonarQube
-Cloud and Fuzz on `main`. A red one files one issue for its workflow, or
-comments on the open one, with the failed jobs and the commits since that
-workflow's previous scheduled run.
+Cloud, Fuzz and the Performance guard on `main`. A red one files one issue for
+its workflow, or comments on the open one, with the failed jobs and the commits
+since that workflow's previous scheduled run. The Performance guard dispatched
+on another branch builds and measures that branch's image.
 
 ## Concurrency
 

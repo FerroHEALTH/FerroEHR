@@ -791,8 +791,8 @@ mod tests {
     }
 
     /// A client CA under `client_auth = "none"`, written or by default, is
-    /// refused at load naming the setting: before 5.5.0 a CA alone meant a
-    /// required client certificate, and under `none` it would ask for none
+    /// refused at load naming the setting: under `none` the listener asks for
+    /// no client certificate, whatever the file says
     /// (GHSA-52mf-qg39-4q4j).
     #[test]
     fn a_client_ca_without_a_client_certificate_policy_is_refused() {

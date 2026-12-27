@@ -1,0 +1,1 @@
+- AQL `matches {a, b}` on the value of an `ELEMENT` gives the rows of `= a OR = b`. Before, a list of dates matched no whole `DV_DATE`, a list of number parameters matched no number, and a list with a number and a string was refused.

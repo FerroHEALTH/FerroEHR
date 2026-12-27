@@ -1,0 +1,1 @@
+- An EHR id written in capitals finds its EHR in AQL with `matches` as it does with `=`. Before, `e/ehr_id/value matches {…}` answered nothing for it.

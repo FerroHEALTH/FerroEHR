@@ -24,7 +24,7 @@ use sea_query::{Alias, BinOper, DynIden, Expr, ExprTrait, Func, IntoIden, Value}
 use openehr_query::lexer::CompOp;
 
 use crate::aql::error::{AqlError, SqlError};
-use crate::aql::ir::{Coercion, EhrField, LeafPath, PathTarget, TypeSet, TypedLit, VersionField};
+use crate::aql::ir::{LeafPath, TypeSet, TypedLit, VersionField};
 use crate::db::iden::{CommitAudit, Node, VersionRow};
 
 use super::compact::{marked_member, root_columns, version_uid_text};
@@ -468,24 +468,6 @@ pub(super) fn type_literals(types: &TypeSet) -> Result<Vec<Expr>, AqlError> {
         members.push(Expr::cust(format!("'{name}'")));
     }
     Ok(members)
-}
-
-/// The coercion an ORDER BY key uses (QUERY master03 §ORDER BY — Ordered types
-/// compare by ordered-magnitude; mirrors the analyzer's leaf typing).
-pub(super) fn order_coercion(target: &PathTarget) -> Coercion {
-    match target {
-        PathTarget::Data(leaf)
-        | PathTarget::EhrStatus(leaf)
-        | PathTarget::Attestations { leaf, .. } => leaf.coercion,
-        PathTarget::Version { field, .. } => field.coercion(),
-        PathTarget::Ehr { field, .. } => {
-            if *field == EhrField::TimeCreated {
-                Coercion::Temporal
-            } else {
-                Coercion::Text
-            }
-        }
-    }
 }
 
 /// A best-effort AQL path string for a `RESULT_SET` column's `path`

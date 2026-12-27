@@ -86,8 +86,9 @@ impl FerroEhrService {
         version_at_time: Option<String>,
     ) -> Result<(RawServiceResponse, SourceRelationships), ServiceError> {
         let pinned = address.tree().is_some() || version_at_time.is_some();
-        let (vo_id, version, at) = self.gated_address(address, version_at_time).await?;
-        let mut resp = self.read_party_raw(kind, vo_id, version, at).await?;
+        let vo_id = address.vo_id;
+        let at = self.gated_at(vo_id, version_at_time.as_deref()).await?;
+        let mut resp = self.read_party_raw(kind, vo_id, address.tree(), at).await?;
         let Some(meta) = resp.meta.as_mut() else {
             return Ok((resp, SourceRelationships::default()));
         };
@@ -368,32 +369,6 @@ impl FerroEhrService {
             .map_err(ServiceError::flattened)
     }
 
-    /// Read a relationship by uid-based id, optionally time-travelled to
-    /// `version_at_time`. A deleted current version reads `Null` (→ `204`).
-    ///
-    /// # Errors
-    /// - [`ServiceError`] mapped from `404`: a care relationship the running
-    ///   request may not read, decided per subject as the care relationship
-    ///   resources decide it ([`RelationshipRead::care`] names each subject a
-    ///   readable one reveals).
-    /// - [`ServiceError::Forbidden`] (`403`) — a policy party and a caller who is
-    ///   no administrator.
-    /// - [`ServiceError`] `precondition_violation` — `version_at_time` does not
-    ///   parse.
-    /// - [`ServiceError`] mapped from `404` — unknown id, wrong kind, or no version
-    ///   at the requested version/instant.
-    /// - [`ServiceError`] on a storage/database fault during the read.
-    pub async fn party_relationship_get(
-        &self,
-        address: UidAddress,
-        version_at_time: Option<String>,
-    ) -> Result<RelationshipRead, ServiceError> {
-        let (vo_id, version, at) = self.gated_address(address, version_at_time).await?;
-        let body = self.read_relationship(vo_id, version, at).await?;
-        let care = self.relationship_revealed(vo_id, Some(&body.body)).await?;
-        Ok(RelationshipRead { body, care })
-    }
-
     /// Update a relationship under a mandatory `If-Match` precondition
     /// (ITS-REST overview §"If-Match and accidental overwrites"), judged on
     /// the write's one gate read.
@@ -483,20 +458,6 @@ impl FerroEhrService {
             .relationship_revealed(vo_id, body.body.get("data"))
             .await?;
         Ok(RelationshipRead { body, care })
-    }
-
-    /// The versioned object and tree position `address` names, with the
-    /// instant `version_at_time` names, once its read passes
-    /// [`Self::policy_read_gate`].
-    async fn gated_address(
-        &self,
-        address: UidAddress,
-        version_at_time: Option<String>,
-    ) -> Result<(VoId, Option<TreeId>, Option<jiff::Timestamp>), ServiceError> {
-        let at = self
-            .gated_at(address.vo_id, version_at_time.as_deref())
-            .await?;
-        Ok((address.vo_id, address.tree(), at))
     }
 
     /// The instant `version_at_time` names, once the read of `vo_id` passes

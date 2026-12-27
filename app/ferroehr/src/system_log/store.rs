@@ -699,7 +699,7 @@ impl AuditStore {
     }
 
     /// Delete every record whose own retention end is on or before `today`,
-    /// and every record that states no end (written before per-record ends)
+    /// and every record that states no end
     /// once it is older than `horizon`; returns the number of reaped rows.
     ///
     /// Regulation (EU) 2025/327 Annex II 3.4 asks for periods by category and

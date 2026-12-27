@@ -42,10 +42,6 @@ use crate::system_log::event::{
 };
 use crate::system_log::fhir_accessor::accessor;
 use crate::system_log::message::AuditContext;
-
-/// The canonical-URL prefix of the IHE BALP profiles (v1.1.4).
-pub const BALP_PROFILE_BASE: &str = "https://profiles.ihe.net/ITI/BALP/StructureDefinition";
-
 /// The namespace of the openEHR object ids (BASE 1.3.0 `OBJECT_ID.value`) an
 /// access record names its data entity by, written as
 /// `entity[data].what.identifier.system`.

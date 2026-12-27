@@ -120,19 +120,6 @@ impl FerroEhrService {
         &self.access_policy
     }
 
-    /// Bring the access policy in force up to date before the request path
-    /// decides anything: a read when a policy write was notified or the
-    /// listener is down, and no database work otherwise.
-    ///
-    /// # Errors
-    /// `service_overloaded` (`503`) when the policy store does not answer.
-    pub async fn refresh_access_policy(&self) -> Result<(), ServiceError> {
-        self.access_policy
-            .refresh_if_stale()
-            .await
-            .map_err(|error| ServiceError::overloaded("the access policy could not be read", error))
-    }
-
     /// Read the newest version and install it when this replica does not hold
     /// it, whatever the listener says.
     ///

@@ -1,0 +1,1 @@
+- AQL answers a version of a branch by its id, as in `VERSION v[uid/value = '…::2.1.1']`. Before, such a query with the id in its text was refused with `400`.

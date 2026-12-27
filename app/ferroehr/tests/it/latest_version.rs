@@ -421,3 +421,98 @@ async fn only_a_read_at_a_time_enters_by_the_index_over_the_commit_times() {
         render(&plan)
     );
 }
+
+/// The uids `aql` answers for the EHR of `store`, `$uid` bound to `uid`.
+async fn versions(store: &Received, aql: &str, uid: &str) -> Value {
+    let mut request = ferroehr::service::query::request::AqlQueryRequest {
+        ehr_ids: vec![store.ehr],
+        ..Default::default()
+    };
+    if aql.contains("$uid") {
+        request.parameters.insert("uid".to_owned(), json!(uid));
+    }
+    store
+        .svc
+        .execute_aql(aql, None, &request)
+        .await
+        .expect("the query runs")
+        .result_set
+        .to_value()
+        .expect("a RESULT_SET")["rows"]
+        .take()
+}
+
+/// AQL names a version of a branch by its id as one of the trunk (QUERY master03
+/// §Version predicate, #8462), with the id in the text or as a parameter.
+#[tokio::test]
+async fn aql_answers_a_version_of_a_branch_by_its_id() {
+    let store = Received::new().await;
+    let received = store.uid(FOREIGN, "2");
+    let branch = store.correct(&received).await.expect("the correction");
+    assert_eq!(branch, store.uid(LOCAL, "2.1.1"));
+    for (uid, latest) in [(&branch, true), (&received, false)] {
+        for value in [format!("'{uid}'"), "$uid".to_owned()] {
+            for (version, filter, found) in [
+                (format!("v[uid/value={value}]"), String::new(), true),
+                (
+                    "v[ALL_VERSIONS]".to_owned(),
+                    format!(" WHERE v/uid/value = {value}"),
+                    true,
+                ),
+                (
+                    "v[LATEST_VERSION]".to_owned(),
+                    format!(" WHERE v/uid/value = {value}"),
+                    latest,
+                ),
+            ] {
+                let aql = format!(
+                    "SELECT v/uid/value, c/uid/value FROM EHR e CONTAINS VERSION {version} \
+                     CONTAINS COMPOSITION c{filter}"
+                );
+                let expected = if found {
+                    json!([[uid, uid]])
+                } else {
+                    json!([])
+                };
+                assert_eq!(versions(&store, &aql, uid).await, expected, "{aql}");
+            }
+        }
+    }
+}
+
+/// A version named by its id is read through the index on the text of the ids,
+/// whether it is on the trunk or a branch (#8462).
+#[tokio::test]
+async fn a_version_of_a_branch_enters_by_the_index_over_the_ids() {
+    let store = Received::new().await;
+    let pool = store.db.pool();
+    let received = store.uid(FOREIGN, "2");
+    let branch = store.correct(&received).await.expect("the correction");
+    for _ in 0..CHANGES {
+        store
+            .svc
+            .create_composition(store.ehr, uv(&composition("another"), "249", None))
+            .await
+            .expect("another composition");
+    }
+    sqlx::query("ANALYZE")
+        .execute(&pool)
+        .await
+        .expect("the statistics");
+    for uid in [&received, &branch] {
+        let aql = format!(
+            "SELECT v/uid/value FROM EHR e CONTAINS VERSION v[uid/value='{uid}'] \
+             CONTAINS COMPOSITION c"
+        );
+        let plan = explain_aql(&pool, aql_sql(&aql, Vec::new())).await;
+        let plan = scans(&crate::served_q::query_plan(&plan));
+        assert!(
+            on(&plan, "version_hot")
+                .iter()
+                .any(|scan| scan.index.as_deref() == Some("idx_version_hot_uid")
+                    && scan.index_cond.is_some()),
+            "{aql}:\n{}",
+            render(&plan)
+        );
+    }
+}

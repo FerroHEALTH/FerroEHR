@@ -229,13 +229,11 @@ async fn an_open_relationship_takes_the_default_period_of_the_policy_version_con
         Some("2026-12-01"),
         "the caller fact ends there"
     );
-    let stored = reader
-        .party_relationship_get(crate::fixtures::at(stay.to_string()), None)
+    let stored = crate::fixtures::relationship_now(&reader, stay.to_string())
         .await
-        .expect("the stay reads")
-        .body;
+        .expect("the stay reads");
     assert_eq!(
-        stored.body["time_validity"], open["time_validity"],
+        stored["data"]["time_validity"], open["time_validity"],
         "the committed version stays as it was sent"
     );
 

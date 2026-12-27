@@ -322,7 +322,7 @@ ferroehr party delete
 ferroehr party-binding rekey
 ferroehr pmir undone-merges | undone-merge | decide
 ferroehr access-log erase
-ferroehr definitions delete-template | delete-archetype | delete-artefact | delete-query
+ferroehr definitions delete-template | delete-archetype | delete-artefact | delete-query | repair-artefact
 ferroehr audit-delivery list | retry | retry-all | dismiss | forget
 ```
 

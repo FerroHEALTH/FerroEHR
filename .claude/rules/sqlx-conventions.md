@@ -55,8 +55,8 @@ use it). **Not sea-orm.** Target PostgreSQL 19, with 18.0+ supported (`db::serve
 - **v6.0.0 is a baseline (owner decision 2026-11-20, #6139).** The v5 sets
   were retired whole: each schema starts again from one baseline that creates
   every object once, in its final shape (`000N_baseline_<subject>.sql`), and
-  `RETIRED_SETS` refuses a v5 database by name with the way forward (a new
-  database, the records moved through the archive dump and load). From the
+  `RETIRED_SETS` refuses a database a version before 6 made in one sentence:
+  version 6 needs a new, empty one. From the
   v6.0.0 tag the baseline is append-only like any shipped file. The templates
   under `migrations/templates/` are no migration: the guard judges the files
   they render into.
@@ -98,8 +98,8 @@ use it). **Not sea-orm.** Target PostgreSQL 19, with 18.0+ supported (`db::serve
 - `ferroehr::db::prepare` bootstraps the schemas and runs the sets in
   order (`ext`, `clinical`, `party`, `audit`); each keeps its own
   `_sqlx_migrations` table, and a database whose bookkeeping matches a
-  `RETIRED_SETS` signature is refused at boot, as predating the storage
-  rewrite or as a v5 database.
+  `RETIRED_SETS` signature is refused at boot, as made by a version
+  before 6.
 - `sea-query` `Iden` table/column definitions (`db/iden.rs`) + hand-written
   row-mapping structs (over the generated `openehr-rm` types) — no ORM/codegen.
 

@@ -176,6 +176,7 @@ impl Pending {
             count: self.count,
             ehr_ids: self.ehr_ids.into_iter().collect(),
             parties_unnamed: false,
+            ehrs_unnamed: false,
         });
         event.request_id = None;
         event.ehr_id = None;

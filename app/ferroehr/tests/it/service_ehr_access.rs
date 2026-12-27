@@ -452,46 +452,6 @@ async fn each_reader_kind_reads_or_finds_nothing() {
     }
 }
 
-/// An EHR left without an `EHR_ACCESS` gets the default one at boot, and an
-/// EHR that holds one is left alone.
-#[tokio::test]
-async fn a_missing_ehr_access_is_restored_at_boot() {
-    let (db, svc, ehr_id, _guardian) = setup().await;
-    let other = crate::fixtures::create_ehr(&svc).await;
-    let pool = db.pool();
-    let vo: uuid::Uuid =
-        sqlx::query_scalar("SELECT vo_id FROM vo_head WHERE ehr_id = $1 AND kind = 'EHR_ACCESS'")
-            .bind(ehr_id)
-            .fetch_one(&pool)
-            .await
-            .expect("the EHR_ACCESS head");
-    for statement in [
-        "DELETE FROM node WHERE vo_id = $1",
-        "DELETE FROM version WHERE vo_id = $1",
-        "DELETE FROM vo_head WHERE vo_id = $1",
-    ] {
-        sqlx::query(statement)
-            .bind(vo)
-            .execute(&pool)
-            .await
-            .expect("drop the EHR_ACCESS");
-    }
-    assert_eq!(svc.restore_default_ehr_access().await.expect("restored"), 1);
-    assert_eq!(
-        svc.restore_default_ehr_access().await.expect("none left"),
-        0
-    );
-    for ehr in [ehr_id, other] {
-        let read = openehr_its::json::to_canonical_value(
-            &svc.ehr_read(ehr).await.expect("the EHR reads").body,
-        );
-        assert!(
-            read["ehr_access"]["id"]["value"].is_string(),
-            "{ehr} holds an EHR_ACCESS"
-        );
-    }
-}
-
 /// The default `EHR_ACCESS` definition of the scheme is stored at boot when
 /// absent and kept at every later boot.
 #[tokio::test]

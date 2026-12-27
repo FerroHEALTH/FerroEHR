@@ -60,19 +60,6 @@ impl ArchetypeKey {
             major,
         }
     }
-
-    /// Reads the key of an archetype HRID in either era's form:
-    /// `openEHR-EHR-OBSERVATION.lipid_panel.v1` (BASE `base_types` master05
-    /// §Archetype Identifiers) or `[ns::]publisher-package-class.concept
-    /// .vMAJOR.MINOR.PATCH` (AM `AOM2` master07.05 §Physical Archetype
-    /// Identifier).
-    ///
-    /// `None` when the text is not an archetype HRID at all (an at/id-code, an
-    /// arbitrary string).
-    #[must_use]
-    pub fn from_hrid(hrid: &str) -> Option<Self> {
-        decompose_hrid(hrid).map(|q| q.key)
-    }
 }
 
 /// The version precision of an archetype reference, BASE
@@ -431,15 +418,19 @@ mod tests {
         ArchetypeKey::new(Some(namespace), "openEHR-EHR-OBSERVATION", concept, major)
     }
 
+    /// The interface key of an archetype HRID.
+    fn key_of(hrid: &str) -> Option<ArchetypeKey> {
+        decompose_hrid(hrid).map(|q| q.key)
+    }
+
     /// Both identifier eras read into a case-folded interface key that drops
     /// minor and patch and keeps the namespace (BASE `artefact_identification`
     /// master07 §Referencing: a namespace is never a wildcard).
     #[test]
     fn hrid_forms_read_into_one_interface_key_per_namespace() {
-        let legacy = ArchetypeKey::from_hrid("openEHR-EHR-OBSERVATION.Lipid_Panel.v1");
-        let physical = ArchetypeKey::from_hrid("openEHR-EHR-OBSERVATION.lipid_panel.v1.4.2");
-        let namespaced =
-            ArchetypeKey::from_hrid("org.openEHR::openEHR-EHR-OBSERVATION.lipid_panel.v1.0.0");
+        let legacy = key_of("openEHR-EHR-OBSERVATION.Lipid_Panel.v1");
+        let physical = key_of("openEHR-EHR-OBSERVATION.lipid_panel.v1.4.2");
+        let namespaced = key_of("org.openEHR::openEHR-EHR-OBSERVATION.lipid_panel.v1.0.0");
         assert_eq!(legacy.as_ref(), Some(&key("lipid_panel", 1)));
         assert_eq!(physical.as_ref(), Some(&key("lipid_panel", 1)));
         assert_eq!(
@@ -449,11 +440,11 @@ mod tests {
         assert_ne!(namespaced, physical, "a namespace is part of the identity");
         // A differing major is a different interface (master07 §Referencing).
         assert_ne!(
-            ArchetypeKey::from_hrid("openEHR-EHR-OBSERVATION.lipid_panel.v2"),
+            key_of("openEHR-EHR-OBSERVATION.lipid_panel.v2"),
             Some(key("lipid_panel", 1))
         );
         // An at-code is not an HRID.
-        assert_eq!(ArchetypeKey::from_hrid("at0001"), None);
+        assert_eq!(key_of("at0001"), None);
     }
 
     /// The version form comes from the identifier's own text: one, two or three

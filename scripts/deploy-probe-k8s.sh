@@ -20,7 +20,7 @@
 #   scripts/deploy-probe-k8s.sh                # install, probe, tear down
 #   scripts/deploy-probe-k8s.sh --keep-up      # leave the release for poking at
 #   scripts/deploy-probe-k8s.sh --production-only  # only the P-K8S-PROD-* family
-#   scripts/deploy-probe-k8s.sh --bridge-only  # the release and the P-K8S-BRIDGE-* family
+#   scripts/deploy-probe-k8s.sh --bridge-only  # the release and the P-K8S-BRIDGE-* and P-K8S-HL7V2-* families
 #   scripts/deploy-probe-k8s.sh --ehr-index-only  # the release and the P-K8S-INDEX-* family
 #   scripts/deploy-probe-k8s.sh --lifecycle-only  # the release and the P-K8S-LIFE-* family
 #   scripts/deploy-probe-k8s.sh --backup-only  # the release and the P-K8S-BACKUP-* family
@@ -115,6 +115,8 @@ COMPOSE_PROJECT="ferroehr-probe-k8s"
 . scripts/deploy-probes/kubernetes.sh
 # shellcheck source=scripts/deploy-probes/kubernetes_ehr_index.sh
 . scripts/deploy-probes/kubernetes_ehr_index.sh
+# shellcheck source=scripts/deploy-probes/kubernetes_bridge_hl7v2.sh
+. scripts/deploy-probes/kubernetes_bridge_hl7v2.sh
 # shellcheck source=scripts/deploy-probes/kubernetes_lifecycle.sh
 . scripts/deploy-probes/kubernetes_lifecycle.sh
 # shellcheck source=scripts/deploy-probes/kubernetes_backup.sh

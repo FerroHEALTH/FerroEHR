@@ -155,14 +155,17 @@ async fn a_whole_data_value_compares_with_a_literal_of_its_kind() {
     seed(&svc, &ehr, whole_values()).await;
     let none = BTreeMap::new;
     let cases: [(&str, &[&str]); 16] = [
-        // a date literal: the whole DV_DATE and DV_DATE_TIME by their instant
+        // a date literal: the whole DV_DATE and DV_DATE_TIME by their instant, and
+        // a DV_TEXT by its string (QUERY master03 §LIKE; #8495)
         (" > '9999-12-31'", &[]),
-        (" = '2022-03-01'", &["date"]),
+        (" = '2022-03-01'", &["date", "text"]),
         (" > '2022-03-02'", &["date_time"]),
-        (" >= '2022-02-28'", &["date", "date_time"]),
-        // a time literal: the whole DV_TIME
+        (" >= '2022-02-28'", &["date", "date_time", "text"]),
+        // a time literal: the whole DV_TIME, and under `>` a DV_TEXT that sorts after
+        // it, as the table of answers that change says (changelog.d/8488-*.md: "by the
+        // text, so `unknown` comes after the date and is a row")
         (" = '04:05:06'", &["time"]),
-        (" > '00:00'", &["time"]),
+        (" > '00:00'", &["time", "text"]),
         // a number: the magnitude or value of a whole numeric DV_ORDERED
         (" = 82.0", &["quantity"]),
         (" = 14", &["proportion"]),
@@ -175,7 +178,7 @@ async fn a_whole_data_value_compares_with_a_literal_of_its_kind() {
         ),
         // a value of another kind never compares, and no JSON text is read
         (" = 'original value'", &[]),
-        (" < 'zzz'", &[]),
+        (" < 'zzz'", &["text"]),
         (" = false", &[]),
         (" < true", &[]),
     ];

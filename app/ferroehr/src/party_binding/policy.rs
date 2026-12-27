@@ -21,13 +21,6 @@ use crate::storage::structure::archetype_parts;
 
 /// The archetype of a system's `AGENT`.
 pub const AGENT_ARCHETYPE: &str = "openEHR-DEMOGRAPHIC-AGENT.system.v1";
-
-/// The path of the `ELEMENT` holding a system `AGENT`'s client identifier.
-pub const AGENT_CLIENT_PATH: &str = "/details[id2]/items[id3]";
-
-/// The `DV_IDENTIFIER.type` of a system `AGENT`'s OAuth 2.0 `client_id`.
-pub const AGENT_CLIENT_TYPE: &str = "client_id";
-
 /// The acts-for `PARTY_RELATIONSHIP` archetype.
 pub const ACTS_FOR_ARCHETYPE: &str = "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.acts_for.v1";
 

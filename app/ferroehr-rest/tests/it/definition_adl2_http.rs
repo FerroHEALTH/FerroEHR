@@ -99,6 +99,42 @@ async fn upload_minimal_returns_201_and_location_only() {
     );
 }
 
+/// A term binding nobody could verify is stored, and the answer says so (AOM2
+/// `master03` §Validity Rules, VETDF).
+#[tokio::test]
+async fn upload_names_the_term_bindings_nobody_verified() {
+    let (_pg, app) = common::app(common::api_config(false)).await;
+    let bound = format!(
+        "{}    term_bindings = <\n        [\"SNOMED-CT\"] = <\n            [\"id1\"] = \
+         <http://snomed.info/id/50121007>\n        >\n    >\n",
+        source()
+    );
+    for (source, count) in [
+        (bound, Some("not-checked=1")),
+        (
+            adl2_source(
+                "operational_template",
+                "openEHR-EHR-COMPOSITION.t_unbound.v1.0.0",
+            ),
+            None,
+        ),
+    ] {
+        let mut req = upload_req(None);
+        *req.body_mut() = Body::from(source);
+        let (status, headers, body) = send(&app, req).await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        let named = |name: &str| headers.get(name).map(|v| v.to_str().unwrap());
+        assert_eq!(named("ferroehr-notices"), count);
+        assert_eq!(
+            named("ferroehr-unverified-bindings"),
+            count.map(|_| {
+                "\"http://snomed.info/id/50121007\";key=\"id1\";terminology=\"SNOMED-CT\";\
+                 system=\"http://snomed.info/sct\";reason=no-terminology-server"
+            })
+        );
+    }
+}
+
 #[tokio::test]
 async fn upload_representation_returns_source_text() {
     let (_pg, app) = common::app(common::api_config(false)).await;

@@ -133,9 +133,6 @@ pub enum AuditError {
     /// request could not be sent.
     #[error("audit transport error")]
     Transport(#[source] Box<dyn std::error::Error + Send + Sync>),
-    /// The ITI-20 ATX:FHIR Feed answered a non-success status.
-    #[error("the FHIR audit feed answered {0}")]
-    FeedRejected(http::StatusCode),
     /// The local Audit Record Repository write/reap failed.
     #[error("audit store error")]
     Store(#[from] sqlx::Error),

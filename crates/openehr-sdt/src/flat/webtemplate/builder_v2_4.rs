@@ -422,7 +422,16 @@ fn build_children(
             }
         }
         let declared = children.len();
-        for attr in implicit::interval_parts_v2_4(&node.rm_type, co_attributes(co)) {
+        // OPT2 drops a prohibited attribute and keeps its path (master03 §Flattening).
+        let prohibited = prohibited_under(ctx.prohibited, path);
+        let implicit = implicit::any_element_value_v2_4(&node.rm_type, co_attributes(co))
+            .into_iter()
+            .chain(implicit::interval_parts_v2_4(
+                &node.rm_type,
+                co_attributes(co),
+            ))
+            .filter(|attr| !prohibited.contains(&attr.rm_attribute_name));
+        for attr in implicit {
             build_attribute_children(ctx, term, &attr, node, &mut children, path);
         }
         children

@@ -83,16 +83,14 @@ impl FerroEhrService {
                  change them with a CONTRIBUTION"
             )));
         }
-        let committed = self
-            .replace_ehr_access_settings(
-                ehr_id,
-                (vo_id, tip, current.canonical),
-                settings,
-                "EHR_ACCESS settings repair",
-            )
-            .await?;
-        self.emit_mark_access(EventActionCode::Update, ehr_id, Some(vo_id), ACT)
-            .await?;
+        let record = self.mark_record(EventActionCode::Update, ehr_id, Some(vo_id), ACT);
+        let replacing = self.replace_ehr_access_settings(
+            ehr_id,
+            (vo_id, tip, current.canonical),
+            settings,
+            "EHR_ACCESS settings repair",
+        );
+        let committed = Box::pin(self.recorded_beside(record, replacing)).await?;
         Ok(self.version_meta(
             ehr_id,
             committed.vo_id,
@@ -137,26 +135,22 @@ impl FerroEhrService {
         }
         let level = marked_level(&settings)
             .or_else(|| current.canonical.get("settings").and_then(marked_level));
-        let committed = self
-            .replace_ehr_access_settings(
-                ehr_id,
-                (vo_id, tip, current.canonical),
-                settings,
-                "EHR_ACCESS settings committed on the person's instruction",
-            )
-            .await?;
-        if self.audit_enabled() {
-            let mut record = self.mark_record(EventActionCode::Update, ehr_id, None, SETTINGS);
-            // NOTE: draft access control, Refusals: setting or clearing a marking is an entry
-            // naming the level, the one set or, for a clearing, the one cleared (#6057).
-            record.decided = level.map(|level| {
-                Box::new(crate::access_eval::record::Decision {
-                    confidentiality: Some(level),
-                    ..crate::access_eval::record::Decision::default()
-                })
-            });
-            self.record_access(record).await?;
-        }
+        let mut record = self.mark_record(EventActionCode::Update, ehr_id, None, SETTINGS);
+        // NOTE: draft access control, Refusals: setting or clearing a marking is an entry
+        // naming the level, the one set or, for a clearing, the one cleared (#6057).
+        record.decided = level.map(|level| {
+            Box::new(crate::access_eval::record::Decision {
+                confidentiality: Some(level),
+                ..crate::access_eval::record::Decision::default()
+            })
+        });
+        let replacing = self.replace_ehr_access_settings(
+            ehr_id,
+            (vo_id, tip, current.canonical),
+            settings,
+            "EHR_ACCESS settings committed on the person's instruction",
+        );
+        let committed = Box::pin(self.recorded_beside(record, replacing)).await?;
         Ok(self.version_meta(
             ehr_id,
             committed.vo_id,

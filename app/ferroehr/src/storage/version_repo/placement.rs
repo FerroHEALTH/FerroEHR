@@ -37,8 +37,8 @@ pub struct TipRow {
     pub lifecycle_state: String,
     /// The tip's commit instant (`version.committed_at`).
     pub committed_at: jiff::Timestamp,
-    /// The tip's `content_digest`; `None` on a logical delete and on a row
-    /// written before the column existed, which is never shared.
+    /// The tip's `content_digest`; `None` on a logical delete, which is
+    /// never shared.
     pub content_digest: Option<Vec<u8>>,
     /// The version whose node rows hold the tip's content: its own, or the
     /// one it shares (`version.content_key`, #4415).

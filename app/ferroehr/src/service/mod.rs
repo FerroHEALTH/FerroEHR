@@ -247,7 +247,7 @@ pub struct FerroEhrService {
     pub(in crate::service) ehr_index: ehr_index::provider::EhrIndexProvider,
     /// The operational-policy admin registers in force: the audit category
     /// map and the EHDS Art. 3(3) access delay, each at
-    /// its default in [`Self::new`] until [`Self::refresh_policy_registers`]
+    /// its default in [`Self::new`] until [`Self::confirm_policy`]
     /// reads the stored versions.
     pub(in crate::service) registers: Arc<crate::policy_register::LiveRegisters>,
     /// The controller's `ACCESS_POLICY` in force, at no version in

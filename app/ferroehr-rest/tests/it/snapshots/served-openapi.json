@@ -3239,6 +3239,18 @@
                   "type": "string"
                 },
                 "description": "`<base_path>/definition/archetype/adl2/<archetype_id>`: the URL of the stored archetype."
+              },
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): how many term bindings of the artefact nobody could verify, as `not-checked=<count>`; absent when there is none."
+              },
+              "ferroehr-unverified-bindings": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION: those bindings, a list of structured field strings (RFC 9651), each the bound term with the `key` it is bound to, its `terminology`, the code `system` asked about and the `reason`: `no-terminology-server`, `unreachable` or `unknown-to-server`. AOM2 `VETDF` asks for this warning. A long list is cut at 4 KiB, and `ferroehr-notices` still counts all."
               }
             },
             "content": {
@@ -4330,7 +4342,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The notices of the version, OUR OWN payload shape, `application/json` only. A `not-checked` entry is a code whose `terminology` has another name than the ones the template constrains it to (`constrained_to`). Two names can mean one terminology (BASE base_types, §\"Equivalence\"), so the code was accepted. Of an imported version, the reason `server-not-asked` marks a code whose value set, named in `constrained_to`, only a terminology server knows: an import does not ask it. An imported version can also carry `template-missing`, with the `template_id` this server holds no operational template for, and `template-refused`, with the `violations` a commit would refuse it for.",
+            "description": "The notices of the version, OUR OWN payload shape, `application/json` only. A `not-checked` entry is a code whose `terminology` has another name than the ones the template constrains it to (`constrained_to`). Two names can mean one terminology (BASE base_types, §\"Equivalence\"), so the code was accepted. Three reasons mark a code whose value set, named in `constrained_to`, only a terminology server knows: `no-terminology-server` when none is configured, `unreachable` when it gave no answer, and `unknown-to-server` when it knows not the value set or the terminology. Of an imported version `server-not-asked` marks one: an import does not ask the server. An imported version can also carry `template-missing`, with the `template_id` this server holds no operational template for, and `template-refused`, with the `violations` a commit would refuse it for.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7120,6 +7132,18 @@
                   "type": "string"
                 },
                 "description": "`return=minimal` | `return=identifier` | `return=representation` — the preference the service honoured. \"The service MAY include a `Preference-Applied` header in the response … to indicate that the client's preference has been honored\" (`Requests_and_responses.md` §\"Representation details negotiation\")."
+              },
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): how many term bindings of the artefact nobody could verify, as `not-checked=<count>`; absent when there is none."
+              },
+              "ferroehr-unverified-bindings": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION: those bindings, a list of structured field strings (RFC 9651), each the bound term with the `key` it is bound to, its `terminology`, the code `system` asked about and the `reason`: `no-terminology-server`, `unreachable` or `unknown-to-server`. AOM2 `VETDF` asks for this warning. A long list is cut at 4 KiB, and `ferroehr-notices` still counts all."
               }
             },
             "content": {

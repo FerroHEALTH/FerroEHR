@@ -187,6 +187,52 @@ pub async fn replace_former(
     Ok(replaced.rows_affected() > 0)
 }
 
+/// The stored artefact whose HRID equals `hrid` case-insensitively, with the
+/// parent its row names, or `None`.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn held(
+    tx: &mut PgConnection,
+    hrid: &str,
+) -> Result<Option<(ArtefactRow, Option<String>)>, StorageError> {
+    let row = sqlx::query(
+        "SELECT hrid, kind, adl, parent_hrid FROM adl2_artefact WHERE lower(hrid) = lower($1)",
+    )
+    .bind(hrid)
+    .fetch_optional(tx)
+    .await?;
+    row.map(|row| {
+        let artefact = ArtefactRow {
+            hrid: row.try_get("hrid")?,
+            kind: row.try_get("kind")?,
+            adl: row.try_get("adl")?,
+        };
+        Ok((artefact, row.try_get("parent_hrid")?))
+    })
+    .transpose()
+}
+
+/// Gives the artefact stored under exactly `hrid` the identifier `derived` and
+/// the parent `parent`; its source stays.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn correct(
+    tx: &mut PgConnection,
+    hrid: &str,
+    derived: &str,
+    parent: Option<&str>,
+) -> Result<(), StorageError> {
+    sqlx::query("UPDATE adl2_artefact SET hrid = $2, parent_hrid = $3 WHERE hrid = $1")
+        .bind(hrid)
+        .bind(derived)
+        .bind(parent)
+        .execute(tx)
+        .await?;
+    Ok(())
+}
+
 /// Delete the artefact stored under exactly `hrid`.
 ///
 /// # Errors

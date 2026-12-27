@@ -245,7 +245,7 @@ async fn ehr_write_response(
         meta: Some(meta),
     };
     stored
-        .answer(async {
+        .answer(|| async {
             // The create-time stash holds the body built from the commit; a
             // full read answers when the entry is gone.
             let ehr = state.backend().ehr_created_object(ehr_id).await?;

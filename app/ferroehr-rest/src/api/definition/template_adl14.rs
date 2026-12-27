@@ -121,7 +121,7 @@ pub(super) async fn upload(state: &AppState, parts: &RequestParts) -> Result<Res
         h,
         (created, created),
         Some(Named::TemplateId(&template_id)),
-        async {
+        || async {
             match representation {
                 Some(fmt) if fmt != WireFormat::CanonicalXml => {
                     web_template_response(state, &template_id, fmt, created).await
