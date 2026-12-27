@@ -98,6 +98,7 @@ fn flat_input_err(e: &openehr_sdt::flat::error::FlatError) -> RestError {
         FlatError::MalformedPath { .. }
             | FlatError::UnknownContext(_)
             | FlatError::OtherSuffixConflict(_)
+            | FlatError::GivenTwice { .. }
             | FlatError::RawWithoutType { .. }
     );
     let msg = format!(
