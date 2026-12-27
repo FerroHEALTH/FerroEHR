@@ -2274,6 +2274,42 @@ async fn a_projected_episode_relationship_the_copy_has_not_seen_admits_nothing()
     );
 }
 
+/// A `SELECT DISTINCT` of whole objects over the population shows none of an EHR
+/// the caller may not read, and its record names the EHRs it shows the ids of or
+/// says that they are unnamed (#8518).
+#[tokio::test]
+async fn a_distinct_of_whole_objects_records_whom_it_served() {
+    let world = Box::pin(World::new()).await;
+    world
+        .settings(
+            0,
+            &settings("open", &[directive("opt_out", "deny", &json!({}))], &[]),
+        )
+        .await;
+    let ask = Ask::of(&world, CallerKind::AccessService);
+    for (cell, from, rows_each) in [
+        ("c", "FROM EHR e CONTAINS COMPOSITION c", 2),
+        ("e/ehr_status", "FROM EHR e", 1),
+    ] {
+        for named in [false, true] {
+            let id = if named { "e/ehr_id/value, " } else { "" };
+            let aql = format!("SELECT DISTINCT {id}{cell} {from}");
+            let outcome = run_query(&world, &ask, &request_of(&ask), &aql, None).await;
+            assert_eq!(outcome.served_rows, 2 * rows_each, "{aql}");
+            let mut served = outcome.served_ehrs;
+            served.sort();
+            let mut expected: Vec<(String, u64)> = world.ehrs[1..]
+                .iter()
+                .filter(|_| named)
+                .map(|(ehr, _, _)| (ehr.0.to_string(), rows_each))
+                .collect();
+            expected.sort();
+            assert_eq!(served, expected, "{aql}");
+            assert_eq!(outcome.served_unnamed, !named, "{aql}");
+        }
+    }
+}
+
 /// A `SELECT DISTINCT` names the EHRs its rows show the `ehr_id` of, each judged
 /// as a direct read of it is, and the one EHR its text names; one that shows no
 /// id says that its EHRs are unnamed (#8430).
