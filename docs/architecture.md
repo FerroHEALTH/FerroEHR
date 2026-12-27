@@ -945,12 +945,12 @@ the same statement, the jsonb cell PostgreSQL builds beside each rendered
 cell and requires the two to be the same bytes. No openEHR spec governs the rendering: our own
 design. A path whose candidate
 types are mixed (an `ELEMENT`'s whole `DATA_VALUE`) compares and orders by
-keys read off each value's own `_type` (`aql::sql::coerce`): a number against
+keys read off each value's own `_type` (`aql::sql::class`): a number against
 a JSON number or the magnitude of a whole numeric `DV_ORDERED`, an ISO 8601
-date/time against the instant of a whole `DV_DATE`, `DV_TIME` or
-`DV_DATE_TIME` of its kind, text against a JSON scalar, and never the
-serialized JSON; AQL 1.1.0 leaves this open, so the reading is our own
-(#5751). A Real binds as its shortest round-trip decimal cast to `numeric`,
+date/time against the instant of a `DV_DATE`, `DV_TIME` or `DV_DATE_TIME` of
+its kind, any other text against a JSON scalar, and never the serialized
+JSON; a whole text, code, identifier or Boolean is unknown to a literal. AQL
+1.1.0 leaves this open, so the reading is our own (#5751, #8495). A Real binds as its shortest round-trip decimal cast to `numeric`,
 never through `float8` (#5753). The emitter uses no
 jsonpath item methods (their date/time conversions depend on the session
 TimeZone and are not index-legal), no `JSON_TABLE`, and one GIN index,
@@ -990,7 +990,16 @@ value the comparison reads, so an anchor removes work and no row. The
 comparisons of one leaf share one anchor, so a window reads the rows inside
 it. A `matches` over a list of strings reads as the equalities it lists
 (QUERY master03 §matches), so it takes the equality anchor with the members
-as an `IN` list, when every member could anchor its equality (#6084). In a
+as an `IN` list, when every member could anchor its equality (#6084). A date or
+a date-time in it equals every stored one of the same instant, whatever its
+offset, format or precision (`aql::sql::class`), so its anchor also reads one
+range of texts per format around its day, held to the instant
+(`aql::sql::instants`, #8488); a list of more than 128 separate days joins the
+closest. The dates of a list are bound as one array and read once a statement.
+A time of day has no such anchor: a stored one may carry any offset (RM
+`data_types` master07 §General Approach), so its text may start with any hour,
+and an equality with a text that may be a time, `2026` and `12` included, is
+tested on the rows the rest of the statement keeps. In a
 demographic query that reads the latest version, an equality of a party's
 `relationships/target/id/value` with a text that names a party enters
 through the open rows of `party_relationship_target`, which hold the party

@@ -253,6 +253,7 @@ pub(crate) fn events(
         count: 2,
         ehr_ids: vec![EHR.to_owned()],
         parties_unnamed: false,
+        ehrs_unnamed: false,
     });
     let mut query = AuditEvent::new(
         EventActionCode::Execute,

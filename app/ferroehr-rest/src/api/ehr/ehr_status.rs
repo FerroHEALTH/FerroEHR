@@ -19,7 +19,6 @@ use openehr_rm::prelude::EhrStatus;
 
 use ferroehr::error::ServiceError;
 use ferroehr::service::ehr::object::EhrObject;
-use ferroehr::service::response::{ResourceMeta, ServiceResponse};
 
 use ferroehr::versioning::object_version_id::parse_uid_based_id;
 
@@ -28,7 +27,7 @@ use crate::api::ehr::EhrObjectType;
 use crate::api::item_tags;
 use crate::negotiate;
 use crate::overview::error::RestError;
-use crate::overview::negotiate::resource::Tree;
+use crate::overview::negotiate::resource::{Stored, Tree};
 use crate::overview::version_id::{parse_ehr_id, parse_version_uid, require_if_match};
 use crate::state::AppState;
 
@@ -152,24 +151,26 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
     uv.tags = tags.clone();
     match Box::pin(state.backend().replace_ehr_status(ehr_id, uv)).await {
         Ok(meta) => {
-            let written =
-                if negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation) {
-                    Some(super::written_object(&state, ehr_id, EhrObject::Status, &meta).await)
-                } else {
-                    None
-                };
-            let (h, repr) = negotiate::prefer::stored(h, written);
-            let repr = repr.unwrap_or_default();
-            let resp = ServiceResponse::new(repr, meta);
-            let mut resp = negotiate::resource::write_rm::<EhrStatus>(
-                &h,
-                &base,
-                no_content,
-                ok,
-                Some("ehr_status"),
-                &resp,
-                openehr_its::xml::LOCATABLE_ROOT,
-            );
+            let stored = Stored {
+                headers: h,
+                base_path: &base,
+                tree: Tree::Ehr,
+                segment: Some("ehr_status"),
+                statuses: (no_content, ok),
+                meta: Some(&meta),
+            };
+            let mut resp = stored
+                .answer(|| async {
+                    let written =
+                        super::written_object(&state, ehr_id, EhrObject::Status, &meta).await?;
+                    Ok(negotiate::body::respond_rm::<EhrStatus>(
+                        h,
+                        ok,
+                        &written,
+                        openehr_its::xml::LOCATABLE_ROOT,
+                    ))
+                })
+                .await;
             item_tags::echo_written(&mut resp, &tags);
             Ok(resp)
         }

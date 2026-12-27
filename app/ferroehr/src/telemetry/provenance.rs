@@ -39,7 +39,8 @@ pub const SERVER_VERSION: &str = env!("FERROEHR_SERVER_VERSION");
 /// without prefix", which 1.2.0 is not yet. Reported by management `/info`, the
 /// System Options manifest and `/status`.
 pub const ITS_REST: &str = openehr_its::SPEC_VERSION;
-/// The AQL (QUERY) specification version.
+/// The AQL (QUERY) specification version: that of the development text
+/// `docs/VERSIONS.md` pins, which no release number is asked of here.
 pub const AQL: &str = openehr_query::SPEC_VERSION;
 /// The openEHR Reference Model version.
 ///
@@ -99,6 +100,20 @@ mod tests {
         // (#1943) — pinned here so a table edit is a visible identity change.
         assert_eq!(openehr_rm::Generation::V1_1.spec_version(), "1.1.0");
         assert_eq!(openehr_base::Generation::V1_2.spec_version(), "1.2.0");
+    }
+
+    /// The AQL version the server reports is the one `docs/VERSIONS.md` pins.
+    #[test]
+    fn the_aql_version_is_the_pinned_one() {
+        let pins = include_str!("../../../../docs/VERSIONS.md");
+        let row = pins
+            .lines()
+            .find(|line| line.starts_with("| QUERY (AQL) |"))
+            .expect("the QUERY row of the pin matrix");
+        assert!(
+            row.starts_with(&format!("| QUERY (AQL) | **{AQL} development**")),
+            "{row}"
+        );
     }
 
     /// A build no release lane marked reports its commit beside the package

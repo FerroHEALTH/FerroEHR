@@ -10,6 +10,7 @@
 
 pub mod access_log;
 mod analyze;
+mod brackets;
 pub mod cell;
 pub mod constraints;
 pub mod error;
@@ -20,6 +21,7 @@ mod ir_impl;
 pub mod join;
 pub mod lineage;
 mod lower;
+mod operand;
 mod read;
 pub mod redact;
 pub mod sql;

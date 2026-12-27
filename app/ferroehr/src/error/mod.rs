@@ -644,6 +644,21 @@ pub fn its_json_admits(data: &serde_json::Value) -> bool {
         && openehr_its::json::validate_canonical(data, SchemaRoot::EveryClass).is_ok()
 }
 
+/// Whether a stored document or VERSION is an incomplete one with no XML form.
+///
+/// Its content lacks a value its RM class demands and is otherwise valid (RM
+/// common master06 §Incomplete Content).
+#[must_use]
+#[expect(
+    clippy::disallowed_types,
+    reason = "owner-approved 2026-08-03 (#1694): service-surface signatures over stored canonical \
+              fragments and dynamic shapes"
+)]
+pub fn stored_incomplete(stored: &serde_json::Value) -> bool {
+    openehr_its::json::reject_undeclared_keys(stored).is_ok()
+        && crate::versioning::body::lacks_values(stored)
+}
+
 impl ServiceError {
     /// The same failure with a storage, driver or acquire failure classified
     /// into the refusal it answers: a `409` conflict, an

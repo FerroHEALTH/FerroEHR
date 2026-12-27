@@ -48,7 +48,7 @@ impl<'a> Held<'a> {
     pub(super) fn new(body: &'a Value, lifecycle: &str) -> Self {
         Self {
             body,
-            incomplete: matches!(lifecycle, state::INCOMPLETE | state::ABANDONED),
+            incomplete: state::may_lack_values(lifecycle),
         }
     }
 }

@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
-use crate::ids::EhrId;
+use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::service::response::ServiceResponse;
 use crate::service::version_update::{HeaderTags, WriteRequest};
@@ -24,6 +24,7 @@ use crate::service::write::{Materials, Resolved, first_attempt};
 use crate::storage::version_repo::gate::{self, Ask, Gate, Shape, Target};
 use crate::storage::version_repo::guarded::{DirectorySlot, Guard};
 use crate::system_log::event::EventActionCode;
+use crate::system_log::recorder::{WriteRecorder, current};
 use crate::validation::versioned::{item_ref_roots, judge_folder_item_refs, local_item_refs};
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
@@ -182,6 +183,7 @@ impl FerroEhrService {
         let (refs, items, preceding) = (&refs, &items, &preceding);
         let (materials, unresolved, validated) = (&materials, &unresolved, &validated);
         let unsigned = &AtomicBool::new(false);
+        let recorder = &current().filter(|_| self.records_writes());
         let committed = self
             .commit_gated(&self.pool, tags, move || {
                 async move |conn| {
@@ -222,7 +224,9 @@ impl FerroEhrService {
                         ));
                     };
                     let (folder, not_stored) = kept.put_into(folder, &mut envelope.signature)?;
-                    unsigned.store(not_stored, Ordering::Relaxed);
+                    if not_stored {
+                        self.note_unsigned((ehr_id, target.vo_id), recorder.as_ref(), unsigned);
+                    }
                     Ok(Write::new(
                         Some(ehr_id),
                         Change::modify(target.vo_id, Kind::Folder, folder, None, None, envelope),
@@ -238,8 +242,12 @@ impl FerroEhrService {
                     .object_marked(target.restricted))
                 }
             })
-            .await?;
-        if unsigned.load(Ordering::Relaxed) {
+            .await;
+        if let Some(recorder) = recorder {
+            drop(recorder.take_deferred());
+        }
+        let committed = committed?;
+        if recorder.is_none() && unsigned.load(Ordering::Relaxed) {
             self.emit_mark_access(
                 EventActionCode::Update,
                 ehr_id,
@@ -249,6 +257,28 @@ impl FerroEhrService {
             .await?;
         }
         Ok(self.committed_response(ehr_id, &committed))
+    }
+
+    /// Notes in `noted` that the update of the directory `vo_id` leaves out its
+    /// client signature, and the first time hands the record of it to
+    /// `recorder`, so it joins the commit and a stored directory always has it.
+    fn note_unsigned(
+        &self,
+        (ehr_id, vo_id): (EhrId, VoId),
+        recorder: Option<&WriteRecorder>,
+        noted: &AtomicBool,
+    ) {
+        if !noted.swap(true, Ordering::Relaxed)
+            && let Some(recorder) = recorder
+        {
+            let action = EventActionCode::Update;
+            recorder.defer(vec![self.mark_record(
+                action,
+                ehr_id,
+                Some(vo_id),
+                UNSIGNED,
+            )]);
+        }
     }
 
     /// Logically delete the EHR's directory (a new `523|deleted|` version, RM

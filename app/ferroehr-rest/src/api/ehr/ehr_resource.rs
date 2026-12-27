@@ -26,6 +26,7 @@ use ferroehr::storage::access_projection::EhrSubject;
 use crate::api::RequestParts;
 use crate::extensions::access::admission;
 use crate::negotiate;
+use crate::negotiate::resource::{Stored, Tree};
 use crate::overview::error::RestError;
 use crate::overview::version_id::parse_ehr_id;
 use crate::state::AppState;
@@ -97,7 +98,7 @@ pub(crate) async fn create(state: AppState, parts: RequestParts) -> Result<Respo
     // metadata-less envelope, so `Last-Modified` survives to the wire.
     let request = create_request(h, status, state.config().api.system_id())?;
     let (ehr_id, meta) = Box::pin(state.backend().create_ehr_meta(request)).await?;
-    ehr_write_response(&state, h, &base, ehr_id, meta).await
+    Ok(ehr_write_response(&state, h, &base, ehr_id, &meta).await)
 }
 
 /// The `ehr_create_with_id` operation.
@@ -119,7 +120,7 @@ pub(crate) async fn create_with_id(
     let status = negotiate::decode::optional_rm_value::<EhrStatus>(h, &parts.body)?;
     let request = create_request(h, status, state.config().api.system_id())?;
     let meta = Box::pin(state.backend().create_ehr_with_id_meta(ehr_id, request)).await?;
-    ehr_write_response(&state, h, &base, ehr_id, meta).await
+    Ok(ehr_write_response(&state, h, &base, ehr_id, &meta).await)
 }
 
 /// The `ehr_get_by_id` operation.
@@ -235,23 +236,28 @@ async fn ehr_write_response(
     h: &http::HeaderMap,
     base: &str,
     ehr_id: EhrId,
-    meta: ResourceMeta,
-) -> Result<Response, RestError> {
-    let body = if negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation) {
-        // `ehr_created_object` serves the just-committed EHR body from the
-        // create-time stash (built from the commit results), avoiding the
-        // `ehr_summary` re-read; it falls back to a full read on a stash miss.
-        Some(state.backend().ehr_created_object(ehr_id).await?)
-    } else {
-        None
+    meta: &ResourceMeta,
+) -> Response {
+    let created = StatusCode::CREATED;
+    let stored = Stored {
+        headers: h,
+        base_path: base,
+        tree: Tree::Ehr,
+        segment: None,
+        statuses: (created, created),
+        meta: Some(meta),
     };
-    Ok(negotiate::resource::write_typed(
-        h,
-        base,
-        (StatusCode::CREATED, StatusCode::CREATED),
-        None,
-        &meta,
-        body.as_ref(),
-        super::EHR_ROOT_TAG,
-    ))
+    stored
+        .answer(|| async {
+            // The create-time stash holds the body built from the commit; a
+            // full read answers when the entry is gone.
+            let ehr = state.backend().ehr_created_object(ehr_id).await?;
+            Ok(negotiate::body::respond_typed(
+                h,
+                created,
+                &ehr,
+                super::EHR_ROOT_TAG,
+            ))
+        })
+        .await
 }

@@ -14,7 +14,7 @@ use crate::service::FerroEhrService;
 use crate::service::demographic::support;
 use crate::service::demographic::template::demographic_rules;
 use crate::service::demographic::validate::Container;
-use crate::service::response::{RawServiceResponse, ReadBody, ServiceResponse};
+use crate::service::response::{RawServiceResponse, ReadBody, ResourceMeta, ServiceResponse};
 use crate::service::version_update::{HeaderTags, WriteRequest};
 use crate::service::write::Resolved;
 use crate::system_log::event::AuditEvent;
@@ -22,6 +22,7 @@ use crate::versioning::Kind;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::body::Body;
 use crate::versioning::change::{Change, Committed, CommittedContribution};
+use crate::versioning::object_version_id::object_version_id;
 
 impl FerroEhrService {
     /// The checks of a direct demographic write of `request`, of `kind`, as
@@ -145,21 +146,31 @@ impl FerroEhrService {
     }
 }
 
-/// The answer to a direct demographic write: `served` with the committed
-/// identity, or the stored version `read_back` reads when there is none.
+/// The answer to a stored demographic write: `served` with the committed
+/// identity, or what `read_back` reads when there is none.
 ///
-/// # Errors
-/// An identifier fault of the committed version, or `read_back`'s.
+/// The identity and the commit instant come from the commit (RM common
+/// master06 §Committal and Audits), and the caller passes the body it wrote
+/// only when [`support::commit_rewrites_body`] says the commit stores it
+/// unchanged, so the answer is the one a read of the version gives.
 pub(super) async fn demographic_answer(
     served: Option<Body>,
     committed: &Committed,
     read_back: impl Future<Output = Result<ServiceResponse, ServiceError>>,
-) -> Result<ServiceResponse, ServiceError> {
-    match served {
-        Some(body) => Ok(support::committed_response(
-            body.into_canonical(),
-            committed,
-        )?),
-        None => read_back.await,
-    }
+) -> ServiceResponse {
+    let (vo_id, system_id) = (committed.vo_id, &committed.creating_system_id);
+    let uid = object_version_id(vo_id, system_id, committed.tree);
+    let meta = ResourceMeta::new(String::new(), uid).with_last_modified(committed.time_committed);
+    let body = async {
+        match served {
+            Some(body) => Ok(support::inject_uid(
+                body.into_canonical(),
+                vo_id,
+                system_id,
+                committed.tree,
+            )?),
+            None => Ok(read_back.await?.body),
+        }
+    };
+    ServiceResponse::stored(meta, body).await
 }

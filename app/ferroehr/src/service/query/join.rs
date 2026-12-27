@@ -305,6 +305,7 @@ impl FerroEhrService {
             rows,
             served_ehrs: served,
             settled_ehrs: clinical.settled_ehrs.clone(),
+            ehrs_unnamed: false,
             served_origins: Vec::new(),
             origin_count: 0,
             served_content: Vec::new(),

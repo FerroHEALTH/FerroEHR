@@ -253,6 +253,27 @@ impl RawServiceResponse {
 }
 
 impl ServiceResponse {
+    /// The answer to a write that is stored as `meta` names it: `body`, or
+    /// `null` when it cannot be read back.
+    ///
+    /// It is no `Result`, and takes what is read after the commit as a future
+    /// of its own, so nothing that fails there turns the write into an error.
+    ///
+    /// NOTE: ITS-REST overview, HTTP status codes, `201` is "The request has been fulfilled".
+    pub(crate) async fn stored(
+        meta: ResourceMeta,
+        body: impl Future<Output = Result<Value, crate::error::ServiceError>>,
+    ) -> Self {
+        let body = body.await.unwrap_or_else(|error| {
+            tracing::warn!(
+                error = %crate::error::ErrorChain::new(&error),
+                "a stored write is answered without its representation, which could not be read"
+            );
+            Value::Null
+        });
+        Self::new(body, meta)
+    }
+
     /// A bodyless response carrying resource metadata: the delete outcome,
     /// which returns the deleted `version_uid` in `ETag` and `Location`
     /// (`204_COMPOSITION_deleted.yaml`).

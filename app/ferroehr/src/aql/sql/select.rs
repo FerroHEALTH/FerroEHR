@@ -25,9 +25,8 @@ use crate::aql::ir::{
 };
 use crate::db::iden::VersionRow;
 
-use super::expr::{
-    col, iden, leaf_path_string, literal_value, order_coercion, to_jsonb, type_cond,
-};
+use super::class::Key;
+use super::expr::{col, iden, leaf_path_string, literal_value, to_jsonb, type_cond};
 use super::from::BoundEdge;
 use super::{Builder, CellKind, ColumnSpec, ValueMode};
 
@@ -476,19 +475,21 @@ pub(super) fn aggregate_mode(func: AggFunc, target: &PathTarget) -> ValueMode {
         // either String, Date, Time, Integer or Real, and it
         // will also determine the return type" (QUERY master03
         // §MIN, §MAX) — never a forced numeric magnitude. A date/time of the
-        // record is compared by its instant and answered as it is stored.
-        AggFunc::Min | AggFunc::Max => match (order_coercion(target), target) {
+        // record is compared by its instant and answered as it is stored, and a
+        // mixed-type leaf by the class of each value.
+        AggFunc::Min | AggFunc::Max => match (target.coercion(), target) {
             (coercion, PathTarget::Version { .. } | PathTarget::Ehr { .. }) => {
                 ValueMode::Value(coercion)
             }
             (Coercion::Temporal, _) => ValueMode::Dated,
+            (Coercion::Raw, _) => ValueMode::Raw(Key::Extreme),
             (coercion, _) => ValueMode::Value(coercion),
         },
         // SUM/AVG accept Integer/Real only (§SUM, §AVG); the
         // analyzer rejects a non-numeric leaf, and a mixed-type leaf adds
         // only numbers and amounts, refusing any other value it meets.
-        AggFunc::Sum | AggFunc::Avg if order_coercion(target) == Coercion::Raw => {
-            ValueMode::RawAmount
+        AggFunc::Sum | AggFunc::Avg if target.coercion() == Coercion::Raw => {
+            ValueMode::Raw(Key::Amount)
         }
         AggFunc::Sum | AggFunc::Avg => ValueMode::Value(Coercion::Magnitude),
     }
@@ -571,6 +572,9 @@ impl Builder<'_> {
                     self.aggregate_over(func, target, distinct)?,
                 ))
             }
+            Some(target) if aggregate_mode(func, target) == ValueMode::Raw(Key::Extreme) => Ok(
+                super::class::extreme_answer(self.aggregate_over(func, target, distinct)?),
+            ),
             Some(target) => self.aggregate_over(func, target, distinct),
         }
     }

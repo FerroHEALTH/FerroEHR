@@ -256,7 +256,7 @@ impl FerroEhrService {
             jobs.push(Job {
                 version: noticed(vo_id, version, Vec::new()),
                 data: Arc::clone(&version.data),
-                incomplete: version.lifecycle_state == state::INCOMPLETE,
+                incomplete: state::may_lack_values(&version.lifecycle_state),
                 template,
                 unasked,
             });

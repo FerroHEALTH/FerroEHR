@@ -12,11 +12,12 @@ use openehr_its::rest::runtime::ApiError;
 use openehr_its::xml::runtime::ToXml;
 use serde::de::DeserializeOwned;
 
-use ferroehr::service::response::{RawServiceResponse, ReadBody, ResourceMeta, ServiceResponse};
+use ferroehr::service::response::{RawServiceResponse, ResourceMeta, ServiceResponse};
 
 use super::body::{empty, respond_read, respond_rm, respond_typed};
 use super::coding::Precompressed;
-use super::prefer::write_negotiated;
+use super::prefer::{Named, answer_stored, at_hand, shown};
+use crate::overview::error::RestError;
 
 /// Format an HTTP-date (RFC 7231 IMF-fixdate, always GMT) for `Last-Modified`.
 pub(crate) fn http_date(at: jiff::Timestamp) -> String {
@@ -154,7 +155,7 @@ pub(crate) fn not_modified(
 /// the `Location` of the version this request created (overview §Location:
 /// "resource creation … or redirect responses"; an openEHR update commits a
 /// new VERSION, which is a newly created resource at that URL).
-pub(crate) fn set_resource_headers(
+fn set_resource_headers(
     resp: &mut Response,
     base_path: &str,
     tree: Tree,
@@ -168,86 +169,80 @@ pub(crate) fn set_resource_headers(
     }
 }
 
-/// Render a create/update response honouring `Prefer` and setting the
-/// versioning + `Location` headers.
-pub(crate) fn write_rm<T>(
-    headers: &HeaderMap,
-    base_path: &str,
-    minimal_status: StatusCode,
-    repr_status: StatusCode,
-    segment: Option<&str>,
-    resp: &ServiceResponse,
-    root_tag: &str,
-) -> Response
-where
-    T: DeserializeOwned + ToXml,
-{
-    let mut out = write_negotiated(
-        headers,
-        minimal_status,
-        repr_status,
-        resp.meta.as_ref().map(|m| m.uid.as_str()),
-        |status| respond_rm::<T>(headers, status, &resp.body, root_tag),
-    );
-    if let Some(meta) = &resp.meta {
-        set_resource_headers(&mut out, base_path, Tree::Ehr, segment, meta);
+/// A write that is stored, and what its answer names: the one door through
+/// which a versioned write of any route is answered.
+///
+/// Both answers are a [`Response`] and no `Result`, and run what the route
+/// reads and renders on their own, so nothing that fails after the
+/// commit turns a stored write into an error ([`answer_stored`]).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Stored<'a> {
+    /// The headers of the request.
+    pub(crate) headers: &'a HeaderMap,
+    /// The path the `Location` starts with.
+    pub(crate) base_path: &'a str,
+    /// The tree the resource lives under.
+    pub(crate) tree: Tree,
+    /// The path segment of the resource's kind.
+    pub(crate) segment: Option<&'a str>,
+    /// The status without a body and with a representation.
+    pub(crate) statuses: (StatusCode, StatusCode),
+    /// The identity of the stored version.
+    pub(crate) meta: Option<&'a ResourceMeta>,
+}
+
+impl Stored<'_> {
+    /// The answer the request's `Prefer` asks for, whose `representation` is
+    /// read and rendered only when it is asked for.
+    ///
+    /// The representation is boxed when it runs, so no route carries it on its stack.
+    pub(crate) async fn answer<R>(self, representation: impl FnOnce() -> R) -> Response
+    where
+        R: Future<Output = Result<Response, RestError>>,
+    {
+        let named = self.meta.map(|meta| Named::Uid(&meta.uid));
+        self.identified(answer_stored(self.headers, self.statuses, named, representation).await)
     }
-    out
-}
 
-/// As [`write_rm`], over the typed RM value `body` a representation renders;
-/// `None` when the caller asked for no representation, which then never
-/// renders one.
-pub(crate) fn write_typed<T>(
-    headers: &HeaderMap,
-    base_path: &str,
-    (minimal_status, repr_status): (StatusCode, StatusCode),
-    segment: Option<&str>,
-    meta: &ResourceMeta,
-    body: Option<&T>,
-    root_tag: &str,
-) -> Response
-where
-    T: serde::Serialize + ToXml,
-{
-    let mut out = write_negotiated(
-        headers,
-        minimal_status,
-        repr_status,
-        Some(meta.uid.as_str()),
-        |status| match body {
-            Some(body) => respond_typed(headers, status, body, root_tag),
-            None => empty(status),
-        },
-    );
-    set_resource_headers(&mut out, base_path, Tree::Ehr, segment, meta);
-    out
-}
+    /// The answer that carries `representation` whatever `Prefer` says, for a
+    /// form the `Accept` chose.
+    pub(crate) async fn shown<R>(self, representation: impl FnOnce() -> R) -> Response
+    where
+        R: Future<Output = Result<Response, RestError>>,
+    {
+        self.identified(shown(self.statuses.0, Box::pin(representation())).await)
+    }
 
-/// As [`write_rm`], over a read body that may still be the stored canonical
-/// text ([`respond_read`]).
-pub(crate) fn write_read_rm<T>(
-    headers: &HeaderMap,
-    base_path: &str,
-    statuses: (StatusCode, StatusCode),
-    segment: Option<&str>,
-    meta: &ResourceMeta,
-    read: (ReadBody, Precompressed),
-    root_tag: &str,
-) -> Response
-where
-    T: DeserializeOwned + ToXml,
-{
-    let (minimal_status, repr_status) = statuses;
-    let mut out = write_negotiated(
-        headers,
-        minimal_status,
-        repr_status,
-        Some(meta.uid.as_str()),
-        |status| respond_read::<T>(headers, status, read, root_tag),
-    );
-    set_resource_headers(&mut out, base_path, Tree::Ehr, segment, meta);
-    out
+    /// [`Self::answer`] over the canonical `body` of the RM type `T` the
+    /// service answered the write with, `null` when it could not read it back.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "owner-approved 2026-08-03 (#1694): ServiceResponse::body, the canonical fragment \
+                  the service answered the write with"
+    )]
+    pub(crate) async fn answer_rm<T>(self, body: &serde_json::Value, root_tag: &str) -> Response
+    where
+        T: DeserializeOwned + ToXml,
+    {
+        self.answer(|| async {
+            let body = at_hand(body)?;
+            Ok(respond_rm::<T>(
+                self.headers,
+                self.statuses.1,
+                body,
+                root_tag,
+            ))
+        })
+        .await
+    }
+
+    /// `out` with the versioning headers and the `Location` of the version.
+    fn identified(self, mut out: Response) -> Response {
+        if let Some(meta) = self.meta {
+            set_resource_headers(&mut out, self.base_path, self.tree, self.segment, meta);
+        }
+        out
+    }
 }
 
 /// Render a `200 OK` read of a single spec-typed RM object, additionally
@@ -319,7 +314,7 @@ pub(crate) fn error_with_meta(
     meta: Option<&ResourceMeta>,
     tree: Tree,
 ) -> Response {
-    let mut out = crate::overview::error::RestError::from(error).into_response();
+    let mut out = RestError::from(error).into_response();
     if let Some(meta) = meta {
         set_versioning_headers(&mut out, meta, tree);
     }
@@ -355,6 +350,26 @@ mod tests {
     }
 
     const BASE: &str = "/ferroehr/rest/openehr/v1";
+
+    async fn write_rm<T: DeserializeOwned + ToXml>(
+        headers: &HeaderMap,
+        base_path: &str,
+        minimal: StatusCode,
+        representation: StatusCode,
+        segment: Option<&str>,
+        resp: &ServiceResponse,
+        root_tag: &str,
+    ) -> Response {
+        let stored = Stored {
+            headers,
+            base_path,
+            tree: Tree::Ehr,
+            segment,
+            statuses: (minimal, representation),
+            meta: resp.meta.as_ref(),
+        };
+        stored.answer_rm::<T>(&resp.body, root_tag).await
+    }
 
     fn etag(resp: &Response) -> Option<String> {
         resp.headers()
@@ -393,8 +408,8 @@ mod tests {
         ResourceMeta::new(ehr.to_owned(), uid.to_owned())
     }
 
-    #[test]
-    fn write_rm_minimal_is_headers_only() {
+    #[tokio::test]
+    async fn write_rm_minimal_is_headers_only() {
         use openehr_rm::prelude::Composition;
         let value = serde_json::json!({"_type": "COMPOSITION"});
         let resp = ServiceResponse::new(value, meta("e1", "v::s::1"));
@@ -406,7 +421,8 @@ mod tests {
             Some("composition"),
             &resp,
             "composition",
-        );
+        )
+        .await;
         assert_eq!(out.status(), StatusCode::CREATED);
         assert_eq!(etag(&out).as_deref(), Some("W/\"v::s::1\""));
         assert_eq!(
@@ -417,8 +433,8 @@ mod tests {
         assert_eq!(preference_applied(&out).as_deref(), Some("return=minimal"));
     }
 
-    #[test]
-    fn write_rm_representation_returns_body() {
+    #[tokio::test]
+    async fn write_rm_representation_returns_body() {
         use openehr_rm::prelude::Composition;
         let value = serde_json::json!({"_type": "COMPOSITION"});
         let resp = ServiceResponse::new(value, meta("e1", "v::s::2"));
@@ -431,7 +447,8 @@ mod tests {
             Some("composition"),
             &resp,
             "composition",
-        );
+        )
+        .await;
         assert_eq!(out.status(), StatusCode::OK);
         assert_eq!(content_type(&out).as_deref(), Some(APPLICATION_JSON));
         assert_eq!(etag(&out).as_deref(), Some("W/\"v::s::2\""));
@@ -494,7 +511,8 @@ mod tests {
             Some("composition"),
             &resp,
             "composition",
-        );
+        )
+        .await;
         assert_eq!(out.status(), StatusCode::OK);
         assert_eq!(content_type(&out).as_deref(), Some(APPLICATION_JSON));
         assert_eq!(etag(&out).as_deref(), Some("W/\"v::s::9\""));
@@ -522,7 +540,8 @@ mod tests {
             Some("composition"),
             &resp,
             "composition",
-        );
+        )
+        .await;
         assert_eq!(out.status(), StatusCode::CREATED);
         assert_eq!(
             preference_applied(&out).as_deref(),
@@ -539,8 +558,8 @@ mod tests {
     /// return=identifier` over an empty body (overview §Representation details
     /// negotiation: the header indicates the preference that "has been
     /// honored").
-    #[test]
-    fn write_rm_identifier_without_meta_declares_minimal() {
+    #[tokio::test]
+    async fn write_rm_identifier_without_meta_declares_minimal() {
         use openehr_rm::prelude::Composition;
         let resp = ServiceResponse::plain(serde_json::Value::Null);
         let h = headers(&[("prefer", "return=identifier")]);
@@ -552,7 +571,8 @@ mod tests {
             Some("composition"),
             &resp,
             "composition",
-        );
+        )
+        .await;
         assert_eq!(
             preference_applied(&out).as_deref(),
             Some("return=minimal"),
@@ -576,7 +596,8 @@ mod tests {
             Some("contribution"),
             &resp,
             "contribution",
-        );
+        )
+        .await;
         assert_eq!(
             out.status(),
             StatusCode::OK,
@@ -592,8 +613,8 @@ mod tests {
         assert_eq!(body, serde_json::json!({ "uid": "c::s::1" }));
     }
 
-    #[test]
-    fn write_rm_contribution_identifier_without_meta_declares_minimal() {
+    #[tokio::test]
+    async fn write_rm_contribution_identifier_without_meta_declares_minimal() {
         let resp = ServiceResponse::plain(serde_json::Value::Null);
         let h = headers(&[("prefer", "return=identifier")]);
         let out = write_rm::<openehr_rm::prelude::Contribution>(
@@ -604,7 +625,8 @@ mod tests {
             Some("contribution"),
             &resp,
             "contribution",
-        );
+        )
+        .await;
         assert_eq!(preference_applied(&out).as_deref(), Some("return=minimal"));
         assert_eq!(out.status(), StatusCode::NO_CONTENT);
     }

@@ -35,7 +35,8 @@ use crate::system_log::middleware::{AccessContext, Caller, fill_access, fill_com
 
 /// The access records for everything the response served beyond the
 /// addressed object: [`AuditServedEhrs`] and [`AuditServedParties`], the
-/// parties of a read that served several in `operation`, its own record.
+/// parties of a read that served several in `operation`, its own record, which
+/// also says when the response served EHRs or parties it does not name.
 #[expect(
     clippy::too_many_arguments,
     reason = "the operation's record and the parts every record of the request is filled from"
@@ -50,6 +51,21 @@ pub(super) fn records(
     timestamp: jiff::Timestamp,
     access: &AccessContext,
 ) -> Vec<AuditEvent> {
+    let extensions = resp.extensions();
+    let ehrs_unnamed = extensions
+        .get::<AuditServedEhrs>()
+        .is_some_and(|served| served.unnamed);
+    let parties_unnamed = extensions
+        .get::<AuditServedParties>()
+        .is_some_and(|served| served.unnamed);
+    if ehrs_unnamed || parties_unnamed {
+        operation.summary = Some(Summary {
+            count: operation.result_count.unwrap_or_default(),
+            ehr_ids: Vec::new(),
+            parties_unnamed,
+            ehrs_unnamed,
+        });
+    }
     let mut records = served_ehr_records(state, resp, op, caller, client_ip, timestamp, access);
     records.extend(served_party_records(
         operation, resp, op, caller, client_ip, timestamp, access, state,
@@ -78,6 +94,8 @@ pub struct AuditServedEhrs {
     /// The statement that served them, named and never quoted, which each
     /// EHR's access-log entry names.
     query: Option<QueryNaming>,
+    /// Whether the response served EHRs it does not name here.
+    unnamed: bool,
 }
 
 impl AuditServedEhrs {
@@ -111,6 +129,14 @@ impl AuditServedEhrs {
         if held.query.is_none() {
             held.query = query;
         }
+    }
+
+    /// Records on `resp` that it served EHRs it does not name, which its
+    /// operation's record then says.
+    pub fn leave_unnamed(resp: &mut Response) {
+        resp.extensions_mut()
+            .get_or_insert_default::<Self>()
+            .unnamed = true;
     }
 
     /// The served EHRs with their served-row counts, in first-served order.
@@ -188,6 +214,7 @@ fn served_ehr_records(
         served,
         content,
         query,
+        unnamed: _,
     }) = resp.extensions().get::<AuditServedEhrs>()
     else {
         return Vec::new();
@@ -224,8 +251,7 @@ fn served_ehr_records(
 /// Several become the members of `operation`'s one entry, so they cost no
 /// record each and none is returned. One alone gets the record a read of it by
 /// id writes, under the operation's own event type, and so does each party of
-/// an operation on an EHR, whose entry is that EHR's. Parties the response
-/// served unnamed are said on `operation` itself.
+/// an operation on an EHR, whose entry is that EHR's.
 #[expect(
     clippy::too_many_arguments,
     reason = "the operation's record and the parts every record of the request is filled from"
@@ -243,13 +269,6 @@ fn served_party_records(
     let Some(served) = resp.extensions().get::<AuditServedParties>() else {
         return Vec::new();
     };
-    if served.unnamed {
-        operation.summary = Some(Summary {
-            count: operation.result_count.unwrap_or_default(),
-            ehr_ids: Vec::new(),
-            parties_unnamed: true,
-        });
-    }
     if served.parties().len() > 1
         && operation.ehr_id.is_none()
         && operation.entry == EntryScope::ByDomain

@@ -1,0 +1,1 @@
+- An incomplete version that lacks a value the XML schema demands answers `406` as XML, and the answer names JSON. It answered `500`.

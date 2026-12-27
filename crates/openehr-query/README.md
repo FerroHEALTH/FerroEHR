@@ -1,12 +1,12 @@
 # openehr-query
 
-**A hand-written openEHR AQL 1.1 front end for Rust**: lexer, parser, and
+**A hand-written openEHR AQL 1.2 (development) front end for Rust**: lexer, parser, and
 typed AST for the Archetype Query Language — native `logos` + `chumsky`, no
 ANTLR runtime.
 
 ## What it provides
 
-- A complete AQL 1.1 lexer and parser producing a typed AST (`SELECT`,
+- A complete AQL 1.2 (development) lexer and parser producing a typed AST (`SELECT`,
   `FROM`/`CONTAINS`, `WHERE`, `ORDER BY`, `LIMIT`, path expressions with
   predicates, parameters, functions), corpus-validated against the official
   grammar's example set.
@@ -49,7 +49,7 @@ The package version is the crate's **own independent SemVer line** — it
 tracks this implementation's code and moves freely with fixes and
 improvements, never with the vendored openEHR specification. The implemented
 spec version is always available at runtime as the crate-level constant
-`openehr_query::SPEC_VERSION` (`"1.1.0"` — QUERY/AQL), independent of the
+`openehr_query::SPEC_VERSION` (`"1.2.0"`, the development text of AQL), independent of the
 package version.
 
 ## Minimum supported Rust version
@@ -74,6 +74,6 @@ Apache-2.0.
 ## Part of FerroEHR
 
 This crate is the query-language layer of [FerroEHR](https://github.com/FerroHEALTH/FerroEHR), a pure-Rust,
-openEHR-spec-conformant Clinical Data Repository (ITS-REST 1.1.0 + AQL 1.1 on
+openEHR-spec-conformant Clinical Data Repository (ITS-REST 1.1.0 + AQL 1.2 on
 PostgreSQL 18). The crates are usable standalone; FerroEHR is the reference
 consumer.

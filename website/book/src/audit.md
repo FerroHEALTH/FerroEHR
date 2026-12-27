@@ -162,17 +162,19 @@ Two kinds of AQL query are recorded without whose data they read. The record
 says who asked, when, the outcome and how many rows were served, so the access
 log of the person concerned does not show the query:
 
-- **`SELECT DISTINCT`,** where an extra column changes which rows are distinct.
-  Its record names an EHR only where the query itself names it by its `ehr_id`.
-  Over parties it names none.
+- **`SELECT DISTINCT` without the ids,** where an extra column would change which
+  rows are distinct. Select `e/ehr_id/value`, or over parties the `uid/value` of
+  each party (of one class, so not `FROM PARTY`), and the record names whom the
+  rows came from. An EHR the query or the request names by its `ehr_id` is named
+  too.
 - **An aggregate that read more than 10,000 rows of parties,** such as a `COUNT`
   over `FROM PERSON`, and one whose parties could not be read back. Its record
   names none of them. A row is a party, or with `CONTAINS` one thing found
   inside it, so a party with three identities is three rows of
   `FROM PERSON p CONTAINS PARTY_IDENTITY i`.
 
-Where the parties are unnamed, the record says so: `parties_unnamed` in its
-`summary`.
+The record of such a query says so in its `summary`: `ehrs_unnamed` or
+`parties_unnamed`.
 
 In every release from 5.1.0 to 6.0.0-rc17 no query over parties named the
 parties it served. Whose data

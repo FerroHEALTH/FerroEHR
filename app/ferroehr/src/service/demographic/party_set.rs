@@ -84,7 +84,10 @@ impl FerroEhrService {
         let mut changes = Vec::with_capacity(parties.len());
         for (index, party) in parties.into_iter().enumerate() {
             let kind = support::kind_of(party.kind);
-            let incomplete = party.lifecycle_state.as_deref() == Some(lifecycle::state::INCOMPLETE);
+            let incomplete = party
+                .lifecycle_state
+                .as_deref()
+                .is_some_and(lifecycle::state::may_lack_values);
             let body = decoded(kind, party.body, incomplete).map_err(|e| e.for_member(index))?;
             self.demographic_body_check(
                 kind,

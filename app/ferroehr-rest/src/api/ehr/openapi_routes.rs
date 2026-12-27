@@ -2326,6 +2326,10 @@ guarded_handler! {
     /// CONTRIBUTION, with a new `ORIGINAL_VERSION`. The committal
     /// headers `openehr-version` / `openehr-audit-details` are accepted and merged
     /// into that commit (`Requests_and_responses.md` §openehr-version-and-audit-details).
+    ///
+    /// The `openehr-item-tag` and `openehr-version-item-tag` headers do not apply to a
+    /// FOLDER (same document, §"openehr-item-tag and openehr-version-item-tag"): the
+    /// server ignores them on the request, stores no tag from them and returns neither.
     #[utoipa::path(
         put, path = "/ehr/{ehr_id}/directory", tag = "DIRECTORY",
         params(
@@ -2402,14 +2406,7 @@ guarded_handler! {
                             committed through the CONTRIBUTION endpoint. `time_committed` \
                             \"is always set by the server\", and an omitted \
                             `system_id` defaults to the server's configured \
-                            identifier."),
-            ("openehr-item-tag" = Option<String>, Header,
-             description = parameters::DIRECTORY_ITEM_TAG),
-            ("openehr-version-item-tag" = Option<String>, Header,
-             description = "Item tags to set on the new FOLDER VERSION; an empty \
-                            value removes all (same section, \"Usage in Requests\"). \
-                            MAY be echoed back in the response header of the same \
-                            name.")
+                            identifier.")
         ),
         request_body(
             content(
@@ -2471,18 +2468,6 @@ guarded_handler! {
                                     `return=representation` — the preference the \
                                     service honoured (§\"Representation details \
                                     negotiation\")."),
-                    ("openehr-item-tag" = String,
-                     description = "Echo of the ITEM_TAG list now stored on the \
-                                    directory's VERSIONED_OBJECT, present only when \
-                                    the request carried the header \
-                                    (§\"openehr-item-tag and \
-                                    openehr-version-item-tag\", \"Usage in \
-                                    Responses\")."),
-                    ("openehr-version-item-tag" = String,
-                     description = "Echo of the ITEM_TAG list now stored on the new \
-                                    FOLDER VERSION, present only when the request \
-                                    carried the header (same section, \"Usage in \
-                                    Responses\")."),
                 ),
                 content(
                     (serde_json::Value = "application/json", examples(
@@ -2518,17 +2503,6 @@ guarded_handler! {
                   description = "`return=minimal` — the preference the service \
                                  honoured (§\"Representation details \
                                  negotiation\")."),
-                 ("openehr-item-tag" = String,
-                  description = "Echo of the ITEM_TAG list now stored on the \
-                                 directory's VERSIONED_OBJECT, present only when the \
-                                 request carried the header (§\"openehr-item-tag and \
-                                 openehr-version-item-tag\", \"Usage in \
-                                 Responses\")."),
-                 ("openehr-version-item-tag" = String,
-                  description = "Echo of the ITEM_TAG list now stored on the new \
-                                 FOLDER VERSION, present only when the request \
-                                 carried the header (same section, \"Usage in \
-                                 Responses\")."),
              )),
             (status = 400, description = "`ehr_id` is not a UUID, the FOLDER payload \
                                           could not be parsed, `If-Match` is \
@@ -2602,6 +2576,10 @@ guarded_handler! {
     /// The committal headers
     /// `openehr-version` / `openehr-audit-details` are accepted and merged into
     /// that commit (`Requests_and_responses.md` §openehr-version-and-audit-details).
+    ///
+    /// The `openehr-item-tag` and `openehr-version-item-tag` headers do not apply to a
+    /// FOLDER (same document, §"openehr-item-tag and openehr-version-item-tag"): the
+    /// server ignores them on the request, stores no tag from them and returns neither.
     #[utoipa::path(
         post, path = "/ehr/{ehr_id}/directory", tag = "DIRECTORY",
         params(
@@ -2652,14 +2630,7 @@ guarded_handler! {
                             create commits a first version — RM common master06 \
                             §Contributions); `time_committed` \"is always set by the \
                             server\", and an omitted `system_id` defaults to the \
-                            server's configured identifier."),
-            ("openehr-item-tag" = Option<String>, Header,
-             description = parameters::DIRECTORY_ITEM_TAG),
-            ("openehr-version-item-tag" = Option<String>, Header,
-             description = "Item tags to set on the created FOLDER VERSION; an empty \
-                            value removes all (same section, \"Usage in Requests\"). \
-                            MAY be echoed back in the response header of the same \
-                            name.")
+                            server's configured identifier.")
         ),
         request_body(
             content(
@@ -2719,20 +2690,6 @@ guarded_handler! {
                                     `return=representation` — the preference the \
                                     service honoured (§\"Representation details \
                                     negotiation\")."),
-                    ("openehr-item-tag" = String,
-                     description = "Echo of the ITEM_TAG list now stored on the \
-                                    directory's VERSIONED_OBJECT, present only when \
-                                    the request carried the header \
-                                    (§\"openehr-item-tag and \
-                                    openehr-version-item-tag\", \"Usage in \
-                                    Responses\": servers \"MAY include\" it \"to \
-                                    confirm the actual list of ITEM_TAGs stored on \
-                                    the server side\")."),
-                    ("openehr-version-item-tag" = String,
-                     description = "Echo of the ITEM_TAG list now stored on the \
-                                    created FOLDER VERSION, present only when the \
-                                    request carried the header (same section, \
-                                    \"Usage in Responses\")."),
                 ),
                 content(
                     (serde_json::Value = "application/json", examples(

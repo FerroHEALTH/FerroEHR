@@ -501,8 +501,10 @@ openehr-version-item-tag: key="diagnosis",value="confirmed",target_path="/conten
 ```
 
 They are accepted on the EHR-group change-controlled writes (composition
-create/update, EHR_STATUS update, directory create/update) and on demographic
-party writes. Sending the header with an **empty value** removes all tags. The
+create/update, EHR_STATUS update) and on demographic party writes. They do not
+apply to a directory, which has no tag operations: a directory write neither
+reads nor returns them, and tags an earlier release candidate stored on one stay
+listed in `GET /ehr/{ehr_id}/tags`. Sending the header with an **empty value** removes all tags. The
 content and its tags are stored together or not at all: a defective tag, or an
 attribute other than these three, refuses the whole request. A tag is identified by its `key`
 and `target_path` together, and a list with one tag twice is a **422**.

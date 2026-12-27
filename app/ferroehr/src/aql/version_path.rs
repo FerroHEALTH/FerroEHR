@@ -7,14 +7,12 @@
 //! the version standard predicate of a `VERSION` class expression (QUERY
 //! master03 §Standard predicate).
 
-use std::str::FromStr;
-
-use openehr_base::v1_3::base_types::identification::object_version_id::ObjectVersionId;
-use openehr_query::ast::{FunctionCall, IdentifiedPath, ObjectPath, StandardPredicate, Terminal};
+use openehr_query::ast::{FunctionCall, ObjectPath, StandardPredicate, Terminal};
 
 use super::analyze::{
     Bindings, analyze_path, analyze_rm_path, bind_from_operand, resolve_node_predicate,
 };
+use super::brackets::plain_names;
 use super::error::{AnalysisError, AqlError, AqlFeatureError};
 use super::ir::{
     Bind, LeafPath, PathTarget, SourceId, TypeSet, TypedLit, VersionField, VersionMetaPredicate,
@@ -31,22 +29,15 @@ use super::ir::{
 /// name predicate naming attributes the class does not have.
 pub(super) fn analyze_attestation_path(
     source: SourceId,
-    path: &IdentifiedPath,
+    path: Option<&ObjectPath>,
     profile: crate::config::profile::SpecProfile,
 ) -> Result<Option<LeafPath>, AqlError> {
-    let Some(op) = path.path.as_ref() else {
+    let Some(op) = path else {
         return Ok(None);
     };
     let Some(head) = op.parts.first().filter(|p| p.name == "attestations") else {
         return Ok(None);
     };
-    if path.predicate.is_some() {
-        return Err(AqlFeatureError::UnsupportedVersionPredicate(format!(
-            "{}[...]/attestations",
-            path.root
-        ))
-        .into());
-    }
     let attestation = TypeSet::single("ATTESTATION");
     let predicate = head
         .predicate
@@ -91,8 +82,7 @@ pub(super) fn resolve_version_field(
         // A bare VERSION variable addresses its uid.
         return Ok(VersionField::Uid);
     };
-    let parts: Vec<&str> = op.parts.iter().map(|p| p.name.as_str()).collect();
-    version_field_from_parts(&parts)
+    version_field_from_parts(&plain_names(Some(op))?)
 }
 
 /// The field a `VERSIONED_OBJECT` path addresses: its `uid` (the bare variable
@@ -104,7 +94,7 @@ pub(super) fn resolve_versioned_object_field(
     let Some(op) = object_path else {
         return Ok(VersionField::ObjectUid);
     };
-    let parts: Vec<&str> = op.parts.iter().map(|p| p.name.as_str()).collect();
+    let parts = plain_names(Some(op))?;
     match parts.as_slice() {
         ["uid"] | ["uid", "value"] => Ok(VersionField::ObjectUid),
         ["owner_id", "id"] | ["owner_id", "id", "value"] => Ok(VersionField::OwnerId),
@@ -193,11 +183,10 @@ fn coded_version_field(
 }
 
 /// Resolve a version standard predicate (`VERSION v[commit_audit/... op val]`).
-/// Rejects branch (non-trunk) version ids explicitly.
 pub(crate) fn resolve_version_predicate(
     sp: &StandardPredicate,
 ) -> Result<VersionMetaPredicate, AqlError> {
-    let parts: Vec<&str> = sp.path.parts.iter().map(|p| p.name.as_str()).collect();
+    let parts = plain_names(Some(&sp.path))?;
     let field = version_field_from_parts(&parts)?;
     let value = bind_from_operand(&sp.operand)?;
     if field == VersionField::TimeCommitted
@@ -219,24 +208,11 @@ pub(crate) fn resolve_version_predicate(
             .into());
         }
     }
-    if field == VersionField::Uid
-        && let Bind::Literal(TypedLit::String(s)) = &value
-        && is_branch_version_id(s)
-    {
-        return Err(AqlFeatureError::BranchVersionAddressing.into());
-    }
     Ok(VersionMetaPredicate {
         field,
         op: sp.op,
         value,
     })
-}
-
-/// Whether a string is an `OBJECT_VERSION_ID` that names a branch version
-/// (BASE `version_tree_id.adoc` `is_branch`). A value that is no
-/// `OBJECT_VERSION_ID` names no version, so it compares unequal to every one.
-fn is_branch_version_id(s: &str) -> bool {
-    ObjectVersionId::from_str(s).is_ok_and(|version| version.is_branch())
 }
 
 /// The FerroEHR extension function `LAST(<path below v/attestations>)`: the

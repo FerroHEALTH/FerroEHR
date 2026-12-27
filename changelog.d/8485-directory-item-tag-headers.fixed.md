@@ -1,0 +1,1 @@
+- A directory write no longer reads, stores or returns `openehr-item-tag` and `openehr-version-item-tag`, which the specification does not apply to a directory. Tags already stored on one stay listed in `GET /ehr/{ehr_id}/tags`.

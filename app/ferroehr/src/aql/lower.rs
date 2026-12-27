@@ -17,12 +17,15 @@ use super::analyze::{
     Binding, BindingKind, Bindings, analyze_path, param_name, resolve_ehr_predicate,
     resolve_node_predicate, typed_lit,
 };
+use super::brackets;
 use super::error::{AnalysisError, AqlError, AqlFeatureError};
 use super::ir::{
     AggFunc, Bind, Coercion, Contained, ContainsTree, EhrConstraint, EhrPredicate, EhrSource, Expr,
     LikePattern, Link, Operand, OrderKey, PathTarget, QueryDomain, QueryIr, RmSource, SelectColumn,
-    SelectValue, Source, SourceId, TypeSet, TypedLit, VersionScope, VersionSource,
+    SelectValue, Source, SourceId, TypeSet, VersionScope, VersionSource,
 };
+use super::operand::{as_text, comparison_coercion, read_as_text, retype_temporal};
+use super::sql::class::comparison;
 use super::version_path::{last_attestation, resolve_version_predicate};
 use crate::versioning::Kind;
 
@@ -89,7 +92,7 @@ pub(crate) fn lower(
 
     let (limit, offset, limit_is_top) = lower_limit(query)?;
 
-    Ok(QueryIr {
+    let ir = QueryIr {
         domain,
         sources: planner.sources,
         contains,
@@ -101,7 +104,9 @@ pub(crate) fn lower(
         limit_is_top,
         offset,
         params: Vec::new(), // filled by `plan`
-    })
+    };
+    brackets::all_applied(query, &ir)?;
+    Ok(ir)
 }
 
 /// Refuse a SELECT that mixes an aggregate with a plain projection.
@@ -245,6 +250,11 @@ impl Planner {
             } => {
                 let id = self.next_id();
                 if rm_type == "VERSIONED_OBJECT" {
+                    if predicate.is_some() {
+                        return Err(
+                            AqlFeatureError::UnsupportedPathPredicate(rm_type.clone()).into()
+                        );
+                    }
                     // Opens no relation: like a VERSION envelope it adopts the
                     // version group of what it contains, and imposes no scope
                     // of its own (RM common master06 §VERSIONED_OBJECT).
@@ -516,7 +526,7 @@ impl Planner {
                         StatFunc::Sum => AggFunc::Sum,
                         StatFunc::Avg => AggFunc::Avg,
                     },
-                    arg: Some(target),
+                    arg: Some(as_text(target, false)),
                     distinct: false,
                 })
             }
@@ -545,10 +555,9 @@ impl Planner {
             IdentifiedExpr::Resolved(b) => Ok(Expr::Const(*b)),
             IdentifiedExpr::Exists(path) => Ok(Expr::Exists(analyze_path(path, &self.bindings)?)),
             IdentifiedExpr::Compare { lhs, op, rhs } => {
-                let lhs = self.lower_compare_operand(lhs)?;
+                let mut lhs = self.lower_compare_operand(lhs)?;
                 let mut rhs = self.lower_terminal(rhs)?;
                 let coercion = comparison_coercion(&lhs, &rhs);
-                let mut lhs = lhs;
                 if coercion == Coercion::Temporal {
                     retype_temporal(&mut lhs);
                     retype_temporal(&mut rhs);
@@ -561,7 +570,7 @@ impl Planner {
                 })
             }
             IdentifiedExpr::Like { path, operand } => Ok(Expr::Like {
-                path: analyze_path(path, &self.bindings)?,
+                path: as_text(analyze_path(path, &self.bindings)?, true),
                 pattern: match operand {
                     LikeOperand::String(s) => LikePattern::Literal(s.clone()),
                     LikeOperand::Parameter(p) => LikePattern::Param(param_name(p)),
@@ -569,7 +578,7 @@ impl Planner {
             }),
             IdentifiedExpr::Matches { path, operand } => {
                 let target = analyze_path(path, &self.bindings)?;
-                let coercion = target_coercion(&target);
+                let coercion = comparison(&target);
                 let values = match operand {
                     MatchesOperand::ValueList(items) => items
                         .iter()
@@ -629,8 +638,14 @@ impl Planner {
                 check_function_arity(func, args.len())?;
                 let args = args
                     .iter()
-                    .map(|a| self.lower_terminal(a))
-                    .collect::<Result<Vec<_>, _>>()?;
+                    .map(|a| {
+                        let arg = self.lower_terminal(a)?;
+                        Ok(match func {
+                            BuiltinFunction::String(_) => read_as_text(arg),
+                            _ => arg,
+                        })
+                    })
+                    .collect::<Result<Vec<_>, AqlError>>()?;
                 Ok((func, args))
             }
         }
@@ -757,43 +772,5 @@ fn bind_from_value_item(item: &ValueListItem) -> Result<Bind, AqlError> {
         ValueListItem::Primitive(p) => Ok(Bind::Literal(typed_lit(p))),
         ValueListItem::Parameter(p) => Ok(Bind::Param(param_name(p))),
         ValueListItem::Terminology(_) => Err(AqlFeatureError::MatchesTerminology.into()),
-    }
-}
-
-/// The coercion for a comparison: the data-leaf operand's coercion drives it
-/// (left preferred, then right); non-path/scalar pairs fall back to
-/// [`Coercion::Raw`].
-fn comparison_coercion(lhs: &Operand, rhs: &Operand) -> Coercion {
-    if let Operand::Path(t) = lhs {
-        return target_coercion(t);
-    }
-    if let Operand::Path(t) = rhs {
-        return target_coercion(t);
-    }
-    Coercion::Raw
-}
-
-fn target_coercion(t: &PathTarget) -> Coercion {
-    match t {
-        PathTarget::Data(l)
-        | PathTarget::EhrStatus(l)
-        | PathTarget::Attestations { leaf: l, .. } => l.coercion,
-        PathTarget::Version { field, .. } => field.coercion(),
-        PathTarget::Ehr { field, .. } => {
-            if *field == super::ir::EhrField::TimeCreated {
-                Coercion::Temporal
-            } else {
-                Coercion::Text
-            }
-        }
-    }
-}
-
-/// Retype a string literal operand as a temporal when the comparison context is
-/// temporal (QUERY §Built-in Types/Dates and Times: a quoted value is typed
-/// from its identified-path context, not the literal).
-fn retype_temporal(op: &mut Operand) {
-    if let Operand::Literal(TypedLit::String(s)) = op {
-        *op = Operand::Literal(TypedLit::Temporal(std::mem::take(s)));
     }
 }

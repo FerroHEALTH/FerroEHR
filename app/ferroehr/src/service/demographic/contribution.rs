@@ -57,13 +57,15 @@ impl FerroEhrService {
         } = envelope::read::<NewContribution<Box<RawValue>>, NewContribution<Value>>(body)?;
         let (committed, audit) =
             commit_version_set(self, None, uid.as_ref(), versions, &audit, true).await?;
-        let body = match served::written_contribution(None, &committed, &audit)? {
-            Some(written) => written,
-            None => self.demographic_contribution(committed.id).await?,
+        let body = async {
+            match served::written_contribution(None, &committed, &audit)? {
+                Some(written) => Ok(written),
+                None => self.demographic_contribution(committed.id).await,
+            }
         };
         let meta = ResourceMeta::new(String::new(), committed.id.to_string())
             .with_last_modified(committed.time_committed);
-        Ok(ServiceResponse::new(body, meta))
+        Ok(ServiceResponse::stored(meta, body).await)
     }
 
     /// Retrieve a demographic (ehr-less) CONTRIBUTION by id. An EHR-scoped

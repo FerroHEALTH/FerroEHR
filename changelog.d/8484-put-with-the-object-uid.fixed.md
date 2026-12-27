@@ -1,0 +1,1 @@
+- `PUT` on a composition accepts a body whose `uid` is the versioned object's identifier in the URL. It answered `422`.

@@ -22,12 +22,14 @@
 use sea_query::{Expr, ExprTrait as _, JoinType, Query, SelectStatement};
 
 use crate::aql::error::AqlError;
-use crate::aql::ir::{Source, VersionScope};
+use crate::aql::ir::{Source, VersionMetaPredicate, VersionScope};
 use crate::db::iden::{VersionRow, VoHead};
 
-use super::Builder;
+use super::class::Candidates;
 use super::coerce::coerce_rhs;
-use super::expr::{binoper, col, iden, version_field_expr};
+use super::expr::{binoper, col, iden};
+use super::partner::by_class;
+use super::{Builder, ValueMode};
 
 /// Where [`bind_head`] puts the head row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -192,9 +194,7 @@ impl Builder<'_> {
             let latest = matches!(scope, VersionScope::Latest);
             bind_named_head(&mut self.q, voa, latest, self.gates, rows);
             if let VersionScope::Predicate(p) = scope {
-                let rhs = coerce_rhs(self.bind_value(&p.value)?, p.field.coercion())?;
-                let lhs = version_field_expr(voa, || self.ensure_audit(voa), p.field);
-                self.q.and_where(lhs.binary(binoper(p.op), rhs));
+                self.keep_versions(voa, p)?;
             }
             return Ok(());
         }
@@ -212,11 +212,26 @@ impl Builder<'_> {
             // their commit time like every other version attribute.
             VersionScope::Predicate(p) => {
                 bind_head(&mut self.q, voa, false, self.gates, placement);
-                let rhs = coerce_rhs(self.bind_value(&p.value)?, p.field.coercion())?;
-                let lhs = version_field_expr(voa, || self.ensure_audit(voa), p.field);
-                self.q.and_where(lhs.binary(binoper(p.op), rhs));
+                self.keep_versions(voa, p)?;
             }
         }
+        Ok(())
+    }
+
+    /// Keeps the versions `voa` the version predicate `p` holds for.
+    ///
+    /// # Errors
+    /// [`AqlError`] for a field or a value that does not compare.
+    fn keep_versions(&mut self, voa: &str, p: &VersionMetaPredicate) -> Result<(), AqlError> {
+        let kind = p.field.coercion();
+        let value = self.bind_value(&p.value)?;
+        if Candidates::of_field(p.field).incomparable() {
+            self.q.and_where(by_class(Vec::new()));
+            return Ok(());
+        }
+        let value = coerce_rhs(value, kind)?;
+        let field = self.version_field(voa, p.field, ValueMode::Value(kind))?;
+        self.q.and_where(field.binary(binoper(p.op), value));
         Ok(())
     }
 }
