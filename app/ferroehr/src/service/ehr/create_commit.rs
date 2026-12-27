@@ -124,8 +124,13 @@ impl FerroEhrService {
                 },
             };
             let members = created_members(audit, &known, materials.take()?);
-            let ready =
-                Box::pin(prepare_guarded_set(&mut conn, set, members, &signing_ctx)).await?;
+            let ready = Box::pin(prepare_guarded_set(
+                &mut conn,
+                set,
+                (members, &[]),
+                &signing_ctx,
+            ))
+            .await?;
             let facts = WriteFacts {
                 ehr_id: Some(ehr_id.to_string()),
                 object_id: Some(ehr_id.to_string()),

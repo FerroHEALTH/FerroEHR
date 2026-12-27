@@ -1126,6 +1126,8 @@ pub(crate) async fn commit_contribution(
     let mut committed = Vec::with_capacity(changes.len() + attests.len());
     for (index, (version_audit, change)) in changes.into_iter().enumerate() {
         let place = places.get(index).copied();
+        let mut known = restriction::Known::at(contribution_time);
+        known.restriction.clone_from(&restriction);
         // Each change writes its own `commit_audit` + `version` under the shared
         // contribution through the folded CTE, at the contribution's one `now()`,
         // so the signature is computable up front.
@@ -1136,10 +1138,7 @@ pub(crate) async fn commit_contribution(
                 contribution: ContributionCtx::Existing(contribution_id),
                 audit: &version_audit,
                 ctx,
-                known: restriction::Known {
-                    restriction: restriction.clone(),
-                    ..restriction::Known::at(contribution_time)
-                },
+                known,
                 preplaced: None,
             },
             change,
@@ -1147,8 +1146,11 @@ pub(crate) async fn commit_contribution(
         )
         .await
         .map_err(|error| error.at_place(place))?;
-        let member = Some(place.unwrap_or(index));
-        references.extend(change_references.into_iter().map(|r| (member, r)));
+        references.extend(
+            change_references
+                .into_iter()
+                .map(|r| (place.or(Some(index)), r)),
+        );
         committed.push(change_committed);
     }
     crate::versioning::party_refs::check(tx, &references).await?;

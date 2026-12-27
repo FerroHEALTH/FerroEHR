@@ -72,6 +72,9 @@ pub(crate) struct ReadySet<'a> {
 /// Resolve, sign and decompose `set` and its `members` on `conn`, writing
 /// nothing.
 ///
+/// `places` is where each member stands in the request, which its refusal
+/// names, empty when no request lists them.
+///
 /// # Errors
 /// The per-member resolution refusals (restriction, lifecycle, content, the
 /// access evaluator), the signing and decomposition errors, and the party
@@ -79,7 +82,7 @@ pub(crate) struct ReadySet<'a> {
 pub(crate) async fn prepare_guarded_set<'a>(
     conn: &mut PgConnection,
     set: Set<'a>,
-    members: Vec<Member>,
+    (members, places): (Vec<Member>, &[usize]),
     ctx: &SigningCtx<'_>,
 ) -> Result<ReadySet<'a>, ServiceError> {
     let uid = set.supplied_uid.unwrap_or_else(|| ctx.stamp.mint());
@@ -87,6 +90,7 @@ pub(crate) async fn prepare_guarded_set<'a>(
     let mut prepared = Vec::with_capacity(members.len());
     let mut references = Vec::new();
     for (index, member) in members.into_iter().enumerate() {
+        let place = places.get(index).copied();
         let known = restriction::Known {
             now: Some(set.now),
             ..member.known
@@ -98,13 +102,15 @@ pub(crate) async fn prepare_guarded_set<'a>(
             member.placement.into(),
             member.change,
         ))
-        .await?;
+        .await
+        .map_err(|error| error.at_place(place))?;
         references.extend(
             std::mem::take(&mut resolved.party_refs)
                 .into_iter()
-                .map(|r| (Some(index), r)),
+                .map(|r| (Some(place.unwrap_or(index)), r)),
         );
-        let mut ready = prepare(ctx, &member.audit, uid, resolved)?;
+        let mut ready =
+            prepare(ctx, &member.audit, uid, resolved).map_err(|error| error.at_place(place))?;
         ready.committed.deleted = member.deleted;
         prepared.push((ready, access, member.head));
         audits.push(member.audit);

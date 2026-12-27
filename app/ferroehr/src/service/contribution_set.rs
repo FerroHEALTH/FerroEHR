@@ -171,8 +171,13 @@ impl FerroEhrService {
                     ..Guard::default()
                 },
             };
-            let ready =
-                Box::pin(prepare_guarded_set(&mut conn, set, members, &signing_ctx)).await?;
+            let ready = Box::pin(prepare_guarded_set(
+                &mut conn,
+                set,
+                (members, order.of()),
+                &signing_ctx,
+            ))
+            .await?;
             let mut content: Vec<ContentIds> = ready
                 .versions()
                 .filter_map(Committed::content_ids)

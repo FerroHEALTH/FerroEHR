@@ -307,6 +307,21 @@ async fn a_refused_member_is_named_by_its_place() {
         assert!(said.contains("versions[1]"), "{said}");
     }
 
+    // A live version cannot become an abandoned one (RM common master06 §Version Lifecycle).
+    let same = composition(FIRST, event);
+    let illegal = after(
+        &first,
+        ("251", "modification"),
+        ("801", "abandoned"),
+        Some(&same),
+    );
+    let beside = creation(&folder("directory", "root"));
+    for other in [creation(&same), beside] {
+        let (status, said) = commit(&app, &ehr, &[other, illegal.clone()]).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{said}");
+        assert!(said.contains("versions[1]"), "{said}");
+    }
+
     let root = folder("directory", "root");
     let set = [
         creation(&folder("episodes", "root")),
@@ -338,6 +353,13 @@ async fn a_target_is_judged_before_its_template() {
         assert_eq!(status, StatusCode::BAD_REQUEST, "another EHR's: {said}");
         assert!(!said.contains(FIRST), "{said}");
     }
+
+    for member in [deletion(&v1), attested(&v1)] {
+        let (status, said) = commit(&app, &other, std::slice::from_ref(&member)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "another EHR's: {said}");
+        assert!(!said.contains(FIRST), "{said}");
+    }
+    assert_eq!(stored(&db, "COMPOSITION").await, (1, 1));
 
     let (status, said) = commit(&app, &ehr, &[modification(&v1, &first)]).await;
     assert_eq!(status, StatusCode::CREATED, "{said}");
@@ -407,6 +429,23 @@ async fn a_deleted_directory_root_comes_back_only_when_no_other_has_it() {
         "under a root of its own: {said}"
     );
     assert_eq!(stored(&db, "FOLDER").await, (2, 4));
+}
+
+/// A live directory may take the name of another live root: an EHR that was
+/// imported with two of one root updates each. No specification governs this:
+/// our own design.
+#[tokio::test]
+async fn a_live_directory_may_be_renamed_to_another_root() {
+    let (db, app) = common::test_router().await;
+    let ehr = create_ehr(&app).await;
+    let (root, older) = (folder("directory", "root"), folder("directory", "older"));
+    let (status, first, said) = post(&app, &ehr, "directory", &root).await;
+    assert_eq!(status, StatusCode::CREATED, "{said}");
+    let (status, said) = commit(&app, &ehr, &[creation(&older)]).await;
+    assert_eq!(status, StatusCode::CREATED, "{said}");
+    let (status, said) = commit(&app, &ehr, &[modification(&first, &older)]).await;
+    assert_eq!(status, StatusCode::CREATED, "renamed: {said}");
+    assert_eq!(stored(&db, "FOLDER").await, (2, 3));
 }
 
 /// Every state but the deleted one is live (RM common master06 §Version
