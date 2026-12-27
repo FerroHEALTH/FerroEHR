@@ -23,7 +23,9 @@ use std::time::Duration;
 use uuid::Uuid;
 
 use super::plan::Resolved;
-use super::receive::Origin;
+use super::read_back::ReadBackError;
+use super::receive::{Origin, identities};
+use super::subscribe::Subscription;
 use super::{ChangeKind, FeedEvent, FeedSender, Refusal, standing};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
@@ -106,6 +108,18 @@ impl From<ServiceError> for ApplyError {
     }
 }
 
+impl From<ReadBackError> for ApplyError {
+    fn from(error: ReadBackError) -> Self {
+        match error {
+            ReadBackError::Registry(error) => Self::Transient(ServiceError::internal(
+                "asking the Patient Identity Registry whether an ITI-93 message still holds",
+                error,
+            )),
+            ReadBackError::Service(error) => error.into(),
+        }
+    }
+}
+
 /// A `pmir_message` row as a claim reads it.
 type ClaimRow = (
     String,
@@ -115,10 +129,11 @@ type ClaimRow = (
     String,
     String,
     sqlx::types::Json<Vec<FeedEvent>>,
+    jiff_sqlx::Timestamp,
 );
 
 /// A message claimed for apply.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(super) struct Claimed {
     /// Its `MessageHeader.id`.
     pub(super) message_id: String,
@@ -130,6 +145,8 @@ pub(super) struct Claimed {
     sender: FeedSender,
     /// Its changes, in history order.
     pub(super) events: Vec<FeedEvent>,
+    /// When it was claimed, by the clock of the store.
+    at: jiff_sqlx::Timestamp,
 }
 
 impl Claimed {
@@ -160,18 +177,24 @@ impl Claimed {
 
 impl FerroEhrService {
     /// Spawns the applier of this replica, `replica`, which applies the
-    /// stored messages as they arrive.
-    pub fn spawn_pmir_applier(self: &Arc<Self>, replica: Uuid) {
-        tokio::spawn(applier(Arc::clone(self), replica));
+    /// stored messages as they arrive, asking `registry` whether each still
+    /// holds.
+    pub fn spawn_pmir_applier(self: &Arc<Self>, replica: Uuid, registry: Subscription) {
+        tokio::spawn(applier(Arc::clone(self), replica, registry));
     }
 
     /// Claims the oldest stored message still to apply for `replica` and
-    /// applies it; `None` when none is due or another replica holds it.
+    /// applies it as far as `registry` states it still; `None` when none is due or
+    /// another replica holds it.
     ///
     /// # Errors
-    /// [`ServiceError`] when the store does not answer or a concurrent write
-    /// stops the apply; the message applies on a later turn.
-    pub async fn pmir_apply_next(&self, replica: Uuid) -> Result<Option<Applied>, ServiceError> {
+    /// [`ServiceError`] when the store or the Registry does not answer or a concurrent
+    /// write stops the apply; the message applies on a later turn.
+    pub async fn pmir_apply_next(
+        &self,
+        replica: Uuid,
+        registry: &Subscription,
+    ) -> Result<Option<Applied>, ServiceError> {
         self.copying_fences(async {
             let Some(message) = self.claim(replica).await? else {
                 return Ok(None);
@@ -206,7 +229,10 @@ impl FerroEhrService {
             };
             let applied = Box::pin(with_committer(
                 Some(committer),
-                with_capabilities(capabilities, Box::pin(self.apply_message(&message))),
+                with_capabilities(
+                    capabilities,
+                    Box::pin(self.apply_confirmed(&message, registry)),
+                ),
             ))
             .await;
             match applied {
@@ -233,7 +259,8 @@ impl FerroEhrService {
                  WHERE m.message_id = (SELECT message_id FROM pmir_message \
                      WHERE state = 'received' ORDER BY sequence LIMIT 1) \
                    AND (m.leased_until IS NULL OR m.leased_until < now() OR m.leased_by = $1) \
-                 RETURNING m.message_id, m.sequence, m.attempts, m.origin, m.issuer, m.client_id, m.events",
+                 RETURNING m.message_id, m.sequence, m.attempts, m.origin, m.issuer, m.client_id, m.events, \
+                   now()",
         )
         .bind(replica)
         .bind(LEASE_SECONDS)
@@ -241,13 +268,14 @@ impl FerroEhrService {
         .await
         .map_err(StorageError::from)?;
         Ok(row.map(
-            |(message_id, sequence, attempts, origin, issuer, client_id, events)| Claimed {
+            |(message_id, sequence, attempts, origin, issuer, client_id, events, at)| Claimed {
                 message_id,
                 sequence,
                 attempts,
                 read_back: origin == Origin::ReadBack.code(),
                 sender: FeedSender { issuer, client_id },
                 events: events.0,
+                at,
             },
         ))
     }
@@ -317,8 +345,70 @@ impl FerroEhrService {
         Ok(())
     }
 
-    /// Applies `message` in one transaction.
-    async fn apply_message(&self, message: &Claimed) -> Result<(), ApplyError> {
+    /// Applies what `registry` states `message` still tells.
+    async fn apply_confirmed(
+        &self,
+        message: &Claimed,
+        registry: &Subscription,
+    ) -> Result<(), ApplyError> {
+        let Some(events) = self.pmir_confirmed(registry, &message.events).await? else {
+            return Err(ApplyError::Refused(Refusal::Unanswered));
+        };
+        let mut concerned = identities(&message.events);
+        concerned.extend(identities(&events));
+        let confirmed = Claimed {
+            events,
+            ..message.clone()
+        };
+        self.apply_message(&confirmed, &concerned).await
+    }
+
+    /// Holds that every earlier message is settled, and that none about an identity of
+    /// `concerned` was applied since `message` was claimed.
+    ///
+    /// # Errors
+    /// [`ApplyError::Transient`] when one is not: the message applies on a later turn.
+    async fn in_turn(
+        tx: &mut sqlx::PgConnection,
+        message: &Claimed,
+        concerned: &[String],
+    ) -> Result<(), ApplyError> {
+        let earlier: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pmir_message WHERE state = 'received' AND sequence < $1)",
+        )
+        .bind(message.sequence)
+        .fetch_one(&mut *tx)
+        .await?;
+        if earlier {
+            return Err(ApplyError::Transient(ServiceError::exception(
+                "an earlier ITI-93 message is still to apply".to_owned(),
+            )));
+        }
+        // NOTE: our own design (#8392), a message an operator retried may have been applied since this
+        // one was claimed, with a newer answer of the Registry than this one has.
+        let overtaken: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pmir_message WHERE state = 'applied' \
+               AND identities && $1 AND settled_at >= $2)",
+        )
+        .bind(concerned)
+        .bind(message.at)
+        .fetch_one(&mut *tx)
+        .await?;
+        if overtaken {
+            return Err(ApplyError::Transient(ServiceError::exception(
+                "another ITI-93 message about the same patients was applied meanwhile".to_owned(),
+            )));
+        }
+        Ok(())
+    }
+
+    /// Applies `message` in one transaction, unless another one about an identity of
+    /// `concerned` was applied since it was claimed.
+    async fn apply_message(
+        &self,
+        message: &Claimed,
+        concerned: &[String],
+    ) -> Result<(), ApplyError> {
         let mut conn = self
             .recorded_conn(&self.demographic_pool)
             .await
@@ -336,17 +426,7 @@ impl FerroEhrService {
         if state.as_deref() != Some("received") {
             return Ok(());
         }
-        let earlier: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM pmir_message WHERE state = 'received' AND sequence < $1)",
-        )
-        .bind(message.sequence)
-        .fetch_one(&mut *tx)
-        .await?;
-        if earlier {
-            return Err(ApplyError::Transient(ServiceError::exception(
-                "an earlier ITI-93 message is still to apply".to_owned(),
-            )));
-        }
+        Self::in_turn(&mut tx, message, concerned).await?;
         let path = self
             .binding
             .patient_identifier_path()
@@ -435,14 +515,14 @@ impl FerroEhrService {
     reason = "a detached background task with no shutdown channel; it ends when the runtime \
               drops it, and `-> !` cannot be spawned on stable"
 )]
-async fn applier(service: Arc<FerroEhrService>, replica: Uuid) {
+async fn applier(service: Arc<FerroEhrService>, replica: Uuid, registry: Subscription) {
     let listened = Arc::clone(service.pmir_listened());
     loop {
         // NOTE: our own design (#5845), the count is taken before the queue is read, so a
         // message stored while this turn runs wakes the next wait at once.
         let seen = listened.notifications();
         loop {
-            match Box::pin(service.pmir_apply_next(replica)).await {
+            match Box::pin(service.pmir_apply_next(replica, &registry)).await {
                 Ok(Some(_)) => {}
                 Ok(None) => break,
                 Err(error) => {

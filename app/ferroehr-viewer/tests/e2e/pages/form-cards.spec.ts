@@ -14,6 +14,7 @@ const LONG_ID = '8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::cdr.north-region-teaching
 const PAGES: [string, string][] = [
     ['composition-edit', `${RECORD}/compositions/${LONG_ID}/edit`],
     ['composition-new', `${RECORD}/compositions/new?template=Example%20vital%20signs.v1`],
+    ['composition-new-summary', `${RECORD}/compositions/new?template=Example%20patient%20summary.v1`],
     ['contribution-new', `${RECORD}/contributions/new`],
     ['directory-edit', `${RECORD}/directory/edit`],
     ['status', `${RECORD}/status`],

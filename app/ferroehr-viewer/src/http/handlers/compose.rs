@@ -28,7 +28,7 @@ use ferrohealth_session::record::Held;
 use http::StatusCode;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use laravel::validation::invalid;
+use laravel::validation::{InvalidInput, invalid};
 use openehr_rm::v1_2::common::change_control::original_version::OriginalVersion;
 use openehr_rm::v1_2::common::generic::party_identified::PartyIdentifiedData;
 use openehr_rm::v1_2::composition::composition::Composition;
@@ -163,14 +163,18 @@ impl Refused {
             code,
         }
     }
+}
 
-    /// The form error of the refusal.
-    ///
-    /// # Errors
-    /// Fails validation with the field and its code, always.
-    fn raise<T>(self) -> laravel::Result<T> {
-        invalid!(self.field => self.code)
+/// The form errors of the refusals `all`.
+///
+/// # Errors
+/// Fails validation with each field and its code, always.
+pub(super) fn raise<T>(all: impl IntoIterator<Item = Refused>) -> laravel::Result<T> {
+    let mut errors = InvalidInput::new();
+    for refused in all {
+        errors.add(refused.field, refused.code);
     }
+    Err(errors.into())
 }
 
 /// The care event a new composition records: its start and its setting, as
@@ -239,6 +243,30 @@ impl From<Unwritten> for Refused {
     }
 }
 
+/// The FLAT document of the posted `values` of `form` in `context`.
+///
+/// # Errors
+/// Returns the refusal of the context and that of each value.
+pub(super) fn document(
+    form: &Form,
+    context: Result<FlatDocument, Refused>,
+    values: &BTreeMap<String, Option<String>>,
+    locale: Locale,
+) -> Result<FlatDocument, Vec<Refused>> {
+    let (context, mut refused) = match context {
+        Ok(context) => (context, Vec::new()),
+        Err(refused) => (FlatDocument::new(), vec![refused]),
+    };
+    match form.document_or_refusals(values, &context, locale) {
+        Ok(document) if refused.is_empty() => Ok(document),
+        Ok(_without_context) => Err(refused),
+        Err(all) => {
+            refused.extend(all.into_iter().map(Refused::from));
+            Err(refused)
+        }
+    }
+}
+
 /// `POST /patients/{ehr_id}/compositions/new`: commits the form as a new
 /// composition and opens it.
 ///
@@ -270,9 +298,8 @@ pub async fn create(
         start: &input.start,
         setting: &input.setting,
     };
-    let document = context(&site, composer.as_ref(), &form, event)
-        .and_then(|context| Ok(form.document(&input.values, context, locale)?))
-        .or_else(Refused::raise)?;
+    let context = context(&site, composer.as_ref(), &form, event);
+    let document = document(&form, context, &input.values, locale).or_else(raise)?;
     match cdr
         .create_composition(&credential, ehr_id, template, &document)
         .await
@@ -549,8 +576,8 @@ pub async fn update(
     };
     let edited = edited.with_draft(state == VersionLifecycleState::Incomplete);
     let next = edited
-        .next(&input.values, &wt)
-        .or_else(|error| Refused::from(error).raise())?;
+        .next_or_refusals(&input.values, &wt)
+        .or_else(|all| raise(all.into_iter().map(Refused::from)))?;
     let sent = cdr
         .update_composition(&credential, ehr_id, &uid, &next, state, &audit)
         .await;
@@ -573,23 +600,26 @@ pub async fn update(
                 .await;
             match landed.and_then(|version| version.parse().ok()) {
                 Some(saved) => saved,
-                None => return unsaved(WRITE, &error, edited.unlisted(&input.values)),
+                None => return unsaved(WRITE, &error, &edited.unlisted(&input.values)),
             }
         }
     };
     Ok(Redirect::to(page(ehr_id, &saved)).with(NOTICE, "compositionSaved"))
 }
 
-/// The form error of a save the CDR refused: `unlisted` at `kept`, the stored
-/// value its template does not allow, for a `422`, else as [`refused`].
+/// The form error of a save the CDR refused: `unlisted` at each of `kept`, the
+/// stored values its template does not allow, for a `422`, else as [`refused`].
 ///
 /// NOTE: our own design (#8276), the CDR judges the whole composition, so such a value stops
 /// the save of any other field.
-fn unsaved<T>(write: &'static str, error: &CdrError, kept: Option<&str>) -> laravel::Result<T> {
-    match kept.filter(|_| error.refused() == Some(StatusCode::UNPROCESSABLE_ENTITY)) {
-        Some(key) => Refused::new(format!("values.{key}"), "unlisted").raise(),
-        None => refused(write, error),
+fn unsaved<T>(write: &'static str, error: &CdrError, kept: &[&str]) -> laravel::Result<T> {
+    if kept.is_empty() || error.refused() != Some(StatusCode::UNPROCESSABLE_ENTITY) {
+        return refused(write, error);
     }
+    raise(
+        kept.iter()
+            .map(|key| Refused::new(format!("values.{key}"), "unlisted")),
+    )
 }
 
 /// The composition the version `version` of the record `ehr_id` holds, in
