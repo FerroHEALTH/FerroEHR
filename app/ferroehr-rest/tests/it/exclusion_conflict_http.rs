@@ -427,8 +427,9 @@ async fn a_gate_keeper_takes_no_exclusion_off_by_a_deletion_or_a_draft() {
 
 /// An attestation signs a version for the professional who attests it (RM
 /// common master06 §Attestation), so only one who may write the settings
-/// attests an `EHR_ACCESS` version: a gate-keeper and the administrator, never
-/// another professional who may commit to the EHR.
+/// attests an `EHR_ACCESS` version: a gate-keeper does, and neither another
+/// professional who may commit to the EHR nor one who may write the access
+/// policy. The administrator is in `ehr_access_gate`.
 #[tokio::test]
 async fn only_a_writer_of_the_settings_attests_them() {
     let (_db, pool, svc, app) = Box::pin(app()).await;
@@ -439,27 +440,11 @@ async fn only_a_writer_of_the_settings_attests_them() {
     let ehr_json = openehr_its::json::to_canonical_value(
         &svc.ehr_read(ehr_id).await.expect("the EHR reads").body,
     );
-    let attestation = |user: &str| {
-        let mut contribution =
-            crate::ehr_access_gate::access_contribution_over(&ehr_json, &Value::Null, 2, user);
-        let mut change_type = coded("openehr", "666");
-        change_type["value"] = json!("attestation");
-        contribution["audit"]["change_type"] = change_type.clone();
-        let member = &mut contribution["versions"][0];
-        member["commit_audit"]["change_type"] = change_type.clone();
-        member["attestations"] = json!([{ "_type": "UPDATE_ATTESTATION",
-            "change_type": change_type,
-            "committer": member["commit_audit"]["committer"],
-            "reason": { "_type": "DV_TEXT", "value": "authorised" },
-            "is_pending": false }]);
-        member.as_object_mut().expect("a member").remove("data");
-        contribution.to_string()
-    };
     let path = format!("{BASE}/ehr/{ehr}/contribution");
     for (user, expected) in [
         ("psychiatrist", StatusCode::FORBIDDEN),
         ("nurse", StatusCode::CREATED),
-        ("root", StatusCode::CREATED),
+        ("root", StatusCode::FORBIDDEN),
     ] {
         let (status, body) = send(
             &app,
@@ -467,7 +452,10 @@ async fn only_a_writer_of_the_settings_attests_them() {
             &path,
             user,
             None,
-            Some(("application/json", attestation(user))),
+            Some((
+                "application/json",
+                crate::ehr_access_gate::access_attestation(&ehr_json, 2, user).to_string(),
+            )),
         )
         .await;
         assert_eq!(status, expected, "{user}: {body}");
@@ -481,7 +469,7 @@ async fn only_a_writer_of_the_settings_attests_them() {
         .fetch_one(&pool)
         .await
         .expect("the attestations");
-    assert_eq!(kept, 2, "only the writers' attestations are kept");
+    assert_eq!(kept, 1, "only the writer's attestation is kept");
 }
 
 /// A professional reads its own record as the record's person until it
