@@ -51,11 +51,11 @@ impl Builder<'_> {
 
 /// The typed SQL for an EHR attribute (`ehr_id/value`, `time_created`,
 /// `system_id`). RM 1.2.0 `EHR` (`docs/specs/openehr/RM/docs/ehr/`).
-pub(super) fn ehr_field_expr(alias: &str, field: EhrField, system_id: &str) -> Expr {
+pub(super) fn ehr_field_expr(alias: &str, field: EhrField) -> Expr {
     match field {
         EhrField::EhrId | EhrField::Whole => cast(col(alias, Ehr::Id), "text"),
         EhrField::TimeCreated => col(alias, Ehr::TimeCreated),
-        EhrField::SystemId => Expr::val(system_id.to_owned()),
+        EhrField::SystemId => col(alias, Ehr::SystemId),
     }
 }
 

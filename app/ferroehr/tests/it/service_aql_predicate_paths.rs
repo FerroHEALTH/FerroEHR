@@ -10,8 +10,8 @@
 use std::collections::BTreeSet;
 
 use ferroehr::ids::EhrId;
-use ferroehr::service::FerroEhrService;
 use ferroehr::service::query::request::AqlQueryRequest;
+use ferroehr::service::{DEFAULT_SYSTEM_ID, FerroEhrService};
 use serde_json::{Value, json};
 
 use crate::fixtures::{create_ehr, observation_composition, set_not_queryable, uv};
@@ -68,6 +68,42 @@ async fn three_ehrs(db: &testkit::TestDb, svc: &FerroEhrService) -> [String; 3] 
     set_not_queryable(svc, hidden).await;
     let named: Vec<String> = ids.iter().map(EhrId::to_string).collect();
     named.try_into().expect("three EHRs")
+}
+
+/// An EHR answers the system it was created in (RM ehr master04 §Root EHR
+/// Object), in every clause, whatever system the server that is asked is (#8536).
+#[tokio::test]
+async fn an_ehr_answers_the_system_it_was_created_in() {
+    let (db, svc) = crate::fixtures::service().await;
+    let pools = ferroehr::db::domain::DomainPools::from_shared(&db.pool());
+    let other = FerroEhrService::new(&pools).with_system_id("other.example.org");
+    let here = create_ehr(&svc).await.to_string();
+    let there = create_ehr(&other).await.to_string();
+    let both = set(&[DEFAULT_SYSTEM_ID, "other.example.org"]);
+    for server in [&svc, &other] {
+        for select in ["SELECT", "SELECT DISTINCT"] {
+            let aql = format!("{select} e/system_id/value FROM EHR e");
+            assert_eq!(answer(server, &aql).await, both, "{aql}");
+        }
+        for (condition, want) in [
+            ("{}system_id/value = 'other.example.org'", &there),
+            ("{}system_id/value != 'other.example.org'", &here),
+        ] {
+            for from in [
+                format!("EHR e[{}]", inside(condition)),
+                format!("EHR e WHERE {}", beside(condition, "e")),
+            ] {
+                let aql = format!("SELECT e/ehr_id/value FROM {from}");
+                assert_eq!(answer(server, &aql).await, set(&[want]), "{aql}");
+            }
+        }
+        for (order, want) in [("ASC", &here), ("DESC", &there)] {
+            let aql = format!(
+                "SELECT e/ehr_id/value FROM EHR e ORDER BY e/system_id/value {order} LIMIT 1"
+            );
+            assert_eq!(answer(server, &aql).await, set(&[want]), "{aql}");
+        }
+    }
 }
 
 /// A predicate on `system_id`, on `time_created` with a partial date, and on

@@ -51,7 +51,6 @@ const QUERY: &str = "SELECT e/ehr_id/value, c/uid/value, \
 
 fn bench_ctx() -> SqlCtx {
     SqlCtx {
-        system_id: "bench.ferroehr.org".to_owned(),
         ehr_ids: Vec::new(),
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),

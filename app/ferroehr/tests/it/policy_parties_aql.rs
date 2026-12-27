@@ -485,7 +485,6 @@ pub(crate) async fn plan_of(
     )
     .expect("the AQL plans");
     let ctx = SqlCtx {
-        system_id: "policy.parties.test".to_owned(),
         ehr_ids: Vec::new(),
         ehr_scope_kind: EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),

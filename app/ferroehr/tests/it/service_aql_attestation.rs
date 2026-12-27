@@ -58,7 +58,6 @@ fn plan_err(q: &str) -> AqlError {
 fn build_sql(q: &str) -> ferroehr::aql::sql::PreparedQuery {
     let ir = plan_ok(q);
     let ctx = ferroehr::aql::sql::SqlCtx {
-        system_id: "sys.example.com".to_owned(),
         ehr_ids: Vec::new(),
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),

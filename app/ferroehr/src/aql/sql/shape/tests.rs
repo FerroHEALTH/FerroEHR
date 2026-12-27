@@ -39,7 +39,6 @@ fn plan(aql: &str) -> QueryIr {
 
 fn ctx(ehr_access: AccessCondition, lineage: &Arc<ArchetypeLineage>) -> SqlCtx {
     SqlCtx {
-        system_id: "shape.example.org".to_owned(),
         ehr_ids: Vec::new(),
         ehr_scope_kind: EhrScopeKind::Named,
         ehr_access,

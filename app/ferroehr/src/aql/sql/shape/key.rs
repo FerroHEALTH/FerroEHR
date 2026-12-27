@@ -48,7 +48,6 @@ impl Ambient {
 #[derive(Debug, Clone)]
 pub(super) struct Key {
     params: Vec<Keyed>,
-    system_id: String,
     ehr_scope: Option<EhrScopeKind>,
     limit: Option<bool>,
     offset: bool,
@@ -87,7 +86,6 @@ impl Key {
                 .iter()
                 .map(|name| keyed(live_params, name, params))
                 .collect(),
-            system_id: ctx.system_id.clone(),
             ehr_scope: ehr_scope(ctx),
             limit: limit(ctx),
             offset: offset(ctx),
@@ -119,7 +117,6 @@ impl Key {
             && self.offset == offset(ctx)
             && self.policy_parties == ctx.policy_parties
             && Arc::ptr_eq(&self.lineage, &ctx.archetype_lineage)
-            && self.system_id == ctx.system_id
             && self.params.len() == ir.params.len()
             && self
                 .params
@@ -143,7 +140,6 @@ impl PartialEq for Key {
             && self.offset == other.offset
             && self.policy_parties == other.policy_parties
             && Arc::ptr_eq(&self.lineage, &other.lineage)
-            && self.system_id == other.system_id
             && self.params == other.params
             && self.access_settings == other.access_settings
             && same_condition(&self.condition, &other.condition)

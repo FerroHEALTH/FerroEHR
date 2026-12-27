@@ -90,13 +90,11 @@ use super::lineage::ArchetypeLineage;
 use elements::StepBinding;
 use readers::{EhrAccessReaders, PolicyParties};
 
-/// Static execution context the SQL generator needs beyond the IR: the CDR
-/// system id (for `OBJECT_VERSION_ID` synthesis), the optional REST `ehr_id`
-/// scope, and the composed effective paging window.
+/// Static execution context the SQL generator needs beyond the IR: the optional
+/// REST `ehr_id` scope, what the caller may read, and the composed effective
+/// paging window.
 #[derive(Debug, Clone)]
 pub struct SqlCtx {
-    /// The openEHR system id stamped into synthesized `OBJECT_VERSION_ID`s.
-    pub system_id: String,
     /// The set of EHRs the query is scoped to (the `ehr_ids`
     /// list). The
     /// ITS-REST single `ehr_id` parameter is the one-element case. Empty = no

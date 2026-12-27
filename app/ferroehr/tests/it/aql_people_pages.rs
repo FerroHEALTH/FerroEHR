@@ -586,7 +586,7 @@ async fn rows_read(pool: &PgPool, prepared: PreparedQuery) -> f64 {
 
 /// A predicate on the creation time of an `EHR` reads the EHRs it keeps, by the
 /// index over that time, and what they contain costs what the condition in
-/// `WHERE` costs; one no EHR of this system meets reads nothing (#8499).
+/// `WHERE` costs, one on the stored system id included (#8499, #8536).
 #[tokio::test]
 async fn an_ehr_predicate_reads_the_ehrs_it_keeps() {
     let (_db, _svc, pools, _persons) = Box::pin(seeded()).await;
@@ -618,11 +618,18 @@ async fn an_ehr_predicate_reads_the_ehrs_it_keeps() {
         );
     }
 
-    let elsewhere = "SELECT e/ehr_id/value FROM EHR e[system_id/value = 'elsewhere']";
-    let elsewhere = aql_sql_with(elsewhere, &Params::default(), Vec::new(), None);
-    let read = rows_read(pool, elsewhere).await;
+    let select = "SELECT e/ehr_id/value FROM EHR e";
+    let inside = format!("{select}[system_id/value = 'elsewhere']");
+    let beside = format!("{select} WHERE e/system_id/value = 'elsewhere'");
+    let mut reads = Vec::new();
+    for aql in [&inside, &beside] {
+        let prepared = aql_sql_with(aql, &Params::default(), Vec::new(), None);
+        reads.push(rows_read(pool, prepared).await);
+    }
     assert!(
-        read < 1.0,
-        "no EHR is of another system, and {read} rows are read"
+        reads[0] <= reads[1],
+        "{inside} reads {} rows, and in WHERE {}",
+        reads[0],
+        reads[1]
     );
 }

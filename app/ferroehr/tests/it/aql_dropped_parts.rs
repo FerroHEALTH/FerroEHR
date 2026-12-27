@@ -30,7 +30,6 @@ fn built(aql: &str, ehr_ids: Vec<EhrId>, limit: Option<i64>) -> Result<Arc<str>,
     let params = Params::default();
     let ir = ferroehr::aql::plan(&ast, &params, SpecProfile::default())?;
     let ctx = SqlCtx {
-        system_id: "dropped.parts.test".to_owned(),
         ehr_ids,
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),

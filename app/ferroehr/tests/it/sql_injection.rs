@@ -23,6 +23,7 @@ use ferroehr::aql::error::{AnalysisError, AqlError, AqlFeatureError, SqlError};
 use ferroehr::aql::ir::{ParamValue, Params};
 use ferroehr::aql::lineage::ArchetypeLineage;
 use ferroehr::aql::plan;
+use ferroehr::aql::sql::own_records::OwnRecords;
 use ferroehr::aql::sql::{PreparedQuery, SqlCtx};
 use openehr_query::parser::parse_str;
 
@@ -64,7 +65,6 @@ const HOSTILE: &[&str] = &[
 
 fn ctx() -> SqlCtx {
     SqlCtx {
-        system_id: "sys.example.com".to_owned(),
         ehr_ids: Vec::new(),
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),
@@ -841,16 +841,21 @@ fn the_sort_direction_is_a_closed_two_valued_choice() {
 
 // ── (7) the execution context ────────────────────────────────────────────────
 
-/// The context value the access layer supplies (`system_id`) is bound too, so
-/// a hostile value there cannot alter the statement either.
+/// The context values the access layer supplies (the subject of the caller's own
+/// record) are bound too, so a hostile value there cannot alter the statement
+/// either.
 #[test]
 fn hostile_execution_context_values_bind() {
-    let query = "SELECT e/system_id, c/name/value FROM EHR e CONTAINS COMPOSITION c";
-    let benign = build_with(query, &Params::default(), &ctx());
+    let query = "SELECT c/name/value FROM EHR e CONTAINS COMPOSITION c";
+    let named = |subject: &str| SqlCtx {
+        own_records: Some(OwnRecords {
+            subjects: vec![(subject.to_owned(), subject.to_owned())].into(),
+        }),
+        ..ctx()
+    };
+    let benign = build_with(query, &Params::default(), &named("subject"));
     for payload in HOSTILE {
-        let mut hostile_ctx = ctx();
-        hostile_ctx.system_id = (*payload).to_owned();
-        let hostile = build_with(query, &Params::default(), &hostile_ctx);
+        let hostile = build_with(query, &Params::default(), &named(payload));
         assert!(
             !hostile.sql.contains(MARKER),
             "a context value reached the SQL text: {}",
@@ -862,9 +867,11 @@ fn hostile_execution_context_values_bind() {
                 .any(|v| v.contains(MARKER)),
             "the context value {payload:?} is not among the bound values"
         );
-        let mut second_ctx = ctx();
-        second_ctx.system_id = format!("{payload}{payload}");
-        let second = build_with(query, &Params::default(), &second_ctx);
+        let second = build_with(
+            query,
+            &Params::default(),
+            &named(&format!("{payload}{payload}")),
+        );
         assert_eq!(
             hostile.sql, second.sql,
             "the SQL structure depends on a context value's content"

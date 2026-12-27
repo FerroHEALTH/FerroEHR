@@ -774,7 +774,6 @@ fn the_two_statements_never_cross_the_boundary() {
     // The clinical half: the cohort's EHR ids arrive as one array bind.
     let ehr_ids: Vec<EhrId> = (0..3).map(|_| EhrId(Uuid::now_v7())).collect();
     let ctx = SqlCtx {
-        system_id: "sys.example.com".to_owned(),
         ehr_ids: ehr_ids.clone(),
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),

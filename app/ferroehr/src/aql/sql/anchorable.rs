@@ -239,7 +239,6 @@ mod tests {
     /// A population context with no access condition.
     fn population() -> SqlCtx {
         SqlCtx {
-            system_id: "anchor.test".to_owned(),
             ehr_ids: Vec::new(),
             ehr_scope_kind: crate::aql::sql::EhrScopeKind::Named,
             ehr_access: crate::access_eval::condition::AccessCondition::default(),
