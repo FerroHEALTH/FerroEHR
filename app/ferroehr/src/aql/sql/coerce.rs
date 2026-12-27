@@ -13,7 +13,7 @@ use crate::aql::error::{AqlError, SqlError};
 use crate::aql::ir::Coercion;
 
 use super::ValueMode;
-use super::class::{self, Stored, TemporalKinds, moment, reading, temporal_kinds};
+use super::class::{self, Stored, TemporalKinds, moment, temporal_kinds};
 use super::expr::{as_text, call, cast};
 
 /// Apply the value coercion to a jsonb extraction base (QUERY master03
@@ -75,13 +75,13 @@ fn temporal_text(base: Expr, types: &[String]) -> Expr {
 /// read the instant twice an item.
 fn dated(text: Expr) -> Expr {
     Expr::cust_with_exprs(
-        format!(
-            "(SELECT CASE WHEN dated.instant IS NOT NULL THEN ROW(dated.instant, dated.written) END \
-             FROM (SELECT {} AS instant, stored.written \
-                   FROM (SELECT $1 AS written OFFSET 0) stored OFFSET 0) dated)",
-            reading(TemporalKinds::Date, "stored.written")
-        ),
-        [text],
+        "(SELECT CASE WHEN dated.instant IS NOT NULL THEN ROW(dated.instant, dated.written) END \
+         FROM (SELECT $2 AS instant, stored.written \
+               FROM (SELECT $1 AS written OFFSET 0) stored OFFSET 0) dated)",
+        [
+            text,
+            moment(TemporalKinds::Date, Expr::cust("stored.written")),
+        ],
     )
 }
 

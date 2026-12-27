@@ -21,7 +21,7 @@ use crate::db::iden::{Ehr, Node};
 use openehr_query::lexer::CompOp;
 
 use super::archetype::archetype_predicate;
-use super::class::{self, Candidates, Members, Partner, Stored};
+use super::class::{self, Candidates, Partner, Stored};
 use super::coerce::{coerce_rhs, coerce_value};
 use super::compact::{subject_is_self, version_uid_text};
 use super::expr::{
@@ -30,6 +30,7 @@ use super::expr::{
 use super::from::is_vo_root_type;
 use super::function::read_as;
 use super::jsonpath::jsonpath;
+use super::listed::Members;
 use super::value::path_items;
 use super::{Builder, ValueMode};
 

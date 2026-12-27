@@ -45,8 +45,6 @@
 //! representation" and says that a pattern without a wildcard "acts like the `=`
 //! (equal) operator".
 
-use std::collections::BTreeSet;
-
 use openehr_query::lexer::CompOp;
 use sea_query::{Expr, ExprTrait as _};
 
@@ -55,7 +53,6 @@ use crate::aql::ir::{Coercion, PathTarget};
 use super::ValueMode;
 use super::coerce::{is_number, numeric_cast};
 use super::expr::{binoper, call, cast};
-use super::listed::{SetElement, in_hidden_set};
 
 /// What a comparison or an order reads of a mixed-type leaf.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,7 +122,7 @@ impl TemporalKinds {
 /// is none.
 ///
 /// A time is read after a `T`, which tells `1030` from a year.
-pub(super) fn reading(kinds: TemporalKinds, text: &str) -> String {
+fn reading(kinds: TemporalKinds, text: &str) -> String {
     match kinds {
         TemporalKinds::Time => format!("openehr_timestamp('T' || ltrim({text}, 'Tt'))"),
         TemporalKinds::Date | TemporalKinds::Any => format!("openehr_timestamp({text})"),
@@ -197,7 +194,7 @@ impl<'a> Candidates<'a> {
     }
 
     /// The kinds of date/time that a text of `named` compares with on this leaf.
-    fn kinds(self, named: Option<TemporalKinds>) -> impl Iterator<Item = TemporalKinds> {
+    pub(super) fn kinds(self, named: Option<TemporalKinds>) -> impl Iterator<Item = TemporalKinds> {
         named
             .map_or(&[][..], TemporalKinds::each)
             .iter()
@@ -602,98 +599,6 @@ impl Partner {
             });
         }
         Ok(by_class(tests))
-    }
-}
-
-/// The items of a `matches` list on a mixed-type leaf, by their class. Each
-/// class is bound as one array, which the statement reads once.
-#[derive(Default)]
-pub(super) struct Members {
-    numbers: Vec<String>,
-    flags: BTreeSet<bool>,
-    texts: Vec<String>,
-    dates: Vec<String>,
-    times: Vec<String>,
-    /// Whether the list names a `NULL`, which no value is known to equal.
-    unknown: bool,
-}
-
-impl Members {
-    /// Adds the item `value` of a list on `leaf`: a number, a Boolean, a string
-    /// or a `NULL`, which are all a query binds (`Builder::bind_value`).
-    pub(super) fn add(&mut self, value: sea_query::Value, leaf: Candidates<'_>) {
-        match value {
-            sea_query::Value::BigInt(Some(n)) => self.numbers.push(n.to_string()),
-            sea_query::Value::Double(Some(n)) => self.numbers.push(n.to_string()),
-            sea_query::Value::Bool(Some(b)) => {
-                self.flags.insert(b);
-            }
-            sea_query::Value::String(Some(text)) => {
-                for kind in leaf.kinds(temporal_kinds(&text)) {
-                    match kind {
-                        TemporalKinds::Time => self.times.push(text.clone()),
-                        TemporalKinds::Date | TemporalKinds::Any => self.dates.push(text.clone()),
-                    }
-                }
-                self.texts.push(text);
-            }
-            _ => self.unknown = true,
-        }
-    }
-
-    /// The `OR` of the equalities with the items, over the keys `read` answers
-    /// (QUERY master03 §matches: "The relationships among these value list
-    /// items are \"OR\"").
-    ///
-    /// # Errors
-    /// The error of `read`.
-    pub(super) fn test<E>(self, mut read: impl FnMut(Key) -> Result<Expr, E>) -> Result<Expr, E> {
-        let listed = |value: Expr, items: &[String], element| {
-            in_hidden_set(value, items.iter().map(String::as_str), element)
-        };
-        let mut any = Vec::with_capacity(4);
-        if !self.numbers.is_empty() {
-            any.push(listed(
-                read(Key::Number)?,
-                &self.numbers,
-                SetElement::Numeric,
-            ));
-        }
-        if !self.flags.is_empty() {
-            let flags = self
-                .flags
-                .into_iter()
-                .map(|b| cast(Expr::val(b), "boolean"));
-            any.push(read(Key::Flag)?.is_in(flags));
-        }
-        if !self.texts.is_empty() {
-            let written = read(Key::Text(Texts::Written))?;
-            let mut tests = vec![listed(written, &self.texts, SetElement::Text)];
-            for (kinds, items) in [
-                (TemporalKinds::Date, &self.dates),
-                (TemporalKinds::Time, &self.times),
-            ] {
-                if items.is_empty() {
-                    continue;
-                }
-                let moment = read(Key::Moment(kinds))?;
-                let test = listed(moment, items, SetElement::Moment(kinds));
-                // An item of another class leaves the `OR` unknown where no item is equal.
-                tests.push(if items.len() == self.texts.len() {
-                    test
-                } else {
-                    test.or(Expr::cust("NULL::boolean"))
-                });
-            }
-            any.push(by_class(tests));
-        }
-        if self.unknown {
-            any.push(Expr::cust("NULL::boolean"));
-        }
-        Ok(any
-            .into_iter()
-            .reduce(sea_query::ExprTrait::or)
-            .unwrap_or_else(|| Expr::val(false)))
     }
 }
 
