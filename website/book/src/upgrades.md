@@ -92,6 +92,15 @@ How to move a running deployment to a new release, and how long a release is sup
   transaction, and logs how many moved. An object without a branch is not touched.
   In a rolling upgrade, restart one replica once the last old one has stopped,
   since an old replica still writes the head of the trunk.
+- **The first start of v6.0.0-rc18 fills the archetype of loaded records.** An
+  archive load of an earlier candidate left it out of the row that names the
+  latest version, and an access rule on an archetype, or on a category that is
+  mapped by archetype, did not apply to those records. The clinical
+  migration `0029` and the party migration `0031` look once whether a store holds such
+  records, and commits go on meanwhile. The start then fills them, 200 in one
+  transaction, and logs how many. A start that stops part way goes on at the next
+  one. In a rolling upgrade, load no archive through an old replica once the first
+  new one has started: no later start looks for those records.
 - **The chart's production overlay asks for a new Secret per cluster from
   v6.0.0-rc17 on.** The serving pod checks the schema on a login of its own, so that it
   no longer holds the migrator's. Before you upgrade with `values-production.yaml`,
@@ -340,6 +349,45 @@ Restricted-profile and selector-immutability gates, the secret-leak gate, the
 values-schema probes, and the golden-render diff. It is the same gate CI runs on
 every change to the chart, so a local run and a pull request agree by
 construction.
+
+### Upgrade FerroPIX and FerroBRIDGE in order
+
+One `helm upgrade` replaces every pod of the release at about the same time. If
+your release runs FerroPIX with real data, take the order of
+[FerroBRIDGE's release page](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.44):
+
+| Order | Product | Version |
+|---|---|---|
+| 1 | FerroEHR | 6.0.0-rc17 or later |
+| 2 | FerroTERM | 0.8.6 |
+| 3 | FerroBRIDGE | 0.0.44 |
+| 4 | FerroPIX | 0.0.74, directly after FerroBRIDGE |
+
+FerroPIX 0.0.74 can answer two pseudonyms for a merged patient. FerroBRIDGE up to
+0.0.43 and FerroEHR up to 6.0.0-rc16 then do not find that patient. No FerroPIX
+of an earlier version may run once 0.0.74 has started, since its first start
+rewrites the matching fields of every record.
+
+1. Back up the databases of FerroEHR, FerroPIX and FerroBRIDGE's state store, and
+   the Secrets with their keys. Let every HL7 v2 sender of FerroBRIDGE empty its
+   queue.
+2. Upgrade the release with FerroPIX held at 0.0.73, and wait until every pod is
+   ready:
+
+   ```shell
+   helm upgrade ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
+     --version 45.0.0-rc18 -n ferroehr -f my-values.yaml \
+     --set ferropix.image.digest=sha256:40c8835cac888e6f70ae731d96a3bd8e1a69ea546377a09e4101a4f0a14a4322
+   ```
+
+3. Scale the FerroPIX Deployment to 0 and wait until its pods are gone.
+4. Run the same command without the `--set` line, and scale FerroPIX back if
+   Helm did not. Then run `ferropix matching unconfirmed`, which lists the
+   patients a steward has to look at.
+
+What FerroBRIDGE 0.0.44 asks of its own configuration, such as `patient_domains`
+of each HL7 v2 sender, stands on its release page. With Docker Compose the order
+is the same: stop FerroPIX, start the others, then start FerroPIX.
 
 ### Check your values before you deploy them
 
