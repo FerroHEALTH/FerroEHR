@@ -706,6 +706,51 @@ async fn step_2_a_restricted_object_leaves_the_query() {
     .await;
 }
 
+/// A restricted object is in no `VERSION` under `OR`, and `NOT CONTAINS` keeps
+/// for it the EHRs it keeps for a version that does not exist (#8499).
+#[tokio::test]
+async fn a_restricted_object_shows_through_no_version_form() {
+    let world = Box::pin(World::new()).await;
+    let ask = Ask::professional(&world);
+    let hidden = world.objects(1)[0].clone();
+    let before = rows(&world, &ask, COMPOSITIONS, None).await;
+    let uid = before
+        .iter()
+        .filter_map(|row| row[0].as_str())
+        .find(|uid| uid.starts_with(hidden.as_str()))
+        .expect("the version of the object")
+        .to_owned();
+    let absent = uid.replace(hidden.as_str(), &uuid::Uuid::nil().to_string());
+    let forms = |uid: &str| {
+        let named = format!("VERSION v[uid/value = '{uid}']");
+        let content = format!("{named} CONTAINS COMPOSITION c");
+        [
+            format!("CONTAINS ({named} OR FOLDER f)"),
+            format!("CONTAINS (({content}) OR FOLDER f)"),
+            format!("NOT CONTAINS {named}"),
+            format!("NOT CONTAINS {content}"),
+        ]
+    };
+    let kept = async |from: &str| {
+        let aql = format!("SELECT e/ehr_id/value FROM EHR e {from} ORDER BY e/ehr_id/value");
+        rows(&world, &ask, &aql, None).await
+    };
+    for (form, none) in forms(&uid).iter().zip(&forms(&absent)) {
+        assert_ne!(kept(form).await, kept(none).await, "readable: {form}");
+    }
+    let restriction = directive(
+        "restriction",
+        "deny",
+        &json!({ "data": [{ "objects": [object_ref(&hidden)] }] }),
+    );
+    world
+        .settings(1, &settings("open", &[restriction], &[]))
+        .await;
+    for (form, none) in forms(&uid).iter().zip(&forms(&absent)) {
+        assert_eq!(kept(form).await, kept(none).await, "restricted: {form}");
+    }
+}
+
 /// Step 3: a consent deny naming the caller removes its EHR from the query.
 #[tokio::test]
 async fn step_3_a_consent_deny_leaves_the_query() {

@@ -266,6 +266,7 @@ mod service_aql_temporal_binding;
 mod service_aql_terminology;
 mod service_aql_value_edges;
 mod service_aql_values_by_class;
+mod service_aql_version_containment;
 mod service_aql_version_predicate;
 mod service_aql_whole_value;
 mod service_branching;

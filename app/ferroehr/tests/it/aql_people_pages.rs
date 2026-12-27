@@ -633,3 +633,26 @@ async fn an_ehr_predicate_reads_the_ehrs_it_keeps() {
         reads[1]
     );
 }
+
+/// A `VERSION` under `NOT CONTAINS` and under `OR` of one EHR reads the versions
+/// of that EHR and no other (#8499).
+#[tokio::test]
+async fn a_version_an_ehr_does_not_contain_reads_that_ehr() {
+    let (_db, _svc, pools, _persons) = Box::pin(seeded()).await;
+    let pool = &pools.clinical;
+    other_records(pool).await;
+    let ehr: String = sqlx::query_scalar("SELECT id::text FROM ehr ORDER BY id LIMIT 1")
+        .fetch_one(pool)
+        .await
+        .expect("an EHR");
+    let deleted = "VERSION v[commit_audit/change_type/value = 'deleted']";
+    for contained in [
+        "NOT CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c".to_owned(),
+        format!("NOT CONTAINS {deleted}"),
+        format!("CONTAINS ({deleted} OR (VERSION w CONTAINS EHR_STATUS s))"),
+    ] {
+        let aql = format!("SELECT e/ehr_id/value FROM EHR e[ehr_id/value = '{ehr}'] {contained}");
+        let prepared = aql_sql_with(&aql, &Params::default(), Vec::new(), None);
+        assert_drops_few(&aql, pool, prepared).await;
+    }
+}

@@ -989,9 +989,29 @@ FROM EHR e
 ORDER BY v/commit_audit/time_committed/value DESC
 ```
 
-A `VERSION` with no class below it stands directly under the EHR or a
-`VERSIONED_OBJECT`. Inside a class, under `OR` and under `NOT CONTAINS` it is
-refused with a typed error.
+A `VERSION` stands under `OR` and `NOT CONTAINS` like any other class. This
+finds the EHRs that never held a composition, a deleted one included:
+
+```text
+SELECT e/ehr_id/value
+FROM EHR e
+    NOT CONTAINS VERSION v[ALL_VERSIONS]
+        CONTAINS COMPOSITION c
+```
+
+Without `ALL_VERSIONS` it asks of the latest versions, so an EHR whose
+compositions are all deleted is found too. There, what a `VERSION` contains is
+asked of one version: with an `AND` below it, one version has to hold both.
+`CONTAINS` takes the whole `AND` or `OR` that follows it, so put a `VERSION` with
+a class below it in parentheses: `EHR e CONTAINS ((VERSION v CONTAINS
+COMPOSITION c) OR FOLDER f)`. A version you may not read, a restricted one and an
+archived one count as not there, in every form. A version whose attribute is
+absent meets no predicate on it. `VERSION v NOT CONTAINS COMPOSITION c` answers
+the versions without one, a deleting version included.
+
+A `VERSION` stands under the EHR, under a `VERSIONED_OBJECT`, or, with a class
+below it, under a `FOLDER`, whose references it follows. Any other class holds no
+version, and `OR` and `NOT CONTAINS` refuse it there with a typed error.
 
 A `VERSIONED_OBJECT` operand between the EHR and the version names the
 versioned object itself. Its variable answers `uid/value`, the object id every

@@ -529,6 +529,11 @@ const CORPUS: &[&str] = &[
      CONTAINS COMPOSITION c WHERE EXISTS v/attestations[is_pending = true]",
     "SELECT e/ehr_id/value FROM EHR e CONTAINS (COMPOSITION c OR OBSERVATION o)",
     "SELECT c/name/value FROM COMPOSITION c NOT CONTAINS OBSERVATION o",
+    "SELECT v/uid/value, v/commit_audit/change_type/value, c/name/value FROM EHR e CONTAINS \
+     ((VERSION v[commit_audit/change_type/value = 'x'] CONTAINS COMPOSITION c) OR VERSION w)",
+    "SELECT e/ehr_id/value FROM EHR e NOT CONTAINS VERSION v[commit_audit/system_id = 'x'] \
+     CONTAINS COMPOSITION c",
+    "SELECT f/name/value FROM FOLDER f NOT CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c",
     "SELECT c/name/value FROM COMPOSITION c WHERE c/context/start_time/value > '2020-01-01'",
     "SELECT c/name/value FROM COMPOSITION c[context/setting/value = 'x'] WHERE c/name/value MATCHES {'a','b'}",
     "SELECT c/name/value FROM COMPOSITION c[links/meaning/value = links/type/value]",
@@ -661,7 +666,7 @@ const ALIAS_PATTERNS: &[&str] = &[
     r"^w[0-9]+$",
     r"^b[0-9]+$",
     r"^(b|w)[0-9]+_(n|one)$",
-    r"^b[0-9]+_n_pin_head$",
+    r"^b[0-9]+_n(_pin)?_head$",
     r"^n[0-9]+_s$",
     r"^va[0-9]+(_(n|e))?$",
     // The entry of a streaming statement (`aql::sql::entry`) and the walk its
@@ -672,7 +677,8 @@ const ALIAS_PATTERNS: &[&str] = &[
     r"^qg[0-9]+$",
     r"^esv[0-9]+$",
     r"^esn[0-9]+$",
-    r"^a_v[0-9]+$",
+    r"^a_x?v[0-9]+$",
+    r"^a_b[0-9]+_n$",
     r"^v[0-9]+_head$",
     r"^v[0-9]+_at$",
     r"^esv[0-9]+_head$",

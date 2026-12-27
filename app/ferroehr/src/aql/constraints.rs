@@ -75,7 +75,7 @@ pub fn positive_constraints(ir: &QueryIr, params: &Params) -> QueryConstraints {
                     walk.bound.insert(*id);
                 }
             }
-            // NOTE: QUERY master03 §Containment, a VERSION that contains nothing stands for the
+            // NOTE: QUERY master03 §Containment, a VERSION that names no class stands for the
             // versions of every class, compositions included, and no id binds it.
             Some(Source::Version(_)) if lowest.contains(id) => {
                 walk.out.reaches_content = true;
@@ -105,7 +105,7 @@ pub fn positive_constraints(ir: &QueryIr, params: &Params) -> QueryConstraints {
 }
 
 /// Collects into `out` the operands reachable through positive containment,
-/// and into `lowest` each `VERSION` among them that contains nothing.
+/// and into `lowest` each `VERSION` among them that names no class it contains.
 fn collect_positive(
     tree: &ContainsTree,
     sources: &[Source],
@@ -119,10 +119,10 @@ fn collect_positive(
                 Some(contained) if contained.link == Link::Contains => {
                     collect_positive(&contained.tree, sources, out, lowest);
                 }
-                None if matches!(sources.get(source.0), Some(Source::Version(_))) => {
+                _ if matches!(sources.get(source.0), Some(Source::Version(_))) => {
                     lowest.insert(source.0);
                 }
-                Some(_) | None => {}
+                _ => {}
             }
         }
         ContainsTree::And(a, b) | ContainsTree::Or(a, b) => {
@@ -426,6 +426,13 @@ mod tests {
             &Params::default(),
         );
         assert!(named.every_root_bound, "the composition alone is content");
+        for lacking in [
+            "SELECT v/uid/value FROM EHR e CONTAINS VERSION v NOT CONTAINS COMPOSITION c",
+            "SELECT v/uid/value FROM EHR e CONTAINS (VERSION v OR EHR_STATUS s)",
+        ] {
+            let c = constraints(lacking, &Params::default());
+            assert!(c.reaches_content && !c.every_root_bound, "{lacking}");
+        }
     }
 
     #[test]
