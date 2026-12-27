@@ -435,6 +435,13 @@ openehr-version: lifecycle_state.code_string="553"
 openehr-audit-details: committer.name="John Doe",description.value="Corrected dosage",system_id="pas.example.org"
 ```
 
+A draft may lack mandatory values, so an application can save a half-filled form
+and finish it later: a composition in canonical JSON, FLAT or STRUCTURED, and a
+directory, party or party relationship in canonical JSON. What a draft does hold
+is still checked, and the `PUT` that completes it, with state `532` or no state,
+is checked whole. Canonical XML demands every value its schema does, also of a
+draft.
+
 The attributes the server merges:
 
 | Header | Attribute | Sub-keys |

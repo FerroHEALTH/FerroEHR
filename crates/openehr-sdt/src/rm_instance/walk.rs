@@ -13,7 +13,8 @@
 
 use std::fmt::Write as _;
 
-use openehr_rm::v1_2::model::declared_concrete_type;
+use openehr_base::validate::InvariantViolation;
+use openehr_rm::v1_2::model::{declared_concrete_type, is_a};
 use serde_json::Value;
 
 use super::{LowerBounds, ValidationKind, ValidationMessage, norm_path, push, rm_invariant_pass};
@@ -50,6 +51,28 @@ impl<'a> NodeFields<'a> {
         }
         fields
     }
+}
+
+/// The `data` of an EVENT that names no `ITEM_STRUCTURE`.
+///
+/// RM data_structures `EVENT.data` is of the type `T` an EVENT is bound to, an
+/// `ITEM_STRUCTURE` in all data. The model table types it `Any`, so no other
+/// check of a draft sees it, and typed RM refuses it of a complete version.
+pub(super) fn event_data(
+    obj: &serde_json::Map<String, Value>,
+    ty: Option<&str>,
+) -> Option<InvariantViolation> {
+    let data = obj.get("data").filter(|data| !data.is_null())?;
+    let named = data.get("_type").and_then(Value::as_str);
+    let event = matches!(ty, Some("POINT_EVENT" | "INTERVAL_EVENT"));
+    if !event || named.is_some_and(|named| is_a(named, "ITEM_STRUCTURE")) {
+        return None;
+    }
+    let message = match named {
+        Some(named) => format!("is a {named}, which is not an ITEM_STRUCTURE"),
+        None => "names no `_type`, which an ITEM_STRUCTURE needs".to_owned(),
+    };
+    Some(InvariantViolation::at("data", message))
 }
 
 /// Descends into one attribute of a node, checking each member's declared slot

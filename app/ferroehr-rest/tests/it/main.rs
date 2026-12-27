@@ -114,6 +114,7 @@ mod demographic_template_http;
 mod directory_http;
 mod dpop_public_url;
 mod dpop_replay;
+mod drafts_http;
 mod ehds_person_inserted_http;
 mod ehr_access_gate;
 mod ehr_access_read_http;

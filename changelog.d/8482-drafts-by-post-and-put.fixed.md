@@ -1,0 +1,4 @@
+- `POST` and `PUT` on a composition, a directory, a party and a party relationship accept a draft (`openehr-version: lifecycle_state.code_string="553"`, or `801`) that lacks mandatory values, in canonical JSON, and for a composition in FLAT and STRUCTURED too. They refused what a CONTRIBUTION accepts. A version in any other state is still checked whole, and canonical XML still demands every value its schema does.
+- A query finds the content of a draft whose objects leave out an optional `_type`, and the `data` of an `EVENT` that names no `ITEM_STRUCTURE` is refused with `422` in a draft too.
+- An archive export as canonical XML holds a draft that has no XML form as canonical JSON. One such draft ended the whole export.
+- `GET` of a composition that names no template answers `406` as FLAT or STRUCTURED. It answered `500`.

@@ -44,11 +44,11 @@ use crate::versioning::change::{Change, Committed, Write};
 use crate::versioning::object_version_id::{TreeId, VersionIdError, components, parse_tree_id};
 use crate::versioning::read::VersionRead;
 use crate::versioning::wire::{revision_history, versioned_object};
-use openehr_rm::prelude::{Composition, VersionedObject};
+use openehr_rm::prelude::VersionedObject;
 
 impl FerroEhrService {
-    /// `create_composition`: commit the first version of a COMPOSITION in
-    /// `ehr_id` from the caller's [`WriteRequest`], returning the committed
+    /// Commits the first version of a COMPOSITION in `ehr_id` from the
+    /// caller's [`WriteRequest`], returning the committed
     /// version identity ([`Committed`] — the `ETag`/`Location`/`Last-Modified`
     /// source). The request's audit attributes, lifecycle state, verbatim
     /// signature and attestations are honoured on the persisted commit
@@ -61,10 +61,10 @@ impl FerroEhrService {
     /// [`ServiceError::ValidationFailed`] when RM/terminology/template
     /// validation fails (→ 422); [`ServiceError::Database`] on a storage
     /// failure.
-    pub async fn create_composition(
+    pub(in crate::service) async fn commit_new_composition(
         &self,
         ehr_id: EhrId,
-        mut request: WriteRequest<Composition>,
+        mut request: WriteRequest<Body>,
     ) -> Result<Committed, ServiceError> {
         let tags = std::mem::take(&mut request.tags);
         let Resolved {
@@ -72,7 +72,7 @@ impl FerroEhrService {
             mut envelope,
             incomplete,
         } = self.resolve_write(&request, change_type::CREATION, "COMPOSITION creation")?;
-        let mut composition = Body::composition(request.data);
+        let mut composition = request.data;
         // Validation may consult the template store and the routed terminology
         // servers, so it runs before a connection is held; its result surfaces
         // after the EHR gates, in pre-check order. 553|incomplete| relaxes its
@@ -371,8 +371,7 @@ impl FerroEhrService {
         Ok(resp)
     }
 
-    /// `update_composition`: commits a new version
-    /// of `vo_id` from the caller's full `UPDATE_VERSION` envelope, returning the
+    /// Commits a new version of `vo_id` from the caller's full `UPDATE_VERSION` envelope, returning the
     /// committed version identity.
     ///
     /// The whole write pre-check rides one in-transaction statement
@@ -395,11 +394,11 @@ impl FerroEhrService {
     /// [`ServiceError::ValidationFailed`] when RM/terminology/template
     /// validation fails (→ 422); [`ServiceError::Database`] on a storage
     /// failure.
-    pub async fn update_composition(
+    pub(super) async fn commit_composition_update(
         &self,
         ehr_id: EhrId,
         vo_id: VoId,
-        mut request: WriteRequest<Composition>,
+        mut request: WriteRequest<Body>,
     ) -> Result<Committed, ServiceError> {
         let tags = std::mem::take(&mut request.tags);
         let preceding = request.preceding.clone();
@@ -409,7 +408,7 @@ impl FerroEhrService {
         // is held across it; both results surface below in pre-check order.
         let mut resolved =
             self.resolve_write(&request, change_type::MODIFICATION, "COMPOSITION update");
-        let mut composition = Body::composition(request.data);
+        let mut composition = request.data;
         // A valid body's large media go to the blob store before a connection is held.
         let validated = match &mut resolved {
             Ok(parts) => Some(

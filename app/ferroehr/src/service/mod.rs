@@ -47,6 +47,7 @@ pub(crate) mod seams;
 pub mod terminology;
 pub mod upkeep;
 
+pub mod content;
 pub(crate) mod contribution;
 mod contribution_set;
 pub(crate) mod datetime;

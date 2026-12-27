@@ -22,6 +22,7 @@ use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::VoId;
 use crate::service::FerroEhrService;
+use crate::service::content::Content;
 use crate::service::datetime::parse_at_time;
 use crate::service::demographic::care_relationship::RelationshipRead;
 use crate::service::demographic::precondition::Precondition;
@@ -31,7 +32,7 @@ use crate::service::demographic::types::PartyKind;
 use crate::service::ehr::tags::tag_target_tail;
 use crate::service::response::{RawServiceResponse, ResourceMeta, ServiceResponse};
 use crate::service::version_update::WriteRequest;
-use crate::versioning::body::Body;
+use crate::versioning::Kind;
 use crate::versioning::envelope::ContributionText;
 use crate::versioning::object_version_id::{TreeId, UidAddress};
 use openehr_rm::prelude::{Party, PartyRelationship};
@@ -55,7 +56,22 @@ impl FerroEhrService {
         kind: PartyKind,
         request: WriteRequest<Party>,
     ) -> Result<ServiceResponse, ServiceError> {
-        self.commit_new_party(kind, request.map(Body::from))
+        self.party_create_content(kind, request.map(Content::Read))
+            .await
+    }
+
+    /// [`Self::party_create`] of the content its door read, which a draft may
+    /// lack mandatory values of.
+    ///
+    /// # Errors
+    /// As [`Self::party_create`].
+    pub async fn party_create_content(
+        &self,
+        kind: PartyKind,
+        request: WriteRequest<Content<Party>>,
+    ) -> Result<ServiceResponse, ServiceError> {
+        let request = request.into_body(support::kind_of(kind))?;
+        self.commit_new_party(kind, request)
             .await
             .map_err(ServiceError::flattened)
     }
@@ -124,7 +140,24 @@ impl FerroEhrService {
         precondition: Precondition,
         request: WriteRequest<Party>,
     ) -> Result<ServiceResponse, ServiceError> {
-        self.commit_party_update((kind, vo_id), precondition, request.map(Body::from))
+        self.party_update_content(kind, vo_id, precondition, request.map(Content::Read))
+            .await
+    }
+
+    /// [`Self::party_update`] of the content its door read, which a draft may
+    /// lack mandatory values of.
+    ///
+    /// # Errors
+    /// As [`Self::party_update`].
+    pub async fn party_update_content(
+        &self,
+        kind: PartyKind,
+        vo_id: VoId,
+        precondition: Precondition,
+        request: WriteRequest<Content<Party>>,
+    ) -> Result<ServiceResponse, ServiceError> {
+        let request = request.into_body(support::kind_of(kind))?;
+        self.commit_party_update((kind, vo_id), precondition, request)
             .await
             .map_err(ServiceError::flattened)
     }
@@ -364,7 +397,21 @@ impl FerroEhrService {
         &self,
         request: WriteRequest<PartyRelationship>,
     ) -> Result<ServiceResponse, ServiceError> {
-        self.create_relationship(request.map(Body::from))
+        self.party_relationship_create_content(request.map(Content::Read))
+            .await
+    }
+
+    /// [`Self::party_relationship_create`] of the content its door read, which
+    /// a draft may lack mandatory values of.
+    ///
+    /// # Errors
+    /// As [`Self::party_relationship_create`].
+    pub async fn party_relationship_create_content(
+        &self,
+        request: WriteRequest<Content<PartyRelationship>>,
+    ) -> Result<ServiceResponse, ServiceError> {
+        let request = request.into_body(Kind::PartyRelationship)?;
+        self.create_relationship(request)
             .await
             .map_err(ServiceError::flattened)
     }
@@ -386,7 +433,23 @@ impl FerroEhrService {
         precondition: Precondition,
         request: WriteRequest<PartyRelationship>,
     ) -> Result<ServiceResponse, ServiceError> {
-        self.commit_relationship_update(vo_id, precondition, request.map(Body::from))
+        self.party_relationship_update_content(vo_id, precondition, request.map(Content::Read))
+            .await
+    }
+
+    /// [`Self::party_relationship_update`] of the content its door read, which
+    /// a draft may lack mandatory values of.
+    ///
+    /// # Errors
+    /// As [`Self::party_relationship_update`].
+    pub async fn party_relationship_update_content(
+        &self,
+        vo_id: VoId,
+        precondition: Precondition,
+        request: WriteRequest<Content<PartyRelationship>>,
+    ) -> Result<ServiceResponse, ServiceError> {
+        let request = request.into_body(Kind::PartyRelationship)?;
+        self.commit_relationship_update(vo_id, precondition, request)
             .await
             .map_err(ServiceError::flattened)
     }

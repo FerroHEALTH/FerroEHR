@@ -937,7 +937,8 @@ impl DemographicRecord {
 /// The version's inline `body` gives way to the entry reference; `audits` and
 /// `attestations` are those of the record that holds the versions. A
 /// logically-deleted version stores no content, so it gets no document (its
-/// `body` is already `null` and its `body_entry` stays `None`).
+/// `body` is already `null` and its `body_entry` stays `None`), and a draft that
+/// lacks a value the XML demands keeps its `body`.
 ///
 /// # Errors
 /// [`ServiceError`] `exception` on a codec failure or a version whose commit audit
@@ -964,6 +965,11 @@ fn externalize_versions(
             ServiceError::fault("a version names a commit audit the exported record does not carry")
         })?;
         let envelope = original_version_envelope(v, audit, &attestation_rows)?;
+        // NOTE: ITS-REST overview, XML Format: a document conforms to the published XSDs, which a
+        // draft without a mandatory value cannot, so it stays inline in its record.
+        if crate::versioning::body::lacks_values(&envelope) {
+            continue;
+        }
         let document = version_document(&v.kind, &envelope)?;
         let name = version_entry_name(&object_version_id(
             v.vo_id,
@@ -1023,8 +1029,9 @@ fn resolve_versions(
     for v in versions {
         let Some(entry) = v.body_entry.clone() else {
             // A logically-deleted version legitimately has no document; a live
-            // one without an entry reference is a truncated skeleton.
-            if v.lifecycle_state == DELETED_LIFECYCLE {
+            // one with neither an entry reference nor its body, which a draft
+            // that has no XML form keeps, is a truncated skeleton.
+            if v.lifecycle_state == DELETED_LIFECYCLE || !v.body.is_null() {
                 continue;
             }
             return Err(format!(

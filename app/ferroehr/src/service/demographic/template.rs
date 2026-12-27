@@ -263,7 +263,7 @@ impl FerroEhrService {
         body: &Body,
         container: Option<Container>,
     ) -> Result<(), ServiceError> {
-        let rendered = demographic_rules(kind, body, container)?;
+        let rendered = demographic_rules(kind, body, false, container)?;
         self.demographic_template_gate(kind, body, rendered.as_ref(), false)
             .await
     }
@@ -445,8 +445,9 @@ pub(in crate::service) fn refusal(violations: Vec<InvariantViolation>) -> Servic
 }
 
 /// The rules of a direct or CONTRIBUTION demographic write of `body`, of
-/// `kind`, as part of `container`, at full strictness: a canonical value runs
-/// [`party_invariants`] or [`relationship_check`], and a typed body, which the
+/// `kind`, as part of `container`: a canonical value runs [`party_invariants`]
+/// or [`relationship_check`], under the relaxed reading when it is
+/// `incomplete`, and a typed body, which the
 /// strict reader has already constructed, the root-scoped PARTY rules or the
 /// relationship's ends over its one indexed rendering and the RM pass over
 /// typed RM. The rendering is returned for the template gate.
@@ -457,6 +458,7 @@ pub(in crate::service) fn refusal(violations: Vec<InvariantViolation>) -> Servic
 pub(crate) fn demographic_rules(
     kind: Kind,
     body: &Body,
+    incomplete: bool,
     container: Option<Container>,
 ) -> Result<Option<Rendered>, ServiceError> {
     let missing = || {
@@ -468,8 +470,11 @@ pub(crate) fn demographic_rules(
     let typed_rm = match body {
         Body::Canonical(data) => {
             match kind {
-                Kind::PartyRelationship => relationship_check(data, false)?,
-                _ => party_invariants(kind.as_str(), data, false, container.ok_or_else(missing)?)?,
+                Kind::PartyRelationship => relationship_check(data, incomplete)?,
+                _ => {
+                    let container = container.ok_or_else(missing)?;
+                    party_invariants(kind.as_str(), data, incomplete, container)?;
+                }
             }
             return Ok(None);
         }

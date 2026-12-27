@@ -39,7 +39,8 @@ impl FerroEhrService {
         container: Option<Container>,
         change: (&str, &'static str),
     ) -> Result<Resolved, ServiceError> {
-        let rendered = demographic_rules(kind, &request.data, container)?;
+        let rendered =
+            demographic_rules(kind, &request.data, request.may_lack_values(), container)?;
         let resolved = self.resolve_write(request, change.0, change.1)?;
         self.demographic_template_gate(kind, &request.data, rendered.as_ref(), resolved.incomplete)
             .await?;

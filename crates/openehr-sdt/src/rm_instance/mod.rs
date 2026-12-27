@@ -28,7 +28,7 @@ use openehr_rm::v1_2::validate::{
 
 use crate::flat::webtemplate::model::WebTemplate;
 use openehr_its::wire_validate::validate_rm_invariants_as;
-use walk::{NodeFields, descend_attribute};
+use walk::{NodeFields, descend_attribute, event_data};
 
 /// A single validation violation, keyed by the RM path of the offending node
 /// (a message + path + violation kind).
@@ -317,6 +317,8 @@ pub(crate) fn rm_invariant_pass(
     if bounds == LowerBounds::Enforced {
         // `CLUSTER.items` presence relaxes with the other lower bounds.
         inv.extend(check_cluster_items_present(obj, ty));
+    } else {
+        inv.extend(event_data(obj, ty));
     }
     inv.extend(check_data_structure_shapes(obj, ty));
     for iv in inv {
@@ -421,6 +423,22 @@ mod tests {
                 .any(|m| m.message.contains("`content` is declared CONTENT_ITEM")),
             "the incomplete relaxation must not admit a wrong type: {out:?}"
         );
+    }
+
+    /// RM `EVENT.data` is an `ITEM_STRUCTURE`, and a draft names which one, or
+    /// nothing below it is found again.
+    #[test]
+    fn the_data_of_an_event_names_its_item_structure_in_a_draft() {
+        let refused = |data: Value| {
+            let event = json!({ "_type": "POINT_EVENT", "data": data });
+            validate_rm_and_terminology_incomplete_as(&event, "POINT_EVENT")
+                .iter()
+                .any(|m| m.path == "/data")
+        };
+        assert!(refused(json!({ "name": { "value": "Tree" } })));
+        assert!(refused(json!({ "_type": "DV_TEXT", "value": "x" })));
+        assert!(!refused(json!({ "_type": "ITEM_TREE" })));
+        assert!(!refused(Value::Null), "absent is missing, not wrong");
     }
 
     // ── LOCATABLE root identity + Links_valid (RM invariant pass) ─────────────

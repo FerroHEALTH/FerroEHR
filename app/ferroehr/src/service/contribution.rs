@@ -32,7 +32,7 @@ use crate::system_log::recorder::WriteFacts;
 use crate::versioning::Kind;
 use crate::versioning::attestation::PendingAttest;
 use crate::versioning::audit::{AuditInput, validate_commit_audit};
-use crate::versioning::body::{Body, decode_member, decode_member_text};
+use crate::versioning::body::{Body, decode_member, decode_member_text, name_classes};
 use crate::versioning::change::{self, Change, CommittedContribution};
 use crate::versioning::contribution::{
     Action, PlannedVersion, body_target_not_found_is_bad_request, check_kind_scope, data_kind,
@@ -607,7 +607,10 @@ async fn accept_content(
             .map_err(|e| e.for_member(index))?;
         (typed, notices)
     } else {
-        let data = data.into_value().map_err(|e| e.for_member(index))?;
+        let mut data = data.into_value().map_err(|e| e.for_member(index))?;
+        if incomplete && !signed {
+            name_classes(kind, &mut data);
+        }
         let typed = decode_member(kind, &data, incomplete).map_err(|e| e.for_member(index))?;
         let checked = match (container, &typed) {
             (container, Some(typed)) => check_typed(cx, kind, container, typed).await,

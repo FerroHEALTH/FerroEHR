@@ -129,11 +129,6 @@ impl Serialize for Body {
 }
 
 impl Body {
-    /// A typed COMPOSITION body.
-    pub(crate) fn composition(rm: Composition) -> Self {
-        Body::Composition(Box::new(rm))
-    }
-
     /// The body as a canonical value, for a response that serves it as one.
     pub(crate) fn into_canonical(self) -> Value {
         match self {
@@ -476,9 +471,39 @@ pub(crate) fn lacks_values(stored: &Value) -> bool {
             .is_empty()
 }
 
+/// Gives every object of `data`, a version of `kind`, that names no class the
+/// one its attribute declares, as the rendering of typed RM does.
+///
+/// ITS-JSON lets such an object leave `_type` out, and the store cuts its rows
+/// by it, so a query would not find the object (our own design). An object whose
+/// attribute declares an abstract class stays as it is, for the checks to refuse.
+pub(crate) fn name_classes(kind: Kind, data: &mut Value) {
+    fn name(node: &mut Value, declared: Option<&'static str>) {
+        use openehr_rm::v1_2::model::{class, declared_concrete_type};
+        let Value::Object(members) = node else {
+            return;
+        };
+        if let (Some(declared), false) = (declared, members.contains_key("_type")) {
+            members.insert("_type".to_owned(), Value::from(declared));
+        }
+        let named = members.get("_type").and_then(Value::as_str);
+        let Some(owner) = named.and_then(class).map(|class| class.name) else {
+            return;
+        };
+        for (attribute, member) in members.iter_mut() {
+            let declared = declared_concrete_type(owner, attribute);
+            match member {
+                Value::Array(items) => items.iter_mut().for_each(|item| name(item, declared)),
+                single => name(single, declared),
+            }
+        }
+    }
+    name(data, Some(kind.as_str()));
+}
+
 /// The body a server-built write of `kind` commits from its canonical value
-/// `data`, which it takes from what is stored: its typed RM, or the value itself
-/// for a `553|incomplete|` one.
+/// `data`, which it takes from what is stored, and a direct one from a value that
+/// lacks something: its typed RM, or the value itself for an incomplete one.
 ///
 /// # Errors
 /// [`ServiceError::BadRequest`] when the strict reader refuses `data`.
