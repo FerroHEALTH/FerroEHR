@@ -134,7 +134,12 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
     c/context/participations/function/value = 'surgeon'` only the first row is
     left.
   - An empty list answers one row with a `null` cell, never no row.
-  - A path that ends on the list answers each element whole.
+  - A path that ends on the list answers each element whole. To read a list in
+    one cell, select the object that holds it: `c/context`, or `s/name` for a
+    name with its `mappings`.
+  - The references of a folder (`f/items`) to objects you may not read answer
+    no row, and a condition, a sort or a count does not see them. A folder
+    with only such references answers as an empty one.
   - A list below an element of another list (`participations/performer/identifiers`)
     answers a row per element of the inner list, beside its own outer element.
   - Two different lists answer every combination of their elements, and so do
