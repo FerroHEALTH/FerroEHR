@@ -23,7 +23,7 @@
 //! in the transaction of the lift. No openEHR spec governs eventing: our own
 //! design.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use serde_json::Value;
 use sqlx::PgConnection;
@@ -100,8 +100,7 @@ impl EntryRow {
 struct Commit {
     id: Uuid,
     committed_at: jiff::Timestamp,
-    objects: BTreeSet<Uuid>,
-    entries: Vec<Value>,
+    entries: Vec<EntryRow>,
 }
 
 /// What lifting `mark` of `ehr_id` would bring back; `None` when the EHR does
@@ -157,67 +156,141 @@ impl Shown {
     }
 }
 
+/// The entries of the versions of `$from`, which names them `v`.
+macro_rules! versions {
+    ($from:expr) => {
+        concat!(
+            "SELECT v.contribution_id, v.vo_id, v.kind, v.sys_version, v.trunk_version, \
+                 v.branch_number, v.branch_version, a.change_type, v.template_id, \
+                 false AS attested ",
+            $from,
+            " AND v.vo_id <> ALL($2)"
+        )
+    };
+}
+
+/// The entries of the attestations `t` of `$from` added to a version `v` that was
+/// there; one signed with its version has none, as in the first event.
+macro_rules! attestations {
+    ($from:expr) => {
+        concat!(
+            "SELECT t.contribution_id, v.vo_id, v.kind, v.sys_version, v.trunk_version, \
+                 v.branch_number, v.branch_version, $3::text, NULL::text, true ",
+            $from,
+            " AND v.vo_id <> ALL($2) AND NOT t.at_committal"
+        )
+    };
+}
+
+/// `$entries`, each with when its contribution was committed, commit by commit.
+macro_rules! by_commit {
+    ($with:expr, $entries:expr) => {
+        concat!(
+            $with,
+            "SELECT e.contribution_id, ca.time_committed AS committed_at, e.vo_id, e.kind, \
+                 e.sys_version, e.trunk_version, e.branch_number, e.branch_version, \
+                 e.change_type, e.template_id FROM (",
+            $entries,
+            ") e JOIN contribution c ON c.id = e.contribution_id \
+             JOIN commit_audit_facts ca ON ca.id = c.commit_audit_id \
+             ORDER BY ca.time_committed, c.id, e.attested, e.vo_id, e.sys_version"
+        )
+    };
+}
+
+/// Every commit of the EHR `$1`. The versions are found from their heads, by the
+/// key each tier has: the cold tier has no index on the EHR or the contribution.
+const OF_EHR: &str = by_commit!(
+    "",
+    concat!(
+        versions!(
+            "FROM vo_head h \
+             JOIN version v ON v.tier = h.tier AND v.vo_id = h.vo_id \
+             JOIN commit_audit_facts a ON a.id = v.commit_audit_id WHERE h.ehr_id = $1"
+        ),
+        " UNION ALL ",
+        attestations!(
+            "FROM vo_head h \
+             JOIN vo_attestation t ON t.tier = h.tier AND t.vo_id = h.vo_id \
+             JOIN version v ON v.tier = t.tier AND v.vo_id = t.vo_id \
+                 AND v.sys_version = t.sys_version WHERE h.ehr_id = $1"
+        )
+    )
+);
+
+/// The commits of the EHR `$1` that wrote or attested the document `$4`, whole:
+/// in the hot tier by the contribution, in the cold one from the archived heads.
+const OF_DOCUMENT: &str = by_commit!(
+    "WITH own AS MATERIALIZED ( \
+         SELECT v.contribution_id AS id FROM vo_head h \
+         JOIN version v ON v.tier = h.tier AND v.vo_id = h.vo_id WHERE h.vo_id = $4 \
+         UNION \
+         SELECT t.contribution_id FROM vo_head h \
+         JOIN vo_attestation t ON t.tier = h.tier AND t.vo_id = h.vo_id WHERE h.vo_id = $4) ",
+    concat!(
+        versions!(
+            "FROM own JOIN version v ON v.tier = 'hot' AND v.contribution_id = own.id \
+             JOIN commit_audit_facts a ON a.id = v.commit_audit_id WHERE v.ehr_id = $1"
+        ),
+        " UNION ALL ",
+        versions!(
+            "FROM vo_head h JOIN version v ON v.tier = 'cold' AND v.vo_id = h.vo_id \
+             JOIN own ON own.id = v.contribution_id \
+             JOIN commit_audit_facts a ON a.id = v.commit_audit_id \
+             WHERE h.ehr_id = $1 AND h.tier = 'cold'"
+        ),
+        " UNION ALL ",
+        attestations!(
+            "FROM own JOIN vo_attestation t ON t.tier = 'hot' AND t.contribution_id = own.id \
+             JOIN version v ON v.tier = 'hot' AND v.vo_id = t.vo_id \
+                 AND v.sys_version = t.sys_version WHERE v.ehr_id = $1"
+        ),
+        " UNION ALL ",
+        attestations!(
+            "FROM vo_head h JOIN vo_attestation t ON t.tier = 'cold' AND t.vo_id = h.vo_id \
+             JOIN own ON own.id = t.contribution_id \
+             JOIN version v ON v.tier = 'cold' AND v.vo_id = t.vo_id \
+                 AND v.sys_version = t.sys_version \
+             WHERE h.ehr_id = $1 AND h.tier = 'cold'"
+        )
+    )
+);
+
 /// The commits of `ehr_id` that `shown` names, oldest first. An event names what
 /// its commit wrote, a document that stays hidden left out: its versions, then
-/// the attestations it added to a version that was there. An attestation signed
-/// with its version has no entry of its own, as in the first event.
-// The versions are found from their heads, by the key each tier has; the cold tier has
-// no index on the EHR or the contribution.
+/// the attestations it added.
 async fn commits(
     conn: &mut PgConnection,
     ehr_id: EhrId,
     shown: &Shown,
 ) -> Result<Vec<Commit>, StorageError> {
-    let rows: Vec<EntryRow> = sqlx::query_as(
-        "SELECT e.contribution_id, ca.time_committed AS committed_at, e.vo_id, e.kind, \
-             e.sys_version, e.trunk_version, e.branch_number, e.branch_version, \
-             e.change_type, e.template_id \
-         FROM ( \
-             SELECT v.contribution_id, v.vo_id, v.kind, v.sys_version, v.trunk_version, \
-                 v.branch_number, v.branch_version, a.change_type, v.template_id, \
-                 false AS attested \
-             FROM vo_head h \
-             JOIN version v ON v.tier = h.tier AND v.vo_id = h.vo_id \
-             JOIN commit_audit_facts a ON a.id = v.commit_audit_id \
-             WHERE h.ehr_id = $1 AND h.vo_id <> ALL($2) \
-             UNION ALL \
-             SELECT t.contribution_id, v.vo_id, v.kind, v.sys_version, v.trunk_version, \
-                 v.branch_number, v.branch_version, $3::text, NULL::text, true \
-             FROM vo_head h \
-             JOIN vo_attestation t ON t.tier = h.tier AND t.vo_id = h.vo_id \
-             JOIN version v ON v.tier = t.tier AND v.vo_id = t.vo_id \
-                 AND v.sys_version = t.sys_version \
-             WHERE h.ehr_id = $1 AND h.vo_id <> ALL($2) AND NOT t.at_committal) e \
-         JOIN contribution c ON c.id = e.contribution_id \
-         JOIN commit_audit_facts ca ON ca.id = c.commit_audit_id \
-         ORDER BY ca.time_committed, c.id, e.attested, e.vo_id, e.sys_version",
-    )
+    let statement = sqlx::query_as(if shown.document.is_some() {
+        OF_DOCUMENT
+    } else {
+        OF_EHR
+    })
     .bind(ehr_id)
     .bind(&shown.hidden)
-    .bind(change_type::ATTESTATION)
+    .bind(change_type::ATTESTATION);
+    let rows: Vec<EntryRow> = match shown.document {
+        Some(document) => statement.bind(document),
+        None => statement,
+    }
     .fetch_all(&mut *conn)
     .await?;
     let mut commits: Vec<Commit> = Vec::new();
     for row in rows {
-        let entry = row.entry();
         match commits
             .last_mut()
             .filter(|last| last.id == row.contribution_id)
         {
-            Some(last) => {
-                last.objects.insert(row.vo_id);
-                last.entries.push(entry);
-            }
+            Some(last) => last.entries.push(row),
             None => commits.push(Commit {
                 id: row.contribution_id,
                 committed_at: row.committed_at.to_jiff(),
-                objects: BTreeSet::from([row.vo_id]),
-                entries: vec![entry],
+                entries: vec![row],
             }),
         }
-    }
-    if let Some(document) = shown.document {
-        commits.retain(|commit| commit.objects.contains(&document.0));
     }
     Ok(commits)
 }
@@ -274,12 +347,8 @@ async fn write(
     let (ids, envelopes): (Vec<Uuid>, Vec<Json<Value>>) = commits
         .iter()
         .map(|commit| {
-            let envelope = outbox_envelope(
-                commit.id,
-                Some(ehr_id),
-                commit.committed_at,
-                &commit.entries,
-            );
+            let entries: Vec<Value> = commit.entries.iter().map(EntryRow::entry).collect();
+            let envelope = outbox_envelope(commit.id, Some(ehr_id), commit.committed_at, &entries);
             (commit.id, Json(envelope))
         })
         .unzip();
