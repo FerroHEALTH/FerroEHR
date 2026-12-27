@@ -1,0 +1,1 @@
+- Reading a FLAT body takes less work: each key is read once where it was read twice, and the type an attribute declares is looked up only for a refusal, which also shortens the reading of a STRUCTURED body. What is accepted and refused, and in which words, stays the same (#8200).

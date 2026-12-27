@@ -319,11 +319,11 @@ fn coded_leaves_under(
     out: &mut Vec<(String, String)>,
 ) {
     let (mut code, mut has_value, mut terminology) = (None, false, None);
-    for (chain, value) in &node.attrs {
-        match chain.split('|').next().and_then(path::name_of) {
-            Some("code") => code = value.as_str(),
-            Some("value") => has_value = true,
-            Some("terminology") => terminology = value.as_str(),
+    for (chain, value) in node.attrs.iter().filter(|(chain, _)| !chain.is_empty()) {
+        match path::suffixes(chain, chain).next() {
+            Some(Ok(("code", _))) => code = value.as_str(),
+            Some(Ok(("value", _))) => has_value = true,
+            Some(Ok(("terminology", _))) => terminology = value.as_str(),
             _ => {}
         }
     }

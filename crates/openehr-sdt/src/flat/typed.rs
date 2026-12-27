@@ -386,7 +386,6 @@ macro_rules! with_raw_value {
         let at = Site {
             rm_type,
             attribute: "",
-            declared: rm_type,
         };
         let copy = object.clone_box();
         match RawClass::of(rm_type) {

@@ -380,3 +380,36 @@ fn a_function_with_parameters_carries_its_signature_through_inheritance() {
     // attribute row.
     assert!(quantity.functions.iter().any(|f| f.parameters.is_empty()));
 }
+
+/// A refusal names the type the attribute declares, and at the root of a tree
+/// the class of what stands there.
+#[test]
+fn a_refusal_names_what_was_declared() {
+    use openehr_rm::v1_2::access::{AccessError, RmValue, construct, finish};
+    use openehr_rm::v1_2::data_types::basic::dv_boolean::DvBoolean;
+
+    let mut wrong = construct("DV_BOOLEAN").expect("a concrete class");
+    wrong
+        .set("value", RmValue::String("synthetic".to_owned()))
+        .expect("the attribute is declared");
+    let refused = finish::<DvBoolean>(wrong).expect_err("a text is no flag");
+    assert!(
+        matches!(
+            &refused,
+            AccessError::NotConforming { rm_type: "DV_BOOLEAN", attribute, declared: "Boolean", .. }
+                if attribute == "value"
+        ),
+        "{refused}"
+    );
+
+    let other = construct("CLUSTER").expect("a concrete class");
+    let refused = finish::<DvBoolean>(other).expect_err("a CLUSTER is no DV_BOOLEAN");
+    assert!(
+        matches!(
+            &refused,
+            AccessError::NotConforming { rm_type: "CLUSTER", attribute, declared: "CLUSTER", .. }
+                if attribute.is_empty()
+        ),
+        "{refused}"
+    );
+}
