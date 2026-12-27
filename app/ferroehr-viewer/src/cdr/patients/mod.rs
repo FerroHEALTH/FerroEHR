@@ -341,6 +341,31 @@ impl Cdr {
             .collect())
     }
 
+    /// The `PERSON` that `subject` is: the one of that id, or of another
+    /// namespace the only one that carries it as an identifier. `None` for a
+    /// subject the user may read none of.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Shape`] when a row is not one party, and the errors
+    /// of the calls.
+    pub async fn person_of(
+        &self,
+        credential: &Credential,
+        subject: &Subject,
+    ) -> Result<Option<Uuid>, CdrError> {
+        let id = if subject.namespace == PARTIES {
+            Some(object_id(&subject.id).to_owned())
+        } else {
+            self.persons_of(credential, std::iter::once(subject))
+                .await?
+                .of(subject)
+                .and_then(uid)
+        };
+        // NOTE: RM common master06 §Version Identification: a party is named by its versioned
+        // object id, a UUID here, so any other subject id legitimately names none.
+        Ok(id.and_then(|id| id.parse().ok()))
+    }
+
     /// Reads the persons `subjects` name: by id those that can be a party's,
     /// and by identifier those of another namespace, at once.
     async fn persons_of<'a>(

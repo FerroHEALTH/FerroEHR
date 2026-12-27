@@ -24,17 +24,17 @@ use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use openehr_term::codes::{AuditChangeType, VersionLifecycleState};
 use uuid::Uuid;
 
-use crate::cdr::care::{Span, subject_of};
+use crate::cdr::care::subject_of;
 use crate::cdr::care_edit::{Unwritable, Written, edited, ended};
 use crate::cdr::care_write::CareRole;
 use crate::cdr::composition::VersionUid;
+use crate::cdr::contribute::{Change, Committer};
 use crate::cdr::lifecycle::chosen_or_kept;
 use crate::cdr::parties::object_id;
 use crate::cdr::party_name::party_name;
-use crate::cdr::stored_relationship::Resource;
 use crate::cdr::{Cdr, CdrError, Credential};
-use crate::http::handlers::care::period_accepted;
-use crate::http::handlers::lost_answer::{Attempt, InState, Writer, committer};
+use crate::http::handlers::care::{author, period_accepted};
+use crate::http::handlers::lost_answer::{Attempt, InState, Writer};
 use crate::http::handlers::record::header_beside;
 use crate::http::handlers::status::version_refused;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
@@ -79,15 +79,12 @@ async fn find(
     let Some(subject) = subject_of(&cdr.ehr_status(credential, ehr_id).await?) else {
         return Ok(None);
     };
-    let span = Span {
-        at: None,
-        all: true,
-    };
     let id = uid.to_string();
     Ok(cdr
-        .care_relationships(credential, &subject, span)
+        .care_relationships(credential, &subject)
         .await?
         .into_iter()
+        .map(|care| care.relationship)
         .find(|relationship| {
             relationship
                 .uid
@@ -110,7 +107,7 @@ pub async fn show(
     let (head, found, history) = futures::join!(
         cdr.record_apart(&credential, ehr_id),
         find(&cdr, &credential, ehr_id, uid),
-        cdr.relationship_history(&credential, Resource::Care, uid),
+        cdr.relationship_history(&credential, uid),
     );
     let record = header_beside(head, false)?;
     let relationship = match found {
@@ -178,37 +175,32 @@ impl ChangeInput {
 /// one `attempt` names.
 ///
 /// # Errors
-/// Returns the errors of [`Cdr::change_relationship`], but for a refusal
-/// of a write the CDR holds already.
+/// Returns the errors of [`Cdr::commit_care`], but for a refusal of a write
+/// the CDR holds already.
 async fn replace(
     cdr: &Cdr,
     credential: &Credential,
-    replaces: &VersionUid,
+    (by, replaces): (&Committer, &VersionUid),
     attempt: &Attempt<'_>,
     sent: &InState<PartyRelationship>,
 ) -> Result<(), CdrError> {
-    let uid = replaces.object();
-    let answer = cdr
-        .change_relationship(
-            credential,
-            Resource::Care,
-            replaces,
-            sent.content(),
-            sent.state(),
-        )
-        .await;
+    let next = Change {
+        kind: attempt.change,
+        replaces: Some(replaces.clone()),
+        state: sent.state(),
+        data: Some(sent.content().clone()),
+    };
+    let answer = cdr.commit_care(credential, by.clone(), next).await;
     if let Err(error) = answer
         && attempt
             .landed(
                 &error,
                 sent,
-                cdr.relationship_history(credential, Resource::Care, uid),
+                cdr.relationship_history(credential, replaces.object()),
                 |version| async move {
                     let version: VersionUid =
                         version.parse().map_err(|_no_version_id| CdrError::Shape)?;
-                    let held = cdr
-                        .relationship_version(credential, Resource::Care, &version)
-                        .await?;
+                    let held = cdr.relationship_version(credential, &version).await?;
                     InState::held(held)
                 },
             )
@@ -258,7 +250,7 @@ async fn shown(
 ) -> laravel::Result<(PartyRelationship, VersionLifecycleState)> {
     let (listed, version) = futures::join!(
         find(cdr, credential, ehr_id, replaces.object()),
-        cdr.relationship_version::<PartyRelationship>(credential, Resource::Care, replaces),
+        cdr.relationship_version::<PartyRelationship>(credential, replaces),
     );
     match listed {
         Ok(Some(_)) => {}
@@ -310,19 +302,20 @@ pub async fn update(
         from,
         until,
     };
+    let by = author(&held, &provider)?;
     let version = version_of(&input.version, at.1)?;
     let (shown, state) = shown(&cdr, &credential, at.0, &version, CHANGE).await?;
     let Ok(relationship) = edited(shown, &written) else {
         invalid!(role => "roleMissing");
     };
     let attempt = Attempt {
-        by: committer(&held, &provider),
+        by: Some(by.clone()),
         replaces: &input.version,
         change: AuditChangeType::Modification,
         reason: None,
     };
     let sent = InState::sent(&relationship, state);
-    let saved = replace(&cdr, &credential, &version, &attempt, &sent).await;
+    let saved = replace(&cdr, &credential, (&by, &version), &attempt, &sent).await;
     match saved {
         Ok(()) => Ok(back(at, "careChanged")),
         Err(error) => {
@@ -346,6 +339,7 @@ pub async fn end(
     Path(at): Path<(Uuid, Uuid)>,
     Valid(input): Valid<VersionInput>,
 ) -> laravel::Result<Redirect> {
+    let by = author(&held, &provider)?;
     let version = version_of(&input.version, at.1)?;
     let (shown, state) = shown(&cdr, &credential, at.0, &version, END).await?;
     let relationship = match ended(shown, cdr_day()) {
@@ -353,13 +347,13 @@ pub async fn end(
         Err(Unwritable::NotBegun | Unwritable::Role) => invalid!(end => "notBegun"),
     };
     let attempt = Attempt {
-        by: committer(&held, &provider),
+        by: Some(by.clone()),
         replaces: &input.version,
         change: AuditChangeType::Modification,
         reason: None,
     };
     let sent = InState::sent(&relationship, state);
-    let saved = replace(&cdr, &credential, &version, &attempt, &sent).await;
+    let saved = replace(&cdr, &credential, (&by, &version), &attempt, &sent).await;
     match saved {
         Ok(()) => Ok(back(at, "careEnded")),
         Err(error) => version_refused(&error, END),
@@ -379,18 +373,24 @@ pub async fn remove(
     Path(at): Path<(Uuid, Uuid)>,
     Valid(input): Valid<VersionInput>,
 ) -> laravel::Result<Redirect> {
+    let by = author(&held, &provider)?;
+    let version = version_of(&input.version, at.1)?;
     let attempt = Attempt {
-        by: committer(&held, &provider),
+        by: Some(by.clone()),
         replaces: &input.version,
         change: AuditChangeType::Deleted,
         reason: None,
     };
-    let history = cdr.relationship_history(&credential, Resource::Care, at.1);
+    let history = cdr.relationship_history(&credential, at.1);
     match find(&cdr, &credential, at.0, at.1).await {
         Ok(Some(_)) => {
-            if let Err(error) = cdr
-                .remove_care_relationship(&credential, at.1, &input.version)
-                .await
+            let removal = Change {
+                kind: AuditChangeType::Deleted,
+                replaces: Some(version),
+                state: VersionLifecycleState::Deleted,
+                data: None,
+            };
+            if let Err(error) = cdr.commit_care(&credential, by, removal).await
                 && !attempt.removed(&error, history).await
             {
                 return version_refused(&error, REMOVE);

@@ -12,10 +12,10 @@ export const answers: Answer[] = [
         fixture(parts[0] === PROVISIONED ? 'membership-provisioned.json' : 'membership.json'),
     ),
     get(
-        /extensions\/v1\/demographic\/versioned_party_relationship\/[0-9a-f-]+\/revision_history/,
+        /extensions\/v1\/demographic\/versioned_party_relationship\/6f00ff00-[0-9a-f-]+\/revision_history/,
         fixture('membership-history.json'),
     ),
-    get(/extensions\/v1\/demographic\/versioned_party_relationship\/[0-9a-f-]+\/version\/.+/, () =>
+    get(/extensions\/v1\/demographic\/versioned_party_relationship\/6f00ff00-[0-9a-f-]+\/version\/.+/, () =>
         json({ ...read<object>('party-version.json'), data: read<object>('membership.json') }),
     ),
     put(/extensions\/v1\/demographic\/party_relationship\/[0-9a-f-]+/, done),

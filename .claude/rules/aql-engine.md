@@ -34,7 +34,8 @@ needed) → **AST → typed query IR** (our own Rust enums) → **IR → SQL** (
 `jsonb_path_query_first` for leaf extraction, `jsonb_path_query` as a
 lateral set-returning function for array unnesting, `ext.openehr_magnitude`
 and `ext.openehr_timestamp` for typed comparison/ordering; no jsonpath item
-methods, no `JSON_TABLE`, no GIN operators) → execute (`sqlx`) →
+methods, no `JSON_TABLE`, no GIN
+operator but the `@>` of `aql::sql::grams`) → execute (`sqlx`) →
 assemble `RESULT_SET` (schema 1.1.0). Keep the IR a distinct pass — that is
 what keeps the hard cases tractable — and do **not** collapse it away.
 

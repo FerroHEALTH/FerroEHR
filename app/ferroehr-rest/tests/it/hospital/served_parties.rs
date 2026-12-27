@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The access records of the parties a read served beside the one it
-//! addressed, read from the audit store (#7240): a team's
+//! read from the audit store (#7240): a team's
 //! `reverse_relationships` serves the source of the membership that names it
 //! and reveals the subject of each care relationship under it, its
 //! `relationships` shows the relationship stored beside it (#7190), and each
@@ -25,11 +25,11 @@ use ferroehr::system_log::sender::start;
 use http::StatusCode;
 use serde_json::{Value, json};
 
-use crate::common::{self, BASE, EXT, FHIR};
+use crate::common::{self, BASE, FHIR};
 use crate::hospital::build::{audit, world};
 use crate::hospital::care_relationship::entries_of;
 use crate::hospital::world::{
-    Answer, PATIENTS, World, addressed, call, care, day, replica, router, vo_of,
+    Answer, PATIENTS, World, call, care, day, relate, replica, router, vo_of,
 };
 
 /// The parties the request `request_id` recorded as served, sorted, once
@@ -73,16 +73,7 @@ async fn a_read_records_each_source_and_each_subject_without_an_ehr() {
     let world = Box::pin(world()).await;
     let noor = common::shipped_patient(&world.svc, (PATIENTS, "noor-login"), "Noor Bos").await;
     let team = &world.teams["Cardiology"];
-    let created = call(
-        &world.app,
-        "client:adt",
-        "POST",
-        &format!("{EXT}/care_relationship?subject_id={noor}&subject_namespace=demographic"),
-        None,
-        Some(&addressed(care("ATND", &noor, team, (&day(0), None)))),
-    )
-    .await;
-    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let created = relate(&world, &care("ATND", &noor, team, (&day(0), None))).await;
     let mut stable = world.config.clone();
     stable.spec_profile = SpecProfile::Stable;
     let (sender, _drain) = start(audit(), None, world.pool.clone())
@@ -100,7 +91,7 @@ async fn a_read_records_each_source_and_each_subject_without_an_ehr() {
     .await;
     assert_eq!(listed.status, StatusCode::OK, "{}", listed.body);
     assert!(
-        listed.body.contains(&vo_of(&created.etag())),
+        listed.body.contains(&vo_of(&created)),
         "Noor's care relationship is listed"
     );
     let body = listed.json();
@@ -345,21 +336,8 @@ async fn a_person_without_an_ehr_reads_who_queried_them() {
 async fn a_queried_care_relationship_is_recorded_once_by_its_subject() {
     let world = Box::pin(world()).await;
     let noor = common::shipped_patient(&world.svc, (PATIENTS, "noor-login"), "Noor Bos").await;
-    let created = call(
-        &world.app,
-        "client:adt",
-        "POST",
-        &format!("{EXT}/care_relationship?subject_id={noor}&subject_namespace=demographic"),
-        None,
-        Some(&addressed(care(
-            "ATND",
-            &noor,
-            &world.teams["Cardiology"],
-            (&day(0), None),
-        ))),
-    )
-    .await;
-    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let team = &world.teams["Cardiology"];
+    relate(&world, &care("ATND", &noor, team, (&day(0), None))).await;
     let of = |person: &str| {
         format!("SELECT r/uid/value FROM PARTY_RELATIONSHIP r WHERE r/source/id/value = '{person}'")
     };

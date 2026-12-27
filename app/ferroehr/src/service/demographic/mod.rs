@@ -27,7 +27,7 @@
 //!   ehr-less version loads, commit audits, canonical wire assembly),
 //! - `party` — party CRUD,
 //! - `relationship` — relationship CRUD, the one surface absent from the released Demographic API (our extension),
-//! - `care_relationship` and `care_visible` — the care relationship resources, each read decided per subject it reveals,
+//! - `care_relationship` and `care_visible` — a care relationship, each read decided per subject it reveals,
 //! - `versioned` — the `VERSIONED_PARTY` read surface,
 //! - `contribution` — the demographic (ehr-less) CONTRIBUTION,
 //! - `tags` — the demographic `ITEM_TAG` surface,

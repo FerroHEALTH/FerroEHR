@@ -33,31 +33,25 @@ Each body is the ITS-JSON form of the class, with `_type`. A change to either ob
 
 == Care Relationships
 
-ITS-REST 1.1.0 has no resource for a relationship; its Demographic API (`x-status: DEVELOPMENT`) has party, versioned party and contribution resources only. The resources below hold the relationships of xref:access_control_package.adoc#_care_relationships[Care Relationships] one by one, addressed by the subject reference (`subject_id` and `subject_namespace`, as `GET {baseUrl}/ehr` addresses an EHR); in a system with a demographic service the reference may name the subject's party. Each change is a `CONTRIBUTION` with its `AUDIT_DETAILS`; `PUT` and `DELETE` take `If-Match` with the relationship's version uid, and every answer carries its `ETag`.
+ITS-REST 1.1.0 has no resource for a relationship, and this package adds none. The relationships of xref:access_control_package.adoc#_care_relationships[Care Relationships] are written with the contribution of its Demographic API (`x-status: DEVELOPMENT`) and read with AQL.
 
 [cols="2,3", options="header"]
 |===
-|Resource |Behaviour
+|Request |Behaviour
 
-|`GET {baseUrl}/care_relationship?subject_id=&subject_namespace=`
-|The care relationships of the subject, live ones by default; `at` a day, `all=true` with ended ones.
+|`POST {baseUrl}/demographic/contribution`
+|Commits versions of relationships, each a `PARTY_RELATIONSHIP` whose `source` is the subject's party. A first version adds one. A later one names its `preceding_version_uid` and changes the role or the period; closing `time_validity` ends it. A deletion removes one written in error; its earlier versions keep it. `412` when the preceding version is no longer the latest; `422` when `target`, `provider` or `covers_for` names no party of its kind, the relationship breaks the policy's bounds, or a later version names another subject; `403` when the writer's authority does not cover the provider or the target kind (xref:decision_procedure.adoc#_writing_relationships[Writing Relationships]).
 
-|`POST` on the same
-|Adds a relationship. The body carries no `source`: the address names the subject, and the server sets `source` to its party. `201` with its uid. `400` when the body carries `source`; `422` when `target`, `provider` or `covers_for` names no party of its kind, or the relationship breaks the policy's bounds; `403` when the writer's authority does not cover the provider or the target kind (xref:decision_procedure.adoc#_writing_relationships[Writing Relationships]).
+|`POST {baseUrl}/query/aql`
+|`FROM PARTY_RELATIONSHIP r` reads them: those of a subject by `r/source/id/value`, those that reach a carer by `r/target/id/value`, and every version over `VERSION v[ALL_VERSIONS] CONTAINS PARTY_RELATIONSHIP r`.
 
-|`GET`, `PUT` and `DELETE {baseUrl}/care_relationship/{relationship_uid}`
-|One relationship. `PUT` changes the role or the period; closing `time_validity` ends it. `DELETE` removes one written in error; its earlier versions keep it.
-
-|`GET {baseUrl}/versioned_care_relationship/{relationship_uid}`, `.../revision_history`, `.../version/{version_uid}`
-|The versioned object, its revision history and one version.
-
-|`GET {baseUrl}/care_relationship?carer={uid}&role={terminology_id\|code}&path={direct,team}&at={day}`
-|The reverse reading: the relationships that reach a carer, paged by `offset` and `fetch`. For the systems that manage relationships.
+|`GET {baseUrl}/demographic/person/{uid_based_id}`
+|The subject's party, whose `relationships` hold those the caller may read, for a system that writes relationships and may run no query over the population.
 |===
 
-The same resources serve memberships, representations and kinships by the code of the relationship's `_name_` (`kind=member_of`, `represents`, `related_to`).
+A system that keeps the versions of a deleted relationship serves them by the relationship's uid under the same decision. Memberships, representations and kinships are written and read the same way, by the code of the relationship's `_name_` (`member_of`, `represents`, `related_to`).
 
-That a person is under the care of a given professional or service is data concerning health (GDPR Art 4(15), Art 9). Every read of these resources is decided per subject it reveals: a relationship of a subject whose record the caller may not read is left out of a list, and its role and episode are returned only to a caller that may read the record or to the writer for its own provider. Each read is recorded in the access log once per subject it reveals.
+That a person is under the care of a given professional or service is data concerning health (GDPR Art 4(15), Art 9). Every read of a care relationship is decided per subject it reveals: a relationship of a subject whose record the caller may not read is left out of a list, and its role and episode are returned only to a caller that may read the record or to the writer for its own provider. A write to one the caller may not read is answered as a write to one that does not exist. Each read is recorded in the access log once per subject it reveals.
 
 == Queries and the Caseload
 

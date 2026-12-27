@@ -9,7 +9,7 @@
 //! path. The reads mirror the `VERSIONED_PARTY` reads, reuse the generated
 //! party `*Params` structs by analogy, and are **excluded from any
 //! conformance-profile claim**. A care relationship is decided per subject
-//! as the care relationship resources decide it, and each read of one
+//! by the access evaluator, and each read of one
 //! writes one access-log entry for its subject.
 
 use axum::response::Response;
@@ -20,7 +20,7 @@ use openehr_its::rest::generated::demographic::{
     VersionedPartyGetParams, VersionedPartyVersionGetByIdParams,
 };
 
-use super::care_relationship::audit_care;
+use super::source::audit_care;
 use crate::api::refusals::NoCredential;
 use crate::api::{RequestParts, guarded_handler};
 use crate::overview::error::RestError;
