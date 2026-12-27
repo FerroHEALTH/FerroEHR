@@ -26,7 +26,17 @@ function words(
         template: 't',
         language: 'en',
         settings: [],
-        groups: [{ name: 'Pulse', archetype: null, fields: [{ ...rate, ...field }], ...group }],
+        groups: [
+            {
+                key: 't/x',
+                sections: [],
+                name: 'Pulse',
+                archetype: null,
+                required: true,
+                fields: [{ ...rate, ...field }],
+                ...group,
+            },
+        ],
     };
     const markup = renderToStaticMarkup(
         <TemplateFields form={form} values={values} errors={{}} draft={draft} onChange={() => undefined} />,
@@ -136,5 +146,50 @@ describe('a field of a stored version', () => {
             choices: ['<', '~'].map((value) => ({ value, label: value })),
         };
         expect(words({ status }, { r: '5', 'r|magnitude_status': '<' })).toContain('< less than');
+    });
+});
+
+describe('the entries of a form', () => {
+    const problems = { key: 't/problems', name: 'Problem List', required: true };
+    const other = (key: string, name: string): FormGroup => ({
+        key,
+        sections: [problems],
+        name,
+        archetype: 'EVALUATION.example.v1',
+        required: false,
+        fields: [{ ...rate, key: `${key}/r`, label: `Date of ${name}`, inputs: [{ ...rate.inputs[0]!, key }] }],
+    });
+    const form = {
+        template: 't',
+        language: 'en',
+        settings: [],
+        groups: [other('t/problems/one', 'Problem'), other('t/problems/two', 'Exclusion')],
+    };
+    const draw = (values: Record<string, string>, errors: Record<string, string> = {}) =>
+        renderToStaticMarkup(<TemplateFields form={form} values={values} errors={errors} onChange={() => undefined} />);
+
+    it('stand under the heading of their section, each under its own name', () => {
+        const page = draw({});
+        expect(page).toMatch(/<h3[^>]*>Problem List<\/h3>/);
+        expect(page.match(/<h4/g)).toHaveLength(2);
+        expect(page).toContain('Problem</span></button></h4>');
+        expect(page).toContain('Exclusion</span></button></h4>');
+    });
+
+    it('start folded when they hold nothing, and open when they hold a value', () => {
+        const empty = draw({});
+        expect(empty.match(/aria-expanded="false"/g)).toHaveLength(2);
+        expect(empty).not.toContain('Date of');
+        const one = draw({ 't/problems/one': '7' });
+        expect(one).toContain('Date of Problem');
+        expect(one).not.toContain('Date of Exclusion');
+    });
+
+    it('list a refused value with its section, its entry and its field, and open its card', () => {
+        const page = draw({}, { 'values.t/problems/two': 'integer' });
+        expect(page).toContain('1 value was refused. Nothing is saved.');
+        expect(page).toMatch(/<a href="#field-1-0"[^>]*>Problem List › Exclusion › Date of Exclusion<\/a>/);
+        expect(page).toContain('id="field-1-0"');
+        expect(page).not.toContain('id="field-0-0"');
     });
 });

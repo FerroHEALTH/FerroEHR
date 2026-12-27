@@ -7,11 +7,11 @@
 //! Template that carries inputs, named by the FLAT key of its first
 //! occurrence (Simplified Formats `master04`, "Path Construction" and
 //! "Instance Indexing"). Each input writes its value under the field's key
-//! and its `|suffix`. The form groups the fields by the item of the
-//! composition they sit under, which no specification governs: our own
-//! design, as the canvas draws one card per archetype.
+//! and its `|suffix`. The form groups the fields by entry, under
+//! the sections around it ([`cards`]).
 
 mod asked;
+pub mod cards;
 mod duration;
 mod event;
 pub(crate) mod kinds;
@@ -19,11 +19,12 @@ mod moment;
 pub(crate) mod number;
 pub mod precision;
 pub mod refusal;
+pub(crate) mod refused;
 pub mod unlisted;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use openehr_sdt::flat::form::{FormField, form_fields};
+use openehr_sdt::flat::form::FormField;
 use openehr_sdt::flat::webtemplate::model::{
     WebTemplate, WebTemplateCodedValue, WebTemplateInput, WebTemplateInputType, WebTemplateNode,
     WebTemplateRange,
@@ -32,6 +33,7 @@ use serde::Serialize;
 
 use crate::cdr::compose::{FlatDocument, FlatValue};
 use crate::preferences::Locale;
+use crate::views::form::cards::Group;
 use crate::views::form::duration::{duration_components, duration_text};
 use crate::views::form::kinds::{Shared, taken};
 use crate::views::form::precision::Precision;
@@ -296,31 +298,6 @@ pub struct Field {
     /// element of its own.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clearing: Option<Clearing>,
-}
-
-/// Whether a group has no stored value beside those it shows.
-#[expect(
-    clippy::trivially_copy_pass_by_ref,
-    reason = "serde calls `skip_serializing_if` with a reference"
-)]
-fn is_none_more(more: &usize) -> bool {
-    *more == 0
-}
-
-/// The fields under one item of the composition.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Group {
-    /// The item's name in the template's language.
-    pub name: String,
-    /// The archetype it is an instance of, without the `openEHR-EHR-`
-    /// prefix, when it is an archetype root.
-    pub archetype: Option<String>,
-    /// Its fields, in the template's order.
-    pub fields: Vec<Field>,
-    /// How many stored values of the item the form does not show, such as
-    /// those of a second event.
-    #[serde(skip_serializing_if = "is_none_more")]
-    pub more: usize,
 }
 
 /// The form a template builds.
@@ -618,48 +595,12 @@ impl Form {
     /// The form `wt` builds.
     #[must_use]
     pub fn of(wt: &WebTemplate) -> Self {
-        let fields = form_fields(wt);
-        let root = &wt.tree;
-        let mut groups: Vec<Group> = Vec::new();
-        // NOTE: master04 §"Web Template Metadata": the COMPOSITION's category, language,
-        // territory and composer are in context, which the form writes from its context block.
-        for item in root.children.iter().filter(|item| {
-            !matches!(
-                item.aql_path.as_str(),
-                "/category" | "/language" | "/territory" | "/composer"
-            )
-        }) {
-            let prefix = format!("{}/{}", root.id, item.flat_segment());
-            let under: Vec<Field> = fields
-                .iter()
-                .filter(|field| {
-                    field.key == prefix
-                        || field
-                            .key
-                            .strip_prefix(&prefix)
-                            .is_some_and(|rest| rest.starts_with('/'))
-                })
-                .map(Field::of)
-                .collect();
-            if !under.is_empty() {
-                groups.push(Group {
-                    name: label(item),
-                    archetype: item
-                        .node_id
-                        .as_deref()
-                        .filter(|id| id.starts_with("openEHR-"))
-                        .map(|id| id.strip_prefix("openEHR-EHR-").unwrap_or(id).to_owned()),
-                    fields: under,
-                    more: 0,
-                });
-            }
-        }
         let mut form = Self {
             template: wt.template_id.clone(),
-            root: root.id.clone(),
+            root: wt.tree.id.clone(),
             language: wt.default_language.clone(),
             settings: event::settings(wt),
-            groups,
+            groups: Group::all(wt),
         };
         let shared = Shared::of(wt);
         let keys: Vec<String> = form.fields().map(|field| field.key.clone()).collect();

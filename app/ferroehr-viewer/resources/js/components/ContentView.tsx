@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import { DefinitionList, StatusBadge } from '@ferrohealth/ui';
+import type { ReactNode } from 'react';
 
 import { useViewerMessages } from '@/lang';
 import type { Content, Entry, Line, Section } from '@/lib/rm';
@@ -26,15 +27,30 @@ export function lineItems(lines: readonly Line[], of: string) {
     }));
 }
 
-/** The heading of the level `depth` below the page's own two; the sixth is the last HTML has. */
-function headingAt(depth: number): 'h3' | 'h4' | 'h5' | 'h6' {
-    return (['h3', 'h4', 'h5'] as const)[depth] ?? 'h6';
+/** The level of the heading `depth` below the page's own two; the sixth is the last HTML has. */
+export function levelAt(depth: number): 3 | 4 | 5 | 6 {
+    return ([3, 4, 5] as const)[depth] ?? 6;
+}
+
+/** A section's heading, and what stands below it behind one line at the side. */
+export function SectionFrame({
+    title,
+    depth,
+    children,
+}: Readonly<{ title: string; depth: number; children: ReactNode }>) {
+    const Heading = `h${levelAt(depth)}` as const;
+    return (
+        <section data-slot="content-section" className="flex min-w-0 flex-col gap-4">
+            <Heading className="text-lg font-semibold break-words">{title}</Heading>
+            <div className="flex min-w-0 flex-col gap-6 border-l pl-3 sm:pl-4">{children}</div>
+        </section>
+    );
 }
 
 /** One entry: its name, what a reader must know first, and its values. */
 function EntryView({ entry, at, depth }: Readonly<{ entry: Entry; at: string; depth: number }>) {
     const t = useViewerMessages().composition;
-    const Heading = headingAt(depth);
+    const Heading = `h${levelAt(depth)}` as const;
     return (
         <section className="flex min-w-0 flex-col gap-2">
             <Heading className="text-base font-semibold">{entry.title || t.unnamed}</Heading>
@@ -52,22 +68,18 @@ function EntryView({ entry, at, depth }: Readonly<{ entry: Entry; at: string; de
     );
 }
 
-/** One section: the heading its author wrote, and what stands below it behind one line at the side. */
+/** One section: the heading its author wrote, and what stands below it. */
 function SectionView({ section, at, depth }: Readonly<{ section: Section; at: string; depth: number }>) {
     const t = useViewerMessages().composition;
-    const Heading = headingAt(depth);
     return (
-        <section data-slot="content-section" className="flex min-w-0 flex-col gap-4">
-            <Heading className="text-lg font-semibold break-words">{section.title || t.unnamedSection}</Heading>
-            <div className="flex min-w-0 flex-col gap-6 border-l pl-3 sm:pl-4">
-                {section.lines.length > 0 ? <DefinitionList items={lineItems(section.lines, at)} /> : null}
-                {section.content.length > 0 ? (
-                    <ContentView content={section.content} at={at} depth={depth + 1} />
-                ) : (
-                    <p className="text-muted-foreground text-sm">{t.emptySection}</p>
-                )}
-            </div>
-        </section>
+        <SectionFrame title={section.title || t.unnamedSection} depth={depth}>
+            {section.lines.length > 0 ? <DefinitionList items={lineItems(section.lines, at)} /> : null}
+            {section.content.length > 0 ? (
+                <ContentView content={section.content} at={at} depth={depth + 1} />
+            ) : (
+                <p className="text-muted-foreground text-sm">{t.emptySection}</p>
+            )}
+        </SectionFrame>
     );
 }
 
