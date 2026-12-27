@@ -107,6 +107,9 @@ jobs:
         env:
           CANDIDATE: ${{ steps.candidate.outputs.digest }}
           LOADTEST_BIN: target/release/loadtest
+          # A branch also reads what a record costs per part and with more
+          # gathered writers, which no claim reads (#8471).
+          AUDIT_WRITERS: ${{ github.ref != 'refs/heads/main' && '2 4' || '' }}
         run: bash scripts/perf/audit.sh "$CANDIDATE" ferroehr-postgres:perf perf-audit
       # The login lookup at 50 000 persons and 5 000 groups (#5087): main over the
       # quickstart's own binding rows against a seeded side table, and the lookup
