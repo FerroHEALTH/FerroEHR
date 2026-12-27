@@ -115,10 +115,14 @@ impl Committed {
     }
 }
 
+/// A committed transaction id with one relation it wrote: its schema, its table,
+/// whether it is another database's, and whether it is a GIN index.
+type WalRow = (i64, Option<String>, Option<String>, bool, bool);
+
 /// Each transaction id committed between `from` and `to`, with what it
 /// wrote.
 async fn committed(pool: &PgPool, from: &str, to: &str) -> BTreeMap<i64, Committed> {
-    let rows: Vec<(i64, Option<String>, Option<String>, bool, bool)> = sqlx::query_as(
+    let rows: Vec<WalRow> = sqlx::query_as(
         "/* statement_budget_own */ WITH me AS (SELECT oid FROM pg_database WHERE datname = current_database()), \
               c AS (SELECT DISTINCT xid FROM pg_get_wal_records_info($1::pg_lsn, $2::pg_lsn) \
                      WHERE resource_manager = 'Transaction' AND record_type LIKE 'COMMIT%' \
