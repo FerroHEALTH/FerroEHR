@@ -16,6 +16,7 @@ use sqlx::{PgConnection, PgPool};
 use crate::error::ServiceError;
 use crate::ids::EhrId;
 use crate::service::FerroEhrService;
+use crate::service::ehr::kind_rules::{creates_one_of_a_kind, refuse_second};
 use crate::service::version_update::{HeaderTags, WriteRequest};
 use crate::storage::error::StorageError;
 use crate::storage::version_repo::fence::FenceHeld;

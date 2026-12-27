@@ -23,8 +23,8 @@ use openehr_base::v1_3::base_types::identification::lexical::composite_ids_equal
 use serde_json::Value;
 
 use super::validation::{duplicate_persistent, persistent_sibling, persistent_template};
+use crate::error::ServiceError;
 use crate::error::refusal::{Missing, Refusal};
-use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::service::datetime::parse_at_time;
