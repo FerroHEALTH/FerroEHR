@@ -1,0 +1,2 @@
+- AQL reads the classes that `AND` joins below one `VERSION` from one version. `EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS (OBSERVATION a AND OBSERVATION b)` answered pairs from two versions or two compositions, and `v` named the version of `a` only. A path of a `VERSION` over an `OR` is answered too, where it was refused with `400`.
+- AQL refuses with `400` a `VERSION` inside a class that holds none, as in `COMPOSITION c CONTAINS VERSION v` or `VERSION v CONTAINS VERSION w`. Before, one of the two version predicates was dropped without a word.

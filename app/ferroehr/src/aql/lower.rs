@@ -18,7 +18,7 @@ use super::analyze::{
     resolve_node_predicate, typed_lit,
 };
 use super::brackets;
-use super::error::{AnalysisError, AqlError, AqlFeatureError};
+use super::error::{AnalysisError, AqlError, AqlFeatureError, SqlError};
 use super::ir::{
     AggFunc, Bind, Coercion, Contained, ContainsTree, EhrConstraint, EhrSource, Expr, LikePattern,
     Link, Operand, OrderKey, PathTarget, QueryDomain, QueryIr, RmSource, SelectColumn, SelectValue,
@@ -123,6 +123,69 @@ fn refuse_mixed_aggregates(select: &[SelectColumn]) -> Result<(), AqlError> {
     Ok(())
 }
 
+/// What a class expression stands under in the FROM clause.
+#[derive(Debug, Clone)]
+struct Above<'q> {
+    /// The class there.
+    class: &'q str,
+    /// Its `CONTAINS` or `NOT CONTAINS`.
+    link: Link,
+    /// Whether the expression is all it names, with no `AND` or `OR` beside.
+    alone: bool,
+    /// The versions a VERSION at or above it selects.
+    scope: VersionScope,
+}
+
+impl Above<'_> {
+    /// The versions a `class` is read at here.
+    fn scope_of(&self, class: &str) -> VersionScope {
+        match &self.scope {
+            // NOTE: QUERY master03 §Version predicate, it selects "the versions of a versioned
+            // object": what a FOLDER refers to is another one, and without a VERSION of its own it
+            // is read at its latest. A FOLDER may be content of the same version.
+            VersionScope::Predicate(_) if self.class == "FOLDER" && class != "FOLDER" => {
+                VersionScope::Latest
+            }
+            scope => scope.clone(),
+        }
+    }
+
+    /// Refuses the `class`, a `VERSION` or a `VERSIONED_OBJECT`, that nothing here
+    /// holds; `names` says whether it states a class it contains.
+    ///
+    /// An EHR holds versioned objects, a `FOLDER` refers to them, and a
+    /// `VERSIONED_OBJECT` has versions (RM ehr master04 §The Parts of the EHR, RM
+    /// common master05 and master06 §Versioned Objects); what a version holds is
+    /// content.
+    ///
+    /// # Errors
+    /// [`AqlFeatureError::UnsupportedContainment`] naming both classes, and
+    /// [`SqlError::Unsupported`] for a `VERSIONED_OBJECT` over anything but the
+    /// one VERSION it contains.
+    fn holds_version(&self, class: &str, names: bool) -> Result<(), AqlError> {
+        match self.class {
+            "EHR" => Ok(()),
+            "FOLDER" if names => Ok(()),
+            "VERSIONED_OBJECT" if class == "VERSION" => {
+                if self.alone && self.link == Link::Contains {
+                    return Ok(());
+                }
+                Err(SqlError::Unsupported(
+                    "a VERSIONED_OBJECT over a VERSION under NOT CONTAINS, AND or OR; \
+                     name the VERSION under the EHR"
+                        .to_owned(),
+                )
+                .into())
+            }
+            above => Err(AqlFeatureError::UnsupportedContainment(
+                above.to_owned(),
+                class.to_owned(),
+            )
+            .into()),
+        }
+    }
+}
+
 /// The FROM-clause lowering state: the growing source list and variable
 /// bindings.
 #[derive(Debug, Default)]
@@ -205,19 +268,32 @@ impl Planner {
     fn lower_from(
         &mut self,
         expr: &ContainsExpr,
-        inherited: Option<&VersionScope>,
+        above: Option<&Above<'_>>,
     ) -> Result<ContainsTree, AqlError> {
         match expr {
-            ContainsExpr::And(a, b) => Ok(ContainsTree::And(
-                Box::new(self.lower_from(a, inherited)?),
-                Box::new(self.lower_from(b, inherited)?),
-            )),
-            ContainsExpr::Or(a, b) => Ok(ContainsTree::Or(
-                Box::new(self.lower_from(a, inherited)?),
-                Box::new(self.lower_from(b, inherited)?),
-            )),
+            ContainsExpr::And(a, b) | ContainsExpr::Or(a, b) => {
+                let beside = above.map(|above| Above {
+                    alone: false,
+                    ..above.clone()
+                });
+                let a = Box::new(self.lower_from(a, beside.as_ref())?);
+                let b = Box::new(self.lower_from(b, beside.as_ref())?);
+                Ok(match expr {
+                    ContainsExpr::And(..) => ContainsTree::And(a, b),
+                    _ => ContainsTree::Or(a, b),
+                })
+            }
             ContainsExpr::Contained { operand, contains } => {
-                let (source, child_scope) = self.lower_operand(operand, inherited)?;
+                let class = match operand {
+                    ClassExprOperand::Class { rm_type, .. } => rm_type.as_str(),
+                    ClassExprOperand::Version { .. } => "VERSION",
+                };
+                if let Some(above) = above
+                    && matches!(class, "VERSION" | "VERSIONED_OBJECT")
+                {
+                    above.holds_version(class, contains.as_ref().is_some_and(|cc| !cc.negated))?;
+                }
+                let (source, scope) = self.lower_operand(operand, above)?;
                 let contained = contains
                     .as_ref()
                     .map(|cc| -> Result<_, AqlError> {
@@ -226,7 +302,13 @@ impl Planner {
                         } else {
                             Link::Contains
                         };
-                        let tree = self.lower_from(&cc.expr, child_scope.as_ref())?;
+                        let above = Above {
+                            class,
+                            link,
+                            alone: true,
+                            scope: scope.clone(),
+                        };
+                        let tree = self.lower_from(&cc.expr, Some(&above))?;
                         Ok(Box::new(Contained { link, tree }))
                     })
                     .transpose()?;
@@ -240,8 +322,8 @@ impl Planner {
     fn lower_operand(
         &mut self,
         operand: &ClassExprOperand,
-        inherited: Option<&VersionScope>,
-    ) -> Result<(SourceId, Option<VersionScope>), AqlError> {
+        above: Option<&Above<'_>>,
+    ) -> Result<(SourceId, VersionScope), AqlError> {
         match operand {
             ClassExprOperand::Class {
                 rm_type,
@@ -249,6 +331,7 @@ impl Planner {
                 predicate,
             } => {
                 let id = self.next_id();
+                let scope = above.map_or(VersionScope::Latest, |above| above.scope_of(rm_type));
                 if rm_type == "VERSIONED_OBJECT" {
                     if predicate.is_some() {
                         return Err(
@@ -261,7 +344,7 @@ impl Planner {
                     self.sources.push(Source::Version(VersionSource {
                         id,
                         var: variable.clone(),
-                        scope: inherited.cloned().unwrap_or(VersionScope::Latest),
+                        scope: scope.clone(),
                     }));
                     if let Some(v) = variable {
                         self.bind(v, id, BindingKind::VersionedObject)?;
@@ -275,10 +358,10 @@ impl Planner {
                         rm_type,
                         variable.as_deref(),
                         predicate.as_ref(),
-                        inherited,
+                        scope.clone(),
                     )?;
                 }
-                Ok((id, inherited.cloned()))
+                Ok((id, scope))
             }
             ClassExprOperand::Version {
                 variable,
@@ -300,7 +383,7 @@ impl Planner {
                 if let Some(v) = variable {
                     self.bind(v, id, BindingKind::Version)?;
                 }
-                Ok((id, Some(scope)))
+                Ok((id, scope))
             }
         }
     }
@@ -347,7 +430,7 @@ impl Planner {
         rm_type: &str,
         variable: Option<&str>,
         predicate: Option<&openehr_query::ast::PathPredicate>,
-        inherited: Option<&VersionScope>,
+        scope: VersionScope,
     ) -> Result<(), AqlError> {
         let class =
             model::class(rm_type).ok_or_else(|| AnalysisError::UnknownClass(rm_type.to_owned()))?;
@@ -380,7 +463,6 @@ impl Planner {
             .map(|p| resolve_node_predicate(p, &concrete, self.bindings.profile))
             .transpose()?
             .unwrap_or_default();
-        let scope = inherited.cloned().unwrap_or(VersionScope::Latest);
         self.sources.push(Source::Rm(RmSource {
             id,
             var: variable.map(str::to_owned),

@@ -516,6 +516,9 @@ struct Builder<'a> {
     /// a group root, but never filtered as one,
     /// since a `NULL` binding is a row whose branch did not match.
     branch_roots: Vec<(String, String)>,
+    /// The `version` alias bound beside each node alias of a subquery or a left
+    /// binding that can be its object's root ([`Builder::hold_branch_version`]).
+    branch_versions: BTreeMap<String, String>,
     /// The EHR aliases an `OR` containment is bound under, whose rows a
     /// contained object's head decides as a linked root's does.
     ehrs_under_or: BTreeSet<String>,
@@ -577,6 +580,7 @@ impl<'a> Builder<'a> {
             roots_linked_to_ehr: BTreeMap::new(),
             group_vos: Vec::new(),
             branch_roots: Vec::new(),
+            branch_versions: BTreeMap::new(),
             ehrs_under_or: BTreeSet::new(),
             sub_ctr: 0,
             streaming: false,

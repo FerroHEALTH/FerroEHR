@@ -7,14 +7,18 @@
 //! A path that crosses a list, or steps onto a node row of its own, may reach
 //! several values, and the predicate holds when some of them meet it, as a
 //! comparison in `WHERE` keeps a row when some element does. Two paths through
-//! one list or node read one element of it, as they do there. No openEHR spec
-//! governs the SQL shapes: our own design.
+//! one list or node read one element of it, as they do there: the two of one
+//! comparison, and those of the comparisons of one bracket
+//! ([`Builder::one_value_conds`]). No openEHR spec governs the SQL shapes: our own
+//! design.
 
 use sea_query::{Expr, ExprTrait as _, Query, SelectStatement};
 
 use crate::aql::compared::{Compared, PredicatePath};
 use crate::aql::error::AqlError;
-use crate::aql::ir::{Coercion, SUBJECT_IS_SELF, StdPredicate, StructureStep};
+use crate::aql::ir::{
+    Coercion, NodeConstraint, SUBJECT_IS_SELF, StdPredicate, StructureStep, TypeSet,
+};
 use crate::db::iden::Node;
 
 use super::class::{self, Side, Stored, Truth};
@@ -36,30 +40,140 @@ pub(super) enum Start<'a> {
     Object(&'a Expr),
 }
 
+impl Start<'_> {
+    /// The kind of it.
+    const fn place(self) -> Place {
+        match self {
+            Self::Node(_) => Place::Row,
+            Self::Object(_) => Place::Object,
+        }
+    }
+}
+
+/// Whether the paths of a predicate start from a node row or from a jsonb object,
+/// which decides the rows and lists they go through.
+#[derive(Clone, Copy)]
+pub(super) enum Place {
+    /// [`Start::Node`].
+    Row,
+    /// [`Start::Object`].
+    Object,
+}
+
+impl Place {
+    /// The types of the leading steps of `path` that are node rows of their own:
+    /// an object below a node holds none.
+    fn nodes<'p>(self, path: &'p PredicatePath) -> &'p [TypeSet] {
+        match self {
+            Self::Row => &path.nodes,
+            Self::Object => &[],
+        }
+    }
+
+    /// How many of the names of `path` lead to each node row and each list it
+    /// goes through, shortest first.
+    fn opened<'p>(self, path: &'p PredicatePath) -> impl Iterator<Item = usize> + use<'p> {
+        let nodes = self.nodes(path).len();
+        let lists = path.lists.iter().copied().filter(move |end| *end > nodes);
+        (1..=nodes).chain(lists)
+    }
+
+    /// The first `end` steps of `path`: their names, and the types of the node
+    /// rows among them.
+    fn steps<'p>(self, path: &'p PredicatePath, end: usize) -> Steps<'p> {
+        let nodes = self.nodes(path);
+        Steps {
+            names: path.names.get(..end).unwrap_or_default(),
+            nodes: nodes.get(..end).unwrap_or(nodes),
+        }
+    }
+
+    /// Whether `left` and `right` go through one node row or list, the one the
+    /// first `end` steps lead to.
+    fn meet_at(self, left: &PredicatePath, right: &PredicatePath, end: usize) -> bool {
+        self.opened(right).any(|other| other == end)
+            && self.steps(left, end) == self.steps(right, end)
+    }
+
+    /// Whether a path of `sp` goes through a node row or a list.
+    fn opens(self, sp: &StdPredicate) -> bool {
+        paths(sp).any(|path| self.opened(path).next().is_some())
+    }
+
+    /// Whether two of the comparisons `c` joins with `AND` go through one node row
+    /// or list, so that one element of it has to meet both.
+    ///
+    /// The members of an `OR` group are asked one by one: a predicate has no
+    /// parentheses and `AND` binds tighter (QUERY `AqlParser.g4`,
+    /// `nodePredicate`), so a comparison stands beside no group.
+    pub(super) fn asks_one_value(self, c: &NodeConstraint) -> bool {
+        c.standard.iter().enumerate().any(|(at, sp)| {
+            let mut others = c.standard.iter().skip(at + 1).flat_map(paths);
+            others.any(|other| {
+                paths(sp).any(|path| self.opened(path).any(|end| self.meet_at(path, other, end)))
+            })
+        })
+    }
+}
+
+/// The leading steps of a path. Two paths go on from one row or element where
+/// theirs are equal, the types included, as two `WHERE` paths share a step.
+#[derive(Clone, Copy, PartialEq)]
+struct Steps<'p> {
+    names: &'p [String],
+    nodes: &'p [TypeSet],
+}
+
+/// The paths `sp` compares.
+fn paths(sp: &StdPredicate) -> impl Iterator<Item = &PredicatePath> {
+    let other = match &sp.value {
+        Compared::Path(other) => Some(other),
+        Compared::Value(_) => None,
+    };
+    std::iter::once(&sp.path).chain(other)
+}
+
 /// The node rows and the list items the paths of one predicate go through,
 /// each bound once.
 struct Opened<'p> {
     rows: SelectStatement,
     /// The steps that lead to each, with its alias.
-    steps: Vec<(&'p [String], String)>,
+    steps: Vec<(Steps<'p>, String)>,
 }
 
 impl<'p> Opened<'p> {
+    /// Nothing bound yet.
+    fn new() -> Self {
+        Self {
+            rows: Query::select(),
+            steps: Vec::new(),
+        }
+    }
+
     /// The alias of what `steps` lead to, if it is bound.
-    fn at(&self, steps: &[String]) -> Option<String> {
+    fn at(&self, steps: Steps<'_>) -> Option<String> {
         self.steps
             .iter()
             .find_map(|(held, alias)| (*held == steps).then(|| alias.clone()))
     }
 
     /// A new alias for what `steps` lead to.
-    fn name(&mut self, steps: &'p [String]) -> String {
+    fn name(&mut self, steps: Steps<'p>) -> String {
         let alias = match self.steps.len() {
             0 => "part".to_owned(),
             more => format!("part{more}"),
         };
         self.steps.push((steps, alias.clone()));
         alias
+    }
+
+    /// `test` over what is bound, true when some of it meets it.
+    fn some(mut self, test: Expr) -> Expr {
+        if self.steps.is_empty() {
+            return test;
+        }
+        self.rows.expr(Expr::val(1)).and_where(test);
+        Expr::exists(self.rows)
     }
 }
 
@@ -82,7 +196,7 @@ impl Read {
 }
 
 impl Builder<'_> {
-    /// The standard predicate `sp` on `start`.
+    /// The standard predicate `sp` on `start`, alone.
     ///
     /// # Errors
     /// [`crate::aql::error::SqlError::UnboundParameter`] for an unbound
@@ -93,24 +207,75 @@ impl Builder<'_> {
         start: Start<'_>,
         sp: &StdPredicate,
     ) -> Result<Expr, AqlError> {
-        let mut opened = Opened {
-            rows: Query::select(),
-            steps: Vec::new(),
+        let beside: Vec<_> = paths(sp).collect();
+        let mut opened = Opened::new();
+        let test = self.opened_test(start, sp, &beside, &mut opened)?;
+        Ok(opened.some(test))
+    }
+
+    /// The conditions of `c` on `start` when two of them read one element of a
+    /// list or one node ([`Place::asks_one_value`]), and `None` when each holds
+    /// on its own.
+    ///
+    /// Those that go through a list or a node are one `EXISTS` over one binding
+    /// of each, as the comparisons of a `WHERE` clause are
+    /// (`super::condition`).
+    ///
+    /// # Errors
+    /// Those of [`Self::standard_test`] and of the other conditions of `c`.
+    pub(super) fn one_value_conds(
+        &self,
+        start: Start<'_>,
+        c: &NodeConstraint,
+    ) -> Result<Option<Vec<Expr>>, AqlError> {
+        if !start.place().asks_one_value(c) {
+            return Ok(None);
+        }
+        let (through, closed): (Vec<_>, Vec<_>) =
+            c.standard.iter().partition(|sp| start.place().opens(sp));
+        let beside: Vec<_> = through.iter().copied().flat_map(paths).collect();
+        let mut opened = Opened::new();
+        let mut test: Option<Expr> = None;
+        for sp in through {
+            let one = self.opened_test(start, sp, &beside, &mut opened)?;
+            test = Some(match test {
+                Some(earlier) => earlier.and(one),
+                None => one,
+            });
+        }
+        let closed = NodeConstraint {
+            standard: closed.into_iter().cloned().collect(),
+            ..c.clone()
         };
-        let test = match &sp.value {
+        let mut conds = match start {
+            Start::Node(node) => self.node_constraint_conds(node, &closed)?,
+            Start::Object(object) => self.object_conds(object, &closed)?,
+        };
+        conds.extend(test.map(|test| opened.some(test)));
+        Ok(Some(conds))
+    }
+
+    /// The comparison of `sp` on `start`, over what its paths bind in `opened`.
+    fn opened_test<'p>(
+        &self,
+        start: Start<'_>,
+        sp: &'p StdPredicate,
+        beside: &[&PredicatePath],
+        opened: &mut Opened<'p>,
+    ) -> Result<Expr, AqlError> {
+        match &sp.value {
             Compared::Value(bind) => {
                 let value = self.bind_value(bind)?;
-                match self.reach(start, &sp.path, 0, &mut opened)? {
+                match self.reach(start, &sp.path, beside, opened)? {
                     Read::VersionUid(uid) => {
-                        uid.binary(binoper(sp.op), cast(Expr::val(value), "text"))
+                        Ok(uid.binary(binoper(sp.op), cast(Expr::val(value), "text")))
                     }
-                    Read::Stored(stored) => leaf_test(stored, sp, value)?,
+                    Read::Stored(stored) => leaf_test(stored, sp, value),
                 }
             }
             Compared::Path(other) => {
-                let shared = shared_list(&sp.path, other);
-                let left = self.reach(start, &sp.path, shared, &mut opened)?;
-                let right = self.reach(start, other, shared, &mut opened)?;
+                let left = self.reach(start, &sp.path, beside, opened)?;
+                let right = self.reach(start, other, beside, opened)?;
                 compare_paths(
                     Side::of_path(&sp.path),
                     sp.op,
@@ -121,15 +286,9 @@ impl Builder<'_> {
                             At::Right => right.value(mode, other),
                         })
                     },
-                )?
+                )
             }
-        };
-        if opened.steps.is_empty() {
-            return Ok(test);
         }
-        let mut rows = opened.rows;
-        rows.expr(Expr::val(1)).and_where(test);
-        Ok(Expr::exists(rows))
     }
 
     /// The alias of the node row the leading steps of `path` reach from the node
@@ -143,9 +302,10 @@ impl Builder<'_> {
         path: &'p PredicatePath,
         opened: &mut Opened<'p>,
     ) -> Result<String, AqlError> {
+        let place = Start::Node(root).place();
         let mut node = root.to_owned();
         for (at, (name, types)) in path.names.iter().zip(&path.nodes).enumerate() {
-            let steps = path.names.get(..=at).unwrap_or_default();
+            let steps = place.steps(path, at + 1);
             if let Some(alias) = opened.at(steps) {
                 node = alias;
                 continue;
@@ -162,14 +322,15 @@ impl Builder<'_> {
             for cond in conds {
                 opened.rows.and_where(cond);
             }
+
             node = alias;
         }
         Ok(node)
     }
 
     /// What `path` reads from `start`, with the node rows and the list items it
-    /// goes through in `opened`. The first `shared` steps lead to the last list
-    /// the other path goes through too.
+    /// goes through in `opened`: one binding for each list a path of `beside`
+    /// goes through too, and one for what the path reaches below its last.
     ///
     /// # Errors
     /// [`AqlError`] from the type condition of a node step.
@@ -177,7 +338,7 @@ impl Builder<'_> {
         &self,
         start: Start<'_>,
         path: &'p PredicatePath,
-        shared: usize,
+        beside: &[&PredicatePath],
         opened: &mut Opened<'p>,
     ) -> Result<Read, AqlError> {
         let names = path.names.as_slice();
@@ -218,21 +379,31 @@ impl Builder<'_> {
             ),
         };
         let mut listed = false;
+        let mut ends: Vec<usize> = start
+            .opened(path)
+            .filter(|end| *end > upto)
+            .filter(|end| {
+                beside.iter().any(|other| {
+                    !std::ptr::eq(*other, path) && start.place().meet_at(path, other, *end)
+                })
+            })
+            .collect();
         let last = path.lists.last().copied().unwrap_or_default();
-        let ends = [
-            (shared > upto).then_some(shared),
-            (last > shared.max(upto)).then_some(whole),
-        ];
-        for end in ends.into_iter().flatten() {
-            let steps = names.get(..end).unwrap_or_default();
+        if last > ends.last().copied().unwrap_or(upto) {
+            ends.push(whole);
+        }
+        for end in ends {
+            let steps = start.place().steps(path, end);
             let alias = if let Some(alias) = opened.at(steps) {
                 alias
             } else {
                 let below = names.get(upto..end).unwrap_or_default();
                 let each = format!("{}[*]", jsonpath(below));
-                let items = path_items(of(item.as_ref(), below), &each, None);
+                let data = of(item.as_ref(), below);
                 let alias = opened.name(steps);
-                opened.rows.from_function(items, iden(&alias));
+                opened
+                    .rows
+                    .from_function(path_items(data, &each, None), iden(&alias));
                 alias
             };
             item = Some(derived_col(&alias, &alias));
@@ -247,15 +418,6 @@ impl Builder<'_> {
             jsonb_path(reached, &jsonpath(below), None)
         })))
     }
-}
-
-/// How many steps lead to the last list both paths go through, 0 without one.
-fn shared_list(left: &PredicatePath, right: &PredicatePath) -> usize {
-    left.lists
-        .iter()
-        .copied()
-        .rfind(|end| right.lists.contains(end) && left.names.get(..*end) == right.names.get(..*end))
-        .unwrap_or_default()
 }
 
 /// The comparison of `sp` with `value` on the value its path reads.

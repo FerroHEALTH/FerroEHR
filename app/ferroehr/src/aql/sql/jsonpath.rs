@@ -21,7 +21,7 @@ use crate::aql::ir::{ArchetypeConstraint, Coercion, NameConstraint, NodeConstrai
 
 use super::Builder;
 use super::expr::{any_of, call, cast};
-use super::standard::Start;
+use super::standard::{Place, Start};
 
 impl Builder<'_> {
     /// The conditions `pred` puts on the jsonb object `item`, an element of a
@@ -45,6 +45,9 @@ impl Builder<'_> {
         item: &Expr,
         pred: &NodeConstraint,
     ) -> Result<Vec<Expr>, AqlError> {
+        if let Some(conds) = self.one_value_conds(Start::Object(item), pred)? {
+            return Ok(conds);
+        }
         let (standard, compared): (Vec<_>, Vec<_>) =
             pred.standard.iter().cloned().partition(filter_compares);
         let (alternatives, mixed): (Vec<_>, Vec<_>) = pred
@@ -157,9 +160,12 @@ impl Builder<'_> {
     }
 }
 
-/// Whether a jsonpath filter decides `pred` as WHERE does.
+/// Whether a jsonpath filter decides `pred` as WHERE does: each path of a filter
+/// reads any element of a list, so it joins no two conditions on one.
 pub(super) fn filter_holds(pred: &NodeConstraint) -> bool {
-    pred.standard.iter().all(filter_compares) && pred.any_of.iter().flatten().all(filter_holds)
+    pred.standard.iter().all(filter_compares)
+        && !Place::Object.asks_one_value(pred)
+        && pred.any_of.iter().flatten().all(filter_holds)
 }
 
 /// Whether a jsonpath filter compares the leaf of `sp` as WHERE does: a

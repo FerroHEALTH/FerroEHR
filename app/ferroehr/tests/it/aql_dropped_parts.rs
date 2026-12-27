@@ -281,6 +281,25 @@ fn a_path_operand_the_class_does_not_have_is_refused_by_name() {
     }
 }
 
+/// A `VERSION` below a `FOLDER` is read among the versions of the `FOLDER`'s EHR,
+/// which the statement enters by a key; the reference itself is a text.
+#[test]
+fn a_version_below_a_folder_is_read_in_its_ehr() {
+    for contained in [
+        "NOT CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c",
+        "CONTAINS ((VERSION v CONTAINS COMPOSITION c) OR ELEMENT el)",
+        "CONTAINS VERSION v CONTAINS (COMPOSITION c AND COMPOSITION d)",
+    ] {
+        let sql = answered(&format!(
+            "SELECT f/name/value FROM EHR e CONTAINS FOLDER f {contained}"
+        ));
+        assert!(
+            sql.contains(r#""ehr_id" = "n1"."ehr_id""#),
+            "{contained}: {sql}"
+        );
+    }
+}
+
 /// The refusal of a predicate on a `VERSIONED_OBJECT` or an `ehr_status` names
 /// a condition the server answers (#8492).
 #[test]

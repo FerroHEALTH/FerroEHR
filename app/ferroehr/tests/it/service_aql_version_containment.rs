@@ -18,7 +18,8 @@ use openehr_base::prelude::ObjectVersionId;
 use serde_json::{Value, json};
 
 use crate::fixtures::{
-    create_ehr, deleting, folder, object, observation_composition, set_not_queryable, uv, vo_of,
+    ckm_example, create_ehr, deleting, folder, object, observation_composition, set_not_queryable,
+    uv, vo_of,
 };
 
 /// The rows `aql` answers over the population.
@@ -334,20 +335,10 @@ async fn a_folder_reaches_the_versions_of_what_it_refers_to() {
     let filed = commit(&svc, ehr, "alpha", 1.0).await;
     let past = commit(&svc, ehr, "gone", 1.0).await;
     let gone: ObjectVersionId = past.parse().expect("a version uid");
-    let holding = |name: &str, uid: &str| {
-        let mut folder = folder(name);
-        folder["items"] = json!([{
-            "_type": "OBJECT_REF",
-            "namespace": "local",
-            "type": "VERSIONED_COMPOSITION",
-            "id": { "_type": "HIER_OBJECT_ID", "value": vo_of(uid) }
-        }]);
-        folder
-    };
     let mut root = folder("root");
     root["folders"] = json!([
-        holding("current", &filed),
-        holding("past", &past),
+        referring("current", &filed, "local"),
+        referring("past", &past, "local"),
         folder("bare")
     ]);
     Box::pin(svc.create_directory(ehr, uv(&root, "249", None)))
@@ -464,6 +455,52 @@ async fn a_version_no_object_holds_is_refused() {
             "VERSION CONTAINS VERSION",
         ),
         (
+            format!(
+                "{e} NOT CONTAINS VERSION v[ALL_VERSIONS] CONTAINS VERSION w CONTAINS COMPOSITION c"
+            ),
+            "VERSION CONTAINS VERSION",
+        ),
+        (
+            format!(
+                "{e} CONTAINS VERSION v CONTAINS VERSION w[ALL_VERSIONS] CONTAINS COMPOSITION c"
+            ),
+            "VERSION CONTAINS VERSION",
+        ),
+        (
+            format!("{e} CONTAINS VERSION v CONTAINS VERSIONED_OBJECT vo CONTAINS COMPOSITION c"),
+            "VERSION CONTAINS VERSIONED_OBJECT",
+        ),
+        (
+            format!(
+                "{e} CONTAINS COMPOSITION c CONTAINS VERSION v[ALL_VERSIONS] CONTAINS OBSERVATION o"
+            ),
+            "COMPOSITION CONTAINS VERSION",
+        ),
+        (
+            format!("{e} CONTAINS FOLDER f CONTAINS VERSION v CONTAINS OBSERVATION o"),
+            "FOLDER CONTAINS VERSION CONTAINS OBSERVATION",
+        ),
+        (
+            format!(
+                "{e} CONTAINS VERSIONED_OBJECT vo NOT CONTAINS VERSION v CONTAINS COMPOSITION c"
+            ),
+            "a VERSIONED_OBJECT over a VERSION under NOT CONTAINS",
+        ),
+        (
+            format!("{e} CONTAINS VERSIONED_OBJECT vo CONTAINS (VERSION v AND VERSION w)"),
+            "a VERSIONED_OBJECT over a VERSION under NOT CONTAINS, AND or OR",
+        ),
+        (
+            format!(
+                "{e} NOT CONTAINS VERSION v[uid/value = 'x'] CONTAINS FOLDER f CONTAINS FOLDER g"
+            ),
+            "a FOLDER below the FOLDER of a VERSION with a predicate",
+        ),
+        (
+            format!("{e} NOT CONTAINS FOLDER f[uid/value = 'x']"),
+            "a uid predicate on a FOLDER",
+        ),
+        (
             "SELECT v/uid/value FROM EHR e NOT CONTAINS VERSION v".to_owned(),
             "v",
         ),
@@ -479,4 +516,239 @@ async fn a_version_no_object_holds_is_refused() {
         let text = refused.to_string();
         assert!(text.contains(named), "{aql}: {text}");
     }
+}
+
+/// What a version row holds of its composition, the template and the uid, is
+/// read under `OR` and `NOT CONTAINS` as under `CONTAINS` and in `WHERE`.
+#[tokio::test]
+async fn a_predicate_on_the_template_answers_in_every_form() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let (templated, plain) = (create_ehr(&svc).await, create_ehr(&svc).await);
+    let empty = create_ehr(&svc).await.to_string();
+    let body = ckm_example(&svc, "vital-signs").await;
+    let template = body["archetype_details"]["template_id"]["value"]
+        .as_str()
+        .expect("the template id")
+        .to_owned();
+    let uid = svc
+        .create_composition(templated, uv(&body, "249", None))
+        .await
+        .expect("the composition commits")
+        .version_uid();
+    commit(&svc, plain, "alpha", 1.0).await;
+    let (templated, plain) = (templated.to_string(), plain.to_string());
+    let every = set(&[&templated, &plain, &empty]);
+    let id = "archetype_details/template_id/value";
+    for (predicate, condition) in [
+        (
+            format!("{id} = '{template}'"),
+            format!("c/{id} = '{template}'"),
+        ),
+        // A composition without a template is unknown to the comparison.
+        (format!("{id} != 'other'"), format!("c/{id} != 'other'")),
+        (format!("{id} = {id}"), format!("c/{id} = c/{id}")),
+        (
+            format!("uid/value = '{uid}'"),
+            format!("c/uid/value = '{uid}'"),
+        ),
+    ] {
+        let beside = format!("CONTAINS COMPOSITION c WHERE {condition}");
+        let want = set(&[&templated]);
+        assert_eq!(ehrs(&svc, &beside).await, want, "{beside}");
+        for version in [
+            "",
+            "VERSION v CONTAINS ",
+            "VERSION v[ALL_VERSIONS] CONTAINS ",
+        ] {
+            let operand = format!("{version}COMPOSITION c[{predicate}]");
+            for kept in [
+                format!("CONTAINS {operand}"),
+                format!("CONTAINS (({operand}) OR FOLDER f)"),
+            ] {
+                assert_eq!(ehrs(&svc, &kept).await, want, "{kept}");
+            }
+            let read = format!("SELECT c/uid/value FROM EHR e CONTAINS (({operand}) OR FOLDER f)");
+            assert_eq!(answer(&svc, &read).await, set(&[&uid]), "{read}");
+            let left = ehrs(&svc, &format!("NOT CONTAINS {operand}")).await;
+            let rest: BTreeSet<String> = every.difference(&want).cloned().collect();
+            assert_eq!(left, rest, "NOT CONTAINS {operand}");
+        }
+    }
+}
+
+/// The predicate of a `VERSION` selects versions of the `FOLDER` below it; what
+/// that refers to is another object, read at its latest version (QUERY master03
+/// §Version predicate).
+#[tokio::test]
+async fn the_predicate_of_a_version_stops_at_a_reference() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let ehr = create_ehr(&svc).await;
+    let first = commit(&svc, ehr, "alpha", 1.0).await;
+    let next = observation_composition("beta", 9.0);
+    svc.update_composition(ehr, object(vo_of(&first)), uv(&next, "251", Some(&first)))
+        .await
+        .expect("the composition is amended");
+    let mut root = folder("root");
+    root["folders"] = json!([referring("current", &first, "local"), folder("bare")]);
+    Box::pin(svc.create_directory(ehr, uv(&root, "249", None)))
+        .await
+        .expect("the directory is created");
+    let holding = "SELECT v/uid/value FROM EHR e CONTAINS VERSION v CONTAINS FOLDER f";
+    let directory = answer(&svc, holding).await;
+    let directory = directory.first().expect("the version of the directory");
+    let id = ehr.to_string();
+    for scope in [
+        String::new(),
+        format!("[uid/value = '{directory}']"),
+        "[commit_audit/change_type/value = 'creation']".to_owned(),
+    ] {
+        let folders = format!("VERSION v{scope} CONTAINS FOLDER f");
+        let names = |path: &str, link: &str| {
+            format!("SELECT {path}/name/value FROM EHR e CONTAINS {folders} {link} COMPOSITION c")
+        };
+        let own = |names: &[&str]| -> BTreeSet<String> {
+            names.iter().map(|name| (*name).to_owned()).collect()
+        };
+        let kept = answer(&svc, &names("f", "CONTAINS")).await;
+        assert_eq!(kept, own(&["root", "current"]), "{folders}");
+        let read = answer(&svc, &names("c", "CONTAINS")).await;
+        assert_eq!(read, own(&["beta"]), "{folders}");
+        let left = answer(&svc, &names("f", "NOT CONTAINS")).await;
+        assert_eq!(left, own(&["bare"]), "{folders}");
+        let operand = format!("{folders} CONTAINS COMPOSITION c");
+        let either = format!("CONTAINS (({operand}) OR COMPOSITION d[name/value = 'none'])");
+        assert_eq!(ehrs(&svc, &either).await, set(&[&id]), "{either}");
+        let without = format!("NOT CONTAINS {operand}");
+        assert_eq!(ehrs(&svc, &without).await, set(&[]), "{without}");
+    }
+}
+
+/// A `FOLDER` reaches no object of another EHR, whatever its reference names.
+#[tokio::test]
+async fn a_folder_reaches_no_version_of_another_ehr() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let (ehr, other) = (create_ehr(&svc).await, create_ehr(&svc).await);
+    let foreign = commit(&svc, other, "alpha", 1.0).await;
+    Box::pin(svc.create_directory(
+        ehr,
+        uv(&referring("root", &foreign, "elsewhere"), "249", None),
+    ))
+    .await
+    .expect("the directory is created");
+    let version = "VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c";
+    let both = "VERSION v[ALL_VERSIONS] CONTAINS (COMPOSITION c AND COMPOSITION d)";
+    let kept = set(&[&"root".to_owned()]);
+    for from in ["EHR e CONTAINS FOLDER f", "FOLDER f"] {
+        let of = |form: String| format!("SELECT f/name/value FROM {from} {form}");
+        for operand in [version, both] {
+            let without = answer(&svc, &of(format!("NOT CONTAINS {operand}"))).await;
+            assert_eq!(without, kept, "{from} NOT CONTAINS {operand}");
+            let either = of(format!("CONTAINS (({operand}) OR ELEMENT el)"));
+            assert_eq!(answer(&svc, &either).await, set(&[]), "{either}");
+        }
+        let joined = of(format!("CONTAINS {both}"));
+        assert_eq!(answer(&svc, &joined).await, set(&[]), "{joined}");
+    }
+}
+
+/// A folder `name` that refers to the composition of the version `uid`.
+fn referring(name: &str, uid: &str, namespace: &str) -> Value {
+    let mut folder = folder(name);
+    folder["items"] = json!([{
+        "_type": "OBJECT_REF",
+        "namespace": namespace,
+        "type": "VERSIONED_COMPOSITION",
+        "id": { "_type": "HIER_OBJECT_ID", "value": vo_of(uid) }
+    }]);
+    folder
+}
+
+/// The classes `AND` joins below one `VERSION` are read from one version of one
+/// object, as below the class that holds them (#8540).
+#[tokio::test]
+async fn an_and_below_a_version_binds_one_version() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let store = Store::new(&svc).await;
+    let (two, one) = (create_ehr(&svc).await, create_ehr(&svc).await);
+    commit(&svc, two, "low", 1.0).await;
+    commit(&svc, two, "high", 9.0).await;
+    let mut c = observation_composition("both", 1.0);
+    let items = &mut c["content"][0]["data"]["events"][0]["data"]["items"];
+    let mut high = items[0].clone();
+    high["value"]["magnitude"] = json!(9.0);
+    items.as_array_mut().expect("the items").push(high);
+    let uid = svc
+        .create_composition(one, uv(&c, "249", None))
+        .await
+        .expect("the composition commits")
+        .version_uid();
+    let (two, one) = (two.to_string(), one.to_string());
+    let mut every = store.every();
+    every.extend([two, one.clone()]);
+
+    let both = "(ELEMENT a[value/magnitude < 3] AND ELEMENT b[value/magnitude > 7])";
+    for scope in [
+        "",
+        "[ALL_VERSIONS]",
+        "[commit_audit/change_type/value != 'deleted']",
+        "[commit_audit/change_type/value = 'creation']",
+    ] {
+        for operand in [
+            format!("VERSION v{scope} CONTAINS {both}"),
+            format!("VERSION v{scope} CONTAINS COMPOSITION c CONTAINS {both}"),
+            format!("VERSION v{scope} CONTAINS ({both} OR EVALUATION x)"),
+            format!("VERSIONED_OBJECT vo CONTAINS VERSION v{scope} CONTAINS {both}"),
+        ] {
+            let kept = ehrs(&svc, &format!("CONTAINS {operand}")).await;
+            assert_eq!(kept, set(&[&one]), "CONTAINS {operand}");
+            let left = ehrs(&svc, &format!("NOT CONTAINS {operand}")).await;
+            let rest: BTreeSet<String> = every.difference(&kept).cloned().collect();
+            assert_eq!(left, rest, "NOT CONTAINS {operand}");
+            let read = format!(
+                "SELECT v/uid/value, a/value/magnitude, b/value/magnitude \
+                 FROM EHR e CONTAINS {operand}"
+            );
+            let found = rows(&svc, &read).await;
+            assert_eq!(found.len(), 1, "{read}: {found:?}");
+            assert_eq!(found[0][0], json!(uid), "{read}");
+            assert_eq!(found[0][1].as_f64(), Some(1.0), "{read}");
+            assert_eq!(found[0][2].as_f64(), Some(9.0), "{read}");
+        }
+    }
+
+    // Each row pairs a composition with the version that holds it.
+    let pairs = "SELECT v/uid/value, c/uid/value, vo/uid/value FROM EHR e CONTAINS \
+                 VERSIONED_OBJECT vo CONTAINS VERSION v[ALL_VERSIONS] \
+                 CONTAINS (COMPOSITION c AND OBSERVATION o)";
+    let found = rows(&svc, pairs).await;
+    assert_eq!(found.len(), 7, "one row for each version: {found:?}");
+    for row in &found {
+        assert_eq!(row[0], row[1], "{row:?}");
+        let version = row[0].as_str().expect("a version uid");
+        assert_eq!(row[2], json!(vo_of(version)), "{row:?}");
+    }
+}
+
+/// The attributes of a `VERSION` and of the `VERSIONED_OBJECT` above it are read
+/// over an `OR` as over the class that holds the `OR`.
+#[tokio::test]
+async fn a_version_over_an_or_is_read() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let store = Store::new(&svc).await;
+    let either = "(ELEMENT a[value/magnitude < 3] OR ELEMENT b[value/magnitude > 7])";
+    for scope in ["", "[ALL_VERSIONS]"] {
+        let from = format!("FROM EHR e CONTAINS VERSIONED_OBJECT vo CONTAINS VERSION v{scope}");
+        for path in ["v/uid/value", "vo/uid/value"] {
+            let over = format!("SELECT {path} {from} CONTAINS {either}");
+            let held = format!("SELECT {path} {from} CONTAINS COMPOSITION c CONTAINS {either}");
+            let found = answer(&svc, &over).await;
+            assert_eq!(found, answer(&svc, &held).await, "{over}");
+            assert!(!found.is_empty(), "{over}");
+        }
+    }
+    let all =
+        format!("SELECT v/uid/value FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS {either}");
+    let found = answer(&svc, &all).await;
+    assert_eq!(found.len(), 2, "both versions of one object: {found:?}");
+    assert!(found.contains(&store.first), "{found:?}");
 }

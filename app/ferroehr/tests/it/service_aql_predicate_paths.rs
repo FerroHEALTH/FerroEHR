@@ -417,6 +417,112 @@ async fn paths_through_lists_and_nodes_answer_as_where() {
     }
 }
 
+/// The composition `name` whose one `OBSERVATION` has an event at each of `times`,
+/// the first named "first" and the others "later", with a link beside each.
+fn events_at(name: &str, times: &[&str]) -> Value {
+    let mut c = observation_composition(name, 1.0);
+    let event = c["content"][0]["data"]["events"][0].clone();
+    let mut events = Vec::new();
+    let mut links = Vec::new();
+    for time in times {
+        let named = if events.is_empty() { "first" } else { "later" };
+        let mut event = event.clone();
+        event["time"]["value"] = json!(time);
+        event["name"]["value"] = json!(named);
+        events.push(event);
+        links.push(link(named, time));
+    }
+    c["content"][0]["data"]["events"] = events.into();
+    c["content"][0]["links"] = links.into();
+    c
+}
+
+/// Two conditions of one predicate hold for one node or one element of a list,
+/// as two of a `WHERE` clause do: an event before a period and one after it are
+/// no event within it.
+#[tokio::test]
+async fn two_bounds_of_a_predicate_hold_for_one_value() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let (december, january, march) = (
+        "2025-12-31T12:00:00Z",
+        "2026-01-15T12:00:00Z",
+        "2026-03-01T12:00:00Z",
+    );
+    for committed in [
+        vec![events_at("around", &[december, march])],
+        vec![events_at("within", &[january])],
+        vec![events_at("across", &[december, january])],
+    ] {
+        let ehr = create_ehr(&svc).await;
+        for c in committed {
+            commit(&svc, ehr, &c).await;
+        }
+    }
+    let time = "{}data/events/time/value";
+    let january_only = format!("{time} >= '2026-01-01' AND {time} < '2026-02-01'");
+    let cases: [(String, &[&str]); 9] = [
+        (january_only.clone(), &["within", "across"]),
+        (
+            format!("{time} < '2026-01-01' AND {time} >= '2026-01-01'"),
+            &[],
+        ),
+        (
+            format!("{january_only} AND {{}}data/events/name/value = 'later'"),
+            &["across"],
+        ),
+        (
+            format!("{january_only} AND {{}}name/value != 'none'"),
+            &["within", "across"],
+        ),
+        // Each member of an OR is asked on its own.
+        (
+            format!("{january_only} OR {time} >= '2026-02-01'"),
+            &["around", "within", "across"],
+        ),
+        (
+            format!(
+                "{time} >= '2026-01-01' AND {{}}data/events/name/value = 'first' \
+                 OR {time} >= '2026-02-01' AND {{}}data/events/name/value = 'later'"
+            ),
+            &["around", "within"],
+        ),
+        // Two items of a list inside the node.
+        (
+            format!("{{}}links/meaning/value = 'later' AND {{}}links/type/value = '{january}'"),
+            &["across"],
+        ),
+        (
+            format!("{{}}links/meaning/value = 'first' AND {{}}links/type/value = '{march}'"),
+            &[],
+        ),
+        (
+            "{}links/meaning/value != 'first' AND {}links/meaning/value != 'later'".to_owned(),
+            &[],
+        ),
+    ];
+    for (condition, want) in cases {
+        let predicate = inside(&condition);
+        let from = "SELECT c/name/value FROM EHR e CONTAINS COMPOSITION c";
+        let found = answer(&svc, &format!("{from} CONTAINS OBSERVATION o[{predicate}]")).await;
+        assert_eq!(found, set(want), "o[{predicate}]");
+        let beside = beside(&condition, "o");
+        let kept = answer(
+            &svc,
+            &format!("{from} CONTAINS OBSERVATION o WHERE {beside}"),
+        )
+        .await;
+        assert_eq!(kept, found, "WHERE {beside}");
+        let without = answer(
+            &svc,
+            &format!("{from} NOT CONTAINS OBSERVATION o[{predicate}]"),
+        )
+        .await;
+        let every = set(&["around", "within", "across"]);
+        let others: BTreeSet<String> = every.difference(&found).cloned().collect();
+        assert_eq!(without, others, "NOT CONTAINS OBSERVATION o[{predicate}]");
+    }
+}
+
 /// A path operand on a step of a path: a node, and an item of a list inside a
 /// node.
 #[tokio::test]

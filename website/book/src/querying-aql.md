@@ -288,7 +288,9 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   el[value/magnitude > value/precision]` and `COMPOSITION
   c[context/end_time/value > context/start_time/value]`. Both paths start at the
   object the predicate stands on, and two paths through one list read one item
-  of it, as in `WHERE`. An `EHR` and a `VERSION` compare two of their own
+  of it, as in `WHERE`. So do two conditions that `AND` joins:
+  `OBSERVATION o[data/events/time/value >= '2026-01' AND data/events/time/value <
+  '2026-02']` asks for one event in January. An `EHR` and a `VERSION` compare two of their own
   attributes the same way. A path of another variable has no place in a
   predicate: compare it in `WHERE`.
 - **Every predicate counts, or the query is refused**: a predicate stands on an
@@ -1000,8 +1002,11 @@ FROM EHR e
 ```
 
 Without `ALL_VERSIONS` it asks of the latest versions, so an EHR whose
-compositions are all deleted is found too. There, what a `VERSION` contains is
-asked of one version: with an `AND` below it, one version has to hold both.
+compositions are all deleted is found too. What a `VERSION` contains is asked of
+one version, under `CONTAINS`, `OR` and `NOT CONTAINS` alike: with an `AND` below
+it, one version has to hold both, and `VERSION v[ALL_VERSIONS] CONTAINS
+(OBSERVATION a AND OBSERVATION b)` answers no pair from two versions or two
+compositions.
 `CONTAINS` takes the whole `AND` or `OR` that follows it, so put a `VERSION` with
 a class below it in parentheses: `EHR e CONTAINS ((VERSION v CONTAINS
 COMPOSITION c) OR FOLDER f)`. A version you may not read, a restricted one and an
@@ -1010,8 +1015,15 @@ absent meets no predicate on it. `VERSION v NOT CONTAINS COMPOSITION c` answers
 the versions without one, a deleting version included.
 
 A `VERSION` stands under the EHR, under a `VERSIONED_OBJECT`, or, with a class
-below it, under a `FOLDER`, whose references it follows. Any other class holds no
-version, and `OR` and `NOT CONTAINS` refuse it there with a typed error.
+below it, under a `FOLDER`, whose references it follows within its EHR. Any other
+class holds no version, a `VERSION` neither, and the query is refused with a
+**400** that names both. A `VERSIONED_OBJECT` takes one `VERSION`, under
+`CONTAINS` alone.
+
+The predicate of a `VERSION` selects versions of the object below it. When that is
+a `FOLDER`, what the folder refers to is another object, and is read at its latest
+version: `VERSION v[uid/value = '…'] CONTAINS FOLDER f CONTAINS COMPOSITION c`
+answers the current compositions of that version of the folder.
 
 A `VERSIONED_OBJECT` operand between the EHR and the version names the
 versioned object itself. Its variable answers `uid/value`, the object id every

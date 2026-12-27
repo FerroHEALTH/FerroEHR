@@ -26,8 +26,8 @@ use super::archetype::archetype_predicate;
 use super::class::{Candidates, Side};
 use super::coerce::coerce_rhs;
 use super::expr::{any_of, aql_like_to_sql, binoper, cast, col};
-use super::from::is_vo_root_type;
 use super::function::read_as;
+use super::head::is_root_only;
 use super::listed::Members;
 use super::pair::{At, compare_paths};
 use super::partner::Partner;
@@ -351,25 +351,23 @@ impl Builder<'_> {
     /// ([`Self::node_constraint_conds`]).
     ///
     /// # Errors
-    /// [`SqlError::Unsupported`] for a `uid` predicate on a versioned object
-    /// no version is bound beside (an `OR` or `NOT CONTAINS` operand), and
-    /// [`SqlError::UnboundParameter`] for an unbound parameter.
+    /// [`SqlError::Unsupported`] for a `uid` predicate on a `FOLDER` of a
+    /// subquery, and [`SqlError::UnboundParameter`] for an unbound parameter.
     pub(super) fn source_conds(&self, alias: &str, r: &RmSource) -> Result<Vec<Expr>, AqlError> {
-        // NOTE: RM common master06 §Version Identification gives a versioned object's root its
-        // `uid` from the version, so only a bound version answers the predicate on it.
+        // NOTE: RM common master06 §Version Identification gives the root of a versioned object
+        // its `uid` from the version, and a FOLDER may nest, so it need not be that root.
         let names_uid = |c: &NodeConstraint| {
             c.standard.iter().any(|sp| {
                 is_version_uid(&sp.path.names)
                     || matches!(&sp.value, Compared::Path(other) if is_version_uid(&other.names))
             })
         };
-        if r.constraint.any(&names_uid)
-            && r.rm_type.names().iter().all(|t| is_vo_root_type(t))
-            && self.root_version_alias(alias).is_none()
+        if self.branch_versions.contains_key(alias)
+            && !is_root_only(&r.rm_type)
+            && r.constraint.any(&names_uid)
         {
             return Err(SqlError::Unsupported(
-                "a uid predicate on a versioned object reached through OR or NOT CONTAINS"
-                    .to_owned(),
+                "a uid predicate on a FOLDER reached through OR or NOT CONTAINS".to_owned(),
             )
             .into());
         }
@@ -377,7 +375,8 @@ impl Builder<'_> {
     }
 
     /// The conditions of a node predicate on the node `node`, all of which
-    /// must hold: one for each member, and one for each `OR` group.
+    /// must hold: one for each member, and one for each `OR` group, those that
+    /// read one element or node together as one ([`Self::one_value_conds`]).
     ///
     /// # Errors
     /// [`SqlError::UnboundParameter`] for an unbound parameter, and the
@@ -387,6 +386,9 @@ impl Builder<'_> {
         node: &str,
         c: &NodeConstraint,
     ) -> Result<Vec<Expr>, AqlError> {
+        if let Some(conds) = self.one_value_conds(Start::Node(node), c)? {
+            return Ok(conds);
+        }
         let mut conds = Vec::new();
         if let Some(a) = &c.archetype {
             conds.push(self.archetype_cond(node, a)?);

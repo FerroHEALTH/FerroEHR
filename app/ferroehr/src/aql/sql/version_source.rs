@@ -5,7 +5,8 @@
 //! §Containment).
 //!
 //! It is the version group of the object it contains, or the version rows of
-//! every object when it contains nothing (#8126). Under `OR` and `NOT CONTAINS`
+//! every object when it contains nothing (#8126), or classes that `AND` joins,
+//! all of which one version holds (#8540). Under `OR` and `NOT CONTAINS`
 //! it is an `EXISTS` of a version row in its scope that holds what it contains
 //! (#8499): one version row for the whole subtree, read through its head row, so
 //! a restricted object and one the caller may not read are no versions there
@@ -26,9 +27,9 @@ use super::expr::{col, hot, iden};
 use super::field::reads_audit;
 use super::from::{
     BoundTable, BranchParent, EdgeKind, ExistsAnchor, classify_edge, folder_child,
-    folder_items_exists,
+    folder_items_exists, referenced_sources,
 };
-use super::head::is_root_only;
+use super::head::{is_root_only, node_key};
 use super::{Builder, VoGroup};
 
 /// A VERSION operand: its source id and what it contains.
@@ -39,11 +40,29 @@ type Operand<'t> = (usize, Option<&'t Contained>);
 pub(super) struct VersionContent {
     /// The alias of the version row.
     version: String,
+    /// What the `sys_version` of its node rows is.
+    key: Expr,
     /// The `FOLDER` node, with its types, whose references reach the version.
     folder: Option<(String, TypeSet)>,
 }
 
 impl VersionContent {
+    /// The content of the version row `version`, the one the references of
+    /// `folder` reach.
+    fn new(version: &str, folder: Option<(String, TypeSet)>) -> Self {
+        Self {
+            version: version.to_owned(),
+            // NOTE: `head::node_key`, our own design, the content key is right under every scope.
+            key: col(version, VersionRow::ContentKey),
+            folder,
+        }
+    }
+
+    /// The alias of the version row.
+    pub(super) fn version(&self) -> &str {
+        &self.version
+    }
+
     /// The conditions that make the node row `node`, of the types `types`, one
     /// this version holds.
     ///
@@ -52,27 +71,47 @@ impl VersionContent {
     /// `FOLDER` names.
     pub(super) fn holds(&self, node: &str, types: &TypeSet) -> Result<Vec<Expr>, AqlError> {
         let version = self.version.as_str();
-        // NOTE: `head::node_key`, our own design, the content key is right under every scope.
         let mut conds = vec![
             col(node, Node::VoId).eq(col(version, VersionRow::VoId)),
-            col(node, Node::SysVersion).eq(col(version, VersionRow::ContentKey)),
+            col(node, Node::SysVersion).eq(self.key.clone()),
         ];
         if is_root_only(types) {
             conds.push(col(node, Node::Num).eq(0));
         }
         if let Some((folder, held_by)) = &self.folder {
-            conds.push(match classify_edge(held_by, types)? {
-                EdgeKind::FolderItems => folder_items_exists(folder, node),
-                EdgeKind::FolderChild => folder_child(node, folder),
-                EdgeKind::Structural => {
-                    return Err(no_containment(
-                        &held_by.names().join("|"),
-                        &format!("VERSION CONTAINS {}", types.names().join("|")),
-                    ));
-                }
+            conds.push(if refers_to_folder(held_by, types)? {
+                folder_child(node, folder)
+            } else {
+                folder_items_exists(folder, node)
             });
         }
         Ok(conds)
+    }
+}
+
+/// Whether the object of the types `types` that a `FOLDER`, `held_by`, refers to
+/// below a VERSION is a `FOLDER` itself.
+///
+/// # Errors
+/// [`AqlFeatureError::UnsupportedContainment`] for a class no reference names.
+fn refers_to_folder(held_by: &TypeSet, types: &TypeSet) -> Result<bool, AqlError> {
+    match classify_edge(held_by, types)? {
+        EdgeKind::FolderItems => Ok(false),
+        EdgeKind::FolderChild => Ok(true),
+        EdgeKind::Structural => Err(no_containment(
+            &held_by.names().join("|"),
+            &format!("VERSION CONTAINS {}", types.names().join("|")),
+        )),
+    }
+}
+
+/// Whether one version has to hold more than one operand of `tree`, the operands
+/// `AND` and `OR` join: an `AND` stands among them.
+fn joins_operands(tree: &ContainsTree) -> bool {
+    match tree {
+        ContainsTree::And(..) => true,
+        ContainsTree::Or(a, b) => joins_operands(a) || joins_operands(b),
+        ContainsTree::Operand { .. } => false,
     }
 }
 
@@ -112,13 +151,19 @@ fn referring_folder(
 }
 
 impl Builder<'_> {
-    /// Lowers a VERSION operand: it adopts the version group of the object it
-    /// contains, and with nothing below it opens the version rows themselves
+    /// Lowers a VERSION operand: it adopts the version group of the one object it
+    /// contains, and otherwise opens the version rows themselves
     /// ([`Self::bind_versions`]).
     ///
+    /// It opens them for what it does not contain, for nothing, for operands
+    /// that `AND` joins, all of which one version holds (QUERY master03
+    /// §Containment: the VERSION "is the parent object" of each), and for an `OR`
+    /// when a path reads the VERSION, or, as `read` says, the
+    /// `VERSIONED_OBJECT` above it.
+    ///
     /// # Errors
-    /// [`SqlError::Unsupported`] for a VERSION that contains nothing, or states
-    /// what it does not contain, inside a versioned object, plus the child
+    /// [`AqlFeatureError::UnsupportedContainment`] for a VERSION inside a
+    /// versioned object whose references do not reach it, plus the child
     /// lowering.
     pub(super) fn walk_version_source(
         &mut self,
@@ -126,22 +171,57 @@ impl Builder<'_> {
         contained: Option<&Contained>,
         ehr: Option<&str>,
         vo: Option<VoGroup>,
+        read: bool,
     ) -> Result<Option<VoGroup>, AqlError> {
-        let child = match contained {
+        let read = read || referenced_sources(self.ir).contains(&sid);
+        let folder = match &vo {
+            Some(g) => referring_folder(
+                &ExistsAnchor::Vo(g.node.clone(), g.types.clone()),
+                contained,
+            )?,
+            None => None,
+        };
+        let held = match contained {
             Some(Contained {
                 link: Link::Contains,
                 tree,
-            }) => self.walk(tree, ehr, vo)?,
-            _ if vo.is_some() => {
-                return Err(SqlError::Unsupported(
-                    "a VERSION with no class below it inside a versioned object".to_owned(),
-                )
-                .into());
+            }) => Some(tree),
+            _ => None,
+        };
+        let child = match held {
+            Some(tree)
+                if !joins_operands(tree) && !(read && matches!(tree, ContainsTree::Or(..))) =>
+            {
+                if let Some((_, types)) = &folder {
+                    self.each_referred_to(types, tree)?;
+                }
+                match self.version_operand(tree) {
+                    Some((inner, contained)) => {
+                        self.walk_version_source(inner, contained, ehr, vo, read)?
+                    }
+                    None => self.walk(tree, ehr, vo)?,
+                }
             }
             _ => {
                 let group = self.bind_versions(sid, ehr)?;
-                if let Some(cond) = self.content_cond(&group.vo, None, contained)? {
-                    self.q.and_where(cond);
+                match held {
+                    Some(tree) => {
+                        if let Some((folder, _)) = &folder {
+                            self.q.and_where(
+                                col(&group.vo, VersionRow::EhrId).eq(col(folder, Node::EhrId)),
+                            );
+                        }
+                        let content = VersionContent {
+                            key: self.opened_key(sid, &group.vo),
+                            ..VersionContent::new(&group.vo, folder)
+                        };
+                        self.walk_content(&content, tree, ehr)?;
+                    }
+                    None => {
+                        if let Some(cond) = self.content_cond(&group.vo, None, contained)? {
+                            self.q.and_where(cond);
+                        }
+                    }
                 }
                 Some(group)
             }
@@ -152,7 +232,89 @@ impl Builder<'_> {
         Ok(child)
     }
 
-    /// Opens the version rows of a VERSION that names no class below it.
+    /// The key of the node rows of the version row `version` the statement opened
+    /// for the VERSION `sid`, whose head row it binds.
+    fn opened_key(&self, sid: usize, version: &str) -> Expr {
+        match self.ir.sources.get(sid) {
+            Some(Source::Version(source)) => node_key(version, &source.scope),
+            _ => col(version, VersionRow::ContentKey),
+        }
+    }
+
+    /// Refuses an operand of `tree`, below a VERSION, that no reference of the
+    /// `FOLDER` above it, of the types `folder`, names.
+    ///
+    /// # Errors
+    /// [`AqlFeatureError::UnsupportedContainment`] naming the class.
+    fn each_referred_to(&self, folder: &TypeSet, tree: &ContainsTree) -> Result<(), AqlError> {
+        match tree {
+            ContainsTree::And(a, b) | ContainsTree::Or(a, b) => {
+                self.each_referred_to(folder, a)?;
+                self.each_referred_to(folder, b)
+            }
+            ContainsTree::Operand { source, .. } => match self.ir.sources.get(source.0) {
+                Some(Source::Rm(r)) => refers_to_folder(folder, &r.rm_type).map(drop),
+                _ => Ok(()),
+            },
+        }
+    }
+
+    /// Joins what `tree` states of the version `held` binds: each class of an
+    /// `AND` is a node of that one version.
+    ///
+    /// # Errors
+    /// [`AqlFeatureError::UnsupportedContainment`] for an operand no version
+    /// holds, plus the containment and condition lowerings.
+    fn walk_content(
+        &mut self,
+        held: &VersionContent,
+        tree: &ContainsTree,
+        ehr: Option<&str>,
+    ) -> Result<(), AqlError> {
+        let (source, contained) = match tree {
+            ContainsTree::And(a, b) => {
+                self.walk_content(held, a, ehr)?;
+                return self.walk_content(held, b, ehr);
+            }
+            ContainsTree::Or(a, b) => {
+                return self.walk_either(&BranchParent::Content(held.clone()), a, b, ehr);
+            }
+            ContainsTree::Operand { source, contained } => (source.0, contained.as_deref()),
+        };
+        let r = match self.ir.sources.get(source) {
+            Some(Source::Rm(r)) => r.clone(),
+            Some(Source::Version(_)) => return Err(no_containment("VERSION", "VERSION")),
+            Some(Source::Ehr(_)) | None => return Err(no_containment("VERSION", "EHR")),
+        };
+        let node = format!("n{source}");
+        self.q.from_as(Node::Table, iden(node.as_str()));
+        self.q.and_where(hot(&node, Node::Tier));
+        for cond in held.holds(&node, &r.rm_type)? {
+            self.q.and_where(cond);
+        }
+        if is_root_only(&r.rm_type) {
+            // NOTE: our own design (#5782), a uid-ordered walk skips other classes first.
+            let kinds = r.rm_type.names().iter().cloned();
+            self.q
+                .and_where(col(&held.version, VersionRow::Kind).is_in(kinds));
+        }
+        self.node_alias.insert(source, node.clone());
+        self.vo_alias.insert(source, held.version.clone());
+        for cond in self.rm_conds(&node, &r)? {
+            self.q.and_where(cond);
+        }
+        let Some(contained) = contained else {
+            return Ok(());
+        };
+        let group = VoGroup {
+            node,
+            vo: held.version.clone(),
+            types: r.rm_type,
+        };
+        self.contained_edge(contained, ehr, Some(group))
+    }
+
+    /// Opens the version rows of a VERSION: every version its scope selects.
     ///
     /// They are one row for each version its scope selects, of every class of
     /// versioned object, a version that logically deletes its object included
@@ -188,15 +350,25 @@ impl Builder<'_> {
         })
     }
 
-    /// The scope of the VERSION `sid`, and the VERSION directly below it, with
-    /// what that one contains, whose version it adopts.
-    ///
-    /// A `VERSIONED_OBJECT` contains the `VERSION` that sets the scope, as in
-    /// [`Self::walk_version_source`].
+    /// The VERSION that is all `tree` names, with what it contains: the one a
+    /// `VERSIONED_OBJECT` contains, whose version it adopts. The lowering refuses
+    /// a VERSION below any other VERSION.
+    fn version_operand<'t>(&self, tree: &'t ContainsTree) -> Option<Operand<'t>> {
+        match tree {
+            ContainsTree::Operand { source, contained }
+                if matches!(self.ir.sources.get(source.0), Some(Source::Version(_))) =>
+            {
+                Some((source.0, contained.as_deref()))
+            }
+            _ => None,
+        }
+    }
+
+    /// The scope of the VERSION `sid`, and the one it adopts the version of
+    /// ([`Self::version_operand`]).
     ///
     /// # Errors
-    /// [`AqlFeatureError::UnsupportedContainment`] for a VERSION with a predicate
-    /// that contains a VERSION of another scope, whose predicate would not count.
+    /// [`SqlError::Unsupported`] when `sid` names no VERSION.
     fn version_scope<'t>(
         &self,
         sid: usize,
@@ -208,18 +380,8 @@ impl Builder<'_> {
         let below = match contained {
             Some(Contained {
                 link: Link::Contains,
-                tree: ContainsTree::Operand { source, contained },
-            }) => match self.ir.sources.get(source.0) {
-                Some(Source::Version(inner)) => {
-                    if matches!(outer.scope, VersionScope::Predicate(_))
-                        && outer.scope != inner.scope
-                    {
-                        return Err(no_containment("VERSION", "VERSION"));
-                    }
-                    Some((source.0, contained.as_deref()))
-                }
-                _ => None,
-            },
+                tree,
+            }) => self.version_operand(tree),
             _ => None,
         };
         Ok((outer.scope.clone(), below))
@@ -236,10 +398,7 @@ impl Builder<'_> {
         folder: Option<(String, TypeSet)>,
         contained: Option<&Contained>,
     ) -> Result<Option<Expr>, AqlError> {
-        let held = VersionContent {
-            version: version.to_owned(),
-            folder,
-        };
+        let held = VersionContent::new(version, folder);
         self.nested_condition(&ExistsAnchor::Content(held), contained)
     }
 
@@ -268,6 +427,10 @@ impl Builder<'_> {
             .and_where(hot(&voa, VersionRow::Tier));
         if let ExistsAnchor::Ehr(e) = anchor {
             sub.and_where(col(&voa, VersionRow::EhrId).eq(col(e, Ehr::Id)));
+        }
+        // NOTE: RM ehr master04 §The Parts of the EHR, a FOLDER refers to objects of its own EHR.
+        if let Some((folder, _)) = &folder {
+            sub.and_where(col(&voa, VersionRow::EhrId).eq(col(folder, Node::EhrId)));
         }
         self.bind_branch_scope(&mut sub, &voa, &scope)?;
         if let Some(cond) = self.content_cond(&voa, folder, contained)? {
@@ -308,6 +471,9 @@ impl Builder<'_> {
             if let Some(e) = ehr {
                 on.push(col(inner, VersionRow::EhrId).eq(col(e, Ehr::Id)));
             }
+            if let Some((folder, _)) = &folder {
+                on.push(col(inner, VersionRow::EhrId).eq(col(folder, Node::EhrId)));
+            }
             let mut head = Query::select();
             head.expr(Expr::val(1));
             b.bind_branch_scope(&mut head, inner, &scope)?;
@@ -327,10 +493,7 @@ impl Builder<'_> {
             tree,
         }) = contained
         {
-            let held = BranchParent::Content(VersionContent {
-                version: version.clone(),
-                folder,
-            });
+            let held = BranchParent::Content(VersionContent::new(&version, folder));
             self.bind_branch(&held, tree, &[], referenced, ehr)?;
         }
         Ok(version)
@@ -351,6 +514,7 @@ impl Builder<'_> {
     ) -> Result<VoGroup, AqlError> {
         let node = self.left_bind_rows(BoundTable::Node, |b, inner| {
             let mut on = vec![hot(inner, Node::Tier)];
+            b.hold_branch_version(inner, &r.rm_type, &held.version);
             on.extend(held.holds(inner, &r.rm_type)?);
             on.extend(b.rm_conds(inner, r)?);
             on.extend_from_slice(siblings);

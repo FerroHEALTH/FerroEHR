@@ -30,11 +30,11 @@
 
 use sea_query::{Asterisk, Expr, ExprTrait as _, JoinType, Query, SelectStatement};
 
-use crate::aql::compared::Compared;
+use crate::aql::compared::{Compared, PredicatePath};
 use crate::aql::error::{AqlError, AqlFeatureError, SqlError};
 use crate::aql::ir::{
-    Bind, Contained, ContainsTree, EhrConstraint, Link, Operand, PathTarget, QueryIr, RmSource,
-    Source, SourceId, VersionScope,
+    Bind, Contained, ContainsTree, EhrConstraint, Link, NodeConstraint, Operand, PathTarget,
+    QueryIr, RmSource, Source, SourceId, VersionScope,
 };
 use crate::db::iden::{CommitAudit, Ehr, Node, VersionRow};
 
@@ -412,14 +412,29 @@ impl Builder<'_> {
                 .into());
             }
         };
+        self.walk_either(&parent, a, b, ehr)?;
+        Ok(None)
+    }
+
+    /// Keeps the rows whose `parent` contains `a` or `b`, and left-binds the
+    /// operands a path reads.
+    ///
+    /// # Errors
+    /// The branch lowerings.
+    pub(super) fn walk_either(
+        &mut self,
+        parent: &BranchParent,
+        a: &ContainsTree,
+        b: &ContainsTree,
+        ehr: Option<&str>,
+    ) -> Result<(), AqlError> {
         let anchor = parent.exists_anchor();
         let left = self.contained_exists(&anchor, a)?;
         let right = self.contained_exists(&anchor, b)?;
         self.q.and_where(left.or(right));
         let referenced = referenced_sources(self.ir);
-        self.bind_branch(&parent, a, &[], &referenced, ehr)?;
-        self.bind_branch(&parent, b, &[], &referenced, ehr)?;
-        Ok(None)
+        self.bind_branch(parent, a, &[], &referenced, ehr)?;
+        self.bind_branch(parent, b, &[], &referenced, ehr)
     }
 
     /// Left-binds every operand of the `OR` branch `tree` whose subtree holds
@@ -557,10 +572,18 @@ impl Builder<'_> {
             if let Some(e) = ehr {
                 on.push(col(inner, Node::EhrId).eq(col(e, Ehr::Id)));
             }
-            on.extend(b.rm_conds(inner, r)?);
             let mut scope = Query::select();
             scope.expr(Expr::val(1));
             b.anchor_correlation(&mut scope, anchor, inner, &r.rm_type, &r.scope)?;
+            let own = b.rm_conds(inner, r)?;
+            if r.constraint.any(&reads_version_row) {
+                // Only the subquery sees the version row.
+                for cond in own {
+                    scope.and_where(cond);
+                }
+            } else {
+                on.extend(own);
+            }
             on.push(Expr::exists(scope));
             on.extend(siblings);
             let below = ExistsAnchor::Vo(inner.to_owned(), r.rm_type.clone());
@@ -701,7 +724,7 @@ impl Builder<'_> {
         vo: Option<VoGroup>,
     ) -> Result<Option<VoGroup>, AqlError> {
         match self.ir.sources.get(sid) {
-            Some(Source::Version(_)) => self.walk_version_source(sid, contained, ehr, vo),
+            Some(Source::Version(_)) => self.walk_version_source(sid, contained, ehr, vo, false),
             Some(Source::Ehr(e)) => {
                 let alias = format!("e{sid}");
                 self.q.from_as(Ehr::Table, iden(alias.as_str()));
@@ -729,7 +752,7 @@ impl Builder<'_> {
         }
     }
 
-    fn contained_edge(
+    pub(super) fn contained_edge(
         &mut self,
         c: &Contained,
         ehr: Option<&str>,
@@ -960,11 +983,21 @@ impl Builder<'_> {
                         sub.and_where(strict_descendant(alias, parent));
                     }
                     EdgeKind::FolderChild => {
+                        // NOTE: QUERY master03 §Version predicate, it selects versions of the FOLDER it
+                        // stands on, and one referred to is another object, read at its latest.
+                        if matches!(scope, VersionScope::Predicate(_)) {
+                            return Err(SqlError::Unsupported(
+                                "a FOLDER below the FOLDER of a VERSION with a predicate, \
+                                 under OR or NOT CONTAINS"
+                                    .to_owned(),
+                            )
+                            .into());
+                        }
                         // The union edge: an items-referenced VERSIONED_FOLDER
                         // needs the child's own version spine + scope, which a
                         // by-value descendant satisfies too by sharing the
                         // parent's spine row.
-                        let voa = self.branch_spine(sub, alias, scope);
+                        let voa = self.branch_spine(sub, alias, child_types, scope);
                         self.bind_branch_scope(sub, &voa, scope)?;
                         sub.and_where(folder_child(alias, parent));
                     }
@@ -972,7 +1005,7 @@ impl Builder<'_> {
                         // The child is its own versioned object: bind its
                         // version spine + scope (the Ehr arm's shape), then
                         // the reference edge over the anchor folder's subtree.
-                        let voa = self.branch_spine(sub, alias, scope);
+                        let voa = self.branch_spine(sub, alias, child_types, scope);
                         self.bind_branch_scope(sub, &voa, scope)?;
                         sub.and_where(folder_items_exists(parent, alias));
                     }
@@ -992,13 +1025,14 @@ impl Builder<'_> {
                 Ok(())
             }
             ExistsAnchor::Content(held) => {
+                self.hold_branch_version(alias, child_types, held.version());
                 for cond in held.holds(alias, child_types)? {
                     sub.and_where(cond);
                 }
                 Ok(())
             }
             ExistsAnchor::Ehr(e) => {
-                let voa = self.branch_spine(sub, alias, scope);
+                let voa = self.branch_spine(sub, alias, child_types, scope);
                 sub.and_where(col(alias, Node::EhrId).eq(col(e, Ehr::Id)));
                 // Same version-spine mirror as the FROM path (see above):
                 // lets the planner bound the EXISTS by the EHR instead of the
@@ -1017,9 +1051,11 @@ impl Builder<'_> {
         &mut self,
         sub: &mut SelectStatement,
         alias: &str,
+        types: &crate::aql::ir::TypeSet,
         scope: &VersionScope,
     ) -> String {
         let voa = format!("xv{}", self.next_ctr());
+        self.hold_branch_version(alias, types, &voa);
         sub.from_as(VersionRow::Table, iden(voa.as_str()));
         sub.and_where(hot(&voa, VersionRow::Tier));
         sub.and_where(col(alias, Node::VoId).eq(col(&voa, VersionRow::VoId)));
@@ -1155,6 +1191,19 @@ impl Builder<'_> {
         }
         Ok(conds)
     }
+}
+
+/// Whether a predicate of `c` itself reads what the version row holds of its
+/// object's root: the `uid`, or the template of the `archetype_details`.
+fn reads_version_row(c: &NodeConstraint) -> bool {
+    let of_row = |path: &PredicatePath| {
+        path.names
+            .first()
+            .is_some_and(|name| matches!(name.as_str(), "uid" | "archetype_details"))
+    };
+    c.standard
+        .iter()
+        .any(|sp| of_row(&sp.path) || matches!(&sp.value, Compared::Path(other) if of_row(other)))
 }
 
 /// The refusal of an `EHR` inside another object: no object of the record holds

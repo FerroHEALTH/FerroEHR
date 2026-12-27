@@ -538,6 +538,11 @@ const CORPUS: &[&str] = &[
     "SELECT c/name/value FROM COMPOSITION c[context/setting/value = 'x'] WHERE c/name/value MATCHES {'a','b'}",
     "SELECT c/name/value FROM COMPOSITION c[links/meaning/value = links/type/value]",
     "SELECT c/name/value FROM COMPOSITION c[context/end_time/value > context/start_time/value]",
+    "SELECT c/name/value FROM COMPOSITION c[links/meaning/value = 'x' AND links/type/value = 'y']",
+    "SELECT c/name/value FROM COMPOSITION c[content/name/value = 'x' \
+     AND content/archetype_node_id != 'y' OR links/type/value = 'z']",
+    "SELECT v/uid/value, c/name/value FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] \
+     CONTAINS (COMPOSITION c AND (OBSERVATION o OR EVALUATION x))",
     "SELECT e/ehr_id/value FROM EHR e[ehr_id/value != system_id/value]",
     "SELECT c/name/value FROM COMPOSITION c WHERE NOT (c/name/value LIKE 'a*') AND EXISTS c/name/value",
     "SELECT c/name/value FROM COMPOSITION c LIMIT 5",
