@@ -9,11 +9,29 @@
 //! three forms are lowered by one exhaustive `match`. No openEHR spec governs
 //! the check: our own design.
 
-use openehr_query::ast::{PathPredicate, SelectQuery};
+use openehr_query::ast::{ObjectPath, PathPredicate, SelectQuery};
 use openehr_query::visit::{Visit, walk_path_predicate};
 
 use super::error::{AqlError, AqlFeatureError};
 use super::ir::{EhrConstraint, NodeConstraint, PathTarget, QueryIr, Source};
+
+/// The attribute names of `path`, none for no path, for a reader that knows a
+/// path by its names alone.
+///
+/// # Errors
+/// [`AqlFeatureError::UnsupportedPathPredicate`] for a predicate on a step,
+/// which such a reader would drop.
+pub(super) fn plain_names(path: Option<&ObjectPath>) -> Result<Vec<&str>, AqlError> {
+    let parts = path.map_or(&[][..], |op| op.parts.as_slice());
+    let mut names = Vec::with_capacity(parts.len());
+    for part in parts {
+        names.push(part.name.as_str());
+        if part.predicate.is_some() {
+            return Err(AqlFeatureError::UnsupportedPathPredicate(names.join("/")).into());
+        }
+    }
+    Ok(names)
+}
 
 /// Checks that `ir`, lowered from `query`, holds every predicate it writes.
 ///

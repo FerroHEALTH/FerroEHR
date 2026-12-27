@@ -7,8 +7,8 @@
 use openehr_query::ast::{BuiltinFunction, StringFunction};
 
 use super::ir::{
-    ArchetypeConstraint, Coercion, EhrField, Expr, NameConstraint, NodeConstraint, Operand,
-    PathTarget, QueryIr, SelectValue, VersionField,
+    ArchetypeConstraint, Coercion, EhrField, Expr, LeafPath, NameConstraint, NodeConstraint,
+    Operand, PathTarget, QueryIr, SelectValue, VersionField,
 };
 
 impl VersionField {
@@ -122,6 +122,24 @@ impl NodeConstraint {
                 ..Self::default()
             }]);
         }
+    }
+}
+
+impl LeafPath {
+    /// The path of the `_type` beside this leaf, the `value` of a data value.
+    pub(super) fn kind(&self) -> Self {
+        let mut kind = self.clone();
+        if let Some(last) = kind.fragment.last_mut() {
+            "_type".clone_into(&mut last.name);
+        }
+        kind
+    }
+
+    /// The path of the object this leaf is a member of.
+    pub(super) fn holder(&self) -> Self {
+        let mut holder = self.clone();
+        holder.fragment.pop();
+        holder
     }
 }
 

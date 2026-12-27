@@ -71,11 +71,6 @@ pub(super) fn field_as(
 ) -> Result<Expr, AqlError> {
     match mode {
         ValueMode::Value(wanted) => read_as(value, held, wanted, what),
-        ValueMode::RawText => read_as(value, held, Coercion::Text, what),
-        ValueMode::Projection
-        | ValueMode::Dated
-        | ValueMode::RawNumeric
-        | ValueMode::RawTemporal(_)
-        | ValueMode::RawAmount => Ok(value),
+        ValueMode::Projection | ValueMode::Dated | ValueMode::Raw(_) => Ok(value),
     }
 }

@@ -40,9 +40,47 @@ use crate::typed_body::typed;
 const ELEMENT: &str = "o/data[at0001]/events[at0002]/data[at0003]/items[at0004]";
 
 /// How many value anchors `sql` carries: the test reads the leaf through the
-/// typed columns, so only an anchor calls either function.
+/// typed columns, so only an anchor calls either function, and it names its
+/// texts once, by equality or by membership. A date adds the range of texts its
+/// instant may be stored as (`>=`).
 fn anchors(sql: &str) -> usize {
-    sql.matches("node_search_text(").count() + sql.matches("node_code(").count()
+    ["node_search_text(", "node_code("]
+        .into_iter()
+        .flat_map(|function| sql.split(function).skip(1))
+        .filter(|rest| {
+            rest.split_once(r#""data")"#)
+                .is_some_and(|(_, test)| test.starts_with(" = "))
+        })
+        .count()
+}
+
+/// A date or a date-time also enters by the texts the same instant may be
+/// stored as, one range per format; a text of no day enters by itself, and a
+/// time of day, which a stored one may equal at any offset, has no entry (#8488).
+#[test]
+fn a_date_enters_by_the_texts_of_its_instant() {
+    let value = format!("{ELEMENT}/value/value");
+    for (test, ranges, entries) in [
+        ("= '1950-01-01'", 2, 1),
+        ("= '2026-06-01T10:00:00+02:00'", 2, 1),
+        ("matches {'1950-01-01', '1950-01-02'}", 2, 1),
+        ("matches {'1950-01-01', '1960-01-01', 'alpha'}", 4, 1),
+        ("= 'alpha'", 0, 1),
+        ("= '123456'", 0, 1),
+        ("= '10:30'", 0, 0),
+    ] {
+        let filter = format!("{value} {test}");
+        let sql = lowered(
+            &format!("SELECT c/uid/value {FROM_OBSERVATION} WHERE {filter}"),
+            &params(),
+        );
+        assert_eq!(anchors(&sql), entries, "{filter}: the entry\n{sql}");
+        assert_eq!(
+            sql.matches(r#""data") >= "#).count(),
+            ranges,
+            "{filter}: the ranges\n{sql}"
+        );
+    }
 }
 
 /// The parameters the lists below bind.

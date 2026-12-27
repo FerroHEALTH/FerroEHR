@@ -42,6 +42,7 @@
 //! for it.
 
 use std::collections::VecDeque;
+use std::convert::Infallible;
 
 use sea_query::{Expr, ExprTrait as _, Query, SelectStatement};
 
@@ -49,7 +50,7 @@ use crate::aql::error::{AqlError, SqlError};
 use crate::aql::ir::{self, Coercion, LeafPath, Operand, PathTarget, StructureStep};
 use crate::db::iden::Node;
 
-use super::coerce::{RawPartner, raw_key, target_types};
+use super::class::{self, Candidates, Stored};
 use super::expr::{binoper, hot, iden};
 use super::from::{BoundTable, attribute_child, binding_rows};
 use super::select::bindable_leaf;
@@ -406,23 +407,20 @@ impl Builder<'_> {
                 rhs,
                 coercion,
             } => {
-                let op = binoper(*op);
-                if *coercion == Coercion::Raw
-                    && let Some((target, value, leaf_left)) = self.raw_sides(lhs, rhs)?
-                {
+                if let Some((target, partner, leaf_left)) = self.raw_partner(lhs, rhs, *coercion)? {
                     // Each item is read whole, and the keys the partner
-                    // compares are taken off it (`coerce`).
-                    let partner = RawPartner::of(value, target_types(target));
+                    // compares are taken off it (`class`).
+                    let read = item_keys(target);
+                    let op = *op;
                     return Ok(Some((
                         ValueMode::Projection,
                         Box::new(move |item: Expr| {
-                            let (first, second) = partner.modes();
-                            let first = raw_key(item.clone(), first);
-                            let second = second.map(|mode| raw_key(item, mode));
-                            partner.compare(op, leaf_left, first, second)
+                            let Ok(test) = partner.compare(op, leaf_left, read(item));
+                            test
                         }),
                     )));
                 }
+                let op = binoper(*op);
                 let path_is_lhs = matches!(lhs, Operand::Path(_));
                 let bound = if path_is_lhs { rhs } else { lhs };
                 let mode = ValueMode::Value(*coercion);
@@ -444,6 +442,21 @@ impl Builder<'_> {
                 )
             }
             ir::Expr::Matches {
+                path,
+                values,
+                coercion: Coercion::Raw,
+            } => {
+                let members = self.raw_members(path, values)?;
+                let read = item_keys(path);
+                (
+                    ValueMode::Projection,
+                    Box::new(move |item: Expr| {
+                        let Ok(test) = members.test(read(item));
+                        test
+                    }),
+                )
+            }
+            ir::Expr::Matches {
                 values, coercion, ..
             } => {
                 let (mode, members) = self.matches_members(values, *coercion)?;
@@ -459,6 +472,14 @@ impl Builder<'_> {
         };
         Ok(Some((mode, test)))
     }
+}
+
+/// Reads the keys of a mixed-type item of `target` off the whole item.
+fn item_keys(
+    target: &PathTarget,
+) -> impl FnOnce(Expr) -> Box<dyn FnMut(class::Key) -> Result<Expr, Infallible>> + use<> {
+    let types = Candidates::of(target).types.to_vec();
+    move |item| Box::new(move |key| Ok(class::key(Stored::whole(item.clone()), key, &types)))
 }
 
 /// A test applied to the value one path reads.

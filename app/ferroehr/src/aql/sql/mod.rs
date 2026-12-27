@@ -27,6 +27,7 @@ mod archetype;
 mod attestation;
 mod care;
 mod caseload;
+pub(crate) mod class;
 mod coerce;
 mod committed_by;
 mod compact;
@@ -48,6 +49,7 @@ mod gates;
 mod given;
 mod grams;
 mod head;
+mod instants;
 pub(crate) mod jsonpath;
 mod late;
 pub(crate) mod one_ehr;
@@ -448,19 +450,9 @@ enum ValueMode {
     /// A date/time's instant with its text as stored, which
     /// [`coerce::written`] reads back.
     Dated,
-    /// A mixed-type (`Raw`) leaf's number: a JSON number, or the magnitude of
-    /// a whole numeric `DV_ORDERED` ([`coerce::raw_numeric`]); NULL otherwise.
-    RawNumeric,
-    /// A mixed-type leaf's text when it is a JSON string, number or Boolean;
-    /// NULL for a whole object ([`coerce::raw_text`]).
-    RawText,
-    /// The instant of a mixed-type leaf that is a whole date/time value of the
-    /// kinds given; NULL otherwise ([`coerce::raw_temporal`]).
-    RawTemporal(coerce::TemporalKinds),
-    /// A mixed-type leaf's amount for `SUM` and `AVG`: a JSON number, or the
-    /// magnitude of a whole `DV_AMOUNT`; any other value fails the statement
-    /// ([`coerce::raw_amount`]).
-    RawAmount,
+    /// What a key reads of a mixed-type (`Raw`) leaf, by the class of the value
+    /// the row holds ([`class::key`]).
+    Raw(class::Key),
 }
 
 /// The shared SQL-builder state; its `impl` blocks are fanned across the

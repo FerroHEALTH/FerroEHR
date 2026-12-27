@@ -15,6 +15,7 @@ use crate::aql::error::{AqlError, SqlError};
 use crate::aql::ir::{Coercion, Operand};
 use openehr_query::ast::{BuiltinFunction, DateTimeFunction, NumericFunction, StringFunction};
 
+use super::class::{Key, TemporalKinds};
 use super::expr::{call, cast};
 use super::{Builder, ValueMode};
 
@@ -64,6 +65,22 @@ const fn kind(coercion: Coercion) -> &'static str {
     }
 }
 
+/// The date/time a String of `func` is (QUERY master03 §Date and time
+/// functions), `None` for any other function.
+pub(super) const fn moment_given(func: BuiltinFunction) -> Option<TemporalKinds> {
+    match func {
+        BuiltinFunction::DateTime(DateTimeFunction::CurrentTime) => Some(TemporalKinds::Time),
+        BuiltinFunction::DateTime(
+            DateTimeFunction::CurrentDate
+            | DateTimeFunction::CurrentDateTime
+            | DateTimeFunction::Now,
+        ) => Some(TemporalKinds::Date),
+        BuiltinFunction::DateTime(DateTimeFunction::CurrentTimezone)
+        | BuiltinFunction::String(_)
+        | BuiltinFunction::Numeric(_) => None,
+    }
+}
+
 /// The number `value` as an `int4`, one past its range as the nearest bound,
 /// which means the same to `substr` and `round`.
 fn bounded_int4(value: Expr) -> Expr {
@@ -102,7 +119,7 @@ impl Builder<'_> {
         };
         let mode = match (path.coercion(), wanted) {
             (_, Coercion::Text) => ValueMode::Value(Coercion::Text),
-            (Coercion::Raw, Coercion::Magnitude) => ValueMode::RawNumeric,
+            (Coercion::Raw, Coercion::Magnitude) => ValueMode::Raw(Key::Number),
             (held, wanted) if held == wanted => ValueMode::Value(wanted),
             (held, wanted) => {
                 return Err(SqlError::MismatchedKind {

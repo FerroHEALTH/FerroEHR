@@ -28,6 +28,7 @@ use crate::aql::error::AqlError;
 use crate::aql::ir::{FragmentStep, LeafPath, StructureStep};
 
 use super::Builder;
+use super::class::Stored;
 use super::expr::{derived_col, extract_base, fragment_source, iden};
 use super::jsonpath::filter_holds;
 use super::value::path_items;
@@ -152,7 +153,7 @@ impl Builder<'_> {
         leaf: &LeafPath,
         at: &str,
         sub: &mut SelectStatement,
-    ) -> Result<Option<(Expr, Vec<StepBinding>)>, AqlError> {
+    ) -> Result<Option<(Stored, Vec<StepBinding>)>, AqlError> {
         let mut under = self.bound_element(leaf);
         let lists = lists_below(leaf, under.as_ref().map_or(0, |element| element.depth));
         let mark = self.step_bindings.len();
@@ -161,23 +162,23 @@ impl Builder<'_> {
             self.open_list(leaf, at, under.as_ref(), end, (&mut *sub, &alias))?;
             under = Some(self.hold_element(leaf, end, alias));
         }
+        // The read sees the elements bound, so it is made before they are let go.
+        let read = under
+            .filter(|_| self.step_bindings.len() > mark)
+            .map(|element| self.with_kind(leaf, |leaf| self.below_element(leaf, &element)))
+            .transpose();
         let made = self.step_bindings.split_off(mark);
-        match under {
-            Some(element) if !made.is_empty() => {
-                Ok(Some((self.below_element(leaf, &element)?, made)))
-            }
-            _ => Ok(None),
-        }
+        Ok(read?.map(|read| (read, made)))
     }
 
-    /// The jsonb `leaf` reads of the element bound for it, `None` without one.
+    /// The value `leaf` reads of the element bound for it, `None` without one.
     /// A list below that element which is not bound reads its first match.
     ///
     /// # Errors
     /// [`AqlError`] from a predicate on a fragment step.
-    pub(super) fn element_read(&self, leaf: &LeafPath) -> Result<Option<Expr>, AqlError> {
+    pub(super) fn element_read(&self, leaf: &LeafPath) -> Result<Option<Stored>, AqlError> {
         self.bound_element(leaf)
-            .map(|element| self.below_element(leaf, &element))
+            .map(|element| self.with_kind(leaf, |leaf| self.below_element(leaf, &element)))
             .transpose()
     }
 

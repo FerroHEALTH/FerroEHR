@@ -13,8 +13,9 @@ use openehr_base::v1_3::base_types::identification::object_version_id::ObjectVer
 use openehr_query::ast::{FunctionCall, ObjectPath, StandardPredicate, Terminal};
 
 use super::analyze::{
-    Bindings, analyze_path, analyze_rm_path, bind_from_operand, plain_names, resolve_node_predicate,
+    Bindings, analyze_path, analyze_rm_path, bind_from_operand, resolve_node_predicate,
 };
+use super::brackets::plain_names;
 use super::error::{AnalysisError, AqlError, AqlFeatureError};
 use super::ir::{
     Bind, LeafPath, PathTarget, SourceId, TypeSet, TypedLit, VersionField, VersionMetaPredicate,

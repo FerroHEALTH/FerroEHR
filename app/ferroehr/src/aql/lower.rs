@@ -14,7 +14,7 @@ use openehr_query::ast::{
 use openehr_rm::v1_2::model;
 
 use super::analyze::{
-    Binding, BindingKind, Bindings, analyze_path, param_name, resolve_ehr_predicate,
+    Binding, BindingKind, Bindings, analyze_path, as_text, param_name, resolve_ehr_predicate,
     resolve_node_predicate, typed_lit,
 };
 use super::brackets;
@@ -525,7 +525,7 @@ impl Planner {
                         StatFunc::Sum => AggFunc::Sum,
                         StatFunc::Avg => AggFunc::Avg,
                     },
-                    arg: Some(target),
+                    arg: Some(as_text(target, false)),
                     distinct: false,
                 })
             }
@@ -554,8 +554,8 @@ impl Planner {
             IdentifiedExpr::Resolved(b) => Ok(Expr::Const(*b)),
             IdentifiedExpr::Exists(path) => Ok(Expr::Exists(analyze_path(path, &self.bindings)?)),
             IdentifiedExpr::Compare { lhs, op, rhs } => {
-                let lhs = self.lower_compare_operand(lhs)?;
-                let mut rhs = self.lower_terminal(rhs)?;
+                let lhs = compared(self.lower_compare_operand(lhs)?, false);
+                let mut rhs = compared(self.lower_terminal(rhs)?, false);
                 let coercion = comparison_coercion(&lhs, &rhs);
                 let mut lhs = lhs;
                 if coercion == Coercion::Temporal {
@@ -570,14 +570,14 @@ impl Planner {
                 })
             }
             IdentifiedExpr::Like { path, operand } => Ok(Expr::Like {
-                path: analyze_path(path, &self.bindings)?,
+                path: as_text(analyze_path(path, &self.bindings)?, true),
                 pattern: match operand {
                     LikeOperand::String(s) => LikePattern::Literal(s.clone()),
                     LikeOperand::Parameter(p) => LikePattern::Param(param_name(p)),
                 },
             }),
             IdentifiedExpr::Matches { path, operand } => {
-                let target = analyze_path(path, &self.bindings)?;
+                let target = as_text(analyze_path(path, &self.bindings)?, false);
                 let coercion = target.coercion();
                 let values = match operand {
                     MatchesOperand::ValueList(items) => items
@@ -638,8 +638,14 @@ impl Planner {
                 check_function_arity(func, args.len())?;
                 let args = args
                     .iter()
-                    .map(|a| self.lower_terminal(a))
-                    .collect::<Result<Vec<_>, _>>()?;
+                    .map(|a| {
+                        let arg = self.lower_terminal(a)?;
+                        Ok(match func {
+                            BuiltinFunction::String(_) => compared(arg, true),
+                            _ => arg,
+                        })
+                    })
+                    .collect::<Result<Vec<_>, AqlError>>()?;
                 Ok((func, args))
             }
         }
@@ -766,6 +772,15 @@ fn bind_from_value_item(item: &ValueListItem) -> Result<Bind, AqlError> {
         ValueListItem::Primitive(p) => Ok(Bind::Literal(typed_lit(p))),
         ValueListItem::Parameter(p) => Ok(Bind::Param(param_name(p))),
         ValueListItem::Terminology(_) => Err(AqlFeatureError::MatchesTerminology.into()),
+    }
+}
+
+/// The operand `op` as it is compared, or read as a string with `rendition`: a
+/// path to a whole text by its string ([`as_text`]).
+fn compared(op: Operand, rendition: bool) -> Operand {
+    match op {
+        Operand::Path(target) => Operand::Path(as_text(target, rendition)),
+        other => other,
     }
 }
 

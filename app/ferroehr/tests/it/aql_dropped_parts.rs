@@ -60,7 +60,7 @@ fn places(path: &str) -> Vec<String> {
         format!("SELECT {uid} {FROM} WHERE {path} = '2020'"),
         format!("SELECT {uid} {FROM} WHERE {path} != '2020'"),
         format!("SELECT {uid} {FROM} WHERE LENGTH({path}) = 4"),
-        format!("SELECT {uid} {FROM} WHERE o/name/value = {path}"),
+        format!("SELECT {uid} {FROM} WHERE {path} != {path}"),
         format!("SELECT {uid} {FROM} WHERE {path} LIKE '2020*'"),
         format!("SELECT {uid} {FROM} WHERE {path} matches {{'2020', '2021'}}"),
         format!("SELECT {uid} {FROM} WHERE EXISTS {path}"),

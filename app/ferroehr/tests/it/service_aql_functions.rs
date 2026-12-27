@@ -113,22 +113,20 @@ async fn current_time_compares_with_a_time() {
     svc.create_composition(ehr, uv(&body, "249", None))
         .await
         .expect("the time commits");
-    // The function alone reads as the partial date and the time it writes.
-    let rows = queried(
-        &svc,
-        ehr,
-        &format!("SELECT LENGTH(CURRENT_TIME()) {FROM} WHERE c/context/start_time/value < NOW()"),
-    )
-    .await;
-    assert_eq!(rows, [json!([8])]);
-    let aql = format!("SELECT c/name/value {FROM} WHERE c/context/start_time > CURRENT_TIME()");
-    let request = AqlQueryRequest {
-        ehr_ids: vec![ehr],
-        ..AqlQueryRequest::default()
-    };
-    svc.execute_aql(&aql, None, &request)
-        .await
-        .unwrap_or_else(|e| panic!("a time beside a date/time is read as its literal is: {e:?}"));
+    for (condition, holds) in [
+        (format!("{ITEM} <= CURRENT_TIME()"), true),
+        (format!("{ITEM}/value <= CURRENT_TIME()"), true),
+        (format!("CURRENT_TIME() < {ITEM}"), false),
+        ("LENGTH(CURRENT_TIME()) = 8".to_owned(), true),
+        // A time names no day, so it is read as its literal is, before every date.
+        (
+            "c/context/start_time/value > CURRENT_TIME()".to_owned(),
+            true,
+        ),
+    ] {
+        let want: &[Value] = if holds { &[json!("t")] } else { &[] };
+        assert_eq!(kept(&svc, ehr, &condition).await, want, "{condition}");
+    }
 }
 
 /// A value of the query no function takes is the caller's `400` (#8496).
