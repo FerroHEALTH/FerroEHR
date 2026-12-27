@@ -4,40 +4,50 @@
 //! A record's care relationships: the subject's `under_care_of`
 //! `PARTY_RELATIONSHIP`s and the party each one names as its carer.
 //!
-//! The list is the CDR's extension
-//! `GET {extensions}care_relationship?subject_id=&subject_namespace=`, which
-//! answers the relationships live on `at` (today when absent), and the ended
-//! ones too with `all=true` (draft access control package, ITS-REST
-//! Resources, Care Relationships). A carer is read from the Demographic API,
-//! `GET {api}demographic/{kind}/{uid_based_id}`. The subject id travels in
-//! the query string of the call to the CDR and nowhere else.
+//! The list is the CDR's AQL (`POST {api}query/aql` rooted at
+//! `PARTY_RELATIONSHIP`, FerroEHR's extension of QUERY 1.1). The CDR leaves out
+//! one the user may not read and logs the patient of each one it answers. A
+//! carer is read from the Demographic API,
+//! `GET {api}demographic/{kind}/{uid_based_id}`.
 
-use http::{Method, StatusCode};
-use jiff::civil::Date;
+use std::collections::BTreeMap;
+
 use openehr_base::v1_3::base_types::identification::object_id::ObjectId;
 use openehr_base::v1_3::base_types::identification::party_ref::PartyRef;
-use openehr_its::rest::client::Request;
 use openehr_rm::v1_2::demographic::party::Party;
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use openehr_rm::v1_2::ehr::ehr_status::EhrStatus;
+use openehr_term::codes::VersionLifecycleState;
+use serde::Deserialize as _;
 use uuid::Uuid;
 
 use crate::cdr::parties::{Listed, PartyKind, id_text, object_id};
-use crate::cdr::{Cdr, CdrError, Credential, decode};
+use crate::cdr::patients::Subject;
+use crate::cdr::query::Scope;
+use crate::cdr::{Cdr, CdrError, Credential};
 
-/// The subject of a record, as its `EHR_STATUS` refers to it.
-#[derive(Clone, PartialEq, Eq)]
-pub struct Subject {
-    /// `PARTY_REF.namespace`.
-    pub namespace: String,
-    /// The id the namespace gives the subject.
-    pub id: String,
+/// The care relationships whose source is the `PERSON` `$person`, the current
+/// version of each with its lifecycle state.
+const OF_PERSON: &str = "SELECT r, v/lifecycle_state/defining_code/code_string \
+     FROM VERSION v CONTAINS PARTY_RELATIONSHIP r \
+     WHERE r/source/id/value = $person \
+     AND r/name/defining_code/code_string = 'under_care_of' \
+     ORDER BY r/uid/value";
+
+/// A care relationship as its current version holds it.
+#[derive(Clone)]
+pub struct Care {
+    /// The relationship.
+    pub relationship: PartyRelationship,
+    /// Whether the access policy counts it: a complete or an incomplete one
+    /// (draft access control package, Care Relationships).
+    pub counts: bool,
 }
 
-impl std::fmt::Debug for Subject {
+impl std::fmt::Debug for Care {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Subject")
-            .field("namespace", &self.namespace)
+        f.debug_struct("Care")
+            .field("counts", &self.counts)
             .finish_non_exhaustive()
     }
 }
@@ -71,42 +81,40 @@ pub fn subject_of(status: &EhrStatus) -> Option<Subject> {
     })
 }
 
-/// Which relationships a list holds: those live on a day, or every one.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Span {
-    /// The day the relationships are live on, today when `None`.
-    pub at: Option<Date>,
-    /// The ended relationships too.
-    pub all: bool,
-}
-
 impl Cdr {
-    /// Reads the care relationships of `subject` in `span`
-    /// (`GET {extensions}care_relationship?subject_id=&subject_namespace=`).
+    /// Reads the care relationships of `subject` the user may read, ended ones
+    /// too; none for a subject no `PERSON` of the CDR is.
     ///
     /// # Errors
-    /// Returns [`CdrError::Status`] for any answer but `200`, and the errors
-    /// of the call.
+    /// Returns [`CdrError::Shape`] when a row is not one relationship, and the
+    /// errors of the calls.
     pub async fn care_relationships(
         &self,
         credential: &Credential,
         subject: &Subject,
-        span: Span,
-    ) -> Result<Vec<PartyRelationship>, CdrError> {
-        let mut request = Request::new(Method::GET, String::from("/care_relationship"));
-        request.query("subject_id", &subject.id);
-        request.query("subject_namespace", &subject.namespace);
-        if let Some(at) = span.at {
-            request.query("at", at.to_string());
-        }
-        if span.all {
-            request.query("all", "true");
-        }
-        decode(
-            &self
-                .answer(&self.extensions, request, credential, StatusCode::OK)
-                .await?,
-        )
+    ) -> Result<Vec<Care>, CdrError> {
+        let Some(person) = self.person_of(credential, subject).await? else {
+            return Ok(Vec::new());
+        };
+        let parameters = BTreeMap::from([("person", person.to_string())]);
+        self.query(credential, Scope::Population, OF_PERSON, &parameters)
+            .await?
+            .rows
+            .iter()
+            .map(|row| match row.as_slice() {
+                [relationship, state] => Ok(Care {
+                    relationship: PartyRelationship::deserialize(relationship)
+                        .map_err(|_unread| CdrError::Shape)?,
+                    counts: [
+                        VersionLifecycleState::Complete,
+                        VersionLifecycleState::Incomplete,
+                    ]
+                    .iter()
+                    .any(|counted| state.as_str() == Some(counted.code())),
+                }),
+                _ => Err(CdrError::Shape),
+            })
+            .collect()
     }
 
     /// Reads the party `target` names
@@ -131,8 +139,16 @@ impl Cdr {
 
 #[cfg(test)]
 mod tests {
-    use super::Subject;
+    use openehr_query::parser::parse_str;
+
+    use super::OF_PERSON;
     use crate::cdr::parties::{Identifier, Listed, PartyKind};
+    use crate::cdr::patients::Subject;
+
+    #[test]
+    fn the_query_parses() {
+        assert!(parse_str(OF_PERSON).is_ok());
+    }
 
     #[test]
     fn a_subject_names_the_party_of_its_id_or_its_identifier_and_no_other() {

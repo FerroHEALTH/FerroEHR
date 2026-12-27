@@ -902,14 +902,20 @@ pub(crate) fn care(role: &str, source: &str, team: &str, span: (&str, Option<&st
     })
 }
 
-/// The body of a create on a care relationship route: `relationship` with no
-/// `source`, which the route's address names (#7978).
-pub(crate) fn addressed(mut relationship: Value) -> Value {
-    relationship
-        .as_object_mut()
-        .expect("a relationship is a JSON object")
-        .remove("source");
-    relationship
+/// The ADT system writes the relationship `body`; the uid of its first
+/// version.
+pub(crate) async fn relate(world: &World, body: &Value) -> String {
+    let created = call(
+        &world.app,
+        "client:adt",
+        "POST",
+        &format!("{EXT}/demographic/party_relationship"),
+        None,
+        Some(body),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    created.etag()
 }
 
 /// Today in UTC, moved by `days`, as `YYYY-MM-DD`.

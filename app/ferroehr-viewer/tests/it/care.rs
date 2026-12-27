@@ -2,21 +2,31 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! A record's care relationships over a `wiremock` CDR: the page reads the
-//! subject reference from the `EHR_STATUS`, the subject's relationships from
-//! the CDR's `GET {extensions}care_relationship` and each carer once from
-//! the Demographic API.
+//! subject reference from the `EHR_STATUS`, the `PERSON` it is and that
+//! person's care relationships with AQL, and each carer once from the
+//! Demographic API.
+
+#![expect(
+    clippy::disallowed_types,
+    reason = "the CDR's answers are built from the canonical JSON fixtures"
+)]
 
 use laravel::testing::MakesHttpRequests as _;
-use wiremock::matchers::{header, method, path, query_param, query_param_is_missing};
-use wiremock::{Mock, ResponseTemplate};
+use serde_json::{Value, json};
+use wiremock::matchers::{body_string_contains, header, method, path};
+use wiremock::{Mock, MockBuilder, ResponseTemplate};
 
+use crate::lost_answer::document;
 use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
 
 /// The invented EHR.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
 
-/// The care relationship list at the CDR.
-const LIST: &str = "/ferroehr/rest/extensions/v1/care_relationship";
+/// The `PERSON` the subject of the invented EHR is.
+pub(crate) const PERSON: &str = "5e00dd00-0000-7000-8000-000000000001";
+
+/// Where the CDR takes a care relationship's versions.
+pub(crate) const CONTRIBUTION: &str = "/ferroehr/rest/openehr/v1/demographic/contribution";
 
 /// The invented carers at the CDR, each its path and its fixture.
 const CARERS: [(&str, &str); 3] = [
@@ -51,6 +61,54 @@ async fn serve_status(viewer: &Viewer) {
         .await;
 }
 
+/// An AQL query of the signed-in user whose request holds `text` and `value`.
+fn asked(text: &str, value: &str) -> MockBuilder {
+    Mock::given(method("POST"))
+        .and(path("/ferroehr/rest/openehr/v1/query/aql"))
+        .and(body_string_contains(text))
+        .and(body_string_contains(value))
+}
+
+/// The query of the care relationships of [`PERSON`].
+fn care_query() -> MockBuilder {
+    asked("CONTAINS PARTY_RELATIONSHIP r", PERSON)
+}
+
+/// Answers the query of whom the subject id of the invented EHR belongs to.
+pub(crate) async fn serve_person(viewer: &Viewer) {
+    asked("FROM PERSON p", "SYN-000-4821")
+        .respond_with(answer("patient-persons.json"))
+        .mount(&viewer.cdr)
+        .await;
+}
+
+/// Answers `held`, each a care relationship and the code of its lifecycle
+/// state, as those of the subject of the invented EHR.
+async fn serve_held(viewer: &Viewer, held: &[(Value, &str)]) {
+    serve_person(viewer).await;
+    let rows: Vec<Value> = held
+        .iter()
+        .map(|(one, state)| json!([one, state]))
+        .collect();
+    care_query()
+        .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "q": "", "rows": rows })))
+        .mount(&viewer.cdr)
+        .await;
+}
+
+/// Answers the list `relationships`, each complete, as the care relationships
+/// of the subject of the invented EHR.
+pub(crate) async fn serve_care(viewer: &Viewer, relationships: &Value) {
+    let held: Vec<(Value, &str)> = relationships
+        .as_array()
+        .expect("a list")
+        .iter()
+        .map(|one| (one.clone(), "532"))
+        .collect();
+    serve_held(viewer, &held).await;
+}
+
 /// Mounts each carer, read once.
 async fn serve_carers(viewer: &Viewer) {
     for (at, name) in CARERS {
@@ -79,17 +137,7 @@ async fn the_care_page_lists_the_subjects_relationships_with_their_carers() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     serve_status(&viewer).await;
-    Mock::given(method("GET"))
-        .and(path(LIST))
-        .and(query_param("subject_id", "SYN-000-4821"))
-        .and(query_param("subject_namespace", "example.mrn"))
-        .and(query_param("at", "2026-12-18"))
-        .and(query_param("all", "true"))
-        .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
-        .respond_with(answer("care-relationships.json"))
-        .expect(1)
-        .mount(&viewer.cdr)
-        .await;
+    serve_care(&viewer, &document("care-relationships.json")).await;
     serve_carers(&viewer).await;
     let page = viewer
         .app
@@ -123,17 +171,45 @@ async fn the_care_page_lists_the_subjects_relationships_with_their_carers() {
     );
 }
 
+/// The ended one is left out, and so is one stored as inactive, which the
+/// access policy does not count.
 #[tokio::test]
-async fn a_list_without_a_day_asks_for_the_live_ones_today() {
+async fn a_list_without_a_day_shows_the_live_ones_today() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     serve_status(&viewer).await;
-    Mock::given(method("GET"))
-        .and(path(LIST))
-        .and(query_param_is_missing("at"))
-        .and(query_param_is_missing("all"))
-        .respond_with(ResponseTemplate::new(200).set_body_raw("[]", "application/json"))
-        .expect(1)
+    let listed = document("care-relationships.json");
+    let held: Vec<(Value, &str)> = listed
+        .as_array()
+        .expect("a list")
+        .iter()
+        .cloned()
+        .zip(["532", "553", "532", "800"])
+        .collect();
+    serve_held(&viewer, &held).await;
+    let now: jiff::Timestamp = "2026-12-18T10:00:00Z".parse().expect("a moment");
+    viewer.app.travel_to(now);
+    let page = viewer
+        .app
+        .get(format!("/patients/{EHR}/care"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("care.state", "read")
+        .has_count("care.value", 2)
+        .equals("care.value.0.role.code", "ATND")
+        .equals("care.value.1.path", "team")
+        .equals("all", false);
+}
+
+#[tokio::test]
+async fn a_subject_nobody_at_the_cdr_is_has_no_relationship() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_status(&viewer).await;
+    asked("FROM PERSON p", "SYN-000-4821")
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "q": "", "rows": [] })))
         .mount(&viewer.cdr)
         .await;
     let page = viewer
@@ -144,8 +220,7 @@ async fn a_list_without_a_day_asks_for_the_live_ones_today() {
     page.assert_ok();
     page.assert_inertia()
         .equals("care.state", "read")
-        .has_count("care.value", 0)
-        .equals("all", false);
+        .has_count("care.value", 0);
 }
 
 #[tokio::test]
@@ -153,8 +228,8 @@ async fn a_list_the_cdr_refuses_is_drawn_as_its_failure() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     serve_status(&viewer).await;
-    Mock::given(method("GET"))
-        .and(path(LIST))
+    serve_person(&viewer).await;
+    care_query()
         .respond_with(ResponseTemplate::new(403))
         .mount(&viewer.cdr)
         .await;
@@ -182,9 +257,8 @@ async fn a_status_the_cdr_refuses_fails_the_list_and_asks_for_no_relationship() 
         .respond_with(ResponseTemplate::new(404))
         .mount(&viewer.cdr)
         .await;
-    Mock::given(method("GET"))
-        .and(path(LIST))
-        .respond_with(ResponseTemplate::new(200).set_body_raw("[]", "application/json"))
+    asked("SELECT", "FROM")
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "q": "", "rows": [] })))
         .expect(0)
         .mount(&viewer.cdr)
         .await;
@@ -204,11 +278,7 @@ async fn a_carer_the_cdr_refuses_is_drawn_on_its_rows_and_the_others_read() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     serve_status(&viewer).await;
-    Mock::given(method("GET"))
-        .and(path(LIST))
-        .respond_with(answer("care-relationships.json"))
-        .mount(&viewer.cdr)
-        .await;
+    serve_care(&viewer, &document("care-relationships.json")).await;
     let [(person, _), (group, group_fixture), _] = CARERS;
     Mock::given(method("GET"))
         .and(path(person))

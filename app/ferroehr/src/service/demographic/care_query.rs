@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! What a demographic query serves of the care relationships, decided per
-//! subject as the care relationship resources decide a read (draft access
+//! subject as a read of the relationship by its uid is (draft access
 //! control package, ITS-REST Resources, Care Relationships; #7205), at a cost
 //! that follows the caller and the answer, never the care census (#7223).
 //!

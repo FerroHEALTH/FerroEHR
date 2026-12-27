@@ -4,12 +4,11 @@
 //! Adding a care relationship to a record's subject, and the care roles one
 //! may take.
 //!
-//! The write is the CDR's extension
-//! `POST {extensions}care_relationship?subject_id=&subject_namespace=`,
-//! whose body is an `under_care_of` `PARTY_RELATIONSHIP` with no `source`:
-//! the CDR sets it to the `PERSON` the subject reference names (draft access
-//! control package, ITS-REST Resources, Care Relationships). Its node ids are
-//! those of the archetype FerroEHR ships for it.
+//! Each write is one version of an `under_care_of` `PARTY_RELATIONSHIP`,
+//! committed with the released `POST {api}demographic/contribution` (ITS-REST
+//! 1.1.0 Demographic API; draft access control package, ITS-REST Resources,
+//! Care Relationships). The `source` is the `PERSON` the record's subject is.
+//! The node ids are those of the archetype FerroEHR ships for it.
 //!
 //! The care roles are the members of the value set the access policy binds
 //! for `care_role`, else of HL7's own value set of `HL7_ParticipationType`
@@ -38,12 +37,14 @@ use openehr_rm::v1_2::data_types::quantity::dv_interval::DvInterval;
 use openehr_rm::v1_2::data_types::text::code_phrase::CodePhrase;
 use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 use openehr_rm::v1_2::data_types::text::dv_text::{DvText, DvTextData};
+use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
+use openehr_term::codes::{AuditChangeType, VersionLifecycleState};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::cdr::care::Subject;
+use crate::cdr::contribute::{Audit, Change, Committer};
 use crate::cdr::parties::PartyKind;
-use crate::cdr::{Cdr, CdrError, Credential, decode};
+use crate::cdr::{Cdr, CdrError, Credential, decode, detailed};
 
 /// The archetype FerroEHR ships for a care relationship.
 const ARCHETYPE: &str = "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.under_care_of.v2";
@@ -89,19 +90,6 @@ pub struct NewCare {
     pub from: Date,
     /// The last day, open when `None`.
     pub until: Option<Date>,
-}
-
-/// The body of the create: a `PARTY_RELATIONSHIP` with no `source`.
-#[derive(Serialize)]
-struct Body {
-    #[serde(rename = "_type")]
-    class: &'static str,
-    name: DvText,
-    archetype_node_id: &'static str,
-    archetype_details: Archetyped,
-    details: ItemStructure,
-    target: PartyRef,
-    time_validity: DvInterval<DvDate>,
 }
 
 /// The coded text `text` of `code` in `terminology`.
@@ -165,8 +153,8 @@ pub(crate) fn day(day: Date) -> DvDate {
 }
 
 impl NewCare {
-    /// The relationship as the create takes it.
-    fn body(&self) -> Body {
+    /// The relationship, with the `PERSON` `source` as its subject.
+    fn of(&self, source: Uuid) -> PartyRelationship {
         let role = coded(&self.role.text, &self.role.code, &self.role.terminology);
         // NOTE: draft access control package, Care Relationships: a provider is named by its
         // reference, the issuer its namespace, the id its id and the type ORGANISATION.
@@ -176,12 +164,19 @@ impl NewCare {
             id: self.provider.to_string(),
             r#type: Some(PartyKind::Organisation.class().to_owned()),
         };
-        Body {
-            class: "PARTY_RELATIONSHIP",
+        let party = |kind: PartyKind, id: Uuid| PartyRef {
+            namespace: DEMOGRAPHIC.to_owned(),
+            r#type: kind.class().to_owned(),
+            id: ObjectId::HierObjectId(HierObjectId::from(id)),
+        };
+        PartyRelationship {
             name: coded("under_care_of", "under_care_of", ACCESS),
-            archetype_node_id: ARCHETYPE,
-            archetype_details: archetyped(ARCHETYPE, TEMPLATE),
-            details: ItemStructure::ItemTree(Box::new(ItemTree {
+            archetype_node_id: ARCHETYPE.to_owned(),
+            uid: None,
+            links: None,
+            archetype_details: Some(Box::new(archetyped(ARCHETYPE, TEMPLATE))),
+            feeder_audit: None,
+            details: Some(ItemStructure::ItemTree(Box::new(ItemTree {
                 name: DvText::DvText(DvTextData {
                     value: String::from("details"),
                     hyperlink: None,
@@ -199,20 +194,17 @@ impl NewCare {
                     element("id3", "care_role", DataValue::DvText(role)),
                     element("id5", "provider", DataValue::DvIdentifier(provider)),
                 ]),
-            })),
-            target: PartyRef {
-                namespace: DEMOGRAPHIC.to_owned(),
-                r#type: self.kind.class().to_owned(),
-                id: ObjectId::HierObjectId(HierObjectId::from(self.carer)),
-            },
-            time_validity: DvInterval {
+            }))),
+            source: party(PartyKind::Person, source),
+            target: party(self.kind, self.carer),
+            time_validity: Some(Box::new(DvInterval {
                 lower: Some(day(self.from)),
                 upper: self.until.map(day),
                 lower_unbounded: false,
                 upper_unbounded: self.until.is_none(),
                 lower_included: true,
                 upper_included: self.until.is_some(),
-            },
+            })),
         }
     }
 }
@@ -239,28 +231,64 @@ struct Uri {
 }
 
 impl Cdr {
-    /// Adds `care` to `subject`
-    /// (`POST {extensions}care_relationship?subject_id=&subject_namespace=`).
+    /// Adds `care` to the `PERSON` `source`, the record's subject.
     ///
     /// # Errors
-    /// Returns [`CdrError::Status`] for any answer but `201`, and the errors
-    /// of the call.
+    /// As [`Cdr::commit_care`].
     pub async fn add_care_relationship(
         &self,
         credential: &Credential,
-        subject: &Subject,
+        committer: Committer,
+        source: Uuid,
         care: &NewCare,
     ) -> Result<(), CdrError> {
-        let mut request = Request::new(Method::POST, String::from("/care_relationship"));
-        request.query("subject_id", &subject.id);
-        request.query("subject_namespace", &subject.namespace);
-        request
-            .header("Prefer", "return=minimal")
-            .and_then(|()| request.json_body(&care.body(), None))
-            .map_err(|source: ClientError| CdrError::Call { source })?;
-        self.answer(&self.extensions, request, credential, StatusCode::CREATED)
-            .await
-            .map(drop)
+        let first = Change {
+            kind: AuditChangeType::Creation,
+            replaces: None,
+            state: VersionLifecycleState::Complete,
+            data: Some(care.of(source)),
+        };
+        self.commit_care(credential, committer, first).await
+    }
+
+    /// Commits `change`, one version of a care relationship, as a contribution
+    /// of its own (`POST {api}demographic/contribution`).
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Status`] for any answer but `201`: the `412` of a
+    /// version that is no longer the latest, the `403` of a caller who may not
+    /// write it and the `422` of a role or period the access policy refuses
+    /// among them, and the errors of the call.
+    pub async fn commit_care(
+        &self,
+        credential: &Credential,
+        committer: Committer,
+        change: Change<PartyRelationship>,
+    ) -> Result<(), CdrError> {
+        let repeatable = change.replaces.is_some();
+        let audit = Audit {
+            committer,
+            kind: change.kind,
+            description: None,
+        };
+        let contribution = audit.contribution(vec![change])?;
+        let send = async || {
+            let mut request = Request::new(Method::POST, String::from("/demographic/contribution"));
+            request
+                .json_body(&contribution, None)
+                .map_err(|source: ClientError| CdrError::Call { source })?;
+            // The refusal of a period names its place only in the details.
+            let request = detailed(request)?;
+            self.answer(&self.api, request, credential, StatusCode::CREATED)
+                .await
+                .map(drop)
+        };
+        match send().await {
+            // NOTE: RFC 9110 §9.2.2: a client may repeat a request it knows to be idempotent;
+            // a version that names the one it replaces is committed once.
+            Err(CdrError::Call { source }) if repeatable && source.is_retryable() => send().await,
+            answer => answer,
+        }
     }
 
     /// The URL of the value set a care role is from: the one the access
@@ -306,7 +334,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::{CareRole, NewCare, PARTICIPATION};
-    use crate::cdr::parties::PartyKind;
+    use crate::cdr::parties::{PartyKind, id_text};
 
     /// An invented relationship open at its end.
     fn care() -> NewCare {
@@ -325,15 +353,13 @@ mod tests {
     }
 
     #[test]
-    fn a_body_names_no_source_and_reads_as_a_relationship_once_it_has_one() {
-        let body = serde_json::to_string(&care().body()).expect("a body");
-        assert!(!body.contains(r#""source""#), "the CDR sets the source");
-        let sourced = body.replacen(
-            '{',
-            r#"{"source":{"_type":"PARTY_REF","namespace":"demographic","type":"PERSON","id":{"_type":"HIER_OBJECT_ID","value":"4a1c7e52-0b3d-4f6a-9c2e-1d8b5a7f3e01"}},"#,
-            1,
-        );
-        let read: PartyRelationship = serde_json::from_str(&sourced).expect("a PARTY_RELATIONSHIP");
+    fn a_relationship_names_its_subject_its_carer_and_its_period() {
+        let subject = Uuid::from_u128(3);
+        let body = serde_json::to_string(&care().of(subject)).expect("a body");
+        assert!(body.contains(r#""_type":"PARTY_RELATIONSHIP""#), "{body}");
+        let read: PartyRelationship = serde_json::from_str(&body).expect("a PARTY_RELATIONSHIP");
+        assert_eq!(read.source.r#type, "PERSON");
+        assert_eq!(id_text(&read.source.id), subject.to_string());
         assert_eq!(read.target.r#type, "GROUP");
         let validity = read.time_validity.expect("a period");
         assert!(validity.upper_unbounded && !validity.upper_included);
@@ -345,7 +371,7 @@ mod tests {
             until: Some(date(2027, 1, 31)),
             ..care()
         };
-        let validity = ended.body().time_validity;
+        let validity = ended.of(Uuid::nil()).time_validity.expect("a period");
         assert!(!validity.upper_unbounded && validity.upper_included);
         assert_eq!(
             validity.upper.map(|day| day.value).as_deref(),

@@ -90,7 +90,7 @@ async fn ends(before: &Value, after: &Value) {
     write.lifecycle_state = Some("532".to_owned());
     write.preceding = Some(version.parse().expect("an OBJECT_VERSION_ID"));
     as_admin(async {
-        Box::pin(svc.care_relationship_update(relationship, if_match(&version), write)).await
+        Box::pin(svc.party_relationship_update(relationship, if_match(&version), write)).await
     })
     .await
     .expect("the end commits");

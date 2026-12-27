@@ -36,7 +36,7 @@ pub struct ReverseRelationships {
     /// the relationships that are no care relationship.
     pub sources: Vec<(uuid::Uuid, PartyClass)>,
     /// Each subject the listed care relationships reveal, as a read of the
-    /// care relationship resources records them.
+    /// relationship by its uid records them.
     pub revealed: Revealed,
 }
 
@@ -150,9 +150,8 @@ impl FerroEhrService {
 
     /// Of `rows`, those the running request may list, with each subject the
     /// care relationships among them reveal: a care relationship of a subject
-    /// whose record the caller may not read is left out, as the care
-    /// relationship resources leave it out of a list, and one that names no
-    /// subject or provider is left out too. Every other row is kept, with its
+    /// whose record the caller may not read is left out, and so is one that
+    /// names no subject or provider. Every other row is kept, with its
     /// `care_text` cleared.
     ///
     /// # Errors

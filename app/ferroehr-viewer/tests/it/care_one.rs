@@ -2,17 +2,24 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! One care relationship over a `wiremock` CDR: its page, its change, its
-//! end and its removal, each write with `If-Match` naming the version the
-//! page was drawn from.
+//! end and its removal, each write a contribution of one version that names
+//! the one the page was drawn from.
+
+#![expect(
+    clippy::disallowed_types,
+    reason = "the CDR's answers are built from the canonical JSON fixtures"
+)]
 
 use laravel::testing::MakesHttpRequests as _;
 use openehr_rm::v1_2::data_types::quantity::date_time::dv_date::DvDate;
 use openehr_rm::v1_2::data_types::quantity::dv_interval::DvInterval;
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use openehr_term::codes::VersionLifecycleState;
-use wiremock::matchers::{header, method, path, query_param};
+use serde_json::{Value, json};
+use wiremock::matchers::{body_partial_json, header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
+use crate::care::{CONTRIBUTION, serve_care};
 use crate::relationship_state::{Stored, serve_state_of};
 use crate::support::{SESSION_COOKIE, Viewer, fixture};
 
@@ -22,9 +29,6 @@ const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
 /// The first listed relationship and its current version.
 const UID: &str = "1e5f2a96-3b7c-4d8e-9f01-a2b3c4d5e6f7";
 const VERSION: &str = "1e5f2a96-3b7c-4d8e-9f01-a2b3c4d5e6f7::example.cdr::1";
-
-/// The care relationships at the CDR.
-const CARE: &str = "/ferroehr/rest/extensions/v1/care_relationship";
 
 /// The value of the first relationship's care role.
 const CODE: &str = r#""value": "Attending physician""#;
@@ -37,11 +41,6 @@ const MAPPINGS: &str = r#""mappings": [{"_type": "TERM_MAPPING", "match": "=", "
 /// The relationship's page.
 fn page() -> String {
     format!("/patients/{EHR}/care/{UID}")
-}
-
-/// The relationship at the CDR.
-fn at_cdr() -> String {
-    format!("{CARE}/{UID}")
 }
 
 /// A `200` answer carrying the fixture `name`.
@@ -77,12 +76,8 @@ async fn viewer() -> (Viewer, String) {
         .respond_with(answer("ehr-status.json"))
         .mount(&viewer.cdr)
         .await;
-    Mock::given(method("GET"))
-        .and(path(CARE))
-        .and(query_param("all", "true"))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(listed(), "application/json"))
-        .mount(&viewer.cdr)
-        .await;
+    let relationships: Value = serde_json::from_str(&listed()).expect("the relationships");
+    serve_care(&viewer, &relationships).await;
     serve_state_of(
         &viewer,
         Stored::Care,
@@ -93,28 +88,38 @@ async fn viewer() -> (Viewer, String) {
     (viewer, session)
 }
 
-/// Answers a write of the relationship over [`VERSION`] with `status`.
-async fn write(viewer: &Viewer, verb: &str, status: u16) {
-    Mock::given(method(verb))
-        .and(path(at_cdr()))
-        .and(header("if-match", format!("\"{VERSION}\"").as_str()))
+/// The change types of a modification and a deletion (openEHR terminology).
+const MODIFICATION: &str = "251";
+const DELETED: &str = "523";
+
+/// Answers a write of the change type `change` over [`VERSION`] with `status`.
+async fn write(viewer: &Viewer, change: &str, status: u16) {
+    let change = json!({ "change_type": { "defining_code": { "code_string": change } } });
+    Mock::given(method("POST"))
+        .and(path(CONTRIBUTION))
+        .and(body_partial_json(json!({ "audit": change, "versions": [{
+            "preceding_version_uid": { "value": VERSION }, "commit_audit": change
+        }] })))
         .respond_with(ResponseTemplate::new(status))
         .expect(1)
         .mount(&viewer.cdr)
         .await;
 }
 
-/// The body of the one `PUT` the CDR received.
-async fn put_body(viewer: &Viewer) -> PartyRelationship {
+/// The relationship in the one contribution the CDR received.
+async fn sent_to(viewer: &Viewer) -> PartyRelationship {
     let sent = viewer
         .cdr
         .received_requests()
         .await
         .expect("the requests are recorded")
         .into_iter()
-        .find(|request| request.method.as_str() == "PUT")
+        .find(|request| request.url.path() == CONTRIBUTION)
         .expect("the write");
-    serde_json::from_slice(&sent.body).expect("a PARTY_RELATIONSHIP")
+    let mut sent: Value = serde_json::from_slice(&sent.body).expect("a contribution");
+    let data = sent["versions"][0]["data"].take();
+    assert_eq!(data["_type"], "PARTY_RELATIONSHIP");
+    serde_json::from_value(data).expect("a PARTY_RELATIONSHIP")
 }
 
 /// The sheet's fields as they stand untouched.
@@ -147,7 +152,7 @@ async fn the_page_draws_the_relationship_with_its_versions() {
         .await;
     Mock::given(method("GET"))
         .and(path(format!(
-            "/ferroehr/rest/extensions/v1/versioned_care_relationship/{UID}/revision_history"
+            "/ferroehr/rest/extensions/v1/demographic/versioned_party_relationship/{UID}/revision_history"
         )))
         .respond_with(answer("care-relationship-history.json"))
         .mount(&viewer.cdr)
@@ -187,7 +192,7 @@ async fn a_relationship_the_subject_does_not_have_is_not_found() {
 #[tokio::test]
 async fn a_sheet_saved_untouched_sends_the_relationship_as_it_was_read() {
     let (viewer, session) = viewer().await;
-    write(&viewer, "PUT", 204).await;
+    write(&viewer, MODIFICATION, 201).await;
     viewer
         .app
         .put(page())
@@ -196,13 +201,13 @@ async fn a_sheet_saved_untouched_sends_the_relationship_as_it_was_read() {
         .cookie(SESSION_COOKIE, &session)
         .await
         .assert_redirect_to(page());
-    assert_eq!(stored(), put_body(&viewer).await);
+    assert_eq!(stored(), sent_to(&viewer).await);
 }
 
 #[tokio::test]
 async fn a_new_last_day_changes_the_period_alone() {
     let (viewer, session) = viewer().await;
-    write(&viewer, "PUT", 204).await;
+    write(&viewer, MODIFICATION, 201).await;
     let mut form = untouched();
     form.retain(|(name, _)| *name != "until");
     form.push(("until", "2027-01-31"));
@@ -222,7 +227,7 @@ async fn a_new_last_day_changes_the_period_alone() {
     )
     .expect("a period");
     expected.time_validity = Some(Box::new(period));
-    assert_eq!(expected, put_body(&viewer).await);
+    assert_eq!(expected, sent_to(&viewer).await);
 }
 
 #[tokio::test]
@@ -244,7 +249,7 @@ async fn a_last_day_before_the_first_is_refused_before_the_cdr() {
 #[tokio::test]
 async fn an_end_closes_the_period_before_today() {
     let (viewer, session) = viewer().await;
-    write(&viewer, "PUT", 204).await;
+    write(&viewer, MODIFICATION, 201).await;
     viewer
         .app
         .post(format!("{}/end", page()))
@@ -253,7 +258,7 @@ async fn an_end_closes_the_period_before_today() {
         .cookie(SESSION_COOKIE, &session)
         .await
         .assert_redirect_to(page());
-    let sent = put_body(&viewer).await;
+    let sent = sent_to(&viewer).await;
     let mut expected = stored();
     let period = sent.time_validity.clone().expect("a period");
     assert!(!period.upper_included, "today is left out");
@@ -265,7 +270,7 @@ async fn an_end_closes_the_period_before_today() {
 /// Ends the relationship at the moment `now` and answers the body sent.
 async fn ended_at(now: &str) -> PartyRelationship {
     let (viewer, session) = viewer().await;
-    write(&viewer, "PUT", 204).await;
+    write(&viewer, MODIFICATION, 201).await;
     let now: jiff::Timestamp = now.parse().expect("a moment");
     viewer.app.travel_to(now);
     viewer
@@ -276,7 +281,7 @@ async fn ended_at(now: &str) -> PartyRelationship {
         .cookie(SESSION_COOKIE, &session)
         .await
         .assert_redirect_to(page());
-    put_body(&viewer).await
+    sent_to(&viewer).await
 }
 
 /// The first day of the period of `relationship`, the first day it no longer
@@ -332,14 +337,7 @@ async fn state_of(day: &str, now: &str) -> String {
         upper_included: false,
         ..*ended.time_validity.take().expect("a period")
     }));
-    Mock::given(method("GET"))
-        .and(path(CARE))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(
-            serde_json::to_string(&[ended]).expect("a list"),
-            "application/json",
-        ))
-        .mount(&viewer.cdr)
-        .await;
+    serve_care(&viewer, &json!([ended])).await;
     let now: jiff::Timestamp = now.parse().expect("a moment");
     viewer.app.travel_to(now);
     let drawn = viewer
@@ -374,7 +372,7 @@ async fn a_relationship_is_shown_as_ended_from_the_moment_it_is() {
 #[tokio::test]
 async fn an_end_the_cdr_refuses_comes_back_as_its_status() {
     let (viewer, session) = viewer().await;
-    write(&viewer, "PUT", 422).await;
+    write(&viewer, MODIFICATION, 422).await;
     viewer
         .app
         .post(format!("{}/end", page()))
@@ -388,7 +386,7 @@ async fn an_end_the_cdr_refuses_comes_back_as_its_status() {
 #[tokio::test]
 async fn a_relationship_written_in_error_is_removed() {
     let (viewer, session) = viewer().await;
-    write(&viewer, "DELETE", 204).await;
+    write(&viewer, DELETED, 201).await;
     viewer
         .app
         .delete(page())
@@ -401,11 +399,15 @@ async fn a_relationship_written_in_error_is_removed() {
 
 #[tokio::test]
 async fn a_newer_version_makes_each_write_stale() {
-    for (verb, end) in [("PUT", false), ("PUT", true), ("DELETE", false)] {
+    for (change, end) in [
+        (MODIFICATION, false),
+        (MODIFICATION, true),
+        (DELETED, false),
+    ] {
         let (viewer, session) = viewer().await;
-        write(&viewer, verb, 412).await;
-        let request = match (verb, end) {
-            ("DELETE", _) => viewer.app.delete(page()).form([("version", VERSION)]),
+        write(&viewer, change, 412).await;
+        let request = match (change, end) {
+            (DELETED, _) => viewer.app.delete(page()).form([("version", VERSION)]),
             (_, true) => viewer
                 .app
                 .post(format!("{}/end", page()))
@@ -423,7 +425,7 @@ async fn a_newer_version_makes_each_write_stale() {
 #[tokio::test]
 async fn a_refusal_of_the_cdr_comes_back_as_its_status() {
     let (viewer, session) = viewer().await;
-    write(&viewer, "PUT", 403).await;
+    write(&viewer, MODIFICATION, 403).await;
     viewer
         .app
         .post(format!("{}/end", page()))
@@ -438,8 +440,9 @@ async fn a_refusal_of_the_cdr_comes_back_as_its_status() {
 async fn a_refused_period_comes_back_at_its_last_day() {
     for (until, expected) in [("", "untilNeeded"), ("2028-12-31", "untilRefused")] {
         let (viewer, session) = viewer().await;
-        Mock::given(method("PUT"))
-            .and(path(at_cdr()))
+        Mock::given(method("POST"))
+            .and(path(CONTRIBUTION))
+            .and(header("prefer", "return=representation"))
             .respond_with(ResponseTemplate::new(422).set_body_raw(
                 r#"{"type":"about:blank","status":422,"errors":[{"path":"/time_validity","detail":"refused"}]}"#,
                 "application/problem+json",

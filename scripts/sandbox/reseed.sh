@@ -836,28 +836,35 @@ while read -r entry; do
 done < <(jq -c '.world.relationships[]' "$MANIFEST")
 echo "==> $world_parties world parties, $world_versions further party versions, $(jq '.world.relationships | length' "$MANIFEST") party relationships"
 
-# The care relationships, each written on the route of its subject; a `next`
-# body commits a second version, which renews one or ends it.
+# The care relationships, each a contribution of one version whose source is the
+# PERSON of its subject; a `next` body commits a second version, which renews
+# one or ends it.
+care_version() {
+  local label="$1" change="$2" preceding="$3" code
+  jq --argjson change "$change" --arg preceding "$preceding" --arg by "${AUTH%%:*}" '
+    def term($code; $rubric): { _type: "DV_CODED_TEXT", value: $rubric, defining_code:
+      { _type: "CODE_PHRASE", terminology_id: { _type: "TERMINOLOGY_ID", value: "openehr" }, code_string: $code } };
+    { change_type: term($change.code; $change.rubric),
+      committer: { _type: "PARTY_IDENTIFIED", name: $by } } as $audit
+    | { audit: $audit, versions: [{ commit_audit: $audit, lifecycle_state: term("532"; "complete"), data: . }
+        + (if $preceding == "" then {} else
+            { preceding_version_uid: { _type: "OBJECT_VERSION_ID", value: $preceding } } end)] }
+    ' "$WORK/care.json" > "$WORK/care-contribution.json"
+  code=$(request "$label" POST "$BASE/demographic/contribution" -H "$CT_JSON" \
+    -H 'Prefer: return=representation' --data-binary @"$WORK/care-contribution.json")
+  expect "$label" "$code" 201
+  ovid=$(jq -er '.versions[0].id.value' "$BODY")
+}
 cares=0
 while read -r entry; do
   key=$(jq -r '.key' <<< "$entry")
-  slot=$(jq -r '.ehr' <<< "$entry")
-  subject="$(subject_id "$(jq -r --argjson s "$slot" '.ehrs[$s].subject' "$MANIFEST")")"
   world_body "$(jq -r '.file' <<< "$entry")" "$WORK/care.json"
-  # The create's address names the subject, so its body carries no source (#7978).
-  jq 'del(.source)' "$WORK/care.json" > "$WORK/care-create.json"
-  code=$(request "care relationship $key" POST \
-    "$EXT/care_relationship?subject_id=$subject&subject_namespace=$SUBJECT_NS" \
-    -H "$CT_JSON" --data-binary @"$WORK/care-create.json")
-  expect "care relationship $key" "$code" 201
-  ovid=$(etag_uid)
+  care_version "care relationship $key" '{"code":"249","rubric":"creation"}' ''
   token "__ID:${key}__" "${ovid%%::*}"
   next=$(jq -r '.next // empty' <<< "$entry")
   if [[ -n "$next" ]]; then
     world_body "$next" "$WORK/care.json"
-    code=$(request "care relationship $key version" PUT "$EXT/care_relationship/${ovid%%::*}" \
-      -H "$CT_JSON" -H "If-Match: \"$ovid\"" --data-binary @"$WORK/care.json")
-    expect "care relationship $key version" "$code" 200 204
+    care_version "care relationship $key version" '{"code":"251","rubric":"modification"}' "$ovid"
   fi
   cares=$((cares + 1))
 done < <(jq -c '.world.care_relationships[]' "$MANIFEST")

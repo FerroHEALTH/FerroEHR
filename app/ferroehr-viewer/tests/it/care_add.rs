@@ -3,21 +3,22 @@
 
 //! Adding a care relationship over a `wiremock` CDR: the search for a carer
 //! and a provider, the care roles the terminology server lists, and the
-//! `POST {extensions}care_relationship` that names no source.
+//! contribution that commits the relationship.
 
 use std::collections::BTreeMap;
 
 use laravel::testing::MakesHttpRequests as _;
-use wiremock::matchers::{body_string_contains, method, path, query_param};
+use openehr_base::v1_3::base_types::identification::object_id::ObjectId;
+use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
+use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
+use wiremock::matchers::{body_string_contains, header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
+use crate::care::{CONTRIBUTION, PERSON, serve_person};
 use crate::support::{SESSION_COOKIE, Viewer, fixture};
 
 /// The invented EHR.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
-
-/// The care relationships at the CDR.
-const CARE: &str = "/ferroehr/rest/extensions/v1/care_relationship";
 
 /// The access policy at the CDR.
 const POLICY: &str = "/ferroehr/rest/extensions/v1/admin/access_policy";
@@ -36,8 +37,10 @@ fn answer(name: &str) -> ResponseTemplate {
     ResponseTemplate::new(200).set_body_raw(fixture(name).expect("a fixture"), "application/json")
 }
 
-/// Mounts the record's status, which refers to the subject.
+/// Mounts the record's status, which refers to the subject, and the `PERSON`
+/// the subject is.
 async fn serve_status(viewer: &Viewer) {
+    serve_person(viewer).await;
     Mock::given(method("GET"))
         .and(path(format!(
             "/ferroehr/rest/openehr/v1/ehr/{EHR}/ehr_status"
@@ -62,14 +65,12 @@ fn form(from: &'static str, until: &'static str) -> [(&'static str, &'static str
 }
 
 #[tokio::test]
-async fn a_relationship_is_added_to_the_subject_with_no_source() {
+async fn a_relationship_is_added_to_the_person_the_subject_is() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     serve_status(&viewer).await;
     Mock::given(method("POST"))
-        .and(path(CARE))
-        .and(query_param("subject_id", "SYN-000-4821"))
-        .and(query_param("subject_namespace", "example.mrn"))
+        .and(path(CONTRIBUTION))
         .and(body_string_contains(CARER))
         .and(body_string_contains(PROVIDER))
         .and(body_string_contains(r#""code_string":"CON""#))
@@ -92,11 +93,71 @@ async fn a_relationship_is_added_to_the_subject_with_no_source() {
         .await
         .expect("the requests are recorded")
         .into_iter()
-        .find(|request| request.method.as_str() == "POST" && request.url.path() == CARE)
+        .find(|request| request.method.as_str() == "POST" && request.url.path() == CONTRIBUTION)
         .expect("the write");
     let body = String::from_utf8(written.body).expect("a text body");
-    assert!(!body.contains(r#""source""#), "the CDR sets the source");
-    assert!(!body.contains("SYN-000-4821"), "the body names no subject");
+    assert!(
+        !body.contains("SYN-000-4821"),
+        "the body holds no subject id"
+    );
+    let sent: Sent = serde_json::from_str(&body).expect("a contribution");
+    let [version] = sent.versions.as_slice() else {
+        panic!("one version: {body}");
+    };
+    assert_eq!(
+        version.commit_audit.change_type.defining_code.code_string,
+        "249"
+    );
+    assert_eq!(version.lifecycle_state.defining_code.code_string, "532");
+    assert_eq!(version.data.source.r#type, "PERSON");
+    assert!(
+        matches!(&version.data.source.id, ObjectId::HierObjectId(id) if id.value() == PERSON),
+        "the source is the PERSON: {body}"
+    );
+}
+
+/// What a case reads of the contribution sent.
+#[derive(serde::Deserialize)]
+struct Sent {
+    versions: Vec<Version>,
+}
+
+/// Its version.
+#[derive(serde::Deserialize)]
+struct Version {
+    commit_audit: Audit,
+    lifecycle_state: DvCodedText,
+    data: PartyRelationship,
+}
+
+/// The version's audit.
+#[derive(serde::Deserialize)]
+struct Audit {
+    change_type: DvCodedText,
+}
+
+/// The CDR takes a relationship for a `PERSON` it holds alone.
+#[tokio::test]
+async fn a_subject_nobody_at_the_cdr_is_gets_no_relationship() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path(AQL))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_raw(r#"{"q":"","rows":[]}"#, "application/json"),
+        )
+        .with_priority(1)
+        .mount(&viewer.cdr)
+        .await;
+    serve_status(&viewer).await;
+    viewer
+        .app
+        .post(format!("/patients/{EHR}/care"))
+        .header("referer", format!("http://localhost/patients/{EHR}/care"))
+        .form(form("2026-12-18", ""))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_invalid_messages(&[("subject", "subject")]);
 }
 
 #[tokio::test]
@@ -165,7 +226,7 @@ async fn a_refusal_of_the_cdr_comes_back_as_its_status() {
         let (session, _) = viewer.sign_in().await.expect("the user signs in");
         serve_status(&viewer).await;
         Mock::given(method("POST"))
-            .and(path(CARE))
+            .and(path(CONTRIBUTION))
             .respond_with(ResponseTemplate::new(status))
             .expect(1)
             .mount(&viewer.cdr)
@@ -188,7 +249,8 @@ async fn a_period_the_policy_refuses_comes_back_at_its_last_day() {
         let (session, _) = viewer.sign_in().await.expect("the user signs in");
         serve_status(&viewer).await;
         Mock::given(method("POST"))
-            .and(path(CARE))
+            .and(path(CONTRIBUTION))
+            .and(header("prefer", "return=representation"))
             .respond_with(ResponseTemplate::new(422).set_body_raw(
                 r#"{"type":"about:blank","status":422,"errors":[{"path":"/time_validity","detail":"refused"}]}"#,
                 "application/problem+json",

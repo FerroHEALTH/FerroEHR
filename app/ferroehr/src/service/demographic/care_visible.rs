@@ -41,12 +41,10 @@ use crate::party_binding::grants::capabilities::Capabilities;
 use crate::party_binding::grants::operation::{Operation, PROVIDER};
 use crate::party_binding::policy_mark::carries;
 use crate::service::FerroEhrService;
-use crate::service::demographic::care_relationship::{
-    CareRead, RelationshipRead, Revealed, not_care,
-};
-use crate::service::response::{RawServiceResponse, ReadBody, ServiceResponse};
+use crate::service::demographic::care_relationship::{Revealed, not_care};
+use crate::service::response::ReadBody;
 use crate::storage::access_projection::EhrSubject;
-use crate::versioning::object_version_id::{TreeId, UidAddress, parse_uid_based_id};
+use crate::versioning::object_version_id::parse_uid_based_id;
 use crate::versioning::tree::Tree;
 
 /// One care relationship a read may reveal: its versioned object, its
@@ -175,66 +173,6 @@ impl FerroEhrService {
             || Capabilities::current()
                 .of(Operation::WriteCareRelationship)
                 .any(|grant| grant.credentials().identifiers(PROVIDER).contains(provider))
-    }
-
-    /// The care relationship `address` names, its current version or the
-    /// one it names, when the running request may read it; a body of `null`
-    /// for a deleted one.
-    ///
-    /// # Errors
-    /// `404` when it names no care relationship or one the request may not
-    /// read; the refusals of [`Self::party_relationship_get_raw`].
-    pub async fn care_relationship_get(
-        &self,
-        address: UidAddress,
-    ) -> Result<CareRead<RawServiceResponse>, ServiceError> {
-        let vo_id = address.vo_id;
-        let read = self.party_relationship_get_raw(address, None).await?;
-        only_care(vo_id, read)
-    }
-
-    /// The `VERSIONED_OBJECT` of the care relationship `vo_id`, when the
-    /// running request may read it.
-    ///
-    /// # Errors
-    /// As [`Self::care_relationship_get`].
-    pub async fn versioned_care_relationship_get(
-        &self,
-        vo_id: VoId,
-    ) -> Result<CareRead<ServiceResponse>, ServiceError> {
-        only_care(vo_id, self.versioned_party_relationship_get(vo_id).await?)
-    }
-
-    /// The `REVISION_HISTORY` of the care relationship `vo_id`, when the
-    /// running request may read it.
-    ///
-    /// # Errors
-    /// As [`Self::care_relationship_get`].
-    pub async fn care_relationship_revision_history(
-        &self,
-        vo_id: VoId,
-    ) -> Result<CareRead<ServiceResponse>, ServiceError> {
-        only_care(
-            vo_id,
-            self.party_relationship_revision_history(vo_id).await?,
-        )
-    }
-
-    /// The `ORIGINAL_VERSION` `version` of the care relationship `vo_id`,
-    /// when the running request may read it.
-    ///
-    /// # Errors
-    /// As [`Self::care_relationship_get`].
-    pub async fn care_relationship_version_get_by_id(
-        &self,
-        vo_id: VoId,
-        version: TreeId,
-    ) -> Result<CareRead<ServiceResponse>, ServiceError> {
-        only_care(
-            vo_id,
-            self.party_relationship_version_get_by_id(vo_id, version)
-                .await?,
-        )
     }
 
     /// What the request may reveal of the relationship `vo_id`, decided on
@@ -375,20 +313,6 @@ impl FerroEhrService {
             }
         }
         Ok(None)
-    }
-}
-
-/// `read`, the read of a relationship, when it is a care relationship.
-///
-/// # Errors
-/// The `404` of a relationship that is no care relationship.
-fn only_care<B>(vo_id: VoId, read: RelationshipRead<B>) -> Result<CareRead<B>, ServiceError> {
-    match read.care {
-        Some(revealed) => Ok(CareRead {
-            body: read.body,
-            revealed,
-        }),
-        None => Err(not_care(vo_id)),
     }
 }
 
