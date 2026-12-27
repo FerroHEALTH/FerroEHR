@@ -19,6 +19,7 @@ use openehr_rm::prelude::EhrStatus;
 
 use ferroehr::error::ServiceError;
 use ferroehr::service::ehr::object::EhrObject;
+use ferroehr::service::response::ResourceMeta;
 
 use ferroehr::versioning::object_version_id::parse_uid_based_id;
 
