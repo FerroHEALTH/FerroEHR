@@ -31,15 +31,15 @@ macro_rules! listed {
     ($(#[$doc:meta])* $list:ident, $sections:ident, $alias:literal, $class:literal, [$($cell:literal),+ $(,)?]) => {
         $(#[$doc])*
         pub const $list: &str = concat!(
-            "SELECT c/uid/value, ", $alias, "/subject", $(", ", $cell,)+
-            " FROM EHR e CONTAINS COMPOSITION c CONTAINS ", $class,
+            "SELECT c/uid/value, v/lifecycle_state/defining_code/code_string, ", $alias, "/subject", $(", ", $cell,)+
+            " FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c CONTAINS ", $class,
             " WHERE e/ehr_id/value = $ehr_id",
             " ORDER BY c/context/start_time/value DESC LIMIT 201"
         );
         #[doc = concat!("The entries of [`", stringify!($list), "`], one row for each section around one, whose name closes the row.")]
         pub const $sections: &str = concat!(
-            "SELECT c/uid/value, ", $alias, "/subject", $(", ", $cell,)+
-            ", s/name FROM EHR e CONTAINS COMPOSITION c CONTAINS SECTION s CONTAINS ", $class,
+            "SELECT c/uid/value, v/lifecycle_state/defining_code/code_string, ", $alias, "/subject", $(", ", $cell,)+
+            ", s/name FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c CONTAINS SECTION s CONTAINS ", $class,
             " WHERE e/ehr_id/value = $ehr_id",
             " ORDER BY c/context/start_time/value DESC LIMIT 1001"
         );
@@ -54,7 +54,8 @@ listed!(
     /// `at0002`, `at0077`, `at0005` and `at0030`). What its status says closes the
     /// row, from `openEHR-EHR-CLUSTER.problem_qualifier` in either version:
     /// current or past (`at0060`), active or inactive (`at0003`), the phase of its
-    /// resolution (`at0083`) and the state of the diagnosis (`at0004`).
+    /// resolution (`at0083`), the state of the diagnosis (`at0004`) and its remission
+    /// (`at0089`).
     PROBLEMS,
     PROBLEM_SECTIONS,
     "p",
@@ -71,10 +72,12 @@ listed!(
         "p/data[at0001]/items[openEHR-EHR-CLUSTER.problem_qualifier.v1]/items[at0003]/value/defining_code/code_string",
         "p/data[at0001]/items[openEHR-EHR-CLUSTER.problem_qualifier.v1]/items[at0083]/value/defining_code/code_string",
         "p/data[at0001]/items[openEHR-EHR-CLUSTER.problem_qualifier.v1]/items[at0004]/value/defining_code/code_string",
+        "p/data[at0001]/items[openEHR-EHR-CLUSTER.problem_qualifier.v1]/items[at0089]/value/defining_code/code_string",
         "p/data[at0001]/items[openEHR-EHR-CLUSTER.problem_qualifier.v2]/items[at0060]/value/defining_code/code_string",
         "p/data[at0001]/items[openEHR-EHR-CLUSTER.problem_qualifier.v2]/items[at0003]/value/defining_code/code_string",
         "p/data[at0001]/items[openEHR-EHR-CLUSTER.problem_qualifier.v2]/items[at0083]/value/defining_code/code_string",
         "p/data[at0001]/items[openEHR-EHR-CLUSTER.problem_qualifier.v2]/items[at0004]/value/defining_code/code_string",
+        "p/data[at0001]/items[openEHR-EHR-CLUSTER.problem_qualifier.v2]/items[at0089]/value/defining_code/code_string",
     ]
 );
 
@@ -270,7 +273,7 @@ mod tests {
         let rows: Vec<String> = rows
             .iter()
             .map(|(name, tail)| {
-                format!(r#"["a::x::1",{{"_type":"PARTY_SELF"}},"{name}",null{tail}]"#)
+                format!(r#"["a::x::1","532",{{"_type":"PARTY_SELF"}},"{name}",null{tail}]"#)
             })
             .collect();
         serde_json::from_str(&format!(

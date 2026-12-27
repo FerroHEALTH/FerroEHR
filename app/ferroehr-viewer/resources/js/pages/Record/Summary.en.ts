@@ -4,6 +4,13 @@
 /** The words of `pages/Record/Summary.tsx` in English. */
 export const summary = {
     tab: 'Summary',
+    overFinished: {
+        one: '{count} draft replaces a finished version in the lists.',
+        other: '{count} drafts replace a finished version in the lists.',
+    },
+    finishedVersion: 'Finished version',
+    finishedNumber: 'Finished version {number}',
+    moreDrafts: 'The record holds more drafts than were read.',
     recent: 'Recent compositions',
     all: 'All {count}',
     allPlain: 'All',

@@ -20,6 +20,7 @@ import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { ContentView, lineItems } from '@/components/ContentView';
+import { DraftNote } from '@/components/DraftNote';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
@@ -73,7 +74,10 @@ function Nearby({
                                     .filter(Boolean)
                                     .join(' ')}
                             >
-                                <span>{row.name ?? t.unnamed}</span>
+                                <span className="flex flex-wrap items-center gap-1.5">
+                                    {row.name ?? t.unnamed}
+                                    <DraftNote draft={row.draft} />
+                                </span>
                                 <span className="text-muted-foreground text-xs">
                                     {[row.start ? written(row.start) : null, row.composer].filter(Boolean).join(' · ')}
                                 </span>

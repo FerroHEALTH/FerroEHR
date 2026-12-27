@@ -36,7 +36,9 @@ test('the problems of a record', async ({ page }) => {
     await capture(page, 'record-problems');
     await page.getByRole('tab', { name: /In the history/ }).click();
     await expect(page.getByRole('link', { name: 'Pulmonary tuberculosis' })).toBeVisible();
-    await expect(page.getByText('In the history, no end date recorded.')).toBeVisible();
+    await expect(
+        page.getByText('Past or inactive by its status, or in the history without an end date.'),
+    ).toBeVisible();
     await capture(page, 'record-problems-history');
     await page.getByRole('tab', { name: /Ended/ }).click();
     await expect(page.getByRole('link', { name: 'Appendicitis' })).toBeVisible();
@@ -171,4 +173,34 @@ test('a list longer than the viewer reads says that the record holds more', asyn
     await page.getByRole('tab', { name: 'All 200' }).click();
     await expect(page.getByText('Appendicitis').filter({ visible: true }).first()).toBeVisible();
     await capture(page, 'record-problems-cut');
+});
+
+test('a problem that came back, and the drafts of a record', async ({ page }) => {
+    const record = '/patients/c82b5e16-4d7a-4f90-b3e1-6a0d9c2f5520';
+    await page.goto(record);
+    await expect(page.getByText('2 drafts replace a finished version in the lists.')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Finished version 3' })).toHaveAttribute('href', /::3$/);
+    await expect(page.getByRole('link', { name: 'Finished version 1' })).toBeVisible();
+    await expect(
+        page.getByRole('listitem').filter({ hasText: /^Invasive ductal carcinoma.*Draft.*Relapsed/ }),
+    ).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: /^Diffuse large B-cell.*In remission/ })).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: /^Amoxicillin with.*Draft/ })).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: /^Latex.*Draft/ })).toHaveCount(0);
+    await capture(page, 'record-summary-drafts');
+    await page.goto(`${record}/problems`);
+    await expect(page.getByRole('tab', { name: 'Open 3' })).toBeVisible();
+    await expect(page.getByText('Relapsed', { exact: true }).filter({ visible: true })).toBeVisible();
+    await expect(page.getByText('In remission', { exact: true }).filter({ visible: true })).toBeVisible();
+    await expect(page.getByText('Draft', { exact: true }).filter({ visible: true })).toHaveCount(1);
+    await expect(page.getByText('End or remission: 16 Aug 2021').filter({ visible: true })).toBeVisible();
+    await capture(page, 'record-problems-relapsed');
+    await page.goto(`${record}/medication`);
+    await expect(page.getByText('State not known').filter({ visible: true })).toBeVisible();
+    await expect(page.getByText('Draft', { exact: true }).filter({ visible: true })).toHaveCount(2);
+    await capture(page, 'record-medication-drafts');
+    await page.goto(`${record}/results`);
+    await expect(page.getByRole('heading', { level: 2, name: /Neutrophil granulocytes/ })).toBeVisible();
+    await expect(page.getByRole('cell', { name: /1\.2 10\*9\/L\s*Draft/ })).toBeVisible();
+    await capture(page, 'record-results-drafts');
 });

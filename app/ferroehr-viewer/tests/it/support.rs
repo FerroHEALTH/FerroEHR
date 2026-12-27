@@ -10,6 +10,7 @@ use std::sync::Mutex;
 
 use app::cdr::Cdr;
 use app::cdr::dashboard::{COMMITTED, COMPOSITIONS, EHRS, EHRS_SINCE};
+use app::cdr::drafts::DRAFTS;
 use app::cdr::filed::{
     ALLERGIES, ALLERGY_SECTIONS, MEDICATION, MEDICATION_SECTIONS, PROBLEM_SECTIONS, PROBLEMS,
 };
@@ -568,6 +569,7 @@ impl Viewer {
             .await;
         for (aql, name) in [
             (RECENT, "record-recent.json"),
+            (DRAFTS, "record-no-sections.json"),
             (PROBLEMS, "record-problems.json"),
             (MEDICATION, "record-medication.json"),
             (ALLERGIES, "record-allergies.json"),

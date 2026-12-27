@@ -22,6 +22,7 @@ use uuid::Uuid;
 
 use crate::cdr::composition::VersionUid;
 use crate::cdr::directory::Referred;
+use crate::cdr::lifecycle::Draft;
 use crate::views::composition::text;
 use crate::views::tags::object_of;
 
@@ -37,6 +38,8 @@ pub struct Reference {
     /// The latest version of the composition, `None` for a reference to
     /// anything the record's compositions do not hold.
     pub version: Option<String>,
+    /// Whether that version is a draft, `None` for a finished one.
+    pub draft: Option<Draft>,
     /// The composition's name.
     pub name: Option<String>,
     /// The composition's template.
@@ -61,6 +64,7 @@ impl Reference {
         Self {
             object,
             version: composition.map(|found| found.version.clone()),
+            draft: composition.and_then(|found| found.draft),
             name: composition.map(|found| found.name.clone()),
             template: composition.and_then(|found| found.template.clone()),
             committed: composition.and_then(|found| found.committed.clone()),
@@ -326,6 +330,7 @@ mod tests {
             object,
             Referred {
                 version: format!("{object}::example.cdr::2"),
+                draft: None,
                 name: String::from("Admission note"),
                 template: Some(String::from("example.admission.v2")),
                 committed: None,

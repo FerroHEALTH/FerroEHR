@@ -31,7 +31,7 @@ use crate::views::record::order::{Order, Steps};
 use crate::views::record::problem::Problem;
 use crate::views::record::reading::Reading;
 use crate::views::record::result::Analyte;
-use crate::views::record::{Cut, Item, Recent, Summary};
+use crate::views::record::{Cut, Item, Recent, Summary, Unfinished};
 use crate::views::user::Signed;
 
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
@@ -53,7 +53,7 @@ pub async fn summary(
     Path(ehr_id): Path<Uuid>,
 ) -> laravel::Result<Response> {
     let (count, count_parameters) = Narrowing::default().count();
-    let (head, total, recent, problems, medication, allergies, vitals) = futures::join!(
+    let (head, total, drafts, recent, problems, medication, allergies, vitals) = futures::join!(
         cdr.record(&credential, ehr_id),
         cdr.count(
             &credential,
@@ -61,6 +61,7 @@ pub async fn summary(
             &count,
             &count_parameters
         ),
+        cdr.drafts(&credential, ehr_id),
         cdr.entries(&credential, RECENT, ehr_id, MOST_RECENT),
         cdr.filed(&credential, (PROBLEMS, PROBLEM_SECTIONS), ehr_id),
         orders(&cdr, &credential, ehr_id),
@@ -77,7 +78,11 @@ pub async fn summary(
             medication: medication_cut,
             allergies: cut(&allergies),
         },
+        more_drafts: drafts.as_ref().is_ok_and(|drafts| drafts.more),
         total: Part::of("count of the compositions", total, std::convert::identity),
+        drafts: Part::of("drafts over a finished version", drafts, |read| {
+            read.rows.into_iter().map(Unfinished::from).collect()
+        }),
         recent: Part::of("recent compositions", recent, |list| {
             list.rows.into_iter().map(Recent::from).collect()
         }),

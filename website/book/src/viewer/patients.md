@@ -250,6 +250,17 @@ A problem's onset reads "Since" with its day, month or year. A list the CDR
 refuses shows its status beside the others. **All** beside the recent
 compositions opens the record's composition list.
 
+A version its author has not finished is a draft (RM 1.2.0 common, "Version
+Lifecycle"): it can be partial and is not reviewed. Every list of a record that
+shows an entry or a composition of one marks the row **Draft**, or **Abandoned
+draft** when it was given up. A draft over a finished version takes its place in
+every list, so the summary names such drafts at the top, each with a link to the
+latest finished version.
+
+![A record with drafts: a draft that replaces a finished version, and the entries of drafts marked in each list](img/record-summary-drafts.png)
+
+[The same page in the dark theme](img/record-summary-drafts-dark.png)
+
 ![A record's summary: the latest vital signs with their NEWS2 score, the recent compositions, the problems, the medication and the allergies of an invented patient](img/record-summary.png)
 
 [The same page in the dark theme](img/record-summary-dark.png)
@@ -327,14 +338,19 @@ The **Problems** tab lists every problem and diagnosis of the record
 onset, severity and the composer who recorded it. It says where a problem
 stands as far as the record says it, and nothing more:
 
-- **Open:** no end is recorded. A problem reads *Active* only where its status
+- **Open:** no end is recorded, or the problem came back (*Relapsed*) or is *In
+  remission*. A problem reads *Active* only where its status
   says that it is active or current
   (`openEHR-EHR-CLUSTER.problem_qualifier`), and *No end recorded* else.
-- **In the history:** past or inactive, with no end date recorded. Its status
-  says so, or the section it stands in is coded as the history of past illness
+- **In the history:** past or inactive by its status, or without a status or an
+  end date in a section that is coded as the history of past illness
   (LOINC `11348-0`, by the section's name or a mapping of it).
-- **Ended:** resolved, by a date or by its status, or refuted.
+- **Ended:** resolved, by its status or by a date alone, or refuted.
 - **All.**
+
+What the status says wins over the date in `at0030`, which holds a resolution or
+a remission: a cancer that came back after a dated remission stands among the
+open problems, with that date under its state.
 
 Under its name each problem shows the section its author filed it under, such as
 In "Past History of Illnesses". The words of a heading alone decide nothing:
@@ -351,7 +367,8 @@ its last part has, so "2026-12" ends with December, and one that cannot be read
 reads "State not known". An action names its order by
 `instruction_details`; where it names a composition with several orders and not
 which, those read "State not known", and actions that name no order at all are
-counted above the list. An order that ended keeps its row. A section never says
+counted above the list. An action in a draft settles
+nothing: its order reads "State not known", with the mark of the draft. An order that ended keeps its row. A section never says
 where an order stands, and is shown beside it: a heading "History of medication
 use" is that of the current medication in HL7's patient summary. Each name opens the composition that holds it. On the
 summary, the Problems and Medication cards show the open problems, the active
