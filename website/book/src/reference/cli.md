@@ -278,6 +278,7 @@ Commands:
   delete-archetype  Delete an ADL 1.4 archetype
   delete-artefact   Delete an ADL 2 archetype, template or operational template. Refused while a stored version uses it or another artefact needs it
   delete-query      Delete one version of a stored query. Its other versions stay
+  repair-artefact   Derive the id and the parent of a stored ADL 2 artefact from its stored source again, where one of them does not read. The source stays as it is. Refused when nothing differs or the source does not read either
   help              Print this message or the help of the given subcommand(s)
 
 Options:
@@ -401,6 +402,31 @@ Arguments:
 
   <VERSION>
           The version, as `major.minor.patch`
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr definitions repair-artefact`
+
+```text
+Derive the id and the parent of a stored ADL 2 artefact from its stored source again, where one of them does not read. The source stays as it is. Refused when nothing differs or the source does not read either
+
+Usage: ferroehr definitions repair-artefact [OPTIONS] --operator <NAME> <ARTEFACT_ID>
+
+Arguments:
+  <ARTEFACT_ID>
+          The id it is stored under, in any case
 
 Options:
       --config <PATH>
