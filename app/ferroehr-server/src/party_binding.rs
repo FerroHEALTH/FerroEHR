@@ -243,6 +243,10 @@ pub async fn prepare(
         .await
         .context("bringing the compositions, statuses and folders to their latest version")?;
     service
+        .fill_head_archetypes()
+        .await
+        .context("filling the root archetype of the head rows that name none")?;
+    service
         .rebuild_ehr_access_projection(Rebuild::Fill)
         .await
         .context("filling the EHR_ACCESS projection")?;
