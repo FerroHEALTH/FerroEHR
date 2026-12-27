@@ -73,6 +73,8 @@ export type ShownVersion = {
     /** The composition as canonical JSON, none for a deleted version. */
     document: string | null;
     commit: Commit;
+    /** Where it was committed first, null for a version written here. */
+    original: { commit: Commit; system: string } | null;
     lifecycle: string;
     signed: boolean;
     attestations: number;

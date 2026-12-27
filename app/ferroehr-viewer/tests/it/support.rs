@@ -778,3 +778,11 @@ pub(crate) async fn serve_party(viewer: &Viewer, uid: &str) -> Result<(), Box<dy
 
 /// Where the CDR answers whom one EHR is about.
 pub(crate) const SUBJECT: &str = "^/ferroehr/rest/extensions/v1/ehr/[0-9a-f-]+/subject$";
+
+/// The version `original`, canonical JSON, as the `IMPORTED_VERSION` a CDR that
+/// received it answers.
+pub(crate) fn imported(original: &str) -> Result<String, Box<dyn Error>> {
+    let copy = fixture("composition-imported.json")?;
+    let open = copy.trim_end().strip_suffix('}').ok_or("an object")?;
+    Ok(format!("{open},\"item\":{original}}}"))
+}

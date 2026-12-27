@@ -14,7 +14,7 @@ use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use wiremock::matchers::{body_string_contains, header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture, serve_party};
+use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture, imported, serve_party};
 
 /// Where the CDR answers an ad hoc query.
 const AQL: &str = "/ferroehr/rest/openehr/v1/query/aql";
@@ -386,4 +386,48 @@ async fn a_grant_names_its_holder_in_the_header() {
             "party.header.value.performer.name",
             "Cleopatra-Wilhelmina van den Bergh-Oosterhuis Example",
         );
+}
+
+// RM 1.2.0 common, IMPORTED_VERSION: its content is that of the version it wraps.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the stored fixture is wrapped as the JSON the CDR serves"
+)]
+#[tokio::test]
+async fn a_party_received_from_another_system_opens() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let text = |name| fixture(name).expect("a fixture");
+    let set: serde_json::Value = serde_json::from_str(&text("parties.json")).expect("the parties");
+    let ward = set["rows"]
+        .as_array()
+        .expect("rows")
+        .iter()
+        .map(|row| &row[0])
+        .find(|party| {
+            party["uid"]["value"]
+                .as_str()
+                .is_some_and(|uid| uid.starts_with(WARD))
+        })
+        .expect("the ward");
+    let mut original: serde_json::Value =
+        serde_json::from_str(&text("party-version.json")).expect("a version");
+    original["data"] = ward.clone();
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/ferroehr/rest/openehr/v1/demographic/versioned_party/{WARD}/version"
+        )))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            imported(&original.to_string()).expect("a version"),
+            "application/json",
+        ))
+        .mount(&viewer.cdr)
+        .await;
+    viewer
+        .app
+        .get(format!("/parties/{WARD}"))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_inertia()
+        .equals("party.header.state", "read");
 }

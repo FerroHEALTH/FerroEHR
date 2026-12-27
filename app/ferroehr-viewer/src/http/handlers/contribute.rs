@@ -136,7 +136,10 @@ async fn draft(
     }
     if let Some(version) = query.version {
         let uid = version_uid(&version)?;
-        let version = cdr.composition_version(credential, ehr_id, &uid).await;
+        let version = cdr
+            .composition_version(credential, ehr_id, &uid)
+            .await
+            .map(|held| held.original);
         let read = version.as_ref().ok();
         let template = read.and_then(template_of);
         let form = match (template, read.and_then(|version| version.data.as_ref())) {
@@ -376,7 +379,8 @@ impl Desk<'_> {
         let read = self
             .cdr
             .composition_version(self.credential, self.ehr_id, &uid)
-            .await?;
+            .await?
+            .original;
         let state = next_state(state_of(&read), &staged.lifecycle)
             .ok_or_else(|| field("lifecycle", "lifecycle"))?;
         let template = template_of(&read).ok_or_else(|| field("template", "none"))?;
