@@ -24,18 +24,20 @@ use sea_query::{Expr, ExprTrait as _, Order, Query, WindowStatement};
 use crate::aql::error::{AnalysisError, AqlError, SqlError};
 use crate::aql::ir::{
     Coercion, EhrField, FragmentStep, LeafPath, OrderKey, PathTarget, QueryIr, SUBJECT_IS_SELF,
-    Source, StructureStep, VersionField,
+    SelectColumn, SelectValue, Source, StructureStep, VersionField,
 };
 use crate::db::iden::{Ehr, Node, VersionRow};
 use crate::storage::promoted::{PROMOTED_LEAVES, PromotedKind};
 
-use super::coerce::{coerce_value, raw_order_modes, target_types};
+use super::class::{Candidates, Key, Stored, Texts, order_keys};
+use super::coerce::coerce_value;
 use super::compact::{compact_read, subject_is_self};
 use super::elements::filtered;
 use super::expr::{
-    call, cast, col, derived_col, extract_base, fragment_source, iden, order_coercion, to_jsonb,
+    as_text, call, cast, col, derived_col, extract_base, fragment_source, iden, to_jsonb,
     version_field_expr,
 };
+use super::field::{ehr_field_expr, field_as};
 use super::folder_refs::FolderRefs;
 use super::from::{attribute_child, is_vo_root_type};
 use super::jsonpath::jsonpath_vars;
@@ -59,14 +61,15 @@ impl Builder<'_> {
                 let voa = self.version_vo.get(&source.0).cloned().ok_or_else(|| {
                     SqlError::Unsupported("VERSION path without a bound version".to_owned())
                 })?;
-                Ok(version_field_expr(&voa, || self.ensure_audit(&voa), *field))
+                self.version_field(&voa, *field, mode)
             }
             PathTarget::Attestations { leaf, last } => self.attestation_value(leaf, *last, mode),
             PathTarget::Ehr { source, field } => {
                 let alias = self.ehr_alias.get(&source.0).cloned().ok_or_else(|| {
                     SqlError::Unsupported("EHR path without a bound EHR".to_owned())
                 })?;
-                Ok(ehr_field_expr(&alias, *field, &self.ctx.system_id))
+                let value = ehr_field_expr(&alias, *field, &self.ctx.system_id);
+                field_as(value, field.coercion(), mode, "an EHR attribute")
             }
             // A scalar leaf under `e/ehr_status` (e.g. `.../subject/...`,
             // `.../is_queryable`): join the EHR_STATUS root, then extract from
@@ -117,10 +120,10 @@ impl Builder<'_> {
         if rest.is_empty() {
             let value = if let Some(read) = self.event_time_of(leaf, mode) {
                 col(&start, read)
-            } else if let Some(read) = self.element_read(leaf)? {
+            } else if let Some(read) = self.element_read(leaf, mode)? {
                 coerce_value(read, mode, leaf.types.names())
             } else {
-                let base = self.node_read(leaf, &start)?;
+                let base = self.node_read(leaf, mode, &start)?;
                 coerce_value(base, mode, leaf.types.names())
             };
             // A root predicate guards the inline read: the value only exists
@@ -141,7 +144,7 @@ impl Builder<'_> {
                 sub.and_where(cond);
             }
         }
-        let base = self.node_read(leaf, &last)?;
+        let base = self.node_read(leaf, mode, &last)?;
         sub.expr(coerce_value(base, mode, leaf.types.names()));
         // NOTE: QUERY master03 §ORDER BY is silent on a key reaching several nodes;
         // an unbound step reads the first match in document order.
@@ -271,9 +274,9 @@ impl Builder<'_> {
         let src = self.source_node(leaf.source.0)?;
         let (mut sub, aliases) = self.anchored_walk(&start, rest)?;
         let last = aliases.last().cloned().unwrap_or_else(|| start.clone());
-        let (base, elements) = match self.walk_elements(leaf, &last, &mut sub)? {
+        let (base, elements) = match self.walk_elements(leaf, mode, &last, &mut sub)? {
             Some(read) => read,
-            None => (self.node_read(leaf, &last)?, Vec::new()),
+            None => (self.node_read(leaf, mode, &last)?, Vec::new()),
         };
         if let Some(pred) = &leaf.root_predicate {
             for c in self.node_constraint_conds(&src, pred)? {
@@ -312,15 +315,46 @@ impl Builder<'_> {
         mode: ValueMode,
         at: &str,
     ) -> Result<Expr, AqlError> {
-        let base = self.node_read(leaf, at)?;
+        let base = self.node_read(leaf, mode, at)?;
         Ok(coerce_value(base, mode, leaf.types.names()))
+    }
+
+    /// The value `leaf` reads in `mode` off the node `at` its anchor reaches.
+    ///
+    /// # Errors
+    /// [`AqlError`] from the fragment path's lowering.
+    fn node_read(&self, leaf: &LeafPath, mode: ValueMode, at: &str) -> Result<Stored, AqlError> {
+        self.with_kind(leaf, mode, |leaf| self.node_jsonb(leaf, at))
+    }
+
+    /// The jsonb `read` answers for `leaf`, with that of the `_type` beside it
+    /// for a leaf that may be the `value` of a date/time and a `mode` that asks.
+    ///
+    /// # Errors
+    /// The error of `read`.
+    pub(super) fn with_kind(
+        &self,
+        leaf: &LeafPath,
+        mode: ValueMode,
+        read: impl Fn(&LeafPath) -> Result<Expr, AqlError>,
+    ) -> Result<Stored, AqlError> {
+        let asked = leaf.dated && matches!(mode, ValueMode::Raw(key) if key.reads_kind());
+        if asked && self.crosses_unbound_list(leaf) {
+            // The read answers the first match, and both must be of one data value.
+            return Ok(Stored::below(read(&leaf.holder())?));
+        }
+        let kind = asked.then(|| read(&leaf.kind()).map(as_text)).transpose()?;
+        Ok(Stored {
+            value: read(leaf)?,
+            kind,
+        })
     }
 
     /// The jsonb `leaf` reads off the node `at` its anchor reaches.
     ///
     /// # Errors
     /// [`AqlError`] from the fragment path's lowering.
-    fn node_read(&self, leaf: &LeafPath, at: &str) -> Result<Expr, AqlError> {
+    fn node_jsonb(&self, leaf: &LeafPath, at: &str) -> Result<Expr, AqlError> {
         if !leaf.fragment.iter().all(filtered) {
             return self.first_item(self.node_data(leaf, at), &leaf.fragment);
         }
@@ -407,6 +441,15 @@ impl Builder<'_> {
     /// versioned-object root ([`Self::version_uid_expr`]), with whether the
     /// path names the whole `uid` object.
     pub(super) fn version_uid_text(&mut self, leaf: &LeafPath) -> Option<(Expr, bool)> {
+        let (voa, whole) = self.version_uid_leaf(leaf)?;
+        let voa = voa.to_owned();
+        let uid = version_field_expr(&voa, || self.ensure_audit(&voa), VersionField::Uid);
+        Some((uid, whole))
+    }
+
+    /// The version alias a direct `uid[/value]` path on a versioned-object root
+    /// names, with whether the path names the whole `uid` object.
+    pub(super) fn version_uid_leaf(&self, leaf: &LeafPath) -> Option<(&str, bool)> {
         // Only a direct `uid[/value]` — no structure hop, no path predicate.
         if !leaf.anchor.is_empty()
             || leaf.root_predicate.is_some()
@@ -429,9 +472,8 @@ impl Builder<'_> {
         if r.rm_type.is_empty() || !r.rm_type.names().iter().all(|t| is_vo_root_type(t)) {
             return None;
         }
-        let voa = self.vo_alias.get(&leaf.source.0).cloned()?;
-        let uid = version_field_expr(&voa, || self.ensure_audit(&voa), VersionField::Uid);
-        Some((uid, whole))
+        let voa = self.vo_alias.get(&leaf.source.0)?;
+        Some((voa.as_str(), whole))
     }
 
     /// The committed template id of a `COMPOSITION` root, compared as text:
@@ -462,7 +504,8 @@ impl Builder<'_> {
         // read of the abstract `id` compares it as text, as `Text` does.
         if !matches!(
             mode,
-            ValueMode::Value(Coercion::Text | Coercion::Raw) | ValueMode::RawText
+            ValueMode::Value(Coercion::Text | Coercion::Raw)
+                | ValueMode::Raw(Key::Text(Texts::Written | Texts::Sought | Texts::Strings))
         ) || !leaf.anchor.is_empty()
             || leaf.root_predicate.is_some()
             || leaf.fragment.iter().any(|s| s.predicate.is_some())
@@ -563,7 +606,7 @@ impl Builder<'_> {
 
     /// ORDER BY (QUERY master03 §ORDER BY): multi-key, ASC/DESC, Ordered types
     /// compared by ordered-magnitude via the key's own [`Coercion`], and a
-    /// mixed-type leaf by the keys of `coerce::raw_order_modes`. Returns the
+    /// mixed-type leaf by the keys of [`order_keys`]. Returns the
     /// window that orders as the statement does.
     ///
     /// With `hidden`, each sort key is also an output column of its own
@@ -588,26 +631,12 @@ impl Builder<'_> {
         for key in self.ir.order_by.clone() {
             let OrderKey { path, ascending } = key;
             let order = if ascending { Order::Asc } else { Order::Desc };
-            // PostgreSQL requires every ORDER BY expression of a SELECT
-            // DISTINCT to appear in the select list, so a selected sort key
-            // orders by its output column and an unselected one is a typed
-            // reject — QUERY master03 §DISTINCT defines no semantics for it.
-            if self.ir.distinct {
-                let selected = self.ir.select.iter().position(
-                    |c| matches!(&c.value, crate::aql::ir::SelectValue::Path(p) if *p == path),
-                );
-                match selected {
-                    Some(i) => {
-                        keys.push((format!("col{i}"), ascending));
-                        let output = iden(&format!("col{i}"));
-                        window.order_by(output.clone(), order.clone());
-                        self.q.order_by(output, order);
-                        continue;
-                    }
-                    None => {
-                        return Err(AnalysisError::DistinctOrderByUnselected.into());
-                    }
-                }
+            // QUERY master03 §DISTINCT defines no order of the remaining rows
+            // by an expression they do not carry.
+            let selected =
+                |column: &SelectColumn| matches!(&column.value, SelectValue::Path(p) if *p == path);
+            if self.ir.distinct && !self.ir.select.iter().any(selected) {
+                return Err(AnalysisError::DistinctOrderByUnselected.into());
             }
             // ORDER BY `e/ehr_id[/value]` sorts by the raw `ehr.id` column: a
             // UUID's canonical text form is fixed-length lowercase hex (BASE
@@ -622,11 +651,12 @@ impl Builder<'_> {
             {
                 vec![col(&alias, Ehr::Id)]
             } else {
-                let coercion = order_coercion(&path);
+                let path = crate::aql::operand::as_text(path.clone(), false);
+                let coercion = path.coercion();
                 if coercion == Coercion::Raw {
-                    raw_order_modes(target_types(&path))
+                    order_keys(Candidates::of(&path))
                         .into_iter()
-                        .map(|mode| self.value_expr(&path, mode))
+                        .map(|key| self.value_expr(&path, ValueMode::Raw(key)))
                         .collect::<Result<Vec<_>, _>>()?
                 } else {
                     vec![self.value_expr(&path, ValueMode::Value(coercion))?]
@@ -774,6 +804,16 @@ fn fragment_read(
             ],
         );
     }
+    if let (["value", "_type"], Some(path), true) = (names.as_slice(), jp, plain) {
+        let value_type = col(alias, Node::ValueType);
+        return sea_query::CaseStatement::new()
+            .case(
+                value_type.clone().is_null(),
+                extract_base(super::expr::member_data(alias, first), Some(path), vars),
+            )
+            .finally(to_jsonb(value_type))
+            .into();
+    }
     let reads = typed_reads(&names);
     let Some(path) = jp
         .filter(|_| !reads.is_empty() && leaf.fragment.iter().all(|step| step.predicate.is_none()))
@@ -796,18 +836,6 @@ fn fragment_read(
         case = case.case(value_type().is_in(types.iter().copied()), read);
     }
     case.into()
-}
-
-// ── VERSION / EHR fields ────────────────────────────────────────────────────
-
-/// The typed SQL for an EHR attribute (`ehr_id/value`, `time_created`,
-/// `system_id`). RM 1.2.0 `EHR` (`docs/specs/openehr/RM/docs/ehr/`).
-pub(super) fn ehr_field_expr(alias: &str, field: EhrField, system_id: &str) -> Expr {
-    match field {
-        EhrField::EhrId | EhrField::Whole => cast(col(alias, Ehr::Id), "text"),
-        EhrField::TimeCreated => col(alias, Ehr::TimeCreated),
-        EhrField::SystemId => Expr::val(system_id.to_owned()),
-    }
 }
 
 /// AND-combine a lowered condition list, `None` for an absent/empty list.

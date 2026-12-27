@@ -24,7 +24,7 @@ use crate::aql::error::{AqlError, SqlError};
 use crate::aql::ir::{Coercion, LeafPath, PathTarget, StructureStep};
 use crate::db::iden::Node;
 
-use super::expr::{col, derived_col, iden, order_coercion, type_cond};
+use super::expr::{col, derived_col, iden, type_cond};
 use super::from::attribute_child;
 use super::late::{self, Joint, Late};
 use super::{Builder, ValueMode};
@@ -223,7 +223,7 @@ impl Builder<'_> {
         }
         for key in &ir.order_by {
             if let PathTarget::Data(leaf) | PathTarget::EhrStatus(leaf) = &key.path {
-                let coercion = order_coercion(&key.path);
+                let coercion = key.path.coercion();
                 let promoted = matches!(key.path, PathTarget::Data(_))
                     && coercion != Coercion::Raw
                     && self

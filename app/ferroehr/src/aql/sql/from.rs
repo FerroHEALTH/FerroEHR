@@ -1151,7 +1151,7 @@ impl Builder<'_> {
             },
             EhrField::TimeCreated => col(alias, Ehr::TimeCreated).binary(
                 super::expr::binoper(p.op),
-                cast(Expr::val(self.bind_value(&p.value)?), "timestamptz"),
+                super::coerce::coerce_rhs(self.bind_value(&p.value)?, Coercion::Temporal)?,
             ),
             EhrField::SystemId | EhrField::Whole => {
                 return Err(SqlError::Unsupported(

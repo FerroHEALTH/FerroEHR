@@ -1,15 +1,13 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The scalar WHERE tests (QUERY master03 §WHERE, §Operators), the
-//! whitelisted scalar functions (§Functions), and the node/source predicate
-//! conditions (§Standard predicate, §Node predicate).
+//! The scalar WHERE tests (QUERY master03 §WHERE, §Operators) and the
+//! node/source predicate conditions (§Standard predicate, §Node predicate).
 //!
 //! No openEHR spec governs the SQL shapes — this is our own design. Every
-//! operator maps to a typed `sea-query` binary op; string functions extract as
-//! text and numeric functions through the magnitude coercion, following each
-//! function's declared signature. The WHERE clause's boolean structure and
-//! its step bindings live in the `condition` module.
+//! operator maps to a typed `sea-query` binary op. The scalar functions are the
+//! `function` module, the WHERE clause's boolean structure and its step
+//! bindings the `condition` module.
 
 use sea_query::{Expr, ExprTrait, Query};
 
@@ -18,18 +16,21 @@ use crate::aql::ir::{
     ArchetypeConstraint, Bind, Coercion, EhrField, LikePattern, NameConstraint, NodeConstraint,
     Operand, PathTarget, RmSource, SUBJECT_IS_SELF, StdPredicate, TypedLit,
 };
+use crate::aql::ir_impl::function_result;
 use crate::db::iden::{Ehr, Node};
-use openehr_query::ast::{BuiltinFunction, DateTimeFunction, NumericFunction, StringFunction};
 use openehr_query::lexer::CompOp;
 
 use super::archetype::archetype_predicate;
-use super::coerce::{RawPartner, coerce_rhs, coerce_value, numeric_value, raw_key, target_types};
+use super::class::{self, Candidates, Partner, Stored, Truth};
+use super::coerce::{coerce_rhs, coerce_value};
 use super::compact::{subject_is_self, version_uid_text};
 use super::expr::{
     any_of, aql_like_to_sql, binoper, cast, col, derived_col, fragment_source, iden, jsonb_path,
 };
 use super::from::is_vo_root_type;
+use super::function::read_as;
 use super::jsonpath::jsonpath;
+use super::listed::Members;
 use super::value::path_items;
 use super::{Builder, ValueMode};
 
@@ -83,6 +84,11 @@ impl Builder<'_> {
                 if let Some(given) = self.given_ehrs(path, values)? {
                     return Ok(given);
                 }
+                if *coercion == Coercion::Raw {
+                    return self
+                        .raw_members(path, values)?
+                        .test(self.truth, |key| self.value_expr(path, ValueMode::Raw(key)));
+                }
                 let (mode, members) = self.matches_members(values, *coercion)?;
                 Ok(self.value_expr(path, mode)?.is_in(members))
             }
@@ -115,43 +121,88 @@ impl Builder<'_> {
         if let Some(expr) = self.ehr_id_typed_compare(lhs, op, rhs)? {
             return Ok(expr);
         }
-        if coercion == Coercion::Raw
-            && let Some((target, value, leaf_left)) = self.raw_sides(lhs, rhs)?
+        if let Some((target, partner, leaf_left)) = self.raw_partner(lhs, rhs, coercion)? {
+            return partner.compare(op, leaf_left, self.truth, |key| {
+                self.value_expr(target, ValueMode::Raw(key))
+            });
+        }
+        if let (Operand::Path(left), Operand::Path(right)) = (lhs, rhs)
+            && let Some(readings) = class::shared_readings(left, right)
         {
-            let partner = RawPartner::of(value, target_types(target));
-            let (first, second) = partner.modes();
-            let first = self.value_expr(target, first)?;
-            let second = second.map(|m| self.value_expr(target, m)).transpose()?;
-            return Ok(partner.compare(binoper(op), leaf_left, first, second));
+            let tests = readings
+                .into_iter()
+                .map(|shared| {
+                    let l = self.value_expr(left, shared.left)?;
+                    let test = l.binary(binoper(op), self.value_expr(right, shared.right)?);
+                    if !shared.measured {
+                        return Ok(test);
+                    }
+                    let measure = ValueMode::Raw(class::Key::Measure);
+                    let l = self.value_expr(left, measure)?;
+                    let r = self.value_expr(right, measure)?;
+                    Ok(class::where_comparable(l, r, test))
+                })
+                .collect::<Result<Vec<_>, AqlError>>()?;
+            return Ok(class::by_class(tests));
         }
         let l = self.operand_value(lhs, coercion)?;
         let r = self.operand_value(rhs, coercion)?;
         Ok(l.binary(binoper(op), r))
     }
 
-    /// The path, the bound value opposite it and whether the path is on the
-    /// left, for a comparison of one path with a literal or a parameter, which
-    /// a mixed-type (`Raw`) leaf compares by [`RawPartner`]; `None` for any
-    /// other pair of operands.
+    /// The path, what it is compared with by class ([`Partner`]) and whether
+    /// the path is on the left, for a comparison under `coercion` of one
+    /// mixed-type (`Raw`) path with a literal, a parameter or a function; `None`
+    /// for any other pair of operands.
     ///
     /// # Errors
-    /// [`SqlError::UnboundParameter`] for an unbound parameter.
-    pub(super) fn raw_sides<'o>(
-        &self,
+    /// [`AqlError`] from the parameter and function lowerings.
+    pub(super) fn raw_partner<'o>(
+        &mut self,
         lhs: &'o Operand,
         rhs: &'o Operand,
-    ) -> Result<Option<(&'o PathTarget, sea_query::Value, bool)>, AqlError> {
+        coercion: Coercion,
+    ) -> Result<Option<(&'o PathTarget, Partner, bool)>, AqlError> {
         let (target, other, leaf_left) = match (lhs, rhs) {
+            _ if coercion != Coercion::Raw => return Ok(None),
+            (Operand::Path(_), Operand::Path(_)) => return Ok(None),
             (Operand::Path(t), other) => (t, other, true),
             (other, Operand::Path(t)) => (t, other, false),
             _ => return Ok(None),
         };
-        let value = match other {
-            Operand::Literal(lit) => super::expr::literal_value(lit),
-            Operand::Param(p) => self.param_value(p)?,
-            Operand::Path(_) | Operand::Function { .. } => return Ok(None),
+        let leaf = Candidates::of(target);
+        let partner = match other {
+            Operand::Literal(lit) => Partner::of(super::expr::literal_value(lit), leaf),
+            Operand::Param(p) => Partner::of(self.param_value(p)?, leaf),
+            Operand::Function { func, args } => {
+                let call = self.scalar_fn_expr(*func, args)?;
+                match function_result(*func) {
+                    Coercion::Magnitude => Partner::Number(call),
+                    Coercion::Boolean => Partner::Flag(call),
+                    Coercion::Text | Coercion::Temporal | Coercion::Raw => {
+                        Partner::computed(call, leaf)
+                    }
+                }
+            }
+            Operand::Path(_) => return Ok(None),
         };
-        Ok(Some((target, value, leaf_left)))
+        Ok(Some((target, partner, leaf_left)))
+    }
+
+    /// The items of a `matches` list on the mixed-type leaf `path`, by class.
+    ///
+    /// # Errors
+    /// [`SqlError::UnboundParameter`] for an unbound parameter.
+    pub(super) fn raw_members(
+        &self,
+        path: &PathTarget,
+        values: &[Bind],
+    ) -> Result<Members, AqlError> {
+        let mut members = Members::default();
+        for bind in values {
+            members.add(self.bind_value(bind)?, Candidates::of(path));
+        }
+        Ok(members)
     }
 
     /// The SQL `LIKE` pattern of an AQL pattern (QUERY master03
@@ -167,9 +218,8 @@ impl Builder<'_> {
     }
 
     /// The extraction mode and the coerced members of a `matches` value list
-    /// (QUERY master03 §matches): a mixed-type leaf matched against numeric
-    /// literals compares by its number ([`ValueMode::RawNumeric`]), and against
-    /// any other list by its text ([`ValueMode::RawText`]).
+    /// (QUERY master03 §matches) on a leaf of one known type; a mixed-type leaf
+    /// has [`Self::raw_members`].
     ///
     /// # Errors
     /// [`AqlError`] from binding or coercing a member.
@@ -178,25 +228,11 @@ impl Builder<'_> {
         values: &[Bind],
         coercion: Coercion,
     ) -> Result<(ValueMode, Vec<Expr>), AqlError> {
-        let numeric = coercion == Coercion::Raw
-            && values
-                .iter()
-                .any(|b| matches!(b, Bind::Literal(TypedLit::Integer(_) | TypedLit::Real(_))));
-        let mode = match (numeric, coercion) {
-            (true, _) => ValueMode::RawNumeric,
-            (false, Coercion::Raw) => ValueMode::RawText,
-            (false, coercion) => ValueMode::Value(coercion),
-        };
-        let mut members = Vec::with_capacity(values.len());
-        for b in values {
-            let v = self.bind_value(b)?;
-            members.push(match (numeric, coercion) {
-                (true, _) => numeric_value(v)?,
-                (false, Coercion::Raw) => coerce_rhs(v, Coercion::Text)?,
-                (false, coercion) => coerce_rhs(v, coercion)?,
-            });
-        }
-        Ok((mode, members))
+        let members = values
+            .iter()
+            .map(|bind| coerce_rhs(self.bind_value(bind)?, coercion))
+            .collect::<Result<_, _>>()?;
+        Ok((ValueMode::Value(coercion), members))
     }
 
     /// The EHR-id comparison of `WHERE`: fires for a comparison between an
@@ -259,134 +295,18 @@ impl Builder<'_> {
         )
     }
 
-    /// Render a whitelisted scalar function call (QUERY master03 §Functions) to
-    /// `PostgreSQL`. Arity was validated at lowering; argument typing follows each
-    /// function's declared signature (string args extract as text, numeric args
-    /// through the magnitude coercion).
-    pub(super) fn scalar_fn_expr(
-        &mut self,
-        func: BuiltinFunction,
-        args: &[Operand],
-    ) -> Result<Expr, AqlError> {
-        // Arity was validated at lowering, but the argument is still fetched
-        // rather than indexed: a lowering defect must surface as a typed reject,
-        // never a panic on a request path.
-        let arg = |i: usize| -> Result<&Operand, AqlError> {
-            args.get(i).ok_or_else(|| {
-                AqlError::from(SqlError::Unsupported(format!(
-                    "{} called with {} argument(s); argument {i} is missing",
-                    func.as_str(),
-                    args.len()
-                )))
-            })
-        };
-        let text = |this: &mut Self, i: usize| this.operand_value(arg(i)?, Coercion::Text);
-        let num = |this: &mut Self, i: usize| this.operand_value(arg(i)?, Coercion::Magnitude);
-        Ok(match func {
-            BuiltinFunction::String(StringFunction::Length) => {
-                Expr::cust_with_exprs("length($1)", [text(self, 0)?])
-            }
-            // SUBSTRING(expression, position[, length]) — 1-based positions,
-            // omitted length extracts to end-of-string (PG substr matches).
-            BuiltinFunction::String(StringFunction::Substring) => match args.len() {
-                2 => {
-                    Expr::cust_with_exprs("substr($1, ($2)::int4)", [text(self, 0)?, num(self, 1)?])
-                }
-                _ => Expr::cust_with_exprs(
-                    "substr($1, ($2)::int4, ($3)::int4)",
-                    [text(self, 0)?, num(self, 1)?, num(self, 2)?],
-                ),
-            },
-            // POSITION(substring, expression): 1-based index of the first
-            // occurrence, 0 when absent — exactly PG strpos(expression, sub).
-            BuiltinFunction::String(StringFunction::Position) => {
-                Expr::cust_with_exprs("strpos($2, $1)", [text(self, 0)?, text(self, 1)?])
-            }
-            // The string function CONTAINS(expression, substring) → Boolean.
-            BuiltinFunction::String(StringFunction::Contains) => {
-                Expr::cust_with_exprs("(strpos($1, $2) > 0)", [text(self, 0)?, text(self, 1)?])
-            }
-            BuiltinFunction::String(
-                string @ (StringFunction::Concat | StringFunction::ConcatWs),
-            ) => {
-                let name = if string == StringFunction::Concat {
-                    "concat"
-                } else {
-                    "concat_ws"
-                };
-                let rendered = (0..args.len())
-                    .map(|i| text(self, i))
-                    .collect::<Result<Vec<_>, _>>()?;
-                let placeholders = (1..=rendered.len())
-                    .map(|n| format!("${n}"))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                Expr::cust_with_exprs(format!("{name}({placeholders})"), rendered)
-            }
-            BuiltinFunction::Numeric(NumericFunction::Abs) => {
-                Expr::cust_with_exprs("abs($1)", [num(self, 0)?])
-            }
-            BuiltinFunction::Numeric(NumericFunction::Mod) => Expr::cust_with_exprs(
-                "mod(($1)::numeric, ($2)::numeric)",
-                [num(self, 0)?, num(self, 1)?],
-            ),
-            // CEIL/FLOOR return Integer (QUERY master03 §Numeric functions).
-            BuiltinFunction::Numeric(NumericFunction::Ceil) => {
-                Expr::cust_with_exprs("(ceil($1))::int8", [num(self, 0)?])
-            }
-            BuiltinFunction::Numeric(NumericFunction::Floor) => {
-                Expr::cust_with_exprs("(floor($1))::int8", [num(self, 0)?])
-            }
-            // ROUND(expression[, decimal]) — decimal defaults to 0.
-            // NOTE: QUERY master03 §ROUND fixes no mode; the `::numeric` cast
-            // pins half-away-from-zero (PostgreSQL docs §Mathematical
-            // Functions — numeric ties round away from zero), test-pinned.
-            BuiltinFunction::Numeric(NumericFunction::Round) => match args.len() {
-                1 => Expr::cust_with_exprs("round(($1)::numeric, 0)", [num(self, 0)?]),
-                _ => Expr::cust_with_exprs(
-                    "round(($1)::numeric, ($2)::int4)",
-                    [num(self, 0)?, num(self, 1)?],
-                ),
-            },
-            // Date/time functions: the exact string formats of QUERY master03
-            // §Date and time functions.
-            BuiltinFunction::DateTime(DateTimeFunction::CurrentDate) => {
-                Expr::cust("to_char(now(), 'YYYY-MM-DD')")
-            }
-            BuiltinFunction::DateTime(DateTimeFunction::CurrentTime) => {
-                Expr::cust("to_char(now(), 'HH24:MI:SS')")
-            }
-            BuiltinFunction::DateTime(
-                DateTimeFunction::CurrentDateTime | DateTimeFunction::Now,
-            ) => Expr::cust("to_char(now(), 'YYYY-MM-DD\"T\"HH24:MI:SS.MSTZH:TZM')"),
-            BuiltinFunction::DateTime(DateTimeFunction::CurrentTimezone) => {
-                Expr::cust("to_char(now(), 'TZH:TZM')")
-            }
-        })
-    }
-
     pub(super) fn operand_value(
         &mut self,
         op: &Operand,
         coercion: Coercion,
     ) -> Result<Expr, AqlError> {
         match op {
-            // A mixed-type leaf beside another path or a function compares by
-            // its text, which a whole data value has none of (`coerce`).
-            Operand::Path(t) if coercion == Coercion::Raw => self.value_expr(t, ValueMode::RawText),
             Operand::Path(t) => self.value_expr(t, ValueMode::Value(coercion)),
             Operand::Literal(lit) => coerce_rhs(super::expr::literal_value(lit), coercion),
             Operand::Param(p) => coerce_rhs(self.param_value(p)?, coercion),
             Operand::Function { func, args } => {
                 let expr = self.scalar_fn_expr(*func, args)?;
-                // A function operand joins the comparison in the requested
-                // coercion space like any literal: the date/time functions
-                // render ISO-8601 text (QUERY master03 §Date and time
-                // functions), which a temporal comparison must cast.
-                Ok(match coercion {
-                    Coercion::Temporal => cast(expr, "timestamptz"),
-                    _ => expr,
-                })
+                read_as(expr, function_result(*func), coercion, func.as_str())
             }
         }
     }
@@ -443,7 +363,7 @@ impl Builder<'_> {
     /// identifier (RM common master06 §Version Identification), which the
     /// stored fragment does not carry, and every other path reads the fragment
     /// under the leaf's [`Coercion`], a mixed-type leaf by the value opposite
-    /// it ([`RawPartner`]).
+    /// it ([`Partner`]).
     ///
     /// # Errors
     /// [`SqlError::UnboundParameter`] for an unbound parameter, and the
@@ -455,7 +375,7 @@ impl Builder<'_> {
             return Ok(version_uid_text(voa).binary(binoper(sp.op), cast(Expr::val(value), "text")));
         }
         if sp.path == [SUBJECT_IS_SELF] {
-            return leaf_test(subject_is_self(node), sp, value);
+            return leaf_test(Stored::whole(subject_is_self(node)), sp, value);
         }
         let jp = jsonpath(&sp.path);
         let refs = self.folder_refs();
@@ -537,26 +457,35 @@ fn object_leaf_test(
     sp: &StdPredicate,
     value: sea_query::Value,
 ) -> Result<Expr, AqlError> {
-    let jp = jsonpath(&sp.path);
+    // The `value` of a data value of any type is read off the data value, whose
+    // `_type` says how it compares.
+    let (path, stored): (&[String], fn(Expr) -> Stored) = match sp.path.split_last() {
+        Some((_, whole)) if sp.dated => (whole, Stored::below),
+        _ => (&sp.path, Stored::whole),
+    };
+    let jp = jsonpath(path);
     if !sp.multi_valued {
-        return leaf_test(jsonb_path(object, &jp, None), sp, value);
+        return leaf_test(stored(jsonb_path(object, &jp, None)), sp, value);
     }
     let part = "part";
     let mut some = Query::select();
     some.expr(Expr::val(1))
         .from_function(path_items(object, &format!("{jp}[*]"), None), iden(part))
-        .and_where(leaf_test(derived_col(part, part), sp, value)?);
+        .and_where(leaf_test(stored(derived_col(part, part)), sp, value)?);
     Ok(Expr::exists(some))
 }
 
-/// The comparison of `sp` with `value` on the jsonb `leaf` its path reads.
-fn leaf_test(leaf: Expr, sp: &StdPredicate, value: sea_query::Value) -> Result<Expr, AqlError> {
+/// The comparison of `sp` with `value` on the value its path reads.
+fn leaf_test(leaf: Stored, sp: &StdPredicate, value: sea_query::Value) -> Result<Expr, AqlError> {
     let types = sp.types.names();
     if sp.coercion == Coercion::Raw {
-        let partner = RawPartner::of(value, types);
-        let (first, second) = partner.modes();
-        let second = second.map(|m| raw_key(leaf.clone(), m));
-        return Ok(partner.compare(binoper(sp.op), true, raw_key(leaf, first), second));
+        let candidates = Candidates {
+            types,
+            dated: sp.dated,
+        };
+        return Partner::of(value, candidates).compare(sp.op, true, Truth::Two, |key| {
+            Ok(class::key(leaf.clone(), key, types))
+        });
     }
     let lhs = coerce_value(leaf, ValueMode::Value(sp.coercion), types);
     Ok(lhs.binary(binoper(sp.op), coerce_rhs(value, sp.coercion)?))

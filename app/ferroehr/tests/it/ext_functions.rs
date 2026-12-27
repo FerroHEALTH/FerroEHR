@@ -356,8 +356,8 @@ const ORDERED_CORPUS: &[&str] = &[
 ///
 /// A year is digits alone, and `openehr_timestamp` accepts no unpadded or
 /// ordinal date, no special word (`now`, `epoch`) and nothing after the
-/// offset of a date-time (BASE `foundation_types` master06-time_types.adoc
-/// §`Iso8601_date`, §`Iso8601_date_time`).
+/// offset of a date-time, and no hour past the end of its day (BASE
+/// `foundation_types` master06-time_types.adoc §`Iso8601_date`, §`Iso8601_date_time`).
 const DIVERGENCES: &[(&str, &str, Option<&str>)] = &[
     ("openehr_date_days", "  12", None),
     ("openehr_date_days", "+2021-01-02", None),
@@ -411,6 +411,7 @@ const DIVERGENCES: &[(&str, &str, Option<&str>)] = &[
         "2021-01-02T10:30:45 Europe/Amsterdam",
         None,
     ),
+    ("openehr_timestamp", "2021-01-02T25:00:00", None),
     ("openehr_timestamp", "2021-0102", None),
     ("openehr_timestamp", "2021-1-2", None),
     (
@@ -720,4 +721,74 @@ async fn the_ordered_magnitude_folds_into_an_aql_predicate() {
         plan.contains("'DV_QUANTITY'"),
         "the predicate carries the helper's own dispatch in the plan:\n{plan}"
     );
+}
+
+/// Texts that are no value of any reading, with numbers longer than a numeric,
+/// an interval or a timestamp holds.
+fn unreadable_texts() -> Vec<String> {
+    let nines = "9".repeat(200_000);
+    let mut texts: Vec<String> = [
+        "20260601 12345678901234567890",
+        "2026-06-01T99999999999999999999",
+        "T99999999999999999999",
+        "99999999999999999999",
+        "10:99999999999999999999",
+        "2026-06-01T10:99999999999999999999Z",
+        "2026-06-01T1234567890123456789012345678901234567890+14:00",
+        "99:99:99",
+        "PT99999999999999999999S",
+        "T",
+        " ",
+        ":::",
+        "T.",
+        "-",
+        "\u{663}\u{664}:\u{663}\u{660}",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect();
+    for before in [
+        "",
+        "T",
+        "20260601 ",
+        "2026-06-01T",
+        "2026-06-01T10:00:00.",
+        "10:",
+        "10:30:00.",
+        "P",
+    ] {
+        for after in ["", "Z", "D", "S"] {
+            texts.push(format!("{before}{nines}{after}"));
+        }
+    }
+    texts
+}
+
+/// No reading raises on any text a value may hold: it answers NULL or a value,
+/// so one stored text never fails the query of another (#8488).
+#[tokio::test]
+async fn no_reading_raises_on_any_text() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let mut readings: Vec<String> = TEXT_HELPERS
+        .iter()
+        .map(|helper| format!("ext.{helper}(v)"))
+        .collect();
+    readings.push("ext.openehr_timestamp(v)".to_owned());
+    // The reading of a time of the day (`aql::sql::class`).
+    readings.push("ext.openehr_timestamp('T' || ltrim(v, 'Tt'))".to_owned());
+    for class in ["DV_DATE", "DV_TIME", "DV_DATE_TIME", "DV_DURATION"] {
+        readings.push(format!(
+            "ext.openehr_magnitude(jsonb_build_object('_type', '{class}', 'value', v))"
+        ));
+    }
+    let texts = unreadable_texts();
+    for reading in readings {
+        let sql = format!("SELECT count({reading}) FROM unnest($1::text[]) AS t(v)");
+        let read: Result<i64, sqlx::Error> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .bind(&texts)
+            .fetch_one(&pool)
+            .await;
+        assert!(read.is_ok(), "{reading} raises: {read:?}");
+    }
 }

@@ -990,7 +990,16 @@ value the comparison reads, so an anchor removes work and no row. The
 comparisons of one leaf share one anchor, so a window reads the rows inside
 it. A `matches` over a list of strings reads as the equalities it lists
 (QUERY master03 §matches), so it takes the equality anchor with the members
-as an `IN` list, when every member could anchor its equality (#6084). In a
+as an `IN` list, when every member could anchor its equality (#6084). A date or
+a date-time in it equals every stored one of the same instant, whatever its
+offset, format or precision (`aql::sql::class`), so its anchor also reads one
+range of texts per format around its day, held to the instant
+(`aql::sql::instants`, #8488); a list of more than 128 separate days joins the
+closest. The dates of a list are bound as one array and read once a statement.
+A time of day has no such anchor: a stored one may carry any offset (RM
+`data_types` master07 §General Approach), so its text may start with any hour,
+and an equality with a text that may be a time, `2026` and `12` included, is
+tested on the rows the rest of the statement keeps. In a
 demographic query that reads the latest version, an equality of a party's
 `relationships/target/id/value` with a text that names a party enters
 through the open rows of `party_relationship_target`, which hold the party

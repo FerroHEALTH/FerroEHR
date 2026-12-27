@@ -142,6 +142,35 @@ async fn entries_and_members(world: &World, request_id: &str) -> (i64, i64) {
     .expect("read the access log")
 }
 
+/// What the record of the request `request_id` says of the parties or EHRs it
+/// does not name, from the system log or the access log, whichever holds it,
+/// once it has landed.
+async fn said_of_the_unnamed(world: &World, request_id: &str) -> Value {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        // NOTE: a record that is no classified access renders no request id, so the search index
+        // of the access log names the request.
+        let said: Option<Value> = sqlx::query_scalar(
+            "SELECT t.summary FROM audit.access_trail t \
+               LEFT JOIN audit.access_log_search() s \
+                 ON t.chain = 'access_log' AND s.chain_seq = t.chain_seq \
+              WHERE coalesce(s.request_id, t.request_id) = $1 AND t.summary IS NOT NULL",
+        )
+        .bind(request_id)
+        .fetch_optional(&world.pool)
+        .await
+        .expect("read both logs");
+        if let Some(said) = said {
+            return said;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "no record of {request_id} says whom it does not name"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
 /// The answer of the AQL query `aql` to `caller`, which must be `200`.
 async fn query(world: &World, caller: &str, aql: &str) -> Answer {
     let answer = call(
@@ -373,7 +402,8 @@ async fn a_queried_care_relationship_is_recorded_once_by_its_subject() {
 }
 
 /// A stored query names the parties it served as the same text sent does, and
-/// a `SELECT DISTINCT`, which cannot, is answered and its record says so.
+/// so does a `SELECT DISTINCT` of their `uid`. One that selects no id cannot, over
+/// parties or EHRs: it is answered and its record says so.
 #[tokio::test]
 async fn a_stored_query_names_its_parties_and_a_distinct_one_says_it_cannot() {
     let world = Box::pin(world()).await;
@@ -411,8 +441,6 @@ async fn a_stored_query_names_its_parties_and_a_distinct_one_says_it_cannot() {
         expected
     );
 
-    // NOTE: RM common LOCATABLE.name, the two hold one name, that of their template, so a row for
-    // each is their uid.
     let distinct = query(
         &world,
         "root",
@@ -420,15 +448,30 @@ async fn a_stored_query_names_its_parties_and_a_distinct_one_says_it_cannot() {
     )
     .await;
     assert_eq!(distinct.json()["rows"].as_array().map(Vec::len), Some(2));
-    let said: Option<Value> =
-        sqlx::query_scalar("SELECT summary FROM audit.audit_event WHERE request_id = $1")
-            .bind(distinct.request_id())
-            .fetch_one(&world.pool)
-            .await
-            .expect("the record of the statement");
     assert_eq!(
-        said,
-        Some(json!({ "count": 2, "ehr_ids": [], "parties_unnamed": true })),
-        "the record says that it does not name the parties"
+        served_parties(&world, &distinct.request_id(), 2).await,
+        expected,
+        "the uid each row shows names its party"
     );
+
+    for (caller, aql, unnamed) in [
+        (
+            "root",
+            format!("SELECT DISTINCT p/name/value {of_two}"),
+            "parties_unnamed",
+        ),
+        (
+            "jansen",
+            "SELECT DISTINCT e/ehr_status/is_queryable FROM EHR e".to_owned(),
+            "ehrs_unnamed",
+        ),
+    ] {
+        let distinct = query(&world, caller, &aql).await;
+        let answered = distinct.json()["rows"].as_array().map_or(0, Vec::len);
+        assert!(answered > 0, "{aql}: {}", distinct.body);
+        let said = said_of_the_unnamed(&world, &distinct.request_id()).await;
+        let mut expected = json!({ "count": answered, "ehr_ids": [] });
+        expected[unnamed] = json!(true);
+        assert_eq!(said, expected, "{aql}");
+    }
 }

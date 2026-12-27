@@ -146,7 +146,8 @@ async fn a_date_time_predicate_compares_instants() {
     assert_eq!(in_class, in_where, "el[{cond}] answers as WHERE el/{cond}");
 }
 
-/// A text leaf still compares as text, and a whole data value compares with a
+/// A text leaf still compares as text, a whole text compares by its string (QUERY
+/// master03 §LIKE; #8495), and any other whole data value compares with a
 /// literal of its own kind (#5751).
 #[tokio::test]
 async fn text_and_whole_value_predicates_answer_as_where() {
@@ -166,7 +167,7 @@ async fn text_and_whole_value_predicates_answer_as_where() {
         ("value/value = 'Annotation'", &["text"]),
         ("value/units = 'mm[Hg]'", &["q120", "q80"]),
         ("value > 100", &["q120"]),
-        ("value = 'Annotation'", &[]),
+        ("value = 'Annotation'", &["text"]),
     ];
     for (cond, want) in cases {
         let (in_class, in_where) = both(&svc, &ehr, cond, cond).await;
