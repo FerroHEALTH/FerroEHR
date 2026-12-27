@@ -150,6 +150,7 @@ pub mod fence;
 pub mod folder;
 pub mod gate;
 pub mod guarded;
+pub(crate) mod head_archetype;
 pub(crate) mod head_upsert;
 pub mod import;
 pub mod judged;

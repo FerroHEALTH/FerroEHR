@@ -23,6 +23,7 @@ const ADDED_SINCE: &[&[&str]] = &[
         "ALTER TABLE clinical.event_outbox_reader DROP COLUMN caught_up_at, \
        DROP COLUMN caught_up_seq",
     ],
+    &["ALTER TABLE clinical.access_projection_state DROP COLUMN heads_without_archetype"],
     &[
         "DROP INDEX clinical.idx_version_hot_at_time",
         "CREATE INDEX idx_version_hot_trunk_at_time \

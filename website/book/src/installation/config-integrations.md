@@ -303,6 +303,23 @@ client, and records it in the access log as `pmir-message:<id>`. A
 redelivered message changes nothing. The Registry's client needs the
 `write_care_relationship` grant, which a record subject takes.
 
+**What was decided last holds, not what arrives last.** PMIR orders the messages
+of one subscription and nothing beyond it. Where two subscriptions lead to one
+address and the second is behind, its copy of a merge arrives after the undoing.
+Before a message merges two patients, undoes a merge or moves an identifier,
+FerroEHR therefore asks the Registry for each of them (`GET [base]/Patient/{id}`,
+[ITI-78](https://profiles.ihe.net/ITI/PDQm/ITI-78.html)):
+
+- What the Registry still states is applied. Where it states something else, its
+  present state is applied in place of the message.
+- While the Registry does not answer, the message and those after it wait, their
+  splits in force, and the log says so at each try.
+- An answer that settles nothing refuses the message as `unanswered`. A patient the
+  Registry does not know any more is taken for merged only while it answers for the
+  survivor. A retry asks again.
+
+The Registry has to answer with each change it has sent, as FerroPIX does.
+
 **A message is refused, never guessed.** A message about a merged identity
 that states neither the merge nor its revert, an identity two `PERSON`s
 carry, an identifier another identity still holds, a linked identifier of a
@@ -356,16 +373,18 @@ is whole. Records are served all the while.
 
 Give the credential of `[pix.endpoint]` the right to read patients
 (`system/Patient.rs`) beside the one to subscribe, and serve ITI-78 at the same
-base address. Set `[pdqm] deprecated` to `inactive`, the default, in FerroPIX:
-with `omit` it answers `404` for a merged patient. No answer proves neither a
-merge nor a removal, so FerroEHR changes nothing for such a patient. One message
-refused as `unanswered` names them all. Look them up at the Registry; a retry of
-that message has every tied patient read back again, and `discard` closes it.
+base address: without it no merge is applied. Set `[pdqm] deprecated` to
+`inactive`, the default, in FerroPIX: with `omit` it answers `404` for a merged
+patient. While reading back, no answer proves neither a merge nor a removal, so
+FerroEHR changes nothing for such a patient, and one message refused as
+`unanswered` names them all. Look them up at the Registry; a retry of that message
+has every tied patient read back again, and `discard` closes it.
 
 **An upgrade of FerroPIX from before 0.0.72 needs one step for the feed.** Since
 0.0.73 a subscription belongs to the client that made it, and one from before
 0.0.72 has no client on record. FerroPIX answers `404` for it, so FerroEHR makes a
-new one, and every change then arrives twice until you act.
+new one, and every change then arrives twice until you act. The second copy changes
+nothing, whenever it comes.
 
 1. Stop FerroEHR, upgrade FerroPIX and read its `GET /operator/subscriptions`.
 2. Give FerroEHR's subscription, the one with your feed address, to the client of

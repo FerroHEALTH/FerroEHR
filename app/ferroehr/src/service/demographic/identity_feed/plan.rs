@@ -201,6 +201,35 @@ pub(super) async fn differs(
     known: &Identity,
     stated: &FeedEvent,
 ) -> Result<bool, StorageError> {
+    let merge = stated.kind == ChangeKind::Merge;
+    if !merge && *known == Identity::default() {
+        return Ok(false);
+    }
+    if moves(conn, known, stated).await? {
+        return Ok(true);
+    }
+    let Some(person) = known.person.filter(|_| !merge) else {
+        return Ok(false);
+    };
+    for pseudonym in &stated.pseudonyms {
+        if !declarers(conn, pseudonym).await?.contains(&person) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Whether `stated` moves an identity or an identifier the store holds: it merges
+/// `known` or takes it out of its merge, or its `PERSON`, or the one it would be
+/// bound to, does not carry just the identifiers it states.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn moves(
+    conn: &mut PgConnection,
+    known: &Identity,
+    stated: &FeedEvent,
+) -> Result<bool, StorageError> {
     if stated.kind == ChangeKind::Merge {
         return Ok(known.merged_into != stated.replaced_by);
     }
@@ -208,8 +237,17 @@ pub(super) async fn differs(
         return Ok(true);
     }
     let Some(person) = known.person else {
+        for identifier in &stated.identifiers {
+            if !carried(conn, identifier).await?.is_empty() {
+                return Ok(true);
+            }
+        }
         return Ok(false);
     };
+    // A delete leaves its PERSON none, whichever its entry names.
+    if stated.kind == ChangeKind::Delete {
+        return Ok(true);
+    }
     if !unannounced(conn, person, &stated.identifiers)
         .await?
         .is_empty()
@@ -219,11 +257,6 @@ pub(super) async fn differs(
     for identifier in &stated.identifiers {
         let rows = carried(conn, identifier).await?;
         if !rows.iter().any(|row| row.holder == person) {
-            return Ok(true);
-        }
-    }
-    for pseudonym in &stated.pseudonyms {
-        if !declarers(conn, pseudonym).await?.contains(&person) {
             return Ok(true);
         }
     }

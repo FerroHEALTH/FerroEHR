@@ -2,10 +2,16 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    Alert,
+    AlertDescription,
+    AlertTitle,
     Card,
     CardContent,
     CardHeader,
     CardTitle,
+    Collapsible,
+    CollapsibleContent,
+    CollapsibleTrigger,
     Field,
     FieldDescription,
     FieldError,
@@ -20,9 +26,23 @@ import {
     useFormat,
     useLocale,
 } from '@ferrohealth/ui';
-import { type ReactNode, useState } from 'react';
+import { ChevronRightIcon } from 'lucide-react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
+import { levelAt, SectionFrame } from '@/components/ContentView';
 import { useViewerMessages } from '@/lang';
+import {
+    type Block,
+    blocksOf,
+    controlId,
+    foldId,
+    holds,
+    refusedValues,
+    type RefusedValue,
+    startsOpen,
+    unitId,
+} from '@/lib/cards';
 import { decimalMark } from '@/lib/contribution';
 import {
     controlType,
@@ -36,7 +56,7 @@ import {
 } from '@/lib/form';
 import { counted, fill } from '@/lib/format';
 import { magnitudeWriter } from '@/lib/magnitude';
-import type { Bounds, FormField, FormInput, TemplateForm } from '@/types/view';
+import type { Bounds, FormField, FormGroup, FormInput, TemplateForm } from '@/types/view';
 
 /** The value a select holds for "none", which a Select item cannot carry as an empty string. */
 const NONE = '\u0000';
@@ -107,6 +127,18 @@ function ChoiceSelect({
 /** The choices of `input`, the stored value its template does not allow among them, so a person can go back to it. */
 function choicesOf(input: FormInput, unlisted: FormField['unlisted']): FormInput['choices'] {
     return unlisted?.key === input.key && input.choices.length > 0 ? [unlisted, ...input.choices] : input.choices;
+}
+
+/** The words of the refusal `code` of a value of `field`. */
+function useRefusal(): (field: FormField, values: Values, code: string) => string {
+    const t = useViewerMessages().composeForm;
+    const locale = useLocale();
+    const { number } = useFormat();
+    return (field, values, code) => {
+        if (code !== 'precision') return t.valueErrors[code] ?? code;
+        const most = takenDecimals(field, values)?.max ?? 0;
+        return most === 0 ? t.wholeNumber : counted(locale, most, t.moreDecimals, number(most));
+    };
 }
 
 /** That the template does not allow the stored value, for as long as the field holds it. */
@@ -294,14 +326,12 @@ function TemplateField({
     const unitValue = pair ? (values[pair.unit.key] ?? '') : '';
     const chosenUnit = pair?.unit.choices.find((choice) => choice.value === unitValue);
     const boundsLine = useBoundsLine(pair ? (chosenUnit?.bounds ?? pair.magnitude.bounds) : field.inputs[0]?.bounds);
-    const locale = useLocale();
-    const { number } = useFormat();
-    const most = takenDecimals(field, values)?.max ?? 0;
+    const refusal = useRefusal();
     const errorOf = (input: FormInput) => {
-        const code = errors[`values.${input.key}`];
-        if (code === 'precision')
-            return most === 0 ? t.wholeNumber : counted(locale, most, t.moreDecimals, number(most));
-        return code ? (t.valueErrors[code] ?? code) : undefined;
+        // A refusal of the field as a whole stands at its first input.
+        const whole = input === field.inputs[0] ? errors[`values.${field.key}`] : undefined;
+        const code = errors[`values.${input.key}`] ?? whole;
+        return code ? refusal(field, values, code) : undefined;
     };
     // One run of text inside the label, whose parts would else wrap as blocks beside each other.
     const label = (
@@ -352,7 +382,7 @@ function TemplateField({
                         <span className="text-muted-foreground text-sm">{units[0]?.label}</span>
                     ) : (
                         <ChoiceSelect
-                            id={`${id}-unit`}
+                            id={unitId(id)}
                             label={fill(t.unitOf, { field: field.label })}
                             value={unitValue}
                             choices={units}
@@ -414,44 +444,111 @@ function TemplateField({
     );
 }
 
-/** The fields of a template's form, one card per item of the composition, its archetype beside its name. */
-export function TemplateFields({
-    form,
+/** The values a save refused, each with its sections, its entry and its field, as a link that leads to it. */
+function RefusedList({
+    refused,
+    values,
+    onLead,
+}: Readonly<{ refused: RefusedValue[]; values: Values; onLead: (one: RefusedValue) => void }>) {
+    const t = useViewerMessages().composeForm;
+    const locale = useLocale();
+    const { number } = useFormat();
+    const refusal = useRefusal();
+    const list = useRef<HTMLDivElement>(null);
+    // The list stands above the cards, and the button of the save far below it or beside it.
+    useEffect(() => {
+        if (refused.length > 0) list.current?.focus();
+    }, [refused]);
+    if (refused.length === 0) return null;
+    return (
+        <Alert ref={list} variant="destructive" tabIndex={-1}>
+            <AlertTitle>{counted(locale, refused.length, t.refused, number(refused.length))}</AlertTitle>
+            <AlertDescription>
+                <ul className="flex flex-col gap-2">
+                    {refused.map((one) => {
+                        const suffix = one.suffix ? ` (${t.suffixes[one.suffix] ?? one.suffix})` : '';
+                        const places = [...one.group.sections.map((section) => section.name), one.group.name];
+                        return (
+                            <li key={`${one.control} ${one.suffix ?? one.code}`} className="min-w-0 wrap-anywhere">
+                                <a
+                                    href={`#${one.control}`}
+                                    className="font-medium underline underline-offset-4"
+                                    onClick={(event) => {
+                                        event.preventDefault();
+                                        onLead(one);
+                                    }}
+                                >
+                                    {[...places, `${one.field.label}${suffix}`].join(' › ')}
+                                </a>
+                                <br />
+                                {refusal(one.field, values, one.code)}
+                            </li>
+                        );
+                    })}
+                </ul>
+            </AlertDescription>
+        </Alert>
+    );
+}
+
+/** The card of one entry: its name, which folds it, then its archetype and its fields. */
+function EntryCard({
+    group,
+    at,
+    depth,
+    open,
     values,
     errors,
-    draft = false,
+    draft,
+    onOpenChange,
     onChange,
 }: Readonly<{
-    form: TemplateForm;
+    group: FormGroup;
+    /** Its place among the groups of the form. */
+    at: number;
+    depth: number;
+    open: boolean;
     values: Values;
     errors: Partial<Record<string, string>>;
-    /** Whether they are saved as a draft, which may lack what the template asks. */
-    draft?: boolean;
+    draft: boolean;
+    onOpenChange: (open: boolean) => void;
     onChange: (key: string, value: string) => void;
 }>) {
     const t = useViewerMessages().composeForm;
     const locale = useLocale();
     const { number } = useFormat();
     return (
-        <>
-            {form.groups.map((group, groupIndex) => (
-                <Card key={`${group.name}-${groupIndex}`}>
-                    <CardHeader className="flex flex-row flex-wrap items-baseline gap-2">
-                        <CardTitle level={3} className="mr-auto min-w-0 wrap-anywhere">
-                            {group.name}
-                        </CardTitle>
-                        {group.archetype ? (
-                            <span className="text-muted-foreground min-w-0 font-mono text-xs wrap-anywhere">
-                                {group.archetype}
-                            </span>
-                        ) : null}
-                    </CardHeader>
+        <Collapsible open={open} onOpenChange={onOpenChange}>
+            <Card className="[--card-spacing:--spacing(4)]">
+                <CardHeader className="flex flex-row flex-wrap items-baseline gap-2">
+                    <CardTitle level={levelAt(depth)} className="mr-auto min-w-0">
+                        <CollapsibleTrigger
+                            id={foldId(at)}
+                            className="flex min-w-0 cursor-pointer items-start gap-2 rounded-sm text-left outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                        >
+                            <ChevronRightIcon
+                                aria-hidden="true"
+                                className={`mt-1 size-4 shrink-0 transition-transform motion-reduce:transition-none ${open ? 'rotate-90' : ''}`}
+                            />
+                            <span className="min-w-0 wrap-anywhere">{group.name}</span>
+                        </CollapsibleTrigger>
+                    </CardTitle>
+                    {open && group.archetype ? (
+                        <span className="text-muted-foreground min-w-0 font-mono text-xs wrap-anywhere">
+                            {group.archetype}
+                        </span>
+                    ) : null}
+                    {!open && holds(group, values) ? (
+                        <span className="text-muted-foreground text-xs">{t.filled}</span>
+                    ) : null}
+                </CardHeader>
+                <CollapsibleContent>
                     <CardContent className="flex flex-col gap-4">
-                        <div className="grid grid-cols-[repeat(auto-fit,minmax(13.75rem,1fr))] gap-4">
-                            {group.fields.map((field, fieldIndex) => (
+                        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(13.75rem,100%),1fr))] gap-4">
+                            {group.fields.map((field, fieldAt) => (
                                 <TemplateField
                                     key={field.key}
-                                    id={`field-${groupIndex}-${fieldIndex}`}
+                                    id={controlId(at, fieldAt)}
                                     field={field}
                                     beside={group.fields}
                                     values={values}
@@ -468,8 +565,95 @@ export function TemplateFields({
                             </p>
                         ) : null}
                     </CardContent>
-                </Card>
-            ))}
+                </CollapsibleContent>
+            </Card>
+        </Collapsible>
+    );
+}
+
+/** `blocks`, each section under its heading and each entry as `card` draws it. */
+function Blocks({
+    blocks,
+    depth = 0,
+    card,
+}: Readonly<{ blocks: Block[]; depth?: number; card: (group: FormGroup, depth: number) => ReactNode }>) {
+    return (
+        <div className="flex min-w-0 flex-col gap-4">
+            {blocks.map((block) =>
+                'section' in block ? (
+                    <SectionFrame key={block.section.key} title={block.section.name} depth={depth}>
+                        <Blocks blocks={block.blocks} depth={depth + 1} card={card} />
+                    </SectionFrame>
+                ) : (
+                    card(block.group, depth)
+                ),
+            )}
+        </div>
+    );
+}
+
+/**
+ * The fields of a template's form, one card per entry under the names of its sections. An entry the
+ * template does not ask for starts folded when it holds nothing, and a refused value opens its own.
+ */
+export function TemplateFields({
+    form,
+    values,
+    errors,
+    draft = false,
+    onChange,
+}: Readonly<{
+    form: TemplateForm;
+    values: Values;
+    /** The refusals of the last save, the same object for as long as they stand. */
+    errors: Partial<Record<string, string>>;
+    /** Whether they are saved as a draft, which may lack what the template asks. */
+    draft?: boolean;
+    onChange: (key: string, value: string) => void;
+}>) {
+    const refused = useMemo(() => refusedValues(form, errors), [form, errors]);
+    const blocks = useMemo(() => blocksOf(form.groups), [form]);
+    const refusedKeys = refused.map((one) => one.group.key);
+    const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set([...startsOpen(form, values), ...refusedKeys]));
+    const [answered, setAnswered] = useState(errors);
+    if (answered !== errors) {
+        setAnswered(errors);
+        if (refusedKeys.length > 0) setOpen(new Set([...open, ...refusedKeys]));
+    }
+    const fold = (key: string, isOpen: boolean) =>
+        setOpen((before) => {
+            const after = new Set(before);
+            if (isOpen) after.add(key);
+            else after.delete(key);
+            return after;
+        });
+    const lead = (one: RefusedValue) => {
+        // The control of a folded entry is not in the page before it is open.
+        flushSync(() => fold(one.group.key, true));
+        const place = document.getElementById(one.control) ?? document.getElementById(one.fold);
+        place?.focus({ preventScroll: true });
+        place?.scrollIntoView({ block: 'center' });
+    };
+    return (
+        <>
+            <RefusedList refused={refused} values={values} onLead={lead} />
+            <Blocks
+                blocks={blocks}
+                card={(group, depth) => (
+                    <EntryCard
+                        key={group.key}
+                        group={group}
+                        at={form.groups.indexOf(group)}
+                        depth={depth}
+                        open={open.has(group.key)}
+                        values={values}
+                        errors={errors}
+                        draft={draft}
+                        onOpenChange={(isOpen) => fold(group.key, isOpen)}
+                        onChange={onChange}
+                    />
+                )}
+            />
         </>
     );
 }

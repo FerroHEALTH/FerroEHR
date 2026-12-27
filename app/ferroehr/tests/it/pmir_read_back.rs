@@ -23,12 +23,13 @@ use ihe_iti::pmir::server::notification::Notice;
 use ihe_iti::pmir::subscription::SubscriptionStatus;
 use serde_json::{Value, json};
 use stub_server::MockServer;
+use uuid::Uuid;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockGuard, ResponseTemplate};
 
 use crate::patient_index::{NATIONAL, sorted};
 use crate::pmir_no_holder::{Known, applied, known};
-use crate::pmir_refusals::{FEED, apply, consumer, national, receive, trc};
+use crate::pmir_refusals::{FEED, consumer, national, receive, trc};
 use crate::pmir_subscription::{created, subscription};
 
 const JSON: &str = "application/fhir+json";
@@ -161,6 +162,13 @@ async fn health(svc: FerroEhrService) -> (State, String) {
 }
 
 impl Fed {
+    /// One turn of the applier, which asks this Registry.
+    async fn apply(&self) -> Option<Applied> {
+        Box::pin(self.svc.pmir_apply_next(Uuid::now_v7(), &self.subscription))
+            .await
+            .expect("the apply runs")
+    }
+
     /// Stops the feed at the Registry and has it active again.
     async fn stopped_and_active(&self) -> MockGuard {
         let stopped = held(&self.registry, "error", false).await;
@@ -206,7 +214,7 @@ async fn a_merge_missed_while_the_feed_stood_still_is_read_back_and_worked_in() 
     assert!(detail.starts_with("catching up: 1 of 2"), "{detail}");
     assert_eq!(step(&two, &fed.subscription).await, ReadBack::Read);
     assert_eq!(step(&two, &fed.subscription).await, ReadBack::Idle);
-    while let Some(turn) = apply(&fed.svc).await {
+    while let Some(turn) = fed.apply().await {
         assert!(matches!(turn, Applied::Applied(_)), "{turn:?}");
     }
     assert_eq!(
@@ -252,7 +260,7 @@ async fn an_undoing_missed_while_the_feed_stood_still_separates_the_records() {
     shows(&fed.registry, &fed.b.pix, &["NAT-B"], None).await;
     let _active = fed.stopped_and_active().await;
     read_all(&fed.svc, &fed.subscription).await;
-    while let Some(turn) = apply(&fed.svc).await {
+    while let Some(turn) = fed.apply().await {
         assert!(matches!(turn, Applied::Applied(_)), "{turn:?}");
     }
     assert_eq!(trc(&fed.svc, NATIONAL, "NAT-A").await, [fed.a.ehr]);
@@ -266,7 +274,7 @@ async fn a_patient_who_is_as_the_store_has_them_changes_nothing() {
     shows(&fed.registry, &fed.b.pix, &["NAT-B"], None).await;
     let _active = fed.stopped_and_active().await;
     read_all(&fed.svc, &fed.subscription).await;
-    assert_eq!(apply(&fed.svc).await, None, "no message is made");
+    assert_eq!(fed.apply().await, None, "no message is made");
     assert_eq!(standing(&fed.svc).await.behind_since(), None);
 }
 
@@ -288,7 +296,7 @@ async fn a_patient_without_an_answer_is_named_and_a_retry_reads_everybody_again(
         .await;
     let _active = fed.stopped_and_active().await;
     read_all(&fed.svc, &fed.subscription).await;
-    let turn = apply(&fed.svc).await;
+    let turn = fed.apply().await;
     let Some(Applied::Refused(message, Refusal::Unanswered)) = turn else {
         panic!("one message names the patient: {turn:?}");
     };
@@ -310,7 +318,7 @@ async fn a_patient_without_an_answer_is_named_and_a_retry_reads_everybody_again(
     check(&fed.svc, &fed.subscription).await;
     assert_eq!(standing(&fed.svc).await.patients_total, 2, "all of them");
     read_all(&fed.svc, &fed.subscription).await;
-    assert_eq!(apply(&fed.svc).await, None);
+    assert_eq!(fed.apply().await, None);
     assert_eq!(standing(&fed.svc).await.behind_since(), None);
 }
 
@@ -385,7 +393,7 @@ async fn a_patient_merged_into_nobody_named_is_named_and_a_request_astray_is_rep
         .mount(&fed.registry)
         .await;
     read_all(&fed.svc, &fed.subscription).await;
-    let turn = apply(&fed.svc).await;
+    let turn = fed.apply().await;
     assert!(
         matches!(turn, Some(Applied::Refused(_, Refusal::Unanswered))),
         "{turn:?}"
@@ -452,4 +460,24 @@ async fn an_operator_has_everybody_read_back() {
     let told = standing(&fed.svc).await;
     assert!(told.reading_since.is_some(), "{told:?}");
     assert_eq!(told.patients_total, 2);
+}
+
+/// A merge found by reading back is undone at the Registry before it is applied.
+#[tokio::test]
+async fn a_merge_read_back_and_undone_since_is_never_made() {
+    let fed = fed().await;
+    shows(&fed.registry, &fed.a.pix, &[], Some(&fed.b.pix)).await;
+    shows(&fed.registry, &fed.b.pix, &["NAT-B", "NAT-A"], None).await;
+    let _active = fed.stopped_and_active().await;
+    read_all(&fed.svc, &fed.subscription).await;
+    crate::pmir_registry::decided(&[
+        Notice::Updated(Box::new(national(&fed.a.pix, &["NAT-A"]))),
+        Notice::Updated(Box::new(national(&fed.b.pix, &["NAT-B"]))),
+    ]);
+    applied(&fed.svc).await;
+    while let Some(turn) = crate::pmir_refusals::apply(&fed.svc).await {
+        assert!(matches!(turn, Applied::Applied(_)), "{turn:?}");
+    }
+    assert_eq!(trc(&fed.svc, NATIONAL, "NAT-A").await, [fed.a.ehr]);
+    assert_eq!(trc(&fed.svc, NATIONAL, "NAT-B").await, [fed.b.ehr]);
 }

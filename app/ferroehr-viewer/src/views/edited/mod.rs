@@ -50,6 +50,7 @@ use crate::views::edited::places::Places;
 use crate::views::form::kinds::{below, taken};
 use crate::views::form::number::{all_read, all_shown};
 use crate::views::form::refusal::{Refusal, Unwritten};
+use crate::views::form::refused::Before;
 use crate::views::form::{Field, Form, given, text_of};
 
 /// Why a composition does not open in the form of its template.
@@ -107,6 +108,24 @@ pub enum Unsaved {
     },
 }
 
+impl Unsaved {
+    /// The key of the input or the field it is a refusal of, `None` when it
+    /// names none of the form.
+    fn key(&self) -> Option<&str> {
+        match self {
+            Self::Form(unwritten) => unwritten.key(),
+            Self::Carry { key, .. } => key.as_deref(),
+            Self::Flat(_) => None,
+        }
+    }
+}
+
+impl From<Unwritten> for Unsaved {
+    fn from(unwritten: Unwritten) -> Self {
+        Self::Form(unwritten)
+    }
+}
+
 /// A stored composition with the form it is edited in.
 pub struct EditedComposition {
     stored: Stored<Composition>,
@@ -162,11 +181,12 @@ impl EditedComposition {
             .map(|field| (field.key, field.node))
             .collect();
         let mut form = Form::of(wt);
-        for group in &mut form.groups {
-            for field in &mut group.fields {
-                places.describe(field, nodes.get(&field.key).copied());
-            }
-            group.more = places.more(&group.fields);
+        for field in form.groups.iter_mut().flat_map(|group| &mut group.fields) {
+            places.describe(field, nodes.get(&field.key).copied());
+        }
+        let more = places.more(&form.groups);
+        for (group, more) in form.groups.iter_mut().zip(more) {
+            group.more = more;
         }
         Ok(Self {
             stored,
@@ -268,17 +288,39 @@ impl EditedComposition {
         })
     }
 
-    /// The key of the first stored value the template does not allow that the
-    /// posted `values` leave as it is, for the refusal of a CDR that judges the
-    /// whole composition.
+    /// [`Self::next`], with every refusal of `values` in place of the first.
+    ///
+    /// # Errors
+    /// Returns an [`Unsaved`] for each field whose change is refused, or the one
+    /// that names no field.
+    pub fn next_or_refusals(
+        &self,
+        values: &BTreeMap<String, Option<String>>,
+        wt: &WebTemplate,
+    ) -> Result<Composition, Vec<Unsaved>> {
+        let filled = self.filled().into_iter();
+        let before = Before {
+            values: filled.map(|(key, text)| (key, Some(text))).collect(),
+            locale: self.locale,
+        };
+        let next = |values: &BTreeMap<_, _>| self.next(values, wt);
+        self.form.each_refusal(values, &before, next, Unsaved::key)
+    }
+
+    /// The key of each stored value the template does not allow that the posted
+    /// `values` leave as it is, for the refusal of a CDR that judges the whole
+    /// composition.
     #[must_use]
-    pub fn unlisted(&self, values: &BTreeMap<String, Option<String>>) -> Option<&str> {
-        let values = all_read(&self.form, values, self.locale).ok()?;
+    pub fn unlisted(&self, values: &BTreeMap<String, Option<String>>) -> Vec<&str> {
+        let Ok(values) = all_read(&self.form, values, self.locale) else {
+            return Vec::new();
+        };
         let filled = self.held();
         self.form
             .fields()
             .filter(|field| is_unchanged(field, &values, &filled))
-            .find_map(|field| Some(field.unlisted.as_ref()?.key.as_str()))
+            .filter_map(|field| Some(field.unlisted.as_ref()?.key.as_str()))
+            .collect()
     }
 
     /// The cleared field whose value the template misses in `next`: one in a
