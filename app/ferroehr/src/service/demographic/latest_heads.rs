@@ -109,7 +109,7 @@ impl FerroEhrService {
 /// Whether `error` says the store did not answer or run a statement, and nothing
 /// of one party: a row a constraint refuses, or a body that does not read, is that
 /// party's own.
-fn store_failed(error: &ServiceError) -> bool {
+pub(in crate::service) fn store_failed(error: &ServiceError) -> bool {
     match error {
         ServiceError::Overloaded(_) | ServiceError::Storage(StorageError::Acquire(_)) => true,
         ServiceError::Storage(StorageError::Database(cause)) => cause

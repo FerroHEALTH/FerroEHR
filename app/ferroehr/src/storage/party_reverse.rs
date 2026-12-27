@@ -9,7 +9,7 @@
 //! stores a relationship in the data of its source party and lists it, at the
 //! target end, in `reverse_relationships`. The source body holds the forward
 //! direction; this index holds the reverse one, one row per interval over
-//! which the source's trunk named the target, so a read answers the list as it
+//! which the source named the target, so a read answers the list as it
 //! stands now or as it stood at an instant (#5473). No openEHR spec governs the
 //! index relation or its SQL: our own design.
 
@@ -75,7 +75,7 @@ macro_rules! reverse_columns {
     };
 }
 
-/// Brings the rows of `source` to the targets its new trunk head names,
+/// Brings the rows of `source` to the targets its new latest version names,
 /// `targets`, committed at `at`.
 ///
 /// The open interval of a target the head no longer names closes at `at`, a
@@ -200,8 +200,8 @@ pub struct ReverseRelationship {
 /// and then by position in its `relationships` list: as they stand now when
 /// `at` is `None`, else as they stood at `at`.
 ///
-/// Now, each source's current trunk version holds them; at `at`, the index
-/// names the sources whose interval holds `at`, and the trunk version each
+/// Now, each source's latest version holds them; at `at`, the index
+/// names the sources whose interval holds `at`, and the version each
 /// committed last at or before `at` holds them. Both are index probes, never a
 /// walk of a source's versions. A source under restriction of processing is
 /// left out, as every read path leaves it out (`vo_head.restricted_at`).
@@ -233,9 +233,9 @@ pub async fn reverse_of(
                 reverse_columns!(),
                 "CROSS JOIN LATERAL ( \
                      SELECT s.body, s.kind FROM version s \
-                     WHERE s.tier = h.tier AND s.vo_id = h.vo_id \
-                       AND s.committed_at <= $2 \
-                     ORDER BY s.committed_at DESC, s.sys_version DESC LIMIT 1 \
+                     WHERE s.tier = h.tier AND s.vo_id = h.vo_id AND ",
+                at_or_before!("s", "$2"),
+                " ORDER BY s.committed_at DESC, s.sys_version DESC LIMIT 1 \
                  ) AS v ",
                 relationships_of_v!(),
                 "AND t.target_party_id = $1 AND t.valid_from <= $2 \

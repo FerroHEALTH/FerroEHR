@@ -172,6 +172,7 @@ mod instances;
 mod item_tag_fixture;
 mod latest_head;
 mod latest_head_fan_out;
+mod latest_version;
 mod legal_marks;
 mod licence_id30_vectors;
 mod licence_stamp;

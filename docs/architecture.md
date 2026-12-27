@@ -96,8 +96,10 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   predicate and no close-out statement. Validity is derived from `committed_at`,
   which the RM already copies into every version from the contribution audit
   (RM common master06 §Committal and Audits): version *i* is valid over
-  `[committed_at_i, committed_at_i+1)`, and `version_at_time(t)` is the trunk
-  row with the greatest `committed_at` at or before `t`. A BRIN index on
+  `[committed_at_i, committed_at_i+1)`, and `version_at_time(t)` is the
+  version that was the latest at `t`: the head from its commit time on, before it
+  the row with the greatest `committed_at` at or before `t`, on any line, and of
+  those one commit wrote the one with the highest `sys_version`. A BRIN index on
   `committed_at` serves time-range listing on the append-only heap. A version
   whose content equals the preceding tip's (SHA-256 over the canonical body
   with the root `uid` removed, `version.content_digest`) writes its row, its
@@ -115,10 +117,12 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   govern: our own design.
 - **`vo_head`** — the one mutable row per versioned object, and the only row a
   commit updates. It answers every "what is current" question in one
-  primary-key probe: `trunk_head_sys_version` IS `LATEST_VERSION`,
-  `head_sys_version` the RM's `latest_version`, plus the lifecycle state, the
+  primary-key probe: `trunk_head_sys_version` IS `LATEST_VERSION`, the
+  version added last on the trunk or a branch (RM common
+  `VERSIONED_OBJECT.latest_version`, #8318), `head_sys_version` is the highest
+  ordinal, which the next commit counts on from, plus the lifecycle state, the
   template, the tier, the archive marker and the restriction and retention
-  marks. `trunk_head_content_key` is the trunk head's `content_key`, and a
+  marks. `trunk_head_content_key` is that version's `content_key`, and a
   `LATEST_VERSION` read joins the node rows on it, so a node row an
   identical-content chain shares links to the one head and reaches the
   version row through the head's key. The version partitions declare a
@@ -140,21 +144,21 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   None of the columns a commit changes appears in an index, which is the
   condition PostgreSQL 18 §"Heap-Only Tuples (HOT)" states for a heap-only
   update; `fillfactor = 90` reserves the same-page room. `root_archetype` is
-  the trunk head's root archetype, so the judged read of a COMPOSITION
+  the latest version's root archetype, so the judged read of a COMPOSITION
   reads the head row and the version row by key and no other row of either
-  when the version is the trunk head: the head's facts come off the head,
+  when the version is the latest: the head's facts come off the head,
   the version row gives the origins, and the read selects the version's
   `content_digest`, the policy and definition revisions once and the
   settings revision (#7556). `episodes` holds the
-  episodes of care a COMPOSITION trunk head is placed in (#6413): the
+  episodes of care a COMPOSITION's latest version is placed in (#6413): the
   `DV_IDENTIFIER` of each `openehr_access::episode` `ELEMENT` in
   `context.other_context`, kept as SHA-256 of its issuer, `0x00` and id,
   sorted, `NULL` when unplaced. The commit's one parse reads it beside the
   origins and the head upsert writes it in one of three statement variants:
   a placed version binds the array, a later COMPOSITION version placed in
   none clears it, and every other version runs a statement that names no
-  episodes. The import and archive load recompute it from the trunk
-  head's body. A placed persistent
+  episodes. The import and archive load recompute it from the
+  latest version's body. A placed persistent
   composition and a malformed episode are refused `422` on every write path
   (draft access control, Episodes of Care: our own design). A data scope
   naming episodes (`ACCESS_DATA_SCOPE.episodes`, #6416) compares the key of
@@ -281,7 +285,7 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   versions, heads and roots once each as materialized CTEs and joins them by
   key, and probes by key only for an entry's matches and the rows it serves.
   A count of `LATEST_VERSION` root objects with no other condition reads the
-  heads alone, since a head holds its trunk head's kind, owner, tier and
+  heads alone, since a head holds its latest version's kind, owner, tier and
   lifecycle state, and a step bound after a sorted page stops at its one row
   (#7707). A page of `LATEST_VERSION` roots sorted by their start time, with
   no other condition and only single-valued steps of the root selected, sorts
@@ -324,7 +328,7 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   judged on in one gate read (`version_repo::gate`, #6256): the EHR's
   existence, `is_modifiable`, restriction mark and settings revision with the
   policy and definition revisions, the database `now()` the commit stamps, and
-  per target object its trunk tip, next ordinal and restriction mark, with the
+  per target object its latest version, next ordinal and restriction mark, with the
   stored template and first root of an update, the content identity of the
   version a delete deletes, which its access record is classified by, the
   template of the version a delete addresses, in whichever EHR it lives,
@@ -379,7 +383,7 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   durable (#7557).
   A CONTRIBUTION of at most eight COMPOSITION members (`SET_LIMIT`, set by
   measured planning and execution time), every modify and delete naming the
-  trunk tip this server created, is planned before any read, judged on one
+  latest version, one this server continues, is planned before any read, judged on one
   gate read of the EHR and every target (`gate::Shape::Members`), and written
   by one guarded statement that repeats the single write's audit, version,
   head and node CTEs once per member (`guarded::commit_set`); any other set
@@ -501,12 +505,12 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
     it as it stood when that version was committed. The `ETag` of each of
     those responses names that version, so one version has one document.
   - `party_relationship_target` keeps one row per interval over which a source
-    party's trunk named the target (`valid_from`, `valid_to`, open while the
-    current trunk version names it), written incrementally in the commit
-    transaction and rebuilt from the stored trunk versions by an import or an
+    party named the target (`valid_from`, `valid_to`, open while the
+    latest version names it), written incrementally in the commit
+    transaction and rebuilt from the stored versions by an import or an
     archive load (`storage::party_reverse::rebuild`). A point-in-time read is
     an indexed probe of the intervals plus one indexed lookup of each source's
-    trunk version at that instant, never a walk of a source's versions.
+    version at that instant, never a walk of a source's versions.
   - The stable profile carries the list in the body of every PARTY
     representation, canonical JSON and XML. The development profile does not:
     ITS-JSON publishes no RM 1.2.0 schema, its released schemas are generated
@@ -988,10 +992,10 @@ comparisons of one leaf share one anchor, so a window reads the rows inside
 it. A `matches` over a list of strings reads as the equalities it lists
 (QUERY master03 §matches), so it takes the equality anchor with the members
 as an `IN` list, when every member could anchor its equality (#6084). In a
-demographic query that reads the trunk head, an equality of a party's
+demographic query that reads the latest version, an equality of a party's
 `relationships/target/id/value` with a text that names a party enters
 through the open rows of `party_relationship_target`, which hold the party
-each trunk head's relationships name, as the commit derives it (root before
+each latest version's relationships name, as the commit derives it (root before
 `::`, case-folded, a hyphenated UUID); the comparison keeps its exact text,
 and under `ALL_VERSIONS` or a version predicate it has no entry (#6090). An
 equality's anchor always applies. A range may keep most of the store,
@@ -1467,7 +1471,7 @@ which is what makes an optional stage safe to disable:
    linked to an `EHR` source has that source's id as its EHR id, and since an
    admitted object is one its EHR reaches, the head condition of the linked
    root decides the source's EHR too, so neither repeats the probe. The head
-   row carries the root archetype of the trunk head (`vo_head.root_archetype`,
+   row carries the root archetype of the latest version (`vo_head.root_archetype`,
    written by every commit and import, `clinical/0003_baseline_change_control.sql`),
    which an archetype or category scope compares instead of probing the root
    node row. A condition whose every known class, closed verdict and default

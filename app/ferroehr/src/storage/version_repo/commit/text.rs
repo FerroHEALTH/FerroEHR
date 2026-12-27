@@ -47,7 +47,6 @@ pub(in crate::storage::version_repo) fn version_ctes(
         kind: p(1),
         ehr,
         ordinal: p(2),
-        branch: p(4),
         lifecycle: p(6),
         template: p(9),
         archetype: p(19),

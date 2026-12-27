@@ -60,10 +60,10 @@ macro_rules! audit_of_version {
 /// added later is not. The body is the row's `v.body`; `NULL` is a logically
 /// deleted version (master06 §Logical Deletion).
 macro_rules! version_select {
-    ($tail:literal) => {
+    ($tail:expr) => {
         version_select!(""; $tail)
     };
-    ($head:expr; $tail:literal) => {
+    ($head:expr; $tail:expr) => {
         concat!(
             "SELECT ",
             $head,
@@ -99,7 +99,7 @@ macro_rules! version_beside_head {
 /// its commit audit `a` and its attestations `att`, with `$revisions`
 /// selecting the revisions [`access_revision`] names.
 ///
-/// The root node's `archetype_node_id` of the trunk head is the head row's
+/// The root node's `archetype_node_id` of the latest version is the head row's
 /// `root_archetype`, written at commit, so only another version's is read
 /// from its root node (#7556).
 macro_rules! version_columns {

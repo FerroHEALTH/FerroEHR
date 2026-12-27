@@ -45,10 +45,9 @@ pub struct TipRow {
     /// Whether the version was copied from another system (an
     /// `IMPORTED_VERSION`, RM common master06 §Copying).
     pub imported: bool,
-    /// Whether this version is still the tip of its own lineage: no later
-    /// commit ordinal exists under the same branch number (RM common master06
-    /// §The 'Virtual Version Tree' — a branch fork does not supersede the
-    /// trunk).
+    /// Whether this version is still the tip of its own line: no later commit
+    /// ordinal exists on the trunk, or on the same branch of the same fork (RM
+    /// common master06 §The 'Virtual Version Tree').
     pub open: bool,
 }
 
@@ -114,14 +113,20 @@ macro_rules! thaw_cte {
 /// Whether the row `t` is still the tip of its own lineage.
 ///
 /// The store is append-only, so there is no open-ended validity interval to
-/// test: a version is superseded exactly when a later commit ordinal exists
-/// under the same branch number. A fork onto a branch carries a branch number
-/// of its own and therefore does not supersede the trunk (RM common master06
-/// §The 'Virtual Version Tree').
+/// test: a version is superseded exactly when a later commit ordinal exists on
+/// its line, the trunk or one branch of one fork (RM common master06 §The
+/// 'Virtual Version Tree'). Two systems can each have a branch of one number at
+/// one fork, told apart by the id that created them (§Distributed Versioning);
+/// the versions committed here are one line whatever id this system had (§Moving
+/// Version Containers).
 macro_rules! is_lineage_tip {
     () => {
         "NOT EXISTS (SELECT 1 FROM src s \
-         WHERE s.branch_number = t.branch_number AND s.sys_version > t.sys_version)"
+         WHERE s.branch_number = t.branch_number AND s.sys_version > t.sys_version \
+           AND (t.branch_number = 0 \
+                OR (s.trunk_version = t.trunk_version \
+                    AND (lower(s.creating_system_id) = lower(t.creating_system_id) \
+                         OR NOT (s.imported OR t.imported)))))"
     };
 }
 
@@ -273,12 +278,12 @@ struct Composed {
 }
 
 /// What a discard of `vo_id` is judged on: the template and the canonical
-/// body of its trunk head, and the instant its first version was committed.
+/// body of its latest version, and the instant its first version was committed.
 #[derive(Debug, Clone)]
 pub struct Dispensed {
-    /// The trunk head's template.
+    /// The latest version's template.
     pub template: Option<String>,
-    /// The trunk head's canonical body, `None` for a deleted head.
+    /// The latest version's canonical body, `None` for a deleted head.
     pub body: Option<String>,
     /// When the object's first version was committed.
     pub first_committed: jiff::Timestamp,

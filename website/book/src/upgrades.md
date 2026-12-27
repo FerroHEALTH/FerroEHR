@@ -81,6 +81,17 @@ How to move a running deployment to a new release, and how long a release is sup
   The times grow with the number of versions, and your disks and data differ.
   Restore a backup into a copy of the database, start the new release against
   the copy, time it, and choose a quiet moment by what you find.
+- **The latest version can be a branch from v6.0.0-rc18 on.** A composition, an
+  `EHR_STATUS` or a directory that was received from another system and changed
+  here is read as changed. The clinical migration `0028` and the party migration
+  `0030` build one index over the versions each. Commits wait until it is built
+  and reads go on. Expect a few seconds per million versions on local disks, and
+  up to half a minute on slow ones: the build reads the version table once and
+  sorts 24 bytes a row. This is an estimate, not a measurement. The first start
+  then moves each object that has a branch to its latest version, 200 in one
+  transaction, and logs how many moved. An object without a branch is not touched.
+  In a rolling upgrade, restart one replica once the last old one has stopped,
+  since an old replica still writes the head of the trunk.
 - **The chart's production overlay asks for a new Secret per cluster from
   v6.0.0-rc17 on.** The serving pod checks the schema on a login of its own, so that it
   no longer holds the migrator's. Before you upgrade with `values-production.yaml`,

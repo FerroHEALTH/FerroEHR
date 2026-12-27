@@ -51,7 +51,7 @@ pub const ALL_VERSION_META_SQL: &str = concat!(
 );
 
 /// The statement [`current_version_meta_scoped`] runs: the `ETag`/`If-Match`
-/// identity of one EHR-owned object's current trunk version.
+/// identity of one EHR-owned object's latest version.
 pub const CURRENT_VERSION_META_SCOPED_SQL: &str = "SELECT v.vo_id, v.trunk_version, v.branch_number, v.branch_version, \
      v.creating_system_id, a.time_committed \
      FROM version v JOIN commit_audit_facts a ON a.id = v.commit_audit_id \
@@ -206,8 +206,8 @@ pub async fn commit_bounds(
         .map(|(c, m)| (owner, c.to_jiff(), m.to_jiff(), restricted)))
 }
 
-/// The stored `template_id` of one version of an object — the current open
-/// trunk version when `tree` is `None`, else the addressed `VERSION_TREE_ID`.
+/// The stored `template_id` of one version of an object — the
+/// latest version when `tree` is `None`, else the addressed `VERSION_TREE_ID`.
 ///
 /// Outer `None`: no such version; inner `None`: the version carries no template
 /// (non-COMPOSITION).
@@ -350,7 +350,7 @@ const CREATING_SYSTEM_SQL: &str = "SELECT creating_system_id FROM version WHERE 
 // ── current-version identity reads ────────────────────────────────────────────
 
 /// The current version of an EHR-owned object of one kind: its `vo_id` and
-/// `VERSION_TREE_ID` column ints, from the current open trunk row
+/// `VERSION_TREE_ID` column ints, from the latest version
 /// (the head row's `trunk_head_sys_version`).
 #[derive(Debug, Clone)]
 pub struct CurrentVoRow {
@@ -402,7 +402,7 @@ pub async fn current_vo(
 /// stored per-version `creating_system_id` + the audit `time_committed`),
 /// **without** node reassembly or the attestation read the
 /// full [`crate::storage::version_repo::read::read_one`] pays. `None` when the
-/// object has no current trunk version. The version identity is RM common
+/// object has no latest version. The version identity is RM common
 /// master06 §Version Identification; the commit instant is master06 §Committal
 /// and Audits.
 #[derive(Debug, Clone)]
@@ -438,7 +438,7 @@ pub(in crate::storage) fn current_meta_row(row: &PgRow) -> Result<CurrentMeta, S
     })
 }
 
-/// The current trunk version's metadata for an EHR's object of `kind`.
+/// The latest version's metadata for an EHR's object of `kind`.
 ///
 /// # Errors
 /// Returns [`StorageError::Database`] on a driver failure.
@@ -463,7 +463,7 @@ pub async fn current_version_meta_by_kind(
     Ok(Some(current_meta_row(&row)?))
 }
 
-/// The current trunk version's metadata for one EHR's object, by `vo_id`.
+/// The latest version's metadata for one EHR's object, by `vo_id`.
 ///
 /// Scoped to that one EHR in a single `version`⋈`audit` statement (no node
 /// reassembly), returning `None` when the object is not the EHR's (a foreign or
@@ -489,7 +489,7 @@ pub async fn current_version_meta_scoped(
     Ok(Some(current_meta_row(&row)?))
 }
 
-/// The current trunk version's metadata of a demographic versioned object,
+/// The latest version's metadata of a demographic versioned object,
 /// read in one `version` and `audit` statement without node reassembly.
 ///
 /// `ehr_id IS NULL` scopes the read to the demographic repository (our own

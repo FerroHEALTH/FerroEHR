@@ -1009,7 +1009,7 @@ impl Builder<'_> {
     }
 
     /// Binds the version scope of an `OR`/`NOT CONTAINS` branch's own version
-    /// row `voa` through [`bind_head`]: the trunk head under `LATEST_VERSION`,
+    /// row `voa` through [`bind_head`]: the latest version under `LATEST_VERSION`,
     /// every version under `ALL_VERSIONS`.
     ///
     /// # Errors
@@ -1042,7 +1042,7 @@ impl Builder<'_> {
     /// `EHR` is not a `node` and `EHR_STATUS` is a *separate* VO (RM 1.2.0
     /// `EHR.ehr_status`), so this is an engine-level join on the store, not a
     /// node-tree walk: `version.ehr_id = ehr.id`, `kind = 'EHR_STATUS'`, the
-    /// object's trunk head, root node (`num = 0`). Every
+    /// object's latest version, root node (`num = 0`). Every
     /// EHR has exactly one current `EHR_STATUS`, so the inner join is 1:1. The
     /// population/`ehr_id` gates already constrain the `ehr` row, so the joined
     /// status inherits that scope transitively (no separate gating).
@@ -1059,7 +1059,7 @@ impl Builder<'_> {
         let node_link = col(&node, Node::VoId)
             .eq(col(&vo, VersionRow::VoId))
             .and(col(&node, Node::SysVersion).eq(node_key(&vo, &VersionScope::Latest)));
-        // Current = latest trunk (master06 latest_trunk_version), the head
+        // Current = the latest version (RM common latest_version), the head
         // bound before the node row that joins its content key.
         if self.streaming {
             self.q.join_as(

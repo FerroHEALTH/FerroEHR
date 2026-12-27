@@ -36,7 +36,7 @@ use crate::versioning::wire::version_envelope;
 
 impl FerroEhrService {
     /// The current version `(vo_id, VERSION_TREE_ID)` of an EHR's object of a
-    /// given [`Kind`], if any — the trunk head the object's head row names.
+    /// given [`Kind`], if any: the latest version, which the object's head row names.
     ///
     /// The `version` current-row read is a storage seam
     /// ([`crate::storage::version_repo::meta::current_vo`]; no openEHR spec governs

@@ -463,12 +463,12 @@ async fn version_at_time_probes_the_descending_commit_index() {
     tx.rollback().await.expect("roll the explain back");
 
     let scans = scans(&plan);
-    // H3: the trunk row in force at an instant is one descending probe on
-    // (vo_id, committed_at DESC) WHERE branch_number = 0.
+    // H3: the version that was the latest at an instant is one descending probe on
+    // (vo_id, committed_at DESC).
     assert!(
         scans
             .iter()
-            .any(|scan| scan.index.as_deref() == Some("idx_version_hot_trunk_at_time")),
+            .any(|scan| scan.index.as_deref() == Some("idx_version_hot_at_time")),
         "H3: version_at_time is served by its own descending commit index:\n{}",
         render(&scans)
     );
@@ -1204,7 +1204,7 @@ fn assert_head_join_by_key(scans: &[Scan]) {
     for version in on(scans, "version_hot") {
         assert_ne!(
             version.index.as_deref(),
-            Some("idx_version_hot_trunk_at_time"),
+            Some("idx_version_hot_at_time"),
             "#3453: LATEST_VERSION must not walk the trunk through the at-time index:\n{}",
             render(scans)
         );

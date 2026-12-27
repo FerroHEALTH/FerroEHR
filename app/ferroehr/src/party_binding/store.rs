@@ -113,16 +113,16 @@ pub(crate) struct Held {
 }
 
 impl Held {
-    /// What the statement of a write carrying `party` held, its version
-    /// becoming the head in `head_lifecycle` when it holds one.
+    /// What the statement of a write carrying `party` held, its version the
+    /// head in the lifecycle state `head_lifecycle`.
     pub(crate) fn of(
         party: Option<&crate::storage::version_repo::guarded::PartySync>,
-        head_lifecycle: Option<&str>,
+        head_lifecycle: &str,
     ) -> Self {
         party.map_or_else(Self::default, |party| Self {
             key_space: party.key_space,
             reverse: party.reverse.is_some(),
-            head_lifecycle: head_lifecycle.map(str::to_owned),
+            head_lifecycle: Some(head_lifecycle.to_owned()),
             prior: Some(party.prior.clone()),
         })
     }

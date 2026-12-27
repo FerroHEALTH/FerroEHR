@@ -8,7 +8,7 @@ use crate::ids::VoId;
 use crate::storage::error::StorageError;
 use crate::storage::stored_text::body_of;
 
-/// The canonical JSON text of the trunk head of `vo_id`; `None` for a logical
+/// The canonical JSON text of the latest version of `vo_id`; `None` for a logical
 /// deletion and for an object the store does not hold.
 ///
 /// # Errors

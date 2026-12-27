@@ -18,6 +18,7 @@ use crate::ids::{EhrId, VoId};
 use crate::storage::access_facts::{HeadFacts, with_episodes};
 use crate::storage::error::StorageError;
 use crate::storage::stored_text::body_of;
+use crate::versioning::object_version_id::TreeId;
 
 /// Which access marks a read honours besides the restriction register, which
 /// it always honours, and the access evaluator's decision, which it always
@@ -146,23 +147,50 @@ pub async fn ehr_access_excluded(pool: &PgPool, ehr_id: EhrId) -> Result<bool, S
     Ok(false)
 }
 
-/// The `sys_version`s of a version container, in order, each flagged with
-/// whether it is the current trunk version (`vo_head.trunk_head_sys_version`).
+/// A stored version's place in its container.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredPlace {
+    /// Its commit ordinal.
+    pub sys_version: i32,
+    /// Its place in the version tree.
+    pub(crate) tree: TreeId,
+    /// The system that created it.
+    pub system: String,
+    /// Whether it was copied from another system.
+    pub imported: bool,
+    /// Whether it is the latest version, the one the head row names.
+    pub is_latest: bool,
+}
+
+/// The place of every version of a container, in the order of their ordinals.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-pub async fn version_numbers(pool: &PgPool, vo_id: VoId) -> Result<Vec<(i32, bool)>, StorageError> {
+pub async fn version_places(pool: &PgPool, vo_id: VoId) -> Result<Vec<StoredPlace>, StorageError> {
     let rows = sqlx::query(
-        "SELECT sys_version, EXISTS(SELECT 1 FROM vo_head h \
+        "SELECT sys_version, trunk_version, branch_number, branch_version, creating_system_id, \
+                wrapped_original IS NOT NULL AS imported, EXISTS(SELECT 1 FROM vo_head h \
              WHERE h.vo_id = version.vo_id \
-               AND h.trunk_head_sys_version = version.sys_version) AS is_current \
+               AND h.trunk_head_sys_version = version.sys_version) AS is_latest \
          FROM version WHERE vo_id = $1 ORDER BY sys_version",
     )
     .bind(vo_id)
     .fetch_all(&mut *acquire(pool).await?)
     .await?;
     rows.iter()
-        .map(|r| Ok((r.try_get("sys_version")?, r.try_get("is_current")?)))
+        .map(|r| {
+            Ok(StoredPlace {
+                sys_version: r.try_get("sys_version")?,
+                tree: TreeId::from_columns(
+                    r.try_get("trunk_version")?,
+                    r.try_get("branch_number")?,
+                    r.try_get("branch_version")?,
+                ),
+                system: r.try_get("creating_system_id")?,
+                imported: r.try_get("imported")?,
+                is_latest: r.try_get("is_latest")?,
+            })
+        })
         .collect()
 }
 

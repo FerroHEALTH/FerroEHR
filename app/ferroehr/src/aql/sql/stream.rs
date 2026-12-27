@@ -678,7 +678,7 @@ impl Builder<'_> {
     }
 
     /// Whether the statement reads nothing of its root's version row but what
-    /// the trunk head's row holds: it only counts its `LATEST_VERSION` root
+    /// the latest version's row holds: it only counts its `LATEST_VERSION` root
     /// objects ([`StreamPlan::counts_roots`]), with no condition on the root
     /// and no WHERE clause, so the spine reads the named EHRs' heads alone
     /// ([`Builder::named_trunk_heads`], #7707).

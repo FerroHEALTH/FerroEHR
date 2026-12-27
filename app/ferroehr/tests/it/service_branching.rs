@@ -26,7 +26,7 @@ use crate::fixtures::{composition, uv};
 /// `creating_system_id` every non-import write records.
 const LOCAL: &str = ferroehr::service::DEFAULT_SYSTEM_ID;
 /// The pretend foreign system a copied version tree originates from.
-const FOREIGN: &str = "sysA.example.org";
+pub(crate) const FOREIGN: &str = "sysA.example.org";
 
 /// A CONTRIBUTION body modifying one composition (`251|modification|`).
 fn modify_contribution(data: &Value, preceding: &str) -> Value {
@@ -45,8 +45,7 @@ fn modify_contribution(data: &Value, preceding: &str) -> Value {
 
 /// A whole-EHR, ALL-versions `EXTRACT_SPEC` (RM `ehr_extract` master04
 /// `EXTRACT_VERSION_SPEC.include_all_versions`) — the full-tree copy the
-/// latest-only `export_ehrs` deliberately is not (latest = the latest TRUNK
-/// version, master06).
+/// latest-only `export_ehrs` deliberately is not.
 fn all_versions_spec(ehr: ferroehr::ids::EhrId) -> Value {
     json!({
         "_type": "EXTRACT_SPEC",
@@ -86,7 +85,7 @@ fn all_versions_spec(ehr: ferroehr::ids::EhrId) -> Value {
 /// every version identity to the FOREIGN system — producing the extract a copy
 /// from another openEHR system would carry (RM common master06 §Copying: the
 /// `creating_system_id` identifies the system of original creation).
-async fn foreign_extract(svc: &FerroEhrService) -> (Value, String) {
+pub(crate) async fn foreign_extract(svc: &FerroEhrService) -> (Value, String) {
     let source = crate::fixtures::create_ehr(svc).await;
     let v1 = svc
         .create_composition(source, uv(&composition("v1"), "249", None))
@@ -115,7 +114,7 @@ async fn foreign_extract(svc: &FerroEhrService) -> (Value, String) {
 
 /// Import the foreign extract into a fresh EHR id on `svc`, returning
 /// (target ehr id, composition vo id).
-async fn import_foreign(
+pub(crate) async fn import_foreign(
     svc: &FerroEhrService,
     extract: Value,
     vo: &str,
@@ -168,8 +167,9 @@ async fn modifying_an_imported_foreign_version_forks_a_branch() {
         "a local modification of a foreign version forks branch t.1.1"
     );
 
-    // (2) The container current (latest trunk, master06 latest_trunk_version)
-    // is STILL the imported foreign trunk v2 — the branch coexists.
+    // (2) The latest version is the one added last, "on trunk or any branch" (RM
+    // common VERSIONED_OBJECT.latest_version), which composition_get answers
+    // without a version_at_time (ITS-REST).
     let current = svc
         .read_composition_raw(target, vo_id, None)
         .await
@@ -177,8 +177,8 @@ async fn modifying_an_imported_foreign_version_forks_a_branch() {
         .expect("current composition");
     assert_eq!(
         current["uid"]["value"].as_str().unwrap(),
-        foreign_tip,
-        "the trunk tip stays current; a fork does not supersede it"
+        branch_uid,
+        "the correction made here is the latest version"
     );
 
     // (3) The branch version is addressable by its full OBJECT_VERSION_ID and
@@ -440,12 +440,14 @@ async fn a_version_tree_with_branches_reexports_and_reimports_whole() {
     assert_eq!(ov["_type"], json!("IMPORTED_VERSION"));
     assert_eq!(ov["item"]["uid"]["value"], json!(branch_uid));
     assert_eq!(ov["item"]["_type"], json!("ORIGINAL_VERSION"));
-    let trunk = third_svc
+    let latest = third_svc
         .read_composition_raw(third, vo_id, None)
         .await
         .map(|r| r.body.into_value().expect("the stored COMPOSITION decodes"))
-        .expect("re-imported trunk current");
-    assert_eq!(trunk["uid"]["value"].as_str().unwrap(), foreign_tip);
+        .expect("the latest re-imported version");
+    // The branch was made after the trunk version it starts from, so of the versions
+    // this import added it is the last (RM common VERSIONED_OBJECT.latest_version).
+    assert_eq!(latest["uid"]["value"].as_str().unwrap(), branch_uid);
 }
 
 /// `ALL_VERSIONS` returns the BRANCH row beside the trunk ones: the version
@@ -497,9 +499,9 @@ async fn all_versions_returns_the_branch_row_beside_the_trunk() {
         uids.contains(&format!("{vo_id}::{FOREIGN}::2")),
         "the trunk tip is in it too: {uids:?}"
     );
-    // …and the branch is NOT in the LATEST_VERSION result, which is the trunk
-    // head alone (master06 §The 'Virtual Version Tree': a fork does not
-    // supersede the trunk).
+    // LATEST_VERSION is "only the latest version of each versioned object" (QUERY
+    // AQL master03 §Version predicate), and the latest is the one added last, "on
+    // trunk or any branch" (RM common VERSIONED_OBJECT.latest_version).
     let latest = svc
         .execute_aql(
             "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c",
@@ -522,7 +524,7 @@ async fn all_versions_returns_the_branch_row_beside_the_trunk() {
         .collect();
     assert_eq!(
         latest_uids,
-        vec![format!("{vo_id}::{FOREIGN}::2")],
-        "LATEST_VERSION is the trunk head alone"
+        vec![format!("{vo_id}::{LOCAL}::2.1.1")],
+        "LATEST_VERSION is the branch version alone"
     );
 }

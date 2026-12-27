@@ -459,7 +459,7 @@ pub(crate) struct DemographicCurrent {
     pub(crate) deleted: bool,
 }
 
-/// Resolve the current trunk version of a demographic object, or `None` if it
+/// Resolve the latest version of a demographic object, or `None` if it
 /// has no current version (or the stored kind is unrecognized).
 ///
 /// # Errors

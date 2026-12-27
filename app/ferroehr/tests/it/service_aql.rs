@@ -880,7 +880,9 @@ async fn archetype_predicate_child_releases_follow_their_own_parent_release() {
 )]
 async fn all_versions_includes_a_branch_row() {
     use ferroehr::ids::{EhrId, VoId};
-    use ferroehr::storage::version_repo::import::{VerbatimVersionRow, insert_versions_verbatim};
+    use ferroehr::storage::version_repo::import::{
+        VerbatimVersionRow, insert_versions_verbatim, sync_heads,
+    };
 
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
@@ -939,18 +941,25 @@ async fn all_versions_includes_a_branch_row() {
     .execute(&pool)
     .await
     .expect("the branch version's node rows");
+    let mut conn = pool.acquire().await.expect("connection");
+    sync_heads(&mut conn, &[VoId(vo)])
+        .await
+        .expect("the head row follows, as an import has it");
+    drop(conn);
 
-    // LATEST_VERSION is the trunk head and does not see the branch.
+    // LATEST_VERSION is "only the latest version of each versioned object" (QUERY
+    // AQL master03 §Version predicate), the one added last "on trunk or any branch"
+    // (RM common VERSIONED_OBJECT.latest_version).
     let r = run_aql(
         &svc,
-        "SELECT COUNT(*) FROM EHR e CONTAINS COMPOSITION c",
+        "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c",
         ehr_scope(&ehr_id),
     )
     .await;
     assert_eq!(
-        rows(&r)[0][0],
-        json!(1),
-        "LATEST_VERSION → the trunk head alone"
+        json!(rows(&r)),
+        json!([[format!("{vo_id}::{system}::1.1.1")]]),
+        "LATEST_VERSION → the branch version alone"
     );
 
     // ALL_VERSIONS applies no lineage filter: the branch row is a version too.

@@ -57,6 +57,7 @@ mod directory_commit;
 mod episodes;
 mod folder_refs;
 pub(in crate::service) mod kind_rules;
+mod latest_heads;
 pub(in crate::service) mod meta;
 pub mod object;
 pub mod read_ahead;

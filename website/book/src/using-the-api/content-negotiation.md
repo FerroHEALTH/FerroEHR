@@ -365,8 +365,9 @@ when the served artefact changes.
 > three-part tree id (`…::2.1.1`). Treat the version id as an opaque token
 > (echo it back in `If-Match` exactly as received) and it works the same for
 > trunk and branch versions. `ALL_VERSIONS` queries and version reads return
-> branch versions alongside trunk ones; the *latest* version of an object is
-> always the latest trunk version.
+> branch versions alongside trunk ones. The *latest* version of an object is the
+> one added last, on the trunk or a branch: a read by object id, a query, a list
+> and `If-Match` all mean that one. The next change of `…::2.1.1` is `…::2.1.2`.
 
 ## Imported versions
 

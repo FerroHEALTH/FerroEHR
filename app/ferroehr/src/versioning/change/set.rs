@@ -31,7 +31,7 @@ pub(crate) struct Member {
     pub(crate) audit: AuditInput,
     /// What the member commits.
     pub(crate) change: Change,
-    /// The object's trunk tip and next ordinal (none for a create).
+    /// The object's latest version and next ordinal (none for a create).
     pub(crate) placement: Option<Placement>,
     /// The object's head ordinal, which the statement requires unchanged.
     pub(crate) head: Option<i32>,

@@ -144,8 +144,14 @@ the imported version's fork point, and the new version id carries a three-part
 tree id (`…::2.1.1`) rather than a plain trunk number.
 
 Branch versions are served at the same URLs as trunk ones and appear in the
-revision history and in `ALL_VERSIONS` queries; the *latest* version of an object
-is always the latest trunk version. See
+revision history and in `ALL_VERSIONS` queries. The *latest* version of an object
+is the one added last, on the trunk or a branch, so a correction made here is what
+every read answers. A version of the trunk that is imported later is the latest
+from then on, and it does not hold the change made here until somebody merges the
+two. The versions one import brings are added in the order they were committed
+where they come from. An extract that asks for the latest version carries, with a
+branch version, the versions before it on the branch and the trunk version it
+starts from. See
 [Content negotiation & errors](../using-the-api/content-negotiation.md) for how
 version ids read on the wire. So importing a copy of a record that has diverged
 on two systems is supported, and the divergence stays visible in the version tree

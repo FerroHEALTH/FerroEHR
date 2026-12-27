@@ -14,6 +14,7 @@ use std::path::Path;
 use uuid::Uuid;
 
 use super::archived_access::for_archived_ehr;
+use super::heads::heads;
 use super::{
     ArchiveReader, DemographicRecord, EhrRecord, Manifest, archive_refusal,
     resolve_demographic_documents, resolve_version_documents,
@@ -24,7 +25,6 @@ use crate::party_binding::grants::derive::GrantFacts;
 use crate::service::FerroEhrService;
 use crate::service::admin::types::ExportFormat;
 use crate::storage::access_projection::EhrSubject;
-use crate::storage::dump_repo::VersionRecord;
 use crate::versioning::Kind;
 use crate::versioning::episode::{self, EpisodeKey};
 
@@ -63,20 +63,6 @@ impl FerroEhrService {
         }
         Ok(())
     }
-}
-
-/// The head version of each versioned object in `versions`.
-fn heads(versions: &[VersionRecord]) -> impl Iterator<Item = &VersionRecord> {
-    let mut by_object: BTreeMap<_, &VersionRecord> = BTreeMap::new();
-    for version in versions {
-        let newer = by_object
-            .get(&version.vo_id)
-            .is_none_or(|head| version.sys_version > head.sys_version);
-        if newer {
-            by_object.insert(version.vo_id, version);
-        }
-    }
-    by_object.into_values()
 }
 
 /// The archived EHRs whose COMPOSITION versions are placed, each with its
@@ -152,7 +138,10 @@ fn archived_episodes(
             {
                 continue;
             }
-            for head in heads(&record.versions).filter(|v| !v.body.is_null()) {
+            for head in heads(&record.versions, &record.audits) {
+                if head.body.is_null() {
+                    continue;
+                }
                 let facts = GrantFacts::of(Kind::PartyRelationship, &head.body);
                 let Some(person) = facts.care_source else {
                     continue;

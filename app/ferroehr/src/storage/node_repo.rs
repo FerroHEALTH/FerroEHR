@@ -214,7 +214,7 @@ pub async fn read_version_canonical(
 ///
 /// Clears the `content_sys_version` a shared-content commit set (#4415), and
 /// points the head's content key at the version's own rows when the version
-/// is the trunk head (#4944).
+/// is the latest version (#4944).
 ///
 /// # Errors
 ///

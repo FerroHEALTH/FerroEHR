@@ -239,8 +239,7 @@ pub enum AqlFeatureError {
     )]
     UnsupportedContainment(String, String),
 
-    /// Branch (non-trunk) version addressing. Trunk-only per the storage design
-    /// NOTE. QUERY §Predicates/Standard predicate (version).
+    /// Branch (non-trunk) version addressing. QUERY §Predicates/Standard predicate (version).
     #[error("branch version addressing is not supported (trunk-only; QUERY §Predicates)")]
     BranchVersionAddressing,
 

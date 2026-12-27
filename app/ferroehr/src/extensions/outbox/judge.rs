@@ -13,7 +13,7 @@
 //! §`EHR_ACCESS` Class: "All access decisions to data in the EHR must be made
 //! in accordance with the policies and rules in this object"). An event whose
 //! verdict depends on the data is published only when every object its
-//! contribution committed a version of is admitted, each judged by its trunk
+//! contribution committed a version of is admitted, each judged by its
 //! head as a read judges it. An erasure, which names no contribution, is
 //! served whatever the erased EHR's settings were, since the controller
 //! tells each recipient of an erasure (GDPR Art. 19,

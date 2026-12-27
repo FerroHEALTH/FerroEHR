@@ -825,21 +825,26 @@ async fn a_trunk_position_is_unique_across_creating_systems_but_a_branch_id_is_n
     );
 }
 
-/// An as-of read resolves along the TRUNK.
+/// An as-of read answers the version that was the latest then, on the trunk or a
+/// branch.
 ///
-/// `VERSIONED_OBJECT.version_at_time` returns one version
-/// (`UML/classes/org.openehr.rm.common.versioned_object.adoc` §Functions), and
-/// only the trunk makes it unique. A container with branches and no trunk
-/// version has no as-of answer, a state RM common
-/// `master06-change_control_package.adoc` §Copying rules out.
+/// `VERSIONED_OBJECT.version_at_time` answers the version for a time, and
+/// `latest_version` "the most recently added version (i.e. on trunk or any
+/// branch)" (`UML/classes/org.openehr.rm.common.versioned_object.adoc`
+/// §Functions); ITS-REST `composition_get` answers the one with a
+/// `version_at_time` and the other without, so for now they are one version. A
+/// container with branches and no trunk version has no as-of answer, a state RM
+/// common `master06-change_control_package.adoc` §Copying rules out.
 #[tokio::test]
 #[expect(
     clippy::disallowed_methods,
     reason = "a test reads the database on a raw pool connection, outside any request"
 )]
-async fn an_as_of_read_resolves_along_the_trunk() {
+async fn an_as_of_read_answers_the_latest_version_of_that_time() {
     use ferroehr::ids::{EhrId, VoId};
-    use ferroehr::storage::version_repo::import::{VerbatimVersionRow, insert_versions_verbatim};
+    use ferroehr::storage::version_repo::import::{
+        VerbatimVersionRow, insert_versions_verbatim, sync_heads,
+    };
     use ferroehr::storage::version_repo::read::{Body, VersionAt, read_one};
 
     let db = testkit::db().await.expect("testkit database");
@@ -874,11 +879,21 @@ async fn an_as_of_read_resolves_along_the_trunk() {
     };
     let mut conn = pool.acquire().await.expect("connection");
 
-    // The seeded container's trunk version 1 was committed at `now()`; a branch
-    // tip live at the same instant does not displace it.
+    // The trunk version is moved to two hours ago and its branch to one hour ago.
     insert_versions_verbatim(&mut conn, &[branch_row(VoId(vo), 2)])
         .await
         .expect("branch beside the trunk");
+    sqlx::query(
+        "UPDATE version SET committed_at = now() - make_interval(hours => 3 - sys_version) \
+         WHERE vo_id = $1",
+    )
+    .bind(vo)
+    .execute(&pool)
+    .await
+    .expect("the versions move back");
+    sync_heads(&mut conn, &[VoId(vo)])
+        .await
+        .expect("the head row follows, as an import has it");
     // The server clock, not the test process's: `committed_at` is stamped by
     // the database, and a client/DB skew under parallel load races the at-time
     // read against the instants it is comparing. Same reasoning as
@@ -891,11 +906,21 @@ async fn an_as_of_read_resolves_along_the_trunk() {
     let read = read_one(&pool, VersionAt::Instant(VoId(vo), at), Body::Parsed)
         .await
         .expect("as-of read")
-        .expect("the trunk version is current at this instant");
+        .expect("the branch version is the latest at this instant");
+    assert_eq!(
+        (read.trunk_version, read.branch_number, read.branch_version),
+        (1, 1, 1),
+        "an as-of read for now returns the latest version, here on the branch"
+    );
+    let between = at - std::time::Duration::from_mins(90);
+    let read = read_one(&pool, VersionAt::Instant(VoId(vo), between), Body::Parsed)
+        .await
+        .expect("as-of read")
+        .expect("the trunk version was the latest before the branch");
     assert_eq!(
         (read.trunk_version, read.branch_number, read.branch_version),
         (1, 0, 0),
-        "an as-of read returns the TRUNK version, never a branch tip"
+        "before the branch was made the trunk version was the latest"
     );
 
     // A container with branches and no trunk version has no as-of answer — the

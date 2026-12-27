@@ -695,7 +695,7 @@ the `FROM` clause:
   `offset` and `fetch`, and the functions and aggregates of the clinical
   envelope apply unchanged.
 
-**What a row is.** The query reads the latest trunk version of each party. A
+**What a row is.** The query reads the latest version of each party. A
 logically deleted party, and a party under a restriction of processing, answers
 no row. `p/uid/value` is the version identifier the Demographic API returns.
 
@@ -860,7 +860,9 @@ FROM EHR e
         CONTAINS COMPOSITION c
 ```
 
-`LATEST_VERSION` (the default) reads only current trunk versions;
+`LATEST_VERSION` (the default) reads the version of each object that was added
+last. That is a branch version (`…::2.1.1`) when a version received from another
+system was changed here, and the received one is then read with `ALL_VERSIONS`.
 `ALL_VERSIONS` reads across history (including branch versions, where a version
 tree has any) so you can see how a record changed over time. A standard
 predicate on a version attribute selects the versions it holds for, with the

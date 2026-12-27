@@ -9,7 +9,7 @@
 //! version row and root node row, though it returns only the page. When the
 //! root carries no condition but its type, the statement has no WHERE clause
 //! and every SELECT column reads the root, the page is taken from the head
-//! rows, which hold the trunk head's kind, owner, tier and lifecycle state
+//! rows, which hold the latest version's kind, owner, tier and lifecycle state
 //! (`vo_head`), joined to the root keys `idx_node_hot_ehr_entry` holds, read
 //! index-only. The version row and the root row are then read by key for the
 //! page's rows alone, and every cell is selected after the page

@@ -1525,12 +1525,9 @@ async fn load_versions(
         .collect();
     version_repo::import::insert_versions_verbatim(tx, &rows).await?;
     drop(rows);
-    // The head row is a pure function of the version rows, so a whole-record
-    // load recomputes it once per object rather than maintaining it per insert.
-    let mut heads: Vec<VoId> = versions.iter().map(|v| v.vo_id).collect();
-    heads.sort_unstable();
-    heads.dedup();
-    version_repo::import::sync_heads(tx, &heads).await?;
+    let mut objects: Vec<VoId> = versions.iter().map(|v| v.vo_id).collect();
+    objects.sort_unstable();
+    objects.dedup();
     let mut node_batches = Vec::with_capacity(versions.len());
     for v in versions {
         if v.body.is_null() {
@@ -1555,6 +1552,9 @@ async fn load_versions(
         });
     }
     node_write::write_nodes_batch(tx, &node_batches).await?;
+    // The head row is a pure function of the version rows and the root nodes, so a
+    // whole-record load recomputes it once per object, after both are written.
+    version_repo::import::sync_heads(tx, &objects).await?;
     Ok(())
 }
 
@@ -1564,6 +1564,7 @@ mod archived_episodes;
 mod blobs;
 mod demographic_load;
 mod export;
+mod heads;
 mod one_at_a_time;
 mod references;
 #[cfg(test)]

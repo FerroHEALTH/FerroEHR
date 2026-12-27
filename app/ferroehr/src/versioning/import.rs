@@ -185,15 +185,11 @@ pub(crate) struct ImportContainer {
 }
 
 impl ImportContainer {
-    /// The version the import puts in force: the latest of the trunk for a kind
-    /// whose head is that, the one made last for every other
+    /// The version the import puts in force: the one made last
     /// ([`crate::versioning::latest`]). `None` when it lands none.
     pub(crate) fn head(&self) -> Option<&ImportVersion> {
         let mut versions: Vec<&ImportVersion> = self.versions.iter().collect();
         versions.sort_by_key(|v| (v.lineage(), v.tree.columns()));
-        if !self.kind.head_is_latest() {
-            return versions.into_iter().rfind(|v| v.tree.branch.is_none());
-        }
         let places: Vec<Place> = versions.iter().map(|v| v.place()).collect();
         made_in_order(&places)
             .into_iter()
@@ -669,7 +665,7 @@ fn order_as_made(versions: &mut Vec<ImportVersion>) {
 /// ([`append_to_existing_clone`]). With `skip_existing`, a container already
 /// held is left alone. Every version takes the import's own commit time, since
 /// "the commit times always reflect the local (more recent) act of committal"
-/// (master06 §Copying); the later in the tree is in force from it.
+/// (master06 §Copying); the one made last is in force from it.
 ///
 /// # Errors
 /// [`ServiceError::Conflict`] on a duplicated version identity, a foreign

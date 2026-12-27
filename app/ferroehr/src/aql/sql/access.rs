@@ -13,7 +13,7 @@
 //! verdict leaves to the EHR is read from the row's facts; an EHR of a class
 //! the condition does not know contributes no row. Each [`Pred`] reads the
 //! same row attributes the in-memory check reads: the object id, the
-//! template, the root archetype, the origins of the trunk head, its episodes
+//! template, the root archetype, the origins of the latest version, its episodes
 //! and its commit time. Every atom is null-safe, so a missing attribute decides by the
 //! polarity of the fact and never by SQL's unknown. No openEHR spec governs
 //! this: our own design (#5513, #5588).
@@ -32,7 +32,7 @@ use crate::access_eval::scope::{
 use crate::db::iden::{AccessSettings, Ehr, VersionRow, VoHead};
 use crate::versioning::episode::EpisodeKey;
 
-/// The alias of the trunk head version an origin probe reads.
+/// The alias of the latest version an origin probe reads.
 const TRUNK: &str = "access_trunk";
 /// The alias of the `ehr` row a conflict probe reads.
 const CONFLICT: &str = "access_conflict_ehr";
@@ -558,7 +558,7 @@ fn template_in(h: &str, templates: &[String]) -> Expr {
         .eq(Expr::from(PgFunc::any(Expr::val(templates.to_vec()))))
 }
 
-/// The root archetype of the trunk head of `h`, case-folded, is one of
+/// The root archetype of the latest version of `h`, case-folded, is one of
 /// `archetypes`; a head with no content is of none.
 ///
 /// The head row carries the root archetype (#5782), so this compares a column
@@ -580,7 +580,7 @@ fn in_fact(at: usize, text: Expr) -> Expr {
     Expr::cust_with_exprs("COALESCE($1 @> to_jsonb($2), false)", [fact_json(at), text])
 }
 
-/// The trunk head of `h` names one of `origins` among its originating
+/// The latest version of `h` names one of `origins` among its originating
 /// systems; a head nothing stamped is read by `polarity`.
 fn origin_in(h: &str, origins: &Held<Vec<String>>, polarity: Polarity) -> Expr {
     let named = match origins {
@@ -608,7 +608,7 @@ fn origin_in(h: &str, origins: &Held<Vec<String>>, polarity: Polarity) -> Expr {
     Expr::exists(probe)
 }
 
-/// The trunk head of `h` is placed in one of `episodes`; a head placed in
+/// The latest version of `h` is placed in one of `episodes`; a head placed in
 /// none is in none of them.
 fn episode_in(h: &str, episodes: &Held<Vec<EpisodeKey>>) -> Expr {
     match episodes {
@@ -629,7 +629,7 @@ fn episode_in(h: &str, episodes: &Held<Vec<EpisodeKey>>) -> Expr {
     }
 }
 
-/// The trunk head of `h` is placed in no episode or in one of `named`.
+/// The latest version of `h` is placed in no episode or in one of `named`.
 fn in_episodes(h: &str, named: &[EpisodeKey]) -> Expr {
     Expr::cust_with_exprs(
         "($1 IS NULL OR $1 && $2)",
@@ -661,7 +661,7 @@ fn category(h: &str, category: &CategoryMatch) -> Expr {
     )
 }
 
-/// The trunk head of `h` was committed inside `recorded`.
+/// The latest version of `h` was committed inside `recorded`.
 fn recorded_in(h: &str, recorded: &Recorded) -> Expr {
     let at = col(h, VoHead::CommittedAt);
     let mut atoms = Vec::new();

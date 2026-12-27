@@ -13,10 +13,6 @@ use std::collections::BTreeMap;
 
 use crate::versioning::object_version_id::TreeId;
 
-/// The kinds whose head row points at the latest trunk version; the head row of
-/// every other kind points at the latest version.
-pub(crate) const TRUNK_KINDS: [&str; 3] = ["COMPOSITION", "EHR_STATUS", "FOLDER"];
-
 /// A version's place in its tree and when it was committed where it was made.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Place {
@@ -85,6 +81,32 @@ pub(crate) struct Stored {
     pub(crate) committed_at: jiff::Timestamp,
     /// Its place, made when it was committed here unless it was imported.
     pub(crate) place: Place,
+}
+
+impl Stored {
+    /// The version `sys_version` at `tree`, created by `system` and committed here
+    /// at `committed_at`; `wrapped` is the time its wrapped original names, `None`
+    /// for a version made here.
+    pub(crate) fn new(
+        sys_version: i32,
+        committed_at: jiff::Timestamp,
+        tree: TreeId,
+        system: String,
+        wrapped: Option<&str>,
+    ) -> Self {
+        // NOTE: an import refuses an original without an instant, and a version made here has no
+        // wrapped original, so a time that does not read is the time it was committed here.
+        let made = wrapped.and_then(|made| made.parse().ok());
+        Self {
+            sys_version,
+            committed_at,
+            place: Place {
+                tree,
+                system,
+                made: made.unwrap_or(committed_at),
+            },
+        }
+    }
 }
 
 /// The ordinal of the version of `versions`, all of one object, that was added

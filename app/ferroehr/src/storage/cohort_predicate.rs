@@ -109,7 +109,7 @@ impl PredicateMatch<'_> {
 /// `$1` is the ELEMENT node code (case-folded), `$2` the archetype HRID of the
 /// archetyped ancestor (case-folded), matched through the nested-set interval
 /// that contains the element. The version predicate is the object's current
-/// trunk version — the head row's own answer — the same currency rule every
+/// version, the head row's own answer, the same currency rule every
 /// other read of this store uses, linked through the head's content key so an
 /// element row shared by a chain of identical versions is read once (#4944).
 macro_rules! predicate_statement {
@@ -219,7 +219,7 @@ mod tests {
 
     /// Every statement is the shared skeleton plus its own value clause, and
     /// none of them names another domain's schema or a clinical archetype.
-    /// The skeleton reads the current trunk version by linking the element
+    /// The skeleton reads the latest version by linking the element
     /// row to the head's content key, one head row per object (#4944).
     #[test]
     fn every_statement_is_a_constant_over_the_demographic_domain() {
