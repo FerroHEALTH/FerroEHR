@@ -386,3 +386,40 @@ async fn a_lift_that_was_cut_off_goes_on_where_it_stopped() {
         commits_of(&pool, ehr).await
     );
 }
+
+/// A reader that holds a page from the time an objection was overridden is
+/// refused its content once the override is withdrawn, so the next lift tells it
+/// again, also when the reader acknowledges the page after that.
+#[tokio::test]
+async fn a_page_held_while_an_objection_stands_again_loses_nothing() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (svc, _) = granted_feed(&pool).await;
+    let system = Reader::new(CallerKind::System, None);
+    let ehr = crate::fixtures::create_ehr(&svc).await;
+    committed(&svc, &pool, ehr, "note").await;
+    read_and_acknowledge(&svc, &pool, &system).await;
+    let object = async |objected: bool, ground: Option<&str>| {
+        svc.set_research_objection(ehr, objected, ground)
+            .await
+            .expect("the objection is recorded");
+    };
+    object(true, None).await;
+    object(true, Some("public interest")).await;
+    let page = envelopes(&svc, &system, 100).await;
+    let commits = commits_of(&pool, ehr).await;
+    assert_eq!(page.len(), commits.len(), "the override tells every commit");
+
+    object(true, None).await;
+    object(false, None).await;
+    let (last, _) = page.last().expect("a page");
+    svc.outbox_acknowledge(OutboxDomain::Clinical, READER, *last)
+        .await
+        .expect("the page is acknowledged");
+    assert_eq!(read_and_acknowledge(&svc, &pool, &system).await, commits);
+    assert_eq!(
+        read_and_acknowledge(&svc, &pool, &system).await,
+        Vec::<Value>::new(),
+        "and once"
+    );
+}

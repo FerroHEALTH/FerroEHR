@@ -56,7 +56,7 @@ pub(crate) enum Mark {
 pub(crate) struct Shown {
     /// The one document, or `None` for the whole EHR.
     document: Option<VoId>,
-    /// Since when the mark stands, for the whole EHR.
+    /// Since when the EHR is hidden, for the whole EHR.
     since: Option<jiff::Timestamp>,
     /// The documents a restriction of their own still hides.
     hidden: Vec<Uuid>,
@@ -116,15 +116,15 @@ pub(crate) async fn shown_by(
     ehr_id: EhrId,
     mark: Mark,
 ) -> Result<Option<Shown>, StorageError> {
-    let marks: Option<(Option<jiff_sqlx::Timestamp>, Option<jiff_sqlx::Timestamp>)> =
-        sqlx::query_as(
-            "SELECT restricted_at, \
-                 CASE WHEN research_objection_ground IS NULL THEN research_objected_at END \
+    let marks: Option<(bool, bool, Option<jiff_sqlx::Timestamp>)> = sqlx::query_as(
+        "SELECT restricted_at IS NOT NULL, \
+                 research_objected_at IS NOT NULL AND research_objection_ground IS NULL, \
+                 hidden_at \
              FROM ehr WHERE id = $1 FOR UPDATE",
-        )
-        .bind(ehr_id)
-        .fetch_optional(&mut *tx)
-        .await?;
+    )
+    .bind(ehr_id)
+    .fetch_optional(&mut *tx)
+    .await?;
     let mut hidden: Vec<Uuid> = sqlx::query_scalar(
         "SELECT DISTINCT vo_id FROM restriction \
          WHERE ehr_id = $1 AND vo_id IS NOT NULL AND lifted_at IS NULL ORDER BY vo_id",
@@ -133,9 +133,11 @@ pub(crate) async fn shown_by(
     .fetch_all(&mut *tx)
     .await?;
     let (document, since) = match (mark, marks) {
-        (Mark::Restriction(None), Some((Some(since), None)))
-        | (Mark::ResearchObjection, Some((None, Some(since)))) => (None, Some(since.to_jiff())),
-        (Mark::Restriction(Some(vo_id)), Some((None, None))) if hidden.contains(&vo_id.0) => {
+        (Mark::Restriction(None), Some((true, false, since)))
+        | (Mark::ResearchObjection, Some((false, true, since))) => {
+            (None, since.map(jiff_sqlx::Timestamp::to_jiff))
+        }
+        (Mark::Restriction(Some(vo_id)), Some((false, false, _))) if hidden.contains(&vo_id.0) => {
             hidden.retain(|held| *held != vo_id.0);
             (Some(vo_id), None)
         }
@@ -295,8 +297,12 @@ async fn commits(
     Ok(commits)
 }
 
-/// The events an earlier lift of the mark that stands since `since` wrote before
-/// it was cut off, each as its contribution and the digest of its envelope.
+/// The events earlier lifts wrote before they were cut off, while the EHR was
+/// hidden as it is since `since`, each as its contribution and the digest of its
+/// envelope.
+///
+/// One written before that was served, and a reader that holds it may have been
+/// refused its content since (#8517).
 ///
 /// Only one that every reader still has before it, or has recorded as withheld,
 /// counts. The first event of a commit never does, since a reader can have read

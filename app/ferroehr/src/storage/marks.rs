@@ -25,6 +25,8 @@
 //!   placed separately.
 //! - `ehr.research_objected_at` / `ehr.research_objection_ground` carry the
 //!   Art. 21(6) objection at EHR grain.
+//! - `ehr.hidden_at` is since when either of the two hides the EHR without a
+//!   break, which the change feed goes by ([`crate::extensions::outbox::lifted`]).
 //! - `retention_policy` / `retention_anchor` and the `retention_due` view hold
 //!   the periods, their citations, and what has fallen due — a list, never a
 //!   disposal. The register covers EHR content only: an access-log entry
@@ -229,12 +231,31 @@ pub async fn refresh_restriction_marks(
     .bind(ehr_id)
     .execute(&mut *tx)
     .await?;
+    refresh_hidden_at(tx, ehr_id).await?;
     sqlx::query(
         "UPDATE vo_head h SET restricted_at = (\
              SELECT min(r.requested_at) FROM restriction r \
               WHERE r.ehr_id = $1 AND r.lifted_at IS NULL \
                 AND (r.vo_id IS NULL OR r.vo_id = h.vo_id)) \
          WHERE h.ehr_id = $1",
+    )
+    .bind(ehr_id)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
+}
+
+/// Recompute `ehr.hidden_at` from the marks of the EHR, whose row `tx` has
+/// written: since when one of them hides it, or `NULL`.
+///
+/// The clock is read here and not at the start of the transaction, which may
+/// have waited for a lift of the same EHR that readers were served after.
+async fn refresh_hidden_at(tx: &mut PgConnection, ehr_id: EhrId) -> Result<(), StorageError> {
+    sqlx::query(
+        "UPDATE ehr SET hidden_at = CASE WHEN restricted_at IS NOT NULL \
+             OR (research_objected_at IS NOT NULL AND research_objection_ground IS NULL) \
+             THEN coalesce(hidden_at, clock_timestamp()) END \
+         WHERE id = $1",
     )
     .bind(ehr_id)
     .execute(&mut *tx)
@@ -319,6 +340,7 @@ pub async fn set_research_objection(
     .execute(&mut *tx)
     .await?
     .rows_affected();
+    refresh_hidden_at(tx, ehr_id).await?;
     Ok(updated > 0)
 }
 
@@ -338,6 +360,7 @@ pub async fn clear_research_objection(
     .execute(&mut *tx)
     .await?
     .rows_affected();
+    refresh_hidden_at(tx, ehr_id).await?;
     Ok(updated > 0)
 }
 

@@ -461,7 +461,7 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   suspended by a whole-record or per-object hold. The subject's objection to
   research processing (Art. 21(6)) needs no register of its own: it is
   `ehr.research_objected_at` with the controller's public-interest ground
-  beside it. `retention_due` is a view, never a job: the CDR deletes no
+  beside it. `ehr.hidden_at` is since when either mark hides the record. `retention_due` is a view, never a job: the CDR deletes no
   clinical content on a timer.
 - **`ext`** — our own helper functions over openEHR values
   (`openehr_magnitude(jsonb)` for DV_ORDERED ordering semantics, the date,
