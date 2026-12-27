@@ -768,3 +768,32 @@ fn a_horizon_end_is_the_day_after_the_period() {
     );
     assert_eq!(horizon_end(at, Retention::Forever), None);
 }
+
+/// A record that is no classified access names its request as every `RESTful`
+/// pattern has it (BALP 1.1.4 `IHE.BasicAudit.Read` and
+/// `IHE.BasicAudit.Query`, `entity:transaction`), and a sign-in names none.
+#[test]
+fn an_access_to_a_party_names_its_request() {
+    let requests = |v: &serde_json::Value| -> Vec<String> {
+        v["entity"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|entity| entity["type"]["code"] == "XrequestId")
+            .filter_map(|entity| entity["what"]["identifier"]["value"].as_str())
+            .map(str::to_owned)
+            .collect()
+    };
+    for (action, object, named) in [
+        (EventActionCode::Read, ObjectClass::Demographic, true),
+        (EventActionCode::Execute, ObjectClass::Query, true),
+        (EventActionCode::Execute, ObjectClass::Authentication, false),
+    ] {
+        let mut e = event(action, object, EventOutcome::Success);
+        e.object_id = Some("a-party".to_owned());
+        assert_eq!(requests(&json(&e, None)), Vec::<String>::new());
+        e.request_id = Some("req-7".to_owned());
+        let expected: Vec<String> = named.then(|| "req-7".to_owned()).into_iter().collect();
+        assert_eq!(requests(&json(&e, None)), expected, "{object:?}");
+    }
+}

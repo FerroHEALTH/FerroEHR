@@ -29,7 +29,7 @@ use ihe_atna::balp::search::SearchFact;
 use ihe_atna::balp::{
     APPLICATION, CREATE, CUSTODIAN, Coded, DELETE, DESTINATION_ROLE, DOMAIN_RESOURCE, Described,
     Detail, Direction, EXPORT, Entity, EventKind, Exchange, IMPORT, LOGIN, LOGOUT, NetworkAddress,
-    OPERATION, Observer, Peer, READ, REST, SEARCH, SOURCE_APPLICATION_SERVER, SOURCE_ROLE,
+    OPERATION, OTHER, Observer, Peer, READ, REQUEST_ID, REST, SEARCH, SOURCE_APPLICATION_SERVER, SOURCE_ROLE,
     SYSTEM_OBJECT, SecurityLabel, UPDATE, USER_AUTHENTICATION, What,
 };
 use ihe_atna::user::{AccessToken, Code, OnBehalfOf, PurposeOfUse, User};
@@ -496,7 +496,7 @@ fn identified(
 /// What the BALP pattern of `event` fixes; a `subject` it names as its patient
 /// selects the `Patient*` variant, which requires the patient entity.
 fn kind(event: &AuditEvent, subject: Option<&str>) -> EventKind {
-    let patient = subject.is_some() && event.names_patient(subject);
+    let patient = subject.is_some() && names_patient(event, subject);
     let success = event.outcome == EventOutcome::Success;
     let profile = |plain: &'static str, with_patient: &'static str| match (success, patient) {
         (false, _) => "",
@@ -579,20 +579,64 @@ fn kind(event: &AuditEvent, subject: Option<&str>) -> EventKind {
     }
 }
 
-/// The entities of a record that is no classified access: the query, or the
-/// patient and the object the record names.
+/// The EHR an administrative operation acted on, such as a restriction of
+/// processing: its record names the EHR, and the patient behind it, as the
+/// record of an access to one does.
+// NOTE: no specification governs which entities the record of an extension operation names:
+// our own design (#8365), on the BALP 1.1.4 patterns the deletion of an EHR follows.
+fn operated_ehr(event: &AuditEvent) -> Option<&str> {
+    event
+        .ehr_id
+        .as_deref()
+        .filter(|_| event.object == ObjectClass::ApplicationActivity)
+}
+
+/// Whether the document of `event` names `subject` as its patient.
+fn names_patient(event: &AuditEvent, subject: Option<&str>) -> bool {
+    event.names_patient(subject) || operated_ehr(event).is_some()
+}
+
+/// The entity of the request id of a record of a `RESTful` interaction, when the
+/// request had one.
+// NOTE: BALP 1.1.4 IHE.BasicAudit.Create, Read, Update, Delete and Query, and the Patient
+// patterns derived from them, define entity:transaction 0..1; no pattern defines it for a sign-in.
+fn transaction(event: &AuditEvent) -> Option<Entity> {
+    if matches!(
+        event.object,
+        ObjectClass::Authentication | ObjectClass::Extract
+    ) {
+        return None;
+    }
+    let id = event.request_id.clone().filter(|id| !id.is_empty())?;
+    Some(Entity::Described(Described {
+        what: Some(What::Identifier {
+            system: None,
+            value: id,
+        }),
+        kind: REQUEST_ID,
+        role: None,
+        name: None,
+        description: None,
+        details: Vec::new(),
+        security_labels: Vec::new(),
+    }))
+}
+
+/// The entities of a record that is no classified access: its request, then
+/// the query, or the patient and the object the record names.
 /// The object carries its `name`, `detail` and labels when `full`.
 fn entities(event: &AuditEvent, subject: Option<&str>, missing: &str, full: bool) -> Vec<Entity> {
+    let mut entities: Vec<Entity> = transaction(event).into_iter().collect();
     if event.object.is_query() {
-        return vec![Entity::Query(SecretString::from(
+        entities.push(Entity::Query(SecretString::from(
             event
                 .object_id
                 .clone()
                 .unwrap_or_else(|| missing.to_owned()),
-        ))];
+        )));
+        return entities;
     }
-    let mut entities = Vec::new();
-    if event.names_patient(subject)
+    if names_patient(event, subject)
         && let Some(value) = subject
     {
         let namespace = event.subject_namespace.clone();
@@ -604,6 +648,20 @@ fn entities(event: &AuditEvent, subject: Option<&str>, missing: &str, full: bool
             value: SecretString::from(value.to_owned()),
             namespace: namespace.filter(|_| !uri),
         });
+    }
+    if let Some(ehr_id) = operated_ehr(event) {
+        entities.push(Entity::Described(Described {
+            what: Some(What::Identifier {
+                system: None,
+                value: ehr_id.to_owned(),
+            }),
+            kind: OTHER,
+            role: None,
+            name: full.then(|| "ehr".to_owned()),
+            description: None,
+            details: Vec::new(),
+            security_labels: Vec::new(),
+        }));
     }
     // NOTE: BALP 1.1.4 Create, Read, Update and Delete require entity:data (type 2) with what
     // and role, so those records name the operation when they name no object.

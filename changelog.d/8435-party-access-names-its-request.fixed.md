@@ -1,0 +1,1 @@
+- **Every audit record of a request names the request.** The `AuditEvent` of a read of a party, of a query that served parties and of an administrative operation carries the request id as an entity of its own, as the record of an access to an EHR does (IHE BALP, `XrequestId`).
