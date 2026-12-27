@@ -511,9 +511,8 @@ Reading one subject's access log, acting as an EHDS Art. 10 access service,
 and importing an EHR or an extract have no key here: each is a grant in the
 CDR (`read_subject_audit`, `access_service`, `import_ehr` and
 `import_ehr_extract`),
-under `[authz.grants] allowed`. The keys that named a role for them before
-5.7.1 are unknown keys, and the server refuses to start with one
-([What the grants decide](../operational-policy.md#what-the-grants-decide)).
+under `[authz.grants] allowed`. See
+[What the grants decide](../operational-policy.md#what-the-grants-decide).
 
 > [!NOTE]
 > The management surface is **not** configured under `[authz.rbac]`.

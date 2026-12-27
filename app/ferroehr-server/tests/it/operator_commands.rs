@@ -42,6 +42,7 @@ fn every_act_names_its_operator() {
         "definitions delete-archetype openEHR-EHR-OBSERVATION.bp.v1",
         "definitions delete-artefact openEHR-EHR-OBSERVATION.bp.v1.0.0",
         "definitions delete-query org.example::bp 1.0.0",
+        "definitions repair-artefact openEHR-EHR-OBSERVATION.bp.v1.0.0",
     ] {
         assert!(!parses(act), "{act}: without an operator");
         assert!(parses(&format!("{act} --operator steward")), "{act}");

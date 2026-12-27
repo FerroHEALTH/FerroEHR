@@ -185,3 +185,94 @@ async fn a_parent_that_does_not_read_stops_only_what_it_could_make_smaller() {
         assert!(refused.message().contains(artefact), "{refused:?}");
     }
 }
+
+/// An artefact in use whose stored parent or identifier does not read is
+/// repaired from its own source, which stays as it was, and the queries on its
+/// parent are answered again. One that is stored as its source says, or whose
+/// source does not read either, is refused and left alone (#8229).
+#[tokio::test]
+async fn a_damaged_artefact_in_use_is_repaired_from_its_own_source() {
+    let (db, svc) = store(&["1.0.0"]).await;
+    // No `-` in its concept: a query in the ADL 1.4 form selects a hyphenated one by its
+    // name (BASE Artefact Identification, Legacy ADL 1.4 Semantics), whatever its parent.
+    let child = "openEHR-EHR-OBSERVATION.res_obs_child.v1.0.0";
+    let parent = format!("{FAMILY}.v1");
+    svc.template_adl2_upload(&crate::adl2_fixture::adl2_source(
+        "archetype",
+        child,
+        Some(&parent),
+    ))
+    .await
+    .expect("the child is stored");
+    svc.template_adl2_upload(&template_using(
+        TEMPLATE,
+        "openEHR-EHR-OBSERVATION.res_obs_child.v1",
+    ))
+    .await
+    .expect("a template depends on the child");
+    let request = ferroehr::service::query::request::AqlQueryRequest::default();
+    let query = format!("SELECT o/name/value FROM EHR e CONTAINS OBSERVATION o[{parent}]");
+    let row = async || {
+        sqlx::query_as::<_, (String, Option<String>, String)>(
+            "SELECT hrid, parent_hrid, adl FROM adl2_artefact WHERE hrid LIKE '%child%'",
+        )
+        .fetch_one(&db.pool())
+        .await
+        .expect("the child is stored")
+    };
+    let whole = row().await;
+
+    let refused = svc.repair_artefact(child).await;
+    assert!(
+        matches!(&refused, Err(ServiceError::Conflict(_))),
+        "it reads: {refused:?}"
+    );
+    for (damage, stored_under) in [
+        ("SET parent_hrid = 'damaged'", child),
+        ("SET hrid = 'damaged child'", "damaged child"),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE adl2_artefact {damage} WHERE hrid = $1"
+        )))
+        .bind(child)
+        .execute(&db.pool())
+        .await
+        .expect("damage the store");
+        svc.confirm_policy(true, true)
+            .await
+            .expect("a request reads the revision");
+        if stored_under == child {
+            svc.execute_aql(&query, None, &request)
+                .await
+                .expect_err("the answer could lack the data of the child");
+            let deleted = svc.delete_artefact(child).await;
+            assert!(
+                matches!(&deleted, Err(ServiceError::Conflict(_))),
+                "it is in use: {deleted:?}"
+            );
+        }
+        let repaired = svc
+            .repair_artefact(stored_under)
+            .await
+            .expect("the source says both");
+        assert_eq!(repaired, child);
+        assert_eq!(row().await, whole, "as it was uploaded");
+        svc.execute_aql(&query, None, &request)
+            .await
+            .expect("the query is answered again");
+    }
+
+    sqlx::query(
+        "UPDATE adl2_artefact SET adl = 'damaged', parent_hrid = 'damaged' WHERE hrid = $1",
+    )
+    .bind(child)
+    .execute(&db.pool())
+    .await
+    .expect("damage the source too");
+    let refused = svc.repair_artefact(child).await;
+    assert!(
+        matches!(&refused, Err(ServiceError::Unprocessable { .. })),
+        "nothing to derive from: {refused:?}"
+    );
+    assert_eq!(row().await.2, "damaged", "nothing is written");
+}

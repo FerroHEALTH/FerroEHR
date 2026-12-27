@@ -22,7 +22,8 @@
 # A relative A/B on one runner is what makes a hosted runner usable here: both
 # sides share its noise, where an absolute figure would not be comparable
 # between runs. It publishes no number and writes nothing back; the reports
-# and the summary leave as a run artifact.
+# and the summary leave as a run artifact. A red scheduled run files or updates
+# its tracking issue through nightly-report.yml (#8471).
 #
 # NOTE: GitHub disables scheduled workflows after 60 days without repository
 # activity; re-enable from the Actions tab if that happens.
@@ -71,10 +72,17 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Pull main's image
+      # A dispatch on another branch measures that branch: its image is built here
+      # with the release profile of the published ones (#8471).
+      - name: Pull main's image, or build the dispatched branch's
         id: candidate
         run: |
           set -euo pipefail
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            docker build -f docker/Dockerfile --target runtime-from-source -t ferroehr:perf .
+            echo "digest=ferroehr:perf" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           docker pull "${APP_IMAGE}:main"
           echo "digest=$(docker inspect --format '{{index .RepoDigests 0}}' "${APP_IMAGE}:main")" >> "$GITHUB_OUTPUT"
       - name: Build the postgres image (amd64; COPY-only, seconds)

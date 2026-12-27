@@ -16,7 +16,7 @@
 #
 # Steps: 1 preflight; 2 the FerroPIX database and role on the DB box; 3 the
 # app box's `.env` lines and its deploy script; 4 the FerroTERM index layout;
-# 5 after the v5.5.0 deploy: recreate, seed FerroPIX and verify end to end;
+# 5 recreate the stack, seed FerroPIX and verify end to end;
 # 6 the DB box onto the pinned ferroehr-postgres image (#4252).
 #
 # It runs at the release the sandbox serves (#4372): before any step it reads
@@ -44,8 +44,6 @@ DB_PORT="${DB_PORT:-5432}"
 PRIVATE_PREFIX="${PRIVATE_PREFIX:-10.0.0.}"
 # The address the app box dials; empty for the DB box's PG_BIND_IP.
 DB_DIAL_HOST="${DB_DIAL_HOST:-}"
-# The first FerroEHR release whose sandbox posture runs FerroPIX.
-RELEASE_FLOOR="${RELEASE_FLOOR:-5.5.0}"
 # The ssh client; a stand-in box replaces it for a local rehearsal.
 SSH_CMD="${ROLLOUT_SSH:-ssh}"
 # The demo credential the public sandbox publishes (ferroehr.sandbox.toml).
@@ -73,11 +71,9 @@ FERROPIX_PIN_VERSION="$(sed -nE 's#.*:([0-9][0-9.]*)@sha256:.*#\1#p' <<<"$FERROP
 
 CHECK=0
 SELF_TEST=0
-ASSUME_RELEASE=0
 STEPS=()
 usage() {
-  echo "usage: $0 [--check] [--step N]... [--assume-release] | --self-test" >&2
-  echo "  --assume-release  treat the running CDR as $RELEASE_FLOOR+ (a stand-in box on an unreleased image)" >&2
+  echo "usage: $0 [--check] [--step N]... | --self-test" >&2
 }
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -87,7 +83,6 @@ while [[ $# -gt 0 ]]; do
       STEPS+=("$2")
       shift
       ;;
-    --assume-release) ASSUME_RELEASE=1 ;;
     --self-test) SELF_TEST=1 ;;
     -h | --help) usage; exit 0 ;;
     *) usage; exit 2 ;;
@@ -131,20 +126,6 @@ remote() {
 }
 app() { remote "$APP_HOST"; }
 db() { remote "$DB_HOST"; }
-
-# 0 when version $1 is a release or a release candidate at or past $2. A
-# pre-release ranks below its own release (SemVer 2.0.0 §11), so 6.0.0-rc3
-# passes a 5.5.0 floor and 5.5.0-rc1 does not.
-version_at_least() {
-  local version="$1" floor="$2" core
-  [[ "$version" =~ ^([0-9]+\.[0-9]+\.[0-9]+)(-[0-9A-Za-z.]+)?$ ]] || return 1
-  core="${BASH_REMATCH[1]}"
-  if [[ "$core" == "$floor" ]]; then
-    [[ -z "${BASH_REMATCH[2]}" ]]
-    return
-  fi
-  [[ "$(printf '%s\n%s\n' "$floor" "$core" | sort -t. -k1,1n -k2,2n -k3,3n | sed -n 1p)" == "$floor" ]]
-}
 
 # The version label of the image the app box's `.env` names in
 # FERROEHR_IMAGE, read from the copy already on the box: nothing is pulled,
@@ -210,12 +191,6 @@ release_verdict() {
     return 1
   fi
   echo "the sandbox serves FerroEHR $served, the release this checkout builds"
-}
-
-release_knows_ferropix() {
-  local version="$1"
-  [[ "$ASSUME_RELEASE" -eq 1 ]] && return 0
-  version_at_least "$version" "$RELEASE_FLOOR"
 }
 
 # What ferropix_login prints when --check finds no psql client image to run.
@@ -368,11 +343,11 @@ CASES
       failures=1
     fi
   done <<'CASES'
-5.5.0 5.5.0 run
-5.6.0-rc3 5.6.0-rc3 run
-5.5.0 5.6.0-rc2 refuse
-5.6.0-rc2 5.6.0-rc3 refuse
-- 5.5.0 refuse
+6.0.0 6.0.0 run
+6.0.0-rc3 6.0.0-rc3 run
+6.0.0 6.1.0-rc2 refuse
+6.0.0-rc2 6.0.0-rc3 refuse
+- 6.0.0 refuse
 CASES
   local present_image env_line got
   APP_DIR="$WORK/app"
@@ -390,22 +365,6 @@ CASES
 1 "ghcr.io/ferrohealth/ferroehr:6.0.0-rc3" 6.0.0-rc3
 0 ghcr.io/ferrohealth/ferroehr:6.0.0-rc3 -
 1 - -
-CASES
-  local version floor
-  while read -r version floor want; do
-    verdict=below
-    version_at_least "$version" "$floor" && verdict=past
-    if [[ "$verdict" != "$want" ]]; then
-      echo "self-test: version=$version floor=$floor: got $verdict, want $want" >&2
-      failures=1
-    fi
-  done <<'CASES'
-5.5.0 5.5.0 past
-5.7.1-rc1 5.5.0 past
-6.0.0-rc3 5.5.0 past
-5.5.0-rc1 5.5.0 below
-5.4.9 5.5.0 below
-- 5.5.0 below
 CASES
   # A placeholder URL; the guard over committed database URLs reads only literals.
   local url pix="postgres://ferropix:CHANGE_ME@10.0.0.2:$DB_PORT/ferropix"
@@ -427,7 +386,7 @@ $pix?sslmode=verify-full&sslrootcert= refuse
 CASES
   self_test_step3 || failures=1
   [[ "$failures" -eq 0 ]] || return 1
-  echo "sandbox-ferropix-rollout: self-test OK (--check runs no docker run without the client image; 3 login cases run it; only the served release runs; a candidate passes the floor; a CDR that is down reads the release from the image .env names, pulling nothing; a FerroPIX database URL short of sslmode=verify-full with sslrootcert is refused)."
+  echo "sandbox-ferropix-rollout: self-test OK (--check runs no docker run without the client image; 3 login cases run it; only the served release runs; a CDR that is down reads the release from the image .env names, pulling nothing; a FerroPIX database URL short of sslmode=verify-full with sslrootcert is refused)."
 }
 
 # ── step 1: preflight ─────────────────────────────────────────────────────────
@@ -547,18 +506,7 @@ EOF
 # ── step 3: the app box's .env lines and deploy script ────────────────────────
 step3() {
   step 3 "app box: the .env lines and the deploy script"
-  local version known=0 reason pw="" bind=""
-  version="$(running_cdr_version)"
-  # The lesson the README records: the CDR's strict sweep refuses a FERROEHR_
-  # name its release does not know. A line is written active once the running
-  # release is past the floor, or when no container of the installed posture
-  # receives it (a compose substitution name), so it cannot stop that release.
-  if release_knows_ferropix "$version"; then
-    known=1
-    reason="the running release ($version) knows them"
-  else
-    reason="the running release (${version:-none}) predates $RELEASE_FLOOR"
-  fi
+  local pw="" bind=""
 
   if [[ "$CHECK" -eq 0 ]]; then
     if [[ -s "$WORK/db-password" ]]; then
@@ -580,17 +528,6 @@ EOF
   app > "$WORK/out" <<EOF || fail "the app box refused the step"
 set -euo pipefail
 cd "$APP_DIR"
-installed_passes() {
-  # The names a container of the installed posture receives in its environment.
-  docker compose config --format json 2>/dev/null \\
-    | grep -oE '"(FERROPIX_DATABASE_URL|FERROPIX_DATA_KEY|FERROTERM_INDEXES)"' | sort -u | tr '\n' ' '
-}
-passed="\$(installed_passes || true)"
-active=$known
-if [ "\$active" -eq 0 ] && [ -z "\$passed" ]; then
-  active=1
-  echo "reason=no container of the installed posture receives these names (compose substitution only)"
-fi
 echo "state_before=\$(grep -cE '^#? ?(FERROPIX_DATABASE_URL|FERROPIX_DATA_KEY|FERROTERM_INDEXES)=' .env || true) lines"
 for name in FERROPIX_DATABASE_URL FERROPIX_DATA_KEY FERROTERM_INDEXES; do
   if grep -qE "^\$name=" .env; then echo "\$name=active"
@@ -626,14 +563,12 @@ if [ "$CHECK" -eq 0 ]; then
     *) dsn="\$dsn?$DB_TLS_QUERY" ;;
   esac
   indexes="\$(printf '%s' "\$legacy" | tr ':' ',')"
-  prefix=""
-  [ "\$active" -eq 1 ] || prefix="# "
   {
     grep -vE '^#? ?(FERROPIX_DATABASE_URL|FERROPIX_DATA_KEY|FERROTERM_INDEXES)=|^# FerroPIX and FerroTERM 0.3 \(#4242\)' .env || true
     echo "# FerroPIX and FerroTERM 0.3 (#4242), written by sandbox-ferropix-rollout.sh"
-    echo "\${prefix}FERROPIX_DATABASE_URL=\$dsn"
-    echo "\${prefix}FERROPIX_DATA_KEY=\$key"
-    [ -z "\$indexes" ] || echo "\${prefix}FERROTERM_INDEXES=\$indexes"
+    echo "FERROPIX_DATABASE_URL=\$dsn"
+    echo "FERROPIX_DATA_KEY=\$key"
+    [ -z "\$indexes" ] || echo "FERROTERM_INDEXES=\$indexes"
   } > .env.next
   mv .env.next .env
   if [ -n "\$override" ] && [ "\$override" != "$FERROTERM_PIN" ]; then
@@ -667,9 +602,6 @@ EOF
   out="$(cat "$WORK/out")"
   # Only names, states and fingerprints come back; no value does.
   printf '%s\n' "$out" | indent_app
-  local r
-  r="$(sed -n 's/^reason=//p' <<<"$out")"
-  ok "${r:-$reason}"
   if [[ "$CHECK" -eq 1 ]]; then
     grep -qE '^after FERROPIX_DATABASE_URL (active|commented) ' <<<"$out" \
       || fail "the .env carries no FERROPIX_DATABASE_URL line; run step 3 without --check"
@@ -795,7 +727,7 @@ EOF
   ok "rebuilt both indexes with $image and swapped them in (previous: $APP_DIR/ferroterm-index.prev); update $INDEX_RECORD in the same change"
 }
 
-# ── step 5: after the v5.5.0 deploy ───────────────────────────────────────────
+# ── step 5: recreate, seed FerroPIX, verify ───────────────────────────────────
 wait_healthy() {
   app <<EOF
 deadline=\$(( \$(date +%s) + 600 ))
@@ -862,13 +794,9 @@ seed_identities() {
 }
 
 step5() {
-  step 5 "after the v$RELEASE_FLOOR deploy: recreate, seed FerroPIX, verify end to end"
+  step 5 "recreate the stack, seed FerroPIX, verify end to end"
   local version
   version="$(running_cdr_version)"
-  if ! release_knows_ferropix "$version"; then
-    skip "the box runs FerroEHR ${version:-nothing}; run step 5 again once the v$RELEASE_FLOOR release has deployed"
-    return
-  fi
   ok "the box runs FerroEHR $version"
 
   local out
@@ -876,19 +804,12 @@ step5() {
     app > "$WORK/out" 2>&1 <<EOF || fail "the recreate failed: $(tail -n 20 "$WORK/out")"
 set -euo pipefail
 cd "$APP_DIR"
-if ! grep -q '^  ferropix:' docker-compose.yml; then
-  # The release's deploy did not install the FerroPIX posture (it refuses one
-  # whose .env names are unset); install it now from the image.
-  SSH_ORIGINAL_COMMAND=deploy ./deploy.sh
-  echo "installed the posture with the deploy verb"
-else
-  docker compose pull -q
-  # A recreate, never a restart (a restart keeps the old environment). The
-  # namespace members go first so the issuer can be replaced.
-  docker compose rm --stop --force ferroehr ferropix
-  docker compose up -d --remove-orphans
-  echo "recreated the stack"
-fi
+docker compose pull -q
+# A recreate, never a restart (a restart keeps the old environment). The
+# namespace members go first so the issuer can be replaced.
+docker compose rm --stop --force ferroehr ferropix
+docker compose up -d --remove-orphans
+echo "recreated the stack"
 EOF
     tail -n 8 "$WORK/out" | indent_app
   fi

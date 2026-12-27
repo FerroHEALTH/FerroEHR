@@ -303,9 +303,7 @@ migration is never edited, because sqlx records a checksum of each applied file
 and refuses a database whose recorded checksum no longer matches, so a
 corrected schema arrives as a new migration rather than as a change to an old
 one. A CI guard fails any pull request that modifies, renames or deletes a
-migration a release carries. v6.0.0 starts the line again from one baseline per
-schema, so a v6 installation starts fresh; see
-[Coming from a 5.x release](upgrades.md#coming-from-a-5x-release).
+migration a release carries.
 
 With `verify`, something else has to run the migrations first. Use the binary's
 own subcommand under the migrator DSN: a CI/CD stage, a one-shot job, or the
@@ -379,13 +377,16 @@ and on `ehr` while autovacuum has never analyzed it:
 - after it applies the migrations, as the migration credential;
 - at boot, again 1, 5 and 15 minutes later, and then every hour, as each
   store's serving role, so a server that starts on an empty or young store
-  has its parents' statistics within minutes of its first writes.
+  has its parents' statistics within minutes of its first writes;
+- a second after this server has committed its 64th, 256th, 1024th, 4096th and
+  16384th version since it started, on the tables those writes moved past
+  autovacuum's point, so a new store plans its first queries on what it holds.
 
 After `ferroehr load` loads an archive and after `scaleseed seed` seeds a store,
 it analyzes every table of the stores written.
 
-Rows committed one request at a time are left to autovacuum, which analyzes
-them within about a minute of passing that point.
+Between those, rows committed one request at a time are left to autovacuum,
+which analyzes them within about a minute of passing that point.
 
 Without these statistics an AQL `CONTAINS` can read every COMPOSITION's
 nodes. `ANALYZE` needs the `MAINTAIN` privilege on the table, and the
@@ -416,16 +417,8 @@ the dropped schemas, and its
 migration check reads each set's bookkeeping only, so it passes over a database
 that has lost those guarantees.
 
-A database written by a release before the storage rewrite is refused outright:
-
-```text
-this database predates the storage rewrite: schema `ehr` carries its own
-migration bookkeeping, which only a release before the rewrite wrote.
-```
-
-The new migration sets replace the old ones rather than upgrading them, so there
-is no in-place path. Dump anything worth keeping, recreate the database, and
-start the server against it.
+The server refuses a database that a version before 6 made, in one sentence, and
+changes nothing in it: version 6 needs a new, empty database.
 
 > [!TIP]
 > When you wipe a FerroEHR database deliberately, drop the **database**, not a

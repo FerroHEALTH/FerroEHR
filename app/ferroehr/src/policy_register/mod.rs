@@ -7,7 +7,7 @@
 //! Each register is versioned in the clinical database
 //! ([`crate::storage::policy_register`]): an admin write appends a version with
 //! its committer, and the request path reads the newest version of every
-//! register ([`LiveRegisters::refresh`]) before it decides anything. A register
+//! register (`FerroEhrService::confirm_policy`) before it decides anything. A register
 //! with no version holds its default; a stored version that no longer compiles
 //! leaves the version in force and is logged.
 //!
@@ -223,21 +223,6 @@ impl LiveRegisters {
         &self.listened
     }
 
-    /// Read the registers when a notification marked them stale or the
-    /// listener is down; otherwise the registers in force stand, and the
-    /// request touches no database.
-    ///
-    /// # Errors
-    /// As [`Self::refresh`].
-    pub async fn refresh_if_stale(&self) -> Result<(), RegisterError> {
-        if self.listened.must_read() {
-            self.refresh()
-                .await
-                .inspect_err(|_| self.listened.mark_stale())?;
-        }
-        Ok(())
-    }
-
     /// Read the newest stored version of every register, and install each one
     /// this replica does not hold yet: one indexed read when nothing changed.
     ///
@@ -425,8 +410,6 @@ mod tests {
         pool.close().await;
         let live = LiveRegisters::new(pool);
         live.listened.connected().await;
-        live.refresh_if_stale().await.expect_err("a closed pool");
-        assert!(live.listened.must_read(), "a failed refresh stays pending");
         let heads = policy_register::PolicyHeads {
             registers: vec![(Register::AuditCategories.as_str().to_owned(), 1)],
             access_policy: 0,

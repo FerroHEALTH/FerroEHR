@@ -98,13 +98,25 @@ answer then decides:
 - the code system is served and the code is **not in it** → `422`, naming the
   rule, the binding and the code;
 - the code system is **not served** by the terminology server (or the server
-  cannot say) → accepted with a warning in the log. AOM2 puts it this way:
+  cannot say, or gives no answer) → accepted, and the answer names the binding. AOM2 puts it this way:
   codes for inaccessible terminologies "should be flagged with a warning
   indicating that no verification was possible", so a CDR wired at a server
   that carries only LOINC still stores archetypes with SNOMED CT bindings.
 
 The same rule holds with no terminology server configured at all:
 nothing is asked and nothing is refused.
+
+The `201` of the upload says which bindings nobody verified, in two headers of FerroEHR's
+own:
+
+```
+ferroehr-notices: not-checked=1
+ferroehr-unverified-bindings: "http://snomed.info/id/50121007";key="id1";terminology="SNOMED-CT";system="http://snomed.info/sct";reason=no-terminology-server
+```
+
+`key` is the node the term is bound to, `system` the code system asked about, and `reason`
+one of `no-terminology-server`, `unreachable` and `unknown-to-server`. A long list is cut
+at 4 KiB; the count holds every binding, and the log names each.
 
 ### Which FHIR operation is used
 
@@ -148,8 +160,9 @@ hostname verification are always on against the platform's trust store.
 all, whether the server is unreachable, answers an error, or does not know the
 value set:
 
-- `accept` (the default, *fail-open*): the composition is accepted and a warning
-  is logged. The availability of an external service does not block clinical
+- `accept` (the default, *fail-open*): the composition is accepted, a warning
+  is logged, and the answer
+  [says that nobody checked the code](../using-the-api/resources.md#codes-nobody-could-check). The availability of an external service does not block clinical
   writes.
 - `refuse` (*fail-closed*): the composition is rejected with a validation error
   naming the unresolved binding.

@@ -137,14 +137,6 @@ impl ResourceMeta {
         self.last_modified = Some(at);
         self
     }
-
-    /// Attach the resource's `ITEM_TAG` list for the `openehr-item-tag` /
-    /// `openehr-version-item-tag` response headers.
-    #[must_use]
-    pub fn with_item_tags(mut self, tags: Vec<ItemTag>) -> Self {
-        self.item_tags = Some(tags);
-        self
-    }
 }
 
 /// A service response: the RM payload plus optional resource metadata.

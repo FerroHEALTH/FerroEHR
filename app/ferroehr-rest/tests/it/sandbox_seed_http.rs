@@ -407,8 +407,7 @@ fn token<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
 /// The upload declares only 201, 400 and 409
 /// (`operations/definition_template_adl2_upload.yaml`), so a library archetype
 /// AOM2 refuses is a `400`, and the seed counts exactly that status as a
-/// refusal (#5044: it counted `422`, and the v5.6.3 reseed stopped at the
-/// first refused file).
+/// refusal (#5044).
 #[tokio::test]
 async fn the_seed_counts_a_refused_library_archetype_on_the_status_the_upload_answers() {
     let pin = library_pin();
@@ -444,10 +443,10 @@ async fn the_seed_counts_a_refused_library_archetype_on_the_status_the_upload_an
 }
 
 /// Step 7 of the walk: the directory every seeded EHR receives, over the first
-/// three compositions committed into it, is created (#5053: the v5.6.3 reseed
-/// stopped here with a `422`, every FOLDER naming an archetype in
-/// `archetype_node_id` and none carrying `archetype_details`, which
-/// `locatable.adoc` `Archetyped_valid` makes non-Void at an archetype root).
+/// three compositions committed into it, is created (#5053): every FOLDER that
+/// names an archetype in `archetype_node_id` carries `archetype_details`,
+/// which `locatable.adoc` `Archetyped_valid` makes non-Void at an archetype
+/// root.
 #[tokio::test]
 async fn the_seed_directory_is_created_in_a_seeded_ehr() {
     let manifest = manifest();

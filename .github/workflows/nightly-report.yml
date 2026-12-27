@@ -3,14 +3,15 @@
 
 # .github/workflows/nightly-report.yml: one tracking issue per red scheduled
 # run of the nightly tier (#6517). A failed scheduled run of CI, Nightly,
-# SonarQube Cloud or Fuzz on main files an issue for its workflow, or comments
-# on the open one, with the failed jobs and the commits since that workflow's
-# previous scheduled run. No specification governs this: our own design.
+# SonarQube Cloud, Fuzz or the Performance guard on main files an issue for its
+# workflow, or comments on the open one, with the failed jobs and the commits
+# since that workflow's previous scheduled run. No specification governs this:
+# our own design.
 name: Nightly report
 
 on:
   workflow_run: # zizmor: ignore[dangerous-triggers] main's scheduled runs only; API reads and an issue write, no checkout of their code
-    workflows: [CI, Nightly, SonarQube Cloud, Fuzz]
+    workflows: [CI, Nightly, SonarQube Cloud, Fuzz, Performance guard]
     types: [completed]
     branches: [main]
 

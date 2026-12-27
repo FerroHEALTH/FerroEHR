@@ -274,6 +274,22 @@ deleted, and a specialised archetype keeps its parent. Delete the dependents
 first; an archetype nothing uses deletes at once. A stored
 operational template inlines its archetypes and needs none of them.
 
+### Repairing a stored ADL 2 artefact
+
+FerroEHR stores the id and the specialisation parent of an ADL 2 artefact beside its source.
+When one of them is damaged in the database, a query on an archetype the artefact may
+specialise is refused, since its answer could lack data. The log of the start, the
+`archetype_lineage` health check and the refused query name the artefact, and
+
+```shell
+ferroehr definitions repair-artefact ARTEFACT_ID --operator NAME
+```
+
+derives both from the stored source again. It works while other artefacts and committed
+versions use the artefact, because the source stays as it is. An artefact that is stored as
+its source says is refused, and so is one whose source does not read either: that one comes
+back from a backup only.
+
 ## Archetype sources (a FerroEHR extension)
 
 Beyond operational templates, FerroEHR can also hold the **source archetypes**

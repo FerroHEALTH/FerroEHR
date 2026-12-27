@@ -493,7 +493,7 @@ async fn a_party_template_with_no_mandatory_node_has_an_example_party() {
     let opt = opt["template_id"].as_str().expect("template_id").to_owned();
     for level in ["required", "medium", "complete"] {
         let party = svc
-            .template_adl2_example(adl2.clone(), Some(level.to_owned()), None)
+            .template_adl2_example(adl2.id.clone(), Some(level.to_owned()), None)
             .await
             .unwrap_or_else(|e| panic!("ADL 2 {level}: {e:?}"))
             .into_value();
@@ -513,14 +513,14 @@ async fn a_party_template_with_no_mandatory_node_has_an_example_party() {
 #[tokio::test]
 async fn a_party_template_with_no_identity_has_no_example() {
     let (_db, svc) = crate::fixtures::service().await;
-    let id = svc
+    let stored = svc
         .template_adl2_upload(&group_archetype(
             "openEHR-DEMOGRAPHIC-GROUP.open_team.v1.0.0",
             "GROUP[id1] matches { * }",
         ))
         .await
         .expect("upload the open GROUP");
-    match svc.template_adl2_example(id, None, None).await {
+    match svc.template_adl2_example(stored.id, None, None).await {
         Err(e @ ServiceError::BadRequest(_)) => {
             assert!(e.to_string().contains("GROUP"), "{e}");
         }

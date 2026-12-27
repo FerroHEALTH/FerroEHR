@@ -1105,8 +1105,8 @@ async fn adl2_template_upload_wire_conflicts_on_duplicate() {
         "openEHR-EHR-COMPOSITION.t_wire.v1.0.0",
         Some("openEHR-EHR-COMPOSITION.t_wire_base.v1"),
     );
-    let hrid = svc.template_adl2_upload(&tmpl).await.expect("first upload");
-    assert_eq!(hrid, "openEHR-EHR-COMPOSITION.t_wire.v1.0.0");
+    let stored = svc.template_adl2_upload(&tmpl).await.expect("first upload");
+    assert_eq!(stored.id, "openEHR-EHR-COMPOSITION.t_wire.v1.0.0");
 
     let dup = svc
         .template_adl2_upload(&tmpl)
@@ -1235,11 +1235,14 @@ component_terminologies
 async fn adl2_template_upload_accepts_node_ids_reused_by_an_included_archetype() {
     let (_db, svc) = crate::fixtures::service().await;
 
-    let hrid = svc
+    let stored = svc
         .template_adl2_upload(OPT2_REUSED_IDS)
         .await
         .expect("an included archetype may reuse the template's node ids");
-    assert_eq!(hrid, "openEHR-EHR-COMPOSITION.t_archetype_scope.v1.0.0");
+    assert_eq!(
+        stored.id,
+        "openEHR-EHR-COMPOSITION.t_archetype_scope.v1.0.0"
+    );
 
     let duplicate = OPT2_REUSED_IDS
         .replace("t_archetype_scope", "t_archetype_scope_dup")

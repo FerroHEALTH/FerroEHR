@@ -293,6 +293,11 @@ Laravel for Rust reads its own variables beside these:
 | `SERVER_HOST`, `SERVER_PORT` | The listener; the image listens on `0.0.0.0:3000`. |
 | `LOG_FORMAT`, `LOG_LEVEL` | `text`, or `json` as the image sets it, and the level of the lines on stdout. One line per request names the method, the route's template, the status, the duration and the request id, never the address. |
 
+Set no `OTEL_*` variable: a trace would carry the path of each page, and the path
+of a record holds its EHR id. The hop from the proxy to the viewer is plain HTTP
+and carries the session cookie and what the pages show, so run the two on one
+host or on a network that encrypts, such as a service mesh.
+
 ### Commands
 
 - `ferroehr-viewer` serves.

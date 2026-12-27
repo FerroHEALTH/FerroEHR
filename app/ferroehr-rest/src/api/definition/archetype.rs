@@ -271,7 +271,20 @@ guarded_handler! {
              headers(
                  ("Location" = String,
                   description = "`<base_path>/definition/archetype/adl2/<archetype_id>`: \
-                                 the URL of the stored archetype.")
+                                 the URL of the stored archetype."),
+                 ("ferroehr-notices" = String,
+                     description = "OUR EXTENSION (no openEHR spec governs it): how many \
+                                    term bindings of the artefact nobody could verify, as \
+                                    `not-checked=<count>`; absent when there is none."),
+                    ("ferroehr-unverified-bindings" = String,
+                     description = "OUR EXTENSION: those bindings, a list of structured \
+                                    field strings (RFC 9651), each the bound term with the \
+                                    `key` it is bound to, its `terminology`, the code \
+                                    `system` asked about and the `reason`: \
+                                    `no-terminology-server`, `unreachable` or \
+                                    `unknown-to-server`. AOM2 `VETDF` asks for this \
+                                    warning. A long list is cut at 4 KiB, and \
+                                    `ferroehr-notices` still counts all.")
              ),
              example = json!("openEHR-EHR-COMPOSITION.cnf_encounter.v1.0.0")),
             (status = 400, description = "The source does not parse as ADL 2.",
@@ -367,8 +380,10 @@ pub(crate) async fn archetype_adl2_upload(
     negotiate::require_acceptable(h, &[negotiate::WireFormat::CanonicalJson])?;
     negotiate::decode::require_text_plain(h)?;
     let adl = negotiate::decode::text_body(&parts.body)?;
-    let archetype_id = state.backend().archetype_adl2_upload(&adl).await?;
-    Ok(created(&state, h, "adl2", &archetype_id))
+    let stored = state.backend().archetype_adl2_upload(&adl).await?;
+    let mut resp = created(&state, h, "adl2", &stored.id);
+    negotiate::resource::set_unverified(&mut resp, &stored.unverified);
+    Ok(resp)
 }
 
 /// The `definition_archetype_adl2_get` operation.

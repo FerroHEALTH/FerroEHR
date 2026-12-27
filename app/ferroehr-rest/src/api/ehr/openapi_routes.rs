@@ -3458,13 +3458,14 @@ guarded_handler! {
                                           the template constrains it to \
                                           (`constrained_to`). Two names can mean one \
                                           terminology (BASE base_types, §\"Equivalence\"), \
-                                          so the code was accepted. Of an imported \
-                                          version, the reason `server-not-asked` marks a \
-                                          code whose value set, named in \
-                                          `constrained_to`, only a terminology server \
-                                          knows: an import does not ask it. An imported \
-                                          version \
-                                          can also carry `template-missing`, with the \
+                                          so the code was accepted. Three reasons mark a code whose value set, named in \
+                                          `constrained_to`, only a terminology server knows: \
+                                          `no-terminology-server` when none is configured, \
+                                          `unreachable` when it gave no answer, and \
+                                          `unknown-to-server` when it knows not the value set or \
+                                          the terminology. Of an imported version \
+                                          `server-not-asked` marks one: an import does not ask \
+                                          the server. An imported version can also carry `template-missing`, with the \
                                           `template_id` this server holds no operational \
                                           template for, and `template-refused`, with the \
                                           `violations` a commit would refuse it for.",

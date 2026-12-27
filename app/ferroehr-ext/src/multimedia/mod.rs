@@ -227,15 +227,6 @@ impl MultimediaEngine {
         self.write(planned).await
     }
 
-    /// [`Self::offload`] over a typed RM value, with no canonical value built.
-    ///
-    /// # Errors
-    /// As [`Self::offload`].
-    pub async fn offload_typed(&self, value: &mut dyn RmObject) -> Result<(), MultimediaError> {
-        let planned = self.plan_typed(value)?;
-        self.write(planned).await
-    }
-
     /// The first half of [`Self::offload`]: rewrites each qualifying inline
     /// value of `canonical` into its reference and returns the blobs still to
     /// upload, with no I/O. Its digests run over every byte of every blob, so a

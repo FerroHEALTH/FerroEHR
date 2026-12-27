@@ -25,7 +25,7 @@ const GROWN: [&str; 3] = ["contribution", "version_hot", "vo_head"];
 
 /// Takes the test's tables out of autovacuum, so only the refresh analyzes
 /// them.
-async fn without_autovacuum(pool: &PgPool) {
+pub(crate) async fn without_autovacuum(pool: &PgPool) {
     sqlx::query(
         "DO $$ DECLARE t regclass; BEGIN \
          FOR t IN SELECT c.oid::regclass FROM pg_class c \

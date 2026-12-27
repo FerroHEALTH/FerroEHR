@@ -109,9 +109,7 @@ An access the map cannot classify is recorded `unclassified`, with the
 template and archetype ids as evidence, and is never refused; the FHIR record
 says why (`unmapped`, `unbound`, `named-nothing`). A stored category is its
 `<system>|<code>` token. `category_basis` says what the classification was read
-from (`returned`, `written`, `queried` or `resource-kind`; records written
-before 5.3.2 carry `template`, `archetype` or `query` and the earlier
-spellings), and `category_map_digest` names the map that produced it, so a
+from (`returned`, `written`, `queried` or `resource-kind`), and `category_map_digest` names the map that produced it, so a
 later map never rereads an old record. The map's
 digest is also on the boot line and on `GET /management/info` under
 `audit.category_map`. The classification stays in the access log: it is never
