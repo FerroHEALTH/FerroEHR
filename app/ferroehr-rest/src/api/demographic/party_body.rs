@@ -178,17 +178,13 @@ mod tests {
         body
     }
 
-    fn decode(profile: SpecProfile, body: &serde_json::Value) -> Result<Party, ApiError> {
-        let content = decode_party_body(
+    fn decode(profile: SpecProfile, body: &serde_json::Value) -> Result<Content<Party>, ApiError> {
+        decode_party_body(
             PartyKind::Person,
             &json_headers(),
             &bytes::Bytes::from(body.to_string()),
             profile,
-        )?;
-        match content {
-            Content::Read(party) => Ok(party),
-            Content::Lacking(_) => panic!("no lifecycle state lets it lack anything"),
-        }
+        )
     }
 
     /// A draft its application read under the stable profile shows the derived
@@ -226,7 +222,7 @@ mod tests {
             &person_body_with_reverse_relationships(),
         )
         .unwrap();
-        let Party::Person(person) = decoded else {
+        let Content::Read(Party::Person(person)) = decoded else {
             panic!("expected a PERSON");
         };
         assert_eq!(person.identities.len(), 1);
