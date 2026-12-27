@@ -1,0 +1,475 @@
+{
+  "columns": [
+    {
+      "name": "#0",
+      "path": "p"
+    }
+  ],
+  "rows": [
+    [
+      {
+        "_type": "PERSON",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "Patient"
+        },
+        "archetype_node_id": "openEHR-DEMOGRAPHIC-PERSON.patient.v3",
+        "uid": {
+          "_type": "OBJECT_VERSION_ID",
+          "value": "5e00dd00-0000-7000-8000-000000000001::synthetic.cdr::1"
+        },
+        "archetype_details": {
+          "_type": "ARCHETYPED",
+          "archetype_id": {
+            "_type": "ARCHETYPE_ID",
+            "value": "openEHR-DEMOGRAPHIC-PERSON.patient.v3"
+          },
+          "template_id": {
+            "_type": "TEMPLATE_ID",
+            "value": "openEHR-DEMOGRAPHIC-PERSON.patient.v3.0.0"
+          },
+          "rm_version": "1.1.0"
+        },
+        "identities": [
+          {
+            "_type": "PARTY_IDENTITY",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "Legal name"
+            },
+            "archetype_node_id": "id6",
+            "details": {
+              "_type": "ITEM_TREE",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "Name structure"
+              },
+              "archetype_node_id": "id7",
+              "items": [
+                {
+                  "_type": "ELEMENT",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "Full name"
+                  },
+                  "archetype_node_id": "id8",
+                  "value": {
+                    "_type": "DV_TEXT",
+                    "value": "Jordan Sample"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "details": {
+          "_type": "ITEM_TREE",
+          "name": {
+            "_type": "DV_TEXT",
+            "value": "Details"
+          },
+          "archetype_node_id": "id2",
+          "items": [
+            {
+              "_type": "ELEMENT",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "Date of birth"
+              },
+              "archetype_node_id": "id4",
+              "value": {
+                "_type": "DV_DATE",
+                "value": "1980-01-01"
+              }
+            },
+            {
+              "_type": "ELEMENT",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "Sex"
+              },
+              "archetype_node_id": "id5",
+              "value": {
+                "_type": "DV_CODED_TEXT",
+                "value": "Female",
+                "defining_code": {
+                  "_type": "CODE_PHRASE",
+                  "terminology_id": {
+                    "_type": "TERMINOLOGY_ID",
+                    "value": "local"
+                  },
+                  "code_string": "at11"
+                }
+              }
+            },
+            {
+              "_type": "ELEMENT",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "Record subject"
+              },
+              "archetype_node_id": "id36",
+              "value": {
+                "_type": "DV_IDENTIFIER",
+                "issuer": "example.mrn",
+                "id": "SYN-000-4821"
+              }
+            },
+            {
+              "_type": "ELEMENT",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "Identifier"
+              },
+              "archetype_node_id": "id3",
+              "value": {
+                "_type": "DV_IDENTIFIER",
+                "issuer": "urn:oid:2.999.7.1",
+                "id": "SYN-000-4821"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    [
+      {
+        "_type": "PERSON",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "Patient"
+        },
+        "archetype_node_id": "openEHR-DEMOGRAPHIC-PERSON.patient.v3",
+        "uid": {
+          "_type": "OBJECT_VERSION_ID",
+          "value": "5e00dd00-0000-7000-8000-000000000002::synthetic.cdr::1"
+        },
+        "archetype_details": {
+          "_type": "ARCHETYPED",
+          "archetype_id": {
+            "_type": "ARCHETYPE_ID",
+            "value": "openEHR-DEMOGRAPHIC-PERSON.patient.v3"
+          },
+          "template_id": {
+            "_type": "TEMPLATE_ID",
+            "value": "openEHR-DEMOGRAPHIC-PERSON.patient.v3.0.0"
+          },
+          "rm_version": "1.1.0"
+        },
+        "identities": [
+          {
+            "_type": "PARTY_IDENTITY",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "Legal name"
+            },
+            "archetype_node_id": "id6",
+            "details": {
+              "_type": "ITEM_TREE",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "Name structure"
+              },
+              "archetype_node_id": "id7",
+              "items": [
+                {
+                  "_type": "ELEMENT",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "Full name"
+                  },
+                  "archetype_node_id": "id8",
+                  "value": {
+                    "_type": "DV_TEXT",
+                    "value": "Robin Example"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "details": {
+          "_type": "ITEM_TREE",
+          "name": {
+            "_type": "DV_TEXT",
+            "value": "Details"
+          },
+          "archetype_node_id": "id2",
+          "items": [
+            {
+              "_type": "ELEMENT",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "Date of birth"
+              },
+              "archetype_node_id": "id4",
+              "value": {
+                "_type": "DV_DATE",
+                "value": "1957-03-14"
+              }
+            },
+            {
+              "_type": "ELEMENT",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "Sex"
+              },
+              "archetype_node_id": "id5",
+              "value": {
+                "_type": "DV_CODED_TEXT",
+                "value": "Male",
+                "defining_code": {
+                  "_type": "CODE_PHRASE",
+                  "terminology_id": {
+                    "_type": "TERMINOLOGY_ID",
+                    "value": "local"
+                  },
+                  "code_string": "at10"
+                }
+              }
+            },
+            {
+              "_type": "ELEMENT",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "Record subject"
+              },
+              "archetype_node_id": "id36",
+              "value": {
+                "_type": "DV_IDENTIFIER",
+                "issuer": "example.mrn",
+                "id": "SYN-000-1177"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    [
+      {
+        "_type": "PERSON",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "Patient"
+        },
+        "archetype_node_id": "openEHR-DEMOGRAPHIC-PERSON.patient.v3",
+        "uid": {
+          "_type": "OBJECT_VERSION_ID",
+          "value": "5e00dd00-0000-7000-8000-000000000003::synthetic.cdr::1"
+        },
+        "archetype_details": {
+          "_type": "ARCHETYPED",
+          "archetype_id": {
+            "_type": "ARCHETYPE_ID",
+            "value": "openEHR-DEMOGRAPHIC-PERSON.patient.v3"
+          },
+          "template_id": {
+            "_type": "TEMPLATE_ID",
+            "value": "openEHR-DEMOGRAPHIC-PERSON.patient.v3.0.0"
+          },
+          "rm_version": "1.1.0"
+        },
+        "identities": [
+          {
+            "_type": "PARTY_IDENTITY",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "Legal name"
+            },
+            "archetype_node_id": "id6",
+            "details": {
+              "_type": "ITEM_TREE",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "Name structure"
+              },
+              "archetype_node_id": "id7",
+              "items": [
+                {
+                  "_type": "ELEMENT",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "Full name"
+                  },
+                  "archetype_node_id": "id8",
+                  "value": {
+                    "_type": "DV_TEXT",
+                    "value": "Charlie Test"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "details": {
+          "_type": "ITEM_TREE",
+          "name": {
+            "_type": "DV_TEXT",
+            "value": "Details"
+          },
+          "archetype_node_id": "id2",
+          "items": [
+            {
+              "_type": "ELEMENT",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "Date of birth"
+              },
+              "archetype_node_id": "id4",
+              "value": {
+                "_type": "DV_DATE",
+                "value": "1992-07-02"
+              }
+            },
+            {
+              "_type": "ELEMENT",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "Sex"
+              },
+              "archetype_node_id": "id5",
+              "value": {
+                "_type": "DV_CODED_TEXT",
+                "value": "Female",
+                "defining_code": {
+                  "_type": "CODE_PHRASE",
+                  "terminology_id": {
+                    "_type": "TERMINOLOGY_ID",
+                    "value": "local"
+                  },
+                  "code_string": "at11"
+                }
+              }
+            },
+            {
+              "_type": "ELEMENT",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "Record subject"
+              },
+              "archetype_node_id": "id36",
+              "value": {
+                "_type": "DV_IDENTIFIER",
+                "issuer": "example.mrn",
+                "id": "SYN-000-9034"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    [
+      {
+        "_type": "PERSON",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "Patient"
+        },
+        "archetype_node_id": "openEHR-DEMOGRAPHIC-PERSON.patient.v3",
+        "uid": {
+          "_type": "OBJECT_VERSION_ID",
+          "value": "5e00dd00-0000-7000-8000-000000000004::synthetic.cdr::1"
+        },
+        "archetype_details": {
+          "_type": "ARCHETYPED",
+          "archetype_id": {
+            "_type": "ARCHETYPE_ID",
+            "value": "openEHR-DEMOGRAPHIC-PERSON.patient.v3"
+          },
+          "template_id": {
+            "_type": "TEMPLATE_ID",
+            "value": "openEHR-DEMOGRAPHIC-PERSON.patient.v3.0.0"
+          },
+          "rm_version": "1.1.0"
+        },
+        "identities": [
+          {
+            "_type": "PARTY_IDENTITY",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "Legal name"
+            },
+            "archetype_node_id": "id6",
+            "details": {
+              "_type": "ITEM_TREE",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "Name structure"
+              },
+              "archetype_node_id": "id7",
+              "items": [
+                {
+                  "_type": "ELEMENT",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "Full name"
+                  },
+                  "archetype_node_id": "id8",
+                  "value": {
+                    "_type": "DV_TEXT",
+                    "value": "Maximiliane-Charlotte van den Bergh-Oosterhuis de la Fontaine-Example"
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "details": {
+          "_type": "ITEM_TREE",
+          "name": {
+            "_type": "DV_TEXT",
+            "value": "Details"
+          },
+          "archetype_node_id": "id2",
+          "items": [
+            {
+              "_type": "ELEMENT",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "Date of birth"
+              },
+              "archetype_node_id": "id4",
+              "value": {
+                "_type": "DV_DATE",
+                "value": "1948-09-30"
+              }
+            },
+            {
+              "_type": "ELEMENT",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "Sex"
+              },
+              "archetype_node_id": "id5",
+              "value": {
+                "_type": "DV_CODED_TEXT",
+                "value": "Male",
+                "defining_code": {
+                  "_type": "CODE_PHRASE",
+                  "terminology_id": {
+                    "_type": "TERMINOLOGY_ID",
+                    "value": "local"
+                  },
+                  "code_string": "at10"
+                }
+              }
+            },
+            {
+              "_type": "ELEMENT",
+              "name": {
+                "_type": "DV_TEXT",
+                "value": "Record subject"
+              },
+              "archetype_node_id": "id36",
+              "value": {
+                "_type": "DV_IDENTIFIER",
+                "issuer": "example.mrn",
+                "id": "SYN-000-5520"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  ]
+}

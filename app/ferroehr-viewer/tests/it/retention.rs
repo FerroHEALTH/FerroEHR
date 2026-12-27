@@ -3,13 +3,13 @@
 
 //! The retention page over a `wiremock` CDR: the register and the due list
 //! (`GET extensions/v1/admin/retention/policy` and `/due`), each due EHR's
-//! patient read from the patient list by its EHR id.
+//! patient read by its EHR id.
 
 use std::collections::BTreeMap;
 
 use app::cdr::retention::{Anchor, NewPeriod};
 use laravel::testing::MakesHttpRequests as _;
-use wiremock::matchers::{body_json, body_partial_json, method, path, query_param};
+use wiremock::matchers::{body_json, method, path, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::support::{SESSION_COOKIE, Viewer, fixture, role_refusal};
@@ -19,15 +19,6 @@ const REGISTER: &str = "/ferroehr/rest/extensions/v1/admin/retention/policy";
 
 /// The due list.
 const DUE: &str = "/ferroehr/rest/extensions/v1/admin/retention/due";
-
-/// The patient list.
-const PATIENT_LIST: &str = "/ferroehr/rest/extensions/v1/admin/patient-list";
-
-/// The part of a patient list search the stub matches on.
-#[derive(serde::Serialize)]
-struct Asked {
-    ehr_id: &'static str,
-}
 
 /// Mounts the register and the due list: one due EHR listed, the other not.
 async fn serve_retention(viewer: &Viewer) {
@@ -49,28 +40,17 @@ async fn serve_retention(viewer: &Viewer) {
         ))
         .mount(&viewer.cdr)
         .await;
-    Mock::given(method("POST"))
-        .and(path(PATIENT_LIST))
-        .and(body_partial_json(Asked {
-            ehr_id: "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821",
-        }))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(
+    viewer
+        .serve_people(
+            &[
+                "e/ehr_id/value matches",
+                "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821",
+                "a91c03e4-2d7f-4e1a-b6c5-8f0d9e3a1177",
+            ],
             fixture("record.json").expect("a fixture"),
-            "application/json",
-        ))
-        .mount(&viewer.cdr)
-        .await;
-    Mock::given(method("POST"))
-        .and(path(PATIENT_LIST))
-        .and(body_partial_json(Asked {
-            ehr_id: "a91c03e4-2d7f-4e1a-b6c5-8f0d9e3a1177",
-        }))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_raw(r#"{"patients":[],"total":0}"#, "application/json"),
         )
-        .mount(&viewer.cdr)
-        .await;
+        .await
+        .expect("the patients");
 }
 
 #[tokio::test]

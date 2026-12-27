@@ -1,66 +1,70 @@
 {
-  "patients": [
+  "columns": [
     {
-      "ehr_id": "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821",
-      "time_created": "2026-12-18T09:42:11.204Z",
-      "is_queryable": true,
-      "is_modifiable": true,
-      "subject_id": "****4821",
-      "subject_namespace": "example.mrn",
-      "name": "Jordan Sample",
-      "birth_date": "1980-01-01",
-      "sex": "Female",
-      "compositions": 214,
-      "last_committed": "2026-12-18T10:42:00Z"
+      "name": "#0",
+      "path": "e/ehr_id/value"
     },
     {
-      "ehr_id": "a91c03e4-2d7f-4e1a-b6c5-8f0d9e3a1177",
-      "time_created": "2026-12-17T15:03:55.870Z",
-      "is_queryable": true,
-      "is_modifiable": true,
-      "subject_id": "****1177",
-      "subject_namespace": "example.mrn",
-      "name": "Robin Example",
-      "birth_date": "1957-03-14",
-      "sex": "Male",
-      "compositions": 88,
-      "last_committed": "2026-12-18T09:15:00Z"
+      "name": "#1",
+      "path": "e/time_created/value"
     },
     {
-      "ehr_id": "0be44f2a-6c1d-4f8e-a3b2-7e5d4c9f9034",
-      "time_created": "2026-12-16T11:20:02.311Z",
-      "is_queryable": true,
-      "is_modifiable": false,
-      "subject_id": "****9034",
-      "subject_namespace": "example.mrn",
-      "name": "Charlie Test",
-      "birth_date": "1992-07-02",
-      "sex": "Female",
-      "compositions": 41,
-      "last_committed": "2026-12-17T16:30:00Z"
+      "name": "#2",
+      "path": "e/ehr_status/is_queryable"
     },
     {
-      "ehr_id": "f61a7d09-8e2b-4a3c-9d4f-1b6c0e8a5520",
-      "time_created": "2026-12-12T08:01:47.095Z",
-      "is_queryable": false,
-      "is_modifiable": true,
-      "subject_id": "****5520",
-      "subject_namespace": "example.mrn",
-      "name": "Maximiliane-Charlotte van den Bergh-Oosterhuis de la Fontaine-Example",
-      "birth_date": "1948-09-30",
-      "sex": "Male",
-      "compositions": 376,
-      "last_committed": "2026-12-16T13:05:00Z"
+      "name": "#3",
+      "path": "e/ehr_status/is_modifiable"
     },
     {
-      "ehr_id": "5c0d8e17-3a9f-4b2e-8c7d-6f1e0a2b3368",
-      "time_created": "2026-12-01T07:30:00.000Z",
-      "is_queryable": true,
-      "is_modifiable": true,
-      "subject_id": "****3368",
-      "subject_namespace": "example.pseudonym",
-      "compositions": 12
+      "name": "#4",
+      "path": "e/ehr_status/subject/external_ref/id/value"
+    },
+    {
+      "name": "#5",
+      "path": "e/ehr_status/subject/external_ref/namespace"
     }
   ],
-  "total": 5
+  "rows": [
+    [
+      "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821",
+      "2026-12-18T09:42:11.204Z",
+      true,
+      true,
+      "SYN-000-4821",
+      "example.mrn"
+    ],
+    [
+      "a91c03e4-2d7f-4e1a-b6c5-8f0d9e3a1177",
+      "2026-12-17T15:03:55.870Z",
+      true,
+      true,
+      "SYN-000-1177",
+      "example.mrn"
+    ],
+    [
+      "0be44f2a-6c1d-4f8e-a3b2-7e5d4c9f9034",
+      "2026-12-16T11:20:02.311Z",
+      true,
+      false,
+      "SYN-000-9034",
+      "example.mrn"
+    ],
+    [
+      "c82b5e16-4d7a-4f90-b3e1-6a0d9c2f5520",
+      "2026-12-12T08:01:47.095Z",
+      true,
+      true,
+      "SYN-000-5520",
+      "example.mrn"
+    ],
+    [
+      "3e7a9c52-6d18-4b0f-a2c4-9f5b1e8d7063",
+      "2026-12-01T07:30:00.000Z",
+      true,
+      true,
+      "SYN-000-7063",
+      "example.pseudonym"
+    ]
+  ]
 }

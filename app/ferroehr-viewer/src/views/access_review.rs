@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The access log review's props: a page of the access log across the CDR,
-//! each patient as the patient list answers them.
+//! each with its patient.
 //!
 //! No justification reason, credential subject or client address reaches the
 //! page, as on a record's own access log.

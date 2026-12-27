@@ -2,28 +2,18 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! One audit record over a `wiremock` CDR: the FHIR R4 `read` of its
-//! `AuditEvent` (`GET fhir/r4/AuditEvent/{id}`), its patient read from the
-//! patient list, and its stored document with the patient's identifier
+//! `AuditEvent` (`GET fhir/r4/AuditEvent/{id}`), its patient read by
+//! its subject id, and its stored document with the patient's identifier
 //! masked.
 
 use laravel::testing::MakesHttpRequests as _;
-use wiremock::matchers::{body_partial_json, header, method, path};
+use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{ACCESS, SESSION_COOKIE, Viewer, carried, fixture};
+use crate::support::{ACCESS, RECORDS, SESSION_COOKIE, Viewer, carried, fixture};
 
 /// Where the CDR serves the record of the fixture.
 const AUDIT_EVENT: &str = "/ferroehr/rest/fhir/r4/AuditEvent/access-log-4711";
-
-/// The patient list.
-const PATIENT_LIST: &str = "/ferroehr/rest/extensions/v1/admin/patient-list";
-
-/// The part of a patient list search the stub matches on.
-#[derive(serde::Serialize)]
-struct Asked {
-    subject_id: &'static str,
-    subject_namespace: &'static str,
-}
 
 /// Answers the read of the record with `answer`.
 async fn serve_record(viewer: &Viewer, answer: ResponseTemplate) {
@@ -60,18 +50,13 @@ async fn a_record_draws_its_event_its_agents_and_its_objects() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     serve_record(&viewer, document()).await;
-    Mock::given(method("POST"))
-        .and(path(PATIENT_LIST))
-        .and(body_partial_json(Asked {
-            subject_id: "SYN-000-4821",
-            subject_namespace: "example.mrn",
-        }))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(
+    viewer
+        .serve_people(
+            &["SYN-000-4821", "example.mrn"],
             fixture("record.json").expect("a fixture"),
-            "application/json",
-        ))
-        .mount(&viewer.cdr)
-        .await;
+        )
+        .await
+        .expect("the patients");
     let page = viewer
         .app
         .get("/audit/access-log-4711")
@@ -115,8 +100,8 @@ async fn a_record_draws_its_event_its_agents_and_its_objects() {
 }
 
 /// Draws the record of the fixture with the namespace of its patient written
-/// as `entity` says, over a patient list that holds the subject id in the
-/// namespace `north.patients` alone.
+/// as `entity` says, over a CDR that holds a record of the subject id in
+/// the namespace `north.patients` alone.
 async fn record_of(viewer: &Viewer, entity: &str) -> laravel::testing::TestResponse {
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     let document = fixture("audit-event.json").expect("a fixture");
@@ -128,27 +113,19 @@ async fn record_of(viewer: &Viewer, entity: &str) -> laravel::testing::TestRespo
             .set_body_raw(document.replace(written, entity), "application/fhir+json"),
     )
     .await;
-    Mock::given(method("POST"))
-        .and(path(PATIENT_LIST))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_raw(r#"{"patients":[],"total":0}"#, "application/json"),
+    let record = fixture("record.json").expect("a fixture");
+    viewer
+        .serve_people(
+            &["SYN-000-4821", "north.patients"],
+            record.replace("example.mrn", "north.patients"),
         )
-        .with_priority(2)
-        .mount(&viewer.cdr)
-        .await;
-    Mock::given(method("POST"))
-        .and(path(PATIENT_LIST))
-        .and(body_partial_json(Asked {
-            subject_id: "SYN-000-4821",
-            subject_namespace: "north.patients",
-        }))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(
-            fixture("record.json").expect("a fixture"),
-            "application/json",
-        ))
-        .with_priority(1)
-        .mount(&viewer.cdr)
+        .await
+        .expect("the patients");
+    viewer
+        .serve_queried(
+            &[RECORDS, "SYN-000-4821", "urn:oid:2.999.7.2"],
+            r#"{"columns":[],"rows":[]}"#,
+        )
         .await;
     viewer
         .app

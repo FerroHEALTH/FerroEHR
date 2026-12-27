@@ -40,7 +40,7 @@ type Props = {
         id: string;
         header: Part<TemplateRow>;
         search: string;
-        tooMany: number | null;
+        tooMany: boolean;
         days: number | null;
         composers: string[];
         listing: Part<{ rows: Row[]; total: number; index: number; size: PageSize }>;
@@ -96,11 +96,16 @@ export default function TemplateCompositions({ page }: Readonly<Props>) {
                 ].filter(Boolean);
                 const unnamed = subject?.nameUnknown ? nameUnknown[subject.nameUnknown].short : t.noCard;
                 return (
-                    <Link href={recordHref(row.original.ehrId)} className="flex flex-col leading-tight hover:underline">
+                    <Link
+                        href={recordHref(row.original.ehrId)}
+                        className="flex min-h-6 flex-col justify-center leading-tight hover:underline"
+                    >
                         <span className="font-medium">
                             {subject === undefined ? t.notNamed : (subject.name ?? unnamed)}
                         </span>
-                        <span className="text-muted-foreground text-xs">{facts.join(' · ')}</span>
+                        {facts.length > 0 ? (
+                            <span className="text-muted-foreground text-xs">{facts.join(' · ')}</span>
+                        ) : null}
                     </Link>
                 );
             },
@@ -150,13 +155,7 @@ export default function TemplateCompositions({ page }: Readonly<Props>) {
         listing.state === 'failed' ? (
             <FailureNote failure={listing.failure} />
         ) : (
-            <p className="text-muted-foreground text-sm">
-                {page.tooMany !== null
-                    ? fill(t.tooMany, { count: number(page.tooMany) })
-                    : narrowed
-                      ? t.noMatch
-                      : t.none}
-            </p>
+            <p className="text-muted-foreground text-sm">{page.tooMany ? t.tooMany : narrowed ? t.noMatch : t.none}</p>
         );
     return (
         <>
@@ -224,7 +223,7 @@ export default function TemplateCompositions({ page }: Readonly<Props>) {
                     empty={empty}
                 />
                 {options.state === 'failed' ? <FailureNote failure={options.failure} /> : null}
-                {read && page.tooMany === null ? (
+                {read && !page.tooMany ? (
                     <p className="text-muted-foreground text-sm">
                         {[
                             counted(locale, read.total, t.count, number(read.total)),

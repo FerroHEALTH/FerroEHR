@@ -23,7 +23,7 @@ export const templateCompositions = {
     unnamed: 'Unnamed',
     none: 'No composition uses this template yet.',
     noMatch: 'No composition matches these filters.',
-    tooMany: 'The search finds {count} patients. Type more of the name, or a date of birth.',
+    tooMany: 'The search finds more than 20 patients. Type more of the name, or a date of birth.',
     count: { one: '{count} composition', other: '{count} compositions' },
     today: '{count} today',
     note: 'This list is an AQL query run as you. Records you may not read are left out, and your view is logged.',

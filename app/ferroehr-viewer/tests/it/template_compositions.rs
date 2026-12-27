@@ -3,7 +3,7 @@
 
 //! The Compositions tab of a template over a `wiremock` CDR: a page is an
 //! AQL query with the template and every filter value as parameters, each
-//! record's patient comes from the CDR's patient list, and a read that fails
+//! record's patient is read by its EHR id, and a read that fails
 //! is drawn as its failure.
 
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
@@ -11,16 +11,10 @@ use serde::Serialize;
 use wiremock::matchers::{body_string_contains, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{SESSION_COOKIE, Viewer, fixture};
+use crate::support::{AQL, RECORDS, SESSION_COOKIE, Viewer, fixture};
 
 /// The tab of the invented vital signs template.
 const TAB: &str = "/templates/Example%20vital%20signs.v1/compositions";
-
-/// Where the CDR answers an ad hoc query.
-const AQL: &str = "/ferroehr/rest/openehr/v1/query/aql";
-
-/// Where the CDR serves its patient list.
-const PATIENTS: &str = "/ferroehr/rest/extensions/v1/admin/patient-list";
 
 /// The invented record of Jordan Sample.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
@@ -55,25 +49,6 @@ fn json(name: &str) -> ResponseTemplate {
     ResponseTemplate::new(200).set_body_raw(fixture(name).expect("a fixture"), "application/json")
 }
 
-/// A patient list of `total` patients that holds the record of
-/// [`EHR`], or none when `total` is zero.
-fn patients(total: u64) -> ResponseTemplate {
-    let patients = if total == 0 {
-        String::new()
-    } else {
-        format!(
-            r#"{{"ehr_id":"{EHR}","time_created":"2026-01-01T00:00:00Z","is_queryable":true,
-            "is_modifiable":true,"subject_id":"****4821","subject_namespace":"example.mrn",
-            "name":"Jordan Sample","birth_date":"1980-01-01","sex":"Female","compositions":2,
-            "last_committed":null}}"#
-        )
-    };
-    ResponseTemplate::new(200).set_body_raw(
-        format!(r#"{{"patients":[{patients}],"total":{total}}}"#),
-        "application/json",
-    )
-}
-
 /// A signed-in viewer over the template lists.
 async fn signed_in() -> (Viewer, String) {
     let viewer = Viewer::start().await.expect("the viewer starts");
@@ -82,13 +57,23 @@ async fn signed_in() -> (Viewer, String) {
     (viewer, session)
 }
 
-/// Serves the patient list's `total`, the composers, a page of rows and the
-/// counts to every query.
+/// Serves the record of [`EHR`] as one of `total` a search finds, the
+/// composers, a page of rows and the counts to every query.
 async fn serve(viewer: &Viewer, total: u64) {
-    Mock::given(method("POST"))
-        .and(path(PATIENTS))
-        .respond_with(patients(total))
-        .mount(&viewer.cdr)
+    let records = if total == 0 {
+        String::from(r#"{"columns":[],"rows":[]}"#)
+    } else {
+        fixture("record.json").expect("a fixture")
+    };
+    viewer
+        .serve_people(&[], records)
+        .await
+        .expect("the patients");
+    viewer
+        .serve_queried(
+            &["SELECT COUNT(e/ehr_id/value)"],
+            format!(r##"{{"columns":[{{"name":"#0"}}],"rows":[[{total}]]}}"##),
+        )
         .await;
     answers(
         viewer,
@@ -148,17 +133,26 @@ async fn the_tab_lists_the_compositions_with_their_patients() {
         .missing("page.patients.value.0.namespace");
 }
 
-/// A clinician is refused the patient list, which is asked once, and sees the
-/// name of each record they may read: one that refuses them takes no other
-/// name away (#8277).
+/// A clinician is no administrator, so no query asks for the persons, and they
+/// see the name of each record they may read: one that refuses them takes no
+/// other name away (#8277).
 #[tokio::test]
 async fn a_clinician_sees_the_patients_of_the_records_they_may_read() {
     let (viewer, session) = signed_in().await;
+    Mock::given(method("GET"))
+        .and(path("/ferroehr/rest/extensions/v1/access/reach"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            r#"{"records":true,"administrator":false,"access_log":false,"parties":false,"definitions":true,"barred_templates":[]}"#,
+            "application/json",
+        ))
+        .mount(&viewer.cdr)
+        .await;
     Mock::given(method("POST"))
-        .and(path(PATIENTS))
+        .and(path(AQL))
+        .and(body_string_contains(RECORDS))
         .respond_with(ResponseTemplate::new(403))
         .with_priority(1)
-        .expect(1)
+        .expect(0)
         .mount(&viewer.cdr)
         .await;
     Mock::given(method("GET"))
@@ -238,11 +232,11 @@ async fn a_patient_search_that_finds_nobody_lists_nothing() {
         .assert_inertia()
         .equals("page.listing.value.total", 0)
         .has_count("page.listing.value.rows", 0)
-        .equals("page.tooMany", serde_json::Value::Null);
+        .equals("page.tooMany", false);
 }
 
 #[tokio::test]
-async fn a_patient_search_that_finds_too_many_says_how_many() {
+async fn a_patient_search_that_finds_too_many_says_so() {
     let (viewer, session) = signed_in().await;
     serve(&viewer, 57).await;
     let posted = Posted {
@@ -252,7 +246,7 @@ async fn a_patient_search_that_finds_too_many_says_how_many() {
     narrowed(&viewer, &session, &posted)
         .await
         .assert_inertia()
-        .equals("page.tooMany", 57)
+        .equals("page.tooMany", true)
         .has_count("page.listing.value.rows", 0);
 }
 

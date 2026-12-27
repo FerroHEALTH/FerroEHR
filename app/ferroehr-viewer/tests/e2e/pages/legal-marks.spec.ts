@@ -6,6 +6,9 @@ import { expect, test } from '@playwright/test';
 import { capture } from '../capture';
 import { choose } from '../pick';
 
+/** The invented record under a restriction of processing (`status.cdr.ts`). */
+const RESTRICTED_EHR = '5c0d8e17-3a9f-4b2e-8c7d-6f1e0a2b3368';
+
 test('the legal marks of a record', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/legal-marks');
     await expect(page.getByRole('heading', { name: 'Restriction of processing' })).toBeVisible();
@@ -47,11 +50,19 @@ test('the legal marks of a record', async ({ page }) => {
     await expect(page.getByText('The CDR released the composition to the person.')).toBeVisible();
 });
 
-test('a restricted record, which the patient list leaves out, opens its legal marks', async ({ page }) => {
-    // The invented CDR lists no such record, as a CDR lists none under a restriction of processing.
+test('a restricted record, whose patient the CDR does not name, opens its legal marks', async ({ page }) => {
     await page.goto('/patients/0f1e2d3c-4b5a-4968-8776-655443322110/legal-marks');
-    await expect(page.getByRole('heading', { name: 'Record not in the patient list' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Patient not named' })).toBeVisible();
     await expect(page.getByText('Accuracy contested by the person')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Place a restriction' })).toBeVisible();
     await capture(page, 'record-legal-marks-unlisted');
+});
+
+test('the EHR id of a restricted record finds its legal marks in the patient list', async ({ page }) => {
+    await page.goto('/patients');
+    const search = page.getByRole('searchbox', { name: 'Name, birth date, subject id or EHR id' });
+    await search.fill(RESTRICTED_EHR);
+    await search.press('Enter');
+    await expect(page).toHaveURL(new RegExp(`/patients/${RESTRICTED_EHR}/legal-marks$`));
+    await expect(page.getByRole('heading', { name: 'Patient not named' })).toBeVisible();
 });

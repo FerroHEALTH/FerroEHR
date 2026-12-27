@@ -143,15 +143,26 @@ restriction of processing decide. The subject id shows its last four characters
 only. `name`, `birth_date` and `sex` are read from the subject's `PERSON` at
 the paths of
 [`[authz.party_binding.patient]`](../installation/config-authz.md#the-party-mapping),
-and are left out when this server has none to show. A `PERSON` of another
-template gives its name alone, by the rules of
-[the patient list](../operations-admin-apis.md#the-patient-list), and
-`name_unknown` says why a `PERSON` that holds a name shows none. `archived_at`
+and are left out when this server has none to show. The `PERSON` is the one
+`EHR_STATUS.subject` names by id, or the one that declares the subject as a
+record subject. `archived_at`
 says since when the EHR is [archived](../operations-admin-apis.md#archiving), and
 is absent when it is not: a query leaves archived content out, so an empty answer
 does not mean an empty record. The read is in the
 EHR's access log under the caller, and the `PERSON` it showed has a record of
 its own.
+
+A `PERSON` of another template, such as an employee who is a patient too, gives
+its name alone, read from `PARTY.identities`, where the reference model keeps the
+names of a party. FerroEHR takes the only identity, or of several the only one
+whose purpose is one of `legal_purposes`, `legal` and `legal name` by default.
+The name is that identity's only text, or the one text that holds all the others,
+as a full name holds the given and the family name. Of several names at the path
+of the patient template the legal one is taken too. A name these rules do not
+settle is never guessed: the answer then carries `name_unknown`, `several` for
+several names and no single legal one, `parts` for a name of which only parts are
+held. No openEHR specification says which name to show; the rules are our own
+design.
 
 A person can have more than one EHR, as after a merge at the patient index.
 `other_ehrs` then lists the ids of the others that the caller may read, and is
@@ -657,74 +668,94 @@ committed none, so it is found in the version's `attestations`.
 > STRUCTURED formats, when used, apply only to the inner composition `data` of
 > each version, never to the envelope.
 
-## The party list
+## A list of parties
 
 The Demographic API of ITS-REST reads one party by its id and publishes no
-list. FerroEHR's own extension lists the parties you may read, the newest
-commit first, and searches them:
+list. An application lists and searches the parties you may read with
+[AQL](../querying-aql.md), the newest first:
 
-```text
-POST {ext}/demographic/party-list
-Content-Type: application/json
-
-{"search": "voorb", "kind": "PERSON", "offset": 0, "limit": 25}
+```sql
+SELECT p FROM PARTY p ORDER BY p/uid/value DESC LIMIT 25 OFFSET 0
+SELECT COUNT(p/uid/value) FROM PARTY p
 ```
 
-Every member is optional: a part of a name in any case or a whole identifier
-as `search`, the versioned object id of one party as `uid`, one RM class as `kind`, the parties before the page as `offset`,
-and `limit`, 1 to 100 parties, 25 when absent.
+`FROM PERSON p`, or another RM class, keeps one kind. A search compares the
+texts of the identities and the identifiers of the details, as parameters:
 
-```json
-{
-  "parties": [
-    {
-      "uid": "8849182c-82ad-4088-a07f-48ead4180515",
-      "kind": "ROLE",
-      "type": "hold_scopes",
-      "name": "hold_scopes",
-      "grants": ["hold_scopes"],
-      "performer": {
-        "uid": "7d44b88c-4199-4bad-97dc-d78268e01398",
-        "kind": "PERSON",
-        "type": "Healthcare professional",
-        "identifiers": [
-          {
-            "issuer": "urn:example:basic-user",
-            "type": "login",
-            "id": "ada",
-            "masked": false,
-            "account": true
-          }
-        ]
-      },
-      "relationships": 0
-    }
-  ],
-  "total": 1
-}
+```sql
+SELECT p FROM PARTY p
+WHERE p/identities/details/items/value/value LIKE $name
+   OR p/details/items/value/id = $identifier
+   OR p/details/items/items/value/id = $identifier
+ORDER BY p/uid/value DESC LIMIT 25
 ```
 
-| Member | What it says |
-|---|---|
-| `type` | The type of party, the text of its `name` attribute (RM `PARTY.type()`). For a role this is the role's name |
-| `name` | The party's own name, the one its `identities` hold. The person above has none, so the member is absent: show what identifies the person, not the type |
-| `name_unknown` | Why a name is absent that the party does hold: `several` names and no single legal one, or a name in `parts`, with its texts in `name_parts` |
-| `identifiers` | The `DV_IDENTIFIER`s of its details. The ones with `account: true` come first: they sign the person in, or name a client. Any other identifier of a person is `masked` to its last four characters |
-| `grants` | The codes of the operations a role grants (see [Operational policy](../access-policy.md)) |
-| `performer` | The party a role is performed by, told in the same way |
-| `roles` | The roles a party lists, told in the same way |
-| `relationships` | How many relationships the party itself holds |
-| `archived_at` | Since when the party is archived |
+The two identifier paths read an identifier held by itself and one held in a
+cluster. `LIKE` compares the case of letters, so send each spelling you accept. The
+parties a row points to, such as `ROLE.performer`, are read by their ids. A
+party that grants something or names a client is answered to an administrator
+only, as its own read is. AQL answers identifiers whole: mask what your user
+need not see. The access log
+names each party the query answered.
 
-Which identifier signs a person in comes from `[authz.party_binding]`: the
-binding key and the user name of the person's template. Every identifier of a
-patient, a `PERSON` of the template of `[authz.party_binding.patient]`, is
-masked.
+## A list of patients
 
-A caller needs what the rest of the Demographic API needs. A party that grants
-something or names a client is listed for an administrator only, as its own
-read is; a `performer` or a role you may not read is left out. Each party an
-answer names gets an entry in the access log.
+ITS-REST reads one EHR by its id or its subject and publishes no list. An
+application lists the records you may read with AQL, the newest first, each with
+the subject its `EHR_STATUS` names:
+
+```sql
+SELECT e/ehr_id/value, e/time_created/value,
+       e/ehr_status/is_queryable, e/ehr_status/is_modifiable,
+       e/ehr_status/subject/external_ref/id/value,
+       e/ehr_status/subject/external_ref/namespace
+FROM EHR e
+ORDER BY e/time_created/value DESC LIMIT 25 OFFSET 0
+
+SELECT COUNT(e/ehr_id/value) FROM EHR e
+```
+
+A second query reads the `PERSON`s of the page. A subject id in the namespace
+`demographic` is the id of a `PERSON`, so compare it with the version ids, as
+`$p0 = "{id}::*"`; a pseudonym or a number of another namespace is an identifier
+the `PERSON` holds:
+
+```sql
+SELECT p FROM PERSON p WHERE p/uid/value LIKE $p0 OR p/uid/value LIKE $p1
+SELECT p FROM PERSON p WHERE p/details/items/value/id matches {$i0, $i1}
+```
+
+Check that the `issuer` of the identifier is the namespace of the subject: two
+issuers may give the same number. A search asks the other way. Find the persons
+by name or date of birth, then the records whose subject is one of them:
+
+```sql
+SELECT p FROM PERSON p
+WHERE p/identities/details/items/value/value LIKE $name
+ORDER BY p/uid/value DESC LIMIT 51
+
+SELECT p FROM PERSON p
+WHERE p/details/items/value/value = $born
+ORDER BY p/uid/value DESC LIMIT 51
+
+SELECT e/ehr_id/value FROM EHR e
+WHERE e/ehr_status/subject/external_ref/id/value = $s0
+   OR (e/ehr_status/subject/external_ref/id/value = $s1
+       AND e/ehr_status/subject/external_ref/namespace = $n1)
+```
+
+These paths name no archetype, so they read a `PERSON` of your own templates
+too. Name the nodes of your archetype to compare the date of birth alone. The
+server enters by an index for a comparison that stands on its own and reads far
+more for one under an `OR`, so send a query for each path you search. No index
+serves a part of a name, so that search can read the name of every person. Fetch
+one person more than you go on with, and say so when a search finds more.
+
+A query over the population leaves out a record that is archived, that is under
+a restriction or that is not queryable, and so does its count. Tell your users
+so, and let them open such a record by its EHR id:
+[whom the record is about](#whom-the-record-is-about) answers for an archived
+one and one that is not queryable.
 
 ## ITEM_TAG
 

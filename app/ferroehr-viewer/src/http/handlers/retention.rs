@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! `GET /retention`: the CDR's retention register and the EHRs whose period
-//! has run, each patient read from the patient list by its EHR id.
+//! has run, each patient read by its EHR id.
 //!
 //! The CDR serves both from its own extension and writes every read to its
 //! access log. No openEHR specification governs the page: our own design;
@@ -12,13 +12,13 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::validation::invalid;
 
-use crate::cdr::patients::PatientQuery;
 use crate::cdr::retention::{Anchor, DUE_LIMIT, NewPeriod};
 use crate::cdr::{Cdr, Credential};
+use crate::http::handlers::audit::patients_of;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::http::no_access::admitted;
 use crate::views::part::Part;
-use crate::views::patients::{Person, Subject};
+use crate::views::patients::Subject;
 use crate::views::retention::{DueList, DueRecord, Retention, Rule};
 use crate::views::user::Signed;
 
@@ -55,37 +55,26 @@ pub async fn index(cdr: Inject<Cdr>, Signed(credential): Signed) -> laravel::Res
     ))
 }
 
-/// The due rows with each patient read from the patient list.
+/// The due rows with each patient.
 async fn due_list(
     cdr: &Cdr,
     credential: &Credential,
     rows: Vec<crate::cdr::retention::DueRow>,
 ) -> DueList {
     let more = rows.len() >= usize::from(DUE_LIMIT);
-    let reads = rows.into_iter().map(|row| async move {
-        let query = PatientQuery {
-            ehr_id: Some(row.ehr_id),
-            limit: 1,
-            ..PatientQuery::default()
-        };
-        let subject = match cdr.patients(credential, &query).await {
-            Ok(list) => list
-                .patients
-                .into_iter()
-                .next()
-                .map_or(Subject::Unlisted { subject_last: None }, |patient| Subject::Known {
-                    person: Person::from(patient),
-                }),
-            Err(error) => {
-                let failure = error.failure();
-                tracing::warn!(read = "retention patient", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
-                Subject::Unread
-            }
-        };
-        DueRecord::of(row, subject)
-    });
+    let ids = rows.iter().map(|row| row.ehr_id).collect();
+    let patients = patients_of(cdr, credential, ids).await;
     DueList {
-        rows: futures::future::join_all(reads).await,
+        rows: rows
+            .into_iter()
+            .map(|row| {
+                let subject = patients
+                    .get(&row.ehr_id)
+                    .cloned()
+                    .unwrap_or(Subject::Unread);
+                DueRecord::of(row, subject)
+            })
+            .collect(),
         more,
     }
 }

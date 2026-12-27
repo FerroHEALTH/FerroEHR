@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A record's props: its header, the patient-list row of its EHR, and the
+//! A record's props: its header, whom it is about, and the
 //! summary's lists, each read on its own.
 
 pub mod about;

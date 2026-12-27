@@ -46,7 +46,7 @@ use crate::cdr::status::{MODIFICATION, audit_details};
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::config::Site;
 use crate::http::handlers::lost_answer::{Attempt, InState, Writer, committer};
-use crate::http::handlers::record::header;
+use crate::http::handlers::record::header_beside;
 use crate::http::handlers::status::version_refused;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::access_settings::{ACCESS_DIRECTIVES, Settings, directive_settings};
@@ -147,7 +147,7 @@ pub async fn show(
         cdr.ehr_access(&credential, ehr_id),
         cdr.ehr_access_history(&credential, ehr_id),
     );
-    let record = header(head)?;
+    let record = header_beside(head, false)?;
     Ok(inertia::render(
         "Record/Access",
         props! {
@@ -174,7 +174,7 @@ pub async fn edit(
         cdr.record_apart(&credential, ehr_id),
         cdr.ehr_access(&credential, ehr_id),
     );
-    let record = header(head)?;
+    let record = header_beside(head, false)?;
     Ok(inertia::render(
         "Record/AccessEdit",
         props! {

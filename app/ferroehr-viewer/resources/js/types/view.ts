@@ -38,10 +38,8 @@ export type PatientRow = {
 
 /** One EHR of the patient list (`views::patients::Row`). */
 export type ListedPatient = PatientRow & {
-    compositions: number;
-    lastCommitted: string | null;
-    /** Whether the subject's `PERSON` is archived. */
-    personArchived: boolean;
+    /** When the EHR was created, `null` for a record read by itself. */
+    created: string | null;
 };
 
 /** One composition of a record's list (`views::compositions::Row`). */
@@ -195,11 +193,9 @@ export type NamedParty = {
     /** The type of party, null when its name or its kind says the same. */
     type: string | null;
     name: string | null;
-    nameUnknown: NameUnknown | null;
     identifier: ShownIdentifier | null;
     /** The codes of the operations a role grants. */
     grants: string[];
-    archived: boolean;
 };
 
 /** One row of the party list (`views::party_list::Row`). */

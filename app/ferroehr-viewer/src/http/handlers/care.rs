@@ -32,7 +32,7 @@ use crate::cdr::party_name::party_name;
 use crate::cdr::{Cdr, CdrError, Credential, Failure, FailureKind};
 use crate::config::Site;
 use crate::http::handlers::care_one::cdr_day;
-use crate::http::handlers::record::header;
+use crate::http::handlers::record::header_beside;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::http::middleware::readable_record::turned_from;
 use crate::terminology::Terminology;
@@ -118,7 +118,7 @@ pub async fn index(
     if let Some(page) = turned_from(&cdr, &credential, ehr_id, &status).await? {
         return Ok(page);
     }
-    let record = header(head)?;
+    let record = header_beside(head, false)?;
     let zone = TimeZone::get(&site.time_zone).unwrap_or(TimeZone::UTC);
     let today = laravel::now().timestamp().to_zoned_datetime(zone).date();
     let on = query.at.unwrap_or_else(cdr_day);

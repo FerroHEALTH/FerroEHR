@@ -107,8 +107,8 @@ pub struct TemplateCompositions {
     pub header: Part<templates::Row>,
     /// The patient search, empty for none.
     pub search: String,
-    /// How many patients the search finds, when they are too many to list.
-    pub too_many: Option<u64>,
+    /// Whether the search finds too many patients to list.
+    pub too_many: bool,
     /// The days back the list keeps, `None` for every one.
     pub days: Option<u16>,
     /// The composers picked, empty for every one.
