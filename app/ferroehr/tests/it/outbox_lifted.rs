@@ -16,6 +16,7 @@ use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
 use openehr_rm::draft::access_control::terminology::CallerKind;
 use serde_json::Value;
+use sqlx::Connection as _;
 
 use crate::fixtures::{composition_by, uv};
 use crate::outbox_access::{READER, Reader, envelopes, granted_feed};
@@ -263,18 +264,21 @@ async fn marks_lifted_at_once_leave_out_nothing() {
 }
 
 /// Holds the rows of the restriction register of `ehr`, so a lift stops at them
-/// until the transaction ends.
-async fn hold_register(
-    pool: &sqlx::PgPool,
-    ehr: EhrId,
-) -> sqlx::Transaction<'static, sqlx::Postgres> {
-    let mut tx = pool.begin().await.expect("a transaction");
+/// until the connection closes.
+async fn hold_register(pool: &sqlx::PgPool, ehr: EhrId) -> sqlx::PgConnection {
+    let mut conn = sqlx::PgConnection::connect_with(&pool.connect_options())
+        .await
+        .expect("a connection of its own");
+    sqlx::raw_sql("BEGIN")
+        .execute(&mut conn)
+        .await
+        .expect("begin");
     sqlx::query("SELECT 1 FROM clinical.restriction WHERE ehr_id = $1 FOR UPDATE")
         .bind(ehr)
-        .execute(&mut *tx)
+        .execute(&mut conn)
         .await
         .expect("the register is held");
-    tx
+    conn
 }
 
 /// Drives `lifting` until it waits for the register another transaction holds.
@@ -332,7 +336,7 @@ async fn a_reader_that_polls_during_a_lift_loses_nothing() {
             Vec::<Value>::new(),
             "nothing is told before the lift stands"
         );
-        held.rollback().await.expect("the register is free");
+        held.close().await.expect("the register is free");
         lifting.await.expect("the restriction is lifted");
         assert_eq!(read_and_acknowledge(&svc, &pool, &system).await, expected);
         assert_eq!(
@@ -368,7 +372,7 @@ async fn a_lift_that_was_cut_off_goes_on_where_it_stopped() {
         until_it_waits(&pool, &mut lifting).await;
     }
     let written = rows().await;
-    held.rollback().await.expect("the register is free");
+    held.close().await.expect("the register is free");
     assert_eq!(
         events(&svc, &system).await,
         Vec::<Value>::new(),
