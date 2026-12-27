@@ -34,15 +34,15 @@ use crate::state::AppState;
 /// The resource family a wrapper-header write addresses, and with it the
 /// service seam that stores the tags.
 ///
-/// The spec names the wrapper's targets as "change-controlled resources
-/// (e.g. `COMPOSITION`, `EHR_STATUS`, `FOLDER`, etc.)"
+/// The headers tag "change-controlled resources that have dedicated `ITEM_TAG`
+/// operations: COMPOSITION, `EHR_STATUS` and the demographic PARTY types"
 /// (`Requests_and_responses.md` §"openehr-item-tag and
-/// openehr-version-item-tag"); a demographic PARTY is change-controlled the same
-/// way and reaches its tags through the demographic service seam.
+/// openehr-version-item-tag"); a PARTY reaches its tags through the demographic
+/// service seam.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum TagTarget {
     /// Change-controlled EHR content, named by its RM type
-    /// (`COMPOSITION`/`EHR_STATUS`/`FOLDER`) within one EHR.
+    /// (`COMPOSITION`/`EHR_STATUS`) within one EHR.
     EhrContent {
         /// The EHR that owns the tagged content.
         ehr_id: EhrId,
@@ -189,6 +189,7 @@ pub(crate) async fn replace(
     parts: &RequestParts,
 ) -> Result<Response, RestError> {
     let h = &parts.headers;
+    crate::negotiate::require_acceptable(h, &[crate::negotiate::WireFormat::CanonicalJson])?;
     let body = crate::overview::negotiate::decode::typed_json(h, &parts.body, "JSON array body")?;
     let if_match = crate::overview::version_id::if_match(h)?;
     let tags = write(state, target, uid, body, if_match.as_deref()).await?;

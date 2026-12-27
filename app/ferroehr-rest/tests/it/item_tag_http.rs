@@ -290,66 +290,31 @@ async fn the_demographic_tag_put_is_strict_in_the_same_way() {
     );
 }
 
-// ── FOLDER wrapper tags ──────────────────────────────────────────────────────
+// ── FOLDER takes no wrapper tags ─────────────────────────────────────────────
 
-/// FOLDER is one of the change-controlled resource types the wrapper-header
-/// section names, so a DIRECTORY commit may carry `openehr-item-tag`. The
-/// release defines no `/directory/…/tags` operations, so the stored tag is read
-/// back through the EHR-wide listing — the aggregate defined over "any target
-/// VERSION or `VERSIONED_OBJECT` within the EHR".
+/// "FOLDER has no `ITEM_TAG` operations in this API, so these headers do not
+/// apply to it" (`Requests_and_responses.md` §"openehr-item-tag and
+/// openehr-version-item-tag"): a directory write stores no tag from them and
+/// sends neither back.
 #[tokio::test]
-async fn a_folder_may_be_tagged_through_the_wrapper_header() {
+async fn the_wrapper_headers_do_not_apply_to_a_folder() {
     let (_pg, app) = common::test_router().await;
     let ehr = create_ehr(&app).await;
-
-    let (status, h, body) =
-        create_directory(&app, &ehr, Some(r#"key="folder-scope",value="clinical""#)).await;
+    let tag = r#"key="folder-scope",value="clinical""#;
+    let (status, h, body) = create_directory(&app, &ehr, Some(tag)).await;
     assert_eq!(status, StatusCode::CREATED, "create directory: {body}");
-    let version_uid = etag_uid(&h);
-    let container = version_uid.split("::").next().expect("object id");
+    assert!(!h.contains_key("openehr-item-tag"));
 
-    // The echo confirms the stored list (a MAY, honoured here).
-    let echo = h
-        .get("openehr-item-tag")
-        .and_then(|v| v.to_str().ok())
-        .expect("the wrapper echo");
-    assert!(
-        echo.contains(r#"key="folder-scope""#) && echo.contains(r#"value="clinical""#),
-        "the echo confirms the stored list: {echo}"
-    );
-
-    // …and the EHR-wide listing is the truth: one tag, on the VERSIONED_FOLDER.
-    let tags = ehr_tags(&app, &ehr).await;
-    assert_eq!(tags.len(), 1, "{tags:?}");
-    assert_eq!(tags[0]["key"], "folder-scope");
-    assert_eq!(tags[0]["value"], "clinical");
-    assert_eq!(
-        tags[0]["target"]["value"], container,
-        "the tag targets the VERSIONED_FOLDER container: {tags:?}"
-    );
-
-    // The UPDATE leg carries the header too — §Usage in Requests binds it to
-    // "creation or update operations (`PUT`, `POST`)" — and, being a whole-list
-    // replace, it REPLACES the container's collection.
     let req = common::req("PUT", format!("{BASE}/ehr/{ehr}/directory"))
-        .if_match(format!("\"{version_uid}\""))
-        .header("openehr-item-tag", r#"key="folder-scope",value="research""#)
+        .if_match(format!("\"{}\"", etag_uid(&h)))
+        .header("openehr-version-item-tag", tag)
         .json(folder("root").to_string())
         .build();
     let (status, h, body) = send(&app, req).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "update directory: {body}");
-    let echo = h
-        .get("openehr-item-tag")
-        .and_then(|v| v.to_str().ok())
-        .expect("the wrapper echo");
-    assert!(echo.contains(r#"value="research""#), "the echo: {echo}");
+    assert!(!h.contains_key("openehr-version-item-tag"));
     let tags = ehr_tags(&app, &ehr).await;
-    assert_eq!(
-        tags.len(),
-        1,
-        "a whole-list replace, not an append: {tags:?}"
-    );
-    assert_eq!(tags[0]["value"], "research");
+    assert!(tags.is_empty(), "no tag is stored: {tags:?}");
 }
 
 /// The DIRECTORY family serves no dedicated tag routes, and must not grow any:
