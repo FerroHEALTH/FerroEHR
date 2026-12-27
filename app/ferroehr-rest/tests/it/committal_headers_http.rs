@@ -97,11 +97,15 @@ async fn an_item_tag_header_with_an_unknown_attribute_writes_no_ehr_status() {
     let (status, headers, stored) = common::send(&app, common::get(&at)).await;
     assert_eq!(status, StatusCode::OK, "{stored}");
     let current = common::etag_uid(&headers);
+    let mut sent: serde_json::Value = serde_json::from_str(&stored).expect("an EHR_STATUS");
+    sent.as_object_mut().expect("an object").remove("uid");
+    let update = || {
+        common::req("PUT", at.clone())
+            .if_match(format!("\"{current}\""))
+            .json(sent.to_string())
+    };
     for (header, value) in MALFORMED_TAGS {
-        let request = common::req("PUT", at.clone())
-            .header(http::header::IF_MATCH, format!("\"{current}\""))
-            .header(header, value)
-            .json(stored.clone());
+        let request = update().header(header, value);
         let (status, body) = common::send_body(&app, request.build()).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{value}: {body}");
     }
@@ -110,6 +114,12 @@ async fn an_item_tag_header_with_an_unknown_attribute_writes_no_ehr_status() {
         common::etag_uid(&headers),
         current,
         "no version was written"
+    );
+    let (status, body) = common::send_body(&app, update().build()).await;
+    assert_eq!(
+        status,
+        StatusCode::NO_CONTENT,
+        "the header alone was at fault: {body}"
     );
 }
 
