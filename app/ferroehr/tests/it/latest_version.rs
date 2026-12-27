@@ -374,7 +374,8 @@ async fn only_a_read_at_a_time_enters_by_the_index_over_the_commit_times() {
         .await
         .expect("the statistics");
 
-    let since = format!("{READ_CURRENT_SQL} AND v.committed_at >= timestamptz '2000-01-01 00:00:00Z'");
+    let since =
+        format!("{READ_CURRENT_SQL} AND v.committed_at >= timestamptz '2000-01-01 00:00:00Z'");
     for statement in [READ_CURRENT_SQL, since.as_str()] {
         let plan = plan_of(&pool, statement, object, None).await;
         let versions = on(&plan, "version_hot");
