@@ -105,7 +105,8 @@ terminology, and in `outcome.description` the step that refused and the
 directive or policy of that step, such as `step 2 (restriction): directive 1
 of EHR_ACCESS 5a1c…::cdr.example.org::2`. This holds for the `404` of an
 opt-out or a restriction too: the response says nothing (EHDS Art. 8), and
-the entry says why. A justified access and an emergency name their
+the entry says why, to a reviewer. The person and their representative see
+that an access was refused, to whom and when, and no reason. A justified access and an emergency name their
 justification with the reason, so the person sees them in their access log
 (EHDS Art. 9 and 11(5)). The EHDS record
 writes the versions the grounds name after the data permit at
@@ -313,8 +314,8 @@ value outside its form, is a `400`.
   provider and the party), when, the action and outcome, the items and their
   categories, the purposes and the emergency mark, and leaves out the
   credential, the delegation chain, the binding outcome, the channel, the
-  query text and its digest, the security labels and `other_details`, and the
-  accessor members a
+  query text and its digest, the security labels, `other_details`, the
+  `reason` and `description` of a refusal, and the accessor members a
   [restriction](#restricting-the-subject-view-ehds-art-93) withholds. An entry about a composition held from the person under EHDS Art.
   3(3) is left out until the hold ends, as in the [subject-scoped ITI-81
   read](audit.md#while-a-composition-is-held-from-the-person). A query scoped to any

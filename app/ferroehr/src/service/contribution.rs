@@ -217,6 +217,14 @@ struct ContributionWrite<'a> {
     gate: Option<Gate>,
 }
 
+impl ContributionWrite<'_> {
+    /// Whether the set commits or attests a version of an object of `kind`.
+    fn names(&self, kind: Kind) -> bool {
+        self.changes.iter().any(|(_, change)| change.kind() == kind)
+            || self.attests.iter().any(|attest| attest.kind == kind)
+    }
+}
+
 /// The gate read of the EHR `ehr_id` over the targets `planned` names, with
 /// the policy its decision read confirmed; a demographic set (`ehr_id` is
 /// `None`) reads no gate and confirms the policy as a direct party write does.
@@ -255,6 +263,30 @@ async fn confirmed_gate(
         ));
     }
     Ok(Some(gate))
+}
+
+/// Refuses a set whose caller may not write the `EHR_ACCESS` or the subject
+/// it commits.
+async fn check_writers(
+    cx: &FerroEhrService,
+    tx: &mut sqlx::PgConnection,
+    ehr_id: EhrId,
+    write: &mut ContributionWrite<'_>,
+) -> Result<(), ServiceError> {
+    // NOTE: BASE Architecture Overview, Access control of access settings: the
+    // gate-keeper rule is judged against the settings current in this transaction, for an
+    // attestation of a version (RM common master06 §Attestation) as for a new version.
+    if write.names(Kind::EhrAccess) {
+        cx.check_ehr_access_writer(tx, ehr_id, &mut write.changes)
+            .await?;
+    }
+    let seen = write.gate.as_ref().and_then(|g| g.restriction.as_ref());
+    let named = seen.and_then(|(_, seen)| seen.subject.as_ref());
+    for status in &write.status_commits {
+        cx.check_subject_writer(tx, ehr_id, named, status.subject().as_ref())
+            .await?;
+    }
+    Ok(())
 }
 
 /// Writes the resolved change set in one transaction, with the cross-area
@@ -300,16 +332,8 @@ async fn write_contribution(
         )
         .await?;
     }
-    // NOTE: BASE Architecture Overview, Access control of access settings: the
-    // gate-keeper rule is judged against the settings current in this transaction.
-    if let Some(ehr_id) = ehr_id
-        && write
-            .changes
-            .iter()
-            .any(|(_, c)| c.kind() == Kind::EhrAccess)
-    {
-        cx.check_ehr_access_writer(&mut tx, ehr_id, &mut write.changes)
-            .await?;
+    if let Some(ehr_id) = ehr_id {
+        check_writers(cx, &mut tx, ehr_id, &mut write).await?;
     }
     let records = match ehr_id.filter(|_| by_object) {
         Some(ehr_id) => {

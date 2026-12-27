@@ -35,7 +35,7 @@ use crate::versioning::body::Body;
 use crate::versioning::change::Change;
 
 /// The member of the settings that holds the exclusions.
-const EXCLUSIONS: &str = "exclusions";
+pub const EXCLUSIONS: &str = "exclusions";
 
 /// The exclusions the stored `EHR_ACCESS` canonical JSON `access` carries;
 /// `None` when it carries none.
@@ -167,11 +167,7 @@ pub fn withheld(body: &str) -> Result<Option<String>, ServiceError> {
     }
     let mut access: Value = serde_json::from_str(body)
         .map_err(|e| ServiceError::internal("read a stored EHR_ACCESS body", e))?;
-    let removed = access
-        .get_mut("settings")
-        .and_then(Value::as_object_mut)
-        .and_then(|settings| settings.remove(EXCLUSIONS));
-    if removed.is_none() {
+    if !super::access_view::leave_out_of_object(&mut access, &[EXCLUSIONS]) {
         return Ok(None);
     }
     serde_json::to_string(&access)

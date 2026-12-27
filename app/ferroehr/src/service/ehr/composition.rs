@@ -239,10 +239,10 @@ impl FerroEhrService {
         ehr_id: EhrId,
         vo_id: VoId,
     ) -> Result<ServiceResponse<VersionedObject>, ServiceError> {
-        // Ownership rides the container statement itself (the ehr_id filter
-        // inside `versioned_object`) — no separate ownership probe.
+        // Ownership and kind ride the container statement itself (the filters
+        // inside `versioned_object`) — no separate probe.
         let (body, last_modified) =
-            versioned_object(&self.pool, vo_id, ehr_id, "VERSIONED_COMPOSITION")
+            versioned_object(&self.pool, vo_id, ehr_id, Kind::Composition.as_str())
                 .await?
                 .ok_or_else(|| {
                     ServiceError::not_found(Missing::Composition, format!("COMPOSITION {vo_id}"))
@@ -265,7 +265,8 @@ impl FerroEhrService {
         ehr_id: EhrId,
         vo_id: VoId,
     ) -> Result<ServiceResponse, ServiceError> {
-        let (body, last_modified) = revision_history(&self.pool, ehr_id, vo_id).await?;
+        let (body, last_modified) =
+            revision_history(&self.pool, ehr_id, vo_id, Kind::Composition.as_str()).await?;
         Ok(ServiceResponse::new(
             body,
             super::meta::container_meta(ehr_id, vo_id, last_modified),
@@ -455,11 +456,10 @@ impl FerroEhrService {
                 let pre = gate.targets.pop().ok_or_else(|| {
                     ServiceError::exception(format!("the gate read returned no row for {vo_id}"))
                 })?;
-                let Some(tip) = pre
-                    .placement
-                    .tip
-                    .as_ref()
-                    .filter(|t| t.ehr_id == Some(ehr_id))
+                let Some(tip) =
+                    pre.placement.tip.as_ref().filter(|t| {
+                        t.ehr_id == Some(ehr_id) && t.kind == Kind::Composition.as_str()
+                    })
                 else {
                     return Err(ServiceError::not_found(
                         Missing::Composition,
@@ -513,7 +513,8 @@ impl FerroEhrService {
     }
 
     /// The current COMPOSITION version metadata (the latest `version_uid` a
-    /// `409`/`412` must echo), or `None` if unknown or outside this EHR.
+    /// `409`/`412` must echo), or `None` if unknown, outside this EHR or of
+    /// another kind.
     ///
     /// # Errors
     /// [`ServiceError`] if the metadata read fails.
@@ -526,7 +527,10 @@ impl FerroEhrService {
         // + commit instant (RM common master06 §Version Identification /
         // §Committal and Audits), never the document reassembly `read_current` pays.
         let Some(m) = crate::storage::version_repo::meta::current_version_meta_scoped(
-            &self.pool, vo_id, ehr_id,
+            &self.pool,
+            vo_id,
+            ehr_id,
+            Kind::Composition.as_str(),
         )
         .await?
         else {
@@ -630,12 +634,9 @@ impl FerroEhrService {
                         "the credential does not permit this request",
                     )));
                 }
-                let Some(tip) = target
-                    .placement
-                    .tip
-                    .as_ref()
-                    .filter(|tip| tip.ehr_id == Some(ehr_id))
-                else {
+                let Some(tip) = target.placement.tip.as_ref().filter(|tip| {
+                    tip.ehr_id == Some(ehr_id) && tip.kind == Kind::Composition.as_str()
+                }) else {
                     return Err(ServiceError::not_found(
                         Missing::Composition,
                         format!("COMPOSITION {vo_id}"),
@@ -653,16 +654,6 @@ impl FerroEhrService {
                     return Err(
                         crate::versioning::change::precondition::not_modifiable_error(ehr_id),
                     );
-                }
-                if tip.kind != Kind::Composition.as_str() {
-                    return Err(ServiceError::not_found(
-                        Missing::VersionedObject,
-                        format!(
-                            "{} {vo_id} in EHR {:?}",
-                            Kind::Composition.as_str(),
-                            Some(ehr_id)
-                        ),
-                    ));
                 }
                 let latest_uid = tip_uid(vo_id, tip);
                 // The addressed preceding_version_uid must identify THE latest

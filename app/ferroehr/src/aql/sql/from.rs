@@ -1092,6 +1092,19 @@ impl Builder<'_> {
         Ok(node)
     }
 
+    /// Holds the EHR source `ehr_sid`, whose row a value of its `EHR_STATUS`
+    /// is read from, to the `EHR_STATUS` objects the caller may read, once:
+    /// what the join of [`Self::ensure_ehr_status_root`] states on the head
+    /// row ([`super::gates::Gates::on_ehr_status_of`]).
+    pub(super) fn ensure_ehr_status_readable(&mut self, ehr_sid: usize) {
+        if let Some(ehr) = self.ehr_alias.get(&ehr_sid)
+            && self.ehr_status_judged.insert(ehr_sid)
+        {
+            self.q
+                .and_where(self.gates.on_ehr_status_of(&col(ehr, Ehr::Id)));
+        }
+    }
+
     pub(super) fn ensure_audit(&mut self, voa: &str) -> String {
         if let Some(a) = self.audit_alias.get(voa) {
             return a.clone();

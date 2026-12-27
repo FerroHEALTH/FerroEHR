@@ -6,6 +6,9 @@
 
 use std::sync::Arc;
 
+use crate::service::ehr::access_exclusions::EXCLUSIONS;
+use crate::service::ehr::access_view::MARKING;
+
 /// The EHRs whose `EHR_ACCESS` settings a query may read rows of.
 ///
 /// The service derives it from the caller and the settings' gate-keepers
@@ -32,13 +35,21 @@ pub enum EhrAccessReaders {
 }
 
 impl EhrAccessReaders {
-    /// Whether the query serves the settings it reads without the marking,
-    /// which only the subject and the controller read (draft access
-    /// control, The Decision Procedure, Reading and Writing the Settings,
-    /// item 3; #6165).
+    /// The members of the settings the query serves without: the marking,
+    /// which only the subject and the controller read, and the exclusions,
+    /// which only the controller reads (draft access control, The Decision
+    /// Procedure, Reading and Writing the Settings, items 2 and 3; #6165).
+    ///
+    /// The statement leaves out an EHR whose current settings hold
+    /// exclusions; an earlier version may hold exclusions the controller has
+    /// ended since, and it is served without them, as a read by version is.
     #[must_use]
-    pub fn redacts(&self) -> bool {
-        matches!(self, Self::UnexcludedWithoutMarking | Self::Only(_))
+    pub fn withheld(&self) -> &'static [&'static str] {
+        match self {
+            Self::Every => &[],
+            Self::Unexcluded => &[EXCLUSIONS],
+            Self::UnexcludedWithoutMarking | Self::Only(_) => &[MARKING, EXCLUSIONS],
+        }
     }
 }
 

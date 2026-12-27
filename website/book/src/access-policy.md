@@ -354,7 +354,22 @@ gate-keeper included, leaves them out; a version envelope, a contribution
 or an AQL row that would carry them reads as absent to such a caller, and
 an EHR Extract for the person carries no `EHR_ACCESS` that ever held one. A
 version a gate-keeper or the person commits carries the current exclusions
-forward unchanged, and one that names other exclusions is refused `403`.
+forward unchanged, and one that names other exclusions is refused `403`. An
+EHR Extract imported into an EHR that holds exclusions or a marking is held to
+the same rule: one that changes them is refused `403` unless the controller
+imports it. Only a caller who may write the settings attests a version of
+them, or imports an extract that changes the gate-keepers, the directives or
+any other setting of an existing EHR.
+
+An exclusion never binds the person, so while an EHR holds an exclusion or a
+marking above `N`, only the controller changes the subject its `EHR_STATUS`
+names. A `PUT` of the status, a contribution or an import that names another
+subject, or a first one, is refused `403` for anyone else; every other change
+of the status commits as before.
+
+A `403` on such a write tells the caller that the controller has set something
+on this EHR, though not what or about whom. A gate-keeper who sends
+exclusions of their own can learn that way that others stand.
 
 **A restriction binds a representative it names.** A `restriction` the
 person gives binds a representative whose `applies_to` names it by party or

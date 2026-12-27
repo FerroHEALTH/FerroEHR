@@ -706,6 +706,136 @@ async fn step_2_a_restricted_object_leaves_the_query() {
     .await;
 }
 
+/// Step 2 on the `EHR_STATUS`: a caller who reads the EHR but not its status
+/// reads no value of it, however the query names it: selected, aggregated,
+/// compared, matched or sorted by, as the RM keeps the subject in the
+/// `EHR_STATUS` alone (RM ehr `ehr_status.adoc`).
+#[tokio::test]
+async fn a_restricted_ehr_status_shows_no_value_of_the_subject() {
+    let world = Box::pin(World::new()).await;
+    let ehr = openehr_its::json::to_canonical_value(
+        &world
+            .svc
+            .ehr_read(world.ehrs[1].0)
+            .await
+            .expect("the EHR")
+            .body,
+    );
+    let status = ehr["ehr_status"]["id"]["value"]
+        .as_str()
+        .expect("EHR.ehr_status");
+    let mut named = object_ref(status);
+    named["type"] = json!("VERSIONED_EHR_STATUS");
+    let hidden = directive(
+        "restriction",
+        "deny",
+        &json!({ "data": [{ "objects": [named] }] }),
+    );
+    let ask = Ask::professional(&world);
+    let id = "e/ehr_status/subject/external_ref/id/value";
+    let namespace = "e/ehr_status/subject/external_ref/namespace";
+    let of = |index: usize| {
+        let (ehr, subject) = (world.ehrs[index].0, world.ehrs[index].1);
+        let from = format!("FROM EHR e[ehr_id/value='{ehr}']");
+        [
+            (format!("SELECT {id} {from}"), false),
+            (format!("SELECT {namespace} {from}"), false),
+            (format!("SELECT e/ehr_id/value {from} ORDER BY {id}"), false),
+            (format!("SELECT MAX({id}) {from}"), true),
+            (format!("SELECT MIN({namespace}) {from}"), true),
+            (
+                format!("SELECT COUNT(*) FROM EHR e WHERE {id} = '{subject}'"),
+                true,
+            ),
+            (
+                format!("SELECT COUNT(*) FROM EHR e WHERE {id} LIKE '{subject}*'"),
+                true,
+            ),
+            (
+                format!("SELECT COUNT(*) FROM EHR e WHERE {id} matches {{'{subject}'}}"),
+                true,
+            ),
+        ]
+    };
+    // Whether the answer of `aql`, one row when it is an aggregate, shows a value.
+    let shows = async |aql: &str, aggregate: bool| {
+        let served = rows(&world, &ask, aql, None).await;
+        if aggregate {
+            assert_eq!(served.len(), 1, "{aql}: an aggregate answers one row");
+            let value = &served[0][0];
+            return !value.is_null() && *value != json!(0);
+        }
+        !served.is_empty()
+    };
+    for (aql, aggregate) in of(1) {
+        assert!(
+            shows(&aql, aggregate).await,
+            "{aql}: before the restriction"
+        );
+    }
+    world.settings(1, &settings("open", &[hidden], &[])).await;
+    for (aql, aggregate) in of(1) {
+        assert!(!shows(&aql, aggregate).await, "{aql}: the status is hidden");
+    }
+    for (aql, aggregate) in of(0) {
+        assert!(shows(&aql, aggregate).await, "{aql}: another EHR");
+    }
+    assert_reads(&world, &ask, &world.every(), "the rest of the EHR is read").await;
+}
+
+/// A query from a `PERSON` to the EHR it is the subject of reads that link
+/// from the `EHR_STATUS`, so a caller who may not read the status gets no
+/// such row, though they read the EHR by its id.
+#[tokio::test]
+async fn a_restricted_ehr_status_joins_its_ehr_to_no_person() {
+    let mut world = Box::pin(World::new()).await;
+    let patient = crate::fixtures::create_party(
+        &world.svc,
+        uv(
+            &crate::admin_fixture::person(
+                "Patient",
+                &json!([{ "_type": "ELEMENT", "archetype_node_id": "at0003",
+                    "name": { "_type": "DV_TEXT", "value": "family" },
+                    "value": { "_type": "DV_TEXT", "value": "Patient" } }]),
+            ),
+            "249",
+            None,
+        ),
+    )
+    .await
+    .expect("the patient is created")
+    .0;
+    let ehr_id = create_ehr_for_party(&world.svc, VoId(patient)).await;
+    world.ehrs.push((ehr_id, patient, Vec::new()));
+    let ehr = openehr_its::json::to_canonical_value(
+        &world.svc.ehr_read(ehr_id).await.expect("the EHR").body,
+    );
+    let mut status = object_ref(
+        ehr["ehr_status"]["id"]["value"]
+            .as_str()
+            .expect("EHR.ehr_status"),
+    );
+    status["type"] = json!("VERSIONED_EHR_STATUS");
+    let ask = Ask::professional(&world);
+    let joined = format!(
+        "SELECT e/ehr_id/value FROM PERSON p CONTAINS EHR e WHERE p/uid/value LIKE '{patient}::*'"
+    );
+    let row = vec![json!([ehr_id])];
+    assert_eq!(rows(&world, &ask, &joined, None).await, row, "before");
+    let hidden = directive(
+        "restriction",
+        "deny",
+        &json!({ "data": [{ "objects": [status] }] }),
+    );
+    world.settings(3, &settings("open", &[hidden], &[])).await;
+    assert!(
+        rows(&world, &ask, &joined, None).await.is_empty(),
+        "the status is hidden, and the person with it"
+    );
+    let named = format!("SELECT e/ehr_id/value FROM EHR e[ehr_id/value='{ehr_id}']");
+    assert_eq!(rows(&world, &ask, &named, None).await, row, "the EHR reads");
+}
+
 /// Step 3: a consent deny naming the caller removes its EHR from the query.
 #[tokio::test]
 async fn step_3_a_consent_deny_leaves_the_query() {
