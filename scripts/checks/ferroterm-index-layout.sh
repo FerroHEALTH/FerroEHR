@@ -71,7 +71,7 @@ if [[ -z "$carried" ]]; then
   exit 1
 fi
 
-tables="$(curl -fsSL --retry 3 "$source_base/v$version/crates/concept-store/src/tables.rs")" || {
+tables="$(curl -fsSL --retry 7 --retry-max-time 240 "$source_base/v$version/crates/concept-store/src/tables.rs")" || {
   echo "::error::could not read FerroTERM v$version's crates/concept-store/src/tables.rs" >&2
   exit 1
 }
