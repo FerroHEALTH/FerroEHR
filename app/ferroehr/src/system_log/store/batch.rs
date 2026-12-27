@@ -697,7 +697,8 @@ mod tests {
             fact_tokens(facts.expect("the facts of a record that renders"), &event)
         };
         let whole = read(Facts::Whole);
-        let added: Vec<_> = whole.difference(&read(Facts::BesideRequest)).collect();
+        let sent = read(Facts::BesideRequest);
+        let added: Vec<_> = whole.difference(&sent).collect();
         assert_eq!(added.len(), 2, "{added:?}");
         for token in added {
             assert!(AuditElement::shares(token.parameter));
