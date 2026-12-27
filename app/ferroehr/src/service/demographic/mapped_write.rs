@@ -17,9 +17,9 @@
               fragment the seam produced once; stored-content serving"
 )]
 
-use openehr_base::prelude::{HierObjectId, ObjectId, PartyRef};
+use openehr_base::prelude::{HierObjectId, ObjectId, PartyRef, TerminologyId};
 use openehr_rm::draft::access_control::terminology::{CareRelationship, Term};
-use openehr_rm::prelude::{DvIdentifier, DvUri, DvUriData};
+use openehr_rm::prelude::{CodePhrase, DvCodedText, DvIdentifier, DvUri, DvUriData};
 use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateCodedValue, WebTemplateNode};
 use serde_json::{Map, Value};
 
@@ -114,16 +114,19 @@ impl FerroEhrService {
         let [option] = bound.as_slice() else {
             return Ok(None);
         };
-        Ok(Some(serde_json::json!({
-            "_type": "DV_CODED_TEXT",
-            "value": option.label.as_ref().unwrap_or(&option.value),
-            "defining_code": {
-                "_type": "CODE_PHRASE",
-                "terminology_id": {
-                    "_type": "TERMINOLOGY_ID",
-                    "value": option.terminology.as_deref().unwrap_or("local"),
+        Ok(Some(openehr_its::json::to_canonical_value(&DvCodedText {
+            value: option.label.as_ref().unwrap_or(&option.value).clone(),
+            hyperlink: None,
+            formatting: None,
+            mappings: None,
+            language: None,
+            encoding: None,
+            defining_code: CodePhrase {
+                terminology_id: TerminologyId {
+                    value: option.terminology.as_deref().unwrap_or("local").to_owned(),
                 },
-                "code_string": option.value,
+                code_string: option.value.clone(),
+                preferred_term: None,
             },
         })))
     }

@@ -93,7 +93,7 @@ impl FerroEhrService {
     /// GDPR Art. 18(3) asks about survives. Returns nothing: a lift with
     /// nothing to lift is a no-op that succeeded.
     /// The change feed serves the commits the restriction hid again to every
-    /// reader, once no other mark hides them ([`lifted`]).
+    /// reader, once no other mark hides them.
     ///
     /// # Errors
     /// The [`Self::restrict_processing`] rejections, minus the ground check.

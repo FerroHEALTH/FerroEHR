@@ -23,9 +23,10 @@
 use std::fmt;
 
 use ihe_iti::pmir::demographics::{self, Name, NameUse};
+use openehr_rm::prelude::DvDate;
 use secrecy::{ExposeSecret as _, SecretString};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::config::binding::person::PatientSection;
 use crate::error::ServiceError;
@@ -181,7 +182,15 @@ impl FerroEhrService {
         if let Some(date) = &stated.birth_date
             && let Some(path) = free(&patient.birth_date)
         {
-            values.push((path, json!({ "_type": "DV_DATE", "value": date })));
+            let date = DvDate {
+                normal_status: None,
+                normal_range: None,
+                other_reference_ranges: None,
+                magnitude_status: None,
+                accuracy: None,
+                value: date.clone(),
+            };
+            values.push((path, openehr_its::json::to_canonical_value(&date)));
         }
         if let Some(sex) = &stated.sex
             && let Some(path) = free(&patient.sex)
@@ -230,6 +239,8 @@ fn holds_text(node: &Value) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use fhir_types::codec::{Json as _, Object, Path};
     use fhir_types::r4::patient::Patient;
     use ihe_iti::pmir::feed::PatientIdentity;
