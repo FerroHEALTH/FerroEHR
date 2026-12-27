@@ -268,7 +268,6 @@ async fn the_variables_of_a_version_branch_are_read() {
                CONTAINS COMPOSITION c CONTAINS OBSERVATION o) \
                OR COMPOSITION d[name/value = 'beta'])";
     let found = rows(&svc, &format!("SELECT {paths} {one}")).await;
-    let null = Value::Null;
     assert_eq!(
         found,
         [json!([
@@ -333,10 +332,8 @@ async fn a_folder_reaches_the_versions_of_what_it_refers_to() {
     let (_db, svc) = crate::fixtures::service().await;
     let ehr = create_ehr(&svc).await;
     let filed = commit(&svc, ehr, "alpha", 1.0).await;
-    let gone: ObjectVersionId = commit(&svc, ehr, "gone", 1.0)
-        .await
-        .parse()
-        .expect("a version uid");
+    let past = commit(&svc, ehr, "gone", 1.0).await;
+    let gone: ObjectVersionId = past.parse().expect("a version uid");
     let holding = |name: &str, uid: &str| {
         let mut folder = folder(name);
         folder["items"] = json!([{
@@ -350,7 +347,7 @@ async fn a_folder_reaches_the_versions_of_what_it_refers_to() {
     let mut root = folder("root");
     root["folders"] = json!([
         holding("current", &filed),
-        holding("past", &gone.to_string()),
+        holding("past", &past),
         folder("bare")
     ]);
     Box::pin(svc.create_directory(ehr, uv(&root, "249", None)))
