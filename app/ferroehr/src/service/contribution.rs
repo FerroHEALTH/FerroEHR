@@ -259,14 +259,53 @@ async fn confirmed_gate(
     Ok(Some(gate))
 }
 
+/// Takes the locks a set judges its rules under, the EHR row first, and
+/// returns the EHR when the set creates what it holds one of
+/// ([`refuse_second`]).
+///
+/// # Errors
+/// The `409` of content for an EHR that is not modifiable, and the storage
+/// errors of the locks.
+async fn lock_set(
+    tx: &mut sqlx::PgConnection,
+    ehr_id: Option<EhrId>,
+    write: &ContributionWrite<'_>,
+) -> Result<Option<EhrId>, ServiceError> {
+    // The content-write gate, under a row lock (RM ehr master04 §EHR Active
+    // Status; the in-transaction evaluation is our own recorded semantics —
+    // see `change::precondition::ensure_content_writable_tx`). A set that itself writes an
+    // EHR_STATUS takes the exclusive lock up front (its own commit updates
+    // the same row), avoiding a share-then-upgrade deadlock.
+    if let Some(ehr_id) = ehr_id
+        && write.needs_content_permission
+    {
+        change::precondition::ensure_content_writable_tx(
+            tx,
+            ehr_id,
+            !write.status_commits.is_empty(),
+        )
+        .await?;
+    }
+    let judged = ehr_id.filter(|_| write.changes.iter().any(|(_, c)| creates_one_of_a_kind(c)));
+    if let Some(ehr_id) = judged {
+        // A set that reactivates its EHR passed the gate above without a lock, and
+        // writes the row later: it takes the exclusive lock before the shared one.
+        if !write.needs_content_permission {
+            crate::storage::ehr_repo::ehr_is_modifiable_locked(tx, ehr_id, true).await?;
+        }
+        crate::storage::ehr_repo::hold_one_of_a_kind(tx, ehr_id).await?;
+    }
+    Ok(judged)
+}
+
 /// Writes the resolved change set in one transaction, with the cross-area
 /// commit hooks around it.
 ///
 /// # Errors
 /// The `VERSIONED_COMPOSITION` cross-version rejections (RM ehr
 /// `versioned_composition.adoc`), that of another template, the `409` of a
-/// second object of what an EHR holds one of ([`refuse_second`]), the folder item-reference violations (judged
-/// AFTER the set's own inserts so the verdict never depends on member order; a
+/// second object of what an EHR holds one of ([`refuse_second`]), the folder
+/// item-reference violations (judged AFTER the set's own inserts so the verdict never depends on member order; a
 /// violation rolls the whole set back), and the commit-engine
 /// placement/storage/signing errors.
 async fn write_contribution(
@@ -288,30 +327,7 @@ async fn write_contribution(
     };
     let mut conn = cx.recorded_conn(domain_pool(cx, party_only)).await?;
     let mut tx = conn.begin().await?;
-    // The content-write gate, under a row lock (RM ehr master04 §EHR Active
-    // Status; the in-transaction evaluation is our own recorded semantics —
-    // see `change::precondition::ensure_content_writable_tx`). A set that itself writes an
-    // EHR_STATUS takes the exclusive lock up front (its own commit updates
-    // the same row), avoiding a share-then-upgrade deadlock.
-    if let Some(ehr_id) = ehr_id
-        && write.needs_content_permission
-    {
-        change::precondition::ensure_content_writable_tx(
-            &mut tx,
-            ehr_id,
-            !write.status_commits.is_empty(),
-        )
-        .await?;
-    }
-    let judged = ehr_id.filter(|_| write.changes.iter().any(|(_, c)| creates_one_of_a_kind(c)));
-    if let Some(ehr_id) = judged {
-        // A set that reactivates its EHR passed the gate above without a lock, and
-        // writes the row later: it takes the exclusive lock before the shared one.
-        if !write.needs_content_permission {
-            crate::storage::ehr_repo::ehr_is_modifiable_locked(&mut tx, ehr_id, true).await?;
-        }
-        crate::storage::ehr_repo::hold_one_of_a_kind(&mut tx, ehr_id).await?;
-    }
+    let judged = lock_set(&mut tx, ehr_id, &write).await?;
     // NOTE: BASE Architecture Overview, Access control of access settings: the
     // gate-keeper rule is judged against the settings current in this transaction.
     if let Some(ehr_id) = ehr_id
