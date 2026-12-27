@@ -338,7 +338,7 @@ pub struct LeafPath {
     pub coercion: Coercion,
     /// Whether the leaf is the `value` of a data value that may be a `DV_DATE`,
     /// `DV_TIME` or `DV_DATE_TIME` and may be another: the `_type` beside it
-    /// says which ([`Self::kind`]).
+    /// says which.
     pub dated: bool,
 }
 

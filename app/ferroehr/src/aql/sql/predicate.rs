@@ -131,9 +131,16 @@ impl Builder<'_> {
         {
             let tests = readings
                 .into_iter()
-                .map(|(l, r)| {
-                    let l = self.value_expr(left, l)?;
-                    Ok(l.binary(binoper(op), self.value_expr(right, r)?))
+                .map(|shared| {
+                    let l = self.value_expr(left, shared.left)?;
+                    let test = l.binary(binoper(op), self.value_expr(right, shared.right)?);
+                    if !shared.measured {
+                        return Ok(test);
+                    }
+                    let measure = ValueMode::Raw(class::Key::Measure);
+                    let l = self.value_expr(left, measure)?;
+                    let r = self.value_expr(right, measure)?;
+                    Ok(class::where_comparable(l, r, test))
                 })
                 .collect::<Result<Vec<_>, AqlError>>()?;
             return Ok(class::by_class(tests));

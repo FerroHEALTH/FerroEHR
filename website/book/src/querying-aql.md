@@ -187,7 +187,9 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   and an offset stays the one it was written with. On a path that may hold any
   data value they answer the first and the last value of `ORDER BY` on that path,
   as a number, a string or the stored date/time: over a whole `DV_QUANTITY` that
-  is its magnitude. `COUNT(DISTINCT)` compares numbers by value
+  is its magnitude, whatever its units, so over 9000 g and 10 kg `MAX` is 9000.
+  Where a path holds more than one unit, narrow it by `value/units` first.
+  `COUNT(DISTINCT)` compares numbers by value
   (`120` and `120.0` are one value), a stored JSON `null` counts as no value,
   and `AVG` returns a decimal mean. `SUM` and `AVG` add numbers and amounts:
   over a whole data value they read the magnitude of a `DV_QUANTITY`,
@@ -208,7 +210,7 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   |---|---|---|
   | `DV_QUANTITY`, `DV_COUNT`, `DV_PROPORTION`, `DV_ORDINAL`, `DV_SCALE`, a whole `DV_DURATION` | a number | its magnitude or value |
   | `DV_DATE`, `DV_DATE_TIME` | an ISO 8601 date or date-time | the instant, whatever the offset, format or precision |
-  | `DV_TIME` | an ISO 8601 time | the instant |
+  | `DV_TIME` | an ISO 8601 time | the seconds since the start of its day, whatever the format or precision; its offset does not move it, as openEHR defines the magnitude of a time |
   | `DV_TEXT`, `DV_CODED_TEXT`, a URI, a `DV_PARSABLE`, a `DV_IDENTIFIER` | a string | its text, for an identifier its `id` |
   | `DV_BOOLEAN` | `true` or `false` | the Boolean |
 
@@ -216,18 +218,37 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   such as `NOW()`, on either side, and `matches {a, b}` answers what
   `= a OR = b` answers. Any other pair is unknown, so neither the comparison
   nor its `NOT` keeps the row. A quoted number still equals the number of an
-  ordinal on `value/value` (`= '3'`), but orders with no number. Units are not
-  converted: compare `value/units` beside a quantity. `ORDER BY` sorts dates and
+  ordinal on `value/value` (`= '3'`) and `!=` tells them apart, but a path that
+  holds the text `3` is unknown to one that holds the number. A date is unknown
+  to any string that is no date, under `!=` too. `ORDER BY` sorts dates and
   times first, then numbers, then texts, each by its own order. AQL 1.1.0 does
   not say how values of two types compare; this reading is FerroEHR's own.
+- **A text such as `2026` or `104500` may be a date and a time.** The stored
+  value decides: `= '2026'` finds a `DV_DATE` of 2026, a `DV_TIME` of 20:26 and
+  the text `2026`.
+- **Two whole values compare only where openEHR calls them strictly
+  comparable**: two of the same type, two `DV_QUANTITY` of the same units and
+  units system, two `DV_PROPORTION` of the same `type`. So 10 mg and 9 g, or a
+  `DV_DATE` and a `DV_DATE_TIME`, are unknown to each other. No unit is
+  converted. A number you write has no unit, so `value > 100` looks at the
+  magnitude alone: compare `value/units` beside it. To compare without this
+  rule, compare the `magnitude` or the `value` of both.
 - **A whole text or code compares by its string**: `c/name = 'Report'` is
   `c/name/value = 'Report'`, and `c/language = 'en'` compares the code. `LIKE`
   and the string functions read the same string, and the ISO 8601 text of a
-  date or time. AQL lets `LIKE` read data that has a string representation, and
-  makes it an `=` when the pattern has no wildcard.
-- **An equality of `value/value` with a time of day** (`= '10:30'`) enters by no
-  index, so narrow it by an archetype or an EHR. A date, a date-time and any
-  other text enter by one.
+  date or time. AQL does not say how a whole text compares; this reading is
+  FerroEHR's own, after `LIKE`, which reads data that has a string
+  representation and acts as `=` when the pattern has no wildcard. So `= 'P1D'`
+  and `LIKE 'P1D'` both find a whole duration written `P1D`. On a date or time
+  the two differ: `=` finds every way the same instant is written, `LIKE` the
+  text as it is stored.
+- **`DISTINCT` and `COUNT(DISTINCT)` go by the value as it is stored**:
+  `10:00+02:00` and `08:00Z` are one instant to `=` and two values to
+  `DISTINCT`.
+- **An equality of `value/value` with a string** enters by an index, for a date
+  and a time by every text they may be stored as. A `matches` list of more than
+  about a hundred times of day does not, nor one of more than 17 texts such as
+  `2026` that are a year and a time.
 - **Numbers compare exactly**: a Real literal or parameter compares as the
   decimal written, so a magnitude of 17 significant digits equals the same
   literal. A Boolean compared with a number, or a number with a Boolean, is

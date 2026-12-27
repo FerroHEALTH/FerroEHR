@@ -25,17 +25,18 @@ use ferroehr::service::query::request::AqlQueryRequest;
 
 use crate::fixtures::{create_ehr, observation_composition, uv};
 
-const FROM: &str = "FROM EHR e CONTAINS COMPOSITION c \
+pub(crate) const FROM: &str = "FROM EHR e CONTAINS COMPOSITION c \
                     CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.minimal.v1]";
 
 /// The whole value of the ELEMENT every composition has.
-const WHOLE: &str = "o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value";
+pub(crate) const WHOLE: &str = "o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value";
 /// The `value` below it.
-const INNER: &str = "o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/value";
+pub(crate) const INNER: &str =
+    "o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/value";
 /// The whole value of a second ELEMENT, which some compositions have.
-const OTHER: &str = "o/data[at0001]/events[at0002]/data[at0003]/items[at0005]/value";
+pub(crate) const OTHER: &str = "o/data[at0001]/events[at0002]/data[at0003]/items[at0005]/value";
 
-fn data_value(class: &str, value: &Value) -> Value {
+pub(crate) fn data_value(class: &str, value: &Value) -> Value {
     json!({ "_type": class, "value": value })
 }
 
@@ -51,35 +52,35 @@ fn coded(value: &str) -> Value {
     })
 }
 
-fn ordinal(value: i64) -> Value {
+pub(crate) fn ordinal(value: i64) -> Value {
     json!({ "_type": "DV_ORDINAL", "value": value, "symbol": coded("symbol") })
 }
 
-fn count(magnitude: i64) -> Value {
+pub(crate) fn count(magnitude: i64) -> Value {
     json!({ "_type": "DV_COUNT", "magnitude": magnitude })
 }
 
-fn quantity(magnitude: f64) -> Value {
+pub(crate) fn quantity(magnitude: f64) -> Value {
     json!({ "_type": "DV_QUANTITY", "magnitude": magnitude, "units": "kg" })
 }
 
-fn text(value: &str) -> Value {
+pub(crate) fn text(value: &str) -> Value {
     data_value("DV_TEXT", &json!(value))
 }
 
-fn date_time(value: &str) -> Value {
+pub(crate) fn date_time(value: &str) -> Value {
     data_value("DV_DATE_TIME", &json!(value))
 }
 
 /// A composition `name` whose ELEMENT holds `value`.
-fn holding(name: &str, value: Value) -> Value {
+pub(crate) fn holding(name: &str, value: Value) -> Value {
     let mut c = observation_composition(name, 0.0);
     c["content"][0]["data"]["events"][0]["data"]["items"][0]["value"] = value;
     c
 }
 
 /// A composition `name` whose two ELEMENTs hold `one` and `other`.
-fn pair(name: &str, one: Value, other: Value) -> Value {
+pub(crate) fn pair(name: &str, one: Value, other: Value) -> Value {
     let mut c = holding(name, one);
     let items = &mut c["content"][0]["data"]["events"][0]["data"]["items"];
     let mut second = items[0].clone();
@@ -122,7 +123,7 @@ fn every_value() -> Vec<Value> {
     .collect()
 }
 
-async fn seeded(svc: &FerroEhrService, compositions: Vec<Value>) -> EhrId {
+pub(crate) async fn seeded(svc: &FerroEhrService, compositions: Vec<Value>) -> EhrId {
     let ehr = create_ehr(svc).await;
     for body in compositions {
         svc.create_composition(ehr, uv(&body, "249", None))
@@ -133,7 +134,7 @@ async fn seeded(svc: &FerroEhrService, compositions: Vec<Value>) -> EhrId {
 }
 
 /// The rows `aql` answers over `ehr`.
-async fn rows(
+pub(crate) async fn rows(
     svc: &FerroEhrService,
     ehr: &EhrId,
     aql: &str,
@@ -156,7 +157,7 @@ async fn rows(
 }
 
 /// The names of the compositions `condition` keeps.
-async fn kept(
+pub(crate) async fn kept(
     svc: &FerroEhrService,
     ehr: &EhrId,
     condition: &str,
@@ -170,7 +171,7 @@ async fn kept(
         .collect()
 }
 
-fn set(names: &[&str]) -> BTreeSet<String> {
+pub(crate) fn set(names: &[&str]) -> BTreeSet<String> {
     names.iter().map(|n| (*n).to_owned()).collect()
 }
 
@@ -245,7 +246,7 @@ async fn a_whole_value_compares_by_its_class() {
         ),
         ("= '2026-06-01T08:00:00Z'", &["east", "utc"]),
         ("= 'beta'", &["text"]),
-        ("!= 'beta'", &["coded", "text_date", "text_ten"]),
+        ("!= 'beta'", &["coded", "text_date", "text_ten", "duration"]),
         ("= 10", &["ten", "count"]),
         ("> 9", &["ten", "scale", "count", "duration"]),
         ("= '10:30:00'", &["time"]),
@@ -268,7 +269,10 @@ async fn a_whole_value_compares_by_its_class() {
 async fn matches_is_the_or_of_its_equalities() {
     let (_db, svc) = crate::fixtures::service().await;
     let ehr = seeded(&svc, every_value()).await;
-    let lists: [&[Value]; 8] = [
+    let lists: [&[Value]; 11] = [
+        &[json!("103000"), json!("2026-04")],
+        &[json!("P1D"), json!("10")],
+        &[json!("1030"), json!("2026"), json!("beta")],
         &[json!("2026-03-01")],
         &[json!("2026-03-01"), json!("2026-06-01T08:00:00Z")],
         &[json!("2026-06-01T09:00:00Z"), json!("beta")],
@@ -436,14 +440,8 @@ async fn two_paths_compare_by_the_class_both_have() {
         ("<=", ">="),
         (">=", "<="),
     ];
-    let greater = [
-        "ordinals",
-        "counts",
-        "quantities",
-        "number_kinds",
-        "dates",
-        "texts",
-    ];
+    // `number_kinds` is an ordinal and a count, which are not strictly comparable.
+    let greater = ["ordinals", "counts", "quantities", "dates", "texts"];
     for (inner, held) in [
         // A count and a quantity have no `value`.
         ("/value", &["ordinals", "dates", "texts"][..]),

@@ -54,9 +54,9 @@ fn anchors(sql: &str) -> usize {
         .count()
 }
 
-/// A date or a date-time also enters by the texts the same instant may be
-/// stored as, one range per format; a text of no day enters by itself, and a
-/// time of day, which a stored one may equal at any offset, has no entry (#8488).
+/// A date/time also enters by the texts the same instant, or the same time of the
+/// day, may be stored as: one range per format for a day, the formats and the
+/// offsets for a time. A text of neither enters by itself (#8488).
 #[test]
 fn a_date_enters_by_the_texts_of_its_instant() {
     let value = format!("{ELEMENT}/value/value");
@@ -66,8 +66,13 @@ fn a_date_enters_by_the_texts_of_its_instant() {
         ("matches {'1950-01-01', '1950-01-02'}", 2, 1),
         ("matches {'1950-01-01', '1960-01-01', 'alpha'}", 4, 1),
         ("= 'alpha'", 0, 1),
-        ("= '123456'", 0, 1),
-        ("= '10:30'", 0, 0),
+        ("= '120'", 0, 1),
+        ("= '123456'", 2, 1),
+        ("= '10:30:15'", 2, 1),
+        ("= '10:30'", 4, 1),
+        ("= '12'", 6, 1),
+        ("matches {'12', 'alpha'}", 6, 1),
+        ("matches {'1930-01-01', '1970-01-01', '2010-01-01'}", 6, 1),
     ] {
         let filter = format!("{value} {test}");
         let sql = lowered(
