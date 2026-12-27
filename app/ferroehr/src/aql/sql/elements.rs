@@ -168,8 +168,8 @@ impl Builder<'_> {
             .filter(|_| self.step_bindings.len() > mark)
             .map(|element| self.with_kind(leaf, mode, |leaf| self.below_element(leaf, &element)))
             .transpose();
-        let made = self.step_bindings.split_off(mark);
-        Ok(read?.map(|read| (read, made)))
+        let elements = self.step_bindings.split_off(mark);
+        Ok(read?.map(|read| (read, elements)))
     }
 
     /// The value `leaf` reads in `mode` of the element bound for it, `None` without one.

@@ -137,12 +137,11 @@ impl Members {
             any.push(read(Key::Flag)?.is_in(flags));
         }
         if !self.texts.is_empty() {
-            let texts = if sought {
+            let written = read(Key::Text(if sought {
                 Texts::Sought
             } else {
                 Texts::Written
-            };
-            let written = read(Key::Text(texts))?;
+            }))?;
             let mut tests = vec![among(written, &self.texts, SetElement::Text)];
             for (kinds, items) in [
                 (TemporalKinds::Date, &self.dates),
