@@ -532,6 +532,9 @@ struct Builder<'a> {
     /// set while a plain `COUNT` lowers its argument, so the row stands for
     /// its rebuilt fragment, which is never `NULL` (`crate::storage::slim`).
     presence_only: bool,
+    /// What the test being lowered has to tell apart: three answers under a
+    /// `NOT` of the WHERE clause, two anywhere else.
+    truth: class::Truth,
     /// The EHDS Art. 8 and Art. 3(3) access gates, read once when the builder
     /// starts (`crate::system_log::access_context`).
     gates: gates::Gates<'a>,
@@ -578,6 +581,7 @@ impl<'a> Builder<'a> {
             streaming: false,
             range_entry: anchor::RangeEntry::default(),
             presence_only: false,
+            truth: class::Truth::Two,
             gates: gates::Gates::current(
                 ir.domain,
                 ctx.policy_parties,
@@ -714,12 +718,13 @@ impl Builder<'_> {
         let revisions = clinical && ctx.ehr_access.groups().is_some() && locators.is_empty();
         b.build_where()?;
         let access_object_cols = b.build_access_object_columns(ir);
-        let (order, keys) = b.build_order_by(!locators.is_empty() || b.deferred.is_some())?;
+        let (order, keys) =
+            b.build_order_by(!locators.is_empty() || b.deferred.is_some() || ir.distinct)?;
         b.build_paging();
         if revisions {
             b.build_revision_columns(crate::party_binding::request::reads_door(), &order);
         }
-        b.drop_duplicates(&columns);
+        b.drop_duplicates(&columns, &keys);
         let served_facts = !locators.is_empty();
         // NOTE: our own design (#7553), a page whose steps bind after it holds its served facts
         // too: the wrap selects them through, and the rows name the cells bound after it.

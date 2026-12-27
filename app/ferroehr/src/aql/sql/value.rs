@@ -32,7 +32,6 @@ use crate::storage::promoted::{PROMOTED_LEAVES, PromotedKind};
 use super::class::{Candidates, Key, Stored, Texts, order_keys};
 use super::coerce::coerce_value;
 use super::compact::{compact_read, subject_is_self};
-use super::distinct::group_key;
 use super::elements::filtered;
 use super::expr::{
     as_text, call, cast, col, derived_col, extract_base, fragment_source, iden, to_jsonb,
@@ -121,10 +120,10 @@ impl Builder<'_> {
         if rest.is_empty() {
             let value = if let Some(read) = self.event_time_of(leaf, mode) {
                 col(&start, read)
-            } else if let Some(read) = self.element_read(leaf)? {
+            } else if let Some(read) = self.element_read(leaf, mode)? {
                 coerce_value(read, mode, leaf.types.names())
             } else {
-                let base = self.node_read(leaf, &start)?;
+                let base = self.node_read(leaf, mode, &start)?;
                 coerce_value(base, mode, leaf.types.names())
             };
             // A root predicate guards the inline read: the value only exists
@@ -145,7 +144,7 @@ impl Builder<'_> {
                 sub.and_where(cond);
             }
         }
-        let base = self.node_read(leaf, &last)?;
+        let base = self.node_read(leaf, mode, &last)?;
         sub.expr(coerce_value(base, mode, leaf.types.names()));
         // NOTE: QUERY master03 §ORDER BY is silent on a key reaching several nodes;
         // an unbound step reads the first match in document order.
@@ -275,9 +274,9 @@ impl Builder<'_> {
         let src = self.source_node(leaf.source.0)?;
         let (mut sub, aliases) = self.anchored_walk(&start, rest)?;
         let last = aliases.last().cloned().unwrap_or_else(|| start.clone());
-        let (base, elements) = match self.walk_elements(leaf, &last, &mut sub)? {
+        let (base, elements) = match self.walk_elements(leaf, mode, &last, &mut sub)? {
             Some(read) => read,
-            None => (self.node_read(leaf, &last)?, Vec::new()),
+            None => (self.node_read(leaf, mode, &last)?, Vec::new()),
         };
         if let Some(pred) = &leaf.root_predicate {
             for c in self.node_constraint_conds(&src, pred)? {
@@ -316,36 +315,35 @@ impl Builder<'_> {
         mode: ValueMode,
         at: &str,
     ) -> Result<Expr, AqlError> {
-        let base = self.node_read(leaf, at)?;
+        let base = self.node_read(leaf, mode, at)?;
         Ok(coerce_value(base, mode, leaf.types.names()))
     }
 
-    /// The value `leaf` reads off the node `at` its anchor reaches.
+    /// The value `leaf` reads in `mode` off the node `at` its anchor reaches.
     ///
     /// # Errors
     /// [`AqlError`] from the fragment path's lowering.
-    fn node_read(&self, leaf: &LeafPath, at: &str) -> Result<Stored, AqlError> {
-        self.with_kind(leaf, |leaf| self.node_jsonb(leaf, at))
+    fn node_read(&self, leaf: &LeafPath, mode: ValueMode, at: &str) -> Result<Stored, AqlError> {
+        self.with_kind(leaf, mode, |leaf| self.node_jsonb(leaf, at))
     }
 
     /// The jsonb `read` answers for `leaf`, with that of the `_type` beside it
-    /// for a leaf that may be the `value` of a date/time.
+    /// for a leaf that may be the `value` of a date/time and a `mode` that asks.
     ///
     /// # Errors
     /// The error of `read`.
     pub(super) fn with_kind(
         &self,
         leaf: &LeafPath,
+        mode: ValueMode,
         read: impl Fn(&LeafPath) -> Result<Expr, AqlError>,
     ) -> Result<Stored, AqlError> {
-        if leaf.dated && self.crosses_unbound_list(leaf) {
+        let asked = leaf.dated && matches!(mode, ValueMode::Raw(key) if key.reads_kind());
+        if asked && self.crosses_unbound_list(leaf) {
             // The read answers the first match, and both must be of one data value.
             return Ok(Stored::below(read(&leaf.holder())?));
         }
-        let kind = leaf
-            .dated
-            .then(|| read(&leaf.kind()).map(as_text))
-            .transpose()?;
+        let kind = asked.then(|| read(&leaf.kind()).map(as_text)).transpose()?;
         Ok(Stored {
             value: read(leaf)?,
             kind,
@@ -507,7 +505,7 @@ impl Builder<'_> {
         if !matches!(
             mode,
             ValueMode::Value(Coercion::Text | Coercion::Raw)
-                | ValueMode::Raw(Key::Text(Texts::Written | Texts::Strings))
+                | ValueMode::Raw(Key::Text(Texts::Written | Texts::Sought | Texts::Strings))
         ) || !leaf.anchor.is_empty()
             || leaf.root_predicate.is_some()
             || leaf.fragment.iter().any(|s| s.predicate.is_some())
@@ -617,7 +615,6 @@ impl Builder<'_> {
     /// expression or bound value repeated; the keys come back with their
     /// direction.
     ///
-    /// A row of a `SELECT DISTINCT` is ordered by [`group_key`].
     /// An aggregate answers one row, which is sorted by any key, so its
     /// statement carries no order. PostgreSQL refuses the ungrouped key.
     pub(super) fn build_order_by(
@@ -666,11 +663,6 @@ impl Builder<'_> {
                 }
             };
             for expr in exprs {
-                let expr = if self.ir.distinct {
-                    group_key(&path, expr, ascending)
-                } else {
-                    expr
-                };
                 window.order_by_expr(expr.clone(), order.clone());
                 if hidden {
                     let output = format!("{}{}", super::ORDER_KEY_PREFIX, keys.len());

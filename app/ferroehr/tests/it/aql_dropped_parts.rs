@@ -299,8 +299,8 @@ fn an_unknown_path_below_an_ehr_attribute_is_refused() {
     answered("SELECT e/ehr_id, e/time_created, e/system_id FROM EHR e");
 }
 
-/// `SELECT DISTINCT` keeps one row of each group of equal cells and orders the
-/// groups by the value, never by the cell's jsonb (#8491, QUERY master03
+/// `SELECT DISTINCT` keeps one row of equal cells and orders the rows by the
+/// value, never by the cell's jsonb (#8491, QUERY master03
 /// §ORDER BY).
 #[test]
 fn a_distinct_orders_by_the_value() {
@@ -309,19 +309,18 @@ fn a_distinct_orders_by_the_value() {
     let sql = answered(&format!(
         "SELECT DISTINCT c/name/value, {time} {from} ORDER BY {time} DESC"
     ));
-    assert!(!sql.contains("SELECT DISTINCT"), "{sql}");
     assert!(
-        sql.contains(r#"GROUP BY "col0", "col1" ORDER BY MAX("#),
+        sql.contains("SELECT DISTINCT") && !sql.contains("GROUP BY"),
         "{sql}"
     );
     assert!(
-        sql.contains(r#" DESC, "col0" ASC, "col1" ASC"#),
-        "rows whose keys tie have an order: {sql}"
+        sql.contains(r#"ORDER BY "ord_k_0" DESC, "col0" ASC, "col1" ASC"#),
+        "the value sorts, and rows whose keys tie have an order: {sql}"
     );
     let plain = answered(&format!("SELECT DISTINCT c/name/value {from}"));
     assert!(
-        plain.contains("SELECT DISTINCT") && !plain.contains("GROUP BY"),
-        "without an order nothing is grouped: {plain}"
+        plain.contains("SELECT DISTINCT") && !plain.contains("ord_k_"),
+        "without an order there is no sort key: {plain}"
     );
     let unselected = statement(&format!(
         "SELECT DISTINCT c/name/value {from} ORDER BY {time}"

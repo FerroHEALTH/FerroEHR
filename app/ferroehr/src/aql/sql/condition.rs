@@ -50,7 +50,7 @@ use crate::aql::error::{AqlError, SqlError};
 use crate::aql::ir::{self, Coercion, LeafPath, Operand, PathTarget, StructureStep};
 use crate::db::iden::Node;
 
-use super::class::{self, Candidates, Stored};
+use super::class::{self, Candidates, Stored, Truth};
 use super::expr::{binoper, hot, iden};
 use super::from::{BoundTable, attribute_child, binding_rows};
 use super::select::bindable_leaf;
@@ -260,7 +260,12 @@ impl Builder<'_> {
             ir::Expr::Or(a, b) => Ok(self
                 .where_formula(a, nested, exists)?
                 .or(self.where_formula(b, nested, exists)?)),
-            ir::Expr::Not(a) => Ok(self.where_formula(a, nested, exists)?.not()),
+            ir::Expr::Not(a) => {
+                let above = std::mem::replace(&mut self.truth, Truth::Three);
+                let negated = self.where_formula(a, nested, exists);
+                self.truth = above;
+                Ok(negated?.not())
+            }
             ir::Expr::Const(b) => Ok(Expr::val(*b)),
             ir::Expr::Exists(_) => match exists.pop_front() {
                 Some(ExistsOperand::Value(test)) => Ok(test),
@@ -411,11 +416,11 @@ impl Builder<'_> {
                     // Each item is read whole, and the keys the partner
                     // compares are taken off it (`class`).
                     let read = item_keys(target);
-                    let op = *op;
+                    let (op, truth) = (*op, self.truth);
                     return Ok(Some((
                         ValueMode::Projection,
                         Box::new(move |item: Expr| {
-                            let Ok(test) = partner.compare(op, leaf_left, read(item));
+                            let Ok(test) = partner.compare(op, leaf_left, truth, read(item));
                             test
                         }),
                     )));
@@ -448,10 +453,11 @@ impl Builder<'_> {
             } => {
                 let members = self.raw_members(path, values)?;
                 let read = item_keys(path);
+                let truth = self.truth;
                 (
                     ValueMode::Projection,
                     Box::new(move |item: Expr| {
-                        let Ok(test) = members.test(read(item));
+                        let Ok(test) = members.test(truth, read(item));
                         test
                     }),
                 )

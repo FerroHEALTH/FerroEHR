@@ -74,6 +74,32 @@ pub(super) enum Key {
     Extreme,
 }
 
+impl Key {
+    /// Whether the key asks of what data value the leaf is the `value`.
+    pub(super) const fn reads_kind(self) -> bool {
+        match self {
+            Self::Moment(_)
+            | Self::Extreme
+            | Self::Text(Texts::Strings | Texts::Written | Texts::Sorted) => true,
+            Self::Number
+            | Self::Flag
+            | Self::Measure
+            | Self::Amount
+            | Self::Text(Texts::Sought) => false,
+        }
+    }
+}
+
+/// What a test has to tell apart: a row is kept where it is true alone, so
+/// unknown and false differ only under a `NOT`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Truth {
+    /// True from the rest.
+    Two,
+    /// True, false and unknown.
+    Three,
+}
+
 /// Which values a text key reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Texts {
@@ -82,6 +108,9 @@ pub(super) enum Texts {
     /// The text class, and a JSON number, a Boolean or a whole duration as it is
     /// written, which `=`, `!=` and `matches` compare with a string (#6090).
     Written,
+    /// [`Self::Written`], and a date/time by its text, for an equality that does
+    /// not tell false from unknown ([`Truth::Two`]).
+    Sought,
     /// The text class and the flags, the last key of `ORDER BY`.
     Sorted,
 }
@@ -277,7 +306,7 @@ pub(super) fn key(stored: Stored, key: Key, types: &[String]) -> Expr {
             stored.case(&arms)
         }
         Key::Text(Texts::Strings) => text(stored, "'string'", &TEXTS, types),
-        Key::Text(Texts::Written) => {
+        Key::Text(Texts::Written | Texts::Sought) => {
             let valued = [&TEXTS[..], &["DV_DURATION"]].concat();
             text(stored, "'string', 'number', 'boolean'", &valued, types)
         }
@@ -333,8 +362,15 @@ pub(crate) fn text_member(types: &[String]) -> Option<&'static str> {
 
 /// The arms that read the string of a whole value of `types`: the `value` of
 /// one of `valued`, the code of a code and the id of an identifier.
+///
+/// A leaf that may be a primitive string has none: it is the `value` of a data
+/// value, where the one whole value is the coded text of a `DV_STATE`, which
+/// compares by its own `value` (RM `data_types` §`DV_STATE`).
 fn string_arms(valued: &[&str], types: &[String]) -> Vec<String> {
     let of = |t: &str| types.iter().any(|candidate| candidate == t);
+    if of("String") {
+        return Vec::new();
+    }
     let valued: Vec<&str> = valued.iter().copied().filter(|t| of(t)).collect();
     let mut arms = Vec::with_capacity(3);
     if !valued.is_empty() {
@@ -451,9 +487,18 @@ const DATE_SHAPE: &str = "[0-9]{4}(?:-[0-9]{2}(?:-[0-9]{2})?|[0-9]{2}(?:[0-9]{2}
 
 /// The shape of an ISO 8601 time of the day, whose fields a day has, so `1299`
 /// is none.
-const TIME_SHAPE: &str = "[Tt]?(?:[01][0-9]|2[0-4])\
+///
+/// `2026-05` is a month and never 20:26 five hours behind UTC: our own design,
+/// for a query that names a month asks for dates. With a `T` or the minutes of
+/// the offset (`T2026-05`, `2026-05:00`) it is that time.
+const TIME_SHAPE: &str = "[Tt](?:[01][0-9]|2[0-4])\
     (?::[0-5][0-9](?::[0-5][0-9](?:[.,][0-9]+)?)?\
-    |[0-5][0-9](?:[0-5][0-9](?:[.,][0-9]+)?)?)?(?:[Zz]|[+-][0-9]{2}(?::?[0-9]{2})?)?";
+    |[0-5][0-9](?:[0-5][0-9](?:[.,][0-9]+)?)?)?(?:[Zz]|[+-][0-9]{2}(?::?[0-9]{2})?)?\
+    |(?:[01][0-9]|2[0-4])\
+    (?::[0-5][0-9](?::[0-5][0-9](?:[.,][0-9]+)?)?\
+    |[0-5][0-9][0-5][0-9](?:[.,][0-9]+)?)?(?:[Zz]|[+-][0-9]{2}(?::?[0-9]{2})?)?\
+    |(?:[01][0-9]|2[0-4])[0-5][0-9]\
+    (?:[Zz]|[+][0-9]{2}(?::?[0-9]{2})?|-[0-9]{2}:?[0-9]{2})?";
 
 /// The date/time of `kind` that the text a statement computes names, `NULL`
 /// for a text that has another shape.
@@ -505,6 +550,14 @@ pub(super) fn by_class(mut tests: Vec<Expr>) -> Expr {
         1 => tests.remove(0),
         _ => call("COALESCE", tests),
     }
+}
+
+/// Whether one of `tests` holds, asked in their order; `false` without one.
+pub(super) fn some_holds(tests: Vec<Expr>) -> Expr {
+    tests
+        .into_iter()
+        .reduce(sea_query::ExprTrait::or)
+        .unwrap_or_else(|| Expr::val(false))
 }
 
 /// What a mixed-type leaf is compared with, by its class.
@@ -561,7 +614,8 @@ impl Partner {
     }
 
     /// The comparison `leaf op partner`, or `partner op leaf` when the leaf is
-    /// on the right, over the keys `read` answers.
+    /// on the right, over the keys `read` answers, which tells apart what
+    /// `truth` names.
     ///
     /// # Errors
     /// The error of `read`.
@@ -569,16 +623,19 @@ impl Partner {
         self,
         op: CompOp,
         leaf_left: bool,
+        truth: Truth,
         mut read: impl FnMut(Key) -> Result<Expr, E>,
     ) -> Result<Expr, E> {
+        // A date written as the text sought is equal, and needs no reading of either.
+        let sought = truth == Truth::Two && op == CompOp::Eq;
         let pairs = match self {
             Self::Number(n) => vec![(Key::Number, n)],
             Self::Flag(b) => vec![(Key::Flag, b)],
             Self::Text { text, moments } => {
-                let texts = if matches!(op, CompOp::Eq | CompOp::Ne) {
-                    Texts::Written
-                } else {
-                    Texts::Strings
+                let texts = match op {
+                    CompOp::Eq if sought => Texts::Sought,
+                    CompOp::Eq | CompOp::Ne => Texts::Written,
+                    _ => Texts::Strings,
                 };
                 std::iter::once((Key::Text(texts), text))
                     .chain(
@@ -598,7 +655,11 @@ impl Partner {
                 value.binary(binoper(op), read)
             });
         }
-        Ok(by_class(tests))
+        Ok(if sought {
+            some_holds(tests)
+        } else {
+            by_class(tests)
+        })
     }
 }
 

@@ -714,13 +714,14 @@ pub(super) fn text_test(node: &str, kind: TextLeaf, texts: &[&str]) -> Expr {
         Vec::new()
     };
     let search = held_value(node, function, column);
+    let dated = (kind == TextLeaf::Value)
+        .then(|| super::instants::at_the_instants(&search, texts))
+        .flatten();
     let mut test = match texts {
-        [text] => search.clone().eq(Expr::val(*text)),
-        _ => in_hidden_set(search.clone(), texts.iter().copied(), SetElement::Text),
+        [text] => search.eq(Expr::val(*text)),
+        _ => in_hidden_set(search, texts.iter().copied(), SetElement::Text),
     };
-    if kind == TextLeaf::Value
-        && let Some(dated) = super::instants::at_the_instants(&search, texts)
-    {
+    if let Some(dated) = dated {
         test = test.or(dated);
     }
     if numbers.is_empty() {

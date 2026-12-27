@@ -254,6 +254,7 @@ mod service_aql_attestation;
 mod service_aql_class_predicate;
 mod service_aql_committer;
 mod service_aql_demographic;
+mod service_aql_distinct;
 mod service_aql_every_class;
 mod service_aql_functions;
 mod service_aql_list_rows;

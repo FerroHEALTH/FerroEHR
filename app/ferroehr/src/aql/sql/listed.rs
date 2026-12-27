@@ -1,14 +1,16 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The members of a value list, each class bound as one array the statement
-//! reads once.
+//! The members of a value list. A long list of one class is bound as one array the
+//! statement reads once.
 
 use std::collections::BTreeSet;
 
 use sea_query::{ArrayType, Expr, ExprTrait as _, Value};
 
-use super::class::{Candidates, Key, TemporalKinds, Texts, by_class, moment, temporal_kinds};
+use super::class::{
+    Candidates, Key, TemporalKinds, Texts, Truth, by_class, moment, some_holds, temporal_kinds,
+};
 use super::expr::cast;
 
 /// Whether `value` equals one of `members`, bound as one array of
@@ -51,8 +53,28 @@ pub(super) enum SetElement {
     Moment(TemporalKinds),
 }
 
-/// The items of a `matches` list on a mixed-type leaf, by their class. Each
-/// class is bound as one array, which the statement reads once.
+/// The most numbers or texts a list binds one by one; a longer list is one array,
+/// so its binds do not grow with it.
+const MOST_SINGLE: usize = 16;
+
+/// Whether `value` equals one of `items`, texts of `element`s. Dates are always
+/// one array, so each is read once a statement and not once a row.
+fn among(value: Expr, items: &[String], element: SetElement) -> Expr {
+    let sql_type = match element {
+        SetElement::Text if items.len() <= MOST_SINGLE => "text",
+        SetElement::Numeric if items.len() <= MOST_SINGLE => "numeric",
+        SetElement::Text | SetElement::Numeric | SetElement::Moment(_) => {
+            return in_hidden_set(value, items.iter().map(String::as_str), element);
+        }
+    };
+    value.is_in(
+        items
+            .iter()
+            .map(|item| cast(Expr::val(item.as_str()), sql_type)),
+    )
+}
+
+/// The items of a `matches` list on a mixed-type leaf, by their class.
 #[derive(Default)]
 pub(super) struct Members {
     numbers: Vec<String>,
@@ -89,17 +111,19 @@ impl Members {
 
     /// The `OR` of the equalities with the items, over the keys `read` answers
     /// (QUERY master03 §matches: "The relationships among these value list
-    /// items are \"OR\"").
+    /// items are \"OR\""), which tells apart what `truth` names.
     ///
     /// # Errors
     /// The error of `read`.
-    pub(super) fn test<E>(self, mut read: impl FnMut(Key) -> Result<Expr, E>) -> Result<Expr, E> {
-        let listed = |value: Expr, items: &[String], element| {
-            in_hidden_set(value, items.iter().map(String::as_str), element)
-        };
+    pub(super) fn test<E>(
+        self,
+        truth: Truth,
+        mut read: impl FnMut(Key) -> Result<Expr, E>,
+    ) -> Result<Expr, E> {
+        let sought = truth == Truth::Two;
         let mut any = Vec::with_capacity(4);
         if !self.numbers.is_empty() {
-            any.push(listed(
+            any.push(among(
                 read(Key::Number)?,
                 &self.numbers,
                 SetElement::Numeric,
@@ -113,8 +137,13 @@ impl Members {
             any.push(read(Key::Flag)?.is_in(flags));
         }
         if !self.texts.is_empty() {
-            let written = read(Key::Text(Texts::Written))?;
-            let mut tests = vec![listed(written, &self.texts, SetElement::Text)];
+            let texts = if sought {
+                Texts::Sought
+            } else {
+                Texts::Written
+            };
+            let written = read(Key::Text(texts))?;
+            let mut tests = vec![among(written, &self.texts, SetElement::Text)];
             for (kinds, items) in [
                 (TemporalKinds::Date, &self.dates),
                 (TemporalKinds::Time, &self.times),
@@ -123,22 +152,23 @@ impl Members {
                     continue;
                 }
                 let moment = read(Key::Moment(kinds))?;
-                let test = listed(moment, items, SetElement::Moment(kinds));
+                let test = among(moment, items, SetElement::Moment(kinds));
                 // An item of another class leaves the `OR` unknown where no item is equal.
-                tests.push(if items.len() == self.texts.len() {
+                tests.push(if sought || items.len() == self.texts.len() {
                     test
                 } else {
                     test.or(Expr::cust("NULL::boolean"))
                 });
             }
-            any.push(by_class(tests));
+            any.push(if sought {
+                some_holds(tests)
+            } else {
+                by_class(tests)
+            });
         }
-        if self.unknown {
+        if self.unknown && !sought {
             any.push(Expr::cust("NULL::boolean"));
         }
-        Ok(any
-            .into_iter()
-            .reduce(sea_query::ExprTrait::or)
-            .unwrap_or_else(|| Expr::val(false)))
+        Ok(some_holds(any))
     }
 }

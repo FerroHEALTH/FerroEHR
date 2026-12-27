@@ -21,7 +21,7 @@ use crate::db::iden::{Ehr, Node};
 use openehr_query::lexer::CompOp;
 
 use super::archetype::archetype_predicate;
-use super::class::{self, Candidates, Partner, Stored};
+use super::class::{self, Candidates, Partner, Stored, Truth};
 use super::coerce::{coerce_rhs, coerce_value};
 use super::compact::{subject_is_self, version_uid_text};
 use super::expr::{
@@ -87,7 +87,7 @@ impl Builder<'_> {
                 if *coercion == Coercion::Raw {
                     return self
                         .raw_members(path, values)?
-                        .test(|key| self.value_expr(path, ValueMode::Raw(key)));
+                        .test(self.truth, |key| self.value_expr(path, ValueMode::Raw(key)));
                 }
                 let (mode, members) = self.matches_members(values, *coercion)?;
                 Ok(self.value_expr(path, mode)?.is_in(members))
@@ -122,7 +122,7 @@ impl Builder<'_> {
             return Ok(expr);
         }
         if let Some((target, partner, leaf_left)) = self.raw_partner(lhs, rhs, coercion)? {
-            return partner.compare(op, leaf_left, |key| {
+            return partner.compare(op, leaf_left, self.truth, |key| {
                 self.value_expr(target, ValueMode::Raw(key))
             });
         }
@@ -483,8 +483,9 @@ fn leaf_test(leaf: Stored, sp: &StdPredicate, value: sea_query::Value) -> Result
             types,
             dated: sp.dated,
         };
-        return Partner::of(value, candidates)
-            .compare(sp.op, true, |key| Ok(class::key(leaf.clone(), key, types)));
+        return Partner::of(value, candidates).compare(sp.op, true, Truth::Two, |key| {
+            Ok(class::key(leaf.clone(), key, types))
+        });
     }
     let lhs = coerce_value(leaf, ValueMode::Value(sp.coercion), types);
     Ok(lhs.binary(binoper(sp.op), coerce_rhs(value, sp.coercion)?))

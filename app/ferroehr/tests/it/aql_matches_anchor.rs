@@ -56,8 +56,9 @@ fn anchors(sql: &str) -> usize {
 }
 
 /// A date also enters by the texts the same instant may be stored as, one range
-/// per format for a day. A text that is no date enters by itself. One that may be
-/// a time, a year included, has no entry: no range holds the texts of a time at
+/// per format for a day; four digits that are no time of the day (`1299`) are a
+/// year, and `2026-05` is a month. A text that is no date enters by itself. One that
+/// may be a time, the year `2026` included, has no entry: no range holds the texts of a time at
 /// every offset (#8488).
 #[test]
 fn a_date_enters_by_the_texts_of_its_instant() {
@@ -69,7 +70,8 @@ fn a_date_enters_by_the_texts_of_its_instant() {
         ("matches {'1950-01-01', '1960-01-01', 'alpha'}", 4, 1),
         ("= 'alpha'", 0, 1),
         ("= '120'", 0, 1),
-        ("= '1299'", 0, 1),
+        ("= '1299'", 2, 1),
+        ("= '2026-05'", 2, 1),
         ("= '123456'", 0, 0),
         ("= '10:30:15'", 0, 0),
         ("= '10:30'", 0, 0),

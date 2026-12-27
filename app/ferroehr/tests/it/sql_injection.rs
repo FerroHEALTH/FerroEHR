@@ -19,7 +19,7 @@ use sea_query::Value;
 use sea_query_sqlx::SqlxValues;
 use sqlx::{AssertSqlSafe, Connection, PgConnection, Row};
 
-use ferroehr::aql::error::{AnalysisError, AqlError, AqlFeatureError};
+use ferroehr::aql::error::{AnalysisError, AqlError, AqlFeatureError, SqlError};
 use ferroehr::aql::ir::{ParamValue, Params};
 use ferroehr::aql::lineage::ArchetypeLineage;
 use ferroehr::aql::plan;
@@ -172,10 +172,6 @@ const PARAM_POSITIONS: &[(&str, &str)] = &[
         "SELECT c/name/value FROM COMPOSITION c[context/setting/value = $p]",
     ),
     (
-        "EHR time_created predicate",
-        "SELECT e/ehr_id/value FROM EHR e[time_created > $p]",
-    ),
-    (
         "VERSION commit-audit predicate",
         "SELECT c/name/value FROM VERSION v[commit_audit/committer/name = $p] CONTAINS COMPOSITION c",
     ),
@@ -199,6 +195,46 @@ const PARAM_POSITIONS: &[(&str, &str)] = &[
         "SELECT c/name/value FROM COMPOSITION c WHERE c/name/value != $p ORDER BY c/name/value DESC",
     ),
 ];
+
+/// The one position that takes a date/time alone. A parameter there is an ISO
+/// 8601 text or the query is refused before a statement is built (QUERY master03
+/// §Dates and Times), so no hostile value reaches the SQL or the database.
+const TIME_POSITION: &str = "SELECT e/ehr_id/value FROM EHR e[time_created > $p]";
+
+/// A hostile value where a date/time stands is refused, by a message that does
+/// not repeat it; a date/time there is a bound value and never SQL text.
+#[test]
+fn a_hostile_date_time_parameter_is_refused_before_a_statement_is_built() {
+    let ast = parse_str(TIME_POSITION).expect("the query parses");
+    for payload in HOSTILE {
+        let params = one_param("p", payload);
+        let ir = plan(
+            &ast,
+            &params,
+            ferroehr::config::profile::SpecProfile::default(),
+        )
+        .expect("the query plans");
+        let Err(refused) = ferroehr::aql::sql::build(&ir, &params, &ctx()) else {
+            panic!("a statement was built for {payload:?}");
+        };
+        assert!(
+            matches!(refused, AqlError::Sql(SqlError::UncoercibleTemporal)),
+            "{payload:?}: {refused:?}"
+        );
+        assert!(!refused.to_string().contains(MARKER), "{refused}");
+    }
+    let [earlier, later] = ["2020-01-01", "2026-06-01T10:00:00Z"]
+        .map(|time| (time, build(TIME_POSITION, &one_param("p", time))));
+    assert_eq!(earlier.1.sql, later.1.sql, "the value changes no SQL text");
+    for (time, prepared) in [earlier, later] {
+        assert!(!prepared.sql.contains(time), "{}", prepared.sql);
+        assert!(
+            bound_strings(&prepared.values).iter().any(|v| v == time),
+            "{time} is bound: {:?}",
+            bound_strings(&prepared.values)
+        );
+    }
+}
 
 #[test]
 fn hostile_parameter_values_never_change_the_generated_sql() {
@@ -331,12 +367,13 @@ fn the_select_as_label_never_becomes_a_sql_identifier() {
         "the SQL alias must be the index-derived `col0`: {}",
         prepared.sql
     );
-    // Under DISTINCT the rows are grouped by the OUTPUT column and their ties
-    // sorted by it, which is the same generated alias, never the label.
+    // Under DISTINCT the sort key is an output column of its own and the ties
+    // are sorted by the OUTPUT column: generated aliases, never the label.
     assert!(
-        prepared.sql.contains(r#"GROUP BY "col0" ORDER BY MAX("#)
-            && prepared.sql.contains(r#" DESC, "col0" ASC"#),
-        "a DISTINCT must group and sort by `col0`: {}",
+        prepared
+            .sql
+            .contains(r#"ORDER BY "ord_k_0" DESC, "col0" ASC"#),
+        "a DISTINCT must sort by its key and `col0`: {}",
         prepared.sql
     );
     assert_eq!(
@@ -682,6 +719,8 @@ fn every_quoted_identifier_comes_from_the_closed_set() {
             statements.push((format!("{position}: {query}"), prepared.sql.to_string()));
         }
     }
+    let timed = build(TIME_POSITION, &one_param("p", "2020-01-01"));
+    statements.push((TIME_POSITION.to_owned(), timed.sql.to_string()));
     // The STREAMING FROM shape is selected by the execution context's effective
     // row limit rather than the query text, and it emits its own alias family
     // (the `p{n}` LATERAL probes and their `hit` column), so it is scanned too.

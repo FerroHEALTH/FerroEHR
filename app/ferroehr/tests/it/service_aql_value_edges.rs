@@ -174,7 +174,9 @@ async fn a_time_equals_itself_in_every_format() {
             ("> '23:00Z'", &["evening_west"], &[]),
             ("= '20:26'", &["evening"], &[]),
             ("= '2026'", &["evening"], &["year"]),
-            ("= '2026-05'", &["evening_west"], &["may"]),
+            // A month, and no 20:26 five hours behind UTC, which a `T` names.
+            ("= '2026-05'", &[], &["may"]),
+            ("= 'T2026-05'", &["evening_west"], &[]),
             ("= '2026-05-01'", &[], &["may"]),
             (
                 "!= '20:26'",
