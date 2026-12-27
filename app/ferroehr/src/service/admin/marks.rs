@@ -504,8 +504,9 @@ impl FerroEhrService {
         if !self.audit_enabled() {
             return Ok(());
         }
-        self.record_access(self.mark_record(action, ehr_id, vo_id, register))
-            .await
+        let mut event = self.mark_record(action, ehr_id, vo_id, register);
+        crate::system_log::stamp_origin(&mut event);
+        self.record_access(event).await
     }
 
     /// The record of one administrative act on a legal mark, as
@@ -532,11 +533,15 @@ impl FerroEhrService {
     /// Commit `tx`, an act on a mark of one record, with `record` reserved, and
     /// with the EHR and the object it names in the operation's own record, so
     /// an audit repository asked for either finds whose record it is (#8365).
+    /// Both records name the request, which joins them.
     async fn commit_mark_recorded(
         &self,
         tx: crate::system_log::reservation::RecordedTx<'_>,
-        record: Option<AuditEvent>,
+        mut record: Option<AuditEvent>,
     ) -> Result<(), ServiceError> {
+        if let Some(act) = &mut record {
+            crate::system_log::stamp_origin(act);
+        }
         let facts = crate::system_log::recorder::WriteFacts {
             ehr_id: record.as_ref().and_then(|act| act.ehr_id.clone()),
             object_id: record.as_ref().and_then(|act| act.object_id.clone()),

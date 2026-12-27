@@ -303,9 +303,7 @@ impl FerroEhrService {
     /// legal basis, and the caller ([`stamp_caller`]).
     pub(crate) fn stamp_one_access(&self, event: &mut AuditEvent) {
         event.result_count = Some(1);
-        let origin = access_context::current_origin();
-        event.request_id = origin.request_id;
-        event.client_ip = origin.client_address;
+        stamp_origin(event);
         event.purpose = access_context::current_purpose();
         event.permit = access_context::current_permit();
         event.legal_basis = self.audit_legal_basis();
@@ -509,6 +507,14 @@ const READ_FAULT: &str = "read a record of the audit record repository";
 /// What a failed ITI-81 search was doing, for its server fault.
 #[cfg(feature = "fhir")]
 pub(crate) const SEARCH_FAULT: &str = "search the audit record repository";
+
+/// Stamp where the current request came from onto `event`: its id and the
+/// client's address, as the adapter's own records name them.
+pub(crate) fn stamp_origin(event: &mut AuditEvent) {
+    let origin = access_context::current_origin();
+    event.request_id = origin.request_id;
+    event.client_ip = origin.client_address;
+}
 
 /// Stamp the caller of the current request onto a record the service layer
 /// built, where the request's principal is gone: the roles the

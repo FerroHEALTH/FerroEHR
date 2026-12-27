@@ -577,8 +577,8 @@ impl AuditEvent {
     /// processing: its record names the EHR, and the patient behind it, as the
     /// record of an access to one does.
     ///
-    /// One that only read, such as the read of an audit record, or that changed
-    /// nothing names neither. A linkage record names a party, and the EHR beside
+    /// One that only read, such as the read of an audit record, or that failed
+    /// names neither. A linkage record names a party, and the EHR beside
     /// it would make the audit store a map from parties to their EHRs.
     // NOTE: no specification governs which entities the record of an extension operation names:
     // our own design (#8365), on the BALP 1.1.4 patterns the deletion of an EHR follows.
