@@ -8,9 +8,11 @@
 //! record and nothing else, so each of its commits writes an access record
 //! table; the audit schema's other tables are its background rounds', the
 //! system catalogs the server's own (autovacuum's statistics), and every
-//! other schema's a read writing data. A commit that wrote no row names no
-//! database in the WAL, so it is bounded, not attributed. No openEHR spec
-//! governs how a read is executed: our own design.
+//! other schema's a read writing data. Autovacuum's ANALYZE also moves the
+//! pending list of a table's GIN indexes (PostgreSQL docs, GIN Fast Update
+//! Technique), in the transaction that writes the statistics. A commit that
+//! wrote no row names no database in the WAL, so it is bounded, not
+//! attributed. No openEHR spec governs how a read is executed: our own design.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -41,12 +43,24 @@ const AUDIT: &str = "audit";
 /// The schemas of the server's own catalogs.
 const CATALOGS: [&str; 3] = ["pg_catalog", "pg_toast", "information_schema"];
 
+/// The catalog every ANALYZE writes and no read does.
+const STATISTICS: (&str, &str) = ("pg_catalog", "pg_statistic");
+
+/// One relation a committed transaction wrote.
+#[derive(PartialEq, Eq)]
+struct Written {
+    schema: String,
+    /// The table; an index or TOAST record counts for its table.
+    table: String,
+    /// Whether the record is one of a GIN index of the table.
+    gin: bool,
+}
+
 /// What one committed transaction wrote.
 #[derive(Default)]
 struct Committed {
-    /// The tables of the test's database its records touch, each with its
-    /// schema.
-    tables: Vec<(String, String)>,
+    /// The relations of the test's database its records touch.
+    tables: Vec<Written>,
     /// Whether a record of it touches a relation of another database.
     elsewhere: bool,
 }
@@ -59,8 +73,8 @@ enum Owner {
     /// It wrote only the audit schema's other tables: a background round
     /// (the frontier's search copy, a seal, the release of a hold).
     Background,
-    /// It wrote only the system catalogs: the server's own work, such as
-    /// autovacuum's statistics.
+    /// It wrote only the system catalogs, and beside statistics the GIN
+    /// indexes of the analyzed table: the server's own work, autovacuum's.
     Server,
     /// It wrote a table outside the audit schema and the catalogs: a read
     /// writing data.
@@ -74,18 +88,22 @@ enum Owner {
 
 impl Committed {
     fn owner(&self) -> Owner {
-        let audit = |(schema, _): &&(String, String)| schema == AUDIT;
-        let catalog = |(schema, _): &&(String, String)| CATALOGS.contains(&schema.as_str());
+        let audit = |w: &&Written| w.schema == AUDIT;
+        let analyzed = self
+            .tables
+            .iter()
+            .any(|w| (w.schema.as_str(), w.table.as_str()) == STATISTICS);
+        let server = |w: &&Written| CATALOGS.contains(&w.schema.as_str()) || (analyzed && w.gin);
         if self
             .tables
             .iter()
             .filter(audit)
-            .any(|(_, table)| RECORD_TABLES.contains(&table.as_str()))
+            .any(|w| RECORD_TABLES.contains(&w.table.as_str()))
         {
             Owner::Entry
-        } else if self.tables.iter().any(|t| !audit(&t) && !catalog(&t)) {
+        } else if self.tables.iter().any(|w| !audit(&w) && !server(&w)) {
             Owner::Clinical
-        } else if self.tables.iter().any(|t| audit(&t)) {
+        } else if self.tables.iter().any(|w| audit(&w)) {
             Owner::Background
         } else if !self.tables.is_empty() {
             Owner::Server
@@ -97,10 +115,14 @@ impl Committed {
     }
 }
 
+/// A committed transaction id with one relation it wrote: its schema, its table,
+/// whether it is another database's, and whether it is a GIN index.
+type WalRow = (i64, Option<String>, Option<String>, bool, bool);
+
 /// Each transaction id committed between `from` and `to`, with what it
 /// wrote.
 async fn committed(pool: &PgPool, from: &str, to: &str) -> BTreeMap<i64, Committed> {
-    let rows: Vec<(i64, Option<String>, Option<String>, bool)> = sqlx::query_as(
+    let rows: Vec<WalRow> = sqlx::query_as(
         "/* statement_budget_own */ WITH me AS (SELECT oid FROM pg_database WHERE datname = current_database()), \
               c AS (SELECT DISTINCT xid FROM pg_get_wal_records_info($1::pg_lsn, $2::pg_lsn) \
                      WHERE resource_manager = 'Transaction' AND record_type LIKE 'COMMIT%' \
@@ -110,11 +132,13 @@ async fn committed(pool: &PgPool, from: &str, to: &str) -> BTreeMap<i64, Committ
          SELECT c.xid::text::bigint, \
                 coalesce(toasted.relnamespace, base.relnamespace)::regnamespace::text, \
                 coalesce(toasted.relname, base.relname), \
-                coalesce(b.reldatabase NOT IN (SELECT oid FROM me), false) \
+                coalesce(b.reldatabase NOT IN (SELECT oid FROM me), false), \
+                coalesce(am.amname = 'gin', false) \
            FROM c \
            LEFT JOIN b ON b.xid = c.xid \
            LEFT JOIN pg_class cl ON b.reldatabase IN (SELECT oid FROM me) \
                                 AND pg_relation_filenode(cl.oid) = b.relfilenode \
+           LEFT JOIN pg_am am ON am.oid = cl.relam \
            LEFT JOIN pg_index i ON i.indexrelid = cl.oid \
            LEFT JOIN pg_class base ON base.oid = coalesce(i.indrelid, cl.oid) \
            LEFT JOIN pg_class toasted ON toasted.reltoastrelid = base.oid",
@@ -125,13 +149,13 @@ async fn committed(pool: &PgPool, from: &str, to: &str) -> BTreeMap<i64, Committ
     .await
     .expect("pg_walinspect reads");
     let mut by_xid: BTreeMap<i64, Committed> = BTreeMap::new();
-    for (xid, schema, table, elsewhere) in rows {
+    for (xid, schema, table, elsewhere, gin) in rows {
         let committed = by_xid.entry(xid).or_default();
         committed.elsewhere |= elsewhere;
         if let (Some(schema), Some(table)) = (schema, table) {
-            let table = (schema, table);
-            if !committed.tables.contains(&table) {
-                committed.tables.push(table);
+            let written = Written { schema, table, gin };
+            if !committed.tables.contains(&written) {
+                committed.tables.push(written);
             }
         }
     }
@@ -139,7 +163,8 @@ async fn committed(pool: &PgPool, from: &str, to: &str) -> BTreeMap<i64, Committ
 }
 
 /// A read commits only its access records: no transaction of a read window
-/// writes a table outside the audit schema and the system catalogs, and the
+/// writes a table outside the audit schema and the system catalogs (but for
+/// the GIN pending lists autovacuum moves as it analyzes), and the
 /// windows hold fewer transactions that wrote no row at all than half their
 /// requests, so no read takes a transaction id for nothing. Such a commit
 /// names no database, so the test runs on the isolated cluster, where no other
@@ -193,7 +218,10 @@ async fn a_read_commits_only_its_access_log_entries() {
                 let tables: Vec<String> = committed
                     .tables
                     .iter()
-                    .map(|(schema, table)| format!("{schema}.{table}"))
+                    .map(|w| {
+                        let index = if w.gin { " (GIN index)" } else { "" };
+                        format!("{}.{}{index}", w.schema, w.table)
+                    })
                     .collect();
                 writeln!(report, "  xid {xid} {owner:?}: {}", tables.join(", "))
                     .expect("a String takes the line");

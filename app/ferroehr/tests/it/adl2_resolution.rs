@@ -193,7 +193,9 @@ async fn a_parent_that_does_not_read_stops_only_what_it_could_make_smaller() {
 #[tokio::test]
 async fn a_damaged_artefact_in_use_is_repaired_from_its_own_source() {
     let (db, svc) = store(&["1.0.0"]).await;
-    let child = "openEHR-EHR-OBSERVATION.res_obs-child.v1.0.0";
+    // No `-` in its concept: a query in the ADL 1.4 form selects a hyphenated one by its
+    // name (BASE Artefact Identification, Legacy ADL 1.4 Semantics), whatever its parent.
+    let child = "openEHR-EHR-OBSERVATION.res_obs_child.v1.0.0";
     let parent = format!("{FAMILY}.v1");
     svc.template_adl2_upload(&crate::adl2_fixture::adl2_source(
         "archetype",
@@ -204,7 +206,7 @@ async fn a_damaged_artefact_in_use_is_repaired_from_its_own_source() {
     .expect("the child is stored");
     svc.template_adl2_upload(&template_using(
         TEMPLATE,
-        "openEHR-EHR-OBSERVATION.res_obs-child.v1",
+        "openEHR-EHR-OBSERVATION.res_obs_child.v1",
     ))
     .await
     .expect("a template depends on the child");

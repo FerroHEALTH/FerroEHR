@@ -11,6 +11,7 @@
 use serde_json::{Value, json};
 
 use ferroehr::error::ServiceError;
+use ferroehr::error::refusal::Invalid;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::definition::load::{Loaded, SourceFormat};
 use ferroehr::service::demographic::default_definitions::Seeded;
@@ -299,8 +300,18 @@ async fn an_access_role_and_the_agent_take_one_name() {
         };
         let refused = update(two).await.expect_err("a second name is refused");
         assert!(
-            matches!(&refused, ServiceError::ValidationFailed(found)
-                if found.iter().any(|v| v.path.contains("/identities"))),
+            matches!(
+                &refused,
+                ServiceError::Unprocessable {
+                    kind: Invalid::Content,
+                    ..
+                }
+            ),
+            "a party that breaks its template is refused as content: {refused:?}"
+        );
+        let said = refused.message();
+        assert!(
+            said.contains("/identities[") && said.contains("found 2, expected at most 1"),
             "{refused:?}"
         );
         update(one).await.expect("one name is taken");
