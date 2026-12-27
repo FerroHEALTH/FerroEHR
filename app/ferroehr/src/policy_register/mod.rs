@@ -160,7 +160,7 @@ fn shipped_categories() -> Classifier {
 
 impl LiveRegisters {
     /// The registers over `pool`, every one at its default until
-    /// [`Self::confirm`] is given the stored versions.
+    /// [`Self::refresh`] reads the stored versions.
     #[must_use]
     pub fn new(pool: PgPool) -> Self {
         Self {
@@ -223,6 +223,19 @@ impl LiveRegisters {
         &self.listened
     }
 
+    /// Read the newest stored version of every register, and install each one
+    /// this replica does not hold yet: one indexed read when nothing changed.
+    ///
+    /// # Errors
+    /// [`RegisterError::Store`] when the store does not answer; the registers
+    /// in force stay.
+    pub async fn refresh(&self) -> Result<(), RegisterError> {
+        let heads = policy_register::policy_heads(&self.pool).await?;
+        self.install(&heads.registers).await?;
+        self.confirmed.fetch_max(heads.revision, Ordering::AcqRel);
+        Ok(())
+    }
+
     /// The policy revision it was last confirmed at, the newest it is known
     /// to hold (#7658).
     #[must_use]
@@ -244,8 +257,7 @@ impl LiveRegisters {
     /// no notification's delay (#6048, #6251).
     ///
     /// # Errors
-    /// [`RegisterError::Store`] when the store does not answer; the registers
-    /// in force stay.
+    /// As [`Self::refresh`].
     pub(crate) async fn confirm(
         &self,
         heads: &policy_register::PolicyHeads,

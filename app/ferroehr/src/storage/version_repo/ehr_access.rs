@@ -5,9 +5,8 @@
 //!
 //! No openEHR spec governs the storage SQL: our own design.
 
-use sqlx::{PgPool, Row};
+use sqlx::Row;
 
-use crate::db::acquire::acquire;
 use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
 use crate::storage::stored_text::body_of;
