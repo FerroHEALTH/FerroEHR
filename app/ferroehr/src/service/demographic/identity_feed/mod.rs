@@ -40,6 +40,10 @@
 //! identity's `PERSON` declares refuses the message and is never moved, but by
 //! a merge and its undoing.
 //!
+//! What the message says of who the patient is, is dropped, but
+//! for the name and the date of birth where `[pix] demographics` has them written
+//! into a `PERSON` that holds none.
+//!
 //! A feed that stood still is made up for by reading every tied patient back
 //! ([`read_back`], ITI-78): a state that differs is stored as a message and
 //! applied as every other one, and [`standing`] says how far it is (#8342).
@@ -60,6 +64,7 @@ pub mod subscribe;
 pub mod undone;
 
 mod body;
+pub(in crate::service) mod demographics;
 mod plan;
 
 use std::fmt;
@@ -149,6 +154,10 @@ pub(crate) struct FeedEvent {
     /// those of the persons merged into it.
     #[serde(default)]
     pub(crate) pseudonyms: Vec<Identifier>,
+    /// Who the `Patient` says the patient is, kept with a pseudonym alone and
+    /// under `[pix] demographics`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) demographics: Option<demographics::Demographics>,
     /// `Patient.active` as the message states it; `None` when the message
     /// does not state it.
     pub(crate) active: Option<bool>,
@@ -164,6 +173,7 @@ impl FeedEvent {
             id,
             identifiers: Vec::new(),
             pseudonyms: Vec::new(),
+            demographics: None,
             active: None,
             replaced_by: None,
         }
@@ -176,6 +186,7 @@ impl fmt::Debug for FeedEvent {
             .field("kind", &self.kind)
             .field("identifiers", &self.identifiers.len())
             .field("pseudonyms", &self.pseudonyms.len())
+            .field("demographics", &self.demographics)
             .field("active", &self.active)
             .field("replaced", &self.replaced_by.is_some())
             .finish_non_exhaustive()

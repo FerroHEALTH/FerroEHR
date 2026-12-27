@@ -23,9 +23,10 @@ use ihe_iti::pmir::feed::PatientIdentity;
 use sqlx::{Connection as _, PgConnection};
 use uuid::Uuid;
 
+use super::plan::{self, Identity};
 use super::receive::{Origin, identities, state};
 use super::subscribe::Subscription;
-use super::{ChangeKind, FeedEvent, plan};
+use super::{ChangeKind, FeedEvent};
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
 use crate::storage::error::StorageError;
@@ -269,7 +270,7 @@ impl FerroEhrService {
             return Ok(Stated::Unanswered);
         };
         let known = plan::identity(tx, patient).await?.unwrap_or_default();
-        if !plan::differs(tx, &known, &own).await? {
+        if !plan::differs(tx, &known, &own).await? && !self.fills(tx, &known, &own).await? {
             return Ok(Stated::Same);
         }
         // The survivor a merge leaves is stated before the patient, and who has an
@@ -293,6 +294,23 @@ impl FerroEhrService {
             }
         }
         Ok(Stated::Differs(events))
+    }
+
+    /// Whether `own` states a name or a date of birth that the `PERSON` of
+    /// `known` holds none of.
+    async fn fills(
+        &self,
+        tx: &mut PgConnection,
+        known: &Identity,
+        own: &FeedEvent,
+    ) -> Result<bool, ReadBackError> {
+        let (Some(person), Some(stated)) = (known.person, &own.demographics) else {
+            return Ok(false);
+        };
+        let Some((template, body)) = plan::stored(tx, person).await? else {
+            return Ok(false);
+        };
+        Ok(!self.unheld(&template, &body, stated)?.is_empty())
     }
 
     /// Adds to `events` what the Registry states of `patient` and of each
@@ -345,8 +363,9 @@ impl FerroEhrService {
             Err(error) => return Err(error.into()),
         };
         match PatientIdentity::read(0, retrieved.patient()) {
-            Ok(identity) => Ok(state(&identity, self.ehr_index.pseudonym_domain())
-                .filter(|event| event.id == patient)),
+            Ok(identity) => {
+                Ok(state(&identity, self.pmir_kept()).filter(|event| event.id == patient))
+            }
             Err(error) => {
                 unreadable(&error);
                 Ok(None)

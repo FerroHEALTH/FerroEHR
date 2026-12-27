@@ -210,6 +210,18 @@ pub fn mapped_value<'a>(
     path: &str,
     identifier: Option<(&str, &str)>,
 ) -> Option<&'a Value> {
+    elements(body, path)
+        .into_iter()
+        .filter_map(|element| element.get("value"))
+        .find(|value| {
+            identifier.is_none_or(|(identifier_type, issuer)| {
+                identifier_slot(Some(value)) == Some((Some(identifier_type), Some(issuer)))
+            })
+        })
+}
+
+/// The nodes `path` names in the party `body`, with a value or without.
+pub(super) fn elements<'a>(body: &'a Value, path: &str) -> Vec<&'a Value> {
     let steps: Vec<&str> = path
         .trim_end_matches("/value")
         .trim_start_matches('/')
@@ -232,13 +244,6 @@ pub fn mapped_value<'a>(
             .collect();
     }
     current
-        .into_iter()
-        .filter_map(|element| element.get("value"))
-        .find(|value| {
-            identifier.is_none_or(|(identifier_type, issuer)| {
-                identifier_slot(Some(value)) == Some((Some(identifier_type), Some(issuer)))
-            })
-        })
 }
 
 impl FerroEhrService {

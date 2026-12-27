@@ -11,8 +11,15 @@
 //! more than one is refused. No specification governs the binding: our own
 //! design.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "owner-approved 2026-08-03 (#1694 family 1): the stored canonical party body a \
+              state read back is held against"
+)]
+
 use std::collections::{BTreeMap, BTreeSet};
 
+use serde_json::Value;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
@@ -417,4 +424,33 @@ pub(super) async fn domain_type(
         [one] => Some(one.clone()),
         _ => None,
     })
+}
+
+/// The template and the stored body of the `PERSON` `person` as it stands;
+/// `None` when it is deleted or gone.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure, a body that is not JSON
+/// included.
+pub(super) async fn stored(
+    conn: &mut PgConnection,
+    person: Uuid,
+) -> Result<Option<(String, Value)>, StorageError> {
+    let body: Option<sqlx::types::Json<Value>> = sqlx::query_scalar(
+        "SELECT v.body::json FROM vo_head h \
+         JOIN version v ON v.tier = h.tier AND v.vo_id = h.vo_id \
+                       AND v.sys_version = h.trunk_head_sys_version \
+         WHERE h.vo_id = $1 AND h.kind = 'PERSON' AND v.body IS NOT NULL",
+    )
+    .bind(person)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(body.map(|body| {
+        let template = body
+            .pointer("/archetype_details/template_id/value")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        (template, body.0)
+    }))
 }

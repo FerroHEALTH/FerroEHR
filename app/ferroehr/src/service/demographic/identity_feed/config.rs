@@ -47,6 +47,12 @@ pub struct PixConfig {
     /// operator acts on it.
     #[cfg_attr(feature = "schema", schemars(extend("x-ferroehr-class" = "optional")))]
     pub refused_degraded_at: u32,
+    /// Whether the feed also writes who a patient is, the name and the date of birth
+    /// the Registry states, where the `PERSON` of a patient with a pseudonym holds
+    /// none. The store then names the person behind the pseudonym; by default the
+    /// index alone does.
+    #[cfg_attr(feature = "schema", schemars(extend("x-ferroehr-class" = "optional")))]
+    pub demographics: bool,
 }
 
 impl Default for PixConfig {
@@ -57,6 +63,7 @@ impl Default for PixConfig {
             feed_client_id: String::new(),
             identifier_domain: Vec::new(),
             refused_degraded_at: 1,
+            demographics: false,
         }
     }
 }
@@ -152,6 +159,7 @@ mod tests {
                 identifier_type: "MR".to_owned(),
             }],
             refused_degraded_at: 1,
+            demographics: false,
         }
     }
 

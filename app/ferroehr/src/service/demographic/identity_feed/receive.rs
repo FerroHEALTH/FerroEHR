@@ -4,8 +4,9 @@
 //! The receipt of an ITI-93 Mobile Patient Identity Feed message
 //! (PMIR 1.6.0 §2:3.93.4.1): read, stored and acknowledged.
 //!
-//! The message is read by `ihe_iti::pmir::feed`, which keeps only the
-//! resource ids and the business identifiers. In one transaction it is stored
+//! The message is read by `ihe_iti::pmir::feed`, of which the
+//! resource ids and the business identifiers are kept, and who the patient is
+//! under `[pix] demographics`. In one transaction it is stored
 //! by its `MessageHeader.id`, and each identifier and record subject it
 //! splits off a `PERSON` is entered in `pmir_suppression` and the `PERSON`
 //! stamped, so every replica stops resolving it before the response leaves.
@@ -23,6 +24,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::apply::APPLY_LOCK;
+use super::demographics::Demographics;
 use super::plan::{self, Identity};
 use super::read_back::RECEIPT_LOCK;
 use super::{ChangeKind, FeedEvent, FeedSender, Identifier};
@@ -88,14 +90,25 @@ fn referenced_id(reference: &str) -> String {
         .to_owned()
 }
 
+/// What of a `Patient` is kept.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Kept<'a> {
+    /// The clinical domain, whose identifiers are the pseudonyms.
+    domain: Option<&'a str>,
+    /// Whether the name and the date of birth of a patient with a
+    /// pseudonym are, `[pix] demographics`.
+    demographics: bool,
+}
+
 /// The stored form of `identity` reported as `kind`: its id, its
-/// identifiers, with those of the clinical `domain` apart as its pseudonyms, its
-/// `active` and the survivor its `replaced-by` link names.
-fn event(kind: ChangeKind, identity: &PatientIdentity, domain: Option<&str>) -> FeedEvent {
+/// identifiers, with those of the clinical domain apart as its pseudonyms, who
+/// the patient is where that is `kept`, its `active` and the survivor its
+/// `replaced-by` link names.
+fn event(kind: ChangeKind, identity: &PatientIdentity, kept: Kept<'_>) -> FeedEvent {
     let id = identity
         .id()
         .map_or_default(|id| id.expose_secret().to_owned());
-    let (pseudonyms, identifiers) = identity
+    let (pseudonyms, identifiers): (Vec<Identifier>, Vec<Identifier>) = identity
         .identifiers()
         .iter()
         // NOTE: PMIR 1.6.0 §2:3.93.4.1.1, `Patient.id` is the Master Patient Identification
@@ -109,11 +122,16 @@ fn event(kind: ChangeKind, identity: &PatientIdentity, domain: Option<&str>) -> 
                 value: identifier.value().expose_secret().to_owned(),
             })
         })
-        .partition(|identifier| Some(identifier.system.as_str()) == domain);
+        .partition(|identifier| Some(identifier.system.as_str()) == kept.domain);
+    let announces = matches!(kind, ChangeKind::Create | ChangeKind::Update);
+    let demographics = (kept.demographics && announces && !pseudonyms.is_empty())
+        .then(|| Demographics::read(identity.demographics()))
+        .flatten();
     FeedEvent {
         kind,
         identifiers,
         pseudonyms,
+        demographics,
         id,
         active: identity.active(),
         replaced_by: identity
@@ -127,19 +145,19 @@ fn event(kind: ChangeKind, identity: &PatientIdentity, domain: Option<&str>) -> 
 /// The stored form of the changes of `feed`, in history order. The reader
 /// holds every created, updated and merged `Patient` to stating `active`,
 /// so the state of each is read from the message alone (§2:3.93.4.1.2.4).
-fn events(feed: &Feed, domain: Option<&str>) -> Vec<FeedEvent> {
+fn events(feed: &Feed, kept: Kept<'_>) -> Vec<FeedEvent> {
     feed.events()
         .iter()
         .filter_map(|change| match change {
-            Event::Created(identity) => Some(event(ChangeKind::Create, identity, domain)),
-            Event::Updated(identity) => Some(event(ChangeKind::Update, identity, domain)),
-            Event::Deleted(identity) => Some(event(ChangeKind::Delete, identity, domain)),
+            Event::Created(identity) => Some(event(ChangeKind::Create, identity, kept)),
+            Event::Updated(identity) => Some(event(ChangeKind::Update, identity, kept)),
+            Event::Deleted(identity) => Some(event(ChangeKind::Delete, identity, kept)),
             Event::Merged {
                 subsumed,
                 surviving,
             } => Some(FeedEvent {
                 replaced_by: Some(referenced_id(surviving.expose_secret())),
-                ..event(ChangeKind::Merge, subsumed, domain)
+                ..event(ChangeKind::Merge, subsumed, kept)
             }),
             _ => None,
         })
@@ -151,9 +169,9 @@ fn events(feed: &Feed, domain: Option<&str>) -> Vec<FeedEvent> {
 ///
 /// `None` when it says that the record is not in use and not which one replaced
 /// it: a Supplier need not state that (PDQm 3.2.0 §2:3.78.4.3.3).
-pub(super) fn state(identity: &PatientIdentity, domain: Option<&str>) -> Option<FeedEvent> {
+pub(super) fn state(identity: &PatientIdentity, kept: Kept<'_>) -> Option<FeedEvent> {
     let active = identity.active()?;
-    let read = event(ChangeKind::Update, identity, domain);
+    let read = event(ChangeKind::Update, identity, kept);
     match (active, &read.replaced_by) {
         (true, _) => Some(read),
         (false, Some(_)) => Some(FeedEvent {
@@ -204,6 +222,14 @@ struct Split {
 }
 
 impl FerroEhrService {
+    /// What this service keeps of a `Patient` the Registry states.
+    pub(super) fn pmir_kept(&self) -> Kept<'_> {
+        Kept {
+            domain: self.ehr_index.pseudonym_domain(),
+            demographics: self.pmir_demographics.is_some(),
+        }
+    }
+
     /// Reads, stores and acknowledges the ITI-93 message `body` of media type
     /// `media` that `sender` posted to the feed route `source`.
     ///
@@ -225,7 +251,7 @@ impl FerroEhrService {
                 return Err(ReceiveError::Malformed { error, outcome });
             }
         };
-        let events = events(&feed, self.ehr_index.pseudonym_domain());
+        let events = events(&feed, self.pmir_kept());
         let stored = self.pmir_store(sender, feed.message_id(), &events).await?;
         let response = ResponseId::new(&Uuid::now_v7().to_string())
             .map_err(|e| ServiceError::internal("minting the response message id", e))?;
