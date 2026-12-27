@@ -1,3 +1,4 @@
+| `merges_not_followed` | [`[pix]`](config-integrations.md#pix) beside `record.subject_index = "pixm"`, so the server hears of each merge and split of the patient identity source it asks. Without it a lookup after a merge finds the survivor's EHR alone (GDPR Art. 5(1)(d), accuracy). `subject_index = "local"` asks nobody and opens no gap |
 # Configuration reference
 
 FerroEHR is configured by **one file, `ferroehr.toml`**, whose sections cover
