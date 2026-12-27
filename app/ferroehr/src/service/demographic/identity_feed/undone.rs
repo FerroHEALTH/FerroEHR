@@ -53,7 +53,7 @@ const LOOK_AGAIN: std::time::Duration = std::time::Duration::from_mins(10);
 const REVIEWS: i64 = 200;
 
 /// What an access record of a decision names beside the object.
-const REGISTER: &str = "undone-merge";
+pub(in crate::service) const REGISTER: &str = "undone-merge";
 
 /// Where a review stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

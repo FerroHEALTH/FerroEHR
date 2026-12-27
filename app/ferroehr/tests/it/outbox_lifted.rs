@@ -1,0 +1,263 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! What a legal mark hid is in the change feed again, for every reader, when
+//! the last mark on it is lifted, against a real `PostgreSQL` 18 (#8432).
+//!
+//! A reader that starts, goes on after a `410` or was restored from a backup
+//! reads the record itself, which shows nothing a restriction or a research
+//! objection hides. No openEHR spec governs eventing: our own
+//! design/extension.
+
+use std::time::Duration;
+
+use ferroehr::extensions::outbox::{After, OutboxDomain, prune};
+use ferroehr::ids::{EhrId, VoId};
+use ferroehr::service::FerroEhrService;
+use openehr_rm::draft::access_control::terminology::CallerKind;
+use serde_json::Value;
+
+use crate::fixtures::{composition_by, uv};
+use crate::outbox_access::{READER, Reader, envelopes, granted_feed};
+use crate::outbox_withheld::{commits_of, committed, read_and_acknowledge};
+
+/// Restricts `ehr`, or its document `vo_id` alone.
+async fn restrict(svc: &FerroEhrService, ehr: EhrId, vo_id: Option<uuid::Uuid>) {
+    svc.restrict_processing(ehr, vo_id.map(VoId), "gdpr-18-1-a", None)
+        .await
+        .expect("the restriction is recorded");
+}
+
+/// Lifts the restriction of `ehr`, or of its document `vo_id` alone.
+async fn lift(svc: &FerroEhrService, ehr: EhrId, vo_id: Option<uuid::Uuid>) {
+    svc.lift_restriction(ehr, vo_id.map(VoId))
+        .await
+        .expect("the restriction is lifted");
+}
+
+/// Prunes every row of the outbox, as when no reader is active, and returns
+/// the highest `seq` pruned.
+async fn prune_all(svc: &FerroEhrService, pool: &sqlx::PgPool) -> i64 {
+    sqlx::query("UPDATE clinical.event_outbox_reader SET active = false")
+        .execute(pool)
+        .await
+        .expect("the reader is inactive");
+    prune(pool, Duration::ZERO).await.expect("prune");
+    svc.reconcile_change_feed()
+        .await
+        .expect("the reader is granted again");
+    sqlx::query_scalar("SELECT pruned_through FROM clinical.event_outbox_horizon")
+        .fetch_one(pool)
+        .await
+        .expect("the horizon")
+}
+
+/// The envelopes the feed holds for `reader`, the entries of each in one
+/// order, since a second event need not keep the order within a commit.
+async fn events(svc: &FerroEhrService, reader: &Reader) -> Vec<Value> {
+    envelopes(svc, reader, 100)
+        .await
+        .into_iter()
+        .map(|(_, mut envelope)| {
+            if let Some(versions) = envelope["versions"].as_array_mut() {
+                versions.sort_by_key(Value::to_string);
+            }
+            envelope
+        })
+        .collect()
+}
+
+/// The events a lift writes say what the first events said: every commit of
+/// the EHR, the creation, a new version and an attestation added later
+/// included, oldest first.
+#[tokio::test]
+async fn the_events_after_a_lift_are_the_first_events() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (svc, _) = granted_feed(&pool).await;
+    let system = Reader::new(CallerKind::System, None);
+    let ehr = crate::fixtures::create_ehr(&svc).await;
+    let made = svc
+        .create_composition(
+            ehr,
+            uv(&composition_by("attested", "a clinician"), "249", None),
+        )
+        .await
+        .expect("the composition commits");
+    crate::service_aql_attestation::attest(&svc, ehr, &made.version_uid(), "signed", false).await;
+    committed(&svc, &pool, ehr, "another").await;
+
+    let first = events(&svc, &system).await;
+    assert_eq!(first.len(), 4, "one event per commit: {first:?}");
+    assert!(
+        first
+            .iter()
+            .any(|event| event["versions"][0]["change_type"] == "666"),
+        "the attestation is a commit of its own: {first:?}"
+    );
+    read_and_acknowledge(&svc, &pool, &system).await;
+
+    restrict(&svc, ehr, None).await;
+    assert_eq!(events(&svc, &system).await, Vec::<Value>::new());
+    lift(&svc, ehr, None).await;
+    assert_eq!(events(&svc, &system).await, first);
+}
+
+/// A reader that lost rows to the prune and read the record under two marks is
+/// told nothing at the lift of the first and every commit at the lift of the
+/// second. The next restriction and its lift tell it again, by the same
+/// contributions.
+#[tokio::test]
+async fn the_lift_of_the_last_mark_serves_what_it_hid() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (svc, _) = granted_feed(&pool).await;
+    let system = Reader::new(CallerKind::System, None);
+    let marked = crate::fixtures::create_ehr(&svc).await;
+    committed(&svc, &pool, marked, "before the marks").await;
+    restrict(&svc, marked, None).await;
+    svc.set_research_objection(marked, true, None)
+        .await
+        .expect("the objection is recorded");
+    let pruned = prune_all(&svc, &pool).await;
+    svc.outbox_acknowledge(OutboxDomain::Clinical, READER, pruned)
+        .await
+        .expect("the reader goes on after the loss");
+
+    let nothing = Vec::<Value>::new();
+    lift(&svc, marked, None).await;
+    assert_eq!(
+        read_and_acknowledge(&svc, &pool, &system).await,
+        nothing,
+        "the objection still stands"
+    );
+    svc.set_research_objection(marked, true, Some("public interest"))
+        .await
+        .expect("the objection is overridden");
+    let commits = commits_of(&pool, marked).await;
+    assert_eq!(commits.len(), 2);
+    assert_eq!(read_and_acknowledge(&svc, &pool, &system).await, commits);
+    assert_eq!(
+        read_and_acknowledge(&svc, &pool, &system).await,
+        nothing,
+        "and once"
+    );
+
+    restrict(&svc, marked, None).await;
+    lift(&svc, marked, None).await;
+    assert_eq!(read_and_acknowledge(&svc, &pool, &system).await, commits);
+}
+
+/// A reader restored from a backup asks from below a pruned row while its
+/// cursor stands above it. It cannot acknowledge its way back, and the lift
+/// tells it all the same.
+#[tokio::test]
+async fn a_restored_reader_hears_of_a_lifted_record() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (svc, _) = granted_feed(&pool).await;
+    let system = Reader::new(CallerKind::System, None);
+    let marked = crate::fixtures::create_ehr(&svc).await;
+    committed(&svc, &pool, marked, "known before the restore").await;
+    read_and_acknowledge(&svc, &pool, &system).await;
+    prune_all(&svc, &pool).await;
+    restrict(&svc, marked, None).await;
+
+    let answer = svc
+        .outbox_events(OutboxDomain::Clinical, READER, After::Seq(0), 100)
+        .await
+        .expect("read the feed");
+    assert!(answer.is_err(), "the restored position is gone");
+
+    lift(&svc, marked, None).await;
+    assert_eq!(
+        read_and_acknowledge(&svc, &pool, &system).await,
+        commits_of(&pool, marked).await
+    );
+}
+
+/// The lift of a document's own restriction serves the commits that wrote it,
+/// and the lift of its EHR's serves every other commit while the document
+/// stays restricted.
+#[tokio::test]
+async fn a_document_is_told_at_the_lift_of_its_own_restriction() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (svc, _) = granted_feed(&pool).await;
+    let system = Reader::new(CallerKind::System, None);
+    let ehr = crate::fixtures::create_ehr(&svc).await;
+    let (document, its_commit) = committed(&svc, &pool, ehr, "restricted").await;
+    let (_, other) = committed(&svc, &pool, ehr, "beside it").await;
+    let creation = commits_of(&pool, ehr).await.remove(0);
+    read_and_acknowledge(&svc, &pool, &system).await;
+
+    restrict(&svc, ehr, Some(document)).await;
+    lift(&svc, ehr, Some(document)).await;
+    assert_eq!(
+        read_and_acknowledge(&svc, &pool, &system).await,
+        std::slice::from_ref(&its_commit),
+        "the document alone was hidden"
+    );
+
+    restrict(&svc, ehr, Some(document)).await;
+    restrict(&svc, ehr, None).await;
+    lift(&svc, ehr, None).await;
+    assert_eq!(
+        read_and_acknowledge(&svc, &pool, &system).await,
+        [creation, other],
+        "the document is still restricted"
+    );
+    lift(&svc, ehr, Some(document)).await;
+    assert_eq!(
+        read_and_acknowledge(&svc, &pool, &system).await,
+        std::slice::from_ref(&its_commit)
+    );
+
+    restrict(&svc, ehr, None).await;
+    restrict(&svc, ehr, Some(document)).await;
+    lift(&svc, ehr, Some(document)).await;
+    assert_eq!(
+        read_and_acknowledge(&svc, &pool, &system).await,
+        Vec::<Value>::new(),
+        "the EHR still hides it"
+    );
+    lift(&svc, ehr, None).await;
+    assert_eq!(
+        read_and_acknowledge(&svc, &pool, &system).await,
+        commits_of(&pool, ehr).await
+    );
+}
+
+/// Of the marks lifted at once the last lift tells the reader, whichever that
+/// is.
+#[tokio::test]
+async fn marks_lifted_at_once_leave_out_nothing() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (svc, _) = granted_feed(&pool).await;
+    let system = Reader::new(CallerKind::System, None);
+    let ehr = crate::fixtures::create_ehr(&svc).await;
+    let (document, _) = committed(&svc, &pool, ehr, "restricted itself").await;
+    restrict(&svc, ehr, Some(document)).await;
+    restrict(&svc, ehr, None).await;
+    svc.set_research_objection(ehr, true, None)
+        .await
+        .expect("the objection is recorded");
+    let pruned = prune_all(&svc, &pool).await;
+    svc.outbox_acknowledge(OutboxDomain::Clinical, READER, pruned)
+        .await
+        .expect("the reader goes on after the loss");
+
+    let (whole, own, objection) = tokio::join!(
+        svc.lift_restriction(ehr, None),
+        svc.lift_restriction(ehr, Some(VoId(document))),
+        svc.set_research_objection(ehr, false, None),
+    );
+    whole.expect("the restriction of the EHR is lifted");
+    own.expect("the restriction of the document is lifted");
+    objection.expect("the objection is withdrawn");
+    let told = read_and_acknowledge(&svc, &pool, &system).await;
+    for commit in commits_of(&pool, ehr).await {
+        assert!(told.contains(&commit), "{commit} is served: {told:?}");
+    }
+}

@@ -5,8 +5,9 @@
 //! served, once it may read it, against a real `PostgreSQL` 18 (#8334).
 //!
 //! The reader acknowledges past an event a legal mark or a directive
-//! withheld. While the mark or the denial stands the feed says nothing of it,
-//! and afterwards the event arrives once, for that reader alone. No openEHR
+//! withheld. While the mark or the denial stands the feed says nothing of it.
+//! What a directive denied then arrives once, for that reader alone, and what a
+//! mark hid arrives for every reader when the last mark is lifted (#8432). No openEHR
 //! spec governs eventing: our own design/extension.
 
 use std::time::Duration;
@@ -24,7 +25,7 @@ use crate::outbox_access::{
 };
 
 /// Commits a composition named `name` in `ehr` and returns its contribution.
-async fn committed(
+pub(crate) async fn committed(
     svc: &FerroEhrService,
     pool: &sqlx::PgPool,
     ehr: EhrId,
@@ -37,10 +38,24 @@ async fn committed(
     (made.vo_id.0, contribution_of(pool, made.vo_id.0).await)
 }
 
+/// The contributions of `ehr`, oldest first.
+pub(crate) async fn commits_of(pool: &sqlx::PgPool, ehr: EhrId) -> Vec<Value> {
+    let ids: Vec<uuid::Uuid> = sqlx::query_scalar(
+        "SELECT c.id FROM clinical.contribution c \
+         JOIN clinical.commit_audit_facts a ON a.id = c.commit_audit_id \
+         WHERE c.ehr_id = $1 ORDER BY a.time_committed, c.id",
+    )
+    .bind(ehr)
+    .fetch_all(pool)
+    .await
+    .expect("the contributions of the EHR");
+    ids.into_iter().map(|id| serde_json::json!(id)).collect()
+}
+
 /// Reads everything there is for `reader`, acknowledges the highest `seq` of
 /// the outbox as a reader that keeps up does, and returns the contributions
 /// it was served.
-async fn read_and_acknowledge(
+pub(crate) async fn read_and_acknowledge(
     svc: &FerroEhrService,
     pool: &sqlx::PgPool,
     reader: &Reader,
@@ -72,6 +87,7 @@ async fn a_commit_under_a_mark_arrives_once_the_mark_is_lifted() {
     let other = crate::fixtures::create_ehr(&svc).await;
     assert_eq!(read_and_acknowledge(&svc, &pool, &system).await.len(), 2);
 
+    let created = commits_of(&pool, marked).await.remove(0);
     svc.set_research_objection(marked, true, None)
         .await
         .expect("the objection is recorded");
@@ -94,8 +110,8 @@ async fn a_commit_under_a_mark_arrives_once_the_mark_is_lifted() {
         .expect("the objection is withdrawn");
     assert_eq!(
         read_and_acknowledge(&svc, &pool, &system).await,
-        [unseen],
-        "the reader learns of the version it was not served"
+        [created, unseen],
+        "the reader learns of the version it was not served, and gets each commit once"
     );
     assert_eq!(
         read_and_acknowledge(&svc, &pool, &system).await,
@@ -186,78 +202,5 @@ async fn an_event_is_not_written_twice_and_an_erasure_leaves_none() {
             .collect::<Vec<_>>(),
         [(Some(&erase), Some(&erased))],
         "the reader is told once that the EHR is erased"
-    );
-}
-
-/// A reader that lost rows to the prune and caught up while an EHR carried a
-/// mark is served the EHR's commits when the mark is lifted, those from before
-/// the mark included, and is told nothing of it while a mark stands. A reader
-/// that caught up before a mark is told nothing twice.
-#[tokio::test]
-async fn a_reader_that_caught_up_under_a_mark_is_served_what_it_hid() {
-    let db = testkit::db().await.expect("testkit database");
-    let pool = db.pool();
-    let (svc, _) = granted_feed(&pool).await;
-    let system = Reader::new(CallerKind::System, None);
-    let marked = crate::fixtures::create_ehr(&svc).await;
-    assert_eq!(served(&svc, &system, 100).await.len(), 1);
-    let (_, before) = committed(&svc, &pool, marked, "before the mark").await;
-    svc.restrict_processing(marked, None, "gdpr-18-1-a", None)
-        .await
-        .expect("the EHR is restricted");
-    svc.set_research_objection(marked, true, None)
-        .await
-        .expect("the objection is recorded");
-
-    // An inactive reader holds the prune back no longer, and loses the rows.
-    sqlx::query("UPDATE clinical.event_outbox_reader SET active = false")
-        .execute(&pool)
-        .await
-        .expect("the reader is inactive");
-    prune(&pool, Duration::ZERO).await.expect("prune");
-    let pruned: i64 =
-        sqlx::query_scalar("SELECT pruned_through FROM clinical.event_outbox_horizon")
-            .fetch_one(&pool)
-            .await
-            .expect("the horizon");
-    svc.reconcile_change_feed()
-        .await
-        .expect("the reader is granted again");
-    svc.outbox_acknowledge(OutboxDomain::Clinical, READER, pruned)
-        .await
-        .expect("the reader goes on after the loss");
-    crate::fixtures::create_ehr(&svc).await;
-    assert_eq!(
-        read_and_acknowledge(&svc, &pool, &system).await.len(),
-        1,
-        "only the other EHR's creation"
-    );
-
-    let nothing = Vec::<Value>::new();
-    svc.lift_restriction(marked, None)
-        .await
-        .expect("the restriction is lifted");
-    assert_eq!(
-        read_and_acknowledge(&svc, &pool, &system).await,
-        nothing,
-        "the objection still stands"
-    );
-    svc.set_research_objection(marked, false, None)
-        .await
-        .expect("the objection is withdrawn");
-    let told = read_and_acknowledge(&svc, &pool, &system).await;
-    assert!(told.contains(&before), "the commit is served: {told:?}");
-    assert_eq!(told.len(), 2, "the creation and the commit, each once");
-
-    svc.restrict_processing(marked, None, "gdpr-18-1-a", None)
-        .await
-        .expect("the EHR is restricted again");
-    svc.lift_restriction(marked, None)
-        .await
-        .expect("and the restriction lifted");
-    assert_eq!(
-        read_and_acknowledge(&svc, &pool, &system).await,
-        nothing,
-        "a reader that caught up before the mark is told nothing twice"
     );
 }

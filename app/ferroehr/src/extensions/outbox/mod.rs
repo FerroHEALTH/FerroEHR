@@ -34,8 +34,9 @@
 //! since each recipient is told of an erasure (GDPR Art. 19). What a read left
 //! out is recorded for the reader, and once the mark is lifted or the denial
 //! ends the event is served, also when the cursor has passed it (`withheld`). A
-//! reader that caught up outside the feed while a mark stood is served the
-//! commits of that EHR once the mark is lifted (`caught_up`).
+//! reader that reads the record itself is shown nothing a legal mark hides, so
+//! the lift of the last mark writes the hidden commits again for every reader
+//! (`lifted`).
 //!
 //! Commits can end in another order than the one they drew their `seq` in. A
 //! commit therefore holds a shared advisory lock on its domain's outbox from
@@ -55,9 +56,9 @@
               operational JSON stored as jsonb (family 6, event rows)"
 )]
 
-pub(crate) mod caught_up;
 pub mod config;
 mod judge;
+pub(crate) mod lifted;
 pub(crate) mod registered;
 mod rows;
 mod withheld;
@@ -162,8 +163,8 @@ pub async fn reconcile(pool: &PgPool, readers: &[String]) -> Result<Reconciled, 
     let mut conn = acquire(pool).await?;
     let mut tx = conn.begin().await?;
     let mut registered: Vec<String> = sqlx::query_scalar(
-        "INSERT INTO event_outbox_reader (reader, last_seq, caught_up_seq, active) \
-         SELECT name, h.pruned_through, h.pruned_through, true \
+        "INSERT INTO event_outbox_reader (reader, last_seq, active) \
+         SELECT name, h.pruned_through, true \
          FROM unnest($1::text[]) AS name CROSS JOIN event_outbox_horizon h \
          ON CONFLICT (reader) DO UPDATE SET active = true, updated_at = now() \
             WHERE NOT event_outbox_reader.active \
@@ -390,8 +391,7 @@ pub enum Acknowledged {
 /// Acknowledging the current cursor again is [`Acknowledged::Moved`]; a
 /// `last_seq` below the cursor or above the highest row, held or pruned,
 /// moves nothing. Acknowledging the highest pruned `seq` is how a reader goes
-/// on after it lost rows; that, and its first acknowledgement, are remembered
-/// as the moment it caught up.
+/// on after it lost rows.
 ///
 /// # Errors
 ///
@@ -425,13 +425,7 @@ pub async fn acknowledge(
         return Ok(Acknowledged::PastTail { tail });
     }
     sqlx::query(
-        "UPDATE event_outbox_reader r SET last_seq = $2, updated_at = now(), \
-             (caught_up_at, caught_up_seq) = ( \
-                 SELECT CASE WHEN c.late THEN now() ELSE r.caught_up_at END, \
-                        CASE WHEN c.late THEN $2 ELSE r.caught_up_seq END \
-                 FROM (SELECT r.caught_up_at IS NULL OR r.last_seq < h.pruned_through AS late \
-                       FROM event_outbox_horizon h) c) \
-         WHERE r.reader = $1",
+        "UPDATE event_outbox_reader SET last_seq = $2, updated_at = now() WHERE reader = $1",
     )
     .bind(reader)
     .bind(last_seq)

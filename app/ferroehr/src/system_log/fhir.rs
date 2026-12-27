@@ -575,16 +575,16 @@ fn kind(event: &AuditEvent, subject: Option<&str>) -> EventKind {
     }
 }
 
-/// The EHR an administrative operation acted on, such as a restriction of
+/// The EHR an administrative operation changed, such as a restriction of
 /// processing: its record names the EHR, and the patient behind it, as the
-/// record of an access to one does.
+/// record of an access to one does. One that only read, such as the read of an
+/// audit record, names neither.
 // NOTE: no specification governs which entities the record of an extension operation names:
 // our own design (#8365), on the BALP 1.1.4 patterns the deletion of an EHR follows.
 fn operated_ehr(event: &AuditEvent) -> Option<&str> {
-    event
-        .ehr_id
-        .as_deref()
-        .filter(|_| event.object == ObjectClass::ApplicationActivity)
+    event.ehr_id.as_deref().filter(|_| {
+        event.object == ObjectClass::ApplicationActivity && event.action != EventActionCode::Read
+    })
 }
 
 /// Whether the document of `event` names `subject` as its patient.

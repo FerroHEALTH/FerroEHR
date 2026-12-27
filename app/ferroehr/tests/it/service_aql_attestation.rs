@@ -250,7 +250,13 @@ async fn commit_with(
 
 /// Attest `ovid` after committal: a `666|attestation|` CONTRIBUTION that adds
 /// an ATTESTATION to the existing version, completed or pending.
-async fn attest(svc: &FerroEhrService, ehr: EhrId, ovid: &str, reason: &str, is_pending: bool) {
+pub(crate) async fn attest(
+    svc: &FerroEhrService,
+    ehr: EhrId,
+    ovid: &str,
+    reason: &str,
+    is_pending: bool,
+) {
     let contribution = json!({
         "versions": [{
             "preceding_version_uid": { "value": ovid },
