@@ -76,11 +76,15 @@ async fn text_in_a_cdata_section_is_stored_and_served() {
 /// A refused document stores nothing, and its refusal names the element and
 /// never the text.
 #[tokio::test]
-async fn a_repeated_element_and_loose_text_are_refused() {
+async fn a_repeated_element_loose_text_and_an_undeclared_attribute_are_refused() {
     let (_pg, app, uri, xml) = served_as_xml().await;
     for (written, named) in [
         (format!("{SETTING}<value>home</value>"), "value"),
         (format!("{SETTING}loose words"), "DV_CODED_TEXT"),
+        (
+            SETTING.replacen("<value>", "<value comment=\"loose words\">", 1),
+            "the attribute comment",
+        ),
     ] {
         let (status, _h, body) = commit(&app, &uri, xml.replacen(SETTING, &written, 1)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
