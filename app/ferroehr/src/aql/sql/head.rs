@@ -21,13 +21,15 @@
 
 use sea_query::{Expr, ExprTrait as _, JoinType, Query, SelectStatement};
 
+use crate::aql::compared::Compared;
 use crate::aql::error::AqlError;
 use crate::aql::ir::{Source, VersionMetaPredicate, VersionScope};
 use crate::db::iden::{VersionRow, VoHead};
 
-use super::class::Candidates;
+use super::class::{Candidates, Side};
 use super::coerce::coerce_rhs;
 use super::expr::{binoper, col, iden};
+use super::pair::{At, compare_paths};
 use super::partner::by_class;
 use super::{Builder, ValueMode};
 
@@ -223,8 +225,22 @@ impl Builder<'_> {
     /// # Errors
     /// [`AqlError`] for a field or a value that does not compare.
     fn keep_versions(&mut self, voa: &str, p: &VersionMetaPredicate) -> Result<(), AqlError> {
+        let value = match &p.value {
+            Compared::Value(bind) => self.bind_value(bind)?,
+            Compared::Path(other) => {
+                let sides = (Side::of_field(p.field), Side::of_field(*other));
+                let test = compare_paths(sides.0, p.op, sides.1, |at, mode| {
+                    let field = match at {
+                        At::Left => p.field,
+                        At::Right => *other,
+                    };
+                    self.version_field(voa, field, mode)
+                })?;
+                self.q.and_where(test);
+                return Ok(());
+            }
+        };
         let kind = p.field.coercion();
-        let value = self.bind_value(&p.value)?;
         if Candidates::of_field(p.field).incomparable() {
             self.q.and_where(by_class(Vec::new()));
             return Ok(());

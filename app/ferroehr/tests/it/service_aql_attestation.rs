@@ -98,7 +98,7 @@ fn an_attestation_path_resolves_against_attestation() {
         .as_ref()
         .expect("the attestations predicate");
     assert_eq!(pred.standard.len(), 1);
-    assert_eq!(pred.standard[0].path, ["is_pending"]);
+    assert_eq!(pred.standard[0].path.names, ["is_pending"]);
 }
 
 /// The two ATTESTATION attributes of a commit audit resolve to version

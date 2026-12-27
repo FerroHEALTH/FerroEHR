@@ -15,6 +15,7 @@ use std::borrow::Cow;
 use openehr_query::lexer::CompOp;
 
 use super::partner::temporal_kinds;
+use crate::aql::compared::Compared;
 use crate::aql::ir::{
     Bind, EhrConstraint, EhrField, Expr, Operand, ParamValue, Params, PathTarget, QueryIr, Source,
     TypedLit, VersionField, VersionScope,
@@ -122,14 +123,15 @@ fn ehr_constraint(constraint: &EhrConstraint, params: &Params) -> Option<EhrCons
     let mut changed: Option<EhrConstraint> = None;
     for (at, predicate) in constraint.predicates.iter().enumerate() {
         if predicate.field == EhrField::TimeCreated
-            && let Some((op, value)) = finer_bind(predicate.op, &predicate.value, params)
+            && let Some(bind) = predicate.value.bind()
+            && let Some((op, value)) = finer_bind(predicate.op, bind, params)
             && let Some(slot) = changed
                 .get_or_insert_with(|| constraint.clone())
                 .predicates
                 .get_mut(at)
         {
             slot.op = op;
-            slot.value = value;
+            slot.value = Compared::Value(value);
         }
     }
     for (at, group) in constraint.any_of.iter().enumerate() {
@@ -156,10 +158,10 @@ fn scope(scope: &VersionScope, params: &Params) -> Option<VersionScope> {
     if predicate.field != VersionField::TimeCommitted {
         return None;
     }
-    let (op, value) = finer_bind(predicate.op, &predicate.value, params)?;
+    let (op, value) = finer_bind(predicate.op, predicate.value.bind()?, params)?;
     let mut predicate = predicate.clone();
     predicate.op = op;
-    predicate.value = value;
+    predicate.value = Compared::Value(value);
     Some(VersionScope::Predicate(predicate))
 }
 

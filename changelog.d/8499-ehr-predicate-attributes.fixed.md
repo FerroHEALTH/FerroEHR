@@ -1,0 +1,1 @@
+- AQL answers a predicate on every attribute of an `EHR`: `EHR e[system_id/value = 'x']` was refused with `400`, and `EHR e[time_created/value >= '2026-01']` takes a partial date. Each keeps the EHRs that the same condition in `WHERE` keeps.

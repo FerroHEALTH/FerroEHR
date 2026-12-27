@@ -194,8 +194,13 @@ impl Walk<'_> {
     /// one.
     fn standard(&mut self, predicate: &StdPredicate) -> bool {
         if predicate.op == CompOp::Eq
-            && predicate.path.iter().map(String::as_str).eq(TEMPLATE_PATH)
-            && let Some(template) = self.bound(&predicate.value)
+            && predicate
+                .path
+                .names
+                .iter()
+                .map(String::as_str)
+                .eq(TEMPLATE_PATH)
+            && let Some(template) = predicate.value.bind().and_then(|bind| self.bound(bind))
         {
             self.out.template_ids.insert(template);
             return true;

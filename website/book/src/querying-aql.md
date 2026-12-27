@@ -284,14 +284,22 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   compares instants and a whole data value compares with a value of its own
   kind, by the rules above. This holds on every step of a path, a list inside
   one node's data included.
+- **A predicate compares two paths of one object**: `ELEMENT
+  el[value/magnitude > value/precision]` and `COMPOSITION
+  c[context/end_time/value > context/start_time/value]`. Both paths start at the
+  object the predicate stands on, and two paths through one list read one item
+  of it, as in `WHERE`. An `EHR` and a `VERSION` compare two of their own
+  attributes the same way. A path of another variable has no place in a
+  predicate: compare it in `WHERE`.
 - **Every predicate counts, or the query is refused**: a predicate stands on an
   object of the record, on its variable (`c[name/value = 'x']/uid/value`) or on
   a step of its path. An `EHR`, a `VERSION` and a `VERSIONED_OBJECT` take none
   in a path, and a `VERSIONED_OBJECT` none in `FROM`: the query is refused with
   a 400 that names the place. Compare the same path in `WHERE`, as in `WHERE
   vo/uid/value = $uid` or `WHERE e/ehr_status/uid/value = $uid`. An `EHR` and a
-  `VERSION` also take a predicate in `FROM`: `VERSION
-  v[commit_audit/change_type/value = 'creation']`.
+  `VERSION` also take a predicate in `FROM`, on their own attributes: `VERSION
+  v[commit_audit/change_type/value = 'creation']`, `EHR e[time_created/value >=
+  '2026-01']`. A path below `ehr_status` is compared in `WHERE`.
 - **A function compares as a literal of the value it gives**: `LENGTH(p) = 2`
   compares numbers, `CONTAINS(p, 'x') = true` Booleans, and a date/time path
   or an `ELEMENT` that holds a date or a time compares with `NOW()`,

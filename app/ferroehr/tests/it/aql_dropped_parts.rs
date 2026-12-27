@@ -147,6 +147,22 @@ fn a_predicate_on_a_class_reaches_the_statement() {
             "[time_created/value>'2020']",
         ),
         (
+            "SELECT e/ehr_id/value FROM EHR e{}",
+            "[system_id/value='x']",
+        ),
+        (
+            "SELECT e/ehr_id/value FROM EHR e{}",
+            "[ehr_id/value!=system_id/value]",
+        ),
+        (
+            "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c CONTAINS ELEMENT{}",
+            "[value/magnitude>value/precision]",
+        ),
+        (
+            "SELECT c/uid/value FROM EHR e CONTAINS VERSION v{} CONTAINS COMPOSITION c",
+            "[uid/value!=commit_audit/system_id]",
+        ),
+        (
             "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c{}",
             "[name/value='x']",
         ),
@@ -210,6 +226,8 @@ fn a_predicate_beside_the_nodes_is_refused_by_name() {
     }
     for (from, named) in [
         ("EHR e[ehr_id[value='x']/value='y']", "ehr_id"),
+        ("EHR e[system_id/value=ehr_id[value='x']/value]", "ehr_id"),
+        ("EHR e[ehr_status/uid/value='x']", "ehr_status/uid/value"),
         (
             "EHR e CONTAINS VERSION v[commit_audit[system_id='x']/system_id='y'] \
              CONTAINS COMPOSITION c",
@@ -235,6 +253,33 @@ fn a_predicate_beside_the_nodes_is_refused_by_name() {
         ),
         "a predicate inside a predicate"
     );
+}
+
+/// A path on the right-hand side of a predicate that the class does not have, or
+/// that holds a predicate itself, is refused by name (#8499).
+#[test]
+fn a_path_operand_the_class_does_not_have_is_refused_by_name() {
+    let versions = "SELECT c/uid/value FROM EHR e \
+                    CONTAINS VERSION v[uid/value=commit_audit/nonsense] CONTAINS COMPOSITION c";
+    let elements = "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c CONTAINS ELEMENT el";
+    for (query, named) in [
+        (
+            format!("{elements}[value/magnitude>value/nonsense]"),
+            "`nonsense`",
+        ),
+        (
+            format!("{elements}[value/magnitude>value[precision=1]/precision]"),
+            "a predicate on a step inside another predicate",
+        ),
+        (
+            "SELECT e/ehr_id/value FROM EHR e[ehr_id/value=nonsense/value]".to_owned(),
+            "`nonsense/value`",
+        ),
+        (versions.to_owned(), "`commit_audit/nonsense`"),
+    ] {
+        let refusal = statement(&query).expect_err(&query).to_string();
+        assert!(refusal.contains(named), "{query}: {refusal}");
+    }
 }
 
 /// The refusal of a predicate on a `VERSIONED_OBJECT` or an `ehr_status` names

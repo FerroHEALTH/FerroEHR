@@ -20,9 +20,9 @@ use super::analyze::{
 use super::brackets;
 use super::error::{AnalysisError, AqlError, AqlFeatureError};
 use super::ir::{
-    AggFunc, Bind, Coercion, Contained, ContainsTree, EhrConstraint, EhrPredicate, EhrSource, Expr,
-    LikePattern, Link, Operand, OrderKey, PathTarget, QueryDomain, QueryIr, RmSource, SelectColumn,
-    SelectValue, Source, SourceId, TypeSet, VersionScope, VersionSource,
+    AggFunc, Bind, Coercion, Contained, ContainsTree, EhrConstraint, EhrSource, Expr, LikePattern,
+    Link, Operand, OrderKey, PathTarget, QueryDomain, QueryIr, RmSource, SelectColumn, SelectValue,
+    Source, SourceId, TypeSet, VersionScope, VersionSource,
 };
 use super::operand::{as_text, comparison_coercion, read_as_text, retype_temporal};
 use super::sql::class::comparison;
@@ -403,8 +403,7 @@ impl Planner {
         use openehr_query::ast::PathPredicate;
         match pred {
             PathPredicate::Standard(sp) => {
-                let (field, op, value) = resolve_ehr_predicate(sp)?;
-                out.predicates.push(EhrPredicate { field, op, value });
+                out.predicates.push(resolve_ehr_predicate(sp)?);
                 Ok(())
             }
             PathPredicate::Node(np) => Self::lower_ehr_node(np, out),
@@ -423,8 +422,7 @@ impl Planner {
         use openehr_query::ast::NodePredicate;
         match np {
             NodePredicate::Standard(sp) => {
-                let (field, op, value) = resolve_ehr_predicate(sp)?;
-                out.predicates.push(EhrPredicate { field, op, value });
+                out.predicates.push(resolve_ehr_predicate(sp)?);
                 Ok(())
             }
             NodePredicate::And(a, b) => {

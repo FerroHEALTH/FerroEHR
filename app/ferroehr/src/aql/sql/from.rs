@@ -30,15 +30,16 @@
 
 use sea_query::{Asterisk, Expr, ExprTrait as _, JoinType, Query, SelectStatement};
 
+use crate::aql::compared::Compared;
 use crate::aql::error::{AqlError, AqlFeatureError, SqlError};
 use crate::aql::ir::{
-    Coercion, Contained, ContainsTree, EhrConstraint, EhrField, EhrPredicate, Link, PathTarget,
-    QueryIr, RmSource, Source, VersionScope,
+    Bind, Contained, ContainsTree, EhrConstraint, Link, Operand, PathTarget, QueryIr, RmSource,
+    Source, SourceId, VersionScope,
 };
 use crate::db::iden::{CommitAudit, Ehr, Node, VersionRow};
 
 use super::contained::contained_rows;
-use super::expr::{any_of, cast, col, hot, iden, type_cond};
+use super::expr::{any_of, col, hot, iden, type_cond};
 use super::head::{HeadPlacement, bind_head, is_root_only, node_key, trunk_head_version};
 use super::{Builder, VoGroup};
 
@@ -681,7 +682,7 @@ impl Builder<'_> {
                 let alias = format!("e{sid}");
                 self.q.from_as(Ehr::Table, iden(alias.as_str()));
                 self.ehr_alias.insert(sid, alias.clone());
-                for cond in self.ehr_conds(&alias, &e.constraint)? {
+                for cond in self.ehr_conds(e.id, &e.constraint)? {
                     self.q.and_where(cond);
                 }
                 if let Some(c) = contained {
@@ -1113,53 +1114,35 @@ impl Builder<'_> {
         alias
     }
 
-    /// The conditions of an `EHR` class predicate on the EHR row `alias`, all
-    /// of which must hold: one for each predicate, and one for each `OR`
-    /// group.
+    /// The conditions of the class predicate of the `EHR` source `source`, all of
+    /// which must hold: one for each predicate, made as the same comparison in
+    /// `WHERE` ([`Self::compare_expr`]), and one for each `OR` group.
     ///
     /// # Errors
-    /// [`SqlError::Unsupported`] for a field no column holds, and
-    /// [`SqlError::UnboundParameter`] for an unbound parameter.
+    /// The refusals of that comparison.
     pub(super) fn ehr_conds(
-        &self,
-        alias: &str,
+        &mut self,
+        source: SourceId,
         constraint: &EhrConstraint,
     ) -> Result<Vec<Expr>, AqlError> {
+        let path = |field| Operand::Path(PathTarget::Ehr { source, field });
         let mut conds = Vec::with_capacity(constraint.predicates.len());
         for p in &constraint.predicates {
-            conds.push(self.ehr_cond(alias, p)?);
+            let value = match &p.value {
+                Compared::Value(Bind::Literal(literal)) => Operand::Literal(literal.clone()),
+                Compared::Value(Bind::Param(name)) => Operand::Param(name.clone()),
+                Compared::Path(other) => path(*other),
+            };
+            conds.push(self.compare_expr(&path(p.field), p.op, &value, p.field.coercion())?);
         }
         for members in &constraint.any_of {
             let members: Vec<Vec<Expr>> = members
                 .iter()
-                .map(|member| self.ehr_conds(alias, member))
+                .map(|member| self.ehr_conds(source, member))
                 .collect::<Result<_, _>>()?;
             conds.push(any_of(members));
         }
         Ok(conds)
-    }
-
-    /// One standard predicate on the EHR row `alias`.
-    fn ehr_cond(&self, alias: &str, p: &EhrPredicate) -> Result<Expr, AqlError> {
-        Ok(match p.field {
-            EhrField::EhrId => match self.ehr_id_value(&p.value)? {
-                Some(raw) => super::predicate::ehr_id_compare(alias, p.op, &raw),
-                None => cast(col(alias, Ehr::Id), "text").binary(
-                    super::expr::binoper(p.op),
-                    super::coerce::coerce_rhs(self.bind_value(&p.value)?, Coercion::Text)?,
-                ),
-            },
-            EhrField::TimeCreated => col(alias, Ehr::TimeCreated).binary(
-                super::expr::binoper(p.op),
-                super::coerce::coerce_rhs(self.bind_value(&p.value)?, Coercion::Temporal)?,
-            ),
-            EhrField::SystemId | EhrField::Whole => {
-                return Err(SqlError::Unsupported(
-                    "EHR system_id / whole-EHR predicate".to_owned(),
-                )
-                .into());
-            }
-        })
     }
 }
 

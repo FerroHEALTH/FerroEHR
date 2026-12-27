@@ -51,6 +51,7 @@
 
 use sea_query::Expr;
 
+use crate::aql::compared::PredicatePath;
 use crate::aql::ir::{Coercion, PathTarget, VersionField};
 
 use super::ValueMode;
@@ -570,64 +571,98 @@ pub(crate) fn compared_as(coercion: Coercion, types: &[String]) -> Coercion {
     }
 }
 
-/// The kinds of date/time `target` may hold.
-pub(super) fn date_kinds(target: &PathTarget) -> Vec<TemporalKinds> {
-    if target.coercion() == Coercion::Temporal {
-        return vec![TemporalKinds::Date];
-    }
-    Candidates::of(target)
-        .kinds(Some(TemporalKinds::Any))
-        .collect()
+/// What is known of a compared path before a row is read.
+#[derive(Clone, Copy)]
+pub(super) struct Side<'a> {
+    /// How the path is compared ([`compared_as`]).
+    pub(super) coercion: Coercion,
+    /// The values its leaf may hold.
+    pub(super) leaf: Candidates<'a>,
 }
 
-/// The mode that reads the strings of `target` that are no date/time, `None`
+impl<'a> Side<'a> {
+    /// The side a path of `WHERE` makes.
+    pub(super) fn of(target: &'a PathTarget) -> Self {
+        Self {
+            coercion: comparison(target),
+            leaf: Candidates::of(target),
+        }
+    }
+
+    /// The side a path of a predicate on a node makes.
+    pub(super) fn of_path(path: &'a PredicatePath) -> Self {
+        Self {
+            coercion: path.coercion,
+            leaf: Candidates {
+                types: path.types.names(),
+                dated: path.dated,
+            },
+        }
+    }
+
+    /// The side the VERSION attribute `field` makes.
+    pub(super) fn of_field(field: VersionField) -> Side<'static> {
+        let leaf = Candidates::of_field(field);
+        Side {
+            coercion: compared_as(field.coercion(), leaf.types),
+            leaf,
+        }
+    }
+}
+
+/// The kinds of date/time `path` may hold.
+pub(super) fn date_kinds(path: Side<'_>) -> Vec<TemporalKinds> {
+    if path.coercion == Coercion::Temporal {
+        return vec![TemporalKinds::Date];
+    }
+    path.leaf.kinds(Some(TemporalKinds::Any)).collect()
+}
+
+/// The mode that reads the strings of `path` that are no date/time, `None`
 /// for a path that holds none.
-pub(super) fn strings(target: &PathTarget) -> Option<ValueMode> {
-    readings(target)
+pub(super) fn strings(path: Side<'_>) -> Option<ValueMode> {
+    readings(path)
         .into_iter()
         .find_map(|(class, mode)| (class == Class::Text).then_some(mode))
 }
 
-/// The classes the values of `target` may have, each with the mode that reads
+/// The classes the values of `path` may have, each with the mode that reads
 /// a value of it and `NULL` for any other.
-fn readings(target: &PathTarget) -> Vec<(Class, ValueMode)> {
-    let coercion = comparison(target);
+fn readings(path: Side<'_>) -> Vec<(Class, ValueMode)> {
+    let Side { coercion, leaf } = path;
     let one = |class| vec![(class, ValueMode::Value(coercion))];
     match coercion {
         Coercion::Magnitude => one(Class::Number),
         Coercion::Temporal => one(Class::Date),
         Coercion::Text => one(Class::Text),
         Coercion::Boolean => one(Class::Flag),
-        Coercion::Raw => {
-            let leaf = Candidates::of(target);
-            [
-                (
-                    Class::Number,
-                    Key::Number,
-                    leaf.any(&NUMBERS) || leaf.any(&NUMERIC_TYPES),
-                ),
-                (
-                    Class::Date,
-                    Key::Moment(TemporalKinds::Date),
-                    leaf.moments(TemporalKinds::Date),
-                ),
-                (
-                    Class::Time,
-                    Key::Moment(TemporalKinds::Time),
-                    leaf.moments(TemporalKinds::Time),
-                ),
-                (
-                    Class::Text,
-                    Key::Text(Texts::UndatedStrings),
-                    leaf.any(&["String"]),
-                ),
-                (Class::Flag, Key::Flag, leaf.any(&["Boolean"])),
-            ]
-            .into_iter()
-            .filter(|(_, _, may)| *may)
-            .map(|(class, by, _)| (class, ValueMode::Raw(by)))
-            .collect()
-        }
+        Coercion::Raw => [
+            (
+                Class::Number,
+                Key::Number,
+                leaf.any(&NUMBERS) || leaf.any(&NUMERIC_TYPES),
+            ),
+            (
+                Class::Date,
+                Key::Moment(TemporalKinds::Date),
+                leaf.moments(TemporalKinds::Date),
+            ),
+            (
+                Class::Time,
+                Key::Moment(TemporalKinds::Time),
+                leaf.moments(TemporalKinds::Time),
+            ),
+            (
+                Class::Text,
+                Key::Text(Texts::UndatedStrings),
+                leaf.any(&["String"]),
+            ),
+            (Class::Flag, Key::Flag, leaf.any(&["Boolean"])),
+        ]
+        .into_iter()
+        .filter(|(_, _, may)| *may)
+        .map(|(class, by, _)| (class, ValueMode::Raw(by)))
+        .collect(),
     }
 }
 
@@ -644,18 +679,14 @@ pub(super) struct Shared {
 
 /// The readings two paths compare by, one for each class both may have; `None`
 /// for two paths of one known class, which compare as that class does.
-pub(super) fn shared_readings(left: &PathTarget, right: &PathTarget) -> Option<Vec<Shared>> {
+pub(super) fn shared_readings(left: Side<'_>, right: Side<'_>) -> Option<Vec<Shared>> {
     // Whether a path may reach a whole value the RM orders.
-    let whole = |target: &PathTarget| {
-        let leaf = Candidates::of(target);
-        leaf.any(&NUMERIC_TYPES) || leaf.any(&DATE_TIME_TYPES)
-    };
-    let (one, other) = (Candidates::of(left).types, Candidates::of(right).types);
+    let whole = |path: Side<'_>| path.leaf.any(&NUMERIC_TYPES) || path.leaf.any(&DATE_TIME_TYPES);
+    let (one, other) = (left.leaf.types, right.leaf.types);
     let alike = matches!(one, [only] if one == other
         && !matches!(only.as_str(), "DV_QUANTITY" | "DV_PROPORTION"));
     let measured = whole(left) && whole(right) && !alike;
-    let coercion = comparison(left);
-    if coercion != Coercion::Raw && coercion == comparison(right) && !measured {
+    if left.coercion != Coercion::Raw && left.coercion == right.coercion && !measured {
         return None;
     }
     let right = readings(right);

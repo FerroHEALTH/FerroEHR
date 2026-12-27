@@ -2,37 +2,36 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The scalar WHERE tests (QUERY master03 §WHERE, §Operators) and the
-//! node/source predicate conditions (§Standard predicate, §Node predicate).
+//! node/source predicate conditions (§Node predicate; a §Standard predicate is the
+//! `standard` module).
 //!
 //! No openEHR spec governs the SQL shapes — this is our own design. Every
 //! operator maps to a typed `sea-query` binary op. The scalar functions are the
 //! `function` module, the WHERE clause's boolean structure and its step
 //! bindings the `condition` module.
 
-use sea_query::{Expr, ExprTrait, Query};
+use sea_query::{Expr, ExprTrait};
 
+use crate::aql::compared::Compared;
 use crate::aql::error::{AqlError, ExecError, SqlError};
 use crate::aql::ir::{
     ArchetypeConstraint, Bind, Coercion, EhrField, LikePattern, NameConstraint, NodeConstraint,
-    Operand, PathTarget, RmSource, SUBJECT_IS_SELF, StdPredicate, TypedLit,
+    Operand, PathTarget, RmSource, TypedLit,
 };
 use crate::aql::ir_impl::function_result;
 use crate::db::iden::{Ehr, Node};
 use openehr_query::lexer::CompOp;
 
 use super::archetype::archetype_predicate;
-use super::class::{self, Candidates, Stored, Truth};
-use super::coerce::{coerce_rhs, coerce_value};
-use super::compact::{subject_is_self, version_uid_text};
-use super::expr::{
-    any_of, aql_like_to_sql, binoper, cast, col, derived_col, fragment_source, iden, jsonb_path,
-};
+use super::class::{Candidates, Side};
+use super::coerce::coerce_rhs;
+use super::expr::{any_of, aql_like_to_sql, binoper, cast, col};
 use super::from::is_vo_root_type;
 use super::function::read_as;
-use super::jsonpath::jsonpath;
 use super::listed::Members;
-use super::partner::{Partner, by_class};
-use super::value::path_items;
+use super::pair::{At, compare_paths};
+use super::partner::Partner;
+use super::standard::{Start, is_version_uid};
 use super::{Builder, ValueMode};
 
 impl Builder<'_> {
@@ -127,62 +126,18 @@ impl Builder<'_> {
                 self.value_expr(target, ValueMode::Raw(key))
             });
         }
-        if let (Operand::Path(left), Operand::Path(right)) = (lhs, rhs)
-            && let Some(readings) = class::shared_readings(left, right)
-        {
-            let mut tests = readings
-                .into_iter()
-                .map(|shared| {
-                    let l = self.value_expr(left, shared.left)?;
-                    let test = l.binary(binoper(op), self.value_expr(right, shared.right)?);
-                    if !shared.measured {
-                        return Ok(test);
-                    }
-                    let measure = ValueMode::Raw(class::Key::Measure);
-                    let l = self.value_expr(left, measure)?;
-                    let r = self.value_expr(right, measure)?;
-                    Ok(class::where_comparable(l, r, test))
-                })
-                .collect::<Result<Vec<_>, AqlError>>()?;
-            tests.extend(self.date_beside_text(left, op, right, true)?);
-            tests.extend(self.date_beside_text(right, op, left, false)?);
-            return Ok(by_class(tests));
+        if let (Operand::Path(left), Operand::Path(right)) = (lhs, rhs) {
+            return compare_paths(Side::of(left), op, Side::of(right), |at, mode| {
+                let path = match at {
+                    At::Left => left,
+                    At::Right => right,
+                };
+                self.value_expr(path, mode)
+            });
         }
         let l = self.operand_value(lhs, coercion)?;
         let r = self.operand_value(rhs, coercion)?;
         Ok(l.binary(binoper(op), r))
-    }
-
-    /// The comparison of the date/times of `dated` with the strings of `texts`,
-    /// each as the literal of it would compare, `dated` on the left where
-    /// `dated_left`; `None` where no row has such a pair.
-    ///
-    /// # Errors
-    /// [`AqlError`] from the path lowerings.
-    fn date_beside_text(
-        &mut self,
-        dated: &PathTarget,
-        op: CompOp,
-        texts: &PathTarget,
-        dated_left: bool,
-    ) -> Result<Option<Expr>, AqlError> {
-        let kinds = class::date_kinds(dated);
-        let Some(mode) = class::strings(texts).filter(|_| !kinds.is_empty()) else {
-            return Ok(None);
-        };
-        let text = self.value_expr(texts, mode)?;
-        let partner = Partner::of_dates(text, dated, kinds);
-        let typed = dated.coercion() == Coercion::Temporal;
-        partner
-            .compare(op, dated_left, Truth::Three, |key| {
-                let mode = match (typed, key) {
-                    (false, key) => ValueMode::Raw(key),
-                    (true, class::Key::Text(_)) => ValueMode::Value(Coercion::Text),
-                    (true, _) => ValueMode::Value(Coercion::Temporal),
-                };
-                self.value_expr(dated, mode)
-            })
-            .map(Some)
     }
 
     /// The path, what it is compared with by class ([`Partner`]) and whether
@@ -272,8 +227,8 @@ impl Builder<'_> {
 
     /// The EHR-id comparison of `WHERE`: fires for a comparison between an
     /// `EHR.ehr_id/value` path and a string literal or parameter, and lowers it
-    /// through [`ehr_id_compare`], the shape the `EHR` class predicate takes
-    /// too. Returns `None` (the generic text lowering) for every other shape.
+    /// through [`ehr_id_compare`]. Returns `None` (the generic text lowering) for
+    /// every other shape.
     fn ehr_id_typed_compare(
         &mut self,
         lhs: &Operand,
@@ -310,7 +265,7 @@ impl Builder<'_> {
     ///
     /// # Errors
     /// [`SqlError::UnboundParameter`] for an unbound or `NULL` parameter.
-    pub(super) fn ehr_id_value(&self, value: &Bind) -> Result<Option<String>, AqlError> {
+    fn ehr_id_value(&self, value: &Bind) -> Result<Option<String>, AqlError> {
         Ok(match value {
             Bind::Literal(TypedLit::String(s) | TypedLit::Temporal(s)) => Some(s.clone()),
             Bind::Param(p) => Some(self.param_str(p)?),
@@ -392,42 +347,6 @@ impl Builder<'_> {
         }
     }
 
-    /// A standard predicate on the node `node` (QUERY master03 §Standard
-    /// predicate), read and compared as the same comparison in WHERE: the
-    /// `uid/value` of a versioned object's root is its bound version's
-    /// identifier (RM common master06 §Version Identification), which the
-    /// stored fragment does not carry, and every other path reads the fragment
-    /// under the leaf's [`Coercion`], a mixed-type leaf by the value opposite
-    /// it ([`Partner`]).
-    ///
-    /// # Errors
-    /// [`SqlError::UnboundParameter`] for an unbound parameter, and the
-    /// [`coerce_rhs`] refusals of a value the leaf's type cannot compare with.
-    pub(super) fn std_cond(&self, node: &str, sp: &StdPredicate) -> Result<Expr, AqlError> {
-        let root = self.root_version_alias(node);
-        let value = self.bind_value(&sp.value)?;
-        if let Some(voa) = root.as_deref().filter(|_| is_version_uid(&sp.path)) {
-            return Ok(version_uid_text(voa).binary(binoper(sp.op), cast(Expr::val(value), "text")));
-        }
-        if sp.path == [SUBJECT_IS_SELF] {
-            return leaf_test(Stored::whole(subject_is_self(node)), sp, value);
-        }
-        let jp = jsonpath(&sp.path);
-        let refs = self.folder_refs();
-        let source = fragment_source(node, Some(&jp), root.as_deref(), refs.as_ref());
-        object_leaf_test(source, sp, value)
-    }
-
-    /// The comparison of `sp` on the jsonb object `object`, made as the same
-    /// comparison in WHERE.
-    ///
-    /// # Errors
-    /// [`SqlError::UnboundParameter`] for an unbound parameter, and the
-    /// [`coerce_rhs`] refusals of a value the leaf's type cannot compare with.
-    pub(super) fn object_test(&self, object: Expr, sp: &StdPredicate) -> Result<Expr, AqlError> {
-        object_leaf_test(object, sp, self.bind_value(&sp.value)?)
-    }
-
     /// The conditions of an RM source's class predicate on its node `alias`
     /// ([`Self::node_constraint_conds`]).
     ///
@@ -438,7 +357,12 @@ impl Builder<'_> {
     pub(super) fn source_conds(&self, alias: &str, r: &RmSource) -> Result<Vec<Expr>, AqlError> {
         // NOTE: RM common master06 §Version Identification gives a versioned object's root its
         // `uid` from the version, so only a bound version answers the predicate on it.
-        let names_uid = |c: &NodeConstraint| c.standard.iter().any(|sp| is_version_uid(&sp.path));
+        let names_uid = |c: &NodeConstraint| {
+            c.standard.iter().any(|sp| {
+                is_version_uid(&sp.path.names)
+                    || matches!(&sp.value, Compared::Path(other) if is_version_uid(&other.names))
+            })
+        };
         if r.constraint.any(&names_uid)
             && r.rm_type.names().iter().all(|t| is_vo_root_type(t))
             && self.root_version_alias(alias).is_none()
@@ -457,7 +381,7 @@ impl Builder<'_> {
     ///
     /// # Errors
     /// [`SqlError::UnboundParameter`] for an unbound parameter, and the
-    /// [`Self::std_cond`] refusals.
+    /// [`Self::standard_test`] refusals.
     pub(super) fn node_constraint_conds(
         &self,
         node: &str,
@@ -471,7 +395,7 @@ impl Builder<'_> {
             conds.push(self.name_cond(node, n)?);
         }
         for sp in &c.standard {
-            conds.push(self.std_cond(node, sp)?);
+            conds.push(self.standard_test(Start::Node(node), sp)?);
         }
         for members in &c.any_of {
             let members: Vec<Vec<Expr>> = members
@@ -482,53 +406,6 @@ impl Builder<'_> {
         }
         Ok(conds)
     }
-}
-
-/// The comparison of `sp` with `value` on what its path reads of the jsonb
-/// `object`; of a path that crosses a list, whether some item meets it, as a
-/// comparison in WHERE holds when some element does.
-fn object_leaf_test(
-    object: Expr,
-    sp: &StdPredicate,
-    value: sea_query::Value,
-) -> Result<Expr, AqlError> {
-    // The `value` of a data value of any type is read off the data value, whose
-    // `_type` says how it compares.
-    let (path, stored): (&[String], fn(Expr) -> Stored) = match sp.path.split_last() {
-        Some((_, whole)) if sp.dated => (whole, Stored::below),
-        _ => (&sp.path, Stored::whole),
-    };
-    let jp = jsonpath(path);
-    if !sp.multi_valued {
-        return leaf_test(stored(jsonb_path(object, &jp, None)), sp, value);
-    }
-    let part = "part";
-    let mut some = Query::select();
-    some.expr(Expr::val(1))
-        .from_function(path_items(object, &format!("{jp}[*]"), None), iden(part))
-        .and_where(leaf_test(stored(derived_col(part, part)), sp, value)?);
-    Ok(Expr::exists(some))
-}
-
-/// The comparison of `sp` with `value` on the value its path reads.
-fn leaf_test(leaf: Stored, sp: &StdPredicate, value: sea_query::Value) -> Result<Expr, AqlError> {
-    let types = sp.types.names();
-    if sp.coercion == Coercion::Raw {
-        let candidates = Candidates {
-            types,
-            dated: sp.dated,
-        };
-        return Partner::of(value, candidates).compare(sp.op, true, Truth::Two, |key| {
-            Ok(class::key(leaf.clone(), key, types))
-        });
-    }
-    let lhs = coerce_value(leaf, ValueMode::Value(sp.coercion), types);
-    Ok(lhs.binary(binoper(sp.op), coerce_rhs(value, sp.coercion)?))
-}
-
-/// Whether a standard predicate's path is a versioned object's `uid/value`.
-pub(super) fn is_version_uid(path: &[String]) -> bool {
-    matches!(path, [uid, value] if uid == "uid" && value == "value")
 }
 
 /// Lowers `ehr.id <op> raw`, the one EHR-id comparison of the `EHR` class
@@ -542,7 +419,7 @@ pub(super) fn is_version_uid(path: &[String]) -> bool {
 /// (BASE `base_types` master05 §Composite Identifiers and Case). An ordering
 /// operator compares the id's text, the string comparison QUERY master03
 /// §Comparison operators defines.
-pub(super) fn ehr_id_compare(alias: &str, op: CompOp, raw: &str) -> Expr {
+fn ehr_id_compare(alias: &str, op: CompOp, raw: &str) -> Expr {
     match op {
         CompOp::Eq | CompOp::Ne => match raw.parse::<uuid::Uuid>() {
             Ok(u) => {

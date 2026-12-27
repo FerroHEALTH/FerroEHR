@@ -14,12 +14,14 @@ use std::fmt::Write as _;
 use openehr_query::lexer::CompOp;
 use sea_query::Expr;
 
+use crate::aql::compared::Compared;
 use crate::aql::error::{AqlError, SqlError};
 use crate::aql::fragment::{Condition, conditions_text};
 use crate::aql::ir::{ArchetypeConstraint, Coercion, NameConstraint, NodeConstraint, StdPredicate};
 
 use super::Builder;
 use super::expr::{any_of, call, cast};
+use super::standard::Start;
 
 impl Builder<'_> {
     /// The conditions `pred` puts on the jsonb object `item`, an element of a
@@ -65,7 +67,7 @@ impl Builder<'_> {
             conds.push(call("jsonb_path_exists", args));
         }
         for sp in &compared {
-            conds.push(self.object_test(item.clone(), sp)?);
+            conds.push(self.standard_test(Start::Object(item), sp)?);
         }
         for members in &mixed {
             conds.push(any_of(
@@ -142,10 +144,13 @@ impl Builder<'_> {
         preds
             .iter()
             .map(|sp| {
+                let Compared::Value(value) = &sp.value else {
+                    return Err(unfiltered_leaf(sp));
+                };
                 Ok(Condition::Compare {
-                    path: sp.path.clone(),
+                    path: sp.path.names.clone(),
                     op: sp.op,
-                    value: jsonpath_scalar(jsonpath_operand(sp, self.bind_value(&sp.value)?)?)?,
+                    value: jsonpath_scalar(jsonpath_operand(sp, self.bind_value(value)?)?)?,
                 })
             })
             .collect()
@@ -158,17 +163,21 @@ pub(super) fn filter_holds(pred: &NodeConstraint) -> bool {
 }
 
 /// Whether a jsonpath filter compares the leaf of `sp` as WHERE does: a
-/// primitive, whose JSON form is its value. It would compare a date or a time,
-/// a whole data value and a mixed-type leaf by the serialized JSON.
+/// primitive, whose JSON form is its value, with a literal or a parameter. It
+/// would compare a date or a time, a whole data value and a mixed-type leaf by
+/// the serialized JSON.
 fn filter_compares(sp: &StdPredicate) -> bool {
-    matches!(
-        sp.coercion,
-        Coercion::Text | Coercion::Magnitude | Coercion::Boolean
-    ) && sp
-        .types
-        .names()
-        .iter()
-        .all(|t| PRIMITIVES.contains(&t.as_str()))
+    matches!(sp.value, Compared::Value(_))
+        && matches!(
+            sp.path.coercion,
+            Coercion::Text | Coercion::Magnitude | Coercion::Boolean
+        )
+        && sp
+            .path
+            .types
+            .names()
+            .iter()
+            .all(|t| PRIMITIVES.contains(&t.as_str()))
 }
 
 /// The leaf types a jsonpath filter compares as the same comparison in WHERE
@@ -203,7 +212,7 @@ fn jsonpath_operand(
     let refuse = |value: &'static str, compared: &'static str| -> Result<Value, AqlError> {
         Err(SqlError::UncoercibleComparison { value, compared }.into())
     };
-    match (sp.coercion, value) {
+    match (sp.path.coercion, value) {
         (Coercion::Text, Value::Bool(Some(b))) => Ok(Value::from(b.to_string())),
         (Coercion::Text, Value::BigInt(Some(i))) => Ok(Value::from(i.to_string())),
         (Coercion::Text, Value::Int(Some(i))) => Ok(Value::from(i.to_string())),
@@ -220,7 +229,11 @@ fn jsonpath_operand(
 /// The refusal of a jsonpath filter over a leaf it does not compare, a
 /// lowering defect.
 fn unfiltered_leaf(sp: &StdPredicate) -> AqlError {
-    SqlError::Unsupported(format!("a jsonpath filter on `{}`", sp.path.join("/"))).into()
+    SqlError::Unsupported(format!(
+        "a jsonpath filter on `{}`",
+        sp.path.names.join("/")
+    ))
+    .into()
 }
 
 /// The bound `vars` jsonb argument of a jsonpath call, `None` when the path
