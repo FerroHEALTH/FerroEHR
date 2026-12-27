@@ -10,7 +10,7 @@
 //! a formal generic parameter resolves to the argument its attribute binds
 //! (`occurred: DV_INTERVAL<DV_DATE_TIME>`). A path that crosses a container
 //! reads one of its items per row ([`super::elements`]), and a predicate on a
-//! step (§Predicates) keeps the items it holds for ([`super::predicate`]). No
+//! step (§Predicates) keeps the items it holds for (the module `predicate`). No
 //! openEHR spec governs AQL over the access log: our own design.
 
 #![expect(
