@@ -995,16 +995,19 @@ fn demographic_sql_names_no_ehr_relation() {
     );
 }
 
+/// A version predicate is "a standard predicate on an attribute of `VERSION`"
+/// (QUERY master03 §Version predicate), which tells no branch from the trunk: the
+/// id of either makes the same statement.
 #[test]
-fn branch_version_id_rejected() {
-    let err = plan_err(
-        "SELECT c/uid/value FROM EHR e CONTAINS \
-         VERSION v[uid/value='abc::sys.example.com::1.1.1'] CONTAINS COMPOSITION c",
-    );
-    assert!(matches!(
-        err,
-        AqlError::Feature(AqlFeatureError::BranchVersionAddressing)
-    ));
+fn a_branch_version_id_makes_the_statement_of_a_trunk_one() {
+    let named = |tree: &str| {
+        build_sql(&format!(
+            "SELECT c/uid/value FROM EHR e CONTAINS \
+             VERSION v[uid/value='11111111-2222-4333-8444-555555555555::sys.example.com::{tree}'] \
+             CONTAINS COMPOSITION c"
+        ))
+    };
+    assert_eq!(named("2.1.1"), named("2"));
 }
 
 #[test]

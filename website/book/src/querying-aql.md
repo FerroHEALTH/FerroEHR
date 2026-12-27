@@ -864,6 +864,8 @@ FROM EHR e
 last. That is a branch version (`…::2.1.1`) when a version received from another
 system was changed here, and the received one is then read with `ALL_VERSIONS`.
 `ALL_VERSIONS` reads across history (including branch versions, where a version
+A version is named by its id, on the trunk or a branch:
+`VERSION v[uid/value = '…::2.1.1']`.
 tree has any) so you can see how a record changed over time. A standard
 predicate on a version attribute selects the versions it holds for, with the
 operator you write: `VERSION v[commit_audit/time_committed/value > $t]` reads
@@ -1123,9 +1125,6 @@ silently incorrect answer:
   refused; pick one.
 - **Regex node predicates.** `[{/…/}]` is archetype-definition syntax, not AQL
   value matching.
-- **Branch version addressing.** A version predicate may address trunk versions;
-  reading branch content is done by scoping `ALL_VERSIONS`, not by naming a
-  branch.
 - **Reading a variable declared under `NOT CONTAINS`.** `NOT CONTAINS` states
   that no such node exists, so a path through its variable has nothing to
   read.

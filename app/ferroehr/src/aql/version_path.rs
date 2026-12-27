@@ -7,9 +7,6 @@
 //! the version standard predicate of a `VERSION` class expression (QUERY
 //! master03 §Standard predicate).
 
-use std::str::FromStr;
-
-use openehr_base::v1_3::base_types::identification::object_version_id::ObjectVersionId;
 use openehr_query::ast::{FunctionCall, IdentifiedPath, ObjectPath, StandardPredicate, Terminal};
 
 use super::analyze::{
@@ -193,7 +190,6 @@ fn coded_version_field(
 }
 
 /// Resolve a version standard predicate (`VERSION v[commit_audit/... op val]`).
-/// Rejects branch (non-trunk) version ids explicitly.
 pub(crate) fn resolve_version_predicate(
     sp: &StandardPredicate,
 ) -> Result<VersionMetaPredicate, AqlError> {
@@ -219,24 +215,11 @@ pub(crate) fn resolve_version_predicate(
             .into());
         }
     }
-    if field == VersionField::Uid
-        && let Bind::Literal(TypedLit::String(s)) = &value
-        && is_branch_version_id(s)
-    {
-        return Err(AqlFeatureError::BranchVersionAddressing.into());
-    }
     Ok(VersionMetaPredicate {
         field,
         op: sp.op,
         value,
     })
-}
-
-/// Whether a string is an `OBJECT_VERSION_ID` that names a branch version
-/// (BASE `version_tree_id.adoc` `is_branch`). A value that is no
-/// `OBJECT_VERSION_ID` names no version, so it compares unequal to every one.
-fn is_branch_version_id(s: &str) -> bool {
-    ObjectVersionId::from_str(s).is_ok_and(|version| version.is_branch())
 }
 
 /// The FerroEHR extension function `LAST(<path below v/attestations>)`: the
