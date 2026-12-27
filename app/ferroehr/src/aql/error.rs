@@ -286,7 +286,7 @@ pub enum AqlFeatureError {
     UnsupportedPathPredicate(String),
 
     /// A predicate that reached no condition of the plan, which would answer
-    /// as if it were not written: the planner's own guard ([`crate::aql::plan`]).
+    /// as if it were not written: the guard of `aql::brackets`.
     #[error("a predicate of the query cannot be applied where it is written (QUERY §Predicates)")]
     UnappliedPredicate,
 
