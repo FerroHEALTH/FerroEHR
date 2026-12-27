@@ -493,7 +493,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: 8fe2fc9adec73f815d50a4294a588fdd102c3969740a064b4cb4d00aa67a65fa
+        checksum/config: 2bee577bfc29b57faa9f4a667ef9ff15dd5bde3e66f6636eb0d6ce1393251611
       labels:
         app.kubernetes.io/name: ferroehr-bridge
         app.kubernetes.io/instance: ferroehr
@@ -514,7 +514,7 @@ spec:
         supplementalGroupsPolicy: Strict
       containers:
         - name: bridge
-          image: "ghcr.io/ferrohealth/ferrobridge@sha256:7ff00e2def99fba5289e894334b313ed6e28a3cdbcf9b23ecdabb0f323ed0e99"
+          image: "ghcr.io/ferrohealth/ferrobridge@sha256:2bb9a2f0774d98843746555436de43edb301173a5e6caa18090ea6bedda3d51e"
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false

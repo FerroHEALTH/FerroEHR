@@ -86,6 +86,9 @@ misses() {
   awk '/^events:/ { for (i = 2; i <= NF; i++) at[$i] = i }
        /^summary:/ { printf "template check as in a commit: %d data reads, %d missed 32 KiB, %d missed 1 MiB\n",
                        $at["Dr"], $at["D1mr"], $at["DLmr"] }' "$trace"
+  echo "-- reads missed in 1 MiB, by function"
+  callgrind_annotate --show=DLmr --sort=DLmr --auto=no "$trace" 2>/dev/null \
+    | awk '/^-+$/ { next } /%\)/ && n < 30 { print substr($0, 1, 220); n++ }'
 }
 
 over=0

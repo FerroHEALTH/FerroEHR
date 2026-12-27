@@ -224,6 +224,12 @@ The archive is mounted read-only and unpacked to a tmpfs that dies with the
 build container. FerroTERM's [loading page](https://ferroterm.eu/docs/operate/loading-snomed.html)
 covers the other code systems and their build flags.
 
+No compose file of FerroEHR starts FerroBRIDGE. If you point one at this FerroTERM,
+set `FERROTERM__TERMINOLOGY__CODE_SYSTEMS` to `/usr/share/ferroterm/hl7v2` in an
+override file, which FerroBRIDGE needs. It takes the place of the shipped files:
+both hold HL7's code system `v3-ParticipationType`, and FerroTERM does not start on
+two. The viewer then lists no care roles.
+
 Three things the operator owns:
 
 - **The code-system licence.** SNOMED CT needs an Affiliate Licence (free in

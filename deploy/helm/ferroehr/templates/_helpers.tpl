@@ -751,7 +751,7 @@ FerroTERM is this line plus `terminology.image.digest` in values.yaml; the
 annotation is then checked against both rather than maintained a third time.
 */}}
 {{- define "ferroehr.terminologyPinnedVersion" -}}
-0.7.10
+0.8.6
 {{- end }}
 
 {{/*
@@ -815,6 +815,32 @@ the chart's own, unless the operator named one of theirs.
 {{- end }}
 
 {{/*
+The code systems FerroTERM loads: the mounted directory and, while FerroBRIDGE
+runs, the HL7 version 2 tables and maps the FerroTERM image carries, which
+FerroBRIDGE translates with (https://ferroterm.eu/docs/operate/hl7v2.html).
+*/}}
+{{- define "ferroehr.terminologyCodeSystemPaths" -}}
+{{- .Values.terminology.codeSystems.mountPath -}}
+{{- if .Values.bridge.enabled -}},/usr/share/ferroterm/hl7v2{{- end -}}
+{{- end }}
+
+{{/*
+The chart's own code-system files as ConfigMap data. FerroTERM refuses to start
+on two resources with one id, and its HL7 version 2 directory carries the code
+system of the care roles, so that file is left out while the directory is named.
+*/}}
+{{- define "ferroehr.terminologyCodeSystemFiles" -}}
+{{- $files := dict -}}
+{{- $bridge := .Values.bridge.enabled -}}
+{{- range $path, $content := .Files.Glob "files/terminology/*.json" -}}
+{{- if not (and $bridge (eq (base $path) "CodeSystem-v3-ParticipationType.json")) -}}
+{{- $_ := set $files (base $path) (toString $content) -}}
+{{- end -}}
+{{- end -}}
+{{- toYaml $files -}}
+{{- end }}
+
+{{/*
 The FerroBRIDGE workload's resource name: the release fullname plus a suffix,
 so its objects never collide with the CDR's and are obvious in `kubectl get`.
 */}}
@@ -859,7 +885,7 @@ entry in Chart.yaml to it. Bumping FerroBRIDGE is this line plus
 `bridge.image.digest` in values.yaml.
 */}}
 {{- define "ferroehr.bridgePinnedVersion" -}}
-0.0.43
+0.0.44
 {{- end }}
 
 {{/*
@@ -965,6 +991,14 @@ specification governs this: FerroEHR's own design.
 
 {{- define "ferroehr.bridgeSealDir" -}}
 /etc/ferrobridge/secrets/state-seal
+{{- end }}
+
+{{- define "ferroehr.bridgeNumbersSecret" -}}
+{{- .Values.bridge.state.numbers.existingSecret | default (printf "%s-state-numbers" (include "ferroehr.bridgeFullname" .)) -}}
+{{- end }}
+
+{{- define "ferroehr.bridgeNumbersDir" -}}
+/etc/ferrobridge/secrets/state-numbers
 {{- end }}
 
 {{- define "ferroehr.bridgeStateCaDir" -}}
@@ -1152,7 +1186,7 @@ config.auth.issuer names, or one of kind `federation`.
 {{- $owned = append $owned "bridge.config.server.listen (the image listens on 0.0.0.0:8080, which the Service, the probes and the NetworkPolicy name)" -}}
 {{- end -}}
 {{- $stateConfig := dig "state" (dict) $config -}}
-{{- range $key := list "url_file" "seal" -}}
+{{- range $key := list "url_file" "seal" "numbers" -}}
 {{- if hasKey $stateConfig $key -}}{{- $owned = append $owned (printf "bridge.config.state.%s (bridge.state writes the store's DSN and keys)" $key) -}}{{- end -}}
 {{- end -}}
 {{- $facade := dig "facade" (dict) $config -}}
@@ -1191,6 +1225,17 @@ config.auth.issuer names, or one of kind `federation`.
 {{- $keys = append $keys (dict "id" $key.id "key_file" (printf "%s/%s" (include "ferroehr.bridgeSealDir" $) $key.secretKey)) -}}
 {{- end -}}
 {{- $_ := set $state "seal" (dict "lookup_key_file" (printf "%s/%s" (include "ferroehr.bridgeSealDir" $) $.Values.bridge.state.seal.lookupKeySecretKey) "keys" $keys) -}}
+{{- /* A release that owns its seal keys owns this one too: `helm template`,
+       which such a release is often rendered with, finds no earlier Secret and
+       would write a new key each time. */ -}}
+{{- if and $.Values.bridge.state.seal.existingSecret (not $.Values.bridge.state.numbers.existingSecret) -}}
+{{- fail "bridge.state.seal.existingSecret names your own keys and bridge.state.numbers.existingSecret names none: FerroBRIDGE seals the patient number each composition came in under with a key of its own. Make it with `openssl rand -base64 32`, put it in a Secret under bridge.state.numbers.keys[].secretKey, name that Secret in bridge.state.numbers.existingSecret, and back it up with the database." -}}
+{{- end -}}
+{{- $numbers := list -}}
+{{- range $key := $.Values.bridge.state.numbers.keys -}}
+{{- $numbers = append $numbers (dict "id" $key.id "key_file" (printf "%s/%s" (include "ferroehr.bridgeNumbersDir" $) $key.secretKey)) -}}
+{{- end -}}
+{{- $_ := set $state "numbers" (dict "keys" $numbers) -}}
 {{- $_ := set $config "state" $state -}}
 {{- else if $needsState -}}
 {{- fail (printf "%s needs FerroBRIDGE's state store and bridge.state names none: create a PostgreSQL 19 database and a role that owns it, put its DSN in a Secret, and name it in bridge.state.existingSecret (bridge.state.url only for a test)." (join ", " $needsState)) -}}
