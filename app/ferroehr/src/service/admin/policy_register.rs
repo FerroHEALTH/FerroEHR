@@ -80,19 +80,6 @@ impl FerroEhrService {
         self
     }
 
-    /// Bring the registers in force up to date before the request path
-    /// decides anything: a read when a register write was notified or the
-    /// listener is down ([`crate::policy_register::listen::Listened`]), and no database
-    /// work otherwise.
-    ///
-    /// # Errors
-    /// `service_overloaded` (`503`) when the register store does not answer.
-    pub async fn refresh_policy_registers(&self) -> Result<(), ServiceError> {
-        self.registers.refresh_if_stale().await.map_err(|error| {
-            ServiceError::overloaded("the policy registers could not be read", error)
-        })
-    }
-
     /// Bring the policy a request reads up to date before it decides
     /// anything, on one indexed read of the policy and definition revisions
     /// (#6048, #6251): the registers when `registers` holds, the controller's

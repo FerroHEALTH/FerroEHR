@@ -553,11 +553,11 @@ async fn seed_times(svc: &FerroEhrService) -> usize {
 /// The statements that fill `event_time` from the stored times: the reading
 /// the insert path performs, run over rows the test rewrote.
 const FILL_EVENT_TIME: [&str; 2] = [
-        "UPDATE clinical.node \
+    "UPDATE clinical.node \
             SET event_time = ext.openehr_timestamp( \
                 CASE WHEN time_compact THEN data ->> 'time' ELSE data #>> '{time,value}' END) \
           WHERE rm_type IN ('POINT_EVENT', 'INTERVAL_EVENT')",
-        "UPDATE clinical.node \
+    "UPDATE clinical.node \
             SET event_time = ext.openehr_timestamp( \
                 CASE WHEN origin_compact THEN data ->> 'origin' ELSE data #>> '{origin,value}' END) \
           WHERE rm_type = 'HISTORY'",

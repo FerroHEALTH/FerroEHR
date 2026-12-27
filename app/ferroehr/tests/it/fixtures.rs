@@ -217,6 +217,30 @@ pub(crate) fn tree(raw: impl AsRef<str>) -> TreeId {
         .1
 }
 
+/// The current `ORIGINAL_VERSION` of the relationship `raw` names, as its two
+/// reads answer it: the last version its revision history names. It carries no
+/// `data` once the relationship is deleted.
+pub(crate) async fn relationship_now(
+    svc: &ferroehr::service::FerroEhrService,
+    raw: impl AsRef<str>,
+) -> Result<Value, ferroehr::service::ServiceError> {
+    let vo_id = object(raw);
+    let history = svc
+        .party_relationship_revision_history(vo_id)
+        .await?
+        .body
+        .body;
+    let current = history["items"]
+        .as_array()
+        .and_then(|items| items.last())
+        .and_then(|item| item["version_id"]["value"].as_str())
+        .expect("the history names the current version");
+    let version = svc
+        .party_relationship_version_get_by_id(vo_id, tree(current))
+        .await?;
+    Ok(version.body.body)
+}
+
 /// The precondition of a mandatory `If-Match` naming `raw`.
 pub(crate) fn if_match(raw: impl AsRef<str>) -> Precondition {
     Precondition::parse(Some(raw.as_ref()), None).expect("a well-formed If-Match")

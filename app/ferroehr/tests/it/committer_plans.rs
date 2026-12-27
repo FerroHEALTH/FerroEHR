@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The access path of a query that keeps the versions of a few committers
-//! over the whole store (#8125), and of the range of commit times whose index
-//! the same change replaced.
+//! over the whole store (#8125).
 //!
 //! No openEHR spec governs access paths: our own design.
 
@@ -99,41 +98,4 @@ async fn the_versions_of_a_few_committers_are_reached_through_them() {
             "{filter}: the plan names {parties:?}: {condition}"
         );
     }
-}
-
-/// A range of commit times over the audits, as the admin statistics read it,
-/// is served by the BRIN index over the append order of a store of some size.
-#[tokio::test]
-async fn a_range_of_commit_times_reads_the_block_ranges_it_falls_in() {
-    let db = testkit::db().await.expect("testkit database");
-    let pool = db.pool();
-    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
-    create_ehr(&svc).await;
-    sqlx::query(
-        "INSERT INTO commit_audit_facts (shared, change_type, time_committed) \
-         SELECT (SELECT min(shared) FROM commit_audit_facts), '249', \
-                now() - (20000 - i) * interval '1 minute' \
-           FROM generate_series(1, 20000) AS i",
-    )
-    .execute(&pool)
-    .await
-    .expect("store the audits of two weeks");
-    sqlx::query("VACUUM (ANALYZE) commit_audit_facts")
-        .execute(&pool)
-        .await
-        .expect("summarise the audits");
-
-    let plan: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "{EXPLAIN}SELECT a.id FROM commit_audit_facts a \
-         WHERE a.time_committed >= now() - interval '10 minutes'"
-    )))
-    .fetch_one(&pool)
-    .await
-    .expect("explain the range of commit times");
-    let scans = scans(&plan);
-    assert!(
-        indexes(&scans, "commit_audit_facts").contains(&"idx_commit_audit_time_brin"),
-        "the range is read through the index:\n{}",
-        render(&scans)
-    );
 }

@@ -1768,10 +1768,8 @@ async fn demographic_wave_round_trips_standalone_party_and_relationship() {
         .expect("source party")
         .into_value()
         .expect("the stored body parses");
-    let src_rel = source
-        .party_relationship_get(crate::fixtures::at(rel_vo.to_string()), None)
+    let src_rel = crate::fixtures::relationship_now(&source, rel_vo.to_string())
         .await
-        .map(|r| r.body.body)
         .expect("source relationship");
     let src_ehr_snapshot = canonical_snapshot(&source, ehr).await;
 
@@ -1806,12 +1804,10 @@ async fn demographic_wave_round_trips_standalone_party_and_relationship() {
         "the standalone PARTY must round-trip verbatim"
     );
     assert_eq!(
-        target
-            .party_relationship_get(crate::fixtures::at(rel_vo.to_string()), None)
+        crate::fixtures::relationship_now(&target, rel_vo.to_string())
             .await
-            .map(|r| r.body.body)
-            .expect("loaded relationship"),
-        src_rel,
+            .expect("loaded relationship")["data"],
+        src_rel["data"],
         "the PARTY_RELATIONSHIP must round-trip verbatim"
     );
 
@@ -1862,10 +1858,8 @@ async fn demographic_wave_round_trips_in_canonical_xml() {
         .expect("source party")
         .into_value()
         .expect("the stored body parses");
-    let src_rel = source
-        .party_relationship_get(crate::fixtures::at(rel_vo.to_string()), None)
+    let src_rel = crate::fixtures::relationship_now(&source, rel_vo.to_string())
         .await
-        .map(|r| r.body.body)
         .expect("source relationship");
 
     let dir = archive_dir();
@@ -1900,12 +1894,10 @@ async fn demographic_wave_round_trips_in_canonical_xml() {
         "the canonical-XML demographic wave must round-trip the PARTY verbatim"
     );
     assert_eq!(
-        target
-            .party_relationship_get(crate::fixtures::at(rel_vo.to_string()), None)
+        crate::fixtures::relationship_now(&target, rel_vo.to_string())
             .await
-            .map(|r| r.body.body)
-            .expect("loaded relationship"),
-        src_rel,
+            .expect("loaded relationship")["data"],
+        src_rel["data"],
         "the canonical-XML demographic wave must round-trip the relationship verbatim"
     );
 
@@ -1948,10 +1940,8 @@ async fn demographic_wave_round_trips_inside_a_7z_container() {
         .expect("source party")
         .into_value()
         .expect("the stored body parses");
-    let src_rel = source
-        .party_relationship_get(crate::fixtures::at(rel_vo.to_string()), None)
+    let src_rel = crate::fixtures::relationship_now(&source, rel_vo.to_string())
         .await
-        .map(|r| r.body.body)
         .expect("source relationship");
     let src_ehr_snapshot = canonical_snapshot(&source, ehr).await;
 
@@ -1987,12 +1977,10 @@ async fn demographic_wave_round_trips_inside_a_7z_container() {
         "the demographic wave must round-trip through the 7z container verbatim"
     );
     assert_eq!(
-        target
-            .party_relationship_get(crate::fixtures::at(rel_vo.to_string()), None)
+        crate::fixtures::relationship_now(&target, rel_vo.to_string())
             .await
-            .map(|r| r.body.body)
-            .expect("loaded relationship"),
-        src_rel,
+            .expect("loaded relationship")["data"],
+        src_rel["data"],
         "the relationship must round-trip through the 7z container verbatim"
     );
 

@@ -25,6 +25,11 @@ line, the prelude) and `v1_0` (the released LANG 1.0.0).
   times, `.`-only on durations, no `ALPHA_UNDERSCORE_ID`, lowercase-only
   path heads. Never "sync" the two generations — a 1.0.0 behaviour changes
   only on a re-derivation against the release text.
+  The two readers stay two hand-written sources, although the duplication
+  guard counts about 1,600 lines of them as equal (#8269): each is written
+  against its own grammar, they differ at 28 places in `odin/parser.rs`
+  alone, and a shared template would still be stamped into both generations,
+  so the crate would carry the same lines and the repository one copy more.
 
 - **`src/nesting.rs` is the ONE nesting bound for the whole language stack**
   (`MAX_NESTING_DEPTH` = 512, the `Nesting` counter, `check_bracket_nesting`):

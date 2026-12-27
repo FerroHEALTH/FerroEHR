@@ -7,7 +7,7 @@
 //! Each register is versioned in the clinical database
 //! ([`crate::storage::policy_register`]): an admin write appends a version with
 //! its committer, and the request path reads the newest version of every
-//! register ([`LiveRegisters::refresh`]) before it decides anything. A register
+//! register (`FerroEhrService::confirm_policy`) before it decides anything. A register
 //! with no version holds its default; a stored version that no longer compiles
 //! leaves the version in force and is logged.
 //!
@@ -160,7 +160,7 @@ fn shipped_categories() -> Classifier {
 
 impl LiveRegisters {
     /// The registers over `pool`, every one at its default until
-    /// [`Self::refresh`] reads the stored versions.
+    /// [`Self::confirm`] is given the stored versions.
     #[must_use]
     pub fn new(pool: PgPool) -> Self {
         Self {
@@ -223,32 +223,6 @@ impl LiveRegisters {
         &self.listened
     }
 
-    /// Read the registers when a notification marked them stale or the
-    /// listener is down; otherwise the registers in force stand, and the
-    /// request touches no database.
-    ///
-    /// # Errors
-    /// As [`Self::refresh`].
-    pub async fn refresh_if_stale(&self) -> Result<(), RegisterError> {
-        if self.listened.must_read() {
-            self.refresh().await?;
-        }
-        Ok(())
-    }
-
-    /// Read the newest stored version of every register, and install each one
-    /// this replica does not hold yet: one indexed read when nothing changed.
-    ///
-    /// # Errors
-    /// [`RegisterError::Store`] when the store does not answer; the registers
-    /// in force stay.
-    pub async fn refresh(&self) -> Result<(), RegisterError> {
-        let heads = policy_register::policy_heads(&self.pool).await?;
-        self.install(&heads.registers).await?;
-        self.confirmed.fetch_max(heads.revision, Ordering::AcqRel);
-        Ok(())
-    }
-
     /// The policy revision it was last confirmed at, the newest it is known
     /// to hold (#7658).
     #[must_use]
@@ -270,7 +244,8 @@ impl LiveRegisters {
     /// no notification's delay (#6048, #6251).
     ///
     /// # Errors
-    /// As [`Self::refresh`].
+    /// [`RegisterError::Store`] when the store does not answer; the registers
+    /// in force stay.
     pub(crate) async fn confirm(
         &self,
         heads: &policy_register::PolicyHeads,

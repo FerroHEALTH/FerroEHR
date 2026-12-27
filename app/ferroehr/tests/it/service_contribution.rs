@@ -1230,7 +1230,7 @@ async fn contribution_supplied_uid() {
 
 /// The combined EHR-existence + content-writability create gate
 /// (`ensure_ehr_content_writable`) preserves the pre-fold error surface after
-/// the two separate pool reads were collapsed into one `ehr_writability` round
+/// the two separate pool reads were collapsed into one round
 /// trip: an unknown EHR still maps to a `NotFound` (404, `ehr_id_does_not_exist`
 /// — never a DB error or a conflict), and a deactivated EHR (`EHR_STATUS.is_modifiable =
 /// false`) still maps to a conflict (409) — RM ehr master04 §EHR Creation /

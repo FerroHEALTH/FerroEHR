@@ -28,12 +28,6 @@ pub const MEMBERSHIP: &str = "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.membership.
 /// The care-team membership `PARTY_RELATIONSHIP` archetype, in its interface
 /// form: carries the membership code, `openehr_access::member_of`.
 pub const MEMBER_OF: &str = "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.member_of.v1";
-
-/// The care `PARTY_RELATIONSHIP` archetype of a patient, in its interface
-/// form: a relationship of its own carrying the `under_care_of` care
-/// relationship code, its `care_role` and its `provider`.
-pub const UNDER_CARE_OF: &str = "openEHR-DEMOGRAPHIC-PARTY_RELATIONSHIP.under_care_of.v2";
-
 /// The representation `PARTY_RELATIONSHIP` archetype, in its interface
 /// form: a relationship of its own named `represents`, with its `basis` and
 /// its `provider`.
