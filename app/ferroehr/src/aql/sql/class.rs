@@ -15,7 +15,7 @@
 //! |---|---|---|
 //! | number | a JSON number; a whole `DV_QUANTITY`, `DV_COUNT`, `DV_PROPORTION`, `DV_ORDINAL`, `DV_SCALE`, `DV_DURATION` | its magnitude or value (RM `data_types` master06) |
 //! | date | a whole `DV_DATE` or `DV_DATE_TIME`, and its `value` | its instant (RM `data_types` master07) |
-//! | time | a whole `DV_TIME`, and its `value` | the seconds since the start of the day, which its offset does not move (RM `DV_TIME.magnitude`) |
+//! | time | a whole `DV_TIME`, and its `value` | its instant on one day, its offset applied |
 //! | text | any other JSON string; a whole text, URI, code or identifier | its text |
 //! | flag | a JSON Boolean, a whole `DV_BOOLEAN` | its Boolean |
 //!
@@ -33,10 +33,19 @@
 //! unit, so a whole value compares with it by its magnitude, and `ORDER BY`,
 //! `MIN` and `MAX` order by the magnitude too: no unit is converted.
 //!
+//! Two times that both carry an offset compare on one timeline: RM `data_types`
+//! master07 §Requirements asks for the offset so that times in different
+//! timezones "are comparable", and §General Approach says it places them "on the
+//! same timeline". `DV_TIME.magnitude` does not name the offset. A time without
+//! one is a local time of the session, as a date-time is, and none wraps at
+//! midnight: our own design.
+//!
 //! A whole text compares by its string: our own design, for AQL says nothing of
 //! it. §LIKE is the nearest text: it admits a path to data that "has a String
 //! representation" and says that a pattern without a wildcard "acts like the `=`
 //! (equal) operator".
+
+use std::collections::BTreeSet;
 
 use openehr_query::lexer::CompOp;
 use sea_query::{Expr, ExprTrait as _};
@@ -44,9 +53,9 @@ use sea_query::{Expr, ExprTrait as _};
 use crate::aql::ir::{Coercion, PathTarget};
 
 use super::ValueMode;
+use super::anchor::{SetElement, in_hidden_set};
 use super::coerce::{is_number, numeric_cast};
 use super::expr::{binoper, call, cast, order_coercion};
-use super::instants::Clock;
 
 /// What a comparison or an order reads of a mixed-type leaf.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,14 +124,10 @@ impl TemporalKinds {
 /// The SQL that reads the text `text` as a date/time of `kinds`, `NULL` when it
 /// is none.
 ///
-/// A time is read after a `T`, which tells `1030` from a year, and without its
-/// offset, on one day for every time: RM `data_types` `DV_TIME.magnitude` is the
-/// "seconds since the start of day".
-fn reading(kinds: TemporalKinds, text: &str) -> String {
+/// A time is read after a `T`, which tells `1030` from a year.
+pub(super) fn reading(kinds: TemporalKinds, text: &str) -> String {
     match kinds {
-        TemporalKinds::Time => {
-            format!("openehr_timestamp('T' || substring({text}, '^[^Zz+-]+') || 'Z')")
-        }
+        TemporalKinds::Time => format!("openehr_timestamp('T' || ltrim({text}, 'Tt'))"),
         TemporalKinds::Date | TemporalKinds::Any => format!("openehr_timestamp({text})"),
     }
 }
@@ -279,9 +284,11 @@ pub(super) fn key(stored: Stored, key: Key, types: &[String]) -> Expr {
             whole_arm(&["DV_BOOLEAN"], "($1 ->> 'value')::boolean"),
         ]),
         // NOTE: RM `data_types` `is_strictly_comparable_to`: a `DV_QUANTITY` goes by its units and
-        // units system, a `DV_PROPORTION` by its `type`, any other by its class alone.
+        // units system, UCUM where it is not set, a `DV_PROPORTION` by its `type`, any other by
+        // its class alone.
         Key::Measure => stored.case(&["WHEN jsonb_typeof($1) = 'object' THEN \
-             jsonb_build_array($1 -> '_type', $1 -> 'units', $1 -> 'units_system', $1 -> 'type')"
+             jsonb_build_array($1 -> '_type', $1 -> 'units', \
+             coalesce($1 ->> 'units_system', 'http://unitsofmeasure.org'), $1 -> 'type')"
             .to_owned()]),
         Key::Amount => stored.case(&[
             "WHEN jsonb_typeof($1) = 'number' THEN ($1 #>> '{}'::text[])::numeric".to_owned(),
@@ -439,6 +446,9 @@ pub(super) fn temporal_kinds(s: &str) -> Option<TemporalKinds> {
             // The separator set includes the space form PostgreSQL's own parser
             // accepts.
             let time = r"\d{2}(:\d{2}(:\d{2}([.,]\d+)?)?|\d{2}(\d{2}([.,]\d+)?)?)?";
+            // The fields a time of the day has, so `1299` is none.
+            let clock =
+                r"([01]\d|2[0-4])(:[0-5]\d(:[0-5]\d([.,]\d+)?)?|[0-5]\d([0-5]\d([.,]\d+)?)?)?";
             let offset = r"([Zz]|[+-]\d{2}(:?\d{2})?)?";
             let date = r"\d{4}(-\d{2}(-\d{2})?|\d{2}(\d{2})?)?";
             #[expect(
@@ -449,14 +459,13 @@ pub(super) fn temporal_kinds(s: &str) -> Option<TemporalKinds> {
             let shapes = (
                 regex::Regex::new(&format!("^{date}([Tt ]{time}{offset})?$"))
                     .expect("hardcoded ISO-8601 date shape regex should be valid"),
-                regex::Regex::new(&format!("^[Tt]?{time}{offset}$"))
+                regex::Regex::new(&format!("^[Tt]?{clock}{offset}$"))
                     .expect("hardcoded ISO-8601 time shape regex should be valid"),
             );
             shapes
         });
     let (date, time) = &*ISO_TEMPORAL;
-    let timed = time.is_match(s) && Clock::of(s).is_some();
-    match (date.is_match(s), timed) {
+    match (date.is_match(s), time.is_match(s)) {
         (true, true) => Some(TemporalKinds::Any),
         (true, false) => Some(TemporalKinds::Date),
         (false, true) => Some(TemporalKinds::Time),
@@ -559,32 +568,40 @@ impl Partner {
     }
 }
 
-/// The items of a `matches` list on a mixed-type leaf, by their class.
+/// The items of a `matches` list on a mixed-type leaf, by their class. Each
+/// class is bound as one array, which the statement reads once.
 #[derive(Default)]
 pub(super) struct Members {
-    numbers: Vec<Expr>,
-    flags: Vec<Expr>,
-    texts: Vec<Expr>,
-    dates: Vec<Expr>,
-    times: Vec<Expr>,
+    numbers: Vec<String>,
+    flags: BTreeSet<bool>,
+    texts: Vec<String>,
+    dates: Vec<String>,
+    times: Vec<String>,
+    /// Whether the list names a `NULL`, which no value is known to equal.
+    unknown: bool,
 }
 
 impl Members {
-    /// Adds the item `value` of a list on `leaf`.
+    /// Adds the item `value` of a list on `leaf`: a number, a Boolean, a string
+    /// or a `NULL`, which are all a query binds (`Builder::bind_value`).
     pub(super) fn add(&mut self, value: sea_query::Value, leaf: Candidates<'_>) {
-        match Partner::of(value, leaf) {
-            Partner::Number(n) => self.numbers.push(n),
-            Partner::Flag(b) => self.flags.push(b),
-            Partner::Text { text, moments } => {
-                self.texts.push(text);
-                for (kind, instant) in moments {
-                    if kind == TemporalKinds::Time {
-                        self.times.push(instant);
-                    } else {
-                        self.dates.push(instant);
+        match value {
+            sea_query::Value::BigInt(Some(n)) => self.numbers.push(n.to_string()),
+            sea_query::Value::Double(Some(n)) => self.numbers.push(n.to_string()),
+            sea_query::Value::Bool(Some(b)) => {
+                self.flags.insert(b);
+            }
+            sea_query::Value::String(Some(text)) => {
+                let kinds = temporal_kinds(&text).map_or(&[][..], TemporalKinds::each);
+                for kind in kinds.iter().filter(|kind| leaf.moments(**kind)) {
+                    match kind {
+                        TemporalKinds::Time => self.times.push(text.clone()),
+                        TemporalKinds::Date | TemporalKinds::Any => self.dates.push(text.clone()),
                     }
                 }
+                self.texts.push(text);
             }
+            _ => self.unknown = true,
         }
     }
 
@@ -595,33 +612,47 @@ impl Members {
     /// # Errors
     /// The error of `read`.
     pub(super) fn test<E>(self, mut read: impl FnMut(Key) -> Result<Expr, E>) -> Result<Expr, E> {
-        let mut any = Vec::with_capacity(3);
+        let listed = |value: Expr, items: &[String], element| {
+            in_hidden_set(value, items.iter().map(String::as_str), element)
+        };
+        let mut any = Vec::with_capacity(4);
         if !self.numbers.is_empty() {
-            any.push(read(Key::Number)?.is_in(self.numbers));
+            any.push(listed(
+                read(Key::Number)?,
+                &self.numbers,
+                SetElement::Numeric,
+            ));
         }
         if !self.flags.is_empty() {
-            any.push(read(Key::Flag)?.is_in(self.flags));
+            let flags = self
+                .flags
+                .into_iter()
+                .map(|b| cast(Expr::val(b), "boolean"));
+            any.push(read(Key::Flag)?.is_in(flags));
         }
-        if !self.texts.is_empty() || any.is_empty() {
-            let items = self.texts.len();
-            let mut tests = vec![read(Key::Text(Texts::Written))?.is_in(self.texts)];
-            for (kinds, instants) in [
-                (TemporalKinds::Date, self.dates),
-                (TemporalKinds::Time, self.times),
+        if !self.texts.is_empty() {
+            let written = read(Key::Text(Texts::Written))?;
+            let mut tests = vec![listed(written, &self.texts, SetElement::Text)];
+            for (kinds, items) in [
+                (TemporalKinds::Date, &self.dates),
+                (TemporalKinds::Time, &self.times),
             ] {
-                if instants.is_empty() {
+                if items.is_empty() {
                     continue;
                 }
+                let moment = read(Key::Moment(kinds))?;
+                let test = listed(moment, items, SetElement::Moment(kinds));
                 // An item of another class leaves the `OR` unknown where no item is equal.
-                let comparable = instants.len() == items;
-                let test = read(Key::Moment(kinds))?.is_in(instants);
-                tests.push(if comparable {
+                tests.push(if items.len() == self.texts.len() {
                     test
                 } else {
                     test.or(Expr::cust("NULL::boolean"))
                 });
             }
             any.push(by_class(tests));
+        }
+        if self.unknown {
+            any.push(Expr::cust("NULL::boolean"));
         }
         Ok(any
             .into_iter()

@@ -26,6 +26,7 @@ use ferroehr::config::profile::SpecProfile;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::types::PartyKind;
 use ferroehr::service::version_update::WriteRequest;
+use sea_query::PostgresQueryBuilder;
 use serde_json::{Value, json};
 use sqlx::Executor as _;
 
@@ -33,6 +34,7 @@ use crate::aql_range_anchor::{
     FROM_OBSERVATION, date_time, event_holding, lowered, rows, rows_fetched, timed_composition,
 };
 use crate::fixtures::{create_ehr, uv};
+use crate::service_aql_value_edges::dates;
 use crate::storage_plans::{aql_sql_with, assert_lookup_through, explain_aql, render, scans};
 use crate::typed_body::typed;
 
@@ -54,9 +56,10 @@ fn anchors(sql: &str) -> usize {
         .count()
 }
 
-/// A date/time also enters by the texts the same instant, or the same time of the
-/// day, may be stored as: one range per format for a day, the formats and the
-/// offsets for a time. A text of neither enters by itself (#8488).
+/// A date also enters by the texts the same instant may be stored as, one range
+/// per format for a day. A text that is no date enters by itself. One that may be
+/// a time, a year included, has no entry: no range holds the texts of a time at
+/// every offset (#8488).
 #[test]
 fn a_date_enters_by_the_texts_of_its_instant() {
     let value = format!("{ELEMENT}/value/value");
@@ -67,11 +70,13 @@ fn a_date_enters_by_the_texts_of_its_instant() {
         ("matches {'1950-01-01', '1960-01-01', 'alpha'}", 4, 1),
         ("= 'alpha'", 0, 1),
         ("= '120'", 0, 1),
-        ("= '123456'", 2, 1),
-        ("= '10:30:15'", 2, 1),
-        ("= '10:30'", 4, 1),
-        ("= '12'", 6, 1),
-        ("matches {'12', 'alpha'}", 6, 1),
+        ("= '1299'", 0, 1),
+        ("= '123456'", 0, 0),
+        ("= '10:30:15'", 0, 0),
+        ("= '10:30'", 0, 0),
+        ("= '12'", 0, 0),
+        ("= '2026'", 0, 0),
+        ("matches {'12', 'alpha'}", 0, 0),
         ("matches {'1930-01-01', '1970-01-01', '2010-01-01'}", 6, 1),
     ] {
         let filter = format!("{value} {test}");
@@ -86,6 +91,26 @@ fn a_date_enters_by_the_texts_of_its_instant() {
             "{filter}: the ranges\n{sql}"
         );
     }
+}
+
+/// The dates of a list are bound as one array and read once for the statement,
+/// so a list of 1,000 has the binds and the readings one of 200 has.
+#[test]
+fn a_long_list_of_dates_is_read_once() {
+    let shape = |count: usize| {
+        let aql = format!(
+            "SELECT c/uid/value {FROM_OBSERVATION} WHERE {ELEMENT}/value/value matches {{'{}'}}",
+            dates(count).join("', '")
+        );
+        let (sql, binds) = aql_sql_with(&aql, &params(), Vec::new(), None)
+            .sql
+            .build(PostgresQueryBuilder);
+        (sql.matches("openehr_timestamp(").count(), binds.0.len())
+    };
+    let (readings, binds) = shape(200);
+    assert_eq!(shape(1_000), (readings, binds));
+    assert!(readings < 10, "{readings} readings");
+    assert!(binds < 200, "{binds} binds");
 }
 
 /// The parameters the lists below bind.

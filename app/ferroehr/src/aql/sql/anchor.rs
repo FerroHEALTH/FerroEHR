@@ -14,8 +14,9 @@
 //!   strings, by its search text (`ext.node_search_text`,
 //!   `idx_node_hot_value_search`), and on the `value` member a text in plain
 //!   decimal form also by the number of an ordinal or a scale
-//!   (`ext.node_number`, `idx_node_hot_value_number`, #6090) and a date/time by
-//!   the texts it may be stored as (`super::instants`);
+//!   (`ext.node_number`, `idx_node_hot_value_number`, #6090) and a date by the
+//!   texts it may be stored as; a text that may be a time has no anchor
+//!   (`super::instants`);
 //! - the code of an `ELEMENT` value under `=` or `matches` over a list of
 //!   strings, the `defining_code` of a coded text or of an ordinal's symbol,
 //!   by `ext.node_code` (`idx_node_hot_value_code`);
@@ -69,6 +70,7 @@ use crate::db::iden::{Node, RelationshipTarget, VersionRow, VoHead};
 
 use super::Builder;
 use super::anchorable::Anchorable;
+use super::class::{TemporalKinds, reading};
 use super::expr::{binoper, call, col, derived_col, hot, iden};
 
 /// The RM type of the one structure node that carries a `value`, as a SQL
@@ -694,7 +696,7 @@ pub(super) fn text_leaf(steps: &[FragmentStep]) -> Option<TextLeaf> {
 /// The test that the text an index holds of the `ELEMENT` row `node` under
 /// `kind` is one of `texts`. On the `value` member a text in plain decimal form
 /// also reads the number of an ordinal or a scale ([`plain_decimal`]), and a
-/// date/time also the stored ones it equals (`super::instants`).
+/// date also the stored ones it equals (`super::instants`).
 pub(super) fn text_test(node: &str, kind: TextLeaf, texts: &[&str]) -> Expr {
     let (function, column) = match kind {
         TextLeaf::Code => ("node_code", Node::ValueCode),
@@ -753,14 +755,21 @@ pub(super) fn held_value(node: &str, function: &str, column: Node) -> Expr {
 /// `element`s and read through an initplan, so a custom plan sees the set no
 /// better than the generic plan does and the statement settles on the
 /// generic one (`PostgreSQL` docs, `PREPARE`, "Notes"; #6544).
-fn in_hidden_set<'a>(
+pub(super) fn in_hidden_set<'a>(
     value: Expr,
     members: impl Iterator<Item = &'a str>,
     element: SetElement,
 ) -> Expr {
     let template = match element {
-        SetElement::Text => "$1 = ANY(CAST((SELECT CAST($2 AS text[])) AS text[]))",
-        SetElement::Numeric => "$1 = ANY(CAST((SELECT CAST($2 AS numeric[])) AS numeric[]))",
+        SetElement::Text => "$1 = ANY(CAST((SELECT CAST($2 AS text[])) AS text[]))".to_owned(),
+        SetElement::Numeric => {
+            "$1 = ANY(CAST((SELECT CAST($2 AS numeric[])) AS numeric[]))".to_owned()
+        }
+        SetElement::Moment(kinds) => format!(
+            "$1 = ANY(CAST((SELECT array_agg({}) FROM unnest(CAST($2 AS text[])) AS listed(v)) \
+             AS timestamptz[]))",
+            reading(kinds, "listed.v")
+        ),
     };
     let members = Value::Array(
         ArrayType::String,
@@ -771,9 +780,11 @@ fn in_hidden_set<'a>(
 
 /// The element type the members of a hidden set are bound as.
 #[derive(Debug, Clone, Copy)]
-enum SetElement {
+pub(super) enum SetElement {
     Text,
     Numeric,
+    /// The date/time of these kinds that a text names, each text read once.
+    Moment(TemporalKinds),
 }
 
 /// Whether `text` is how a number renders as text, `-?digits[.digits]`: a
