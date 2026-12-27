@@ -33,7 +33,7 @@ use super::ir::{
     NodeConstraint, PathTarget, SUBJECT_IS_SELF, SourceId, StdPredicate, StructureStep, TypeSet,
     TypedLit,
 };
-use super::sql::class::{DATE_TIME_TYPES, text_member};
+use super::sql::class::{DATE_TIME_TYPES, compared_as};
 
 /// The variable → source bindings gathered from the FROM clause. Built by
 /// [`super::lower`]; consumed here to resolve identified-path roots.
@@ -586,7 +586,7 @@ fn apply_standard(
         )
         .into());
     }
-    let mut parts: Vec<String> = sp.path.parts.iter().map(|p| p.name.clone()).collect();
+    let parts: Vec<String> = sp.path.parts.iter().map(|p| p.name.clone()).collect();
     let value = bind_from_operand(&sp.operand)?;
     // `name/value = <text|param>` is the common name shortcut.
     if sp.op == CompOp::Eq && parts == ["name", "value"] {
@@ -620,17 +620,13 @@ fn apply_standard(
         });
         return Ok(());
     }
-    let mut leaf = leaf_typing(node.types, &parts, node.profile)?;
-    if let Some(member) = text_member(leaf.types.names()) {
-        parts.push(member.to_owned());
-        leaf.types = TypeSet::single("String");
-    }
+    let leaf = leaf_typing(node.types, &parts, node.profile)?;
     out.standard.push(StdPredicate {
         path: parts,
         op: sp.op,
         value,
+        coercion: compared_as(leaf.coercion, leaf.types.names()),
         types: leaf.types,
-        coercion: leaf.coercion,
         dated: leaf.dated,
         multi_valued: leaf.multi_valued,
     });

@@ -13,8 +13,9 @@ use crate::aql::error::{AqlError, SqlError};
 use crate::aql::ir::Coercion;
 
 use super::ValueMode;
-use super::class::{self, Stored, TemporalKinds, moment, temporal_kinds};
+use super::class::{self, Stored, TemporalKinds, moment};
 use super::expr::{as_text, call, cast};
+use super::partner::temporal_kinds;
 
 /// Apply the value coercion to a jsonb extraction base (QUERY master03
 /// §Comparison operators; `DV_ORDERED` ordered-magnitude via `ext.openehr_magnitude`).

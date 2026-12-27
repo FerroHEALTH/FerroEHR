@@ -24,7 +24,8 @@ use super::ir::{
     LikePattern, Link, Operand, OrderKey, PathTarget, QueryDomain, QueryIr, RmSource, SelectColumn,
     SelectValue, Source, SourceId, TypeSet, VersionScope, VersionSource,
 };
-use super::operand::{as_text, compared, comparison_coercion, retype_temporal};
+use super::operand::{as_text, comparison_coercion, read_as_text, retype_temporal};
+use super::sql::class::comparison;
 use super::version_path::{last_attestation, resolve_version_predicate};
 use crate::versioning::Kind;
 
@@ -554,10 +555,9 @@ impl Planner {
             IdentifiedExpr::Resolved(b) => Ok(Expr::Const(*b)),
             IdentifiedExpr::Exists(path) => Ok(Expr::Exists(analyze_path(path, &self.bindings)?)),
             IdentifiedExpr::Compare { lhs, op, rhs } => {
-                let lhs = compared(self.lower_compare_operand(lhs)?, false);
-                let mut rhs = compared(self.lower_terminal(rhs)?, false);
+                let mut lhs = self.lower_compare_operand(lhs)?;
+                let mut rhs = self.lower_terminal(rhs)?;
                 let coercion = comparison_coercion(&lhs, &rhs);
-                let mut lhs = lhs;
                 if coercion == Coercion::Temporal {
                     retype_temporal(&mut lhs);
                     retype_temporal(&mut rhs);
@@ -577,8 +577,8 @@ impl Planner {
                 },
             }),
             IdentifiedExpr::Matches { path, operand } => {
-                let target = as_text(analyze_path(path, &self.bindings)?, false);
-                let coercion = target.coercion();
+                let target = analyze_path(path, &self.bindings)?;
+                let coercion = comparison(&target);
                 let values = match operand {
                     MatchesOperand::ValueList(items) => items
                         .iter()
@@ -641,7 +641,7 @@ impl Planner {
                     .map(|a| {
                         let arg = self.lower_terminal(a)?;
                         Ok(match func {
-                            BuiltinFunction::String(_) => compared(arg, true),
+                            BuiltinFunction::String(_) => read_as_text(arg),
                             _ => arg,
                         })
                     })

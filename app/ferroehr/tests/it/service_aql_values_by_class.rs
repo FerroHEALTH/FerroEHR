@@ -12,8 +12,10 @@
 //! - `MIN` and `MAX` answer the extreme by class, and its type (§MIN, §MAX;
 //!   #8490).
 //! - `matches` is the `OR` of the equalities with its items (§matches; #8494).
-//! - A whole text or code compares by its string, never by its JSON (§LIKE;
-//!   #8495).
+//! - A whole text, code or Boolean is unknown to a literal and never read by its
+//!   JSON (#8495), and the `value` of a date/time compares by its text with a
+//!   string that names none. AQL is silent on both; the answer of the earlier
+//!   candidates stays.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -182,7 +184,29 @@ pub(crate) fn set(names: &[&str]) -> BTreeSet<String> {
 async fn the_value_of_an_element_compares_by_its_class() {
     let (_db, svc) = crate::fixtures::service().await;
     let ehr = seeded(&svc, every_value()).await;
-    let cases: [(&str, &[&str]); 19] = [
+    let cases: [(&str, &[&str]); 21] = [
+        // NOTE: AQL is silent on a date/time beside a string that names none; the answer of
+        // the earlier candidates stays: every `value` that is a String compares by its text.
+        ("< '2'", &["text_ten", "time"]),
+        (
+            "!= 'beta'",
+            &[
+                "coded",
+                "text_date",
+                "text_ten",
+                "date",
+                "month",
+                "basic",
+                "east",
+                "utc",
+                "time",
+                "duration",
+                "nine",
+                "ten",
+                "scale",
+                "yes",
+            ],
+        ),
         (
             "> '2026-06-01T08:30:00Z'",
             &["basic", "text_date", "text", "coded", "duration"],
@@ -235,25 +259,28 @@ async fn the_value_of_an_element_compares_by_its_class() {
     assert_eq!(got, set(&["nine"]), "{negated}");
 }
 
-/// The whole data value compares as the value it holds does, and a whole text by
-/// its string (#8495).
+/// The whole data value compares with a literal of its kind, a number or a
+/// date/time, and with no other: AQL is silent on a whole text, Boolean or
+/// duration beside a string or a Boolean, and the answer of the earlier
+/// candidates stays (#5751, #8495). `LIKE` reads its string (§LIKE).
 #[tokio::test]
 async fn a_whole_value_compares_by_its_class() {
     let (_db, svc) = crate::fixtures::service().await;
     let ehr = seeded(&svc, every_value()).await;
-    let cases: [(&str, &[&str]); 12] = [
-        (
-            "> '2026-06-01T08:30:00Z'",
-            &["basic", "text_date", "text", "coded"],
-        ),
+    let cases: [(&str, &[&str]); 16] = [
+        ("> '2026-06-01T08:30:00Z'", &["basic"]),
         ("= '2026-06-01T08:00:00Z'", &["east", "utc"]),
-        ("= 'beta'", &["text"]),
-        ("!= 'beta'", &["coded", "text_date", "text_ten", "duration"]),
+        ("= '2026-06-01T09:00:00Z'", &["basic"]),
+        ("= 'beta'", &[]),
+        ("!= 'beta'", &[]),
+        ("< '2'", &[]),
+        ("= 'P1D'", &[]),
         ("= 10", &["ten", "count"]),
         ("> 9", &["ten", "scale", "count", "duration"]),
         ("= '10:30:00'", &["time"]),
-        ("= true", &["yes"]),
+        ("= true", &[]),
         ("!= true", &[]),
+        ("< true", &[]),
         ("LIKE '2026-06-01T*'", &["text_date", "east", "utc"]),
         ("LIKE '*DV_*'", &[]),
         ("LIKE 'gam*'", &["coded"]),
@@ -263,6 +290,11 @@ async fn a_whole_value_compares_by_its_class() {
         let got = kept(&svc, &ehr, &condition, &BTreeMap::new()).await;
         assert_eq!(got, set(want), "{condition}");
     }
+    for test in ["= 'beta'", "< '2'", "= true", "matches {'beta', true}"] {
+        let negated = format!("NOT {WHOLE} {test}");
+        let got = kept(&svc, &ehr, &negated, &BTreeMap::new()).await;
+        assert_eq!(got, set(&[]), "{negated}");
+    }
 }
 
 /// `matches` answers the rows of the `OR` of its equalities, under `NOT` too,
@@ -271,7 +303,9 @@ async fn a_whole_value_compares_by_its_class() {
 async fn matches_is_the_or_of_its_equalities() {
     let (_db, svc) = crate::fixtures::service().await;
     let ehr = seeded(&svc, every_value()).await;
-    let lists: [&[Value]; 11] = [
+    let lists: [&[Value]; 13] = [
+        &[json!("beta"), json!("10:30")],
+        &[json!("beta"), json!("2026-03-01"), json!("11:00")],
         &[json!("103000"), json!("2026-04")],
         &[json!("P1D"), json!("10")],
         &[json!("1030"), json!("2026"), json!("beta")],
@@ -443,7 +477,9 @@ async fn two_paths_compare_by_the_class_both_have() {
         (">=", "<="),
     ];
     // `number_kinds` is an ordinal and a count, which are not strictly comparable.
-    let greater = ["ordinals", "counts", "quantities", "dates", "texts"];
+    // Two whole texts are unknown to each other: AQL is silent, and the answer of the earlier
+    // candidates stays.
+    let greater = ["ordinals", "counts", "quantities", "dates"];
     for (inner, held) in [
         // A count and a quantity have no `value`.
         ("/value", &["ordinals", "dates", "texts"][..]),
@@ -469,6 +505,55 @@ async fn two_paths_compare_by_the_class_both_have() {
     }
 }
 
+/// The string of one path is to a date/time of another what the literal of it
+/// is: an instant where it names one, and a text where it names none. AQL is
+/// silent on it; the answer of the earlier candidates stays (#8489).
+#[tokio::test]
+async fn a_string_of_another_path_compares_as_its_literal() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let date = |value: &str| data_value("DV_DATE", &json!(value));
+    let ehr = seeded(
+        &svc,
+        vec![
+            pair("unknown", date("2026-06-01"), text("unknown")),
+            pair("before", date("2026-06-01"), text("2026-06-02")),
+            pair(
+                "same",
+                date_time("2026-06-01T10:00:00+02:00"),
+                text("2026-06-01T08:00:00Z"),
+            ),
+            // A time is unknown to a date, written as either.
+            pair(
+                "time",
+                data_value("DV_TIME", &json!("10:30:00")),
+                text("2026-06-01"),
+            ),
+            pair("number", ordinal(10), text("unknown")),
+        ],
+    )
+    .await;
+    let (one, other) = (format!("{WHOLE}/value"), format!("{OTHER}/value"));
+    for (op, mirror, want) in [
+        ("<", ">", &["unknown", "before"][..]),
+        ("!=", "!=", &["unknown", "before"]),
+        ("=", "=", &["same"]),
+        ("<=", ">=", &["unknown", "before", "same"]),
+        (">", "<", &[]),
+    ] {
+        for condition in [
+            format!("{one} {op} {other}"),
+            format!("{other} {mirror} {one}"),
+        ] {
+            let got = kept(&svc, &ehr, &condition, &BTreeMap::new()).await;
+            assert_eq!(got, set(want), "{condition}");
+        }
+    }
+    // The whole date/time beside a string has no text to fall back on.
+    let whole = format!("{WHOLE} <= {OTHER}/value");
+    let got = kept(&svc, &ehr, &whole, &BTreeMap::new()).await;
+    assert_eq!(got, set(&["before", "same"]), "{whole}");
+}
+
 /// A date/time of an ELEMENT compares with one the RM types and with a
 /// function, on either side, and two entries compare as one does (#8489).
 #[tokio::test]
@@ -486,20 +571,48 @@ async fn a_path_compares_with_a_typed_path_and_a_function() {
         .as_array_mut()
         .expect("the content is a list")
         .push(second);
-    let ehr = seeded(&svc, vec![early, number, two]).await;
+    // AQL is silent on a date kept in a text; the answer of the earlier candidates stays.
+    let mut kept_in_a_text = holding("text", text("2019-01-01"));
+    kept_in_a_text["context"]["start_time"] = date_time("2026-06-01T09:00:00Z");
+    let mut word = holding("word", text("unknown"));
+    word["context"]["start_time"] = date_time("2026-06-01T09:00:00Z");
+    let ehr = seeded(&svc, vec![early, number, two, kept_in_a_text, word]).await;
     let none = BTreeMap::new();
     for (condition, want) in [
         (
             format!("{INNER} < c/context/start_time/value"),
-            &["early"][..],
+            &["early", "text"][..],
         ),
-        (format!("c/context/start_time/value > {INNER}"), &["early"]),
+        (
+            format!("c/context/start_time/value > {INNER}"),
+            &["early", "text"],
+        ),
+        (
+            format!("c/context/start_time > {INNER}"),
+            &["early", "text"],
+        ),
+        // A string that names no date compares with the text of one, on either side.
+        (format!("{INNER} > c/context/start_time/value"), &["word"]),
+        (format!("c/context/start_time/value < {INNER}"), &["word"]),
+        (
+            format!("{INNER} != c/context/start_time/value"),
+            &["early", "text", "word"],
+        ),
+        (
+            format!("{INNER} > c/context/start_time/value AND {INNER} < '9999-12-31'"),
+            &[],
+        ),
+        (format!("{WHOLE} != c/context/start_time/value"), &["early"]),
+        (format!("c/context/start_time < {INNER}"), &[]),
         (format!("{WHOLE} < c/context/start_time"), &["early"]),
         (format!("{WHOLE} >= c/context/start_time"), &[]),
         (format!("{INNER} = c/name/value"), &[]),
         (format!("{WHOLE} > NOW()"), &[]),
         (format!("{WHOLE} != NOW()"), &["early"]),
-        (format!("{INNER} != NOW()"), &["early", "number", "two"]),
+        (
+            format!("{INNER} != NOW()"),
+            &["early", "number", "two", "text", "word"],
+        ),
         (format!("{INNER} >= LENGTH(c/name/value)"), &["two"]),
     ] {
         let got = kept(&svc, &ehr, &condition, &none).await;
@@ -513,10 +626,12 @@ async fn a_path_compares_with_a_typed_path_and_a_function() {
     assert_eq!(rows(&svc, &ehr, &between, &none).await, [json!(["two"])]);
 }
 
-/// A whole text or code a path always names compares by its string, in `WHERE`
-/// and in a class predicate, and orders by it (#8495).
+/// A whole text or code a path always names is unknown to a literal, in `WHERE`
+/// and in a class predicate, under `!=` and `NOT` too: AQL is silent, `=` keeps
+/// the answer of the earlier candidates, and `!=` kept every row by the JSON
+/// (#8495). Two of them are unknown to each other, and an order goes by the string.
 #[tokio::test]
-async fn a_whole_text_or_code_compares_by_its_string() {
+async fn a_whole_text_or_code_is_unknown_to_a_literal() {
     let (_db, svc) = crate::fixtures::service().await;
     let ehr = seeded(
         &svc,
@@ -528,15 +643,26 @@ async fn a_whole_text_or_code_compares_by_its_string() {
     .await;
     let none = BTreeMap::new();
     for (condition, want) in [
-        ("c/name = 'Report'", &["Report"][..]),
-        ("c/name != 'Report'", &["Letter"]),
-        ("c/name matches {'Report', 'Other'}", &["Report"]),
+        ("c/name = 'Report'", &[][..]),
+        ("c/name != 'Report'", &[]),
+        ("NOT c/name = 'Report'", &[]),
+        ("c/name matches {'Report', 'Other'}", &[]),
+        ("NOT c/name matches {'Report', 'Other'}", &[]),
+        ("c/name != 5", &[]),
+        ("c/name > 'M'", &[]),
+        ("c/name != CONCAT('Rep', 'ort')", &[]),
+        ("c/name != c/name/value", &[]),
+        ("c/language = 'en'", &[]),
+        ("c/language != 'en'", &[]),
+        ("c/name/value = 'Report'", &["Report"]),
+        ("c/name/value != 'Report'", &["Letter"]),
+        ("c/language/code_string = 'en'", &["Report", "Letter"]),
+        ("c/name = o/name", &[]),
+        ("c/name != o/name", &[]),
+        ("c/name = c/name", &[]),
         ("c/name LIKE 'Rep*'", &["Report"]),
         ("c/name LIKE '*DV_TEXT*'", &[]),
-        ("c/language = 'en'", &["Report", "Letter"]),
-        ("c/language != 'en'", &[]),
         ("LENGTH(c/name) = 6", &["Report", "Letter"]),
-        ("c/name > 'M'", &["Report"]),
     ] {
         assert_eq!(
             kept(&svc, &ehr, condition, &none).await,
@@ -544,8 +670,37 @@ async fn a_whole_text_or_code_compares_by_its_string() {
             "{condition}"
         );
     }
-    let class = "SELECT c/name/value FROM EHR e CONTAINS COMPOSITION c[name != 'Report']";
-    assert_eq!(rows(&svc, &ehr, class, &none).await, [json!(["Letter"])]);
+    for (from, want) in [
+        ("COMPOSITION c[name = 'Report']", &[][..]),
+        ("COMPOSITION c[name != 'Report']", &[]),
+        (
+            "COMPOSITION c[name/value != 'Report']",
+            &[json!(["Letter"])],
+        ),
+        (
+            "VERSION v CONTAINS COMPOSITION c WHERE v/commit_audit/description = 'x'",
+            &[],
+        ),
+        (
+            "VERSION v CONTAINS COMPOSITION c WHERE v/commit_audit/description != 5",
+            &[],
+        ),
+        (
+            "VERSION v[commit_audit/description = 'x'] CONTAINS COMPOSITION c",
+            &[],
+        ),
+        (
+            "VERSION v[commit_audit/description != 'x'] CONTAINS COMPOSITION c",
+            &[],
+        ),
+        (
+            "VERSION v[commit_audit/reason != 'x'] CONTAINS COMPOSITION c",
+            &[],
+        ),
+    ] {
+        let aql = format!("SELECT c/name/value FROM EHR e CONTAINS {from}");
+        assert_eq!(rows(&svc, &ehr, &aql, &none).await, want, "{aql}");
+    }
     let ordered = format!("SELECT c/name/value {FROM} ORDER BY c/name DESC");
     assert_eq!(
         rows(&svc, &ehr, &ordered, &none).await,
@@ -563,7 +718,7 @@ async fn a_predicate_compares_the_value_by_its_class() {
     for (predicate, want) in [
         ("value/value = '2026-06-01T08:00:00Z'", &["east", "utc"][..]),
         ("value/value > 9", &["ten", "scale"]),
-        ("value = 'beta'", &["text"]),
+        ("value = 'beta'", &[]),
     ] {
         let aql = format!("SELECT c/name/value {FROM} CONTAINS ELEMENT el[{predicate}]");
         let got: BTreeSet<String> = rows(&svc, &ehr, &aql, &none)

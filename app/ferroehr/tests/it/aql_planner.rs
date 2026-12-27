@@ -1472,16 +1472,22 @@ fn raw_leaf_numeric_comparison_dispatches_to_numeric() {
     );
 }
 
-/// the same mixed-type leaf compared to a *string* literal stays on the
+/// the `value` of a mixed-type leaf compared to a *string* literal stays on the
 /// text path (no numeric guard), and reads the text of a JSON scalar only,
-/// never a whole data value's serialized JSON (#5751).
+/// never a whole data value's serialized JSON (#5751); the whole value has no
+/// such text, so the statement reads nothing to learn that it is unknown.
 #[test]
 fn raw_leaf_text_comparison_stays_text() {
-    let sql = build_sql(
-        "SELECT o/name/value FROM EHR e CONTAINS \
-         OBSERVATION o[openEHR-EHR-OBSERVATION.bp.v1] \
-         WHERE o/data[at0001]/events[at0006]/data/items[at0004]/value = 'x'",
-    );
+    let compared = |leaf: &str| {
+        build_sql(&format!(
+            "SELECT o/name/value FROM EHR e CONTAINS \
+             OBSERVATION o[openEHR-EHR-OBSERVATION.bp.v1] \
+             WHERE o/data[at0001]/events[at0006]/data/items[at0004]/{leaf} = 'x'"
+        ))
+    };
+    let whole = compared("value");
+    assert!(!whole.contains("jsonb_typeof"), "{whole}");
+    let sql = compared("value/value");
     assert!(
         !sql.contains("= 'number'") && !sql.contains("openehr_magnitude"),
         "a text comparison must not use the numeric guard"

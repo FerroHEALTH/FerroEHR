@@ -22,8 +22,9 @@ use std::collections::BTreeSet;
 use jiff::civil::Date;
 use sea_query::{Expr, ExprTrait as _};
 
-use super::class::{TemporalKinds, moment, temporal_kinds};
+use super::class::{TemporalKinds, moment};
 use super::listed::{SetElement, in_hidden_set};
+use super::partner::temporal_kinds;
 
 /// The minutes a stored offset, or the session's own, moves a local time from
 /// UTC at most: ISO 8601 offsets run from -12:00 to +14:00, taken wider here.

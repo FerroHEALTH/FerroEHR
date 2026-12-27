@@ -25,8 +25,10 @@ use crate::aql::error::AqlError;
 use crate::aql::ir::{Source, VersionMetaPredicate, VersionScope};
 use crate::db::iden::{VersionRow, VoHead};
 
+use super::class::Candidates;
 use super::coerce::coerce_rhs;
 use super::expr::{binoper, col, iden};
+use super::partner::by_class;
 use super::{Builder, ValueMode};
 
 /// Where [`bind_head`] puts the head row.
@@ -222,7 +224,12 @@ impl Builder<'_> {
     /// [`AqlError`] for a field or a value that does not compare.
     fn keep_versions(&mut self, voa: &str, p: &VersionMetaPredicate) -> Result<(), AqlError> {
         let kind = p.field.coercion();
-        let value = coerce_rhs(self.bind_value(&p.value)?, kind)?;
+        let value = self.bind_value(&p.value)?;
+        if Candidates::of_field(p.field).incomparable() {
+            self.q.and_where(by_class(Vec::new()));
+            return Ok(());
+        }
+        let value = coerce_rhs(value, kind)?;
         let field = self.version_field(voa, p.field, ValueMode::Value(kind))?;
         self.q.and_where(field.binary(binoper(p.op), value));
         Ok(())

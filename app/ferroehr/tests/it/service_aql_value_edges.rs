@@ -103,6 +103,7 @@ async fn a_text_that_is_no_date_fails_no_query() {
         .collect();
     stored.push(holding("date", data_value("DV_DATE", &json!("2026-06-01"))));
     stored.push(holding("time", data_value("DV_TIME", &json!("10:30:00"))));
+    stored.push(holding("later", data_value("DV_TIME", &json!("13:00:00"))));
     stored.push(holding("number", ordinal(3)));
     let ehr = seeded(&svc, stored).await;
     for (condition, want) in [
@@ -193,6 +194,11 @@ async fn a_time_equals_itself_in_every_format() {
             ("= '10'", &["hour"], &["score"]),
         ] {
             let mut want = [times, others].concat();
+            // AQL is silent on a whole text beside a string; the answer of the earlier
+            // candidates stays: unknown.
+            if path == WHOLE {
+                want.retain(|name| !["code", "score"].contains(name));
+            }
             // The number of an ordinal compares with a string as it is written
             // where the path ends on the number itself (#6090).
             if path == INNER && ["!= '20:26'", "= '10'", "matches {'08:00Z', '10'}"].contains(&test)
@@ -218,10 +224,11 @@ async fn a_time_equals_itself_in_every_format() {
     }
 }
 
-/// A text beside a time compares by the text (QUERY master03 is silent: our own
-/// design), so a query for the times after one bounds them above by `24:00`.
+/// The string of a text beside a time compares by the text, and the whole text
+/// is unknown to it, so the times after one are asked for on the whole value.
+/// AQL is silent on both; the answers of the earlier candidates stay.
 #[tokio::test]
-async fn times_are_kept_apart_from_texts_by_the_end_of_the_day() {
+async fn times_are_kept_apart_from_texts_by_the_whole_value() {
     let (_db, svc) = crate::fixtures::service().await;
     let time = |value: &str| data_value("DV_TIME", &json!(value));
     let ehr = seeded(
@@ -233,10 +240,12 @@ async fn times_are_kept_apart_from_texts_by_the_end_of_the_day() {
         ],
     )
     .await;
-    let after = format!("{WHOLE} > '10:30'");
-    keeps(&svc, &ehr, &after, &["late", "text"]).await;
-    let within = format!("({after} AND {WHOLE} < '24:00')");
-    keeps(&svc, &ehr, &within, &["late"]).await;
+    keeps(&svc, &ehr, &format!("{INNER} > '10:30'"), &["late", "text"]).await;
+    keeps(&svc, &ehr, &format!("{WHOLE} > '10:30'"), &["late"]).await;
+    // A time is unknown to a date, and its text is another than the date's.
+    keeps(&svc, &ehr, &format!("{INNER} != '2026-06-01'"), &["text"]).await;
+    let not_the_text = format!("NOT {INNER} LIKE '2026-06-01'");
+    keeps(&svc, &ehr, &not_the_text, &["early", "late", "text"]).await;
 }
 
 /// The first `count` of the days 1 to 28 of every month from 1990 on.
@@ -249,8 +258,9 @@ pub(crate) fn dates(count: usize) -> Vec<String> {
 }
 
 /// A date-time equals the same instant at the farthest offsets either way and
-/// in either format; a long list of dates finds each; and a string that is no
-/// date is unknown to a date, under `!=` too.
+/// in either format; a long list of dates finds each; and a string that names no
+/// date is another text than a date's: AQL is silent, and the answer of the
+/// earlier candidates stays.
 #[tokio::test]
 async fn an_instant_is_found_at_every_offset() {
     let (_db, svc) = crate::fixtures::service().await;
@@ -278,14 +288,17 @@ async fn an_instant_is_found_at_every_offset() {
     long.push("2026-06-01T10:00:00Z".to_owned());
     let long = format!("{INNER} matches {{'{}'}}", long.join("', '"));
     let of_the_long = [same, &["birth"]].concat();
+    let dated = [same, &["other", "birth"]].concat();
+    let every_one: Vec<&str> = dated.iter().copied().chain(["text"]).collect();
     for (condition, want) in [
         (format!("{INNER} = '2026-06-01T10:00:00Z'"), same),
         (format!("{INNER} = '2026-06-02T00:00:00+14:00'"), same),
         (format!("{INNER} = '20260531T220000-1200'"), same),
         (format!("{WHOLE} = '2026-06-01T10Z'"), same),
-        (format!("{INNER} != 'unknown'"), &[]),
-        (format!("NOT {INNER} = 'unknown'"), &[]),
-        (format!("{INNER} != 'known'"), &["text"]),
+        (format!("{INNER} != 'unknown'"), &dated),
+        (format!("NOT {INNER} = 'unknown'"), &dated),
+        (format!("{INNER} != 'known'"), &every_one),
+        (format!("{WHOLE} != 'known'"), &[]),
         (
             format!("{INNER} != '2026-06-01T10:00:00Z'"),
             &["other", "birth", "text"],
@@ -363,8 +376,9 @@ async fn two_whole_values_compare_only_where_the_rm_compares_them() {
             format!("{WHOLE} >= 10 AND {WHOLE}/units = 'mg'"),
             &["units", "systems", "milligrams", "ucum"],
         ),
-        // A duration equals the text it is written as, on either path.
-        (format!("{WHOLE} = 'P1D'"), &["duration_quantity"]),
+        // The `value` of a duration is a string and the whole one none: AQL is silent, and the
+        // answer of the earlier candidates stays.
+        (format!("{WHOLE} = 'P1D'"), &[]),
         (format!("{WHOLE} LIKE 'P1D'"), &["duration_quantity"]),
         (format!("{WHOLE}/value = 'P1D'"), &["duration_quantity"]),
     ] {

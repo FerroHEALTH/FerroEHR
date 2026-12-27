@@ -53,6 +53,7 @@ use crate::db::iden::Node;
 use super::class::{self, Candidates, Stored, Truth};
 use super::expr::{binoper, hot, iden};
 use super::from::{BoundTable, attribute_child, binding_rows};
+use super::partner::by_class;
 use super::select::bindable_leaf;
 use super::value::ItemWalk;
 use super::{Builder, StepBinding, ValueMode};
@@ -378,6 +379,9 @@ impl Builder<'_> {
         let Some((mode, test)) = self.value_test(expr)? else {
             return Ok(None);
         };
+        if !matches!(expr, ir::Expr::Like { .. }) && Candidates::of(target).incomparable() {
+            return Ok(Some(by_class(Vec::new())));
+        }
         let (walk, _) = self.attestation_walk(leaf, mode)?;
         // NOTE: AQL 1.1.0 (QUERY master03 §WHERE) is silent; FerroEHR's own decision
         // reads `v/attestations/is_pending = true` as "some attestation matches".
