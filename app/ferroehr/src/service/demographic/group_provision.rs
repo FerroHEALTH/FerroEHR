@@ -47,6 +47,7 @@ use crate::party_binding::provisioned::{self, GroupClient, GroupFilter, GroupRow
 use crate::party_binding::rows::HeldMembership;
 use crate::service::FerroEhrService;
 use crate::service::demographic::mapped_write::{clear_mapped_value, name_coded};
+use crate::service::demographic::scim_written::ScimWritten;
 use crate::service::demographic::support;
 use crate::service::demographic::types::PartyKind;
 use crate::service::demographic::user_write::{ScimCommit, UserWriteError};
@@ -191,7 +192,7 @@ impl FerroEhrService {
         &self,
         writer: GroupWriter<'_>,
         state: GroupState,
-    ) -> Result<ProvisionedGroup, ServiceError> {
+    ) -> Result<ScimWritten<ProvisionedGroup>, ServiceError> {
         let mapping = self.scim_group_mapping()?;
         if state.care_team {
             require_care_writer()?;
@@ -242,13 +243,8 @@ impl FerroEhrService {
         self.commit_scim(commit, changes)
             .await
             .map_err(service_error)?;
-        self.provisioned_group(writer.client, id)
-            .await?
-            .ok_or_else(|| {
-                ServiceError::exception(format!(
-                    "the Group {id} the SCIM client created is not found among its Groups"
-                ))
-            })
+        let read_back = self.provisioned_group(writer.client, id);
+        Ok(ScimWritten::of(id, None, read_back).await)
     }
 
     /// The change that adds (`join`) a membership of the `PERSON` `member` in
