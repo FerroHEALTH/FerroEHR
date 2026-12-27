@@ -16,6 +16,7 @@ use openehr_rm::v1_2::ehr_extract::common::extract::Extract;
 
 use crate::admin_fixture::archive_dir;
 use crate::fixtures::{folder, seed_extract_ehr, service, uv};
+use crate::whole_repository::WholeRepository as _;
 
 /// How many live hierarchies `ehr` holds.
 async fn hierarchies(pool: &PgPool, ehr: EhrId) -> i64 {

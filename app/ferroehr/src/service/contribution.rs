@@ -305,9 +305,9 @@ async fn lock_set(
 /// The `VERSIONED_COMPOSITION` cross-version rejections (RM ehr
 /// `versioned_composition.adoc`), that of another template, the `409` of a
 /// second object of what an EHR holds one of ([`refuse_second`]), the folder
-/// item-reference violations (judged AFTER the set's own inserts so the verdict never depends on member order; a
-/// violation rolls the whole set back), and the commit-engine
-/// placement/storage/signing errors.
+/// item-reference violations (judged AFTER the set's own inserts so the
+/// verdict never depends on member order; a violation rolls the whole set
+/// back), and the commit-engine placement/storage/signing errors.
 async fn write_contribution(
     cx: &FerroEhrService,
     ehr_id: Option<EhrId>,

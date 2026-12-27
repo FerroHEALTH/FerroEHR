@@ -12,6 +12,11 @@
 //! design. ITS-REST overview §openehr-version has `POST` and `PUT` run as the
 //! CONTRIBUTION does, so one rule holds for all three.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "a test holds a row on a raw pool connection, outside any request"
+)]
+
 use axum::Router;
 use http::StatusCode;
 use serde_json::{Value, json};
