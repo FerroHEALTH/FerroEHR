@@ -195,6 +195,22 @@ async fn a_restricted_object_is_refused_on_every_read_and_write_path() {
             .expect_err("a write to a restricted object is refused");
     assert!(matches!(&write, ServiceError::Restricted(_)));
 
+    // An EHR Extract that brings the next version of it is a write too.
+    let next = crate::extract_parties::item(
+        "X_VERSIONED_EHR_STATUS",
+        status_vo.0,
+        &[crate::extract_parties::received(
+            status_vo.0,
+            2,
+            &update_body,
+        )],
+    );
+    let next = crate::extract_parties::extract_of(&[next]);
+    let import = Box::pin(svc.import_ehr_extract(ehr_id, next, &Unscoped))
+        .await
+        .expect_err("an import onto a restricted object is refused");
+    assert!(matches!(&import, ServiceError::Restricted(_)));
+
     // The stored rows are untouched: a restriction limits processing, it does
     // not remove anything.
     let versions: i64 = sqlx::query_scalar("SELECT count(*) FROM version WHERE vo_id = $1")

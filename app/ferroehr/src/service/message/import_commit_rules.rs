@@ -1,0 +1,169 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! What an EHR Extract import writes into an EHR that exists, held to what a
+//! commit of the same into that EHR is held to: the active status of the EHR (RM
+//! ehr master04 §EHR Active Status), the restriction of processing (GDPR
+//! Art. 18(2), `docs/law/eu/gdpr/text.html`) and the policies and rules of its
+//! `EHR_ACCESS` (RM ehr `ehr_access.adoc`).
+//!
+//! RM EHR Extract says nothing of the rules of the receiver, so an import has no
+//! exception from them: our own design. A clone makes the EHR it writes into, which
+//! holds no mark and no rule of its own yet, so it is not judged here (#5513).
+
+#![expect(
+    clippy::disallowed_types,
+    reason = "owner-approved 2026-08-03 (#1694 family 3): EHR-Extract/dump-load compose over \
+              verbatim stored content (RM common master06 §Copying)"
+)]
+
+use std::collections::{BTreeSet, HashMap};
+
+use serde_json::Value;
+use sqlx::PgConnection;
+
+use crate::access_eval::scope::{Item, Object};
+use crate::error::ServiceError;
+use crate::ids::{EhrId, VoId};
+use crate::storage::ehr_repo::restriction_and_revision;
+use crate::storage::marks::restricted_among;
+use crate::storage::version_repo::meta::object_owners;
+use crate::storage::version_repo::placement::tx_now;
+use crate::versioning::Kind;
+use crate::versioning::change::precondition::not_modifiable_error;
+use crate::versioning::episode::placed;
+use crate::versioning::import::{ImportContainer, ImportVersion};
+use crate::versioning::origins::origins;
+use crate::versioning::restriction::{Known, WriteGate, ensure_not_restricted_tx};
+use crate::versioning::stated::named_by;
+
+/// Refuses an import of `containers` into the EHR `ehr_id` that a commit of one
+/// of them would be refused, before anything of the extract is stored.
+///
+/// `tx` holds the EHR row lock, which a restriction, its lift and a change of
+/// `is_modifiable` wait for, so what is read here holds until the import commits.
+/// Each version is judged and not the last one alone, since each is read by what
+/// it states itself.
+///
+/// # Errors
+/// - [`ServiceError::Conflict`] (`409`) for content into an EHR that is not
+///   `modifiable`, unless the extract makes it modifiable again.
+/// - [`ServiceError::Restricted`] (`403`) when the EHR or an object is under a
+///   restriction of processing.
+/// - [`ServiceError::NotFound`] (`404`) and [`ServiceError::Forbidden`] (`403`) of
+///   the access evaluator, as `ensure_not_restricted_tx` and
+///   `WriteGate::admit_written` answer them.
+pub(super) async fn check_writes(
+    tx: &mut PgConnection,
+    ehr_id: EhrId,
+    modifiable: bool,
+    containers: &[ImportContainer],
+) -> Result<(), ServiceError> {
+    if !modifiable && writes_content_without_reactivating(containers) {
+        return Err(not_modifiable_error(ehr_id));
+    }
+    let ids: Vec<VoId> = containers.iter().map(|container| container.vo_id).collect();
+    let owners: HashMap<VoId, Option<EhrId>> = object_owners(tx, &ids).await?.into_iter().collect();
+    let restricted: BTreeSet<VoId> = restricted_among(tx, &ids).await?.into_iter().collect();
+    let known = Known {
+        now: None,
+        restriction: Some(restriction_and_revision(tx, ehr_id).await?),
+        object_restricted: None,
+    };
+    let recorded = tx_now(tx).await?;
+    let mut creating: Option<Option<WriteGate>> = None;
+    for container in containers {
+        let vo_id = container.vo_id;
+        if owners.get(&vo_id) == Some(&Some(ehr_id)) {
+            let known = Known {
+                object_restricted: Some(restricted.contains(&vo_id)),
+                ..known.clone()
+            };
+            let gate = Box::pin(ensure_not_restricted_tx(
+                tx,
+                Some(ehr_id),
+                Some(vo_id),
+                &known,
+            ))
+            .await?;
+            admit_versions(gate.as_ref(), container, recorded)?;
+            continue;
+        }
+        if creating.is_none() {
+            let gate = ensure_not_restricted_tx(tx, Some(ehr_id), None, &known);
+            creating = Some(Box::pin(gate).await?);
+        }
+        admit_versions(
+            creating.as_ref().and_then(Option::as_ref),
+            container,
+            recorded,
+        )?;
+    }
+    Ok(())
+}
+
+/// Whether `containers` write content and do not make the EHR modifiable, the
+/// rule a CONTRIBUTION is held to
+/// (`crate::versioning::contribution::needs_content_write_permission`). The
+/// `EHR_STATUS` counts by the version the import puts in force.
+fn writes_content_without_reactivating(containers: &[ImportContainer]) -> bool {
+    let (statuses, content): (Vec<_>, Vec<_>) = containers
+        .iter()
+        .partition(|container| container.kind == Kind::EhrStatus);
+    let reactivates = statuses.iter().any(|status| {
+        status
+            .head()
+            .and_then(|head| head.data.get("is_modifiable"))
+            .and_then(Value::as_bool)
+            == Some(true)
+    });
+    !content.is_empty() && !reactivates
+}
+
+/// Judges the content of each version of `container` by `gate`, the verdict of
+/// the EHR it is written into, as committed at `recorded`; a deleted version has
+/// none.
+///
+/// # Errors
+/// The refusal of `WriteGate::admit_written`, and that of a malformed episode.
+fn admit_versions(
+    gate: Option<&WriteGate>,
+    container: &ImportContainer,
+    recorded: jiff::Timestamp,
+) -> Result<(), ServiceError> {
+    let Some(gate) = gate else {
+        return Ok(());
+    };
+    let versions = container.versions.iter();
+    for version in versions.filter(|version| !version.data.is_null()) {
+        admit_version(gate, container, version, recorded)?;
+    }
+    Ok(())
+}
+
+/// Judges one `version` of `container` by the facts its rows will hold.
+///
+/// # Errors
+/// As `admit_versions`.
+fn admit_version(
+    gate: &WriteGate,
+    container: &ImportContainer,
+    version: &ImportVersion,
+    recorded: jiff::Timestamp,
+) -> Result<(), ServiceError> {
+    let data = &*version.data;
+    let origins = origins(&version.creating_system_id, data);
+    let episodes = if container.kind == Kind::Composition {
+        placed(data)?
+    } else {
+        Vec::new()
+    };
+    gate.admit_written(&Item::Object(Object {
+        vo_id: container.vo_id.0,
+        template: named_by(container.kind, data),
+        archetype: data.get("archetype_node_id").and_then(Value::as_str),
+        origins: Some(&origins),
+        recorded: Some(recorded),
+        episodes: Some(&episodes),
+    }))
+}

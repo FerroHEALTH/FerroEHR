@@ -5223,7 +5223,7 @@
             }
           },
           "403": {
-            "description": "The authenticated principal carries the configured read-only role: an import writes, so it is refused before the body is read. Or the caller's scopes do not cover what the extract does to the EHR (`c` for a new object, `u` for a version of one it holds, `d` for a deletion), or it carries parties and the caller may not write the DEMOGRAPHIC API, or one of them there.",
+            "description": "The authenticated principal carries the configured read-only role: an import writes, so it is refused before the body is read. Or the caller's scopes do not cover what the extract does to the EHR (`c` for a new object, `u` for a version of one it holds, `d` for a deletion), or it carries parties and the caller may not write the DEMOGRAPHIC API, or one of them there. Or a commit of one of the versions into the EHR would be refused: the settings of the EHR or a rule of the access policy refuse the caller, or the EHR or the object is under a restriction of processing.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5233,7 +5233,7 @@
             }
           },
           "404": {
-            "description": "No EHR with this id.",
+            "description": "No EHR with this id, or none the caller may know of, or the extract brings a version of an object the caller may not see.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5243,7 +5243,7 @@
             }
           },
           "409": {
-            "description": "The EHR already holds an `EHR_STATUS`/`EHR_ACCESS` under a different object id, or the imported status names a subject another EHR holds.",
+            "description": "The EHR already holds an `EHR_STATUS`/`EHR_ACCESS` under a different object id, or the imported status names a subject another EHR holds, or the EHR is not modifiable and the extract writes content without an `EHR_STATUS` that makes it so.",
             "content": {
               "application/problem+json": {
                 "schema": {

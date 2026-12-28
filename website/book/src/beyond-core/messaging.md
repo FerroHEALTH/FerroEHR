@@ -117,6 +117,8 @@ that uses one this CDR does not hold is refused and reported.
 **Importing into an existing EHR** merges an extract's versions into an EHR that
 is already there, following the openEHR change-control copying rules. The
 extract's content items become new versions of that EHR's versioned objects.
+It meets the restriction of processing, the active status, the settings and the access
+rules a commit into that EHR meets.
 
 Together these are the mechanism behind cross-system migration: export from the
 source, import into the destination, and the destination's history faithfully

@@ -313,15 +313,24 @@ guarded_handler! {
                                           of one it holds, `d` for a deletion), or \
                                           it carries parties and the caller may \
                                           not write the DEMOGRAPHIC API, or one of \
-                                          them there.",
+                                          them there. Or a commit of one of the \
+                                          versions into the EHR would be refused: \
+                                          the settings of the EHR or a rule of \
+                                          the access policy refuse the caller, or \
+                                          the EHR or the object is under a \
+                                          restriction of processing.",
              body = serde_json::Value),
-            (status = 404, description = "No EHR with this id.",
+            (status = 404, description = "No EHR with this id, or none the caller may \
+                                          know of, or the extract brings a version \
+                                          of an object the caller may not see.",
              body = serde_json::Value),
             (status = 409, description = "The EHR already holds an \
                                           `EHR_STATUS`/`EHR_ACCESS` under a \
                                           different object id, or the imported \
                                           status names a subject another EHR \
-                                          holds.",
+                                          holds, or the EHR is not modifiable and \
+                                          the extract writes content without an \
+                                          `EHR_STATUS` that makes it so.",
              body = serde_json::Value),
             (status = 415, description = "The request `Content-Type` is neither \
                                           `application/json` nor `application/xml`.",

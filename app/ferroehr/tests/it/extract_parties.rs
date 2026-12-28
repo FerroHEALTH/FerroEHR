@@ -15,9 +15,8 @@ use openehr_rm::prelude::Extract;
 
 use crate::party_binding_source::{
     GROUP_TEMPLATE, LOGIN, PERSON_TEMPLATE, ROLE_TEMPLATE, group, key, mapping, person,
-    role as professional_role,
 };
-use crate::policy_fixtures::{capability, operation_code, role as policy_role, scope};
+use crate::policy_fixtures::{capability, operation_code, scope};
 use crate::policy_parties::{as_admin, as_clinician, body, create, plain};
 use ferroehr::error::ServiceError;
 use ferroehr::ids::{EhrId, VoId};
@@ -26,6 +25,7 @@ use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::types::PartyKind;
 use ferroehr::service::ehr::scope::Unscoped;
 use ferroehr::service::ehr_index::types::SubjectRef;
+use ferroehr::service::message::import_policy::ImportPolicy;
 
 /// A service whose mapping names the protected and the policy parties.
 async fn service() -> (testkit::TestDb, FerroEhrService) {
@@ -39,7 +39,7 @@ async fn service() -> (testkit::TestDb, FerroEhrService) {
 }
 
 /// The version `number` of the object `vo` received from another system.
-fn received(vo: Uuid, number: u8, data: &Value) -> Value {
+pub(crate) fn received(vo: Uuid, number: u8, data: &Value) -> Value {
     json!({
         "_type": "ORIGINAL_VERSION",
         "uid": { "_type": "OBJECT_VERSION_ID", "value": format!("{vo}::source.example::{number}") },
@@ -58,7 +58,7 @@ fn received(vo: Uuid, number: u8, data: &Value) -> Value {
 }
 
 /// The content item of the class `class` holding `versions` of the object `vo`.
-fn item(class: &str, vo: Uuid, versions: &[Value]) -> Value {
+pub(crate) fn item(class: &str, vo: Uuid, versions: &[Value]) -> Value {
     json!({
         "_type": "OPENEHR_CONTENT_ITEM",
         "name": { "_type": "DV_TEXT", "value": "item" },
@@ -75,7 +75,7 @@ fn item(class: &str, vo: Uuid, versions: &[Value]) -> Value {
 }
 
 /// The item of the party `vo` in the one version `data`.
-fn party(vo: Uuid, data: &Value) -> Value {
+pub(crate) fn party(vo: Uuid, data: &Value) -> Value {
     item("X_VERSIONED_PARTY", vo, &[received(vo, 1, data)])
 }
 
@@ -96,6 +96,11 @@ fn extract(parties: &[Value]) -> Extract {
         &[received(vo, 1, &status)],
     )];
     items.extend_from_slice(parties);
+    extract_of(&items)
+}
+
+/// The EXTRACT of `items` in one chapter.
+pub(crate) fn extract_of(items: &[Value]) -> Extract {
     crate::typed_body::typed(&json!({
         "_type": "EXTRACT", "name": { "_type": "DV_TEXT", "value": "EHR Extract" },
         "archetype_node_id": "EXTRACT",
@@ -117,7 +122,7 @@ async fn imported(svc: &FerroEhrService, parties: &[Value]) -> Result<(), Servic
 }
 
 /// The versions of both stores and the capabilities and login keys in force.
-async fn stored(db: &testkit::TestDb) -> (i64, i64, i64, i64) {
+pub(crate) async fn stored(db: &testkit::TestDb) -> (i64, i64, i64, i64) {
     sqlx::query_as(
         "SELECT (SELECT count(*) FROM clinical.version), (SELECT count(*) FROM party.version), \
                 (SELECT count(*) FROM party.binding_capability), \
@@ -129,7 +134,7 @@ async fn stored(db: &testkit::TestDb) -> (i64, i64, i64, i64) {
 }
 
 /// A `PERSON` of no mapped template, which anyone writes.
-fn anyone() -> Value {
+pub(crate) fn anyone() -> Value {
     plain(
         "PERSON",
         "openEHR-DEMOGRAPHIC-PERSON.person.v0",
@@ -169,7 +174,7 @@ async fn an_import_lands_no_party_its_caller_could_not_commit() {
             "a ROLE that grants",
             PartyKind::Role,
             Uuid::now_v7(),
-            policy_role(VoId(agent), &[grant]),
+            crate::policy_fixtures::role(VoId(agent), &[grant]),
         ),
         (
             "a PERSON with a login key",
@@ -181,7 +186,7 @@ async fn an_import_lands_no_party_its_caller_could_not_commit() {
             "the professional ROLE",
             PartyKind::Role,
             Uuid::now_v7(),
-            professional_role(ROLE_TEMPLATE, VoId(professional), None),
+            crate::party_binding_source::role(ROLE_TEMPLATE, VoId(professional), None),
         ),
         (
             "a care team",
@@ -266,7 +271,7 @@ async fn an_import_judges_every_version_of_a_party() {
     let grant = capability("import_ehr", &[scope("subject_namespace", "local")]);
     let mixed = [
         party(vo, &anyone()),
-        party(vo, &policy_role(VoId(vo), &[grant])),
+        party(vo, &crate::policy_fixtures::role(VoId(vo), &[grant])),
     ];
     for as_whom in ["anyone", "an administrator"] {
         let import = imported(&svc, &mixed);
@@ -362,4 +367,27 @@ async fn an_export_writes_in_no_party_its_caller_could_not_read() {
     let none: [Value; 0] = [];
     assert_eq!(as_clinician(exported(&svc, of_relationship)).await, none);
     assert_eq!(as_admin(exported(&svc, of_relationship)).await, none);
+}
+
+/// The administrator's role opens no import: an administrator without a grant of the
+/// import is refused as anybody is.
+#[tokio::test]
+async fn an_administrator_without_the_grant_imports_nothing() {
+    let (db, svc) = service().await;
+    let svc = svc.with_import_policy(ImportPolicy::new(Vec::new()));
+    let ehr = crate::fixtures::create_ehr(&svc).await;
+    let before = stored(&db).await;
+    let parties = [party(Uuid::now_v7(), &anyone())];
+    let refused = as_admin(imported(&svc, &parties)).await;
+    assert!(
+        matches!(refused, Err(ServiceError::Forbidden(_))),
+        "a clone: {refused:?}"
+    );
+    let into = extract_of(&parties);
+    let refused = as_admin(Box::pin(svc.import_ehr_extract(ehr, into, &Unscoped))).await;
+    assert!(
+        matches!(refused, Err(ServiceError::Forbidden(_))),
+        "into an EHR: {refused:?}"
+    );
+    assert_eq!(stored(&db).await, before, "nothing is stored");
 }

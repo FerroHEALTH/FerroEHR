@@ -419,8 +419,21 @@ An extract that carries parties is imported, and checked, for a caller who may w
 the DEMOGRAPHIC API alone; any other gets a **403**. Each party this server does not
 hold is then judged as its own route judges it, every version of it. One that the caller
 could not commit there, such as a `PERSON` with a login key or a `ROLE` that grants an
-operation, refuses the whole import. Let an administrator load such parties first: an
-import leaves a party that is held as it is.
+operation, refuses the whole import. Nearly every record written by professionals who log
+in names such a `PERSON`, as its composer. An administrator who holds the import grant
+imports it, an export by a client without `access_demographic` masks the parties so the
+import carries none, and [`ferroehr load`](#ferroehr-load) stores an archive of the
+source, its parties with their ids and its EHRs. An import leaves a party that is held as
+it is.
+
+An import into an existing EHR meets what a commit of the same content into that EHR
+meets, for each version it brings. It is refused whole with **403** when the EHR or the
+object is under a [restriction of processing](compliance/retention.md#restriction-of-processing),
+or when the settings of the EHR or a [rule of the access policy](access-policy.md#controller-rules)
+refuse the caller, with **404** for a version of an object the caller may not see, and
+with **409** when `is_modifiable` is false and the extract writes content without an
+`EHR_STATUS` that makes the EHR modifiable again. A clone makes its own EHR, which has no
+mark and no settings yet, and is judged by none of these.
 
 All five accept either `application/json` or `application/xml` bodies; any
 other `Content-Type` is **415**.

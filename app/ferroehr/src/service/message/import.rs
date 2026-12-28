@@ -218,6 +218,8 @@ impl FerroEhrService {
     /// - [`ServiceError::ScopeRefused`] (`403`) — `scope` does not cover what a
     ///   container does to the EHR, or the extract carries parties and it does not
     ///   reach the demographic store.
+    /// - The refusal a commit of one of the versions into the EHR would meet
+    ///   (`import_commit_rules::check_writes`).
     /// - The refusal of a party the store does not hold, as its own route
     ///   answers it ([`commit_demographic_import`]).
     /// - `exception` — a database/replay fault mid-transaction (rolled back).
@@ -238,17 +240,20 @@ impl FerroEhrService {
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await.map_err(ServiceError::from)?;
         // Exclusive, because the import re-derives the promoted `ehr` columns
-        // before it commits; the flag the read returns is not an import gate.
+        // before it commits.
         let locked = ehr_repo::ehr_is_modifiable_locked(&mut tx, an_ehr_id, true)
             .await
             .map_err(ServiceError::from)?;
-        if locked.is_none() {
+        let Some(modifiable) = locked else {
             return Err(ServiceError::not_found(
                 Missing::Ehr,
                 format!("no EHR with id {an_ehr_id}"),
             ));
-        }
+        };
         super::import_scope::check_containers(&mut tx, an_ehr_id, &containers, scope).await?;
+        // Before the parties, which commit on their own, so a refusal leaves none behind.
+        super::import_commit_rules::check_writes(&mut tx, an_ehr_id, modifiable, &containers)
+            .await?;
         super::import_singletons::reject_second_singleton(&mut tx, an_ehr_id, &containers).await?;
 
         let audit = self.audit(change_type::CREATION, "EHR Extract import");

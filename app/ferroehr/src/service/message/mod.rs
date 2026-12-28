@@ -30,6 +30,7 @@ mod extract_type;
 mod import;
 mod import_beside;
 pub mod import_check;
+mod import_commit_rules;
 mod import_containers;
 pub mod import_policy;
 mod import_scope;

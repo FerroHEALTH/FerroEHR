@@ -198,10 +198,41 @@ How to move a running deployment to a new release, and how long a release is sup
   with a login key, a professional `ROLE`, a care team, an `AGENT` with a client
   identifier and a `ROLE` that grants an operation. A `PERSON` that names the records it
   is the subject of (`record_subject`) needs the `write_care_relationship` grant. One
-  refused party refuses the whole import, and the dry run says so. Before you move
-  records with such parties, let an administrator load the parties first: an import skips
-  a party the server holds. An export masks an `AGENT` with a client identifier and a
+  refused party refuses the whole import, and the dry run says so. **That is nearly every
+  record written by professionals who log in,** since the `composer` names their `PERSON`.
+  Three ways to move such a record:
+  - an administrator who holds the import grant as well imports the extract. The role
+    alone opens no import;
+  - a client without `access_demographic` exports it. The parties are masked, so the
+    import carries none;
+  - `ferroehr load` stores a whole archive of the source, its parties with their ids and
+    its EHRs.
+
+  A party you create anew gets an id of its own, so it does not stand in for the one in
+  the extract. An export masks an `AGENT` with a client identifier and a
   `ROLE` that grants for everybody but an administrator.
+- **An import into an EHR that exists meets what a commit into it meets.** Nothing of the
+  extract is stored otherwise. A clone into a new EHR is as before.
+  - **Restriction of processing** (GDPR Art. 18): `403` for an EHR or an object that is
+    restricted, also for an administrator. Lift it first.
+  - **`is_modifiable` is false:** `409` for content, unless the extract brings an
+    `EHR_STATUS` that makes the EHR modifiable again. The `EHR_STATUS` alone lands.
+  - **The settings of the EHR and the rules of your access policy** judge each version, by
+    the template, archetype, origin and episode it states itself. The `403` names the
+    refusal as it does for a commit. A version of an object the caller may not see answers
+    `404`.
+
+  This can stop a client that brings a second extract into an EHR it cloned before:
+
+  | The refusal | Why | The way out |
+  |---|---|---|
+  | `refused-sensitivity`, `refused-confidentiality` | the policy classifies a template of the extract | a `permit` rule whose `applies_to` names the `AGENT` of the client by `party` and whose `data` names the sensitivity or the level ([Controller rules](access-policy.md#controller-rules)) |
+  | `refused-policy-denied` | a `deny` rule covers the client | a `permit` in the `exceptions` of that rule that names the `AGENT` |
+  | `refused-consent-required` | the default of the EHR, or of the server, is `restricted` or `consent_required` | a `permit` directive in the settings of that EHR. **A rule of the policy does not lift this one** |
+  | `refused-consent-denied` | a directive of the person | the person, or who keeps their settings |
+
+  A server whose default is `open`, as shipped, and that has no such rule changes nothing.
+
 - **An upload that replaces an ADL 1.4 archetype asks for `u`.** A token with
   `template-*.c` stores a new archetype and gets `403` for one whose id is stored
   already. A script that loads its archetypes again at each start needs `template-*.cu`.

@@ -169,6 +169,7 @@ mod fixtures;
 mod former_definitions;
 mod gate_plans;
 mod header_tags;
+mod import_commit_rules;
 mod import_concurrency;
 mod imported_template;
 mod instances;
