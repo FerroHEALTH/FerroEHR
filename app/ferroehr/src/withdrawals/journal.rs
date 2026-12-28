@@ -84,6 +84,53 @@ pub struct Open {
     pub replaces: BTreeSet<u64>,
 }
 
+/// What has to be in force again.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum State {
+    /// One request to restrict processing (GDPR Art. 18).
+    Restriction {
+        /// The restricted object; `None` for the whole EHR.
+        object: Option<Uuid>,
+        /// The ground, a word of a fixed set.
+        ground: String,
+        /// When it was asked for.
+        requested_at: jiff::Timestamp,
+        /// When it was lifted; `None` while it is in force.
+        lifted_at: Option<jiff::Timestamp>,
+    },
+    /// The objection to research (GDPR Art. 21(6)).
+    ResearchObjection {
+        /// When it was made; `None` when it was withdrawn.
+        objected_at: Option<jiff::Timestamp>,
+        /// The ground it was overridden on.
+        ground: Option<String>,
+    },
+    /// The flags of the `EHR_STATUS` (RM ehr master04 §EHR Status).
+    EhrFlags {
+        /// `is_queryable`.
+        is_queryable: bool,
+        /// `is_modifiable`.
+        is_modifiable: bool,
+    },
+    /// The latest version of an object an access hangs on.
+    Version {
+        /// Its RM class.
+        class: String,
+        /// Its `version_lifecycle_state` code.
+        lifecycle_state: String,
+        /// Its canonical JSON text; `None` for a deletion and for a party that
+        /// holds a person's name.
+        content: Option<String>,
+    },
+}
+
+impl std::fmt::Debug for State {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("State(..)")
+    }
+}
+
 /// The sealed part of a line.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -95,7 +142,7 @@ pub struct Sealed {
     /// The object it was about.
     pub object_id: Option<Uuid>,
     /// What has to be in force again, where the ids do not say it.
-    pub state: Option<serde_json::Value>,
+    pub state: Option<State>,
 }
 
 impl std::fmt::Debug for Sealed {
@@ -164,10 +211,8 @@ impl Journal {
             .map_err(|_e| JournalError::Key)?;
         let key = RandomizedNonceKey::new(&AES_256_GCM, &key).map_err(|_e| JournalError::Key)?;
         let dir = root.join(store);
-        match fs::create_dir(&dir) {
-            Err(there) if there.kind() == io::ErrorKind::AlreadyExists => {}
-            made => made.map_err(at(&dir))?,
-        }
+        fs::metadata(root).map_err(at(root))?;
+        fs::create_dir_all(&dir).map_err(at(&dir))?;
         Ok(Self { dir, store, key })
     }
 
@@ -239,7 +284,7 @@ impl Journal {
         number: u64,
         once: bool,
     ) -> Result<(), JournalError> {
-        let draft = self.dir.join(format!(".{}", Uuid::new_v4()));
+        let draft = self.dir.join(format!(".{}", Uuid::now_v7()));
         let written = (|| {
             let mut file = OpenOptions::new()
                 .write(true)
@@ -351,7 +396,7 @@ impl Journal {
             .collect();
         for line in &lines {
             let number = line.open.number;
-            if line.sealed.is_none() && !replaced.get(&number).is_some_and(|by| *by > number) {
+            if line.sealed.is_none() && replaced.get(&number).is_none_or(|by| *by <= number) {
                 return Err(JournalError::Damaged {
                     number,
                     what: "its sealed part is gone and no later line replaced it",
@@ -416,8 +461,8 @@ mod tests {
 
     impl Place {
         fn new() -> Self {
-            let place = std::env::temp_dir().join(format!("withdrawals-{}", Uuid::new_v4()));
-            fs::create_dir(&place).expect("the place is made");
+            let place = std::env::temp_dir().join(format!("withdrawals-{}", Uuid::now_v7()));
+            fs::create_dir_all(&place).expect("the place is made");
             Self(place)
         }
 
@@ -434,13 +479,17 @@ mod tests {
 
     fn act(ehr: u128, replaces: &[u64]) -> Act {
         Act {
-            id: Uuid::new_v4(),
+            id: Uuid::now_v7(),
             at: jiff::Timestamp::UNIX_EPOCH,
             sealed: Sealed {
                 kind: "access_settings".to_owned(),
                 ehr_id: Some(Uuid::from_u128(ehr)),
                 object_id: None,
-                state: Some(serde_json::json!({"default_access": "restricted"})),
+                state: Some(State::Version {
+                    class: "EHR_ACCESS".to_owned(),
+                    lifecycle_state: "532".to_owned(),
+                    content: Some(r#"{"default_access":"restricted"}"#.to_owned()),
+                }),
             },
             replaces: replaces.iter().copied().collect(),
         }

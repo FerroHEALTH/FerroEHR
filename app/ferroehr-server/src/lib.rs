@@ -73,6 +73,7 @@ mod pools;
 pub mod process;
 pub mod recovery;
 mod usage_report_cmd;
+pub mod withdrawals;
 
 /// How long the audit chainer and forwarders get to stop on shutdown; what
 /// they leave waits in the store for the next run.
@@ -764,6 +765,11 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     // The declared deployment posture, over the clusters the pools actually
     // reached (#3226): `production` refuses here, `sandbox` says what is open.
     let deployment = evaluate_deployment(&config, &pools).await?;
+    // Nothing reads the record before a restored database is told apart (#8361).
+    let withdrawals = withdrawals::stores(&config, &pools).await?;
+    if let Some(stores) = &withdrawals {
+        withdrawals::admit(stores).await?;
+    }
 
     // The database's own subject-shape guard follows the declared namespaces
     // (#3241): stamped by the runtime role on every boot, read by the trigger.
@@ -981,13 +987,24 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
         &config.audit,
         &observability.management,
     );
-    let drained = Box::pin(ferroehr_rest::serve_full(
+    let serving = Box::pin(ferroehr_rest::serve_full(
         app_config,
         service,
         authz,
         observability,
-    ))
-    .await
+    ));
+    let drained = match withdrawals.map(withdrawals::watch) {
+        None => serving.await,
+        Some(mut watch) => tokio::select! {
+            drained = serving => {
+                watch.abort();
+                drained
+            }
+            apart = &mut watch => {
+                anyhow::bail!(apart.context("watching the journal of withdrawals")?)
+            }
+        },
+    }
     .context("serving ferroehr-rest")?;
     tracing::info!(?drained, "the listeners drained");
     instances::leave(&instances).await;

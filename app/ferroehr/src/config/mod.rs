@@ -35,6 +35,7 @@ pub mod federation;
 pub mod management;
 pub mod profile;
 pub mod record;
+pub mod recovery;
 pub mod redact;
 pub mod rest;
 pub mod retention;
@@ -115,6 +116,9 @@ pub struct FerroEhrConfig {
     /// (ITI-94) and whose merges, unmerges and links it applies (ITI-93);
     /// absent, no subscription is held.
     pub pix: Option<crate::service::demographic::identity_feed::config::PixConfig>,
+    /// `[recovery]` — the journal of withdrawals outside the database, by which
+    /// a server knows that its database was restored; absent, none is kept.
+    pub recovery: Option<recovery::RecoveryConfig>,
 }
 
 impl Default for FerroEhrConfig {

@@ -14,11 +14,10 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use serde_json::{Value, json};
 use sqlx::{PgConnection, PgPool, Row as _};
 use uuid::Uuid;
 
-use super::journal::{Act, Journal, JournalError, Open, Sealed};
+use super::journal::{Act, Journal, JournalError, Open, Sealed, State};
 use crate::db::acquire::acquire;
 use crate::storage::error::StorageError;
 use crate::storage::stored_text::body_of;
@@ -352,33 +351,58 @@ async fn replaced(tx: &mut PgConnection, act: &Waiting) -> Result<BTreeSet<u64>,
 ///
 /// It is the state at the copy and not at the act: an object that comes back
 /// from the archive is noted too, and what was changed since has a later line.
-async fn state_of(tx: &mut PgConnection, act: &Waiting) -> Result<Option<Value>, StorageError> {
-    let document = match act.kind.as_str() {
+async fn state_of(tx: &mut PgConnection, act: &Waiting) -> Result<Option<State>, StorageError> {
+    match act.kind.as_str() {
         "restriction" => {
-            "SELECT jsonb_build_object('vo_id', vo_id, 'ground', ground, \
-                    'requested_at', requested_at, 'lifted_at', lifted_at) \
-               FROM restriction WHERE id = $2 AND ehr_id = $1"
+            let row = sqlx::query(
+                "SELECT vo_id, ground, requested_at, lifted_at FROM restriction WHERE id = $1",
+            )
+            .bind(act.object_id)
+            .fetch_optional(tx)
+            .await?;
+            let Some(row) = row else { return Ok(None) };
+            Ok(Some(State::Restriction {
+                object: row.try_get("vo_id")?,
+                ground: row.try_get("ground")?,
+                requested_at: row
+                    .try_get::<jiff_sqlx::Timestamp, _>("requested_at")?
+                    .to_jiff(),
+                lifted_at: row
+                    .try_get::<Option<jiff_sqlx::Timestamp>, _>("lifted_at")?
+                    .map(jiff_sqlx::Timestamp::to_jiff),
+            }))
         }
         "research_objection" => {
-            "SELECT jsonb_build_object('objected_at', research_objected_at, \
-                    'ground', research_objection_ground) \
-               FROM ehr WHERE id = $1 AND $2::uuid IS NULL"
+            let row = sqlx::query(
+                "SELECT research_objected_at, research_objection_ground FROM ehr WHERE id = $1",
+            )
+            .bind(act.ehr_id)
+            .fetch_optional(tx)
+            .await?;
+            let Some(row) = row else { return Ok(None) };
+            Ok(Some(State::ResearchObjection {
+                objected_at: row
+                    .try_get::<Option<jiff_sqlx::Timestamp>, _>("research_objected_at")?
+                    .map(jiff_sqlx::Timestamp::to_jiff),
+                ground: row.try_get("research_objection_ground")?,
+            }))
         }
         "ehr_flags" => {
-            "SELECT jsonb_build_object('is_queryable', is_queryable, \
-                    'is_modifiable', is_modifiable) \
-               FROM ehr WHERE id = $1 AND $2::uuid IS NULL"
+            let flags: Option<(bool, bool)> =
+                sqlx::query_as("SELECT is_queryable, is_modifiable FROM ehr WHERE id = $1")
+                    .bind(act.ehr_id)
+                    .fetch_optional(tx)
+                    .await?;
+            Ok(flags.map(|(is_queryable, is_modifiable)| State::EhrFlags {
+                is_queryable,
+                is_modifiable,
+            }))
         }
         "access_settings" | "party_changed" | "party_inactive" => {
-            return version_state(tx, act.object_id).await;
+            version_state(tx, act.object_id).await
         }
-        _ => return Ok(None),
-    };
-    Ok(sqlx::query_scalar(document)
-        .bind(act.ehr_id)
-        .bind(act.object_id)
-        .fetch_optional(tx)
-        .await?)
+        _ => Ok(None),
+    }
 }
 
 /// The kind and lifecycle state of the latest version of `object`, with its
@@ -387,7 +411,7 @@ async fn state_of(tx: &mut PgConnection, act: &Waiting) -> Result<Option<Value>,
 async fn version_state(
     tx: &mut PgConnection,
     object: Option<Uuid>,
-) -> Result<Option<Value>, StorageError> {
+) -> Result<Option<State>, StorageError> {
     let row = sqlx::query(
         "SELECT v.kind, v.lifecycle_state, \
                 CASE WHEN v.kind IN ('EHR_ACCESS', 'ROLE', 'GROUP', 'PARTY_RELATIONSHIP') \
@@ -400,13 +424,9 @@ async fn version_state(
     .fetch_optional(tx)
     .await?;
     let Some(row) = row else { return Ok(None) };
-    let content: Option<Value> = body_of(&row, "body")?
-        .map(|body| serde_json::from_str(&body))
-        .transpose()
-        .map_err(|e| StorageError::Database(sqlx::Error::Decode(Box::new(e))))?;
-    Ok(Some(json!({
-        "kind": row.try_get::<String, _>("kind")?,
-        "lifecycle_state": row.try_get::<String, _>("lifecycle_state")?,
-        "content": content,
-    })))
+    Ok(Some(State::Version {
+        class: row.try_get("kind")?,
+        lifecycle_state: row.try_get("lifecycle_state")?,
+        content: body_of(&row, "body")?,
+    }))
 }

@@ -12,6 +12,5 @@
 //! ([`journal`]). A store that stands behind its journal was restored. No
 //! openEHR spec governs a restore: our own design (#8361).
 
-pub mod config;
 pub mod journal;
 pub mod store;
