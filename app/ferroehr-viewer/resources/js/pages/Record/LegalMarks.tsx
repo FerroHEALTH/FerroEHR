@@ -7,6 +7,7 @@ import {
     ConfirmDialog,
     DataTable,
     Field,
+    FieldDescription,
     FieldError,
     FieldGroup,
     FieldLabel,
@@ -20,16 +21,17 @@ import {
     type DataTableColumn,
     type PageSize,
 } from '@ferrohealth/ui';
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, useForm } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 
 import { AdministratorsOnly } from '@/components/AdministratorsOnly';
 import { FailureNote } from '@/components/FailureNote';
 import { HoldComposition } from '@/components/HoldComposition';
+import { MarkedComposition, MarkFacts, type MarkCovers } from '@/components/MarkedComposition';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RefusalAlert } from '@/components/RefusalAlert';
 import { useViewerMessages } from '@/lang';
-import { archivedSince, compositionHref, recordHref } from '@/lib/ehr';
+import { archivedSince, recordHref } from '@/lib/ehr';
 import { useRecorded } from '@/lib/use-recorded';
 import { fill } from '@/lib/format';
 import { useReach } from '@/lib/reach';
@@ -41,18 +43,23 @@ type DelayRow = {
     covers: MarkCovers;
     basis: string;
     note: string | null;
+    held: string;
     ends: string;
+    ended: boolean;
     released: string | null;
 };
-
-/** What a legal mark covers (`views::marks::Covers`). */
-type MarkCovers = { kind: 'whole' } | { kind: 'object'; voId: string; name: string | null; uid: string | null };
 
 /** The objection to research processing (`views::marks::ObjectionView`). */
 type ObjectionView = { stands: boolean; objected: string | null; overridden: string | null };
 
 /** One request of the restriction register (`views::marks::RestrictionRow`). */
-type RestrictionRow = { covers: MarkCovers; ground: string; placed: string; lifted: string | null };
+type RestrictionRow = {
+    covers: MarkCovers;
+    ground: string;
+    noted: boolean;
+    placed: string;
+    lifted: string | null;
+};
 
 /** The retention facts of a record (`views::marks::Retention`). */
 type RetentionFacts = {
@@ -71,7 +78,7 @@ type Props = {
     objection: Part<ObjectionView>;
     delays: Part<DelayRow[]>;
     retention: Part<RetentionFacts>;
-    compositions: MarkChoice[];
+    compositions: Part<{ rows: MarkChoice[]; capped: boolean }>;
     now: string;
 };
 
@@ -118,12 +125,15 @@ function Facts({ facts }: Readonly<{ facts: { id: string; label: string; value: 
 function PlaceRestriction({
     ehrId,
     compositions,
+    limits,
     label,
     open,
     onOpenChange,
 }: Readonly<{
     ehrId: string;
     compositions: MarkChoice[];
+    /** Why no composition, or not every one, can be chosen, or null. */
+    limits: string | null;
     label: (choice: MarkChoice) => string;
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -176,6 +186,7 @@ function PlaceRestriction({
                             ))}
                         </SelectContent>
                     </Select>
+                    {limits ? <FieldDescription>{limits}</FieldDescription> : null}
                 </Field>
                 <Field data-invalid={errors.ground ? true : undefined}>
                     <FieldLabel htmlFor="restriction-ground">{t.ground}</FieldLabel>
@@ -227,6 +238,7 @@ function Confirmed({
     destructive,
     open,
     onOpenChange,
+    children,
 }: Readonly<{
     href: string;
     covers: string;
@@ -236,6 +248,8 @@ function Confirmed({
     destructive?: boolean;
     open: boolean;
     onOpenChange: (open: boolean) => void;
+    /** What the write is about, drawn above the question's buttons. */
+    children?: ReactNode;
 }>) {
     const form = useForm({ covers });
     const errors: Partial<Record<string, string>> = form.errors;
@@ -254,6 +268,7 @@ function Confirmed({
             destructive={destructive}
             processing={form.processing}
         >
+            {children}
             <RefusalAlert code={errors.cdr} />
         </ConfirmDialog>
     );
@@ -262,8 +277,8 @@ function Confirmed({
 /** What is open on the page: none, a dialog, or the confirmation of one row's write. */
 type Open =
     | { dialog: 'none' | 'place' | 'object' | 'hold' }
-    | { dialog: 'lift'; covers: string }
-    | { dialog: 'release'; covers: string };
+    | { dialog: 'lift'; row: RestrictionRow }
+    | { dialog: 'release'; row: DelayRow };
 
 /**
  * A record's legal marks: the restriction register with its lifts, the objection to research
@@ -292,16 +307,36 @@ export default function RecordLegalMarks({
         if (!isOpen) setOpen({ dialog: 'none' });
     };
     const base = recordHref(ehrId, 'legal-marks');
+    const archived = record !== null && archivedSince(record) !== null;
+    const choices = compositions.state === 'read' ? compositions.value.rows : [];
+    // Why no composition can be held, or that older ones are not offered.
+    const offered = () => {
+        if (compositions.state === 'failed') {
+            const { status } = compositions.failure;
+            return status === null ? t.choicesUnreadPlain : fill(t.choicesUnread, { status });
+        }
+        if (choices.length === 0) return archived ? t.choicesArchived : t.noChoices;
+        return compositions.value.capped ? fill(t.choicesCapped, { count: number(choices.length) }) : null;
+    };
+    const limits = offered();
     const { day: startDay } = useRecorded();
     const choice = (item: MarkChoice) => (item.start ? `${item.name} · ${startDay(item.start)}` : item.name);
-    const unnamed = record !== null && archivedSince(record) !== null ? words.archivedName : t.unnamed;
-    const coverage = (covers: MarkCovers) => (covers.kind === 'whole' ? t.whole : (covers.name ?? unnamed));
+    const coverage = (covers: MarkCovers) => (
+        <MarkedComposition ehrId={ehrId} covers={covers} unnamed={archived ? words.archivedName : t.unnamed} />
+    );
+    const groundOf = (row: RestrictionRow) => t.grounds[row.ground] ?? row.ground;
+    const basisOf = (row: DelayRow) => (row.basis === 'category' ? t.byCategory : (row.note ?? t.none));
     const grain = (covers: MarkCovers) => (covers.kind === 'whole' ? '' : covers.voId);
     const restrictionColumns: DataTableColumn<RestrictionRow>[] = [
         {
             id: 'ground',
             header: t.ground,
-            cell: ({ row }) => t.grounds[row.original.ground] ?? row.original.ground,
+            cell: ({ row }) => (
+                <span className="flex min-w-0 flex-col">
+                    <span>{groundOf(row.original)}</span>
+                    {row.original.noted ? <span className="text-muted-foreground text-xs">{t.noted}</span> : null}
+                </span>
+            ),
         },
         { id: 'covers', header: t.covers, meta: { phone: 'under' }, cell: ({ row }) => coverage(row.original.covers) },
         {
@@ -322,25 +357,19 @@ export default function RecordLegalMarks({
         {
             id: 'composition',
             header: t.composition,
-            cell: ({ row }) => {
-                const covers = row.original.covers;
-                return covers.kind === 'object' && covers.name && covers.uid ? (
-                    <Link
-                        href={compositionHref(ehrId, covers.uid)}
-                        className="decoration-border font-medium underline underline-offset-[3px]"
-                    >
-                        {covers.name}
-                    </Link>
-                ) : (
-                    coverage(covers)
-                );
-            },
+            cell: ({ row }) => coverage(row.original.covers),
         },
         {
             id: 'basis',
             header: t.basis,
-            cell: ({ row }) => (row.original.basis === 'category' ? t.byCategory : (row.original.note ?? '')),
-            meta: { phone: 'hide' },
+            cell: ({ row }) => basisOf(row.original),
+            meta: { phone: 'under' },
+        },
+        {
+            id: 'held',
+            header: t.heldSince,
+            cell: ({ row }) => date(row.original.held),
+            meta: { oneLine: true, phone: 'hide' },
         },
         {
             id: 'ends',
@@ -357,11 +386,13 @@ export default function RecordLegalMarks({
                     <span className="text-muted-foreground">
                         {fill(t.released, { date: date(row.original.released) })}
                     </span>
+                ) : row.original.ended ? (
+                    <span className="text-muted-foreground">{t.holdEnded}</span>
                 ) : (
                     <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => setOpen({ dialog: 'release', covers: grain(row.original.covers) })}
+                        onClick={() => setOpen({ dialog: 'release', row: row.original })}
                     >
                         {t.releaseOpen}
                     </Button>
@@ -419,7 +450,7 @@ export default function RecordLegalMarks({
                                               id: 'lift',
                                               label: t.lift,
                                               destructive: true,
-                                              onSelect: () => setOpen({ dialog: 'lift', covers: grain(row.covers) }),
+                                              onSelect: () => setOpen({ dialog: 'lift', row }),
                                           },
                                       ]
                             }
@@ -467,13 +498,14 @@ export default function RecordLegalMarks({
                     title={t.delay}
                     line={t.delayLine}
                     action={
-                        compositions.length > 0 ? (
+                        choices.length > 0 ? (
                             <Button variant="outline" onClick={() => setOpen({ dialog: 'hold' })}>
                                 {t.holdOne}
                             </Button>
                         ) : undefined
                     }
                 >
+                    {limits ? <p className="text-muted-foreground text-sm">{limits}</p> : null}
                     {delays.state === 'failed' ? (
                         <FailureNote failure={delays.failure} />
                     ) : (
@@ -526,7 +558,8 @@ export default function RecordLegalMarks({
             </div>
             <PlaceRestriction
                 ehrId={ehrId}
-                compositions={compositions}
+                compositions={choices}
+                limits={limits}
                 label={choice}
                 open={open.dialog === 'place'}
                 onOpenChange={closed}
@@ -542,7 +575,7 @@ export default function RecordLegalMarks({
             />
             <HoldComposition
                 ehrId={ehrId}
-                compositions={compositions}
+                compositions={choices}
                 label={choice}
                 open={open.dialog === 'hold'}
                 onOpenChange={closed}
@@ -550,25 +583,46 @@ export default function RecordLegalMarks({
             {open.dialog === 'lift' ? (
                 <Confirmed
                     href={`${base}/restriction/lift`}
-                    covers={open.covers}
+                    covers={grain(open.row.covers)}
                     title={t.liftTitle}
                     line={t.liftLine}
                     confirm={t.liftConfirm}
                     destructive
                     open
                     onOpenChange={closed}
-                />
+                >
+                    <MarkFacts
+                        ehrId={ehrId}
+                        covers={open.row.covers}
+                        unnamed={archived ? words.archivedName : t.unnamed}
+                        facts={[
+                            { id: 'ground', label: t.ground, value: groundOf(open.row) },
+                            { id: 'placed', label: t.placed, value: date(open.row.placed) },
+                        ]}
+                    />
+                </Confirmed>
             ) : null}
             {open.dialog === 'release' ? (
                 <Confirmed
                     href={`${base}/release`}
-                    covers={open.covers}
+                    covers={grain(open.row.covers)}
                     title={t.releaseTitle}
                     line={t.releaseLine}
                     confirm={t.releaseConfirm}
                     open
                     onOpenChange={closed}
-                />
+                >
+                    <MarkFacts
+                        ehrId={ehrId}
+                        covers={open.row.covers}
+                        unnamed={archived ? words.archivedName : t.unnamed}
+                        facts={[
+                            { id: 'basis', label: t.basis, value: basisOf(open.row) },
+                            { id: 'held', label: t.heldSince, value: date(open.row.held) },
+                            { id: 'ends', label: t.ends, value: date(open.row.ends) },
+                        ]}
+                    />
+                </Confirmed>
             ) : null}
         </>
     );

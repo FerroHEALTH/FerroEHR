@@ -24,6 +24,8 @@ use crate::cdr::compositions::{Listed, Narrowing};
 use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Failure};
 use crate::http::handlers::record::header;
+use crate::http::handlers::template::unread;
+use crate::http::handlers::template::unread;
 use crate::views::composition::{Shown, revisions};
 use crate::views::compositions::Row;
 use crate::views::part::Part;
@@ -32,6 +34,7 @@ use crate::views::user::Signed;
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
 pub fn routes(route: &mut Router) {
     route.get("/patients/{ehr_id}/compositions/{uid}", show);
+    route.get("/patients/{ehr_id}/compositions/{uid}/latest", latest);
     route.get("/patients/{ehr_id}/compositions/{uid}/versions", versions);
     route.get("/patients/{ehr_id}/compositions/{uid}/document", document);
 }
@@ -103,6 +106,36 @@ pub async fn show(
             now => jiff::Timestamp::now().to_string(),
         },
     ))
+}
+
+/// `GET /patients/{ehr_id}/compositions/{uid}/latest`: opens the newest version
+/// of a composition known by its versioned object alone, as a legal mark names
+/// one the record's lists leave out.
+///
+/// # Errors
+/// Fails with a `404` when the CDR holds no such EHR or composition, a `403`
+/// when the user may not read it, and a `502` for any other failure of the CDR.
+pub async fn latest(
+    cdr: Inject<Cdr>,
+    Signed(credential): Signed,
+    Path((ehr_id, object)): Path<(Uuid, Uuid)>,
+) -> laravel::Result<Redirect> {
+    let history = match cdr.revision_history(&credential, ehr_id, object).await {
+        Ok(history) => history,
+        Err(error) => match error.refused() {
+            Some(StatusCode::NOT_FOUND) => laravel::abort!(404),
+            Some(StatusCode::FORBIDDEN) => laravel::abort!(403),
+            _ => return unread("versions of a composition", &error),
+        },
+    };
+    // NOTE: RM 1.2.0 common, REVISION_HISTORY.items: in most-recent-last order.
+    let Some(newest) = history.items.last() else {
+        laravel::abort!(404);
+    };
+    let uid = version_uid(newest.version_id.value())?;
+    Ok(Redirect::to(format!(
+        "/patients/{ehr_id}/compositions/{uid}"
+    )))
 }
 
 /// The version a revision page compares.

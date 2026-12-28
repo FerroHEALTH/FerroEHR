@@ -937,9 +937,10 @@ administrator can lift the restriction (GDPR Art. 18(3)).
 [The same page in the dark theme](img/record-legal-marks-dark.png)
 
 - **Restriction of processing** (GDPR Art. 18) lists every request, newest
-  first, with its ground, what it covers (the whole EHR or one composition),
-  when it was placed and when it was lifted. A lift keeps the request in the
-  register. **Place a restriction** asks for what it covers, the ground (one
+  first, with its ground, whether a note was recorded, what it covers (the
+  whole EHR or one composition), when it was placed and when it was lifted. The
+  page does not show the note's text, which can hold what the person said in
+  confidence. A lift keeps the request in the register. **Place a restriction** asks for what it covers, the ground (one
   of the four points of Art. 18(1) or a member-state rule) and an optional
   note (`POST /admin/restriction`); **Lift** in an open request's row menu
   ends it (`POST /admin/restriction/lift`).
@@ -949,8 +950,10 @@ administrator can lift the restriction (GDPR Art. 18(3)).
   (`POST /admin/research-objection`), and the record leaves population
   queries, Extracts and the event stream; reads for care are unaffected.
 - **Access delay** (EHDS Art. 3(3)) lists the compositions held from the
-  person's own access, with the basis, the end and **Release…**
-  (`POST /admin/access-delay/release`). **Hold a composition** asks for the
+  person's own access, with the basis, since when, the end and **Release…**
+  (`POST /admin/access-delay/release`); one past its end reads *Ended*. The page
+  names and offers the newest 200 compositions, and says so when the record may
+  hold more, or when the CDR did not list them. **Hold a composition** asks for the
   composition, the basis the register shows and optionally the last day of
   the hold; the hold ends when that day ends in the site's time zone, and
   without one the CDR's limit (`access_delay.hours`) decides
@@ -958,6 +961,12 @@ administrator can lift the restriction (GDPR Art. 18(3)).
 - **Retention** shows the jurisdiction and anchor the retention period runs
   from, any EHR-wide hold and how many objects are held from disposal
   (`GET /admin/retention/anchor` and `GET /admin/retention/hold`).
+
+A composition stands in both registers by its name, its day and the start of its
+id, so two of one name are told apart. One the page cannot name, as in an
+archived record, stands by its whole id, which opens its newest version. The
+question before a lift or a release names the composition, its id and what the
+register holds of the mark. The registers do not hold who placed a mark.
 
 ![Place a restriction: what it covers, the ground and a note](img/record-legal-marks-restrict.png)
 

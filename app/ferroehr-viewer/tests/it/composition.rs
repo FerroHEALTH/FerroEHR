@@ -64,6 +64,47 @@ async fn serve_version(viewer: &Viewer, number: u32) {
         .await;
 }
 
+/// A legal mark knows a composition by its versioned object alone, and the
+/// lists of an archived record do not name it, so its newest version is opened.
+#[tokio::test]
+async fn a_composition_known_by_its_object_opens_at_its_newest_version() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_beside(&viewer).await;
+    viewer
+        .app
+        .get(format!("/patients/{EHR}/compositions/{OBJECT}/latest"))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_redirect_to(format!(
+            "/patients/{EHR}/compositions/{OBJECT}::example.cdr::2"
+        ));
+}
+
+/// The CDR's answer on the object is the page's: none held, or not for this
+/// user.
+#[tokio::test]
+async fn an_object_the_cdr_does_not_open_says_why() {
+    for (answered, shown) in [(404, 404), (403, 403), (500, 502)] {
+        let viewer = Viewer::start().await.expect("the viewer starts");
+        let (session, _) = viewer.sign_in().await.expect("the user signs in");
+        Mock::given(method("GET"))
+            .and(path(format!(
+                "/ferroehr/rest/openehr/v1/ehr/{EHR}/versioned_composition/{OBJECT}/revision_history"
+            )))
+            .respond_with(ResponseTemplate::new(answered))
+            .mount(&viewer.cdr)
+            .await;
+        viewer.serve_record().await.expect("the record's reads");
+        viewer
+            .app
+            .get(format!("/patients/{EHR}/compositions/{OBJECT}/latest"))
+            .cookie(SESSION_COOKIE, &session)
+            .await
+            .assert_status(shown);
+    }
+}
+
 #[tokio::test]
 async fn a_composition_is_behind_the_sign_in() {
     let viewer = Viewer::start().await.expect("the viewer starts");
