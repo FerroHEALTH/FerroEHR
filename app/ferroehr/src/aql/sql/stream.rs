@@ -394,11 +394,9 @@ pub(super) fn streaming_eligible(ir: &QueryIr, ctx: &SqlCtx) -> bool {
         && !ir.aggregates()
 }
 
-/// The chain a statement of `ir` streams over; `None` for the flat shape.
-///
-/// A query aimed at named EHRs, or pinned to one by its own text, reads only
-/// those EHRs' versions, which the spine enters through the `ehr_id` index, so
-/// it streams whatever its clauses (#5076).
+/// The chain a statement of `ir` streams over; `None` for the flat shape. One of
+/// named EHRs, or pinned to one by its own text, enters by the `ehr_id` index and
+/// streams whatever its clauses (#5076).
 pub(super) fn statement_plan(ir: &QueryIr, ctx: &SqlCtx) -> Option<StreamPlan> {
     streaming_plan(ir).filter(|plan| {
         streaming_eligible(ir, ctx)
