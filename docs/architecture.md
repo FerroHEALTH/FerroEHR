@@ -900,6 +900,24 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   database together). Schema preparation runs per database: the `ext` set is
   applied by whichever domain reaches that database first, so two co-located
   domains share one `ext` and a relocated domain carries its own copy.
+- **The journal of withdrawals (`ferroehr::withdrawals`, `[recovery]`, #8361).** A
+  restore brings back what was withdrawn since the backup, so each such act is
+  also kept outside the database. Triggers note it by its ids in `withdrawal` of
+  the clinical or the party store, in the act's own transaction and whatever
+  route it came by, and notify; other statements and other commits cost nothing.
+  The copier (`ferroehr-server::withdrawals`) writes a numbered line per note to
+  `journal_dir`, each naming the digest of the one before, its content sealed
+  with AES-256-GCM under `key_file`. No request waits for it. `withdrawal_head`
+  names the store's newest line: a journal that goes on after it means a restored
+  store, one that ends before it an older journal, another digest a second
+  database, and the server serves none of them. `recovery replay --journal` notes
+  the missing lines as owed in one transaction and does each through the service
+  function a request uses, the newest line of an object alone, and what the store
+  holds since goes first. A newer line removes the content of the older ones, so
+  the journal holds no history of a person's choices, and lines go after
+  `keep_days`. While the journal cannot be written the clinical trigger refuses
+  the act (`FE361`, `503`); the party store never refuses to end an access. No
+  openEHR spec governs a restore: our own design.
 - **One checkout per pool per request.** Every REST request runs inside
   `db::acquire::request_scope`: the connection a request takes from a pool is
   kept between its statements and returns to the pool when the request

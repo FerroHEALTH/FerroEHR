@@ -14,6 +14,10 @@
 #      number, with the measured value and the access log, and the record that
 #      was erased after the backup is erased again.
 #
+# Then the same with a journal of withdrawals (#8361): after the backup a record is
+# erased, one opt-out is set and another taken back. The restored server has to
+# refuse to start, and the page's replay to put all three in force again.
+#
 # Then a dump that 6.0.0-rc16 made with its own file, images and commands is
 # restored on that release and on the tree (#8366).
 #
@@ -289,6 +293,96 @@ EHR_ID="$FIRST_EHR"
 follow "$START" composition
 expect '.uid.value' "a restored record takes no new document"
 
+echo "==> A hospital that keeps a journal of withdrawals"
+# Another disk than the machine's.
+readonly JOURNAL="$WORK/other-disk/journal"
+# The access settings of the EHR `$1`: the version, or with `.settings` what they say.
+settings_of() {
+  curl -fsS -u ferroehr:ferroehr "$EXT/ehr/$1/ehr_access" | jq -c "${2:-.uid.value}"
+}
+# Writes the settings `$2` of the EHR `$1`; `null` takes an opt-out back.
+choose() {
+  local current
+  current="$(settings_of "$1")"
+  jq -nc --arg ehr "$1" --argjson current "$current" --argjson settings "$2" \
+    '{ehr_id: $ehr, preceding_version_uid: $current, settings: $settings}' \
+    | curl -fsS -o /dev/null -u ferroehr:ferroehr -H 'Content-Type: application/json' --data-binary @- "$EXT/admin/ehr-access"
+}
+# The lines of the journal of the clinical store.
+journal_lines() {
+  find "$JOURNAL/clinical" -name '[0-9]*.json' | wc -l
+}
+# Waits until the journal of the clinical store has `$1` lines.
+journal_has() {
+  for _ in {1..30}; do
+    if [[ "$(journal_lines)" -ge "$1" ]]; then return 0; fi
+    sleep 1
+  done
+  fail "the journal has $(journal_lines) lines and not $1"
+}
+OPT_OUT="$(jq -c . "$ROOT_DIR/scripts/sandbox/seed/access/ehr-access-opt-out.json")"
+readonly OPT_OUT
+throw_away
+mkdir "$WORK/journalled"
+cd "$WORK/journalled"
+follow "$START" start
+# shellcheck disable=SC2034 # the block of the page reads it
+FERROEHR_JOURNAL_DIR="$JOURNAL"
+follow "$BACKUP" journal
+unset FERROEHR_JOURNAL_DIR
+follow "$BACKUP" journal-owner
+docker compose up --wait
+follow "$START" template
+GONE_EHR="$(admit restore-2001)"
+OPTED_OUT_EHR="$(admit restore-2002)"
+BACK_IN_EHR="$(admit restore-2003)"
+readonly GONE_EHR OPTED_OUT_EHR BACK_IN_EHR
+choose "$BACK_IN_EHR" "$OPT_OUT"
+journal_has 2
+follow "$BACKUP" backup
+
+LINES_BEFORE="$(journal_lines)"
+readonly LINES_BEFORE
+erase "$GONE_EHR"
+choose "$OPTED_OUT_EHR" "$OPT_OUT"
+choose "$BACK_IN_EHR" null
+journal_has "$((LINES_BEFORE + 3))"
+cp -R docker-compose.yml docker-compose.override.yml .env journal-key backups "$WORK/other-disk/"
+throw_away
+
+mkdir "$WORK/journal-restored"
+cd "$WORK/journal-restored"
+cp -R "$WORK"/other-disk/{docker-compose.yml,docker-compose.override.yml,.env,journal-key,backups} .
+follow "$BACKUP" journal-owner
+follow "$BACKUP" restore-key
+follow "$BACKUP" restore-databases
+follow "$BACKUP" restore-compare
+follow "$BACKUP" restore-verify
+if docker compose up --wait --wait-timeout 180 ferroehr; then
+  fail "FerroEHR serves a restored database before what was withdrawn is in force again"
+fi
+docker compose logs ferroehr > "$ANSWER"
+says "this database was restored" "FerroEHR does not say that its database was restored"
+says "ferroehr recovery replay --journal --operator NAME" "FerroEHR does not say the next command"
+
+follow "$BACKUP" restore-journal-plan
+for ehr in "$GONE_EHR" "$OPTED_OUT_EHR" "$BACK_IN_EHR"; do
+  says "$ehr" "the plan does not name a record of which something was withdrawn"
+done
+expect '[.stores[].acts[].standing] | unique == ["to_do"]' "the plan names an act that is not to be done"
+# shellcheck disable=SC2034 # the block of the page reads it
+DIGEST="$(jq -er .digest "$ANSWER")"
+follow "$BACKUP" restore-journal-apply
+expect '[.stores[].acts[].standing] | unique == ["done"]' "an act of the journal is not in force again"
+follow "$BACKUP" restore-start
+[[ "$(answers "$GONE_EHR")" == 404 ]] || fail "the erased record is back after the replay"
+[[ "$(settings_of "$OPTED_OUT_EHR" .settings)" == *opt_out* ]] || fail "the opt-out is not in force after the replay"
+[[ "$(settings_of "$BACK_IN_EHR" .settings)" == null ]] || fail "the opt-out that was taken back is in force after the replay"
+follow "$BACKUP" restore-journal-plan
+expect '[.stores[].acts[]] == []' "a second replay finds something to do"
+# The files of the journal are the server's, so the server's user gives them back.
+docker compose run --rm --no-deps -T -v "$WORK/other-disk:/disk" --entrypoint chown ferroehr-postgres -R "$(id -u)" /disk
+
 echo "==> A dump made by 6.0.0-rc16"
 # Its commands left the schemas clinical_door and party_door out (#8366). The
 # release's own file, images and commands make the dump here, and the page's
@@ -304,6 +398,7 @@ older_machine() {
   cp "$WORK/older.yml" docker-compose.yml
 }
 throw_away
+unset FERROEHR_JOURNAL_DIR
 command curl -fsSL --retry 5 --retry-all-errors -o "$WORK/older.yml" \
   "https://github.com/FerroHEALTH/FerroEHR/releases/download/v$OLDER/docker-compose.yml"
 older_machine older

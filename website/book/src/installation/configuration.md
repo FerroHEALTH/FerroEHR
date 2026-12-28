@@ -1,5 +1,3 @@
-| `merges_not_followed` | [`[pix]`](config-integrations.md#pix) beside `record.subject_index = "pixm"`, so the server hears of each merge and split of the patient identity source it asks. Without it a lookup after a merge finds the survivor's EHR alone (GDPR Art. 5(1)(d), accuracy). `subject_index = "local"` asks nobody and opens no gap |
-| `withdrawals_not_kept` | `[recovery]` with `journal_dir` on another disk, `key_file` and `keep_days`, so that after a restore every erasure, restriction, objection, opt-out and ended access since the backup is put in force again (GDPR Art. 5(2)). Without it the server cannot know that its database was restored |
 # Configuration reference
 
 FerroEHR is configured by **one file, `ferroehr.toml`**, whose sections cover
@@ -293,6 +291,8 @@ ticked by being present:
 | `plaintext_audit_feed` | An `https://` URL for an enabled audit FHIR feed (`[audit.fhir_feed] url`), so the access records, which name the patient and the professional, do not cross the network in clear (CRA Annex I Part I(2)(e)). A deployment whose repository is reached on a segment it trusts accepts `plaintext_audit_feed` by name |
 | `plaintext_object_store` | An `https://` `url` of the enabled multimedia store's backend (`record.multimedia.s3.url`, `azblob.url` or `gcs.url`), so the externalised clinical blobs travel over an `https://` endpoint (CRA Annex I Part I(2)(e)). A deployment whose object store is reached on a segment it trusts accepts `plaintext_object_store` by name |
 | `unverified_database` | `sslmode=verify-full` with `sslrootcert` in every database URL to a host on the network: `[database] url`, `migrate_url` and `listen_url`, and each `[database.<domain>]` `url`, `migrate_url` and `listen_url`. Only `verify-full` checks the server's certificate chain and host name (PostgreSQL 19 documentation, section 32.19.1), so `require` opens the gap too. A loopback host or a Unix socket passes. The refusal names each key and the mode it found, never the URL (CRA Annex I Part I(2)(e)) |
+| `merges_not_followed` | [`[pix]`](config-integrations.md#pix) beside `record.subject_index = "pixm"`, so the server hears of each merge and split of the patient identity source it asks. Without it a lookup after a merge finds the survivor's EHR alone (GDPR Art. 5(1)(d), accuracy). `subject_index = "local"` asks nobody and opens no gap |
+| `withdrawals_not_kept` | [`[recovery]`](../database-operations.md#with-a-journal-of-withdrawals) with `journal_dir` on another disk, `key_file` and `keep_days`, so that after a restore every erasure, restriction, objection, opt-out and ended access since the backup is put in force again (GDPR Art. 5(2)). Without it the server cannot know that its database was restored |
 
 An accepted gap is stated on every boot and on `/management/status`; it can be run,
 not hidden. Environment form: `FERROEHR__DEPLOYMENT__PROFILE=production`,
@@ -378,6 +378,7 @@ Three holdings have no cap of their own:
 | `[record.versioning]` | The opt-in answer to an update whose content equals the current version's, off by default | [Authentication & access](config-auth.md#recordversioning) |
 | `[record.query]` | AQL execution budgets and result ceilings | [Integrations](config-integrations.md) |
 | `record.subject_index`, `[pixm]`, `[pixm.endpoint]` | Who holds the patient-to-EHR cross-reference: an IHE patient identity source over PIXm or the in-instance map | [Integrations](config-integrations.md#pixm) |
+| `[recovery]` | The journal of withdrawals outside the database, by which a restored one is known | [Database operations](../database-operations.md#with-a-journal-of-withdrawals) |
 | `[record.change_feed]` | The commit-event outbox retention; its readers are grants in the CDR | [Integrations](config-integrations.md#recordchange_feed) |
 | `[terminology]`, `[record.multimedia]` | The terminology server, multimedia externalization | [Integrations](config-integrations.md) |
 | `[audit]`, `[audit.store]`, `[audit.syslog]`, `[audit.fhir_feed]` | The IHE ATNA audit trail and its sinks | [Audit](config-audit.md) |

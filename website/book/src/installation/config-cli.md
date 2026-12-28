@@ -319,7 +319,7 @@ ferroehr integrity verify | rebuild-nodes
 ferroehr archive ehrs | restore-ehrs | parties | restore-parties
 ferroehr ehr-access repair
 ferroehr party delete
-ferroehr recovery replay | close
+ferroehr recovery replay | close | accept-gap
 ferroehr party-binding rekey
 ferroehr pmir undone-merges | undone-merge | decide
 ferroehr access-log erase
@@ -338,7 +338,8 @@ are described where their subject is:
 [definitions](../templates-validation.md#deleting-a-template),
 [audit delivery](../audit.md#how-a-record-is-delivered),
 [unreadable access settings](../access-control.md),
-[undone merges](config-integrations.md) and
+[undone merges](config-integrations.md),
+[what was withdrawn before a restore](../database-operations.md#what-was-withdrawn-is-back) and
 [an erasure from the access log](../ehds-logging.md#retention-and-who-chooses-it).
 
 ### `ferroehr access-log …`
