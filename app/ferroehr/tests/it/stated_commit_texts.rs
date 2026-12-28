@@ -460,8 +460,8 @@ async fn a_store_from_before_the_migration_reads_as_it_did() {
     let old = svc
         .create_composition(ehr, uv(&composition("old"), "249", None))
         .await
-        .expect("a version of the candidate")
-        .body;
+        .expect("a version of the candidate");
+    let old = format!("{}::{}::{}", old.vo_id, old.creating_system_id, old.tree);
     for (schema, migration) in [
         (
             "clinical",
@@ -480,7 +480,7 @@ async fn a_store_from_before_the_migration_reads_as_it_did() {
 
     let svc = FerroEhrService::new(&crate::fixtures::shared_pools(&pool));
     assert_eq!(
-        texts(&version(&svc, ehr, uid(&old)).await),
+        texts(&version(&svc, ehr, &old).await),
         ["creation", "complete"]
     );
     let (uid, _) = committed(&svc, ehr, &composition("new")).await;
