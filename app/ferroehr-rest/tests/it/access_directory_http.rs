@@ -203,6 +203,51 @@ async fn a_directory_is_read_without_and_written_back_with_what_is_hidden() {
     assert_eq!(rows(&app, &ehr, counted).await, [json!([5])], "each counts");
 }
 
+/// A draft of the directory, which may lack a name (RM common master06 §Incomplete
+/// Content), keeps the hidden references as a complete one does.
+#[tokio::test]
+async fn a_draft_of_a_directory_keeps_what_is_hidden() {
+    let (_db, _pool, app) = Box::pin(app()).await;
+    let ehr = ehr(&app).await;
+    let seen = commit(&app, &ehr).await;
+    let hidden = [commit(&app, &ehr).await, commit(&app, &ehr).await];
+    let tree = folder(
+        "record",
+        &[&hidden[0], &seen],
+        &[folder("mixed", &[&hidden[1]], &[])],
+    );
+    let (status, first, body) = write(&app, &ehr, None, &tree).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    for vo in &hidden {
+        mark(&app, &ehr, Some(vo), false).await;
+    }
+
+    let mut draft = read(&app, &ehr, "/directory").await;
+    for unnamed in ["", "/folders/0"] {
+        let folder = draft.pointer_mut(unnamed).and_then(Value::as_object_mut);
+        folder.expect("a folder").remove("name");
+    }
+    let request = Request::put(format!("{BASE}/ehr/{ehr}/directory"))
+        .header(header::AUTHORIZATION, common::basic_credential("clinician"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::IF_MATCH, format!("\"{first}\""))
+        .header("openehr-version", "lifecycle_state.code_string=\"553\"")
+        .header("Prefer", "return=representation")
+        .body(Body::from(draft.to_string()))
+        .expect("a request");
+    let (status, _, body) = common::send(&app, request).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains(&seen), "the answer: {body}");
+    for vo in &hidden {
+        assert!(!body.contains(vo.as_str()), "the answer: {body}");
+        mark(&app, &ehr, Some(vo), true).await;
+    }
+    let whole = read(&app, &ehr, "/directory").await.to_string();
+    for vo in [&seen, &hidden[0], &hidden[1]] {
+        assert!(whole.contains(vo.as_str()), "all after a lift: {whole}");
+    }
+}
+
 /// A row per reference tells of no hidden one (#8439), in the rows, their
 /// number, a condition, a sort, a page and an aggregate: a folder with hidden
 /// references alone answers as an empty folder does.
@@ -319,6 +364,16 @@ async fn assert_no_predicate_tells_of(
             "f/name/value".to_owned(),
             format!("WHERE NOT EXISTS f/items[id/value != '{}']", seen[0]),
             names(&["covered", "record"]),
+        ),
+        (
+            "f/name/value".to_owned(),
+            format!("[items/id/value = '{}']", hidden[0]),
+            Vec::new(),
+        ),
+        (
+            "f/name/value".to_owned(),
+            format!("[items/id/value = '{}']", seen[0]),
+            names(&["record"]),
         ),
         (
             format!("COUNT(f/items[id/value = '{}'])", hidden[1]),

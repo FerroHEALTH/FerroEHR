@@ -154,13 +154,8 @@ impl FerroEhrService {
                 }
                 Placed::Elsewhere => return Err(ServiceError::overloaded(MOVED, Contended)),
             };
-            let members = members(
-                &mut conn,
-                materials.take_first()?,
-                placed,
-                (&gate, listed),
-            )
-            .await?;
+            let members =
+                members(&mut conn, materials.take_first()?, placed, (&gate, listed)).await?;
             let set = Set {
                 ehr_id,
                 supplied_uid,
