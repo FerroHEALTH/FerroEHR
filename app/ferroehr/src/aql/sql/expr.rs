@@ -645,7 +645,7 @@ pub(super) fn json_text(json: Expr, path: &'static str) -> Expr {
 /// The `value` of a coded version field: the `text` kept with it, else the
 /// rubric of its code (RM `data_types` `DV_CODED_TEXT`).
 fn stated_or_rubric(text: Expr, code: &Expr, group: &str) -> Expr {
-    sea_query::Func::coalesce([text, coded_rubric_case(code, group)]).into()
+    Func::coalesce([text, coded_rubric_case(code, group)]).into()
 }
 
 /// `CASE <code_col> WHEN '<code>' THEN '<rubric>' … END` over an openEHR

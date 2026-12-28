@@ -11,6 +11,7 @@
 
 use std::sync::Arc;
 
+use ferroehr::db::acquire::acquire;
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::admin::types::ExportSpec;
@@ -21,7 +22,7 @@ use ferroehr::versioning::signature::config::{Mode, SigningConfig, VerifyOnRead}
 use ferroehr::versioning::signature::signer::Signer;
 use openehr_its::rest::generated::common::UpdateAudit;
 use serde_json::{Value, json};
-use sqlx::PgPool;
+use sqlx::{Connection as _, PgPool};
 
 use crate::admin_fixture::{archive_dir, party_relationship, person, repository};
 use crate::fixtures::{
@@ -73,7 +74,7 @@ fn object(uid: &str) -> VoId {
     crate::fixtures::object(vo_of(uid))
 }
 
-/// The text beside the change type of the first audit of a REVISION_HISTORY.
+/// The text beside the change type of the first audit of a `REVISION_HISTORY`.
 fn first_audit(history: &Value) -> &Value {
     &history["items"][0]["audits"][0]["change_type"]["value"]
 }
@@ -422,7 +423,8 @@ async fn before_the_migration(pool: &PgPool, schema: &str) {
 
 /// Runs `sql` with the search path a migration of `schema` runs with.
 async fn in_schema(pool: &PgPool, schema: &str, sql: &str) {
-    let mut tx = pool.begin().await.expect("a transaction");
+    let mut conn = acquire(pool).await.expect("a connection");
+    let mut tx = conn.begin().await.expect("a transaction");
     let sql = format!("SET LOCAL search_path = {schema}, ext, public; {sql}");
     sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
         .execute(&mut *tx)
