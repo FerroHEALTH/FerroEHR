@@ -11,10 +11,9 @@ use openehr_query::lexer::CompOp;
 use crate::aql::ir::{self, Bind, Coercion, LeafPath, Operand, PathTarget, QueryDomain, TypedLit};
 
 use super::Builder;
-use super::anchor::{RangeEntry, Ranged, TextLeaf, leaf_step, ranged, text_leaf};
+use super::anchor::{RangeEntry, Ranged, leaf_step, ranged, text_leaf};
 use super::entry::ehr_type_indexed;
 use super::grams::Arm;
-use super::instants;
 
 /// A top-level conjunct of the WHERE clause an index serves
 /// ([`Builder::anchorable`]).
