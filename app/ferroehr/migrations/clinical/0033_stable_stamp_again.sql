@@ -9,6 +9,9 @@
 -- from those that were not, so all of them go: a version without an answer is
 -- judged when the stable profile reads it, and the default profile never looks.
 --
+-- The party domain needs none of this: all that differs for a party between the
+-- two releases is reverse_relationships, which no stored party holds.
+--
 -- The column is made anew, which writes no row of the table. Both statements
 -- lock it until the file ends.
 --

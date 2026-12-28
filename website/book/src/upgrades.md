@@ -101,6 +101,14 @@ How to move a running deployment to a new release, and how long a release is sup
   transaction, and logs how many. A start that stops part way goes on at the next
   one. In a rolling upgrade, load no archive through an old replica once the first
   new one has started: no later start looks for those records.
+- **With `spec_profile = "stable"`, stop every replica of v6.0.0-rc18 or earlier
+  before the first new one starts.** An old replica marks each version it writes as
+  released content without looking, and the new release trusts a mark made after the
+  upgrade. The clinical migration `0034` takes away the marks made before it. It
+  locks the version table for a moment and rewrites no row, but waits for the
+  transactions that run. Under `stable`, a version stored before the upgrade is
+  judged each time it is read, which costs one more parse. Under `development`, the
+  default, a rolling upgrade is safe and nothing changes.
 - **Take `legal_purposes` out of `[authz.party_binding.patient]`.** The key said
   which of a person's names `GET {extensions}/ehr/{ehr_id}/subject` showed, and both
   are gone. The books of v6.0.0-rc17 and v6.0.0-rc18 printed the whole section, so a

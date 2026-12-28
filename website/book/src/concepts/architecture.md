@@ -79,10 +79,11 @@ releases are additive supersets, everything valid under `stable` is valid under
 `development`; the reverse is not guaranteed, so the profile also acts as an
 **acceptance boundary** in both directions:
 
-- Surface the selected generation does **not** define is refused: a document that
-  uses it is not stored, and an AQL `FROM` class or a path attribute RM 1.1.0
-  does not declare is rejected at planning time. The error names the active
-  profile.
+- Surface the selected generation does **not** define is refused: a commit of a
+  document that uses it stores nothing, and an AQL `FROM` class or a path
+  attribute RM 1.1.0 does not declare is rejected at planning time. The error
+  names the active profile. An import and an archive load store what they
+  receive, and a read refuses it.
 - Released surface the development line later dropped **stays accepted** under
   `stable`: the request is read by that generation's own reader at ingress, and
   the one attribute the newer generation removed is validated and then dropped
@@ -175,11 +176,12 @@ versioned object into one row per structural node, in a single unified table:
 ## Versioning: an append-only table and one head row
 
 Versioning uses a single **version table** rather than separate "current" and
-"history" tables. A version is one row, written once and never closed. It
-carries the time of its commit and no validity interval: a version was in force
-from its own commit until that of the next one, so the times alone answer what
-the record held at any instant. Branches are modelled explicitly, so an imported
-or branched version stands beside the trunk without ambiguity.
+"history" tables. A version is one row whose content is written once
+and never changed, and nothing closes it. It carries the time of its commit and
+no validity interval: a version was in force from its own commit until that of
+the next one. The times, and between equal times the order of commit, answer
+what the record held at any instant. Branches are modelled explicitly, so an
+imported or branched version stands beside the trunk without ambiguity.
 
 What is current is kept apart, in one **head row** per versioned object that
 names its latest version, on the trunk or a branch. A commit inserts the new

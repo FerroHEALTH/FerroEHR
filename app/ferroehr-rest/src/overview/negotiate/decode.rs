@@ -222,11 +222,18 @@ pub(crate) fn draft(headers: &HeaderMap, body: &Bytes, rm_type: &str) -> Option<
 }
 
 /// The refusal of a canonical-JSON body the strict typed reader could not
-/// decode: `422` when it parses and the ITS-JSON schema admits it, else `400`.
+/// decode: `422` when it parses, writes no member name twice and the ITS-JSON
+/// schema admits it, else `400`.
 pub(crate) fn canonical_json_refusal(json: &str, error: &JsonParseError) -> ApiError {
     // NOTE: our own design (#5997), a document past the nesting limit cannot be read at all.
     if error.is_too_deep() {
         return ApiError::BadRequest(format!("invalid canonical JSON body: {error}"));
+    }
+    // The value read next keeps one member of a repeated name and hides the other.
+    if let Ok(found) = openehr_its::json::scan_keys(json)
+        && let Err(repeated) = refused_repeat(found.repeated)
+    {
+        return repeated;
     }
     let admitted = serde_json::from_str::<serde_json::Value>(json)
         .is_ok_and(|value| ferroehr::error::its_json_admits(&value));

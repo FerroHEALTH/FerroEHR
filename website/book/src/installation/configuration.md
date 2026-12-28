@@ -188,7 +188,8 @@ A **write** under `stable` is held to the same generations. A document that uses
 a class or an attribute RM 1.1.0 does not define, such as
 `EVALUATION.time_asserted`, is refused with `422 Unprocessable Entity`, by a
 direct write and in a CONTRIBUTION. The error names the profile, what is not
-defined and where it stands, and nothing is stored.
+defined and where it stands, and nothing is stored. An EHR-Extract import and an
+archive load store what they receive, and a read refuses it.
 
 Released surface the development line later dropped **stays accepted** under
 `stable`, which is the half most implementations get wrong. A demographic
@@ -197,6 +198,12 @@ and accepted under `stable`; `development` refuses it as an undeclared key,
 because RM 1.2.0 removed it. The attribute is derived data the server
 recomputes from `relationships`, so the copy you send is validated and then
 dropped rather than stored.
+
+`GENERIC_ENTRY` is an exception: no form of it can be written under `stable`. RM
+1.1.0 gives its `data` the type `ITEM_TREE`, and RM 1.2.0 the type `ITEM`, a
+`CLUSTER` or an `ELEMENT`. The server refuses the later form as shown above, and
+does not read the RM 1.1.0 form yet
+([#8575](https://github.com/FerroHEALTH/FerroEHR/issues/8575)).
 
 Reading a stored object is bounded the same way. Every commit under
 `development` records whether the released generations can express the body it
