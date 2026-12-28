@@ -309,6 +309,11 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   commit binds the id; a commit whose part it has not seen inserts it in the
   same statement (`ON CONFLICT DO SELECT`) and learns the id once another
   transaction committed the row. Our own design.
+- **The text beside a coded commit attribute** (`change_type_text` on the
+  audit's own row, `lifecycle_state_text` on the version) is stored only where
+  it is not openEHR's English rubric of the code, and is `NULL` otherwise. A
+  read serves it as committed, in the language it was written in (RM
+  `data_types`, `DV_CODED_TEXT`), and gives the rubric where it is `NULL`.
 - **The supporting relations** — `ehr`, `contribution` and `commit_audit`;
   `ehr_folder` and `item_tag`, which stand outside change control; the
   definition stores `template_ref`, `template_store`, `archetype_store`,

@@ -31,6 +31,8 @@ pub struct ContributionAudit {
     pub system_id: String,
     /// The numeric `audit_change_type` group code of the change set.
     pub change_type: String,
+    /// The text stated beside it, where it is not openEHR's rubric.
+    pub change_type_text: Option<String>,
     /// The canonical `DV_TEXT` fragment of `AUDIT_DETAILS.description`, when
     /// the committer supplied one.
     pub description: Option<Value>,
@@ -54,12 +56,13 @@ pub async fn contribution_audit(
     contribution_id: Uuid,
     ehr_id: Option<EhrId>,
 ) -> Result<Option<ContributionAudit>, StorageError> {
-    let Some(row) = sqlx::query(
-        "SELECT a.system_id, a.change_type, a.description, a.committer, a.attestation, \
-         a.time_committed \
-         FROM contribution c JOIN commit_audit a ON a.id = c.commit_audit_id \
-         WHERE c.id = $1 AND c.ehr_id IS NOT DISTINCT FROM $2",
-    )
+    let Some(row) = sqlx::query(concat!(
+        "SELECT a.system_id, ",
+        coded_column!("a.change_type"),
+        " AS change_type, a.description, a.committer, a.attestation, a.time_committed \
+             FROM contribution c JOIN commit_audit a ON a.id = c.commit_audit_id \
+             WHERE c.id = $1 AND c.ehr_id IS NOT DISTINCT FROM $2"
+    ))
     .bind(contribution_id)
     .bind(ehr_id)
     .fetch_optional(&mut *acquire(pool).await?)
@@ -72,9 +75,11 @@ pub async fn contribution_audit(
 
 /// The [`ContributionAudit`] a row selecting the `commit_audit` columns holds.
 fn audit_of(row: &PgRow) -> Result<ContributionAudit, StorageError> {
+    let (change_type, change_type_text) = super::read::coded(row, "change_type")?;
     Ok(ContributionAudit {
         system_id: row.try_get("system_id")?,
-        change_type: row.try_get("change_type")?,
+        change_type,
+        change_type_text,
         description: row.try_get("description")?,
         committer: row.try_get("committer")?,
         attestation: row.try_get("attestation")?,
@@ -186,8 +191,9 @@ macro_rules! contribution_select {
         concat!(
             "SELECT ",
             $party,
-            "r.*, a.system_id, a.change_type, a.description, a.committer, \
-             a.attestation, a.time_committed, \
+            "r.*, a.system_id, ",
+            coded_column!("a.change_type"),
+            " AS change_type, a.description, a.committer, a.attestation, a.time_committed, \
              CASE WHEN $3 THEN ( \
                  SELECT json_agg(json_build_array(x.ehr_id, x.kind, x.template_id, x.archetype) \
                         ORDER BY x.ehr_id, x.kind, x.template_id, x.archetype) \

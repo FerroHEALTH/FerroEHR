@@ -77,6 +77,7 @@ use crate::service::message::import_check::Imported;
 use crate::storage::ehr_repo;
 use crate::versioning::Kind;
 use crate::versioning::audit::{change_type, change_type_code};
+use crate::versioning::coded::{CHANGE_TYPE, Coded, LIFECYCLE_STATE};
 use crate::versioning::import::{
     ImportContainer, ImportVersion, commit_demographic_import, commit_import,
 };
@@ -604,6 +605,24 @@ fn push_version(
     }
 }
 
+/// Holds the `text` a received version states beside a code of `coded` to the
+/// characters a commit may state there.
+///
+/// NOTE: RM common master06 §Copying keeps a received version as it is, so a text that
+/// openEHR gives another code is taken over; one with a control character cannot be stored.
+///
+/// # Errors
+/// [`ServiceError::precondition`] naming the attribute.
+fn storable_text(coded: Coded, text: &str) -> Result<(), ServiceError> {
+    if text.chars().any(char::is_control) {
+        return Err(ServiceError::precondition(format!(
+            "imported {}.value holds a control character",
+            coded.path
+        )));
+    }
+    Ok(())
+}
+
 /// The wrapped original's `VERSION.commit_audit` (1..1), validated and returned
 /// as the canonical fragment to store verbatim — including its concrete class:
 /// a version committed elsewhere with an `ATTESTATION` commit audit keeps that
@@ -640,6 +659,7 @@ fn parse_wrapped_commit_audit(ov: &Value) -> Result<Value, ServiceError> {
             "imported commit_audit.change_type {change_token:?} is not an audit_change_type code"
         )));
     }
+    storable_text(CHANGE_TYPE, &change_type.value)?;
     #[expect(
         clippy::map_err_ignore,
         reason = "the mapped error already echoes the rejected token; the \
@@ -717,10 +737,11 @@ fn parse_imported_version(ov: &Value) -> Result<(VoId, ImportVersion), ServiceEr
     let commit_audit = parse_wrapped_commit_audit(ov)?;
 
     // lifecycle_state (ORIGINAL_VERSION.lifecycle_state) resolved to its code.
+    let lifecycle_text = ov.pointer("/lifecycle_state/value").and_then(Value::as_str);
     let lifecycle_token = ov
         .pointer("/lifecycle_state/defining_code/code_string")
         .and_then(Value::as_str)
-        .or_else(|| ov.pointer("/lifecycle_state/value").and_then(Value::as_str))
+        .or(lifecycle_text)
         .ok_or_else(|| {
             ServiceError::precondition(
                 "imported ORIGINAL_VERSION has no lifecycle_state \
@@ -732,6 +753,7 @@ fn parse_imported_version(ov: &Value) -> Result<(VoId, ImportVersion), ServiceEr
             "imported lifecycle_state {lifecycle_token:?} is not a version_lifecycle_state code"
         ))
     })?;
+    storable_text(LIFECYCLE_STATE, lifecycle_text.unwrap_or_default())?;
 
     // data: Void (absent/null) exactly for a 523|deleted| version (master06
     // §Logical Deletion).
@@ -769,6 +791,8 @@ fn parse_imported_version(ov: &Value) -> Result<(VoId, ImportVersion), ServiceEr
             creating_system_id,
             preceding_version_uid,
             other_input_version_uids,
+            lifecycle_state_text: lifecycle_text
+                .and_then(|text| LIFECYCLE_STATE.text(&lifecycle_state, text)),
             lifecycle_state,
             contribution,
             commit_audit,

@@ -62,7 +62,7 @@ pub(crate) fn sign_version(
     preceding_uid: Option<&str>,
     other_input_version_uids: &[String],
     contribution_id: Uuid,
-    lifecycle_state: &str,
+    lifecycle_state: (&str, Option<&str>),
     data: Signed<'_>,
     attestations: &[Value],
 ) -> Result<Option<String>, ServiceError> {

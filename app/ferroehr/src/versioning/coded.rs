@@ -5,21 +5,21 @@
 //!
 //! Both are a `DV_CODED_TEXT` of the openEHR terminology (RM common
 //! `AUDIT_DETAILS.Change_type_valid`, `VERSION.Lifecycle_state_valid`), and a
-//! version keeps the code alone. So a statement the code does not hold is
-//! refused: another terminology, a rubric in the place of the code, or a mapping
-//! to other codes.
+//! version keeps the code and the text stated beside it. So a statement neither
+//! holds is refused: another terminology, a rubric in the place of the code, or a
+//! mapping to other codes.
 //!
 //! NOTE: RM `data_types` `DV_CODED_TEXT` makes `value` the rubric of its code, so a
 //! text that is the rubric of another code of the group contradicts the code and is
 //! refused (#8302 names the published CNF data that does so). Any other text, such as
-//! a translation openEHR does not publish, is accepted, and the version is served with
-//! openEHR's rubric.
+//! a translation openEHR does not publish, is kept and served as it was stated
+//! ([`Coded::text`]).
 
 use openehr_rm::prelude::DvCodedText;
 use openehr_term::bundle::openehr;
 
 use crate::error::{ServiceError, Violation};
-use crate::versioning::audit::OPENEHR;
+use crate::versioning::audit::{OPENEHR, openehr_coded_text};
 
 /// The languages the openEHR terminology is published in.
 const LANGUAGES: [&str; 5] = ["en", "es", "ja", "pt", "zh"];
@@ -54,8 +54,8 @@ impl Coded {
     ///
     /// # Errors
     /// [`ServiceError::Unprocessable`] for a code of another terminology, one that
-    /// carries mappings, one whose text names another code of the group, and the
-    /// refusal of [`Self::member`].
+    /// carries mappings, one whose text cannot stand beside it
+    /// ([`Self::contradiction`]), and the refusal of [`Self::member`].
     pub(crate) fn code(self, stated: &DvCodedText) -> Result<&str, ServiceError> {
         let terminology = stated.defining_code.terminology_id.name();
         if terminology != OPENEHR {
@@ -75,13 +75,22 @@ impl Coded {
         }
     }
 
-    /// Why `text` cannot stand beside `code`: it is the rubric openEHR gives
-    /// another code of the group, in any language and case, and not one of `code`.
+    /// Why `text` cannot stand beside `code`: it holds a control character, or it
+    /// is the rubric openEHR gives another code of the group, in any language and
+    /// case, and not one of `code`.
     pub(crate) fn contradiction(self, code: &str, text: &str) -> Option<String> {
         // The rubric as openEHR writes it is what almost every caller sends.
         let written = |language: &&str| openehr().rubric(self.group, code, language) == Some(text);
         if LANGUAGES.iter().any(written) {
             return None;
+        }
+        // NOTE: RM `data_types` DV_TEXT holds "legal characters" and does not list them. No
+        // rubric has a control character, PostgreSQL stores no NUL, and XML 1.0 §2.2 writes
+        // few of the others: our own design.
+        if text.chars().any(char::is_control) {
+            return Some(format!(
+                "states the code {code:?} with a text that holds a control character"
+            ));
         }
         let text = text.to_lowercase();
         let named = |code: &str| {
@@ -102,6 +111,21 @@ impl Coded {
             "states the code {code:?} with the text {text:?}, which openEHR gives the code {:?}",
             other.id
         ))
+    }
+
+    /// The text to keep beside `code`: the `stated` one, `None` where it is openEHR's
+    /// English rubric, which [`Self::served`] gives back, or empty, which states none
+    /// (RM `data_types` `DV_TEXT.Valid_value`).
+    pub(crate) fn text(self, code: &str, stated: &str) -> Option<String> {
+        let kept = !stated.is_empty() && openehr().rubric(self.group, code, "en") != Some(stated);
+        kept.then(|| stated.to_owned())
+    }
+
+    /// The `DV_CODED_TEXT` of `code`: with the `text` kept beside it, else openEHR's
+    /// English rubric.
+    pub(crate) fn served(self, code: &str, text: Option<&str>) -> DvCodedText {
+        let rubric = || openehr().rubric(self.group, code, "en").unwrap_or(code);
+        openehr_coded_text(code, text.unwrap_or_else(rubric).to_owned())
     }
 
     /// `code`, once it is a code of the group.
@@ -135,8 +159,6 @@ mod tests {
     use openehr_base::containers::NonEmptyVec;
     use openehr_rm::prelude::TermMapping;
 
-    use crate::versioning::audit::openehr_coded_text;
-
     fn refused(coded: Coded, stated: &DvCodedText) -> bool {
         matches!(
             coded.code(stated),
@@ -156,6 +178,23 @@ mod tests {
     }
 
     #[test]
+    fn a_text_is_kept_where_it_is_not_the_english_rubric() {
+        for stated in ["aanmaak", "criação", "Creation", " creation"] {
+            let kept = CHANGE_TYPE.text("249", stated);
+            assert_eq!(kept.as_deref(), Some(stated));
+            assert_eq!(CHANGE_TYPE.served("249", kept.as_deref()).value, stated);
+        }
+        for (coded, code, stated) in [
+            (CHANGE_TYPE, "249", "creation"),
+            (CHANGE_TYPE, "249", ""),
+            (LIFECYCLE_STATE, "532", "complete"),
+        ] {
+            assert_eq!(coded.text(code, stated), None, "{code} {stated:?}");
+        }
+        assert_eq!(LIFECYCLE_STATE.served("532", None).value, "complete");
+    }
+
+    #[test]
     fn a_text_that_names_another_code_is_refused_with_both() {
         for (coded, code, text, other) in [
             (CHANGE_TYPE, "249", "modification", "251"),
@@ -168,6 +207,16 @@ mod tests {
             assert!(refused(coded, &stated), "{code} {text}");
             let why = coded.contradiction(code, text).expect("a contradiction");
             assert!(why.contains(code) && why.contains(other), "{why}");
+        }
+    }
+
+    #[test]
+    fn a_text_with_a_control_character_is_refused() {
+        for (coded, code) in [(CHANGE_TYPE, "249"), (LIFECYCLE_STATE, "532")] {
+            for text in ["aan\0maak", "aan\u{1}maak", "aan\tmaak", "aanmaak\n"] {
+                let stated = openehr_coded_text(code, text.to_owned());
+                assert!(refused(coded, &stated), "{code} {text:?}");
+            }
         }
     }
 

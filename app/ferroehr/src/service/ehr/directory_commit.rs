@@ -301,7 +301,8 @@ impl FerroEhrService {
                     let slot = slot_of(&gate, None, false);
                     Ok(Write::new(
                         Some(ehr_id),
-                        Change::delete(target.vo_id, Kind::Folder, None),
+                        Change::delete(target.vo_id, Kind::Folder, None)
+                            .stated(request.lifecycle_text.as_deref()),
                         audit,
                     )
                     .guarded(Guard {

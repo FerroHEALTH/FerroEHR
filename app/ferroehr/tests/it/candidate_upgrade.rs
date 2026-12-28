@@ -19,6 +19,19 @@ const RC16: i64 = 23;
 ///
 /// Without its door the store is the one a dump of the candidate restores.
 const ADDED_SINCE: &[&[&str]] = &[
+    &[
+        "DROP VIEW clinical.commit_audit",
+        "ALTER TABLE clinical.commit_audit_facts DROP COLUMN change_type_text",
+        "ALTER TABLE clinical.version DROP COLUMN lifecycle_state_text",
+        "CREATE VIEW clinical.commit_audit AS \
+         SELECT f.id, f.time_committed, s.system_id, f.change_type, \
+                coalesce(f.description, s.description) AS description, \
+                coalesce(f.committer, s.committer) AS committer, f.attestation \
+           FROM clinical.commit_audit_facts f \
+           LEFT JOIN LATERAL (SELECT p.system_id, p.description, p.committer \
+                                FROM clinical.commit_audit_shared p \
+                               WHERE p.id = f.shared LIMIT 1) s ON true",
+    ],
     &["ALTER TABLE clinical.ehr DROP COLUMN hidden_at"],
     &["ALTER TABLE clinical.ehr DROP COLUMN undone_merges"],
     &["CREATE INDEX idx_commit_audit_time_brin \

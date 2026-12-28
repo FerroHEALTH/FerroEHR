@@ -40,8 +40,12 @@ pub(super) struct Creating<'a> {
     pub(super) subject: Option<EhrSubject>,
     /// The `EHR_STATUS` body and its client-supplied lifecycle state, kept
     /// for an attempt after one that found what it was judged on moved.
-    pub(super) materials: Materials<(Body, Option<String>)>,
+    pub(super) materials: Materials<StatedStatus>,
 }
+
+/// The `EHR_STATUS` body of a create, the lifecycle state its request states and
+/// the text beside that code.
+pub(super) type StatedStatus = (Body, Option<String>, Option<String>);
 
 impl FerroEhrService {
     /// Commit the create `creating`, at most [`ATTEMPTS`] times.
@@ -166,7 +170,7 @@ impl FerroEhrService {
 fn created_members(
     audit: &AuditInput,
     known: &restriction::Known,
-    (body, lifecycle_state): (Body, Option<String>),
+    (body, lifecycle_state, lifecycle_text): StatedStatus,
 ) -> Vec<Member> {
     let member = |change| Member {
         audit: audit.clone(),
@@ -188,6 +192,7 @@ fn created_members(
             // NOTE: no released text governs a create committing two versions, our own
             // design: the generated EHR_ACCESS keeps the default `532|complete|`.
             lifecycle_state,
+            lifecycle_text,
             attestations: Vec::new(),
             notices: Vec::new(),
             other_input_version_uids: Vec::new(),

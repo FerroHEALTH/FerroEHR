@@ -99,7 +99,14 @@ impl FerroEhrService {
                     columns: promoted.sync(self.care_subject_digest(subject.as_ref())),
                 },
                 subject: subject.clone(),
-                materials: Materials::new((stored_status, request.lifecycle_state), true),
+                materials: Materials::new(
+                    (
+                        stored_status,
+                        request.lifecycle_state,
+                        request.lifecycle_text,
+                    ),
+                    true,
+                ),
             })
             .await?;
         let time_created = committed.time_committed;

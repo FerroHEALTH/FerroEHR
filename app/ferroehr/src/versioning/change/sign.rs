@@ -92,7 +92,7 @@ fn version_signature(
         r.preceding_uid.as_deref(),
         &r.other_input_version_uids,
         contribution_id,
-        &r.lifecycle,
+        (&r.lifecycle, r.lifecycle_text.as_deref()),
         body,
         at_committal_attestations,
     )?;
