@@ -65,8 +65,21 @@ pub fn submitted_composition_from_flat(
     wt: &WebTemplate,
     now: &str,
 ) -> Result<Value, FlatError> {
-    let tree = flat::parse_flat(doc)?;
-    Ok(typed::render(&*submitted_tree(&tree, wt, now)?))
+    submitted_composition_from_tree(&flat::parse_flat(doc)?, wt, now)
+}
+
+/// A parsed FLAT or STRUCTURED document → canonical-JSON COMPOSITION for a
+/// submitted body, which may lack what the RM demands: the form of an
+/// incomplete version (RM common master06 §Incomplete Content).
+///
+/// # Errors
+/// As [`submitted_composition_from_flat`].
+pub fn submitted_composition_from_tree(
+    tree: &crate::flat::sim::SimDocument,
+    wt: &WebTemplate,
+    now: &str,
+) -> Result<Value, FlatError> {
+    Ok(typed::render(&*submitted_tree(tree, wt, now)?))
 }
 
 /// FLAT document → typed COMPOSITION for a submitted body.
@@ -213,8 +226,7 @@ pub fn submitted_composition_from_structured(
     wt: &WebTemplate,
     now: &str,
 ) -> Result<Value, FlatError> {
-    let tree = structured::parse_structured(doc)?;
-    Ok(typed::render(&*submitted_tree(&tree, wt, now)?))
+    submitted_composition_from_tree(&structured::parse_structured(doc)?, wt, now)
 }
 
 /// STRUCTURED document → typed COMPOSITION for a submitted body.

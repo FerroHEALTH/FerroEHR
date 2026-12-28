@@ -38,12 +38,13 @@ the package version is the crate's own SemVer line
   `check_cluster_items_present`, `check_data_structure_shapes`; the
   `x /= Void implies not x.is_empty` family needs no evaluator — those
   attributes emit `Option<NonEmptyVec<T>>`, #1730/#2445), plus
-  `validate::incomplete` — the two pure model-driven predicates
-  (`mandatory_data_present` / `contradicts_rm_type`) that split a node's
-  structural judgement into "is anything missing?" and "is anything wrong?"
-  for the `553|incomplete|` relaxation of RM common
-  `master06-change_control_package.adoc` §Incomplete Content. The strict
-  (`532|complete|`) path never calls them. **Container shapes carry their own bounds:**
+  `validate::incomplete` — a draft as the whole document it can become
+  (`completed` / `for_invariants`: a stand-in for what the class tables demand,
+  and nothing an invariant would compare with one), so the one validation
+  judges it too and only a violation whose `Fault` is `Wrong` refuses it (RM common
+  `master06-change_control_package.adoc` §Incomplete Content). An invariant that
+  fails for want of a value says so with `.missing()`; there is no second list of
+  rules. The strict (`532|complete|`) path never calls it. **Container shapes carry their own bounds:**
   an optional container emits `Option<Vec<T>>` (absence and present-but-
   emptiness are distinct states the RM relies on) and a `1..*` container emits
   `openehr_base::containers::NonEmptyVec<T>` (the bound is structural, so an

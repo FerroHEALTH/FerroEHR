@@ -154,7 +154,13 @@ impl FerroEhrService {
                 }
                 Placed::Elsewhere => return Err(ServiceError::overloaded(MOVED, Contended)),
             };
-            let members = members(materials.take_first()?, placed, (&gate, listed))?;
+            let members = members(
+                &mut conn,
+                materials.take_first()?,
+                placed,
+                (&gate, listed),
+            )
+            .await?;
             let set = Set {
                 ehr_id,
                 supplied_uid,
@@ -308,8 +314,9 @@ enum Placed {
 ///
 /// # Errors
 /// A modify's `VERSIONED_COMPOSITION` invariant refusal, naming its member by
-/// its place in the request.
-fn members(
+/// its place in the request, and a failed read.
+async fn members(
+    conn: &mut sqlx::PgConnection,
     changes: Vec<(AuditInput, Change)>,
     placed: Vec<Option<usize>>,
     (gate, listed): (&Gate, &Listed),
@@ -317,11 +324,13 @@ fn members(
     let mut members = Vec::with_capacity(changes.len());
     for (((audit, change), at), index) in changes.into_iter().zip(placed).zip(0..) {
         let found = at.and_then(|at| gate.targets.get(at));
-        if let (Change::Modify { body, .. }, Some(found)) = (&change, found) {
+        if let (Change::Modify { vo_id, body, .. }, Some(found)) = (&change, found) {
             crate::validation::versioned::check_versioned_composition_first_root(
+                (&mut *conn, *vo_id),
                 found.first_root.clone(),
                 body,
             )
+            .await
             .map_err(|error| error.at_place(listed.place(index)))?;
         }
         let deleted = found

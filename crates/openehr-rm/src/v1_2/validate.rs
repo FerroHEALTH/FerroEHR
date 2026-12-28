@@ -92,19 +92,21 @@ pub fn check_mandatory_containers(ty: &str, value: &Value, out: &mut Vec<Invaria
         }
         match value.get(attr.name) {
             None | Some(Value::Null) => {
-                out.push(InvariantViolation::here(format!(
+                let absent = format!(
                     "does not conform to RM type {ty}: mandatory container `{}` is absent",
                     attr.name
-                )));
+                );
+                out.push(InvariantViolation::here(absent).missing());
             }
             Some(Value::Array(a))
                 if a.is_empty() && attr.cardinality.is_some_and(|c| c.lower >= 1) =>
             {
-                out.push(InvariantViolation::here(format!(
+                let empty = format!(
                     "does not conform to RM type {ty}: mandatory container `{}` is empty \
                      (cardinality lower bound 1)",
                     attr.name
-                )));
+                );
+                out.push(InvariantViolation::here(empty).missing());
             }
             _ => {}
         }
@@ -191,8 +193,7 @@ pub fn check_archetyped_valid(
     out
 }
 
-/// The `CLUSTER.items` presence duty, which `553|incomplete|` relaxes (RM
-/// `master06-change_control_package.adoc` §Incomplete Content).
+/// The `CLUSTER.items` presence duty.
 #[must_use]
 pub fn check_cluster_items_present(
     obj: &serde_json::Map<String, Value>,
@@ -200,6 +201,7 @@ pub fn check_cluster_items_present(
 ) -> Option<InvariantViolation> {
     (ty == Some("CLUSTER") && obj.get("items").and_then(Value::as_array).is_none()).then(|| {
         InvariantViolation::here("CLUSTER.items is mandatory (1..1 List<ITEM>, cluster.adoc)")
+            .missing()
     })
 }
 

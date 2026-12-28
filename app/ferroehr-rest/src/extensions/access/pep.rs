@@ -63,17 +63,12 @@ async fn composition_template(parts: &RequestParts) -> Option<String> {
     if crate::formats::dispatch::is_simplified_body(h) {
         return crate::formats::dispatch::header_template_id(h);
     }
-    // The same typed decode the commit seam performs, kept for it so the body
-    // is decoded once: the template id comes off `ARCHETYPED.template_id`,
-    // never a JSON pointer a shape change could silently stop matching.
+    // The same decode the commit seam performs, a draft's included, kept for it
+    // so the body is decoded once.
     let composition = crate::api::ehr::composition::canonical(h, &parts.body)
         .await
         .ok()?;
-    let template = composition
-        .archetype_details
-        .as_ref()
-        .and_then(|a| a.template_id.as_ref())
-        .map(|id| id.value.clone());
+    let template = composition.template_id().map(str::to_owned);
     parts.composition.keep(composition);
     template
 }

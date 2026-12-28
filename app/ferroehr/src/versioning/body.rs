@@ -27,6 +27,7 @@ use openehr_rm::prelude::{
 use openehr_rm::v1_2::common::archetyped::archetyped::Archetyped;
 use openehr_rm::v1_2::demographic::party::Party;
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
+use openehr_rm::v1_2::validate::incomplete::completed;
 use serde::{Serialize, Serializer};
 use serde_json::Value;
 
@@ -129,11 +130,6 @@ impl Serialize for Body {
 }
 
 impl Body {
-    /// A typed COMPOSITION body.
-    pub(crate) fn composition(rm: Composition) -> Self {
-        Body::Composition(Box::new(rm))
-    }
-
     /// The body as a canonical value, for a response that serves it as one.
     pub(crate) fn into_canonical(self) -> Value {
         match self {
@@ -442,13 +438,19 @@ fn read_member<S: Canonical + ?Sized>(kind: Kind, data: &S) -> Result<Body, Json
     }
 }
 
-/// Whether the content of `stored` fails the strict reader only for want of
-/// mandatory values.
+/// Whether `data`, content of `kind`, reads as typed RM.
+pub(crate) fn reads(kind: Kind, data: &Value) -> bool {
+    read_member(kind, data).is_ok()
+}
+
+/// Whether the content of `stored` fails the strict reader for want of what it
+/// lacks, a mandatory value or the class of an object.
 ///
-/// The relaxed check that admits an incomplete version then takes it (RM common
-/// master06 §Incomplete Content); content that check refuses too is damaged, and so
-/// is a VERSION whose lifecycle state demands every value. A bare body carries no
-/// state and is judged by its content alone.
+/// RM common master06 §Incomplete Content allows such a version. A member of the
+/// wrong kind is damage, and so is a VERSION that lacks a value its lifecycle
+/// state demands. A bare body carries no state and is judged by its content
+/// alone. The rules a commit is held to are not asked again: a draft stored
+/// before one of them lacks what it lacks all the same.
 pub(crate) fn lacks_values(stored: &Value) -> bool {
     let state = |version: &Value| {
         version
@@ -470,15 +472,12 @@ pub(crate) fn lacks_values(stored: &Value) -> bool {
     else {
         return false;
     };
-    let rm_type = kind.as_str();
-    read_member(kind, content).is_err()
-        && openehr_sdt::rm_instance::validate_rm_and_terminology_incomplete_as(content, rm_type)
-            .is_empty()
+    !reads(kind, content) && reads(kind, &completed(kind.as_str(), content))
 }
 
 /// The body a server-built write of `kind` commits from its canonical value
-/// `data`, which it takes from what is stored: its typed RM, or the value itself
-/// for a `553|incomplete|` one.
+/// `data`, which it takes from what is stored, and a direct one from a value that
+/// lacks something: its typed RM, or the value itself for an incomplete one.
 ///
 /// # Errors
 /// [`ServiceError::BadRequest`] when the strict reader refuses `data`.

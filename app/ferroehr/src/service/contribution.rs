@@ -16,6 +16,7 @@ use std::collections::HashMap;
 
 use openehr_base::prelude::HierObjectId;
 use openehr_its::rest::generated::common::{UpdateAudit, UpdateVersion};
+use openehr_rm::v1_2::validate::incomplete::name_classes;
 use uuid::Uuid;
 
 use crate::db::acquire::acquire;
@@ -603,7 +604,10 @@ async fn accept_content(
             .map_err(|e| e.for_member(index))?;
         (typed, notices)
     } else {
-        let data = data.into_value().map_err(|e| e.for_member(index))?;
+        let mut data = data.into_value().map_err(|e| e.for_member(index))?;
+        if incomplete && !signed {
+            name_classes(&mut data, kind.as_str());
+        }
         let typed = decode_member(kind, &data, incomplete).map_err(|e| e.for_member(index))?;
         let checked = match (container, &typed) {
             (container, Some(typed)) => check_typed(cx, kind, container, typed).await,

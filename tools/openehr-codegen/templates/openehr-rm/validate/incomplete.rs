@@ -2,15 +2,20 @@
 // SPDX-FileCopyrightText: openEHR Foundation
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The `553|incomplete|` relaxation as two predicates.
+//! A draft as the whole document it can become, so that the one validation of
+//! a whole document judges it too.
 //!
-//! "In the `incomplete` state … mandatory attributes may be absent … data may
-//! be missing, but it may not be wrong" (RM `master06-change_control_package.adoc`
-//! §Incomplete Content).
+//! "In the `incomplete` state … mandatory attributes may be absent …
+//! single-valued attributes may have null values and container attributes may be
+//! empty … data may be missing, but it may not be wrong" (RM
+//! `master06-change_control_package.adoc` §Incomplete Content).
 //!
-//! [`mandatory_data_present`] answers whether anything is missing, deep;
-//! [`contradicts_rm_type`] whether anything is wrong, one level. The strict
-//! path uses neither.
+//! Typed RM cannot lack a mandatory value, so [`completed`] puts a stand-in
+//! where the class table demands one, and [`for_invariants`] leaves out what an
+//! invariant would compare with a stand-in. What the validation then finds is
+//! [`Fault::Wrong`](openehr_base::validate::Fault), or the rule's own
+//! [`Fault::Missing`](openehr_base::validate::Fault). How a missing value is
+//! stood in for is our own design. The strict path uses none of this.
 
 #![expect(
     clippy::disallowed_types,
@@ -18,268 +23,352 @@
               (#1694 boundary class)"
 )]
 
-use serde_json::Value;
+use serde_json::{Map, Value, json};
 
-use crate::v1_2::model::{Container, RmAttribute, class};
+use crate::v1_2::model::{Container, RmAttribute, RmClass, class, is_a};
 
-/// The generic `data` slot of `POINT_EVENT` and `INTERVAL_EVENT`.
-fn generic_any_slot(ty: &str, attr: &str) -> bool {
-    attr == "data" && matches!(ty, "POINT_EVENT" | "INTERVAL_EVENT")
-}
-
-/// The effective type of a nested node: its `_type`, else a concrete declared
-/// type.
-fn effective_type<'a>(node: &'a Value, declared: &'a str) -> Option<&'a str> {
-    if let Some(tag) = node.get("_type").and_then(Value::as_str) {
-        return Some(tag);
-    }
-    class(declared)
-        .filter(|c| !c.is_abstract)
-        .map(|c| c.name)
-        .or(None)
-}
-
-/// Whether `value` carries every mandatory attribute and non-empty `1..*`
-/// container, recursively.
+/// Gives every object from `node` down that names no class the one its
+/// attribute declares, as the rendering of typed RM does; `declared` is that of
+/// `node` itself.
 ///
-/// Biased toward `false`, which only routes the node to the
-/// presence-tolerant path; an unknown class is `true`.
+/// ITS-JSON lets such an object leave `_type` out, and a store that cuts its rows
+/// by it would not find the object. The limits of an interval are of the class
+/// its holder binds (`DV_QUANTITY.normal_range` is a `DV_INTERVAL<DV_QUANTITY>`).
+/// An object in a slot of an abstract class stays unnamed.
+pub fn name_classes(node: &mut Value, declared: &str) {
+    name(node, class(declared), None);
+}
+
+/// [`name_classes`] with the class the generic parameter of `node` is bound to.
+fn name(node: &mut Value, declared: Option<&'static RmClass>, bound: Option<&'static str>) {
+    let Value::Object(members) = node else {
+        return;
+    };
+    let unnamed = members.get("_type").is_none_or(Value::is_null);
+    if let (Some(declared), true) = (declared.filter(|c| !c.is_abstract), unnamed) {
+        members.insert("_type".to_owned(), Value::from(declared.name));
+    }
+    let Some(owner) = members.get("_type").and_then(Value::as_str).and_then(class) else {
+        return;
+    };
+    for (attribute, member) in members.iter_mut() {
+        let Some(attr) = owner.attributes.iter().find(|a| a.name == *attribute) else {
+            continue;
+        };
+        let of = |formal: Option<_>, name| bound.filter(|_| formal.is_some()).unwrap_or(name);
+        let declared = class(of(attr.formal, attr.declared_type));
+        let argument = attr.type_params.first().map(|p| of(p.formal, p.name));
+        match member {
+            Value::Array(items) => items
+                .iter_mut()
+                .for_each(|item| name(item, declared, argument)),
+            single => name(single, declared, argument),
+        }
+    }
+}
+
+/// `value`, of the class `ty`, with a stand-in for every mandatory value it
+/// lacks at any depth, and without the attributes that hold nothing. What it
+/// does state stays as it is, the wrong included.
 #[must_use]
-pub fn mandatory_data_present(ty: &str, value: &Value) -> bool {
-    let Some(spec) = class(ty) else { return true };
-    for attr in spec.attributes {
-        // `List<Octet>` renders as an inline base64 string, not an array.
-        if attr.declared_type == "Octet" {
-            continue;
-        }
-        // No `Hash` attribute is judged here (none is modelled by the
-        // structural checkers either).
-        if attr.container == Container::Hash {
-            continue;
-        }
-        let Some(member) = value.get(attr.name).filter(|v| !v.is_null()) else {
-            if attr.is_mandatory {
-                return false;
-            }
-            continue;
-        };
-        let present = match attr.container {
-            Container::None => {
-                generic_any_slot(ty, attr.name) || single_member_present(member, attr)
-            }
-            _ => list_members_present(member, attr),
-        };
-        if !present {
-            return false;
-        }
-    }
-    true
+pub fn completed(ty: &str, value: &Value) -> Value {
+    let mut named = value.clone();
+    name_classes(&mut named, ty);
+    fill(ty, &named, true)
 }
 
-/// Whether a single-valued member carries the mandatory data of its own
-/// declared type.
-fn single_member_present(member: &Value, attr: &RmAttribute) -> bool {
-    if !member.is_object() {
-        return true;
-    }
-    let Some(child) = effective_type(member, attr.declared_type) else {
-        return true;
-    };
-    mandatory_data_present(child, member)
-}
-
-/// Whether a container member satisfies its declared lower bound and each of
-/// its object members carries their own mandatory data.
-fn list_members_present(member: &Value, attr: &RmAttribute) -> bool {
-    let Some(items) = member.as_array() else {
-        return true;
-    };
-    if items.is_empty() && attr.cardinality.is_some_and(|c| c.lower >= 1) {
-        return false;
-    }
-    items.iter().all(|item| single_member_present(item, attr))
-}
-
-/// Whether one of `value`'s own members contradicts its declared type: a
-/// wrong JSON kind, or a `_type` that is not a concrete descendant. Absence
-/// is never a contradiction; anything unknown is `false`.
+/// [`completed`] for the class invariants of the node itself.
+///
+/// Left out is what an invariant would compare with a stand-in: that invariant
+/// cannot be judged yet. The caller judges the parts left out as nodes of their
+/// own.
 #[must_use]
-pub fn contradicts_rm_type(ty: &str, value: &Value) -> bool {
-    let Some(spec) = class(ty) else { return false };
-    let Some(members) = value.as_object() else {
-        return false;
+pub fn for_invariants(ty: &str, value: &Value) -> Value {
+    // The two classes whose invariants read a list of nodes.
+    let lists = matches!(ty, "HISTORY" | "ITEM_TABLE");
+    let mut whole = fill(ty, value, lists);
+    let Value::Object(node) = &mut whole else {
+        return whole;
     };
-    for (key, member) in members {
-        if key == "_type" || member.is_null() {
-            continue;
+    match ty {
+        // `Limits_consistent`.
+        "DV_INTERVAL" => {
+            for side in ["lower", "upper"] {
+                leave_out_unless(comparable(value.get(side)), node, side);
+            }
         }
-        let Some(attr) = spec.attributes.iter().find(|a| a.name == *key) else {
-            continue;
-        };
-        if attr.declared_type == "Octet" || generic_any_slot(ty, attr.name) {
-            continue;
+        // `Normal_range_and_status_consistency`.
+        ty if is_a(ty, "DV_ORDERED") => {
+            let range = value.get("normal_range");
+            let judged = states_all(class(ty), value)
+                && range.is_some_and(|range| bounds(range, "lower") && bounds(range, "upper"))
+                && states(value, "/normal_status/code_string");
+            leave_out_unless(judged, node, "normal_status");
         }
-        match attr.container {
-            Container::None => {
-                if value_contradicts(member, attr.declared_type) {
-                    return true;
+        // `Period_consistency`, over the events that state their time.
+        "HISTORY" => {
+            let judged = states(value, "/period/value") && states(value, "/origin/value");
+            leave_out_unless(judged, node, "period");
+            let stated = value.get("events").and_then(Value::as_array);
+            if let (true, Some(Value::Array(events)), Some(stated)) =
+                (judged, node.get_mut("events"), stated)
+            {
+                let mut stated = stated.iter();
+                events.retain(|_| stated.next().is_none_or(|e| states(e, "/time/value")));
+                if events.is_empty() {
+                    node.remove("events");
                 }
             }
-            Container::List | Container::Set => {
-                let Some(items) = member.as_array() else {
-                    // A `Vec` field never decodes from a non-array.
-                    return true;
+        }
+        // `Row_regularity`, in which a name identifies the column.
+        "ITEM_TABLE" => name_cells(node, value),
+        _ => {}
+    }
+    whole
+}
+
+/// Takes the object `attribute` out of `node` unless it can be `judged`. A
+/// member of another JSON kind is wrong and stays.
+fn leave_out_unless(judged: bool, node: &mut Map<String, Value>, attribute: &str) {
+    if !judged && node.get(attribute).is_some_and(Value::is_object) {
+        node.remove(attribute);
+    }
+}
+
+/// Whether `node` states a value at `pointer`; a `null` states nothing.
+fn states(node: &Value, pointer: &str) -> bool {
+    node.pointer(pointer).is_some_and(|value| !value.is_null())
+}
+
+/// Whether `range` states all that decides whether a value lies on the right side
+/// of its limit `side`.
+fn bounds(range: &Value, side: &str) -> bool {
+    let unbounded = range.get(format!("{side}_unbounded"));
+    unbounded == Some(&Value::Bool(true))
+        || unbounded.is_some_and(Value::is_boolean)
+            && states(range, &format!("/{side}_included"))
+            && comparable(range.get(side))
+}
+
+/// Whether a `DV_ORDERED` states what a comparison reads of it.
+fn comparable(limit: Option<&Value>) -> bool {
+    limit.is_some_and(|limit| {
+        let named = limit.get("_type").and_then(Value::as_str);
+        states_all(named.and_then(class), limit)
+    })
+}
+
+/// Whether `node` states every mandatory value of `spec` that orders it: the
+/// `symbol` of a `DV_ORDINAL` or `DV_SCALE` does not.
+fn states_all(spec: Option<&RmClass>, node: &Value) -> bool {
+    spec.is_some_and(|spec| {
+        spec.attributes
+            .iter()
+            .filter(|attr| attr.is_mandatory && attr.name != "symbol")
+            .all(|attr| node.get(attr.name).is_some_and(|value| !value.is_null()))
+    })
+}
+
+/// Gives every cell of the completed `table` that states no name one of its own,
+/// so that it is of no column of another row.
+fn name_cells(table: &mut Map<String, Value>, stated: &Value) {
+    let rows = table.get_mut("rows").and_then(Value::as_array_mut);
+    for (r, row) in rows.into_iter().flatten().enumerate() {
+        let cells = row.get_mut("items").and_then(Value::as_array_mut);
+        for (c, cell) in cells.into_iter().flatten().enumerate() {
+            if !states(stated, &format!("/rows/{r}/items/{c}/name/value"))
+                && let Some(name) = cell.pointer_mut("/name/value")
+            {
+                *name = json!(format!("-{r}.{c}"));
+            }
+        }
+    }
+}
+
+/// [`completed`], with every member of a list of objects or, without `lists`,
+/// its first alone, which is all the typed dispatch keeps.
+fn fill(ty: &str, value: &Value, lists: bool) -> Value {
+    let (Some(spec), Value::Object(node)) = (class(ty), value) else {
+        return value.clone();
+    };
+    let mut whole = Map::with_capacity(node.len());
+    for (key, member) in node {
+        let attr = spec.attributes.iter().find(|a| a.name == *key);
+        let filled = match (attr, member) {
+            (Some(_), Value::Null) => continue,
+            (Some(attr), Value::Array(items)) if is_list(attr) => {
+                let kept = match items.first() {
+                    None => continue,
+                    Some(Value::Object(_)) if !lists => 1,
+                    Some(_) => items.len(),
                 };
-                if items
-                    .iter()
-                    .any(|item| value_contradicts(item, attr.declared_type))
-                {
-                    return true;
-                }
+                let items = items.iter().take(kept);
+                Value::Array(items.map(|item| fill_member(attr, item, lists)).collect())
             }
-            Container::Hash => {}
+            // The class of what a generic parameter types is a missing value of the
+            // whole. In a node that is judged only that of `EVENT.data` is, which the
+            // walk of a draft refuses (`openehr-sdt`, `event_data`).
+            (Some(attr), Value::Object(member))
+                if attr.formal.is_some()
+                    && (attr.is_mandatory || lists)
+                    && !member.contains_key("_type") =>
+            {
+                continue;
+            }
+            (Some(attr), member) => fill_member(attr, member, lists),
+            (None, member) => member.clone(),
+        };
+        whole.insert(key.clone(), filled);
+    }
+    for attr in spec.attributes.iter().filter(|attr| attr.is_mandatory) {
+        if !whole.contains_key(attr.name) {
+            let value = stand_in(ty, attr, &whole);
+            whole.insert(attr.name.to_owned(), value);
         }
     }
-    false
+    Value::Object(whole)
 }
 
-/// Whether one member contradicts its declared spec type, by the readers'
-/// primitive acceptance.
-fn value_contradicts(member: &Value, declared: &str) -> bool {
-    match declared {
-        "String" => !member.is_string(),
-        "Boolean" => !member.is_boolean(),
-        "Real" | "Double" => !member.is_number(),
-        "Integer" => member.as_i64().is_none_or(|n| i32::try_from(n).is_err()),
-        "Integer64" => member.as_i64().is_none(),
-        "Character" => member.as_str().is_none_or(|s| s.chars().count() != 1),
-        _ => {
-            let Some(slot) = class(declared) else {
-                return false;
+/// Whether `attr` holds a JSON array; `List<Octet>` is a base64 string.
+fn is_list(attr: &RmAttribute) -> bool {
+    matches!(attr.container, Container::List | Container::Set) && attr.declared_type != "Octet"
+}
+
+/// [`fill`] of one member of `attr`; one that names no class where the attribute
+/// declares an abstract one stays as it is, for the reader to refuse.
+fn fill_member(attr: &RmAttribute, member: &Value, lists: bool) -> Value {
+    if attr.container == Container::Hash {
+        return member.clone();
+    }
+    let named = member.get("_type").and_then(Value::as_str);
+    fill(named.unwrap_or(attr.declared_type), member, lists)
+}
+
+/// A value for the mandatory `attr` of the class `owner`, which `whole` holds
+/// the other values of. Every invariant that reads no other attribute accepts it.
+fn stand_in(owner: &str, attr: &RmAttribute, whole: &Map<String, Value>) -> Value {
+    match attr.container {
+        Container::None => {}
+        Container::Hash => return json!({}),
+        Container::List | Container::Set => {
+            let demanded = attr.nonempty || attr.cardinality.is_some_and(|c| c.lower >= 1);
+            let member = demanded.then(|| one(owner, attr, whole));
+            return Value::Array(member.into_iter().collect());
+        }
+    }
+    one(owner, attr, whole)
+}
+
+/// [`stand_in`] for a single value.
+fn one(owner: &str, attr: &RmAttribute, whole: &Map<String, Value>) -> Value {
+    let truth = |name: &str| whole.get(name) == Some(&Value::Bool(true));
+    match (attr.declared_type, attr.name) {
+        // An interval is bounded where it has a limit, and holds that limit.
+        ("Boolean", "lower_unbounded") => {
+            json!(!whole.contains_key("lower") && !truth("lower_included"))
+        }
+        ("Boolean", "upper_unbounded") => {
+            json!(!whole.contains_key("upper") && !truth("upper_included"))
+        }
+        ("Boolean", "lower_included") => json!(!truth("lower_unbounded")),
+        ("Boolean", "upper_included") => json!(!truth("upper_unbounded")),
+        ("Boolean", _) => json!(false),
+        ("Integer" | "Integer64", _) => json!(0),
+        // RM `PROPORTION_KIND` 2 is a percentage, of 100.
+        ("Real", "denominator") if whole.get("type") == Some(&json!(2)) => json!(100.0),
+        ("Real", _) => json!(1.0),
+        ("Character", _) => json!("="),
+        ("String" | "Hrid", name) => json!(match (owner, name) {
+            ("DV_DATE", "value") => "2000-01-01",
+            ("DV_TIME", "value") => "00:00:00",
+            ("DV_DATE_TIME", "value") => "2000-01-01T00:00:00",
+            ("DV_DURATION", "value") => "PT0S",
+            (_, "formalism") => "HL7:PIVL",
+            (_, "namespace") => "local",
+            (_, "type") => "ANY",
+            _ => "-",
+        }),
+        // The class itself, or the descendant that demands the least.
+        (declared, _) => {
+            let demands = |c: &&RmClass| {
+                let mandatory = c.attributes.iter().filter(|a| a.is_mandatory);
+                (c.name != declared, mandatory.count())
             };
-            let Some(obj) = member.as_object() else {
-                return true;
-            };
-            match obj.get("_type") {
-                Some(Value::String(tag)) => !slot.descendants.contains(&tag.as_str()),
-                // A non-string `_type` fails the readers' `Option<String>` read.
-                Some(_) => true,
-                // An untagged payload is legal only under a concrete slot.
-                None => slot.is_abstract,
-            }
+            let descendants = class(declared).map_or(&[][..], |c| c.descendants);
+            let concrete = descendants.iter().filter_map(|name| class(name));
+            concrete.min_by_key(demands).map_or(Value::Null, |c| {
+                fill(c.name, &json!({ "_type": c.name }), true)
+            })
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
+    use serde_json::{Value, json};
 
-    use super::{contradicts_rm_type, mandatory_data_present};
+    use super::{completed, for_invariants, name_classes};
 
-    /// A complete CLUSTER: nothing missing, nothing wrong — the strict tiers
-    /// apply to it unchanged even on a `553|incomplete|` commit.
+    /// What is there stays, what the class demands is added, and an attribute
+    /// that holds nothing goes.
     #[test]
-    fn a_complete_node_reports_neither_missing_nor_wrong() {
-        let cluster = json!({
-            "_type": "CLUSTER",
-            "name": { "_type": "DV_TEXT", "value": "c" },
-            "archetype_node_id": "at0001",
-            "items": [{
-                "_type": "ELEMENT",
-                "name": { "_type": "DV_TEXT", "value": "e" },
-                "archetype_node_id": "at0002",
-                "value": { "_type": "DV_TEXT", "value": "v" }
-            }]
-        });
-        assert!(mandatory_data_present("CLUSTER", &cluster));
-        assert!(!contradicts_rm_type("CLUSTER", &cluster));
+    fn a_draft_is_completed_around_what_it_states() {
+        let cluster = json!({ "_type": "CLUSTER", "archetype_node_id": "at0001",
+            "name": { "_type": "DV_TEXT", "value": 5 }, "links": [], "uid": null, "items": [] });
+        let whole = completed("CLUSTER", &cluster);
+        assert_eq!(whole["name"]["value"], 5, "a wrong value stays");
+        assert_eq!(whole["archetype_node_id"], "at0001");
+        assert!(whole.get("links").is_none() && whole.get("uid").is_none());
+        assert_eq!(whole["items"][0]["_type"], "ELEMENT");
+        assert_eq!(whole["items"][0]["name"]["value"], "-");
     }
 
-    /// An empty `CLUSTER.items` is missing, not wrong.
+    /// A node that lacks nothing is its own completion.
     #[test]
-    fn an_empty_one_or_more_container_is_missing_not_wrong() {
-        let cluster = json!({
-            "_type": "CLUSTER",
-            "name": { "_type": "DV_TEXT", "value": "c" },
-            "archetype_node_id": "at0001",
-            "items": []
-        });
-        assert!(!mandatory_data_present("CLUSTER", &cluster));
-        assert!(!contradicts_rm_type("CLUSTER", &cluster));
+    fn a_whole_node_is_left_alone() {
+        let element = json!({ "_type": "ELEMENT", "archetype_node_id": "at0002",
+            "name": { "_type": "DV_TEXT", "value": "e" },
+            "value": { "_type": "DV_PROPORTION", "numerator": 1.0, "denominator": 100.0,
+                "type": 2 } });
+        assert_eq!(completed("ELEMENT", &element), element);
+        let unknown = json!({ "_type": "NOT_AN_RM_CLASS", "x": 1 });
+        assert_eq!(completed("NOT_AN_RM_CLASS", &unknown), unknown);
     }
 
-    /// An absent mandatory single-valued attribute is missing, not wrong
-    /// ("single-valued attributes may have null values").
+    /// The limits of a range are of the class of the value that holds it.
     #[test]
-    fn an_absent_mandatory_attribute_is_missing_not_wrong() {
-        let element = json!({
-            "_type": "ELEMENT",
-            "archetype_node_id": "at0002",
-            "value": { "_type": "DV_TEXT", "value": "v" }
-        });
-        assert!(!mandatory_data_present("ELEMENT", &element));
-        assert!(!contradicts_rm_type("ELEMENT", &element));
+    fn a_limit_is_of_the_class_its_holder_binds() {
+        let limits = || json!({ "lower": { "magnitude": 1.0 }, "upper": { "magnitude": 2.0 } });
+        let mut value = json!({ "magnitude": 1.0, "normal_range": limits(),
+            "other_reference_ranges": [{ "range": limits() }] });
+        name_classes(&mut value, "DV_QUANTITY");
+        for limit in [
+            "/normal_range/lower",
+            "/normal_range/upper",
+            "/other_reference_ranges/0/range/lower",
+        ] {
+            let named = value.pointer(limit).and_then(|l| l.get("_type"));
+            assert_eq!(named, Some(&json!("DV_QUANTITY")), "{limit}");
+        }
+        let mut alone = json!({ "lower": { "magnitude": 1.0 } });
+        name_classes(&mut alone, "DV_INTERVAL");
+        assert!(alone["lower"].get("_type").is_none(), "nothing binds it");
     }
 
-    /// Missing data nested in a present node is missing.
+    /// A comparison with a value that is missing is not made.
     #[test]
-    fn missing_data_inside_a_nested_node_is_seen_from_the_parent() {
-        let cluster = json!({
-            "_type": "CLUSTER",
-            "name": { "_type": "DV_TEXT", "value": "c" },
-            "archetype_node_id": "at0001",
-            "items": [{
-                "_type": "ELEMENT",
-                "archetype_node_id": "at0002",
-                "value": { "_type": "DV_TEXT", "value": "v" }
-            }]
-        });
-        assert!(!mandatory_data_present("CLUSTER", &cluster));
-    }
-
-    /// Wrong data is wrong whether or not anything is missing.
-    #[test]
-    fn wrong_kinds_and_foreign_slot_types_contradict() {
-        // DV_QUANTITY.magnitude is Real: a string cannot hold it.
-        assert!(contradicts_rm_type(
-            "DV_QUANTITY",
-            &json!({ "_type": "DV_QUANTITY", "magnitude": "many", "units": "mg" })
-        ));
-        // LOCATABLE.name is DV_TEXT: a DV_QUANTITY is not one of its descendants.
-        assert!(contradicts_rm_type(
-            "ELEMENT",
-            &json!({
-                "_type": "ELEMENT",
-                "archetype_node_id": "at0002",
-                "name": { "_type": "DV_QUANTITY", "magnitude": 1.0, "units": "mg" }
-            })
-        ));
-        // A container member that is not an array.
-        assert!(contradicts_rm_type(
-            "CLUSTER",
-            &json!({ "_type": "CLUSTER", "archetype_node_id": "at0001", "items": 7 })
-        ));
-        // The accepting twin of each: the well-typed forms.
-        assert!(!contradicts_rm_type(
-            "DV_QUANTITY",
-            &json!({ "_type": "DV_QUANTITY", "magnitude": 1.5, "units": "mg" })
-        ));
-        assert!(!contradicts_rm_type(
-            "ELEMENT",
-            &json!({
-                "_type": "ELEMENT",
-                "archetype_node_id": "at0002",
-                "name": { "_type": "DV_TEXT", "value": "e" }
-            })
-        ));
-    }
-
-    /// A class outside the model is not judged by either predicate.
-    #[test]
-    fn an_unknown_class_is_not_judged() {
-        let node = json!({ "_type": "NOT_AN_RM_CLASS", "x": 1 });
-        assert!(mandatory_data_present("NOT_AN_RM_CLASS", &node));
-        assert!(!contradicts_rm_type("NOT_AN_RM_CLASS", &node));
+    fn what_would_be_compared_with_a_stand_in_is_left_out() {
+        let kg = |magnitude: f64| json!({ "_type": "DV_QUANTITY", "magnitude": magnitude, "units": "kg" });
+        let interval = json!({ "_type": "DV_INTERVAL", "lower": kg(5.0),
+            "upper": { "_type": "DV_QUANTITY", "magnitude": 2.0 } });
+        let judged = for_invariants("DV_INTERVAL", &interval);
+        assert!(judged.get("lower").is_some() && judged.get("upper").is_none());
+        let table = json!({ "_type": "ITEM_TABLE", "rows": [
+            { "items": [{ "_type": "ELEMENT" }] },
+            { "items": [{ "_type": "ELEMENT", "name": { "value": "x" } }] }] });
+        let judged = for_invariants("ITEM_TABLE", &table);
+        let name = |row: usize| judged.pointer(&format!("/rows/{row}/items/0/name/value"));
+        assert_eq!(name(1), Some(&json!("x")));
+        assert_ne!(name(0), name(1), "an unnamed cell is of no column yet");
     }
 }

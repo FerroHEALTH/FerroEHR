@@ -10,6 +10,7 @@ use openehr_its::rest::runtime::ApiError;
 use openehr_rm::prelude::{Agent, Group, Organisation, Party, Person, Role};
 
 use crate::negotiate;
+use ferroehr::service::content::Content;
 use ferroehr::service::demographic::types::PartyKind;
 
 /// Decodes a party request body into the concrete `openehr-rm` party type of the
@@ -17,35 +18,48 @@ use ferroehr::service::demographic::types::PartyKind;
 ///
 /// The routed kind picks the type, so a body whose `_type` names a different
 /// party class is refused by the strict reader itself — the parse class, `400`
-/// (overview `Requests_and_responses.md` §HTTP status codes).
+/// (overview `Requests_and_responses.md` §HTTP status codes). A draft that lacks
+/// a mandatory value is handed on as its value ([`negotiate::decode::draft`]).
 pub(super) fn decode_party_body(
     kind: PartyKind,
     h: &HeaderMap,
     body: &bytes::Bytes,
     profile: ferroehr::config::profile::SpecProfile,
-) -> Result<Party, ApiError> {
+) -> Result<Content<Party>, ApiError> {
     match kind {
-        PartyKind::Agent => {
-            rm_party::<openehr_rm::v1_1::demographic::agent::Agent, Agent>(h, body, profile)
-                .map(Party::from)
-        }
-        PartyKind::Group => {
-            rm_party::<openehr_rm::v1_1::demographic::group::Group, Group>(h, body, profile)
-                .map(Party::from)
-        }
+        PartyKind::Agent => rm_party::<openehr_rm::v1_1::demographic::agent::Agent, Agent>(
+            h,
+            body,
+            kind.rm_type(),
+            profile,
+        )
+        .map(|content| content.map(Party::from)),
+        PartyKind::Group => rm_party::<openehr_rm::v1_1::demographic::group::Group, Group>(
+            h,
+            body,
+            kind.rm_type(),
+            profile,
+        )
+        .map(|content| content.map(Party::from)),
         PartyKind::Organisation => rm_party::<
             openehr_rm::v1_1::demographic::organisation::Organisation,
             Organisation,
-        >(h, body, profile)
-        .map(Party::from),
-        PartyKind::Person => {
-            rm_party::<openehr_rm::v1_1::demographic::person::Person, Person>(h, body, profile)
-                .map(Party::from)
-        }
-        PartyKind::Role => {
-            rm_party::<openehr_rm::v1_1::demographic::role::Role, Role>(h, body, profile)
-                .map(Party::from)
-        }
+        >(h, body, kind.rm_type(), profile)
+        .map(|content| content.map(Party::from)),
+        PartyKind::Person => rm_party::<openehr_rm::v1_1::demographic::person::Person, Person>(
+            h,
+            body,
+            kind.rm_type(),
+            profile,
+        )
+        .map(|content| content.map(Party::from)),
+        PartyKind::Role => rm_party::<openehr_rm::v1_1::demographic::role::Role, Role>(
+            h,
+            body,
+            kind.rm_type(),
+            profile,
+        )
+        .map(|content| content.map(Party::from)),
     }
 }
 
@@ -63,8 +77,9 @@ pub(super) fn decode_party_body(
 fn rm_party<Stable, Current>(
     h: &HeaderMap,
     body: &bytes::Bytes,
+    rm_type: &str,
     profile: ferroehr::config::profile::SpecProfile,
-) -> Result<Current, ApiError>
+) -> Result<Content<Current>, ApiError>
 where
     Stable: serde::de::DeserializeOwned + serde::Serialize,
     Current: openehr_its::xml::runtime::FromXml + serde::de::DeserializeOwned,
@@ -75,19 +90,43 @@ where
             Some(negotiate::WireFormat::CanonicalJson)
         );
     if !stable_json {
-        return negotiate::decode::rm_value::<Current>(h, body);
+        return negotiate::decode::rm_content::<Current>(h, body, rm_type);
     }
     let json = std::str::from_utf8(body)
         .map_err(|e| ApiError::BadRequest(format!("body is not UTF-8: {e}")))?;
     let _sender = openehr_base::omission::from_sender();
-    let released: Stable = openehr_its::json::from_canonical_json(json)
-        .map_err(|e| negotiate::decode::canonical_json_refusal(json, &e))?;
+    let released: Stable = match openehr_its::json::from_canonical_json(json) {
+        Ok(released) => released,
+        Err(e) => {
+            return released_draft(h, body, rm_type)
+                .map(Content::Lacking)
+                .ok_or_else(|| negotiate::decode::canonical_json_refusal(json, &e));
+        }
+    };
     let mut value = openehr_its::json::to_canonical_value(&released);
     if let serde_json::Value::Object(map) = &mut value {
         map.remove("reverse_relationships");
     }
     openehr_its::json::from_canonical_value::<Current>(&value)
+        .map(Content::Read)
         .map_err(|e| ApiError::BadRequest(format!("invalid canonical JSON body: {e}")))
+}
+
+/// The draft of a party `body` under the stable profile
+/// ([`negotiate::decode::draft`]), without the `reverse_relationships` RM 1.1.0
+/// defines: the server derives them, and a read of the party shows them. `None`
+/// as well when they are none.
+fn released_draft(h: &HeaderMap, body: &bytes::Bytes, rm_type: &str) -> Option<serde_json::Value> {
+    use openehr_base::containers::NonEmptyVec;
+    use openehr_base::v1_2::base_types::identification::locatable_ref::LocatableRef;
+    negotiate::decode::refuse_repeated_names(body).ok()?;
+    // NOTE: a body that is no JSON object is no draft; the strict reader words its refusal.
+    let mut value: serde_json::Value = serde_json::from_slice(body).ok()?;
+    let derived = value.as_object_mut()?.remove("reverse_relationships");
+    if let Some(derived) = derived.filter(|derived| !derived.is_null()) {
+        openehr_its::json::from_canonical_value::<NonEmptyVec<LocatableRef>>(&derived).ok()?;
+    }
+    negotiate::decode::draft(h, &value.to_string().into(), rm_type)
 }
 
 #[cfg(test)]
@@ -139,13 +178,37 @@ mod tests {
         body
     }
 
-    fn decode(profile: SpecProfile, body: &serde_json::Value) -> Result<Party, ApiError> {
+    fn decode(profile: SpecProfile, body: &serde_json::Value) -> Result<Content<Party>, ApiError> {
         decode_party_body(
             PartyKind::Person,
             &json_headers(),
             &bytes::Bytes::from(body.to_string()),
             profile,
         )
+    }
+
+    /// A draft its application read under the stable profile shows the derived
+    /// references, and is saved again with them.
+    #[test]
+    fn a_stable_draft_may_lack_values_and_drops_the_derived_references() {
+        let mut body = person_body_with_reverse_relationships();
+        body.as_object_mut().unwrap().remove("identities");
+        let mut h = json_headers();
+        h.insert(
+            "openehr-version",
+            http::HeaderValue::from_static("lifecycle_state.code_string=\"553\""),
+        );
+        let read = |h: &HeaderMap, body: &serde_json::Value| {
+            let bytes = bytes::Bytes::from(body.to_string());
+            decode_party_body(PartyKind::Person, h, &bytes, SpecProfile::Stable)
+        };
+        let Ok(Content::Lacking(value)) = read(&h, &body) else {
+            panic!("a draft may lack its identities");
+        };
+        assert!(value.get("reverse_relationships").is_none());
+        assert!(read(&json_headers(), &body).is_err(), "complete by default");
+        body["reverse_relationships"] = json!([]);
+        assert!(read(&h, &body).is_err(), "an empty list is wrong");
     }
 
     /// The stable profile accepts `PARTY.reverse_relationships` — the RM
@@ -159,7 +222,7 @@ mod tests {
             &person_body_with_reverse_relationships(),
         )
         .unwrap();
-        let Party::Person(person) = decoded else {
+        let Content::Read(Party::Person(person)) = decoded else {
             panic!("expected a PERSON");
         };
         assert_eq!(person.identities.len(), 1);

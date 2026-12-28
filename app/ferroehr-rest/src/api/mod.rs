@@ -71,6 +71,7 @@ use utoipa_axum::router::OpenApiRouter;
 use crate::extensions::fhir;
 use crate::overview::error::RestError;
 use crate::state::AppState;
+use ferroehr::service::content::Content;
 
 /// The raw request sources a handler needs to rebuild a `*Params` struct and
 /// decode a body.
@@ -86,7 +87,7 @@ pub(crate) struct RequestParts {
     pub(crate) route: Option<RouteMatch>,
     /// The canonical COMPOSITION the body decodes to, kept by the first
     /// reader that decoded it (the SMART gate), so the commit decodes it once.
-    pub(crate) composition: Decoded<openehr_rm::prelude::Composition>,
+    pub(crate) composition: Decoded<Content<openehr_rm::prelude::Composition>>,
     /// The multimedia data the body was spooled of as it streamed in, held
     /// until the last clone of the request is dropped (#5955).
     #[cfg(feature = "multimedia")]

@@ -34,7 +34,6 @@ use crate::versioning::change::precondition::{
 };
 use crate::versioning::change::{Change, Write};
 use crate::versioning::lifecycle::state::DELETED;
-use openehr_rm::prelude::Folder;
 
 use super::composition::guard_of;
 use super::folder_refs::{Kept, UNSIGNED};
@@ -50,7 +49,7 @@ impl FerroEhrService {
     pub(in crate::service) async fn commit_new_directory(
         &self,
         ehr_id: EhrId,
-        mut request: WriteRequest<Folder>,
+        mut request: WriteRequest<Body>,
     ) -> Result<ServiceResponse, ServiceError> {
         let tags = std::mem::take(&mut request.tags);
         // 553|incomplete| relaxes the existence/cardinality lower bounds (RM
@@ -60,7 +59,7 @@ impl FerroEhrService {
             envelope,
             incomplete,
         } = self.resolve_write(&request, change_type::CREATION, "DIRECTORY creation")?;
-        let mut folder = Body::from(request.data);
+        let mut folder = request.data;
         // Validation runs before a connection is held, and its refusal surfaces
         // after the EHR's 404, in pre-check order; a valid body's large media go
         // to the blob store first.
@@ -140,14 +139,14 @@ impl FerroEhrService {
     pub(in crate::service) async fn commit_directory_update(
         &self,
         ehr_id: EhrId,
-        mut request: WriteRequest<Folder>,
+        mut request: WriteRequest<Body>,
     ) -> Result<ServiceResponse, ServiceError> {
         let tags = std::mem::take(&mut request.tags);
         // Every content check runs before a connection is held, and its refusal
         // surfaces after the `If-Match` check, in pre-check order.
         let resolved = self.resolve_write(&request, change_type::MODIFICATION, "DIRECTORY update");
         let preceding = request.preceding;
-        let mut folder = Body::from(request.data);
+        let mut folder = request.data;
         let validated = match &resolved {
             Ok(parts) => Some(
                 self.accept_body(Kind::Folder, &mut folder, parts.incomplete)

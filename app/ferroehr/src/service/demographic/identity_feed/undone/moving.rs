@@ -19,7 +19,6 @@ use std::collections::BTreeMap;
 
 use openehr_base::prelude::ObjectVersionId;
 use openehr_its::rest::generated::common::{UpdateAudit, UpdateAuditData};
-use openehr_rm::prelude::Composition;
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -38,7 +37,9 @@ use crate::storage::undone_merge::{Move, begin_move, described_version, keep_mov
 use crate::system_log::event::EventActionCode;
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
+use crate::versioning::body::decoded;
 use crate::versioning::committer::request_committer;
+use crate::versioning::lifecycle::state;
 use crate::versioning::object_version_id::{TreeId, object_version_id};
 
 /// Why a document cannot be moved to the other record.
@@ -343,7 +344,8 @@ impl FerroEhrService {
         if let Some(held) = held.as_object_mut() {
             held.remove("uid");
         }
-        let composition: Composition = openehr_its::json::from_canonical_value(&held)
+        let incomplete = state::may_lack_values(&document.lifecycle_state);
+        let composition = decoded(Kind::Composition, held, incomplete)
             .map_err(|error| ServiceError::internal("read the document that is moved", error))?;
         let mut request = WriteRequest::new(composition);
         request.lifecycle_state = Some(document.lifecycle_state.clone());
@@ -351,7 +353,7 @@ impl FerroEhrService {
             change_type::CREATION,
             &format!("{described} {}", begun.reason),
         ));
-        let copied = Box::pin(self.create_composition(begun.to_ehr_id, request)).await?;
+        let copied = Box::pin(self.commit_new_composition(begun.to_ehr_id, request)).await?;
         Ok(copied.version_uid())
     }
 

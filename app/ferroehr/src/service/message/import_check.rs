@@ -234,12 +234,9 @@ impl FerroEhrService {
             Err(ServiceError::ValidationFailed(violations)) => {
                 Ok(CompositionOutcome::Invalid(violations))
             }
-            Err(ServiceError::Unprocessable { violation, .. }) => {
-                Ok(CompositionOutcome::Invalid(vec![InvariantViolation {
-                    path: String::new(),
-                    message: violation.to_string(),
-                }]))
-            }
+            Err(ServiceError::Unprocessable { violation, .. }) => Ok(CompositionOutcome::Invalid(
+                vec![InvariantViolation::here(violation.to_string())],
+            )),
             Err(e) => Err(e),
         }
     }

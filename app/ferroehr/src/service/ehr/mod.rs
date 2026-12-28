@@ -49,6 +49,7 @@ pub mod care_projection;
 mod composition;
 mod composition_notices;
 pub mod composition_read;
+mod composition_write;
 mod contributions;
 mod create_commit;
 pub(in crate::service) mod created;
