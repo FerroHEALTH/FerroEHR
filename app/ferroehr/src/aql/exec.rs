@@ -241,10 +241,8 @@ pub async fn execute(
         fill_whole_object_cells(&mut out_rows, pending, &bodies, &subtrees);
     }
     // NOTE: draft access control, Reading and Writing the Settings, only the subject and the
-    // controller read the marking.
-    if ctx.access_settings.redacts() {
-        super::redact::strip_cells(ir, &mut out_rows);
-    }
+    // controller read the marking, and only the controller the exclusions.
+    super::redact::strip_cells(ir, ctx.access_settings.withheld(), &mut out_rows);
 
     Ok(QueryResult {
         columns,

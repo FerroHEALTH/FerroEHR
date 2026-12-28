@@ -1,0 +1,1 @@
+- **`GET /ehr?subject_id=` finds no EHR whose `EHR_STATUS` the caller may not read.** The subject is a value of the status, so an EHR whose status alone is under a restriction of processing, or hidden from the caller by a rule, answers `404` as one that is not there, and no `Link` names it. A restriction of the whole EHR still answers `403`. (GHSA-3wrg-mwff-8x6m)

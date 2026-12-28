@@ -17,7 +17,8 @@ use ferroehr::service::query::request::AqlQueryRequest;
 use serde_json::Value;
 
 use crate::service_ehr_access::{
-    Caller, administrator, as_caller, kept, marked, representative, setup, subject, write,
+    Caller, administrator, as_caller, excluding, kept, marked, representative, setup, subject,
+    write,
 };
 
 /// A record whose settings name the subject and the guardian gate-keepers
@@ -248,6 +249,45 @@ async fn a_representatives_query_reads_the_settings_without_the_marking() {
                         Err(ServiceError::BadRequest(_))
                     ),
                     "{at}: no path below settings resolves: {aql}"
+                );
+            }
+        }
+    }
+}
+
+/// Exclusions the controller has ended stay the controller's to read: a query
+/// over every version serves the version that held them without them.
+#[tokio::test]
+async fn a_query_over_every_version_serves_ended_exclusions_to_the_controller_alone() {
+    let (_db, svc, ehr_id, guardian) = setup().await;
+    for (preceding, settings) in [
+        (1, excluding(kept(guardian), guardian)),
+        (2, kept(guardian)),
+    ] {
+        write(&svc, ehr_id, &administrator(), preceding, &settings)
+            .await
+            .expect("the controller writes the settings");
+    }
+    for from in [
+        format!("FROM EHR e[ehr_id/value='{ehr_id}'] "),
+        "FROM EHR e ".to_owned(),
+    ] {
+        for (who, caller, _) in readers(guardian) {
+            for select in ["a", "a/settings", "DISTINCT a/settings"] {
+                let aql = format!(
+                    "SELECT {select} {from}CONTAINS VERSION v[ALL_VERSIONS] CONTAINS EHR_ACCESS a"
+                );
+                let served = Value::Array(
+                    rows(&svc, &caller, &aql)
+                        .await
+                        .unwrap_or_else(|error| panic!("{who}: {aql}: {error:?}")),
+                )
+                .to_string();
+                assert!(served.contains("gate_keepers"), "{who}: {aql}: {served}");
+                assert_eq!(
+                    served.contains("exclusions"),
+                    who == "the controller",
+                    "{who}: {aql}: {served}"
                 );
             }
         }

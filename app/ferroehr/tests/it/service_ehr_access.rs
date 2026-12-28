@@ -18,18 +18,24 @@ use ferroehr::party_binding::BindingMapping;
 use ferroehr::party_binding::policy_mark::TERMINOLOGY;
 use ferroehr::service::ehr::access_projection::Rebuild;
 use ferroehr::service::ehr::access_settings::EhrAccessSettings;
+use ferroehr::service::ehr::object::EhrObject;
 use ferroehr::service::query::request::AqlQueryRequest;
 use ferroehr::service::version_update::WriteRequest;
 use ferroehr::service::{DEFAULT_SYSTEM_ID, FerroEhrService};
 use ferroehr::versioning::committer::CommitterIdentity;
 use ferroehr::versioning::committer::bound::{BoundDetails, PortalParty};
 use openehr_rm::draft::access_control::terminology::Confidentiality;
+use openehr_rm::v1_2::ehr_extract::common::extract::Extract;
 use serde_json::{Value, json};
 
 use crate::fixtures::change_type;
 
 /// The `PERSON` of a representative no gate-keeper names.
 const STRANGER: uuid::Uuid = uuid::Uuid::from_u128(0x0190_b3a2_5a3e_7c1d_9e2f_3b4c_5d6e_7f81);
+
+/// Two subjects an `EHR_STATUS` names.
+const SUBJECT: &str = "0190b3a2-5a3e-7c1d-9e2f-000000000001";
+const OTHER_SUBJECT: &str = "0190b3a2-5a3e-7c1d-9e2f-000000000002";
 
 /// A caller of the running request.
 #[derive(Clone)]
@@ -252,6 +258,17 @@ pub(crate) async fn access_contribution(
         } ],
         "audit": audit
     })
+}
+
+/// The CONTRIBUTION deleting the `EHR_ACCESS` version `preceding`, committed
+/// by `caller`.
+async fn deletion(svc: &FerroEhrService, ehr_id: EhrId, caller: &Caller, preceding: u32) -> Value {
+    let mut contribution = access_contribution(svc, ehr_id, caller, preceding, &Value::Null).await;
+    let member = &mut contribution["versions"][0];
+    member["commit_audit"]["change_type"] = change_type("523", "deleted");
+    member["lifecycle_state"] = change_type("523", "deleted");
+    member.as_object_mut().expect("a member").remove("data");
+    contribution
 }
 
 /// Asserts `outcome` is a `403`.
@@ -627,6 +644,388 @@ async fn a_commit_projects_the_settings_and_a_refill_rebuilds_them() {
         (None, vec![], None),
         "a version with no settings leaves no row"
     );
+}
+
+/// Nobody deletes the `EHR_ACCESS`, which is 1..1 (RM ehr `ehr.adoc`): the
+/// subject while no gate-keeper is named, a gate-keeper, the administrator and
+/// the server are refused `409`, and the settings stand.
+#[tokio::test]
+async fn nobody_deletes_the_ehr_access() {
+    let (_db, svc, ehr_id, guardian) = setup().await;
+    let refused = async |caller: Caller, preceding: u32| {
+        let contribution = deletion(&svc, ehr_id, &caller, preceding).await;
+        let refused = as_caller(&caller, svc.create_ehr_contribution(ehr_id, contribution)).await;
+        assert!(
+            matches!(&refused, Err(ServiceError::Conflict(_))),
+            "version {preceding}: {refused:?}"
+        );
+    };
+    refused(subject(), 1).await;
+    write(&svc, ehr_id, &administrator(), 1, &kept(guardian))
+        .await
+        .expect("the administrator writes the settings");
+    for caller in [
+        subject(),
+        representative(guardian),
+        administrator(),
+        server(),
+    ] {
+        refused(caller, 2).await;
+    }
+    let settings = svc
+        .current_ehr_access_settings(ehr_id)
+        .await
+        .expect("the settings read");
+    assert!(settings.is_some(), "the settings stand");
+}
+
+/// An `EHR_ACCESS` an earlier release candidate let somebody delete is held
+/// closed to every writer but the controller, who commits the next version:
+/// what the deletion ended is not known to any other.
+#[tokio::test]
+async fn only_the_controller_writes_over_a_deleted_ehr_access() {
+    let (db, svc, ehr_id, guardian) = setup().await;
+    let pool = db.pool();
+    for statement in [
+        "UPDATE version SET body = NULL, lifecycle_state = '523' \
+         WHERE ehr_id = $1 AND kind = 'EHR_ACCESS'",
+        "UPDATE vo_head SET lifecycle_state = '523' WHERE ehr_id = $1 AND kind = 'EHR_ACCESS'",
+    ] {
+        sqlx::query(statement)
+            .bind(ehr_id)
+            .execute(&pool)
+            .await
+            .expect("the deleted EHR_ACCESS of an earlier candidate");
+    }
+    forbidden(
+        &write(&svc, ehr_id, &subject(), 1, &kept(guardian)).await,
+        "the subject",
+    );
+    write(&svc, ehr_id, &administrator(), 1, &kept(guardian))
+        .await
+        .expect("the controller restores it");
+}
+
+/// A writer is judged on the version it replaces: a subject's version queued
+/// behind the controller's, and naming that one before it is there, carries the
+/// exclusions the controller's sets.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test reads the database on a raw pool connection, outside any request"
+)]
+async fn a_version_queued_behind_the_controllers_carries_its_exclusions() {
+    let (db, svc, ehr_id, guardian) = setup().await;
+    let pool = db.pool();
+    let versions = svc
+        .ehr_access_versions(ehr_id)
+        .await
+        .expect("the versions read");
+    let current = versions.first().expect("a current version").0.clone();
+    let excluding = excluding(kept(guardian), guardian);
+
+    let mut hold = pool.begin().await.expect("the hold");
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(current.split("::").next())
+        .execute(&mut *hold)
+        .await
+        .expect("hold the EHR_ACCESS");
+    let controller = {
+        let (svc, current) = (svc.clone(), current.clone());
+        tokio::spawn(async move {
+            svc.commit_ehr_access_settings(ehr_id, &current, excluding)
+                .await
+        })
+    };
+    testkit::lock_waits::queued(&pool, 1)
+        .await
+        .expect("the controller's version waits");
+    let keeper = {
+        let svc = svc.clone();
+        tokio::spawn(async move { write(&svc, ehr_id, &subject(), 2, &kept(guardian)).await })
+    };
+    testkit::lock_waits::queued(&pool, 2)
+        .await
+        .expect("the subject's version waits behind it");
+    hold.rollback().await.expect("release the hold");
+    controller
+        .await
+        .expect("the controller's task")
+        .expect("the controller's version commits");
+    keeper
+        .await
+        .expect("the subject's task")
+        .expect("the subject's version commits after it");
+
+    let versions = svc
+        .ehr_access_versions(ehr_id)
+        .await
+        .expect("the versions read");
+    assert_eq!(versions.len(), 3, "both committed");
+    assert!(
+        versions[0].1["exclusions"].is_array(),
+        "the exclusions are carried: {}",
+        versions[0].1
+    );
+}
+
+/// `settings` with an exclusion of the `PERSON` `person`, set by the
+/// controller.
+pub(crate) fn excluding(mut settings: Value, person: uuid::Uuid) -> Value {
+    settings["exclusions"] = json!([{
+        "_type": "ACCESS_DIRECTIVE",
+        "name": { "_type": "DV_TEXT", "value": "exclusion" },
+        "archetype_node_id": "at0001",
+        "kind": term("exclusion"),
+        "effect": provision("deny"),
+        "applies_to": [{ "_type": "ACCESS_ACTOR_SCOPE",
+            "party": { "_type": "PARTY_REF", "namespace": "demographic", "type": "PERSON",
+                "id": { "_type": "HIER_OBJECT_ID", "value": person.to_string() } } }],
+        "emergency_override": false
+    }]);
+    settings
+}
+
+/// The EHR Extract of `ehr_id` holding its `EHR_ACCESS` alone, its latest
+/// version made the next one, `trunk`, with `settings`.
+async fn next_access_extract(
+    svc: &FerroEhrService,
+    ehr_id: EhrId,
+    trunk: u32,
+    settings: &Value,
+) -> Extract {
+    next_extract(svc, ehr_id, ("X_VERSIONED_EHR_ACCESS", trunk), |data| {
+        data["settings"] = settings.clone();
+    })
+    .await
+}
+
+/// The EHR Extract of `ehr_id` holding its one object of the kind `wrapper`
+/// alone, its latest version made the next one, `trunk`, as `edit` changes it.
+async fn next_extract(
+    svc: &FerroEhrService,
+    ehr_id: EhrId,
+    (wrapper, trunk): (&str, u32),
+    edit: impl FnOnce(&mut Value),
+) -> Extract {
+    let mut extract = svc.export_ehr(ehr_id).await.expect("the export");
+    let items = extract["chapters"][0]["items"]
+        .as_array_mut()
+        .expect("chapter items");
+    items.retain(|item| item["item"]["_type"] == wrapper);
+    let versions = items[0]["item"]["versions"]
+        .as_array_mut()
+        .expect("the versions");
+    let mut next = versions.pop().expect("the latest version");
+    let uid = next["uid"]["value"].as_str().expect("a uid").to_owned();
+    let (object, held) = uid.rsplit_once("::").expect("a version tree id");
+    assert_eq!(
+        held.parse::<u32>().expect("a trunk version") + 1,
+        trunk,
+        "the extract carries the version before"
+    );
+    next["uid"]["value"] = json!(format!("{object}::{trunk}"));
+    next["preceding_version_uid"] = json!({ "_type": "OBJECT_VERSION_ID", "value": uid });
+    edit(&mut next["data"]);
+    next.as_object_mut().expect("a version").remove("signature");
+    *versions = vec![next];
+    openehr_its::json::from_canonical_value(&extract).expect("the EXTRACT")
+}
+
+/// An imported extract changes the exclusions and the marking of an EHR that
+/// holds them only for the controller, and the other settings only for who may
+/// write them (draft access control, Exchange): anyone else's is refused `403`
+/// and lands nothing, and one that carries them unchanged imports.
+#[tokio::test]
+async fn an_extract_changes_the_controllers_settings_for_the_controller_alone() {
+    let (_db, svc, ehr_id, guardian) = setup().await;
+    let import = async |caller: Caller, trunk: u32, settings: &Value| {
+        let extract = next_access_extract(&svc, ehr_id, trunk, settings).await;
+        as_caller(&caller, svc.import_ehr_extract(ehr_id, extract)).await
+    };
+    let open = kept(guardian);
+    let held = marked(excluding(open.clone(), guardian), "R");
+    let refused = import(professional(), 2, &open).await;
+    assert!(
+        matches!(&refused, Err(ServiceError::Forbidden(_))),
+        "a first gate-keeper is named by who may write the settings: {refused:?}"
+    );
+    import(subject(), 2, &open)
+        .await
+        .expect("the subject's extract, while no gate-keeper is named");
+    import(professional(), 3, &held)
+        .await
+        .expect("and one that brings them");
+    let mut weaker = held.clone();
+    weaker["exclusions"][0]["emergency_override"] = json!(true);
+    for (case, settings) in [
+        ("no controller's settings", open.clone()),
+        ("no exclusions", marked(open.clone(), "R")),
+        ("a weaker exclusion", weaker),
+        ("no marking", excluding(open.clone(), guardian)),
+        (
+            "another marking",
+            marked(excluding(open.clone(), guardian), "V"),
+        ),
+    ] {
+        for caller in [professional(), subject()] {
+            let refused = import(caller, 4, &settings).await;
+            assert!(
+                matches!(&refused, Err(ServiceError::Forbidden(_))),
+                "{case}: {refused:?}"
+            );
+        }
+        let versions = svc
+            .ehr_access_versions(ehr_id)
+            .await
+            .expect("the versions read");
+        assert_eq!(versions.len(), 3, "{case}: nothing landed");
+    }
+    import(professional(), 4, &held)
+        .await
+        .expect("an extract that carries them unchanged imports");
+    let mut opened = held.clone();
+    opened["default_access"] = term("open");
+    let mut taken = held.clone();
+    taken["gate_keepers"] = json!([{ "_type": "PARTY_SELF" }]);
+    for (case, settings) in [("the default", &opened), ("the gate-keepers", &taken)] {
+        for caller in [professional(), representative(STRANGER)] {
+            let refused = import(caller, 5, settings).await;
+            assert!(
+                matches!(&refused, Err(ServiceError::Forbidden(_))),
+                "{case}: {refused:?}"
+            );
+        }
+    }
+    import(representative(guardian), 5, &opened)
+        .await
+        .expect("a gate-keeper imports the settings it may write");
+    import(administrator(), 6, &open)
+        .await
+        .expect("the controller imports any");
+}
+
+/// The current `EHR_STATUS` of `ehr_id` naming the subject `id`, and the uid
+/// of the version it is read from.
+async fn status_naming(svc: &FerroEhrService, ehr_id: EhrId, id: &str) -> (Value, String) {
+    let mut status = svc
+        .ehr_object(ehr_id, EhrObject::Status, None)
+        .await
+        .expect("the EHR_STATUS reads")
+        .body;
+    let uid = crate::fixtures::uid(&status).to_owned();
+    status.as_object_mut().expect("an EHR_STATUS").remove("uid");
+    status["subject"] = crate::fixtures::status_for_subject(id)["subject"].clone();
+    (status, uid)
+}
+
+/// Replaces, as `caller`, the `EHR_STATUS` of `ehr_id` by one that names the
+/// subject `id`, queryable or not.
+async fn put_status(
+    svc: &FerroEhrService,
+    ehr_id: EhrId,
+    caller: &Caller,
+    (id, queryable): (&str, bool),
+) -> Result<String, ServiceError> {
+    let (mut status, uid) = status_naming(svc, ehr_id, id).await;
+    status["is_queryable"] = json!(queryable);
+    let mut request = WriteRequest::new(
+        openehr_its::json::from_canonical_value(&status).expect("an EHR_STATUS decodes"),
+    );
+    request.preceding = Some(uid.parse().expect("an OBJECT_VERSION_ID"));
+    let written = as_caller(caller, svc.replace_ehr_status(ehr_id, request)).await?;
+    Ok(written.uid)
+}
+
+/// The CONTRIBUTION, committed by `caller`, of an `EHR_STATUS` version that
+/// names the subject `id`.
+async fn contribute_status(
+    svc: &FerroEhrService,
+    ehr_id: EhrId,
+    caller: &Caller,
+    id: &str,
+) -> Result<String, ServiceError> {
+    let (status, uid) = status_naming(svc, ehr_id, id).await;
+    let mut contribution = access_contribution(svc, ehr_id, caller, 1, &Value::Null).await;
+    contribution["versions"][0]["preceding_version_uid"]["value"] = json!(uid);
+    contribution["versions"][0]["data"] = status;
+    let committed = as_caller(caller, svc.create_ehr_contribution(ehr_id, contribution)).await?;
+    Ok(committed.body["uid"]["value"].to_string())
+}
+
+/// An exclusion never binds the subject, so while an EHR holds exclusions or a
+/// marking only the controller names another subject in its `EHR_STATUS` (draft
+/// access control, Reading and Writing the Settings, item 2): anyone else's
+/// status, CONTRIBUTION and EHR Extract are refused `403` and land nothing,
+/// and a status that names the same subject commits.
+#[tokio::test]
+async fn only_the_controller_changes_the_subject_of_an_ehr_that_holds_its_settings() {
+    for marks in [true, false] {
+        let (_db, svc, ehr_id, guardian) = setup().await;
+        let held = if marks {
+            marked(kept(guardian), "R")
+        } else {
+            excluding(kept(guardian), guardian)
+        };
+        put_status(&svc, ehr_id, &professional(), (SUBJECT, true))
+            .await
+            .expect("an EHR that holds neither takes its first subject from anyone");
+        write(&svc, ehr_id, &administrator(), 1, &held)
+            .await
+            .expect("the controller writes its settings");
+        for caller in [professional(), subject(), representative(guardian)] {
+            let put = put_status(&svc, ehr_id, &caller, (OTHER_SUBJECT, true)).await;
+            forbidden(&put, "a status of another subject");
+            let contributed = contribute_status(&svc, ehr_id, &caller, OTHER_SUBJECT).await;
+            forbidden(&contributed, "a CONTRIBUTION of another subject");
+            let extract = next_extract(&svc, ehr_id, ("X_VERSIONED_EHR_STATUS", 3), |data| {
+                data["subject"] =
+                    crate::fixtures::status_for_subject(OTHER_SUBJECT)["subject"].clone();
+            })
+            .await;
+            let imported = as_caller(&caller, svc.import_ehr_extract(ehr_id, extract)).await;
+            assert!(
+                matches!(&imported, Err(ServiceError::Forbidden(_))),
+                "an extract of another subject: {imported:?}"
+            );
+        }
+        let (_, current) = status_naming(&svc, ehr_id, SUBJECT).await;
+        assert!(current.ends_with("::2"), "nothing landed: {current}");
+        put_status(&svc, ehr_id, &professional(), (SUBJECT, false))
+            .await
+            .expect("a status that names the same subject commits");
+        contribute_status(&svc, ehr_id, &professional(), SUBJECT)
+            .await
+            .expect("and so does a CONTRIBUTION of one");
+        put_status(&svc, ehr_id, &administrator(), (OTHER_SUBJECT, true))
+            .await
+            .expect("the controller changes the subject");
+    }
+}
+
+/// A first subject is a change too while the EHR holds exclusions, and a
+/// marking the controller reset to `N` holds nobody back.
+#[tokio::test]
+async fn a_first_subject_waits_for_the_controller_and_a_reset_marking_does_not() {
+    let (_db, svc, ehr_id, guardian) = setup().await;
+    let held = excluding(kept(guardian), guardian);
+    write(&svc, ehr_id, &administrator(), 1, &held)
+        .await
+        .expect("the controller excludes");
+    let first = put_status(&svc, ehr_id, &professional(), (SUBJECT, true)).await;
+    forbidden(&first, "a first subject");
+    write(
+        &svc,
+        ehr_id,
+        &administrator(),
+        2,
+        &marked(kept(guardian), "N"),
+    )
+    .await
+    .expect("the controller ends the exclusion and resets the marking");
+    put_status(&svc, ehr_id, &professional(), (SUBJECT, true))
+        .await
+        .expect("nothing of the controller's holds");
 }
 
 /// `settings` carrying a marking of `level`, set by the controller.

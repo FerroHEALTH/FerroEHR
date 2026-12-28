@@ -46,6 +46,7 @@ use crate::access_eval::caseload::Caseload;
 use crate::access_eval::condition::AccessCondition;
 use crate::aql::ir::QueryDomain;
 use crate::db::iden::{Ehr, VoHead};
+use crate::storage::ehr_repo::unrestricted_status;
 
 /// Which access gates hold for the query being built.
 #[derive(Debug, Clone, Copy)]
@@ -224,6 +225,30 @@ impl<'a> Gates<'a> {
         predicates
     }
 
+    /// The predicate that the caller reads the `EHR_STATUS` of the EHR
+    /// `target`, for a value of it read from the copy on the EHR row: the
+    /// gates of its head row ([`Self::on_head`]), probed by the EHR id.
+    ///
+    /// Where the access evaluator admits every object of an EHR or none,
+    /// which [`Self::on_ehr_id`] states, the restriction of processing on the
+    /// object alone is left to judge (`unrestricted_status!`).
+    pub(super) fn on_ehr_status_of(self, target: &Expr) -> Expr {
+        if !self.access.is_some_and(super::access::judges_objects) {
+            return Expr::cust_with_exprs(unrestricted_status!("$1"), [target.clone()]);
+        }
+        let mut probe = sea_query::Query::select();
+        probe
+            .expr(Expr::val(1))
+            .from_as(VoHead::Table, super::expr::iden(STATUS))
+            .and_where(col(STATUS, VoHead::EhrId).eq(target.clone()))
+            .and_where(col(STATUS, VoHead::Kind).eq(Expr::val("EHR_STATUS")))
+            .and_where(col(STATUS, VoHead::RestrictedAt).is_null());
+        for predicate in self.on_head(STATUS) {
+            probe.and_where(predicate);
+        }
+        Expr::exists(probe)
+    }
+
     /// The access evaluator's condition on the EHR id `target` of a
     /// versioned-object root or an EHR source: an EHR none of whose data the
     /// caller may read contributes no row.
@@ -295,6 +320,9 @@ fn care_readable(care: &CareRelationships, h: &str) -> Expr {
     };
     other.or(served)
 }
+
+/// The alias of the head row an `EHR_STATUS` probe reads.
+const STATUS: &str = "access_status";
 
 /// The alias of the `ehr` row an own-record probe reads.
 const OWN: &str = "own_record_ehr";

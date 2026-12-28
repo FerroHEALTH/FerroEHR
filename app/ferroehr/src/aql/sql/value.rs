@@ -77,6 +77,7 @@ impl Builder<'_> {
             // `EHR.ehr_status` (`docs/specs/openehr/RM/docs/ehr/`).
             PathTarget::EhrStatus(leaf) => {
                 if let Some(expr) = self.subject_column_expr(leaf, mode) {
+                    self.ensure_ehr_status_readable(leaf.source.0);
                     return Ok(expr);
                 }
                 self.ensure_ehr_status_root(leaf.source.0)?;

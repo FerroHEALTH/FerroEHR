@@ -30,6 +30,7 @@ use ferroehr::ids::{EhrId, VoId};
 use ferroehr::policy_register::Register;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::query::request::AqlQueryRequest;
+use ferroehr::service::version_update::WriteRequest;
 use ferroehr::storage::marks::RetentionPeriod;
 use ferroehr::system_log::config::{AuditConfig, StoreConfig};
 use ferroehr::system_log::sender;
@@ -813,4 +814,135 @@ async fn setting_and_lifting_a_mark_is_recorded_in_the_access_trail() {
         );
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
+}
+
+/// A lookup by subject finds no EHR whose `EHR_STATUS` alone is restricted,
+/// since the subject is a value of the status, and answers as for a subject no
+/// EHR names; a restriction of the whole EHR is told, and the lift brings the
+/// EHR back (GDPR Art. 18(2), `docs/law/eu/gdpr/text.html`).
+#[tokio::test]
+async fn a_lookup_by_subject_finds_no_ehr_whose_status_alone_is_restricted() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let status = crate::fixtures::status_for_subject("0190b3a2-5a3e-7c1d-9e2f-000000000001");
+    let ehr_id = Box::pin(svc.create_ehr_meta(WriteRequest::new(Some(
+        openehr_its::json::from_canonical_value(&status).expect("an EHR_STATUS"),
+    ))))
+    .await
+    .expect("create an EHR with a subject")
+    .0;
+    let ehr = openehr_its::json::to_canonical_value(
+        &svc.ehr_read(ehr_id).await.expect("the EHR reads").body,
+    );
+    let status = ehr["ehr_status"]["id"]["value"]
+        .as_str()
+        .and_then(|id| id.parse().ok())
+        .map(VoId)
+        .expect("EHR.ehr_status");
+    let (named, other) = (
+        "0190b3a2-5a3e-7c1d-9e2f-000000000001",
+        "0190b3a2-5a3e-7c1d-9e2f-000000000002",
+    );
+    let lookup = async |subject: &str| svc.ehr_read_for_subject(subject, "patients").await;
+    let unknown = lookup(other).await.expect_err("no EHR names it");
+    lookup(named).await.expect("before the mark");
+    svc.restrict_processing(ehr_id, Some(status), "gdpr-18-1-a", None)
+        .await
+        .expect("restrict the EHR_STATUS");
+    let hidden = lookup(named).await.expect_err("the status is marked");
+    assert!(matches!(&hidden, ServiceError::NotFound(_)), "{hidden:?}");
+    assert_eq!(hidden.message(), unknown.message(), "as for no EHR at all");
+    svc.lift_restriction(ehr_id, Some(status))
+        .await
+        .expect("lift");
+    lookup(named).await.expect("after the lift");
+    svc.restrict_processing(ehr_id, None, "gdpr-18-1-a", None)
+        .await
+        .expect("restrict the EHR");
+    let whole = lookup(named).await.expect_err("the EHR is marked");
+    assert!(matches!(&whole, ServiceError::Restricted(_)), "{whole:?}");
+}
+
+/// A restriction on the `EHR_STATUS` alone, with no rule on single objects in
+/// force: no query shows a value of its subject, however it names it, while
+/// the rest of the EHR and every other EHR are read, and the lift brings the
+/// value back (GDPR Art. 18(2), `docs/law/eu/gdpr/text.html`).
+#[tokio::test]
+async fn a_restricted_ehr_status_shows_no_value_of_its_subject() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let mut ehrs = Vec::new();
+    for name in ["Ada Proef", "Bram Proef"] {
+        let person = crate::admin_fixture::person(
+            name,
+            &json!([{ "_type": "ELEMENT", "archetype_node_id": "at0003",
+                "name": { "_type": "DV_TEXT", "value": "family" },
+                "value": { "_type": "DV_TEXT", "value": name } }]),
+        );
+        let subject = crate::fixtures::create_party(&svc, uv(&person, "249", None))
+            .await
+            .expect("the subject is created")
+            .0
+            .to_string();
+        let status = crate::fixtures::status_for_subject(&subject);
+        let ehr_id = Box::pin(svc.create_ehr_meta(WriteRequest::new(Some(
+            openehr_its::json::from_canonical_value(&status).expect("an EHR_STATUS"),
+        ))))
+        .await
+        .map(|(id, _)| id)
+        .expect("create an EHR with a subject");
+        ehrs.push((ehr_id, subject));
+    }
+    let restricted = ehrs[0].0;
+    let ehr = openehr_its::json::to_canonical_value(
+        &svc.ehr_read(restricted).await.expect("the EHR").body,
+    );
+    let status = VoId(
+        ehr["ehr_status"]["id"]["value"]
+            .as_str()
+            .expect("EHR.ehr_status")
+            .parse()
+            .expect("a uuid"),
+    );
+    let id = "e/ehr_status/subject/external_ref/id/value";
+    let namespace = "e/ehr_status/subject/external_ref/namespace";
+    // Whether a query names a value of the subject of the EHR `ehr_id`.
+    let shown = async |(ehr_id, subject): &(EhrId, String), expected: bool, when: &str| {
+        let from = format!("FROM EHR e[ehr_id/value='{ehr_id}']");
+        for aql in [
+            format!("SELECT {id} {from}"),
+            format!("SELECT {namespace} {from}"),
+            format!("SELECT MAX({id}) {from}"),
+            format!("SELECT MIN({namespace}) {from}"),
+            format!("SELECT e/ehr_id/value {from} ORDER BY {id}"),
+            format!("SELECT e/ehr_id/value FROM EHR e WHERE {id} = '{subject}'"),
+            format!("SELECT e/ehr_id/value FROM EHR e WHERE {id} LIKE '{subject}*'"),
+            format!("SELECT e/ehr_id/value FROM EHR e WHERE {id} matches {{'{subject}'}}"),
+            format!(
+                "SELECT e/ehr_id/value FROM PERSON p CONTAINS EHR e \
+                 WHERE p/uid/value LIKE '{subject}::*'"
+            ),
+        ] {
+            let served = svc
+                .execute_aql(&aql, None, &AqlQueryRequest::default())
+                .await
+                .unwrap_or_else(|error| panic!("{aql}: {error:?}"))
+                .result_set
+                .to_value()
+                .expect("a result set");
+            let shows = served["rows"]
+                .as_array()
+                .is_some_and(|rows| rows.iter().any(|row| !row[0].is_null()));
+            assert_eq!(shows, expected, "{when}: {aql}: {}", served["rows"]);
+        }
+    };
+    shown(&ehrs[0], true, "before the mark").await;
+    svc.restrict_processing(restricted, Some(status), "gdpr-18-1-a", None)
+        .await
+        .expect("restrict the EHR_STATUS");
+    shown(&ehrs[0], false, "restricted").await;
+    shown(&ehrs[1], true, "another EHR").await;
+    assert_eq!(population_rows(&svc).await, 2, "both EHRs are still read");
+    svc.lift_restriction(restricted, Some(status))
+        .await
+        .expect("lift");
+    shown(&ehrs[0], true, "lifted").await;
 }

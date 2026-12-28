@@ -221,7 +221,11 @@ impl FerroEhrService {
                 return Ok(false);
             }
         }
-        match self.ehr_read(ehr_id).await {
+        let read = self.ehr_read_ahead(ehr_id).await;
+        if read.status_restricted() {
+            return Ok(false);
+        }
+        match read.served(ehr_id) {
             Ok(_) => Ok(true),
             Err(ServiceError::Restricted(_) | ServiceError::NotFound(_)) => Ok(false),
             Err(error) => Err(error),

@@ -490,6 +490,9 @@ struct Builder<'a> {
     /// The `version` alias of each joined `EHR_STATUS` root (keyed by EHR source
     /// id).
     ehr_status_vo: BTreeMap<usize, String>,
+    /// The EHR sources whose `EHR_STATUS` the caller's access is stated for
+    /// without its join ([`Self::ensure_ehr_status_readable`]).
+    ehr_status_judged: BTreeSet<usize>,
     /// The `version` alias each versioned-object-root RM source opened
     /// (keyed by source id). Used to synthesize the server-assigned
     /// `OBJECT_VERSION_ID` for a `uid[/value]` path on a VO-root variable
@@ -570,6 +573,7 @@ impl<'a> Builder<'a> {
             ehr_alias: BTreeMap::new(),
             ehr_status_node: BTreeMap::new(),
             ehr_status_vo: BTreeMap::new(),
+            ehr_status_judged: BTreeSet::new(),
             vo_alias: BTreeMap::new(),
             version_vo: BTreeMap::new(),
             joined_heads: BTreeSet::new(),

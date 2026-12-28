@@ -1,0 +1,1 @@
+- A cohort query whose result does not name its EHRs, a `SELECT DISTINCT` without `e/ehr_id/value`, is withheld as a small group when `privacy.cohort.small_cell_threshold` is set. The server could not count how many people such a result was about. Select `e/ehr_id/value` to have it counted.

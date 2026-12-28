@@ -30,6 +30,7 @@ mod import;
 mod import_beside;
 pub mod import_check;
 pub mod import_policy;
+mod import_singletons;
 
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};

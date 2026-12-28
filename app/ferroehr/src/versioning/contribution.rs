@@ -657,9 +657,10 @@ fn keep_member_audit(
 /// # Errors
 /// [`ServiceError::precondition`] when the target does not exist;
 /// [`ServiceError::Unprocessable`] for a scope-mismatched kind;
-/// [`ServiceError::Conflict`] when the member targets the `EHR_STATUS`, which
-/// is mandatory (RM ehr, EHR class: `ehr_status` 1..1) — deleting the only one
-/// would leave the EHR violating its own invariant.
+/// [`ServiceError::Conflict`] when the member targets the `EHR_STATUS` or the
+/// `EHR_ACCESS`, which are mandatory (RM ehr, EHR class: `ehr_status` and
+/// `ehr_access` 1..1) — deleting the only one would leave the EHR violating its
+/// own invariant.
 pub(crate) fn delete_change(
     kinds: &std::collections::HashMap<VoId, Kind>,
     v: &mut PlannedVersion,
@@ -672,12 +673,12 @@ pub(crate) fn delete_change(
     };
     let kind = require_kind(kinds, vo_id).map_err(|e| e.for_member(v.index))?;
     check_kind_scope(kind, party_only).map_err(|e| e.for_member(v.index))?;
-    if kind == Kind::EhrStatus {
-        return Err(ServiceError::conflict(
-            "the EHR_STATUS cannot be deleted — EHR.ehr_status is mandatory \
-             (RM ehr, EHR class, ehr_status: 1..1)"
-                .to_owned(),
-        ));
+    if let Some(attribute) = kind.mandatory_attribute() {
+        return Err(ServiceError::conflict(format!(
+            "the {} cannot be deleted — EHR.{attribute} is mandatory \
+             (RM ehr, EHR class, {attribute}: 1..1)",
+            kind.as_str()
+        )));
     }
     Ok(Change::Delete {
         vo_id,

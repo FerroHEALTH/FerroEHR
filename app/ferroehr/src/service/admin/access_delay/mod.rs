@@ -26,8 +26,10 @@ use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
 use crate::policy_register::access_delay::AccessDelayPolicy;
 use crate::service::FerroEhrService;
+use crate::service::admin::marks::no_such_object;
 use crate::storage::access_delay;
 use crate::system_log::event::EventActionCode;
+use crate::versioning::Kind;
 
 /// The register name a hold and its release carry in the access record.
 const REGISTER: &str = "access-delay";
@@ -105,14 +107,18 @@ impl FerroEhrService {
     /// explained (EHDS Art. 3(3)). Releasing nothing succeeds.
     ///
     /// # Errors
-    /// The [`Self::delay_person_access`] rejections for the ids, and the same
-    /// database and access-record faults.
+    /// The [`Self::delay_person_access`] rejections for the ids, an object
+    /// that is no COMPOSITION answered as one that does not exist, and the
+    /// same database and access-record faults.
     pub async fn release_person_access(
         &self,
         ehr_id: EhrId,
         vo_id: VoId,
     ) -> Result<(), ServiceError> {
-        self.check_mark_target(ehr_id, Some(vo_id)).await?;
+        let kind = self.check_mark_target(ehr_id, Some(vo_id)).await?;
+        if kind.as_deref() != Some(Kind::Composition.as_str()) {
+            return Err(no_such_object(ehr_id, vo_id));
+        }
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await.map_err(ServiceError::Database)?;
         access_delay::release(&mut tx, vo_id)

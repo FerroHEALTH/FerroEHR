@@ -41,6 +41,7 @@
 mod accept;
 pub(in crate::service) mod access;
 pub(in crate::service) mod access_cache;
+pub(in crate::service) mod access_controller;
 pub mod access_coverage;
 pub mod access_exclusions;
 mod access_write;

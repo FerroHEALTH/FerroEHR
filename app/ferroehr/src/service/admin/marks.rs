@@ -409,12 +409,13 @@ impl FerroEhrService {
             .map_err(ServiceError::Storage)
     }
 
-    /// Existence-check the EHR a mark names, and the object when one is named.
+    /// Existence-check the EHR a mark names, and the object when one is named;
+    /// the kind of that object.
     pub(super) async fn check_mark_target(
         &self,
         ehr_id: EhrId,
         vo_id: Option<VoId>,
-    ) -> Result<(), ServiceError> {
+    ) -> Result<Option<String>, ServiceError> {
         if !crate::storage::ehr_repo::ehr_exists(&mut *acquire(&self.pool).await?, ehr_id).await? {
             return Err(ServiceError::not_found(
                 Missing::Ehr,
@@ -422,15 +423,13 @@ impl FerroEhrService {
             ));
         }
         if let Some(vo_id) = vo_id {
-            let owner = crate::storage::version_repo::meta::vo_owner(&self.pool, vo_id).await?;
-            if owner.flatten() != Some(ehr_id) {
-                return Err(ServiceError::not_found(
-                    Missing::VersionedObject,
-                    format!("no versioned object {vo_id} in EHR {ehr_id}"),
-                ));
-            }
+            let held = crate::storage::version_repo::meta::vo_owner_kind(&self.pool, vo_id).await?;
+            let Some((_, kind, _)) = held.filter(|(owner, ..)| *owner == Some(ehr_id)) else {
+                return Err(no_such_object(ehr_id, vo_id));
+            };
+            return Ok(Some(kind));
         }
-        Ok(())
+        Ok(None)
     }
 
     /// Record one administrative act on a legal mark.
@@ -487,4 +486,12 @@ impl FerroEhrService {
         )
         .await
     }
+}
+
+/// The `404` of a mark on an object `vo_id` that `ehr_id` does not hold.
+pub(super) fn no_such_object(ehr_id: EhrId, vo_id: VoId) -> ServiceError {
+    ServiceError::not_found(
+        Missing::VersionedObject,
+        format!("no versioned object {vo_id} in EHR {ehr_id}"),
+    )
 }

@@ -159,6 +159,23 @@ pub(crate) fn access_contribution_over(
     })
 }
 
+/// The CONTRIBUTION by which `user` attests the `EHR_ACCESS` version
+/// `preceding` of the EHR `ehr` names.
+pub(crate) fn access_attestation(ehr: &Value, preceding: u32, user: &str) -> Value {
+    let mut contribution = access_contribution_over(ehr, &Value::Null, preceding, user);
+    let change_type = coded("666", "attestation");
+    contribution["audit"]["change_type"] = change_type.clone();
+    let member = &mut contribution["versions"][0];
+    member["commit_audit"]["change_type"] = change_type.clone();
+    member["attestations"] = json!([{ "_type": "UPDATE_ATTESTATION",
+        "change_type": change_type,
+        "committer": committer(user),
+        "reason": { "_type": "DV_TEXT", "value": "authorised" },
+        "is_pending": false }]);
+    member.as_object_mut().expect("a member").remove("data");
+    contribution
+}
+
 /// Build the app over a real service whose EHR (`EHR_ID`) carries `scheme`
 /// (when `Some`) — otherwise it keeps the default-open `EHR_ACCESS`. `authz` is
 /// `None` throughout, so the `EHR_ACCESS` gate is the only thing that can produce
@@ -300,6 +317,36 @@ async fn gate_keeper_guards_ehr_access_commits() {
         StatusCode::CREATED,
         "alice is the gate-keeper"
     );
+}
+
+/// An attestation signs a version for who attests it (RM common master06
+/// §Attestation), so the administrator, who may write the settings, attests an
+/// `EHR_ACCESS` version, and a caller who is no gate-keeper does not.
+#[tokio::test]
+async fn the_administrator_attests_the_settings() {
+    let (_pg, app) = app(true, Some(("open", &["alice"]))).await;
+    let (code, ehr) = common::send_json(
+        &app,
+        req("GET", &format!("/ehr/{EHR_ID}"), Some(&basic("alice")), ""),
+    )
+    .await;
+    assert_eq!(code, StatusCode::OK, "{ehr}");
+    for (user, expected) in [
+        ("bob", StatusCode::FORBIDDEN),
+        ("root", StatusCode::CREATED),
+    ] {
+        let code = status(
+            &app,
+            req(
+                "POST",
+                &format!("/ehr/{EHR_ID}/contribution"),
+                Some(&basic(user)),
+                &access_attestation(&ehr, 2, user).to_string(),
+            ),
+        )
+        .await;
+        assert_eq!(code, expected, "{user}");
+    }
 }
 
 /// A CONTRIBUTION that does NOT carry an `EHR_ACCESS` version is not gate-kept,
