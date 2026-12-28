@@ -9,8 +9,8 @@
 //! [`confirms_after`] reads the policy revision before it is decided
 //! ([`confirmed`]). An overlapped read confirms after it ran ([`after`]): its
 //! own statements read the policy and definition revisions beside the rows
-//! they judge, at one snapshot, and its answer leaves only once the copies it
-//! was decided and rendered on held them; otherwise that run is dropped
+//! they judge, at one snapshot, and its answer leaves only when the revisions
+//! pinned before it was decided hold them; otherwise that run is dropped
 //! whole, with nothing recorded or counted, and the request runs once more
 //! behind the up-front confirm (#6251). An `EHR_STATUS` or directory read, a
 //! party read and an AQL query confirm after they ran the same way (#6320), as
@@ -40,6 +40,7 @@ use ferroehr::system_log::access_context::{self, AccessDelay};
 use openehr_its::rest::runtime::ApiError;
 
 use super::RequestParts;
+use super::admin::outbox;
 use crate::extensions::access::{admission, caller, delay, ehr_access, pep};
 use crate::overview::error::RestError;
 use crate::state::AppState;
@@ -106,6 +107,7 @@ where
     };
     if let Some(delay) = first {
         admit(state, op, &parts, delay).await?;
+        state.backend().after_admission().await;
     }
     Ok(handler(state.clone(), parts).await)
 }
@@ -190,8 +192,10 @@ const COMMITS_AFTER: [&str; 28] = [
 /// them through the clinical door where the two domains share a database
 /// (#6320). A template example's existence read and a stored query's read or
 /// list select them the same way (#6837), and so does a CONTRIBUTION read's one
-/// statement; a list of no rows reads them in one indexed read, as before.
-const READS_AFTER: [&str; 21] = [
+/// statement; a list of no rows reads them in one indexed read, as before. A
+/// page of the change feed selects them beside its events, before any is judged.
+const READS_AFTER: [&str; 22] = [
+    outbox::READ,
     "audit_event_search",
     "contribution_get",
     "definition_query_list",
@@ -221,9 +225,9 @@ pub(super) fn confirms_after(op: &str) -> bool {
 }
 
 /// The overlapped read or commit `op` run on the policy copies as they stand,
-/// served only once they held the revisions its statements read or once it
-/// reached its write; otherwise dropped unrecorded and run once more by
-/// [`confirmed`], which never runs it again.
+/// served only when the revisions they held as it began hold those its
+/// statements read or once it reached its write; otherwise dropped unrecorded
+/// and run once more by [`confirmed`], which never runs it again.
 pub(super) async fn after<H, F>(
     state: &AppState,
     op: &'static str,
@@ -255,8 +259,12 @@ async fn after_run(
     parked: &Parked,
     handling: Handling<'_, '_>,
 ) -> Option<Response> {
+    // NOTE: our own design (#6251), the revisions are pinned before the run takes a policy
+    // copy, so a copy another request refreshes meanwhile never vouches for this decision.
+    let decided_on = state.backend().copies_revisions();
     let ((resp, access), seen) =
-        ferroehr::policy_register::observed::scope(run(state, op, parked, handling)).await;
+        ferroehr::policy_register::observed::scope(decided_on, run(state, op, parked, handling))
+            .await;
     // NOTE: our own design (#6256), a run that reached its write is the request's answer; one
     // whose write judged on its copies alone found the store moved runs again (#7658).
     let held = if seen.wrote {
@@ -264,7 +272,7 @@ async fn after_run(
     } else if seen.again {
         Ok(false)
     } else {
-        state.backend().policy_held(seen.observed).await
+        state.backend().policy_held(seen).await
     };
     match held {
         Ok(true) => {
@@ -391,25 +399,53 @@ async fn admit(
 
 /// The operations of the admin group that consult a policy register: the hold
 /// of the access delay and the retention period keyed on a category. The register routes read and
-/// write the register store themselves.
+/// write the register store themselves, and the change feed is judged as any
+/// read of EHR data is ([`copies_read`]).
 const ADMIN_REGISTER_READERS: [&str; 2] = ["admin_delay_access", "admin_put_retention_policy"];
 
-/// Bring the policy `op` reads up to date before it runs: the policy
-/// registers ([`reads_registers`]) and, for every operation outside the admin
-/// group, the controller's access policy.
+/// Bring the policy `op` reads up to date before it runs ([`copies_read`]).
 async fn refresh_policy(state: &AppState, op: &str) -> Result<(), ferroehr::error::ServiceError> {
+    let (registers, access_policy) = copies_read(op, state.config().api.admin);
     state
         .backend()
-        .confirm_policy(reads_registers(state, op), !op.starts_with("admin_"))
+        .confirm_policy(registers, access_policy)
         .await
 }
 
-/// Whether `op` reads the policy registers before it runs: every operation but
-/// those of the admin group that consult none, and none while the admin group
-/// is off, which answers `405` before it touches the backend.
-fn reads_registers(state: &AppState, op: &str) -> bool {
-    if !op.starts_with("admin_") {
-        return true;
+/// Whether `op` reads the policy registers before it runs, and whether it reads
+/// the controller's access policy.
+///
+/// Every operation the access evaluator judges reads both: those outside the
+/// admin group, and the change feed, which the admin toggle does not reach. Of
+/// the others some consult a register, and none does while the admin group is
+/// off (`admin` unset), which answers `405` before it touches the backend.
+fn copies_read(op: &str, admin: bool) -> (bool, bool) {
+    let judged = !op.starts_with("admin_") || op == outbox::READ;
+    let registers = judged || (admin && ADMIN_REGISTER_READERS.contains(&op));
+    (registers, judged)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ADMIN_REGISTER_READERS, copies_read};
+    use crate::api::admin::outbox;
+
+    #[test]
+    fn every_judged_operation_reads_both_copies_whatever_the_admin_toggle() {
+        for admin in [true, false] {
+            for op in [outbox::READ, "composition_get", "message_export_ehrs"] {
+                assert_eq!(copies_read(op, admin), (true, true), "{op}, admin {admin}");
+            }
+            for op in ADMIN_REGISTER_READERS {
+                assert_eq!(
+                    copies_read(op, admin),
+                    (admin, false),
+                    "{op}, admin {admin}"
+                );
+            }
+            for op in [outbox::ACK, "admin_ehr_delete"] {
+                assert_eq!(copies_read(op, admin), (false, false), "{op}");
+            }
+        }
     }
-    state.config().api.admin && ADMIN_REGISTER_READERS.contains(&op)
 }

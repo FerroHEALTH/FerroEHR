@@ -365,7 +365,7 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   must carry no attestation and hold no transaction, and where the access
   evaluator runs it must have judged the EHR. The write is judged on the request body
   and this replica's copies: the EHR's verdict at its settings revision, the
-  revisions the policy and definition copies were confirmed at, and the
+  policy and definition revisions the request pinned as it began, and the
   party copies the decision read. Its commit instant comes from this
   replica's clock. Its guarded statement then also requires the EHR's
   settings revision (`access_revision_of`) to be the one the verdict was
@@ -1179,6 +1179,8 @@ which is what makes an optional stage safe to disable:
    or the default of an EHR with no settings withholds it, and an event whose
    verdict depends on the data is published only when every object its
    contribution wrote is admitted (`extensions::outbox::judge`, #5587). The
+   read of the outbox rows selects the policy and definition revisions beside
+   them, and no event is judged on a copy behind those. The
    judgement of a contribution as a whole is our own design; no
    specification governs it.
    The commit of an `EHR_ACCESS` version also
@@ -2328,10 +2330,10 @@ copy confirmed at that revision. A read of a COMPOSITION or an EHR (the
 overlapped reads of #5959) makes no such read first: each statement that
 selects an EHR's settings revision selects the policy and definition revisions
 beside it from the view `request_revisions`, at the snapshot of the rows it
-reads (`policy_register::observed`). The read is decided and rendered on the
-copies as they stand, and its answer leaves only once they held the revisions
-its statements read, or, when no statement read them (a `400`), the revisions
-one indexed read then finds. Otherwise that run is dropped whole: its answer,
+reads (`policy_register::observed`). The request pins the revisions the copies
+were confirmed at before it takes one, and its answer leaves only when the
+pinned revisions hold those its statements read, or, when no statement read
+them (a `400`), those one indexed read then finds. Otherwise that run is dropped whole: its answer,
 its evaluator and its uncounted decisions go unused, so it leaves no access
 record, audit record or decision metric, and the read runs once more behind the
 up-front confirm, which never runs it again. `access_policy_reruns_total{op}`
