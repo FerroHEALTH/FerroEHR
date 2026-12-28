@@ -90,7 +90,7 @@ impl HeadFacts {
         })
     }
 
-    /// Whether the running request may read the object.
+    /// Whether the object may leave the store for the running request.
     #[must_use]
     pub fn admitted(&self) -> bool {
         crate::access_eval::condition::admits(self.ehr_id, &self.revision, &self.item())
@@ -505,6 +505,9 @@ impl RefusedVersions {
 /// Whether the running request may not read the version of `vo_id` at `ordinal`, an
 /// object of `ehr_id`: nothing is read where no rule judges a version by itself.
 ///
+/// It decides what a member of a CONTRIBUTION may name, so another member that
+/// wrote the object opens none of its versions.
+///
 /// # Errors
 /// As [`refused_versions`].
 pub async fn refuses_version(
@@ -512,7 +515,14 @@ pub async fn refuses_version(
     ehr_id: Option<EhrId>,
     (vo_id, ordinal): (VoId, i32),
 ) -> Result<bool, StorageError> {
-    Ok(judges_each_version(ehr_id) && refused_versions(conn, &[vo_id]).await?.at(vo_id, ordinal))
+    use crate::access_eval::condition::reads;
+    if !judges_each_version(ehr_id) {
+        return Ok(false);
+    }
+    let versions = version_facts(conn, &[vo_id]).await?;
+    Ok(versions.iter().any(|(at, _, facts)| {
+        *at == ordinal && !reads(facts.ehr_id, &facts.revision, &facts.item())
+    }))
 }
 
 /// The versions of `vo_ids` the running request may not read, each judged by
@@ -524,6 +534,22 @@ pub async fn refused_versions(
     conn: &mut sqlx::PgConnection,
     vo_ids: &[VoId],
 ) -> Result<RefusedVersions, StorageError> {
+    let mut refused = RefusedVersions::default();
+    for (ordinal, tail, facts) in version_facts(conn, vo_ids).await? {
+        if !facts.admitted() {
+            refused.ordinals.insert((facts.vo_id, ordinal));
+            refused.tails.insert((facts.vo_id, tail));
+        }
+    }
+    Ok(refused)
+}
+
+/// What each version of `vo_ids` is judged by, with its ordinal and the rest of its
+/// `OBJECT_VERSION_ID`: what it states itself, and what the latest version does.
+async fn version_facts(
+    conn: &mut sqlx::PgConnection,
+    vo_ids: &[VoId],
+) -> Result<Vec<(i32, String, HeadFacts)>, StorageError> {
     macro_rules! versions_sql {
         ($($facts:ident)?) => {
             concat!(
@@ -545,17 +571,15 @@ pub async fn refused_versions(
         .bind(ids)
         .fetch_all(&mut *conn)
         .await?;
-    let mut refused = RefusedVersions::default();
-    for row in &rows {
-        let vo_id: VoId = row.try_get("member")?;
-        if !HeadFacts::read(row, vo_id)?.admitted() {
-            refused
-                .ordinals
-                .insert((vo_id, row.try_get("member_ordinal")?));
-            refused.tails.insert((vo_id, row.try_get("member_tail")?));
-        }
-    }
-    Ok(refused)
+    rows.iter()
+        .map(|row| {
+            Ok((
+                row.try_get("member_ordinal")?,
+                row.try_get("member_tail")?,
+                HeadFacts::read(row, row.try_get("member")?)?,
+            ))
+        })
+        .collect()
 }
 
 #[cfg(test)]
