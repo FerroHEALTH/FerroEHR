@@ -43,7 +43,8 @@ already has an EHR returns **409 Conflict**.
 With no body the server mints the spec's default `EHR_STATUS`
 (`is_queryable: true`, `is_modifiable: true`, a `PARTY_SELF` subject, and an
 `archetype_details` block naming `openEHR-EHR-EHR_STATUS.generic.v1`). A
-supplied `EHR_STATUS` must be a complete, RM-valid instance: `EHR_STATUS` is
+supplied `EHR_STATUS` must be a complete, RM-valid instance, unless its
+lifecycle state is a draft's ([below](#ehr_status)): `EHR_STATUS` is
 always an archetype root, so `archetype_details` (with its `archetype_id`) is
 mandatory, and a body without it is refused with **422** naming the violated
 invariant. Some servers accept such a partial status and fill the gap
@@ -85,9 +86,12 @@ folder) is refused with **409 Conflict**, through *every* write path including a
 CONTRIBUTION commit. The EHR_STATUS itself stays writable (so you can set the
 flag back to `true` to reactivate), and reads and queries are unaffected.
 
-A status committed as `553|incomplete|` may leave either flag out. The EHR then
-keeps the flag it has, so a draft never opens an EHR that was closed; a new EHR
-starts with both `true`.
+A status committed as `553|incomplete|` or `801|abandoned|` may leave out either
+flag and the `subject`. The EHR then keeps what it has, so a draft never opens an
+EHR that was closed, and the patient's record is still found by its subject. AQL
+finds it by `e/ehr_status/subject/external_ref/id/value` too, while the draft itself
+shows no subject. A `subject` sent without an `external_ref` does end the
+reference. A new EHR starts with both flags `true` and no subject.
 
 ### Read the current status
 
@@ -365,8 +369,8 @@ version id that is not the latest returns **409**.
 > - **`553|incomplete|` relaxes what a commit must contain.** Content
 >   committed as `incomplete` may leave mandatory attributes absent and
 >   `1..*` containers empty, for compositions, folders, the `EHR_STATUS`, and
->   demographic parties and relationships alike. Everything else is still
->   checked: types, terminology codes, patterns and archetype constraints.
+>   demographic parties and relationships alike. An XML body
+>   may not. Everything else is still checked: types, terminology codes, patterns and archetype constraints.
 >   Missing content is allowed here; *wrong* content is still rejected **422**.
 
 ### Composition version history
