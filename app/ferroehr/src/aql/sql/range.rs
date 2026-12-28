@@ -16,7 +16,7 @@
 //! openEHR spec governs access paths: our own design.
 
 use openehr_query::lexer::CompOp;
-use sea_query::{Expr, ExprTrait, PostgresQueryBuilder, Query, SelectStatement};
+use sea_query::{Expr, ExprTrait, Order, PostgresQueryBuilder, Query, SelectStatement};
 use sea_query_sqlx::{SqlxBinder as _, SqlxValues};
 use serde::Deserialize;
 
@@ -309,7 +309,11 @@ impl Builder<'_> {
         }
         let predicate = leaf_step(self.ir, range.leaf).and_then(|(_, predicate)| predicate);
         let mut kept = self.anchor_rows("r", predicate, &|_, node| Ok(range.conds(node)), false)?;
-        kept.expr(Expr::cust("1"));
+        // In the order of the index, so the read stops at its bound: a bitmap of the
+        // range would hold every entry of it first.
+        kept.expr(Expr::cust("1"))
+            .order_by_expr(col("r", Node::RmType), Order::Asc)
+            .order_by_expr(range.ranged.read("r"), Order::Asc);
         Ok(Some(Look {
             leaf: range.leaf.clone(),
             held,
