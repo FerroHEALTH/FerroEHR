@@ -58,8 +58,8 @@ fn anchors(sql: &str) -> usize {
 /// A date also enters by the texts the same instant may be stored as, one range
 /// per format for a day; four digits that are no time of the day (`1299`) are a
 /// year, and `2026-05` is a month. A text that is no date enters by itself. One that
-/// may be a time, the year `2026` included, has no entry: no range holds the texts of a time at
-/// every offset (#8488).
+/// may be a time, the year `2026` included, also enters by the times alone, since no range
+/// holds the texts of a time at every offset (#8488, #8510).
 #[test]
 fn a_date_enters_by_the_texts_of_its_instant() {
     let value = format!("{ELEMENT}/value/value");
@@ -72,12 +72,12 @@ fn a_date_enters_by_the_texts_of_its_instant() {
         ("= '120'", 0, 1),
         ("= '1299'", 2, 1),
         ("= '2026-05'", 2, 1),
-        ("= '123456'", 0, 0),
-        ("= '10:30:15'", 0, 0),
-        ("= '10:30'", 0, 0),
-        ("= '12'", 0, 0),
-        ("= '2026'", 0, 0),
-        ("matches {'12', 'alpha'}", 0, 0),
+        ("= '123456'", 0, 1),
+        ("= '10:30:15'", 0, 1),
+        ("= '10:30'", 0, 1),
+        ("= '12'", 0, 1),
+        ("= '2026'", 2, 1),
+        ("matches {'12', 'alpha'}", 0, 1),
         ("matches {'1930-01-01', '1970-01-01', '2010-01-01'}", 6, 1),
     ] {
         let filter = format!("{value} {test}");
@@ -90,6 +90,14 @@ fn a_date_enters_by_the_texts_of_its_instant() {
             sql.matches(r#""data") >= "#).count(),
             ranges,
             "{filter}: the ranges\n{sql}"
+        );
+        let timed = ["12'", "10:30", "2026'", "123456"]
+            .iter()
+            .any(|text| test.contains(text));
+        assert_eq!(
+            sql.contains("= 'DV_TIME'"),
+            timed,
+            "{filter}: the entry by the times\n{sql}"
         );
     }
 }
@@ -245,6 +253,22 @@ fn listed_values() -> Vec<Value> {
     for date in ["1950-01-01", "19500101", "1950-01-02"] {
         values.push(json!({ "_type": "DV_DATE", "value": date }));
     }
+    // One instant at three offsets, a time without one, in the typed columns and in
+    // the fragment, beside texts that only read like them.
+    for time in [
+        "10:45:00+02:00",
+        "08:45Z",
+        "064500-0200",
+        "104500",
+        "10:45",
+        "20:26",
+        "2026-05",
+    ] {
+        values.push(json!({ "_type": "DV_TIME", "value": time }));
+        values.push(json!({ "_type": "DV_TIME", "value": time, "magnitude_status": "=" }));
+        values.push(json!({ "_type": "DV_TEXT", "value": time }));
+    }
+    values.push(json!({ "_type": "DV_DATE", "value": "2026-01-01" }));
     values.push(json!({
         "_type": "DV_ORDINAL", "value": 19_500_101, "symbol": coded_text("ordinal", "at0010")
     }));
@@ -293,6 +317,11 @@ async fn an_anchored_value_list_answers_the_rows_the_unanchored_one_does() {
                 "{'3.5', 'absent'}",
                 "{'3.50', '03', '-0', '19500101.0'}",
                 "{'1e5', '19500101'}",
+                "{'08:45:00Z'}",
+                "{'10:45'}",
+                "{'104500', 'alpha'}",
+                "{'2026', '20:26'}",
+                "{'01:26Z', '3'}",
             ],
         ),
         ("value/id", vec!["{'alpha', '19500101'}", "{$a, 'alpha '}"]),
@@ -330,7 +359,7 @@ async fn an_anchored_value_list_answers_the_rows_the_unanchored_one_does() {
         }
     }
     assert!(
-        partial >= 10,
+        partial >= 15,
         "the lists split the store: {partial} partial answers"
     );
 }
@@ -528,6 +557,56 @@ async fn a_lookup_by_a_list_of_dates_of_birth_reads_the_one_person() {
         buffers > f64::from(PERSONS),
         "the same lookup without its anchor reads the store: {buffers} buffers"
     );
+}
+
+/// An equality with a text that may be a time reads the texts through
+/// `idx_node_hot_value_search` and the times through `idx_node_hot_value_time`, flat and
+/// streamed, and answers the rows the same equality does without its entry (#8510).
+#[tokio::test]
+async fn a_text_that_may_be_a_time_reads_the_times_alone() {
+    const COMPOSITIONS: u32 = 300;
+    let (db, svc) = crate::fixtures::service().await;
+    let ehr = create_ehr(&svc).await;
+    for index in 0..COMPOSITIONS {
+        // One value in thirty is a time, and one of those the instant asked for.
+        let value = match index % 30 {
+            0 if index == 0 => json!({ "_type": "DV_TIME", "value": "10:45:00Z" }),
+            0 => json!({ "_type": "DV_TIME", "value": "11:00:00Z" }),
+            _ => json!({ "_type": "DV_TEXT", "value": format!("text {index}") }),
+        };
+        let at = "2026-03-01T10:00:00Z";
+        let body = timed_composition(
+            &format!("value {index}"),
+            &date_time(at, false),
+            &[event_holding(at, false, false, &value)],
+        );
+        svc.create_composition(ehr, uv(&body, "249", None))
+            .await
+            .expect("commit a value");
+    }
+    let pool = db.pool();
+    crate::storage_plans::analyze_as_autovacuum(&pool).await;
+
+    let test = format!("{ELEMENT}/value/value = '12:45:00+02:00'");
+    let query = |filter: &str| format!("SELECT c/uid/value {FROM_OBSERVATION} WHERE {filter}");
+    for (name, limit) in [
+        ("the equality", None),
+        ("the equality with a limit", Some(100)),
+    ] {
+        let prepared = aql_sql_with(&query(&test), &Params::default(), Vec::new(), limit);
+        let plan = explain_aql(&pool, prepared).await;
+        assert_lookup_through(name, &plan, COMPOSITIONS, "idx_node_hot_value_search");
+        assert!(
+            plan.to_string()
+                .contains(r#""Index Name":"idx_node_hot_value_time""#),
+            "{name} reads the times through their index:\n{}",
+            render(&scans(&plan))
+        );
+    }
+    let entered = rows(&svc, &query(&test), BTreeMap::new()).await;
+    let plain = rows(&svc, &query(&format!("{test} OR {test}")), BTreeMap::new()).await;
+    assert_eq!(entered.len(), 1, "the time of that instant: {entered:?}");
+    assert_eq!(entered, plain, "the entry changes no row");
 }
 
 /// The lookup of Cadasto/FerroHEALTH-backlog#51 by its exact list,

@@ -232,7 +232,7 @@ fn a_look_is_taken_where_every_match_is_read() {
             String::new(),
             0,
         ),
-        // A text that may be a time enters by no index, nor by a range.
+        // A text that may be a time enters by the times, so no look is needed.
         (
             kept,
             format!("{value} matches {{'10:30', 'x'}}"),

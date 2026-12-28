@@ -92,6 +92,11 @@ How to move a running deployment to a new release, and how long a release is sup
   transaction, and logs how many moved. An object without a branch is not touched.
   In a rolling upgrade, restart one replica once the last old one has stopped,
   since an old replica still writes the head of the trunk.
+- **An index over the times of the day is built.** The clinical migration `0036` and
+  the party migration `0034` read the node table once, the largest table of a store,
+  and index the `DV_TIME` values alone. Commits wait until it is built and reads go
+  on, so choose a quiet moment for a large store and time it on a copy first. After
+  that a commit writes one index entry for each `DV_TIME` it holds.
 - **The first start of v6.0.0-rc18 fills the archetype of loaded records.** An
   archive load of an earlier candidate left it out of the row that names the
   latest version, and an access rule on an archetype, or on a category that is

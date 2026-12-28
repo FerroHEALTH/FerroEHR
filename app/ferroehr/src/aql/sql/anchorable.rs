@@ -211,11 +211,7 @@ impl<'a> Builder<'a> {
             }
             _ => return None,
         };
-        // NOTE: our own design, a text that may be a time equals stored ones no range of
-        // texts holds (`super::instants`).
-        let enters =
-            text_leaf(&leaf.fragment) != Some(TextLeaf::Value) || instants::enterable(&texts);
-        (!texts.is_empty() && enters).then_some((leaf, texts))
+        (!texts.is_empty()).then_some((leaf, texts))
     }
 
     /// Whether an equality of `leaf` with one of `texts` has an anchor: the

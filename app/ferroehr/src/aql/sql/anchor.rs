@@ -15,8 +15,8 @@
 //!   `idx_node_hot_value_search`), and on the `value` member a text in plain
 //!   decimal form also by the number of an ordinal or a scale
 //!   (`ext.node_number`, `idx_node_hot_value_number`, #6090) and a date by the
-//!   texts it may be stored as; a text that may be a time has no anchor
-//!   (`super::instants`);
+//!   texts it may be stored as, and a text that may be a time by the times
+//!   alone (`super::instants`, `idx_node_hot_value_time`);
 //! - the code of an `ELEMENT` value under `=` or `matches` over a list of
 //!   strings, the `defining_code` of a coded text or of an ordinal's symbol,
 //!   by `ext.node_code` (`idx_node_hot_value_code`);
@@ -650,7 +650,7 @@ pub(super) fn text_leaf(steps: &[FragmentStep]) -> Option<TextLeaf> {
 /// The test that the text an index holds of the `ELEMENT` row `node` under
 /// `kind` is one of `texts`. On the `value` member a text in plain decimal form
 /// also reads the number of an ordinal or a scale ([`plain_decimal`]), and a
-/// date also the stored ones it equals (`super::instants`).
+/// date or a time also the stored ones it equals (`super::instants`).
 pub(super) fn text_test(node: &str, kind: TextLeaf, texts: &[&str]) -> Expr {
     let (function, column) = match kind {
         TextLeaf::Code => ("node_code", Node::ValueCode),
@@ -668,15 +668,20 @@ pub(super) fn text_test(node: &str, kind: TextLeaf, texts: &[&str]) -> Expr {
         Vec::new()
     };
     let search = held_value(node, function, column);
-    let dated = (kind == TextLeaf::Value)
-        .then(|| super::instants::at_the_instants(&search, texts))
-        .flatten();
+    let moments = if kind == TextLeaf::Value {
+        [
+            super::instants::at_the_instants(&search, texts),
+            super::instants::at_the_times(node, &search, texts),
+        ]
+    } else {
+        [None, None]
+    };
     let mut test = match texts {
         [text] => search.eq(Expr::val(*text)),
         _ => in_hidden_set(search, texts.iter().copied(), SetElement::Text),
     };
-    if let Some(dated) = dated {
-        test = test.or(dated);
+    for stored in moments.into_iter().flatten() {
+        test = test.or(stored);
     }
     if numbers.is_empty() {
         return test;

@@ -270,9 +270,9 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   `10:00+02:00` and `08:00Z` are one instant to `=` and two values to
   `DISTINCT`.
 - **An equality of `value/value` with a string** uses an index, for a date with
-  every text it may be stored as. A string that can be read as a time does not
-  (`10:45`, `104500`, and also `12` and `2026`), nor does a `matches` list that
-  holds one: narrow such a query by EHR or by archetype.
+  every text it may be stored as. A string that can be read as a time
+  (`10:45`, `104500`, and also `12` and `2026`) also reads the stored times of the
+  node the path names, through an index that holds the times alone.
 - **Numbers compare exactly**: a Real literal or parameter compares as the
   decimal written, so a magnitude of 17 significant digits equals the same
   literal. A Boolean compared with a number, or a number with a Boolean, is
