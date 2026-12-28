@@ -26,13 +26,44 @@ use std::fmt;
 use std::str::FromStr;
 
 use openehr_base::prelude::{HierObjectId, ObjectVersionId, Uid};
+use openehr_base::v1_3::base_types::identification::lexical::composite_ids_equal;
 use openehr_base::v1_3::base_types::identification::version_tree_id::VersionTreeId;
 use openehr_its::rest::etag::EntityTag;
 use openehr_its::rest::runtime::ApiError;
 use uuid::Uuid;
 
-use crate::error::{ErrorChain, ServiceError};
+use crate::error::{ErrorChain, ServiceError, Violation};
 use crate::ids::VoId;
+
+/// Refuses the root `uid` of an update's body of class `rm_type` when it names
+/// another versioned object than `vo_id`, the one the write addresses, by its own
+/// id or by a version of it.
+///
+/// The commit stamps the identity of the new version, so another object's would
+/// be overwritten without a word: ITS-REST `composition_update` has the `uid`
+/// "match the `uid_based_id` in the URL", and a version's `uid` opens with the id
+/// of its container (BASE `OBJECT_VERSION_ID.object_id`).
+///
+/// NOTE: no openEHR text states the rule for the other classes or its status: our own
+/// design holds each to it, with the `422` of ITS-REST overview §HTTP status codes.
+///
+/// # Errors
+/// [`ServiceError::Unprocessable`] naming both ids.
+pub(crate) fn uid_names_object(rm_type: &str, uid: &str, vo_id: VoId) -> Result<(), ServiceError> {
+    let object_id = ObjectVersionId::new(uid).map_or_else(
+        |_| uid.to_owned(),
+        |version| version.object_id().value().into_owned(),
+    );
+    if composite_ids_equal(&object_id, &vo_id.to_string()) {
+        return Ok(());
+    }
+    Err(ServiceError::content_invalid(
+        Violation::new(format!(
+            "names the versioned object {object_id}, not the one this write addresses ({vo_id})"
+        ))
+        .with_path(format!("{rm_type}.uid")),
+    ))
+}
 
 /// A decoded `VERSION_TREE_ID`.
 ///

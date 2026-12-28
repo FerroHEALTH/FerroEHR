@@ -47,12 +47,28 @@ use crate::state::AppState;
 /// HTTP header names are case-insensitive, and the deprecated
 /// `openEHR-TEMPLATE_ID` spelling is accepted as a fallback. No query parameter
 /// is read: the spec defines only the header.
-pub(crate) fn header_template_id(headers: &HeaderMap) -> Option<String> {
-    headers
-        .get("openehr-template-id")
-        .or_else(|| headers.get("openEHR-TEMPLATE_ID"))
-        .and_then(|v| v.to_str().ok())
-        .map(str::to_owned)
+///
+/// # Errors
+/// [`ApiError::BadRequest`] for a value that is no text, and for two field lines
+/// that name different templates: a body is read by one.
+pub(crate) fn header_template_id(headers: &HeaderMap) -> Result<Option<String>, ApiError> {
+    let form = ["openehr-template-id", "openEHR-TEMPLATE_ID"]
+        .into_iter()
+        .find(|name| headers.contains_key(*name));
+    let mut named: Option<&str> = None;
+    for line in form.into_iter().flat_map(|name| headers.get_all(name)) {
+        let Ok(value) = line.to_str() else {
+            return Err(ApiError::BadRequest(
+                "the `openehr-template-id` request header holds no text".to_owned(),
+            ));
+        };
+        if named.replace(value).is_some_and(|before| before != value) {
+            return Err(ApiError::BadRequest(
+                "the `openehr-template-id` request header names more than one template".to_owned(),
+            ));
+        }
+    }
+    Ok(named.map(str::to_owned))
 }
 
 /// A UTC ISO 8601 timestamp for the `ctx/time` default (Simplified Formats
@@ -154,7 +170,7 @@ pub(crate) async fn composition_from_simplified(
 ) -> Result<Content<Composition>, RestError> {
     use openehr_sdt::flat::convert::{submitted_composition_from_tree, submitted_rm_from_tree};
     use openehr_sdt::flat::sim::{flat::parse_flat_text, structured::parse_structured_text};
-    let template_id = header_template_id(headers).ok_or_else(missing_template_id)?;
+    let template_id = header_template_id(headers)?.ok_or_else(missing_template_id)?;
     let (conversion, form) = if structured {
         ("structured_to_rm", "STRUCTURED")
     } else {
@@ -373,7 +389,7 @@ pub(crate) async fn contribution_from_simplified(
     format: WireFormat,
 ) -> Result<Value, RestError> {
     negotiate::decode::refuse_repeated_names(body)?;
-    let template_id = header_template_id(headers).ok_or_else(missing_template_id)?;
+    let template_id = header_template_id(headers)?.ok_or_else(missing_template_id)?;
     let mut envelope: NewContribution<Value> = serde_json::from_slice(body).map_err(|e| {
         RestError::from(ApiError::BadRequest(format!(
             "invalid CONTRIBUTION envelope: {e}"
@@ -583,14 +599,41 @@ mod tests {
     #[test]
     fn template_id_from_header_case_insensitive() {
         assert_eq!(
-            header_template_id(&headers(&[("openehr-template-id", "T1")])).as_deref(),
+            header_template_id(&headers(&[("openehr-template-id", "T1")]))
+                .unwrap()
+                .as_deref(),
             Some("T1")
         );
         assert_eq!(
-            header_template_id(&headers(&[("OPENEHR-TEMPLATE-ID", "T2")])).as_deref(),
+            header_template_id(&headers(&[("OPENEHR-TEMPLATE-ID", "T2")]))
+                .unwrap()
+                .as_deref(),
             Some("T2")
         );
-        assert!(header_template_id(&HeaderMap::new()).is_none());
+        assert!(header_template_id(&HeaderMap::new()).unwrap().is_none());
+    }
+
+    /// A body is read by one template: two that differ, or one that is no text,
+    /// are refused, and the same one twice is one.
+    #[test]
+    fn a_template_id_header_names_one_template() {
+        let lines = |values: &[&[u8]]| {
+            let mut h = HeaderMap::new();
+            for value in values {
+                h.append(
+                    "openehr-template-id",
+                    http::HeaderValue::from_bytes(value).unwrap(),
+                );
+            }
+            header_template_id(&h)
+        };
+        assert_eq!(lines(&[b"T1", b"T1"]).unwrap().as_deref(), Some("T1"));
+        for refused in [&[&b"T1"[..], b"T2"][..], &[b"T\xff"]] {
+            assert!(matches!(
+                lines(refused),
+                Err(super::ApiError::BadRequest(_))
+            ));
+        }
     }
 
     /// A simplified `Content-Type` on a non-templated resource → `415`; a

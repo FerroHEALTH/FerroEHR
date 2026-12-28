@@ -6,8 +6,8 @@
 //! Both are a `DV_CODED_TEXT` of the openEHR terminology (RM common
 //! `AUDIT_DETAILS.Change_type_valid`, `VERSION.Lifecycle_state_valid`), and a
 //! version keeps the code and the text stated beside it. So a statement neither
-//! holds is refused: another terminology, a rubric in the place of the code, or a
-//! mapping to other codes.
+//! holds is refused: another terminology, a rubric in the place of the code, or any
+//! other attribute of the `DV_CODED_TEXT`, such as a `language` or a mapping.
 //!
 //! NOTE: RM `data_types` `DV_CODED_TEXT` makes `value` the rubric of its code, so a
 //! text that is the rubric of another code of the group contradicts the code and is
@@ -54,8 +54,9 @@ impl Coded {
     ///
     /// # Errors
     /// [`ServiceError::Unprocessable`] for a code of another terminology, one that
-    /// carries mappings, one whose text cannot stand beside it
-    /// ([`Self::contradiction`]), and the refusal of [`Self::member`].
+    /// states an attribute a version does not keep ([`unkept`]), one whose text is
+    /// empty or cannot stand beside it ([`Self::contradiction`]), and the refusal
+    /// of [`Self::member`].
     pub(crate) fn code(self, stated: &DvCodedText) -> Result<&str, ServiceError> {
         let terminology = stated.defining_code.terminology_id.name();
         if terminology != OPENEHR {
@@ -63,10 +64,15 @@ impl Coded {
                 "is coded from {terminology:?}, and only the {OPENEHR} terminology codes it"
             )));
         }
-        // NOTE: no openEHR spec keeps a mapping of these two codes anywhere: our own design
-        // refuses one, since the version would be served without it.
-        if stated.mappings.is_some() {
-            return Err(self.refusal("carries mappings, which a version does not keep".to_owned()));
+        if let Some(attribute) = unkept(stated) {
+            return Err(self.refusal(format!(
+                "states {attribute}, which a version does not keep beside the code and its text"
+            )));
+        }
+        if stated.value.is_empty() {
+            return Err(
+                self.refusal("has an empty value, which breaks DV_TEXT.Valid_value".to_owned())
+            );
         }
         let code = self.member(&stated.defining_code.code_string)?;
         match self.contradiction(code, &stated.value) {
@@ -151,6 +157,27 @@ impl Coded {
                 .with_invariant(self.invariant),
         )
     }
+}
+
+/// The first attribute `stated` holds beside its code and its text.
+///
+/// NOTE: RM `data_types` `DV_TEXT` and `CODE_PHRASE` admit these, and no openEHR text says
+/// where a version keeps them for a code of its own terminology. Our own design refuses
+/// each by name, since the version would be served without it (#8567).
+fn unkept(stated: &DvCodedText) -> Option<&'static str> {
+    [
+        (stated.mappings.is_some(), "mappings"),
+        (stated.language.is_some(), "a language"),
+        (stated.encoding.is_some(), "an encoding"),
+        (stated.formatting.is_some(), "a formatting"),
+        (stated.hyperlink.is_some(), "a hyperlink"),
+        (
+            stated.defining_code.preferred_term.is_some(),
+            "a defining_code.preferred_term",
+        ),
+    ]
+    .into_iter()
+    .find_map(|(held, attribute)| held.then_some(attribute))
 }
 
 #[cfg(test)]
@@ -265,6 +292,65 @@ mod tests {
         ] {
             let stated = openehr_coded_text(code, String::from("a rubric"));
             assert!(refused(coded, &stated), "{} {code:?}", coded.path);
+        }
+    }
+
+    /// Each attribute a version would be served without is refused by its name.
+    #[test]
+    fn an_attribute_no_version_keeps_is_refused_by_name() {
+        let plain = || {
+            serde_json::json!({
+                "_type": "DV_CODED_TEXT",
+                "value": "aanmaak",
+                "defining_code": {
+                    "_type": "CODE_PHRASE",
+                    "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
+                    "code_string": "249"
+                }
+            })
+        };
+        let read = |value: &serde_json::Value| {
+            openehr_its::json::from_canonical_value::<DvCodedText>(value).expect("a coded text")
+        };
+        assert_eq!(CHANGE_TYPE.code(&read(&plain())).expect("a code"), "249");
+        let code = |terminology: &str, code: &str| {
+            serde_json::json!({
+                "_type": "CODE_PHRASE",
+                "terminology_id": { "_type": "TERMINOLOGY_ID", "value": terminology },
+                "code_string": code
+            })
+        };
+        for (attribute, value) in [
+            ("language", code("ISO_639-1", "nl")),
+            ("encoding", code("IANA_character-sets", "UTF-8")),
+            ("formatting", serde_json::json!("plain")),
+            (
+                "hyperlink",
+                serde_json::json!({ "_type": "DV_URI", "value": "https://example.org/249" }),
+            ),
+            ("preferred_term", serde_json::json!("creation")),
+        ] {
+            let mut stated = plain();
+            let holder = if attribute == "preferred_term" {
+                &mut stated["defining_code"]
+            } else {
+                &mut stated
+            };
+            holder[attribute] = value;
+            match CHANGE_TYPE.code(&read(&stated)) {
+                Err(ServiceError::Unprocessable { violation, .. }) => assert!(
+                    violation.to_string().contains(attribute),
+                    "{attribute}: {violation}"
+                ),
+                other => panic!("{attribute} must be refused, got {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn an_empty_text_beside_a_code_is_refused() {
+        for (coded, code) in [(CHANGE_TYPE, "249"), (LIFECYCLE_STATE, "532")] {
+            assert!(refused(coded, &openehr_coded_text(code, String::new())));
         }
     }
 

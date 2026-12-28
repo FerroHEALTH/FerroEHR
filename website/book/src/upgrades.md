@@ -118,6 +118,17 @@ How to move a running deployment to a new release, and how long a release is sup
   Move all replicas together. One of v6.0.0-rc18 keeps the code alone and serves
   the English word for a new commit too. With signing on it refuses to read a
   signed version that carries another text, since the signature covers that text.
+- **Some writes and queries that were taken are refused after v6.0.0-rc18.** Nothing stored
+  changes: every version reads, exports and imports as before. Check what your
+  applications send:
+  - an update whose body holds the `uid` of another object, on the `EHR_STATUS`, the
+    directory and in a CONTRIBUTION. Send the `uid` you read, or none.
+  - a `change_type` or `lifecycle_state` with a `language`, `encoding`, `formatting`,
+    `hyperlink` or `preferred_term`, or with an empty text. Send the code and its text.
+  - an empty `description` in a commit audit. Leave it out.
+  - an empty `openehr-ehr-id` header, or `ehr_id` as a member of a query body. Give the
+    id in the header or as the query parameter, and leave both out for a query over
+    every EHR.
 - **Take `legal_purposes` out of `[authz.party_binding.patient]`.** The key said
   which of a person's names `GET {extensions}/ehr/{ehr_id}/subject` showed, and both
   are gone. The books of v6.0.0-rc17 and v6.0.0-rc18 printed the whole section, so a

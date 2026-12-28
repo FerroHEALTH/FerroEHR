@@ -32,22 +32,32 @@ pub(crate) const QUERY_RESERVED_KEYS: &[&str] =
 /// The pairs of `query`, each name and value percent-decoded (RFC 3986 §2.1,
 /// §3.4): every percent-encoded octet decodes and a `+` stays a plus.
 ///
-/// Octets that do not decode to UTF-8 are replaced, never dropped, so a pair
-/// keeps its place.
-pub(crate) fn query_pairs(query: &str) -> Vec<(String, String)> {
+/// # Errors
+/// [`ApiError::BadRequest`] for octets that are no UTF-8 ([`component_text`]).
+pub(crate) fn query_pairs(query: &str) -> Result<Vec<(String, String)>, ApiError> {
     query
         .split('&')
         .filter(|pair| !pair.is_empty())
         .map(|pair| {
             let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
-            (component_text(name), component_text(value))
+            Ok((component_text(name)?, component_text(value)?))
         })
         .collect()
 }
 
 /// The text one name or value of a query string decodes to.
-fn component_text(raw: &str) -> String {
-    String::from_utf8_lossy(&query_component_octets(raw)).into_owned()
+///
+/// # Errors
+/// [`ApiError::BadRequest`] for octets that are no UTF-8 (RFC 3986 §2.5): with
+/// one replaced, the request would ask for something else than was sent. The
+/// value may name a patient, so the refusal does not repeat it.
+fn component_text(raw: &str) -> Result<String, ApiError> {
+    String::from_utf8(query_component_octets(raw)).map_err(|e| {
+        ApiError::BadRequest(format!(
+            "a query parameter is not percent-encoded UTF-8: {}",
+            e.utf8_error()
+        ))
+    })
 }
 
 /// Looks up a single percent-decoded query-string parameter by key.
@@ -57,7 +67,7 @@ fn component_text(raw: &str) -> String {
 ///
 /// # Errors
 /// [`ApiError::BadRequest`] naming the parameter when it is given more than
-/// once.
+/// once, and for a value that is no UTF-8.
 pub(crate) fn query_param(query: Option<&str>, key: &str) -> Result<Option<String>, ApiError> {
     let mut found = None;
     for pair in query.unwrap_or_default().split('&') {
@@ -68,7 +78,7 @@ pub(crate) fn query_param(query: Option<&str>, key: &str) -> Result<Option<Strin
             return Err(repeated(key));
         }
     }
-    Ok(found.map(component_text))
+    found.map(component_text).transpose()
 }
 
 /// The refusal of the query parameter `name` given more than once.
@@ -83,13 +93,14 @@ fn repeated(name: &str) -> ApiError {
 /// other than a JSON string is that value, anything else the text itself.
 ///
 /// # Errors
-/// [`ApiError::BadRequest`] naming the first member given more than once.
+/// [`ApiError::BadRequest`] naming the first member given more than once, and
+/// for a name or value that is no UTF-8.
 pub(crate) fn url_members(
     query: Option<&str>,
     reserved: &[&str],
 ) -> Result<BTreeMap<String, Value>, ApiError> {
     let mut members = BTreeMap::new();
-    for (key, raw) in query.map_or_default(query_pairs) {
+    for (key, raw) in query_pairs(query.unwrap_or_default())? {
         if reserved.contains(&key.as_str()) {
             continue;
         }
@@ -160,7 +171,7 @@ pub(crate) fn aql_binds(
 /// Binds `value` as `key`, the `$` stripped and a structured value as its text.
 ///
 /// # Errors
-/// [`ApiError::BadRequest`] when the parameter is bound already.
+/// [`ApiError::BadRequest`] when the parameter is bound already or has no name.
 fn insert_bind(
     binds: &mut BTreeMap<String, Value>,
     key: &str,
@@ -168,7 +179,9 @@ fn insert_bind(
 ) -> Result<(), ApiError> {
     let name = key.strip_prefix('$').unwrap_or(key);
     if name.is_empty() {
-        return Ok(());
+        return Err(ApiError::BadRequest(
+            "a query parameter has a value and no name".to_owned(),
+        ));
     }
     let value = match value {
         Value::Array(_) | Value::Object(_) => Value::String(value.to_string()),
@@ -293,6 +306,25 @@ mod tests {
         assert_eq!(bound("$uid=a").expect("one bind")["uid"], json!("a"));
     }
 
+    /// Octets that are no UTF-8 are refused, never replaced, and a value without
+    /// a name binds nothing, so it is refused too.
+    #[test]
+    fn what_cannot_be_read_is_refused() {
+        let bound = |query: &str| aql_binds(Some(url_members(Some(query), &[])?));
+        for query in ["name=J%F6rg", "%FF=1", "=1", "$=1"] {
+            let refused = bound(query);
+            assert!(
+                matches!(refused, Err(ApiError::BadRequest(_))),
+                "{query}: {refused:?}"
+            );
+        }
+        assert!(matches!(
+            query_param(Some("at=%FF"), "at"),
+            Err(ApiError::BadRequest(_))
+        ));
+        assert_eq!(bound("name=J%C3%B6rg").expect("UTF-8")["name"], "J\u{f6}rg");
+    }
+
     /// RFC 3986 §2.1, §3.4: `%20` is a space, and a `+` stays a literal plus
     /// whether it arrives as `+` or `%2B`, in a name and in a value.
     #[test]
@@ -300,7 +332,8 @@ mod tests {
         let pairs = query_pairs(
             "q=SELECT%20e%2Fehr_id%2Fvalue%20FROM%20EHR%20e&p=SELECT%20c\
              &tz=2024-01-01T00:00:00%2B01:00&since=2026-10-28T10:00:00+01:00&a+b=x&raw=1+2",
-        );
+        )
+        .expect("UTF-8");
         assert_eq!(
             pairs,
             vec![

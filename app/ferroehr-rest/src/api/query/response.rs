@@ -136,10 +136,13 @@ paged_query_members!(openehr_its::rest::generated::query::Query, []);
 /// that carries a key its RM class does not declare, as the canonical door
 /// does ([`openehr_its::json::reject_undeclared_keys`]).
 ///
+/// An `ehr_id` member is refused too: the body schemas leave their objects open,
+/// so it would go unread and the query would answer from every EHR.
+///
 /// # Errors
-/// The decode's refusals, and a `400` for an undeclared key: a document the
-/// reader cannot read (ITS-REST overview `Requests_and_responses.md` §HTTP
-/// status codes).
+/// The decode's refusals, a `400` for an `ehr_id` member, and a `400` for an
+/// undeclared key: a document the reader cannot read (ITS-REST overview
+/// `Requests_and_responses.md` §HTTP status codes).
 pub(super) fn query_body<T>(h: &HeaderMap, body: &bytes::Bytes) -> Result<T, RestError>
 where
     T: serde::de::DeserializeOwned + OpenMembers,
@@ -152,6 +155,12 @@ where
     };
     let names = decoded.names();
     let open = decoded.open();
+    if names.contains(&"ehr_id") {
+        return Err(RestError::from(ApiError::BadRequest(format!(
+            "`ehr_id` is no member of a {QUERY_BODY}: give it as the `ehr_id` query parameter \
+             or the `{H_EHR_ID}` request header"
+        ))));
+    }
     // NOTE: a body tagged at its root is judged on its member names alone, the only part of it the door reads.
     if let Some((_, tag)) = open.iter().find(|(path, _)| path.as_slice() == ["_type"]) {
         let root: serde_json::Map<String, serde_json::Value> = names
@@ -189,8 +198,9 @@ pub(super) const H_EHR_ID: &str = "openehr-ehr-id";
 /// … as a query parameter `ehr_id` or alternatively as a request header"
 /// (`Request.md` §About the `ehr_id` parameter).
 ///
-/// The released text never says what happens when a request carries both forms,
-/// so the handling is our own: one form, or both naming the same EHR, is the
+/// A header without an EHR identifier is refused: read as absent, it would answer
+/// from every EHR. No released text says what a request with both forms means, so
+/// the handling is our own: one form, or both naming the same EHR, is the
 /// scope; both naming different EHRs is a `400`, since the request is
 /// self-contradictory and no released rule picks a winner
 /// (`Requests_and_responses.md` §HTTP status codes).
@@ -198,17 +208,20 @@ pub(super) const H_EHR_ID: &str = "openehr-ehr-id";
 /// # Errors
 ///
 /// [`ApiError::BadRequest`] when the query parameter and the header name
-/// different EHRs, or when repeated header field lines disagree.
+/// different EHRs, when repeated header field lines disagree, or when a header
+/// field line holds no text.
 pub(super) fn ehr_id_from_request(
     query_ehr_id: Option<String>,
     headers: &HeaderMap,
 ) -> Result<Option<String>, RestError> {
     let mut from_header: Option<&str> = None;
     for raw in headers.get_all(H_EHR_ID) {
-        // RFC 9110 §5.5 permits an empty field value, which carries no EHR
-        // identifier, so it is "not supplied" rather than a conflicting scope.
+        // NOTE: the bytes are not echoed, and that they are no text is the whole refusal.
         let Some(value) = raw.to_str().ok().map(str::trim).filter(|v| !v.is_empty()) else {
-            continue;
+            return Err(RestError::from(ApiError::BadRequest(format!(
+                "the `{H_EHR_ID}` request header holds no EHR identifier; leave it out to \
+                 query more than one EHR"
+            ))));
         };
         match from_header {
             Some(seen) if seen != value => return Err(conflicting_ehr_id(seen, value)),
@@ -502,17 +515,40 @@ mod tests {
     }
 
     #[test]
-    fn ehr_id_empty_header_value_is_not_supplied() {
-        // RFC 9110 §5.5 permits empty field values; an empty `openehr-ehr-id`
-        // carries no EHR identifier, so it neither scopes nor conflicts.
-        let h = headers(&[(H_EHR_ID, "")]);
-        assert_eq!(ehr_id_from_request(None, &h).unwrap(), None);
-        assert_eq!(
-            ehr_id_from_request(Some("from-query".to_owned()), &h)
-                .unwrap()
-                .as_deref(),
-            Some("from-query")
-        );
+    fn an_ehr_id_header_without_an_identifier_is_refused() {
+        // Request.md §Common Headers and Query Parameters: the value is "an EHR
+        // identifier", so a header without one never widens the query to every EHR.
+        for raw in [&b""[..], b"  ", b"\xff\xfe", b"7d44b88c\xff"] {
+            let mut h = HeaderMap::new();
+            h.insert(H_EHR_ID, HeaderValue::from_bytes(raw).unwrap());
+            for query in [None, Some("from-query".to_owned())] {
+                let refused = ehr_id_from_request(query, &h).unwrap_err();
+                assert_eq!(
+                    refused.into_response().status(),
+                    StatusCode::BAD_REQUEST,
+                    "{raw:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn an_ehr_id_in_the_body_is_refused() {
+        // The body schemas do not declare it, so it would go unread.
+        use openehr_its::rest::generated::query::{AdhocQueryExecute, Query};
+        let h = headers(&[("content-type", "application/json")]);
+        let body = |text: &'static str| bytes::Bytes::from_static(text.as_bytes());
+        let scoped = query_body::<AdhocQueryExecute>(
+            &h,
+            &body(r#"{"q": "SELECT e FROM EHR e", "ehr_id": "7d44b88c"}"#),
+        )
+        .unwrap_err();
+        assert_eq!(scoped.into_response().status(), StatusCode::BAD_REQUEST);
+        let stored = query_body::<Query>(&h, &body(r#"{"ehr_id": "7d44b88c"}"#)).unwrap_err();
+        assert_eq!(stored.into_response().status(), StatusCode::BAD_REQUEST);
+        // A parameter the query itself names `ehr_id` is bound as before.
+        let named = query_body::<Query>(&h, &body(r#"{"query_parameters": {"ehr_id": "7d44"}}"#));
+        assert!(named.is_ok());
     }
 
     #[test]

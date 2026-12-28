@@ -1,0 +1,1 @@
+- An update whose body carries the `uid` of another versioned object is refused with a `422` for every kind: the `EHR_STATUS`, the directory, and a member of a CONTRIBUTION. Until now only a COMPOSITION and a party were held to it on their own routes; elsewhere the server replaced the `uid` without a word, so a document could be written over the wrong object.

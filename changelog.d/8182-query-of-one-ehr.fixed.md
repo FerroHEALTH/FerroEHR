@@ -1,0 +1,1 @@
+- A query meant for one EHR no longer answers from all of them by mistake. An `openehr-ehr-id` header that is empty or holds no text, and an `ehr_id` member in the body of a `POST`, are refused with a `400`; both went unread. A URL parameter that is not percent-encoded UTF-8, or that has a value and no name, is a `400` as well, where it was changed or left out.

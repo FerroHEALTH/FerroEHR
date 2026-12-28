@@ -42,7 +42,7 @@ use crate::error::refusal::Missing;
 use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
 use crate::versioning::Kind;
-use crate::versioning::audit::{change_type, check_committer, dv_date_time};
+use crate::versioning::audit::{change_type, check_committer, dv_date_time, refuse_invalid};
 use crate::versioning::change::Committed;
 use crate::versioning::change::precondition::Expected;
 use crate::versioning::coded::CHANGE_TYPE;
@@ -398,7 +398,8 @@ impl AttestationInput {
     /// present-but-empty `items` list (`ATTESTATION.Items_valid`) — RM common
     /// `UML/classes/org.openehr.rm.common.attestation.adoc` §Invariants —, an
     /// empty stated `system_id` (`AUDIT_DETAILS.System_id_valid`), or a
-    /// committer breaking its own `PARTY_PROXY` invariants.
+    /// committer, `reason`, `description`, `attested_view` or item breaking the
+    /// invariants of its own class ([`refuse_invalid`]).
     pub(crate) fn from_update(
         update: &openehr_its::rest::generated::common::UpdateAttestation,
     ) -> Result<Self, ServiceError> {
@@ -412,8 +413,18 @@ impl AttestationInput {
             ));
         }
         reason_valid(&update.reason)?;
+        refuse_invalid(&update.reason, "DV_TEXT", "ATTESTATION.reason")?;
+        if let Some(description) = &update.description {
+            refuse_invalid(description, "DV_TEXT", "ATTESTATION.description")?;
+        }
+        if let Some(view) = &update.attested_view {
+            refuse_invalid(view, "DV_MULTIMEDIA", "ATTESTATION.attested_view")?;
+        }
         if update.items.as_ref().is_some_and(Vec::is_empty) {
             return Err(items_valid_violation());
+        }
+        for item in update.items.iter().flatten() {
+            refuse_invalid(item, "DV_EHR_URI", "ATTESTATION.items")?;
         }
         // `UpdateAudit.yaml`: a supplied `system_id` "will be validated".
         if update.system_id.as_deref() == Some("") {
