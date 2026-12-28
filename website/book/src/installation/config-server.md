@@ -360,7 +360,7 @@ data is [`system_id`](#system_id-the-data-authoring-identity).
 | `solution` | string | `FerroEHR` | Product name. |
 | `solution_version` | string | the build's version | Product version. |
 | `vendor` | string | `Cadasto B.V.` | Providing organisation: by default the manufacturer of the release, the name `ferroehr --version` and `GET /management/info` give. |
-| `restapi_specs_version` | string | the ITS-REST release this build implements (`1.1.0`) | The openEHR REST API edition advertised. |
+| `restapi_specs_version` | string | the ITS-REST version this build implements (`1.2.0`, the development text) | The openEHR REST API edition advertised. |
 
 The defaults are derived from the build rather than typed into the handler.
 Override them only to rebrand. The manifest's `conformance_profile` is no

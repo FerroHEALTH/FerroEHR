@@ -1,7 +1,7 @@
 # Using the API
 
-FerroEHR exposes the openEHR **REST API** (ITS-REST Release-1.1.0, the version
-the server reports and is conformance-tested against): a resource-based HTTP
+FerroEHR exposes the openEHR **REST API** (ITS-REST 1.2.0, the development text
+that follows Release-1.1.0, and the version the server reports): a resource-based HTTP
 interface for creating EHRs, committing and retrieving versioned clinical
 documents, managing folders and contributions, and running queries. This part is
 the practical reference for client developers: the resources and their
@@ -70,7 +70,7 @@ The response carries an `Allow` header and a JSON body:
   "solution": "FerroEHR",
   "solution_version": "…",
   "vendor": "Cadasto B.V.",
-  "restapi_specs_version": "1.1.0",
+  "restapi_specs_version": "1.2.0",
   "conformance_profile": "…",
   "endpoints": ["/ehr", "/definition", "/query", "/demographic"]
 }

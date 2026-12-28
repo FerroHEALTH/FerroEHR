@@ -96,7 +96,7 @@ fn options_example() -> serde_json::Value {
         "solution": "FerroEHR",
         "solution_version": "3.11.0",
         "vendor": "Cadasto B.V.",
-        "restapi_specs_version": "1.1.0",
+        "restapi_specs_version": "1.2.0",
         "endpoints": ["/ehr", "/demographic", "/definition", "/query"]
     });
     if let (Some(profile), Some(members)) = (

@@ -5644,7 +5644,7 @@
                   "solution": "FerroEHR",
                   "solution_version": "3.11.0",
                   "vendor": "Cadasto B.V.",
-                  "restapi_specs_version": "1.1.0",
+                  "restapi_specs_version": "1.2.0",
                   "endpoints": [
                     "/ehr",
                     "/demographic",
@@ -22561,7 +22561,7 @@
                   "id": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
                   "meta": {
                     "_type": "RESULTSET",
-                    "_schema_version": "1.1.0",
+                    "_schema_version": "1.2.0",
                     "_created": "2026-07-26T09:12:44.512331Z",
                     "_executed_aql": "SELECT e/ehr_id/value, o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude AS temperature, o/name FROM EHR e CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.body_temperature.v2] WHERE o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude > 38.5"
                   },
@@ -22753,7 +22753,7 @@
                   "id": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
                   "meta": {
                     "_type": "RESULTSET",
-                    "_schema_version": "1.1.0",
+                    "_schema_version": "1.2.0",
                     "_created": "2026-07-26T09:12:44.512331Z",
                     "_executed_aql": "SELECT e/ehr_id/value, o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude AS temperature, o/name FROM EHR e CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.body_temperature.v2] WHERE o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude > 38.5 ORDER BY o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude DESC"
                   },
@@ -22950,7 +22950,7 @@
                   "id": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
                   "meta": {
                     "_type": "RESULTSET",
-                    "_schema_version": "1.1.0",
+                    "_schema_version": "1.2.0",
                     "_created": "2026-07-26T09:12:44.512331Z",
                     "_executed_aql": "SELECT e/ehr_id/value, c/context/start_time/value AS startTime, c/uid/value FROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] WHERE c/context/start_time/value >= '2026-01-01'"
                   },
@@ -23140,7 +23140,7 @@
                   "id": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
                   "meta": {
                     "_type": "RESULTSET",
-                    "_schema_version": "1.1.0",
+                    "_schema_version": "1.2.0",
                     "_created": "2026-07-26T09:12:44.512331Z",
                     "_executed_aql": "SELECT e/ehr_id/value, o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude AS systolic, o/name FROM EHR e CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v1] WHERE o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude >= 36 AND o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/units = 'Cel'"
                   },
@@ -23340,7 +23340,7 @@
                   "id": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
                   "meta": {
                     "_type": "RESULTSET",
-                    "_schema_version": "1.1.0",
+                    "_schema_version": "1.2.0",
                     "_created": "2026-07-26T09:12:44.512331Z",
                     "_executed_aql": "SELECT e/ehr_id/value, c/context/start_time/value AS startTime, c/uid/value FROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] WHERE c/context/start_time/value >= '2026-01-01'"
                   },
@@ -23540,7 +23540,7 @@
                   "id": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
                   "meta": {
                     "_type": "RESULTSET",
-                    "_schema_version": "1.1.0",
+                    "_schema_version": "1.2.0",
                     "_created": "2026-07-26T09:12:44.512331Z",
                     "_executed_aql": "SELECT e/ehr_id/value, o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude AS systolic, o/name FROM EHR e CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v1] WHERE o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude >= 36 AND o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/units = 'Cel'"
                   },
@@ -24504,7 +24504,7 @@
           "solution": "FerroEHR",
           "solution_version": "3.11.0",
           "vendor": "Cadasto B.V.",
-          "restapi_specs_version": "1.1.0",
+          "restapi_specs_version": "1.2.0",
           "endpoints": [
             "/ehr",
             "/demographic",
@@ -24797,8 +24797,8 @@
     }
   ],
   "externalDocs": {
-    "url": "https://specifications.openehr.org/releases/ITS-REST/Release-1.1.0",
-    "description": "The openEHR ITS-REST Release-1.1.0 specification this server's standardised groups implement. The extension groups documented here are outside it — our own design."
+    "url": "https://specifications.openehr.org/releases/ITS-REST/latest",
+    "description": "The openEHR ITS-REST 1.2.0 specification (development) this server's standardised groups implement. The extension groups documented here are outside it — our own design."
   },
-  "x-openehr-its-rest": "1.1.0"
+  "x-openehr-its-rest": "1.2.0"
 }

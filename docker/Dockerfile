@@ -150,7 +150,7 @@ ARG REVISION=""
 # manufacturer (Regulation (EU) 2025/327 Art. 30(1)(g)) as the one line
 # app/ferroehr/src/manufacturer.rs renders, which a test holds it to.
 LABEL org.opencontainers.image.title="FerroEHR" \
-      org.opencontainers.image.description="Pure-Rust, openEHR-conformant clinical data repository (ITS-REST 1.1.0 + AQL 1.1)" \
+      org.opencontainers.image.description="Pure-Rust, openEHR-conformant clinical data repository (ITS-REST 1.2.0 + AQL 1.2)" \
       org.opencontainers.image.url="https://ferroehr.eu/" \
       org.opencontainers.image.documentation="https://ferroehr.eu/docs/latest/" \
       org.opencontainers.image.source="https://github.com/FerroHEALTH/FerroEHR" \

@@ -1,7 +1,7 @@
 # Architecture
 
 A pure-Rust, **openEHR-spec-conformant** Clinical Data Repository (CDR):
-ITS-REST 1.1.0 at the API, AQL 1.1 as the query language, greenfield
+ITS-REST 1.2.0 at the API, AQL 1.2 as the query language, greenfield
 PostgreSQL-19-native internals. Two layers:
 
 1. **The openEHR foundation (`openehr-*`) — generated from the official

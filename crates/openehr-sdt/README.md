@@ -14,7 +14,7 @@ and Simplified Formats is what this crate implements.
 ## What it provides
 
 - **`openehr_sdt::flat`**: the Simplified Formats. FLAT and STRUCTURED data
-  instances and the Web Template model and builder. The authority is the STABLE ITS-REST 1.1.0 Simplified Formats
+  instances and the Web Template model and builder. The authority is the STABLE ITS-REST 1.2.0 Simplified Formats
   specification (`docs/specs/openehr/ITS-REST/docs/simplified_formats/`):
   `master04` for field identifiers, the node-id algorithm and the
   FLAT/STRUCTURED algorithms, `master05` for the per-RM-type mapping tables,
@@ -73,7 +73,7 @@ The package version is the crate's **own independent SemVer line**. It tracks
 this implementation's code and moves freely with fixes and improvements, never
 with the vendored openEHR specification. The implemented spec version is
 available at runtime as the crate-level constant `openehr_sdt::SPEC_VERSION`
-(`"1.1.0"`, the ITS-REST release that Simplified Formats belongs to), independent of the package version.
+(`"1.2.0"`, the ITS-REST version that Simplified Formats belongs to), independent of the package version.
 
 ## Minimum supported Rust version
 
@@ -92,6 +92,6 @@ under Apache-2.0.
 ## Part of FerroEHR
 
 This crate is the Simplified Formats layer of [FerroEHR](https://github.com/FerroHEALTH/FerroEHR), a pure-Rust,
-openEHR-spec-conformant Clinical Data Repository (ITS-REST 1.1.0 + AQL 1.1 on
+openEHR-spec-conformant Clinical Data Repository (ITS-REST 1.2.0 + AQL 1.2 on
 PostgreSQL 18). The crates are usable standalone; FerroEHR is the reference
 consumer.
