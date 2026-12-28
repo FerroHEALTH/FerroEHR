@@ -30,7 +30,7 @@ impl From<FullStatus> for Standings {
 
 /// The separations the CDR checks, by the token its status names them with,
 /// in the order the page lists them.
-const SAFEGUARDS: [&str; 14] = [
+const SAFEGUARDS: [&str; 15] = [
     "migrate_on_runtime_credential",
     "open_subject_namespace",
     "audit_off",

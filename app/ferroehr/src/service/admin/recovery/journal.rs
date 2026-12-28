@@ -523,29 +523,25 @@ impl FerroEhrService {
         else {
             return Err(unsaid());
         };
-        let body = match kept {
-            Some(text) => stored(text)?,
-            None => {
-                let at = VersionAt::Current(party);
-                crate::versioning::read::read(&self.demographic_pool, self.spec_profile, at)
-                    .await?
-                    .ok_or_else(unsaid)?
-                    .canonical
-            }
+        let body = if let Some(text) = kept {
+            stored(text)?
+        } else {
+            let at = VersionAt::Current(party);
+            crate::versioning::read::read(&self.demographic_pool, self.spec_profile, at)
+                .await?
+                .ok_or_else(unsaid)?
+                .canonical
         };
-        match party_kind {
-            Some(kind) => {
-                let mut request = WriteRequest::new(content(body));
-                request.lifecycle_state = Some(lifecycle_state.clone());
-                self.party_update_content(kind, party, whatever_is_held, request)
-                    .await?;
-            }
-            None => {
-                let mut request = WriteRequest::new(content(body));
-                request.lifecycle_state = Some(lifecycle_state.clone());
-                self.party_relationship_update_content(party, whatever_is_held, request)
-                    .await?;
-            }
+        if let Some(kind) = party_kind {
+            let mut request = WriteRequest::new(content(body));
+            request.lifecycle_state = Some(lifecycle_state.clone());
+            self.party_update_content(kind, party, whatever_is_held, request)
+                .await?;
+        } else {
+            let mut request = WriteRequest::new(content(body));
+            request.lifecycle_state = Some(lifecycle_state.clone());
+            self.party_relationship_update_content(party, whatever_is_held, request)
+                .await?;
         }
         Ok(())
     }
