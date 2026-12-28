@@ -37,6 +37,9 @@ async fn attest(
     let told = said
         .replace(&format!("{object}::{tree}"), "VERSION")
         .replace(uid, "VERSION");
+    if told.is_empty() {
+        return (status, Value::Null);
+    }
     let mut told: Value = serde_json::from_str(&told).expect("a JSON answer");
     told.as_object_mut().expect("an object").remove("instance");
     (status, told)
