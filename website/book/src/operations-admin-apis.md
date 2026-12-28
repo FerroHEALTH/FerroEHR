@@ -62,7 +62,7 @@ erasure requests and test-data cleanup.
 | Route | Success | Refusals |
 |---|---|---|
 | `DELETE {base}/admin/ehr/{ehr_id}` | **204**: the EHR and every resource it owns (compositions, `EHR_STATUS`, item tags, contributions, and all their historical versions) are physically gone | **400** malformed id (rejected before any deletion), **404** no EHR with that id |
-| `DELETE {base}/admin/ehr/all` | **204**: bulk delete | **400** any id in the list is not a well-formed UUID; the whole request is refused before anything is deleted |
+| `DELETE {base}/admin/ehr/all` | **204**: bulk delete | **400** an id in the list is blank or no well-formed UUID, or the query string holds another parameter; the whole request is refused before anything is deleted |
 
 Three commands delete the rest, each with `--operator NAME`:
 
