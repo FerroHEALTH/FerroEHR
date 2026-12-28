@@ -275,8 +275,8 @@ One EHR's log is read with AQL, on the ITS-REST query endpoint, by the person it
 is about, their representative and a reviewer. A natural person has the right to
 know who accessed their data, free of charge and without delay (Regulation (EU)
 2025/327, EHDS, Art. 9(1) and (2)), and a representative reads it for them
-(Art. 4(2)). The log needs a scope, as every query does, so give it to the
-application they use:
+(Art. 4(2)). The log needs a scope, as every query does. With a token, give it to
+the application they use:
 
 | Who reads | Scope of the token | What the token names besides |
 |---|---|---|
@@ -284,10 +284,18 @@ application they use:
 | a representative | `patient/aql-*.s` | the EHR of the person they represent, as the launch context |
 | a reviewer | `user/aql-*.s` | a role of the admin class (`admin_role`) |
 
-A token without the scope is refused with `403`. A person or a representative
-who signs in with HTTP Basic holds no scope and cannot read the log
-([#8555](https://github.com/FerroHEALTH/FerroEHR/issues/8555)): give them an application that signs in with a token. Name the EHR
-as the query's `ehr_id`:
+With HTTP Basic, give it to their `PERSON` in a `hold_scopes` grant
+([Operational policy](operational-policy.md#what-the-grants-decide)):
+
+| Who reads | Scope of the grant |
+|---|---|
+| the person | `user/aql-*.s`: a Basic login has no launch context, which a `patient/` scope needs |
+| a representative | `patient/aql-*.s` or `user/aql-*.s` |
+| a reviewer | `user/aql-*.s` |
+
+A caller without the scope is refused with `403`. Whatever scope they hold, a
+person reads only their own log and a representative only the log of someone they
+represent. Name the EHR as the query's `ehr_id`:
 
 ```sql
 SELECT l FROM ACCESS_LOG_ENTRY l

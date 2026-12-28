@@ -8,8 +8,9 @@
 //! A system client, and a verified external caller of a federation partner,
 //! is resolved by the issuer of its token and its `client_id` to the `ACTOR`
 //! carrying that client identifier, and a
-//! caller the login binding bound to a party by that party; every other
-//! caller has none and reads nothing. The copy is read only when a
+//! caller the login binding bound to a party by that party; a Basic user bound
+//! as the person themself or a representative has the `hold_scopes` grants of
+//! that `PERSON` alone, and every other caller has none and reads nothing. The copy is read only when a
 //! notification or a lost listener asks for it, so a request adds no
 //! transaction, and the replica's refresher reads it on each notification for
 //! the commits of every other request; a store that cannot answer is the
@@ -34,15 +35,21 @@ use ferroehr::party_binding::grants::live::{LiveGrants, tracking};
 use ferroehr::party_binding::grants::operation::Operation;
 use ferroehr::request_scope::RequestScope;
 use ferrohealth_smart::kind::CallerKind;
-use ferrohealth_smart::party::Outcome;
+use ferrohealth_smart::party::{Outcome, PartyRef};
 use ferrohealth_smart::resource::{Access, Via};
 
 use super::build::RoleIssuers;
+use super::party::own::{self, record_person};
 use super::{AuthError, AuthLayer, Authenticator, Principal, upper_cased};
 
 /// The capabilities of the caller of `principal` under `grants`, after
 /// reading the grant rows when this replica's copy is stale; a caller bound
 /// to its `PERSON` acts for the provider the `deployment` names for it.
+///
+/// A Basic user whose `PERSON` is the person themself or a representative
+/// ([`record_person`]) has its `hold_scopes` grants alone: no other operation,
+/// no role and no care team of that `PERSON` counts. A token's scopes are its
+/// own, so its caller has none here.
 ///
 /// # Errors
 /// [`AuthError::PartyUnavailable`] when the copy is stale and the party store
@@ -57,10 +64,20 @@ pub(crate) async fn resolve(
     };
     // NOTE: the local party source names each party by its container's UUID,
     // so another id names no party of this store and no grant.
+    let container = |party: &PartyRef| party.id().parse::<uuid::Uuid>().ok();
     let bound = caller
         .party()
         .and_then(Outcome::bound)
-        .and_then(|bound| bound.party.id().parse::<uuid::Uuid>().ok());
+        .and_then(|bound| container(&bound.party));
+    // NOTE: EHDS Art. 3 and Art. 4(2), our own design (#8555): the binding answers these two
+    // `wrong_marker`, and a Basic user's scopes are the grants of its PERSON and nothing else.
+    if caller.via() == Via::Basic
+        && let Some(party) = record_person(caller).and_then(container)
+    {
+        confirmed(grants).await?;
+        let held = grants.resolved(Actor::Party(party), None, jiff::Timestamp::now());
+        return Ok(Arc::new(held.only(Operation::HoldScopes)));
+    }
     let actor = match (caller.kind(), caller.issuer(), caller.client_id(), bound) {
         (
             CallerKind::System
@@ -178,7 +195,9 @@ pub(super) async fn scoped<F: Future<Output = Response>>(
 ///
 /// A role `issuers` holds privileged is never held through a grant: a
 /// privileged role comes from a `role_issuers` token, the first
-/// administrator or an operation of its own, under the grant ceiling.
+/// administrator or an operation of its own, under the grant ceiling. The
+/// person themself and a representative hold no role of a grant
+/// ([`own::roles`]) and only the resource scopes of one ([`own::scopes`]).
 pub(super) fn basic(
     principal: Principal,
     granted: &Capabilities,
@@ -193,11 +212,13 @@ pub(super) fn basic(
     let Some(caller) = principal.access.caller().filter(|c| c.via() == Via::Basic) else {
         return principal;
     };
-    let mut roles: Vec<String> = upper_cased(&held(Operation::HoldRoles))
-        .into_iter()
-        .filter(|role| !issuers.is_privileged(role))
-        .collect();
-    let mut scopes = held(Operation::HoldScopes);
+    let mut roles: Vec<String> = own::roles(caller, || {
+        upper_cased(&held(Operation::HoldRoles))
+            .into_iter()
+            .filter(|role| !issuers.is_privileged(role))
+            .collect()
+    });
+    let mut scopes = own::scopes(caller, held(Operation::HoldScopes));
     if let Some(admin) = issuers.first_admin(caller) {
         roles.push(admin.role.clone());
         scopes.push(admin.scope.clone());

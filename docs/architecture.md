@@ -2705,7 +2705,9 @@ idempotent per client and operation. **Our own design.**
 **Basic users' roles and scopes, and the privileged grants** (#5438). A
 Basic user bound to a `PERSON` holds, beside its `[[auth.basic.users]]`
 table, the roles and SMART scopes its `hold_roles` and `hold_scopes` grants
-name (`ferroehr-rest` `authn::grants::basic`), which every gate then reads.
+name (`ferroehr-rest` `authn::grants::basic`), which every gate then reads. Of
+the grants of the person themself or a representative only `hold_scopes` counts,
+and of it the `patient/` and `user/` scopes (`party::own::scopes`, #8555).
 A token's roles and scopes stay the token's: its issuer is their authority,
 and a SMART scope is what the user consented to (SMART App Launch 2.2.0,
 Scopes and Launch Context). The privileges beyond clinical access are

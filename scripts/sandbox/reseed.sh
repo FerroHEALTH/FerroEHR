@@ -1113,12 +1113,16 @@ if [[ -n "$PROXY" ]]; then
   jq -n --arg ehr "$patient_ehr" '{
       q: "SELECT l/uid/value FROM ACCESS_LOG_ENTRY l WHERE l/ehr_id/value = $ehr_id",
       query_parameters: {ehr_id: $ehr}}' > "$WORK/q.json"
+  code=$(request "served release" OPTIONS "$BASE")
+  expect "served release" "$code" 200
+  served=$(jq -r '.solution_version // empty' "$BODY")
   code=$(REQ_AUTH="$PROXY:$PROXY_PASS" request "the representative's view of the access log" POST \
     "$BASE/query/aql?ehr_id=$patient_ehr" -H "$CT_JSON" --data-binary @"$WORK/q.json")
-  # NOTE: FerroEHR #8555, a Basic login of a representative holds no scope, so the server refuses
-  # this one view; the 403 is accepted until that is repaired, and no other refusal is.
-  if [[ "$code" == 403 ]] && grep -q 'the credential does not permit this request' "$BODY"; then
-    echo "==> the representative's view of the access log is refused for want of a scope (#8555)"
+  # NOTE: FerroEHR #8555, v6.0.0-rc18 reads no grant of a representative's Basic login, so
+  # that one release may refuse this view; every other release answers it.
+  if [[ "$served" == 6.0.0-rc18 && "$code" == 403 ]] \
+    && grep -q 'the credential does not permit this request' "$BODY"; then
+    echo "==> 6.0.0-rc18 refuses the representative's view of the access log for want of a scope (#8555)"
   else
     expect "the representative's view of the access log" "$code" 200
     [[ "$(jq '.rows | length' "$BODY")" -gt 0 ]] || {

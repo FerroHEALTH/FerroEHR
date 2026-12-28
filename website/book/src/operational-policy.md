@@ -428,7 +428,11 @@ Bound to a `PERSON`, it holds the roles the `role` elements of its
 `hold_scopes` grants name; a privileged role is never held this way. The one
 exception is `[authz.rbac] first_admin`, which holds `admin_role` and the
 product scope from the configuration. Every gate reads them: the role gate,
-the SMART on openEHR scopes, the access evaluator and the access record. A token's roles and
+the SMART on openEHR scopes, the access evaluator and the access record. A
+Basic user who signs in as the person themself, or as a representative, holds the
+`patient/` and `user/` scopes of its `hold_scopes` grants and nothing else of its
+grants: no role, no product scope and no other operation. It reaches only its own
+record, or the records of the people it represents. A token's roles and
 scopes come from the token alone, since its issuer is their authority.
 
 **Which clients a person's token comes through.** The authorization

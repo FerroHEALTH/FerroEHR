@@ -39,6 +39,11 @@ use crate::portal_representatives_http::{
 /// The role every portal token carries, so the clinical class admits it.
 pub(crate) const PATIENT_ROLE: &str = "PATIENT";
 
+/// The Basic user bound to the parent's `PERSON`.
+pub(crate) const BASIC_PARENT: &str = "basic-parent";
+/// The Basic user bound to the child's own `PERSON`.
+pub(crate) const BASIC_CHILD: &str = "basic-child";
+
 /// The assembled server and what a test reads beside it.
 pub(crate) struct Fixture {
     _db: testkit::TestDb,
@@ -52,12 +57,16 @@ pub(crate) struct Fixture {
     pub(crate) elsewhere: String,
     /// The parent's `PERSON`, who represents the child.
     pub(crate) parent: ferroehr::ids::VoId,
+    /// The child's own `PERSON`.
+    pub(crate) child: ferroehr::ids::VoId,
 }
 
 /// The server over a fresh database: the patient portal trusted with its
 /// roles, the professional `dr` and the administrator `root`, the RBAC gate
 /// on, and the audit drain writing the access log; `root` has read the
-/// child's EHR once, so its log holds a professional's access.
+/// child's EHR once, so its log holds a professional's access. The Basic
+/// users [`BASIC_PARENT`] and [`BASIC_CHILD`] bind the parent's and the
+/// child's own `PERSON`, which hold no grant.
 pub(crate) async fn fixture() -> Fixture {
     let (db, pool) = common::migrated_pool().await;
     let (sender, drain) =
@@ -88,6 +97,9 @@ pub(crate) async fn fixture() -> Fixture {
         &[("dr", &["USER"]), ("root", &["ADMIN"])],
     )
     .await;
+    for (user, key) in [(BASIC_PARENT, PARENT), (BASIC_CHILD, CHILD_LOGIN)] {
+        common::portal_basic_user(&mut config, user, (PORTAL, key));
+    }
     let mut authz = AuthzConfig::default();
     authz.rbac.enabled = true;
     let handle = AuthzHandle::build(&authz, &config.api.base_path).map(Arc::new);
@@ -101,6 +113,7 @@ pub(crate) async fn fixture() -> Fixture {
         ehr,
         elsewhere,
         parent,
+        child: subject,
     };
     let (status, body) = get(
         &fixture.app,
