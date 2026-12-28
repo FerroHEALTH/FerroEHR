@@ -363,11 +363,11 @@ mod tests {
         ),
         (
             "commit_audit",
-            include_str!("../../migrations/clinical/0035_stated_commit_texts.sql"),
+            include_str!("../../migrations/clinical/0033_stated_commit_texts.sql"),
         ),
         (
             "version",
-            include_str!("../../migrations/clinical/0035_stated_commit_texts.sql"),
+            include_str!("../../migrations/clinical/0033_stated_commit_texts.sql"),
         ),
         (
             "vo_attestation",

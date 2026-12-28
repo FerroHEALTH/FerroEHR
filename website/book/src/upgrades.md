@@ -105,7 +105,7 @@ How to move a running deployment to a new release, and how long a release is sup
   after v6.0.0-rc18 on.** A commit that said "aanmaak" beside `249` was answered
   with "creation". New commits are served as they were sent. For the versions
   already stored the text is gone, so they keep the English word. The clinical
-  migration `0035` and the party migration `0033` add an empty column to the
+  migration `0033` and the party migration `0033` add an empty column to the
   versions and to the commit audits each, and rewrite no row. In a rolling
   upgrade, an old replica still keeps the code alone.
 - **Take `legal_purposes` out of `[authz.party_binding.patient]`.** The key said

@@ -459,7 +459,7 @@ async fn a_store_from_before_the_migration_reads_as_it_did() {
     for (schema, migration) in [
         (
             "clinical",
-            include_str!("../../migrations/clinical/0035_stated_commit_texts.sql"),
+            include_str!("../../migrations/clinical/0033_stated_commit_texts.sql"),
         ),
         (
             "party",
