@@ -650,7 +650,8 @@ an earlier release is refused as older than this build: run `db migrate` first, 
 docker compose run --rm --no-deps ferroehr db verify
 ```
 
-**5. The start**, with fresh planner statistics:
+**5. The start**, with fresh planner statistics. Before it, ask your audit repository for
+[what was withdrawn](#what-was-withdrawn-is-back):
 
 <!-- smoke:restore-start -->
 ```shell
@@ -751,58 +752,106 @@ erased may not live on because of a restore.
 
 FerroEHR's own log of these acts is in the database you lost. An external audit
 repository has them, when you run one ([Sinks](audit.md#sinks)): it receives a
-record of each act as it happens. Ask it for them with `REPOSITORY`, its FHIR
-address, and `SINCE`, a moment before the backup, such as `2026-12-24T00:00:00Z`.
-The last line asks for its newest record, which says until when it heard the lost
-server:
+record of each act as it happens.
+
+**First, before step 5, ask the repository.** The restored server writes to the same
+repository under the same name as soon as it starts. `LOST_AT` is the moment you lost
+the old server, and must lie before that start: nothing from then on is counted as
+the old server's. `SINCE` is a moment before the backup. `REPOSITORY` is the FHIR
+address, `AUTHORIZATION` the value of its `Authorization` header, and `SOURCE` your
+[`[audit] source_id`](audit.md), which is the `system_id` when you set none:
 
 <!-- smoke:restore-withdrawn -->
 ```shell
-ask() { curl --fail-with-body -sS -G "$REPOSITORY/AuditEvent" "$@"; }
-for acts in \
-  "entity.identifier=ehr-delete:ehr-wide,ehr-access:ehr-wide,restriction:ehr-wide,research-objection:ehr-wide" \
-  "subtype=admin_ehr_delete,admin_party_delete,admin_restrict_processing,admin_lift_restriction,admin_access_log_erase,ehr_access_update" \
-  "subtype=role_update,role_delete,person_update,person_delete,agent_update,agent_delete,group_update,group_delete,organisation_update,organisation_delete,party_relationship_update,party_relationship_delete" \
-  "subtype=scim_user_delete,scim_user_patch,scim_user_replace,scim_group_delete,scim_group_patch,scim_group_replace"; do
-  ask --data-urlencode "date=ge$SINCE" --data-urlencode "$acts" -d outcome=0 -d _count=1000
-done > withdrawn.json
-ask --data-urlencode "date=ge$SINCE" -d _sort=-date -d _count=1 | jq -c '.entry[].resource' >> withdrawn.json
+install -m 600 /dev/null withdrawn.json
+get() { curl --fail-with-body -sS -H "Authorization: $AUTHORIZATION" "$@"; }
+every_page() {
+  local page next more
+  page="$(get -G "$REPOSITORY/AuditEvent" --data-urlencode "source.identifier=$SOURCE" \
+    --data-urlencode "date=ge$SINCE" --data-urlencode "date=lt$LOST_AT" -d _count=1000 "$@")" || return 1
+  while next="$(jq -r 'first(.link[]? | select(.relation == "next").url) // empty' <<< "$page")" && [ -n "$next" ]; do
+    more="$(get "$next")" || return 1
+    jq -c 'del(.link)' <<< "$page"
+    page="$more"
+  done
+  jq -c . <<< "$page"
+}
+{
+  every_page -d outcome=0 -d action=C,U,D --data-urlencode \
+    "entity.identifier=ehr-delete:ehr-wide,ehr-access:ehr-wide,restriction:ehr-wide,research-objection:ehr-wide"
+  every_page -d outcome=0 -d "subtype=admin_ehr_delete,admin_party_delete,admin_restrict_processing,admin_lift_restriction,admin_access_log_erase,ehr_access_update"
+  every_page -d outcome=0 -d "subtype=role_update,role_delete,group_update,group_delete,party_relationship_update,party_relationship_delete,person_delete,agent_delete,organisation_delete"
+  get -G "$REPOSITORY/AuditEvent" --data-urlencode "source.identifier=$SOURCE" \
+    --data-urlencode "date=ge$SINCE" --data-urlencode "date=lt$LOST_AT" -d _sort=-date -d _count=1 \
+    | jq -c '.entry[]?.resource'
+} > withdrawn.json
 ```
 
-Start the restored server where nobody can reach it but you, and give it that
-list:
+The last question is for the newest record of the old server. A question that fails
+leaves a list the next command refuses, so read what `curl` says.
 
-<!-- smoke:restore-replay -->
+**Then read the plan.** It changes nothing:
+
+<!-- smoke:restore-plan -->
 ```shell
 docker compose run --rm --no-deps -T ferroehr recovery replay \
-  --since "$SINCE" --operator "$(id -un)" < withdrawn.json
+  --since "$SINCE" --lost-at "$LOST_AT" --operator "$(id -un)" < withdrawn.json
 ```
 
-It does again what the record says in full, and prints each act with how it
-stands: `done`, `already_done`, `not_in_store` when the backup never held it, or
-`by_hand` with what is left to do. You can run it as often as you like.
+It names each act with its time, its record in the repository, the id it was about
+and its `standing`:
 
-- **Done for you:** the erasure of a record or a party, the deletion of a role, a
-  grant's holder or a relationship, an objection to research and its withdrawal,
-  and the lift of a restriction.
-- **By hand:** an opt-out or another access setting, a restriction (it needs its
-  ground), a changed role, person or user, and an erased entry of the access log.
-  The repository says whose it was and when, never what the patient asked for. Take
-  that from the request you keep
-  ([Legal marks](operations-admin-apis.md#legal-marks-restriction-objection-and-retention)),
-  and run the command again: it finds what you did.
+- **`to_do`:** the command can do it again: the erasure of a record or a party, the
+  deletion of a role or a relationship, an objection to research or its withdrawal, and
+  the lift of a restriction. An erasure is planned only on the very object the record
+  names, and only when that object is older than the erasure.
+- **`by_hand`:** a person has to, and `to_do` says what. The repository says whose
+  opt-out, access setting or restriction it was and when, never what the patient asked
+  for. Take that from the request you keep
+  ([Legal marks](operations-admin-apis.md#legal-marks-restriction-objection-and-retention)).
+  A changed role, group or relationship stands here too, since the change may have ended
+  a grant.
+- **`already_done`, `not_in_store`, `closed`:** nothing is left.
 
-**Let people in only when the command exits 0.** It does so when nothing is left by
-hand and you accept, with `--heard-until`, the last moment the repository heard the
-lost server. Nobody can say what was withdrawn after that moment, so compare it with
-the moment of the loss. The command does nothing at all with a list that has a
-gap it can see: a page you did not fetch, a refused search, a list of another server,
-or one that starts after the restored database ends.
+Read these before you go on:
 
-It cannot see a record the repository never took. Look at
+- **`attention`:** a record names its server by the `source_id` alone. When a test copy
+  with the same `source_id` sends to the same repository, what was erased on the copy
+  stands in this plan. Give every copy a `source_id` of its own.
+- **`heard_until` and `lost_at`:** nobody can say what was withdrawn between the two.
+- **`backup_ends`:** the plan is refused when `SINCE` is later. When it is `null`, the
+  restored database cannot say where it ends, and you have to know that `SINCE` was
+  early enough.
+- **`other_changes`:** the changes of persons, organisations and agents, and of the users
+  and groups your identity system sends. They are counted and not listed. Let the identity
+  system synchronise again: that ends the access of everybody who left since the backup.
+
+**Then apply that plan**, with `DIGEST` its `digest`. When anything in it has changed
+since, nothing is done:
+
+<!-- smoke:restore-apply -->
+```shell
+docker compose run --rm --no-deps -T ferroehr recovery replay \
+  --since "$SINCE" --lost-at "$LOST_AT" --operator "$(id -un)" --apply "$DIGEST" < withdrawn.json
+```
+
+**Let people in only when this exits 0.** Until then, start the server where nobody can
+reach it but you, do what is left by hand, and close an act that needs nothing more. The
+audit trail keeps who closed it and why:
+
+```shell
+docker compose run --rm --no-deps -T ferroehr recovery close 0123456789abcdef \
+  --reason nothing-ended --operator "$(id -un)"
+```
+
+Then read a new plan and apply it. Delete `withdrawn.json` at the end: it names patients
+by their pseudonyms.
+
+**What the plan cannot show:** a record the repository never took (look at
 `ferroehr audit-delivery list` on the running server from time to time: a refused
-record stands there. A change of the access settings inside a CONTRIBUTION, and a
-change of the access policy, are not in the list either.
+record stands there), a change of the access settings inside a CONTRIBUTION, and a
+change of the access policy. The list is not signed: whoever can write to the
+repository can add an act to it, so read each line before you apply it.
 
 **FerroPIX** keeps its own list of merges, and FerroSMART its own audit records.
 

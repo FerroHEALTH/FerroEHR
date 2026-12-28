@@ -52,13 +52,21 @@ pub enum RecordError {
     },
     /// No record in the text is of this server.
     #[error(
-        "the record holds nothing this server ([audit] source_id {source_id:?}) wrote, so it says \
-         nothing of what was withdrawn: nothing is done"
+        "the record holds nothing the server with [audit] source_id {source_id:?} wrote before the \
+         loss, so it says nothing of what was withdrawn: nothing is done"
     )]
     NotThisServer {
         /// The audit source id of this server.
         source_id: String,
     },
+}
+
+/// How many hexadecimal digits name an act.
+const KEY_LENGTH: usize = 16;
+
+/// Whether `key` has the form of the name of an act.
+pub(super) fn is_key(key: &str) -> bool {
+    key.len() == KEY_LENGTH && key.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// What a withdrawal took away, in the order a replay does them: an erasure
@@ -82,28 +90,14 @@ pub enum Kind {
     Restriction,
     /// The access settings of an EHR, which hold an opt-out, were changed.
     AccessSettings,
-    /// A party that may hold somebody's access was changed.
+    /// A role, a group or a relationship was changed, which may end an access.
     PartyChanged,
-}
-
-/// The patient a record names, by the subject reference of the EHR.
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) struct Subject {
-    pub(super) id: String,
-    pub(super) namespace: String,
-}
-
-impl std::fmt::Debug for Subject {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Subject(..)")
-    }
 }
 
 /// What a withdrawal was about, as far as its record says.
 #[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Target {
     pub(super) ehr: Option<EhrId>,
-    pub(super) subject: Option<Subject>,
     pub(super) object: Option<VoId>,
     /// The uid of an access-log entry.
     pub(super) entry: Option<String>,
@@ -115,6 +109,11 @@ pub struct Withdrawal {
     pub(super) kind: Kind,
     pub(super) at: jiff::Timestamp,
     pub(super) target: Target,
+    /// What names the act in the plan, the same in every run: a digest of what
+    /// its record says.
+    pub(super) key: String,
+    /// The id the repository gave the record, where it gave one.
+    pub(super) record: Option<String>,
     /// The trunk version the act wrote, where the record names it.
     pub(super) version: Option<i32>,
     /// The mark was lifted or withdrawn, for a restriction and an objection.
@@ -124,11 +123,16 @@ pub struct Withdrawal {
 /// What the repository tells.
 #[derive(Debug, Clone)]
 pub struct Withdrawn {
-    /// The newest record of this server in the text, of any kind. Of what was
-    /// withdrawn later, the text says nothing.
+    /// The newest record of the lost server in the text, of any kind. Of what
+    /// was withdrawn later, the text says nothing.
     pub heard_until: jiff::Timestamp,
     /// The records another system wrote, which are left out.
     pub of_others: usize,
+    /// The records from the loss on, which the lost server did not write.
+    pub after_the_loss: usize,
+    /// The changes of a party and of the users and groups an identity system
+    /// feeds. Their records do not say that anybody's access ended.
+    pub other_changes: usize,
     /// The withdrawals, in the order a replay does them.
     pub acts: Vec<Withdrawal>,
 }
@@ -162,6 +166,7 @@ struct Entry {
 
 #[derive(Deserialize)]
 struct Event {
+    id: Option<String>,
     recorded: jiff::Timestamp,
     action: Option<String>,
     outcome: Option<String>,
@@ -190,7 +195,6 @@ struct Reference {
 
 #[derive(Deserialize)]
 struct Identifier {
-    system: Option<String>,
     value: Option<String>,
 }
 
@@ -216,14 +220,37 @@ impl Entity {
     }
 }
 
+impl Event {
+    /// Whether the record is one of an act that changed something: it
+    /// succeeded, and it is no read, search or other execution.
+    fn succeeded(&self) -> bool {
+        self.outcome.as_deref() == Some("0")
+            && matches!(self.action.as_deref(), Some("C" | "U" | "D"))
+    }
+
+    /// The operation the record names.
+    fn operation(&self) -> Option<&str> {
+        self.subtype
+            .iter()
+            .find(|subtype| subtype.system.as_deref() == Some(OPERATION_SYSTEM))
+            .and_then(|subtype| subtype.code.as_deref())
+    }
+}
+
 impl Withdrawn {
     /// Reads `text`, the answers of a repository one after another, as the
-    /// record of the server whose audit source id is `source_id`.
+    /// record of the server whose audit source id is `source_id`, which was
+    /// lost at `lost_at`. A restored server writes under the same id, so a
+    /// record from then on is left out.
     ///
     /// # Errors
     /// [`RecordError`]: the text does not read, a page of it is missing, or
     /// it says nothing of this server.
-    pub fn read(text: &str, source_id: &str) -> Result<Self, RecordError> {
+    pub fn read(
+        text: &str,
+        source_id: &str,
+        lost_at: jiff::Timestamp,
+    ) -> Result<Self, RecordError> {
         let mut events = Vec::new();
         let documents = serde_json::Deserializer::from_str(text).into_iter::<Resource>();
         for (index, document) in documents.enumerate() {
@@ -256,12 +283,16 @@ impl Withdrawn {
             let observer = event.source.observer.identifier.as_ref();
             observer.and_then(|observer| observer.value.as_deref()) == Some(source_id)
         });
+        let of_others = read.saturating_sub(events.len());
+        let ours = events.len();
+        events.retain(|event| event.recorded < lost_at);
+        let after_the_loss = ours.saturating_sub(events.len());
         let Some(heard_until) = events.iter().map(|event| event.recorded).max() else {
             return Err(RecordError::NotThisServer {
                 source_id: source_id.to_owned(),
             });
         };
-        let of_others = read.saturating_sub(events.len());
+        let other_changes = events.iter().filter(|event| changes_only(event)).count();
         let mut acts: Vec<Withdrawal> = events.iter().filter_map(withdrawal).collect();
         acts.sort_by(|a, b| {
             (a.kind, &a.target)
@@ -278,6 +309,8 @@ impl Withdrawn {
         Ok(Self {
             heard_until,
             of_others,
+            after_the_loss,
+            other_changes,
             acts,
         })
     }
@@ -297,33 +330,44 @@ fn of_operation(name: &str) -> Option<Kind> {
         | "person_delete"
         | "role_delete" => Kind::PartyDeleted,
         "party_relationship_delete" => Kind::RelationshipDeleted,
-        "agent_update"
-        | "group_update"
-        | "organisation_update"
-        | "person_update"
-        | "role_update"
-        | "party_relationship_update"
-        | "scim_user_delete"
-        | "scim_user_patch"
-        | "scim_user_replace"
-        | "scim_group_delete"
-        | "scim_group_patch"
-        | "scim_group_replace" => Kind::PartyChanged,
+        "group_update" | "party_relationship_update" | "role_update" => Kind::PartyChanged,
         _ => return None,
     })
 }
 
+/// Whether `event` records a change that may or may not concern an access.
+// NOTE: our own design: an identity system sends its users and groups again when it is asked to
+// synchronise, and a PERSON changes for every telephone number, so neither is listed one by one.
+fn changes_only(event: &Event) -> bool {
+    event.succeeded()
+        && matches!(
+            event.operation(),
+            Some(
+                "agent_update"
+                    | "organisation_update"
+                    | "person_update"
+                    | "scim_user_delete"
+                    | "scim_user_patch"
+                    | "scim_user_replace"
+                    | "scim_group_delete"
+                    | "scim_group_patch"
+                    | "scim_group_replace"
+            )
+        )
+}
+
 /// What the record of an act itself, which names no operation, withdraws by
 /// the register among the `named` entities; `None` for any other register.
-fn of_register(named: &[&Entity]) -> Option<Kind> {
+fn of_register(named: &[&Entity], action: Option<&str>) -> Option<Kind> {
     [
-        ("ehr-delete", Kind::EhrErased),
-        ("research-objection", Kind::ResearchObjection),
-        ("restriction", Kind::Restriction),
-        ("ehr-access", Kind::AccessSettings),
+        ("ehr-delete", ["D", "D"], Kind::EhrErased),
+        ("research-objection", ["C", "D"], Kind::ResearchObjection),
+        ("restriction", ["C", "D"], Kind::Restriction),
+        ("ehr-access", ["C", "U"], Kind::AccessSettings),
     ]
     .into_iter()
-    .find_map(|(register, kind)| in_register(named, register).map(|_| kind))
+    .filter(|(_, actions, _)| action.is_some_and(|action| actions.contains(&action)))
+    .find_map(|(register, _, kind)| in_register(named, register).map(|_| kind))
 }
 
 /// What `named` names in `register`: `ehr-wide`, or the id of one object.
@@ -334,27 +378,13 @@ fn in_register<'e>(named: &[&'e Entity], register: &str) -> Option<&'e str> {
         .find_map(|value| value.strip_prefix(register)?.strip_prefix(':'))
 }
 
-/// The patient `event` names under a namespace that is a URI.
-fn subject_of(event: &Event) -> Option<Subject> {
-    let person = event.entity.iter().find(|entity| entity.is_of_type("1"))?;
-    let identifier = person.what.as_ref()?.identifier.as_ref()?;
-    Some(Subject {
-        id: identifier.value.clone()?,
-        namespace: identifier.system.clone()?,
-    })
-}
-
 /// The withdrawal `event` records; `None` for a record of anything else, and
 /// for an act that failed and changed nothing.
 fn withdrawal(event: &Event) -> Option<Withdrawal> {
-    if event.outcome.as_deref() != Some("0") {
+    if !event.succeeded() {
         return None;
     }
-    let operation = event
-        .subtype
-        .iter()
-        .find(|subtype| subtype.system.as_deref() == Some(OPERATION_SYSTEM))
-        .and_then(|subtype| subtype.code.as_deref());
+    let operation = event.operation();
     let named: Vec<&Entity> = event
         .entity
         .iter()
@@ -364,7 +394,7 @@ fn withdrawal(event: &Event) -> Option<Withdrawal> {
     // was made or lifted; the record of a restriction's operation says so by its name.
     let kind = match operation {
         Some(name) => of_operation(name)?,
-        None => of_register(&named)?,
+        None => of_register(&named, event.action.as_deref())?,
     };
     let lifted = operation.map_or(event.action.as_deref() == Some("D"), |name| {
         name == "admin_lift_restriction"
@@ -374,7 +404,6 @@ fn withdrawal(event: &Event) -> Option<Withdrawal> {
             .iter()
             .find(|entity| entity.name.as_deref() == Some("ehr"))
             .and_then(|entity| entity.value()?.parse().ok()),
-        subject: subject_of(event),
         ..Target::default()
     };
     let mut version = None;
@@ -406,19 +435,15 @@ fn withdrawal(event: &Event) -> Option<Withdrawal> {
         }
         _ => {}
     }
-    // One act is one target, however many of its records name the patient too, and
-    // the patient the record of a party names is that party.
-    let of_ehr = matches!(
-        kind,
-        Kind::EhrErased | Kind::ResearchObjection | Kind::Restriction | Kind::AccessSettings
-    );
-    if target.ehr.is_some() || !of_ehr || (kind == Kind::AccessSettings && target.object.is_some())
-    {
-        target.subject = None;
-    }
+    let key = crate::digest::sha256_hex(&format!(
+        "{kind:?} {} {lifted} {target:?} {version:?}",
+        event.recorded
+    ));
     Some(Withdrawal {
         kind,
         at: event.recorded,
+        key: key.chars().take(KEY_LENGTH).collect(),
+        record: event.id.clone(),
         target,
         version,
         lifted,

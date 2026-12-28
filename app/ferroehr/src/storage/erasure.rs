@@ -121,6 +121,22 @@ pub async fn existence(
     .await?)
 }
 
+/// When the EHR `ehr_id` was created; `None` when the store holds none.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn ehr_created(
+    conn: &mut PgConnection,
+    ehr_id: EhrId,
+) -> Result<Option<jiff::Timestamp>, StorageError> {
+    let created: Option<jiff_sqlx::Timestamp> =
+        sqlx::query_scalar("SELECT time_created FROM ehr WHERE id = $1")
+            .bind(ehr_id)
+            .fetch_optional(conn)
+            .await?;
+    Ok(created.map(jiff_sqlx::Timestamp::to_jiff))
+}
+
 /// Delete the commit-audit rows `ids`, which nothing may reference: none is
 /// deleted when a stored version or contribution still names one.
 ///

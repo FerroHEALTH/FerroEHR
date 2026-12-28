@@ -208,11 +208,16 @@ jq -nc --arg ehr "$FIRST_EHR" '{ehr_id: $ehr, objected: true}' | curl -fsS -o /d
   -H 'Content-Type: application/json' --data-binary @- "$EXT/admin/research-objection"
 # FerroEHR answers a query of its own trail as the external repository does
 # that receives the same documents.
-# shellcheck disable=SC2034 # the block of the page reads both
-REPOSITORY="${REST/http:\/\//http://ferroehr:ferroehr@}/fhir/r4"
+# shellcheck disable=SC2034 # the block of the page reads them
+REPOSITORY="$REST/fhir/r4" AUTHORIZATION="Basic $(printf ferroehr:ferroehr | base64)"
+# shellcheck disable=SC2034 # as above
+SOURCE="$(curl -fsS -u ferroehr:ferroehr -G "$REST/fhir/r4/AuditEvent" -d "date=ge$SINCE" -d _count=1 \
+  | jq -er '.entry[0].resource.source.observer.identifier.value')"
 # FerroEHR releases the record of a write into the trail once the write's
 # commit is confirmed, a moment after the answer.
 for _ in {1..30}; do
+  # shellcheck disable=SC2034 # as above
+  LOST_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   follow "$BACKUP" restore-withdrawn
   if grep -qF "$ERASED_EHR" withdrawn.json && grep -qF research-objection withdrawn.json; then break; fi
   sleep 1
@@ -266,13 +271,12 @@ is_found "$SECOND" "$SECOND_EHR" "after the restore"
 echo "==> The erased record is back, and is erased again"
 [[ "$(answers "$ERASED_EHR")" == 200 ]] || fail "the backup held no record to erase again"
 cp "$WORK/withdrawn.json" .
-# The last moment the repository heard the server is not accepted yet.
-if (
-  follow "$BACKUP" restore-replay
-); then
-  fail "the replay calls a list whole that nobody accepted the end of"
-fi
-says "$ERASED_EHR" "the replay does not name the erased record"
+follow "$BACKUP" restore-plan
+says "$ERASED_EHR" "the plan does not name the erased record"
+[[ "$(answers "$ERASED_EHR")" == 200 ]] || fail "the plan alone erased the record"
+# shellcheck disable=SC2034 # the block of the page reads it
+DIGEST="$(sed -n 's/^  "digest": "\(.*\)",$/\1/p' "$ANSWER")"
+follow "$BACKUP" restore-apply
 [[ "$(answers "$ERASED_EHR")" == 404 ]] || fail "the erased record is still there"
 curl -fsS -u ferroehr:ferroehr -G "$EXT/admin/research-objection" -d "ehr_id=$FIRST_EHR" > "$ANSWER"
 expect ".objected" "the objection of the first patient is not back"

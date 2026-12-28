@@ -38,7 +38,10 @@ async fn recorded() -> (testkit::TestDb, PgPool, FerroEhrService, AuditHandle) {
 }
 
 /// `svc` with its records written to `pool`, and the handle that drains them.
-async fn recording(svc: FerroEhrService, pool: &PgPool) -> (FerroEhrService, AuditHandle) {
+pub(crate) async fn recording(
+    svc: FerroEhrService,
+    pool: &PgPool,
+) -> (FerroEhrService, AuditHandle) {
     let audit = ferroehr::system_log::config::AuditConfig {
         enabled: true,
         ..Default::default()
@@ -75,7 +78,7 @@ async fn records(pool: &PgPool, operation: &str) -> Vec<(Option<String>, Option<
 }
 
 /// Drops `svc` and waits until every record it handed over is written.
-async fn drained(svc: FerroEhrService, handle: AuditHandle) {
+pub(crate) async fn drained(svc: FerroEhrService, handle: AuditHandle) {
     drop(svc);
     handle.shutdown(std::time::Duration::from_secs(10)).await;
 }

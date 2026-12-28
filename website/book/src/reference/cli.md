@@ -1178,7 +1178,8 @@ After a restore, do again what was withdrawn between the backup and the loss
 Usage: ferroehr recovery [OPTIONS] <COMMAND>
 
 Commands:
-  replay  Do again what was withdrawn between the backup and the loss, and print how each act stands as JSON. It exits 0 only when nothing is left for a person and `--heard-until` accepts the last instant the record covers. It can be run again at any time
+  replay  Print as JSON what was withdrawn between the backup and the loss and how each act stands on this database. It changes nothing without `--apply`. With it, it exits 0 only when nothing is left
+  close   Close an act the plan leaves to a person. The audit trail keeps who closed it and why
   help    Print this message or the help of the given subcommand(s)
 
 Options:
@@ -1195,9 +1196,9 @@ Options:
 ## `ferroehr recovery replay`
 
 ```text
-Do again what was withdrawn between the backup and the loss, and print how each act stands as JSON. It exits 0 only when nothing is left for a person and `--heard-until` accepts the last instant the record covers. It can be run again at any time
+Print as JSON what was withdrawn between the backup and the loss and how each act stands on this database. It changes nothing without `--apply`. With it, it exits 0 only when nothing is left
 
-Usage: ferroehr recovery replay [OPTIONS] --since <INSTANT> --operator <NAME>
+Usage: ferroehr recovery replay [OPTIONS] --since <INSTANT> --lost-at <INSTANT> --operator <NAME>
 
 Options:
       --config <PATH>
@@ -1214,8 +1215,45 @@ Options:
       --since <INSTANT>
           The instant from which the repository was asked. It is refused when the restored database ends before it
 
-      --heard-until <INSTANT>
-          The last instant the repository heard the lost server, as an earlier run printed it: nobody can say what was withdrawn after it, and you accept that
+      --lost-at <INSTANT>
+          The moment the old server was lost. A record from then on is not one of the old server and is left out
+
+      --apply <DIGEST>
+          Do what the plan with this `digest` says. When the plan is another one by now, nothing is done
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr recovery close`
+
+```text
+Close an act the plan leaves to a person. The audit trail keeps who closed it and why
+
+Usage: ferroehr recovery close [OPTIONS] --reason <REASON> --operator <NAME> <ID>
+
+Arguments:
+  <ID>
+          The `id` of the act in the plan
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --reason <REASON>
+          Why it needs nothing more
+
+          Possible values:
+          - done-again:    It was done again in a way the plan does not see
+          - changed-since: The person asked for something else since
+          - nothing-ended: The change took nobody's access away
+          - not-ours:      The act was not one of this server
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
 
       --operator <NAME>
           The operator the audit record names, beside the operating-system account that ran the command
