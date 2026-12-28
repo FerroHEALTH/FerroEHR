@@ -96,7 +96,8 @@ of the access control groups of the draft openEHR access terminology `openehr_ac
   person always reads their own record. An EHR Extract export by manifest
   (`POST /message/export`) passes the access evaluator for every EHR the
   manifest names before it reads any content, so one EHR the caller may not
-  reach refuses the whole export.
+  reach refuses the whole export. A `subject_id` in the manifest finds what
+  `GET /ehr?subject_id=` finds for that caller, and answers `404` otherwise.
 - **Who writes the settings:** while the current settings name no
   gate-keeper, the record's person writes their own settings, as a
   mentally competent adult is their own gate-keeper (BASE Architecture
@@ -784,7 +785,8 @@ their representative need no role either: a caller the party binding binds
 to the `PERSON` they are, and a
 caller acting for the person pass the Clinical class, and the access
 evaluator decides from who they are (EHDS Art. 3 and 4(2)), confining them
-to their own records. A token's own reading of the patient never counts
+to their own records. Neither writes a template, an archetype or a stored
+query, whatever scope the token carries: every user shares those. A token's own reading of the patient never counts
 without that binding. The read-only role still refuses their writes.
 Any other `user/` or `patient/` token belongs to a professional and still needs
 a role.

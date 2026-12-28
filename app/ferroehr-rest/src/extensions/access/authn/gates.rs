@@ -37,7 +37,8 @@ use ferroehr::telemetry::stage::{self, Stage};
 /// the record's person and whoever represents them (EHDS Art. 3 and 4(2)),
 /// whom the access evaluator confines to the one EHR
 /// ([`crate::extensions::access::delay::acts_for_the_person`],
-/// [`crate::extensions::access::caller::bound_person_alone`]). The read-only
+/// [`crate::extensions::access::caller::bound_person_alone`]), but for a write
+/// of a shared definition, which is no part of a record. The read-only
 /// role is refused every write. Both denials are a `403` attributed to the
 /// caller; it runs before the handler, so it says nothing about a record or a
 /// party the request names. No openEHR spec governs role semantics: our own design.
@@ -58,8 +59,15 @@ pub(super) fn rbac_refusal(
             .access
             .caller()
             .is_some_and(|caller| crate::smart::holds_only_system_scopes(&caller.openehr_scopes()));
-    let person = crate::extensions::access::delay::acts_for_the_person(principal)
-        || crate::extensions::access::caller::bound_person_alone(principal);
+    let writes_a_definition = || {
+        matches!(
+            layer.smart.need(req.method(), matched.as_deref(), route(req).1.path()),
+            Need::Now(requirement) if crate::smart::routes::writes_a_definition(&requirement)
+        )
+    };
+    let person = (crate::extensions::access::delay::acts_for_the_person(principal)
+        || crate::extensions::access::caller::bound_person_alone(principal))
+        && !writes_a_definition();
     let gated = if (backend || person) && class == OperationClass::Clinical {
         RbacDecision::Allow
     } else {

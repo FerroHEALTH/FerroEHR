@@ -161,6 +161,10 @@ route.
 > or list, an ad-hoc query and an EHR-level operation name no template or query,
 > so only a scope on every resource (`*` or `**`) covers them. Grant those
 > scopes deliberately.
+>
+> **A record's person and their representative write no definition.** An upload
+> of a template or an archetype and a store of a query answer `403` to them with
+> any scope, since every user shares what they would change.
 
 ### What a query returns
 

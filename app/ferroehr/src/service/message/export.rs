@@ -214,12 +214,13 @@ impl FerroEhrService {
     /// [`Self::export_ehr_extracts`] reads any content.
     ///
     /// A `subject_id` two namespaces issued names an EHR in each. The export
-    /// refuses it, and only a caller who may reach every one of them learns so.
+    /// refuses it, and a caller learns so of the ones a lookup finds for them.
     ///
     /// # Errors
     /// - `precondition_violation` (`400`) — an entity whose `ehr_id` is not a
     ///   UUID, or one naming neither `ehr_id` nor `subject_id`.
-    /// - `ehr_id_does_not_exist` — no EHR holds an entity's `subject_id`.
+    /// - `ehr_id_does_not_exist` — no EHR the caller's lookup finds holds an
+    ///   entity's `subject_id`.
     pub async fn manifest_ehr_ids(
         &self,
         extract_spec: &ExtractSpec,
@@ -947,7 +948,8 @@ fn push_link_target_uuids(link: &Value, out: &mut Vec<VoId>) {
 }
 
 /// The EHRs an `EXTRACT_ENTITY_MANIFEST` names, before any is read: the one of
-/// its `ehr_id`, else every EHR holding its `subject_id`, never none.
+/// its `ehr_id`, else every EHR holding its `subject_id` that a lookup by
+/// subject finds for the running request, never none.
 // NOTE: RM ehr_extract master04, EXTRACT_ENTITY_MANIFEST.subject_id is a String with no namespace,
 // so one id names the EHR of each namespace that issued it.
 #[expect(
@@ -969,7 +971,14 @@ async fn named_entity_ehrs(
         });
     }
     if let Some(subject) = subject_id {
-        let held = ehr_repo::ehr_ids_by_subject_id(&svc.pool, subject).await?;
+        let mut held = Vec::new();
+        for id in ehr_repo::ehr_ids_by_subject_id(&svc.pool, subject).await? {
+            // NOTE: our own design (#6106), a subject whose EHR the caller's lookup does not
+            // find answers as one no EHR names, as `GET /ehr?subject_id=` does.
+            if !svc.ehr_hidden_from_lookup(id).await? {
+                held.push(id);
+            }
+        }
         if held.is_empty() {
             return Err(ServiceError::not_found(
                 Missing::Ehr,

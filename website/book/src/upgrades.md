@@ -150,6 +150,10 @@ How to move a running deployment to a new release, and how long a release is sup
   and logs how many versions it filled. A start that stops part way is gone on with
   by the next one. In a rolling upgrade, an old replica's import is listed too:
   restart one replica once the last old one has stopped, and it is filled.
+- **An export by subject finds what a look-up by subject finds.** `POST /message/export`
+  with a `subject_id` answers `404` to a caller who may not find that EHR with
+  `GET /ehr?subject_id=`. An application that exported by subject what its user may
+  read of such a record names the EHR by its `ehr_id` instead.
 - **Run no `pg_dump` while the server upgrades.** A dump holds a lock on every table
   until it ends. The migrations `0033` and `0034` wait for it, and commits wait behind
   them. Take the backup first, let it end, then start the new release.
