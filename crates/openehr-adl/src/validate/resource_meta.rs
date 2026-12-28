@@ -46,7 +46,9 @@ pub(super) fn check(v: &ArchetypeView<'_>, issues: &mut Vec<ValidationIssue>) {
             ));
         }
         if let Some(original) = original
-            && translations.keys().any(|language| language == original)
+            && translations
+                .keys()
+                .any(|language| language.eq_ignore_ascii_case(original))
         {
             issues.push(ValidationIssue::new(
                 ValidationCode::RmArTranslations,
@@ -152,8 +154,10 @@ fn check_description(
         // so membership includes the original.
         if let (Some(original), Some(translations)) = (original, v.translations)
             && !translations.is_empty()
-            && language != original
-            && !translations.contains_key(language)
+            && !language.eq_ignore_ascii_case(original)
+            && !translations
+                .keys()
+                .any(|key| key.eq_ignore_ascii_case(language))
         {
             issues.push(ValidationIssue::new(
                 ValidationCode::RmArDescription,

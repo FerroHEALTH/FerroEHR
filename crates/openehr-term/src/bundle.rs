@@ -361,11 +361,16 @@ impl OpenehrTerminology {
     }
 
     /// Whether `code` is a member of the external code set `openehr_id`.
+    ///
+    /// A language matches in any case: "Tags are case-insensitive; the conventional
+    /// form uses an uppercase region subtag" (TERM `SupportTerminology`, the
+    /// `languages` code set), and the vendored set lists them in lower case.
     #[must_use]
     pub fn is_valid_external_code(&self, openehr_id: &str, code: &str) -> bool {
-        self.external_codes
-            .get(openehr_id)
-            .is_some_and(|codes| codes.contains(code))
+        self.external_codes.get(openehr_id).is_some_and(|codes| {
+            codes.contains(code)
+                || (openehr_id == "languages" && codes.contains(&code.to_ascii_lowercase()))
+        })
     }
 
     // ── Property ↔ unit data (PropertyUnitData.xml) ───────────────────────────
@@ -716,6 +721,12 @@ mod tests {
         assert!(t.is_valid_external_code("languages", "en"));
         assert!(t.is_valid_external_code("languages", "es"));
         assert!(!t.is_valid_external_code("languages", "zz"));
+        // A language tag is case-insensitive (TERM SupportTerminology, `languages`).
+        for tag in ["pt-pt", "pt-PT", "en-GB", "EN", "ro-MD"] {
+            assert!(t.is_valid_external_code("languages", tag), "{tag}");
+        }
+        assert!(!t.is_valid_external_code("languages", "zz-ZZ"));
+        assert!(!t.is_valid_external_code("countries", "us"));
         assert!(t.is_valid_external_code("countries", "US"));
         assert!(t.is_valid_external_code("countries", "AF"));
         assert!(!t.is_valid_external_code("countries", "ZZ"));

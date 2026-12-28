@@ -94,8 +94,8 @@ fn check_archetype(
                 let translated = archetype
                     .translations
                     .iter()
-                    .any(|t| t.language.code_string == language);
-                if language != original && !translated {
+                    .any(|t| t.language.code_string.eq_ignore_ascii_case(language));
+                if !language.eq_ignore_ascii_case(original) && !translated {
                     return Err(RuleViolation::new(
                         "AUTHORED_RESOURCE.Description_valid",
                         format!(
@@ -133,13 +133,13 @@ fn check_translations(
             "TRANSLATION_DETAILS.Language_valid",
             "a translation",
         )?;
-        if language == original {
+        if language.eq_ignore_ascii_case(original) {
             return Err(RuleViolation::new(
                 "AUTHORED_RESOURCE.Translations_valid",
                 format!("a translation re-states the original language '{original}'"),
             ));
         }
-        if seen.contains(&language) {
+        if seen.iter().any(|s| s.eq_ignore_ascii_case(language)) {
             return Err(RuleViolation::new(
                 "AUTHORED_RESOURCE.Translations_valid",
                 format!(
@@ -196,7 +196,7 @@ fn check_description(
         ) {
             violations.push(v);
         }
-        if seen.contains(&language) {
+        if seen.iter().any(|s| s.eq_ignore_ascii_case(language)) {
             violations.push(RuleViolation::new(
                 "RESOURCE_DESCRIPTION.Details_valid",
                 format!(
@@ -474,6 +474,19 @@ mod tests {
     fn a_translation_restating_the_original_is_refused() {
         let v = check_translations(openehr(), &[translation("en")], "en").unwrap_err();
         assert_eq!(v.code, "AUTHORED_RESOURCE.Translations_valid");
+    }
+
+    /// A language tag is case-insensitive (TERM `SupportTerminology`, `languages`).
+    #[test]
+    fn two_spellings_of_one_language_are_one_language() {
+        assert!(check_translations(openehr(), &[translation("pt-BR")], "pt-PT").is_ok());
+        for (translations, original) in [
+            (vec![translation("pt-pt")], "pt-PT"),
+            (vec![translation("pt-PT"), translation("pt-pt")], "en"),
+        ] {
+            let v = check_translations(openehr(), &translations, original).unwrap_err();
+            assert_eq!(v.code, "AUTHORED_RESOURCE.Translations_valid");
+        }
     }
 
     #[test]

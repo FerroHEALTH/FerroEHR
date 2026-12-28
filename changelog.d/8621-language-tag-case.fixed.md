@@ -1,0 +1,1 @@
+- **A language is accepted in any case.** `pt-PT` or `en-GB` as the language of a document, a template or an archetype was refused with `422`; only `pt-pt` and `en-gb` were read. A language is stored and served as it was sent. (#8621)
