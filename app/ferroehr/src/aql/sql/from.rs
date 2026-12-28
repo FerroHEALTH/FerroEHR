@@ -288,7 +288,7 @@ pub(super) enum BoundTable {
 
 /// The variable of the first source in `tree` (nested containment included)
 /// that `referenced` names, if any.
-fn first_referenced_var(
+pub(super) fn first_referenced_var(
     ir: &QueryIr,
     tree: &ContainsTree,
     referenced: &std::collections::BTreeSet<usize>,
@@ -608,6 +608,13 @@ impl Builder<'_> {
             ];
             if let VersionScope::Predicate(p) = &r.scope {
                 on.push(b.version_cond(inner, p)?);
+            }
+            // Versions of one content share the node, so what the predicate asks of the
+            // version row is asked of the one bound too.
+            if r.constraint.any(&reads_version_row) {
+                b.hold_branch_version(&node, &r.rm_type, inner);
+                on.extend(b.source_conds(&node, r)?);
+                b.branch_versions.remove(&node);
             }
             Ok(on)
         })?;

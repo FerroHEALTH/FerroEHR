@@ -155,13 +155,14 @@ impl Above<'_> {
     ///
     /// An EHR holds versioned objects, a `FOLDER` refers to them, and a
     /// `VERSIONED_OBJECT` has versions (RM ehr master04 §The Parts of the EHR, RM
-    /// common master05 and master06 §Versioned Objects); what a version holds is
-    /// content.
+    /// common master05 and master06 §Versioned Objects). What a version holds is
+    /// content, but for the original version in the `item` of an
+    /// `IMPORTED_VERSION` (RM common master06), which no path or class reaches here.
     ///
     /// # Errors
     /// [`AqlFeatureError::UnsupportedContainment`] naming both classes, and
-    /// [`SqlError::Unsupported`] for a `VERSIONED_OBJECT` over anything but the
-    /// one VERSION it contains.
+    /// [`SqlError::Unsupported`] for a VERSION below a VERSION, and for a
+    /// `VERSIONED_OBJECT` over anything but the one VERSION it contains.
     fn holds_version(&self, class: &str, names: bool) -> Result<(), AqlError> {
         match self.class {
             "EHR" => Ok(()),
@@ -176,6 +177,9 @@ impl Above<'_> {
                         .to_owned(),
                 )
                 .into())
+            }
+            "VERSION" if class == "VERSION" => {
+                Err(SqlError::Unsupported("VERSION CONTAINS VERSION".to_owned()).into())
             }
             above => Err(AqlFeatureError::UnsupportedContainment(
                 above.to_owned(),

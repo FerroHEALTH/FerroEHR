@@ -1016,9 +1016,15 @@ the versions without one, a deleting version included.
 
 A `VERSION` stands under the EHR, under a `VERSIONED_OBJECT`, or, with a class
 below it, under a `FOLDER`, whose references it follows within its EHR. Any other
-class holds no version, a `VERSION` neither, and the query is refused with a
-**400** that names both. A `VERSIONED_OBJECT` takes one `VERSION`, under
-`CONTAINS` alone.
+class of the record holds no version, and `COMPOSITION c CONTAINS VERSION v` is
+refused with a **400** that names both. Three forms have a meaning and are not
+supported yet; they are refused with a **400** too:
+
+- `VERSION v CONTAINS VERSION w`, an imported version and the original in it;
+- `FOLDER f CONTAINS VERSION v CONTAINS OBSERVATION o`. Name the composition
+  between them: `FOLDER f CONTAINS VERSION v CONTAINS COMPOSITION c CONTAINS
+  OBSERVATION o`;
+- a `VERSIONED_OBJECT` over a `VERSION` under `NOT CONTAINS`, `AND` or `OR`.
 
 The predicate of a `VERSION` selects versions of the object below it. When that is
 a `FOLDER`, what the folder refers to is another object, and is read at its latest

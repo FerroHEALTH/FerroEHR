@@ -26,8 +26,8 @@ use crate::db::iden::{CommitAudit, Ehr, Node, VersionRow};
 use super::expr::{col, hot, iden};
 use super::field::reads_audit;
 use super::from::{
-    BoundTable, BranchParent, EdgeKind, ExistsAnchor, classify_edge, folder_child,
-    folder_items_exists, referenced_sources,
+    BoundTable, BranchParent, EdgeKind, ExistsAnchor, classify_edge, first_referenced_var,
+    folder_child, folder_items_exists, referenced_sources,
 };
 use super::head::{is_root_only, node_key};
 use super::{Builder, VoGroup};
@@ -67,8 +67,7 @@ impl VersionContent {
     /// this version holds.
     ///
     /// # Errors
-    /// [`AqlFeatureError::UnsupportedContainment`] for a class no reference of a
-    /// `FOLDER` names.
+    /// [`SqlError::Unsupported`] for a class no reference of a `FOLDER` names.
     pub(super) fn holds(&self, node: &str, types: &TypeSet) -> Result<Vec<Expr>, AqlError> {
         let version = self.version.as_str();
         let mut conds = vec![
@@ -93,15 +92,18 @@ impl VersionContent {
 /// below a VERSION is a `FOLDER` itself.
 ///
 /// # Errors
-/// [`AqlFeatureError::UnsupportedContainment`] for a class no reference names.
+/// [`SqlError::Unsupported`] for a class that is content of what a reference
+/// names, which is asked with the class between them.
 fn refers_to_folder(held_by: &TypeSet, types: &TypeSet) -> Result<bool, AqlError> {
     match classify_edge(held_by, types)? {
         EdgeKind::FolderItems => Ok(false),
         EdgeKind::FolderChild => Ok(true),
-        EdgeKind::Structural => Err(no_containment(
-            &held_by.names().join("|"),
-            &format!("VERSION CONTAINS {}", types.names().join("|")),
-        )),
+        EdgeKind::Structural => Err(SqlError::Unsupported(format!(
+            "{} CONTAINS VERSION CONTAINS {}, with no COMPOSITION between",
+            held_by.names().join("|"),
+            types.names().join("|")
+        ))
+        .into()),
     }
 }
 
@@ -158,8 +160,9 @@ impl Builder<'_> {
     /// It opens them for what it does not contain, for nothing, for operands
     /// that `AND` joins, all of which one version holds (QUERY master03
     /// §Containment: the VERSION "is the parent object" of each), and for an `OR`
-    /// when a path reads the VERSION, or, as `read` says, the
-    /// `VERSIONED_OBJECT` above it.
+    /// when a path reads a class below it, the VERSION, or, as `read` says, the
+    /// `VERSIONED_OBJECT` above it. An `OR` nobody reads holds for one version or
+    /// for none, however its operands are asked.
     ///
     /// # Errors
     /// [`AqlFeatureError::UnsupportedContainment`] for a VERSION inside a
@@ -173,7 +176,12 @@ impl Builder<'_> {
         vo: Option<VoGroup>,
         read: bool,
     ) -> Result<Option<VoGroup>, AqlError> {
-        let read = read || referenced_sources(self.ir).contains(&sid);
+        let referenced = referenced_sources(self.ir);
+        let read = read || referenced.contains(&sid);
+        let reads_or = |tree: &ContainsTree| {
+            matches!(tree, ContainsTree::Or(..))
+                && (read || first_referenced_var(self.ir, tree, &referenced).is_some())
+        };
         let folder = match &vo {
             Some(g) => referring_folder(
                 &ExistsAnchor::Vo(g.node.clone(), g.types.clone()),
@@ -189,9 +197,7 @@ impl Builder<'_> {
             _ => None,
         };
         let child = match held {
-            Some(tree)
-                if !(joins_operands(tree) || read && matches!(tree, ContainsTree::Or(..))) =>
-            {
+            Some(tree) if !(joins_operands(tree) || reads_or(tree)) => {
                 if let Some((_, types)) = &folder {
                     self.each_referred_to(types, tree)?;
                 }
@@ -245,7 +251,7 @@ impl Builder<'_> {
     /// `FOLDER` above it, of the types `folder`, names.
     ///
     /// # Errors
-    /// [`AqlFeatureError::UnsupportedContainment`] naming the class.
+    /// [`SqlError::Unsupported`] naming the class.
     fn each_referred_to(&self, folder: &TypeSet, tree: &ContainsTree) -> Result<(), AqlError> {
         match tree {
             ContainsTree::And(a, b) | ContainsTree::Or(a, b) => {
@@ -283,7 +289,9 @@ impl Builder<'_> {
         };
         let r = match self.ir.sources.get(source) {
             Some(Source::Rm(r)) => r.clone(),
-            Some(Source::Version(_)) => return Err(no_containment("VERSION", "VERSION")),
+            Some(Source::Version(_)) => {
+                return Err(SqlError::Unsupported("VERSION CONTAINS VERSION".to_owned()).into());
+            }
             Some(Source::Ehr(_)) | None => return Err(no_containment("VERSION", "EHR")),
         };
         let node = format!("n{source}");

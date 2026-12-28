@@ -752,3 +752,93 @@ async fn a_version_over_an_or_is_read() {
     assert_eq!(found.len(), 2, "both versions of one object: {found:?}");
     assert!(found.contains(&store.first), "{found:?}");
 }
+
+/// A `uid` below an `OR` names one version, also where a later version has the
+/// same content, and so shares its stored nodes.
+#[tokio::test]
+async fn a_uid_below_an_or_reads_the_version_it_names() {
+    let (db, svc) = crate::fixtures::service().await;
+    let ehr = create_ehr(&svc).await;
+    let body = observation_composition("same", 1.0);
+    let first = commit(&svc, ehr, "same", 1.0).await;
+    let mut root = folder("root");
+    root["folders"] = json!([referring("current", &first, "local")]);
+    Box::pin(svc.create_directory(ehr, uv(&root, "249", None)))
+        .await
+        .expect("the directory is created");
+    let second = svc
+        .update_composition(ehr, object(vo_of(&first)), uv(&body, "251", Some(&first)))
+        .await
+        .expect("the composition is updated with the same content")
+        .version_uid();
+    let shared: i64 = sqlx::query_scalar(
+        "SELECT count(DISTINCT content_key) FROM clinical.version_hot WHERE vo_id = $1::uuid",
+    )
+    .bind(vo_of(&first))
+    .fetch_one(&db.pool())
+    .await
+    .expect("read the versions");
+    assert_eq!(shared, 1, "both versions share the content");
+
+    for uid in [&first, &second] {
+        let named = format!("COMPOSITION c[uid/value = '{uid}']");
+        for scope in [
+            "[ALL_VERSIONS]",
+            "[commit_audit/change_type/value != 'deleted']",
+        ] {
+            for form in [
+                format!("VERSION v{scope} CONTAINS {named}"),
+                format!("VERSION v{scope} CONTAINS ({named} OR EVALUATION x)"),
+                format!("((VERSION v{scope} CONTAINS {named}) OR EVALUATION x)"),
+            ] {
+                for path in ["c/uid/value", "v/uid/value"] {
+                    let aql = format!("SELECT {path} FROM EHR e CONTAINS {form}");
+                    let found = rows(&svc, &aql).await;
+                    assert_eq!(found, [json!([uid])], "{aql}");
+                }
+            }
+        }
+        // Through a reference, the composition binds a version of its own.
+        let aql = format!(
+            "SELECT DISTINCT c/uid/value FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] \
+             CONTAINS FOLDER f[name/value = 'current'] CONTAINS ({named} OR ELEMENT el)"
+        );
+        assert_eq!(rows(&svc, &aql).await, [json!([uid])], "{aql}");
+    }
+}
+
+/// A path of the `VERSION` in the `SELECT` changes no row the query keeps: the
+/// classes of an `OR` below it are read from one version with it and without.
+#[tokio::test]
+async fn reading_a_version_over_an_or_keeps_the_same_ehrs() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let two = create_ehr(&svc).await;
+    commit(&svc, two, "low", 1.0).await;
+    commit(&svc, two, "high", 9.0).await;
+    let one = create_ehr(&svc).await;
+    let mut c = observation_composition("both", 1.0);
+    let items = &mut c["content"][0]["data"]["events"][0]["data"]["items"];
+    let mut high = items[0].clone();
+    high["value"]["magnitude"] = json!(9.0);
+    items.as_array_mut().expect("the items").push(high);
+    svc.create_composition(one, uv(&c, "249", None))
+        .await
+        .expect("the composition commits");
+    let (one, two) = (one.to_string(), two.to_string());
+    let low = "a/value/magnitude < 3";
+    let high = "b/value/magnitude > 7";
+    for (condition, want) in [
+        (format!("{low} AND {high}"), set(&[&one])),
+        (format!("{low} OR {high}"), set(&[&one, &two])),
+    ] {
+        for scope in ["", "[ALL_VERSIONS]"] {
+            for read in ["", ", v/uid/value", ", a/value/magnitude"] {
+                let aql = format!(
+                    "SELECT e/ehr_id/value{read} FROM EHR e CONTAINS VERSION v{scope} \
+                     CONTAINS (ELEMENT a OR ELEMENT b) WHERE {condition}"
+                );
+                assert_eq!(answer(&svc, &aql).await, want, "{aql}");
+            }
+        }
+    }
+}
