@@ -102,7 +102,7 @@ jobs:
       # security/vex/, the reviewed set the weekly published-image scan
       # (image-scan.yml) applies, so a finding the documents judge not_affected
       # or fixed passes and every other fixable HIGH or CRITICAL one fails. The
-      # postgres image is scanned under a local tag no `pkg:oci/` product names.
+      # postgres scans apply none: a rebuild clears each of their findings.
       - name: The VEX documents the app and viewer scans apply
         id: vex
         run: |
@@ -117,9 +117,8 @@ jobs:
 
       # The published index is dual-arch and trivy reads ONE variant per
       # invocation (`--platform`, default linux/amd64), so each variant is
-      # scanned explicitly (#2412) — the app and viewer images by their pushed
-      # digests, the postgres image from per-arch local builds (QEMU for the non-native
-      # one; its Dockerfile runs the Debian security upgrade, #2408).
+      # scanned explicitly (#2412), each image by the digest the caller pushed.
+      # QEMU serves the per-arch postgres build below.
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -187,10 +186,42 @@ jobs:
           trivy-config: trivy.yaml
 
       # `ferroehr-postgres` is the one image whose OS package set we do not
-      # control — it is built on the upstream `postgres` image — so it is the
-      # image this gate exists for. Built locally here because the caller's
-      # postgres-image job only runs when its inputs change.
+      # control: it is built on the upstream `postgres` image and installs the
+      # Debian security upgrade of the minute it is built (#2408). So the digest
+      # apply-tags tags is the digest scanned, because a second build can carry
+      # fixes the pushed one lacks (#7084).
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        if: inputs.postgres-digest != ''
+        env:
+          TRIVY_PLATFORM: linux/amd64
+        with:
+          skip-setup-trivy: true
+          scan-type: image
+          image-ref: ${{ inputs.postgres-image }}@${{ inputs.postgres-digest }}
+          scanners: vuln
+          exit-code: '1'
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          trivy-config: trivy.yaml
+
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        if: inputs.postgres-digest != ''
+        env:
+          TRIVY_PLATFORM: linux/arm64
+        with:
+          skip-setup-trivy: true
+          scan-type: image
+          image-ref: ${{ inputs.postgres-image }}@${{ inputs.postgres-digest }}
+          scanners: vuln
+          exit-code: '1'
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          trivy-config: trivy.yaml
+
+      # A run that pushed no postgres image tags none. It still scans what a
+      # build of the recipe gives now, so a new finding shows on the next push.
       - name: Build the postgres image for scanning (both platforms)
+        if: inputs.postgres-digest == ''
         run: |
           docker buildx build --platform linux/amd64 --load \
             -t ferroehr-postgres:scan-amd64 docker/postgres
@@ -198,6 +229,7 @@ jobs:
             -t ferroehr-postgres:scan-arm64 docker/postgres
 
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        if: inputs.postgres-digest == ''
         with:
           skip-setup-trivy: true
           scan-type: image
@@ -209,6 +241,7 @@ jobs:
           trivy-config: trivy.yaml
 
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        if: inputs.postgres-digest == ''
         with:
           skip-setup-trivy: true
           scan-type: image
