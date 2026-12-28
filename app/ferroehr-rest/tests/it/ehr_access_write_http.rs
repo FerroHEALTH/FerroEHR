@@ -188,7 +188,8 @@ async fn a_gate_keeper_replaces_the_settings() {
 }
 
 /// A preceding version other than the current one is `412`, and a modification
-/// that names none is `422`. Nothing is committed.
+/// that names none is `400`, as its type does not match a first version (ITS-REST
+/// `responses/400_CONTRIBUTION.yaml`). Nothing is committed.
 #[tokio::test]
 async fn a_stale_or_absent_preceding_version_is_refused() {
     let (_db, _pool, _svc, app) = Box::pin(app()).await;
@@ -203,7 +204,7 @@ async fn a_stale_or_absent_preceding_version_is_refused() {
     }
     let body = ("application/json", set.to_string());
     let (status, _, answer) = contribute(&app, &ehr, "root", body).await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{answer}");
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{answer}");
     assert_eq!(versions(&app, &ehr).await, 1);
 }
 

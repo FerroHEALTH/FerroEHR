@@ -38,7 +38,11 @@ test('the EHR Extract import', async ({ page }) => {
     await capture(page, 'import-check');
     await page.getByRole('button', { name: 'Import 3 composition versions' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Jordan Sample' })).toBeVisible();
-    await expect(page.getByText('The CDR imported the EHR Extract. Some compositions in it did not pass a template or hold codes nobody checked.')).toBeVisible();
+    await expect(
+        page.getByText(
+            'The CDR imported the EHR Extract. Some compositions in it did not pass a template or hold codes nobody checked.',
+        ),
+    ).toBeVisible();
 });
 
 test('a file that is no extract passes no check', async ({ page }) => {

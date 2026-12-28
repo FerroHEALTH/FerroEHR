@@ -1310,12 +1310,11 @@ const NON_SPEC_FAMILIES: &[NonSpecFamily] = &[
         operations: 7,
     },
     NonSpecFamily {
-        // EHR-Extract export, import and the dry-run check; the release
-        // publishes no message API at all.
+        // EHR-Extract export and import; the release publishes no message API at all.
         label: "the MESSAGE extension group",
         prefixes: &["/ferroehr/rest/extensions/v1/message/"],
         flag: "no its-rest operation governs this",
-        operations: 5,
+        operations: 4,
     },
     NonSpecFamily {
         label: "the operational status document",

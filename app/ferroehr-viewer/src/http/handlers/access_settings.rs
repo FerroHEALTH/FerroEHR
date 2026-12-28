@@ -261,7 +261,7 @@ pub async fn update(
         reason: Some(reason),
     };
     if let Err(error) = cdr
-        .commit_contribution(&credential, ehr_id, &contribution)
+        .replace_ehr_access(&credential, ehr_id, &contribution)
         .await
         && attempt
             .landed(

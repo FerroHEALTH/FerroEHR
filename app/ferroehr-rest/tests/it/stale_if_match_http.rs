@@ -69,6 +69,8 @@ async fn a_stale_update_of_a_composition_is_412_with_the_newest_version() {
         .build();
     let (status, headers, said) = send(&app, create).await;
     assert_eq!(status, StatusCode::CREATED, "{said}");
+    let mut body = body;
+    body.as_object_mut().expect("a COMPOSITION").remove("uid");
     let first = etag_uid(&headers);
     let object = first.split("::").next().expect("an object id");
 

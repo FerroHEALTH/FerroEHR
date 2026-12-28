@@ -105,15 +105,20 @@ async fn no_set_carries_the_settings_past_the_gate_keepers() {
     let (svc, handle) = recording(svc, &pool).await;
     let before = stored(&pool, ehr).await;
 
-    for (who, caller) in [
-        ("a professional", professional()),
-        ("a stranger", representative(STRANGER)),
+    // A representative writes no COMPOSITION of a professional, so theirs is the settings alone.
+    for (who, caller, sets) in [
+        ("a professional", professional(), &SETS[..]),
+        (
+            "a stranger",
+            representative(STRANGER),
+            &[Beside::Nothing][..],
+        ),
     ] {
-        for beside in SETS {
+        for &beside in sets {
             let set = set(&svc, ehr, &caller, (2, &kept(guardian)), beside).await;
             let refused = as_caller(&caller, svc.create_ehr_contribution(ehr, set)).await;
             assert!(
-                matches!(refused, Err(ServiceError::Forbidden(_))),
+                matches!(&refused, Err(e @ ServiceError::Forbidden(_)) if e.message().contains("gate-keeper")),
                 "{who}, {beside:?}: {refused:?}"
             );
             assert_eq!(stored(&pool, ehr).await, before, "{who}, {beside:?}");
@@ -152,11 +157,12 @@ async fn a_refused_set_leaves_the_settings_and_no_record() {
     let (svc, handle) = recording(svc, &pool).await;
     let before = stored(&pool, ehr).await;
 
-    for (who, caller) in [
-        ("the controller", administrator()),
-        ("the subject", subject()),
+    // A person writes no COMPOSITION of a professional, so theirs is the settings alone.
+    for (who, caller, sets) in [
+        ("the controller", administrator(), &SETS[..]),
+        ("the subject", subject(), &[Beside::Nothing][..]),
     ] {
-        for beside in SETS {
+        for &beside in sets {
             for preceding in [1, 2, 9] {
                 let set = set(&svc, ehr, &caller, (preceding, &kept(guardian)), beside).await;
                 let refused = as_caller(&caller, svc.create_ehr_contribution(ehr, set)).await;

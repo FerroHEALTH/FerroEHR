@@ -42,7 +42,7 @@ use openehr_term::codes::{AuditChangeType, VersionLifecycleState};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::cdr::contribute::{Audit, Change, Committer};
+use crate::cdr::contribute::{Audit, Change, Committer, sent_again};
 use crate::cdr::parties::PartyKind;
 use crate::cdr::{Cdr, CdrError, Credential, decode, detailed};
 
@@ -277,7 +277,7 @@ impl Cdr {
             description: None,
         };
         let contribution = audit.contribution(vec![change])?;
-        let send = async || {
+        let send = || async {
             let mut request = Request::new(Method::POST, String::from("/demographic/contribution"));
             request
                 .json_body(&contribution, None)
@@ -288,11 +288,10 @@ impl Cdr {
                 .await
                 .map(drop)
         };
-        match send().await {
-            // NOTE: RFC 9110 §9.2.2: a client may repeat a request it knows to be idempotent;
-            // a version that names the one it replaces is committed once.
-            Err(CdrError::Call { source }) if repeatable && source.is_retryable() => send().await,
-            answer => answer,
+        if repeatable {
+            sent_again(send).await
+        } else {
+            send().await
         }
     }
 

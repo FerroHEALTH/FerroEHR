@@ -9,14 +9,16 @@
 //! `EHR_ACCESS`, whose `settings` carry the draft access control package's
 //! `ACCESS_DIRECTIVE_SETTINGS`, and
 //! `.../versioned_ehr_access/revision_history` its `REVISION_HISTORY`. A
-//! contribution commits the next version ([`Cdr::commit_contribution`]).
+//! contribution commits the next version ([`Cdr::replace_ehr_access`]).
 
 use http::{Method, StatusCode};
 use openehr_its::rest::client::Request;
+use openehr_its::rest::generated::ehr::NewContribution;
 use openehr_rm::v1_2::common::generic::revision_history::RevisionHistory;
 use openehr_rm::v1_2::ehr::ehr_access::EhrAccess;
 use uuid::Uuid;
 
+use crate::cdr::contribute::sent_again;
 use crate::cdr::{Cdr, CdrError, Credential, decode};
 
 impl Cdr {
@@ -59,5 +61,19 @@ impl Cdr {
                 .answer(&self.extensions, request, credential, StatusCode::OK)
                 .await?,
         )
+    }
+
+    /// Commits `next`, the version of the `EHR_ACCESS` of the EHR `ehr_id`
+    /// after the one it names.
+    ///
+    /// # Errors
+    /// Those of [`Cdr::commit_contribution`].
+    pub async fn replace_ehr_access(
+        &self,
+        credential: &Credential,
+        ehr_id: Uuid,
+        next: &NewContribution<EhrAccess>,
+    ) -> Result<(), CdrError> {
+        sent_again(|| self.commit_contribution(credential, ehr_id, next)).await
     }
 }

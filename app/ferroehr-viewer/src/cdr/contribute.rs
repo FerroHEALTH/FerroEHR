@@ -274,6 +274,23 @@ pub fn composition(
     submitted_rm_from_tree(&tree, template, &now.to_string()).map_err(|_refused| Unbuilt)
 }
 
+/// What `send`, a commit that names the version it replaces, answers: it is
+/// sent once more when its answer was lost.
+///
+/// # Errors
+/// Those of `send`.
+pub(super) async fn sent_again<F>(send: impl Fn() -> F) -> Result<(), CdrError>
+where
+    F: Future<Output = Result<(), CdrError>>,
+{
+    match send().await {
+        // NOTE: RFC 9110 §9.2.2: a client may repeat a request it knows to be idempotent;
+        // a version that names the one it replaces is committed once.
+        Err(CdrError::Call { source }) if source.is_retryable() => send().await,
+        answer => answer,
+    }
+}
+
 impl Cdr {
     /// Commits `contribution` to the EHR `ehr_id`
     /// (`POST {api}ehr/{ehr_id}/contribution`).

@@ -26,7 +26,7 @@ mod export;
 mod export_objects;
 mod export_versions;
 mod extract_type;
-pub mod import;
+mod import;
 mod import_beside;
 pub mod import_policy;
 mod import_singletons;
@@ -36,6 +36,16 @@ use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::system_log::categories::AccessedContent;
 use crate::system_log::event::{AuditEvent, EventActionCode, EventOutcome, ObjectClass};
+use crate::versioning::notice::ImportNotices;
+
+/// What an import of a whole EHR stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Imported {
+    /// The EHR the clone landed under.
+    pub ehr_id: EhrId,
+    /// The count of what no template checked.
+    pub notices: ImportNotices,
+}
 
 impl FerroEhrService {
     /// Emits one IHE-ATNA EHR-Extract audit event for a completed export or
