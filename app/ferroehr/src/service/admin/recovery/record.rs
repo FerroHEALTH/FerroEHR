@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! What an external audit repository tells of the withdrawals a lost database
-//! held: the FHIR R4 `AuditEvent`s this server delivered to it, read back from
-//! the answers of its search (`Bundle`), one after another in one text.
+//! What an external audit repository tells of the withdrawals a lost database held.
+//!
+//! It is read from the FHIR R4 `AuditEvent`s this server delivered to the
+//! repository, as the answers of its search (`Bundle`), one after another in
+//! one text.
 //!
 //! No specification governs a replay after a restore: our own design (#8361).
 
@@ -281,6 +283,67 @@ impl Withdrawn {
     }
 }
 
+/// What the operation `name` withdraws; `None` for any other operation.
+fn of_operation(name: &str) -> Option<Kind> {
+    Some(match name {
+        "admin_ehr_delete" => Kind::EhrErased,
+        "admin_party_delete" => Kind::PartyErased,
+        "admin_restrict_processing" | "admin_lift_restriction" => Kind::Restriction,
+        "admin_access_log_erase" => Kind::LogEntryErased,
+        "ehr_access_update" => Kind::AccessSettings,
+        "agent_delete"
+        | "group_delete"
+        | "organisation_delete"
+        | "person_delete"
+        | "role_delete" => Kind::PartyDeleted,
+        "party_relationship_delete" => Kind::RelationshipDeleted,
+        "agent_update"
+        | "group_update"
+        | "organisation_update"
+        | "person_update"
+        | "role_update"
+        | "party_relationship_update"
+        | "scim_user_delete"
+        | "scim_user_patch"
+        | "scim_user_replace"
+        | "scim_group_delete"
+        | "scim_group_patch"
+        | "scim_group_replace" => Kind::PartyChanged,
+        _ => return None,
+    })
+}
+
+/// What the record of an act itself, which names no operation, withdraws by
+/// the register among the `named` entities; `None` for any other register.
+fn of_register(named: &[&Entity]) -> Option<Kind> {
+    [
+        ("ehr-delete", Kind::EhrErased),
+        ("research-objection", Kind::ResearchObjection),
+        ("restriction", Kind::Restriction),
+        ("ehr-access", Kind::AccessSettings),
+    ]
+    .into_iter()
+    .find_map(|(register, kind)| in_register(named, register).map(|_| kind))
+}
+
+/// What `named` names in `register`: `ehr-wide`, or the id of one object.
+fn in_register<'e>(named: &[&'e Entity], register: &str) -> Option<&'e str> {
+    named
+        .iter()
+        .filter_map(|entity| entity.value())
+        .find_map(|value| value.strip_prefix(register)?.strip_prefix(':'))
+}
+
+/// The patient `event` names under a namespace that is a URI.
+fn subject_of(event: &Event) -> Option<Subject> {
+    let person = event.entity.iter().find(|entity| entity.is_of_type("1"))?;
+    let identifier = person.what.as_ref()?.identifier.as_ref()?;
+    Some(Subject {
+        id: identifier.value.clone()?,
+        namespace: identifier.system.clone()?,
+    })
+}
+
 /// The withdrawal `event` records; `None` for a record of anything else, and
 /// for an act that failed and changed nothing.
 fn withdrawal(event: &Event) -> Option<Withdrawal> {
@@ -297,105 +360,60 @@ fn withdrawal(event: &Event) -> Option<Withdrawal> {
         .iter()
         .filter(|entity| !entity.is_of_type("1") && !entity.is_of_type("XrequestId"))
         .collect();
+    // NOTE: our own design: the record of an act on a mark says by its action whether the mark
+    // was made or lifted; the record of a restriction's operation says so by its name.
+    let kind = match operation {
+        Some(name) => of_operation(name)?,
+        None => of_register(&named)?,
+    };
+    let lifted = operation.map_or(event.action.as_deref() == Some("D"), |name| {
+        name == "admin_lift_restriction"
+    });
     let mut target = Target {
         ehr: named
             .iter()
             .find(|entity| entity.name.as_deref() == Some("ehr"))
             .and_then(|entity| entity.value()?.parse().ok()),
-        subject: event.entity.iter().find_map(|entity| {
-            let identifier = entity.what.as_ref()?.identifier.as_ref()?;
-            entity.is_of_type("1").then_some(())?;
-            Some(Subject {
-                id: identifier.value.clone()?,
-                namespace: identifier.system.clone()?,
-            })
-        }),
+        subject: subject_of(event),
         ..Target::default()
     };
-    let mut lifted = event.action.as_deref() == Some("D");
-    let register = |name: &str| {
-        named
-            .iter()
-            .filter_map(|entity| entity.value())
-            .find_map(|value| value.strip_prefix(name)?.strip_prefix(':'))
-    };
-    let kind = match operation {
-        // NOTE: our own design: the record of an act on a mark says by its action whether the
-        // mark was made or lifted; the operation's record beside it does so by its name.
-        None => {
-            if register("ehr-delete").is_some() {
-                Kind::EhrErased
-            } else if register("research-objection").is_some() {
-                Kind::ResearchObjection
-            } else if let Some(grain) = register("restriction") {
-                target.object = grain.parse().ok();
-                Kind::Restriction
-            } else if register("ehr-access").is_some() {
-                Kind::AccessSettings
-            } else {
-                return None;
-            }
-        }
-        Some("admin_ehr_delete") => {
+    let mut version = None;
+    match kind {
+        Kind::EhrErased if operation.is_some() => {
             target.ehr = target
                 .ehr
                 .or_else(|| named.iter().find_map(|entity| entity.value()?.parse().ok()));
-            Kind::EhrErased
         }
-        Some(mark @ ("admin_restrict_processing" | "admin_lift_restriction")) => {
-            target.object = register("restriction").and_then(|grain| grain.parse().ok());
-            lifted = mark == "admin_lift_restriction";
-            Kind::Restriction
+        Kind::Restriction => {
+            target.object = in_register(&named, "restriction").and_then(|of| of.parse().ok());
         }
-        Some("admin_access_log_erase") => {
-            target.entry = register("access-log-erasure").map(str::to_owned);
-            Kind::LogEntryErased
+        Kind::LogEntryErased => {
+            target.entry = in_register(&named, "access-log-erasure").map(str::to_owned);
         }
-        Some("ehr_access_update") => Kind::AccessSettings,
-        Some("admin_party_delete") => Kind::PartyErased,
-        Some(
-            "agent_delete"
-            | "group_delete"
-            | "organisation_delete"
-            | "person_delete"
-            | "role_delete",
-        ) => Kind::PartyDeleted,
-        Some("party_relationship_delete") => Kind::RelationshipDeleted,
-        Some(
-            "agent_update"
-            | "group_update"
-            | "organisation_update"
-            | "person_update"
-            | "role_update"
-            | "party_relationship_update"
-            | "scim_user_delete"
-            | "scim_user_patch"
-            | "scim_user_replace"
-            | "scim_group_delete"
-            | "scim_group_patch"
-            | "scim_group_replace",
-        ) => Kind::PartyChanged,
-        Some(_) => return None,
-    };
-    let mut version = None;
-    if matches!(
-        kind,
-        Kind::PartyErased | Kind::PartyDeleted | Kind::RelationshipDeleted | Kind::PartyChanged
-    ) || operation == Some("ehr_access_update")
-    {
-        let uid = named.iter().find_map(|entity| {
-            let value = entity.value()?;
-            Some((VoId::from_uid_head(value).ok()?, value))
-        });
-        target.object = uid.map(|(object, _)| object);
-        version = uid.and_then(|(_, uid)| trunk_of(uid));
-        // The record of a party names no EHR and its patient is the party.
-        if kind != Kind::AccessSettings {
-            target.subject = None;
+        Kind::EhrErased | Kind::ResearchObjection => {}
+        Kind::AccessSettings if operation.is_none() => {}
+        Kind::ResearchObjection => {}
+        Kind::AccessSettings
+        | Kind::PartyErased
+        | Kind::PartyDeleted
+        | Kind::RelationshipDeleted
+        | Kind::PartyChanged => {
+            let uid = named.iter().find_map(|entity| {
+                let value = entity.value()?;
+                Some((VoId::from_uid_head(value).ok()?, value))
+            });
+            target.object = uid.map(|(object, _)| object);
+            version = uid.and_then(|(_, uid)| trunk_of(uid));
         }
     }
-    // One act is one target, however many of its records name the patient too.
-    if target.ehr.is_some() || (target.object.is_some() && kind != Kind::Restriction) {
+    // One act is one target, however many of its records name the patient too, and
+    // the patient the record of a party names is that party.
+    let of_ehr = matches!(
+        kind,
+        Kind::EhrErased | Kind::ResearchObjection | Kind::Restriction | Kind::AccessSettings
+    );
+    if target.ehr.is_some() || !of_ehr || (kind == Kind::AccessSettings && target.object.is_some())
+    {
         target.subject = None;
     }
     Some(Withdrawal {
