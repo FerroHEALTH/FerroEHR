@@ -40,7 +40,7 @@ use crate::db::iden::{CommitAudit, Ehr, Node, VersionRow};
 
 use super::contained::contained_rows;
 use super::expr::{any_of, col, hot, iden, type_cond};
-use super::head::{HeadPlacement, bind_head, is_root_only, node_key};
+use super::head::{HeadPlacement, bind_head, is_root_only, is_trunk_head, node_key};
 use super::version_source::VersionContent;
 use super::{Builder, VoGroup};
 
@@ -149,6 +149,37 @@ fn in_ehr_of(child: &str, parent: &str) -> Expr {
 /// items-referenced `VERSIONED_FOLDER`.
 pub(super) fn folder_child(child: &str, parent: &str) -> Expr {
     strict_descendant(child, parent).or(folder_items_exists(parent, child))
+}
+
+/// [`folder_child`] of the folder node and version row `child` below the folder
+/// node `parent`, read under `scope`, with the version row of `parent` where the
+/// statement binds one.
+///
+/// A `VERSION` above selects versions of the object of `parent` alone (QUERY
+/// master03 §Version predicate). A folder nested by value is content of that
+/// version; one referred to is another object (RM common master05), read at its
+/// latest version.
+pub(super) fn folder_in_folder(
+    child: (&str, &str),
+    parent: (&str, Option<&str>),
+    scope: &VersionScope,
+) -> Expr {
+    let ((node, version), (above, above_version)) = (child, parent);
+    if matches!(scope, VersionScope::Latest) {
+        return folder_child(node, above);
+    }
+    // Versions of one content share its nodes, so the version rows are compared too.
+    let nested = above_version.map_or_else(
+        || strict_descendant(node, above),
+        |above_version| {
+            strict_descendant(node, above).and(
+                col(version, VersionRow::SysVersion).eq(col(above_version, VersionRow::SysVersion)),
+            )
+        },
+    );
+    let referred = folder_items_exists(above, node);
+    let object = col(version, VersionRow::VoId);
+    nested.or(referred.and(is_trunk_head(version, object)))
 }
 
 /// The research objection is not standing on this `ehr` alias.
@@ -838,7 +869,10 @@ impl Builder<'_> {
             // The child's version group serves both edges of the union: a
             // by-value child's spine row IS the parent's.
             if let (Some(EdgeKind::FolderChild), Some(parent)) = (edge, vo) {
-                self.q.and_where(folder_child(&node, &parent.node));
+                let child = (node.as_str(), voa.as_str());
+                let edge =
+                    folder_in_folder(child, (&parent.node, Some(parent.vo.as_str())), &r.scope);
+                self.q.and_where(edge);
             }
             Ok(VoGroup {
                 node,
@@ -912,23 +946,13 @@ impl Builder<'_> {
                         sub.and_where(strict_descendant(alias, parent));
                     }
                     EdgeKind::FolderChild => {
-                        // NOTE: QUERY master03 §Version predicate, it selects versions of the FOLDER it
-                        // stands on, and one referred to is another object, read at its latest.
-                        if matches!(scope, VersionScope::Predicate(_)) {
-                            return Err(SqlError::Unsupported(
-                                "a FOLDER below the FOLDER of a VERSION with a predicate, \
-                                 under OR or NOT CONTAINS"
-                                    .to_owned(),
-                            )
-                            .into());
-                        }
                         // The union edge: an items-referenced VERSIONED_FOLDER
                         // needs the child's own version spine + scope, which a
                         // by-value descendant satisfies too by sharing the
                         // parent's spine row.
                         let voa = self.branch_spine(sub, alias, child_types, scope);
                         self.bind_branch_scope(sub, &voa, scope)?;
-                        sub.and_where(folder_child(alias, parent));
+                        sub.and_where(folder_in_folder((alias, &voa), (parent, None), scope));
                         sub.and_where(in_ehr_of(alias, parent));
                     }
                     EdgeKind::FolderItems => {

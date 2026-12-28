@@ -1027,10 +1027,13 @@ supported yet; they are refused with a **400** too:
   OBSERVATION o`;
 - a `VERSIONED_OBJECT` over a `VERSION` under `NOT CONTAINS`, `AND` or `OR`.
 
-The predicate of a `VERSION` selects versions of the object below it. When that is
-a `FOLDER`, what the folder refers to is another object, and is read at its latest
-version: `VERSION v[uid/value = '…'] CONTAINS FOLDER f CONTAINS COMPOSITION c`
-answers the current compositions of that version of the folder.
+What a `VERSION` selects, by a predicate or by `ALL_VERSIONS`, is versions of the
+object below it. When that is a `FOLDER`, what the folder refers to is another
+object, and is read at its latest version: `VERSION v[uid/value = '…'] CONTAINS
+FOLDER f CONTAINS COMPOSITION c` answers the current compositions of that version
+of the folder. A folder nested in it is part of the same version. To read every
+version of what a folder refers to, name them: `FOLDER f CONTAINS VERSION
+v[ALL_VERSIONS] CONTAINS COMPOSITION c`.
 
 A `VERSIONED_OBJECT` operand between the EHR and the version names the
 versioned object itself. Its variable answers `uid/value`, the object id every
