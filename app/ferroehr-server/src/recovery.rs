@@ -123,6 +123,21 @@ pub fn printed(plan: &Plan) -> anyhow::Result<String> {
     serde_json::to_string_pretty(&Printed { digest, plan }).context("writing the plan")
 }
 
+/// What an applied plan with nothing left says last. Changes that were only
+/// counted are named, since one of them may have ended an access.
+#[must_use]
+pub fn last_line(plan: &Plan) -> String {
+    if plan.other_changes == 0 {
+        return "nothing is left of what the record tells".to_owned();
+    }
+    format!(
+        "nothing is left of the acts listed. {} changes of persons, organisations, agents, users and \
+         groups were only counted, and one may have disabled somebody: let the identity system \
+         synchronise before you let anybody in",
+        plan.other_changes
+    )
+}
+
 /// Runs one `ferroehr recovery …` subcommand.
 ///
 /// # Errors
@@ -170,7 +185,7 @@ pub async fn run(
         } => (asked, apply, operator),
     };
     let told = text(&asked.record).await?;
-    let left = crate::operator::run(operator, file, sets, async |session, config| {
+    let plan = crate::operator::run(operator, file, sets, async |session, config| {
         let withdrawn = Withdrawn::read(&told, config.audit_section().source_id(), asked.lost_at)?;
         let plan = match apply {
             None => {
@@ -189,18 +204,19 @@ pub async fn run(
             }
         };
         println!("{}", printed(&plan)?);
-        Ok(plan.left())
+        Ok(plan)
     })
     .await?;
     if apply.is_none() {
         eprintln!("nothing is changed: read the plan, then run this again with --apply DIGEST");
         return Ok(());
     }
+    let left = plan.left();
     anyhow::ensure!(
         left == 0,
         "let nobody in yet: {left} acts are left. Do each as its `to_do` says or close it with \
          `ferroehr recovery close`, then run this again without --apply for a new plan"
     );
-    eprintln!("nothing is left of what the record tells");
+    eprintln!("{}", last_line(&plan));
     Ok(())
 }

@@ -34,22 +34,28 @@ impl AuditStore {
         Ok(newest.map(jiff_sqlx::Timestamp::to_jiff))
     }
 
-    /// What operators noted on withdrawals: for each act by its name, the
-    /// reason it was closed for, else [`REPLAYED`].
+    /// What operators noted on withdrawals in the restore after the loss at
+    /// `lost_at`: for each act by its name, the reason it was closed for, else
+    /// [`REPLAYED`]. A note of another restore says nothing of this one.
     ///
     /// # Errors
     /// [`StorageError::Database`] on a driver failure.
-    pub(crate) async fn withdrawal_notes(&self) -> Result<BTreeMap<String, String>, StorageError> {
+    pub(crate) async fn withdrawal_notes(
+        &self,
+        lost_at: jiff::Timestamp,
+    ) -> Result<BTreeMap<String, String>, StorageError> {
         let rows: Vec<(String, String)> = sqlx::query_as(
             "SELECT split_part(resource_id, ':', 1), \
-                    CASE WHEN operation = $1 THEN split_part(resource_id, ':', 2) ELSE $3 END \
+                    CASE WHEN operation = $1 THEN split_part(resource_id, ':', 3) ELSE $3 END \
                FROM audit.audit_event \
-              WHERE operation IN ($1, $2) AND outcome = 0 AND resource_id IS NOT NULL \
+              WHERE operation IN ($1, $2) AND outcome = 0 \
+                AND split_part(resource_id, ':', 2) = $4 \
               ORDER BY operation = $1, recorded_at",
         )
         .bind(CLOSE)
         .bind(REPLAY)
         .bind(REPLAYED)
+        .bind(lost_at.as_nanosecond().to_string())
         .fetch_all(&mut *acquire(&self.pool).await?)
         .await?;
         Ok(rows.into_iter().collect())

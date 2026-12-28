@@ -335,13 +335,34 @@ async fn an_act_is_closed_with_a_reason_the_trail_keeps() {
     .fetch_all(&pool)
     .await
     .expect("the system log reads");
-    let written = format!("{act}:nothing-ended");
+    let written = format!("{act}:{}:nothing-ended", range.lost_at.as_nanosecond());
     assert_eq!(kept, [(Some("steward".to_owned()), Some(written))]);
 
     let svc = later(&pool).await;
     let plan = svc.recovery_plan(&withdrawn, range).await.expect("a plan");
     assert_eq!(standings(&plan), [Standing::Closed]);
     assert_eq!(plan.left(), 0);
+
+    let another = Range {
+        lost_at: range.lost_at + SignedDuration::from_mins(1),
+        ..range
+    };
+    let plan = svc.recovery_plan(&withdrawn, another).await.expect("plan");
+    assert_eq!(standings(&plan), [Standing::ByHand], "another restore");
+}
+
+/// A user the identity system disabled after the backup is active again after
+/// the restore. The record does not say what changed, so it is counted, and a
+/// failed change is not.
+#[test]
+fn a_user_disabled_over_scim_is_counted() {
+    let user = uuid::Uuid::now_v7().to_string();
+    let patched = on_role("scim_user_patch", EventActionCode::Update, &user);
+    let mut failed = patched.clone();
+    failed["outcome"] = json!("4");
+    let withdrawn = read(&[patched, failed]);
+    assert_eq!(withdrawn.other_changes, 1);
+    assert!(withdrawn.acts.is_empty(), "{:?}", withdrawn.acts);
 }
 
 /// What an earlier replay noted never stands for the store: a store restored a
@@ -371,7 +392,10 @@ async fn a_note_in_the_trail_hides_no_record_that_is_back() {
             operation,
             action: EventActionCode::Update,
             object: ObjectClass::ApplicationActivity,
-            object_id: Some(format!("{act}:done-again")),
+            object_id: Some(format!(
+                "{act}:{}:done-again",
+                range.lost_at.as_nanosecond()
+            )),
         };
         svc.operate(operator(), noted, async { Ok(()) })
             .await
@@ -528,6 +552,8 @@ async fn an_act_after_the_given_loss_is_listed_and_not_dropped() {
     let plan = svc.recovery_plan(&withdrawn, range).await.expect("a plan");
     assert_eq!(standings(&plan), [Standing::ToDo, Standing::ByHand]);
     assert_eq!(plan.acts[1].ehr_id, Some(second.to_string()));
+    let to_do = plan.acts[1].to_do.expect("what to do");
+    assert!(to_do.contains("--reason not-ours"), "{to_do}");
 
     let only_after = bundle(&[erased(after, second)]);
     assert!(matches!(

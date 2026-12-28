@@ -348,25 +348,28 @@ fn of_operation(name: &str) -> Option<Kind> {
     })
 }
 
-/// Whether `event` records a change that may or may not concern an access.
+/// The operations whose records say that a party, or a user or group an
+/// identity system feeds, changed, and not whether anybody's access ended.
 // NOTE: our own design: an identity system sends its users and groups again when it is asked to
 // synchronise, and a PERSON changes for every telephone number, so neither is listed one by one.
+pub const COUNTED: [&str; 9] = [
+    "agent_update",
+    "organisation_update",
+    "person_update",
+    "scim_user_delete",
+    "scim_user_patch",
+    "scim_user_replace",
+    "scim_group_delete",
+    "scim_group_patch",
+    "scim_group_replace",
+];
+
+/// Whether `event` records a successful act of [`COUNTED`].
 fn changes_only(event: &Event) -> bool {
     event.succeeded()
-        && matches!(
-            event.operation(),
-            Some(
-                "agent_update"
-                    | "organisation_update"
-                    | "person_update"
-                    | "scim_user_delete"
-                    | "scim_user_patch"
-                    | "scim_user_replace"
-                    | "scim_group_delete"
-                    | "scim_group_patch"
-                    | "scim_group_replace"
-            )
-        )
+        && event
+            .operation()
+            .is_some_and(|name| COUNTED.contains(&name))
 }
 
 /// What the record of an act itself, which names no operation, withdraws by

@@ -313,14 +313,15 @@ impl FerroEhrService {
             let Some(again) = again else {
                 continue;
             };
-            line.standing = match Box::pin(self.do_again(operator, again, line)).await {
-                Ok(()) => Standing::Done,
-                Err(error) => {
-                    let cause: &(dyn std::error::Error + 'static) = &error;
-                    tracing::error!(error = cause, act = %line.id, "an act was not done again");
-                    Standing::Failed
-                }
-            };
+            line.standing =
+                match Box::pin(self.do_again(operator, again, (line, range.lost_at))).await {
+                    Ok(()) => Standing::Done,
+                    Err(error) => {
+                        let cause: &(dyn std::error::Error + 'static) = &error;
+                        tracing::error!(error = cause, act = %line.id, "an act was not done again");
+                        Standing::Failed
+                    }
+                };
         }
         Ok(plan)
     }
@@ -372,7 +373,11 @@ impl FerroEhrService {
             }
         }
         for key in keys {
-            let object = format!("{key}:{}", reason.as_str());
+            let object = format!(
+                "{key}:{}:{}",
+                range.lost_at.as_nanosecond(),
+                reason.as_str()
+            );
             self.note(operator, CLOSE, object).await?;
         }
         Ok(keys.len())
@@ -435,7 +440,7 @@ impl FerroEhrService {
             _ => {}
         }
         let notes = match &self.audit_store {
-            Some(store) => store.withdrawal_notes().await?,
+            Some(store) => store.withdrawal_notes(lost_at).await?,
             None => std::collections::BTreeMap::new(),
         };
         let mut acts = Vec::with_capacity(withdrawn.acts.len());
@@ -506,7 +511,8 @@ impl FerroEhrService {
         if act.after_the_loss {
             return Ok(Judged::ByHand(
                 "it was recorded after the moment you gave as the loss: when the old server still ran \
-                 then, give a later --lost-at; when the restored server wrote it, close it",
+                 then, give a later --lost-at; when the restored server wrote it, close it with \
+                 --reason not-ours",
             ));
         }
         match (act.kind, act.target.ehr, act.target.object) {
@@ -698,12 +704,13 @@ impl FerroEhrService {
         Ok(Judged::Again(Again::DeleteParty(kind, object)))
     }
 
-    /// Does `again`, the act of `line`, as `operator`.
+    /// Does `again`, the act of `line`, as `operator`, for the restore after the
+    /// loss at `lost_at`.
     async fn do_again(
         &self,
         operator: &CommitterIdentity,
         again: Again,
-        line: &Line,
+        (line, lost_at): (&Line, jiff::Timestamp),
     ) -> Result<(), ServiceError> {
         let act = |operation, action, object, id: Option<String>| Act {
             operation,
@@ -771,7 +778,7 @@ impl FerroEhrService {
                     .await?;
             }
         }
-        let named = format!("{}:{}", line.id, line.recorded);
+        let named = format!("{}:{}:{}", line.id, lost_at.as_nanosecond(), line.recorded);
         self.note(operator, REPLAY, named).await
     }
 }

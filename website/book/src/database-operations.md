@@ -790,6 +790,7 @@ questions() {
     "entity.identifier=ehr-delete:ehr-wide,ehr-access:ehr-wide,restriction:ehr-wide,research-objection:ehr-wide" &&
     every_page -d "subtype=admin_ehr_delete,admin_party_delete,admin_restrict_processing,admin_lift_restriction,admin_access_log_erase,ehr_access_update" &&
     every_page -d "subtype=role_update,role_delete,group_update,group_delete,party_relationship_update,party_relationship_delete,person_delete,agent_delete,organisation_delete" &&
+    every_page -d "subtype=person_update,agent_update,organisation_update,scim_user_delete,scim_user_patch,scim_user_replace,scim_group_delete,scim_group_patch,scim_group_replace" &&
     newest
 }
 questions > withdrawn.part && mv withdrawn.part withdrawn.json
@@ -841,8 +842,11 @@ Read these before you go on:
   store says where it ends, it is refused too. `--end-unknown` accepts that, and the plan
   then says so under `attention`.
 - **`other_changes`:** the changes of persons, organisations and agents, and of the users
-  and groups your identity system sends. They are counted and not listed. Let the identity
-  system synchronise again: that ends the access of everybody who left since the backup.
+  and groups your identity system sends. They are counted and not listed.
+
+**Let the identity system synchronise after every restore**, whatever the count says. A
+user it disabled after the backup is active again until it does. An identity system that
+sends only what changed has to be told to send everything.
 
 **Then apply that plan**, with `DIGEST` its `digest`. When anything in it has changed
 since, nothing is done:
@@ -855,7 +859,8 @@ docker compose run --rm --no-deps -T ferroehr recovery replay \
 
 **Let people in only when this exits 0.** Until then, start the server where nobody can
 reach it but you, do what is left by hand, and close the acts that need nothing more. `ids.txt`
-holds the `id` of each, one a line. The audit trail keeps who closed them and why. One id
+holds the `id` of each, one a line. The audit trail keeps who closed them and why,
+and a closing counts for this restore alone. One id
 that is no open act of the plan closes none, and the erasure of a record that is still
 there closes only as `not-ours`:
 
