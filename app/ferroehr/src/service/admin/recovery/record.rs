@@ -379,25 +379,24 @@ fn withdrawal(event: &Event) -> Option<Withdrawal> {
     };
     let mut version = None;
     match kind {
-if operation.is_some() => {
+        Kind::EhrErased if operation.is_some() => {
             target.ehr = target
                 .ehr
                 .or_else(|| named.iter().find_map(|entity| entity.value()?.parse().ok()));
         }
         Kind::Restriction => {
-            target.object = in_register(&named, "restriction").and_then(|of| of.parse().ok());
+            let grain = in_register(&named, "restriction");
+            target.object = grain.and_then(|of| of.parse().ok());
+            // A record that does not say what was restricted is never read as the whole EHR.
+            if target.object.is_none() && grain != Some("ehr-wide") {
+                target = Target::default();
+            }
         }
         Kind::LogEntryErased => {
             target.entry = in_register(&named, "access-log-erasure").map(str::to_owned);
         }
-        Kind::EhrErased | Kind::ResearchObjection => {}
-        Kind::AccessSettings if operation.is_none() => {}
-        Kind::ResearchObjection => {}
         // The record of a party or of a written version names it by its uid.
-        _ if operation.is_some() => {| Kind::PartyErased
-        | Kind::PartyDeleted
-        | Kind::RelationshipDeleted
-        | Kind::PartyChanged => {
+        _ if operation.is_some() => {
             let uid = named.iter().find_map(|entity| {
                 let value = entity.value()?;
                 Some((VoId::from_uid_head(value).ok()?, value))
