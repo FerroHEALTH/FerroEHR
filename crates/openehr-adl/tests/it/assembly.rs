@@ -169,6 +169,31 @@ fn description_maps_author_details_and_regression_tag() {
 
 // ── rm_overlay (master07.12; no corpus fixture — inline) ───────────────────
 
+/// BASE 1.3.0 `resource` adds `RESOURCE_DESCRIPTION.title` (SPECBASE-40) and
+/// makes `lifecycle_state` a `String` (SPECBASE-39): both are read as written
+/// and printed back.
+#[test]
+fn description_keeps_the_title_and_the_lifecycle_state_as_text() {
+    let src = archetype_with(
+        "\ndescription\n\ttitle = <\"A \\\"whole\\\" of parts\">\n\
+         \tlifecycle_state = <\"in review\">\n\
+         \ndefinition\n\tWHOLE[id1]\n\
+         \nterminology\n\tterm_definitions = <\n\t\t[\"en\"] = <\n\
+         \t\t\t[\"id1\"] = <text = <\"Whole\"> description = <\"The whole\">>\n\
+         \t\t>\n\t>\n",
+    );
+    let printed = print(&parse_artefact(&src, Dialect::Adl2).expect("assemble")).expect("print");
+    for text in [&src, &printed] {
+        let read = description(text);
+        assert_eq!(
+            read.title.as_deref(),
+            Some("A \"whole\" of parts"),
+            "{text}"
+        );
+        assert_eq!(read.lifecycle_state, "in review", "{text}");
+    }
+}
+
 #[test]
 fn rm_overlay_maps_visibility_and_alias() {
     let src = archetype_with(
