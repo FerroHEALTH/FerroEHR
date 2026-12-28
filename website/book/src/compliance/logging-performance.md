@@ -64,6 +64,12 @@ A claim not met refuses the release, and the summary is attached to the
 release as `ferroehr-<tag>-logging-performance.md`, which is the latest result
 for that release. The weekly performance guard runs it on `main`.
 
+One run on 28 December 2026, of the change that made the record of an access
+cheaper to write, gave a median latency of 7.6 ms with the log on and 6.5 ms
+with it off, which is 116.9 %. Its slowest run with the log on against its
+fastest with it off, 7.6 and 6.1 ms, is 124.6 %, close to the 125 % of the
+claim. It is one run on a shared runner, and says no more than that.
+
 To run it yourself against an image:
 
 ```shell
@@ -74,6 +80,10 @@ FERROEHR_PORT=8080 bash scripts/perf/audit.sh ghcr.io/ferrohealth/ferroehr:<tag>
 
 ## What it does not measure
 
+- The first access to an EHR since a server started costs more than a later
+  one, because the server does not yet know what the store holds of its record.
+  The load has 20 EHRs, all written about before the measured window, so the
+  figures hardly show it.
 - Records over syslog or the FHIR feed are not timed: both send from the
   stored record, after the request, so they add no latency to it.
 - The store's size over years is not loaded: the retrieval figure holds for

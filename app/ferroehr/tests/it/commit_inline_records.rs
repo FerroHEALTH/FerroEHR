@@ -283,8 +283,9 @@ async fn updated(svc: &Arc<FerroEhrService>, ehr: EhrId, created: &Committed) ->
     outcome.expect("the recorded update commits")
 }
 
-/// Starts a count of `pool`'s statements, for [`forms`].
-async fn counting(pool: &PgPool) -> i64 {
+/// Starts a count of `pool`'s statements, for [`forms`] and
+/// [`crate::audit_intake_concurrency::lean_writes`].
+pub(crate) async fn counting(pool: &PgPool) -> i64 {
     sqlx::query("CREATE EXTENSION IF NOT EXISTS pg_stat_statements")
         .execute(pool)
         .await

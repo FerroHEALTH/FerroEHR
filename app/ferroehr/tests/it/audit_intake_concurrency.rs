@@ -56,6 +56,26 @@ async fn every_entry_once(pool: &PgPool) {
     assert_eq!(distinct.len(), expected, "each entry once");
 }
 
+/// How many lean intake statements (`ferroehr::access_log::intake::lean::LEAN`)
+/// ran to their end since [`crate::commit_inline_records::counting`] answered
+/// `since`; one written beside a version is not counted.
+pub(crate) async fn lean_writes(pool: &PgPool, since: i64) -> i64 {
+    let count = sqlx::query_scalar(
+        "SELECT coalesce(sum(calls), 0)::bigint FROM pg_stat_statements \
+          WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database()) \
+            AND toplevel AND query LIKE '%array_sort%' \
+            AND query LIKE '%INSERT INTO audit.access_log_entry (uid%' \
+            AND query NOT LIKE '%INSERT INTO contribution%'",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("the statement counts");
+    testkit::statements::assert_statements_kept(pool, since)
+        .await
+        .expect("no statement evicted while the test counted them");
+    count
+}
+
 /// Sixteen statements at once, each naming the same shared part, all commit:
 /// no deadlock, no entry lost.
 #[tokio::test]
@@ -94,7 +114,8 @@ async fn concurrent_statements_with_a_shared_part_all_commit() {
 
 /// Requests through the gathered writer, many at once naming one shared
 /// part, are each answered with success, every entry is written, and the
-/// sealed log verifies, whichever intake statement each batch took (#8471).
+/// sealed log verifies with entries the whole and the lean statement wrote
+/// (#8471).
 #[tokio::test]
 async fn the_gathered_writer_answers_every_overlapping_request() {
     let db = testkit::db().await.expect("testkit database");
@@ -113,6 +134,16 @@ async fn the_gathered_writer_answers_every_overlapping_request() {
         }
     }
     every_entry_once(&pool).await;
+    let counted = crate::commit_inline_records::counting(&pool).await;
+    writer
+        .write(batch(ROUNDS, 0))
+        .await
+        .expect("a request alone is written");
+    assert_eq!(
+        lean_writes(&pool, counted).await,
+        1,
+        "a request alone that names only what is stored goes in lean"
+    );
     let store = ferroehr::access_log::store::AccessLogStore::new(pool);
     let log = &ferroehr::access_log::seal::ACCESS_LOG;
     store.seal_committed(log).await.expect("the log is sealed");
