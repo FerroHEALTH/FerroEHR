@@ -379,7 +379,7 @@ fn withdrawal(event: &Event) -> Option<Withdrawal> {
     };
     let mut version = None;
     match kind {
-        Kind::EhrErased if operation.is_some() => {
+if operation.is_some() => {
             target.ehr = target
                 .ehr
                 .or_else(|| named.iter().find_map(|entity| entity.value()?.parse().ok()));
@@ -393,8 +393,8 @@ fn withdrawal(event: &Event) -> Option<Withdrawal> {
         Kind::EhrErased | Kind::ResearchObjection => {}
         Kind::AccessSettings if operation.is_none() => {}
         Kind::ResearchObjection => {}
-        Kind::AccessSettings
-        | Kind::PartyErased
+        // The record of a party or of a written version names it by its uid.
+        _ if operation.is_some() => {| Kind::PartyErased
         | Kind::PartyDeleted
         | Kind::RelationshipDeleted
         | Kind::PartyChanged => {
@@ -405,6 +405,7 @@ fn withdrawal(event: &Event) -> Option<Withdrawal> {
             target.object = uid.map(|(object, _)| object);
             version = uid.and_then(|(_, uid)| trunk_of(uid));
         }
+        _ => {}
     }
     // One act is one target, however many of its records name the patient too, and
     // the patient the record of a party names is that party.
