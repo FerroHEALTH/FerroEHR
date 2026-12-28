@@ -137,3 +137,110 @@ async fn a_version_on_several_rows_is_whole_in_each() {
         );
     }
 }
+
+/// The value and the code of a node's name are read from its columns alone, and
+/// each is what the name itself, rebuilt from the fragment, states: a plain
+/// name, a coded one, one with a mapping and one with letters a JSON text
+/// escapes, on a page and in an order (#8471).
+#[tokio::test]
+async fn a_cell_of_a_name_is_what_the_name_states() {
+    let (_db, _pool, svc) = repository().await;
+    let ehr = create_ehr(&svc).await;
+    let code = |code: &str| {
+        serde_json::json!({
+            "_type": "CODE_PHRASE",
+            "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "SNOMED-CT" },
+            "code_string": code
+        })
+    };
+    let names = [
+        serde_json::json!({ "_type": "DV_TEXT", "value": "plain" }),
+        serde_json::json!({ "_type": "DV_TEXT", "value": "naïve \"quoted\" \\ back, 中文" }),
+        serde_json::json!({
+            "_type": "DV_CODED_TEXT", "value": "coded", "defining_code": code("163020007")
+        }),
+        serde_json::json!({
+            "_type": "DV_TEXT", "value": "mapped",
+            "mappings": [{ "_type": "TERM_MAPPING", "match": "=", "target": code("75367002") }]
+        }),
+    ];
+    for name in &names {
+        let mut body = observation_composition("named", 120.0);
+        body["content"][0]["name"] = name.clone();
+        svc.create_composition(ehr, uv(&body, "249", None))
+            .await
+            .expect("the composition commits");
+    }
+    for order in ["", " ORDER BY c/context/start_time/value DESC LIMIT 10"] {
+        let read = async |cells: &str| {
+            let aql = format!(
+                "SELECT {cells} FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o{order}"
+            );
+            let outcome = Box::pin(svc.execute_aql(&aql, None, &AqlQueryRequest::default()))
+                .await
+                .expect("the query runs");
+            let rendered = outcome
+                .result_set
+                .to_value()
+                .expect("the result set renders");
+            rendered["rows"].as_array().expect("rows").clone()
+        };
+        let whole = read(
+            "o/name, o/name/value, o/name/defining_code/code_string, \
+             o/name/defining_code/terminology_id/value",
+        )
+        .await;
+        assert_eq!(whole.len(), names.len(), "a row each{order}");
+        for row in &whole {
+            let name = &row[0];
+            let stated = |path: &str| name.pointer(path).cloned().unwrap_or(Value::Null);
+            assert_eq!(row[1], stated("/value"), "{name}{order}");
+            assert_eq!(
+                row[2],
+                stated("/defining_code/code_string"),
+                "{name}{order}"
+            );
+            assert_eq!(
+                row[3],
+                stated("/defining_code/terminology_id/value"),
+                "{name}{order}"
+            );
+        }
+        let mut alone: Vec<String> = read("o/name/value")
+            .await
+            .iter()
+            .map(Value::to_string)
+            .collect();
+        let mut beside: Vec<String> = whole
+            .iter()
+            .map(|row| Value::Array(vec![row[1].clone()]).to_string())
+            .collect();
+        alone.sort();
+        beside.sort();
+        assert_eq!(
+            alone, beside,
+            "the same cells with no other beside them{order}"
+        );
+    }
+}
+
+/// A statement that selects a node's name selects neither the fragment nor the
+/// columns that rebuild it (#8471).
+#[test]
+fn a_name_brings_no_fragment() {
+    let of = |cells: &str| {
+        crate::storage_plans::aql_sql_with(
+            &format!("SELECT {cells} FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o"),
+            &ferroehr::aql::ir::Params::default(),
+            Vec::new(),
+            Some(100),
+        )
+        .sql
+    };
+    let name = of("c/uid/value, o/name/value");
+    assert!(!name.contains(r#""g0_0""#), "no group of columns:\n{name}");
+    assert!(
+        of("o/name").contains(r#""g0_0""#),
+        "a whole name reads them"
+    );
+}
