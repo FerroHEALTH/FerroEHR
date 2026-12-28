@@ -13,6 +13,7 @@
 
 use crate::error::ServiceError;
 use crate::policy_register::access_delay::AccessDelayRegister;
+use crate::policy_register::observed::{self, Observed, Seen};
 use crate::policy_register::{LiveRegisters, Register};
 use crate::service::FerroEhrService;
 use crate::storage::policy_register;
@@ -126,20 +127,19 @@ impl FerroEhrService {
         Ok(())
     }
 
-    /// Whether the policy and definition copies a request decided and
-    /// answered on held the revisions its own statements read (`observed`,
-    /// at the snapshot of the rows it read), or, when none read them, the
-    /// revisions one indexed read finds now (#6251). A copy found behind is
-    /// dropped or confirmed no further here: the caller runs the request
-    /// again behind [`Self::confirm_policy`].
+    /// Whether the revisions a request was admitted on (`seen.decided_on`)
+    /// hold those its own statements read (`seen.observed`, at the snapshot
+    /// of the rows it read), or, when none read them, the revisions one
+    /// indexed read finds now (#6251).
+    ///
+    /// The copies as they stand now are not asked: another request may have
+    /// brought them up to date after this one was decided. The caller runs a
+    /// request found behind again behind [`Self::confirm_policy`].
     ///
     /// # Errors
     /// `service_overloaded` (`503`) when the store does not answer.
-    pub async fn policy_held(
-        &self,
-        observed: Option<crate::policy_register::observed::Observed>,
-    ) -> Result<bool, ServiceError> {
-        let (policy, definitions) = if let Some(observed) = observed {
+    pub async fn policy_held(&self, seen: Seen) -> Result<bool, ServiceError> {
+        let (policy, definitions) = if let Some(observed) = seen.observed {
             (observed.policy, observed.definitions)
         } else {
             let read = policy_register::revisions(self.registers.pool())
@@ -147,28 +147,30 @@ impl FerroEhrService {
                 .map_err(|error| ServiceError::overloaded("the policy could not be read", error))?;
             (read.policy, read.definitions)
         };
-        Ok(self.definitions.holds(definitions)
-            && self.registers.holds(policy)
-            && self.access_policy.holds(policy))
+        Ok(policy <= seen.decided_on.policy && definitions <= seen.decided_on.definitions)
     }
 
     /// The policy and definition revisions this replica's copies are known
-    /// to hold, which a write judged on them alone requires the store still
-    /// to be at (#7658): the policy revision the registers and the access
-    /// policy were both confirmed at, and the definition copies' revision.
+    /// to hold: the policy revision the registers and the access policy were
+    /// both confirmed at, and the definition copies' revision.
+    ///
+    /// A request that confirms its copies after it ran pins them before it
+    /// takes any copy ([`observed::scope`]). A copy is installed before it is
+    /// marked confirmed, so one taken afterwards holds at least the pin.
     #[must_use]
-    pub(crate) fn copies_revisions(&self) -> (i64, i64) {
-        (
-            self.registers
+    pub fn copies_revisions(&self) -> Observed {
+        Observed {
+            policy: self
+                .registers
                 .confirmed()
                 .min(self.access_policy.confirmed()),
-            self.definitions.revision(),
-        )
+            definitions: self.definitions.revision(),
+        }
     }
 
-    /// Refuse a write whose decision rested on policy or definition copies
-    /// behind the revisions its own gate read found (#6256), before anything
-    /// is written: the request runs once more behind [`Self::confirm_policy`].
+    /// Refuse a write admitted on policy or definition revisions behind
+    /// those its own gate read found (#6256), before anything is written: the
+    /// request runs once more behind [`Self::confirm_policy`].
     /// Outside a request that confirms after it ran, the copies were
     /// confirmed up front and nothing is judged here. A commit that rides is
     /// refused the same way when its party copies are behind
@@ -181,10 +183,10 @@ impl FerroEhrService {
         if !crate::party_binding::request::write_held() {
             return Err(ServiceError::access_refreshing());
         }
-        let Some(observed) = crate::policy_register::observed::current() else {
+        let Some(seen) = observed::current() else {
             return Ok(());
         };
-        if self.policy_held(Some(observed)).await? {
+        if self.policy_held(seen).await? {
             Ok(())
         } else {
             Err(ServiceError::access_refreshing())
@@ -200,14 +202,14 @@ impl FerroEhrService {
     /// `access-refreshing` (`503`) when a copy is behind, and
     /// `service_overloaded` (`503`) when the store does not answer.
     pub(crate) async fn ensure_party_gate_policy_held(&self) -> Result<(), ServiceError> {
-        if !crate::policy_register::observed::confirming_after() {
+        if !observed::confirming_after() {
             return Ok(());
         }
-        if crate::policy_register::observed::current().is_none() {
+        if observed::current().is_none() {
             let read = policy_register::revisions(self.registers.pool())
                 .await
                 .map_err(|error| ServiceError::overloaded("the policy could not be read", error))?;
-            crate::policy_register::observed::observe(read.policy, read.definitions);
+            observed::observe(read.policy, read.definitions);
         }
         self.ensure_gate_policy_held().await
     }

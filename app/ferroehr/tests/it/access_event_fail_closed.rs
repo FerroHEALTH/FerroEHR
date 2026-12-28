@@ -6,6 +6,7 @@
 //! access-log erasure each write their own record, and each withholds its
 //! result when the record cannot be written.
 
+use ferroehr::service::ehr::scope::Unscoped;
 use std::time::Duration;
 
 use sqlx::PgPool;
@@ -88,7 +89,7 @@ async fn an_extract_export_is_withheld_when_its_record_is_rejected() {
     let closed = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool))
         .with_audit(sender);
 
-    let refused = closed.export_ehr(ehr).await;
+    let refused = closed.export_ehr(ehr, &Unscoped).await;
     let error = refused.expect_err("the export ran, and its record was rejected");
     assert!(matches!(&error, ServiceError::Unrecorded(_)), "{error}");
 }

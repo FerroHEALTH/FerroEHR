@@ -14,6 +14,7 @@
 //! the locking — our own storage design; the advisory-lock semantics are
 //! PostgreSQL docs §13.3.5 Advisory Locks.
 
+use ferroehr::service::ehr::scope::Unscoped;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -178,7 +179,10 @@ async fn an_import_takes_the_ehr_row_lock_before_its_object_locks() {
         )
         .await
         .expect("directory");
-    let mut extract = source.export_ehr(source_ehr).await.expect("export");
+    let mut extract = source
+        .export_ehr(source_ehr, &Unscoped)
+        .await
+        .expect("export");
     let items = extract["chapters"][0]["items"]
         .as_array_mut()
         .expect("chapter items");
@@ -201,7 +205,7 @@ async fn an_import_takes_the_ehr_row_lock_before_its_object_locks() {
 
     let importer = {
         let target = target.clone();
-        tokio::spawn(async move { target.import_ehr_extract(ehr, extract).await })
+        tokio::spawn(async move { target.import_ehr_extract(ehr, extract, &Unscoped).await })
     };
     testkit::lock_waits::queued(&pool, 1)
         .await

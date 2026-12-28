@@ -55,7 +55,7 @@ pub(super) async fn committed(
     // that delete's own, so it is judged by no rule of its own.
     let retired = facts.is_none()
         && crate::party_binding::protect::retire::retired(tx, committed, prior).await?;
-    crate::party_binding::protect::check(tx, mapping, committed, facts, prior).await?;
+    crate::party_binding::protect::check(tx, mapping, committed.into(), facts, prior).await?;
     let before =
         crate::party_binding::protect::membership::before(tx, mapping, committed, prior).await?;
     let changed = if retired {
@@ -70,7 +70,7 @@ pub(super) async fn committed(
             before.as_ref(),
         )
         .await?;
-        grants::caller::writer::check_care(tx, mapping, committed, facts, prior).await?
+        grants::caller::writer::check_care(tx, mapping, committed.into(), facts, prior).await?
     };
     if !done.reverse {
         let targets = facts.map_or(&[][..], |f| f.targets.as_slice());

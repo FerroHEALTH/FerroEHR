@@ -2727,7 +2727,7 @@
         },
         "responses": {
           "201": {
-            "description": "Stored. The body is the stored `ARCHETYPE_ID`. A re-upload of an existing id REPLACES it and answers `201` too — the operation is replace-or-create, so there is no conflict branch to report.",
+            "description": "Stored. The body is the stored `ARCHETYPE_ID`. A re-upload of an existing id REPLACES it and answers `201` too — the operation is replace-or-create, so there is no conflict branch to report. Replacing needs the `u` of the caller's `template-*` scope beside its `c`.",
             "headers": {
               "Location": {
                 "schema": {
@@ -2756,7 +2756,7 @@
             }
           },
           "403": {
-            "description": "The authenticated principal carries the configured read-only role: this route writes the definition store, so it is refused regardless of the payload.",
+            "description": "The authenticated principal carries the configured read-only role: this route writes the definition store, so it is refused regardless of the payload. Or an archetype of this id is stored and the caller's scopes cover no update of it.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4819,7 +4819,7 @@
         },
         "responses": {
           "200": {
-            "description": "One canonical `EXTRACT` holding one `EXTRACT_ENTITY_CHAPTER` per manifest entity, in manifest order, keyed by its `extract_id_key`, and one demographics chapter for the parties the content references (RM `ehr_extract` `master04` §The Manifest).",
+            "description": "One canonical `EXTRACT` holding one `EXTRACT_ENTITY_CHAPTER` per manifest entity, in manifest order, keyed by its `extract_id_key`, and one demographics chapter for the parties the content references (RM `ehr_extract` `master04` §The Manifest). A caller who may not read the DEMOGRAPHIC API gets an item with `is_masked` true for each of them.",
             "content": {
               "application/json": {
                 "schema": {}
@@ -4910,7 +4910,7 @@
         ],
         "responses": {
           "200": {
-            "description": "One canonical `EXTRACT` whose one `EXTRACT_ENTITY_CHAPTER`, keyed by the EHR id, carries every versioned object of the EHR, latest versions only (`extract_version_spec.adoc`: \"By default, only latest versions are included\").",
+            "description": "One canonical `EXTRACT` whose one `EXTRACT_ENTITY_CHAPTER`, keyed by the EHR id, carries every versioned object of the EHR, latest versions only (`extract_version_spec.adoc`: \"By default, only latest versions are included\"). A party the content refers to is in a demographics chapter, and is an item with `is_masked` true for a caller who may not read the DEMOGRAPHIC API.",
             "content": {
               "application/json": {
                 "schema": {}
@@ -5032,7 +5032,7 @@
             }
           },
           "403": {
-            "description": "The authenticated principal carries the configured read-only role: an import writes, so it is refused before the body is read.",
+            "description": "The authenticated principal carries the configured read-only role: an import writes, so it is refused before the body is read. Or the extract carries parties and the caller may not write the DEMOGRAPHIC API, or one of them there.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5223,7 +5223,7 @@
             }
           },
           "403": {
-            "description": "The authenticated principal carries the configured read-only role: an import writes, so it is refused before the body is read.",
+            "description": "The authenticated principal carries the configured read-only role: an import writes, so it is refused before the body is read. Or the caller's scopes do not cover what the extract does to the EHR (`c` for a new object, `u` for a version of one it holds, `d` for a deletion), or it carries parties and the caller may not write the DEMOGRAPHIC API, or one of them there. Or a commit of one of the versions into the EHR would be refused: the settings of the EHR or a rule of the access policy refuse the caller, or the EHR or the object is under a restriction of processing.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5233,7 +5233,7 @@
             }
           },
           "404": {
-            "description": "No EHR with this id.",
+            "description": "No EHR with this id, or none the caller may know of, or the extract brings a version of an object the caller may not see.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5243,7 +5243,7 @@
             }
           },
           "409": {
-            "description": "The EHR already holds an `EHR_STATUS`/`EHR_ACCESS` under a different object id, or the imported status names a subject another EHR holds.",
+            "description": "The EHR already holds an `EHR_STATUS`/`EHR_ACCESS` under a different object id, or the imported status names a subject another EHR holds, or the EHR is not modifiable and the extract writes content without an `EHR_STATUS` that makes it so.",
             "content": {
               "application/problem+json": {
                 "schema": {

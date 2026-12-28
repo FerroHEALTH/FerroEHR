@@ -48,6 +48,13 @@
 //! as the Registry states the patient when it is applied (`confirm`, ITI-78), so
 //! what was decided last holds, whichever message arrives last (#8392).
 //!
+//! An identity is bound to a `PERSON` that is nobody's or its own, never to another
+//! patient's (`owner`): the `PERSON` names the records of its patient, so a
+//! shared one would open them by the other's identifier. Where one of nobody carries
+//! an identifier the message does not explain, the Registry is asked whose that is
+//! (`holders`). One an earlier release left to two patients is closed at the start
+//! and looked for again every few minutes ([`shared`]).
+//!
 //! A feed that stood still is made up for by reading every tied patient back
 //! ([`read_back`], ITI-78): a state that differs is stored as a message and
 //! applied as every other one, and [`standing`] says how far it is (#8342).
@@ -63,6 +70,7 @@ pub mod health;
 pub mod operator;
 pub mod read_back;
 pub mod receive;
+pub mod shared;
 pub mod standing;
 pub mod subscribe;
 pub mod undone;
@@ -70,6 +78,8 @@ pub mod undone;
 mod body;
 mod confirm;
 pub(in crate::service) mod demographics;
+mod holders;
+mod owner;
 mod plan;
 
 use std::fmt;
@@ -183,6 +193,14 @@ impl FeedEvent {
             replaced_by: None,
         }
     }
+
+    /// Whether it states its patient in use and merged into nobody, which undoes a
+    /// merge that stands.
+    pub(crate) fn stands_alone(&self) -> bool {
+        matches!(self.kind, ChangeKind::Create | ChangeKind::Update)
+            && self.active == Some(true)
+            && self.replaced_by.is_none()
+    }
 }
 
 impl fmt::Debug for FeedEvent {
@@ -207,8 +225,10 @@ pub enum Refusal {
     /// `replaced-by` link).
     #[error("a message about a merged identity states neither its merge nor its revert")]
     MergedStateMissing,
-    /// More than one `PERSON` carries the identifiers of one identity.
-    #[error("more than one PERSON carries the identifiers of one identity")]
+    /// More than one `PERSON` carries the identifiers of one identity, or
+    /// identities of more than one patient are bound to one `PERSON`, or the one
+    /// found carries an identifier of another patient.
+    #[error("one identity has more than one PERSON, or one PERSON more than one patient")]
     Ambiguous,
     /// An identifier the announcement adds is held by a `PERSON` whose
     /// identity still holds it.

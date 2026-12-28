@@ -681,7 +681,8 @@ curl -u ferroehr:ferroehr -X POST \
 
 `q`, `offset`, `fetch` and `query_parameters` mean what they mean on the ad-hoc
 body. There is no `ehr_id`: the cohort **is** the scope, and supplying one is a
-`400`. Several `cohort` entries **intersect**: city *and* sex, not city *or*
+`400`. A record's person, their representative and a token confined to one
+patient's EHR are refused with `403`, since a cohort is about others. Several `cohort` entries **intersect**: city *and* sex, not city *or*
 sex.
 
 The response is an ordinary `RESULT_SET` with one extra block:

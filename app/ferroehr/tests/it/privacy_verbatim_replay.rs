@@ -9,6 +9,7 @@
 
 use ferroehr::error::ServiceError;
 use ferroehr::error::refusal::Invalid;
+use ferroehr::service::ehr::scope::Unscoped;
 use std::sync::Arc;
 
 use serde_json::json;
@@ -90,12 +91,12 @@ async fn an_extract_naming_its_subject_is_refused_on_import() {
     let target = strict(&target_db.pool());
 
     let ehr = seed_ehr_with_named_subject(&source).await;
-    let exported = source.export_ehr(ehr).await.expect("export");
+    let exported = source.export_ehr(ehr, &Unscoped).await.expect("export");
     let extract: Extract =
         openehr_its::json::from_canonical_value(&exported).expect("EXTRACT deserializes");
 
     let refused = target
-        .import_ehr(None, extract)
+        .import_ehr(None, extract, &Unscoped)
         .await
         .expect_err("the named subject refuses the import");
     assert!(

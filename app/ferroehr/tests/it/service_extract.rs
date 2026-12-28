@@ -9,6 +9,7 @@ use crate::fixtures::{find_by_xtype, seed_extract_ehr};
 use ferroehr::error::ServiceError;
 use ferroehr::error::refusal::{Malformed, Missing};
 use ferroehr::service::ehr::object::EhrObject;
+use ferroehr::service::ehr::scope::Unscoped;
 use serde_json::{Value, json};
 
 use openehr_rm::v1_2::ehr_extract::common::extract_spec::ExtractSpec;
@@ -25,7 +26,7 @@ async fn export_ehrs_carries_every_versioned_object_latest_only() {
     let (_db, svc) = crate::fixtures::service().await;
     let (ehr, _status_vo) = seed_extract_ehr(&svc).await;
 
-    let exported = svc.export_ehr(ehr).await.expect("export_ehr");
+    let exported = svc.export_ehr(ehr, &Unscoped).await.expect("export_ehr");
     let extract = &exported;
 
     // EXTRACT envelope.
@@ -139,7 +140,7 @@ async fn export_ehr_extracts_honours_item_list_and_all_versions() {
     .expect("EXTRACT_SPEC");
 
     let exported = svc
-        .export_ehr_extracts(spec)
+        .export_ehr_extracts(spec, &Unscoped)
         .await
         .expect("export_ehr_extracts");
     let extract = &exported;
@@ -179,7 +180,7 @@ async fn export_ehr_extracts_honours_item_list_and_all_versions() {
 async fn export_ehrs_unknown_ehr_is_ehr_id_does_not_exist() {
     let (_db, svc) = crate::fixtures::service().await;
     let err = svc
-        .export_ehr(ferroehr::ids::EhrId(uuid::Uuid::now_v7()))
+        .export_ehr(ferroehr::ids::EhrId(uuid::Uuid::now_v7()), &Unscoped)
         .await
         .expect_err("unknown EHR must fail");
     assert!(matches!(&err, ServiceError::NotFound(r) if r.kind == Missing::Ehr));
@@ -211,7 +212,10 @@ async fn extract_spec_flags_are_honoured() {
         "include_multimedia": true, "priority": 0, "link_depth": 0, "criteria": []
     });
     let err = svc
-        .export_ehr_extracts(openehr_its::json::from_canonical_value(&spec).expect("spec"))
+        .export_ehr_extracts(
+            openehr_its::json::from_canonical_value(&spec).expect("spec"),
+            &Unscoped,
+        )
         .await
         .expect_err("an extract_type outside the group must be rejected");
     assert!(
@@ -234,9 +238,12 @@ async fn extract_spec_flags_are_honoured() {
         "other",
     ] {
         spec["extract_type"]["defining_code"]["code_string"] = json!(named);
-        svc.export_ehr_extracts(openehr_its::json::from_canonical_value(&spec).expect("spec"))
-            .await
-            .unwrap_or_else(|e| panic!("extract_type {named:?} must be accepted: {}", e.message()));
+        svc.export_ehr_extracts(
+            openehr_its::json::from_canonical_value(&spec).expect("spec"),
+            &Unscoped,
+        )
+        .await
+        .unwrap_or_else(|e| panic!("extract_type {named:?} must be accepted: {}", e.message()));
     }
 
     // TERM `SupportTerminology/master03-terminology.adoc` §Vocabularies binds
@@ -245,14 +252,17 @@ async fn extract_spec_flags_are_honoured() {
     // must be accepted too.
     for term_coded in ["803", "804", "805", "806", "807", "808"] {
         spec["extract_type"]["defining_code"]["code_string"] = json!(term_coded);
-        svc.export_ehr_extracts(openehr_its::json::from_canonical_value(&spec).expect("spec"))
-            .await
-            .unwrap_or_else(|e| {
-                panic!(
-                    "TERM-coded extract_type {term_coded:?} must be accepted: {}",
-                    e.message()
-                )
-            });
+        svc.export_ehr_extracts(
+            openehr_its::json::from_canonical_value(&spec).expect("spec"),
+            &Unscoped,
+        )
+        .await
+        .unwrap_or_else(|e| {
+            panic!(
+                "TERM-coded extract_type {term_coded:?} must be accepted: {}",
+                e.message()
+            )
+        });
     }
 
     // A TERM group code under a FOREIGN terminology id is not a group member:
@@ -260,9 +270,12 @@ async fn extract_spec_flags_are_honoured() {
     // terminology, and "803" is no RM-named token either.
     spec["extract_type"]["defining_code"]["code_string"] = json!("803");
     spec["extract_type"]["defining_code"]["terminology_id"]["value"] = json!("SNOMED-CT");
-    svc.export_ehr_extracts(openehr_its::json::from_canonical_value(&spec).expect("spec"))
-        .await
-        .expect_err("a foreign-terminology 803 must be rejected");
+    svc.export_ehr_extracts(
+        openehr_its::json::from_canonical_value(&spec).expect("spec"),
+        &Unscoped,
+    )
+    .await
+    .expect_err("a foreign-terminology 803 must be rejected");
     spec["extract_type"]["defining_code"]["terminology_id"]["value"] = json!("openehr");
 
     // Valid type + include_multimedia = false → exported bodies carry no
@@ -270,7 +283,10 @@ async fn extract_spec_flags_are_honoured() {
     spec["extract_type"]["defining_code"]["code_string"] = json!("openehr-ehr");
     spec["include_multimedia"] = json!(false);
     let exported = svc
-        .export_ehr_extracts(openehr_its::json::from_canonical_value(&spec).expect("spec"))
+        .export_ehr_extracts(
+            openehr_its::json::from_canonical_value(&spec).expect("spec"),
+            &Unscoped,
+        )
         .await
         .expect("export");
     let wire = serde_json::to_string(&exported).unwrap();
@@ -286,6 +302,7 @@ async fn extract_spec_flags_are_honoured() {
         .import_ehr(
             Some(ferroehr::ids::EhrId(uuid::Uuid::now_v7())),
             openehr_its::json::from_canonical_value(&extract).expect("extract"),
+            &Unscoped,
         )
         .await
         .expect_err("masked item carrying content must be rejected");
@@ -352,7 +369,7 @@ async fn criteria_select_the_primary_set_ehr_bound() {
         }]),
     );
     let exported = svc
-        .export_ehr_extracts(spec)
+        .export_ehr_extracts(spec, &Unscoped)
         .await
         .expect("criteria-driven export");
     let its = items(&exported);
@@ -380,7 +397,7 @@ async fn criteria_in_a_foreign_formalism_are_refused() {
         &json!([{ "_type": "DV_PARSABLE", "value": "irrelevant", "formalism": "xquery" }]),
     );
     let err = svc
-        .export_ehr_extracts(spec)
+        .export_ehr_extracts(spec, &Unscoped)
         .await
         .expect_err("a non-AQL criteria formalism must be refused");
     assert!(matches!(&err, ServiceError::BadRequest(r) if r.kind == Malformed::Precondition));
@@ -403,7 +420,7 @@ async fn criteria_that_do_not_parse_as_aql_are_refused() {
         &json!([{ "_type": "DV_PARSABLE", "value": "THIS IS NOT AQL", "formalism": "aql" }]),
     );
     let err = svc
-        .export_ehr_extracts(spec)
+        .export_ehr_extracts(spec, &Unscoped)
         .await
         .expect_err("an unparseable AQL criterion must be refused");
     assert!(matches!(&err, ServiceError::BadRequest(r) if r.kind == Malformed::Precondition));
@@ -433,7 +450,7 @@ async fn criteria_select_from_a_non_queryable_ehr() {
         }]),
     );
     let exported = svc
-        .export_ehr_extracts(spec)
+        .export_ehr_extracts(spec, &Unscoped)
         .await
         .expect("criteria-driven export");
     assert!(

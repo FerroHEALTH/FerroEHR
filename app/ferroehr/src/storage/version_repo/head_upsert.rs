@@ -62,8 +62,8 @@ impl Placement {
 ///
 /// The version a commit adds is the latest of its object, on the trunk or a
 /// branch (RM common `VERSIONED_OBJECT.latest_version`), so the head row takes
-/// every column of it. A
-/// create inserts the row ([`Self::insert`]); every later version updates it
+/// every column of it; a COMPOSITION that states no template, as a draft may, has
+/// the last one stated before it, which access is judged by. A create inserts the row ([`Self::insert`]); every later version updates it
 /// ([`Self::advance`]). The update applies only when the committing ordinal
 /// is greater than the recorded one, so a replayed statement never walks the
 /// head backwards.
@@ -106,7 +106,13 @@ impl HeadUpsert {
              trunk_head_sys_version = EXCLUDED.trunk_head_sys_version, \
              trunk_head_content_key = EXCLUDED.trunk_head_content_key, \
              lifecycle_state = EXCLUDED.lifecycle_state, \
-             template_id = EXCLUDED.template_id, \
+             template_id = CASE WHEN EXCLUDED.template_id IS NULL \
+             AND EXCLUDED.kind = 'COMPOSITION' AND EXCLUDED.lifecycle_state <> '523' \
+             THEN CASE WHEN vo_head.lifecycle_state = '523' THEN ( \
+                 SELECT p.template_id FROM version p WHERE p.vo_id = vo_head.vo_id \
+                 AND p.sys_version < EXCLUDED.trunk_head_sys_version AND p.template_id IS NOT NULL \
+                 ORDER BY p.sys_version DESC LIMIT 1) ELSE vo_head.template_id END \
+             ELSE EXCLUDED.template_id END, \
              root_archetype = EXCLUDED.root_archetype, \
              committed_at = EXCLUDED.committed_at",
         );
