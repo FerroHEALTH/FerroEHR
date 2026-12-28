@@ -5,6 +5,7 @@
 //! as canonical JSON, the page draws by template path, and the revision
 //! history of its versioned object.
 
+use std::collections::BTreeSet;
 use std::fmt;
 
 use openehr_rm::v1_2::common::generic::audit_details::AuditDetails;
@@ -143,6 +144,8 @@ pub struct Shown {
     pub uid: String,
     /// The version's trunk number.
     pub number: Option<u32>,
+    /// The version's place in the tree, such as `2`, or `1.1.2` on a branch.
+    pub tree: Option<String>,
     /// The composition's name, `None` for a deleted version.
     pub name: Option<String>,
     /// The composition as canonical JSON, `None` for a deleted version.
@@ -176,6 +179,7 @@ impl Shown {
         Self {
             uid: uid.to_string(),
             number: uid.number(),
+            tree: Some(uid.tree().to_owned()),
             name: version
                 .data
                 .as_ref()
@@ -193,6 +197,26 @@ impl Shown {
     }
 }
 
+/// The last version of a branch, as a page links it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Branch {
+    /// The version id.
+    pub uid: String,
+    /// Its place in the tree, such as `1.1.2`.
+    pub tree: String,
+}
+
+impl Branch {
+    /// The branch whose last version is `tip`.
+    #[must_use]
+    pub fn of(tip: &VersionUid) -> Self {
+        Self {
+            uid: tip.to_string(),
+            tree: tip.tree().to_owned(),
+        }
+    }
+}
+
 /// One version of the revision history.
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -201,6 +225,10 @@ pub struct Revision {
     pub uid: String,
     /// The version's trunk number.
     pub number: Option<u32>,
+    /// The version's place in the tree, such as `2`, or `1.1.2` on a branch.
+    pub tree: Option<String>,
+    /// The tree id of the version it follows, when the history holds it.
+    pub before: Option<String>,
     /// How it was committed: the first audit of the revision.
     pub commit: Option<Commit>,
     /// The audits after the first, the attestations among them.
@@ -218,23 +246,31 @@ impl fmt::Debug for Revision {
 /// The revisions of `history`, newest first.
 #[must_use]
 pub fn revisions(history: &RevisionHistory) -> Vec<Revision> {
-    let mut revisions: Vec<Revision> = history
+    let trees: BTreeSet<String> = history
         .items
         .iter()
+        .filter_map(|item| item.version_id.value().parse::<VersionUid>().ok())
+        .map(|uid| uid.tree().to_owned())
+        .collect();
+    // NOTE: RM 1.2.0 common, REVISION_HISTORY.items: in most-recent-last order.
+    history
+        .items
+        .iter()
+        .rev()
         .map(|item| {
             let uid = item.version_id.value().to_owned();
-            let number = uid
-                .parse::<VersionUid>()
-                .ok()
-                .and_then(|parsed| parsed.number());
+            let parsed = uid.parse::<VersionUid>().ok();
             Revision {
                 uid,
-                number,
+                number: parsed.as_ref().and_then(VersionUid::number),
+                tree: parsed.as_ref().map(|uid| uid.tree().to_owned()),
+                before: parsed
+                    .as_ref()
+                    .and_then(VersionUid::tree_before)
+                    .filter(|before| trees.contains(before)),
                 commit: item.audits.first().map(Commit::from),
                 later: item.audits.len().saturating_sub(1),
             }
         })
-        .collect();
-    revisions.sort_by_key(|revision| std::cmp::Reverse(revision.number));
-    revisions
+        .collect()
 }

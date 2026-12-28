@@ -8,6 +8,9 @@ import { expect, test } from '@playwright/test';
 import { capture } from '../capture';
 import { choose } from '../pick';
 
+/** An invented composition received twice, with a change made here to its first version (`composition.cdr.ts`). */
+const BRANCHED = '7a2e9c41-6b0d-4f58-9e37-c1d4a8f05b62';
+
 test('a composition read by template path', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions');
     await page.getByRole('link', { name: 'Vital signs' }).first().click();
@@ -35,7 +38,7 @@ test('an entry says whose it is, what its value sums up and whether it was done'
 
 test('the versions of a composition', async ({ page }) => {
     await page.goto(
-        '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::1/versions?version=2',
+        '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::2/versions',
     );
     await expect(page.getByRole('heading', { level: 2, name: 'Changes from v1 to v2' })).toBeVisible();
     await expect(page.getByText('1 added, 1 removed')).toBeVisible();
@@ -263,4 +266,16 @@ test('a composition received from another system opens, is compared and can be e
     await capture(page, 'composition-received-versions');
     await page.goto(`${received}/edit`);
     await expect(page.getByRole('textbox', { name: /^Temperature/ })).toBeVisible();
+});
+
+test('a change made here to a received composition is found from the version received later', async ({ page }) => {
+    const branched = `/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions/${BRANCHED}`;
+    await page.goto(`${branched}::records.example-hospital-north.org::2`);
+    await expect(page.getByText('A change made to an earlier version may be missing here.')).toBeVisible();
+    await capture(page, 'composition-left-out');
+    await page.getByRole('link', { name: 'Open v1.1.1' }).click();
+    await expect(page).toHaveURL(new RegExp(`${BRANCHED}::example\\.cdr::1\\.1\\.1$`));
+    await page.getByRole('link', { name: 'Versions', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 2, name: 'Changes from v1 to v1.1.1' })).toBeVisible();
+    await capture(page, 'composition-branch-versions');
 });

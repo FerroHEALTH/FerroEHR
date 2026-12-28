@@ -105,7 +105,7 @@ impl Cdr {
             let uid = version(row.composition.as_deref())?;
             let draft = row.draft.ok_or(CdrError::Shape)?;
             // NOTE: BASE 1.2.0, VERSION_TREE_ID: the first version of an object is `1`.
-            if uid.number() != Some(1) {
+            if uid.tree() != "1" {
                 later.push((uid, draft, row.cells.into_iter().next().flatten()));
             }
         }

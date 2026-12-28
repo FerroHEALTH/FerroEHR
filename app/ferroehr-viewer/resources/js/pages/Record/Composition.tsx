@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
+    Alert,
+    AlertDescription,
+    AlertTitle,
     Card,
     CardContent,
     CardDescription,
@@ -18,6 +21,7 @@ import {
     useFormat,
 } from '@ferrohealth/ui';
 import { Head, Link } from '@inertiajs/react';
+import { TriangleAlertIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { ContentView, lineItems } from '@/components/ContentView';
@@ -160,6 +164,7 @@ export default function RecordComposition({
     record,
     composition,
     revisions,
+    leftOut,
     nearby,
     now,
 }: Readonly<{
@@ -167,6 +172,8 @@ export default function RecordComposition({
     record: Part<PatientRow>;
     composition: Part<ShownVersion>;
     revisions: Part<Revision[]>;
+    /** The last version of each branch the newest version does not come from (`views::composition::Branch`). */
+    leftOut: { uid: string; tree: string }[];
     nearby: Part<CompositionRow[]>;
     now: string;
 }>) {
@@ -178,12 +185,12 @@ export default function RecordComposition({
     const how = useReadingWords();
     const shown = composition.state === 'read' ? composition.value : null;
     const reading = shown?.document ? readComposition(shown.document, how) : null;
-    const latest = revisions.state === 'read' ? revisions.value[0]?.number : undefined;
+    const latest = revisions.state === 'read' ? revisions.value[0] : undefined;
     const line = [
         reading?.facts.template ? fill(t.templateLine, { template: reading.facts.template }) : null,
         reading?.facts.category,
         reading?.facts.start ? written(reading.facts.start) : null,
-        shown?.number && latest ? fill(t.versionOf, { number: shown.number, latest }) : null,
+        shown?.tree && latest?.tree ? fill(t.versionOf, { number: shown.tree, latest: latest.tree }) : null,
     ].filter(Boolean);
     const said = (words: string, commit: Commit) =>
         fill(words, { time: moment(commit.committed), by: committerOf(commit) });
@@ -220,6 +227,23 @@ export default function RecordComposition({
                                     )}
                                 </CardHeader>
                                 <CardContent className="flex flex-col gap-4">
+                                    {leftOut.length === 0 ? null : (
+                                        <Alert>
+                                            <TriangleAlertIcon aria-hidden="true" />
+                                            <AlertTitle>{t.leftOut}</AlertTitle>
+                                            <AlertDescription className="flex flex-wrap gap-x-4 gap-y-1">
+                                                {leftOut.map(({ uid, tree }) => (
+                                                    <Link
+                                                        key={uid}
+                                                        href={compositionHref(ehrId, uid)}
+                                                        className="underline underline-offset-4"
+                                                    >
+                                                        {fill(t.openBranch, { tree })}
+                                                    </Link>
+                                                ))}
+                                            </AlertDescription>
+                                        </Alert>
+                                    )}
                                     <div className="flex flex-wrap gap-2">
                                         <Link
                                             href={`${compositionHref(ehrId, composition.value.uid)}/versions`}
@@ -229,7 +253,7 @@ export default function RecordComposition({
                                         </Link>
                                         {composition.value.document &&
                                         !barredTemplates.includes(reading?.facts.template ?? '') &&
-                                        (latest === undefined || shown?.number === latest) ? (
+                                        (latest === undefined || shown?.uid === latest.uid) ? (
                                             <Link
                                                 href={`${compositionHref(ehrId, composition.value.uid)}/edit`}
                                                 className={buttonVariants({ size: 'sm' })}

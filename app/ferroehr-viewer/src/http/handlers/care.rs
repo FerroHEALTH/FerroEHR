@@ -72,12 +72,7 @@ fn key(reference: &PartyRef) -> (String, String) {
 /// What `cares` are judged by on the day `on`. The access policy is read only
 /// when one that counts has ended, since it alone says how long access goes on
 /// after an end.
-pub(crate) async fn judged(
-    cdr: &Cdr,
-    credential: &Credential,
-    cares: &[Care],
-    on: Date,
-) -> Judged {
+pub(crate) async fn judged(cdr: &Cdr, credential: &Credential, cares: &[Care], on: Date) -> Judged {
     let ended = |care: &Care| care.counts && Span::of(&care.relationship, on).state == State::Ended;
     let outlasts = if cares.iter().any(ended) {
         match cdr.care_grace(credential).await {
@@ -96,12 +91,7 @@ pub(crate) async fn judged(
 
 /// The rows of `cares` as they are `judged`, each carer read once by its class
 /// and id.
-async fn rows(
-    cdr: &Cdr,
-    credential: &Credential,
-    cares: &[&Care],
-    judged: &Judged,
-) -> Vec<Row> {
+async fn rows(cdr: &Cdr, credential: &Credential, cares: &[&Care], judged: &Judged) -> Vec<Row> {
     let targets: BTreeMap<_, &PartyRef> = cares
         .iter()
         .map(|care| &care.relationship.target)

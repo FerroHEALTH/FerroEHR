@@ -7,7 +7,7 @@ import { records } from './patients.cdr.ts';
 import { REFUSED_EHR, RESTRICTED_EHR } from './status.cdr.ts';
 
 /** A record whose list of compositions the invented CDR refuses. */
-export const UNLISTED_EHR = '0f1e2d3c-4b5a-4968-8776-655443322110';
+const UNLISTED_EHR = '0f1e2d3c-4b5a-4968-8776-655443322110';
 
 /** The invented records the CDR holds and names nobody of. */
 const UNNAMED = new Set([REFUSED_EHR, RESTRICTED_EHR, UNLISTED_EHR]);

@@ -88,7 +88,10 @@ impl Judged {
         };
         // NOTE: `CareOf::live_on` of the CDR: access holds while the day is before the end and
         // the grace added to it, so the day before that sum is the last one.
-        match span.closes.and_then(|closes| closes.checked_add(grace).ok()) {
+        match span
+            .closes
+            .and_then(|closes| closes.checked_add(grace).ok())
+        {
             Some(end) if span.state == State::Ended && self.on < end => {
                 (State::Grace, end.yesterday().ok())
             }
@@ -203,7 +206,8 @@ fn bound(value: &str, last: bool) -> Option<Date> {
     if !matches!(digits.len(), 4 | 6 | 8) || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
-    let part = |range| digits.get(range).map_or(Some(1), |part| part.parse().ok());
+    let part =
+        |range: std::ops::Range<usize>| digits.get(range).map_or(Some(1), |part| part.parse().ok());
     let first = Date::new(digits.get(..4)?.parse().ok()?, part(4..6)?, part(6..8)?).ok()?;
     Some(match digits.len() {
         4 if last => first.last_of_year(),

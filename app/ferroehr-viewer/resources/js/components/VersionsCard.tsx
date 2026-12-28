@@ -65,7 +65,7 @@ export function VersionsCard({ revisions, created }: Readonly<{ revisions: Part<
                                             },
                                         ]}
                                     >
-                                        {revision.number === null ? '' : `v${revision.number}`}
+                                        {revision.tree === null ? '' : `v${revision.tree}`}
                                     </TableCell>
                                     <TableCell phone="under" oneLine>
                                         {revision.commit ? moment(revision.commit.committed) : ''}

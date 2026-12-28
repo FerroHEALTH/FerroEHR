@@ -35,10 +35,7 @@ const PAGES: [string, string][] = [
     ['record-medication', `${RECORD}/medication`],
     ['record-results', `${RECORD}/results`],
     ['record-compositions', `${RECORD}/compositions`],
-    [
-        'composition-versions',
-        `${RECORD}/compositions/8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::1/versions?version=2`,
-    ],
+    ['composition-versions', `${RECORD}/compositions/8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::2/versions`],
     ['record-contributions', `${RECORD}/contributions`],
     ['record-access', `${RECORD}/access`],
     ['record-access-edit', `${RECORD}/access/edit`],

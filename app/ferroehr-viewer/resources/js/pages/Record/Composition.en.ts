@@ -9,6 +9,8 @@ export const composition = {
     views: 'Views of this composition',
     templateLine: 'Template {template}',
     versionOf: 'Version {number} of {latest}',
+    leftOut: 'A change made to an earlier version may be missing here.',
+    openBranch: 'Open v{tree}',
     received: 'Received from {system}',
     committedThere: 'Committed there {time}, {by}',
     storedHere: 'Stored here {time}, {by}',

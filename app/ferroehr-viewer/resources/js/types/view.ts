@@ -75,6 +75,8 @@ export type Commit = {
 export type ShownVersion = {
     uid: string;
     number: number | null;
+    /** Its place in the tree, such as `2`, or `1.1.2` on a branch. */
+    tree: string | null;
     name: string | null;
     /** The composition as canonical JSON, none for a deleted version. */
     document: string | null;
@@ -90,6 +92,10 @@ export type ShownVersion = {
 export type Revision = {
     uid: string;
     number: number | null;
+    /** Its place in the tree, such as `2`, or `1.1.2` on a branch. */
+    tree: string | null;
+    /** The place of the version it follows, when the history holds it. */
+    before: string | null;
     commit: Commit | null;
     later: number;
 };
