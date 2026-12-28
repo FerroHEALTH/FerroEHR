@@ -3,8 +3,10 @@
 The **Archetype Query Language (AQL 1.1)** is how you read data out of FerroEHR.
 Instead of querying hidden database tables, you query the clinical model
 directly: you name the RM types and archetypes you want, express structural
-nesting with `CONTAINS`, and select values by their path within an archetype. The
-same query runs unchanged on any conformant openEHR system. This chapter is a
+nesting with `CONTAINS`, and select values by their path within an archetype. A
+query in standard AQL is not tied to FerroEHR. Where AQL is silent another system
+may answer it differently, and it may refuse what this chapter calls FerroEHR's
+own. This chapter is a
 practical walkthrough: the language, how to run queries over HTTP, parameters,
 stored queries, version scope, terminology, pagination and limits, and the
 supported feature envelope.
@@ -591,8 +593,9 @@ listing and reading one writes a system record and no access-log entry;
 running it is an access to EHR data and is logged as one
 ([Access log](access-log.md)).
 
-Deleting a stored query is an admin operation; see
-[Admin & messaging APIs](operations-admin-apis.md).
+No route deletes a stored query. An operator does it with
+`ferroehr definitions delete-query`
+([Admin & messaging APIs](operations-admin-apis.md)).
 
 ## Cohort queries across the pseudonymisation boundary
 
@@ -738,10 +741,9 @@ container. Selecting one composition path per EHR:
 {{#include ../generated/cohort-bench.md}}
 
 The difference between the statement times and the wall clock is result
-assembly and the access records. Both statements run on indexes (`idx_dem_node_archetype` on the demographic side, the current-version
-and EHR indexes on the clinical side); no sequential scan appears in any of the
-recorded plans. The record names the commit it was measured at; a re-run
-replaces it rather than appending.
+assembly and the access records. In the recorded plans both statements run on
+indexes, and no sequential scan appears. The record names the commit it was
+measured at, and the storage has changed since; a re-run replaces it.
 
 ## Queries rooted at a demographic class
 
@@ -788,11 +790,8 @@ the `FROM` clause:
 - `SELECT`, `WHERE` and `ORDER BY` take paths inside the party: its `details`
   tree, its `identities`, `contacts` (with their `addresses`) and
   `capabilities` (with their `credentials`), its `relationships` and
-  `roles`, `p/uid/value`, and the whole party (`SELECT p`). `identities`,
-  `contacts`, `addresses` and `capabilities` hold structure nodes, so a path
-  through them follows the row rule above; `relationships` and `roles` are
-  held in the party's own data, so a projected path through them follows the
-  cell rule and answers the array of its matches. Named parameters, `LIMIT`/`OFFSET`, the REST
+  `roles`, `p/uid/value`, and the whole party (`SELECT p`). A path through any of
+  these lists answers a row per element, as above. Named parameters, `LIMIT`/`OFFSET`, the REST
   `offset` and `fetch`, and the functions and aggregates of the clinical
   envelope apply unchanged.
 
@@ -952,7 +951,7 @@ digest, and for the person the log of their EHR.
 ## Version scope: LATEST_VERSION and ALL_VERSIONS
 
 By default a query sees the **latest** version of each object. FerroEHR also
-supports querying the **entire version history**, a capability many CDRs lack.
+supports querying the **entire version history**.
 Wrap a source in `VERSION` and choose the scope:
 
 ```text
@@ -1205,9 +1204,7 @@ A query that exceeds the time budget returns **408 Request Timeout**; narrow it
 retrying it unchanged. A `LIMIT` or `fetch` larger than the row ceiling returns
 **400 Bad Request** naming the ceiling; the page is never silently shortened,
 because a client paging with its own `fetch` as the stride would skip rows
-without noticing. Page with `offset` and a `fetch` at or below the ceiling. A
-result that stops at the ceiling without either bound set is the default page:
-page explicitly to read past it.
+without noticing. Page with `offset` and a `fetch` at or below the ceiling.
 
 ### Always order a query you intend to page
 
@@ -1239,9 +1236,8 @@ carries the whole collection on top of it. Narrow the query, and order it.
 
 ## What is supported
 
-FerroEHR implements the core AQL 1.1 envelope and rejects out-of-envelope
-constructs with an explicit, typed error rather than silently returning wrong
-results. Supported today includes:
+FerroEHR implements the core AQL 1.1 envelope and refuses a construct outside it
+with a typed error. Supported today includes:
 
 - `SELECT` of paths, literals, aliases, `DISTINCT`, and the aggregates `COUNT`
   (including `COUNT(DISTINCT)`), `MIN`, `MAX`, `SUM`, `AVG`. `MIN` and `MAX`
@@ -1267,8 +1263,8 @@ results. Supported today includes:
 
 ### What is refused, and why
 
-Every refusal below is a typed error naming the construct, so you never get a
-silently incorrect answer:
+Every refusal below is a typed error naming the construct, so you can tell it from
+an empty answer:
 
 - **Demographic forms outside the served subset.** A demographic class below
   the root, and a query mixing a demographic root with `EHR` or clinical
