@@ -332,8 +332,77 @@ refuses (`not-pseudonymous`), a `PERSON` with no mapped place for one
 subject or an identifier that finds no live `PERSON` to hold it, or a
 contribution the commit checks refuse, is kept unapplied with its split in force and logged as
 an error. An identity is bound to its `PERSON` when the feed first announces
-it while one `PERSON` carries one of its identifiers; a merge of two
-identities the feed never bound is refused.
+it while one `PERSON`, of no other identity, carries one of its identifiers; a
+merge of two identities the feed never bound is refused.
+
+**One `PERSON` is of one patient.** The feed ties a patient to a `PERSON` that is
+nobody's or their own, never to another patient's:
+
+- An identifier announced for a patient without a `PERSON` leaves the `PERSON` that
+  gave it up, and does not make that `PERSON` theirs. While its patient still has the
+  identifier at the Registry, the message is refused as `contested`.
+- A merge into a patient without a `PERSON` leaves the merged patient's own with them,
+  and the undoing gives it back. A pseudonym announced for the survivor meanwhile is
+  refused as `pseudonym-held`: have the Registry undo the merge and make it again, and
+  the survivor gets a `PERSON`. The undoing is refused as `no-holder` while the `PERSON`
+  holds the record of a second patient merged into the same survivor: undo that merge
+  first.
+- Two patients on one `PERSON`, as a candidate up to 6.0.0-rc18 could leave them, are never
+  told apart by the server. The first message about either closes the `PERSON` to every
+  identifier it carries and is refused as `ambiguous`. A start that finds such a
+  `PERSON` logs how many there are, and no id.
+
+This statement finds them, with the Registry's `Patient.id`s. It only reads:
+
+```sql
+WITH RECURSIVE line (person_id, bound, pix_id, merged_into) AS (
+  SELECT person_id, pix_id, pix_id, merged_into
+    FROM party.pmir_identity WHERE person_id IS NOT NULL
+  UNION ALL
+  SELECT line.person_id, line.bound, i.pix_id, i.merged_into
+    FROM line JOIN party.pmir_identity i ON i.pix_id = line.merged_into)
+SELECT person_id, array_agg(bound ORDER BY bound) AS registry_ids
+  FROM line WHERE merged_into IS NULL
+ GROUP BY person_id HAVING count(DISTINCT pix_id) > 1;
+```
+
+To put one right:
+
+1. Find out whose the `PERSON` is. The first version shows whom it was made for. Its
+   `record_subject` is the pseudonym its EHR is filed under, and the Registry knows
+   which patient has it.
+2. Untie every other patient, as the owner of the party tables:
+
+   ```sql
+   UPDATE party.pmir_identity SET person_id = NULL, updated_at = now()
+    WHERE pix_id = '<the other Patient.id>';
+   ```
+
+3. Read the `PERSON` as it stands. A `record_subject`, a name, a date of birth or a sex
+   of another patient may have been written into it while they were tied. Commit a
+   version without what is not its patient's.
+4. Retry the refused messages (`ferroehr pmir retry`), those about the patient the
+   `PERSON` is of first, or have the Registry announce the patients again in that order.
+   Until each refused message is applied or settled, what it closed stays closed.
+   Was the other patient merged into a third one meanwhile, the references to the record
+   went along: have the Registry undo that merge after step 2, and make it again.
+5. See what was opened meanwhile. The revision history of the `PERSON`
+   (`GET /demographic/versioned_party/{id}/revision_history`) names the message behind
+   each change, as `PMIR ITI-93 message <id>` or as found by reading back. So it shows
+   from when to when the `PERSON` carried the other patient's identifier. For that time,
+   read the [access log](../access-log.md#reading-the-access-log-over-its-rest) of the
+   EHR of each `record_subject` the `PERSON` declared:
+
+   ```sql
+   SELECT l FROM ACCESS_LOG_ENTRY l
+   WHERE l/ehr_id/value = $ehr_id
+     AND l/time_recorded/value >= $from AND l/time_recorded/value <= $until
+   ORDER BY l/time_recorded/value DESC
+   ```
+
+   An entry names who opened the record and by which authorisation. It does not name the
+   identifier that led there, so a person has to judge which of them meant the other
+   patient, and whose a document written in that time is.
 
 **A merge never loses the link from a patient to their record.** When the
 survivor's `PERSON` is deleted, or the one a revert gives the references back

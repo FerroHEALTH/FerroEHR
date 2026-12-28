@@ -217,6 +217,7 @@ mod patient_fixtures;
 mod patient_index;
 mod patient_names;
 mod persistence;
+mod pmir_apart;
 mod pmir_chain;
 mod pmir_consumer;
 mod pmir_demographics;

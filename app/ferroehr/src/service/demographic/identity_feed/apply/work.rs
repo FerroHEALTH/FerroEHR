@@ -12,6 +12,7 @@
               applied identity change edits and commits"
 )]
 
+mod apart;
 mod pseudonym;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -25,7 +26,7 @@ use super::super::body::{self, SubjectRef, named};
 use super::super::demographics::Demographics;
 use super::super::plan;
 use super::super::receive::Origin;
-use super::super::{ChangeKind, FeedEvent, Identifier, Refusal};
+use super::super::{ChangeKind, FeedEvent, Identifier, Refusal, owner};
 use super::{ApplyError, Claimed};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
@@ -290,7 +291,7 @@ impl Work<'_> {
         if known.as_ref().and_then(|k| k.merged_into.as_deref()) == Some(survivor.as_str()) {
             return Ok(());
         }
-        let survivor_known = plan::identity(tx, &survivor).await?;
+        let mut survivor_known = plan::identity(tx, &survivor).await?;
         if survivor_known
             .as_ref()
             .is_some_and(|k| k.merged_into.is_some())
@@ -299,13 +300,16 @@ impl Work<'_> {
         }
         if known.as_ref().is_some_and(|k| k.merged_into.is_some()) {
             self.unmerge(tx, &event.id).await?;
+            survivor_known = plan::identity(tx, &survivor).await?;
         }
-        let identified = plan::resolve(tx, known.as_ref(), &event.identifiers, None).await?;
+        let identified =
+            owner::resolve(tx, &event.id, known.as_ref(), &event.identifiers, None).await?;
         let survivor_identifiers = self
             .announcement(&survivor)
             .map_or_default(|announced| announced.identifiers.clone());
-        let survivor_person = plan::resolve(
+        let survivor_person = owner::resolve(
             tx,
+            &survivor,
             survivor_known.as_ref(),
             &survivor_identifiers,
             identified,
@@ -321,8 +325,8 @@ impl Work<'_> {
         // NOTE: PMIR 1.6.0 §2:3.93.4.1.2.4, the deprecated Patient may carry none of its former
         // identifiers; the survivor's announcement does, on a PERSON other than the survivor's.
         let merged = match (identified, survivor_person) {
-            (None, Some(survivor)) => {
-                plan::resolve(tx, None, &survivor_identifiers, Some(survivor)).await?
+            (None, Some(person)) => {
+                owner::resolve(tx, &event.id, None, &survivor_identifiers, Some(person)).await?
             }
             (identified, _) => identified,
         };
@@ -386,66 +390,6 @@ impl Work<'_> {
         }))
     }
 
-    /// The unmerge of `pix`: the record subjects its standing merge moved go
-    /// back to its `PERSON` from wherever later merges took them, and it stands
-    /// unmerged. A subject that merges into `pix` brought stays with it.
-    ///
-    /// # Errors
-    /// [`Refusal::MergedStateMissing`] when no merge of it stands, and
-    /// [`Refusal::NoHolder`] as [`Self::rehome`] gives it, but for a subject a
-    /// reverted merge brought and no `PERSON` on the way holds any more.
-    async fn unmerge(&mut self, tx: &mut PgConnection, pix: &str) -> Result<(), ApplyError> {
-        let Some(merge) = plan::standing_merge(tx, pix).await? else {
-            return Err(ApplyError::Refused(Refusal::MergedStateMissing));
-        };
-        if merge.merged_person.is_none() {
-            let line = Self::line(tx, &merge.survivor_pix).await?;
-            self.freed.insert(pix.to_owned(), line);
-        }
-        if let Some(to) = merge.merged_person {
-            let trail = plan::trail(tx, &merge).await?;
-            let brought = plan::moved_into(tx, pix).await?;
-            for (from, subjects) in trail.homes {
-                let needed: Vec<SubjectRef> = subjects
-                    .iter()
-                    .filter(|s| named(&brought.standing, s) || !named(&brought.reverted, s))
-                    .cloned()
-                    .collect();
-                self.rehome(from, to, &subjects, &needed).await?;
-                let theirs: Vec<SubjectRef> = subjects
-                    .into_iter()
-                    .filter(|subject| named(&brought.standing, subject))
-                    .collect();
-                self.withhold(tx, (from, to), &theirs).await?;
-            }
-            for onward in trail.onward {
-                let left: Vec<SubjectRef> = onward
-                    .subjects
-                    .into_iter()
-                    .filter(|subject| !named(&merge.subjects, subject))
-                    .collect();
-                sqlx::query("UPDATE pmir_merge SET subjects = $2 WHERE id = $1")
-                    .bind(onward.id)
-                    .bind(sqlx::types::Json(left))
-                    .execute(&mut *tx)
-                    .await?;
-            }
-        }
-        sqlx::query("UPDATE pmir_merge SET reverted_by = $2 WHERE id = $1")
-            .bind(merge.id)
-            .bind(&self.message.message_id)
-            .execute(&mut *tx)
-            .await?;
-        self.undid = true;
-        sqlx::query(
-            "UPDATE pmir_identity SET merged_into = NULL, updated_at = now() WHERE pix_id = $1",
-        )
-        .bind(pix)
-        .execute(&mut *tx)
-        .await?;
-        Ok(())
-    }
-
     /// An update, a create or a delete of `event.id`: its `PERSON` carries the
     /// identifiers the Registry announces and no other.
     async fn announce(
@@ -453,18 +397,23 @@ impl Work<'_> {
         tx: &mut PgConnection,
         event: &FeedEvent,
     ) -> Result<(), ApplyError> {
+        self.merges_into(tx, event).await?;
         let known = plan::identity(tx, &event.id).await?;
+        let bound = known.as_ref().is_some_and(|known| known.person.is_some());
         let pseudonyms: &[Identifier] = match event.kind {
             ChangeKind::Delete => &[],
             _ => &event.pseudonyms,
         };
         self.admit(pseudonyms)?;
-        let holder = if pseudonyms.is_empty() {
-            plan::resolve(tx, known.as_ref(), &event.identifiers, None).await?
+        let holder = if bound || pseudonyms.is_empty() {
+            owner::resolve(tx, &event.id, known.as_ref(), &event.identifiers, None).await?
         } else {
-            Some(self.holder(tx, event, known.as_ref(), None).await?)
+            Some(self.holder(tx, event, None).await?)
         };
         let Some(holder) = holder else {
+            if event.kind != ChangeKind::Delete {
+                self.withdraw(tx, event).await?;
+            }
             Self::bind(tx, &event.id, None, None).await?;
             return Ok(());
         };
@@ -630,7 +579,7 @@ impl Work<'_> {
         from: Uuid,
         identifier: &Identifier,
     ) -> Result<bool, ApplyError> {
-        let Some(pix) = plan::identity_of(tx, from).await? else {
+        let Some(pix) = owner::of(tx, from).await? else {
             return Ok(false);
         };
         if plan::identity(tx, &pix)

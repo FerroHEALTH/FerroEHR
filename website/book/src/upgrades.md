@@ -277,6 +277,21 @@ How to move a running deployment to a new release, and how long a release is sup
   patient data in it, move the store to `docker-compose.production.yml`
   ([Move a store of the
   quickstart](installation/compose-production.md#move-a-store-of-the-quickstart)).
+- **With the patient identity feed (`[pix]`), look for two patients on one `PERSON`.**
+  a candidate up to 6.0.0-rc18 could tie a patient without a `PERSON` to another patient's, whose
+  record their identifier then opened. No new message does so any more, and what an
+  earlier release tied stays until you put it right. Run the statement of
+  [One `PERSON` is of one patient](installation/config-integrations.md#pix) once the last
+  replica of the earlier release has stopped, because one still running can apply a
+  message. No row means nobody is tied so now. For each row take the steps there. They
+  also say how to see who opened the record meanwhile. The statement does not find a
+  patient the Registry has deleted since, nor a record a merge took along that is undone
+  by now. For those look at each undone merge:
+
+  ```sql
+  SELECT merged_pix, survivor_pix, merged_person, survivor_person
+    FROM party.pmir_merge WHERE reverted_by IS NOT NULL;
+  ```
 - **Pin the image.** Deploy an immutable tag or, better, a `@sha256` digest,
   never `latest`; roll back by re-pinning the prior digest, since the schema's
   backward compatibility makes that safe.

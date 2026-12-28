@@ -437,6 +437,7 @@ impl FerroEhrService {
         if message.reads_again() {
             standing::read_again(&mut tx).await?;
         } else {
+            work.undoings(&mut tx).await?;
             for event in &message.events {
                 work.event(&mut tx, event).await?;
             }
@@ -518,6 +519,18 @@ impl FerroEhrService {
 )]
 async fn applier(service: Arc<FerroEhrService>, replica: Uuid, registry: Subscription) {
     let listened = Arc::clone(service.pmir_listened());
+    match service.pmir_shared_persons().await {
+        Ok(0) => {}
+        Ok(persons) => tracing::error!(
+            persons,
+            "two patients of the Patient Identity Registry are bound to one PERSON: their messages \
+             are refused until an operator unbinds the one it is not of"
+        ),
+        Err(error) => tracing::warn!(
+            error = %crate::error::ErrorChain::new(&error),
+            "whether two patients are bound to one PERSON could not be read"
+        ),
+    }
     loop {
         // NOTE: our own design (#5845), the count is taken before the queue is read, so a
         // message stored while this turn runs wakes the next wait at once.

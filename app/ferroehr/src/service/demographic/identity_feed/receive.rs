@@ -25,6 +25,7 @@ use uuid::Uuid;
 
 use super::apply::APPLY_LOCK;
 use super::demographics::Demographics;
+use super::owner;
 use super::plan::{self, Identity};
 use super::read_back::RECEIPT_LOCK;
 use super::{ChangeKind, FeedEvent, FeedSender, Identifier};
@@ -422,14 +423,16 @@ impl FerroEhrService {
                             }),
                     );
                 }
+                Self::split_lent(tx, event, &merge, &mut splits).await?;
             }
             if matches!(event.kind, ChangeKind::Merge) || merged_into.is_some() {
                 continue;
             }
-            let Some(person) = Self::bound(tx, known.as_ref(), &event.identifiers).await? else {
+            let Some((person, one_patient)) = Self::bound(tx, event, known.as_ref()).await? else {
                 continue;
             };
             let announced: &[Identifier] = match event.kind {
+                _ if !one_patient => &[],
                 ChangeKind::Delete => &[],
                 _ => &event.identifiers,
             };
@@ -447,19 +450,57 @@ impl FerroEhrService {
         Ok(splits)
     }
 
-    /// The `PERSON` an identity is bound to for the receipt's split: its
-    /// binding, or the one `PERSON` that carries one of its identifiers. An
-    /// ambiguous identity splits nothing here; its message is refused when
-    /// applied and resolves nothing more by the split it never had.
+    /// Adds to `splits` what the undoing of `merge` takes off the `PERSON` its
+    /// survivor had of the merged identity `event` is about: every identifier it
+    /// does not announce, and the record subjects other merges brought there.
+    async fn split_lent(
+        tx: &mut PgConnection,
+        event: &FeedEvent,
+        merge: &plan::StandingMerge,
+        splits: &mut Vec<Split>,
+    ) -> Result<(), ServiceError> {
+        let Some(lent) = owner::lent(tx, merge)
+            .await?
+            .filter(|lent| !lent.to.is_empty())
+        else {
+            return Ok(());
+        };
+        let announced: &[Identifier] = match event.kind {
+            ChangeKind::Create | ChangeKind::Update => &event.identifiers,
+            _ => &[],
+        };
+        let rows = plan::unannounced(tx, lent.person, announced).await?;
+        splits.extend(rows.into_iter().map(|row| Split {
+            holder: lent.person,
+            kind: "identifier",
+            namespace: row.issuer,
+            value: row.value,
+        }));
+        splits.extend(lent.brought.into_iter().map(|(namespace, value)| Split {
+            holder: lent.person,
+            kind: "subject",
+            namespace,
+            value,
+        }));
+        Ok(())
+    }
+
+    /// The `PERSON` an identity is bound to for the receipt's split, its
+    /// binding or the one that carries one of its identifiers, and whether it is
+    /// of one patient. One of two patients loses every identifier until an operator
+    /// has unbound the other, so none opens the wrong record. An identity whose
+    /// `PERSON` is not known splits nothing here.
     async fn bound(
         tx: &mut PgConnection,
+        event: &FeedEvent,
         known: Option<&Identity>,
-        identifiers: &[Identifier],
-    ) -> Result<Option<Uuid>, ServiceError> {
-        match plan::resolve(tx, known, identifiers, None).await {
-            Ok(person) => Ok(person),
+    ) -> Result<Option<(Uuid, bool)>, ServiceError> {
+        match owner::resolve(tx, &event.id, known, &event.identifiers, None).await {
+            Ok(person) => Ok(person.map(|person| (person, true))),
             Err(plan::Resolved::Storage(error)) => Err(error.into()),
-            Err(plan::Resolved::Refused(_)) => Ok(None),
+            Err(plan::Resolved::Refused(_)) => Ok(known
+                .and_then(|identity| identity.person)
+                .map(|person| (person, false))),
         }
     }
 }
