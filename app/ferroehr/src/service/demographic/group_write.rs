@@ -20,6 +20,7 @@ use crate::service::demographic::group_provision::{
     GroupState, GroupWriter, ProvisionedGroup, distinct, service_error, too_many,
 };
 use crate::service::demographic::held::Held;
+use crate::service::demographic::scim_written::ScimWritten;
 use crate::service::demographic::template::TemplateFit;
 use crate::service::demographic::user_write::ScimCommit;
 use crate::versioning::Kind;
@@ -54,7 +55,7 @@ impl FerroEhrService {
         id: VoId,
         state: GroupState,
         expected: Option<&str>,
-    ) -> Result<Option<ProvisionedGroup>, ServiceError> {
+    ) -> Result<Option<ScimWritten<ProvisionedGroup>>, ServiceError> {
         let mapping = self.scim_group_mapping()?;
         let Some(group) = self.provisioned_group(writer.client, id).await? else {
             return Ok(None);
@@ -139,7 +140,7 @@ impl FerroEhrService {
             changes.extend(change);
         }
         if changes.is_empty() {
-            return Ok(Some(group));
+            return Ok(Some(ScimWritten::Resource(Box::new(group))));
         }
         let commit = ScimCommit {
             member: first,
@@ -148,7 +149,8 @@ impl FerroEhrService {
         self.commit_scim(commit, changes)
             .await
             .map_err(service_error)?;
-        self.provisioned_group(writer.client, id).await
+        let read_back = self.provisioned_group(writer.client, id);
+        Ok(Some(ScimWritten::of(id, None, read_back).await))
     }
 
     /// Logically deletes the Group `id` of the client of `writer`: its

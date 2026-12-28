@@ -76,6 +76,7 @@ pub mod precondition;
 pub mod provision;
 pub mod rekey;
 pub mod reverse;
+pub mod scim_written;
 pub mod source;
 pub mod template;
 pub mod types;

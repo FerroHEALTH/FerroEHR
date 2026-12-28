@@ -129,6 +129,18 @@ pub struct CommittedContribution {
     pub versions: Vec<Committed>,
 }
 
+impl CommittedContribution {
+    /// The `OBJECT_VERSION_ID` of the last version of `vo_id` the CONTRIBUTION
+    /// landed; `None` when it wrote none.
+    #[must_use]
+    pub fn version_uid_of(&self, vo_id: VoId) -> Option<String> {
+        self.versions
+            .iter()
+            .rfind(|version| version.vo_id == vo_id)
+            .map(Committed::version_uid)
+    }
+}
+
 impl Committed {
     /// The identifiers the access record classifies this write by (EHDS Annex
     /// II 3.2(c), #3621): a logical delete's are those of the version it

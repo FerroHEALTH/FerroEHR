@@ -31,9 +31,11 @@ use crate::service::FerroEhrService;
 use crate::service::demographic::held::Held;
 use crate::service::demographic::mapped_write::party_ref;
 use crate::service::demographic::party_set::NewParty;
+use crate::service::demographic::scim_written::ScimWritten;
 use crate::service::demographic::support;
 use crate::service::demographic::template::TemplateFit;
 use crate::service::demographic::types::PartyKind;
+use crate::service::demographic::user_roles::{RoleWrite, UserRole};
 use crate::storage::version_repo;
 use crate::versioning::lifecycle;
 use crate::versioning::object_version_id::TreeId;
@@ -59,7 +61,7 @@ pub struct ProvisionedUser {
     pub missing: Vec<String>,
     /// The roles the User holds: the coded names of the `ROLE`s in force it
     /// performs ([`FerroEhrService::user_roles`]).
-    pub roles: Vec<crate::service::demographic::user_roles::UserRole>,
+    pub roles: Vec<UserRole>,
 }
 
 /// One page of a client's Users.
@@ -81,6 +83,8 @@ pub struct NewUser {
     pub namespace: String,
     /// The data value of each mapped path, the selectors included.
     pub values: Vec<(String, Value)>,
+    /// The roles the User holds from the start, beside its professional `ROLE`.
+    pub roles: Option<RoleWrite>,
 }
 
 impl FerroEhrService {
@@ -137,7 +141,7 @@ impl FerroEhrService {
     }
 
     /// Creates the User `user` for the client of `binding_issuer`: its
-    /// `PERSON` and its professional `ROLE` of `role_template`, in one
+    /// `PERSON`, its professional `ROLE` of `role_template` and its roles, in one
     /// demographic CONTRIBUTION under the caller's committer.
     ///
     /// # Errors
@@ -145,31 +149,27 @@ impl FerroEhrService {
     /// refusals; the `422` of a body that does not fit its template even
     /// incomplete; the `409` of a binding key, `userName` or `externalId`
     /// another party holds; the `403` of a key the client's issuer does not
-    /// issue; a storage failure.
+    /// issue; a storage failure of the commit.
     pub async fn provision_user(
         &self,
         binding_issuer: &str,
         role_template: &str,
         user: NewUser,
-    ) -> Result<ProvisionedUser, ServiceError> {
+    ) -> Result<ScimWritten<ProvisionedUser>, ServiceError> {
         let (person, parties) = self.person_with_role(role_template, user, None).await?;
-        Box::pin(crate::party_binding::protect::provisioning(
+        let committed = Box::pin(crate::party_binding::protect::provisioning(
             binding_issuer.to_owned(),
             self.create_parties(parties, "SCIM provisioning: create User", None),
         ))
         .await?;
-        self.provisioned_user(binding_issuer, person)
-            .await?
-            .ok_or_else(|| {
-                ServiceError::exception(format!(
-                    "the User {person} the SCIM client created is not found among its Users"
-                ))
-            })
+        let read_back = self.provisioned_user(binding_issuer, person);
+        Ok(ScimWritten::of(person, committed.version_uid_of(person), read_back).await)
     }
 
     /// The `PERSON` of `user` and a new professional `ROLE` of
-    /// `role_template` it performs, each naming the other, ready for one
-    /// CONTRIBUTION: the `PERSON`'s container and the two parties.
+    /// `role_template` it performs, each naming the other, with a `ROLE` for each
+    /// role `user` is given, ready for one CONTRIBUTION: the `PERSON`'s container
+    /// and the parties.
     ///
     /// The `PERSON` commits in `person_state`, or as [`Self::first_state`]
     /// judges it when `None`; the `ROLE` always as that judges it.
@@ -193,11 +193,17 @@ impl FerroEhrService {
         let role = self
             .professional_role_body(role_template, person, &user.namespace)
             .await?;
+        let mut given = Vec::new();
+        if let Some(write) = &user.roles {
+            for code in &write.add {
+                given.push(self.new_role(person, &mut body, write, code).await?);
+            }
+        }
         let person_state = match person_state {
             Some(state) => state.to_owned(),
             None => self.first_state(&body, &user.template_id).await?,
         };
-        let parties = vec![
+        let mut parties = vec![
             NewParty {
                 id: person_id,
                 kind: PartyKind::Person,
@@ -211,6 +217,7 @@ impl FerroEhrService {
                 body: role,
             },
         ];
+        parties.extend(given);
         Ok((person, parties))
     }
 
