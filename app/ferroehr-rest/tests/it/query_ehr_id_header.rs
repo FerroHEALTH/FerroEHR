@@ -394,7 +394,7 @@ async fn an_ehr_id_the_query_does_not_read_is_bad_request() {
     }
 }
 
-/// An `openehr-ehr-id` is "an EHR identifier taken from EHR.ehr_id.value"
+/// An `openehr-ehr-id` is "an EHR identifier taken from `EHR.ehr_id.value`"
 /// (ITS-REST `docs/query/Request.md`), and an empty one is none: refused, alone
 /// and beside the parameter, on every execution operation.
 #[tokio::test]
