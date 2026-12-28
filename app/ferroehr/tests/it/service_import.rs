@@ -330,8 +330,8 @@ async fn import_ehr_conflicting_subject_is_rejected_and_rolled_back() {
         .expect_err("importing a subject the target already holds must be rejected");
     assert!(matches!(&err, ServiceError::Conflict(r) if r.kind == Clash::EhrForSubject));
     assert!(
-        err.message().contains("patient-import-2") && err.message().contains(&owner.to_string()),
-        "the error must name the subject and the EHR that holds it, got: {}",
+        err.message().contains("patient-import-2") && !err.message().contains(&owner.to_string()),
+        "the error names the subject and never the EHR that holds it, got: {}",
         err.message()
     );
 
