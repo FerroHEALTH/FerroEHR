@@ -880,6 +880,11 @@ The list, `withdrawn.json`, is there only when every question and every page was
 answered. When it is missing, read what `curl` says in `withdrawn.part`. The last
 question is for the newest record of the old server.
 
+The `ferroehr recovery` commands below work on the logins the server itself holds. With [four
+logins](#move-a-store-to-the-four-logins) those are `ferroehr_clinical` and `ferroehr_party`,
+and `ferroehr_verifier` for the look at the migrations. Neither the migrator nor a superuser
+is needed.
+
 **Then read the plan.** `LOST_AT` is the moment you lost the old server. When you are
 not sure, give a later one, just before you start the restored server: an act from after
 `LOST_AT` is listed for you and not done. The command changes nothing:

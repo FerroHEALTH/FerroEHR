@@ -1275,7 +1275,7 @@ Options:
           The operator the audit record names, beside the operating-system account that ran the command
 
   -h, --help
-          Print help
+          Print help (see a summary with '-h')
 ```
 
 ## `ferroehr party-binding`
