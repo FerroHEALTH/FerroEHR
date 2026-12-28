@@ -519,7 +519,8 @@ mod tests {
             for draft in [whole, nameless] {
                 let found = validate_rm_and_terminology_incomplete_as(&draft, ty);
                 assert!(found.is_empty(), "{draft}: {found:?}");
-                assert!(!validate_rm_and_terminology(&draft, ty).is_empty());
+                let strict = validate_rm_and_terminology(&draft, ty);
+                assert!(!strict.is_empty(), "a complete {draft} is refused");
             }
         }
     }

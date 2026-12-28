@@ -48,6 +48,13 @@ fn kg(magnitude: f64) -> Value {
     json!({ "_type": "DV_QUANTITY", "magnitude": magnitude, "units": "kg" })
 }
 
+/// `node` stating `value` for `attribute`.
+fn with(mut node: Value, attribute: &str, value: Value) -> Value {
+    let members = node.as_object_mut().expect("an object");
+    members.insert(attribute.to_owned(), value);
+    node
+}
+
 fn text(value: &str) -> Value {
     json!({ "_type": "DV_TEXT", "value": value })
 }
@@ -66,11 +73,14 @@ fn interval(lower: &Value, upper: &Value) -> Value {
 
 /// A quantity of 9 kg whose normal range is 1 to 5 kg.
 fn ranged(status: &str) -> Value {
-    let mut value = kg(9.0);
-    value["normal_range"] = interval(&kg(1.0), &kg(5.0));
-    value["normal_status"] = json!({ "_type": "CODE_PHRASE", "code_string": status,
+    let range = interval(&kg(1.0), &kg(5.0));
+    let status = json!({ "_type": "CODE_PHRASE", "code_string": status,
         "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr_normal_statuses" } });
-    value
+    with(
+        with(kg(9.0), "normal_range", range),
+        "normal_status",
+        status,
+    )
 }
 
 /// A periodic history of one event, `minutes` past a whole period.
@@ -100,14 +110,11 @@ fn table(rows: &[&[Value]]) -> Value {
 
 /// Whole objects, each with the invariant its values break, if any.
 fn whole_objects() -> Vec<(Value, Option<&'static str>)> {
-    let mut status = kg(5.0);
-    status["magnitude_status"] = json!("bogus");
-    let mut unbounded = interval(&kg(1.0), &kg(5.0));
-    unbounded["lower_unbounded"] = json!(true);
-    let mut both = cell("e", &kg(1.0));
-    both["null_flavour"] = coded("unknown", "253");
-    let mut nameless = cell("e", &kg(1.0));
-    nameless["archetype_node_id"] = json!("");
+    let status = with(kg(5.0), "magnitude_status", json!("bogus"));
+    let bounded = interval(&kg(1.0), &kg(5.0));
+    let unbounded = with(bounded, "lower_unbounded", json!(true));
+    let both = with(cell("e", &kg(1.0)), "null_flavour", coded("unknown", "253"));
+    let nameless = with(cell("e", &kg(1.0)), "archetype_node_id", json!(""));
     let proportion = |denominator: f64| {
         json!({ "_type": "DV_PROPORTION", "numerator": 5.0, "denominator": denominator,
             "type": 2 })
@@ -164,8 +171,8 @@ fn whole_objects() -> Vec<(Value, Option<&'static str>)> {
 fn a_draft_is_refused_for_the_wrong_part_and_no_more() {
     for (node, invariant) in whole_objects() {
         let found = whole(&node);
-        let named = |v: &InvariantViolation| v.message.split(' ').nth(1).map(str::to_owned);
-        let names: Vec<_> = found.iter().filter_map(named).collect();
+        let invariant_of = |v: &InvariantViolation| v.message.split(' ').nth(1).map(str::to_owned);
+        let names: Vec<_> = found.iter().filter_map(invariant_of).collect();
         assert_eq!(names, Vec::from_iter(invariant), "{node}");
         let wrong: Vec<_> = found
             .into_iter()
@@ -265,19 +272,14 @@ fn a_wrong_value_is_wrong_beside_a_missing_one() {
 #[test]
 fn what_is_missing_is_not_refused() {
     let named = |ty: &str| json!({ "_type": ty, "name": text("n"), "archetype_node_id": "at0001" });
-    let with = |ty: &str, attribute: &str, value: Value| {
-        let mut node = named(ty);
-        node[attribute] = value;
-        node
-    };
     for node in [
-        with("SECTION", "items", json!([])),
-        with("CLUSTER", "items", json!([])),
-        with("SECTION", "links", json!([])),
+        with(named("SECTION"), "items", json!([])),
+        with(named("CLUSTER"), "items", json!([])),
+        with(named("SECTION"), "links", json!([])),
         named("ELEMENT"),
         named("HISTORY"),
         named("OBSERVATION"),
-        with("ELEMENT", "value", Value::Null),
+        with(named("ELEMENT"), "value", Value::Null),
         json!({ "_type": "PARTY_IDENTIFIED", "identifiers": [] }),
         json!({ "_type": "DV_MULTIMEDIA", "size": 0 }),
         json!({ "_type": "DV_QUANTITY", "magnitude": 5 }),
