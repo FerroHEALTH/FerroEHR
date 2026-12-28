@@ -61,5 +61,6 @@ async fn a_language_outside_the_code_set_is_422() {
         .json(written_in("zz-ZZ").to_string());
     let (status, _, said) = send(&app, create.build()).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{said}");
-    assert!(said.contains("Language_valid"), "{said}");
+    let refusal: Value = serde_json::from_str(&said).expect("a problem document");
+    assert_eq!(refusal["errors"][0]["path"], json!("/language"), "{said}");
 }
