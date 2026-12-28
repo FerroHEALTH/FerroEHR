@@ -292,7 +292,7 @@ pub async fn few_beside(
             })
             .await
             .map_err(ExecError::from)?;
-        let Some((sql, values)) = estimate.rows().and_then(|rows| look.few(rows)) else {
+        let Some((sql, values)) = look.few(&estimate) else {
             continue;
         };
         let few: bool = lease

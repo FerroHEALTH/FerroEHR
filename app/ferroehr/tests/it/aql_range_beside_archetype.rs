@@ -73,9 +73,8 @@ impl Statements {
                     .persistent(false)
                     .fetch_one(pool)
                     .await
-                    .expect("the planner estimates the archetype");
-            let expected = estimate.rows().expect("a plan states its rows");
-            run.extend(look.few(expected));
+                    .expect("the planner estimates both sides");
+            run.extend(look.few(&estimate));
         }
         run
     }

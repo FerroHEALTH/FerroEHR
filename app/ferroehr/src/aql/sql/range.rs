@@ -11,12 +11,14 @@
 //! the values apart. So [`super::build`] enters by the archetype, and the
 //! executor first runs a [`Look`]: whether the range holds at most a quarter as
 //! many rows as the archetype. Only then does the statement enter by the range
-//! ([`build_entered`], #8473). What it can tell is how many rows the archetype
-//! has, so the look asks it that, and reads the range alone, up to its bound. No
-//! openEHR spec governs access paths: our own design.
+//! ([`build_entered`], #8473). A look first asks the planner how many rows it expects of
+//! each. That of the archetype it knows well, and a range it expects past the quarter
+//! already is not read; any other is read up to its bound, since the planner takes the
+//! node id and the class of a row for independent and expects too few. No openEHR spec
+//! governs access paths: our own design.
 
 use openehr_query::lexer::CompOp;
-use sea_query::{Expr, ExprTrait, Order, PostgresQueryBuilder, Query, SelectStatement};
+use sea_query::{Expr, ExprTrait, PostgresQueryBuilder, Query, SelectStatement, UnionType};
 use sea_query_sqlx::{SqlxBinder as _, SqlxValues};
 use serde::Deserialize;
 
@@ -63,8 +65,8 @@ pub struct Look {
     kept: SelectStatement,
 }
 
-/// The answer of [`Look::estimate`]: the plan of its one statement, as `EXPLAIN
-/// (FORMAT JSON)` writes it.
+/// The answer of [`Look::estimate`], as `EXPLAIN (FORMAT JSON)` writes it: one plan
+/// that appends the rows of the range to those of the archetype.
 #[derive(Debug, Deserialize)]
 pub struct Estimate(Vec<Explained>);
 
@@ -73,10 +75,17 @@ pub struct Estimate(Vec<Explained>);
 struct Explained {
     /// Its outermost plan node.
     #[serde(rename = "Plan")]
-    plan: Planned,
+    plan: Appended,
 }
 
-/// A plan node.
+/// The plan node that appends the two sides, in their order.
+#[derive(Debug, Deserialize)]
+struct Appended {
+    #[serde(rename = "Plans", default)]
+    sides: Vec<Planned>,
+}
+
+/// The plan node of one side.
 #[derive(Debug, Deserialize)]
 struct Planned {
     /// The rows the planner expects of it.
@@ -85,10 +94,20 @@ struct Planned {
 }
 
 impl Estimate {
-    /// The rows the planner expects, or `None` for an answer without a plan.
-    #[must_use]
-    pub fn rows(&self) -> Option<u64> {
-        self.0.first().map(|explained| explained.plan.rows)
+    /// The rows the planner expects of the archetype and of the range, or `None`
+    /// for a plan of another shape, as one is that drops a side it knows empty.
+    fn rows(&self) -> Option<(u64, u64)> {
+        match self.0.as_slice() {
+            [
+                Explained {
+                    plan: Appended { sides },
+                },
+            ] => match sides.as_slice() {
+                [held, kept] => Some((held.rows, kept.rows)),
+                _ => None,
+            },
+            _ => None,
+        }
     }
 }
 
@@ -100,29 +119,41 @@ impl std::fmt::Debug for Look {
 }
 
 impl Look {
-    /// The statement whose answer, a JSON plan, holds how many rows of the
-    /// archetype the planner expects ([`Estimate`]).
+    /// The statement whose answer, a JSON plan, holds how many rows the planner
+    /// expects of the archetype and of the range ([`Estimate`]).
     ///
-    /// The planner reads that off the statistics on the archetype
-    /// (`st_node_hot_archetype`), where a count would read the index entries of
-    /// every EHR.
+    /// The planner reads those off its statistics, `st_node_hot_archetype` among
+    /// them, where a count of the archetype would read the index entries of every
+    /// EHR. A `LIMIT` keeps each side out of a parallel plan, which states the rows
+    /// of one worker.
     #[must_use]
     pub fn estimate(&self) -> (String, SqlxValues) {
-        let (sql, values) = self.held.build_sqlx(PostgresQueryBuilder);
+        let side = |rows: &SelectStatement| {
+            let mut rows = rows.clone();
+            rows.limit(LOOKED_AT);
+            let mut side = Query::select();
+            side.expr(Expr::cust("1")).from_subquery(rows, iden("side"));
+            side
+        };
+        let mut both = side(&self.held);
+        both.union(UnionType::All, side(&self.kept));
+        let (sql, values) = both.build_sqlx(PostgresQueryBuilder);
         (format!("{READ_MARK}EXPLAIN (FORMAT JSON) {sql}"), values)
     }
 
     /// The statement that answers, in one Boolean, whether the range holds at
-    /// most a quarter of `expected` rows, or `None` where a quarter is no row.
+    /// most a quarter of the rows `expected` of the archetype, or `None` where the
+    /// planner expects more of it, or no plan was given.
     ///
-    /// It reads one row past the quarter at most. A quarter leaves a margin: a
+    /// It keeps one row past the quarter at most. A quarter leaves a margin: a
     /// statement entered by a range reads the version, the root and the
     /// archetype's row for each version the range keeps, about two thirds of what
     /// one entered by the archetype reads for each of its rows (#7554).
     #[must_use]
-    pub fn few(&self, expected: u64) -> Option<(String, SqlxValues)> {
-        let quarter = std::cmp::min(expected, LOOKED_AT).div_euclid(4);
-        if quarter == 0 {
+    pub fn few(&self, expected: &Estimate) -> Option<(String, SqlxValues)> {
+        let (held, kept) = expected.rows()?;
+        let quarter = held.div_euclid(4);
+        if quarter == 0 || kept > quarter {
             return None;
         }
         let mut kept = self.kept.clone();
@@ -309,11 +340,7 @@ impl Builder<'_> {
         }
         let predicate = leaf_step(self.ir, range.leaf).and_then(|(_, predicate)| predicate);
         let mut kept = self.anchor_rows("r", predicate, &|_, node| Ok(range.conds(node)), false)?;
-        // In the order of the index, so the read stops at its bound: a bitmap of the
-        // range would hold every entry of it first.
-        kept.expr(Expr::cust("1"))
-            .order_by_expr(col("r", Node::RmType), Order::Asc)
-            .order_by_expr(range.ranged.read("r"), Order::Asc);
+        kept.expr(Expr::cust("1"));
         Ok(Some(Look {
             leaf: range.leaf.clone(),
             held,
