@@ -8,8 +8,8 @@
 //! Records of one caller and one operation carry the same tokens, so their
 //! text would cross the wire with every request. A write names the ids it
 //! learned instead, with the token epoch they were learned under, which
-//! retention moves each time it deletes a token
-//! (`audit.audit_search_token_epoch`). A write naming another epoch is
+//! retention moves each time it deletes a token, and a restored store too
+//! (`crate::search_token_epoch`). A write naming another epoch is
 //! refused, the ids are forgotten and the write runs again with the text. No
 //! specification governs it: our own design.
 
@@ -119,7 +119,7 @@ impl KnownTokens {
     }
 
     /// Forgets every set, after a write naming them was refused because
-    /// retention moved the token epoch.
+    /// the token epoch moved.
     pub(crate) fn forget(&self) {
         self.kept().clear();
     }

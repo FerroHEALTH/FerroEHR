@@ -9,9 +9,10 @@
 //! maps to one id. A shared set is never deleted. A token is deleted by
 //! retention once no record names it (`audit.release_search_tokens`), whose
 //! deletion first takes the exclusive hold on the tokens and moves the token
-//! epoch (`audit.audit_search_token_epoch`, #7721), so a statement that names
-//! ids learned under another epoch, read under its shared hold, is refused
-//! and sent again with the tokens' text. Beside the ids stand the codings the
+//! epoch (#7721), which a restored store moves too
+//! (`crate::search_token_epoch`, #8571), so a statement that names ids
+//! learned under another epoch, read under its shared hold, is refused and
+//! sent again with the tokens' text. Beside the ids stand the codings the
 //! writers learned the store holds ([`super::lean`]). No specification governs
 //! it: our own design.
 

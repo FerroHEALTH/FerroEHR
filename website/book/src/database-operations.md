@@ -639,6 +639,13 @@ and credentials.
 > harm here: it knows patients who have no record yet. That is why the backup
 > saves the index last.
 
+> [!WARNING]
+> **Stop every FerroEHR server before a restore, and start them after it**, whether you
+> restore a dump, a snapshot of the volume or a moment from the write-ahead log. A
+> running server keeps copies of what it read: who may sign in, what each person may do,
+> and the numbers of the search tokens it wrote. After a restore those copies belong to a
+> database that is no longer there.
+
 **1. The key of the index**, before FerroPIX starts for the first time. A start
 without it makes a new key, and FerroPIX refuses a store that was sealed under
 another one:
@@ -746,6 +753,28 @@ the machine it ran on.
 
 Then find a patient by the hospital's own number and open the record, its results
 and its access log, before you let people in.
+
+#### When a server kept running through a restore
+
+From 6.0.0 on the server notices it for the search tokens of the audit records: the numbers
+it remembers count only for the database server start and the token table it learned them
+from, so its first write after the restore looks them up again. A release candidate of
+6.0.0 did not. When one kept running, an audit record it wrote after the restore can be
+filed under search tokens of another record.
+
+- **The record is right.** Its content, its time and its place in the chain are what
+  happened, and `ferroehr access-log verify` and `ferroehr audit-chain verify` report
+  nothing, because they do not compare a record with its tokens.
+- **A search can miss it, or list it where it does not belong**, when the query uses
+  `address`, `type`, `subtype`, `entity-type`, `entity-role`, `source.identifier`,
+  `patient.identifier`, `agent.identifier` or `entity.identifier`.
+- **The tokens of a written record cannot be made again.** The audit tables take no
+  change to a record, and no command files one anew. For the time from the restore until
+  that server was restarted, search by `date`, `patient`, `agent`, `entity`, `action` and
+  `outcome`, which read the record's own columns, and read the rest in the documents the
+  search returns.
+- **Restart every server that kept running.** A server started after the restore files
+  each record it writes correctly.
 
 #### A dump without the two door schemas
 

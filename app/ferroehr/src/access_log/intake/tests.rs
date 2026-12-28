@@ -15,6 +15,7 @@ use openehr_rm::draft::access_log::access_log::access_log_entry::AccessLogEntry;
 
 mod lean;
 mod parties;
+mod restored;
 
 /// The access-log entry of alice's granted read of the EHR `ehr`, naming
 /// it as the read's object when `object` holds.

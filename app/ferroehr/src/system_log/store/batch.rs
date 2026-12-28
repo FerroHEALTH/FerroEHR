@@ -282,8 +282,7 @@ macro_rules! intake {
             "WITH own_xid AS MATERIALIZED (SELECT pg_catalog.pg_current_xact_id() AS taken), \
              lk AS MATERIALIZED (SELECT pg_catalog.pg_advisory_xact_lock_shared( \
              pg_catalog.hashtext('audit.audit_search_token'), 0)), \
-             ep AS MATERIALIZED (SELECT coalesce(pg_catalog.pg_sequence_last_value( \
-             'audit.audit_search_token_epoch'::regclass), 0) AS epoch FROM lk), \
+             ep AS MATERIALIZED (SELECT ", crate::search_token_epoch::token_epoch!(), " AS epoch FROM lk), \
              pol AS MATERIALIZED (SELECT coalesce((SELECT p.digest FROM audit.audit_render_policy p \
              WHERE p.id = $2::integer), audit.audit_event_intake_unknown_policy($2::integer)) AS digest), \
              req AS MATERIALIZED (SELECT coalesce(array_agg(e.ord::integer), '{}'::integer[]) AS records, \
