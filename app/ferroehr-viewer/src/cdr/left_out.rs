@@ -113,25 +113,25 @@ impl Cdr {
     ) -> Result<LeftOut, CdrError> {
         let of = Scope::Record(ehr_id);
         let none = BTreeMap::<&str, String>::new();
-        let mut branched = texts(self.query(credential, of, BRANCHED, &none).await?, 1)?
+        let mut listed = texts(self.query(credential, of, BRANCHED, &none).await?, 1)?
             .into_iter()
             .map(|row| VersionUid::named(row.first().and_then(Option::as_deref)))
             .collect::<Result<Vec<VersionUid>, CdrError>>()?;
-        let more = branched.len() > MOST;
-        branched.truncate(MOST);
+        let more = listed.len() > MOST;
+        listed.truncate(MOST);
         let mut objects: Vec<Uuid> = Vec::new();
-        for uid in &branched {
+        for uid in &listed {
             if !objects.contains(&uid.object()) {
                 objects.push(uid.object());
             }
         }
-        let newest = self.newest_of(credential, ehr_id, &objects).await?;
+        let mut newest = self.newest_of(credential, ehr_id, &objects).await?;
         let mut doubtful = Vec::new();
         for object in &objects {
-            let Some((uid, name)) = newest.get(object) else {
+            let Some((uid, name)) = newest.remove(object) else {
                 continue;
             };
-            let known: Vec<VersionUid> = branched
+            let known: Vec<VersionUid> = listed
                 .iter()
                 .rev()
                 .filter(|one| one.object() == *object)
@@ -139,14 +139,14 @@ impl Cdr {
                 .collect();
             // A branch that ends in the newest version is a change made here with nothing received
             // since, and needs no further read.
-            if tips(known.clone()).values().any(|tip| tip != uid) {
+            if tips(known.clone()).values().any(|tip| *tip != uid) {
                 doubtful.push((uid, name, known));
             }
         }
         let rows = stream::iter(doubtful.into_iter().enumerate())
             .map(|(place, (uid, name, known))| async move {
                 let read = if place < MOST_CHECKED {
-                    self.composition_version(credential, ehr_id, uid)
+                    self.composition_version(credential, ehr_id, &uid)
                         .await
                         .inspect_err(unread)
                         .ok()
@@ -155,15 +155,15 @@ impl Cdr {
                 };
                 let branches = match read {
                     Some(held) => {
-                        self.branches_left_out(credential, ehr_id, (uid, &held), known)
+                        self.branches_left_out(credential, ehr_id, (&uid, &held), known)
                             .await
                     }
-                    None => tips(known).into_values().filter(|tip| tip != uid).collect(),
+                    None => tips(known)
+                        .into_values()
+                        .filter(|tip| *tip != uid)
+                        .collect(),
                 };
-                Lacking {
-                    name: name.clone(),
-                    branches,
-                }
+                Lacking { name, branches }
             })
             .buffered(AT_ONCE)
             .filter(|lacking| futures::future::ready(!lacking.branches.is_empty()))
