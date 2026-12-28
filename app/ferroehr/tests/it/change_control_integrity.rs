@@ -143,7 +143,7 @@ async fn every_version_and_contribution_names_stored_rows() {
 
     svc.admin_ehr_delete(other).await.expect("erase an EHR");
     holds(&pool, "erasure of an EHR").await;
-    svc.admin_ehr_delete_all(&[ehr, full])
+    svc.admin_ehr_delete_all(Some(&[ehr, full]))
         .await
         .expect("erase two EHRs");
     holds(&pool, "erasure of two EHRs").await;
