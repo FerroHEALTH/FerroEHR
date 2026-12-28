@@ -373,6 +373,57 @@ async fn a_generic_entry_holds_a_cluster_or_an_element() {
     }
 }
 
+/// A `GENERIC_ENTRY` of a template is written and read in FLAT and STRUCTURED
+/// (Simplified Formats master04 §Field Identifiers), and has no attribute of an
+/// ENTRY there or in the canonical COMPOSITION (RM integration master02).
+#[tokio::test]
+async fn a_generic_entry_of_a_template_is_written_in_the_simplified_formats() {
+    let (_db, app) = common::test_router().await;
+    let template =
+        include_str!("../../../../corpus/fixtures/service/knowledge/opt/minimal_evaluation.opt")
+            .replace("EVALUATION", "GENERIC_ENTRY")
+            .replace("ITEM_TREE", "CLUSTER");
+    // `CLUSTER.items` is 1..1 where `ITEM_TREE.items` is 0..1.
+    let name = "<rm_attribute_name>items</rm_attribute_name>";
+    let (before, items) = template.split_once(name).expect("the items");
+    let items = items.replacen("<lower>0</lower>", "<lower>1</lower>", 1);
+    let upload = req("POST", format!("{BASE}/definition/template/adl1.4"))
+        .header(header::CONTENT_TYPE, XML)
+        .body(format!("{before}{name}{items}"));
+    let (status, _, said) = send(&app, upload.build()).await;
+    assert_eq!(status, StatusCode::CREATED, "{said}");
+    let ehr = create_ehr(&app).await;
+
+    let mut body = asserted(&Value::Null);
+    let mut data = body["content"][0]["data"].take();
+    data["_type"] = json!("CLUSTER");
+    body["content"] = json!([{ "_type": "GENERIC_ENTRY",
+        "name": { "_type": "DV_TEXT", "value": "Minimal" },
+        "archetype_node_id": "openEHR-EHR-GENERIC_ENTRY.minimal.v1",
+        "archetype_details": { "_type": "ARCHETYPED", "rm_version": "1.2.0",
+            "archetype_id": { "_type": "ARCHETYPE_ID",
+                "value": "openEHR-EHR-GENERIC_ENTRY.minimal.v1" } },
+        "data": data }]);
+    let uid = committed(&app, &ehr, &body).await;
+    for media_type in [FLAT, STRUCTURED] {
+        let simplified = read(&app, &ehr, &uid, media_type).await;
+        let document = serde_json::from_str(&simplified).expect("a JSON document");
+        let again = without_uid(document).to_string();
+        let (status, built, said) = commit(&app, &ehr, media_type, again).await;
+        assert_eq!(status, StatusCode::CREATED, "{media_type}: {said}");
+        let stored = read_json(&app, &ehr, &built).await;
+        let entry = &stored["content"][0];
+        assert_eq!(entry["_type"], "GENERIC_ENTRY", "{media_type}");
+        for absent in ["subject", "language", "encoding"] {
+            assert!(entry.get(absent).is_none(), "{media_type}: {entry}");
+        }
+        assert_eq!(
+            entry["data"]["items"][0]["value"], body["content"][0]["data"]["items"][0]["value"],
+            "{media_type}"
+        );
+    }
+}
+
 /// RM 1.2.0 takes `reverse_relationships` from the PARTY (SPECRM-124): the
 /// server computes them, so a party that states them is refused.
 #[tokio::test]
