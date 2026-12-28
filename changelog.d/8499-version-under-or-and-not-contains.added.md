@@ -1,0 +1,1 @@
+- AQL takes a `VERSION` in an `OR` of the containment and under `NOT CONTAINS`, as in `EHR e NOT CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c`, which finds the EHRs that never held a composition. It was refused with `400`. `VERSION v NOT CONTAINS COMPOSITION c` is answered as well. An object you may not read answers as one that does not exist.

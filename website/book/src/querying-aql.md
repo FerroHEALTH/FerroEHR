@@ -285,14 +285,24 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   compares instants and a whole data value compares with a value of its own
   kind, by the rules above. This holds on every step of a path, a list inside
   one node's data included.
+- **A predicate compares two paths of one object**: `ELEMENT
+  el[value/magnitude > value/precision]` and `COMPOSITION
+  c[context/end_time/value > context/start_time/value]`. Both paths start at the
+  object the predicate stands on, and two paths through one list read one item
+  of it, as in `WHERE`. So do two conditions that `AND` joins:
+  `OBSERVATION o[data/events/time/value >= '2026-01' AND data/events/time/value <
+  '2026-02']` asks for one event in January. An `EHR` and a `VERSION` compare two of their own
+  attributes the same way. A path of another variable has no place in a
+  predicate: compare it in `WHERE`.
 - **Every predicate counts, or the query is refused**: a predicate stands on an
   object of the record, on its variable (`c[name/value = 'x']/uid/value`) or on
   a step of its path. An `EHR`, a `VERSION` and a `VERSIONED_OBJECT` take none
   in a path, and a `VERSIONED_OBJECT` none in `FROM`: the query is refused with
   a 400 that names the place. Compare the same path in `WHERE`, as in `WHERE
   vo/uid/value = $uid` or `WHERE e/ehr_status/uid/value = $uid`. An `EHR` and a
-  `VERSION` also take a predicate in `FROM`: `VERSION
-  v[commit_audit/change_type/value = 'creation']`.
+  `VERSION` also take a predicate in `FROM`, on their own attributes: `VERSION
+  v[commit_audit/change_type/value = 'creation']`, `EHR e[time_created/value >=
+  '2026-01']`. A path below `ehr_status` is compared in `WHERE`.
 - **A function compares as a literal of the value it gives**: `LENGTH(p) = 2`
   compares numbers, `CONTAINS(p, 'x') = true` Booleans, and a date/time path
   or an `ELEMENT` that holds a date or a time compares with `NOW()`,
@@ -982,9 +992,45 @@ FROM EHR e
 ORDER BY v/commit_audit/time_committed/value DESC
 ```
 
-A `VERSION` with no class below it stands directly under the EHR or a
-`VERSIONED_OBJECT`. Inside a class, under `OR` and under `NOT CONTAINS` it is
-refused with a typed error.
+A `VERSION` stands under `OR` and `NOT CONTAINS` like any other class. This
+finds the EHRs that never held a composition, a deleted one included:
+
+```text
+SELECT e/ehr_id/value
+FROM EHR e
+    NOT CONTAINS VERSION v[ALL_VERSIONS]
+        CONTAINS COMPOSITION c
+```
+
+Without `ALL_VERSIONS` it asks of the latest versions, so an EHR whose
+compositions are all deleted is found too. What a `VERSION` contains is asked of
+one version, under `CONTAINS`, `OR` and `NOT CONTAINS` alike: with an `AND` below
+it, one version has to hold both, and `VERSION v[ALL_VERSIONS] CONTAINS
+(OBSERVATION a AND OBSERVATION b)` answers no pair from two versions or two
+compositions.
+`CONTAINS` takes the whole `AND` or `OR` that follows it, so put a `VERSION` with
+a class below it in parentheses: `EHR e CONTAINS ((VERSION v CONTAINS
+COMPOSITION c) OR FOLDER f)`. A version you may not read, a restricted one and an
+archived one count as not there, in every form. A version whose attribute is
+absent meets no predicate on it. `VERSION v NOT CONTAINS COMPOSITION c` answers
+the versions without one, a deleting version included.
+
+A `VERSION` stands under the EHR, under a `VERSIONED_OBJECT`, or, with a class
+below it, under a `FOLDER`, whose references it follows within its EHR. Any other
+class of the record holds no version, and `COMPOSITION c CONTAINS VERSION v` is
+refused with a **400** that names both. Three forms have a meaning and are not
+supported yet; they are refused with a **400** too:
+
+- `VERSION v CONTAINS VERSION w`, an imported version and the original in it;
+- `FOLDER f CONTAINS VERSION v CONTAINS OBSERVATION o`. Name the composition
+  between them: `FOLDER f CONTAINS VERSION v CONTAINS COMPOSITION c CONTAINS
+  OBSERVATION o`;
+- a `VERSIONED_OBJECT` over a `VERSION` under `NOT CONTAINS`, `AND` or `OR`.
+
+The predicate of a `VERSION` selects versions of the object below it. When that is
+a `FOLDER`, what the folder refers to is another object, and is read at its latest
+version: `VERSION v[uid/value = '…'] CONTAINS FOLDER f CONTAINS COMPOSITION c`
+answers the current compositions of that version of the folder.
 
 A `VERSIONED_OBJECT` operand between the EHR and the version names the
 versioned object itself. Its variable answers `uid/value`, the object id every

@@ -346,7 +346,6 @@ async fn the_projected_caseload_probe_starts_from_the_caseload_index() {
     )
     .expect("the query plans");
     let ctx = ferroehr::aql::sql::SqlCtx {
-        system_id: "caseload.example.org".to_owned(),
         ehr_ids: Vec::new(),
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),

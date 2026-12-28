@@ -5,13 +5,14 @@
 //! the kind its place in the query needs. No openEHR spec governs the SQL
 //! shapes: our own design.
 
-use sea_query::Expr;
+use sea_query::{CaseStatement, Expr, ExprTrait as _};
 
 use crate::aql::error::{AqlError, SqlError};
 use crate::aql::ir::{Coercion, EhrField, VersionField};
-use crate::db::iden::Ehr;
+use crate::db::iden::{CommitAudit, Ehr, VersionRow};
 
 use super::expr::{cast, col, version_field_expr};
+use super::from::BoundTable;
 use super::function::read_as;
 use super::{Builder, ValueMode};
 
@@ -44,18 +45,49 @@ impl Builder<'_> {
             }
             (field, _) => field,
         };
-        let value = version_field_expr(voa, || self.ensure_audit(voa), field);
+        let left_bound = self.branch_bound(voa);
+        if left_bound && reads_audit(field) && !self.audit_alias.contains_key(voa) {
+            let audit = self.left_bind_rows(BoundTable::Audit, |_, inner| {
+                Ok(vec![
+                    col(inner, CommitAudit::Id).eq(col(voa, VersionRow::CommitAuditId)),
+                ])
+            })?;
+            self.audit_alias.insert(voa.to_owned(), audit);
+        }
+        let mut value = version_field_expr(voa, || self.ensure_audit(voa), field);
+        if left_bound
+            && matches!(
+                field,
+                VersionField::ChangeTypeTerminology | VersionField::LifecycleStateTerminology
+            )
+        {
+            // A constant of every version is no value of a branch that bound none.
+            value = CaseStatement::new()
+                .case(col(voa, VersionRow::VoId).is_not_null(), value)
+                .into();
+        }
         field_as(value, field.coercion(), mode, "a VERSION attribute")
     }
 }
 
+/// Whether `field` is read off the commit audit of its version.
+pub(super) fn reads_audit(field: VersionField) -> bool {
+    let mut read = false;
+    let audit = || {
+        read = true;
+        String::new()
+    };
+    drop(version_field_expr("", audit, field));
+    read
+}
+
 /// The typed SQL for an EHR attribute (`ehr_id/value`, `time_created`,
 /// `system_id`). RM 1.2.0 `EHR` (`docs/specs/openehr/RM/docs/ehr/`).
-pub(super) fn ehr_field_expr(alias: &str, field: EhrField, system_id: &str) -> Expr {
+pub(super) fn ehr_field_expr(alias: &str, field: EhrField) -> Expr {
     match field {
         EhrField::EhrId | EhrField::Whole => cast(col(alias, Ehr::Id), "text"),
         EhrField::TimeCreated => col(alias, Ehr::TimeCreated),
-        EhrField::SystemId => Expr::val(system_id.to_owned()),
+        EhrField::SystemId => col(alias, Ehr::SystemId),
     }
 }
 

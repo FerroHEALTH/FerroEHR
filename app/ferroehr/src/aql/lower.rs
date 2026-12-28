@@ -13,6 +13,7 @@ use openehr_query::ast::{
 };
 use openehr_rm::v1_2::model;
 
+use super::above::Above;
 use super::analyze::{
     Binding, BindingKind, Bindings, analyze_path, param_name, resolve_ehr_predicate,
     resolve_node_predicate, typed_lit,
@@ -20,9 +21,9 @@ use super::analyze::{
 use super::brackets;
 use super::error::{AnalysisError, AqlError, AqlFeatureError};
 use super::ir::{
-    AggFunc, Bind, Coercion, Contained, ContainsTree, EhrConstraint, EhrPredicate, EhrSource, Expr,
-    LikePattern, Link, Operand, OrderKey, PathTarget, QueryDomain, QueryIr, RmSource, SelectColumn,
-    SelectValue, Source, SourceId, TypeSet, VersionScope, VersionSource,
+    AggFunc, Bind, Coercion, Contained, ContainsTree, EhrConstraint, EhrSource, Expr, LikePattern,
+    Link, Operand, OrderKey, PathTarget, QueryDomain, QueryIr, RmSource, SelectColumn, SelectValue,
+    Source, SourceId, TypeSet, VersionScope, VersionSource,
 };
 use super::operand::{as_text, comparison_coercion, read_as_text, retype_temporal};
 use super::sql::class::comparison;
@@ -205,19 +206,32 @@ impl Planner {
     fn lower_from(
         &mut self,
         expr: &ContainsExpr,
-        inherited: Option<&VersionScope>,
+        above: Option<&Above<'_>>,
     ) -> Result<ContainsTree, AqlError> {
         match expr {
-            ContainsExpr::And(a, b) => Ok(ContainsTree::And(
-                Box::new(self.lower_from(a, inherited)?),
-                Box::new(self.lower_from(b, inherited)?),
-            )),
-            ContainsExpr::Or(a, b) => Ok(ContainsTree::Or(
-                Box::new(self.lower_from(a, inherited)?),
-                Box::new(self.lower_from(b, inherited)?),
-            )),
+            ContainsExpr::And(a, b) | ContainsExpr::Or(a, b) => {
+                let beside = above.map(|above| Above {
+                    alone: false,
+                    ..above.clone()
+                });
+                let a = Box::new(self.lower_from(a, beside.as_ref())?);
+                let b = Box::new(self.lower_from(b, beside.as_ref())?);
+                Ok(match expr {
+                    ContainsExpr::And(..) => ContainsTree::And(a, b),
+                    _ => ContainsTree::Or(a, b),
+                })
+            }
             ContainsExpr::Contained { operand, contains } => {
-                let (source, child_scope) = self.lower_operand(operand, inherited)?;
+                let class = match operand {
+                    ClassExprOperand::Class { rm_type, .. } => rm_type.as_str(),
+                    ClassExprOperand::Version { .. } => "VERSION",
+                };
+                if let Some(above) = above
+                    && matches!(class, "VERSION" | "VERSIONED_OBJECT")
+                {
+                    above.holds_version(class, contains.as_ref().is_some_and(|cc| !cc.negated))?;
+                }
+                let (source, scope) = self.lower_operand(operand, above)?;
                 let contained = contains
                     .as_ref()
                     .map(|cc| -> Result<_, AqlError> {
@@ -226,7 +240,13 @@ impl Planner {
                         } else {
                             Link::Contains
                         };
-                        let tree = self.lower_from(&cc.expr, child_scope.as_ref())?;
+                        let above = Above {
+                            class,
+                            link,
+                            alone: true,
+                            scope: scope.clone(),
+                        };
+                        let tree = self.lower_from(&cc.expr, Some(&above))?;
                         Ok(Box::new(Contained { link, tree }))
                     })
                     .transpose()?;
@@ -240,8 +260,8 @@ impl Planner {
     fn lower_operand(
         &mut self,
         operand: &ClassExprOperand,
-        inherited: Option<&VersionScope>,
-    ) -> Result<(SourceId, Option<VersionScope>), AqlError> {
+        above: Option<&Above<'_>>,
+    ) -> Result<(SourceId, VersionScope), AqlError> {
         match operand {
             ClassExprOperand::Class {
                 rm_type,
@@ -249,6 +269,7 @@ impl Planner {
                 predicate,
             } => {
                 let id = self.next_id();
+                let scope = above.map_or(VersionScope::Latest, |above| above.scope_of(rm_type));
                 if rm_type == "VERSIONED_OBJECT" {
                     if predicate.is_some() {
                         return Err(
@@ -261,7 +282,7 @@ impl Planner {
                     self.sources.push(Source::Version(VersionSource {
                         id,
                         var: variable.clone(),
-                        scope: inherited.cloned().unwrap_or(VersionScope::Latest),
+                        scope: scope.clone(),
                     }));
                     if let Some(v) = variable {
                         self.bind(v, id, BindingKind::VersionedObject)?;
@@ -275,10 +296,10 @@ impl Planner {
                         rm_type,
                         variable.as_deref(),
                         predicate.as_ref(),
-                        inherited,
+                        scope.clone(),
                     )?;
                 }
-                Ok((id, inherited.cloned()))
+                Ok((id, scope))
             }
             ClassExprOperand::Version {
                 variable,
@@ -300,7 +321,7 @@ impl Planner {
                 if let Some(v) = variable {
                     self.bind(v, id, BindingKind::Version)?;
                 }
-                Ok((id, Some(scope)))
+                Ok((id, scope))
             }
         }
     }
@@ -347,7 +368,7 @@ impl Planner {
         rm_type: &str,
         variable: Option<&str>,
         predicate: Option<&openehr_query::ast::PathPredicate>,
-        inherited: Option<&VersionScope>,
+        scope: VersionScope,
     ) -> Result<(), AqlError> {
         let class =
             model::class(rm_type).ok_or_else(|| AnalysisError::UnknownClass(rm_type.to_owned()))?;
@@ -380,7 +401,6 @@ impl Planner {
             .map(|p| resolve_node_predicate(p, &concrete, self.bindings.profile))
             .transpose()?
             .unwrap_or_default();
-        let scope = inherited.cloned().unwrap_or(VersionScope::Latest);
         self.sources.push(Source::Rm(RmSource {
             id,
             var: variable.map(str::to_owned),
@@ -403,8 +423,7 @@ impl Planner {
         use openehr_query::ast::PathPredicate;
         match pred {
             PathPredicate::Standard(sp) => {
-                let (field, op, value) = resolve_ehr_predicate(sp)?;
-                out.predicates.push(EhrPredicate { field, op, value });
+                out.predicates.push(resolve_ehr_predicate(sp)?);
                 Ok(())
             }
             PathPredicate::Node(np) => Self::lower_ehr_node(np, out),
@@ -423,8 +442,7 @@ impl Planner {
         use openehr_query::ast::NodePredicate;
         match np {
             NodePredicate::Standard(sp) => {
-                let (field, op, value) = resolve_ehr_predicate(sp)?;
-                out.predicates.push(EhrPredicate { field, op, value });
+                out.predicates.push(resolve_ehr_predicate(sp)?);
                 Ok(())
             }
             NodePredicate::And(a, b) => {

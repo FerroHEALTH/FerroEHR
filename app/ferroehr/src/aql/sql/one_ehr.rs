@@ -55,7 +55,7 @@ pub(crate) fn pinned_ehr(ir: &QueryIr, params: &Params) -> Option<String> {
         .predicates
         .iter()
         .filter(|p| p.field == EhrField::EhrId && p.op == CompOp::Eq)
-        .find_map(|p| match &p.value {
+        .find_map(|p| match p.value.bind()? {
             Bind::Literal(lit) => text(lit),
             Bind::Param(name) => param(name),
         });

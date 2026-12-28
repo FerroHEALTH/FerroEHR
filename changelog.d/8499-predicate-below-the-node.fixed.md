@@ -1,0 +1,1 @@
+- An AQL predicate whose path goes on to another object of the record, as in `COMPOSITION c[context/start_time/value >= '2026']` or `OBSERVATION o[data/origin/value < $t]`, finds the rows that the same condition in `WHERE` finds. Before, it found none.
