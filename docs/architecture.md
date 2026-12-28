@@ -739,7 +739,12 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   moves the token epoch, a sequence, and the statement reads the epoch once
   its shared hold is granted, so one that names ids of an older epoch is
   refused and sent again as text, with no row lock (#7721). A batch goes in by one plain insert with no database function
-  around it, the shared parts the writer knows stored left out;
+  around it, the shared parts the writer knows stored left out. At most
+  eight entries that bring nothing new, as an access to a record this server
+  wrote an entry about before, go in by a lean form of that statement
+  (`access_log::intake::lean`, #8471): it has none of the steps that store
+  parts, tokens and codings, probes each row an entry names by its key,
+  refuses what the store does not hold, and is then sent again whole;
   `[audit.store] gather_window`, at most 1 ms, lets more requests share one
   statement (#6242). A request whose entries span more than one EHR goes to
   a writer of its own, so a population batch never shares a statement with

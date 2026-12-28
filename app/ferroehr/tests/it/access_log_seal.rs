@@ -409,9 +409,8 @@ async fn refuse_an_id_drawn_before_the_xid(pool: &PgPool) {
 
 /// Each statement that inserts an entry takes its transaction's xid before
 /// the first row draws its id, the order the frontier's proof rests on: the
-/// plain insert with and without a part it carries, the intake statement when
-/// it stores nothing before the entries, and the intake statement when it
-/// stores a part first (#6242).
+/// lean intake statement (#8471), and the whole one when it stores a part
+/// first (#6242).
 #[tokio::test]
 #[expect(
     clippy::disallowed_methods,
@@ -430,9 +429,12 @@ async fn every_inserting_statement_takes_its_xid_before_its_first_id() {
             .fetch_one(&pool)
             .await
             .expect("the one shared part");
+    let known_tokens =
+        std::sync::Arc::new(ferroehr::access_log::intake::tokens::KnownTokens::default());
     let write = |n: u32, known: bool| {
         let pool = pool.clone();
         let part = part.clone();
+        let known_tokens = std::sync::Arc::clone(&known_tokens);
         async move {
             let mut written = entry(n);
             let intake =
@@ -448,17 +450,25 @@ async fn every_inserting_statement_takes_its_xid_before_its_first_id() {
                 &[intake],
                 None,
                 &stored,
-                &ferroehr::access_log::intake::tokens::KnownTokens::default(),
+                &known_tokens,
             )
             .await
         }
     };
-    write(2, true).await.expect("a first write");
+    write(2, true)
+        .await
+        .expect("a first write, which teaches the coding");
 
     refuse_an_id_drawn_before_the_xid(&pool).await;
+    let counted = crate::commit_inline_records::counting(&pool).await;
     write(3, true)
         .await
-        .expect("the insert, storing nothing first, takes its xid first");
+        .expect("the lean insert takes its xid first");
+    assert_eq!(
+        crate::audit_intake_concurrency::lean_writes(&pool, counted).await,
+        1,
+        "the entry that names only what is stored goes in lean"
+    );
     write(4, false)
         .await
         .expect("the insert of a part it carries takes its xid first");

@@ -13,6 +13,7 @@ use crate::system_log::event::{AuditEvent, EventActionCode, EventOutcome, Object
 use crate::system_log::retention::LogRetention;
 use openehr_rm::draft::access_log::access_log::access_log_entry::AccessLogEntry;
 
+mod lean;
 mod parties;
 
 /// The access-log entry of alice's granted read of the EHR `ehr`, naming
@@ -651,7 +652,18 @@ async fn a_token_retention_deleted_is_resolved_again_from_its_text() {
 /// entry again under a stored token (#7552, #7721).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn retention_between_the_lookup_and_the_insert_names_no_deleted_token() {
-    race_a_deletion(&["SELECT audit.lock_search_tokens()"]).await;
+    race_a_deletion(&["SELECT audit.lock_search_tokens()"], 1).await;
+}
+
+/// The same of a batch the whole statement writes, which names the ids the
+/// writers learned too (#8471).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn retention_beside_a_large_batch_names_no_deleted_token() {
+    race_a_deletion(
+        &["SELECT audit.lock_search_tokens()"],
+        super::lean::LEAN_MAX + 1,
+    )
+    .await;
 }
 
 /// A deletion of a token that takes no hold of its own first still holds
@@ -660,17 +672,18 @@ async fn retention_between_the_lookup_and_the_insert_names_no_deleted_token() {
 /// and reads the moved epoch (#7721).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_deletion_without_a_hold_of_its_own_names_no_deleted_token() {
-    race_a_deletion(&[]).await;
+    race_a_deletion(&[], 1).await;
 }
 
 /// A writer's statement racing a deletion that runs `before` first, then
 /// releases a token the writer knows the id of: the entry the writer stores
-/// names no deleted token.
+/// names no deleted token. The writer sends `size` entries, in the lean
+/// statement when they are few enough for it.
 #[expect(
     clippy::disallowed_methods,
     reason = "a test runs retention on a raw pool connection beside a waiting writer"
 )]
-async fn race_a_deletion(before: &[&'static str]) {
+async fn race_a_deletion(before: &[&'static str], size: usize) {
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
     let policy = policy(&pool).await;
@@ -724,19 +737,23 @@ async fn race_a_deletion(before: &[&'static str]) {
         .expect("retention releases the token no record names");
     assert!(released >= 1, "the caller's token is deleted");
     let second = "7d44b88c-4199-4bad-97dc-0000000000f8";
+    let mut entries = vec![indexed(second, &policy, "racing")];
+    entries.extend((1..size).map(|n| {
+        let ehr = format!("7d44b88c-4199-4bad-97dc-0000000009{n:02}");
+        indexed(&ehr, &policy, "racing")
+    }));
+    assert_eq!(
+        lean::lean(&known, &entries),
+        size <= super::lean::LEAN_MAX,
+        "the statement the batch takes"
+    );
     let writer = tokio::spawn({
-        let (pool, known, policy) = (pool.clone(), std::sync::Arc::clone(&known), policy.clone());
+        let (pool, known) = (pool.clone(), std::sync::Arc::clone(&known));
         async move {
             let mut conn = crate::db::acquire::acquire(&pool)
                 .await
                 .expect("a connection");
-            super::gather::write_known(
-                &mut conn,
-                &known,
-                &[indexed(second, &policy, "racing")],
-                None,
-            )
-            .await
+            super::gather::write_known(&mut conn, &known, &entries, None).await
         }
     });
     let mut waited = false;

@@ -22,6 +22,7 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use super::audit_shared::SharedPlan;
 use super::guarded::{GuardFlags, SetMember, StatusSync};
 use super::head_upsert::Placement;
+use crate::access_log::intake::beside::BesideForm;
 use crate::db::server_version::FindOrStore;
 use crate::storage::error::StorageError;
 use crate::storage::sql_text::{SqlText, Token};
@@ -138,7 +139,7 @@ type Shape = (
     Vec<Option<usize>>,
     FindOrStore,
     bool,
-    Option<FindOrStore>,
+    Option<BesideForm>,
 );
 
 /// The create statements' texts by [`Shape`]. A create commits the same two
@@ -150,7 +151,7 @@ static TEXTS: LazyLock<Mutex<BTreeMap<Shape, Arc<str>>>> = LazyLock::new(Mutex::
 /// otherwise `build`'s text.
 pub(super) fn query<'q>(
     (members, plan): (&[SetMember<'_>], &SharedPlan),
-    (fence, create, intake): (bool, bool, Option<FindOrStore>),
+    (fence, create, intake): (bool, bool, Option<BesideForm>),
     build: impl FnOnce() -> String,
 ) -> sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments> {
     if !create {

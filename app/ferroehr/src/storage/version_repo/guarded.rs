@@ -19,6 +19,7 @@
 use serde_json::Value;
 
 use super::audit_shared::SharedPlan;
+use crate::access_log::intake::beside::BesideForm;
 use crate::db::server_version::FindOrStore;
 use crate::storage::error::StorageError;
 
@@ -121,8 +122,8 @@ impl Unread {
 impl Guard {
     /// The form of the intake the statement carries on the server `conn`
     /// reached, `None` when it carries none.
-    pub(super) fn intake_form(&self, conn: &sqlx::PgConnection) -> Option<FindOrStore> {
-        self.intake.as_ref().map(|_| FindOrStore::of(conn))
+    pub(super) fn intake_form(&self, conn: &sqlx::PgConnection) -> Option<BesideForm> {
+        self.intake.as_ref().map(|intake| intake.form(conn))
     }
 
     /// `query` with the leading placeholders bound: the fence check's, the
