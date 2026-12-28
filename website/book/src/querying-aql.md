@@ -243,8 +243,8 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   `2026-06-01`. A value without an offset is read in the time zone of the database
   server. openEHR does not say how a partial date or one without an offset
   compares; this reading is FerroEHR's own. On a path that holds a date/time alone,
-  such as `c/context/start_time`, a string that is no ISO 8601 date/time is refused
-  with a 400.
+  such as `c/context/start_time`, a string that is no ISO 8601 date/time, or names
+  a day or an hour that does not exist (`2026-02-30`), is refused with a 400.
 - **A text such as `2026` or `104500` may be a date and a time.** The stored
   value decides: `= '2026'` finds a `DV_DATE` of 2026, a `DV_TIME` of 20:26 and
   the text `2026`. `'2026-05'` is a month and no time: for 20:26 five hours
@@ -313,7 +313,8 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   refused with a 400 that names the function. Every value may stand where a
   function takes a text, a number as it is written.
 - **A function without a result answers `null`**, so one stored value never
-  fails the whole query: `MOD(x, 0)`, and `SUBSTRING` with a length below 0. A
+  fails the whole query: `MOD(x, 0)`, `SUBSTRING` with a position below 1 or a length
+  below 0, and `SUBSTRING` or `ROUND` with a fraction where an Integer stands. A
   comparison with it is unknown and keeps no row. AQL 1.1.0 does not say what
   these answer; this is FerroEHR's own decision.
 - **`LIKE` and the string functions read a time the server recorded**

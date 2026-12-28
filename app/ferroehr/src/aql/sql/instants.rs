@@ -75,20 +75,7 @@ pub(super) fn at_the_instants(search: &Expr, texts: &[&str]) -> Option<Expr> {
 /// The first day whose texts may name the instant of the date or date-time
 /// `text`, and the day after the last one; `None` for a text that names no day.
 fn days(text: &str) -> Option<(Day, Day)> {
-    if temporal_kinds(text)? == TemporalKinds::Time {
-        return None;
-    }
-    let (date, time) = match text.split_once(['T', 't', ' ']) {
-        Some((date, time)) => (date, time),
-        None => (text, ""),
-    };
-    let digits: String = date.chars().filter(char::is_ascii_digit).collect();
-    let field = |from: usize| match digits.get(from..from + 2) {
-        Some(field) => field.parse::<i8>().ok(),
-        None => Some(1),
-    };
-    let day = Date::new(digits.get(..4)?.parse().ok()?, field(4)?, field(6)?).ok()?;
-
+    let (day, time) = calendar_day(text)?;
     let zone = time.find(['Z', 'z', '+', '-']);
     let (clock, zone) = zone.map_or((time, None), |at| {
         let (clock, zone) = time.split_at(at);
@@ -105,6 +92,35 @@ fn days(text: &str) -> Option<(Day, Day)> {
         moved(day, (utc - reach).div_euclid(DAY)),
         moved(day, (utc + reach).div_euclid(DAY) + 1),
     ))
+}
+
+/// Whether `text` is a time of the day, or a date or a date-time of the
+/// calendar, reduced precision included: `2026-02-30` and `2026-06-01T25:00`
+/// have the shape of one and name none.
+pub(super) fn names_moment(text: &str) -> bool {
+    let time = |text: &str| temporal_kinds(text) == Some(TemporalKinds::Time);
+    time(text)
+        || calendar_day(text)
+            .is_some_and(|(_, clock)| clock.is_empty() || time(&format!("T{clock}")))
+}
+
+/// The day of the date or date-time `text`, the first one of a month or a year,
+/// and the text of its time; `None` for a text that names no day.
+fn calendar_day(text: &str) -> Option<(Date, &str)> {
+    if temporal_kinds(text)? == TemporalKinds::Time {
+        return None;
+    }
+    let (date, time) = match text.split_once(['T', 't', ' ']) {
+        Some((date, time)) => (date, time),
+        None => (text, ""),
+    };
+    let digits: String = date.chars().filter(char::is_ascii_digit).collect();
+    let field = |from: usize| match digits.get(from..from + 2) {
+        Some(field) => field.parse::<i8>().ok(),
+        None => Some(1),
+    };
+    let day = Date::new(digits.get(..4)?.parse().ok()?, field(4)?, field(6)?).ok()?;
+    Some((day, time))
 }
 
 /// The minutes `hh`, `hhmm…` or `hh:mm…` names, zero for a part it leaves out.
@@ -180,7 +196,39 @@ fn basic((year, month, day): Day) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{MOST_WINDOWS, basic, days, enterable, extended, ranges};
+    use super::{MOST_WINDOWS, basic, days, enterable, extended, names_moment, ranges};
+
+    /// A date/time literal is one the calendar and the clock have (QUERY master03
+    /// §Dates and Times).
+    #[test]
+    fn a_moment_is_one_the_calendar_and_the_clock_have() {
+        for text in [
+            "2026",
+            "2026-06",
+            "2028-02-29",
+            "20260601",
+            "2026-06-01T10",
+            "2026-06-01T10:30:00.5+02:00",
+            "20260601T103000Z",
+            "2026-06-01 10:30",
+            "10:30",
+            "T1030",
+        ] {
+            assert!(names_moment(text), "{text}");
+        }
+        for text in [
+            "2026-02-30",
+            "2026-13",
+            "2026-02-29",
+            "2026-06-01T25:00",
+            "2026-06-01T10:60",
+            "104500",
+            "alpha",
+            "",
+        ] {
+            assert!(!names_moment(text), "{text}");
+        }
+    }
 
     /// Every text of the instant of a literal lies in its range: another
     /// offset, the basic format, a reduced precision and a date alone.
