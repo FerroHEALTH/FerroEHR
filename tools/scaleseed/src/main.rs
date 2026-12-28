@@ -206,10 +206,10 @@ async fn main() -> anyhow::Result<()> {
                 samples,
                 budget_ms,
             };
-            lookup::seed(&pool, target).await?;
+            let issuer = lookup::issuer(&pool).await?;
+            lookup::seed(&pool, &issuer, target).await?;
             if !seed_only {
-                let source = svc.party_source("scaleseed");
-                let figures = lookup::measure(&pool, &source, target, &out).await?;
+                let figures = lookup::measure(&pool, &issuer, target, &out).await?;
                 eprintln!(
                     "scaleseed: the lookup p99 is {:.3} ms against a budget of {} ms ({}); \
                      report written to {}",

@@ -24,11 +24,12 @@ commit path writes, checks it, and measures it (#5090). It is never shipped.
 - **`lookup` times the login lookup (#5087).** It seeds the binding side
   table with bound persons, groups and memberships in the rows the commit path
   derives (keys derived from each ordinal, so a seeded store is asked for keys
-  that exist), runs `VACUUM (ANALYZE)`, and times `LocalPartySource::read`,
-  the lookup the server makes, against the 2 ms p99 budget. `--seed-only` seeds
-  and times nothing; `scripts/perf/party-lookup.sh` uses it on a quickstart
-  store. A store already holding the seed is reused, one of another size is
-  refused.
+  that exist) under an issuer whose key space the store records `active`, since
+  a running server deletes the rows of any other. It runs `VACUUM (ANALYZE)`
+  and times `LocalPartySource::read`, the lookup the server makes, with no copy
+  held, against the 2 ms p99 budget. `--seed-only` seeds and times nothing;
+  `scripts/perf/party-lookup.sh` uses it on a quickstart store. A store already
+  holding the seed is reused, one of another size is refused.
 - **`groups` weighs a SCIM Group at its cap (#5015).** It provisions the
   Users and builds one Group to `--members` (5 000, `[scim]
   max_group_members`) one member per change, through `provision_user` and

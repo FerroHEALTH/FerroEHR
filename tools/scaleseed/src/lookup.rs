@@ -8,7 +8,9 @@
 //! The seed writes the rows the commit path derives from a professional
 //! `PERSON` and a `GROUP` of the mapped templates straight into
 //! `party.binding_identifier` and `party.binding_membership`, as the lookup's
-//! integration test does, then runs `VACUUM (ANALYZE)`. Each person's key and
+//! integration test does, then runs `VACUUM (ANALYZE)`. The keys sit under an
+//! issuer whose key space the store records `active` ([`issuer`]), since a key
+//! under any other binds no login (#8564). Each person's key and
 //! each group's `externalId` are derived from its ordinal, so a run on a seeded
 //! store asks for keys that exist. The measurement calls
 //! [`LocalPartySource::read`], the lookup the server makes, with no cache: the
@@ -20,13 +22,16 @@ use std::path::Path;
 use std::time::Instant;
 
 use anyhow::{Context as _, bail};
+use ferroehr::config::binding::PartyBindingConfig;
+use ferroehr::party_binding::fill::Lease;
+use ferroehr::party_binding::key_space::{self, KeySpaceState};
 use ferroehr::party_binding::source::LocalPartySource;
 use sqlx::PgPool;
 
-/// The identifier issuer the seeded keys sit under.
-pub(crate) const KEY_ISSUER: &str = "urn:example:scaleseed:login";
+/// The identifier issuer the seeded keys sit under in a store no server ran on.
+const KEY_ISSUER: &str = "urn:example:scaleseed:login";
 /// The issuer the seeded groups' `externalId`s sit under.
-pub(crate) const GROUP_ISSUER: &str = "urn:example:scaleseed:groups";
+const GROUP_ISSUER: &str = "urn:example:scaleseed:groups";
 /// The type of every seeded key.
 const KEY_TYPE: &str = "guid";
 /// The groups each seeded person belongs to.
@@ -45,7 +50,38 @@ pub(crate) struct Target {
     pub(crate) budget_ms: f64,
 }
 
-/// Seeds the side table, unless it already holds this seed.
+/// The issuer the seeded keys sit under: the first whose key space the store
+/// records `active`.
+///
+/// A running server deletes the rows of a key space it does not name, so the
+/// seed takes one the server recorded. A store that records none is prepared
+/// for `KEY_ISSUER` as a server naming it prepares its store at boot
+/// ([`Lease::take`]).
+///
+/// # Errors
+/// When the store cannot be read or prepared, or records key spaces of which
+/// none is `active`.
+pub(crate) async fn issuer(pool: &PgPool) -> anyhow::Result<String> {
+    let spaces = key_space::list(pool).await.context("read the key spaces")?;
+    if spaces.is_empty() {
+        let mapping = PartyBindingConfig::default()
+            .sections()
+            .binding_mapping(&[KEY_ISSUER.to_owned()], "ADMIN")
+            .context("compile the party mapping")?;
+        let lease = Lease::take(pool, &mapping, uuid::Uuid::now_v7())
+            .await
+            .context("record the key space")?;
+        lease.release().await.context("release the lease")?;
+        return Ok(KEY_ISSUER.to_owned());
+    }
+    spaces
+        .into_iter()
+        .find(|space| space.state == KeySpaceState::Active)
+        .map(|space| space.issuer)
+        .context("the store records no active key space to seed keys under")
+}
+
+/// Seeds the side table under `issuer`, unless it already holds this seed.
 ///
 /// # Errors
 /// When a statement fails, or a store already holds a seed of another size.
@@ -53,11 +89,13 @@ pub(crate) struct Target {
     clippy::disallowed_methods,
     reason = "a seeding tool beside the server: it serves no request, so no request checkout applies"
 )]
-pub(crate) async fn seed(pool: &PgPool, target: Target) -> anyhow::Result<()> {
+pub(crate) async fn seed(pool: &PgPool, issuer: &str, target: Target) -> anyhow::Result<()> {
     let held: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM party.binding_identifier WHERE selector = 'key' AND issuer = $1",
+        "SELECT count(*) FROM party.binding_identifier WHERE selector = 'key' AND issuer = $1 \
+           AND identifier_type = $2",
     )
-    .bind(KEY_ISSUER)
+    .bind(issuer)
+    .bind(KEY_TYPE)
     .fetch_one(pool)
     .await
     .context("count the seeded persons")?;
@@ -81,7 +119,7 @@ pub(crate) async fn seed(pool: &PgPool, target: Target) -> anyhow::Result<()> {
                 datemultirange(daterange(NULL, NULL)) \
          FROM generate_series(1, $3::bigint) AS n",
     )
-    .bind(KEY_ISSUER)
+    .bind(issuer)
     .bind(KEY_TYPE)
     .bind(target.persons)
     .execute(&mut *tx)
@@ -126,14 +164,14 @@ pub(crate) async fn seed(pool: &PgPool, target: Target) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Times `target.samples` lookups of seeded keys through `source`, after a
-/// warm-up of the same size, and writes `report.json` and `report.md` to `out`.
+/// Times `target.samples` lookups of seeded keys under `issuer`, after a warm-up
+/// of the same size, and writes `report.json` and `report.md` to `out`.
 ///
 /// # Errors
 /// When a lookup fails or finds no party, or the report cannot be written.
 pub(crate) async fn measure(
     pool: &PgPool,
-    source: &LocalPartySource,
+    issuer: &str,
     target: Target,
     out: &Path,
 ) -> anyhow::Result<Figures> {
@@ -152,12 +190,14 @@ pub(crate) async fn measure(
     .fetch_all(pool)
     .await
     .context("derive the keys to look up")?;
+    // This source holds no copy, so a timed lookup reads the store as its warm-up did.
+    let source = LocalPartySource::new(pool.clone(), "scaleseed");
     let mut timings = Vec::with_capacity(target.samples);
     for round in 0..2 {
         for (ordinal, key) in &keys {
             let started = Instant::now();
             let found = source
-                .read(KEY_ISSUER, KEY_TYPE, key, Some(GROUP_ISSUER), &today)
+                .read(issuer, KEY_TYPE, key, Some(GROUP_ISSUER), &today)
                 .await
                 .with_context(|| format!("look up the key of person {ordinal}"))?;
             let elapsed = started.elapsed();
@@ -267,4 +307,60 @@ fn write(out: &Path, target: Target, figures: &Figures) -> anyhow::Result<()> {
     ]
     .join("\n");
     std::fs::write(out.join("report.md"), md).context("write report.md")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{KEY_ISSUER, Lease, PartyBindingConfig, Target, issuer, measure, seed};
+
+    /// A seed small enough for a test.
+    const SMALL: Target = Target {
+        persons: 40,
+        groups: 7,
+        samples: 40,
+        budget_ms: 2.0,
+    };
+
+    /// Times lookups in `pool` under `issuer`, each of which finds its key.
+    async fn times(pool: &sqlx::PgPool, issuer: &str) {
+        let out = std::env::temp_dir().join(format!("scaleseed-{}", uuid::Uuid::now_v7()));
+        let figures = measure(pool, issuer, SMALL, &out)
+            .await
+            .expect("every seeded key binds one person");
+        assert_eq!(figures.samples, SMALL.samples);
+        std::fs::remove_dir_all(&out).expect("the report goes");
+    }
+
+    /// Beside a running server the keys sit under the issuer it names, and
+    /// still bind after the server tended its key spaces (#8564).
+    #[tokio::test]
+    async fn keys_seeded_beside_a_server_bind_after_it_tends_its_key_spaces() {
+        let db = testkit::db().await.expect("testkit database");
+        let pool = db.pool();
+        let named = "urn:example:basic-user";
+        let mapping = PartyBindingConfig::default()
+            .sections()
+            .binding_mapping(&[named.to_owned()], "ADMIN")
+            .expect("the default mapping");
+        let server = Lease::take(&pool, &mapping, uuid::Uuid::now_v7())
+            .await
+            .expect("the server boots");
+        let under = issuer(&pool).await.expect("an issuer");
+        assert_eq!(under, named);
+        seed(&pool, &under, SMALL).await.expect("the seed");
+        server.tend().await.expect("the server tends");
+        times(&pool, &under).await;
+    }
+
+    /// A store no server ran on records the seed's own issuer.
+    #[tokio::test]
+    async fn keys_seeded_into_a_store_no_server_ran_on_bind() {
+        let db = testkit::db().await.expect("testkit database");
+        let pool = db.pool();
+        let under = issuer(&pool).await.expect("an issuer");
+        assert_eq!(under, KEY_ISSUER);
+        seed(&pool, &under, SMALL).await.expect("the seed");
+        assert_eq!(issuer(&pool).await.expect("again"), KEY_ISSUER);
+        times(&pool, &under).await;
+    }
 }
