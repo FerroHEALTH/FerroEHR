@@ -1600,6 +1600,81 @@ async fn request_ids_and_version_uids_add_no_token_and_stay_searchable() {
     );
 }
 
+/// A record that is no access to an EHR is found by the request it names, by
+/// its id and by the entity type of a request (BALP 1.1.4
+/// `entity:transaction`), written from the text of its tokens, by the ids an
+/// earlier write learned, and from its text in one batch behind a sign-in, whose
+/// document names no request and which neither search finds.
+#[tokio::test]
+async fn a_party_read_is_found_by_its_request_and_a_sign_in_is_not() {
+    use ferroehr::system_log::store::{AuditCriterion, AuditElement, AuditToken, AuditTokenSystem};
+
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let store = store_over(&pool);
+    let read = |user: &str, request: &str| {
+        let mut event = read_event("2026-07-10T09:00:00Z".parse().expect("timestamp"));
+        user.clone_into(&mut event.user_id);
+        event.request_id = Some(request.to_owned());
+        event
+    };
+    for request in ["req-text", "req-learned"] {
+        store
+            .insert(&read("alice", request), None)
+            .await
+            .expect("a write of one record");
+    }
+    let mut login = AuditEvent::new(
+        EventActionCode::Execute,
+        ObjectClass::Authentication,
+        EventOutcome::Success,
+    );
+    login.event_type = Some(EventType::Login);
+    "alice".clone_into(&mut login.user_id);
+    login.request_id = Some("req-login".to_owned());
+    store
+        .insert_batch(
+            &[
+                record(&login, None),
+                record(&read("bob", "req-batch"), None),
+            ],
+            &[],
+        )
+        .await
+        .expect("a write of two records");
+
+    let documents = served(&store).await;
+    assert_eq!(documents.len(), 4, "{documents:?}");
+    let by = |element, system, code: &str| {
+        let code = Some(code.to_owned());
+        AuditCriterion::Element(element, vec![AuditToken { system, code }])
+    };
+    for (request, named) in [
+        ("req-text", true),
+        ("req-learned", true),
+        ("req-batch", true),
+        ("req-login", false),
+    ] {
+        let criterion = by(
+            AuditElement::EntityIdentifier,
+            AuditTokenSystem::Any,
+            request,
+        );
+        assert_eq!(
+            finds_what_the_documents_say(&store, &documents, criterion).await,
+            named,
+            "{request}"
+        );
+    }
+    let entity_types = AuditTokenSystem::Named(
+        "https://profiles.ihe.net/ITI/BALP/CodeSystem/BasicAuditEntityType".to_owned(),
+    );
+    let criterion = by(AuditElement::EntityType, entity_types, "XrequestId");
+    let naming = documents.iter().filter(|d| criterion.matches(d)).count();
+    assert_eq!(naming, 3, "the three reads name a request: {documents:?}");
+    assert!(finds_what_the_documents_say(&store, &documents, criterion).await);
+}
+
 /// Retention removes the search tokens no remaining record names, among them
 /// the request id token an older record carries (#4524), keeps a token a
 /// live record names, and the chain verifies records written before and

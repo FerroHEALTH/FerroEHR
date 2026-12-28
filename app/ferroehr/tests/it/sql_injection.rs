@@ -534,6 +534,8 @@ const CORPUS: &[&str] = &[
     "SELECT e/ehr_id/value FROM EHR e NOT CONTAINS VERSION v[commit_audit/system_id = 'x'] \
      CONTAINS COMPOSITION c",
     "SELECT f/name/value FROM FOLDER f NOT CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c",
+    "SELECT e/ehr_id/value FROM EHR e NOT CONTAINS FOLDER f CONTAINS COMPOSITION c",
+    "SELECT c/name/value FROM EHR e CONTAINS ((FOLDER f CONTAINS COMPOSITION c) OR COMPOSITION d)",
     "SELECT c/name/value FROM COMPOSITION c WHERE c/context/start_time/value > '2020-01-01'",
     "SELECT c/name/value FROM COMPOSITION c[context/setting/value = 'x'] WHERE c/name/value MATCHES {'a','b'}",
     "SELECT c/name/value FROM COMPOSITION c[links/meaning/value = links/type/value]",
@@ -673,6 +675,9 @@ const ALIAS_PATTERNS: &[&str] = &[
     r"^(b|w)[0-9]+_(n|one)$",
     r"^b[0-9]+_n(_pin)?_head$",
     r"^n[0-9]+_s$",
+    // The FOLDER rows whose references are read (`aql::sql::from`,
+    // `folder_items_exists`), named after the alias of the FOLDER.
+    r"^([nxb][0-9]+|b[0-9]+_n)_items_sf$",
     r"^va[0-9]+(_(n|e))?$",
     // The entry of a streaming statement (`aql::sql::entry`) and the walk its
     // aggregates share (`aql::sql::select`).

@@ -283,6 +283,14 @@ fn one(owner: &str, attr: &RmAttribute, whole: &Map<String, Value>) -> Value {
             ("DV_TIME", "value") => "00:00:00",
             ("DV_DATE_TIME", "value") => "2000-01-01T00:00:00",
             ("DV_DURATION", "value") => "PT0S",
+            // BASE master05 §Syntaxes: these are read by a grammar, which `-` is not in.
+            ("HIER_OBJECT_ID" | "ISO_OID" | "INTERNET_ID", "value") => "0",
+            ("OBJECT_VERSION_ID", "value") => "0::0::1",
+            ("VERSION_TREE_ID", "value") => "1",
+            ("UUID", "value") => "00000000-0000-0000-0000-000000000000",
+            ("ARCHETYPE_ID", "value") => "openEHR-EHR-ELEMENT.any.v1",
+            // `Scheme_valid`.
+            ("DV_EHR_URI", "value") => "ehr:/",
             (_, "formalism") => "HL7:PIVL",
             (_, "namespace") => "local",
             (_, "type") => "ANY",
