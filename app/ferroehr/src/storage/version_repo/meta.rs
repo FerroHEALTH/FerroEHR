@@ -37,7 +37,7 @@ pub const ALL_VERSION_META_SQL: &str = concat!(
     "SELECT v.ehr_id, v.kind, v.sys_version, v.trunk_version, v.branch_number, ",
     "v.branch_version, v.creating_system_id, v.lifecycle_state, ",
     "a.system_id, a.change_type, a.description, a.committer, a.attestation, ",
-    "a.time_committed, att.attestations, ",
+    "a.time_committed, a.change_type_text, att.attestations, ",
     "h.restricted_at IS NOT NULL AS restricted ",
     "FROM version v JOIN vo_head h ON h.vo_id = v.vo_id ",
     audit_of_version!(),
@@ -83,6 +83,8 @@ pub struct VersionMeta {
     pub audit_system_id: String,
     /// The version audit's numeric `audit_change_type` group code.
     pub audit_change_type: String,
+    /// The text stated beside it, where it is not openEHR's rubric.
+    pub audit_change_type_text: Option<String>,
     /// The canonical `DV_TEXT` fragment of the version audit's description,
     /// when the committer supplied one.
     pub audit_description: Option<Value>,
@@ -129,6 +131,7 @@ pub async fn all_version_meta(
                 lifecycle_state: row.try_get("lifecycle_state")?,
                 audit_system_id: row.try_get("system_id")?,
                 audit_change_type: row.try_get("change_type")?,
+                audit_change_type_text: row.try_get("change_type_text")?,
                 audit_description: row.try_get("description")?,
                 audit_committer: row.try_get("committer")?,
                 audit_attestation: row.try_get("attestation")?,

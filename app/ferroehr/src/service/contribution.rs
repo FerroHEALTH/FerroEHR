@@ -23,13 +23,12 @@ use crate::db::acquire::acquire;
 use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
-use crate::service::admin::access_repair::SETTINGS;
 use crate::service::demographic::validate::Container;
 use crate::service::ehr::kind_rules::reject_duplicate_singleton;
 use crate::service::ehr::status::SubjectColumns;
 use crate::storage::version_repo::gate::{self, Ask, Gate, Shape};
 use crate::system_log::categories::AccessedContent;
-use crate::system_log::event::{AccessDomain, AuditEvent, EventActionCode};
+use crate::system_log::event::AccessDomain;
 use crate::system_log::recorder::WriteFacts;
 use crate::versioning::Kind;
 use crate::versioning::attestation::PendingAttest;
@@ -312,7 +311,7 @@ async fn write_contribution(
         }
         _ => false,
     };
-    let act = settings_act(cx, ehr_id, &write.changes);
+    let act = ehr_id.and_then(|id| cx.settings_act(id, &write.changes));
     let mut conn = cx.recorded_conn(domain_pool(cx, party_only)).await?;
     let mut tx = conn.begin().await?;
     // The content-write gate, under a row lock (RM ehr master04 §EHR Active
@@ -387,24 +386,6 @@ async fn write_contribution(
     };
     cx.commit_recorded(tx, &facts, records).await?;
     Ok(outcome)
-}
-
-/// The access record of the change of the settings, when `changes` hold a version of
-/// the `EHR_ACCESS` of `ehr_id`, stamped before the commit it is written with.
-fn settings_act(
-    cx: &FerroEhrService,
-    ehr_id: Option<EhrId>,
-    changes: &[(AuditInput, Change)],
-) -> Option<AuditEvent> {
-    let ehr_id = ehr_id.filter(|_| cx.audit_enabled())?;
-    changes
-        .iter()
-        .find(|(_, change)| change.kind() == Kind::EhrAccess)?;
-    // NOTE: our own design (#8361), a CONTRIBUTION names no settings in its own record, so the
-    // act is recorded beside it, and a replay after a restore finds what it withdrew.
-    let mut act = cx.mark_record(EventActionCode::Update, ehr_id, None, SETTINGS);
-    crate::system_log::stamp_origin(&mut act);
-    Some(act)
 }
 
 /// The CONTRIBUTION's uid and audit, and each `UPDATE_VERSION` read exactly
@@ -722,6 +703,7 @@ async fn create_change(
         template_id,
         signature: v.signature.clone(),
         lifecycle_state: Some(v.lifecycle_state.clone()),
+        lifecycle_text: v.lifecycle_text.clone(),
         attestations: v.attestations.clone(),
         notices,
         other_input_version_uids: v.other_input_version_uids.clone(),
@@ -768,6 +750,7 @@ async fn modify_change(
         template_id,
         signature: v.signature.clone(),
         lifecycle_state: Some(v.lifecycle_state.clone()),
+        lifecycle_text: v.lifecycle_text.clone(),
         attestations: v.attestations.clone(),
         notices,
         other_input_version_uids: v.other_input_version_uids.clone(),

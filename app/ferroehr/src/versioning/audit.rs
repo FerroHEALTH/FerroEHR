@@ -12,9 +12,9 @@
 //! group). The wire form of the change type is its **numeric group code**
 //! (`AUDIT_DETAILS.Change_type_valid` requires `change_type.defining_code` to
 //! be a member of the openEHR `audit_change_type` group, e.g. `"249"`, not the
-//! rubric `"creation"`); the numeric code is stored and the human rubric is
-//! resolved from the `openehr-term` bundle at the render edge, never a
-//! hardcoded rubric.
+//! rubric `"creation"`); the numeric code is stored, with the text a committer
+//! stated beside it where that is not the English rubric the `openehr-term`
+//! bundle gives (`crate::versioning::coded`).
 
 #![expect(
     clippy::disallowed_types,
@@ -184,6 +184,8 @@ pub(crate) struct AuditInput {
     /// The numeric `audit_change_type` group code (`249`/`251`/`523`/…) — never
     /// a rubric string (`AUDIT_DETAILS.Change_type_valid`).
     pub(crate) change_type: String,
+    /// The text stated beside it, where it is not openEHR's rubric.
+    pub(crate) change_type_text: Option<String>,
     /// `AUDIT_DETAILS.description` (0..1) as its RM value — whole, because the
     /// attribute's `DV_CODED_TEXT` subtype carries a `defining_code` a bare
     /// string would discard (RM common
@@ -252,6 +254,7 @@ impl AuditInput {
             .cloned();
         Ok(Self {
             system_id,
+            change_type_text: CHANGE_TYPE.text(&change_type, &base.change_type.value),
             change_type,
             server_description: stated.is_none(),
             // The wire types `description` as `DV_TEXT`
@@ -289,6 +292,7 @@ impl AuditInput {
                 .system_id
                 .clone()
                 .unwrap_or_else(|| default_system_id.to_owned()),
+            change_type_text: CHANGE_TYPE.text(&change_type, &update.change_type.value),
             change_type,
             description: update.description.clone(),
             server_description: false,
@@ -307,7 +311,10 @@ impl AuditInput {
     ) -> Result<Self, ServiceError> {
         decoded(
             &meta.audit_system_id,
-            &meta.audit_change_type,
+            (
+                &meta.audit_change_type,
+                meta.audit_change_type_text.as_ref(),
+            ),
             meta.audit_description.as_ref(),
             &meta.audit_committer,
             meta.audit_attestation.as_ref(),
@@ -349,6 +356,7 @@ impl AuditInput {
                 shared_description,
             ),
             change_type: &self.change_type,
+            change_type_text: self.change_type_text.as_deref(),
             description,
             committer,
             attestation: self.attestation.as_ref().map(|parts| parts.fragment()),
@@ -361,12 +369,11 @@ impl AuditInput {
     /// else a plain [`AuditDetails::AuditDetails`]. `change_type` is the stored
     /// numeric `audit_change_type` group code; the `DV_CODED_TEXT` carries it as
     /// `defining_code.code_string` (`AUDIT_DETAILS.Change_type_valid`) with the
-    /// group rubric — resolved from the `openehr-term` bundle — as its `value`.
+    /// text the committer stated, else the group rubric, as its `value`.
     pub(crate) fn typed(&self, time_committed: &jiff::Timestamp) -> AuditDetails {
         let system_id = self.system_id.clone();
         let time_committed = dv_date_time(time_committed);
-        let change_type =
-            openehr_coded_text(&self.change_type, change_type_rubric(&self.change_type));
+        let change_type = CHANGE_TYPE.served(&self.change_type, self.change_type_text.as_deref());
         let description = self.description.clone();
         let committer = self.committer.clone();
         match &self.attestation {
@@ -408,6 +415,8 @@ pub(crate) struct StoredAudit {
     pub(crate) system_id: String,
     /// The numeric `audit_change_type` group code.
     pub(crate) change_type: String,
+    /// The text stated beside it, where it is not openEHR's rubric.
+    pub(crate) change_type_text: Option<String>,
     /// The canonical `DV_TEXT` fragment of the description, when one was given.
     pub(crate) description: Option<Value>,
     /// The canonical `PARTY_PROXY` of the committer.
@@ -427,7 +436,7 @@ impl StoredAudit {
     pub(crate) fn decode(&self) -> Result<AuditInput, ServiceError> {
         decoded(
             &self.system_id,
-            &self.change_type,
+            (&self.change_type, self.change_type_text.as_ref()),
             self.description.as_ref(),
             &self.committer,
             self.attestation.as_ref(),
@@ -438,7 +447,7 @@ impl StoredAudit {
 /// The commit audit the stored audit columns hold.
 fn decoded(
     system_id: &str,
-    change_type: &str,
+    (change_type, change_type_text): (&str, Option<&String>),
     description: Option<&Value>,
     committer: &Value,
     attestation: Option<&Value>,
@@ -446,6 +455,7 @@ fn decoded(
     Ok(AuditInput {
         system_id: system_id.to_owned(),
         change_type: change_type.to_owned(),
+        change_type_text: change_type_text.cloned(),
         description: description.map(decode_description).transpose()?,
         server_description: false,
         committer: party_proxy(committer)?,

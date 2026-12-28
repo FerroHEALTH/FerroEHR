@@ -113,6 +113,8 @@ pub(crate) struct ImportVersion {
     pub(crate) other_input_version_uids: Vec<String>,
     /// The wrapped original's resolved `version_lifecycle_state` code.
     pub(crate) lifecycle_state: String,
+    /// The original's text beside it, where it is not openEHR's rubric.
+    pub(crate) lifecycle_state_text: Option<String>,
     /// The wrapped original's own `VERSION.contribution` `OBJECT_REF` (1..1) —
     /// a reference into the SOURCE system's contribution set, preserved
     /// verbatim (master06 §Committal and Audits).
@@ -576,7 +578,10 @@ async fn import_one_version(
             other_input_version_uids: &version.other_input_version_uids,
             contribution: version.contribution.clone(),
             commit_audit: version.commit_audit.clone(),
-            lifecycle_state: &version.lifecycle_state,
+            lifecycle_state: (
+                &version.lifecycle_state,
+                version.lifecycle_state_text.as_deref(),
+            ),
             data: &served,
             // The received original's own attestations are attributes of
             // `item`, so they ride inside the wrapper's signed form (master06
@@ -606,6 +611,7 @@ async fn import_one_version(
             branch_number,
             branch_version,
             lifecycle_state: &version.lifecycle_state,
+            lifecycle_state_text: version.lifecycle_state_text.as_deref(),
             creating_system_id: &version.creating_system_id,
             preceding_version_uid: version.preceding_version_uid.as_deref(),
             other_input_version_uids: &version.other_input_version_uids,

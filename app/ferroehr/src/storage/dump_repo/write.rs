@@ -31,14 +31,14 @@ macro_rules! insert_audits {
         concat!(
             "WITH t AS ( \
              SELECT * FROM unnest($1::uuid[], $2::text[], $3::text[], $4::text[], $5::jsonb[], \
-             $6::jsonb[], $7::jsonb[], $8::text[]) \
+             $6::jsonb[], $7::jsonb[], $8::text[], $9::text[]) \
              AS t(id, time_committed, system_id, change_type, description, committer, attestation, \
-             part)), ",
+             part, change_type_text)), ",
             $shared,
             " INSERT INTO commit_audit_facts (id, time_committed, shared, change_type, description, \
-             committer, attestation) \
+             committer, attestation, change_type_text) \
              SELECT t.id, t.time_committed::timestamptz, s.id, t.change_type, t.description, \
-             t.committer, t.attestation \
+             t.committer, t.attestation, t.change_type_text \
              FROM t ",
             $join,
             " s ON s.digest = sha256(convert_to(t.part, 'UTF8'))"
@@ -137,6 +137,10 @@ pub async fn insert_audits(
     let times: Vec<&str> = audits.iter().map(|a| a.time_committed.as_str()).collect();
     let systems: Vec<&str> = audits.iter().map(|a| a.system_id.as_str()).collect();
     let changes: Vec<&str> = audits.iter().map(|a| a.change_type.as_str()).collect();
+    let change_texts: Vec<Option<&str>> = audits
+        .iter()
+        .map(|a| a.change_type_text.as_deref())
+        .collect();
     let descriptions: Vec<Option<&Value>> = audits.iter().map(|a| a.description.as_ref()).collect();
     let committers: Vec<&Value> = audits.iter().map(|a| &a.committer).collect();
     let attestations: Vec<Option<&Value>> = audits.iter().map(|a| a.attestation.as_ref()).collect();
@@ -160,6 +164,7 @@ pub async fn insert_audits(
         .bind(committers)
         .bind(attestations)
         .bind(parts)
+        .bind(change_texts)
         .execute(tx)
         .await?;
     Ok(())

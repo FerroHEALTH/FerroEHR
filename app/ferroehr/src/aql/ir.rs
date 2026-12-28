@@ -223,8 +223,8 @@ pub enum VersionField {
     /// `commit_audit/change_type/defining_code/code_string` — the stored
     /// numeric group code (e.g. `"249"`).
     ChangeType,
-    /// `commit_audit/change_type/value` — the rubric (e.g. `"creation"`),
-    /// rendered from the openEHR `audit_change_type` group.
+    /// `commit_audit/change_type/value` — the text its committer stated, else
+    /// the English rubric of the openEHR `audit_change_type` group.
     ChangeTypeRubric,
     /// `commit_audit/change_type/defining_code/terminology_id/value` — the
     /// constant `openehr` terminology.
@@ -265,8 +265,8 @@ pub enum VersionField {
     /// `lifecycle_state/defining_code/code_string` — the stored numeric
     /// group code (e.g. `"532"`).
     LifecycleState,
-    /// `lifecycle_state/value` — the rubric (e.g. `"complete"`), rendered
-    /// from the openEHR `version_lifecycle_state` group.
+    /// `lifecycle_state/value` — the text its committer stated, else the
+    /// English rubric of the openEHR `version_lifecycle_state` group.
     LifecycleStateRubric,
     /// `lifecycle_state/defining_code/terminology_id/value` — the constant
     /// `openehr` terminology.

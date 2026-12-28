@@ -93,6 +93,7 @@ impl FerroEhrService {
             incomplete: request.may_lack_values(),
             envelope: WriteEnvelope {
                 lifecycle_state: request.lifecycle_state.clone(),
+                lifecycle_text: request.lifecycle_text.clone(),
                 signature: request.signature.clone(),
                 attestations,
                 notices: Vec::new(),

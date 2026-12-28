@@ -12,11 +12,12 @@ use crate::storage::version_repo::head_upsert::{HeadEpisodes, HeadUpsert, Placem
 const VERSION_COLUMNS: &str = "vo_id, kind, ehr_id, sys_version, trunk_version, branch_number, \
      branch_version, lifecycle_state, creating_system_id, preceding_version_uid, contribution_id, \
      commit_audit_id, template_id, signature, signature_client_supplied, stable_compatible, body, \
-     origins, committed_at, other_input_version_uids, content_digest, content_sys_version";
+     origins, committed_at, other_input_version_uids, content_digest, content_sys_version, \
+     lifecycle_state_text";
 
 /// Writes to `sql` the version-row, head-upsert and node CTEs of one
 /// version, named `v`, `h` and `n` with the index `suffix`: the version's
-/// twenty parameters start at `first` in the order [`super::bind_version`] binds
+/// twenty-one parameters start at `first` in the order [`super::bind_version`] binds
 /// them, its node arrays at `nodes`, its episodes at `episodes` when its
 /// `placement` writes them ([`super::bind_episodes`]), and `[ehr, contribution,
 /// audit, from]` name the owning EHR, the CONTRIBUTION and audit ids and the
@@ -73,7 +74,7 @@ pub(in crate::storage::version_repo) fn version_ctes(
         .push(", ");
     list(sql, &[9, 10, 11, 12, 13, 15]);
     sql.push(", ").token(p(14)).push("::timestamptz, ");
-    list(sql, &[16, 17, 18]);
+    list(sql, &[16, 17, 18, 20]);
     sql.push(" FROM ")
         .token(from)
         .push(" RETURNING content_key ), ");

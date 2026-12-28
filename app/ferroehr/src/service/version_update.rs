@@ -143,6 +143,10 @@ pub struct WriteRequest<T = ()> {
     /// `version_lifecycle_state` code; `None` is `532|complete|` (RM common
     /// master06 §Version Lifecycle).
     pub lifecycle_state: Option<String>,
+    /// The text the caller states beside that code, or beside `523|deleted|` on
+    /// a delete, kept where it is not openEHR's rubric (RM `data_types`
+    /// `DV_CODED_TEXT`).
+    pub lifecycle_text: Option<String>,
     /// A client-supplied `VERSION.signature`, stored verbatim (RM common
     /// master06 §Digital Signature).
     pub signature: Option<String>,
@@ -165,6 +169,7 @@ impl<T> WriteRequest<T> {
             data,
             audit: None,
             lifecycle_state: None,
+            lifecycle_text: None,
             signature: None,
             attestations: Vec::new(),
             preceding: None,
@@ -201,6 +206,7 @@ impl<T> WriteRequest<T> {
             data: f(self.data)?,
             audit: self.audit,
             lifecycle_state: self.lifecycle_state,
+            lifecycle_text: self.lifecycle_text,
             signature: self.signature,
             attestations: self.attestations,
             preceding: self.preceding,

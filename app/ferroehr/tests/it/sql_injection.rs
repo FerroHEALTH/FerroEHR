@@ -601,6 +601,7 @@ const IDENTIFIERS: &[&str] = &[
     "branch_version",
     "committed_at",
     "lifecycle_state",
+    "lifecycle_state_text",
     "creating_system_id",
     "contribution_id",
     "commit_audit_id",
@@ -623,6 +624,7 @@ const IDENTIFIERS: &[&str] = &[
     // audit
     "time_committed",
     "change_type",
+    "change_type_text",
     "description",
     "committer",
     "attestation",

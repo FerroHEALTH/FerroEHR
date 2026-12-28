@@ -38,9 +38,9 @@ use crate::service::FerroEhrService;
 use crate::service::ehr::access_settings::{EhrAccessSettings, check_written_settings};
 use crate::service::response::ResourceMeta;
 use crate::storage::version_repo::read::VersionAt;
-use crate::system_log::event::EventActionCode;
+use crate::system_log::event::{AuditEvent, EventActionCode};
 use crate::versioning::Kind;
-use crate::versioning::audit::change_type;
+use crate::versioning::audit::{AuditInput, change_type};
 use crate::versioning::change::{Change, Committed, Write, WriteEnvelope};
 use crate::versioning::object_version_id::{TreeId, object_version_id};
 use crate::versioning::read::VersionRead;
@@ -51,7 +51,7 @@ const ACT: &str = "ehr-access-repair";
 
 /// The name the access record gives a commit of the settings, and the
 /// controller's read of them.
-pub(in crate::service) const SETTINGS: &str = "ehr-access";
+const SETTINGS: &str = "ehr-access";
 
 impl FerroEhrService {
     /// Replace the `EHR_ACCESS` settings of an EHR held closed by settings that
@@ -158,6 +158,27 @@ impl FerroEhrService {
             committed.tree,
             committed.time_committed,
         ))
+    }
+
+    /// The access record of the change of the settings, when `changes` hold a
+    /// version of the `EHR_ACCESS` of `ehr_id`, stamped before the commit it is
+    /// written with.
+    pub(in crate::service) fn settings_act(
+        &self,
+        ehr_id: EhrId,
+        changes: &[(AuditInput, Change)],
+    ) -> Option<AuditEvent> {
+        let written = changes
+            .iter()
+            .any(|(_, change)| change.kind() == Kind::EhrAccess);
+        if !(written && self.audit_enabled()) {
+            return None;
+        }
+        // NOTE: our own design (#8361), a CONTRIBUTION names no settings in its own record, so the
+        // act is recorded beside it, and a replay after a restore finds what it withdrew.
+        let mut act = self.mark_record(EventActionCode::Update, ehr_id, None, SETTINGS);
+        crate::system_log::stamp_origin(&mut act);
+        Some(act)
     }
 
     /// Every version of an EHR's `EHR_ACCESS`, newest first, each as its

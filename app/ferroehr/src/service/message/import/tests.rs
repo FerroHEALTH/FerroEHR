@@ -130,6 +130,22 @@ fn a_received_commit_audit_with_an_unknown_change_type_is_refused() {
     );
 }
 
+/// A control character beside a code is refused as the caller's fault: the store
+/// takes no NUL, and XML 1.0 cannot write most of the others.
+#[test]
+fn a_received_text_with_a_control_character_is_refused() {
+    for (path, named) in [
+        ("/commit_audit/change_type/value", "change_type"),
+        ("/lifecycle_state/value", "lifecycle_state"),
+    ] {
+        let mut ov = original_version(None);
+        *ov.pointer_mut(path).expect("the text") = json!("aan\0maak");
+        let err = parse_imported_version(&ov).expect_err("a control character");
+        assert!(matches!(err, ServiceError::BadRequest(_)), "{err:?}");
+        assert!(err.message().contains(named), "{}", err.message());
+    }
+}
+
 /// A malformed `other_input_version_uids` entry refuses the version, the
 /// rule the CONTRIBUTION path applies (RM common `original_version`:
 /// `Other_input_version_uids_valid`; master06 §Version Merging), and the

@@ -526,6 +526,7 @@ pub(in crate::service) fn initial_ehr_access_change() -> Change {
         template_id: None,
         signature: None,
         lifecycle_state: None,
+        lifecycle_text: None,
         attestations: Vec::new(),
         notices: Vec::new(),
         other_input_version_uids: Vec::new(),

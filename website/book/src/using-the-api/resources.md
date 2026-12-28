@@ -523,9 +523,12 @@ These things about the payload are worth calling out:
   or `666` (attestation); a code outside the group, a code of another
   terminology, a rubric in the place of the code, a mapped code and a text that
   openEHR gives another code of the group ("modification" beside `249`) are a
-  **422**. The version carries the rubric openEHR gives the code. The server
-  fills in `time_committed`, and `system_id` when you do not supply one. A
-  `system_id` that is not a string is a **400**, and an empty one a **422**.
+  **422**. Any other text is kept and served as you sent it, "aanmaak" beside
+  `249` too: the server translates nothing, whatever language a reader asks
+  for. A text with a control character is a **422**. The same holds for
+  `lifecycle_state`. The server fills in `time_committed`, and `system_id` when
+  you do not supply one. A `system_id` that is not a string is a **400**, and an
+  empty one a **422**.
 - **An audit is sent as `UPDATE_AUDIT`**, `AUDIT_DETAILS` or with no `_type`.
   An `ATTESTATION` or `UPDATE_ATTESTATION` audit is a **400**: attestations go
   in the version's `attestations` list (see below).
@@ -637,9 +640,11 @@ state* group (a **422** when it is outside it) but does not store, because no
 new version carries it.
 
 What the entry's own `commit_audit` states is kept in its attestations or in the
-contribution's audit, since no version keeps it. An attestation without a
-`description` takes the entry's. A `committer`, `description` or `system_id` that
-is in neither is a **422**, and so is a `signature`.
+contribution's audit, since no version keeps it. The text beside the entry's own
+`666` is the exception: it is checked and not kept, so state it on the
+attestation. An attestation without a `description` takes the entry's. A
+`committer`, `description` or `system_id` that is in neither is a **422**, and
+so is a `signature`.
 
 `GET /ehr/{ehr_id}/contribution/{contribution_uid}` returns **200** with the
 contribution, or **404**. Add `Prefer: resolve_refs` to get full VERSION objects

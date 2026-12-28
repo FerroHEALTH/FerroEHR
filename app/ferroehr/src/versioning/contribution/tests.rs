@@ -378,6 +378,7 @@ fn a_stored_attestation_commit_audit_round_trips() {
     let audit = AuditInput {
         system_id: "sysA.example.org".to_owned(),
         change_type: change_type::MODIFICATION.to_owned(),
+        change_type_text: None,
         description: None,
         server_description: false,
         committer: party_proxy(&committer()).expect("a canonical committer"),

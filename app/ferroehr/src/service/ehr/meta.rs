@@ -359,6 +359,7 @@ impl FerroEhrService {
         AuditInput {
             system_id: self.effective_system_id(),
             change_type: change_type.to_owned(),
+            change_type_text: None,
             description: Some(crate::versioning::audit::dv_text(description)),
             server_description: true,
             committer: crate::versioning::committer::request_committer(&self.system_id),

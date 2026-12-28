@@ -105,7 +105,10 @@ pub(crate) fn write_request<T>(
     request.preceding = preceding;
     if let Some((audit, lifecycle_state)) = merged_committal(headers, committer)? {
         request.audit = Some(audit);
-        request.lifecycle_state = lifecycle_state;
+        if let Some(stated) = lifecycle_state {
+            request.lifecycle_state = Some(stated.defining_code.code_string);
+            request.lifecycle_text = Some(stated.value);
+        }
     }
     Ok(request)
 }
@@ -132,19 +135,25 @@ fn apply_attrs(
     attrs: &Attributes,
 ) -> Result<(), ApiError> {
     let audit = audit_base_mut(commit_audit);
-    if let Some(code) = code(
+    if let Some((code, text)) = code(
         attrs,
         (H_VERSION, "lifecycle_state"),
         lifecycle_state_contradiction,
     )? {
         *lifecycle_state = lifecycle_state_coded(code);
+        if let Some(text) = text {
+            text.clone_into(&mut lifecycle_state.value);
+        }
     }
-    if let Some(code) = code(
+    if let Some((code, text)) = code(
         attrs,
         (H_AUDIT_DETAILS, "change_type"),
         change_type_contradiction,
     )? {
         *audit.change_type = change_type_coded(code);
+        if let Some(text) = text {
+            text.clone_into(&mut audit.change_type.value);
+        }
     }
     if let Some(text) = description(attrs)? {
         // The grammar carries the attribute pre-flattened as the
@@ -162,12 +171,12 @@ fn apply_attrs(
     Ok(())
 }
 
-/// The stated code of a coded attribute, given as its header and its path.
+/// The stated code of a coded attribute, given as its header and its path, and
+/// the text stated beside it.
 ///
-/// Its `value` is the rubric of that code, and the version carries the openEHR
-/// terminology's own (RM `data_types` `DV_CODED_TEXT`: "value must be the
-/// rubric"), so `value` alone names no code, and beside the code it is held to
-/// `contradiction`.
+/// Its `value` is the rubric of that code in the caller's own language (RM
+/// `data_types` `DV_CODED_TEXT`), so `value` alone names no code, and beside the
+/// code it is held to `contradiction` and kept.
 ///
 /// # Errors
 /// [`ApiError::BadRequest`] for a rubric without its code, and an empty code;
@@ -176,7 +185,7 @@ fn code<'a>(
     attrs: &'a Attributes,
     (header, attribute): (&str, &str),
     contradiction: fn(&str, &str) -> Option<String>,
-) -> Result<Option<&'a str>, ApiError> {
+) -> Result<Option<(&'a str, Option<&'a str>)>, ApiError> {
     let stated = |member: &str| attrs.get(&format!("{attribute}.{member}"));
     if let (Some(code), Some(text)) = (stated("code_string"), stated("value"))
         && let Some(why) = contradiction(code, text)
@@ -193,7 +202,7 @@ fn code<'a>(
             "the header {header} gives {attribute}.value without its {attribute}.code_string, \
              which names the state or change"
         ))),
-        code => Ok(code),
+        code => Ok(code.map(|code| (code, stated("value").map(String::as_str)))),
     }
 }
 
@@ -236,7 +245,9 @@ pub(crate) fn delete_request(
     let mut request = WriteRequest::new(());
     request.preceding = preceding;
     if let Some((audit, lifecycle_state)) = merged_committal(headers, committer)? {
-        if let Some(code) = lifecycle_state.as_deref()
+        if let Some(code) = lifecycle_state
+            .as_ref()
+            .map(|stated| stated.defining_code.code_string.as_str())
             && code != DELETED_LIFECYCLE
         {
             return Err(ApiError::BadRequest(format!(
@@ -246,6 +257,7 @@ pub(crate) fn delete_request(
             )));
         }
         request.audit = Some(audit);
+        request.lifecycle_text = lifecycle_state.map(|stated| stated.value);
     }
     Ok(request)
 }
@@ -256,7 +268,7 @@ const DELETED_LIFECYCLE: &str = "523";
 
 /// Parses the headers once and returns both halves of the merge: the
 /// `UPDATE_AUDIT` attributes, seeded with `committer`, and the VERSION
-/// `lifecycle_state` code when one was supplied. `None` when the request
+/// `lifecycle_state` when one was supplied. `None` when the request
 /// carried no committal header at all.
 ///
 /// # Errors
@@ -267,7 +279,7 @@ const DELETED_LIFECYCLE: &str = "523";
 fn merged_committal(
     headers: &HeaderMap,
     committer: PartyProxy,
-) -> Result<Option<(UpdateAudit, Option<String>)>, ApiError> {
+) -> Result<Option<(UpdateAudit, Option<DvCodedText>)>, ApiError> {
     let attrs = collect_attrs(headers)?;
     if attrs.is_empty() {
         return Ok(None);
@@ -287,7 +299,7 @@ fn merged_committal(
     apply_attrs(&mut lifecycle_state, &mut commit_audit, &attrs)?;
     Ok(Some((
         commit_audit,
-        Some(lifecycle_state.defining_code.code_string).filter(|c| !c.is_empty()),
+        Some(lifecycle_state).filter(|stated| !stated.defining_code.code_string.is_empty()),
     )))
 }
 
@@ -295,8 +307,9 @@ fn merged_committal(
 ///
 /// The forms merge attribute by attribute, the dotted 1.0.3 names first, then
 /// the bare deprecated name, then the current ones, so the current form wins
-/// where two forms give one attribute. Within one form an attribute is given
-/// once.
+/// where two forms give one attribute. A code drops the text an older form
+/// stated, which is the text of the older code (RM `data_types`,
+/// `DV_CODED_TEXT`). Within one form an attribute is given once.
 ///
 /// `openEHR-VERSION` needs no line of its own: it lowercases onto the current
 /// name and is read there.
@@ -324,6 +337,14 @@ fn collect_attrs(headers: &HeaderMap) -> Result<Attributes, ApiError> {
         for (header, target, takes) in form {
             for raw in header_values(headers, header)? {
                 read_line(&raw, (header, *target, takes), &mut stated)?;
+            }
+        }
+        for (code, text) in [
+            ("change_type.code_string", "change_type.value"),
+            ("lifecycle_state.code_string", "lifecycle_state.value"),
+        ] {
+            if stated.contains_key(code) {
+                attrs.shift_remove(text);
             }
         }
         attrs.extend(stated);

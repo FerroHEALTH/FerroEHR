@@ -239,6 +239,8 @@ pub(crate) enum Change {
         template_id: Option<String>,
         signature: Option<String>,
         lifecycle_state: Option<String>,
+        /// The text stated beside that code.
+        lifecycle_text: Option<String>,
         /// Wire `UPDATE_VERSION.attestations` committed with this version
         /// (master06 §Attestation "Signing content at committal").
         attestations: Vec<attestation::AttestationInput>,
@@ -256,6 +258,8 @@ pub(crate) enum Change {
         template_id: Option<String>,
         signature: Option<String>,
         lifecycle_state: Option<String>,
+        /// The text stated beside that code.
+        lifecycle_text: Option<String>,
         attestations: Vec<attestation::AttestationInput>,
         notices: Vec<Notice>,
         other_input_version_uids: Vec<String>,
@@ -267,6 +271,8 @@ pub(crate) enum Change {
         kind: Kind,
         expected: Option<Expected>,
         signature: Option<String>,
+        /// The text stated beside `523|deleted|`.
+        lifecycle_text: Option<String>,
         /// As on a [`Change::Create`]: a deletion is committed "in the normal
         /// way" (master06 §Logical Deletion).
         attestations: Vec<attestation::AttestationInput>,
@@ -305,6 +311,8 @@ impl Change {
 pub(crate) struct WriteEnvelope {
     /// `UPDATE_VERSION.lifecycle_state` (None → 532|complete|).
     pub(crate) lifecycle_state: Option<String>,
+    /// The text stated beside that code.
+    pub(crate) lifecycle_text: Option<String>,
     /// A client-supplied `VERSION.signature`, stored verbatim (master06
     /// §Digital Signature).
     pub(crate) signature: Option<String>,
@@ -567,6 +575,8 @@ struct ResolvedWrite {
     tree: TreeId,
     /// The `version_lifecycle_state` code (master06 §Version Lifecycle).
     lifecycle: String,
+    /// The text stated beside it, where it is not openEHR's rubric.
+    lifecycle_text: Option<String>,
     /// `ORIGINAL_VERSION.preceding_version_uid` (`None` for a first version).
     preceding_uid: Option<String>,
     /// `ORIGINAL_VERSION.other_input_version_uids` (empty when not a merge).
@@ -751,6 +761,7 @@ async fn resolve_change(
             template_id,
             signature,
             lifecycle_state,
+            lifecycle_text,
             attestations,
             notices,
             other_input_version_uids,
@@ -760,6 +771,7 @@ async fn resolve_change(
                 kind,
                 body,
                 lifecycle_state,
+                lifecycle_text,
                 template_id,
                 signature,
                 attestations,
@@ -776,6 +788,7 @@ async fn resolve_change(
             template_id,
             signature,
             lifecycle_state,
+            lifecycle_text,
             attestations,
             notices,
             other_input_version_uids,
@@ -785,6 +798,7 @@ async fn resolve_change(
                 kind,
                 body,
                 lifecycle_state,
+                lifecycle_text,
                 template_id,
                 signature,
                 attestations,
@@ -798,6 +812,7 @@ async fn resolve_change(
             kind,
             expected,
             signature,
+            lifecycle_text,
             attestations,
             other_input_version_uids,
         } => {
@@ -808,7 +823,7 @@ async fn resolve_change(
                 vo_id,
                 kind,
                 expected,
-                signature,
+                (signature, lifecycle_text),
                 attestations,
                 other_input_version_uids,
             ))

@@ -23,7 +23,7 @@
     },
     "change_type": {
       "_type": "DV_CODED_TEXT",
-      "value": "creation",
+      "value": "change",
       "defining_code": {
         "_type": "CODE_PHRASE",
         "terminology_id": {
@@ -126,7 +126,7 @@
           },
           "change_type": {
             "_type": "DV_CODED_TEXT",
-            "value": "creation",
+            "value": "change",
             "defining_code": {
               "_type": "CODE_PHRASE",
               "terminology_id": {
@@ -164,7 +164,7 @@
     },
     "change_type": {
       "_type": "DV_CODED_TEXT",
-      "value": "creation",
+      "value": "change",
       "defining_code": {
         "_type": "CODE_PHRASE",
         "terminology_id": {
@@ -210,7 +210,7 @@
     },
     "change_type": {
       "_type": "DV_CODED_TEXT",
-      "value": "creation",
+      "value": "change",
       "defining_code": {
         "_type": "CODE_PHRASE",
         "terminology_id": {
@@ -253,7 +253,7 @@
         },
         "change_type": {
           "_type": "DV_CODED_TEXT",
-          "value": "creation",
+          "value": "change",
           "defining_code": {
             "_type": "CODE_PHRASE",
             "terminology_id": {

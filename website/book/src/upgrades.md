@@ -101,6 +101,23 @@ How to move a running deployment to a new release, and how long a release is sup
   transaction, and logs how many. A start that stops part way goes on at the next
   one. In a rolling upgrade, load no archive through an old replica once the first
   new one has started: no later start looks for those records.
+- **The text beside a change type and a lifecycle state is kept from the release
+  after v6.0.0-rc18 on.** A commit that said "aanmaak" beside `249` was answered
+  with "creation". New commits are served as they were sent. For the versions
+  already stored the text is gone, so they keep the English word. The clinical
+  migration `0033` and the party migration `0033` add an empty column to the
+  versions and to the commit audits each, and rewrite no row. They hold back reads
+  and commits for a moment.
+
+  Look through your AQL, stored queries included, for a condition on
+  `change_type/value` or `lifecycle_state/value`. It compares what the sender
+  wrote: `= 'creation'` misses an "aanmaak", and `!= 'deleted'` lets a
+  "verwijderd" through. Compare the `defining_code/code_string` instead, `249` for
+  a creation and `523` for a deletion ([VERSION paths](querying-aql.md#version-paths)).
+
+  Move all replicas together. One of v6.0.0-rc18 keeps the code alone and serves
+  the English word for a new commit too. With signing on it refuses to read a
+  signed version that carries another text, since the signature covers that text.
 - **Take `legal_purposes` out of `[authz.party_binding.patient]`.** The key said
   which of a person's names `GET {extensions}/ehr/{ehr_id}/subject` showed, and both
   are gone. The books of v6.0.0-rc17 and v6.0.0-rc18 printed the whole section, so a
