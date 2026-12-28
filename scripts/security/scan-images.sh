@@ -13,8 +13,8 @@
 #   image-scan.yml, the gate     the digest `:latest` resolves to, both platforms
 #   image-scan.yml, the record   the digests of `:latest` and `:main`, both
 #                                platforms, through vulnerability-record.sh
-#   scan-and-tag.yml             the app and viewer digests the build pushed,
-#                                both platforms (TRIVY_PLATFORM)
+#   scan-and-tag.yml             the digests the build pushed, both platforms
+#                                (TRIVY_PLATFORM)
 #   release.yml, the record      the digests the release pushed, both platforms
 #
 # This script resolves the tag to its index digest the same way and passes
@@ -29,8 +29,7 @@
 # `ferroehr` for linux/amd64: the registry forms (tag, index digest, platform
 # digest) all reported 0 with the documents, and the same image saved from
 # podman reported CVE-2026-107494 and CVE-2026-124709. So `--candidate` below
-# applies no statement, as the `ferroehr-postgres` scan of scan-and-tag.yml,
-# which builds a local image, applies none.
+# applies no statement.
 #
 # Modes:
 #
