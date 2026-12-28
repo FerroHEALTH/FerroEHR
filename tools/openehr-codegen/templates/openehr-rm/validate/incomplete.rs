@@ -305,7 +305,7 @@ fn one(owner: &str, attr: &RmAttribute, whole: &Map<String, Value>) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::{Value, json};
+    use serde_json::json;
 
     use super::{completed, for_invariants, name_classes};
 
