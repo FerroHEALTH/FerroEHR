@@ -216,7 +216,9 @@ How to move a running deployment to a new release, and how long a release is sup
   - **Restriction of processing** (GDPR Art. 18): `403` for an EHR or an object that is
     restricted, also for an administrator. Lift it first.
   - **`is_modifiable` is false:** `409` for content, unless the extract brings an
-    `EHR_STATUS` that makes the EHR modifiable again. The `EHR_STATUS` alone lands.
+    `EHR_STATUS` that makes the EHR modifiable again. The `EHR_STATUS` alone lands. For a
+    late extract into a closed EHR, such as that of somebody who died, set `is_modifiable`
+    to true on the `EHR_STATUS` here, import, and set it back.
   - **The settings of the EHR and the rules of your access policy** judge each version, by
     the template, archetype, origin and episode it states itself. The `403` names the
     refusal as it does for a commit. A version of an object the caller may not see answers

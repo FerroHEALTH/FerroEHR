@@ -432,8 +432,8 @@ object is under a [restriction of processing](compliance/retention.md#restrictio
 or when the settings of the EHR or a [rule of the access policy](access-policy.md#controller-rules)
 refuse the caller, with **404** for a version of an object the caller may not see, and
 with **409** when `is_modifiable` is false and the extract writes content without an
-`EHR_STATUS` that makes the EHR modifiable again. A clone makes its own EHR, which has no
-mark and no settings yet, and is judged by none of these.
+`EHR_STATUS` that makes the EHR modifiable again. A clone makes its own
+EHR, which has no mark and no settings yet, and is judged by none of these.
 
 All five accept either `application/json` or `application/xml` bodies; any
 other `Content-Type` is **415**.

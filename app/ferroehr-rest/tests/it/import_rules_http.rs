@@ -103,9 +103,18 @@ async fn an_import_into_an_ehr_that_refuses_the_caller_stores_nothing() {
     );
     let (status, body) = import(&app, &into, "nurse", &[new_object(&["Another.v1"])]).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "another template: {body}");
+    let deleted = item("X_VERSIONED_COMPOSITION", &[received(&unheld(), 1, None)]);
+    let (status, body) = import(&app, &into, "nurse", std::slice::from_ref(&deleted)).await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "a deleted version alone: {body}"
+    );
     assert_eq!(versions(&pool).await, before, "nothing is stored");
 
     let (status, body) = import(&app, &into, "psychiatrist", &[new_object(&["Another.v1"])]).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "the permitted: {body}");
+    let (status, body) = import(&app, &into, "psychiatrist", &[deleted]).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "the permitted: {body}");
 }
 

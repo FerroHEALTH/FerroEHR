@@ -45,6 +45,9 @@ use crate::versioning::stated::named_by;
 /// Each version is judged and not the last one alone, since each is read by what
 /// it states itself.
 ///
+/// An extract without content of the EHR, and a new object of deleted versions
+/// alone, state nothing a rule could read, so the EHR itself is judged for them.
+///
 /// # Errors
 /// - [`ServiceError::Conflict`] (`409`) for content into an EHR that is not
 ///   `modifiable`, unless the extract makes it modifiable again.
@@ -70,6 +73,10 @@ pub(super) async fn check_writes(
         restriction: Some(restriction_and_revision(tx, ehr_id).await?),
         object_restricted: None,
     };
+    if containers.is_empty() {
+        let gate = ensure_not_restricted_tx(tx, Some(ehr_id), None, &known);
+        return admit_ehr(Box::pin(gate).await?.as_ref());
+    }
     let recorded = tx_now(tx).await?;
     let mut creating: Option<Option<WriteGate>> = None;
     for container in containers {
@@ -93,13 +100,25 @@ pub(super) async fn check_writes(
             let gate = ensure_not_restricted_tx(tx, Some(ehr_id), None, &known);
             creating = Some(Box::pin(gate).await?);
         }
-        admit_versions(
-            creating.as_ref().and_then(Option::as_ref),
-            container,
-            recorded,
-        )?;
+        let gate = creating.as_ref().and_then(Option::as_ref);
+        admit_versions(gate, container, recorded)?;
+        if container
+            .versions
+            .iter()
+            .all(|version| version.data.is_null())
+        {
+            admit_ehr(gate)?;
+        }
     }
     Ok(())
+}
+
+/// Judges a write that states no content by `gate`, the verdict of the EHR.
+///
+/// # Errors
+/// The refusal of `WriteGate::admit_written`.
+fn admit_ehr(gate: Option<&WriteGate>) -> Result<(), ServiceError> {
+    gate.map_or(Ok(()), |gate| gate.admit_written(&Item::Ehr))
 }
 
 /// Whether `containers` write content and do not make the EHR modifiable, the

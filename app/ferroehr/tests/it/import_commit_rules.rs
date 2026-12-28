@@ -61,6 +61,7 @@ async fn an_import_processes_nothing_that_is_restricted() {
     let ehr = crate::fixtures::create_ehr(&svc).await;
     let vo = Uuid::now_v7();
     let first = [folder_item(vo, 1), party(Uuid::now_v7(), &anyone())];
+    let parties_alone = [party(Uuid::now_v7(), &anyone())];
 
     svc.restrict_processing(ehr, None, "gdpr-18-1-b", None)
         .await
@@ -70,11 +71,16 @@ async fn an_import_processes_nothing_that_is_restricted() {
         import(&svc, ehr, &first).await,
         as_clinician(import(&svc, ehr, &first)).await,
         as_admin(import(&svc, ehr, &first)).await,
+        import(&svc, ehr, &parties_alone).await,
+        as_admin(import(&svc, ehr, &parties_alone)).await,
     ] {
         assert!(restricted(&answer), "into a restricted EHR: {answer:?}");
     }
     assert_eq!(stored(&db).await, before, "nothing is stored");
     svc.lift_restriction(ehr, None).await.expect("lift");
+    import(&svc, ehr, &parties_alone)
+        .await
+        .expect("parties alone, once the mark is lifted");
     import(&svc, ehr, &first).await.expect("the mark is lifted");
 
     svc.restrict_processing(ehr, Some(VoId(vo)), "gdpr-18-1-a", None)
