@@ -351,7 +351,7 @@ pub(super) fn bind_version<'q>(
         .bind(v.signature_client_supplied)
         .bind(v.stable_compatible);
     bind_body(query, v.kind, v.body)
-        .bind(v.time_committed.to_string())
+        .bind(jiff_sqlx::Timestamp::from(v.time_committed))
         .bind(serde_json::json!(v.origins))
         .bind(super::optional_json_array(v.other_input_version_uids))
         .bind(v.content_digest)
