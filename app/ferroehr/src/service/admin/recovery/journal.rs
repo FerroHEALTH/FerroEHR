@@ -26,11 +26,11 @@ use crate::service::demographic::types::PartyKind;
 use crate::service::operator::Act;
 use crate::service::version_update::WriteRequest;
 use crate::storage::version_repo::meta;
+use crate::storage::version_repo::read::VersionAt;
 use crate::storage::{erasure, marks};
 use crate::system_log::event::{EventActionCode, ObjectClass};
 use crate::versioning::committer::CommitterIdentity;
 use crate::versioning::lifecycle::state;
-use crate::versioning::read::VersionAt;
 use crate::withdrawals::journal::State;
 use crate::withdrawals::restore::{Owed, Pending};
 use crate::withdrawals::store::{CopyError, Store};
@@ -406,7 +406,7 @@ impl FerroEhrService {
                 }),
             ) => {
                 let row = marks::RestrictionRow {
-                    id: sealed.object_id.unwrap_or_default(),
+                    id: sealed.object_id.ok_or_else(unsaid)?,
                     ehr_id: ehr,
                     vo_id: object.map(VoId),
                     ground: ground.clone(),

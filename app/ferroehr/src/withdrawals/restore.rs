@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 use uuid::Uuid;
 
-use super::journal::{Line, Sealed};
+use super::journal::{Journal, Line, Sealed};
 use super::store::{CopyError, Standing, Store};
 use crate::db::acquire::acquire;
 use crate::storage::error::StorageError;
@@ -269,7 +269,7 @@ impl Store {
         if !matches!(standing, Standing::JournalBehind { .. }) {
             return Err(CopyError::Apart(standing));
         }
-        if !self.on_disk(|journal| journal.numbers()).await?.is_empty() {
+        if !self.on_disk(Journal::numbers).await?.is_empty() {
             return Err(CopyError::Full(self.dir().to_owned()));
         }
         let mut conn = acquire(&self.pool).await.map_err(StorageError::from)?;
