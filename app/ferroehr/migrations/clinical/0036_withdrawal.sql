@@ -31,15 +31,16 @@ CREATE TABLE withdrawal (
     closed    text,
     CONSTRAINT pk_withdrawal PRIMARY KEY (seq),
     CONSTRAINT uq_withdrawal_id UNIQUE (id),
-    CONSTRAINT uq_withdrawal_number UNIQUE (number),
     CONSTRAINT ck_withdrawal_kind CHECK (kind IN ('start', 'ehr_erased', 'restriction', 'research_objection', 'ehr_flags',
                     'access_settings', 'access_policy')),
     CONSTRAINT ck_withdrawal_owed CHECK (NOT owed OR (number IS NOT NULL AND closed IS NULL))
 );
 CREATE INDEX ix_withdrawal_waiting ON withdrawal (seq) WHERE number IS NULL;
 CREATE INDEX ix_withdrawal_owed ON withdrawal (seq) WHERE owed;
-CREATE INDEX ix_withdrawal_object ON withdrawal (object_id);
-CREATE INDEX ix_withdrawal_ehr ON withdrawal (ehr_id);
+-- The rest are partial, so an act writes no entry for what it does not name.
+CREATE UNIQUE INDEX uq_withdrawal_number ON withdrawal (number) WHERE number IS NOT NULL;
+CREATE INDEX ix_withdrawal_object ON withdrawal (object_id) WHERE object_id IS NOT NULL;
+CREATE INDEX ix_withdrawal_ehr ON withdrawal (ehr_id) WHERE ehr_id IS NOT NULL;
 COMMENT ON TABLE withdrawal IS 'Each act that took something away from a use or a user, by ids alone, until no backup is older than it: what the journal outside the database is written from and what a restored store still owes. Our own design (#8361).';
 
 -- Where this store stands in its journal.
@@ -62,17 +63,19 @@ CREATE FUNCTION withdrawal_noted() RETURNS trigger
     AS $$
 DECLARE
     r jsonb := to_jsonb(NEW);
+    woken text;
 BEGIN
-    IF (SELECT h.refusing FROM withdrawal_head h) THEN
+    -- One statement notes it and wakes the server that copies, once this is committed.
+    INSERT INTO withdrawal (kind, ehr_id, object_id)
+    SELECT TG_ARGV[0],
+           CASE WHEN TG_ARGV[1] <> '' THEN (r ->> TG_ARGV[1])::uuid END,
+           CASE WHEN TG_ARGV[2] <> '' THEN (r ->> TG_ARGV[2])::uuid END
+      FROM withdrawal_head h WHERE NOT h.refusing
+    RETURNING pg_notify('ferroehr_withdrawal', '')::text INTO woken;
+    IF NOT FOUND THEN
         RAISE EXCEPTION 'the journal of withdrawals cannot be written, so nothing was changed'
             USING ERRCODE = 'FE361';
     END IF;
-    INSERT INTO withdrawal (kind, ehr_id, object_id)
-    VALUES (TG_ARGV[0],
-            CASE WHEN TG_ARGV[1] <> '' THEN (r ->> TG_ARGV[1])::uuid END,
-            CASE WHEN TG_ARGV[2] <> '' THEN (r ->> TG_ARGV[2])::uuid END);
-    -- Wakes the server that copies, once this is committed.
-    PERFORM pg_notify('ferroehr_withdrawal', '');
     RETURN NULL;
 END;
 $$;
