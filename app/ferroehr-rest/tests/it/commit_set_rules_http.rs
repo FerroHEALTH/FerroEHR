@@ -495,6 +495,36 @@ async fn a_scope_covers_the_template_of_each_version() {
         let found = cells_of(&app, TEMPLATE_OF_ALL, Some(&reader)).await;
         assert_eq!(found, [template], "every version, read by {template}");
     }
+
+    // A version two cells show is read once, and a bound caller gets only the versions
+    // their own gate admits, whoever asked for the same page before (#8471).
+    let page = async |credential: &str| {
+        let q = "SELECT c, c FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c \
+                 LIMIT 10";
+        let request = req("POST", format!("{BASE}/query/aql"))
+            .auth(credential)
+            .json(json!({ "q": q }).to_string())
+            .build();
+        let (status, _, said) = send(&app, request).await;
+        assert_eq!(status, StatusCode::OK, "{said}");
+        let answer: Value = serde_json::from_str(&said).expect("a RESULT_SET");
+        let mut shown = Vec::new();
+        for row in answer["rows"].as_array().expect("rows") {
+            assert_eq!(row[0], row[1], "two cells of one version");
+            let template = &row[0]["archetype_details"]["template_id"]["value"];
+            shown.push(template.as_str().expect("a template").to_owned());
+        }
+        shown.sort_unstable();
+        shown
+    };
+    for _ in 0..7 {
+        assert_eq!(page(&every).await, [SECOND, FIRST], "the open caller");
+    }
+    for template in [FIRST, SECOND] {
+        let reader = bearer(&format!("{} user/aql-*.s", of(template)));
+        assert_eq!(page(&reader).await, [template], "read by {template}");
+    }
+    assert_eq!(page(&every).await, [SECOND, FIRST], "the open caller again");
 }
 
 /// A refusal of a set names the member by its place in the request, on the one

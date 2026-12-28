@@ -12,7 +12,7 @@ use serde_json::Value;
 use sqlx::PgPool;
 
 use crate::admin_fixture::repository;
-use crate::fixtures::{composition, create_ehr, uv};
+use crate::fixtures::{composition, create_ehr, observation_composition, uv};
 
 /// A file of the workspace, relative to this crate.
 fn fixture(rel: &str) -> String {
@@ -92,4 +92,48 @@ async fn a_whole_version_reads_as_the_text_its_parsed_body_writes() {
     cells.sort();
     stored.sort();
     assert_eq!(cells, stored, "each AQL cell is its version's stored text");
+}
+
+/// A version several rows show is read once, and each of its cells holds the
+/// whole text (#8471).
+#[tokio::test]
+async fn a_version_on_several_rows_is_whole_in_each() {
+    let (_db, pool, svc) = repository().await;
+    let ehr = create_ehr(&svc).await;
+    let mut body = observation_composition("shown twice", 120.0);
+    let mut entry = body["content"][0].clone();
+    entry["name"]["value"] = Value::from("the second reading");
+    body["content"]
+        .as_array_mut()
+        .expect("the content")
+        .push(entry);
+    let created = svc
+        .create_composition(ehr, uv(&body, "249", None))
+        .await
+        .expect("the composition commits");
+    let anchor = root(&pool, created.vo_id).await;
+    let texts = ferroehr::storage::node_repo::read_root_texts(&pool, &[anchor, anchor])
+        .await
+        .expect("the texts read");
+    assert_eq!(texts.len(), 1, "one version is one text");
+    let outcome = Box::pin(svc.execute_aql(
+        "SELECT c, c FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o",
+        None,
+        &AqlQueryRequest::default(),
+    ))
+    .await
+    .expect("the query runs");
+    let rendered = outcome
+        .result_set
+        .to_value()
+        .expect("the result set renders");
+    let rows = rendered["rows"].as_array().expect("rows");
+    assert_eq!(rows.len(), 2, "a row for each OBSERVATION");
+    for cell in rows.iter().flat_map(|row| row.as_array().expect("a row")) {
+        assert_eq!(
+            serde_json::to_string(cell).expect("the cell writes"),
+            texts[&anchor],
+            "every cell holds the whole version"
+        );
+    }
 }

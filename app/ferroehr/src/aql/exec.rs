@@ -238,7 +238,7 @@ pub async fn execute(
         let subtrees = crate::storage::node_repo::read_subtrees_canonical(pool, &inner)
             .await
             .map_err(ExecError::from)?;
-        fill_whole_object_cells(&mut out_rows, pending, &bodies, &subtrees);
+        fill_whole_object_cells(&mut out_rows, pending, bodies, &subtrees);
     }
     // NOTE: draft access control, Reading and Writing the Settings, only the subject and the
     // controller read the marking, and only the controller the exclusions.
@@ -552,12 +552,21 @@ fn scan_rows(rows: &[PgRow], layout: &Layout) -> Result<Scan, AqlError> {
 
 /// Writes each reassembled document into the cell that projected it; an
 /// anchor with no stored subtree (a logical delete) stays a null cell.
+///
+/// A whole version goes into the last cell that shows it as the text that was
+/// read, and is copied only for a cell before that.
 fn fill_whole_object_cells(
     out_rows: &mut [Vec<Cell>],
     pending: Vec<(usize, usize, SubtreeAnchor)>,
-    bodies: &std::collections::HashMap<SubtreeAnchor, String>,
+    mut bodies: std::collections::HashMap<SubtreeAnchor, String>,
     subtrees: &std::collections::HashMap<SubtreeAnchor, Value>,
 ) {
+    let mut uses: std::collections::HashMap<SubtreeAnchor, usize> =
+        std::collections::HashMap::with_capacity(bodies.len());
+    for (_, _, anchor) in &pending {
+        let count = uses.entry(*anchor).or_default();
+        *count = count.saturating_add(1);
+    }
     for (ri, ci, anchor) in pending {
         // `(ri, ci)` was recorded while building `out_rows`, so the cell
         // exists; fetched rather than indexed so a future refactor cannot turn
@@ -565,8 +574,17 @@ fn fill_whole_object_cells(
         let Some(cell) = out_rows.get_mut(ri).and_then(|row| row.get_mut(ci)) else {
             continue;
         };
-        if let Some(text) = bodies.get(&anchor) {
-            *cell = Cell::of_text(text.clone());
+        let last = uses.get_mut(&anchor).is_none_or(|left| {
+            *left = left.saturating_sub(1);
+            *left == 0
+        });
+        let text = if last {
+            bodies.remove(&anchor)
+        } else {
+            bodies.get(&anchor).cloned()
+        };
+        if let Some(text) = text {
+            *cell = Cell::of_text(text);
         } else if let Some(value) = subtrees.get(&anchor) {
             *cell = Cell::of_value(value);
         }
