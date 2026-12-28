@@ -64,11 +64,11 @@ A claim not met refuses the release, and the summary is attached to the
 release as `ferroehr-<tag>-logging-performance.md`, which is the latest result
 for that release. The weekly performance guard runs it on `main`.
 
-One run on 28 December 2026, of the change that made the record of an access
-cheaper to write, gave a median latency of 7.6 ms with the log on and 6.5 ms
-with it off, which is 116.9 %. Its slowest run with the log on against its
-fastest with it off, 7.6 and 6.1 ms, is 124.6 %, close to the 125 % of the
-claim. It is one run on a shared runner, and says no more than that.
+A single run on a shared runner shows what that run measured and no more. The
+latency claim is judged on the median of three runs, so read the summary's
+figures with those of other runs beside them. The measurements behind the
+present form of the log are on
+[issue 8471](https://github.com/FerroHEALTH/FerroEHR/issues/8471).
 
 To run it yourself against an image:
 
