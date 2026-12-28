@@ -178,7 +178,7 @@ fn template_declares_every_optional_field_of_the_secret_bearing_sections() {
         ),
         (
             "recovery",
-            accepted_fields::<super::recovery::RecoveryConfig>("recovery"),
+            accepted_fields::<recovery::RecoveryConfig>("recovery"),
         ),
         (
             "record.signing",

@@ -101,6 +101,7 @@ pub fn refusal(standing: Standing) -> String {
 /// Copies what waits every [`EVERY`]. While the journal cannot be written the
 /// clinical store refuses a new withdrawal; a store found restored under the
 /// running server ends the task with what [`refusal`] says.
+#[must_use]
 pub fn watch(stores: [Store; 2]) -> JoinHandle<String> {
     tokio::spawn(async move {
         let mut ticks = tokio::time::interval(EVERY);
