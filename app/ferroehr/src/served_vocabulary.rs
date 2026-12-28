@@ -29,6 +29,7 @@ pub const DEPLOYMENT_GAPS: [&str; 14] = [
     "plaintext_object_store",
     "unverified_database",
     "merges_not_followed",
+    "withdrawals_not_kept",
 ];
 
 /// Every API family served as its own OpenAPI document, as

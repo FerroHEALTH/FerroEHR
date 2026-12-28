@@ -45,6 +45,7 @@ const SAFEGUARDS: [&str; 14] = [
     "plaintext_object_store",
     "unverified_database",
     "merges_not_followed",
+    "withdrawals_not_kept",
 ];
 
 /// Where one safeguard stands.

@@ -134,7 +134,7 @@ quickstart_people() {
   cat > ferroehr.production.toml <<'TOML'
 [deployment]
 profile = "production"
-accepts = ["plaintext_listener", "shared_cluster", "open_ehr_access_default", "rbac_off"]
+accepts = ["plaintext_listener", "shared_cluster", "open_ehr_access_default", "rbac_off", "withdrawals_not_kept"]
 
 [auth.issuer.basic_users]
 issuer = "https://basic-users.ferroehr.invalid"

@@ -1,4 +1,5 @@
 | `merges_not_followed` | [`[pix]`](config-integrations.md#pix) beside `record.subject_index = "pixm"`, so the server hears of each merge and split of the patient identity source it asks. Without it a lookup after a merge finds the survivor's EHR alone (GDPR Art. 5(1)(d), accuracy). `subject_index = "local"` asks nobody and opens no gap |
+| `withdrawals_not_kept` | `[recovery]` with `journal_dir` on another disk, `key_file` and `keep_days`, so that after a restore every erasure, restriction, objection, opt-out and ended access since the backup is put in force again (GDPR Art. 5(2)). Without it the server cannot know that its database was restored |
 # Configuration reference
 
 FerroEHR is configured by **one file, `ferroehr.toml`**, whose sections cover

@@ -1,4 +1,5 @@
 | `merges_not_followed` | accepted by name: the server asks FerroPIX who a patient is and does not hear of its merges, so after one a lookup finds the survivor's EHR alone. Before real patients, declare `config.pix` as [`[pix]`](config-integrations.md#pix) has it, with HTTPS on both servers, and take the name out of `config.deployment.accepts` |
+| `withdrawals_not_kept` | accepted by name: nothing outside the database says what was withdrawn after a backup. Before real patients, declare `config.recovery` on a volume of another disk, and take the name out of `config.deployment.accepts` |
 # Kubernetes & Helm
 
 The `ferroehr` Helm chart deploys FerroEHR as a hardened, production-shaped

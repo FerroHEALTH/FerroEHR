@@ -1174,7 +1174,7 @@ production_overlay_gate() {
       || { red "  [${section}] ${key} renders '${got}', the overlay claims ${want:-the key absent}"; missing=1; }
   done <<'CLAIMS'
 deployment|profile|"production"
-deployment|accepts|["plaintext_listener", "merges_not_followed"]
+deployment|accepts|["plaintext_listener", "merges_not_followed", "withdrawals_not_kept"]
 database|migrations|"verify"
 audit|enabled|true
 authz.rbac|ehr_access_default|"restricted"

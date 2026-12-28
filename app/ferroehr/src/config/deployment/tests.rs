@@ -53,6 +53,11 @@ fn separated() -> FerroEhrConfig {
             },
             ..crate::db::DbConfig::default()
         };
+        c.recovery = Some(crate::config::recovery::RecoveryConfig {
+            journal_dir: "/srv/ferroehr-journal".into(),
+            key_file: "/run/secrets/journal-key".into(),
+            keep_days: std::num::NonZeroU16::MIN,
+        });
         c
     }
 }
@@ -226,6 +231,7 @@ fn tokens_round_trip() {
         DeploymentGap::PlaintextObjectStore,
         DeploymentGap::UnverifiedDatabase,
         DeploymentGap::MergesNotFollowed,
+        DeploymentGap::WithdrawalsNotKept,
     ] {
         assert_eq!(
             serde_json::to_string(&gap).ok(),
@@ -254,6 +260,7 @@ fn every_gap_token_is_the_shared_vocabulary() {
         DeploymentGap::PlaintextObjectStore => 11,
         DeploymentGap::UnverifiedDatabase => 12,
         DeploymentGap::MergesNotFollowed => 13,
+        DeploymentGap::WithdrawalsNotKept => 14,
     };
     for (i, token) in DEPLOYMENT_GAPS.iter().enumerate() {
         let gap: DeploymentGap =
@@ -572,6 +579,20 @@ fn production_refuses_a_plaintext_audit_feed_and_object_store_unless_accepted() 
         Vec::<DeploymentGap>::new()
     );
     let accepted = accepting(store(true, true), vec![DeploymentGap::PlaintextObjectStore]);
+    assert!(DeploymentPosture::evaluate(&accepted, &distinct_clusters()).permits_boot());
+}
+
+/// A production server that keeps no journal of withdrawals does not start until
+/// that is accepted by name (#8361).
+#[test]
+fn a_server_without_a_journal_of_withdrawals_has_a_gap() {
+    let mut config = production(separated());
+    config.recovery = None;
+    let posture = DeploymentPosture::evaluate(&config, &distinct_clusters());
+    assert_eq!(posture.gaps, [DeploymentGap::WithdrawalsNotKept]);
+    assert!(!posture.permits_boot());
+    assert!(posture.refusal_message().contains("[recovery]"));
+    let accepted = accepting(config, vec![DeploymentGap::WithdrawalsNotKept]);
     assert!(DeploymentPosture::evaluate(&accepted, &distinct_clusters()).permits_boot());
 }
 

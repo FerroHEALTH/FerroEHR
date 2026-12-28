@@ -46,6 +46,10 @@
 #                                config.pix with an HTTPS endpoint and the feed client
 #                                (values.yaml, under subject_index), then take the name
 #                                out of the list.
+#   withdrawals_not_kept         ACCEPTED by name: after a restore nothing says what was
+#                                erased, restricted or opted out of since the backup.
+#                                Declare config.recovery with a volume on another disk,
+#                                then take the name out of the list.
 #   plaintext_listener           ACCEPTED by name: TLS terminates at the Ingress,
 #                                and the pod listener speaks plain HTTP on the pod
 #                                network. The NetworkPolicy admits only the
@@ -109,7 +113,7 @@ config:
   deployment:
     profile: production
     # The gaps this overlay accepts, and why: see each above.
-    accepts: [plaintext_listener, merges_not_followed]
+    accepts: [plaintext_listener, merges_not_followed, withdrawals_not_kept]
 
   # The system that authors this deployment's data, stamped into every
   # EHR, AUDIT_DETAILS and version id: a production deployment names it, by

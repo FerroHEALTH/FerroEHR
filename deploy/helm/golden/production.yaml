@@ -280,7 +280,7 @@ data:
       migrations = "verify"
     
     [deployment]
-      accepts = ["plaintext_listener", "merges_not_followed"]
+      accepts = ["plaintext_listener", "merges_not_followed", "withdrawals_not_kept"]
       profile = "production"
     
     [management]

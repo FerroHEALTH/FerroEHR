@@ -854,6 +854,61 @@ at a server that checks its signature alone.
 
 #### What was withdrawn is back
 
+#### With a journal of withdrawals
+
+A restore brings back what was withdrawn after its backup: an erased record, a
+restriction, an opt-out, an access that had ended. With a journal the server
+puts all of it back, and serves nobody before that is done.
+
+```toml
+[recovery]
+journal_dir = "/srv/ferroehr-journal"
+key_file = "/run/secrets/journal-key"
+keep_days = 90
+```
+
+- `journal_dir` is on another disk than the database. On the same disk it is
+  lost together with the database and protects nothing, and the server cannot see
+  that. Every server process of one database uses the same directory, and each
+  database has one of its own. The directory has to exist.
+- `key_file` holds 32 random bytes in base64 (`openssl rand -base64 32`). Keep a
+  copy outside the database and outside its backups. Without the key the
+  journal says how many acts there were and when, and not which.
+- `keep_days` is how long you keep your oldest backup. Older lines go.
+
+The journal holds the kind of each act and the ids, and for access settings,
+roles, groups and relationships what they say. All of that is sealed under the
+key. It holds no clinical content and no name of a person. Of a choice that was
+changed only the newest is kept.
+
+After a restore the server says that its database was restored and stops. Then:
+
+1. `ferroehr recovery replay --journal --operator NAME` prints what is owed and
+   changes nothing.
+2. Run it again with `--apply DIGEST`, the `digest` of that plan. It ends with
+   exit code 0 when everything is in force. You can run it again at any time.
+3. A change of the access policy is left to you (`by_hand`). Do it, and close it
+   with `ferroehr recovery close --journal --acts FILE --reason done-again`.
+4. Start the server.
+
+What was asked for after the restore goes before an older line of the journal.
+
+| What the server or the command says | What you do |
+|---|---|
+| The journal ends before the database, or a line is damaged | Put the newest whole copy of the journal back. Without one, move the directory away, keep it, make an empty one and run `ferroehr recovery accept-gap`. The new journal begins with every act the database still holds |
+| The plan has `silent_until` | The backup is older than the journal. Look in the audit repository for what was withdrawn between `silent_from` and `silent_until`, as below, and add `--accept-gap` |
+| A sealed part does not open under the key | Give the key the journal was written with |
+
+An act is copied to the journal as soon as it is committed. A disk that is lost in
+the moment between the two loses that act from both. While the journal cannot be
+written, an erasure, a restriction or an opt-out is answered `503` and nothing
+is changed; an access can always be ended. The health indicator
+`withdrawal_journal` says so. Somebody who removes the newest lines of the
+journal and restores the database at the same time leaves no trace here.
+
+#### Without a journal, from the audit repository
+
+
 A restore also brings back what was withdrawn after the backup: a record you
 erased for a patient (GDPR Art. 17), a restriction or an opt-out, an ended
 grant. **Do each of them again before you let people in.** A record that was

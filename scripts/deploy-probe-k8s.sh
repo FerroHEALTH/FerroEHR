@@ -545,7 +545,7 @@ probes_k8s_production() {
   fi
   k8s_prod_secrets separated
   if ! helm upgrade "${helm_args[@]}" --set usageReport.enabled=false --set ferropix.usageReport.enabled=false \
-    --set 'config.deployment.accepts={plaintext_listener,merges_not_followed,shared_cluster}' \
+    --set 'config.deployment.accepts={plaintext_listener,merges_not_followed,withdrawals_not_kept,shared_cluster}' \
     --timeout 6m >"$PROBE_TMP/prod-helm-logins.log" 2>&1; then
     probe_fail "the upgrade's migration Job ran as ferroehr_migrator" "$(tail -4 "$PROBE_TMP/prod-helm-logins.log")"
   elif ! kp rollout status "deploy/$K8S_PROD_RELEASE" --timeout=240s >/dev/null 2>&1; then
@@ -595,7 +595,7 @@ render_check() {
   fi
   for want in \
     'profile = "production"' \
-    'accepts = ["plaintext_listener", "merges_not_followed"]' \
+    'accepts = ["plaintext_listener", "merges_not_followed", "withdrawals_not_kept"]' \
     'migrations = "verify"' \
     "name: probe-db-migrate" \
     "name: probe-db-clinical" \
