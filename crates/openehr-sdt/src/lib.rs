@@ -13,7 +13,7 @@
 //!
 //! - [`flat`] — **ITS-REST Formats**: openEHR Simplified Formats (FLAT /
 //!   STRUCTURED data instances, the Web Template model). The
-//!   *Formats* specification is a STABLE ITS-REST 1.1.0 sub-specification
+//!   *Formats* specification is a STABLE ITS-REST 1.2.0 sub-specification
 //!   (`docs/specs/openehr/ITS-REST/docs/simplified_formats/`) over the
 //!   Simplified Data Template (`simplified_data_template/`).
 //! - [`rm_instance`] — the template-independent validation of a whole RM

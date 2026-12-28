@@ -208,21 +208,26 @@ async fn the_time_an_evaluation_was_asserted_is_kept_in_every_format_and_version
         assert_eq!(&body["content"][0]["time_asserted"], time, "{uid}");
     }
 
-    for media_type in [FLAT, STRUCTURED] {
-        let simplified = read(&app, &ehr, &v3, media_type).await;
+    for (media_type, version, time, text) in [
+        (FLAT, &v1, &stated, "2026-11-03T09:15:00.120+01:00"),
+        (FLAT, &v3, &last, "2026-12-02T08:00:00Z"),
+        (STRUCTURED, &v1, &stated, "2026-11-03T09:15:00.120+01:00"),
+        (STRUCTURED, &v3, &last, "2026-12-02T08:00:00Z"),
+    ] {
+        let simplified = read(&app, &ehr, version, media_type).await;
         let document: Value = serde_json::from_str(&simplified).expect("a JSON document");
         let mut times = Vec::new();
         found(&document, "_time_asserted", &mut times);
         assert_eq!(times.len(), 1, "{media_type}: {simplified}");
         assert!(
-            times[0].to_string().contains("2026-12-02T08:00:00Z"),
+            times[0].to_string().contains(text),
             "{media_type}: {simplified}"
         );
         let again = without_uid(document).to_string();
         let (status, uid, said) = commit(&app, &ehr, media_type, again).await;
         assert_eq!(status, StatusCode::CREATED, "{media_type}: {said}");
         let body = read_json(&app, &ehr, &uid).await;
-        assert_eq!(body["content"][0]["time_asserted"], last, "{media_type}");
+        assert_eq!(&body["content"][0]["time_asserted"], time, "{media_type}");
     }
 }
 

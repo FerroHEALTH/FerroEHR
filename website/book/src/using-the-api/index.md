@@ -86,6 +86,14 @@ Two things to know before you build discovery on it:
 - **The identity fields are configurable** (`[api.options]`, see
   [Server, database & telemetry](../installation/config-server.md#apioptions));
   their defaults are the build's own provenance.
+- **`restapi_specs_version` names the text the server implements**: `1.2.0`,
+  the development text openEHR has not released yet. It holds every operation of
+  Release-1.1.0 at the same path, so a client written for 1.1.0 finds what it
+  calls. What it states anew is the change type and the lifecycle state of a
+  direct write that names none, and in FLAT and STRUCTURED the suffix `|units`
+  of a quantity (`|unit` is still read) and `/_time_asserted` of an evaluation.
+  The value is the same under both `spec_profile` settings, which choose the
+  Reference Model generation and not the API.
 - **`conformance_profile` is derived from the conformance record.** The build
   reads the committed Veredictum summary (`docs/conformance/ferroehr/summary.md`
   in the repository) and sends `BASE+OPTIONS` when the BASE rows and the
