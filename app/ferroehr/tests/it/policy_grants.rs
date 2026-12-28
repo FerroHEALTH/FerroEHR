@@ -13,6 +13,7 @@
 //! grant admits an import with no import role (#5438). No openEHR
 //! spec gives a capability an authorization meaning: our own design.
 
+use ferroehr::service::ehr::scope::Unscoped;
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -957,7 +958,7 @@ async fn only_an_import_grant_admits_an_import() {
         r#type: "PERSON".to_owned(),
     };
     let ehr = crate::fixtures::create_ehr_subject(&source, &subject).await;
-    let exported = source.export_ehr(ehr).await.expect("export");
+    let exported = source.export_ehr(ehr, &Unscoped).await.expect("export");
     let extract: openehr_rm::prelude::Extract =
         openehr_its::json::from_canonical_value(&exported).expect("an EXTRACT");
     let db = testkit::db().await.expect("testkit database");
@@ -1013,7 +1014,7 @@ async fn only_an_import_grant_admits_an_import() {
         vec!["IMPORTER".to_owned()],
         with_committer(
             Some(person.clone()),
-            Box::pin(target.import_ehr(None, extract.clone())),
+            Box::pin(target.import_ehr(None, extract.clone(), &Unscoped)),
         ),
     )
     .await
@@ -1021,7 +1022,10 @@ async fn only_an_import_grant_admits_an_import() {
     assert!(matches!(refused.flattened(), ServiceError::Forbidden(_)));
     with_capabilities(
         granted,
-        with_committer(Some(person), Box::pin(target.import_ehr(None, extract))),
+        with_committer(
+            Some(person),
+            Box::pin(target.import_ehr(None, extract, &Unscoped)),
+        ),
     )
     .await
     .expect("the import_ehr grant admits the import");
@@ -1153,16 +1157,22 @@ async fn an_export_grant_carries_the_access_directives_through_an_import() {
     };
     let carries = |extract: &Value| extract.to_string().contains("X_VERSIONED_EHR_ACCESS");
 
-    let professional = with_committer(Some(identity(false)), Box::pin(source.export_ehr(ehr)))
-        .await
-        .expect("a professional's export");
+    let professional = with_committer(
+        Some(identity(false)),
+        Box::pin(source.export_ehr(ehr, &Unscoped)),
+    )
+    .await
+    .expect("a professional's export");
     assert!(
         !carries(&professional),
         "a professional who may not read the settings gets no EHR_ACCESS"
     );
     let exported = with_capabilities(
         granted,
-        with_committer(Some(identity(true)), Box::pin(source.export_ehr(ehr))),
+        with_committer(
+            Some(identity(true)),
+            Box::pin(source.export_ehr(ehr, &Unscoped)),
+        ),
     )
     .await
     .expect("the export grant admits the export");
@@ -1174,7 +1184,7 @@ async fn an_export_grant_carries_the_access_directives_through_an_import() {
     let extract: openehr_rm::prelude::Extract =
         openehr_its::json::from_canonical_value(&exported).expect("an EXTRACT");
     let (_target_db, target) = crate::fixtures::service().await;
-    let imported = Box::pin(target.import_ehr(None, extract))
+    let imported = Box::pin(target.import_ehr(None, extract, &Unscoped))
         .await
         .expect("the server imports the extract");
     let settings = target

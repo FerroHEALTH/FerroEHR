@@ -443,7 +443,7 @@ impl Builder<'_> {
         }
         let kinds: Vec<String> = root.rm_type.names().to_vec();
         self.q.and_where(col(&v, VersionRow::Kind).is_in(kinds));
-        self.push_scope(&v, &root.scope)?;
+        self.push_scope(&v, &root.scope, false)?;
         // The `ehr_ids` scope also binds the spine itself: on the root node
         // alone it would filter behind the lateral fence, after a walk of
         // every version in the store.

@@ -12,6 +12,7 @@
 
 use ferroehr::error::ServiceError;
 use ferroehr::error::refusal::Clash;
+use ferroehr::service::ehr::scope::Unscoped;
 use serde_json::{Value, json};
 
 use openehr_rm::v1_2::ehr_extract::common::extract::Extract;
@@ -56,7 +57,10 @@ async fn folder_only_extract(source: &FerroEhrService) -> Extract {
         )
         .await
         .expect("directory");
-    let whole = source.export_ehr(ehr).await.expect("whole export");
+    let whole = source
+        .export_ehr(ehr, &Unscoped)
+        .await
+        .expect("whole export");
     let folder_vo = folder_item(&whole)["item"]["uid"]["value"]
         .as_str()
         .expect("folder vo uid")
@@ -94,7 +98,7 @@ async fn folder_only_extract(source: &FerroEhrService) -> Extract {
     }))
     .expect("EXTRACT_SPEC");
     let exported = source
-        .export_ehr_extracts(spec)
+        .export_ehr_extracts(spec, &Unscoped)
         .await
         .expect("folder-only export");
     openehr_its::json::from_canonical_value(&exported).expect("folder EXTRACT")
@@ -114,8 +118,8 @@ async fn concurrent_imports_into_one_container_are_serialised() {
     let ehr = crate::fixtures::create_ehr(&target).await;
 
     let (first, second) = tokio::join!(
-        target.import_ehr_extract(ehr, extract.clone()),
-        target.import_ehr_extract(ehr, extract),
+        target.import_ehr_extract(ehr, extract.clone(), &Unscoped),
+        target.import_ehr_extract(ehr, extract, &Unscoped),
     );
     let refused = match (first, second) {
         (Ok(_), Err(refused)) | (Err(refused), Ok(_)) => refused,
@@ -131,7 +135,10 @@ async fn concurrent_imports_into_one_container_are_serialised() {
         "the loser sees the winner's version, not a unique-index collision: {refused}"
     );
 
-    let export = target.export_ehr(ehr).await.expect("re-export target");
+    let export = target
+        .export_ehr(ehr, &Unscoped)
+        .await
+        .expect("re-export target");
     let versions = folder_item(&export)["item"]["versions"]
         .as_array()
         .expect("folder versions");

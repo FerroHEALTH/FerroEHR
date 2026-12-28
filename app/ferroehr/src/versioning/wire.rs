@@ -110,8 +110,19 @@ pub(crate) async fn revision_history(
         )));
     }
 
+    // NOTE: our own design, a revision of a template the caller may not read is left
+    // out; one version is judged before this read, and an EHR's own rule names no item.
+    let judged_each =
+        rows.len() > 1 && crate::storage::access_facts::judges_each_version(Some(ehr_id));
+    let refused = if judged_each {
+        let mut conn = crate::db::acquire::acquire(pool).await?;
+        crate::storage::access_facts::refused_versions(&mut conn, &[vo_id]).await?
+    } else {
+        crate::storage::access_facts::RefusedVersions::default()
+    };
     let items = rows
         .iter()
+        .filter(|row| !refused.at(vo_id, row.sys_version))
         .map(|row| revision_history_item(vo_id, row))
         .collect::<Result<Vec<_>, _>>()?;
     // `REVISION_HISTORY.items` is `1..*`

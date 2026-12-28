@@ -37,7 +37,7 @@
               verification"
 )]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 use sqlx::PgConnection;
@@ -50,8 +50,10 @@ use crate::storage::compact::RootIdentity;
 use crate::storage::node_write::write_nodes;
 use crate::storage::render::Decomposed;
 use crate::versioning::audit::AuditInput;
+use crate::versioning::import_parties::judge_party;
 use crate::versioning::latest::{Place, made_in_order};
 use crate::versioning::object_version_id::{TreeId, object_version_id};
+use crate::versioning::stated::{keep_names, named_by};
 use crate::versioning::{Kind, SigningCtx};
 
 /// A lineage key: the trunk (`("", 0, 0)`) or one specific branch of one system
@@ -63,9 +65,9 @@ type Lineage = (String, i32, i32);
 /// mapped from the storage aggregate read
 /// (`crate::storage::version_repo::import::imported_container_state`).
 #[derive(Debug, Clone, Default)]
-struct ContainerState {
+pub(super) struct ContainerState {
     /// The stored kind, if the `vo_id` already exists.
-    kind: Option<Kind>,
+    pub(super) kind: Option<Kind>,
     /// The owning EHR of the existing container.
     owner: Option<EhrId>,
     /// The highest trunk version currently held.
@@ -76,7 +78,7 @@ struct ContainerState {
 
 /// Read + map the container state through the storage row I/O; an existing
 /// container with an unrecognized stored kind is a server fault.
-async fn container_state(
+pub(super) async fn container_state(
     tx: &mut PgConnection,
     vo_id: VoId,
 ) -> Result<ContainerState, ServiceError> {
@@ -232,38 +234,6 @@ pub(crate) async fn commit_import(
     .await
 }
 
-/// Land demographics-chapter parties into the demographic repository under their
-/// own (ehr-less) import CONTRIBUTION (master09 §Creation Semantics — demographic
-/// content is not EHR-owned). A party whose version container already exists
-/// locally is SKIPPED — parties are shared continuants across extracts.
-///
-/// # Errors
-/// The same conflicts and storage errors as [`commit_import`], restricted to
-/// the containers that do not already exist locally.
-pub(crate) async fn commit_demographic_import(
-    tx: &mut PgConnection,
-    ctx: &SigningCtx<'_>,
-    privacy: &crate::privacy::PrivacyPolicy,
-    import_audit: &AuditInput,
-    containers: Vec<ImportContainer>,
-) -> Result<(), ServiceError> {
-    if containers.is_empty() {
-        return Ok(());
-    }
-    let mut fresh = Vec::with_capacity(containers.len());
-    for container in containers {
-        let state = container_state(tx, container.vo_id).await?;
-        if state.kind.is_none() {
-            fresh.push(container);
-        }
-    }
-    if fresh.is_empty() {
-        return Ok(());
-    }
-    commit_import_scoped(tx, ctx, privacy, None, import_audit, fresh, true).await?;
-    Ok(())
-}
-
 /// Enforce the copy closure on one received container (RM common
 /// master06 §Copying L275: branch versions "cannot be copied without their
 /// corresponding preceding versions on the same branch (if any) and trunk
@@ -399,26 +369,19 @@ fn reject_duplicate_identities(container: &ImportContainer) -> Result<(), Servic
 }
 
 /// Prepares a container whose first receipt already happened (master06
-/// §Copying Case 3): the kind must match, the EHR must own it, every imported
-/// version must be strictly newer than the stored tip of its lineage, and a
-/// still-open stored tip closes at the import base.
+/// §Copying Case 3): the kind must match, every imported version must
+/// be strictly newer than the stored tip of its lineage, and a still-open stored
+/// tip closes at the import base. The caller has judged the owner.
 ///
 /// # Errors
-/// [`ServiceError::Conflict`] on a foreign owner, a kind mismatch, or a
-/// re-imported trunk or branch version; storage errors from the lineage reads.
+/// [`ServiceError::Conflict`] on a kind mismatch, or a re-imported trunk or
+/// branch version; storage errors from the lineage reads.
 async fn append_to_existing_clone(
     tx: &mut PgConnection,
-    act: &ImportAct<'_>,
     container: &ImportContainer,
     state: &ContainerState,
     existing_kind: Kind,
 ) -> Result<(), ServiceError> {
-    if state.owner != act.ehr_id {
-        return Err(ServiceError::conflict(format!(
-            "versioned object {} already exists in another EHR",
-            container.vo_id
-        )));
-    }
     if existing_kind != container.kind {
         return Err(ServiceError::conflict(format!(
             "versioned object {} is a {}, cannot import a {}",
@@ -553,8 +516,8 @@ async fn import_one_version(
     // The content, decomposed once: the node rows to write AND — through
     // `reassemble` — the exact bytes a later read will serve.
     let version_uid = object_version_id(cursor.vo_id, &version.creating_system_id, version.tree);
-    // NOTE: an imported row carries no `template_id`, so the root's header is
-    // slimmed against none.
+    // NOTE: our own design, a copied root keeps its whole header in its row, as every
+    // earlier import wrote it, and the version names the template beside it.
     let root = RootIdentity {
         version_uid: &version_uid,
         template_id: None,
@@ -617,6 +580,7 @@ async fn import_one_version(
             other_input_version_uids: &version.other_input_version_uids,
             contribution_id: act.contribution_id,
             commit_audit_id: act.contribution_commit_audit_id,
+            template_id: named_by(cursor.kind, &version.data),
             signature: signature.as_deref(),
             wrapped_original: &wrapped_original,
             body: (!served.is_null()).then_some(&served),
@@ -678,7 +642,7 @@ fn order_as_made(versions: &mut Vec<ImportVersion>) {
 /// owner, a kind mismatch or a re-imported version;
 /// [`ServiceError::BadRequest`] on a copy-closure violation; decompose,
 /// signing and storage errors otherwise.
-async fn commit_import_scoped(
+pub(super) async fn commit_import_scoped(
     tx: &mut PgConnection,
     ctx: &SigningCtx<'_>,
     privacy: &crate::privacy::PrivacyPolicy,
@@ -692,6 +656,14 @@ async fn commit_import_scoped(
         containers.iter().map(|container| container.vo_id),
     )
     .await?;
+    let stated: BTreeSet<&str> = containers
+        .iter()
+        .flat_map(|container| {
+            let versions = container.versions.iter();
+            versions.filter_map(|version| named_by(container.kind, &version.data))
+        })
+        .collect();
+    keep_names(tx, &stated).await?;
     // The DATABASE transaction timestamp anchors the whole import's temporal
     // chain, never the app clock: under skew an app-clock base could close an
     // open lineage before that row's lower bound. This ONE audit row is the
@@ -727,6 +699,14 @@ async fn commit_import_scoped(
         if container.versions.is_empty() {
             continue;
         }
+        // The owner first, so a refusal tells nothing of the versions another EHR holds.
+        let state = container_state(tx, container.vo_id).await?;
+        if state.kind.is_some() && state.owner != ehr_id {
+            return Err(ServiceError::conflict(format!(
+                "versioned object {} already exists in another EHR",
+                container.vo_id
+            )));
+        }
         enforce_copy_closure(tx, &container).await?;
         // Version-tree order; a duplicated version identity within one import
         // is a conflict (the identity tuple is {object_id, creating_system_id,
@@ -737,17 +717,16 @@ async fn commit_import_scoped(
         reject_duplicate_identities(&container)?;
         order_as_made(&mut container.versions);
 
-        let state = container_state(tx, container.vo_id).await?;
         if skip_existing && state.kind.is_some() {
             continue;
         }
-        match state.kind {
-            Some(existing_kind) => {
-                append_to_existing_clone(tx, &act, &container, &state, existing_kind).await?;
+        if let Some(existing_kind) = state.kind {
+            append_to_existing_clone(tx, &container, &state, existing_kind).await?;
+        } else {
+            if container.kind.is_demographic() {
+                judge_party(tx, ctx, &container).await?;
             }
-            None => {
-                land_first_receipt(tx, &act, &container).await?;
-            }
+            land_first_receipt(tx, &act, &container).await?;
         }
 
         let cursor = ContainerCursor {

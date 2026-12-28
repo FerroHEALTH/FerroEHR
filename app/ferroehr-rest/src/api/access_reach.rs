@@ -28,7 +28,7 @@ use crate::extensions::access::caller::bound_person_alone;
 use crate::extensions::access::delay::acts_for_the_person;
 use crate::negotiate;
 use crate::overview::error::RestError;
-use crate::smart::routes::{check, ehr_data, product_requirement};
+use crate::smart::routes::{check, ehr_data, product_requirement, writes_a_definition};
 use crate::state::AppState;
 
 /// The reach route, mounted on the extension surface.
@@ -98,6 +98,7 @@ async fn run(state: &AppState, parts: &RequestParts) -> Result<Response, RestErr
     let admits = |class: OperationClass, requirement: &Requirement| {
         principal.as_deref().is_none_or(|principal| {
             let person = class == OperationClass::Clinical
+                && !writes_a_definition(requirement)
                 && (acts_for_the_person(principal) || bound_person_alone(principal));
             (person || role_admits(state, principal, class))
                 && check(requirement, principal).is_ok()

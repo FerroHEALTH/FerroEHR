@@ -33,6 +33,7 @@ use crate::error::ServiceError;
 use crate::error::refusal::Missing;
 use crate::service::FerroEhrService;
 use crate::service::contribution::commit_version_set;
+use crate::service::ehr::scope::Unscoped;
 use crate::service::response::{ResourceMeta, ServiceResponse};
 use crate::storage::version_repo;
 use crate::versioning::contribution::served::{self, Namespace};
@@ -56,7 +57,7 @@ impl FerroEhrService {
             audit,
         } = envelope::read::<NewContribution<Box<RawValue>>, NewContribution<Value>>(body)?;
         let (committed, audit) =
-            commit_version_set(self, None, uid.as_ref(), versions, &audit, true).await?;
+            commit_version_set(self, None, uid.as_ref(), versions, &audit, true, &Unscoped).await?;
         let body = async {
             match served::written_contribution(None, &committed, &audit)? {
                 Some(written) => Ok(written),

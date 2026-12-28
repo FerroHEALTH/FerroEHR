@@ -5,6 +5,7 @@
 //! (shared testkit harness) — the transactional-outbox half of the eventing extension (tasks 2/3).
 
 use ferroehr::service::ehr::object::EhrObject;
+use ferroehr::service::ehr::scope::Unscoped;
 use ferroehr::service::version_update::WriteRequest;
 
 use serde_json::{Value, json};
@@ -454,12 +455,15 @@ async fn import_writes_one_phi_free_outbox_row() {
         .map(|m| m.uid)
         .expect("status update");
 
-    let exported = source.export_ehr(ehr).await.expect("export");
+    let exported = source.export_ehr(ehr, &Unscoped).await.expect("export");
     let extract: openehr_rm::v1_2::ehr_extract::common::extract::Extract =
         openehr_its::json::from_canonical_value(&exported).expect("typed extract");
 
     // Import into the fresh (empty) target: exactly one import CONTRIBUTION.
-    target.import_ehr(None, extract).await.expect("import_ehr");
+    target
+        .import_ehr(None, extract, &Unscoped)
+        .await
+        .expect("import_ehr");
 
     assert_eq!(
         total_count(&target_pool).await,
