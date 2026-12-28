@@ -14,7 +14,7 @@
 //! be a member of the openEHR `audit_change_type` group, e.g. `"249"`, not the
 //! rubric `"creation"`); the numeric code is stored, with the text a committer
 //! stated beside it where that is not the English rubric the `openehr-term`
-//! bundle gives ([`crate::versioning::coded`]).
+//! bundle gives (`crate::versioning::coded`).
 
 #![expect(
     clippy::disallowed_types,
