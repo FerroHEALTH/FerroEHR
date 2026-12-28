@@ -16,16 +16,10 @@ the CDR's admin role you meet the no-access page.
   rests on. This is the register GDPR Art. 30(1)(f) and EHDS Annex II 3.4
   are answered from.
 - **Due for disposal** lists the EHRs whose period has run and that carry no
-<<<<<<< ours
-  EHR-wide hold, oldest first, with how many objects are due and how many a
-  per-object hold keeps. Each patient is shown by name, sex, date of birth
-  and the last characters of the subject id, read by
-=======
   EHR-wide hold, oldest first, with the content the period covers (its kind, and
   the priority category and origin it is keyed on), how many objects are due and
   how many a per-object hold keeps. Each patient is shown by name, sex, date of birth
-  and the last characters of the subject id, read from the patient list by
->>>>>>> theirs
+  and the last characters of the subject id, read by
   the EHR id; the name opens the record. The page reads the first 100 and
   says when more are due.
 
