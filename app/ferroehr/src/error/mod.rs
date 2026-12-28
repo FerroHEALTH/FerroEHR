@@ -491,6 +491,16 @@ impl ServiceError {
         }
     }
 
+    /// [`Self::for_member`] of the CONTRIBUTION member at `place`; the refusal
+    /// itself for a write no request lists.
+    #[must_use]
+    pub(crate) fn at_place(self, place: Option<usize>) -> Self {
+        match place {
+            Some(place) => self.for_member(place),
+            None => self,
+        }
+    }
+
     /// Attribute a per-member refusal to the `member` of a change set it is
     /// about: a CONTRIBUTION's version member, or a relationship a party write
     /// stores as a relationship of its own.

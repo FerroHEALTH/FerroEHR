@@ -698,7 +698,10 @@ fn subject_in_use(error: sqlx::Error, status: &super::guarded::StatusSync) -> St
 /// §Folders; RM ehr EHR class `Directory_in_folders`).
 ///
 /// `rank` is 1-based, append-only and never reused: the next rank is
-/// `max(rank)+1` for this EHR. Called once per FOLDER *creation*. No openEHR
+/// `max(rank)+1` for this EHR. Called once per FOLDER *creation*. A rank another
+/// transaction is taking is waited for, and once that one committed the next
+/// statement sees it and takes the one after, so a hierarchy may be added "at
+/// any time" (RM ehr master04 §Folders). No openEHR
 /// spec governs the `ehr_folder` storage mechanism (our own design).
 ///
 /// # Errors
@@ -708,15 +711,21 @@ pub async fn insert_ehr_folder_rank(
     ehr_id: EhrId,
     vo_id: VoId,
 ) -> Result<(), StorageError> {
-    sqlx::query(
-        "INSERT INTO ehr_folder (ehr_id, rank, vo_id) VALUES \
-         ($1, (SELECT COALESCE(MAX(rank), 0) + 1 FROM ehr_folder WHERE ehr_id = $1), $2)",
-    )
-    .bind(ehr_id)
-    .bind(vo_id)
-    .execute(&mut *tx)
-    .await?;
-    Ok(())
+    loop {
+        let stored = sqlx::query(
+            "INSERT INTO ehr_folder (ehr_id, rank, vo_id) VALUES \
+             ($1, (SELECT COALESCE(MAX(rank), 0) + 1 FROM ehr_folder WHERE ehr_id = $1), $2) \
+             ON CONFLICT (ehr_id, rank) DO NOTHING",
+        )
+        .bind(ehr_id)
+        .bind(vo_id)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if stored > 0 {
+            return Ok(());
+        }
+    }
 }
 
 // ── event outbox ──────────────────────────────────────────────────────────────

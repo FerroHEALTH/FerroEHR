@@ -183,6 +183,10 @@ and paging see only those rows.
   `FROM EHR e CONTAINS COMPOSITION c`, the composition decides the row.
 - Template patterns match as in the grammar above, against the template id
   as stored, with case kept.
+- An update may name another template than the version before it. A query of
+  `ALL_VERSIONS` returns the versions whose own template a grant covers, and
+  one of the latest versions goes by the latest template. The update itself
+  needs a grant for both templates.
 - The rule is the same for `patient/`, `user/` and `system/` grants. A
   `patient/` grant is also held to the launch context's EHR.
 

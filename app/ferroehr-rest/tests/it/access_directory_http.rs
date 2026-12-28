@@ -333,8 +333,8 @@ async fn assert_no_predicate_tells_of(
     }
 }
 
-/// Naming a hidden composition in the directory is refused as naming one no
-/// store holds.
+/// What `items` names is not judged, so a hidden composition is named as one no
+/// store holds is: both writes are accepted, and no answer names the hidden one.
 #[tokio::test]
 async fn a_hidden_composition_is_named_as_an_unknown_one_is() {
     let (_db, _pool, app) = Box::pin(app()).await;
@@ -345,21 +345,13 @@ async fn a_hidden_composition_is_named_as_an_unknown_one_is() {
     assert_eq!(status, StatusCode::CREATED, "{body}");
     mark(&app, &ehr, Some(&hidden), false).await;
     let naming = |vo: &str| folder("record", &[&seen, vo], &[]);
-    let (status, _, told) = write(&app, &ehr, Some(&first), &naming(&hidden)).await;
-    let (unknown_status, _, unknown) = write(&app, &ehr, Some(&first), &naming(UNKNOWN_VO)).await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{told}");
-    assert_eq!(status, unknown_status);
-    let lasting = |body: &str| {
-        let mut body: Value = serde_json::from_str(body).expect("a problem body");
-        body.as_object_mut()
-            .expect("an object")
-            .shift_remove("instance");
-        body
-    };
-    assert_eq!(
-        lasting(&told.replace(&hidden, UNKNOWN_VO)),
-        lasting(&unknown)
-    );
+    let (status, second, told) = write(&app, &ehr, Some(&first), &naming(&hidden)).await;
+    assert_eq!(status, StatusCode::OK, "{told}");
+    assert!(!told.contains(&hidden), "{told}");
+    let (status, _, told) = write(&app, &ehr, Some(&second), &naming(UNKNOWN_VO)).await;
+    assert_eq!(status, StatusCode::OK, "{told}");
+    assert!(!told.contains(&hidden), "{told}");
+    assert!(told.contains(UNKNOWN_VO), "{told}");
 }
 
 /// The answer to the clinician's CONTRIBUTION that commits `tree` over the

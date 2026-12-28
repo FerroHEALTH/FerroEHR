@@ -104,16 +104,8 @@ pub(super) struct TagListNotAcceptable;
                   `List<OBJECT_REF>`). A committal \
                   `change_type`/`lifecycle_state` that is \
                   not a member of its openEHR terminology \
-                  group is `422` too. An `items` OBJECT_REF \
-                  whose `namespace` claims this system \
-                  (`local`, or the configured system id) \
-                  must resolve to a versioned object in \
-                  this EHR; an unresolvable one is `422` \
-                  naming each dangling reference at its \
-                  tree path — no released text constrains \
-                  reference targets, so this is our own \
-                  extension, and foreign-namespace \
-                  references pass unchecked (BASE \
+                  group is `422` too. What an `items` \
+                  OBJECT_REF names is not judged (BASE \
                   `object_ref.adoc`: targets \"may exist \
                   locally or be maintained outside the \
                   current namespace\")."

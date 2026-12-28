@@ -108,8 +108,7 @@ pub(super) fn classify_edge(
 /// containment) carries an `items` `OBJECT_REF` whose uid root equals the
 /// child's versioned-object id. The ref uid is compared as TEXT against the
 /// child's `vo_id`, taking the segment before `::` (an `OBJECT_VERSION_ID`
-/// still names its object root — the same resolution the directory commit
-/// validator performs), so a malformed or foreign ref yields no match rather
+/// still names its object root), so a malformed or foreign ref yields no match rather
 /// than a cast error.
 fn folder_items_exists(parent_node: &str, child_node: &str) -> Expr {
     let sf = format!("{parent_node}_items_sf");
@@ -132,6 +131,13 @@ fn folder_items_exists(parent_node: &str, child_node: &str) -> Expr {
         ],
     ));
     Expr::exists(sub)
+}
+
+/// Whether `child` lies in the EHR of the folder `parent`, for a reference no
+/// `EHR` row holds to one: a reference may name any "other target object" (RM
+/// ehr master04 §Folders), and an object of another EHR is not contained here.
+fn in_ehr_of(child: &str, parent: &str) -> Expr {
+    col(child, Node::EhrId).eq(col(parent, Node::EhrId))
 }
 
 /// The research objection is not standing on this `ehr` alias.
@@ -850,6 +856,8 @@ impl Builder<'_> {
                 self.q
                     .and_where(col(&voa, VersionRow::EhrId).eq(col(e, Ehr::Id)));
                 self.roots_linked_to_ehr.insert(node.clone(), e.to_owned());
+            } else if let Some(parent) = vo {
+                self.q.and_where(in_ehr_of(&node, &parent.node));
             }
             // FolderItems: the child's own version group is open; the
             // reference edge itself is the correlated `items` lookup over the
@@ -954,6 +962,7 @@ impl Builder<'_> {
                         sub.and_where(
                             strict_descendant(alias, parent).or(folder_items_exists(parent, alias)),
                         );
+                        sub.and_where(in_ehr_of(alias, parent));
                     }
                     EdgeKind::FolderItems => {
                         // The child is its own versioned object: bind its
@@ -962,6 +971,7 @@ impl Builder<'_> {
                         let voa = self.branch_spine(sub, alias, scope);
                         self.bind_branch_scope(sub, &voa, scope)?;
                         sub.and_where(folder_items_exists(parent, alias));
+                        sub.and_where(in_ehr_of(alias, parent));
                     }
                 }
                 Ok(())

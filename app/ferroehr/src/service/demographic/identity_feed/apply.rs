@@ -460,7 +460,8 @@ impl FerroEhrService {
                 None,
                 None,
                 &audit,
-                (changes, Vec::new(), None),
+                (changes, &change::set::Listed::default()),
+                (Vec::new(), None),
                 &self.signing_ctx(),
             )
             .await?;
