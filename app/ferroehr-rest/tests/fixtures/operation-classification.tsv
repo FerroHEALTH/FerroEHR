@@ -41,10 +41,7 @@ composition_update	true	Some(Clinical)	true	Some((Update, Composition))	Update	t
 contribution_create	true	Some(Clinical)	true	Some((Create, Contribution))	Create	false	false
 contribution_get	true	Some(Clinical)	false	Some((Read, Contribution))	Read	false	false
 definition_archetype_adl14_convert	false	-	-	Some((Read, Template))	-	false	false
-definition_archetype_adl14_get	false	-	-	Some((Read, Template))	-	false	false
-definition_archetype_adl14_list	false	-	-	Some((Read, Template))	-	false	false
 definition_archetype_adl14_upload	false	-	-	Some((Create, Template))	-	false	false
-definition_archetype_adl2_list	false	-	-	Some((Read, Template))	-	false	false
 definition_query_list	true	Some(Clinical)	false	Some((Read, QueryDefinition))	Read	false	false
 definition_query_list_all	false	-	-	Some((Read, QueryDefinition))	-	false	false
 definition_query_store.yaml	true	Some(Clinical)	true	Some((Create, QueryDefinition))	Create	false	false

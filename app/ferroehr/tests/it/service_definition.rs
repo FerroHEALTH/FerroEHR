@@ -38,17 +38,21 @@ const OPT_TEMPLATE_ID: &str = "IDCR Allergies List.v0";
 
 // ── ADL 1.4 archetypes ───────────────────────────────────────────────────────
 
+/// How many ADL 1.4 archetypes the store holds.
+async fn archetypes(pool: &sqlx::PgPool) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM clinical.archetype_store")
+        .fetch_one(pool)
+        .await
+        .expect("the count")
+}
+
 #[tokio::test]
-async fn archetype_upload_get_list_replace_delete() {
+async fn archetype_upload_get_replace_delete() {
     let (db, svc) = crate::fixtures::service().await;
     let adl = fixture(ARCHETYPE_REL);
 
     // Precondition: not present yet.
     assert!(!crate::fixtures::archetype_stored(&db.pool(), ARCHETYPE_ID).await);
-    assert_eq!(
-        svc.list_archetypes_adl14(Page::default()).await.unwrap(),
-        Vec::<String>::new()
-    );
 
     // A source that is no archetype is refused and stores nothing.
     assert!(
@@ -62,35 +66,17 @@ async fn archetype_upload_get_list_replace_delete() {
         .await
         .expect("upload");
     assert!(crate::fixtures::archetype_stored(&db.pool(), ARCHETYPE_ID).await);
-    assert_eq!(
-        svc.list_archetypes_adl14(Page::default())
-            .await
-            .unwrap()
-            .len(),
-        1
-    );
 
     // get returns the source verbatim.
     let got = svc.get_archetype(ARCHETYPE_ID).await.expect("get");
     assert_eq!(got, adl, "stored ADL source is byte-identical");
-
-    // list names the stored archetype.
-    let list = svc.list_archetypes_adl14(Page::default()).await.unwrap();
-    assert_eq!(list, vec![ARCHETYPE_ID.to_owned()]);
 
     // upload_archetype replaces if the id already exists (spec: "replace it").
     let replacement = format!("{adl}\n-- replaced\n");
     svc.upload_archetype(replacement.clone(), &Unscoped)
         .await
         .expect("replace");
-    assert_eq!(
-        svc.list_archetypes_adl14(Page::default())
-            .await
-            .unwrap()
-            .len(),
-        1,
-        "replace, not insert"
-    );
+    assert_eq!(archetypes(&db.pool()).await, 1, "replace, not insert");
     assert_eq!(
         svc.get_archetype(ARCHETYPE_ID).await.unwrap(),
         replacement,
@@ -100,10 +86,6 @@ async fn archetype_upload_get_list_replace_delete() {
     // delete → the archetype is gone.
     svc.delete_archetype(ARCHETYPE_ID).await.expect("delete");
     assert!(!crate::fixtures::archetype_stored(&db.pool(), ARCHETYPE_ID).await);
-    assert_eq!(
-        svc.list_archetypes_adl14(Page::default()).await.unwrap(),
-        Vec::<String>::new()
-    );
 }
 
 /// An ADL 1.4 archetype carrying the optional `revision_history` section
@@ -191,7 +173,7 @@ async fn archetype_semantic_validity_runs_the_14_engine() {
     // structural probe: a source that PARSES but violates an ADL 1.4 / AOM 1.4
     // rule is rejected. ADL1.4 master08 §Validity Rules VARDT — the topmost
     // definition typename must match the RM class of the archetype id.
-    let (_db, svc) = crate::fixtures::service().await;
+    let (db, svc) = crate::fixtures::service().await;
     let adl = fixture(ARCHETYPE_REL);
 
     // Break VARDT: the id is a COMPOSITION, the definition root now claims
@@ -215,10 +197,7 @@ async fn archetype_semantic_validity_runs_the_14_engine() {
         violation.detail()
     );
     // Nothing was stored (validation gates the write).
-    assert_eq!(
-        svc.list_archetypes_adl14(Page::default()).await.unwrap(),
-        Vec::<String>::new()
-    );
+    assert_eq!(archetypes(&db.pool()).await, 0);
 }
 
 #[tokio::test]
@@ -823,13 +802,8 @@ async fn adl2_upload_get_list_by_kind_delete() {
         .await
         .expect("upload template");
 
-    // All three are stored; the archetype list and the template list partition
-    // them.
+    // All three are stored, and the template list leaves the archetype out.
     assert_eq!(stored(&db.pool()).await, 3);
-    assert_eq!(
-        svc.list_archetypes_adl2(Page::default()).await.unwrap(),
-        vec![ADL2_ARCH_HRID.to_owned()]
-    );
     let mut templates = listed_template_ids(
         &svc.template_adl2_list(TemplateListFilter::default(), Page::default())
             .await

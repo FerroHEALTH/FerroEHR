@@ -3,7 +3,7 @@
 
 import { Fragment } from 'react';
 
-/** A template or archetype id, which may break after a dot, a hyphen or an underscore. */
+/** A template id or an archetype id, which may break after a dot, a hyphen or an underscore. */
 export function DefinitionId({ id }: Readonly<{ id: string }>) {
     return id.split(/(?<=[._-])/).map((part, index) => (
         <Fragment key={index}>

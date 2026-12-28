@@ -39,6 +39,7 @@ enable = true
 "/admin-ui/fhir.html" = "../viewer/index.html"
 "/viewer/fhir.html" = "index.html"
 "/viewer/terminology.html" = "index.html"
+"/viewer/archetypes.html" = "templates.html"
 "/beyond-core/fhir.html" = "index.html"
 "/admin-ui/subscriptions.html" = "../viewer/index.html"
 "/viewer/subscriptions.html" = "index.html"

@@ -39,7 +39,7 @@ use crate::error::refusal::Missing;
 use crate::error::{ErrorChain, ServiceError, Violation};
 use crate::service::FerroEhrService;
 use crate::service::list::Page;
-use crate::storage::adl2_repo::{self, ARCHETYPE_KIND, NewArtefact, is_template_kind};
+use crate::storage::adl2_repo::{self, NewArtefact, is_template_kind};
 use crate::storage::template_repo;
 
 use super::adl2_engine::{missing_constituents, not_compiled, on_engine_stack};
@@ -526,16 +526,6 @@ impl FerroEhrService {
         adl2_repo::adl(&self.pool, an_id).await?.ok_or_else(|| {
             ServiceError::not_found(Missing::Artefact, format!("ADL2 artefact {an_id}"))
         })
-    }
-
-    /// The `ARCHETYPE_HRID`s of the stored ADL2 archetypes, paged in SQL.
-    ///
-    /// # Errors
-    ///
-    /// A database failure (`500`).
-    pub async fn list_archetypes_adl2(&self, page: Page) -> Result<Vec<String>, ServiceError> {
-        let (offset, limit) = page_bounds(page);
-        Ok(adl2_repo::list_hrids(&self.pool, ARCHETYPE_KIND, offset, limit).await?)
     }
 
     /// Delete the ADL2 artefact `an_id` (case-insensitive).

@@ -32,7 +32,7 @@ pub struct Reach {
     pub access_log: bool,
     /// The user reaches the Demographic API.
     pub parties: bool,
-    /// The user stores templates and archetypes.
+    /// The user stores templates.
     pub definitions: bool,
     /// The templates the access policy keeps the user from writing.
     pub barred_templates: Vec<String>,

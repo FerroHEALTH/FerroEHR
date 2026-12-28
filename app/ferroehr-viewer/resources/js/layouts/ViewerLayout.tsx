@@ -29,7 +29,6 @@ import {
     SlidersHorizontalIcon,
     UsersIcon,
     UsersRoundIcon,
-    WorkflowIcon,
 } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 
@@ -94,12 +93,6 @@ function useNav(url: string): NavGroup[] {
                     href: '/templates',
                     icon: <LayersIcon aria-hidden="true" />,
                     isActive: within(url, '/templates'),
-                },
-                {
-                    title: t.archetypes,
-                    href: '/archetypes',
-                    icon: <WorkflowIcon aria-hidden="true" />,
-                    isActive: within(url, '/archetypes'),
                 },
             ],
         },

@@ -1,0 +1,1 @@
+- The page of an ADL 1.4 template in the viewer has an ADL 2 tab with the template's conversion.

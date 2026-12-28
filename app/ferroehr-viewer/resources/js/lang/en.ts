@@ -108,7 +108,7 @@ const shell = {
             tooLargeCdr: 'The CDR takes no file this large. Its administrator can raise the limit.',
         } as Record<string, string>,
         refusals: {
-            403: 'Your role may not store templates or archetypes. Ask the administrator of the CDR for it.',
+            403: 'Your role may not store templates. Ask the administrator of the CDR for it.',
         } as Record<string, string>,
     },
     nameUnknown: {

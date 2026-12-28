@@ -36,12 +36,6 @@ export function previewTemplate(text: string, adl: '1.4' | '2'): TemplatePreview
     return { templateId, archetypes: [...new Set(archetypes)] };
 }
 
-/** Whether two archetype ids name one archetype up to its major version. */
-export function sameArchetype(held: string, named: string): boolean {
-    const major = (id: string) => /^(.*\.v\d+)/.exec(id)?.[1] ?? id;
-    return major(held) === major(named);
-}
-
 /** The address of the query builder on the template `id`. */
 export function buildHref(id: string): string {
     return `/queries/build?template=${encodeURIComponent(id)}`;

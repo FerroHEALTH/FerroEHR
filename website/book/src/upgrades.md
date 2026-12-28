@@ -167,6 +167,15 @@ How to move a running deployment to a new release, and how long a release is sup
     is counted as `not-checked`.
   - whether the import would be refused for another reason. It says so when it runs, and
     then stores nothing.
+- **No operation lists archetypes or answers their source from v6.0.0-rc20 on.** An
+  application reads templates, with `GET /definition/template/adl1.4` and `/adl2`, and a
+  template names the archetypes it uses. `ferroehr definitions load` stores an ADL 2
+  archetype, and so does `POST /definition/template/adl2`; `GET
+  /definition/template/adl2/{archetype_id}` with `Accept: text/plain` answers its source.
+  ITS-REST describes these two for templates, so do not count on them with another CDR.
+  `POST {extensions}/definition/archetype/adl1.4` and the conversion to ADL 2 stay, and
+  nothing answers a stored ADL 1.4 source: before you upgrade, save the ones you keep
+  nowhere else, with `GET {extensions}/definition/archetype/adl1.4/{archetype_id}`.
 - **Two endpoints of the extensions are gone.** An application that calls `GET
   {extensions}/ehr/{ehr_id}/subject` reads the `EHR_STATUS` and asks AQL for the
   `PERSON` ([whom the record is

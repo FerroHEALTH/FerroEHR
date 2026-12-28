@@ -96,9 +96,7 @@ population.
 or ADL 2 and one file: an OPT (`.opt`) or an ADL 2 operational template
 (`.adlt`). The release follows the file's extension when it names one.
 Before anything is sent, the page reads the file in the browser and shows
-the template id and the archetypes it names, each marked *Yes* when the
-CDR stores that archetype (`GET /definition/archetype/adl1.4` and
-`…/adl2`, the CDR's extension below `extensions/v1`).
+the template id and the archetypes it names.
 
 **Upload the template** posts the file to `POST /definition/template/adl1.4`
 as `application/xml` or to `POST /definition/template/adl2` as

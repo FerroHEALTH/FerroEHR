@@ -438,7 +438,6 @@ fn the_definition_writes_are_the_uploads_and_the_stores() {
         writes,
         [
             "POST archetype/adl1.4",
-            "POST archetype/adl2",
             "POST template/adl1.4",
             "POST template/adl2",
             "PUT query/{qualified_query_name}",

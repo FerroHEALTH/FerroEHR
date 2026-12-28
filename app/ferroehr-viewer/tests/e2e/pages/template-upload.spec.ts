@@ -82,6 +82,6 @@ test('an account without the right to upload reads what it lacks', async ({ page
     await choose(page, 'forbidden.opt', opt('Example forbidden.v1'));
     await upload(page).click();
     await expect(page.getByText('The CDR refused your account for this change.')).toBeVisible();
-    await expect(page.getByText(/^Your role may not store templates or archetypes\./)).toBeVisible();
+    await expect(page.getByText(/^Your role may not store templates\./)).toBeVisible();
     await capture(page, 'template-upload-forbidden');
 });

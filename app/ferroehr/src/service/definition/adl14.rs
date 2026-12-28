@@ -43,10 +43,7 @@ use crate::error::refusal::{Invalid, Missing};
 use crate::error::{ServiceError, Violation};
 use crate::service::FerroEhrService;
 use crate::service::ehr::scope::{ScopeJudge, refused};
-use crate::service::list::Page;
 use crate::storage::archetype_repo;
-
-use super::page_bounds;
 
 // ── the native ADL 1.4 definition calls ─────────────────────────────────────
 
@@ -219,16 +216,6 @@ impl FerroEhrService {
         archetype_repo::archetype_adl(&self.pool, an_id)
             .await?
             .ok_or_else(|| ServiceError::not_found(Missing::Artefact, format!("archetype {an_id}")))
-    }
-
-    /// The ids of all stored ADL 1.4 archetypes, paged in SQL.
-    ///
-    /// # Errors
-    ///
-    /// A database failure (`500`).
-    pub async fn list_archetypes_adl14(&self, page: Page) -> Result<Vec<String>, ServiceError> {
-        let (offset, limit) = page_bounds(page);
-        Ok(archetype_repo::archetype_ids(&self.pool, offset, limit).await?)
     }
 
     /// Delete an archetype by id (case-insensitive).

@@ -1,0 +1,6 @@
+- **The CDR no longer lists archetypes or answers their source, and the viewer's archetype pages are gone.** Compositions are written with templates, which name the archetypes they use. There is no alias and no redirect: each address below `{extensions}` (`/ferroehr/rest/extensions/v1`) answers `404` or `405`.
+  - `POST /definition/archetype/adl2`: `ferroehr definitions load`, or `POST /ferroehr/rest/openehr/v1/definition/template/adl2`, which stores an ADL 2 archetype too.
+  - `GET /definition/archetype/adl2/{archetype_id}`: `GET /ferroehr/rest/openehr/v1/definition/template/adl2/{archetype_id}` with `Accept: text/plain`.
+  - `GET /definition/archetype/adl2`, `GET /definition/archetype/adl1.4` and `GET /definition/archetype/adl1.4/{archetype_id}`: nothing. The ITS-REST template lists stay, and an ADL 1.4 archetype is still uploaded and converted to ADL 2.
+  - The answer of `POST /definition/archetype/adl1.4` has no `Location` any more, since no address serves the source.
+- The viewer's page to upload a template no longer says which of its archetypes the CDR holds. The CDR names a missing one when it refuses an ADL 2 template.

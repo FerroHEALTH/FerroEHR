@@ -207,13 +207,9 @@ const CLINICAL_READ: &[(&str, &str)] = &[
     ("GET", "/definition/template/adl2/{template_id}"),
     ("GET", "/definition/template/adl2/{template_id}/example"),
     ("GET", "/definition/template/adl2/{template_id}/{version}"),
-    ("GET", "/definition/archetype/adl1.4"),
-    ("GET", "/definition/archetype/adl1.4/{archetype_id}"),
     ("GET", "/definition/archetype/adl1.4/{archetype_id}/adl2"),
     // The conversion extension's template route, spelled from the REST root:
     // its path would otherwise read as the released template group's.
-    ("GET", "/definition/archetype/adl2"),
-    ("GET", "/definition/archetype/adl2/{archetype_id}"),
     ("GET", "/demographic/tags"),
     ("GET", "/demographic/contribution/{contribution_uid}"),
     ("GET", "/demographic/agent/{uid_based_id}"),
@@ -298,7 +294,6 @@ const CLINICAL_WRITE: &[(&str, &str)] = &[
     ("POST", "/definition/template/adl1.4"),
     ("POST", "/definition/template/adl2"),
     ("POST", "/definition/archetype/adl1.4"),
-    ("POST", "/definition/archetype/adl2"),
     ("POST", "/demographic/contribution"),
     ("POST", "/demographic/agent"),
     ("PUT", "/demographic/agent/{uid_based_id}"),

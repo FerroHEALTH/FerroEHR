@@ -8,10 +8,9 @@
 //! `ADL1.4`, `ADL2`, and `Query` — one module each, whose handlers the
 //! routes of `openapi_routes` call directly:
 //!
-//! `archetype` sits beside them as **our own extension** — the ADL 1.4 /
-//! ADL 2 archetype routes the release never surfaced; it is
-//! governed by no ITS-REST operation and carries its
-//! own spec-silence flag.
+//! `archetype` and `conversion` sit beside them as **our own extension**: the
+//! upload of an ADL 1.4 archetype and its conversion to ADL 2, which no ITS-REST
+//! operation governs.
 
 pub(crate) mod archetype;
 pub(crate) mod conversion;
@@ -22,6 +21,7 @@ mod template_adl2;
 
 use ferroehr::service::definition::types::TemplateListFilter;
 use ferroehr::service::list::Page;
+use openehr_its::rest::runtime::ApiError;
 
 use crate::overview::error::RestError;
 
@@ -127,8 +127,11 @@ fn list_filter_and_page(
     let count = |key, value: Option<i64>| {
         value
             .map(|rows| {
-                u64::try_from(rows)
-                    .map_err(|_negative| archetype::not_a_count(key, &rows.to_string()))
+                u64::try_from(rows).map_err(|_negative| {
+                    RestError::from(ApiError::BadRequest(format!(
+                        "query parameter `{key}` must be a non-negative integer, got \"{rows}\""
+                    )))
+                })
             })
             .transpose()
     };

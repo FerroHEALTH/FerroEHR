@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vite-plus/test';
 
-import { previewTemplate, sameArchetype, templateHref } from './template';
+import { previewTemplate, templateHref } from './template';
 
 describe('templateHref', () => {
     it('encodes the id and names the view', () => {
@@ -40,12 +40,5 @@ definition
 
     it('finds no id in a file of another kind', () => {
         expect(previewTemplate('not a template', '1.4')).toEqual({ templateId: null, archetypes: [] });
-    });
-});
-
-describe('sameArchetype', () => {
-    it('matches ids up to the major version', () => {
-        expect(sameArchetype('openEHR-EHR-SECTION.adhoc.v1.0.0', 'openEHR-EHR-SECTION.adhoc.v1')).toBe(true);
-        expect(sameArchetype('openEHR-EHR-SECTION.adhoc.v2', 'openEHR-EHR-SECTION.adhoc.v1')).toBe(false);
     });
 });

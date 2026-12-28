@@ -1,15 +1,15 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The template upload: `GET /templates/upload` draws the form beside the
-//! archetypes the CDR stores, and `POST /templates/upload` uploads one
-//! operational template and opens its page.
+//! The template upload: `GET /templates/upload` draws the form, and
+//! `POST /templates/upload` uploads one operational template and opens its
+//! page.
 
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
 use crate::cdr::Cdr;
-use crate::http::handlers::upload::{DefinitionUpload, FORM, LIMIT, held, refused};
+use crate::http::handlers::upload::{DefinitionUpload, FORM, LIMIT, refused};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::user::Signed;
 
@@ -19,11 +19,9 @@ pub fn routes(route: &mut Router) {
     route.post("/templates/upload", upload).middleware(FORM);
 }
 
-/// `GET /templates/upload`: the upload form with the ids of the archetypes
-/// the CDR stores, which the preview marks.
-pub async fn form(cdr: Inject<Cdr>, Signed(credential): Signed) -> Page {
-    let held = held(&cdr, &credential).await;
-    inertia::render("TemplateUpload", props! { held => held, limit => LIMIT })
+/// `GET /templates/upload`: the upload form.
+pub async fn form(_: Signed) -> Page {
+    inertia::render("TemplateUpload", props! { limit => LIMIT })
 }
 
 /// `POST /templates/upload`: uploads the template and opens its page.

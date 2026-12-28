@@ -28,9 +28,7 @@ mod amend;
 #[cfg(test)]
 mod aql;
 #[cfg(test)]
-mod archetype_upload;
 #[cfg(test)]
-mod archetypes;
 #[cfg(test)]
 #[cfg(test)]
 mod audit;

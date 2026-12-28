@@ -108,7 +108,7 @@ const shell: ShellWords = {
             tooLargeCdr: 'Het CDR neemt geen bestand van deze grootte aan. De beheerder kan de grens verhogen.',
         } as Record<string, string>,
         refusals: {
-            403: 'Uw rol mag geen templates of archetypes opslaan. Vraag het aan de beheerder van het CDR.',
+            403: 'Uw rol mag geen templates opslaan. Vraag het aan de beheerder van het CDR.',
         } as Record<string, string>,
     },
     nameUnknown: {

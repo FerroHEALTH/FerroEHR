@@ -50,25 +50,6 @@ pub async fn archetype_adl(
     )
 }
 
-/// The stored archetype ids in id order, `offset` rows skipped and at most
-/// `limit` returned (`None` returns every row).
-///
-/// # Errors
-/// [`StorageError::Database`] on a driver failure.
-pub async fn archetype_ids(
-    pool: &PgPool,
-    offset: i64,
-    limit: Option<i64>,
-) -> Result<Vec<String>, StorageError> {
-    Ok(sqlx::query_scalar(
-        "SELECT archetype_id FROM archetype_store ORDER BY archetype_id OFFSET $1 LIMIT $2",
-    )
-    .bind(offset)
-    .bind(limit)
-    .fetch_all(&mut *acquire(pool).await?)
-    .await?)
-}
-
 /// Delete the archetype stored under `archetype_id`; `false` when none was.
 ///
 /// # Errors
