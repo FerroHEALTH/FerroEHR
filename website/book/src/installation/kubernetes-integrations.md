@@ -472,7 +472,9 @@ first without the second is refused. Make each key with
 
 **The rights of FerroBRIDGE's client** depend on the lanes you use:
 [the list for each lane](https://ferrobridge.eu/docs/operate/cdr-rights.html)
-names the scopes for `bridge.cdr.oauth.scope` and the grants in FerroEHR. To
+names the scopes for `bridge.cdr.oauth.scope` and the grants in FerroEHR.
+Laboratory results and allergies need `system/composition-*.crud`, since a
+result that is taken back leaves the record by a deletion. To
 let FerroBRIDGE store the templates of its own mappings, set
 `bridge.config.mappings.store_templates: true` and give it
 `system/template-*.cr`.
