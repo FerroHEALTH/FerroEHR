@@ -248,7 +248,7 @@ impl<'a> Gates<'a> {
             .and_where(col(STATUS, VoHead::EhrId).eq(target.clone()))
             .and_where(col(STATUS, VoHead::Kind).eq(Expr::val("EHR_STATUS")))
             .and_where(col(STATUS, VoHead::RestrictedAt).is_null());
-        for predicate in self.on_head(STATUS) {
+        for predicate in self.on_head(STATUS, None) {
             probe.and_where(predicate);
         }
         Expr::exists(probe)
