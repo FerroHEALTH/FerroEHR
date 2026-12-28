@@ -117,6 +117,7 @@ declare -a CASES=(
   "viewer:${CI_DIR}/viewer-values.yaml"
   "terminology:${CI_DIR}/terminology-values.yaml"
   "bridge:${CI_DIR}/bridge-values.yaml"
+  "bridge-hl7v2:${CI_DIR}/bridge-hl7v2-values.yaml"
   "audit-categories:${CI_DIR}/audit-categories-values.yaml"
   "server-tls:${CI_DIR}/server-tls-values.yaml"
   # The user-facing production overlay ships INSIDE the chart (#3678), so it is
@@ -581,6 +582,71 @@ network_policy_gate() {
 }
 network_policy_gate
 
+# ── The HL7 v2 listener: its port, its Service and its peers go together ──────
+# A sender reaches FerroBRIDGE only when the listener, the container port, the
+# Service and the NetworkPolicy rule name one port, and each peer list must
+# open its own port alone: a sender on the HTTP port would act on the CDR.
+# <render> <jq program>: the program's answer over the array of its documents.
+hl7v2_fact() {
+  local render="$1" program="$2"
+  yq ea -o=json '[.]' - <<<"$render" | jq -r "$program"
+}
+
+hl7v2_gate() {
+  bold "── FerroBRIDGE's HL7 v2 listener ─────────────────────────"
+  local overlay="${CI_DIR}/bridge-hl7v2-values.yaml" broken=0 tls plain off
+  if ! tls="$(helm template "$RELEASE_NAME" "$CHART_DIR" -n "$NAMESPACE" -f "$overlay" 2>&1)" \
+     || ! plain="$(helm template "$RELEASE_NAME" "$CHART_DIR" -n "$NAMESPACE" -f "$overlay" \
+                     --set bridge.hl7v2.tls.existingSecret= --set bridge.hl7v2.service.type=ClusterIP 2>&1)" \
+     || ! off="$(helm template "$RELEASE_NAME" "$CHART_DIR" -n "$NAMESPACE" -f "$overlay" \
+                   --set bridge.hl7v2.enabled=false 2>&1)"; then
+    red "  the HL7 v2 overlay does not render, over TLS, plain and off"
+    FAIL=1
+    return
+  fi
+  local policy='.[] | select(.kind == "NetworkPolicy" and .metadata.name == "ferroehr-bridge") | [.spec.ingress[] | "\(.ports[0].port)=\(.from | tojson)"] | join(" ")'
+  local service='.[] | select(.kind == "Service" and .metadata.name == "ferroehr-bridge-hl7v2") | "\(.spec.type // "ClusterIP") \(.spec.externalTrafficPolicy // "-") \(.spec.ports[0].port)>\(.spec.ports[0].targetPort)"'
+  local port='.[] | select(.kind == "Deployment" and .metadata.name == "ferroehr-bridge") | [.spec.template.spec.containers[0].ports[] | "\(.name)=\(.containerPort)"] | join(" ")'
+  local toml='.[] | select(.kind == "ConfigMap" and .metadata.name == "ferroehr-bridge") | .data["config.toml"]'
+  local note='.[] | select(.kind == "Service" and .metadata.name == "ferroehr-bridge-hl7v2") | .metadata.annotations["kubernetes.io/description"]'
+  # <label> <expected> <render> <program>
+  hl7v2_expect() {
+    local label="$1" expected="$2" actual
+    actual="$(hl7v2_fact "$3" "$4")"
+    [[ "$actual" == "$expected" ]] && return 0
+    red "  ${label}: expected '${expected}', the render has '${actual}'"
+    broken=1
+  }
+  hl7v2_expect "the two ingress rules" \
+    '8080=[{"podSelector":{"matchLabels":{"ferrobridge.example/client":"true"}}}] 2575=[{"ipBlock":{"cidr":"192.0.2.10/32"}}]' "$tls" "$policy"
+  hl7v2_expect "the Service" "LoadBalancer Local 2575>mllp" "$tls" "$service"
+  hl7v2_expect "a ClusterIP Service" "ClusterIP - 2575>mllp" "$plain" "$service"
+  hl7v2_expect "the container ports" "http=8080 mllp=2575" "$tls" "$port"
+  hl7v2_expect "the container ports while off" "http=8080" "$off" "$port"
+  hl7v2_expect "no Service while off" "" "$off" "$service"
+  local tls_toml plain_toml
+  tls_toml="$(hl7v2_fact "$tls" "$toml")"
+  plain_toml="$(hl7v2_fact "$plain" "$toml")"
+  if [[ "$tls_toml" != *'listen = "0.0.0.0:2575"'* || "$tls_toml" != *client_ca_file* || "$tls_toml" == *'[hl7v2.plain]'* ]]; then
+    red "  with a TLS Secret the configuration does not name the TLS listener alone"
+    broken=1
+  fi
+  if [[ "$plain_toml" != *'bind = "0.0.0.0:2575"'* || "$plain_toml" == *'[hl7v2.tls]'* ]]; then
+    red "  without a TLS Secret the configuration does not name the plain listener alone"
+    broken=1
+  fi
+  if [[ "$(hl7v2_fact "$plain" "$note")" != *"NOT ENCRYPTED"* || "$(hl7v2_fact "$tls" "$note")" == *"NOT ENCRYPTED"* ]]; then
+    red "  the Service does not say whether its messages are encrypted"
+    broken=1
+  fi
+  if [[ "$broken" -eq 0 ]]; then
+    echo "  one port from the listener to the Service, each peer list opens its own port alone, TLS or a plain listener that says so, and nothing while off"
+  else
+    FAIL=1
+  fi
+}
+hl7v2_gate
+
 # ── Every `fail` in a template is a refusal, and every refusal is PROBED ──────
 # A `fail` decides something for an operator, and it ships as a string nothing
 # executes: the render that would trigger it is precisely the render nobody
@@ -615,6 +681,7 @@ refusal_registry_gate() {
   local viewer="${CI_DIR}/viewer-values.yaml"
   local bridge="${CI_DIR}/bridge-values.yaml"
   local tls="${CI_DIR}/server-tls-values.yaml"
+  local hl7v2="${CI_DIR}/bridge-hl7v2-values.yaml"
   local -a registry=(
     "deployment.yaml|no authentication mechanism is configured|${base}|--set config.auth.issuer=null|config.auth.basic.users;config.auth.issuer"
     "migration-job.yaml|requires migrations.job.existingSecret|${base}|--set migrations.job.enabled=true|migrations.job.existingSecret"
@@ -647,11 +714,15 @@ refusal_registry_gate() {
     "_helpers.tpl|sets a key the chart already writes|${CI_DIR}/all-features-values.yaml|--set bridge.config.facade.enabled=true --set-string bridge.config.facade.custodian.name=Probe --set-string bridge.config.facade.custodian.identifier_system=urn:example:provider --set-string bridge.config.facade.custodian.identifier_value=probe --set-string bridge.config.identity_source.endpoint.url=http://pix.example.org/fhir|bridge.config.identity_source.endpoint.url;ferropix.enabled=false"
     "_helpers.tpl|needs FerroBRIDGE's state store and bridge.state names none|${bridge}|--set bridge.state.existingSecret= --set bridge.config.operator.enabled=true|bridge.config.operator.enabled;bridge.state.existingSecret;PostgreSQL 19"
     "_helpers.tpl|bridge.config.state is set while bridge.state names no DSN|${bridge}|--set bridge.state.existingSecret= --set bridge.config.state.max_connections=SENTINEL_PROBE|bridge.config.state;bridge.state.existingSecret"
+    "_helpers.tpl|names your own keys and bridge.state.numbers.existingSecret names none|${bridge}|--set bridge.state.numbers.existingSecret=|bridge.state.numbers.existingSecret;openssl rand -base64 32"
     "_helpers.tpl|is a key FerroBRIDGE refuses to start on|${bridge}|--set-string bridge.config.facade.summary.packages[0]=/srv/packages|bridge.config.facade.summary.packages;bridge.config.facade.packages"
     "_helpers.tpl|needs [facade.custodian]|${bridge}|--set bridge.config.facade.enabled=true|bridge.config.facade.custodian.name;bridge.config.facade.custodian.identifier_system;bridge.config.facade.custodian.identifier_value"
     "_helpers.tpl|without an endpoint: set bridge.config.identity_source.endpoint.url|${bridge}|--set bridge.config.facade.enabled=true --set-string bridge.config.facade.custodian.name=Probe --set-string bridge.config.facade.custodian.identifier_system=urn:example:provider --set-string bridge.config.facade.custodian.identifier_value=probe|bridge.config.identity_source.endpoint.url;ferropix.enabled=true"
     "_helpers.tpl|keys every EHR by the patient's ITI-83 pseudonym|${bridge}|--set bridge.config.facade.enabled=true --set-string bridge.config.facade.custodian.name=Probe --set-string bridge.config.facade.custodian.identifier_system=urn:example:provider --set-string bridge.config.facade.custodian.identifier_value=probe --set-string bridge.config.identity_source.endpoint.url=http://pix.example.org/fhir|bridge.config.identity_source.pseudonym_domain;bridge.config.identity_source.source_domains"
     "bridge.yaml|with an empty bridge.networkPolicy.ingressFrom|${bridge}|--set bridge.networkPolicy.ingressFrom=null|bridge.networkPolicy.ingressFrom;auth.enabled"
+    "bridge.yaml|with an empty bridge.hl7v2.ingressFrom|${hl7v2}|--set bridge.hl7v2.ingressFrom=null|bridge.hl7v2.ingressFrom;ipBlock"
+    "_helpers.tpl|needs FerroBRIDGE's FHIR facade, which its messages are written through|${hl7v2}|--set bridge.config.facade.enabled=false --set terminology.enabled=false|bridge.config.facade.enabled=true;terminology.enabled=true;bridge.config.terminology"
+    "_helpers.tpl|sets a key the chart already writes|${hl7v2}|--set-string bridge.config.hl7v2.plain.bind=0.0.0.0:2576|bridge.config.hl7v2.plain;bridge.hl7v2"
     "bridge.yaml|with an empty bridge.cdr.existingSecret|${bridge}|--set bridge.cdr.existingSecret=|bridge.cdr.existingSecret;client_secret"
     "_helpers.tpl|without bridge.cdr.oauth.issuer and bridge.cdr.oauth.clientId|${bridge}|--set bridge.cdr.oauth.clientId=|bridge.cdr.oauth.issuer;bridge.cdr.oauth.clientId;system/"
     "_helpers.tpl|is not an issuer of config.auth.issuer|${bridge}|--set bridge.cdr.oauth.issuer=https://untrusted.example.org|config.auth.issuer;audience"
@@ -813,6 +884,10 @@ schema_gate() {
     "bridge.enabled=maybe|/bridge/enabled"
     "bridge.ingress.enabled=true|additional properties 'ingress' not allowed"
     "bridge.service.type=NodePort|additional properties 'type' not allowed"
+    "bridge.hl7v2.service.type=ExternalName|/bridge/hl7v2/service/type"
+    "bridge.hl7v2.ingressFrom[0].podSelector=null|/bridge/hl7v2/ingressFrom/0"
+    "bridge.hl7v2.tls.minVersion=ssl3|/bridge/hl7v2/tls/minVersion"
+    "bridge.hl7v2.senders[0].facility=PROBE|additional properties 'senders' not allowed"
     "bridge.networkPolicy.ingressAllowAll=true|additional properties 'ingressAllowAll' not allowed"
     "bridge.cdr.auth=bearer|/bridge/cdr"
     "bridge.cdr.password=SENTINEL_PROBE|additional properties 'password' not allowed"
@@ -1195,10 +1270,11 @@ CASES
 usage_report_gate
 
 # ── The generated state-store keys: present, kept, mounted, never compared ────
-# Every golden names bridge.state.seal.existingSecret, so no golden holds a
-# generated key. This render takes the other path: no seal Secret named, so
-# the chart generates one (`lookup` finds nothing under `helm template`). The
-# check asserts the Secret, its keep annotation, its mount and the `_file`
+# Every golden names bridge.state.seal.existingSecret and
+# bridge.state.numbers.existingSecret, so no golden holds a generated key. This
+# render takes the other path: neither Secret named, so the chart generates
+# both (`lookup` finds nothing under `helm template`). The
+# check asserts each Secret, its keep annotation, its mount and the `_file`
 # keys that read it, and that each value is the base64 of 32 bytes; the
 # values themselves are masked and never printed or compared.
 bridge_seal_generation_gate() {
@@ -1206,7 +1282,12 @@ bridge_seal_generation_gate() {
   local rendered secret deploy config key value failed=0
   rendered="$(mktemp)"
   helm template "$RELEASE_NAME" "$CHART_DIR" -n "$NAMESPACE" -f "${CI_DIR}/bridge-values.yaml" \
-    --set bridge.state.seal.existingSecret= > "$rendered"
+    --set bridge.state.seal.existingSecret= --set bridge.state.numbers.existingSecret= > "$rendered"
+  secret="$(yq 'select(.kind == "Secret" and .metadata.name == "ferroehr-bridge-state-numbers")' "$rendered")"
+  [[ "$(yq '.metadata.annotations."helm.sh/resource-policy"' <<<"$secret")" == "keep" ]] \
+    || { red "  no kept ferroehr-bridge-state-numbers Secret rendered"; failed=1; }
+  value="$(yq '.data.numbers_key_chart_1 // ""' <<<"$secret" | base64 -d 2>/dev/null | base64 -d 2>/dev/null | wc -c | tr -d ' ')"
+  [[ "$value" == "32" ]] || { red "  the generated numbers key is not the base64 of 32 bytes"; failed=1; }
   secret="$(yq 'select(.kind == "Secret" and .metadata.name == "ferroehr-bridge-state-seal")' "$rendered")"
   [[ -n "$secret" ]] || { red "  no ferroehr-bridge-state-seal Secret rendered"; failed=1; }
   [[ "$(yq '.metadata.annotations."helm.sh/resource-policy"' <<<"$secret")" == "keep" ]] \
@@ -1220,7 +1301,13 @@ bridge_seal_generation_gate() {
     || { red "  the state-seal volume does not mount the generated Secret"; failed=1; }
   [[ "$(yq '.spec.template.spec.containers[0].volumeMounts[] | select(.name == "state-seal") | .mountPath' <<<"$deploy")" == "/etc/ferrobridge/secrets/state-seal" ]] \
     || { red "  the state-seal volume is not mounted at /etc/ferrobridge/secrets/state-seal"; failed=1; }
+  [[ "$(yq '.spec.template.spec.volumes[] | select(.name == "state-numbers") | .secret.secretName' <<<"$deploy")" == "ferroehr-bridge-state-numbers" ]] \
+    || { red "  the state-numbers volume does not mount the generated Secret"; failed=1; }
+  [[ "$(yq '.spec.template.spec.containers[0].volumeMounts[] | select(.name == "state-numbers") | .mountPath' <<<"$deploy")" == "/etc/ferrobridge/secrets/state-numbers" ]] \
+    || { red "  the state-numbers volume is not mounted at /etc/ferrobridge/secrets/state-numbers"; failed=1; }
   config="$(yq 'select(.kind == "ConfigMap" and .metadata.name == "ferroehr-bridge") | .data."config.toml"' "$rendered")"
+  grep -qF 'key_file = "/etc/ferrobridge/secrets/state-numbers/numbers_key_chart_1"' <<<"$config" \
+    || { red "  config.toml does not read the numbers key through key_file"; failed=1; }
   grep -qF 'lookup_key_file = "/etc/ferrobridge/secrets/state-seal/lookup_key"' <<<"$config" \
     || { red "  config.toml does not read the lookup key through lookup_key_file"; failed=1; }
   grep -qF 'key_file = "/etc/ferrobridge/secrets/state-seal/seal_key_chart_1"' <<<"$config" \
@@ -1230,7 +1317,7 @@ bridge_seal_generation_gate() {
   fi
   rm -f "$rendered"
   if [[ "$failed" -eq 0 ]]; then
-    echo "  the generated seal Secret is kept, mounted and read through _file, each key 32 bytes (values masked)"
+    echo "  the generated seal and numbers Secrets are kept, mounted and read through _file, each key 32 bytes (values masked)"
   else
     FAIL=1
   fi

@@ -325,6 +325,9 @@ pub(crate) struct RawVersionRead {
     pub(crate) read: VersionRead,
     /// The stored body's own jsonb text, when it never needed parsing.
     pub(crate) raw_json: Option<crate::storage::stored_text::StoredText>,
+    /// What the EHR's row tells of the whole record
+    /// ([`crate::storage::version_repo::read::StoredVersion::notices`]).
+    pub(crate) notices: crate::storage::ehr_repo::RecordNotices,
 }
 
 /// Compose a [`RawVersionRead`]: parse the raw text back into a typed value
@@ -356,6 +359,7 @@ pub(crate) fn raw_version_read(
         raw_json = None;
     }
     Ok(RawVersionRead {
+        notices: stored.notices,
         read: version_read(profile, stored)?,
         raw_json,
     })

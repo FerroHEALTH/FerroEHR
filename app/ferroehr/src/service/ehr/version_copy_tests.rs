@@ -56,6 +56,7 @@ fn held(ehr_id: EhrId, vo_id: VoId, body: &str) -> Held {
             restricted_at: None,
             head_committed_at: Some(now),
             head_episodes: Some(Vec::new()),
+            notices: crate::storage::ehr_repo::RecordNotices::default(),
             person_withheld: false,
             access_revision: Revision::default(),
             canonical: Value::Null,

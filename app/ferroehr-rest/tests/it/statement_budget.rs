@@ -37,6 +37,7 @@ use crate::common::BASE;
 use ferroehr::db::pool::SESSION_SETUP_SPAN;
 use ferroehr::policy_register::listen::Listened;
 
+mod brin;
 mod care;
 mod care_query;
 mod commits;

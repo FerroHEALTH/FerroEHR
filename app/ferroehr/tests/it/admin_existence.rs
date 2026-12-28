@@ -23,7 +23,7 @@ fn term(code: &str) -> Value {
 }
 
 /// Open settings holding a restriction of the whole EHR.
-fn restricted() -> Value {
+pub(crate) fn restricted() -> Value {
     let mut deny = term("deny");
     deny["defining_code"]["terminology_id"]["value"] = json!(
         openehr_rm::draft::access_control::terminology::TERMINOLOGY_ID_CONSENT_PROVISION_TYPE

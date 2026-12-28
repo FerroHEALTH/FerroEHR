@@ -233,7 +233,6 @@ impl FerroEhrService {
         // (`aql::sql::build`), so both shapes an execution can take are built.
         for limit in [None, Some(1)] {
             let ctx = SqlCtx {
-                system_id: self.effective_system_id(),
                 ehr_ids: Vec::new(),
                 ehr_scope_kind: crate::aql::sql::EhrScopeKind::Named,
                 ehr_access: crate::access_eval::condition::AccessCondition::default(),

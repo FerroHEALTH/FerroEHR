@@ -1,0 +1,2 @@
+- **Only who may write the access settings of an EHR attests them.** A `666|attestation|` of an `EHR_ACCESS` version answers `403` unless the caller is an administrator or a gate-keeper of that EHR. (GHSA-3wrg-mwff-8x6m)
+  - **If you run a candidate, look at** the attestations on `EHR_ACCESS` versions by other people. They changed no setting.

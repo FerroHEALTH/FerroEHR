@@ -156,6 +156,18 @@
     ],
     "entity": [
       {
+        "type": {
+          "code": "XrequestId",
+          "display": "transport specific unique identifier where http X-Request-Id is used",
+          "system": "https://profiles.ihe.net/ITI/BALP/CodeSystem/BasicAuditEntityType"
+        },
+        "what": {
+          "identifier": {
+            "value": "01JC2Q7N3X"
+          }
+        }
+      },
+      {
         "name": "composition_get",
         "role": {
           "code": "4",
@@ -264,6 +276,16 @@
       "entity-type",
       "http://terminology.hl7.org/CodeSystem/audit-entity-type",
       "2"
+    ],
+    [
+      "entity-type",
+      "https://profiles.ihe.net/ITI/BALP/CodeSystem/BasicAuditEntityType",
+      "XrequestId"
+    ],
+    [
+      "entity.identifier=request_id",
+      null,
+      null
     ],
     [
       "entity.identifier=resource_id",

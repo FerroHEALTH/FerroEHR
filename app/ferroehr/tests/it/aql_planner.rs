@@ -36,7 +36,6 @@ use ferroehr::aql::sql::SqlCtx;
 fn build_sql(q: &str) -> String {
     let ir = plan_ok(q);
     let ctx = SqlCtx {
-        system_id: "sys.example.com".to_owned(),
         ehr_ids: Vec::new(),
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),
@@ -60,7 +59,6 @@ fn build_sql(q: &str) -> String {
 fn build_prepared(q: &str) -> ferroehr::aql::sql::PreparedQuery {
     let ir = plan_ok(q);
     let ctx = SqlCtx {
-        system_id: "sys.example.com".to_owned(),
         ehr_ids: Vec::new(),
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),
@@ -995,16 +993,19 @@ fn demographic_sql_names_no_ehr_relation() {
     );
 }
 
+/// A version predicate is "a standard predicate on an attribute of `VERSION`"
+/// (QUERY master03 §Version predicate), which tells no branch from the trunk: the
+/// id of either makes the same statement.
 #[test]
-fn branch_version_id_rejected() {
-    let err = plan_err(
-        "SELECT c/uid/value FROM EHR e CONTAINS \
-         VERSION v[uid/value='abc::sys.example.com::1.1.1'] CONTAINS COMPOSITION c",
-    );
-    assert!(matches!(
-        err,
-        AqlError::Feature(AqlFeatureError::BranchVersionAddressing)
-    ));
+fn a_branch_version_id_makes_the_statement_of_a_trunk_one() {
+    let named = |tree: &str| {
+        build_sql(&format!(
+            "SELECT c/uid/value FROM EHR e CONTAINS \
+             VERSION v[uid/value='11111111-2222-4333-8444-555555555555::sys.example.com::{tree}'] \
+             CONTAINS COMPOSITION c"
+        ))
+    };
+    assert_eq!(named("2.1.1"), named("2"));
 }
 
 #[test]
@@ -1469,16 +1470,22 @@ fn raw_leaf_numeric_comparison_dispatches_to_numeric() {
     );
 }
 
-/// the same mixed-type leaf compared to a *string* literal stays on the
+/// the `value` of a mixed-type leaf compared to a *string* literal stays on the
 /// text path (no numeric guard), and reads the text of a JSON scalar only,
-/// never a whole data value's serialized JSON (#5751).
+/// never a whole data value's serialized JSON (#5751); the whole value has no
+/// such text, so the statement reads nothing to learn that it is unknown.
 #[test]
 fn raw_leaf_text_comparison_stays_text() {
-    let sql = build_sql(
-        "SELECT o/name/value FROM EHR e CONTAINS \
-         OBSERVATION o[openEHR-EHR-OBSERVATION.bp.v1] \
-         WHERE o/data[at0001]/events[at0006]/data/items[at0004]/value = 'x'",
-    );
+    let compared = |leaf: &str| {
+        build_sql(&format!(
+            "SELECT o/name/value FROM EHR e CONTAINS \
+             OBSERVATION o[openEHR-EHR-OBSERVATION.bp.v1] \
+             WHERE o/data[at0001]/events[at0006]/data/items[at0004]/{leaf} = 'x'"
+        ))
+    };
+    let whole = compared("value");
+    assert!(!whole.contains("jsonb_typeof"), "{whole}");
+    let sql = compared("value/value");
     assert!(
         !sql.contains("= 'number'") && !sql.contains("openehr_magnitude"),
         "a text comparison must not use the numeric guard"
@@ -1708,6 +1715,29 @@ fn a_list_of_ehr_ids_is_uuid_typed() {
     );
 }
 
+/// BASE `base_types` master05 §Composite Identifiers and Case: "two identifiers
+/// identical apart from case are considered to be identical", in every form
+/// that names an EHR.
+#[test]
+fn an_ehr_id_in_capitals_makes_the_statement_of_the_same_id() {
+    let id = "abcdef01-2222-4333-8444-555555555555";
+    for query in [
+        "SELECT e/ehr_id/value FROM EHR e WHERE e/ehr_id/value = '{}'",
+        "SELECT e/ehr_id/value FROM EHR e WHERE e/ehr_id/value matches {'{}'}",
+        "SELECT e/ehr_id/value FROM EHR e WHERE NOT e/ehr_id/value matches {'{}', 'x'}",
+        "SELECT e/ehr_id/value FROM EHR e WHERE e/ehr_id/value = '{}' OR e/ehr_id/value = 'x'",
+        "SELECT e/ehr_id/value FROM EHR e[ehr_id/value = '{}']",
+    ] {
+        let sql = |id: &str| {
+            let prepared = prepare(&query.replace("{}", id), Vec::new(), None);
+            (prepared.sql.to_string(), format!("{:?}", prepared.values))
+        };
+        let small = sql(id);
+        assert!(small.0.contains("AS uuid)"), "{query}: {}", small.0);
+        assert_eq!(sql(&id.to_uppercase()), small, "{query}");
+    }
+}
+
 /// A pattern that opens with a whole object id names its object beside the
 /// `LIKE`, on the column the version's key holds; one that does not is the
 /// `LIKE` alone.
@@ -1857,7 +1887,6 @@ fn every_partitioned_relation_is_pinned_to_the_hot_tier_by_a_literal() {
 fn build_sql_limited(q: &str) -> String {
     let ir = plan_ok(q);
     let ctx = SqlCtx {
-        system_id: "sys.example.com".to_owned(),
         ehr_ids: Vec::new(),
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),
@@ -2072,7 +2101,6 @@ fn no_limit_keeps_the_flat_shape() {
 fn a_named_ehr_scope_streams_on_its_spine() {
     let ir = plan_ok(&format!("{WARD_QUERY} ORDER BY c/uid/value"));
     let scoped = |kind| SqlCtx {
-        system_id: "sys.example.com".to_owned(),
         ehr_ids: vec![ferroehr::ids::EhrId(uuid::Uuid::nil())],
         ehr_scope_kind: kind,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),
@@ -2402,7 +2430,6 @@ fn stable_profile_gate_matches_the_released_model() {
 fn build_err(q: &str) -> AqlError {
     let ir = plan_ok(q);
     let ctx = SqlCtx {
-        system_id: "sys.example.com".to_owned(),
         ehr_ids: Vec::new(),
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),
@@ -2682,7 +2709,6 @@ fn prepare(
 ) -> ferroehr::aql::sql::PreparedQuery {
     let ir = plan_ok(q);
     let ctx = SqlCtx {
-        system_id: "sys.example.com".to_owned(),
         ehr_ids,
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),
@@ -2869,17 +2895,32 @@ fn an_ehr_only_statement_names_the_ehrs_it_serves() {
         vec!["access_ehr_0".to_owned()],
         "a root no EHR source covers names its own EHR"
     );
-    assert!(
-        prepare(
-            "SELECT DISTINCT e/ehr_id/value FROM EHR e",
-            Vec::new(),
-            None
-        )
-        .layout
-        .access_ehr_cols
-        .is_empty(),
-        "an extra column would change which rows are distinct"
-    );
+    // NOTE: our own design (#8430), a DISTINCT that selects the ids names whom it served by
+    // them, and its statement selects no column more.
+    for (query, column) in [
+        ("SELECT DISTINCT e/ehr_id/value FROM EHR e", Some(0)),
+        (
+            "SELECT DISTINCT c/name/value, e/ehr_id/value FROM EHR e CONTAINS COMPOSITION c",
+            Some(1),
+        ),
+        (
+            "SELECT DISTINCT c/uid/value FROM EHR e CONTAINS COMPOSITION c",
+            None,
+        ),
+        ("SELECT DISTINCT c/uid/value FROM COMPOSITION c", None),
+    ] {
+        let prepared = prepare(query, Vec::new(), None);
+        assert!(!prepared.sql.contains("access_ehr_"), "{query}");
+        assert!(prepared.layout.access_ehr_cols.is_empty(), "{query}");
+        assert_eq!(
+            prepared.layout.selected_ids,
+            column.map(|column| vec![ferroehr::aql::sql::SelectedId {
+                column,
+                class: None
+            }]),
+            "{query}"
+        );
+    }
     // NOTE: EHDS Art. 9(1), every EHR an aggregate read is accessed, so the aggregate
     // names them as an array of the distinct EHRs beside its own columns (#5639).
     let counted = prepare("SELECT COUNT(e/ehr_id/value) FROM EHR e", Vec::new(), None);
@@ -3219,7 +3260,6 @@ fn a_composition_template_like_reads_the_version_column() {
 fn build_sql_with(q: &str, params: &Params) -> String {
     let ir = plan_with(q, params).unwrap_or_else(|e| panic!("plan failed for {q:?}: {e}"));
     let ctx = SqlCtx {
-        system_id: "sys.example.com".to_owned(),
         ehr_ids: Vec::new(),
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),

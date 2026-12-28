@@ -37,6 +37,7 @@ use crate::service::demographic::precondition::Precondition;
 use crate::service::demographic::support;
 use crate::service::demographic::types::PartyKind;
 use crate::service::demographic::validate::{Container, relationship_source};
+use crate::service::demographic::written::demographic_answer;
 use crate::service::response::ServiceResponse;
 use crate::service::version_update::WriteRequest;
 use crate::versioning::Kind;
@@ -220,10 +221,8 @@ impl FerroEhrService {
                     kind.as_str()
                 ))
             })?;
-        let read = self
-            .read_party(party, vo_id, Some(version.tree), None)
-            .await?;
-        Ok(Ok(read))
+        let read_back = self.read_party(party, vo_id, Some(version.tree), None);
+        Ok(Ok(demographic_answer(None, version, read_back).await))
     }
 
     /// The relationship versions of `changes`, each a new relationship or a

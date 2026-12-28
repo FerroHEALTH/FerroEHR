@@ -279,3 +279,75 @@ async fn an_import_counts_what_no_template_checked() {
         json!([{ "kind": "template-missing", "counted": true, "template_id": TEMPLATE }])
     );
 }
+
+/// The template with an element whose code stands in a value set only a
+/// terminology server knows (ADL 1.4 `master05-cadl.adoc` §Placeholder
+/// Constraints).
+fn bound_template(value_set: &str) -> String {
+    let (opt, code) = (template(), "<code_list>44054006</code_list>");
+    let named = format!("<terminology_id><value>SNOMED-CT</value></terminology_id>{code}");
+    let (before, after) = opt.split_once(&named).expect("the code list");
+    let (before, object) = before
+        .rsplit_once(r#""C_CODE_PHRASE""#)
+        .expect("its constraint object");
+    let ontology = format!(
+        r#"<component_ontologies archetype_id="openEHR-EHR-EVALUATION.minimal.v1">
+             <term_definitions language="en">
+               <items code="at0000"><items id="text">Minimal</items><items id="description">unknown</items></items>
+               <items code="at0003"><items id="text">structure</items><items id="description">structure</items></items>
+               <items code="at0004"><items id="text">item</items><items id="description">item</items></items>
+             </term_definitions>
+             <constraint_definitions language="en">
+               <items code="ac0001"><items id="text">Bound</items><items id="description">A value set</items></items>
+             </constraint_definitions>
+             <constraint_bindings terminology="SNOMED-CT">
+               <items code="ac0001"><value>{value_set}</value></items>
+             </constraint_bindings>
+           </component_ontologies></template>"#
+    );
+    [
+        before,
+        r#""CONSTRAINT_REF""#,
+        object,
+        "<reference>ac0001</reference>",
+        &after.replace("</template>", &ontology),
+    ]
+    .concat()
+}
+
+/// Without a terminology server nobody can say whether a code is in a bound
+/// value set. The commit is stored, and its answer says so.
+#[tokio::test]
+async fn a_code_of_a_bound_value_set_without_a_server_is_told_with_the_commit() {
+    let (_pg, app) = common::test_router().await;
+    let ehr = ehr(&app).await;
+    let value_set = "http://example.org/ValueSet/diagnoses";
+    let upload = common::req("POST", format!("{BASE}/definition/template/adl1.4"))
+        .header(header::CONTENT_TYPE, "application/xml")
+        .body(bound_template(value_set))
+        .build();
+    let (status, _h, body) = send(&app, upload).await;
+    assert_eq!(status, StatusCode::CREATED, "OPT upload: {body}");
+    let commit = common::req("POST", format!("{BASE}/ehr/{ehr}/composition"))
+        .json(composition("SNOMED-CT", "44054006").to_string())
+        .build();
+    let (status, h, body) = send(&app, commit).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let uid = etag_uid(&h);
+    assert_eq!(
+        noticed(&h),
+        (Some("not-checked=1".to_owned()), vec![link(&ehr, &uid)])
+    );
+    assert_eq!(
+        listed(&app, &ehr, &uid).await,
+        json!([{
+            "kind": "not-checked",
+            "counted": true,
+            "path": "/content[openEHR-EHR-EVALUATION.minimal.v1]/data[at0003]/items[at0004]/value",
+            "terminology": "SNOMED-CT",
+            "code": "44054006",
+            "constrained_to": [value_set],
+            "reason": "no-terminology-server",
+        }])
+    );
+}

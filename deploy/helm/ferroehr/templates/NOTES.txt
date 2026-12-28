@@ -187,6 +187,22 @@ SECURITY POSTURE
      {{- else }}
      Mappings: none — $tofhir and $toopenehr answer 503 until bridge.mappings names a set.
      {{- end }}
+     {{- if .Values.bridge.hl7v2.enabled }}
+     HL7 v2 (MLLP): {{ include "ferroehr.bridgeHl7v2Fullname" . }}:{{ .Values.bridge.hl7v2.service.port }} ({{ .Values.bridge.hl7v2.service.type }}) — reachable from the bridge.hl7v2.ingressFrom peers only.
+     {{- if .Values.bridge.hl7v2.tls.existingSecret }}
+     TLS {{ .Values.bridge.hl7v2.tls.minVersion }} or newer, with a client certificate from every sender.
+     {{- else }}
+  ⚠  bridge.hl7v2.tls.existingSecret is empty — the messages travel UNENCRYPTED:
+     anyone on the path can read and change them, and a sender is known by its
+     network address alone. Keep the senders on a network that carries nothing else.
+     {{- end }}
+     No sender is named by this chart: FerroBRIDGE refuses every message until you
+     add its sender with POST /operator/sources of the operator API.
+     {{- if ne (toString (dig "operator" "enabled" false .Values.bridge.config)) "true" }}
+  ⚠  bridge.config.operator.enabled is not true — the operator API is off, so no
+     sender can be added.
+     {{- end }}
+     {{- end }}
 {{- end }}
 
 {{ if not .Values.config.auth.enabled }}

@@ -202,15 +202,13 @@ every step. Three callers:
    `release`, which first moves the two image lines of the box's `.env` to
    the `:latest` release pointer (below): the recreate
    is the fresh boot that migrates the empty database, so a release that
-   changes the storage generation lands too (the v4.3.1 image refused the
-   first-generation database it found, #3467). The `sandbox-reseed` leg then
+   changes the storage generation lands too (#3467). The `sandbox-reseed` leg then
    seeds only.
 2. **A manual `workflow_dispatch`** of `.github/workflows/hosted-deploy.yml`.
    It wipes nothing: a redeploy of the same image keeps the day's demo data.
 3. **The reseed** (`sandbox-reseed.yml`, nightly; the release calls it
-   seed-only) — verbs `wipe` (drop the CDR's five schemas on the private
-   database box, plus the four superseded first-generation ones a box seeded
-   before the storage rewrite still carries, with the DSN this box already
+   seed-only) — verbs `wipe` (drop the CDR's four schemas on the private
+   database box, with the DSN this box already
    holds and `psql` from the `ferroehr-postgres` image `FERROEHR_POSTGRES_IMAGE`
    names in the app box's `.env` by tag and index digest, the image the
    database box runs; the verb refuses while that line names no digest),
@@ -513,14 +511,6 @@ the corpus it loads and the manifest's pins are the deployed version's. A
 change to the walker or the dataset on `main` reaches the sandbox with the
 next release, and a version with no tag fails the run by name.
 
-That rule paused the nightly reseed between 5.6.3 and 5.7.0 (#5052). The
-v5.6.3 tag carried a walker that expected `422` for a refused library
-archetype and seeded the directory without `archetype_details`, so a run
-against it wiped the sandbox and stopped at the first refused archetype. The
-schedule was disabled on 2026-11-05, the sandbox was seeded by hand from
-`main` meanwhile, and the schedule ran again from 2026-11-11, once v5.7.0,
-whose tag carries both fixes, was deployed.
-
 ### The demo PERSON
 
 The demo login `ferroehr` is a Basic user, and a Basic user is a person: it
@@ -799,26 +789,19 @@ No secret is printed: the log shows a 12-digit SHA-256 fingerprint.
    a line that already names the database with `sslmode=verify-full` stays as
    it is, and the step, `--check` included, fails on a URL short of
    `verify-full` with `sslrootcert`, which the production profile refuses at
-   boot (#7734). Per the lesson above, a line
-   stays commented out until the running release knows it, unless no
-   container of the installed posture receives the name. These three are
-   compose substitution names that no container receives, so they are written
-   active: the v5.5.0 deploy refuses a posture whose FerroPIX names are unset,
-   and would otherwise never install. It comments out a `FERROTERM_IMAGE`
+   boot (#7734). It comments out a `FERROTERM_IMAGE`
    line that names another FerroTERM than the compose file pins: the box
    carried FerroTERM 0.1.6 that way, which reads none of the 0.3 settings,
    so it served no index and no LOINC (#4278). A `FERROPIX_IMAGE` line that
    names another FerroPIX than the compose file pins is commented out the
    same way, since `ferropix.sandbox.toml` is written for the pinned release
    (#4392). It also installs this checkout's
-   `deploy.sh`, which carries the `identities` verb the nightly reseed calls
-   from the moment this change merges.
+   `deploy.sh`, which carries the `identities` verb the nightly reseed calls.
 4. **The FerroTERM index.** Compares each index's `storeLayout` on the box
    with `ferroterm-index.env`; layout 7 on both means no rebuild.
-5. **After the v5.5.0 deploy** (a `SKIP:` before it). Recreates the stack
+5. **Recreate, seed and verify.** Recreates the stack
    (`docker compose pull`, then the CDR and FerroPIX removed and `up -d`,
-   never `restart`), or installs the posture with the `deploy` verb if the
-   release's deploy did not. It waits for every container to report healthy,
+   never `restart`). It waits for every container to report healthy,
    checks that FerroTERM and FerroPIX run the pinned versions (FerroPIX
    0.0.12 since #4392) and that the CDR resolves the
    manifest's LOINC probe code, registers the demo patients through the
@@ -843,8 +826,6 @@ No secret is printed: the log shows a 12-digit SHA-256 fingerprint.
    major, that the CDR answers `/health/readiness`, and that `ferropix` logs
    in from the app box over the private network.
 
-Run steps 1 to 4 when this change merges, before the v5.5.0 release, and the
-whole script again after the release's `sandbox` job.
 Step 6 runs whenever the pin moves, and it is the one step that interrupts
 the sandbox.
 
@@ -870,9 +851,7 @@ PostgreSQL 19 on 2026-11-22 (#6301) ran these steps, as `deploy` on both boxes:
 4. Create the `ferropix` role with the stored `FERROPIX_DB_PASSWORD`, its
    database, `REVOKE ALL ON DATABASE ferropix FROM PUBLIC` and
    `GRANT CONNECT, CREATE, TEMPORARY ON DATABASE ferropix TO ferropix`, as
-   step 2 of the rollout script does. A CDR release whose grant files name a
-   role the new image no longer creates needs that role first (5.7.1-rc1
-   needed `ferroehr_linkage`).
+   step 2 of the rollout script does.
 5. On the app box, `docker compose rm --stop --force ferroehr ferropix` and
    `docker compose up -d --remove-orphans`. The CDR and FerroPIX migrate their
    empty databases at boot.
@@ -889,7 +868,7 @@ served for a while and nobody needs the rollback.
 
 A release with no upgrade path starts on empty databases even when the
 PostgreSQL major stays the same: v6.0.0 has one baseline migration set per
-domain and refuses the history 5.x wrote. The compose file names the volume
+domain and refuses a database a version before 6 made. The compose file names the volume
 `pgdata19` either way, so the old data is kept as a copy under a new name.
 Docker cannot rename a volume. The move to 6.0.0-rc3 on 2026-11-30 (#6694)
 ran these steps, as `deploy` on both boxes:

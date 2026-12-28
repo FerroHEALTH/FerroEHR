@@ -33,6 +33,7 @@ use crate::aql_range_anchor::{
     FROM_OBSERVATION, date_time, event_holding, lowered, rows, rows_fetched, timed_composition,
 };
 use crate::fixtures::{create_ehr, uv};
+use crate::service_aql_value_edges::dates;
 use crate::storage_plans::{aql_sql_with, assert_lookup_through, explain_aql, render, scans};
 use crate::typed_body::typed;
 
@@ -40,9 +41,76 @@ use crate::typed_body::typed;
 const ELEMENT: &str = "o/data[at0001]/events[at0002]/data[at0003]/items[at0004]";
 
 /// How many value anchors `sql` carries: the test reads the leaf through the
-/// typed columns, so only an anchor calls either function.
+/// typed columns, so only an anchor calls either function, and it names its
+/// texts once, by equality or by membership. A date adds the range of texts its
+/// instant may be stored as (`>=`).
 fn anchors(sql: &str) -> usize {
-    sql.matches("node_search_text(").count() + sql.matches("node_code(").count()
+    ["node_search_text(", "node_code("]
+        .into_iter()
+        .flat_map(|function| sql.split(function).skip(1))
+        .filter(|rest| {
+            rest.split_once(r#""data")"#)
+                .is_some_and(|(_, test)| test.starts_with(" = "))
+        })
+        .count()
+}
+
+/// A date also enters by the texts the same instant may be stored as, one range
+/// per format for a day; four digits that are no time of the day (`1299`) are a
+/// year, and `2026-05` is a month. A text that is no date enters by itself. One that
+/// may be a time, the year `2026` included, has no entry: no range holds the texts of a time at
+/// every offset (#8488).
+#[test]
+fn a_date_enters_by_the_texts_of_its_instant() {
+    let value = format!("{ELEMENT}/value/value");
+    for (test, ranges, entries) in [
+        ("= '1950-01-01'", 2, 1),
+        ("= '2026-06-01T10:00:00+02:00'", 2, 1),
+        ("matches {'1950-01-01', '1950-01-02'}", 2, 1),
+        ("matches {'1950-01-01', '1960-01-01', 'alpha'}", 4, 1),
+        ("= 'alpha'", 0, 1),
+        ("= '120'", 0, 1),
+        ("= '1299'", 2, 1),
+        ("= '2026-05'", 2, 1),
+        ("= '123456'", 0, 0),
+        ("= '10:30:15'", 0, 0),
+        ("= '10:30'", 0, 0),
+        ("= '12'", 0, 0),
+        ("= '2026'", 0, 0),
+        ("matches {'12', 'alpha'}", 0, 0),
+        ("matches {'1930-01-01', '1970-01-01', '2010-01-01'}", 6, 1),
+    ] {
+        let filter = format!("{value} {test}");
+        let sql = lowered(
+            &format!("SELECT c/uid/value {FROM_OBSERVATION} WHERE {filter}"),
+            &params(),
+        );
+        assert_eq!(anchors(&sql), entries, "{filter}: the entry\n{sql}");
+        assert_eq!(
+            sql.matches(r#""data") >= "#).count(),
+            ranges,
+            "{filter}: the ranges\n{sql}"
+        );
+    }
+}
+
+/// The dates of a list are bound as one array and read once for the statement,
+/// so a list of 1,000 has the binds and the readings one of 200 has.
+#[test]
+fn a_long_list_of_dates_is_read_once() {
+    let shape = |count: usize| {
+        let aql = format!(
+            "SELECT c/uid/value {FROM_OBSERVATION} WHERE {ELEMENT}/value/value matches {{'{}'}}",
+            dates(count).join("', '")
+        );
+        let made = aql_sql_with(&aql, &params(), Vec::new(), None);
+        let readings = made.sql.matches("openehr_timestamp(").count();
+        (readings, made.values.0.0.len())
+    };
+    let (readings, binds) = shape(200);
+    assert_eq!(shape(1_000), (readings, binds));
+    assert!(readings < 10, "{readings} readings");
+    assert!(binds < 200, "{binds} binds");
 }
 
 /// The parameters the lists below bind.
@@ -290,7 +358,6 @@ fn population_sql(ast: &openehr_query::ast::SelectQuery) -> String {
     let params = Params::default();
     let ir = ferroehr::aql::plan(ast, &params, SpecProfile::default()).expect("the AQL plans");
     let ctx = SqlCtx {
-        system_id: "matches.anchor.test".to_owned(),
         ehr_ids: Vec::new(),
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),

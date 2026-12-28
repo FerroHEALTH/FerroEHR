@@ -31,6 +31,7 @@ mod canonical_json_literals;
 mod ckm_archetype_xml;
 mod corpus;
 mod dispatch_lockstep;
+mod draft_validation;
 mod fidelity;
 mod fixture_twins;
 mod its_json_delta;

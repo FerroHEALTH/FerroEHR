@@ -170,8 +170,8 @@ Secret you own through `extraEnv` instead. Another PIX Manager:
 `ferropix.enabled: false` and `config.pixm.endpoint.url`. A CDR run on its
 own: `ferropix.enabled: false` and `config.record.subject_index: local`.
 
-The chart pins FerroPIX 0.0.73 by digest (`ferropix.image`) with the
-FerroPIX chart built for it (0.6.11). Since FerroPIX 0.0.71 a pseudonymisation domain
+The chart pins FerroPIX 0.0.74 by digest (`ferropix.image`) with the
+FerroPIX chart built for it (0.6.12). Since FerroPIX 0.0.71 a pseudonymisation domain
 names its clients in the list `consumer_client_ids`, and FerroPIX refuses to start with
 the former `consumer_client_id`. Since FerroPIX 0.0.40 an
 `[auth.issuer.<name>]` entry names its `issuer` and its own `audience`, and
@@ -258,7 +258,8 @@ roles**, `v3-ParticipationType` (CC0 1.0), which the viewer offers for a care
 relationship. The chart carries those files and mounts them as a ConfigMap, so a fresh install from the registry serves
 terminology with no repository checkout.
 `terminology.codeSystems.existingConfigMap` swaps in a ConfigMap of your own FHIR
-JSON; put HL7's two files in it too, or the viewer lists no care roles. No licensed terminology ships with FerroEHR or FerroTERM. One caveat with
+JSON; put HL7's two files in it too, or the viewer lists no care roles (with
+`bridge.enabled` the value set alone, see [below](#ferrobridge-the-fhir-bridge-off-by-default)). No licensed terminology ships with FerroEHR or FerroTERM. One caveat with
 a ConfigMap of your own: the pod's rollout annotation hashes the chart's own seed
 files and the NAME you gave, not the contents of an object the chart does not
 own, so editing that ConfigMap updates the volume while the running pods keep
@@ -431,13 +432,14 @@ bridge:
 
 **It stays inside the cluster.** A caller FerroBRIDGE admits acts on the CDR
 under the client above. So the chart
-renders no Ingress for it and no value renders one, the Service is always
+renders no Ingress for it and no value renders one, its HTTP Service is always
 ClusterIP, and the NetworkPolicy admits only the peers you list in
 `bridge.networkPolicy.ingressFrom`. An empty list is refused at render, and the
 values schema refuses a peer that selects everything (an empty peer, or an empty
 `podSelector` or `namespaceSelector` inside one). There is no key that admits
 every source. Egress admits this release's CDR, FerroTERM when it runs, and
-DNS; `bridge.networkPolicy.extraEgress` adds a rule for an upstream you name in
+DNS; the HL7 v2 listener has [a Service and a peer list of its
+own](#connect-an-hl7-v2-sender). `bridge.networkPolicy.extraEgress` adds a rule for an upstream you name in
 `bridge.config`. When you narrow the CDR's own `networkPolicy.ingressFrom`, the
 chart adds FerroBRIDGE's pods to it, and FerroTERM's policy admits them too.
 
@@ -445,16 +447,42 @@ chart adds FerroBRIDGE's pods to it, and FerroTERM's policy admits them too.
 the keys of FerroBRIDGE's
 [configuration reference](https://ferrobridge.eu/docs/operate/configuration.html).
 FerroBRIDGE refuses an unknown key at boot. The render refuses a key the chart
-writes (`cdr.endpoint`, `server.listen`, `terminology` while
-FerroTERM runs, `mappings.directory` while the chart mounts the mappings) and
+writes (`cdr.endpoint`, `server.listen`, `state.seal`, `state.numbers`, `terminology` while
+FerroTERM runs, `mappings.directory` while the chart mounts the mappings, and the `enabled`,
+`listen`, `tls` and `plain` of `hl7v2`) and
 any secret-shaped key, such as a password, a token or `cdm.url`: set its
 `_file` sibling and mount the file with `bridge.extraVolumes` and
-`bridge.extraVolumeMounts`. FerroBRIDGE's FHIR facade (`[facade]`) keeps its
-identity map in a file it writes, and the root filesystem is read-only, so
-turning the facade on also takes a PersistentVolumeClaim of yours mounted with
-those two keys and named in `facade.identity_store`, with
-`bridge.strategy={type: Recreate}` when the claim is ReadWriteOnce. Back that
-volume up with the CDR's database.
+`bridge.extraVolumeMounts`. 
+
+**The FHIR facade, the inbound intake and the operator API need a state
+store**, a PostgreSQL 19 database whose DSN you name in
+`bridge.state.existingSecret`. FerroBRIDGE seals what it keeps there under keys
+in two more Secrets:
+
+| Secret | Holds | Value that names your own |
+|---|---|---|
+| `<release>-bridge-state-seal` | the lookup key and the seal keys | `bridge.state.seal.existingSecret` |
+| `<release>-bridge-state-numbers` | the key of the patient numbers each composition came in under | `bridge.state.numbers.existingSecret` |
+
+Name neither and the chart makes both once, keeps them on uninstall and uses
+them again at every upgrade. If you render the chart with `helm template`, as
+Argo CD does, name both yourself, since a render finds no earlier key. Naming the
+first without the second is refused. Make each key with
+`openssl rand -base64 32`, and back both Secrets up with the database.
+
+**The rights of FerroBRIDGE's client** depend on the lanes you use:
+[the list for each lane](https://ferrobridge.eu/docs/operate/cdr-rights.html)
+names the scopes for `bridge.cdr.oauth.scope` and the grants in FerroEHR. To
+let FerroBRIDGE store the templates of its own mappings, set
+`bridge.config.mappings.store_templates: true` and give it
+`system/template-*.cr`.
+
+**With `terminology.enabled` too, FerroTERM also loads
+`/usr/share/ferroterm/hl7v2`**, the HL7 version 2 tables and maps in its image,
+which FerroBRIDGE translates with. HL7's code system `v3-ParticipationType` is
+among them, so the chart leaves its own copy out. Leave it out of a
+`terminology.codeSystems.existingConfigMap` of yours as well, and keep the value
+set: FerroTERM does not start on two resources with one id.
 
 Probes use FerroBRIDGE's own endpoints: liveness `/health/liveness`, readiness
 `/health/readiness`, which answers `503` while the CDR or FerroTERM is
@@ -465,9 +493,135 @@ it to the same Restricted profile. Its image is pinned by digest in
 `appVersion`; a tag other than the pin is refused while the digest is set. The
 deployment probe harness boots it on a cluster and reads back its runtime
 posture, its admission, the credential being used for the template fetch, a
-refusal on its port from a pod outside `ingressFrom`, and its readiness from a
-pod inside it. FerroBRIDGE's own deployment documentation is at
+refusal on its port from a pod outside `ingressFrom`, its readiness from a
+pod inside it, and one HL7 v2 result sent through its Service and found in the
+record. FerroBRIDGE's own deployment documentation is at
 <https://ferrobridge.eu/docs/operate/container.html>.
+
+#### Connect an HL7 v2 sender
+
+A laboratory or hospital system sends HL7 v2 messages to FerroBRIDGE over MLLP,
+which is plain TCP. An Ingress for HTTP does not carry it, so
+`bridge.hl7v2.enabled` opens port 2575 on a Service of its own,
+`<release>-bridge-hl7v2`. FerroBRIDGE stores laboratory results, documents,
+vaccinations and visits
+[with the mappings it ships](https://ferrobridge.eu/docs/operate/hl7v2-face.html#what-a-site-needs-before-a-message-is-stored).
+
+**1. Turn on what the listener needs.** Messages are written through the FHIR
+facade, their codes are translated by the terminology server, and the senders
+and the patients' registrations are kept in the state store. The render names
+what is missing.
+
+```yaml
+terminology:
+  enabled: true
+bridge:
+  state:
+    existingSecret: ferroehr-bridge-state
+  hl7v2:
+    enabled: true
+    ingressFrom:                         # who may connect, and nobody else
+      - ipBlock: { cidr: 192.0.2.10/32 }
+    service:
+      type: LoadBalancer                 # ClusterIP for a sender in the cluster
+    tls:
+      existingSecret: ferroehr-bridge-hl7v2-tls
+  config:
+    mappings: { store_templates: true }
+    operations: { enabled: false }
+    inbound: { enabled: true }           # registers the patients of ADT messages
+    operator: { enabled: true }          # where you add the senders
+    facade:
+      enabled: true
+      base_url: https://bridge.example.org/fhir
+      ehr_policy: create_on_first_write
+      composition_language: en
+      composition_territory: NL
+      custodian:
+        name: Example hospital
+        identifier_system: urn:oid:2.999.7.2
+        identifier_value: EXAMPLE
+    identity_source:
+      pseudonym_domain: urn:oid:2.999.30
+      source_domains: ["urn:oid:2.999.1.1"]
+      endpoint:
+        credentials:
+          oauth:
+            issuer: https://idp.example.org/realms/machines
+            client_id: ferrobridge
+            client_secret_file: /etc/ferrobridge/secrets/cdr/client_secret
+            scope: system/Patient.cruds
+```
+
+This comes on top of `bridge.cdr`, `bridge.networkPolicy` and the `auth` keys
+of `bridge.config` from above. Two more things make a message arrive:
+
+- `bridge.networkPolicy.extraEgress` admits what lies outside the release, such
+  as the database of the state store and your token issuer.
+- FerroBRIDGE's client in the CDR holds `commit_composition` with the origin
+  `relay` for the facility that sends
+  ([A system client](../policy-examples.md#a-system-client)), and
+  `bridge.cdr.oauth.scope` is
+  `system/template-*.cr system/composition-*.cru`.
+
+**2. Give the listener a certificate.** The Secret holds the certificate chain,
+its key, and the CA that signs your senders' client certificates:
+
+```shell
+kubectl -n ferroehr create secret generic ferroehr-bridge-hl7v2-tls \
+  --from-file=tls.crt=./mllp-chain.pem \
+  --from-file=tls.key=./mllp-key.pem \
+  --from-file=ca.crt=./senders-ca.pem
+```
+
+Every sender then proves itself with a client certificate. Set
+`bridge.hl7v2.tls.minVersion: "1.2"` for a sender that cannot speak TLS 1.3.
+FerroBRIDGE reads a renewed certificate when it starts, so restart it after a
+renewal.
+
+Without the Secret the listener speaks plain MLLP. **Anyone on the path can then
+read and change the messages, and a sender is known by its network address
+alone.** The install notes and the Service's description say so. Use it only on
+a network that carries nothing else, for a device that cannot speak TLS.
+
+**3. Add the sender.** The chart opens the way and names no sender. You add each
+one at FerroBRIDGE's operator API, and it counts at once, with no restart. Until
+then FerroBRIDGE refuses every message:
+
+```shell
+curl https://bridge.example.org/operator/sources \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Ferrobridge-Reason: connect the laboratory' \
+  -H 'Content-Type: application/json' -d '{
+    "name": "northlab", "kind": "mllp", "enabled": true,
+    "document": {
+      "routes": [{ "sending_application": "LAB", "sending_facility": "NORTHLAB",
+                   "certificate_subject": "northlab.example.org" }],
+      "patient_domains": ["urn:oid:2.999.1.1"],
+      "facility_identifier_issuer": "urn:oid:2.999.7.2"
+    }
+  }'
+```
+
+| Field | What you fill in |
+|---|---|
+| `sending_application`, `sending_facility` | What the sender writes in MSH-3 and MSH-4 |
+| `certificate_subject` | The name in its client certificate. On plain MLLP name its network instead: `"source_cidrs": ["192.0.2.10/32"]` |
+| `patient_domains` | The authority of its patient numbers, the one PID-3 names. FerroBRIDGE takes a patient of no other domain from this sender |
+| `facility_identifier_issuer` | The issuer of the facility's identifier, as in FerroBRIDGE's grant in the CDR |
+
+[The senders](https://ferrobridge.eu/docs/operate/hl7v2-face.html#the-senders)
+has every field, and
+[a dry run](https://ferrobridge.eu/docs/operate/hl7v2-face.html#try-a-message-before-a-sender-goes-live)
+tries a message and stores nothing.
+
+**The address a sender arrives with matters**, since the NetworkPolicy and
+`source_cidrs` both read it. The chart sets `externalTrafficPolicy: Local` on a
+`LoadBalancer` or `NodePort` Service, which keeps the sender's own address. A
+load balancer that puts its own address in place of the sender's makes every
+sender look alike: name that address in `ingressFrom`, and tell the senders
+apart by certificate. A NetworkPolicy works only where the cluster's network
+plugin enforces it.
 
 ### Per-domain backups (one CronJob per domain, off by default)
 

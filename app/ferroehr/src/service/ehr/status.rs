@@ -17,6 +17,8 @@
               fragment the seam produced once; stored-content serving"
 )]
 
+use crate::access_eval::condition::RequestAccess;
+use crate::access_eval::procedure::{Outcome, Verdict};
 use crate::error::refusal::{Clash, Missing, Refusal};
 use crate::ids::EhrId;
 use crate::service::response::ResourceMeta;
@@ -28,6 +30,7 @@ use crate::error::ServiceError;
 use crate::service::FerroEhrService;
 use crate::service::version_update::WriteRequest;
 use crate::service::write::{Materials, Resolved, first_attempt};
+use crate::storage::access_projection::EhrSubject;
 use crate::storage::ehr_repo::{self, PromotedColumns};
 use crate::storage::error::StorageError;
 use crate::storage::version_repo::gate::{self, Ask, Shape};
@@ -77,6 +80,20 @@ impl FerroEhrService {
             })
     }
 
+    /// The subject the stored current `EHR_STATUS` of `ehr_id` names, read on
+    /// the caller's transaction.
+    ///
+    /// # Errors
+    /// The storage error of the read.
+    pub(in crate::service) async fn named_subject(
+        &self,
+        tx: &mut PgConnection,
+        ehr_id: EhrId,
+    ) -> Result<Option<EhrSubject>, ServiceError> {
+        let status = ehr_repo::current_status_root(tx, ehr_id).await?;
+        Ok(status.and_then(|status| SubjectColumns::of_canonical(&status).subject()))
+    }
+
     /// Re-promotes the `ehr` columns from the stored current `EHR_STATUS`, for
     /// the EHR Extract import and the admin archive load, which bypass the write
     /// hook.
@@ -88,7 +105,7 @@ impl FerroEhrService {
     /// cannot see. An EHR with no current `EHR_STATUS` keeps its defaults.
     /// A flag the current status leaves out is the one the latest version that
     /// states it gives, as it is in force where the versions were committed
-    /// ([`SubjectColumns`]).
+    /// ([`SubjectColumns`]). Returns the subject the current status names.
     ///
     /// # Errors
     /// [`ServiceError::Conflict`] when another EHR already owns the status's
@@ -97,9 +114,9 @@ impl FerroEhrService {
         &self,
         tx: &mut PgConnection,
         ehr_id: EhrId,
-    ) -> Result<(), ServiceError> {
+    ) -> Result<Option<EhrSubject>, ServiceError> {
         let Some(status) = ehr_repo::current_status_root(tx, ehr_id).await? else {
-            return Ok(());
+            return Ok(None);
         };
         let mut promoted = SubjectColumns::of_canonical(&status);
         if promoted.is_queryable.is_none() || promoted.is_modifiable.is_none() {
@@ -124,7 +141,36 @@ impl FerroEhrService {
                 ),
             )));
         }
-        self.sync_ehr_subject(tx, ehr_id, &promoted).await
+        self.sync_ehr_subject(tx, ehr_id, &promoted).await?;
+        Ok(promoted.subject())
+    }
+
+    /// Whether the running request, which `verdict` admits to the EHR
+    /// `ehr_id`, may not read its `EHR_STATUS`, noting the refusal for the
+    /// request's access record. The store is read only where the verdict
+    /// depends on the object.
+    ///
+    /// # Errors
+    /// The storage error of the read.
+    pub(super) async fn ehr_status_hidden(
+        &self,
+        access: &RequestAccess,
+        ehr_id: EhrId,
+        verdict: &Verdict,
+    ) -> Result<bool, ServiceError> {
+        if !verdict.item_dependent() {
+            return Ok(false);
+        }
+        let mut conn = crate::db::acquire::acquire(&self.pool).await?;
+        let Some(status) = crate::storage::access_facts::of_ehr_status(&mut conn, ehr_id).await?
+        else {
+            return Ok(false);
+        };
+        let hidden = verdict.outcome(&status.item()) != Outcome::Admit;
+        if hidden {
+            access.note(ehr_id, verdict, &status.item());
+        }
+        Ok(hidden)
     }
 }
 
@@ -192,9 +238,9 @@ impl SubjectColumns {
     }
 
     /// The subject the access projection keys care relationships by.
-    pub(crate) fn subject(&self) -> Option<crate::storage::access_projection::EhrSubject> {
+    pub(crate) fn subject(&self) -> Option<EhrSubject> {
         let (id, namespace) = self.subject.clone().unzip();
-        crate::storage::access_projection::EhrSubject::stored(namespace, id)
+        EhrSubject::stored(namespace, id)
     }
 
     /// The columns as an `EHR_STATUS` commit's guarded statement writes them,
@@ -245,7 +291,8 @@ impl FerroEhrService {
     /// [`ServiceError`] when the EHR has no current `EHR_STATUS` (404-equivalent),
     /// the `preceding_version_uid` mismatches the current latest
     /// (412-equivalent), the body fails structural validation
-    /// (422-equivalent), or the commit fails.
+    /// (422-equivalent), the caller may not change the subject the status
+    /// names (403-equivalent, `check_subject_writer`), or the commit fails.
     pub async fn replace_ehr_status(
         &self,
         an_ehr_id: EhrId,
@@ -260,7 +307,8 @@ impl FerroEhrService {
         let resolved = self.resolve_write(&request, change_type::MODIFICATION, "EHR_STATUS update");
         let preceding = request.preceding;
         let promoted = SubjectColumns::of_typed(&request.data);
-        let digest = self.care_subject_digest(promoted.subject().as_ref());
+        let subject = promoted.subject();
+        let digest = self.care_subject_digest(subject.as_ref());
         let mut content = Body::from(request.data);
         // A valid body's large media go to the blob store before a connection is held.
         let validated = match &resolved {
@@ -281,21 +329,19 @@ impl FerroEhrService {
         let validated = std::sync::Mutex::new(validated);
         let sync = promoted.sync(digest);
         let (materials, unresolved, validated) = (&materials, &unresolved, &validated);
-        let (preceding, sync) = (&preceding, &sync);
+        let (preceding, sync, subject) = (&preceding, &sync, subject.as_ref());
         let committed = self
             .commit_gated(&self.pool, tags, move || {
                 async move |conn| {
                     // The EHR, its EHR_STATUS found by kind and its tip in ONE statement
                     // (#6257); the guarded commit requires them unchanged.
                     let mut gate = gate::read(
-                        conn,
+                        &mut *conn,
                         Ask {
                             ehr_id: an_ehr_id,
                             targets: &[],
                             shape: Shape::Status,
-                            persistent: None,
                             addressed: None,
-                            items: &[],
                         },
                     )
                     .await?;
@@ -320,6 +366,10 @@ impl FerroEhrService {
                     if let Some(validation) = first_attempt(validated) {
                         validation?;
                     }
+                    let named = gate.restriction.as_ref();
+                    let named = named.and_then(|(_, seen)| seen.subject.as_ref());
+                    self.check_subject_writer(conn, an_ehr_id, named, subject)
+                        .await?;
                     Ok(Write::new(
                         Some(an_ehr_id),
                         Change::modify(vo_id, Kind::EhrStatus, content, None, None, envelope),

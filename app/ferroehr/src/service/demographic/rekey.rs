@@ -127,34 +127,22 @@ impl FerroEhrService {
         let record = self.party_record(EventActionCode::Update, object_id, None);
         // NOTE: our own design (#5762), the re-key's record joins the commit of the new
         // version, so a committed re-key always has it.
-        let recorder = crate::system_log::recorder::current().filter(|_| self.records_writes());
-        let mut unheld = Some(record);
-        if let Some(recorder) = &recorder {
-            recorder.defer(unheld.take().into_iter().collect());
-        }
-        let committed = Box::pin(rekey(
+        let committing = rekey(
             change,
             self.commit_party_update(
                 (PartyKind::Person, party),
                 precondition,
                 WriteRequest::new(decoded(Kind::Person, body, false)?),
             ),
-        ))
-        .await;
-        if let Some(recorder) = &recorder {
-            drop(recorder.take_deferred());
-        }
-        committed.map_err(|e| match e.classified() {
+        );
+        let committed = Box::pin(self.recorded_beside(record, committing)).await;
+        committed.map(drop).map_err(|e| match e.classified() {
             ServiceError::Conflict(_) => ServiceError::conflict(format!(
                 "the binding key of the issuer {:?} is already bound to another party",
                 to.issuer
             )),
             other => other,
-        })?;
-        match unheld {
-            Some(record) if self.audit_enabled() => Box::pin(self.record_access(record)).await,
-            Some(_) | None => Ok(()),
-        }
+        })
     }
 }
 

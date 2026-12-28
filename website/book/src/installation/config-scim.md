@@ -110,8 +110,8 @@ the patient, an administrator or a `write_representation` holder
 (Regulation (EU) 2025/327 Art. 4(2)), and a User version that holds one in
 its relationships is refused `422`. This is FerroEHR's own design. The client serves these operations (RFC 7644 §3):
 
-- `POST /scim/v2/Users` creates the `PERSON` and its `ROLE` in one demographic
-  CONTRIBUTION, under the client as committer, and answers **201** with the
+- `POST /scim/v2/Users` creates the `PERSON`, its `ROLE` and the `ROLE` of each
+  of its `roles` in one demographic CONTRIBUTION, under the client as committer, and answers **201** with the
   User, its `Location` and its `ETag`. The body carries `userName` and the
   binding key in `loginIdentifier`; `externalId` and every mapped attribute
   are optional. A version that fits its template in full is `complete`, and
@@ -151,7 +151,10 @@ A User is changed and removed through these operations:
   tombstone: a login on it is refused as deprovisioned until the owning
   client creates a User with it again.
 
-Each write answers with the User and its new `ETag`. An `If-Match` naming
+Each write answers with the User and its new `ETag`. One that is stored and
+cannot be read back answers without the User: **201** with its `Location`, or
+**204** for a `PUT` or a `PATCH`, each with the `ETag`. The same holds for a
+Group, whose `ETag` a read then tells. An `If-Match` naming
 another version is **412**, a changed binding key is **400** `mutability`, and
 a write without `If-Match` is accepted (RFC 7644 §3.14 makes entity tags a
 MAY). `active` drives the lifecycle state of the `PERSON` (RM common

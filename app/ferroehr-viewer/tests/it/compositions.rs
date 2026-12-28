@@ -14,7 +14,7 @@ use serde::Serialize;
 use wiremock::matchers::{body_partial_json, method, path, path_regex};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{SESSION_COOKIE, SUBJECT, Viewer, fixture};
+use crate::support::{SESSION_COOKIE, STATUS, Viewer, fixture};
 
 /// The invented EHR.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
@@ -197,7 +197,7 @@ async fn the_list_of_a_record_the_cdr_does_not_hold_is_not_found() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     Mock::given(method("GET"))
-        .and(path_regex(SUBJECT))
+        .and(path_regex(STATUS))
         .respond_with(ResponseTemplate::new(404))
         .with_priority(1)
         .mount(&viewer.cdr)

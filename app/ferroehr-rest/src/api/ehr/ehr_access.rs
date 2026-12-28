@@ -38,7 +38,6 @@
 use axum::response::Response;
 use ferroehr::error::ServiceError;
 use ferroehr::service::ehr::object::EhrObject;
-use ferroehr::service::response::ServiceResponse;
 use http::{HeaderValue, StatusCode};
 use openehr_its::rest::generated::ehr::EhrStatusUpdateParams;
 use openehr_its::rest::runtime::ApiError;
@@ -50,7 +49,7 @@ use crate::api::guarded_handler;
 use crate::api::refusals::{NO_CREDENTIAL, ResponseMap, SpecProfileConflict, json_responses};
 use crate::negotiate;
 use crate::overview::error::RestError;
-use crate::overview::negotiate::resource::Tree;
+use crate::overview::negotiate::resource::{Stored, Tree};
 use crate::overview::negotiate::{WireFormat, content_type_format};
 use crate::overview::version_id::{parse_ehr_id, require_if_match};
 use crate::state::AppState;
@@ -336,23 +335,26 @@ async fn update(state: AppState, parts: RequestParts) -> Result<Response, RestEr
         .await
     {
         Ok(meta) => {
-            let written =
-                if negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation) {
-                    Some(super::written_object(&state, ehr_id, EhrObject::Access, &meta).await)
-                } else {
-                    None
-                };
-            let (h, repr) = negotiate::prefer::stored(h, written);
-            let repr = repr.unwrap_or_default();
-            let resp = negotiate::resource::write_rm::<EhrAccess>(
-                &h,
-                &base,
-                StatusCode::NO_CONTENT,
-                StatusCode::OK,
-                Some("ehr_access"),
-                &ServiceResponse::new(repr, meta),
-                openehr_its::xml::LOCATABLE_ROOT,
-            );
+            let stored = Stored {
+                headers: h,
+                base_path: &base,
+                tree: Tree::Ehr,
+                segment: Some("ehr_access"),
+                statuses: (StatusCode::NO_CONTENT, StatusCode::OK),
+                meta: Some(&meta),
+            };
+            let resp = stored
+                .answer(|| async {
+                    let written =
+                        super::written_object(&state, ehr_id, EhrObject::Access, &meta).await?;
+                    Ok(negotiate::body::respond_rm::<EhrAccess>(
+                        h,
+                        StatusCode::OK,
+                        &written,
+                        openehr_its::xml::LOCATABLE_ROOT,
+                    ))
+                })
+                .await;
             Ok(naming_uncovering(resp, &uncovering))
         }
         Err(e @ ServiceError::VersionConflict(_)) => {

@@ -685,9 +685,9 @@ async fn the_patient_the_provider_and_the_professional_credentials_fit_their_def
 /// `deploy/definitions/published.sha256` holds the SHA-256 of every definition the
 /// binary carries, in the `sha256sum` format, so no content changes unseen. A
 /// deployment stores a shipped definition only when its id is absent, so a
-/// change that only adds also puts the digest of the former text into
-/// `former.sha256`, by which boot knows the text to replace. Any other change
-/// takes a new version (AM `ARCHETYPE_HRID`, `release_version`).
+/// change that only adds, or that refuses only what no reader looks at, also puts
+/// the digest of the former text into `former.sha256`, by which boot knows the
+/// text to replace. Any other change takes a new version (AM `ARCHETYPE_HRID`, `release_version`).
 #[test]
 fn no_shipped_definition_changes_unseen() {
     let manifest = std::fs::read_to_string(

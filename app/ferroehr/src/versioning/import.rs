@@ -500,7 +500,7 @@ async fn land_first_receipt(
     if container.kind == Kind::Folder
         && let Some(ehr_id) = act.ehr_id
     {
-        crate::storage::version_repo::commit::insert_ehr_folder_rank(tx, ehr_id, container.vo_id)
+        crate::storage::version_repo::folder::insert_ehr_folder_rank(tx, ehr_id, container.vo_id)
             .await?;
     }
     Ok(())

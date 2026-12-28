@@ -204,7 +204,9 @@ impl FerroEhrService {
     /// Whether the EHR `ehr_id`, found by its subject, reads as absent to the
     /// running request's lookup: as [`Self::ehr_hidden_from_request`], and
     /// for a confined caller every EHR but its own, so a lookup of someone
-    /// else's subject answers as one no EHR names and tells nothing of it.
+    /// else's subject answers as one no EHR names and tells nothing of it. The
+    /// subject is a value of the `EHR_STATUS`, so an EHR whose status alone
+    /// the caller may not read is not found either.
     ///
     /// No openEHR spec governs this: our own design (#6106).
     ///
@@ -221,7 +223,7 @@ impl FerroEhrService {
             // by its subject always leaves a record refused for its confidentiality out.
             Outcome::Absent(_) | Outcome::Refused(Refusal::Confidentiality) => true,
             Outcome::Refused(refusal) => caller.confined() && refusal == caller.not_own(),
-            Outcome::Admit => false,
+            Outcome::Admit => return self.ehr_status_hidden(&access, ehr_id, &verdict).await,
         };
         if hidden {
             access.note(ehr_id, &verdict, &Item::Ehr);
@@ -589,9 +591,10 @@ impl FerroEhrService {
             .map(|ehr| EhrId(*ehr))
             .filter(|ehr_id| access.judgement(*ehr_id).is_none())
             .collect();
+        let carried: std::collections::HashSet<&uuid::Uuid> = result.settled_ehrs.iter().collect();
         for (ehr, _) in &result.served_ehrs {
             let ehr_id = EhrId(*ehr);
-            if !result.settled_ehrs.contains(ehr) && access.judgement(ehr_id).is_none() {
+            if !carried.contains(ehr) && access.judgement(ehr_id).is_none() {
                 access.judge_unsettled(ehr_id);
             }
         }

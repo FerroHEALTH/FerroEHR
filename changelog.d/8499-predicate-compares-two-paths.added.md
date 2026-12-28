@@ -1,0 +1,1 @@
+- AQL takes a path on the right-hand side of a predicate, as in `ELEMENT el[value/magnitude > value/precision]` or `COMPOSITION c[context/end_time/value > context/start_time/value]`. Both paths start at the object the predicate stands on, and compare as the same two paths do in `WHERE`.

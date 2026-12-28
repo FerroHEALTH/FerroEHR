@@ -23,13 +23,14 @@ use ferroehr::ids::VoId;
 use ferroehr::party_binding::provisioned::UserFilter;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::provision::{NewUser, ProvisionedUser};
+use ferroehr::service::demographic::scim_written::ScimWritten;
 use ferroehr::service::demographic::user_roles::{RoleWrite, UserRole};
 use ferroehr::service::demographic::user_write::{Deactivations, UserUpdate, UserWriteError};
 use http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use serde_json::Value;
 
 use crate::scim::endpoint::listing::{
-    ListQuery, Listing, ReadQuery, audited, equalities, json_body, listed,
+    ListQuery, Listing, ReadQuery, audited, equalities, json_body, listed, no_body, unread,
 };
 use crate::scim::endpoint::user_map::{self, UserMap};
 use crate::scim::endpoint::{ScimCaller, ScimClient, refusal, scim_json};
@@ -100,44 +101,26 @@ pub(crate) async fn create(
         let values = map
             .values(&users.service, resource, &client.binding_issuer)
             .await?;
+        let roles = asked_roles(&client, &wanted_roles(resource)?, &[], Asking::ForOther)?;
         let user = NewUser {
             template_id: map.template_id().to_owned(),
             namespace: map.namespace().to_owned(),
             values,
+            roles: roles.map(|roles| role_write(&users, roles)),
         };
-        let roles = asked_roles(&client, &wanted_roles(resource)?, &[], Asking::ForOther)?;
-        let user = users
+        users
             .service
             .provision_user(&client.binding_issuer, map.role_template(), user)
             .await
-            .map_err(|error| user_map::service_refusal(&error.classified()))?;
-        match roles {
-            Some(roles) => {
-                let update = UserUpdate {
-                    roles: Some(role_write(&users, roles)),
-                    expected: Some(user.version_uid.clone()),
-                    ..UserUpdate::default()
-                };
-                written(&users, &client.binding_issuer, user.row.party, update).await
-            }
-            None => Ok(user),
-        }
+            .map_err(|error| user_map::service_refusal(&error.classified()))
     }
     .await;
     match outcome {
         Ok(user) => {
-            let response = served(
-                &users,
-                &user,
-                &client.binding_issuer,
-                StatusCode::CREATED,
-                &Projection::default(),
-            );
-            let response = users
-                .inner
-                .listing
-                .located(response, "Users", user.row.party);
-            audited(response, "scim_user_create", Some(user.row.party), None)
+            let (party, response) =
+                answered(&users, &user, &client.binding_issuer, StatusCode::CREATED);
+            let response = users.inner.listing.located(response, "Users", party);
+            audited(response, "scim_user_create", Some(party), None)
         }
         Err(error) => audited(refusal(&error), "scim_user_create", None, None),
     }
@@ -164,8 +147,7 @@ pub(crate) async fn read(
             if let Some(tag) = user_map::entity_tag(&user)
                 && etag::if_none_match_read(&headers, &tag) == ReadPrecondition::NotModified
             {
-                let mut response = Response::new(axum::body::Body::empty());
-                *response.status_mut() = StatusCode::NOT_MODIFIED;
+                let mut response = no_body(StatusCode::NOT_MODIFIED);
                 set_etag(&mut response, &user);
                 return audited(response, "scim_user_get", Some(party), None);
             }
@@ -267,14 +249,7 @@ pub(crate) async fn modify(
     .await;
     match outcome {
         Ok(user) => {
-            let party = user.row.party;
-            let response = served(
-                &users,
-                &user,
-                issuer,
-                StatusCode::OK,
-                &Projection::default(),
-            );
+            let (party, response) = answered(&users, &user, issuer, StatusCode::OK);
             audited(response, op, Some(party), None)
         }
         Err(error) => refused(&users, &error, op),
@@ -311,7 +286,7 @@ async fn written(
     issuer: &str,
     party: VoId,
     update: UserUpdate,
-) -> Result<ProvisionedUser, ScimError> {
+) -> Result<ScimWritten<ProvisionedUser>, ScimError> {
     let missing = || ScimError::new(StatusCode::NOT_FOUND, "Resource not found.");
     // Boxed: the write carries its audit and party connections.
     Box::pin(
@@ -351,7 +326,7 @@ async fn modified(
     client: &ScimClient,
     request: &Modification<'_>,
     attempt: Attempt,
-) -> Result<ProvisionedUser, ScimError> {
+) -> Result<ScimWritten<ProvisionedUser>, ScimError> {
     let Modification {
         id,
         patching,
@@ -590,11 +565,12 @@ pub(crate) async fn delete(
         }
     };
     match outcome {
-        Ok(party) => {
-            let mut response = Response::new(axum::body::Body::empty());
-            *response.status_mut() = StatusCode::NO_CONTENT;
-            audited(response, "scim_user_delete", Some(party), None)
-        }
+        Ok(party) => audited(
+            no_body(StatusCode::NO_CONTENT),
+            "scim_user_delete",
+            Some(party),
+            None,
+        ),
         Err(error) => refused(&users, &error, "scim_user_delete"),
     }
 }
@@ -716,6 +692,25 @@ fn served(
     let mut response = scim_json(status, &represented(users, user, issuer, projection));
     set_etag(&mut response, user);
     response
+}
+
+/// The `PERSON` of the stored write `written` and its answer: the User as
+/// `status`, or [`unread`].
+fn answered(
+    users: &Users,
+    written: &ScimWritten<ProvisionedUser>,
+    issuer: &str,
+    status: StatusCode,
+) -> (VoId, Response) {
+    match written {
+        ScimWritten::Resource(user) => (
+            user.row.party,
+            served(users, user, issuer, status, &Projection::default()),
+        ),
+        ScimWritten::Unread { party, version_uid } => {
+            (*party, unread(status, version_uid.as_deref()))
+        }
+    }
 }
 
 /// The representation of `user` under `projection`.

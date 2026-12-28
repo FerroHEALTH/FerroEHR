@@ -120,6 +120,15 @@ guarded_handler! {
                                  Last-Modified\": the value \"is usually taken from \
                                  e.g. … EHR.ehr_id.value\" and the `W/` weakness \
                                  indicator is required since Release 1.1.0)."),
+                 ("ferroehr-notices" = String,
+                  description = "OUR EXTENSION (no openEHR spec governs it): what holds \
+                                 of the whole record, each since when. \
+                                 `archived=<instant>`: it is archived, whole or in \
+                                 part, and AQL answers none of that. \
+                                 `undone-merge=<instant>`: a merge of this patient \
+                                 with another was undone, and nobody has decided yet \
+                                 whose the documents written meanwhile are. Both are \
+                                 separated by `, `; absent when neither holds."),
                  ("Link" = String,
                   description = "One `<{base}/ehr/{ehr_id}>; rel=\"related\"` (RFC \
                                  8288) for each other EHR of the same person that the \
@@ -268,6 +277,15 @@ guarded_handler! {
                  ("ETag" = String,
                   description = "The weak entity tag `W/\"<ehr_id>\"` \
                                  (§\"ETag and Last-Modified\")."),
+                 ("ferroehr-notices" = String,
+                  description = "OUR EXTENSION (no openEHR spec governs it): what holds \
+                                 of the whole record, each since when. \
+                                 `archived=<instant>`: it is archived, whole or in \
+                                 part, and AQL answers none of that. \
+                                 `undone-merge=<instant>`: a merge of this patient \
+                                 with another was undone, and nobody has decided yet \
+                                 whose the documents written meanwhile are. Both are \
+                                 separated by `, `; absent when neither holds."),
              ),
              example = json!(examples::ehr())),
             (status = 400, description = "`ehr_id` is malformed — it is not a UUID \
@@ -488,6 +506,15 @@ guarded_handler! {
                                  (§\"ETag and Last-Modified\"). The bare EHR_STATUS \
                                  body carries no commit audit, so the instant comes \
                                  from the version metadata."),
+                 ("ferroehr-notices" = String,
+                  description = "OUR EXTENSION (no openEHR spec governs it): what holds \
+                                 of the whole record, each since when. \
+                                 `archived=<instant>`: it is archived, whole or in \
+                                 part, and AQL answers none of that. \
+                                 `undone-merge=<instant>`: a merge of this patient \
+                                 with another was undone, and nobody has decided yet \
+                                 whose the documents written meanwhile are. Both are \
+                                 separated by `, `; absent when neither holds."),
              ),
              example = json!(stored(examples::ehr_status(true), examples::EHR_STATUS, 2))),
             answers::MalformedVersionAtTime,
@@ -1146,24 +1173,18 @@ guarded_handler! {
                                           current state (`Requests_and_responses.md` \
                                           §\"HTTP status codes\", the `409` row: the \
                                           request \"might generate a duplicate or a \
-                                          conflict\"). Two triggers, both of which are \
-                                          OUR OWN DESIGN — the released text assigns \
-                                          neither a status code: (1) the EHR already \
-                                          holds a live persistent COMPOSITION for the \
-                                          same template (no released text defines a \
-                                          uniqueness rule for persistent \
-                                          COMPOSITIONs — RM ehr master05 §\"Persistent \
-                                          Compositions\" and the COMPOSITION \
-                                          invariants are silent; the conformance \
-                                          catalogue carries it as an ambiguity-register \
-                                          entry, reported and excluded from profile \
-                                          computation); (2) the EHR is not modifiable \
+                                          conflict\"). The trigger is that the EHR is not modifiable \
                                           (`EHR_STATUS.is_modifiable = false`, RM ehr \
                                           master04 §\"EHR Active Status\": the flag \
                                           \"is used to indicate whether the contents \
                                           of an EHR are modifiable\" — the refusal is \
                                           spec-required, but the status choice is \
-                                          ours)."),
+                                          ours). A second persistent COMPOSITION of one \
+                                          template is accepted: RM ehr master04 \
+                                          §\"Persistent Compositions\" names \"the \
+                                          possibility of more than one instance of \
+                                          some, e.g. multiple condition-specific \
+                                          problem lists\"."),
             (status = 415, description = "The request `Content-Type` is not one this \
                                           resource can process — a media type outside \
                                           canonical JSON/XML and the two Simplified \
@@ -1679,21 +1700,20 @@ guarded_handler! {
                                           well-formed body whose contradiction with \
                                           the URL cannot be followed — no released \
                                           sentence assigns this rejection; our \
-                                          adjudicated handling), or the body \
-                                          declares a DIFFERENT `template_id` than the \
-                                          stored composition it supersedes \
+                                          adjudicated handling), or it breaks an \
+                                          invariant of RM ehr VERSIONED_COMPOSITION, \
+                                          which fixes the `archetype_node_id` of the \
+                                          root and `is_persistent` for every version \
                                           (`Requests_and_responses.md` §\"HTTP status \
                                           codes\", the `422` row; ITS-REST \
                                           `specifications/responses/422.yaml`: \"the \
                                           underlying template is not known or is not \
                                           validating the supplied resource\"). The \
-                                          template-change rejection specifically is \
-                                          OUR OWN CONVENTION: no released text forbids \
-                                          changing `archetype_details.template_id` \
-                                          across the versions of one \
-                                          VERSIONED_COMPOSITION, and the conformance \
-                                          catalogue carries the rule as a \
-                                          register-backed, reported-only expectation."),
+                                          body may name another `template_id` than the \
+                                          version it follows, a later version of the \
+                                          template for one: those invariants do not \
+                                          name the template, and the content is \
+                                          validated against the one it names."),
             answers::RestrictedWrite
         )
     )]
@@ -2299,6 +2319,10 @@ guarded_handler! {
     /// CONTRIBUTION, with a new `ORIGINAL_VERSION`. The committal
     /// headers `openehr-version` / `openehr-audit-details` are accepted and merged
     /// into that commit (`Requests_and_responses.md` §openehr-version-and-audit-details).
+    ///
+    /// The `openehr-item-tag` and `openehr-version-item-tag` headers do not apply to a
+    /// FOLDER (same document, §"openehr-item-tag and openehr-version-item-tag"): the
+    /// server ignores them on the request, stores no tag from them and returns neither.
     #[utoipa::path(
         put, path = "/ehr/{ehr_id}/directory", tag = "DIRECTORY",
         params(
@@ -2375,14 +2399,7 @@ guarded_handler! {
                             committed through the CONTRIBUTION endpoint. `time_committed` \
                             \"is always set by the server\", and an omitted \
                             `system_id` defaults to the server's configured \
-                            identifier."),
-            ("openehr-item-tag" = Option<String>, Header,
-             description = parameters::DIRECTORY_ITEM_TAG),
-            ("openehr-version-item-tag" = Option<String>, Header,
-             description = "Item tags to set on the new FOLDER VERSION; an empty \
-                            value removes all (same section, \"Usage in Requests\"). \
-                            MAY be echoed back in the response header of the same \
-                            name.")
+                            identifier.")
         ),
         request_body(
             content(
@@ -2444,18 +2461,6 @@ guarded_handler! {
                                     `return=representation` — the preference the \
                                     service honoured (§\"Representation details \
                                     negotiation\")."),
-                    ("openehr-item-tag" = String,
-                     description = "Echo of the ITEM_TAG list now stored on the \
-                                    directory's VERSIONED_OBJECT, present only when \
-                                    the request carried the header \
-                                    (§\"openehr-item-tag and \
-                                    openehr-version-item-tag\", \"Usage in \
-                                    Responses\")."),
-                    ("openehr-version-item-tag" = String,
-                     description = "Echo of the ITEM_TAG list now stored on the new \
-                                    FOLDER VERSION, present only when the request \
-                                    carried the header (same section, \"Usage in \
-                                    Responses\")."),
                 ),
                 content(
                     (serde_json::Value = "application/json", examples(
@@ -2491,17 +2496,6 @@ guarded_handler! {
                   description = "`return=minimal` — the preference the service \
                                  honoured (§\"Representation details \
                                  negotiation\")."),
-                 ("openehr-item-tag" = String,
-                  description = "Echo of the ITEM_TAG list now stored on the \
-                                 directory's VERSIONED_OBJECT, present only when the \
-                                 request carried the header (§\"openehr-item-tag and \
-                                 openehr-version-item-tag\", \"Usage in \
-                                 Responses\")."),
-                 ("openehr-version-item-tag" = String,
-                  description = "Echo of the ITEM_TAG list now stored on the new \
-                                 FOLDER VERSION, present only when the request \
-                                 carried the header (same section, \"Usage in \
-                                 Responses\")."),
              )),
             (status = 400, description = "`ehr_id` is not a UUID, the FOLDER payload \
                                           could not be parsed, `If-Match` is \
@@ -2575,6 +2569,10 @@ guarded_handler! {
     /// The committal headers
     /// `openehr-version` / `openehr-audit-details` are accepted and merged into
     /// that commit (`Requests_and_responses.md` §openehr-version-and-audit-details).
+    ///
+    /// The `openehr-item-tag` and `openehr-version-item-tag` headers do not apply to a
+    /// FOLDER (same document, §"openehr-item-tag and openehr-version-item-tag"): the
+    /// server ignores them on the request, stores no tag from them and returns neither.
     #[utoipa::path(
         post, path = "/ehr/{ehr_id}/directory", tag = "DIRECTORY",
         params(
@@ -2625,14 +2623,7 @@ guarded_handler! {
                             create commits a first version — RM common master06 \
                             §Contributions); `time_committed` \"is always set by the \
                             server\", and an omitted `system_id` defaults to the \
-                            server's configured identifier."),
-            ("openehr-item-tag" = Option<String>, Header,
-             description = parameters::DIRECTORY_ITEM_TAG),
-            ("openehr-version-item-tag" = Option<String>, Header,
-             description = "Item tags to set on the created FOLDER VERSION; an empty \
-                            value removes all (same section, \"Usage in Requests\"). \
-                            MAY be echoed back in the response header of the same \
-                            name.")
+                            server's configured identifier.")
         ),
         request_body(
             content(
@@ -2692,20 +2683,6 @@ guarded_handler! {
                                     `return=representation` — the preference the \
                                     service honoured (§\"Representation details \
                                     negotiation\")."),
-                    ("openehr-item-tag" = String,
-                     description = "Echo of the ITEM_TAG list now stored on the \
-                                    directory's VERSIONED_OBJECT, present only when \
-                                    the request carried the header \
-                                    (§\"openehr-item-tag and \
-                                    openehr-version-item-tag\", \"Usage in \
-                                    Responses\": servers \"MAY include\" it \"to \
-                                    confirm the actual list of ITEM_TAGs stored on \
-                                    the server side\")."),
-                    ("openehr-version-item-tag" = String,
-                     description = "Echo of the ITEM_TAG list now stored on the \
-                                    created FOLDER VERSION, present only when the \
-                                    request carried the header (same section, \
-                                    \"Usage in Responses\")."),
                 ),
                 content(
                     (serde_json::Value = "application/json", examples(
@@ -3366,12 +3343,17 @@ guarded_handler! {
                                           ehr master04 §\"EHR Active Status\", the \
                                           refusal is spec-required, the code is \
                                           ours); a member would create a SECOND \
-                                          EHR_STATUS / EHR_ACCESS or re-create an \
-                                          existing root FOLDER hierarchy (RM ehr, \
+                                          EHR_STATUS / EHR_ACCESS (RM ehr, \
                                           EHR class: `ehr_status` 1..1); and a \
                                           `523|deleted|` member targeting the \
-                                          EHR_STATUS, which the same 1..1 \
-                                          cardinality forbids."),
+                                          EHR_STATUS or the EHR_ACCESS, which the \
+                                          same 1..1 \
+                                          cardinality forbids. A FOLDER hierarchy is \
+                                          accepted beside every other, one of the \
+                                          same root and name included: RM ehr \
+                                          master04 §\"Folders\", \"at any time, an \
+                                          entirely new Folder hierarchy may be \
+                                          added\"."),
             (status = 412, description = "A member's `preceding_version_uid` names \
                                           an EXISTING VERSIONED_OBJECT but a \
                                           version that does not exist or has \
@@ -3501,13 +3483,14 @@ guarded_handler! {
                                           the template constrains it to \
                                           (`constrained_to`). Two names can mean one \
                                           terminology (BASE base_types, §\"Equivalence\"), \
-                                          so the code was accepted. Of an imported \
-                                          version, the reason `server-not-asked` marks a \
-                                          code whose value set, named in \
-                                          `constrained_to`, only a terminology server \
-                                          knows: an import does not ask it. An imported \
-                                          version \
-                                          can also carry `template-missing`, with the \
+                                          so the code was accepted. Three reasons mark a code whose value set, named in \
+                                          `constrained_to`, only a terminology server knows: \
+                                          `no-terminology-server` when none is configured, \
+                                          `unreachable` when it gave no answer, and \
+                                          `unknown-to-server` when it knows not the value set or \
+                                          the terminology. Of an imported version \
+                                          `server-not-asked` marks one: an import does not ask \
+                                          the server. An imported version can also carry `template-missing`, with the \
                                           `template_id` this server holds no operational \
                                           template for, and `template-refused`, with the \
                                           `violations` a commit would refuse it for.",

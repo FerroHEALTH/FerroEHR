@@ -23,6 +23,8 @@ use super::{
     WireFormat, classify_media, content_type_format, header_str, media_token,
     require_known_xml_lineage,
 };
+use crate::overview::committal::may_lack_values;
+use ferroehr::service::content::Content;
 use ferroehr::telemetry::stage::Stage;
 
 /// Decode a required JSON body into a `serde_json::Value`.
@@ -176,6 +178,47 @@ where
             header_str(headers, header::CONTENT_TYPE).unwrap_or("<none>")
         ))),
     }
+}
+
+/// Decode an RM-typed body as [`rm_value`] does, and hand on the value of a
+/// draft that lacks a mandatory value ([`draft`]).
+///
+/// The canonical XML of such a draft stays refused: the published schema
+/// demands the same values.
+///
+/// # Errors
+/// As [`rm_value`].
+pub(crate) fn rm_content<T>(
+    headers: &HeaderMap,
+    body: &Bytes,
+    rm_type: &str,
+) -> Result<Content<T>, ApiError>
+where
+    T: FromXml + DeserializeOwned,
+{
+    rm_value::<T>(headers, body)
+        .map(Content::Read)
+        .or_else(|refused| {
+            draft(headers, body, rm_type)
+                .map(Content::Lacking)
+                .ok_or(refused)
+        })
+}
+
+/// The JSON value of a `body` the strict reader refuses, when its headers state
+/// a lifecycle state that lets it lack mandatory values and it is an `rm_type`.
+///
+/// The service then refuses what is wrong in it and admits what is missing (RM
+/// common master06 §Incomplete Content), as it does for a CONTRIBUTION.
+pub(crate) fn draft(headers: &HeaderMap, body: &Bytes, rm_type: &str) -> Option<serde_json::Value> {
+    let json = content_type_format(headers) == Some(WireFormat::CanonicalJson);
+    if !json || !may_lack_values(headers) || refuse_repeated_names(body).is_err() {
+        return None;
+    }
+    // NOTE: a body that is no canonical JSON is no draft either; the strict reader words its refusal.
+    let value = parse_json(body).ok()?;
+    let names = value.get("_type").is_none_or(|named| named == rm_type);
+    (value.is_object() && names).then_some(value)
 }
 
 /// The refusal of a canonical-JSON body the strict typed reader could not

@@ -407,7 +407,8 @@ impl AuditStore {
 
     /// The search tokens of each record of a batch: the ITI-81 search tokens
     /// of the document it renders under the store's policy, as the arrays
-    /// the batched insert resolves into `search_tokens` (#6633).
+    /// the batched insert resolves into `search_tokens` (#6633). Those of the
+    /// request the insert adds itself.
     ///
     /// # Errors
     /// The [`RenderPolicy::compile`] errors, and [`AuditError::TokenCount`]
@@ -426,12 +427,13 @@ impl AuditStore {
                     &record.event,
                     &compiled.context,
                     record.subject.as_deref(),
+                    crate::system_log::fhir::Facts::BesideRequest,
                 );
                 entries::tokens_of(facts, &record.event)
             })
             .collect();
         match known {
-            Some(known) => batch::TokenArgs::of_known(tokens, known),
+            Some(known) => batch::TokenArgs::of_known(tokens, records, known),
             None => batch::TokenArgs::of(tokens),
         }
     }
@@ -699,7 +701,7 @@ impl AuditStore {
     }
 
     /// Delete every record whose own retention end is on or before `today`,
-    /// and every record that states no end (written before per-record ends)
+    /// and every record that states no end
     /// once it is older than `horizon`; returns the number of reaped rows.
     ///
     /// Regulation (EU) 2025/327 Annex II 3.4 asks for periods by category and
@@ -1121,14 +1123,14 @@ fn binding_columns(event: &AuditEvent) -> (Option<&'static str>, [Option<serde_j
     (code.map(BindingCode::as_str), columns)
 }
 
-/// The `ehr_id` column value: the EHR a classified access reached, which its
-/// EHDS access record names; `NULL` for every other record, whose document
-/// names no EHR.
-///
-/// NOTE: no specification governs this: our own design; a linkage record names a party, and
-/// the EHR beside it would make the audit store a map from parties to their EHRs.
+/// The `ehr_id` column value: the EHR the record's document names, which a
+/// classified access reached or an administrative operation changed
+/// ([`AuditEvent::operated_ehr`]); `NULL` for every other record.
 fn access_ehr_id(event: &AuditEvent) -> Option<&str> {
-    event.category.as_ref().and(event.ehr_id.as_deref())
+    match &event.category {
+        Some(_) => event.ehr_id.as_deref(),
+        None => event.operated_ehr(),
+    }
 }
 
 /// The `category_content` column value: what the classification read, or
@@ -1344,10 +1346,11 @@ pub(crate) fn access_domain(stored: Option<&str>) -> Option<AccessDomain> {
 /// strings.
 #[cfg(feature = "fhir")]
 fn strings(row: &PgRow, column: &'static str, chain_seq: i64) -> Result<Vec<String>, AuditError> {
-    let Some(stored) = row.try_get::<Option<serde_json::Value>, _>(column)? else {
+    let stored: Option<sqlx::types::Json<&serde_json::value::RawValue>> = row.try_get(column)?;
+    let Some(sqlx::types::Json(stored)) = stored else {
         return Ok(Vec::new());
     };
-    serde_json::from_value(stored).map_err(|source| AuditError::UnreadableJson {
+    serde_json::from_str(stored.get()).map_err(|source| AuditError::UnreadableJson {
         chain_seq,
         column,
         source,

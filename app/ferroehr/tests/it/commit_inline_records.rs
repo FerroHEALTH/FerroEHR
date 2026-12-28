@@ -255,6 +255,156 @@ async fn a_write_judged_again_commits_one_entry() {
     let pool = db.pool();
     let svc = audited_with(&pool, |svc| svc).await;
     let (ehr, created) = object(&svc).await;
+    all_judged_at_once(&pool, &svc, ehr, &created).await;
+}
+
+/// The same of the lean form (#8471): a guard that refuses the moved tip writes
+/// neither the version nor its entry.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_lean_write_judged_again_commits_one_entry() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let svc = audited_with(&pool, |svc| svc).await;
+    let (ehr, created) = object(&svc).await;
+    updated(&svc, ehr, &created).await;
+    let counted = counting(&pool).await;
+    all_judged_at_once(&pool, &svc, ehr, &created).await;
+    let (lean, whole) = forms(&pool, counted).await;
+    assert_eq!(whole, 0, "every attempt is lean");
+    assert!(lean > 4, "an attempt was judged again: {lean} statements");
+}
+
+/// Commits a recorded update of `created`.
+async fn updated(svc: &Arc<FerroEhrService>, ehr: EhrId, created: &Committed) -> Committed {
+    let request = uv(&composition("recorded"), "251", None);
+    let (writer, vo) = (Arc::clone(svc), created.vo_id);
+    let (outcome, _) =
+        recorded(async move { Box::pin(writer.update_composition(ehr, vo, request)).await }).await;
+    outcome.expect("the recorded update commits")
+}
+
+/// Starts a count of `pool`'s statements, for [`forms`].
+async fn counting(pool: &PgPool) -> i64 {
+    sqlx::query("CREATE EXTENSION IF NOT EXISTS pg_stat_statements")
+        .execute(pool)
+        .await
+        .expect("pg_stat_statements: the server loads it (shared_preload_libraries)");
+    testkit::statements::statement_window(pool)
+        .await
+        .expect("the statement counts reset")
+}
+
+/// How many guarded statements ran to their end since [`counting`] answered
+/// `since`, with the lean form of the intake beside them and with the whole
+/// one; one the database refused with an error is not counted.
+async fn forms(pool: &PgPool, since: i64) -> (i64, i64) {
+    let counts = sqlx::query_as(
+        "SELECT coalesce(sum(calls) FILTER (WHERE query LIKE '%array_sort%'), 0)::bigint, \
+                coalesce(sum(calls) FILTER (WHERE query NOT LIKE '%array_sort%'), 0)::bigint \
+           FROM pg_stat_statements \
+          WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database()) \
+            AND toplevel AND query LIKE '%INSERT INTO contribution%' \
+            AND query LIKE '%INSERT INTO audit.access_log_entry (uid%'",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("the statement counts");
+    testkit::statements::assert_statements_kept(pool, since)
+        .await
+        .expect("no statement evicted while the test counted them");
+    counts
+}
+
+/// The columns of each entry that one update of an object shares with the
+/// next, in id order.
+async fn shared_columns(pool: &PgPool) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT (to_jsonb(e) - ARRAY['id', 'uid', 'time_recorded', 'content', 'content_digest', \
+                 'resource_id'])::text FROM audit.access_log_entry e ORDER BY e.id",
+    )
+    .fetch_all(pool)
+    .await
+    .expect("the entries read")
+}
+
+/// A second update names only what the first one's entry stored, so its
+/// statement carries the lean intake: the version and its entry commit
+/// together, and the entry's columns are those the whole form writes (#8471).
+#[tokio::test]
+async fn a_lean_commit_writes_the_entry_a_whole_one_writes() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let svc = audited_with(&pool, |svc| svc).await;
+    let (ehr, created) = object(&svc).await;
+    let counted = counting(&pool).await;
+    updated(&svc, ehr, &created).await;
+    assert_eq!(forms(&pool, counted).await, (0, 1), "nothing is known yet");
+    let committed = updated(&svc, ehr, &created).await;
+    assert_eq!(forms(&pool, counted).await, (1, 1), "the second is lean");
+    assert_eq!(
+        entry_xids(&pool).await.last(),
+        Some(&version_xid(&pool, &committed).await),
+        "the entry commits with its version"
+    );
+    let columns = shared_columns(&pool).await;
+    assert_eq!(columns.len(), 2, "one entry per write");
+    assert_eq!(
+        columns[0], columns[1],
+        "the whole form's row, then the lean"
+    );
+}
+
+/// A lean commit whose shared part the store lost is refused and runs again
+/// whole: one version and one entry, whose part the store holds (#8471).
+#[tokio::test]
+async fn a_lean_commit_of_a_lost_part_writes_one_version_and_one_entry() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let svc = audited_with(&pool, |svc| svc).await;
+    let (ehr, created) = object(&svc).await;
+    updated(&svc, ehr, &created).await;
+    let counted = counting(&pool).await;
+    updated(&svc, ehr, &created).await;
+    assert_eq!(forms(&pool, counted).await, (1, 0), "the writers know all");
+    sqlx::query("DELETE FROM audit.access_log_shared")
+        .execute(&pool)
+        .await
+        .expect("lose the shared parts");
+    let committed = updated(&svc, ehr, &created).await;
+    assert_eq!(
+        forms(&pool, counted).await,
+        (1, 1),
+        "the lean statement was refused and the whole one ran"
+    );
+    assert_eq!(versions(&pool, &created).await, 4, "one version per write");
+    let entries = entry_xids(&pool).await;
+    assert_eq!(entries.len(), 3, "one entry per recorded write");
+    assert_eq!(
+        entries.last(),
+        Some(&version_xid(&pool, &committed).await),
+        "the entry commits with its version"
+    );
+    let held: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM audit.access_log_shared s WHERE s.digest = e.shared) \
+           FROM audit.access_log_entry e ORDER BY e.id DESC LIMIT 1",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("the entry reads");
+    assert!(held, "the store holds the part again");
+}
+
+/// Runs four unconditioned updates of `created` that all judge its latest
+/// version before any of them writes, and asserts that each commits one
+/// version and one entry, in one transaction.
+async fn all_judged_at_once(
+    pool: &PgPool,
+    svc: &Arc<FerroEhrService>,
+    ehr: EhrId,
+    created: &Committed,
+) {
+    let before = i32::try_from(versions(pool, created).await).expect("few versions");
+    let recorded_before = entry_xids(pool).await.len();
     let mut hold = pool.begin().await.expect("begin the hold");
     sqlx::query("SELECT 1 FROM ehr WHERE id = $1 FOR UPDATE")
         .bind(ehr)
@@ -263,7 +413,7 @@ async fn a_write_judged_again_commits_one_entry() {
         .expect("hold the EHR row");
     let tasks: Vec<_> = (0..4)
         .map(|n| {
-            let writer = Arc::clone(&svc);
+            let writer = Arc::clone(svc);
             let request = uv(&composition(&format!("writer {n}")), "251", None);
             let vo = created.vo_id;
             tokio::spawn(recorded(async move {
@@ -271,7 +421,7 @@ async fn a_write_judged_again_commits_one_entry() {
             }))
         })
         .collect();
-    testkit::lock_waits::queued(&pool, 4)
+    testkit::lock_waits::queued(pool, 4)
         .await
         .expect("every write waits on the hold");
     hold.commit().await.expect("release the hold");
@@ -279,18 +429,19 @@ async fn a_write_judged_again_commits_one_entry() {
     for task in tasks {
         let (outcome, recorder) = task.await.expect("the writer completes");
         outcome.expect("every unconditioned update commits");
-        nothing_reserved(&pool, &recorder).await;
+        nothing_reserved(pool, &recorder).await;
     }
     let rows: Vec<String> = sqlx::query_scalar(
-        "SELECT xmin::text FROM clinical.version WHERE vo_id = $1 AND sys_version > 1",
+        "SELECT xmin::text FROM clinical.version WHERE vo_id = $1 AND sys_version > $2",
     )
     .bind(created.vo_id.0)
-    .fetch_all(&pool)
+    .bind(before)
+    .fetch_all(pool)
     .await
     .expect("the versions written");
     xids.extend(rows);
     xids.sort_unstable();
-    let mut entries = entry_xids(&pool).await;
+    let mut entries = entry_xids(pool).await.split_off(recorded_before);
     entries.sort_unstable();
     assert_eq!(
         entries, xids,

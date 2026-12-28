@@ -3,11 +3,11 @@
 
 //! The intake statement of a small batch that brings nothing new (#8471).
 //!
-//! A read answers once its entry is durable, and nearly every read names a
-//! shared part, a render policy, search tokens and a coding the store holds
-//! already. [`LEAN`] writes such entries without the parts of
-//! [`PLAIN`](super::PLAIN) that store new ones. It checks every row an entry
-//! names and refuses what the store does not hold, as `PLAIN` does; the writer
+//! A read answers once its entry is durable, and a read of a record this
+//! server wrote about before names a shared part, a render policy, search tokens
+//! and a coding the store holds already. [`LEAN`] writes such entries without the
+//! parts of [`PLAIN`](super::PLAIN) that store new ones. It checks every row an
+//! entry names and refuses what the store does not hold, as `PLAIN` does; the writer
 //! then forgets what it learned and runs `PLAIN`. The rows are the same. No
 //! specification governs it: our own design.
 
@@ -15,12 +15,18 @@ use super::IntakeEntry;
 
 /// The most entries [`LEAN`] writes: it reads each column by its subscript,
 /// which walks the array from its start, so its cost grows with the square of
-/// the batch where [`PLAIN`](super::PLAIN)'s grows with the batch (#7154).
+/// the batch where [`PLAIN`](super::PLAIN)'s grows with the batch (#7154). The
+/// statement lists the positions up to it.
 pub const LEAN_MAX: usize = 8;
 
 /// The common table expressions of [`LEAN`], `$gate` closing the entries'
 /// source as in `intake_ctes`. The parameters are those of `intake_ctes`, of
 /// which it reads `$1`, `$2`, `$3` and `$8`.
+///
+/// The entries are counted off a list of [`LEAN_MAX`] numbers and not by an
+/// `unnest` of `$2`: a generic plan takes an array it does not know for ten
+/// rows, so it looked dearer than the plan of each batch and the statement
+/// was planned at every write (`PostgreSQL` 18, "PREPARE", Notes).
 macro_rules! lean_ctes {
     ($gate:expr) => {
         concat!(
@@ -50,8 +56,9 @@ macro_rules! lean_ctes {
                        audit.access_log_canonical_uuid(($1::text[])[o.t + 18])) AS classified_ehr, \
               ($1::text[])[o.t + 19]::integer[] AS tokens, \
               ($3::bytea[])[o.b + 1] AS render_policy \
-         FROM (SELECT s.v, s.n, ((s.n - 1) * 19)::integer AS t, ((s.n - 1) * 8)::integer AS b \
-                 FROM unnest($2::smallint[]) WITH ORDINALITY AS s (v, n)) o",
+         FROM (SELECT ($2::smallint[])[s.n] AS v, s.n, (s.n - 1) * 19 AS t, (s.n - 1) * 8 AS b \
+                 FROM (VALUES (1), (2), (3), (4), (5), (6), (7), (8)) AS s (n) \
+                WHERE s.n <= cardinality($2::smallint[])) o",
             $gate,
             "), \
      lk AS MATERIALIZED ( \

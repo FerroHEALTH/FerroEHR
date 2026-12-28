@@ -1,0 +1,2 @@
+- **AQL shows the exclusions of an earlier `EHR_ACCESS` version to the controller alone.** A query over `ALL_VERSIONS` gives everybody else that version without its exclusions, as every other read does. (GHSA-3wrg-mwff-8x6m)
+  - **If you run a candidate, look at** the queries on `EHR_ACCESS` with `ALL_VERSIONS` in the access log, for the EHRs whose exclusions were ended.

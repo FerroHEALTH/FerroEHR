@@ -3,13 +3,9 @@
 
 //! An access log selected by its coded values (#5687): an AQL query compares a
 //! term's `defining_code`, an HL7 code and an `openehr_access` code alike, on
-//! `action`, `outcome` and the accessor's kind, and pages its selection. The
-//! review's `outcome` takes the FHIR token `terminology_id|code` (FHIR R4
-//! search.html §3.1.1.4.10); a rubric, a bare code, an unknown terminology or a
-//! code outside the group is a `400`; the review also counts its total and its
-//! emergency and refused accesses. Over the assembled router, the audit drain
-//! and the local store on a real `PostgreSQL` 18. No openEHR spec governs AQL
-//! over the access log or the review's filters: our own design.
+//! `action`, `outcome` and the accessor's kind, and pages its selection. Over the
+//! assembled router, the audit drain and the local store on a real `PostgreSQL`
+//! 18. No openEHR spec governs AQL over the access log: our own design.
 
 use axum::Router;
 use http::StatusCode;
@@ -18,7 +14,7 @@ use serde_json::{Value, json};
 use crate::access_log_reads_http::{
     Fixture, entries, fixture, get, log_of, root, stored, token_with_role,
 };
-use crate::common::{self, BASE, EXT};
+use crate::common::{self, BASE};
 
 /// The entries of `ehr`'s log `condition` selects, read by the administrator.
 async fn page(app: &Router, ehr: &str, condition: &str) -> Vec<Value> {
@@ -117,8 +113,8 @@ async fn the_action_filter_selects_by_the_coded_term() {
     assert!(deleted.is_empty(), "no entry deleted: {deleted:#?}");
 }
 
-/// `outcome` selects a granted and a refused access on an EHR's log and on
-/// the review, and an outcome no entry carries selects none.
+/// `outcome` selects a granted and a refused access, and an outcome no entry
+/// carries selects none.
 #[tokio::test]
 async fn the_outcome_filter_selects_by_the_coded_term() {
     let fx = fixture().await;
@@ -149,22 +145,6 @@ async fn the_outcome_filter_selects_by_the_coded_term() {
     )
     .await;
     assert!(failed.is_empty(), "no access failed: {failed:#?}");
-
-    let review =
-        |outcome: &str| format!("{EXT}/admin/access-log?ehr_id={}&outcome={outcome}", fx.ehr);
-    let (status, refused) = get(&fx.app, &review("openehr_access%7Crefused"), &root()).await;
-    assert_eq!(status, StatusCode::OK, "{refused}");
-    let refused = refused["entries"].as_array().cloned().unwrap_or_default();
-    assert!(!refused.is_empty(), "the review selects the refusal");
-    assert!(
-        refused
-            .iter()
-            .all(|entry| code_at(entry, &["outcome", "result"]) == ("openehr_access", "refused")),
-        "{refused:#?}"
-    );
-    let (status, failed) = get(&fx.app, &review("openehr_access%7Cfailed"), &root()).await;
-    assert_eq!(status, StatusCode::OK, "{failed}");
-    assert_eq!(failed["entries"], json!([]), "{failed}");
 }
 
 /// The accessor's kind selects the HL7 `HL7_SecurityRoleType` code of the
@@ -221,30 +201,6 @@ async fn the_accessor_kind_filter_selects_by_the_coded_term() {
     assert!(system.is_empty(), "no system accessed: {system:#?}");
 }
 
-/// A rubric, a bare code, a terminology the group holds no term of, a code
-/// outside the group and a code-less token are each a `400` naming the
-/// parameter of the review.
-#[tokio::test]
-async fn a_coded_filter_outside_its_form_or_group_is_refused() {
-    let fx = fixture().await;
-    for value in [
-        "granted",
-        "refused",
-        "%7Cgranted",
-        "openehr_access%7C",
-        "urn%3Aexample%7Cgranted",
-        "openehr_access%7Cdenied",
-        "openehr_access%7Cquery",
-        "openehr_access%7Cread",
-        "HL7_AuditEventAction%7CR",
-    ] {
-        let uri = format!("{EXT}/admin/access-log?outcome={value}");
-        let (status, body) = get(&fx.app, &uri, &root()).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}: {body}");
-        assert!(body.to_string().contains("outcome"), "{uri}: {body}");
-    }
-}
-
 /// A coded filter pages: the pages under it partition the entries it
 /// selects, newest first, and leave out the entries it does not select.
 #[tokio::test]
@@ -282,49 +238,4 @@ async fn a_coded_filter_pages() {
         .collect();
     let whole: Vec<&Value> = every.iter().map(|entry| &entry["uid"]).collect();
     assert_eq!(paged, whole, "the pages partition the selection in order");
-}
-
-/// The review answers the total its filter selects and, of those, the
-/// emergency and the refused accesses, counted beside the page it reads.
-#[tokio::test]
-async fn the_review_counts_its_total_and_its_emergency_and_refused_accesses() {
-    let fx = fixture().await;
-    let dr = common::basic_credential("dr");
-    let (status, body) = get(&fx.app, &log_of(&fx.ehr, None), &dr).await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
-    stored(&fx.pool, 1, |entry| {
-        entry["ehr_id"]["value"] == json!(fx.ehr)
-            && code_at(entry, &["outcome", "result"]) == ("openehr_access", "refused")
-    })
-    .await;
-
-    let review = format!("{EXT}/admin/access-log?ehr_id={}&fetch=1000", fx.ehr);
-    let (status, all) = get(&fx.app, &review, &root()).await;
-    assert_eq!(status, StatusCode::OK, "{all}");
-    let entries = all["entries"].as_array().cloned().unwrap_or_default();
-    let refused = entries
-        .iter()
-        .filter(|entry| code_at(entry, &["outcome", "result"]) == ("openehr_access", "refused"))
-        .count();
-    assert!(refused > 0, "the refusal is reviewed: {all}");
-    assert_eq!(all["total"], json!(entries.len()), "{all}");
-    assert_eq!(all["counts"]["refused"], json!(refused), "{all}");
-    assert_eq!(
-        all["counts"]["emergency"],
-        json!(0),
-        "no emergency access: {all}"
-    );
-
-    let (status, one) = get(
-        &fx.app,
-        &format!("{EXT}/admin/access-log?ehr_id={}&fetch=1", fx.ehr),
-        &root(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{one}");
-    assert_eq!(one["entries"].as_array().map(Vec::len), Some(1), "{one}");
-    assert!(
-        one["total"].as_i64() >= all["total"].as_i64(),
-        "the total counts past the page: {one}"
-    );
 }

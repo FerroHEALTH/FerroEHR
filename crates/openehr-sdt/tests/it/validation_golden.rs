@@ -14,8 +14,7 @@ use openehr_its::opt14;
 use openehr_rm::prelude::Composition;
 use openehr_sdt::flat::example::{DetailLevel, example_composition};
 use openehr_sdt::flat::validation::{
-    collect_constraint_binding_checks_typed, validate_archetype_conformance,
-    validate_archetype_conformance_incomplete, validate_archetype_conformance_typed,
+    conformance_typed, validate_archetype_conformance, validate_archetype_conformance_incomplete,
 };
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
@@ -60,13 +59,13 @@ impl Record {
 
     fn conformance(&mut self, file: &str, label: &str, typed: &Composition, wt: &WebTemplate) {
         let canonical = openehr_its::json::to_canonical_value(typed);
-        let typed_report = validate_archetype_conformance_typed(typed, wt);
-        self.report(file, label, "conformance", &typed_report);
+        let found = conformance_typed(typed, wt);
+        self.report(file, label, "conformance", &found.violations);
         let json_report = validate_archetype_conformance(&canonical, wt);
         self.report(file, label, "conformance json", &json_report);
         let incomplete = validate_archetype_conformance_incomplete(&canonical, wt);
         self.report(file, label, "conformance incomplete", &incomplete);
-        for check in collect_constraint_binding_checks_typed(typed, wt) {
+        for check in found.bound {
             let line = format!(
                 "{label} [binding] {} {} {} {}|{}",
                 check.path,

@@ -58,7 +58,6 @@ fn judged(aql: &str, limit: Option<i64>, offset: Option<i64>) -> PreparedQuery {
     let params = Params::default();
     let ir = ferroehr::aql::plan(&ast, &params, SpecProfile::default()).expect("the AQL plans");
     let ctx = SqlCtx {
-        system_id: "first.row.test".to_owned(),
         ehr_ids: Vec::new(),
         ehr_scope_kind: EhrScopeKind::Named,
         ehr_access: admitting(),

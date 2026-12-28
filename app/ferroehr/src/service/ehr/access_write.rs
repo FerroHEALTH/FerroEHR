@@ -95,11 +95,7 @@ impl FerroEhrService {
             signature: request.signature,
             lifecycle_state: openehr_code(
                 lifecycle,
-                if lifecycle == state::INCOMPLETE {
-                    "incomplete"
-                } else {
-                    "complete"
-                },
+                &crate::versioning::lifecycle::lifecycle_rubric(lifecycle),
             ),
             attestations: None,
             data: Some(MemberData::Value(body)),

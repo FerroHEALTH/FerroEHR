@@ -134,9 +134,10 @@ impl AuditStore {
         }
         // NOTE: our own design (#7272), the runs' tokens are stored by one statement, in its one
         // order, before any run's insert, so no run of the transaction stores one after another.
+        // They hold the tokens of each request too, or a run would store its shared set again.
         #[cfg(feature = "fhir")]
         if tokens.len() > 1 {
-            let joined = super::batch::TokenArgs::joined(&tokens)?;
+            let joined = super::batch::TokenArgs::joined(&tokens, records)?;
             crate::system_log::search::stored_tokens(conn, joined).await?;
         }
         let mut ids = Vec::with_capacity(records.len());

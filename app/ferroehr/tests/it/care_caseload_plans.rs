@@ -608,7 +608,6 @@ async fn a_bounded_query_still_fails_on_a_class_its_condition_does_not_know() {
     let profile = ferroehr::config::profile::SpecProfile::default();
     let ir = ferroehr::aql::plan(&ast, &params, profile).expect("the AQL plans");
     let ctx = ferroehr::aql::sql::SqlCtx {
-        system_id: "plans.test".to_owned(),
         ehr_ids: Vec::new(),
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: condition,

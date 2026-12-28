@@ -96,24 +96,6 @@ struct EntityChapter {
     items: Vec<Value>,
 }
 
-/// The concrete RM versioned-object class per stored `kind` (RM ehr master04:
-/// `VERSIONED_COMPOSITION` / `VERSIONED_EHR_STATUS` / `VERSIONED_FOLDER`).
-///
-/// EHR-scoped kinds only: the one caller resolves `kind` from an EHR-filtered
-/// read (`ehr_versioned_objects` / `ehr_vo_kind`, both `WHERE ehr_id = $1`), and
-/// demographic parties are not EHR-owned — the extract's demographics chapter
-/// builds their `X_VERSIONED_PARTY` itself, with the system-scoped `owner_id` a
-/// party container carries (`master09-semantics.adoc` §Creation Semantics:
-/// "Create a demographics `EXTRACT_CHAPTER` and write the `PARTYs` in").
-fn versioned_rm_type(kind: &str) -> &'static str {
-    match kind {
-        "COMPOSITION" => "VERSIONED_COMPOSITION",
-        "EHR_STATUS" => "VERSIONED_EHR_STATUS",
-        "FOLDER" => "VERSIONED_FOLDER",
-        _ => "VERSIONED_OBJECT",
-    }
-}
-
 /// The `X_VERSIONED_*` `_type` for a stored versioned-object `kind`
 /// (`master05-openehr_extract_package.adoc`: the five data-oriented
 /// `VERSIONED_OBJECT` wrappers). A kind with no dedicated wrapper (e.g.
@@ -535,7 +517,7 @@ impl FerroEhrService {
 
         // uid / owner_id / time_created are the VERSIONED_OBJECT's own — reuse
         // the shared read builder so they match the /versioned_* surface.
-        let (container, _) = versioned_object(&self.pool, vo_id, ehr_id, versioned_rm_type(kind))
+        let (container, _) = versioned_object(&self.pool, vo_id, ehr_id, kind)
             .await?
             .ok_or_else(|| {
                 ServiceError::not_found(
@@ -565,7 +547,7 @@ impl FerroEhrService {
         {
             map.insert(
                 "revision_history".to_owned(),
-                revision_history(&self.pool, ehr_id, vo_id).await?.0,
+                revision_history(&self.pool, ehr_id, vo_id, kind).await?.0,
             );
         }
 

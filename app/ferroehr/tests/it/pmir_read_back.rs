@@ -36,7 +36,7 @@ const JSON: &str = "application/fhir+json";
 
 /// The `Subscription` in `status`, with whether the Registry states that it goes
 /// on where it stopped.
-async fn held(registry: &MockServer, status: &str, resumes: bool) -> MockGuard {
+pub(crate) async fn held(registry: &MockServer, status: &str, resumes: bool) -> MockGuard {
     let mut body = json!({ "resourceType": "Subscription", "id": "sub-1", "status": status,
         "reason": "feed", "criteria": "Patient",
         "channel": { "type": "message", "endpoint": FEED, "payload": JSON } });
@@ -130,7 +130,7 @@ async fn fed() -> Fed {
     }
 }
 
-async fn check(svc: &FerroEhrService, subscription: &Subscription) -> SubscribeOutcome {
+pub(crate) async fn check(svc: &FerroEhrService, subscription: &Subscription) -> SubscribeOutcome {
     svc.pmir_subscribe(subscription)
         .await
         .expect("the check runs")
@@ -144,7 +144,7 @@ async fn step(svc: &FerroEhrService, subscription: &Subscription) -> ReadBack {
 
 /// Reads until nobody is left. A step that failed gives its lock back once its
 /// connection has rolled back, so one after it may find the lock held.
-async fn read_all(svc: &FerroEhrService, subscription: &Subscription) {
+pub(crate) async fn read_all(svc: &FerroEhrService, subscription: &Subscription) {
     while step(svc, subscription).await != ReadBack::Idle {}
 }
 

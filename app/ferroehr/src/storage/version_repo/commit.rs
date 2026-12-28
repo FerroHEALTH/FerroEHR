@@ -695,33 +695,6 @@ fn subject_in_use(error: sqlx::Error, status: &super::guarded::StatusSync) -> St
     }
 }
 
-// ── folder membership ─────────────────────────────────────────────────────────
-
-/// Append a new folder-hierarchy membership row for an EHR (RM ehr master04
-/// §Folders; RM ehr EHR class `Directory_in_folders`).
-///
-/// `rank` is 1-based, append-only and never reused: the next rank is
-/// `max(rank)+1` for this EHR. Called once per FOLDER *creation*. No openEHR
-/// spec governs the `ehr_folder` storage mechanism (our own design).
-///
-/// # Errors
-/// Returns [`StorageError::Database`] on a driver/insert failure.
-pub async fn insert_ehr_folder_rank(
-    tx: &mut PgConnection,
-    ehr_id: EhrId,
-    vo_id: VoId,
-) -> Result<(), StorageError> {
-    sqlx::query(
-        "INSERT INTO ehr_folder (ehr_id, rank, vo_id) VALUES \
-         ($1, (SELECT COALESCE(MAX(rank), 0) + 1 FROM ehr_folder WHERE ehr_id = $1), $2)",
-    )
-    .bind(ehr_id)
-    .bind(vo_id)
-    .execute(&mut *tx)
-    .await?;
-    Ok(())
-}
-
 // ── event outbox ──────────────────────────────────────────────────────────────
 
 /// The fixed envelope shape the outbox feed serves around the PHI-free
@@ -739,6 +712,26 @@ pub fn outbox_envelope(
         "ehr_id": ehr_id,
         "committed_at": committed_at.to_string(),
         "versions": versions,
+    })
+}
+
+/// One version as an [`outbox_envelope`] names it: its identity and
+/// provenance, never clinical content.
+pub(crate) fn outbox_version(
+    vo_id: Uuid,
+    kind: &str,
+    sys_version: i32,
+    version_tree_id: &str,
+    change_type: &str,
+    template_id: Option<&str>,
+) -> Value {
+    serde_json::json!({
+        "vo_id": vo_id,
+        "kind": kind,
+        "sys_version": sys_version,
+        "version_tree_id": version_tree_id,
+        "change_type": change_type,
+        "template_id": template_id,
     })
 }
 

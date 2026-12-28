@@ -13,8 +13,8 @@
               negotiate seam produced once (stored-content serving / commit interior)"
 )]
 
-use axum::response::{IntoResponse, Response};
-use http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::response::Response;
+use http::{HeaderValue, StatusCode, header};
 
 use openehr_its::rest::generated::definition::{
     DefinitionTemplateAdl14ExampleGetParams, DefinitionTemplateAdl14GetParams,
@@ -26,7 +26,7 @@ use openehr_rm::prelude::Composition;
 use crate::api::RequestParts;
 use crate::negotiate;
 use crate::negotiate::WireFormat;
-use crate::negotiate::prefer::AppliedPreference;
+use crate::negotiate::prefer::Named;
 use crate::overview::error::RestError;
 use crate::state::AppState;
 
@@ -114,46 +114,34 @@ pub(super) async fn upload(state: &AppState, parts: &RequestParts) -> Result<Res
         state.config().api.base_path,
         urlencoding::encode(&template_id)
     );
-    // The template is stored from here on, so the answer is `201` whatever
-    // happens: the upload declares no refusal after the store, and the stored
-    // Web Template was built before it.
-    let body = match representation {
-        Some(WireFormat::CanonicalXml) => Some(negotiate::body::body(
-            StatusCode::CREATED,
-            negotiate::APPLICATION_XML,
-            xml,
-        )),
-        Some(fmt) => {
-            match web_template_response(state, &template_id, fmt, StatusCode::CREATED).await {
-                Ok(resp) => Some(resp),
-                Err(error) => {
-                    tracing::error!(
-                        template_id,
-                        status = %error.status(),
-                        "the stored template's Web Template was not served; answering without a body"
-                    );
-                    return Ok(unrepresented_response(&location, &template_id));
+    // 201_Template_adl1_4_upload: the body follows `Prefer`, with `Location`
+    // and the weak `ETag` in every case.
+    let created = StatusCode::CREATED;
+    let mut resp = negotiate::prefer::answer_stored(
+        h,
+        (created, created),
+        Some(Named::TemplateId(&template_id)),
+        || async {
+            match representation {
+                Some(fmt) if fmt != WireFormat::CanonicalXml => {
+                    web_template_response(state, &template_id, fmt, created).await
                 }
+                _ => Ok(negotiate::body::body(
+                    created,
+                    negotiate::APPLICATION_XML,
+                    xml,
+                )),
             }
-        }
-        None => None,
-    };
-    Ok(upload_response(h, &location, &template_id, body))
-}
-
-/// The `201` of a stored template whose requested representation could not be
-/// served: `Location` and `ETag`, no body, and no `Preference-Applied`.
-// NOTE: RFC 7240 §2 lets a server ignore a preference, and §3 has
-// `Preference-Applied` name only the preferences that were applied.
-fn unrepresented_response(location: &str, template_id: &str) -> Response {
-    let mut resp = StatusCode::CREATED.into_response();
-    if let Ok(v) = HeaderValue::from_str(location) {
+        },
+    )
+    .await;
+    if let Ok(v) = HeaderValue::from_str(&location) {
         resp.headers_mut().insert(header::LOCATION, v);
     }
     // NOTE: `headers/ETag_Template_adl1_4.yaml` gives a template the weak `W/"<template_id>"`,
     // keyed as the upload answers so a client's `If-None-Match` round-trips.
-    negotiate::resource::set_etag(&mut resp, template_id);
-    resp
+    negotiate::resource::set_etag(&mut resp, &template_id);
+    Ok(resp)
 }
 
 /// The `406` detail for an `Accept` outside [`TEMPLATE_DEF_FORMATS`].
@@ -236,42 +224,6 @@ pub(super) async fn example_get(
                 .to_owned(),
         ))),
     }
-}
-
-/// Render the `201_Template_adl1_4_upload` response per `Prefer`:
-/// `return=representation` → `representation`, the OPT XML or the Web
-/// Template `Accept` negotiated; `return=identifier` → the JSON
-/// `TemplateIdentifier` object `{"template_id": <id>}`
-/// (`schemas/others/TemplateIdentifier.yaml`); missing / `return=minimal` → an
-/// empty body. `Location` + the weak `ETag` are set on every case, and the
-/// applied preference is declared through the shared
-/// [`negotiate::prefer::set_preference_applied`] seam.
-fn upload_response(
-    headers: &HeaderMap,
-    location: &str,
-    template_id: &str,
-    representation: Option<Response>,
-) -> Response {
-    let (applied, mut resp) = match representation {
-        Some(resp) => (AppliedPreference::Representation, resp),
-        None if negotiate::prefer::prefers(headers, negotiate::prefer::Preference::Identifier) => {
-            let body = serde_json::json!({ "template_id": template_id });
-            (
-                AppliedPreference::Identifier(template_id),
-                (StatusCode::CREATED, axum::Json(body)).into_response(),
-            )
-        }
-        None => (
-            AppliedPreference::Minimal,
-            StatusCode::CREATED.into_response(),
-        ),
-    };
-    if let Ok(v) = HeaderValue::from_str(location) {
-        resp.headers_mut().insert(header::LOCATION, v);
-    }
-    negotiate::resource::set_etag(&mut resp, template_id);
-    negotiate::prefer::set_preference_applied(&mut resp, applied);
-    resp
 }
 
 /// Serves the Web Template for `template_id` under the media type `fmt`

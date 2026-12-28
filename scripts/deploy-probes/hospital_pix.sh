@@ -24,7 +24,7 @@ HP_CLINICAL="urn:oid:2.999.7.1"
 # ITI-93 sender (FerroPIX #655), states every Patient's `active` and links
 # (FerroPIX #656) and keeps each message until its subscriber takes it, which it
 # states of the subscription (FerroPIX #1264).
-HP_FERROPIX_IMAGE="ghcr.io/ferrohealth/ferropix:0.0.73@sha256:40c8835cac888e6f70ae731d96a3bd8e1a69ea546377a09e4101a4f0a14a4322"
+HP_FERROPIX_IMAGE="ghcr.io/ferrohealth/ferropix:0.0.74@sha256:7d66b5ae50e65f309ec7c676de4d786e844e414e388cd70e545d39daebe7a015"
 
 # Writes once per run, under `dir`, a test CA and the certificate both
 # instances serve their listener with (`localhost`, `127.0.0.1`): ITI-93 needs
@@ -277,12 +277,16 @@ hp_read_until() {
   assert_eq "$expected" "$H_CODE" "$what"
 }
 
-# The other EHRs of the same person the subject of `ehr` names to Dr. Jansen
-# through instance `n` (#8330): `expected`, empty for none.
+# The other EHRs of the same person a lookup by the subject of `ehr` names to
+# Dr. Jansen through instance `n` (#8330): `expected`, empty for none.
 hp_other_ehrs() {
-  local n="$1" ehr="$2" expected="$3" what="$4"
-  h_call "$n" p:anna GET "/ferroehr/rest/extensions/v1/ehr/$ehr/subject" "" TREAT
-  assert_eq "200 $expected" "$H_CODE $(jq -r '.other_ehrs // [] | join(",")' <<<"$H_BODY")" "$what"
+  local n="$1" ehr="$2" expected="$3" what="$4" subject
+  h_call "$n" p:anna GET "/ehr/$ehr/ehr_status" "" TREAT
+  subject="$(jq -r '.subject.external_ref | "subject_id=\(.id.value | @uri)&subject_namespace=\(.namespace | @uri)"' \
+    <<<"$H_BODY")"
+  h_call "$n" p:anna GET "/ehr?$subject" "" TREAT
+  assert_eq "200 $expected" "$H_CODE $(grep -i '^link:.*rel="related"' <<<"$H_HEADERS" \
+    | sed -E 's|.*/ehr/([0-9a-f-]+)>.*|\1|' | sort | paste -sd, -)" "$what"
 }
 
 # What both instances and FerroPIX logged of the subscription and the feed,
@@ -352,7 +356,7 @@ hp_pmir() {
 # Finds the document Dr. Jansen wrote into Lisa's record while it was merged in the
 # review of the undone merge, and moves it into the other record.
 hp_undone_merge() {
-  local ext=/ferroehr/rest/extensions/v1 merge object moved
+  local merge object moved
   object="$(hv c_meanwhile)"
   object="${object%%::*}"
   merge="$(hp_pmir undone-merges | jq -r '.undone_merges[0].id // empty')"
@@ -361,8 +365,8 @@ hp_undone_merge() {
     "$(hp_pmir undone-merge "$merge" | jq -r --arg o "$object" \
       '"\(.state) \(.documents[] | select(.object_id == $o) | .ehr_id)"')" \
     "the review names the document and the record it stands in"
-  h_call 2 p:anna GET "$ext/ehr/$(hv ehr_lisa)/subject" "" TREAT
-  assert_eq "200 true" "$H_CODE $(jq -r 'has("under_review_since")' <<<"$H_BODY")" \
+  h_call 2 p:anna GET "/ehr/$(hv ehr_lisa)/ehr_status" "" TREAT
+  assert_eq "200 1" "$H_CODE $(grep -ciE '^ferroehr-notices:.*undone-merge=' <<<"$H_HEADERS")" \
     "Dr. Jansen is told that Lisa's record is under review"
   moved="$(jq -nc --arg o "$object" '{decision:"move",objects:[$o],reason:"written for the other patient"}' \
     | hp_pmir decide "$merge" \

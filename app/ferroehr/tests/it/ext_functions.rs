@@ -356,8 +356,8 @@ const ORDERED_CORPUS: &[&str] = &[
 ///
 /// A year is digits alone, and `openehr_timestamp` accepts no unpadded or
 /// ordinal date, no special word (`now`, `epoch`) and nothing after the
-/// offset of a date-time (BASE `foundation_types` master06-time_types.adoc
-/// §`Iso8601_date`, §`Iso8601_date_time`).
+/// offset of a date-time, and no hour past the end of its day (BASE
+/// `foundation_types` master06-time_types.adoc §`Iso8601_date`, §`Iso8601_date_time`).
 const DIVERGENCES: &[(&str, &str, Option<&str>)] = &[
     ("openehr_date_days", "  12", None),
     ("openehr_date_days", "+2021-01-02", None),
@@ -411,6 +411,7 @@ const DIVERGENCES: &[(&str, &str, Option<&str>)] = &[
         "2021-01-02T10:30:45 Europe/Amsterdam",
         None,
     ),
+    ("openehr_timestamp", "2021-01-02T25:00:00", None),
     ("openehr_timestamp", "2021-0102", None),
     ("openehr_timestamp", "2021-1-2", None),
     (
@@ -423,6 +424,19 @@ const DIVERGENCES: &[(&str, &str, Option<&str>)] = &[
     ("openehr_timestamp", "now", None),
     ("openehr_timestamp", "today", None),
     ("openehr_timestamp", "yesterday", None),
+];
+
+/// The times of [`CORPUS`] with neither a date nor an offset, which a zone with
+/// daylight saving reads in its standard time (`ext/0009`) and the first
+/// generation read in the local mean time of its place.
+const TIMES_ALONE: &[&str] = &[
+    "10:30",
+    "10:30:45",
+    "10:30:45.5",
+    "10:30:45:99",
+    "24:00:00",
+    "T10:30",
+    "t10:30:45",
 ];
 
 /// The text helpers both generations define, in the order the comparison reads
@@ -602,7 +616,7 @@ async fn the_corpus_reads_as_the_first_generation_read_it() {
 }
 
 #[tokio::test]
-async fn the_deviations_do_not_depend_on_the_session_time_zone() {
+async fn in_a_named_zone_only_a_time_alone_reads_otherwise() {
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
     let mut tx = with_generation_1(&pool, "Europe/Amsterdam").await;
@@ -612,14 +626,58 @@ async fn the_deviations_do_not_depend_on_the_session_time_zone() {
         .into_iter()
         .map(|(helper, input, _)| (helper, input))
         .collect();
-    let expected: Vec<(String, String)> = DIVERGENCES
+    let mut expected: Vec<(String, String)> = DIVERGENCES
         .iter()
         .map(|(helper, input, _)| ((*helper).to_owned(), (*input).to_owned()))
+        .chain(
+            TIMES_ALONE
+                .iter()
+                .map(|time| ("openehr_timestamp".to_owned(), (*time).to_owned())),
+        )
         .collect();
+    expected.sort();
     assert_eq!(
         found, expected,
-        "a zone with daylight saving changes which values read, not which values deviate"
+        "a zone with daylight saving changes the reading of a time alone, and of nothing else"
     );
+}
+
+/// A time with neither a date nor an offset has the standard time of the
+/// session's zone, on either half of the globe, and two of them keep their order.
+/// RM `data_types` master07 asks for the offset and is silent on a time without
+/// one: our own design.
+#[tokio::test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test reads the database on a raw pool connection, outside any request"
+)]
+async fn a_time_alone_is_in_the_standard_time_of_the_sessions_zone() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    for (zone, offset) in [
+        ("Europe/Amsterdam", "+01:00"),
+        ("Australia/Sydney", "+10:00"),
+        ("America/New_York", "-05:00"),
+        ("Asia/Kolkata", "+05:30"),
+        ("UTC", "Z"),
+        ("<+02>-02", "+02:00"),
+    ] {
+        let mut tx = pool.begin().await.expect("open transaction");
+        tx.execute(sqlx::AssertSqlSafe(format!("SET LOCAL TIME ZONE '{zone}'")))
+            .await
+            .expect("set the session time zone");
+        let (same, ordered): (bool, bool) = sqlx::query_as(
+            "SELECT bool_and(ext.openehr_timestamp(t) = ext.openehr_timestamp(t || $1)), \
+                    ext.openehr_timestamp('T02:30') < ext.openehr_timestamp('T02:31') \
+             FROM unnest(ARRAY['T10:45', '10:45:00', 'T1045', 'T00:00', 'T24:00']) AS times(t)",
+        )
+        .bind(offset)
+        .fetch_one(&mut *tx)
+        .await
+        .expect("read the times");
+        assert!(same, "a time alone in {zone} is one at {offset}");
+        assert!(ordered, "two times alone keep their order in {zone}");
+    }
 }
 
 #[tokio::test]
@@ -720,4 +778,74 @@ async fn the_ordered_magnitude_folds_into_an_aql_predicate() {
         plan.contains("'DV_QUANTITY'"),
         "the predicate carries the helper's own dispatch in the plan:\n{plan}"
     );
+}
+
+/// Texts that are no value of any reading, with numbers longer than a numeric,
+/// an interval or a timestamp holds.
+fn unreadable_texts() -> Vec<String> {
+    let nines = "9".repeat(200_000);
+    let mut texts: Vec<String> = [
+        "20260601 12345678901234567890",
+        "2026-06-01T99999999999999999999",
+        "T99999999999999999999",
+        "99999999999999999999",
+        "10:99999999999999999999",
+        "2026-06-01T10:99999999999999999999Z",
+        "2026-06-01T1234567890123456789012345678901234567890+14:00",
+        "99:99:99",
+        "PT99999999999999999999S",
+        "T",
+        " ",
+        ":::",
+        "T.",
+        "-",
+        "\u{663}\u{664}:\u{663}\u{660}",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect();
+    for before in [
+        "",
+        "T",
+        "20260601 ",
+        "2026-06-01T",
+        "2026-06-01T10:00:00.",
+        "10:",
+        "10:30:00.",
+        "P",
+    ] {
+        for after in ["", "Z", "D", "S"] {
+            texts.push(format!("{before}{nines}{after}"));
+        }
+    }
+    texts
+}
+
+/// No reading raises on any text a value may hold: it answers NULL or a value,
+/// so one stored text never fails the query of another (#8488).
+#[tokio::test]
+async fn no_reading_raises_on_any_text() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let mut readings: Vec<String> = TEXT_HELPERS
+        .iter()
+        .map(|helper| format!("ext.{helper}(v)"))
+        .collect();
+    readings.push("ext.openehr_timestamp(v)".to_owned());
+    // The reading of a time of the day (`aql::sql::class`).
+    readings.push("ext.openehr_timestamp('T' || ltrim(v, 'Tt'))".to_owned());
+    for class in ["DV_DATE", "DV_TIME", "DV_DATE_TIME", "DV_DURATION"] {
+        readings.push(format!(
+            "ext.openehr_magnitude(jsonb_build_object('_type', '{class}', 'value', v))"
+        ));
+    }
+    let texts = unreadable_texts();
+    for reading in readings {
+        let sql = format!("SELECT count({reading}) FROM unnest($1::text[]) AS t(v)");
+        let read: Result<i64, sqlx::Error> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .bind(&texts)
+            .fetch_one(&pool)
+            .await;
+        assert!(read.is_ok(), "{reading} raises: {read:?}");
+    }
 }

@@ -431,40 +431,47 @@ async fn the_linkage_domain_does_not_exist() {
     );
 }
 
-/// A database created by a release older than the storage rewrite is refused at
-/// boot, with the remedy, rather than served as an empty repository beside the
-/// operator's unreachable content.
+/// A database a version before 6 made is refused at boot in one sentence, and
+/// nothing in it is changed, rather than served as an empty repository beside
+/// its content.
 #[tokio::test]
-async fn a_database_from_before_the_storage_rewrite_is_refused_with_the_remedy() {
+async fn a_database_from_before_version_6_is_refused_and_left_as_it_is() {
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
 
-    // The shape a first-generation database has: its schema, carrying the
-    // bookkeeping table only a migrator that ran there would have written.
+    // The shape such a database has: its schema, carrying the bookkeeping
+    // table only a migrator that ran there would have written.
     sqlx::query("CREATE SCHEMA ehr")
         .execute(&pool)
         .await
-        .expect("create the first-generation schema");
+        .expect("create the old schema");
     sqlx::query("CREATE TABLE ehr._sqlx_migrations (version bigint PRIMARY KEY)")
         .execute(&pool)
         .await
-        .expect("create the first-generation bookkeeping");
+        .expect("create the old bookkeeping");
+    let relations = "SELECT count(*) FROM pg_class";
+    let before: i64 = sqlx::query_scalar(relations)
+        .fetch_one(&pool)
+        .await
+        .expect("count the relations");
 
     let error = db::run_migrations(&pool)
         .await
-        .expect_err("a pre-rewrite database must be refused");
+        .expect_err("a database from before version 6 must be refused");
     assert!(
-        matches!(
-            error,
-            db::DbError::FirstGenerationDatabase { schema: "ehr" }
-        ),
+        matches!(error, db::DbError::BeforeVersion6 { schema: "ehr" }),
         "the refusal must be the typed one, not a bare relation-exists error: {error}"
     );
     let message = error.to_string();
     assert!(
-        message.contains("recreate the database"),
-        "the refusal must name the remedy: {message}"
+        message.contains("version before 6") && message.contains("new, empty database"),
+        "the refusal says what the database is and what version 6 needs: {message}"
     );
+    let after: i64 = sqlx::query_scalar(relations)
+        .fetch_one(&pool)
+        .await
+        .expect("count the relations");
+    assert_eq!(after, before, "the refusal leaves the database as it was");
 
     // A bare schema of the same name is NOT the signature: someone may have
     // made one, and refusing on it would strand a healthy deployment.
@@ -474,46 +481,19 @@ async fn a_database_from_before_the_storage_rewrite_is_refused_with_the_remedy()
         .expect("drop the bookkeeping");
     db::run_migrations(&pool)
         .await
-        .expect("an empty schema of that name is not a pre-rewrite database");
+        .expect("an empty schema of that name is not an old database");
 }
 
-/// A first-generation `ext`, `linkage` or `audit` set is refused by the SAME
-/// typed error, on the description of its version 1.
+/// A set of a version before 6 in a schema this build still names is refused
+/// by the same typed error, on the description of its version 1; this build's
+/// own set passes.
 #[tokio::test]
-async fn a_first_generation_set_in_a_surviving_schema_is_refused_by_its_first_migration() {
-    // (schema, the first generation's version-1 description).
-    const SIGNATURES: [(&str, &str); 3] = [
-        ("ext", "openehr functions"),
-        ("linkage", "baseline"),
-        ("audit", "baseline"),
-    ];
-    for (schema, first_generation) in SIGNATURES {
-        let db = testkit::db().await.expect("testkit database");
-        let pool = db.pool();
-        seed_linkage_bookkeeping(&pool, schema).await;
-        set_first_description(&pool, schema, first_generation).await;
-        let error = db::run_migrations(&pool)
-            .await
-            .expect_err("a first-generation set must be refused");
-        assert!(
-            matches!(&error, db::DbError::FirstGenerationDatabase { schema: s } if *s == schema),
-            "{schema}: the refusal must be the typed one, not a checksum error: {error}"
-        );
-        assert!(
-            error.to_string().contains("recreate the database"),
-            "{schema}: the refusal must name the remedy: {error}"
-        );
-    }
-}
-
-/// A database prepared by v5 is refused at boot with the typed error that
-/// names its schema and the way forward (#6139): v6.0.0 replaced the v5
-/// migration history with one baseline per schema, and upgrades nothing in
-/// place.
-#[tokio::test]
-async fn a_v5_database_is_refused_with_the_way_forward() {
-    // (schema, v5's version-1 description, this build's).
-    const SIGNATURES: [(&str, &str, Option<&str>); 5] = [
+async fn a_set_from_before_version_6_is_refused_by_its_first_migration() {
+    // (schema, an older version-1 description, this build's).
+    const SIGNATURES: [(&str, &str, Option<&str>); 8] = [
+        ("ext", "openehr functions", None),
+        ("linkage", "baseline", None),
+        ("audit", "baseline", None),
         ("ext", "schema and roles", Some("baseline roles")),
         (
             "clinical",
@@ -528,31 +508,23 @@ async fn a_v5_database_is_refused_with_the_way_forward() {
         ("audit", "schema and roles", Some("baseline audit event")),
         ("linkage", "schema and role", None),
     ];
-    for (schema, v5, v6) in SIGNATURES {
+    for (schema, older, own) in SIGNATURES {
         let db = testkit::db().await.expect("testkit database");
         let pool = db.pool();
         seed_linkage_bookkeeping(&pool, schema).await;
-        set_first_description(&pool, schema, v5).await;
+        set_first_description(&pool, schema, older).await;
         let error = db::run_migrations(&pool)
             .await
-            .expect_err("a v5 set must be refused");
+            .expect_err("an older set must be refused");
         assert!(
-            matches!(&error, db::DbError::V5Database { schema: s } if *s == schema),
+            matches!(&error, db::DbError::BeforeVersion6 { schema: s } if *s == schema),
             "{schema}: the refusal must be the typed one, not a checksum error: {error}"
         );
-        let message = error.to_string();
-        assert!(
-            message.contains(&format!("schema `{schema}`"))
-                && message.contains("new, empty database")
-                && message.contains("admin/dump")
-                && message.contains("ferroehr load"),
-            "{schema}: the refusal must name the schema and the way forward: {message}"
-        );
 
-        let Some(v6) = v6 else { continue };
+        let Some(own) = own else { continue };
         let db = testkit::db().await.expect("testkit database");
         let pool = db.pool();
-        set_first_description(&pool, schema, v6).await;
+        set_first_description(&pool, schema, own).await;
         db::run_migrations(&pool)
             .await
             .unwrap_or_else(|e| panic!("{schema}: this build's set must pass the guard: {e}"));

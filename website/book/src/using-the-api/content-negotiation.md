@@ -435,6 +435,13 @@ openehr-version: lifecycle_state.code_string="553"
 openehr-audit-details: committer.name="John Doe",description.value="Corrected dosage",system_id="pas.example.org"
 ```
 
+A draft may lack mandatory values, so an application can save a half-filled form
+and finish it later: a composition in canonical JSON, FLAT or STRUCTURED, and a
+directory, party or party relationship in canonical JSON. What a draft does hold
+is still checked, and the `PUT` that completes it, with state `532` or no state,
+is checked whole. Canonical XML demands every value its schema does, also of a
+draft.
+
 The attributes the server merges:
 
 | Header | Attribute | Sub-keys |
@@ -501,8 +508,10 @@ openehr-version-item-tag: key="diagnosis",value="confirmed",target_path="/conten
 ```
 
 They are accepted on the EHR-group change-controlled writes (composition
-create/update, EHR_STATUS update, directory create/update) and on demographic
-party writes. Sending the header with an **empty value** removes all tags. The
+create/update, EHR_STATUS update) and on demographic party writes. They do not
+apply to a directory, which has no tag operations: a directory write neither
+reads nor returns them, and tags an earlier release candidate stored on one stay
+listed in `GET /ehr/{ehr_id}/tags`. Sending the header with an **empty value** removes all tags. The
 content and its tags are stored together or not at all: a defective tag, or an
 attribute other than these three, refuses the whole request. A tag is identified by its `key`
 and `target_path` together, and a list with one tag twice is a **422**.

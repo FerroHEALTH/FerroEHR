@@ -37,7 +37,8 @@ every release as an asset of its own, with a `.sha256sum` file beside it.
 Boot stores a definition when its id is absent. A stored one stays as it is,
 unless its text is exactly one that an earlier release shipped under that id:
 then boot replaces it by the one this release ships, and the log names it. Such
-a change only adds to a definition, so every record under it stays valid.
+a change adds to a definition, so every record under it stays valid, or refuses what no reader
+looks at: the access roles and the system agent take one name.
 `deploy/definitions/former.sha256` lists the texts boot replaces, and
 `published.sha256` the content of every definition the binary carries.
 

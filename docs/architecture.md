@@ -315,7 +315,9 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   `adl2_artefact` and `stored_query`; the change-event `event_outbox` with its
   `event_outbox_reader` cursors, which the readers the `read_change_feed`
   grants name move over the outbox feed (`extensions::outbox`), and
-  `event_outbox_withheld`, what a legal mark or a denial kept from a reader; and
+  `event_outbox_withheld`, what a legal mark or a denial kept from a reader (the
+  lift of the last mark writes the commits it hid again for every reader,
+  `extensions::outbox::lifted`); and
   `blob_ref`, which records that a version references an externalized
   multimedia blob so collection is an index probe rather than a scan of `node`.
   Each replica holds the addresses `template_ref` registers in memory
@@ -402,9 +404,10 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   queued behind it reads the flipped row and is judged again.
   A directory create, update or delete takes the same shape (#6257): its gate
   read finds the directory by its slot (`gate::Shape::Directory`, the
-  lowest-rank live hierarchy, else the lowest-rank one) and which of the
-  FOLDER's local `items` exist, and a new hierarchy's `ehr_folder` row rides
-  in the guarded statement. Two creates that take one rank at once are
+  lowest-rank live hierarchy, else the lowest-rank one), and a new
+  hierarchy's `ehr_folder` row rides in the guarded statement. What the
+  FOLDER's `items` name is not read (RM ehr master04 §Folders: "or other
+  target object"). Two creates that take one rank at once are
   refused by `pk_ehr_folder`, and the second is judged again and answers
   `409` for the live directory (#6296).
   An EHR create takes the same shape (#6836): its gate read finds no EHR
@@ -459,7 +462,7 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   suspended by a whole-record or per-object hold. The subject's objection to
   research processing (Art. 21(6)) needs no register of its own: it is
   `ehr.research_objected_at` with the controller's public-interest ground
-  beside it. `retention_due` is a view, never a job: the CDR deletes no
+  beside it. `ehr.hidden_at` is since when either mark hides the record. `retention_due` is a view, never a job: the CDR deletes no
   clinical content on a timer.
 - **`ext`** — our own helper functions over openEHR values
   (`openehr_magnitude(jsonb)` for DV_ORDERED ordering semantics, the date,
@@ -485,8 +488,7 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   each `PARTY_IDENTITY`, `CONTACT`, `ADDRESS` and `CAPABILITY` nested in it, and
   the `ITEM_STRUCTURE` under each get their own `node` row. A party is stored
   as committed: a national identifier belongs in the master patient index,
-  and the CDR seals none (#6092; `party/0059` drops the former sealed-value
-  tables). Beside them, `party_relationship_target` is the target-side index behind `PARTY.reverse_relationships`, and the domain
+  and the CDR seals none (#6092). Beside them, `party_relationship_target` is the target-side index behind `PARTY.reverse_relationships`, and the domain
   carries its own `item_tag`, `event_outbox` and `blob_ref` because the commit
   path is one code path over two schemas. Nothing selects a domain but the pool's
   `search_path`, so one set of storage code serves both; a `CHECK` on each side
@@ -738,8 +740,8 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   its shared hold is granted, so one that names ids of an older epoch is
   refused and sent again as text, with no row lock (#7721). A batch goes in by one plain insert with no database function
   around it, the shared parts the writer knows stored left out. At most
-  eight entries that bring nothing new, as nearly every read's and
-  commit's does, go in by a lean form of that statement
+  eight entries that bring nothing new, as an access to a record this server
+  wrote an entry about before, go in by a lean form of that statement
   (`access_log::intake::lean`, #8471): it has none of the steps that store
   parts, tokens and codings, probes each row an entry names by its key,
   refuses what the store does not hold, and is then sent again whole;
@@ -771,7 +773,7 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   `FerroEhrService::commit_recorded` (`system_log::reservation`, #5762): its
   records are written held under a reservation id (an `access_log_hold`
   row per entry, an `audit_event_hold` row per system record), the id into the
-  write's own domain (`clinical/0050`, `party/0052` `audit_reservation`) in
+  write's own domain (`audit_reservation`) in
   the write's transaction, and the chainer's next round releases them once
   the response is built; a clinical write whose records are access-log
   entries alone, where the audit store shares the clinical database, writes
@@ -863,15 +865,13 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   `ihe-atna`'s forwarder reports (`Outbox::failed`), so every replica shows an
   operator the same. Retention removes or
   replaces a record a configured sink has not delivered only a day after its
-  end (`DELIVERY_GRACE_DAYS`), and parks it then ('reaped', 'tombstoned');
+  end, and parks it then ('reaped', 'tombstoned');
   a tombstone has no projection to deliver. Our own design.
   One EHR's log is read with AQL (#5130, #8418), which serves the subject
   view (`access_log::view`) to the patient token's launch-context EHR and a
   bound representative's represented EHR, and the full view to the caller the
-  admin class admits; `GET {ext}/admin/access-log` serves the review.
-  `access_log::search` pages the review over the trigger's search columns,
-  the coded filter `outcome` taken as a FHIR token `terminology_id|code` and
-  compared by `defining_code`, never by rubric (#5687, our own design).
+  admin class admits, who reads across EHRs with the same class and no EHR named
+  (#8419).
   The person's view leaves out the EHDS Art. 3(3) holds and withholds what
   the access policy's Art. 9(3) `log_restrictions` name (#5570), and every
   read writes its own `LogRead` entry naming the log it read. AQL reads the
@@ -918,8 +918,8 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   its own `_sqlx_migrations` table, each a sequence of natural files with one
   concern apiece and its grants in the last file of the set, so a relation file
   stays a declaration of shape. The four schemas are created by the server
-  before the first migrator runs; the DDL needs no extension. A database carrying the first generation's `ehr` or
-  `demographic` bookkeeping is refused at boot, by name, with the remedy.
+  before the first migrator runs; the DDL needs no extension. A database a version before 6
+  made is refused at boot.
 
 ## AQL engine (ours)
 
@@ -951,12 +951,12 @@ the same statement, the jsonb cell PostgreSQL builds beside each rendered
 cell and requires the two to be the same bytes. No openEHR spec governs the rendering: our own
 design. A path whose candidate
 types are mixed (an `ELEMENT`'s whole `DATA_VALUE`) compares and orders by
-keys read off each value's own `_type` (`aql::sql::coerce`): a number against
+keys read off each value's own `_type` (`aql::sql::class`): a number against
 a JSON number or the magnitude of a whole numeric `DV_ORDERED`, an ISO 8601
-date/time against the instant of a whole `DV_DATE`, `DV_TIME` or
-`DV_DATE_TIME` of its kind, text against a JSON scalar, and never the
-serialized JSON; AQL 1.1.0 leaves this open, so the reading is our own
-(#5751). A Real binds as its shortest round-trip decimal cast to `numeric`,
+date/time against the instant of a `DV_DATE`, `DV_TIME` or `DV_DATE_TIME` of
+its kind, any other text against a JSON scalar, and never the serialized
+JSON; a whole text, code, identifier or Boolean is unknown to a literal. AQL
+1.1.0 leaves this open, so the reading is our own (#5751, #8495). A Real binds as its shortest round-trip decimal cast to `numeric`,
 never through `float8` (#5753). The emitter uses no
 jsonpath item methods (their date/time conversions depend on the session
 TimeZone and are not index-legal), no `JSON_TABLE`, and one GIN index,
@@ -996,7 +996,16 @@ value the comparison reads, so an anchor removes work and no row. The
 comparisons of one leaf share one anchor, so a window reads the rows inside
 it. A `matches` over a list of strings reads as the equalities it lists
 (QUERY master03 §matches), so it takes the equality anchor with the members
-as an `IN` list, when every member could anchor its equality (#6084). In a
+as an `IN` list, when every member could anchor its equality (#6084). A date or
+a date-time in it equals every stored one of the same instant, whatever its
+offset, format or precision (`aql::sql::class`), so its anchor also reads one
+range of texts per format around its day, held to the instant
+(`aql::sql::instants`, #8488); a list of more than 128 separate days joins the
+closest. The dates of a list are bound as one array and read once a statement.
+A time of day has no such anchor: a stored one may carry any offset (RM
+`data_types` master07 §General Approach), so its text may start with any hour,
+and an equality with a text that may be a time, `2026` and `12` included, is
+tested on the rows the rest of the statement keeps. In a
 demographic query that reads the latest version, an equality of a party's
 `relationships/target/id/value` with a text that names a party enters
 through the open rows of `party_relationship_target`, which hold the party
@@ -1198,14 +1207,14 @@ which is what makes an optional stage safe to disable:
    **Staleness fails closed** (#5589). Each copied entry and each verdict a
    request judges carries the revision of the EHR's settings row (the
    `sys_version` of the `EHR_ACCESS` version it was projected from) and the
-   EHR's subject reference (namespace and id, `clinical/0046`), whose
+   EHR's subject reference (namespace and id), whose
    `PERSON`'s care relationships the decision reads. Every
    read that leaves the store selects the revision beside its own columns, in
    a scalar subquery over the view `access_revision_of` that the planner merges
    into the statement, so the read runs no statement of its own
    (`access_revision!` in `head_facts!`, `version_select!`, the EHR summary
-   read and the settings reads; migration `clinical/0051`, with a `party/0053`
-   twin holding no rows so a statement both domains run reads `NULL`; #5888),
+   read and the settings reads; migration `clinical/0009_baseline_access`, with a
+   `party/0009_baseline_access_revision` twin holding no rows so a statement both domains run reads `NULL`; #5888),
    and `condition::admits` refuses a verdict judged
    on another revision and marks the copy stale (`StaleCopies`), which drops
    it before its next read. A commit reads the revision with its restriction
@@ -1220,7 +1229,7 @@ which is what makes an optional stage safe to disable:
    connections an instance opens, its pools and those sessions, stay inside
    `[database] connection_budget` (`db::pool`). Each instance writes its signing
    key fingerprint and configuration digest into `clinical.instance`
-   (migration `clinical/0045`, `instance::Instances`) and the `instances` indicator
+   (migration `clinical/0008_baseline_instance_and_usage_report`, `instance::Instances`) and the `instances` indicator
    names an instance that differs.
 
    **The access evaluator** (`access_eval`, #5513) decides every EHR a
@@ -1382,15 +1391,14 @@ which is what makes an optional stage safe to disable:
    in step 6, and a rule's permit exception only by narrowing its deny. An
    actor scope's `role` matches the coded `name` of a `ROLE` in force the
    caller performs (RM Demographic IM `PARTY.type()`), held as a caller fact
-   (`FactKind::Role`, migration `party/0042`); a token's role claims stay
+   (`FactKind::Role`, migration `party/0006_baseline_binding`); a token's role claims stay
    the coarse RBAC class gate and drive no rule, except that a caller
    admitted under a federation agreement adds the roles and facility types
    its verified credential attests (`professional.hp_professional_role`,
    `provider.facility_type`), each a code of the system it names, matched by
    an actor scope's `role` and `organisation_type` (#5691, our own design).
    An actor scope's `organisation_type` also matches the coded name of the
-   `ORGANISATION` a system client acts for (`FactKind::OrganisationType`,
-   `party/0046`). The `ROLE` is the
+   `ORGANISATION` a system client acts for (`FactKind::OrganisationType`). The `ROLE` is the
    assignment and the rule the permission, the split of the XACML
    Hierarchical RBAC Profile. A SCIM User's `roles` (RFC 7643 §4.1.2) are
    such `ROLE`s (#5625, `service::demographic::user_roles`): each value one
@@ -1444,7 +1452,7 @@ which is what makes an optional stage safe to disable:
    subject reference that names the `PERSON`; the EHR row carries the digest
    of its own reference, written with it, and both digest columns are held to
    32 octets. A subject reference is a pseudonym, so the digest needs no key
-   (#6092, `clinical/0056`). `episode_digest` holds the key of the
+   (#6092). `episode_digest` holds the key of the
    relationship's episode, `NULL` when it names none, in the caseload
    index's `INCLUDE` (#6412). The probe binds
    the caller's team ids, the day and the grace, one index probe per EHR row.
@@ -1548,7 +1556,7 @@ rule per resource kind the PEP consults.
 ### ABAC as openEHR content: the design record (#5487)
 
 The question #5487 put was whether the attribute-based rules, which a Cedar
-policy register held through 5.7.1, could become openEHR content beside the
+policy register once held, could become openEHR content beside the
 coded roles and capabilities of the RBAC model. The owner approved the
 design on 2026-11-13 and ruled the same day that the remote PDP goes too.
 What ships is described in the access layer above; this record answers the
@@ -1821,8 +1829,8 @@ a default template of each (`party_binding::policy::DEFINITIONS`, from `app/ferr
 through the normal definition path only when no definition of its id is
 stored, never refusing a deployment's change and never re-seeding over it. It
 replaces one stored text only: one a former release shipped under that id, whose
-digest `deploy/definitions/former.sha256` records, by the present one, which only
-adds to it (`seed_default_definitions`). After that they are ordinary
+digest `deploy/definitions/former.sha256` records, by the present
+one (`seed_default_definitions`). After that they are ordinary
 definitions, versioned and replaced through the definition API, and every
 write of a policy party is validated against its own template. The
 recognition runs with or without a party mapping and enters no mapping
@@ -1928,7 +1936,7 @@ Identification). **Our own design.**
 
 **Key spaces** (#5688). A key row under an issuer depends only on whether
 the mapping lists the issuer, so each key issuer is a key space of its own (`party_binding::key_space`, migration
-`party/0047`). `binding_state` holds the digest of the rest of the mapping,
+`party/0006_baseline_binding`). `binding_state` holds the digest of the rest of the mapping,
 which a boot compares and `party-binding refill` alone changes; each
 `binding_lease` lists the key issuers its replica derives keys for; and
 `binding_key_space` records each issuer with its state. A
@@ -1944,7 +1952,7 @@ so just-in-time creation never runs before the keys are read, and
 `refused-unbound` while retiring. Every live replica therefore maintains
 every key space a login is read from. **Our own design.**
 
-The binding side table gains two relations (migration `party/0035`):
+The binding side table gains two relations (migration `party/0006_baseline_binding`):
 `binding_client`, one row per client identifier of an `ACTOR` head that is
 not deleted, unique per `(issuer, client_id)`, so a second party naming a
 client is `409` at its commit; and `binding_capability`, one row per
@@ -2092,12 +2100,12 @@ draft change request names it with the change to the storage rule and to
 `Source_valid`. **Our own design.**
 
 **Caller facts** (#5511). Beside the grants, the side table holds what the
-access evaluator reads about a caller (migrations `party/0039`, `party/0042`;
+access evaluator reads about a caller (migration `party/0006_baseline_binding`;
 a membership is keyed by its code, `member_of`):
 `binding_caller_fact`, one row per `ROLE` whose `name` is a `DV_CODED_TEXT`
 of the jurisdiction's terminology (the role its performer holds while the
 `ROLE` is in force, read with `ForeignCode::read`, #5621), per `ORGANISATION`
-whose `name` is one (its own type, `organisation_type`, `party/0046`, #5691),
+whose `name` is one (its own type, `organisation_type`, #5691),
 and per coded
 relationship (RM demographic `party_relationship.adoc`: `source`, `target`,
 `time_validity`; §Party relationships above): a membership,
@@ -2182,8 +2190,7 @@ subject's relationships (`LiveGrants::under_care_of`, at most
 `care::SUBJECTS` subjects) and a care team's patients
 (`LiveGrants::cared_for_by`, teams whose censuses take at most
 `care::CENSUS_BYTES` together, each weighed by its patients and the record
-subjects they declare, #5760, read by `ix_binding_caller_fact_care_team` of migration
-`party/0041`). Each is read on a miss, one indexed statement. The facts read
+subjects they declare, #5760, read by `ix_binding_caller_fact_care_team`). Each is read on a miss, one indexed statement. The facts read
 of a notification drops each subject it stamps, and reads the stamped
 subjects' care relationships and record subjects beside their facts
 (`caller::store::CARED`), which it applies to every held census a stamped
@@ -2246,7 +2253,7 @@ terminology whose value is
 a `DV_IDENTIFIER` (`issuer` the namespace, `id` the id; RM Demographic IM
 §2.1.3 puts an identifier another organisation issued in `details`, RM EHR IM
 §EHR Status puts the cross-reference outside the EHR); otherwise there is
-none and care fails closed. Migration `party/0043` projects the elements into
+none and care fails closed. Migration `party/0006_baseline_binding` projects the elements into
 `binding_record_subject` at the commit of the `PERSON`, beside its care
 relationships, and stamps the `PERSON`. The care copy (#5615) holds each
 resolution in a bounded cache read on a miss, one indexed statement, and a
@@ -2265,7 +2272,7 @@ subject references of the cared `PERSON`s, which a query's care probe matches
 against `ehr (subject_namespace, subject_id)`, and a representative reaches
 every EHR one of its `PERSON`'s references names (`ehr_ids_for_person`), so
 `Caller::own_ehrs` and the access log's `LogStanding::Person` are sets. The
-access revision (`clinical/0046`) carries the namespace with the id. **Our own
+access revision carries the namespace with the id. **Our own
 design:** the element, the projection, its uniqueness, the resolution order
 and the grant.
 
@@ -2492,7 +2499,7 @@ pseudonym for the merged identifier (PIXm 3.1.0 §2:3.83.4.2.2.5, FerroPIX
 pseudonym onto the survivor's `PERSON`, so both EHRs answer. That is the
 consumer's handling of a merge (PMIR 1.6.0 §2:3.93.4.1.3). A contact point's
 TRC patient resolves in the party domain alone (`patient_ehrs`): migration
-`party/0045` projects the `DV_IDENTIFIER`s at the `[authz.party_binding.patient]
+`party/0006_baseline_binding` projects the `DV_IDENTIFIER`s at the `[authz.party_binding.patient]
 identifier` path of a `PERSON` of the patient template into
 `binding_patient_identifier` at its commit, and one indexed statement finds
 the `PERSON` that carries the TRC identifier by issuer and value. Then the
@@ -2523,7 +2530,13 @@ until when it stood, whose record subjects were whose, and whether a person stil
 has to look. The review reads the versions committed to either record in that time
 from the clinical store. The decisions stand there too (`undone_merge_decision`),
 under the merge's id and no person's, so neither domain holds the link of the
-other.
+other. While a review waits, the `ehr` row of both records names the merge by its id
+with since when (`ehr.undone_merges`, #8421), so the statement that opens a record
+tells it at no cost and `ferroehr-notices` carries it. The applier writes the mark
+once the undoing stands, each look at the review writes it again where it is missing,
+the decision that closes the review takes it away, and every start marks what waits.
+A dump leaves it out, since the merge stands in the party store of the server that
+wrote it, and a mark of a merge that store does not hold is taken away (#8487).
 
 **The PMIR Patient Identity Consumer** (#5693,
 `service::demographic::identity_feed`). Under `[pix]` FerroEHR subscribes to
@@ -2565,7 +2578,11 @@ under its domain's `DV_IDENTIFIER` type, which `[[pix.identifier_domain]]`
 names or the patient `PERSON`s already carry that domain with. An announced
 identity with a pseudonym of the clinical domain (`[pixm] assigning_authority`)
 that no `PERSON` declares gets its `PERSON` made, with the pseudonym as its
-record subject (#8337). A message about a merged identity
+record subject (#8337). Who the `Patient` says the patient is, is
+dropped at receipt; `[pix] demographics` has the name, the date of birth
+and the sex, by the template's own term binding (#8369), written where the
+`PERSON` holds none (`identity_feed::demographics`). A message about a
+merged identity
 that states neither the merge nor its revert, a linked identifier of a domain
 with no `DV_IDENTIFIER` type, an ambiguous binding, a contested identifier, a
 pseudonym of another `PERSON`, a record subject or identifier with no live `PERSON` to hold it or a refused
@@ -2791,7 +2808,7 @@ the provider by the first `DV_IDENTIFIER` in the `details` of the
 `ORGANISATION` its acts-for relationship targets, or, with none, the
 deployment's `[authz.party_binding] provider` (EHDS Annex II 3.2(a)). The
 target and that identifier are side-table rows too (`binding_client.provider_id`,
-`binding_provider`, migration `party/0036`), written in the commit of the
+`binding_provider`), written in the commit of the
 `AGENT` and of the `ORGANISATION`, so the request path still adds no
 transaction. There is no data migration role: a migration is an `AGENT` whose
 `ROLE` holds the import and export operations. **Our own design.**
@@ -2964,7 +2981,7 @@ only tighten it; emergency access is one of the policy's `justifications`.
   `CONTRIBUTION` with the request committer's `AUDIT_DETAILS` (RM Common IM
   master06 §Contributions, §Committal and Audits), as one row of the
   append-only clinical table `access_policy_version` (migration
-  `clinical/0038`). The `ORIGINAL_VERSION` is rendered by the same builder as
+  `clinical/0009_baseline_access`). The `ORIGINAL_VERSION` is rendered by the same builder as
   every other version. Its `owner_id` is the controller of the first version,
   and a later version naming another controller is refused. Our own choice:
   the policy rows stay out of the `version`/`node` spine, so no AQL, EHR

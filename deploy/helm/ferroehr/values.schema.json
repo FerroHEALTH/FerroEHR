@@ -1771,7 +1771,7 @@
           "type": "array"
         },
         "state": {
-          "description": "FerroBRIDGE state store ([state] and [state.seal]). With a DSN the chart writes both sections; without one it writes neither.",
+          "description": "FerroBRIDGE state store ([state], [state.seal] and [state.numbers]). With a DSN the chart writes the three sections; without one it writes none.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
@@ -1796,6 +1796,42 @@
               "description": "Key within caConfigMap holding the PEM CA certificate.",
               "type": "string",
               "minLength": 1
+            },
+            "numbers": {
+              "description": "The key of the patient numbers ([state.numbers]).",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "existingSecret": {
+                  "description": "An EXISTING Secret holding each key. Required with seal.existingSecret; empty otherwise, the chart generates the key once and keeps the Secret.",
+                  "type": "string"
+                },
+                "keys": {
+                  "description": "The keys, newest first.",
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "secretKey"
+                    ],
+                    "properties": {
+                      "id": {
+                        "description": "The key id every sealed row records.",
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9._-]{1,64}$"
+                      },
+                      "secretKey": {
+                        "description": "Key within the numbers Secret holding the base64 of the 32-byte key.",
+                        "type": "string",
+                        "pattern": "^[-._a-zA-Z0-9]+$"
+                      }
+                    }
+                  }
+                }
+              }
             },
             "seal": {
               "description": "The state store keys ([state.seal]).",
@@ -1835,6 +1871,80 @@
                       }
                     }
                   }
+                }
+              }
+            }
+          }
+        },
+        "hl7v2": {
+          "description": "FerroBRIDGE HL7 v2 listener (MLLP): its port, its own Service, the peers admitted to it and its TLS. The senders themselves are rows of the state store, added at the operator API, so no key names one.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "ingressFrom": {
+              "description": "The peers admitted to the HL7 v2 port and to no other; at least one is required while enabled. Constrained as bridge.networkPolicy.ingressFrom is.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/narrowingNetworkPolicyPeer"
+              }
+            },
+            "service": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "ClusterIP",
+                    "NodePort",
+                    "LoadBalancer"
+                  ]
+                },
+                "port": {
+                  "$ref": "#/definitions/port"
+                },
+                "nodePort": {
+                  "description": "The node port of a NodePort or LoadBalancer Service; null lets the cluster choose.",
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "maximum": 65535
+                },
+                "externalTrafficPolicy": {
+                  "description": "Local keeps the address a sender connects from, which the NetworkPolicy and FerroBRIDGE read.",
+                  "type": "string",
+                  "enum": [
+                    "Local",
+                    "Cluster"
+                  ]
+                },
+                "annotations": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "tls": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "existingSecret": {
+                  "description": "An EXISTING Secret holding tls.crt, tls.key and ca.crt, the CA of the senders client certificates. Empty: plain MLLP.",
+                  "type": "string"
+                },
+                "minVersion": {
+                  "type": "string",
+                  "enum": [
+                    "1.2",
+                    "1.3"
+                  ]
                 }
               }
             }

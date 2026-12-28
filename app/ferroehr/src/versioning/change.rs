@@ -54,7 +54,7 @@ mod written;
 
 use precondition::Expected;
 use resolve::{Content, Placing, resolve_create, resolve_delete, resolve_modify};
-use written::{admit_written, root_archetype};
+use written::{admit_written, skipped_resend};
 
 /// The outcome of a versioned-object write: the object id, the new version's
 /// tree id, and the provenance carried into the event-outbox envelope.
@@ -129,6 +129,18 @@ pub struct CommittedContribution {
     pub versions: Vec<Committed>,
 }
 
+impl CommittedContribution {
+    /// The `OBJECT_VERSION_ID` of the last version of `vo_id` the CONTRIBUTION
+    /// landed; `None` when it wrote none.
+    #[must_use]
+    pub fn version_uid_of(&self, vo_id: VoId) -> Option<String> {
+        self.versions
+            .iter()
+            .rfind(|version| version.vo_id == vo_id)
+            .map(Committed::version_uid)
+    }
+}
+
 impl Committed {
     /// The identifiers the access record classifies this write by (EHDS Annex
     /// II 3.2(c), #3621): a logical delete's are those of the version it
@@ -162,14 +174,14 @@ impl Committed {
     /// outbox row is written inside the commit transaction by storage; this
     /// only builds the payload (README cross-ruling: extensions build payloads).
     pub(crate) fn envelope_entry(&self) -> Value {
-        serde_json::json!({
-            "vo_id": self.vo_id,
-            "kind": self.kind.as_str(),
-            "sys_version": self.sys_version,
-            "version_tree_id": self.tree.to_string(),
-            "change_type": self.change_type,
-            "template_id": self.template_id,
-        })
+        crate::storage::version_repo::commit::outbox_version(
+            self.vo_id.0,
+            self.kind.as_str(),
+            self.sys_version,
+            &self.tree.to_string(),
+            &self.change_type,
+            self.template_id.as_deref(),
+        )
     }
 }
 
@@ -956,43 +968,6 @@ fn folded_shape<'a>(
     }
 }
 
-/// The opt-in answer to an identical re-send (#4415): the existing version
-/// `r` shares its content with, and no commit; `None` for any other write.
-///
-/// A re-send is a modify with the content and lifecycle state of the tip the
-/// `If-Match` names, and with no signature or attestation.
-///
-/// RM common master06 §Version Lifecycle: "any transition requires the commit of a
-/// _new version_, even if the content is otherwise unchanged". No text governs
-/// skipping an identical commit: our own design.
-fn skipped_resend(r: &ResolvedWrite, audit: &AuditInput) -> Option<Committed> {
-    let (Some(preceding), Some(_)) = (&r.preceding, r.shared_from) else {
-        return None;
-    };
-    if preceding.lifecycle_state != Some(r.lifecycle.as_str())
-        || r.client_signature.is_some()
-        || !r.attestations.is_empty()
-    {
-        return None;
-    }
-    Some(Committed {
-        vo_id: r.vo_id,
-        sys_version: preceding.sys_version,
-        tree: preceding.tree,
-        creating_system_id: preceding.creating_system_id.clone(),
-        kind: r.kind,
-        change_type: audit.change_type.clone(),
-        template_id: r.template_id.clone(),
-        root_archetype: root_archetype(r.body.as_ref()),
-        time_committed: preceding.committed_at,
-        skipped: true,
-        content_digest: r.content_digest,
-        deleted: None,
-        subject_moved: false,
-        not_checked: 0,
-    })
-}
-
 /// One single-object write under its own CONTRIBUTION.
 pub(crate) struct Write {
     /// The owning EHR, or `None` for an ehr-less object (a demographic party).
@@ -1077,7 +1052,8 @@ pub(crate) fn record_commit(committed: &Committed) {
 /// `contribution_audit` is the CONTRIBUTION's audit, and each change carries
 /// its own; `attests` are `666|attestation|` items on existing versions;
 /// `restriction` is the EHR's restriction and settings revision when the
-/// caller read them on this transaction, so no change reads them again.
+/// caller read them on this transaction; `listed` is where each change stands
+/// in the request, which its refusal names.
 /// Every audit takes the one commit instant this function reads, and keeps
 /// its own committer. The locks of the existing objects are taken first in
 /// ascending `vo_id` order, as an import takes them
@@ -1094,8 +1070,8 @@ pub(crate) async fn commit_contribution(
     ehr_id: Option<EhrId>,
     supplied_uid: Option<Uuid>,
     contribution_audit: &AuditInput,
-    (changes, attests, restriction): (
-        Vec<(AuditInput, Change)>,
+    (changes, listed): (Vec<(AuditInput, Change)>, &set::Listed),
+    (attests, restriction): (
         Vec<PendingAttest>,
         Option<crate::storage::ehr_repo::Restriction>,
     ),
@@ -1124,9 +1100,11 @@ pub(crate) async fn commit_contribution(
     let mut references = Vec::new();
     let mut committed = Vec::with_capacity(changes.len() + attests.len());
     for (index, (version_audit, change)) in changes.into_iter().enumerate() {
-        // Each change writes its own `commit_audit` + `version` under the shared
-        // contribution through the folded CTE, at the contribution's one `now()`,
-        // so the signature is computable up front.
+        let place = listed.place(index);
+        let mut known = restriction::Known::at(contribution_time);
+        known.restriction.clone_from(&restriction);
+        // Each change writes its own `commit_audit` and `version` under the shared
+        // contribution, at its one `now()`, so the signature is computable up front.
         let (change_committed, _cid, change_references) = apply_change(
             tx,
             CommitScope {
@@ -1134,17 +1112,16 @@ pub(crate) async fn commit_contribution(
                 contribution: ContributionCtx::Existing(contribution_id),
                 audit: &version_audit,
                 ctx,
-                known: restriction::Known {
-                    restriction: restriction.clone(),
-                    ..restriction::Known::at(contribution_time)
-                },
+                known,
                 preplaced: None,
             },
             change,
             false,
         )
-        .await?;
-        references.extend(change_references.into_iter().map(|r| (Some(index), r)));
+        .await
+        .map_err(|error| error.at_place(place))?;
+        let member = place.or(Some(index));
+        references.extend(change_references.into_iter().map(|r| (member, r)));
         committed.push(change_committed);
     }
     crate::versioning::party_refs::check(tx, &references).await?;

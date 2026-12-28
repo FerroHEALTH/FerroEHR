@@ -21,8 +21,7 @@ pub enum Ehr {
     Table,
     /// `id` — the EHR id (`EHR.ehr_id`), a uuidv7.
     Id,
-    /// `system_id` — the system that created this EHR, stored at creation and
-    /// never mutated (not the live service configuration).
+    /// `system_id` — the system the EHR was created in (`EHR.system_id`).
     SystemId,
     /// `time_created` — the server-computed EHR creation instant.
     TimeCreated,
@@ -36,9 +35,6 @@ pub enum Ehr {
     /// `is_queryable` — promoted copy of the current `EHR_STATUS.is_queryable`,
     /// backing the AQL full-population gate.
     IsQueryable,
-    /// `is_modifiable` — promoted copy of the current
-    /// `EHR_STATUS.is_modifiable`, backing the content-write guard.
-    IsModifiable,
     /// `restricted_at` — when restriction of processing was recorded for the
     /// whole EHR (GDPR Art. 18(2)); `NULL` = unrestricted.
     RestrictedAt,
@@ -58,9 +54,6 @@ pub enum CommitAudit {
     Table,
     /// `id` — the audit row id (a uuidv7).
     Id,
-    /// `time_committed` — the server-computed commit instant, never
-    /// client-supplied.
-    TimeCommitted,
     /// `system_id` — `AUDIT_DETAILS.system_id`.
     SystemId,
     /// `change_type` — the `audit_change_type` terminology-group code.
@@ -132,20 +125,6 @@ pub enum VersionRow {
     /// `creating_system_id` — the immutable middle segment of this version's
     /// `OBJECT_VERSION_ID`, reconstructed from storage and never live config.
     CreatingSystemId,
-    /// `preceding_version_uid` — `ORIGINAL_VERSION.preceding_version_uid` as a
-    /// full `OBJECT_VERSION_ID`; `NULL` for a first version.
-    PrecedingVersionUid,
-    /// `signature` — `VERSION.signature`, opaque radix-64.
-    Signature,
-    /// `signature_client_supplied` — whether the signature arrived verbatim
-    /// from the committing client rather than being generated here.
-    SignatureClientSupplied,
-    /// `wrapped_original` — the `IMPORTED_VERSION` discriminator and the
-    /// wrapped `ORIGINAL_VERSION`'s own wrapper-level provenance.
-    WrappedOriginal,
-    /// `other_input_version_uids` — the merge provenance of an
-    /// `ORIGINAL_VERSION`; `NULL` when the version is not a merge.
-    OtherInputVersionUids,
     /// `origins` — the distinct originating systems of the body.
     Origins,
     /// `contribution_id` — the CONTRIBUTION this version was committed in.
@@ -155,14 +134,9 @@ pub enum VersionRow {
     /// `template_id` — the OPT the content was validated against; `NULL` for
     /// template-less content.
     TemplateId,
-    /// `stable_compatible` — whether the released openEHR generation set can
-    /// express this version's body.
-    StableCompatible,
     /// `committed_at` — the commit instant copied from the commit audit; the
     /// store's whole temporal axis.
     CommittedAt,
-    /// `body` — the canonical openEHR JSON bytes, verbatim.
-    Body,
     /// `content_key` — the version in the same object whose node rows hold
     /// this version's content: `content_sys_version` where the content
     /// equalled the preceding tip's at commit, else `sys_version`, stored by
@@ -223,17 +197,12 @@ pub enum VoHead {
     EhrId,
     /// `tier` — the tier the object's version and node rows sit in.
     Tier,
-    /// `head_sys_version` — the highest `sys_version` of the object, which the
-    /// next commit counts on from.
-    HeadSysVersion,
     /// `trunk_head_sys_version` — the latest version, the one added last on the
     /// trunk or a branch: `LATEST_VERSION`.
     TrunkHeadSysVersion,
     /// `trunk_head_content_key` — the latest version's `version.content_key`: the
     /// `sys_version` whose node rows hold its content (#4944).
     TrunkHeadContentKey,
-    /// `lifecycle_state` — the lifecycle state of the latest version.
-    LifecycleState,
     /// `template_id` — the template of the latest version.
     TemplateId,
     /// `root_archetype` — the `archetype_node_id` of the latest version's root
@@ -250,13 +219,6 @@ pub enum VoHead {
     /// `person_withheld_until` — until when an EHDS Art. 3(3) delay withholds
     /// this object from the person; `NULL` or past = not withheld.
     PersonWithheldUntil,
-    /// `retention_hold_at` — when a retention hold was placed; `NULL` = none.
-    RetentionHoldAt,
-    /// `archived_at` — when the object moved to the cold tier; `NULL` while
-    /// hot.
-    ArchivedAt,
-    /// `archive_reason` — the reason the caller gave for archiving.
-    ArchiveReason,
     /// `policy_party_at` — party schema only: when a version of the party
     /// was first a policy party; `NULL` = never (#5485).
     PolicyPartyAt,
@@ -530,7 +492,6 @@ mod tests {
                     Ehr::SubjectId.to_string(),
                     Ehr::SubjectNamespace.to_string(),
                     Ehr::IsQueryable.to_string(),
-                    Ehr::IsModifiable.to_string(),
                     Ehr::RestrictedAt.to_string(),
                     Ehr::ResearchObjectedAt.to_string(),
                     Ehr::ResearchObjectionGround.to_string(),
@@ -540,7 +501,6 @@ mod tests {
                 CommitAudit::Table.to_string(),
                 vec![
                     CommitAudit::Id.to_string(),
-                    CommitAudit::TimeCommitted.to_string(),
                     CommitAudit::SystemId.to_string(),
                     CommitAudit::ChangeType.to_string(),
                     CommitAudit::Description.to_string(),
@@ -561,18 +521,11 @@ mod tests {
                     VersionRow::BranchVersion.to_string(),
                     VersionRow::LifecycleState.to_string(),
                     VersionRow::CreatingSystemId.to_string(),
-                    VersionRow::PrecedingVersionUid.to_string(),
-                    VersionRow::Signature.to_string(),
-                    VersionRow::SignatureClientSupplied.to_string(),
-                    VersionRow::WrappedOriginal.to_string(),
-                    VersionRow::OtherInputVersionUids.to_string(),
                     VersionRow::Origins.to_string(),
                     VersionRow::ContributionId.to_string(),
                     VersionRow::CommitAuditId.to_string(),
                     VersionRow::TemplateId.to_string(),
-                    VersionRow::StableCompatible.to_string(),
                     VersionRow::CommittedAt.to_string(),
-                    VersionRow::Body.to_string(),
                     VersionRow::ContentKey.to_string(),
                 ],
             ),
@@ -583,16 +536,11 @@ mod tests {
                     VoHead::Kind.to_string(),
                     VoHead::EhrId.to_string(),
                     VoHead::Tier.to_string(),
-                    VoHead::HeadSysVersion.to_string(),
                     VoHead::TrunkHeadSysVersion.to_string(),
                     VoHead::TrunkHeadContentKey.to_string(),
-                    VoHead::LifecycleState.to_string(),
                     VoHead::TemplateId.to_string(),
                     VoHead::CommittedAt.to_string(),
                     VoHead::RestrictedAt.to_string(),
-                    VoHead::RetentionHoldAt.to_string(),
-                    VoHead::ArchivedAt.to_string(),
-                    VoHead::ArchiveReason.to_string(),
                 ],
             ),
             (

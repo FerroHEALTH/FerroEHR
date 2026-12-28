@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! A person with two EHRs, as after a merge at the patient index, at the wire
-//! (#8330): a lookup by subject and the subject of either record name the other
-//! to who may read it, and answer anyone else as when there is no other. RM EHR
+//! (#8330): a lookup by subject names the other record to who may read it, and
+//! answers anyone else as when there is no other. RM EHR
 //! IM leaves two EHRs of one person to the system: our own design.
 
 use axum::Router;
 use axum::body::Body;
+use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::types::PartyKind;
 use http::{HeaderMap, Request, StatusCode, header};
@@ -15,9 +16,9 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::access_confidentiality_http::marked;
-use crate::access_evaluator_http::{app, credential, send};
+use crate::access_evaluator_http::{app, credential, directive, send};
 use crate::common;
-use crate::common::{BASE, EXT, TEST_SUBJECTS};
+use crate::common::{BASE, TEST_SUBJECTS};
 use crate::hospital::world::{coded_in, identities, text};
 use crate::party_binding_http::write;
 
@@ -99,6 +100,14 @@ async fn ehr(app: &Router, pseudonym: &str) -> String {
         .to_owned()
 }
 
+/// The `EHR_STATUS` object of `ehr`.
+async fn status_of(svc: &FerroEhrService, ehr: EhrId) -> VoId {
+    let read = svc.ehr_read(ehr).await.expect("the EHR reads").body;
+    let read = openehr_its::json::to_canonical_value(&read);
+    let id = read["ehr_status"]["id"]["value"].as_str();
+    VoId(id.expect("EHR.ehr_status").parse().expect("a uuid"))
+}
+
 #[tokio::test]
 async fn a_person_with_two_records_is_told_of_the_other_only_to_who_may_read_it() {
     let (_db, _pool, svc, app) = Box::pin(app()).await;
@@ -108,14 +117,10 @@ async fn a_person_with_two_records_is_told_of_the_other_only_to_who_may_read_it(
         format!("{BASE}/ehr?subject_id={subject}&subject_namespace={TEST_SUBJECTS}")
     };
     let first = ehr(&app, &a).await;
-    let about = |ehr: &str| format!("{EXT}/ehr/{ehr}/subject");
 
     let alone = get(&app, "nurse", &lookup(&a)).await;
     assert_eq!(alone.0, StatusCode::OK, "{}", alone.2);
     assert_eq!(links(&alone.1), Vec::<&str>::new(), "one record");
-    let subject_alone = get(&app, "nurse", &about(&first)).await;
-    assert_eq!(subject_alone.0, StatusCode::OK, "{}", subject_alone.2);
-    assert!(!subject_alone.2.contains("other_ehrs"), "one record");
     let unfiled = get(&app, "nurse", &lookup(&b)).await;
     assert_eq!(unfiled.0, StatusCode::NOT_FOUND, "{}", unfiled.2);
     let related = |ehr: &str| format!("<{BASE}/ehr/{ehr}>; rel=\"related\"");
@@ -131,21 +136,43 @@ async fn a_person_with_two_records_is_told_of_the_other_only_to_who_may_read_it(
         assert_eq!(found.0, StatusCode::OK, "{}", found.2);
         assert!(found.2.contains(own.as_str()), "{}", found.2);
         assert_eq!(links(&found.1), [related(other)]);
-        let shown = get(&app, "nurse", &about(own)).await;
-        let shown: Value = serde_json::from_str(&shown.2).expect("the subject");
-        assert_eq!(shown["other_ehrs"], json!([other]));
     }
 
-    common::commit_access_settings(&svc, second.parse().expect("an EHR id"), marked("V")).await;
-    assert_eq!(
-        get(&app, "nurse", &lookup(&a)).await,
-        alone,
-        "a record the caller may not read leaves nothing in the answer"
-    );
-    assert_eq!(get(&app, "nurse", &about(&first)).await, subject_alone);
-    assert_eq!(
-        get(&app, "nurse", &lookup(&b)).await,
-        unfiled,
-        "and reads as a reference that names no record"
-    );
+    let second_id = second.parse().expect("an EHR id");
+    let status = status_of(&svc, second_id).await;
+    let mut hidden = common::access_settings("open", &[]);
+    hidden["directives"] = json!([directive(
+        "restriction",
+        "deny",
+        &json!({ "data": [{ "objects": [{ "_type": "OBJECT_REF", "namespace": "local",
+            "type": "VERSIONED_EHR_STATUS",
+            "id": { "_type": "HIER_OBJECT_ID", "value": status.0.to_string() } }] }] }),
+    )]);
+    let gone = async |case: &str| {
+        assert_eq!(
+            get(&app, "nurse", &lookup(&a)).await,
+            alone,
+            "{case}: a record the caller may not read leaves nothing in the answer"
+        );
+        assert_eq!(
+            get(&app, "nurse", &lookup(&b)).await,
+            unfiled,
+            "{case}: and reads as a reference that names no record"
+        );
+    };
+    for (case, settings) in [
+        ("the record is marked", marked("V")),
+        ("its EHR_STATUS alone is hidden", hidden),
+    ] {
+        common::commit_access_settings(&svc, second_id, settings).await;
+        gone(case).await;
+    }
+    let open = common::access_settings("open", &[]);
+    common::commit_access_settings(&svc, second_id, open).await;
+    let found = get(&app, "nurse", &lookup(&b)).await;
+    assert_eq!(found.0, StatusCode::OK, "read again: {}", found.2);
+    svc.restrict_processing(second_id, Some(status), "gdpr-18-1-a", None)
+        .await
+        .expect("restrict the EHR_STATUS");
+    gone("its EHR_STATUS alone is under a restriction of processing").await;
 }

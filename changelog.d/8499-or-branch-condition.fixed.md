@@ -1,0 +1,1 @@
+- An AQL condition on a class inside an `OR` of the containment is answered where the server finds the value by its index, as in `EHR e CONTAINS (ELEMENT el OR FOLDER f) WHERE el/value/magnitude > 7`. Before, such a query failed with `500`.

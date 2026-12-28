@@ -41,8 +41,6 @@ audit category register) is kept once per distinct configuration in
 names the policy it was written under. A record therefore renders the same
 document after the configuration changes, and the verification below reports a
 policy whose text no longer matches its digest, as it reports a changed record.
-Release 5.6.0 starts on an empty audit store: its migration refuses a store
-that holds records written by an earlier release, and names the remedy.
 
 Four controls sit on top of it, and they are separate on purpose:
 
@@ -310,7 +308,9 @@ access log](access-log.md#reading-the-access-log-over-its-rest). It serves the A
 as FHIR `AuditEvent`s to a portal that holds a `read_subject_audit` grant and
 names the subject itself; AQL over `ACCESS_LOG_ENTRY` serves the openEHR
 access-log entries of the same accesses to the person, or their
-representative, under the person's own credential.
+representative, under the person's own credential. Of an act on a
+record, such as its restriction, the ITI-81 read shows two records: the act with its
+object, and the operation that carried it out. They share the request.
 
 ```bash
 # Who accessed patient-42's data this month?

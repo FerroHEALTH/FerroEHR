@@ -415,24 +415,38 @@ async fn a_uid_predicate_in_a_class_expression_selects_its_version() {
     assert!(got["rows"] == json!([[one]]), "the streaming root");
 }
 
-/// A `uid` predicate on a composition no version is bound beside is refused,
-/// never answered as matching nothing (#5749).
+/// A `uid` predicate under `NOT CONTAINS` reads the version it is asked of, so an
+/// EHR is in the answer of `CONTAINS` or in that of `NOT CONTAINS` (QUERY master03
+/// §Containment; #5749, #8499).
 #[tokio::test]
-async fn a_uid_predicate_under_not_contains_is_refused() {
+async fn a_uid_predicate_under_not_contains_keeps_the_other_ehrs() {
     let (_db, svc) = crate::fixtures::service().await;
-    let ehr = create_ehr(&svc).await;
-    let err = svc
-        .execute_aql(
-            "SELECT e/ehr_id/value FROM EHR e NOT CONTAINS COMPOSITION c[uid/value='x']",
-            None,
-            &request(&ehr, BTreeMap::new()),
-        )
-        .await
-        .expect_err("refused");
-    assert!(
-        matches!(&err, ServiceError::BadRequest(_)),
-        "a typed 400, got {err:?}"
-    );
+    let (one, other) = (create_ehr(&svc).await, create_ehr(&svc).await);
+    let held = seed(&svc, &one, vec![observation_composition("one", 1.0)]).await;
+    seed(&svc, &other, vec![observation_composition("two", 2.0)]).await;
+    for (case, uid, holder) in [
+        ("the uid of a version", json!(held[0]), Some(one)),
+        ("a uid no version has", json!("x"), None),
+    ] {
+        for ehr in [one, other] {
+            let asked = async |link: &str| {
+                let aql = format!(
+                    "SELECT e/ehr_id/value FROM EHR e {link} COMPOSITION c[uid/value=$uid]"
+                );
+                let uid = BTreeMap::from([("uid".to_owned(), uid.clone())]);
+                column(&svc, &ehr, &aql, uid).await
+            };
+            let itself = vec![json!(ehr.to_string())];
+            let (kept, left) = if holder == Some(ehr) {
+                (itself, Vec::new())
+            } else {
+                (Vec::new(), itself)
+            };
+            // The ids stay out of the failure message: it names the case only.
+            assert!(asked("CONTAINS").await == kept, "{case}: CONTAINS");
+            assert!(asked("NOT CONTAINS").await == left, "{case}: NOT CONTAINS");
+        }
+    }
 }
 
 /// A composition whose one event is an `INTERVAL_EVENT` of `width`.

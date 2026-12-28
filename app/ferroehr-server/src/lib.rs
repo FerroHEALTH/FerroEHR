@@ -396,6 +396,11 @@ fn assemble_service(
                 .as_ref()
                 .map_or(&[][..], |pix| pix.identifier_domain.as_slice()),
         );
+    if let Some(patient) = &config.authz.party_binding.patient
+        && config.pix.as_ref().is_some_and(|pix| pix.demographics)
+    {
+        service = service.with_pmir_demographics(patient);
+    }
     if let Some(sender) = audit_sender {
         service = service
             .with_audit_store(sender.store().clone())

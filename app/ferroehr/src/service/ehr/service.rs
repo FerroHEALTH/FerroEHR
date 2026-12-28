@@ -10,7 +10,6 @@
 //! §Folders. The EHR-table and folder-membership SQL is a storage seam
 //! (no openEHR spec governs the schema — our own design).
 
-use crate::db::acquire::acquire;
 use crate::error::refusal::Missing;
 use crate::ids::EhrId;
 use crate::service::response::{ResourceMeta, ServiceResponse};
@@ -178,7 +177,9 @@ impl FerroEhrService {
     /// on the access log.
     ///
     /// An EHR under a whole-EHR access restriction is not found while the
-    /// request enforces it, exactly as [`Self::ehr_read_for_subject`] describes.
+    /// request enforces it, exactly as [`Self::ehr_read_for_subject`] describes,
+    /// and neither is one whose `EHR_STATUS`, which holds the subject, the
+    /// request may not read (draft access control decision procedure, Refusals).
     ///
     /// # Errors
     /// [`ServiceError::Database`] on a storage failure, and the access-record
@@ -188,12 +189,9 @@ impl FerroEhrService {
         subject_id: &str,
         namespace: &str,
     ) -> Result<Option<EhrId>, ServiceError> {
-        let found = crate::storage::ehr_repo::ehr_id_by_subject(
-            &mut *acquire(&self.pool).await?,
-            subject_id,
-            namespace,
-        )
-        .await?;
+        let found =
+            crate::storage::ehr_repo::ehr_id_shown_by_subject(&self.pool, subject_id, namespace)
+                .await?;
         // NOTE: EHDS Art. 8 and Art. 10 (`docs/law/eu/ehds/text.html`), an EHR the request
         // reads as absent under a restriction or an opt-out is not found by its subject.
         let found = match found {
@@ -275,6 +273,12 @@ impl FerroEhrService {
 }
 
 impl EhrAhead {
+    /// Whether this read found the `EHR_STATUS` under a restriction of
+    /// processing, so nothing names whose record it is.
+    pub(super) fn status_restricted(&self) -> bool {
+        matches!(&self.0, Ok(Some(read)) if read.status_restricted)
+    }
+
     /// [`FerroEhrService::ehr_read`]'s answer from this read of `ehr_id`,
     /// judged against the verdict the request holds.
     ///
@@ -317,7 +321,8 @@ impl EhrAhead {
             .folders_changed_at
             .map_or(time_created, |changed| changed.max(time_created));
         let meta = ResourceMeta::new(ehr_id.to_string(), ehr_id.to_string())
-            .with_last_modified(last_modified);
+            .with_last_modified(last_modified)
+            .with_notices(read.notices);
         Ok(ServiceResponse::new(body, meta))
     }
 }

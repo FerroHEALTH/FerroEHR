@@ -22,7 +22,7 @@ fn ehr(n: usize) -> String {
 }
 
 /// Whether the writers of `known` send `entries` in the lean statement.
-fn lean(known: &Known, entries: &[IntakeEntry]) -> bool {
+pub(super) fn lean(known: &Known, entries: &[IntakeEntry]) -> bool {
     let settled = known.tokens.batch(entries).expect("a batch").settled;
     let stored = known.parts.stored(entries, jiff::civil::date(2026, 1, 1));
     let sent = super::super::gather::needed(entries)
@@ -176,6 +176,45 @@ async fn a_lean_write_of_a_lost_part_goes_in_whole() {
     .await
     .expect("the entry reads");
     assert_eq!(held, [true], "one entry, whose part the store holds");
+}
+
+/// A lean write whose coding the store lost is refused and goes in whole,
+/// which stores the coding again.
+#[tokio::test]
+async fn a_lean_write_of_a_lost_coding_goes_in_whole() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (policy, known, mut conn) = writer(&pool).await;
+    write_known(
+        &mut conn,
+        &known,
+        &[indexed(&ehr(0), &policy, "nurse")],
+        None,
+    )
+    .await
+    .expect("the first write");
+    sqlx::raw_sql(
+        "ALTER TABLE audit.access_log_coding DISABLE TRIGGER USER; \
+         DELETE FROM audit.access_log_coding; \
+         ALTER TABLE audit.access_log_coding ENABLE TRIGGER USER",
+    )
+    .execute(&mut *conn)
+    .await
+    .expect("lose the coding");
+    let second = [indexed(&ehr(1), &policy, "nurse")];
+    assert!(lean(&known, &second), "the writer still knows the coding");
+    write_known(&mut conn, &known, &second, None)
+        .await
+        .expect("the write, refused once and sent again whole");
+    let held: Vec<bool> = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM audit.access_log_coding c WHERE c.key = e.coding) \
+           FROM audit.access_log_entry e WHERE e.ehr_id = $1::uuid",
+    )
+    .bind(ehr(1))
+    .fetch_all(&mut *conn)
+    .await
+    .expect("the entry reads");
+    assert_eq!(held, [true], "one entry, whose coding the store holds");
 }
 
 /// Of the requests one lean statement gathers, the one whose entry the

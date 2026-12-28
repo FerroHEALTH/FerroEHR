@@ -1122,9 +1122,11 @@ if [[ -n "$PROXY" ]]; then
 fi
 
 min_review=$(mf '.world.logs.min_review_ehrs')
-code=$(request "access-log review" GET "$EXT/admin/access-log?fetch=1000")
+jq -n '{q: "SELECT l/ehr_id/value FROM ACCESS_LOG_ENTRY l ORDER BY l/time_recorded/value DESC", fetch: 1000}' \
+  > "$WORK/q.json"
+code=$(request "access-log review" POST "$BASE/query/aql" -H "$CT_JSON" --data-binary @"$WORK/q.json")
 expect "access-log review" "$code" 200
-reviewed=$(jq '[.entries[].ehr_id.value? // empty] | unique | length' "$BODY")
+reviewed=$(jq '[.rows[][0] // empty] | unique | length' "$BODY")
 [[ "$reviewed" -ge "$min_review" ]] || {
   echo "::error::the access-log review names $reviewed EHRs, below the $min_review the manifest pins" >&2
   exit 1
@@ -1153,9 +1155,13 @@ fi
 
 nameless=()
 for ehr_id in "${ehrs[@]}"; do
-  code=$(request "subject of $ehr_id" GET "$EXT/ehr/$ehr_id/subject")
+  code=$(request "status of $ehr_id" GET "$BASE/ehr/$ehr_id/ehr_status")
+  expect "status of $ehr_id" "$code" 200
+  jq '{q: "SELECT p/name/value FROM PERSON p WHERE p/details/items/value/id = $id",
+      query_parameters: {id: (.subject.external_ref.id.value // "")}}' "$BODY" > "$WORK/q.json"
+  code=$(request "subject of $ehr_id" POST "$BASE/query/aql" -H "$CT_JSON" --data-binary @"$WORK/q.json")
   expect "subject of $ehr_id" "$code" 200
-  [[ -n "$(jq -r '.name // empty' "$BODY")" ]] || nameless+=("$ehr_id")
+  [[ -n "$(jq -r '.rows[0][0] // empty' "$BODY")" ]] || nameless+=("$ehr_id")
 done
 [[ ${#nameless[@]} -eq 0 ]] || {
   echo "::error::these records name no patient: ${nameless[*]}" >&2

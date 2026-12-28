@@ -473,25 +473,33 @@ impl<'a> Details<'a> {
             .filter_map(|element| element.value.as_deref())
     }
 
+    /// Each value of `detail` as its text, borrowed from the entry;
+    /// [`DetailsError::Type`] for one that is no `DV_TEXT`.
+    fn borrowed(&self, detail: Detail) -> impl Iterator<Item = Result<&'a str, DetailsError>> + '_ {
+        self.values(detail).map(move |value| match value {
+            DataValue::DvText(DvText::DvText(text)) => Ok(text.value.as_str()),
+            _ => Err(DetailsError::Type(detail)),
+        })
+    }
+
     /// The texts of `detail`.
     ///
     /// # Errors
     /// [`DetailsError::Type`] when a value is no `DV_TEXT`.
     pub fn texts(&self, detail: Detail) -> Result<Vec<String>, DetailsError> {
-        self.values(detail)
-            .map(|value| match value {
-                DataValue::DvText(DvText::DvText(text)) => Ok(text.value.clone()),
-                _ => Err(DetailsError::Type(detail)),
-            })
+        self.borrowed(detail)
+            .map(|text| text.map(str::to_owned))
             .collect()
     }
 
-    /// The text of `detail`, when it holds one.
+    /// The first text of `detail`, when it holds one, borrowed from the entry:
+    /// most details name a code, which a reader compares and never keeps.
     ///
     /// # Errors
-    /// [`DetailsError::Type`] when its value is no `DV_TEXT`.
-    pub fn text(&self, detail: Detail) -> Result<Option<String>, DetailsError> {
-        Ok(self.texts(detail)?.into_iter().next())
+    /// [`DetailsError::Type`] when a value is no `DV_TEXT`.
+    pub fn text(&self, detail: Detail) -> Result<Option<&'a str>, DetailsError> {
+        self.borrowed(detail)
+            .try_fold(None, |first, text| Ok(first.or(Some(text?))))
     }
 
     /// The count of `detail`, when it holds one.
@@ -647,7 +655,7 @@ mod tests {
         let details = Details::of(Some(&tree)).expect("the tree reads");
         assert_eq!(
             details.text(Detail::Principal).expect("a text"),
-            Some("alice".to_owned())
+            Some("alice")
         );
         let mut foreign = tree.clone();
         if let ItemStructure::ItemTree(tree) = &mut foreign {

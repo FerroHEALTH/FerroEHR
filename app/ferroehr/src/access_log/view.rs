@@ -11,7 +11,9 @@
 //! its accessor stated among them (Art. 9(2)(a) to (c), Art. 11(5)), and
 //! leaves out the credential, the delegation chain, the binding
 //! outcome, the channel, the query text and its digest, the security labels,
-//! `other_details`, each origin's endpoint and the link. An entry about data
+//! `other_details`, each origin's endpoint and the link, and of a refusal its
+//! reason and the text that names what decided it: EHDS Art. 9(2) names who,
+//! when and which data, and no reason. An entry about data
 //! held from the person under Art. 3(3) is left out of the subject view until
 //! the hold ends. Where the controller's `ACCESS_POLICY` declares an Art.
 //! 9(3) restriction, the subject view of an entry whose accessor is of a kind
@@ -44,6 +46,10 @@ use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 const ENTRY_WITHHELD: [&str; 3] = ["channel", "security_labels", "other_details"];
 /// The members of `ACCESSOR` the subject view leaves out.
 const ACCESSOR_WITHHELD: [&str; 3] = ["credential", "delegation", "binding"];
+/// The members of `ACCESS_OUTCOME` the subject view leaves out: on every
+/// refusal, since a reason left out of some alone would tell of an exclusion
+/// or a marking, which are the controller's to know.
+const OUTCOME_WITHHELD: [&str; 2] = ["reason", "description"];
 /// The members of `ACCESS_QUERY` the subject view leaves out.
 const QUERY_WITHHELD: [&str; 2] = ["text", "text_digest"];
 /// The members of each item's `ACCESS_ORIGIN` the subject view leaves out.
@@ -140,6 +146,7 @@ pub fn subject_withholds(path: &[&str], restrictions: &Restrictions) -> bool {
         ["accessor", member, ..] => {
             ACCESSOR_WITHHELD.contains(member) || restrictions.withholds_any(member)
         }
+        ["outcome", member, ..] => OUTCOME_WITHHELD.contains(member),
         ["query", member, ..] => QUERY_WITHHELD.contains(member),
         ["items", "origins", member, ..] => ORIGIN_WITHHELD.contains(member),
         _ => false,
@@ -161,6 +168,7 @@ pub fn subject_removals<'r>(at: &[&str], restricted: &'r [&'static str]) -> Vec<
             .chain(restricted)
             .copied()
             .collect(),
+        ["outcome"] => OUTCOME_WITHHELD.to_vec(),
         ["query"] => QUERY_WITHHELD.to_vec(),
         ["items", "origins"] => ORIGIN_WITHHELD.to_vec(),
         _ => Vec::new(),
@@ -259,6 +267,9 @@ pub fn subject_view(
         remove(accessor, &ACCESSOR_WITHHELD);
         let restricted: Vec<&str> = restrictions.members(&entry.accessor.kind).collect();
         remove(accessor, &restricted);
+    }
+    if let Some(outcome) = value.get_mut("outcome") {
+        remove(outcome, &OUTCOME_WITHHELD);
     }
     if let Some(query) = value.get_mut("query") {
         remove(query, &QUERY_WITHHELD);
@@ -359,6 +370,33 @@ mod tests {
                 "{steps:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_refusal_is_told_without_its_reason() {
+        let mut entry = serde_json::to_value(entry()).expect("a JSON form");
+        let mut reason = entry["outcome"]["result"].clone();
+        reason["value"] = "refused-excluded".into();
+        reason["defining_code"]["code_string"] = "refused-excluded".into();
+        entry["outcome"]["reason"] = reason;
+        entry["outcome"]["description"] =
+            serde_json::json!({ "_type": "DV_TEXT", "value": "exclusion 1 of EHR_ACCESS" });
+        let entry: AccessLogEntry = serde_json::from_value(entry).expect("the entry reads");
+        let view = subject_view(&entry, &Restrictions::default()).expect("the view");
+        assert!(view["outcome"].get("result").is_some(), "{view}");
+        assert!(!view.to_string().contains("exclu"), "{view}");
+        for member in ["reason", "description"] {
+            let path = ["outcome", member, "value"];
+            assert!(subject_withholds(&path, &Restrictions::default()));
+        }
+        assert!(!subject_withholds(
+            &["outcome", "result", "value"],
+            &Restrictions::default()
+        ));
+        assert_eq!(
+            subject_removals(&["outcome"], &[]),
+            ["reason", "description"]
+        );
     }
 
     /// The shared entry fixture: a professional's read, `person` its

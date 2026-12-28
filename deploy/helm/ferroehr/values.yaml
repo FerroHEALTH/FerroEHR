@@ -1498,7 +1498,7 @@ terminology:
     tag: ""
     # -- Image digest (`sha256:…`); wins over `tag`. Pinned by default, so an
     # install runs the exact image this chart was validated against.
-    digest: sha256:25f7f489e78a98acae5065c7b26b1a0c0b432873f2c0dadc6eae8112e921a6ae
+    digest: sha256:4bf813e57e35b3a5ccca2db2a1be1f8252e754750ec3528203b240b77d9aeed5
   service:
     # -- Service type. ClusterIP deliberately: the CDR is the only caller.
     type: ClusterIP
@@ -1513,9 +1513,13 @@ terminology:
     # that ConfigMap propagates into the volume while every running pod keeps
     # serving what it read at boot. Restart the workload yourself after such an
     # edit (`kubectl rollout restart deployment/<release>-terminology`).
+    # With `bridge.enabled`, leave HL7's code system `v3-ParticipationType` out
+    # of yours: FerroTERM then loads its own copy and refuses to start on two.
     existingConfigMap: ""
     # -- Directory the code systems are mounted at, read-only; it is what
-    # `FERROTERM__TERMINOLOGY__CODE_SYSTEMS` names.
+    # `FERROTERM__TERMINOLOGY__CODE_SYSTEMS` names. With `bridge.enabled` the
+    # chart adds `/usr/share/ferroterm/hl7v2`, the HL7 version 2 tables and maps
+    # of the FerroTERM image, which FerroBRIDGE asks for.
     mountPath: /etc/ferroterm/codesystems
   index:
     # -- Name of an EXISTING PersistentVolumeClaim holding a built index for a
@@ -1661,11 +1665,60 @@ bridge:
     tag: ""
     # -- Image digest (`sha256:…`); wins over `tag`. Pinned by default, so an
     # install runs the exact image this chart was validated against.
-    digest: sha256:7ff00e2def99fba5289e894334b313ed6e28a3cdbcf9b23ecdabb0f323ed0e99
+    digest: sha256:2bb9a2f0774d98843746555436de43edb301173a5e6caa18090ea6bedda3d51e
   service:
     # -- Service port. The Service is always ClusterIP and the container always
     # listens on 8080.
     port: 8080
+  # FerroBRIDGE's HL7 v2 listener (MLLP over TCP), for the laboratory and
+  # hospital systems that send HL7 v2 messages. An Ingress for HTTP does not
+  # carry MLLP, so the listener has a Service of its own.
+  # https://ferrobridge.eu/docs/operate/hl7v2-face.html
+  hl7v2:
+    # -- Open the HL7 v2 listener: port 2575 of the container, the Service
+    # `<release>-bridge-hl7v2` and a NetworkPolicy rule. Needs
+    # `config.facade.enabled`, `bridge.state` and a terminology server
+    # (`terminology.enabled`, or `config.terminology`), and at least one
+    # `ingressFrom` peer; the render is refused without any of them. Which
+    # application of which facility may send, and in which domain its patients
+    # are numbered, is not a value: you add each sender at FerroBRIDGE's
+    # operator API (`config.operator.enabled`), and until then every message is
+    # refused.
+    enabled: false
+    # -- The networks or pods the senders connect from, raw NetworkPolicyPeer
+    # entries admitted to the HL7 v2 port and to no other. REQUIRED while
+    # `enabled`. The schema refuses an empty peer and an empty selector inside
+    # one. Name each sender as narrowly as its address allows, such as
+    # `{ipBlock: {cidr: 192.0.2.10/32}}`.
+    ingressFrom: []
+    service:
+      # -- Service type: `ClusterIP` for senders inside the cluster,
+      # `LoadBalancer` or `NodePort` for senders outside it.
+      type: ClusterIP
+      # -- Service port. The container always listens on 2575.
+      port: 2575
+      # -- The node port, with `NodePort` or `LoadBalancer`. Empty lets the
+      # cluster choose one.
+      nodePort: null
+      # -- `Local` keeps the address a sender connects from, which the
+      # NetworkPolicy and the sender's `source_cidrs` in FerroBRIDGE both read;
+      # only a node that runs FerroBRIDGE then answers. With `Cluster` every
+      # sender can arrive under the address of a node. Not used by `ClusterIP`.
+      externalTrafficPolicy: Local
+      # -- Extra annotations, such as those of your load balancer.
+      annotations: {}
+    tls:
+      # -- Name of an EXISTING Secret with the listener's certificate chain
+      # (`tls.crt`), its private key (`tls.key`) and the CA the senders' client
+      # certificates chain to (`ca.crt`). With it every sender must present a
+      # client certificate. Empty, the listener speaks plain MLLP: anyone on the
+      # path can read and change the messages, and a sender is known by its
+      # network address alone. FerroBRIDGE reads a renewed certificate at its
+      # next start.
+      existingSecret: ""
+      # -- The oldest TLS version the listener speaks: `1.3`, or `1.2` for a
+      # sender that cannot speak TLS 1.3.
+      minVersion: "1.3"
   cdr:
     # -- Name of an EXISTING Secret holding the client secret of FerroBRIDGE's
     # OAuth client for this release's CDR, under the key `client_secret`.
@@ -1723,7 +1776,8 @@ bridge:
   # database: create one and a role that owns it on a PostgreSQL 19 server,
   # this release's or another, and give the chart its DSN. FerroBRIDGE
   # applies its own migrations at start. With a DSN the chart writes
-  # `[state]` and `[state.seal]`; without one it writes neither, and the
+  # `[state]`, `[state.seal]` and `[state.numbers]`; without one it writes
+  # none of them, and the
   # render is refused when `config.facade.enabled`, `config.inbound` or
   # `config.operator.enabled` needs the store.
   state:
@@ -1765,6 +1819,18 @@ bridge:
       keys:
         - id: chart-1
           secretKey: seal_key_chart_1
+    numbers:
+      # -- Name of an EXISTING Secret holding the key the patient numbers are
+      # sealed under, the base64 of 32 random bytes (`openssl rand -base64 32`)
+      # and none of the `seal` keys. Required with `seal.existingSecret`; empty
+      # otherwise, the chart generates the key once, in a Secret it never
+      # deletes and reuses on every upgrade. Back it up with the database.
+      existingSecret: ""
+      # -- The keys, newest first, as in `seal.keys`: `secretKey` is the key
+      # WITHIN the numbers Secret.
+      keys:
+        - id: chart-1
+          secretKey: numbers_key_chart_1
   # -- Further FerroBRIDGE configuration, rendered into its config.toml beside
   # the keys the chart writes (FerroBRIDGE's configuration reference:
   # https://ferrobridge.eu/docs/operate/configuration.html). FerroBRIDGE
@@ -1772,8 +1838,9 @@ bridge:
   # silent default. Refused at render: `cdr.endpoint`,
   # `server.listen`, `terminology` while `terminology.enabled` is on,
   # `mappings.directory` while `mappings.existingConfigMap` is set,
-  # `state.url`, `state.url_file` and `state.seal`, which
-  # `bridge.state` writes, and any secret-shaped key (a password, a token,
+  # `state.url`, `state.url_file`, `state.seal` and `state.numbers`, which
+  # `bridge.state` writes, `hl7v2.enabled`, `hl7v2.listen`, `hl7v2.tls` and
+  # `hl7v2.plain`, which `bridge.hl7v2` writes, and any secret-shaped key (a password, a token,
   # `cdm.url`, `state.url`), whose `_file` sibling takes a file you mount with
   # `extraVolumes`. With `facade.enabled` the render needs
   # `facade.custodian` (`name`, `identifier_system`, `identifier_value`) and
@@ -1890,10 +1957,10 @@ ferropix:
   image:
     # -- The FerroPIX release the pinned `digest` belongs to. The dependency
     # chart deploys the digest, and the Artifact Hub entry names this tag.
-    tag: "0.0.73"
+    tag: "0.0.74"
     # -- FerroPIX image digest of release `tag`. Pinned here so
     # the image this chart deploys is stated by this chart.
-    digest: "sha256:40c8835cac888e6f70ae731d96a3bd8e1a69ea546377a09e4101a4f0a14a4322"
+    digest: "sha256:7d66b5ae50e65f309ec7c676de4d786e844e414e388cd70e545d39daebe7a015"
   config:
     server:
       # -- FerroPIX's `[server] base_path`, read here to build the FHIR base the

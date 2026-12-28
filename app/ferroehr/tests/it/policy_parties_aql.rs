@@ -43,7 +43,7 @@ async fn rows(svc: &FerroEhrService, aql: &str) -> Result<Vec<Value>, ServiceErr
 
 /// The first cell of each row `aql` answers, as text.
 async fn first_cells(svc: &FerroEhrService, aql: &str) -> Vec<String> {
-    rows(svc, aql)
+    Box::pin(rows(svc, aql))
         .await
         .unwrap_or_else(|e| panic!("query {aql:?}: {e:?}"))
         .iter()
@@ -265,7 +265,7 @@ async fn fixture(svc: &FerroEhrService) -> Fixture {
         svc,
         PartyKind::Role,
         &system_client_under(
-            &template,
+            &template.id,
             "openEHR-DEMOGRAPHIC-ROLE.system_client-hospital.v1",
             agent,
         ),
@@ -485,7 +485,6 @@ pub(crate) async fn plan_of(
     )
     .expect("the AQL plans");
     let ctx = SqlCtx {
-        system_id: "policy.parties.test".to_owned(),
         ehr_ids: Vec::new(),
         ehr_scope_kind: EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),

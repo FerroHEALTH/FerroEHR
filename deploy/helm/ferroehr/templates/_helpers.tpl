@@ -751,7 +751,7 @@ FerroTERM is this line plus `terminology.image.digest` in values.yaml; the
 annotation is then checked against both rather than maintained a third time.
 */}}
 {{- define "ferroehr.terminologyPinnedVersion" -}}
-0.7.10
+0.8.6
 {{- end }}
 
 {{/*
@@ -815,6 +815,32 @@ the chart's own, unless the operator named one of theirs.
 {{- end }}
 
 {{/*
+The code systems FerroTERM loads: the mounted directory and, while FerroBRIDGE
+runs, the HL7 version 2 tables and maps the FerroTERM image carries, which
+FerroBRIDGE translates with (https://ferroterm.eu/docs/operate/hl7v2.html).
+*/}}
+{{- define "ferroehr.terminologyCodeSystemPaths" -}}
+{{- .Values.terminology.codeSystems.mountPath -}}
+{{- if .Values.bridge.enabled -}},/usr/share/ferroterm/hl7v2{{- end -}}
+{{- end }}
+
+{{/*
+The chart's own code-system files as ConfigMap data. FerroTERM refuses to start
+on two resources with one id, and its HL7 version 2 directory carries the code
+system of the care roles, so that file is left out while the directory is named.
+*/}}
+{{- define "ferroehr.terminologyCodeSystemFiles" -}}
+{{- $files := dict -}}
+{{- $bridge := .Values.bridge.enabled -}}
+{{- range $path, $content := .Files.Glob "files/terminology/*.json" -}}
+{{- if not (and $bridge (eq (base $path) "CodeSystem-v3-ParticipationType.json")) -}}
+{{- $_ := set $files (base $path) (toString $content) -}}
+{{- end -}}
+{{- end -}}
+{{- toYaml $files -}}
+{{- end }}
+
+{{/*
 The FerroBRIDGE workload's resource name: the release fullname plus a suffix,
 so its objects never collide with the CDR's and are obvious in `kubectl get`.
 */}}
@@ -859,7 +885,7 @@ entry in Chart.yaml to it. Bumping FerroBRIDGE is this line plus
 `bridge.image.digest` in values.yaml.
 */}}
 {{- define "ferroehr.bridgePinnedVersion" -}}
-0.0.43
+0.0.44
 {{- end }}
 
 {{/*
@@ -934,6 +960,15 @@ point inside it.
 /etc/ferrobridge/secrets/cdr
 {{- end }}
 
+{{- define "ferroehr.bridgeHl7v2TlsDir" -}}
+/etc/ferrobridge/secrets/hl7v2-tls
+{{- end }}
+
+{{- /* The Service of the HL7 v2 listener, apart from FerroBRIDGE's HTTP one. */}}
+{{- define "ferroehr.bridgeHl7v2Fullname" -}}
+{{- printf "%s-hl7v2" (include "ferroehr.bridgeFullname" . | trunc 57 | trimSuffix "-") }}
+{{- end }}
+
 {{- define "ferroehr.bridgeMappingsDir" -}}
 /etc/ferrobridge/mappings
 {{- end }}
@@ -965,6 +1000,14 @@ specification governs this: FerroEHR's own design.
 
 {{- define "ferroehr.bridgeSealDir" -}}
 /etc/ferrobridge/secrets/state-seal
+{{- end }}
+
+{{- define "ferroehr.bridgeNumbersSecret" -}}
+{{- .Values.bridge.state.numbers.existingSecret | default (printf "%s-state-numbers" (include "ferroehr.bridgeFullname" .)) -}}
+{{- end }}
+
+{{- define "ferroehr.bridgeNumbersDir" -}}
+/etc/ferrobridge/secrets/state-numbers
 {{- end }}
 
 {{- define "ferroehr.bridgeStateCaDir" -}}
@@ -1151,8 +1194,11 @@ config.auth.issuer names, or one of kind `federation`.
 {{- if hasKey (dig "server" (dict) $config) "listen" -}}
 {{- $owned = append $owned "bridge.config.server.listen (the image listens on 0.0.0.0:8080, which the Service, the probes and the NetworkPolicy name)" -}}
 {{- end -}}
+{{- range $key := list "enabled" "listen" "tls" "plain" -}}
+{{- if hasKey (dig "hl7v2" (dict) $config) $key -}}{{- $owned = append $owned (printf "bridge.config.hl7v2.%s (bridge.hl7v2 writes the listener together with its port, its Service and its NetworkPolicy rule)" $key) -}}{{- end -}}
+{{- end -}}
 {{- $stateConfig := dig "state" (dict) $config -}}
-{{- range $key := list "url_file" "seal" -}}
+{{- range $key := list "url_file" "seal" "numbers" -}}
 {{- if hasKey $stateConfig $key -}}{{- $owned = append $owned (printf "bridge.config.state.%s (bridge.state writes the store's DSN and keys)" $key) -}}{{- end -}}
 {{- end -}}
 {{- $facade := dig "facade" (dict) $config -}}
@@ -1175,6 +1221,28 @@ config.auth.issuer names, or one of kind `federation`.
 {{- if $owned -}}
 {{- fail (printf "bridge.config sets a key the chart already writes into FerroBRIDGE's config.toml, and an injection that overwrites cannot be told apart from one that agrees: %s. Drop the key." (join "; " $owned)) -}}
 {{- end -}}
+{{- /* The HL7 v2 listener writes through the facade and translates every
+       table value on the terminology server, so FerroBRIDGE refuses to start
+       on `[hl7v2] enabled` without either
+       (https://ferrobridge.eu/docs/operate/hl7v2-face.html#turning-it-on). */ -}}
+{{- if $.Values.bridge.hl7v2.enabled -}}
+{{- $missing := list -}}
+{{- if not $facadeOn -}}{{- $missing = append $missing "bridge.config.facade.enabled=true" -}}{{- end -}}
+{{- if not (or $.Values.terminology.enabled (hasKey $config "terminology")) -}}{{- $missing = append $missing "terminology.enabled=true, or bridge.config.terminology for a server of your own" -}}{{- end -}}
+{{- if $missing -}}
+{{- fail (printf "bridge.hl7v2.enabled=true needs FerroBRIDGE's FHIR facade, which its messages are written through, and a terminology server, which translates every HL7 table value: set %s." (join "; " $missing)) -}}
+{{- end -}}
+{{- $hl7v2 := deepCopy (dig "hl7v2" (dict) $config) -}}
+{{- $_ := set $hl7v2 "enabled" true -}}
+{{- if $.Values.bridge.hl7v2.tls.existingSecret -}}
+{{- $dir := include "ferroehr.bridgeHl7v2TlsDir" $ -}}
+{{- $_ := set $hl7v2 "listen" "0.0.0.0:2575" -}}
+{{- $_ := set $hl7v2 "tls" (dict "certificate_file" (printf "%s/tls.crt" $dir) "key_file" (printf "%s/tls.key" $dir) "client_ca_file" (printf "%s/ca.crt" $dir) "min_version" $.Values.bridge.hl7v2.tls.minVersion) -}}
+{{- else -}}
+{{- $_ := set $hl7v2 "plain" (dict "bind" "0.0.0.0:2575") -}}
+{{- end -}}
+{{- $_ := set $config "hl7v2" $hl7v2 -}}
+{{- end -}}
 {{- /* The state store and the facade's two required tables, conditioned as
        FerroBRIDGE itself conditions them (its configuration reference:
        [state], [identity_source], [facade.custodian]). No specification
@@ -1191,6 +1259,17 @@ config.auth.issuer names, or one of kind `federation`.
 {{- $keys = append $keys (dict "id" $key.id "key_file" (printf "%s/%s" (include "ferroehr.bridgeSealDir" $) $key.secretKey)) -}}
 {{- end -}}
 {{- $_ := set $state "seal" (dict "lookup_key_file" (printf "%s/%s" (include "ferroehr.bridgeSealDir" $) $.Values.bridge.state.seal.lookupKeySecretKey) "keys" $keys) -}}
+{{- /* A release that owns its seal keys owns this one too: `helm template`,
+       which such a release is often rendered with, finds no earlier Secret and
+       would write a new key each time. */ -}}
+{{- if and $.Values.bridge.state.seal.existingSecret (not $.Values.bridge.state.numbers.existingSecret) -}}
+{{- fail "bridge.state.seal.existingSecret names your own keys and bridge.state.numbers.existingSecret names none: FerroBRIDGE seals the patient number each composition came in under with a key of its own. Make it with `openssl rand -base64 32`, put it in a Secret under bridge.state.numbers.keys[].secretKey, name that Secret in bridge.state.numbers.existingSecret, and back it up with the database." -}}
+{{- end -}}
+{{- $numbers := list -}}
+{{- range $key := $.Values.bridge.state.numbers.keys -}}
+{{- $numbers = append $numbers (dict "id" $key.id "key_file" (printf "%s/%s" (include "ferroehr.bridgeNumbersDir" $) $key.secretKey)) -}}
+{{- end -}}
+{{- $_ := set $state "numbers" (dict "keys" $numbers) -}}
 {{- $_ := set $config "state" $state -}}
 {{- else if $needsState -}}
 {{- fail (printf "%s needs FerroBRIDGE's state store and bridge.state names none: create a PostgreSQL 19 database and a role that owns it, put its DSN in a Secret, and name it in bridge.state.existingSecret (bridge.state.url only for a test)." (join ", " $needsState)) -}}

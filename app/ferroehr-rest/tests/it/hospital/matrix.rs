@@ -27,7 +27,7 @@ enum Resource {
     Directory,
     ItemTag,
     Contribution,
-    Subject,
+    Status,
     Export,
 }
 
@@ -164,7 +164,7 @@ fn uri(world: &World, resource: Resource) -> String {
         Resource::Directory => format!("{BASE}/ehr/{ehr}/directory"),
         Resource::ItemTag => format!("{BASE}/ehr/{ehr}/composition/{}/tags", vitals.vo),
         Resource::Contribution => format!("{BASE}/ehr/{ehr}/contribution/{}", world.contribution),
-        Resource::Subject => format!("{EXT}/ehr/{ehr}/subject"),
+        Resource::Status => format!("{BASE}/ehr/{ehr}/ehr_status"),
         Resource::Export => format!("{EXT}/message/export/{ehr}"),
     }
 }
@@ -311,7 +311,7 @@ async fn every_caller_against_every_resource_matches_the_table() {
             Resource::Directory,
             Resource::ItemTag,
             Resource::Contribution,
-            Resource::Subject,
+            Resource::Status,
         ] {
             let label = format!("{} {resource:?}", row.caller);
             let answer = ask(

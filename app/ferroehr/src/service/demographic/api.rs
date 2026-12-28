@@ -22,6 +22,7 @@ use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::VoId;
 use crate::service::FerroEhrService;
+use crate::service::content::Content;
 use crate::service::datetime::parse_at_time;
 use crate::service::demographic::care_relationship::RelationshipRead;
 use crate::service::demographic::precondition::Precondition;
@@ -31,7 +32,7 @@ use crate::service::demographic::types::PartyKind;
 use crate::service::ehr::tags::tag_target_tail;
 use crate::service::response::{RawServiceResponse, ResourceMeta, ServiceResponse};
 use crate::service::version_update::WriteRequest;
-use crate::versioning::body::Body;
+use crate::versioning::Kind;
 use crate::versioning::envelope::ContributionText;
 use crate::versioning::object_version_id::{TreeId, UidAddress};
 use openehr_rm::prelude::{Party, PartyRelationship};
@@ -55,7 +56,22 @@ impl FerroEhrService {
         kind: PartyKind,
         request: WriteRequest<Party>,
     ) -> Result<ServiceResponse, ServiceError> {
-        self.commit_new_party(kind, request.map(Body::from))
+        self.party_create_content(kind, request.map(Content::Read))
+            .await
+    }
+
+    /// [`Self::party_create`] of the content its door read, which a draft may
+    /// lack mandatory values of.
+    ///
+    /// # Errors
+    /// As [`Self::party_create`].
+    pub async fn party_create_content(
+        &self,
+        kind: PartyKind,
+        request: WriteRequest<Content<Party>>,
+    ) -> Result<ServiceResponse, ServiceError> {
+        let request = request.into_body(support::kind_of(kind))?;
+        self.commit_new_party(kind, request)
             .await
             .map_err(ServiceError::flattened)
     }
@@ -86,8 +102,9 @@ impl FerroEhrService {
         version_at_time: Option<String>,
     ) -> Result<(RawServiceResponse, SourceRelationships), ServiceError> {
         let pinned = address.tree().is_some() || version_at_time.is_some();
-        let (vo_id, version, at) = self.gated_address(address, version_at_time).await?;
-        let mut resp = self.read_party_raw(kind, vo_id, version, at).await?;
+        let vo_id = address.vo_id;
+        let at = self.gated_at(vo_id, version_at_time.as_deref()).await?;
+        let mut resp = self.read_party_raw(kind, vo_id, address.tree(), at).await?;
         let Some(meta) = resp.meta.as_mut() else {
             return Ok((resp, SourceRelationships::default()));
         };
@@ -123,7 +140,24 @@ impl FerroEhrService {
         precondition: Precondition,
         request: WriteRequest<Party>,
     ) -> Result<ServiceResponse, ServiceError> {
-        self.commit_party_update((kind, vo_id), precondition, request.map(Body::from))
+        self.party_update_content(kind, vo_id, precondition, request.map(Content::Read))
+            .await
+    }
+
+    /// [`Self::party_update`] of the content its door read, which a draft may
+    /// lack mandatory values of.
+    ///
+    /// # Errors
+    /// As [`Self::party_update`].
+    pub async fn party_update_content(
+        &self,
+        kind: PartyKind,
+        vo_id: VoId,
+        precondition: Precondition,
+        request: WriteRequest<Content<Party>>,
+    ) -> Result<ServiceResponse, ServiceError> {
+        let request = request.into_body(support::kind_of(kind))?;
+        self.commit_party_update((kind, vo_id), precondition, request)
             .await
             .map_err(ServiceError::flattened)
     }
@@ -363,35 +397,23 @@ impl FerroEhrService {
         &self,
         request: WriteRequest<PartyRelationship>,
     ) -> Result<ServiceResponse, ServiceError> {
-        self.create_relationship(request.map(Body::from))
+        self.party_relationship_create_content(request.map(Content::Read))
             .await
-            .map_err(ServiceError::flattened)
     }
 
-    /// Read a relationship by uid-based id, optionally time-travelled to
-    /// `version_at_time`. A deleted current version reads `Null` (→ `204`).
+    /// [`Self::party_relationship_create`] of the content its door read, which
+    /// a draft may lack mandatory values of.
     ///
     /// # Errors
-    /// - [`ServiceError`] mapped from `404`: a care relationship the running
-    ///   request may not read, decided per subject as the care relationship
-    ///   resources decide it ([`RelationshipRead::care`] names each subject a
-    ///   readable one reveals).
-    /// - [`ServiceError::Forbidden`] (`403`) — a policy party and a caller who is
-    ///   no administrator.
-    /// - [`ServiceError`] `precondition_violation` — `version_at_time` does not
-    ///   parse.
-    /// - [`ServiceError`] mapped from `404` — unknown id, wrong kind, or no version
-    ///   at the requested version/instant.
-    /// - [`ServiceError`] on a storage/database fault during the read.
-    pub async fn party_relationship_get(
+    /// As [`Self::party_relationship_create`].
+    pub async fn party_relationship_create_content(
         &self,
-        address: UidAddress,
-        version_at_time: Option<String>,
-    ) -> Result<RelationshipRead, ServiceError> {
-        let (vo_id, version, at) = self.gated_address(address, version_at_time).await?;
-        let body = self.read_relationship(vo_id, version, at).await?;
-        let care = self.relationship_revealed(vo_id, Some(&body.body)).await?;
-        Ok(RelationshipRead { body, care })
+        request: WriteRequest<Content<PartyRelationship>>,
+    ) -> Result<ServiceResponse, ServiceError> {
+        let request = request.into_body(Kind::PartyRelationship)?;
+        self.create_relationship(request)
+            .await
+            .map_err(ServiceError::flattened)
     }
 
     /// Update a relationship under a mandatory `If-Match` precondition
@@ -411,7 +433,23 @@ impl FerroEhrService {
         precondition: Precondition,
         request: WriteRequest<PartyRelationship>,
     ) -> Result<ServiceResponse, ServiceError> {
-        self.commit_relationship_update(vo_id, precondition, request.map(Body::from))
+        self.party_relationship_update_content(vo_id, precondition, request.map(Content::Read))
+            .await
+    }
+
+    /// [`Self::party_relationship_update`] of the content its door read, which
+    /// a draft may lack mandatory values of.
+    ///
+    /// # Errors
+    /// As [`Self::party_relationship_update`].
+    pub async fn party_relationship_update_content(
+        &self,
+        vo_id: VoId,
+        precondition: Precondition,
+        request: WriteRequest<Content<PartyRelationship>>,
+    ) -> Result<ServiceResponse, ServiceError> {
+        let request = request.into_body(Kind::PartyRelationship)?;
+        self.commit_relationship_update(vo_id, precondition, request)
             .await
             .map_err(ServiceError::flattened)
     }
@@ -483,20 +521,6 @@ impl FerroEhrService {
             .relationship_revealed(vo_id, body.body.get("data"))
             .await?;
         Ok(RelationshipRead { body, care })
-    }
-
-    /// The versioned object and tree position `address` names, with the
-    /// instant `version_at_time` names, once its read passes
-    /// [`Self::policy_read_gate`].
-    async fn gated_address(
-        &self,
-        address: UidAddress,
-        version_at_time: Option<String>,
-    ) -> Result<(VoId, Option<TreeId>, Option<jiff::Timestamp>), ServiceError> {
-        let at = self
-            .gated_at(address.vo_id, version_at_time.as_deref())
-            .await?;
-        Ok((address.vo_id, address.tree(), at))
     }
 
     /// The instant `version_at_time` names, once the read of `vo_id` passes

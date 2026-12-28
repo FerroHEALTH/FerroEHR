@@ -58,7 +58,6 @@ fn plan_err(q: &str) -> AqlError {
 fn build_sql(q: &str) -> ferroehr::aql::sql::PreparedQuery {
     let ir = plan_ok(q);
     let ctx = ferroehr::aql::sql::SqlCtx {
-        system_id: "sys.example.com".to_owned(),
         ehr_ids: Vec::new(),
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),
@@ -98,7 +97,7 @@ fn an_attestation_path_resolves_against_attestation() {
         .as_ref()
         .expect("the attestations predicate");
     assert_eq!(pred.standard.len(), 1);
-    assert_eq!(pred.standard[0].path, ["is_pending"]);
+    assert_eq!(pred.standard[0].path.names, ["is_pending"]);
 }
 
 /// The two ATTESTATION attributes of a commit audit resolve to version
@@ -224,7 +223,7 @@ fn first_cells(rows: &[Value]) -> Vec<String> {
 
 /// Commit the COMPOSITION `data` through a CONTRIBUTION whose member carries
 /// `attestations` at committal (`UPDATE_VERSION.attestations`).
-async fn commit_with(
+pub(crate) async fn commit_with(
     svc: &FerroEhrService,
     ehr: EhrId,
     data: Value,
@@ -250,7 +249,13 @@ async fn commit_with(
 
 /// Attest `ovid` after committal: a `666|attestation|` CONTRIBUTION that adds
 /// an ATTESTATION to the existing version, completed or pending.
-async fn attest(svc: &FerroEhrService, ehr: EhrId, ovid: &str, reason: &str, is_pending: bool) {
+pub(crate) async fn attest(
+    svc: &FerroEhrService,
+    ehr: EhrId,
+    ovid: &str,
+    reason: &str,
+    is_pending: bool,
+) {
     let contribution = json!({
         "versions": [{
             "preceding_version_uid": { "value": ovid },

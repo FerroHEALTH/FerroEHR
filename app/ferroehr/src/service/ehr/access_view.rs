@@ -49,25 +49,29 @@ impl SettingsView {
     }
 }
 
-/// Removes the marking from the `settings` of `object`, an `EHR_ACCESS`.
-pub fn redact_object(object: &mut Value) {
-    if let Some(settings) = object.get_mut("settings") {
-        redact_settings(settings);
-    }
+/// Removes the members `withheld` from the `settings` of `object`, an
+/// `EHR_ACCESS`; whether it held one of them.
+pub fn leave_out_of_object(object: &mut Value, withheld: &[&str]) -> bool {
+    object
+        .get_mut("settings")
+        .is_some_and(|settings| leave_out(settings, withheld))
 }
 
-/// Removes the marking from `settings`, an `ACCESS_CONTROL_SETTINGS`.
-pub fn redact_settings(settings: &mut Value) {
-    if let Some(members) = settings.as_object_mut() {
-        members.remove(MARKING);
-    }
+/// Removes the members `withheld` from `settings`, an
+/// `ACCESS_CONTROL_SETTINGS`; whether it held one of them.
+pub fn leave_out(settings: &mut Value, withheld: &[&str]) -> bool {
+    settings.as_object_mut().is_some_and(|members| {
+        let held = members.len();
+        members.retain(|name, _| !withheld.contains(&name.as_str()));
+        members.len() < held
+    })
 }
 
 /// Removes the marking from the `data` of `version`, a `VERSION` of an
 /// `EHR_ACCESS`, and its `signature`, which does not sign what is served.
 pub fn redact_version(version: &mut Value) {
     if let Some(data) = version.get_mut("data") {
-        redact_object(data);
+        leave_out_of_object(data, &[MARKING]);
     }
     if let Some(members) = version.as_object_mut() {
         members.remove("signature");
@@ -90,7 +94,7 @@ mod tests {
     #[test]
     fn a_redacted_object_keeps_every_setting_but_the_marking() {
         let mut served = object();
-        redact_object(&mut served);
+        leave_out_of_object(&mut served, &[MARKING]);
         assert_eq!(
             served,
             json!({ "_type": "EHR_ACCESS", "settings": {
@@ -110,7 +114,7 @@ mod tests {
     #[test]
     fn an_object_without_settings_is_left_as_it_is() {
         let mut served = json!({ "_type": "EHR_ACCESS" });
-        redact_object(&mut served);
+        leave_out_of_object(&mut served, &[MARKING]);
         assert_eq!(served, json!({ "_type": "EHR_ACCESS" }));
     }
 

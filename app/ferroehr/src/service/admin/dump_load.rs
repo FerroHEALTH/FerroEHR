@@ -93,6 +93,7 @@ use crate::storage::dump_repo::{
 use crate::storage::error::StorageError;
 use crate::storage::{node_write, version_repo};
 use crate::system_log::event::EventActionCode;
+use crate::versioning::Kind;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::object_version_id::{TreeId, object_version_id};
 use crate::versioning::wire::{OriginalVersionParts, build_original_version, contribution_ref};
@@ -105,7 +106,7 @@ const DELETED_LIFECYCLE: &str = crate::versioning::lifecycle::state::DELETED;
 /// The lowest `archive_version` this server can read.
 ///
 /// Archives `1` and `2` carry a validity interval and no `committed_at`, so
-/// they are refused by version, naming the remedy.
+/// they are refused by version.
 const ARCHIVE_VERSION_FLOOR: u32 = 3;
 
 /// The archive manifest (`manifest.json`) — enough to read the segments back.
@@ -937,7 +938,8 @@ impl DemographicRecord {
 /// The version's inline `body` gives way to the entry reference; `audits` and
 /// `attestations` are those of the record that holds the versions. A
 /// logically-deleted version stores no content, so it gets no document (its
-/// `body` is already `null` and its `body_entry` stays `None`).
+/// `body` is already `null` and its `body_entry` stays `None`), and a draft that
+/// typed RM does not read keeps its `body`, whatever it lacks.
 ///
 /// # Errors
 /// [`ServiceError`] `exception` on a codec failure or a version whose commit audit
@@ -964,6 +966,14 @@ fn externalize_versions(
             ServiceError::fault("a version names a commit audit the exported record does not carry")
         })?;
         let envelope = original_version_envelope(v, audit, &attestation_rows)?;
+        // NOTE: ITS-REST overview, XML Format: a document conforms to the published XSDs, which a
+        // draft typed RM does not read cannot, so it stays inline in its record.
+        if crate::versioning::lifecycle::state::may_lack_values(&v.lifecycle_state)
+            && !Kind::from_type(&v.kind)
+                .is_some_and(|kind| crate::versioning::body::reads(kind, &v.body))
+        {
+            continue;
+        }
         let document = version_document(&v.kind, &envelope)?;
         let name = version_entry_name(&object_version_id(
             v.vo_id,
@@ -1023,8 +1033,9 @@ fn resolve_versions(
     for v in versions {
         let Some(entry) = v.body_entry.clone() else {
             // A logically-deleted version legitimately has no document; a live
-            // one without an entry reference is a truncated skeleton.
-            if v.lifecycle_state == DELETED_LIFECYCLE {
+            // one with neither an entry reference nor its body, which a draft
+            // that has no XML form keeps, is a truncated skeleton.
+            if v.lifecycle_state == DELETED_LIFECYCLE || !v.body.is_null() {
                 continue;
             }
             return Err(format!(
@@ -1083,8 +1094,8 @@ impl FerroEhrService {
     /// - [`ServiceError::BadRequest`] of [`Malformed::Archive`] (`400`) — the
     ///   container or the manifest is truncated or does not parse, or it
     ///   declares a logical format that names no `EXPORT_FORMAT` member.
-    /// - `precondition_violation` (`400`) — the archive predates the storage
-    ///   rewrite (an `archive_version` below the floor this server reads).
+    /// - `precondition_violation` (`400`) — the archive is of a version before
+    ///   6 (an `archive_version` below the floor this server reads).
     pub fn prepare_load(file_sys_loc: &str) -> Result<PreparedLoad, ServiceError> {
         let dir = PathBuf::from(file_sys_loc);
         // The caller names no format, so the container is detected from what the
@@ -1101,11 +1112,8 @@ impl FerroEhrService {
             serde_json::from_slice(&manifest_bytes).map_err(unread)?;
         if archive_version < ARCHIVE_VERSION_FLOOR {
             return Err(ServiceError::precondition(format!(
-                "archive declares archive_version {archive_version}, which predates the storage rewrite (this \
-                 server reads {ARCHIVE_VERSION_FLOOR} and above): its version records carry a \
-                 validity interval where this server expects the commit instant validity is now \
-                 derived from, so there is nothing to load in place. Load the archive into the \
-                 release that wrote it and export it again, or keep it as the record it is."
+                "archive declares archive_version {archive_version}, and this server reads \
+                 {ARCHIVE_VERSION_FLOOR} and above: a FerroEHR version before 6 wrote it"
             )));
         }
         let manifest: Manifest = serde_json::from_slice(&manifest_bytes).map_err(unread)?;
@@ -1491,12 +1499,12 @@ async fn load_versions(
     versions: Vec<VersionRecord>,
 ) -> Result<(), ServiceError> {
     for v in &versions {
-        let kind = crate::versioning::Kind::from_type(&v.kind);
+        let kind = Kind::from_type(&v.kind);
         let clinical = kind.is_some_and(|kind| !kind.is_demographic());
         if clinical && !v.body.is_null() {
             privacy.enforce(&v.kind, &v.body)?;
         }
-        if kind == Some(crate::versioning::Kind::Composition) && !v.body.is_null() {
+        if kind == Some(Kind::Composition) && !v.body.is_null() {
             crate::versioning::episode::placed(&v.body)?;
         }
     }

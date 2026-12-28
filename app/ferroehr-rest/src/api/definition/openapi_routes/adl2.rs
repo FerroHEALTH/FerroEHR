@@ -232,7 +232,20 @@ guarded_handler! {
                                     `Preference-Applied` header in the response … to \
                                     indicate that the client's preference has been \
                                     honored\" (`Requests_and_responses.md` \
-                                    §\"Representation details negotiation\").")
+                                    §\"Representation details negotiation\")."),
+                    ("ferroehr-notices" = String,
+                     description = "OUR EXTENSION (no openEHR spec governs it): how many \
+                                    term bindings of the artefact nobody could verify, as \
+                                    `not-checked=<count>`; absent when there is none."),
+                    ("ferroehr-unverified-bindings" = String,
+                     description = "OUR EXTENSION: those bindings, a list of structured \
+                                    field strings (RFC 9651), each the bound term with the \
+                                    `key` it is bound to, its `terminology`, the code \
+                                    `system` asked about and the `reason`: \
+                                    `no-terminology-server`, `unreachable` or \
+                                    `unknown-to-server`. AOM2 `VETDF` asks for this \
+                                    warning. A long list is cut at 4 KiB, and \
+                                    `ferroehr-notices` still counts all.")
                 ),
                 content(
                     (String = "text/plain", example = r#"operational_template (adl_version=2.0.6; rm_release=1.0.2; generated)

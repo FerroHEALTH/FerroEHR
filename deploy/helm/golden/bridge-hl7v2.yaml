@@ -1,0 +1,1257 @@
+---
+# Source: ferroehr/templates/bridge.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ferroehr-bridge
+  annotations:
+    kubernetes.io/description: >-
+      Ingress for FerroBRIDGE: only its HTTP port, and only from the bridge.networkPolicy.ingressFrom peers, and its HL7 v2 port, only from the bridge.hl7v2.ingressFrom peers. Egress admits this release's CDR, its FerroTERM, the bridge.networkPolicy.extraEgress rules and DNS.
+  labels:
+    helm.sh/chart: ferroehr-45.0.0-rc18
+    app.kubernetes.io/name: ferroehr-bridge
+    app.kubernetes.io/instance: ferroehr
+    app.kubernetes.io/version: "6.0.0-rc18"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: ferroehr
+    app.kubernetes.io/component: bridge
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: ferroehr-bridge
+      app.kubernetes.io/instance: ferroehr
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              ferrobridge.example/client: "true"
+      ports:
+        - protocol: TCP
+          port: 8080
+    - from:
+        - ipBlock:
+            cidr: 192.0.2.10/32
+      ports:
+        - protocol: TCP
+          port: 2575
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ferroehr
+              app.kubernetes.io/instance: ferroehr
+      ports:
+        - protocol: TCP
+          port: 8080
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ferroehr-terminology
+              app.kubernetes.io/instance: ferroehr
+      ports:
+        - protocol: TCP
+          port: 8080
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - ports:
+      - port: 443
+        protocol: TCP
+      - port: 5432
+        protocol: TCP
+
+---
+# Source: ferroehr/templates/networkpolicy.yaml
+# Ingress policy for the ferroehr pods, admitting traffic ONLY to the API port
+# (and the management port when it runs on its own listener). Every other inbound
+# port is denied. A PHI workload should never be reachable on anything but its
+# serving port.
+#
+# PORTS are narrowed unconditionally; SOURCES only when networkPolicy.ingressFrom
+# is set. An ingress rule with no `from` admits every source — other namespaces
+# and off-cluster clients included
+# (https://kubernetes.io/docs/concepts/services-networking/network-policies/ —
+# "If no ... from is specified ... it allows all traffic"). So there are three
+# states, and the third exists because the first two look identical in every
+# summary of the policy:
+#   ingressFrom set                              → sources narrowed to those peers
+#   ingressFrom empty, ingressAllowAll true      → EVERY source admitted (shipped)
+#   ingressFrom empty, ingressAllowAll false     → refused at render, below
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ferroehr
+  annotations:
+    kubernetes.io/description: >-
+      Ingress for the CDR: only the API port (and the management port when enabled), but from EVERY source — this policy narrows ports, NOT sources (networkPolicy.ingressAllowAll=true). Set networkPolicy.ingressFrom for a PHI workload.
+  labels:
+    helm.sh/chart: ferroehr-45.0.0-rc18
+    app.kubernetes.io/name: ferroehr
+    app.kubernetes.io/instance: ferroehr
+    app.kubernetes.io/version: "6.0.0-rc18"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: ferroehr
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: ferroehr
+      app.kubernetes.io/instance: ferroehr
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - port: http
+          protocol: TCP
+
+---
+# Source: ferroehr/templates/terminology.yaml
+# FerroTERM's policy is the one place in this chart where ingress is narrowed by
+# DEFAULT rather than by an operator's list: its caller is known — the CDR's
+# pods — so there is no state in which admitting every source is the right
+# answer, and none is offered. That is the licence posture above expressed as a
+# policy object rather than as advice.
+#
+# Egress carries DNS and nothing else: FerroTERM opens no outbound connection of
+# its own, and without DNS a policy'd pod cannot resolve the cluster's own names,
+# which fails in a way that reads as the server being wedged.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ferroehr-terminology
+  annotations:
+    kubernetes.io/description: >-
+      Ingress for FerroTERM: only its HTTP port, and only from the CDR's pods, FerroBRIDGE's pods. Egress admits DNS only.
+  labels:
+    helm.sh/chart: ferroehr-45.0.0-rc18
+    app.kubernetes.io/name: ferroehr-terminology
+    app.kubernetes.io/instance: ferroehr
+    app.kubernetes.io/version: "6.0.0-rc18"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: ferroehr
+    app.kubernetes.io/component: terminology
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: ferroehr-terminology
+      app.kubernetes.io/instance: ferroehr
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        # The CDR, by pod selector. The CDR carries its own
+        # `app.kubernetes.io/name`, so this selects the server's pods and
+        # nothing else in the release.
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ferroehr
+              app.kubernetes.io/instance: ferroehr
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ferroehr-bridge
+              app.kubernetes.io/instance: ferroehr
+      ports:
+        # 8080 is the CONTAINER port, not terminology.service.port: `port`
+        # "represents the port on the given protocol. This can either be a
+        # numerical or named port on a pod"
+        # (https://kubernetes.io/docs/reference/kubernetes-api/policy-resources/network-policy-v1/,
+        # NetworkPolicyPort) — the pod's, after the Service's translation. The
+        # CDR's matching egress rule carries the same number for the same
+        # reason.
+        - protocol: TCP
+          port: 8080
+  egress:
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+
+---
+# Source: ferroehr/templates/poddisruptionbudget.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: ferroehr
+  annotations:
+    kubernetes.io/description: >-
+      Keeps the CDR available during voluntary disruption (node drains, cluster upgrades). AlwaysAllow lets a drain evict already-unhealthy pods rather than waiting for them to recover.
+  labels:
+    helm.sh/chart: ferroehr-45.0.0-rc18
+    app.kubernetes.io/name: ferroehr
+    app.kubernetes.io/instance: ferroehr
+    app.kubernetes.io/version: "6.0.0-rc18"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: ferroehr
+spec:
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ferroehr
+      app.kubernetes.io/instance: ferroehr
+
+---
+# Source: ferroehr/templates/bridge.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ferroehr-bridge
+  labels:
+    helm.sh/chart: ferroehr-45.0.0-rc18
+    app.kubernetes.io/name: ferroehr-bridge
+    app.kubernetes.io/instance: ferroehr
+    app.kubernetes.io/version: "6.0.0-rc18"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: ferroehr
+    app.kubernetes.io/component: bridge
+automountServiceAccountToken: false
+---
+# Source: ferroehr/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ferroehr
+  labels:
+    helm.sh/chart: ferroehr-45.0.0-rc18
+    app.kubernetes.io/name: ferroehr
+    app.kubernetes.io/instance: ferroehr
+    app.kubernetes.io/version: "6.0.0-rc18"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: ferroehr
+automountServiceAccountToken: false
+
+---
+# Source: ferroehr/templates/terminology.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ferroehr-terminology
+  labels:
+    helm.sh/chart: ferroehr-45.0.0-rc18
+    app.kubernetes.io/name: ferroehr-terminology
+    app.kubernetes.io/instance: ferroehr
+    app.kubernetes.io/version: "6.0.0-rc18"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: ferroehr
+    app.kubernetes.io/component: terminology
+automountServiceAccountToken: false
+---
+# Source: ferroehr/templates/secret.yaml
+# Chart-managed Secret. In production prefer database.existingSecret (and an
+# external secret store / IRSA for the rest); anything set here is rendered from
+# values, so keep it out of committed values.
+#
+# Two key shapes live here, and the difference is deliberate. A key spelled
+# `<config.path>` is MOUNTED as a read-only file and reached through the config
+# tree's `*_file` sibling — the posture the OWASP Kubernetes Security Cheat Sheet
+# asks for, since an environment variable is readable through /proc/<pid>/environ
+# and inherited by every child process
+# (https://cheatsheetseries.owasp.org/cheatsheets/Kubernetes_Security_Cheat_Sheet.html).
+# A key spelled `FERROEHR__…` is injected as an environment VALUE. Only two are
+# left in that form — `audit.fhir_feed.endpoint.url` and `record.multimedia.s3.access_key_id`, the
+# remaining config keys with no `*_file` sibling. The DSN moved to a file once
+# the server gained `database.url_file`.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: ferroehr-env
+  labels:
+    helm.sh/chart: ferroehr-45.0.0-rc18
+    app.kubernetes.io/name: ferroehr
+    app.kubernetes.io/instance: ferroehr
+    app.kubernetes.io/version: "6.0.0-rc18"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: ferroehr
+type: Opaque
+stringData:
+  auth.basic.users.clinician.password_hash: "$argon2id$v=19$m=19456,t=2,p=1$ZmVycm9laHJEZXZTYWx0$be5nPwWjfUl1qvSrvkvqvdMOuCgM0VFcN/VN4MFLjT8"
+
+---
+# Source: ferroehr/templates/bridge.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ferroehr-bridge
+  annotations:
+    kubernetes.io/description: >-
+      FerroBRIDGE's config.toml. It names FerroBRIDGE's OAuth client for the CDR and the path of its client secret, a file mounted from bridge.cdr.existingSecret, and carries no secret value itself.
+  labels:
+    helm.sh/chart: ferroehr-45.0.0-rc18
+    app.kubernetes.io/name: ferroehr-bridge
+    app.kubernetes.io/instance: ferroehr
+    app.kubernetes.io/version: "6.0.0-rc18"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: ferroehr
+    app.kubernetes.io/component: bridge
+data:
+  config.toml: |
+    [auth]
+      [auth.issuer]
+        [auth.issuer.callers]
+          issuer = "https://idp.example.org"
+    
+    [cdr]
+      [cdr.endpoint]
+        url = "http://ferroehr:8080/ferroehr/rest/openehr/v1"
+        [cdr.endpoint.credentials]
+          [cdr.endpoint.credentials.oauth]
+            audience = "ferroehr-machines"
+            client_id = "ferrobridge"
+            client_secret_file = "/etc/ferrobridge/secrets/cdr/client_secret"
+            issuer = "https://machines.example.org/realms/ferroehr"
+            scope = "system/template-*.cr system/composition-*.cru"
+    
+    [facade]
+      base_url = "https://bridge.example.org/fhir"
+      composition_language = "en"
+      composition_territory = "NL"
+      ehr_policy = "create_on_first_write"
+      enabled = true
+      [facade.custodian]
+        identifier_system = "urn:oid:2.999.7.2"
+        identifier_value = "EXAMPLE"
+        name = "Example hospital"
+    
+    [hl7v2]
+      enabled = true
+      listen = "0.0.0.0:2575"
+      [hl7v2.tls]
+        certificate_file = "/etc/ferrobridge/secrets/hl7v2-tls/tls.crt"
+        client_ca_file = "/etc/ferrobridge/secrets/hl7v2-tls/ca.crt"
+        key_file = "/etc/ferrobridge/secrets/hl7v2-tls/tls.key"
+        min_version = "1.3"
+    
+    [identity_source]
+      pseudonym_domain = "urn:oid:2.999.30"
+      source_domains = ["urn:oid:2.999.1.1"]
+      [identity_source.endpoint]
+        url = "https://pix.example.org/fhir"
+        [identity_source.endpoint.credentials]
+          [identity_source.endpoint.credentials.oauth]
+            client_id = "ferrobridge"
+            client_secret_file = "/etc/ferrobridge/secrets/cdr/client_secret"
+            issuer = "https://machines.example.org/realms/ferroehr"
+            scope = "system/Patient.cruds"
+    
+    [inbound]
+      enabled = true
+    
+    [mappings]
+      store_templates = true
+    
+    [operations]
+      enabled = false
+    
+    [operator]
+      enabled = true
+    
+    [state]
+      url_file = "/etc/ferrobridge/secrets/state/url"
+      [state.numbers]
+    
+        [[state.numbers.keys]]
+          id = "chart-1"
+          key_file = "/etc/ferrobridge/secrets/state-numbers/numbers_key_chart_1"
+      [state.seal]
+        lookup_key_file = "/etc/ferrobridge/secrets/state-seal/lookup_key"
+    
+        [[state.seal.keys]]
+          id = "chart-1"
+          key_file = "/etc/ferrobridge/secrets/state-seal/seal_key_chart_1"
+    
+    [terminology]
+      wire_version = "r4"
+      [terminology.endpoint]
+        url = "http://ferroehr-terminology:8080/r4"
+    
+    [usage_report]
+      deployment = "helm"
+      enabled = true
+---
+# Source: ferroehr/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ferroehr
+  labels:
+    helm.sh/chart: ferroehr-45.0.0-rc18
+    app.kubernetes.io/name: ferroehr
+    app.kubernetes.io/instance: ferroehr
+    app.kubernetes.io/version: "6.0.0-rc18"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: ferroehr
+data:
+  # The whole server configuration as one ferroehr.toml, mounted at
+  # /etc/ferroehr/ferroehr.toml, which the Deployment names in FERROEHR_CONFIG. Rendered by
+  # `ferroehr.configToml`, never from .Values.config verbatim: a ConfigMap is not
+  # a sensitive object, so a secret-bearing key is either refused (when a
+  # `secrets:` key carries it) or moves this whole file into the Secret, in which
+  # case this ConfigMap is not created at all.
+  # NOTE: Helm decodes values through JSON, so every number reaches a template as
+  # a float64; `ferroehr.integers` turns each whole number back into an integer,
+  # since the server refuses a TOML float on an integer key.
+  ferroehr.toml: |
+    [api]
+      base_path = "/ferroehr/rest/openehr/v1"
+      body_limit = "16MiB"
+    
+    [audit]
+      enabled = true
+    
+    [auth]
+      enabled = true
+      [auth.basic]
+    
+        [[auth.basic.users]]
+          password_hash_file = "/etc/ferroehr-secrets/auth.basic.users.clinician.password_hash"
+          user = "clinician"
+      [auth.issuer]
+        [auth.issuer.basic_users]
+          audience = ["ferroehr-basic-users"]
+          issuer = "https://basic-users.ferroehr.invalid"
+          jwks_file = "/opt/sandbox-posture/basic-users-jwks.json"
+          [auth.issuer.basic_users.party]
+            identifier_issuer = "urn:example:basic-user"
+            identifier_type = "login"
+        [auth.issuer.machines]
+          audience = ["ferroehr-machines"]
+          issuer = "https://machines.example.org/realms/ferroehr"
+    
+    [authz]
+      [authz.party_binding]
+    
+        [[authz.party_binding.basic_user]]
+          key = "clinician"
+          key_issuer = "urn:example:basic-user"
+          user = "clinician"
+        [authz.party_binding.provider]
+          id = "bridge"
+          issuer = "urn:oid:2.999.7.9"
+      [authz.rbac]
+        first_admin = "clinician"
+    
+    [database]
+      connection_budget = 30
+    
+    [deployment]
+      profile = "sandbox"
+    
+    [management]
+      base_path = "/management"
+      enabled = true
+    
+    [record]
+      subject_index = "local"
+    
+    [server]
+      max_concurrent_requests = 256
+      [server.caller_rate]
+        burst = 2048
+        requests_per_second = 1024
+    
+    [telemetry]
+      format = "json"
+    
+    [terminology]
+      on_error = "accept"
+      [terminology.endpoint]
+        url = "http://ferroehr-terminology:8080/r4b"
+    
+    [usage_report]
+      deployment = "helm"
+      enabled = true
+    
+
+---
+# Source: ferroehr/templates/terminology.yaml
+# The licence-free shaped seed this repository ships (two code systems and two
+# value sets under the reserved example.test domain, IETF RFC 6761 §6.2, the
+# same content the conformance lane binds to) and HL7's value set of the care
+# roles with its code system (hl7.terminology.r4, CC0 1.0). No licensed
+# terminology is distributed with FerroEHR or FerroTERM.
+#
+# Delivered as a ConfigMap built from the chart's own files, so a fresh
+# `helm install` from the registry serves terminology with no repository
+# checkout and no init container. The canonical copies are
+# docker/terminology/seed/ and docker/terminology/hl7/, and
+# scripts/checks/terminology-seed-drift.sh holds the chart's byte-identical.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ferroehr-terminology-codesystems
+  annotations:
+    kubernetes.io/description: >-
+      Synthetic, licence-free FHIR code systems and value sets under the reserved example.test domain, and HL7's value set of the care roles (CC0 1.0), mounted read-only as FerroTERM's code-system directory. Replace it with terminology.codeSystems.existingConfigMap to serve your own.
+  labels:
+    helm.sh/chart: ferroehr-45.0.0-rc18
+    app.kubernetes.io/name: ferroehr-terminology
+    app.kubernetes.io/instance: ferroehr
+    app.kubernetes.io/version: "6.0.0-rc18"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: ferroehr
+    app.kubernetes.io/component: terminology
+data:
+  ValueSet-v3-ParticipationType.json: '{"resourceType":"ValueSet","id":"v3-ParticipationType","language":"en","text":{"status":"generated","div":"<div
+    xmlns=\"http://www.w3.org/1999/xhtml\" xml:lang=\"en\" lang=\"en\"><p class=\"res-header-id\"><b>Generated
+    Narrative: ValueSet v3-ParticipationType</b></p><a name=\"v3-ParticipationType\">
+    </a><a name=\"hcv3-ParticipationType\"> </a><div style=\"display: inline-block;
+    background-color: #d9e0e7; padding: 6px; margin: 4px; border: 1px solid #8da1b4;
+    border-radius: 5px; line-height: 60%\"><p style=\"margin-bottom: 0px\">Language:
+    en</p></div><ul><li>Include all codes defined in <a href=\"CodeSystem-v3-ParticipationType.html\"><code>http://terminology.hl7.org/CodeSystem/v3-ParticipationType</code></a><span
+    title=\"Version is not explicitly stated, which means it is fixed to the version
+    provided in this specification\"> version &#x1F4E6;7.0.0</span></li></ul></div>"},"url":"http://terminology.hl7.org/ValueSet/v3-ParticipationType","identifier":[{"system":"urn:ietf:rfc:3986","value":"urn:oid:2.16.840.1.113883.1.11.10901"}],"version":"3.0.0","name":"ParticipationType","title":"ParticipationType","status":"active","experimental":false,"date":"2014-03-26","publisher":"Health
+    Level Seven International","contact":[{"telecom":[{"system":"url","value":"http://hl7.org"},{"system":"email","value":"hq@HL7.org"}]}],"description":"A
+    code specifying the meaning and purpose of every Participation instance. Each of
+    its values implies specific constraints on the Roles undertaking the participation.","immutable":true,"copyright":"This
+    material derives from the HL7 Terminology THO. THO is copyright ©1989+ Health Level
+    Seven International and is made available under the CC0 designation. For more licensing
+    information see: https://terminology.hl7.org/license.html","compose":{"include":[{"system":"http://terminology.hl7.org/CodeSystem/v3-ParticipationType"}]}}'
+  codesystem-lab-shaped.json: |
+    {
+      "resourceType": "CodeSystem",
+      "id": "cnf-lab-shaped",
+      "url": "http://cnf.example.test/fhir/CodeSystem/lab-shaped",
+      "version": "1.0.0",
+      "name": "CnfLabShapedTestCodeSystem",
+      "title": "CNF test code system, LOINC-shaped (synthetic)",
+      "status": "active",
+      "experimental": true,
+      "publisher": "ferroehr CNF conformance corpus",
+      "description": "SYNTHETIC test content. A flat code system whose codes are SHAPED like LOINC observation codes (NNNNN-N) so the conformance battery can drive a SECOND terminology namespace, routed to a second configured provider, in one running deployment. It contains no LOINC content and is not derived from any licensed terminology: every code and display is invented for this test corpus and lives under the reserved example.test domain (IETF RFC 6761 §6.2).",
+      "caseSensitive": true,
+      "compositional": false,
+      "versionNeeded": false,
+      "content": "complete",
+      "concept": [
+        {
+          "code": "99991-1",
+          "display": "Test systolic blood pressure (CNF)"
+        },
+        {
+          "code": "99992-9",
+          "display": "Test diastolic blood pressure (CNF)"
+        },
+        {
+          "code": "99993-7",
+          "display": "Test body temperature (CNF)"
+        }
+      ]
+    }
+  codesystem-sct-shaped.json: |
+    {
+      "resourceType": "CodeSystem",
+      "id": "cnf-sct-shaped",
+      "url": "http://cnf.example.test/fhir/CodeSystem/sct-shaped",
+      "version": "1.0.0",
+      "name": "CnfSnomedShapedTestCodeSystem",
+      "title": "CNF test code system, SNOMED-CT-shaped (synthetic)",
+      "status": "active",
+      "experimental": true,
+      "publisher": "ferroehr CNF conformance corpus",
+      "description": "SYNTHETIC test content. A hierarchical, numerically-coded code system SHAPED like SNOMED CT so the conformance battery can exercise is-a subsumption and value-set membership against a real FHIR R4 terminology server. It contains no SNOMED CT content and is not derived from any licensed terminology: every code and display is invented for this test corpus and lives under the reserved example.test domain (IETF RFC 6761 §6.2).",
+      "caseSensitive": true,
+      "hierarchyMeaning": "is-a",
+      "compositional": false,
+      "versionNeeded": false,
+      "content": "complete",
+      "concept": [
+        {
+          "code": "1000001",
+          "display": "Test disorder (CNF)",
+          "concept": [
+            {
+              "code": "1000002",
+              "display": "Test hypertensive disorder (CNF)"
+            }
+          ]
+        },
+        {
+          "code": "1000003",
+          "display": "Test metabolic disorder (CNF)"
+        }
+      ]
+    }
+  valueset-lab-shaped-vitals.json: |
+    {
+      "resourceType": "ValueSet",
+      "id": "cnf-lab-shaped-vitals",
+      "url": "http://cnf.example.test/fhir/ValueSet/lab-shaped-vitals",
+      "version": "1.0.0",
+      "name": "CnfLabShapedVitals",
+      "title": "CNF test value set, LOINC-shaped vitals (synthetic)",
+      "status": "active",
+      "experimental": true,
+      "publisher": "ferroehr CNF conformance corpus",
+      "description": "SYNTHETIC test content. The enumerated value set the LOINC-shaped conformance cases bind to: 99991-1 and 99992-9 are members, 99993-7 is deliberately NOT. This value set exists in a SECOND terminology namespace so a case can prove per-terminology provider selection with two providers configured at the same time.",
+      "compose": {
+        "include": [
+          {
+            "system": "http://cnf.example.test/fhir/CodeSystem/lab-shaped",
+            "concept": [
+              { "code": "99991-1", "display": "Test systolic blood pressure (CNF)" },
+              { "code": "99992-9", "display": "Test diastolic blood pressure (CNF)" }
+            ]
+          }
+        ]
+      }
+    }
+  valueset-sct-shaped-disorders.json: |
+    {
+      "resourceType": "ValueSet",
+      "id": "cnf-sct-shaped-disorders",
+      "url": "http://cnf.example.test/fhir/ValueSet/sct-shaped-disorders",
+      "version": "1.0.0",
+      "name": "CnfSnomedShapedDisorders",
+      "title": "CNF test value set, SNOMED-CT-shaped disorders (synthetic)",
+      "status": "active",
+      "experimental": true,
+      "publisher": "ferroehr CNF conformance corpus",
+      "description": "SYNTHETIC test content. The enumerated value set the SNOMED-CT-shaped conformance cases bind to: 1000001 and 1000002 are members, 1000003 is deliberately NOT, so membership answers differ and a case can prove the value set was really resolved through the terminology server.",
+      "compose": {
+        "include": [
+          {
+            "system": "http://cnf.example.test/fhir/CodeSystem/sct-shaped",
+            "concept": [
+              { "code": "1000001", "display": "Test disorder (CNF)" },
+              { "code": "1000002", "display": "Test hypertensive disorder (CNF)" }
+            ]
+          }
+        ]
+      }
+    }
+---
+# Source: ferroehr/templates/bridge.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: ferroehr-bridge
+  annotations:
+    kubernetes.io/description: >-
+      In-cluster address for FerroBRIDGE. ClusterIP only, with no Ingress: a caller FerroBRIDGE admits acts on the CDR with its credential, so its NetworkPolicy decides who reaches it.
+  labels:
+    helm.sh/chart: ferroehr-45.0.0-rc18
+    app.kubernetes.io/name: ferroehr-bridge
+    app.kubernetes.io/instance: ferroehr
+    app.kubernetes.io/version: "6.0.0-rc18"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: ferroehr
+    app.kubernetes.io/component: bridge
+spec:
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      appProtocol: http
+  selector:
+    app.kubernetes.io/name: ferroehr-bridge
+    app.kubernetes.io/instance: ferroehr
+---
+# Source: ferroehr/templates/bridge.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: ferroehr-bridge-hl7v2
+  annotations:
+    kubernetes.io/description: FerroBRIDGE's HL7 v2 listener (MLLP over TCP), TLS with
+      a client certificate from every sender. It takes a message only from a sender added
+      at FerroBRIDGE's operator API (POST /operator/sources).
+  labels:
+    helm.sh/chart: ferroehr-45.0.0-rc18
+    app.kubernetes.io/name: ferroehr-bridge
+    app.kubernetes.io/instance: ferroehr
+    app.kubernetes.io/version: "6.0.0-rc18"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: ferroehr
+    app.kubernetes.io/component: bridge
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  ports:
+    - name: mllp
+      port: 2575
+      targetPort: mllp
+  selector:
+    app.kubernetes.io/name: ferroehr-bridge
+    app.kubernetes.io/instance: ferroehr
+---
+# Source: ferroehr/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: ferroehr
+  labels:
+    helm.sh/chart: ferroehr-45.0.0-rc18
+    app.kubernetes.io/name: ferroehr
+    app.kubernetes.io/instance: ferroehr
+    app.kubernetes.io/version: "6.0.0-rc18"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: ferroehr
+  annotations:
+    kubernetes.io/description: Stable in-cluster address for the FerroEHR CDR's openEHR
+      ITS-REST API. The management surface, when enabled on its own port, is deliberately
+      NOT exposed here.
+spec:
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      appProtocol: http
+  selector:
+    app.kubernetes.io/name: ferroehr
+    app.kubernetes.io/instance: ferroehr
+
+---
+# Source: ferroehr/templates/terminology.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: ferroehr-terminology
+  annotations:
+    kubernetes.io/description: >-
+      In-cluster address for FerroTERM. Reached by the CDR alone — no Ingress is rendered for it, because a published FHIR terminology endpoint serves $expand and $lookup to every client that can reach it.
+  labels:
+    helm.sh/chart: ferroehr-45.0.0-rc18
+    app.kubernetes.io/name: ferroehr-terminology
+    app.kubernetes.io/instance: ferroehr
+    app.kubernetes.io/version: "6.0.0-rc18"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: ferroehr
+    app.kubernetes.io/component: terminology
+spec:
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      appProtocol: http
+  selector:
+    app.kubernetes.io/name: ferroehr-terminology
+    app.kubernetes.io/instance: ferroehr
+---
+# Source: ferroehr/templates/bridge.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ferroehr-bridge
+  annotations:
+    kubernetes.io/description: >-
+      FerroBRIDGE, the FHIR and openEHR bridge. It reaches this release's CDR over ITS-REST under a client credentials token of bridge.cdr.oauth.issuer, and FerroTERM when that runs.
+  labels:
+    helm.sh/chart: ferroehr-45.0.0-rc18
+    app.kubernetes.io/name: ferroehr-bridge
+    app.kubernetes.io/instance: ferroehr
+    app.kubernetes.io/version: "6.0.0-rc18"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: ferroehr
+    app.kubernetes.io/component: bridge
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ferroehr-bridge
+      app.kubernetes.io/instance: ferroehr
+  template:
+    metadata:
+      annotations:
+        checksum/config: e6745f1973aa598e9b83662971184cb79b74b1f8091a4e8ed9e66644bafe6c62
+      labels:
+        app.kubernetes.io/name: ferroehr-bridge
+        app.kubernetes.io/instance: ferroehr
+    spec:
+      serviceAccountName: ferroehr-bridge
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 20
+      hostUsers: false
+      securityContext:
+        fsGroup: 65532
+        fsGroupChangePolicy: OnRootMismatch
+        runAsGroup: 65532
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+        supplementalGroupsPolicy: Strict
+      containers:
+        - name: bridge
+          image: "ghcr.io/ferrohealth/ferrobridge@sha256:2bb9a2f0774d98843746555436de43edb301173a5e6caa18090ea6bedda3d51e"
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            privileged: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+            - name: mllp
+              containerPort: 2575
+              protocol: TCP
+          env:
+            - name: FERROBRIDGE_CONFIG
+              value: "/etc/ferrobridge/config/config.toml"
+          livenessProbe:
+            httpGet:
+              path: /health/liveness
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /health/readiness
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          startupProbe:
+            httpGet:
+              path: /health/liveness
+              port: http
+            periodSeconds: 5
+            failureThreshold: 24
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          resources:
+            limits:
+              memory: 512Mi
+            requests:
+              cpu: 50m
+              memory: 128Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: config
+              mountPath: /etc/ferrobridge/config
+              readOnly: true
+            - name: cdr-credential
+              mountPath: /etc/ferrobridge/secrets/cdr
+              readOnly: true
+            - name: state-dsn
+              mountPath: /etc/ferrobridge/secrets/state
+              readOnly: true
+            - name: state-seal
+              mountPath: /etc/ferrobridge/secrets/state-seal
+              readOnly: true
+            - name: state-numbers
+              mountPath: /etc/ferrobridge/secrets/state-numbers
+              readOnly: true
+            - name: hl7v2-tls
+              mountPath: /etc/ferrobridge/secrets/hl7v2-tls
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: config
+          configMap:
+            name: ferroehr-bridge
+        - name: cdr-credential
+          secret:
+            secretName: ferroehr-bridge-cdr
+            items:
+              - key: client_secret
+                path: client_secret
+        - name: state-dsn
+          secret:
+            secretName: ferroehr-bridge-state
+            items:
+              - key: url
+                path: url
+        - name: state-seal
+          secret:
+            secretName: ferroehr-bridge-seal
+            items:
+              - key: lookup_key
+                path: lookup_key
+              - key: seal_key_chart_1
+                path: seal_key_chart_1
+        - name: state-numbers
+          secret:
+            secretName: ferroehr-bridge-numbers
+            items:
+              - key: numbers_key_chart_1
+                path: numbers_key_chart_1
+        - name: hl7v2-tls
+          secret:
+            secretName: ferroehr-bridge-hl7v2-tls
+            items:
+              - key: tls.crt
+                path: tls.crt
+              - key: tls.key
+                path: tls.key
+              - key: ca.crt
+                path: ca.crt
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          matchLabelKeys:
+            - pod-template-hash
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: ferroehr-bridge
+              app.kubernetes.io/instance: ferroehr
+---
+# Source: ferroehr/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ferroehr
+  annotations:
+    kubernetes.io/description: >-
+      The FerroEHR CDR itself: a stateless openEHR ITS-REST API server against an EXTERNAL PostgreSQL 18 or 19. It stores nothing locally, so a pod is disposable; readiness reports the database and its schema, liveness does not.
+  labels:
+    helm.sh/chart: ferroehr-45.0.0-rc18
+    app.kubernetes.io/name: ferroehr
+    app.kubernetes.io/instance: ferroehr
+    app.kubernetes.io/version: "6.0.0-rc18"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: ferroehr
+spec:
+  replicas: 2
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ferroehr
+      app.kubernetes.io/instance: ferroehr
+  template:
+    metadata:
+      annotations:
+        # Roll pods when anything the process reads AT BOOT changes: the rendered
+        # ferroehr.toml (wherever it lands), the mounted config files, and the
+        # secret values. Hashing the ConfigMap template alone missed the last two,
+        # so a rotated passphrase or an edited mounted file propagated into the
+        # volume while every pod kept running on the value it read at startup.
+        checksum/config: c160e4cc5113472e5620b795af1ab5cb8732bb7e8bcc1165ff0185d547a2eac2
+      labels:
+        app.kubernetes.io/name: ferroehr
+        app.kubernetes.io/instance: ferroehr
+    spec:
+      serviceAccountName: ferroehr
+      automountServiceAccountToken: false
+      # NOT a tunable: the kubelet's per-Service link variables
+      # (<SVC>_SERVICE_HOST, <SVC>_PORT_8080_TCP_ADDR, …) land inside the
+      # server's reserved FERROEHR_ namespace for any Service named ferroehr*,
+      # and the strict boot-time env sweep then refuses to start
+      # (https://kubernetes.io/docs/concepts/services-networking/service/#environment-variables).
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      hostUsers: false
+      securityContext:
+        fsGroup: 65532
+        fsGroupChangePolicy: OnRootMismatch
+        runAsGroup: 65532
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+        supplementalGroupsPolicy: Strict
+      containers:
+        - name: ferroehr
+          image: "ghcr.io/ferrohealth/ferroehr:6.0.0-rc18"
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            privileged: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          # Only SECRET config is env; the rest is the mounted ferroehr.toml.
+          # The DSN comes from an existing Secret (preferred) or the chart Secret;
+          # the env layer overrides the file, so each secret here wins over any
+          # matching TOML key.
+          # A secret VALUE appears below only where the config key has no
+          # `*_file` sibling to point at the mounted volume instead; the rest are
+          # `*_FILE` paths, which are not themselves sensitive.
+          env:
+            # The server reads the file FERROEHR_CONFIG names and searches for
+            # none, so the mounted ferroehr.toml is named here.
+            - name: FERROEHR_CONFIG
+              value: /etc/ferroehr/ferroehr.toml
+            - name: FERROEHR__DATABASE__URL_FILE
+              value: "/etc/ferroehr-secrets/db.url"
+          livenessProbe:
+            httpGet:
+              path: /health/liveness
+              port: http
+            failureThreshold: 3
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              path: /health/readiness
+              port: http
+            failureThreshold: 3
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+          startupProbe:
+            httpGet:
+              path: /health/liveness
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 30
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          resources:
+            limits:
+              cpu: "2"
+              ephemeral-storage: 1Gi
+              memory: 1Gi
+            requests:
+              cpu: 250m
+              ephemeral-storage: 128Mi
+              memory: 256Mi
+          volumeMounts:
+            # readOnlyRootFilesystem=true → give the process a writable scratch dir.
+            - name: tmp
+              mountPath: /tmp
+            # ferroehr.toml (+ any config.files) mounted read-only at /etc/ferroehr.
+            - name: config
+              mountPath: /etc/ferroehr
+              readOnly: true
+            # File-borne secrets, read-only. NOT a subPath mount: a subPath-mounted
+            # Secret never receives updates, so a rotation would not propagate
+            # (https://kubernetes.io/docs/concepts/storage/volumes/#using-subpath).
+            - name: secrets
+              mountPath: /etc/ferroehr-secrets
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: config
+          projected:
+            # Same 0440 as the secrets volume, for the same reason: this volume
+            # is not only ferroehr.toml. Every `config.files` entry lands here,
+            # and that key's documented use includes the PGP signing PRIVATE key
+            # (record.signing.key_file), mutual-TLS PEMs and a JWKS blob; when the
+            # configuration holds a secret the chart cannot route out of it,
+            # ferroehr.toml itself arrives from a Secret too. Without a mode the
+            # projection defaults to 0644 — world-readable inside the container.
+            # Owner is root, group is fsGroup, so the group bit is what the
+            # non-root process reads through
+            # (https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#set-the-security-context-for-a-pod).
+            defaultMode: 0440
+            sources:
+              - configMap:
+                  name: ferroehr
+                  items:
+                    - key: ferroehr.toml
+                      path: ferroehr.toml
+        # File-borne secrets. A projected volume rather than a plain secret volume
+        # because the DSN may live in an EXTERNAL Secret the operator created,
+        # which has to be projected beside the chart's own — both under one mount,
+        # and not a subPath mount, so a rotated Secret still propagates.
+        - name: secrets
+          projected:
+            # Owner is root, group is fsGroup, so the group bit is what the
+            # non-root process reads through
+            # (https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#set-the-security-context-for-a-pod).
+            defaultMode: 0440
+            sources:
+              # The operator's Secret, projected as the file FERROEHR__DATABASE__URL_FILE
+              # points at. Its key name is theirs (database.existingSecretKey);
+              # only the mounted PATH is fixed.
+              - secret:
+                  name: ferroehr-db
+                  items:
+                    - key: FERROEHR__DATABASE__URL
+                      path: db.url
+              - secret:
+                  name: ferroehr-env
+                  items:
+                    - key: auth.basic.users.clinician.password_hash
+                      path: auth.basic.users.clinician.password_hash
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          matchLabelKeys:
+            - pod-template-hash
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: ferroehr
+              app.kubernetes.io/instance: ferroehr
+
+---
+# Source: ferroehr/templates/terminology.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ferroehr-terminology
+  annotations:
+    kubernetes.io/description: >-
+      FerroTERM, the FHIR terminology server the CDR resolves bindings against. It serves a read-only index and the shaped code-system directory; it holds no clinical data and reaches nothing outbound.
+  labels:
+    helm.sh/chart: ferroehr-45.0.0-rc18
+    app.kubernetes.io/name: ferroehr-terminology
+    app.kubernetes.io/instance: ferroehr
+    app.kubernetes.io/version: "6.0.0-rc18"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: ferroehr
+    app.kubernetes.io/component: terminology
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ferroehr-terminology
+      app.kubernetes.io/instance: ferroehr
+  template:
+    metadata:
+      annotations:
+        # FerroTERM reads its code-system directory at boot, so a changed seed
+        # has to roll the pod: without this, an edited ConfigMap propagates
+        # into the volume while every pod keeps serving what it read at
+        # startup. Same reasoning as the CDR's checksum/config.
+        checksum/codesystems: c1ff114d24f23fc1078f1540a5e91a96286bcb42616a2beb94b1d5c5cd56d4a0
+      labels:
+        app.kubernetes.io/name: ferroehr-terminology
+        app.kubernetes.io/instance: ferroehr
+    spec:
+      serviceAccountName: ferroehr-terminology
+      automountServiceAccountToken: false
+      # Same reason as the server's: the kubelet's per-Service link variables
+      # land in the reserved `FERROEHR_` namespace for any Service named
+      # `ferroehr*`, and a strict boot-time sweep then refuses to start
+      # (https://kubernetes.io/docs/concepts/services-networking/service/#environment-variables).
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 20
+      hostUsers: false
+      securityContext:
+        fsGroup: 65532
+        fsGroupChangePolicy: OnRootMismatch
+        runAsGroup: 65532
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+        supplementalGroupsPolicy: Strict
+      containers:
+        - name: terminology
+          image: "ghcr.io/ferrohealth/ferroterm@sha256:4bf813e57e35b3a5ccca2db2a1be1f8252e754750ec3528203b240b77d9aeed5"
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            privileged: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            # The code-system directory, mounted read-only from the ConfigMap
+            # above (or the operator's).
+            - name: FERROTERM__TERMINOLOGY__CODE_SYSTEMS
+              value: "/etc/ferroterm/codesystems,/usr/share/ferroterm/hl7v2"
+            - name: FERROTERM__TELEMETRY__FORMAT
+              value: "json"
+            - name: FERROTERM__TERMINOLOGY__DEFAULT_LANGUAGE
+              value: "en"
+            - name: RUST_LOG
+              value: "info"
+            # The usage report: terminology.usageReport.enabled, or the
+            # top-level switch when that is empty. With no state directory
+            # mounted, FerroTERM keeps the report off.
+            - name: FERROTERM__USAGE_REPORT__ENABLED
+              value: "true"
+            - name: FERROTERM__USAGE_REPORT__DEPLOYMENT
+              value: "helm"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          resources:
+            limits:
+              memory: 1536Mi
+            requests:
+              cpu: 100m
+              memory: 256Mi
+          volumeMounts:
+            # `readOnlyRootFilesystem: true` leaves nowhere to write, so the
+            # writable scratch the runtime needs is an explicit emptyDir.
+            - name: tmp
+              mountPath: /tmp
+            - name: codesystems
+              mountPath: "/etc/ferroterm/codesystems"
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: codesystems
+          configMap:
+            name: ferroehr-terminology-codesystems
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          matchLabelKeys:
+            - pod-template-hash
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: ferroehr-terminology
+              app.kubernetes.io/instance: ferroehr

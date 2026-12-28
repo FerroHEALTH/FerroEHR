@@ -32,15 +32,15 @@
 //! this chapter and storage directly: the EHR-existence gate is
 //! `storage::ehr_repo::require_ehr`, `current_vo` and `invalidate_ehr_access`
 //! are `FerroEhrService` methods here, and in the commit
-//! transaction it runs `check_versioned_composition_invariants` (COMPOSITION
-//! modify) and `FerroEhrService::sync_ehr_subject` (`EHR_STATUS` commit), the
-//! same functions the direct create and update paths run inline. SQL row I/O is a storage seam
+//! transaction it runs `FerroEhrService::sync_ehr_subject` (`EHR_STATUS`
+//! commit), the same function the direct create and update paths run inline. SQL row I/O is a storage seam
 //! ([`crate::storage::ehr_repo`] / [`crate::storage::version_repo`]); no openEHR
 //! spec governs the schema — our own design.
 
 mod accept;
 pub(in crate::service) mod access;
 pub(in crate::service) mod access_cache;
+pub(in crate::service) mod access_controller;
 pub mod access_coverage;
 pub mod access_exclusions;
 mod access_write;
@@ -49,6 +49,7 @@ pub mod care_projection;
 mod composition;
 mod composition_notices;
 pub mod composition_read;
+mod composition_write;
 mod contributions;
 mod create_commit;
 pub(in crate::service) mod created;

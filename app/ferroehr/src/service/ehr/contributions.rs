@@ -47,7 +47,8 @@ impl FerroEhrService {
     /// where all RM `change_control` semantics stay. The answer is the
     /// CONTRIBUTION as [`Self::ehr_contribution`] serves it, built from what
     /// the commit wrote (`written_contribution`) or, where that cannot tell
-    /// what the read serves, read back.
+    /// what the read serves, read back; its body is `Null` when the stored
+    /// CONTRIBUTION cannot be read, which leaves the commit answered.
     ///
     /// # Errors
     /// [`ServiceError`] if the body is not a `NewContribution` (400), or the
@@ -62,23 +63,23 @@ impl FerroEhrService {
             .commit_wire_contribution(ehr_id, &body.into())
             .await
             .map_err(ServiceError::flattened)?;
-        let body = match served::written_contribution(Some(ehr_id), &committed, &audit)? {
-            Some(written) => {
-                self.served_contribution(ehr_id, committed.id, written, false)
-                    .await?
-                    .0
-            }
-            None => {
-                self.ehr_contribution(ehr_id, committed.id, false)
-                    .await?
-                    .body
+        let body = async {
+            match served::written_contribution(Some(ehr_id), &committed, &audit)? {
+                Some(written) => self
+                    .served_contribution(ehr_id, committed.id, written, false)
+                    .await
+                    .map(|(body, _)| body),
+                None => self
+                    .ehr_contribution(ehr_id, committed.id, false)
+                    .await
+                    .map(|read| read.body),
             }
         };
         let meta = ResourceMeta::new(ehr_id.to_string(), committed.id.to_string())
             .with_last_modified(committed.time_committed)
             .with_unchecked(&committed.versions)
             .with_content(self.written_content(None, &committed.versions).await);
-        Ok(ServiceResponse::new(body, meta))
+        Ok(ServiceResponse::stored(meta, body).await)
     }
 
     /// Decode a wire CONTRIBUTION body through the generated `NewContribution`

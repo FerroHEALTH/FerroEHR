@@ -1,0 +1,1 @@
+- `LIKE` and the string functions on `time_committed` of a version and `time_created` of an EHR read the ISO 8601 text the result set writes, where they answered a `500` or PostgreSQL's own text.

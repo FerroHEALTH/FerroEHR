@@ -18,7 +18,6 @@
 //! with no cache. No openEHR spec governs resolving a login to a party: our
 //! own design.
 
-pub mod card;
 pub mod check;
 pub(crate) mod derive;
 pub mod fence;
@@ -27,7 +26,6 @@ pub mod grants;
 pub mod key_space;
 pub mod live;
 pub mod lookup;
-pub(crate) mod name;
 pub mod policy;
 pub mod policy_mark;
 pub mod protect;
@@ -417,13 +415,11 @@ pub struct BindingMapping {
     policy: bool,
     /// The patient's `PERSON` template with the path of its identifiers.
     patient: Option<PatientSelector>,
-    /// The purposes that mark the legal one of a person's several names.
-    legal: name::LegalPurposes,
 }
 
-/// The patient's `PERSON` template, the path of the `ELEMENT` holding its
-/// identifiers, each a `DV_IDENTIFIER` of any type and issuer, and the paths
-/// of its name, date of birth and sex (`[authz.party_binding.patient]`).
+/// The patient's `PERSON` template and the path of the `ELEMENT` holding its
+/// identifiers, each a `DV_IDENTIFIER` of any type and issuer
+/// (`[authz.party_binding.patient]`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PatientSelector {
     /// The canonical template id.
@@ -435,9 +431,6 @@ pub(crate) struct PatientSelector {
     /// The template id as configured and the path of a record subject, where a
     /// `PERSON` the identity feed makes declares its pseudonym.
     record_subject: Option<Box<(String, String)>>,
-    /// The parsed paths of the name, the date of birth and the sex, boxed so
-    /// the service every request future holds stays small.
-    card: Box<card::CardPaths>,
 }
 
 impl BindingMapping {
@@ -533,7 +526,6 @@ impl BindingMapping {
             path: path.to_owned(),
             parsed,
             record_subject: None,
-            card: Box::default(),
         });
         Ok(self)
     }
@@ -557,49 +549,6 @@ impl BindingMapping {
             .as_ref()
             .and_then(|patient| patient.record_subject.as_deref())
             .map(|(template, path)| (template.as_str(), path.as_str()))
-    }
-
-    /// Returns this mapping reading a patient's name, date of birth and sex at
-    /// the paths given; without a patient template it changes nothing.
-    ///
-    /// # Errors
-    /// [`SelectorError::Path`] naming the first path that does not parse.
-    pub fn with_patient_card(
-        mut self,
-        name: Option<&str>,
-        birth_date: Option<&str>,
-        sex: Option<&str>,
-    ) -> Result<Self, SelectorError> {
-        let card = card::CardPaths::new(name, birth_date, sex)?;
-        if let Some(patient) = &mut self.patient {
-            *patient.card = card;
-        }
-        Ok(self)
-    }
-
-    /// Returns this mapping taking an identity of one of `purposes` for a
-    /// person's legal name, each a purpose's text or its `terminology::code`.
-    #[must_use]
-    pub fn with_legal_purposes(mut self, purposes: &[String]) -> Self {
-        self.legal = name::LegalPurposes::new(purposes);
-        self
-    }
-
-    /// The card of `body`, the stored text of a `PERSON`.
-    ///
-    /// A `PERSON` of the mapped patient template is read at the mapped paths.
-    /// Any other gives the name its identities hold, when it can be told, and
-    /// neither a date of birth nor a sex, which the reference model gives no
-    /// place.
-    ///
-    /// # Errors
-    /// The parse error when `body` is not JSON.
-    pub fn patient_card(&self, body: &str) -> Result<card::PatientCard, serde_json::Error> {
-        let mapped = self
-            .patient
-            .as_ref()
-            .map(|patient| (patient.template.as_str(), patient.card.as_ref()));
-        card::read_stored(mapped, &self.legal, body)
     }
 
     /// The patient template's canonical id and the path of the `ELEMENT`s
