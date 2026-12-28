@@ -31,6 +31,9 @@ const PARTIES: [&str; 6] = [
     "SELECT r/uid/value FROM PARTY_RELATIONSHIP r",
     "SELECT p/uid/value, e/ehr_id/value FROM PERSON p CONTAINS EHR e",
 ];
+/// The one of them that joins two stores, which the server runs ad hoc and does
+/// not store.
+const JOINED: usize = 5;
 /// A query over the EHRs.
 const RECORDS: &str = "SELECT e/ehr_id/value FROM EHR e";
 
@@ -43,6 +46,9 @@ fn stored_name(index: usize) -> String {
 async fn store_queries(svc: &Arc<FerroEhrService>) {
     let app = common::build_with(common::api_config(false), Arc::clone(svc)).await;
     for (index, aql) in PARTIES.into_iter().chain([RECORDS]).enumerate() {
+        if index == JOINED {
+            continue;
+        }
         let name = stored_name(index);
         let req = common::req("PUT", format!("{BASE}/definition/query/{name}"))
             .header(http::header::CONTENT_TYPE, "text/plain")
@@ -63,7 +69,7 @@ struct Scope<'a> {
 }
 
 /// Runs query `index`, whose text is `aql`, as `credential` in each of the
-/// four forms the QUERY API has; the status and the body of each.
+/// four forms the QUERY API has, [`JOINED`] in the two ad hoc ones; the status and the body of each.
 async fn run(
     app: &Router,
     credential: &str,
@@ -90,7 +96,8 @@ async fn run(
         ),
     ];
     let mut answers = Vec::new();
-    for (method, path, body) in forms {
+    let count = if index == JOINED { 2 } else { forms.len() };
+    for (method, path, body) in forms.into_iter().take(count) {
         let mut req = Request::builder()
             .method(method)
             .uri(format!("{BASE}{}", path.trim_end_matches(['?', '&'])))
