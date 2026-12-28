@@ -46,7 +46,7 @@ metadata:
     kubernetes.io/description: >-
       Ingress for the CDR: only the API port (and the management port when enabled), but from EVERY source — this policy narrows ports, NOT sources (networkPolicy.ingressAllowAll=true). Set networkPolicy.ingressFrom for a PHI workload.
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -95,7 +95,7 @@ metadata:
     kubernetes.io/description: >-
       Keeps the CDR available during voluntary disruption (node drains, cluster upgrades). AlwaysAllow lets a drain evict already-unhealthy pods rather than waiting for them to recover.
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -130,7 +130,7 @@ kind: ServiceAccount
 metadata:
   name: ferroehr
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -159,7 +159,7 @@ kind: Secret
 metadata:
   name: ferroehr-env
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -239,7 +239,7 @@ kind: ConfigMap
 metadata:
   name: ferroehr
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -297,6 +297,7 @@ data:
     
     [database]
       connection_budget = 30
+      migrations = "verify"
     
     [deployment]
       profile = "sandbox"
@@ -367,7 +368,7 @@ kind: Service
 metadata:
   name: ferroehr
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -520,7 +521,7 @@ metadata:
     kubernetes.io/description: >-
       The FerroEHR CDR itself: a stateless openEHR ITS-REST API server against an EXTERNAL PostgreSQL 18 or 19. It stores nothing locally, so a pod is disposable; readiness reports the database and its schema, liveness does not.
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -545,7 +546,7 @@ spec:
         # secret values. Hashing the ConfigMap template alone missed the last two,
         # so a rotated passphrase or an edited mounted file propagated into the
         # volume while every pod kept running on the value it read at startup.
-        checksum/config: 9db38f9e4674ab266953b6d51e595f49b8220522bc041b5a4171d05412d0f50a
+        checksum/config: 728bbfeafaba1173b190a3c2f83db86f51ea231531289da894f3a3596a6cf877
       labels:
         app.kubernetes.io/name: ferroehr
         app.kubernetes.io/instance: ferroehr
@@ -602,6 +603,10 @@ spec:
               value: /etc/ferroehr/ferroehr.toml
             - name: FERROEHR__DATABASE__URL_FILE
               value: "/etc/ferroehr-secrets/db.url"
+            - name: FERROEHR__DATABASE__PARTY__URL_FILE
+              value: "/etc/ferroehr-secrets/storage.party.url"
+            - name: FERROEHR__DATABASE__MIGRATE_URL_FILE
+              value: "/etc/ferroehr-secrets/db.migrate_url"
           livenessProbe:
             httpGet:
               path: /health/liveness
@@ -694,6 +699,21 @@ spec:
                   items:
                     - key: FERROEHR__DATABASE__URL
                       path: db.url
+              # One storage domain's own Secret, a different credential from the
+              # shared DSN above and projected as its own file.
+              - secret:
+                  name: ferroehr-db-party
+                  items:
+                    - key: FERROEHR__DATABASE__PARTY__URL
+                      path: storage.party.url
+              # What the server prepares or checks the schema with: the verifier's
+              # Secret when one is named, else the migrator's, which the migration
+              # Job carries as well.
+              - secret:
+                  name: ferroehr-db-verify
+                  items:
+                    - key: FERROEHR__DATABASE__MIGRATE_URL
+                      path: db.migrate_url
               - secret:
                   name: ferroehr-env
                   items:
@@ -709,3 +729,155 @@ spec:
             matchLabels:
               app.kubernetes.io/name: ferroehr
               app.kubernetes.io/instance: ferroehr
+---
+# Source: ferroehr/templates/migration-job.yaml
+# Out-of-band schema migration, as a Helm pre-install/pre-upgrade hook Job.
+#
+# Migrations are DDL, so whoever applies them can rewrite the schema. Running
+# them here — as `ferroehr_migrator`, in a pod that exits — lets the SERVER run
+# as `ferroehr_clinical` with no DDL rights at all, which is what
+# config.database.migrations=verify then enforces (it refuses to boot against a database
+# this job has not migrated, rather than migrating it itself).
+#
+# As a hook, Helm creates it before the Deployment and WAITS for it: a failed
+# migration fails the release instead of rolling pods against a schema that was
+# never applied. Deliberately lean: the migration step needs DSNs and nothing
+# else, so it mounts no ConfigMap and runs on the built-in defaults. It holds
+# the migrator of the database migrations.job.existingSecret reaches, and the
+# migrator of every other database a domain lives in
+# (database.<domain>.migrateExistingSecret), and prepares each of them.
+#
+# When the chart creates the release ServiceAccount, the pod runs under one of
+# its own, created as a hook one weight earlier: the release ServiceAccount is
+# an ordinary resource, and Helm creates those only after the pre-install hooks
+# finish, so on a first install a Job naming it waits for an account that does
+# not exist yet; a resource a hook needs must itself be a hook
+# (https://helm.sh/docs/topics/charts_hooks/). The pod calls no Kubernetes API,
+# so the account mounts no token. Its delete policy is `before-hook-creation`
+# only: Helm deletes the `hook-succeeded` hooks that ran before a hook that
+# fails, which on a Helm timeout shorter than activeDeadlineSeconds would delete
+# the account under a Job still running. A token-less account left behind is
+# harmless, and the next release replaces it.
+#
+# With serviceAccount.create=false the operator names an account that exists
+# before any hook runs (and may carry imagePullSecrets), so the Job uses it.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ferroehr-migrate
+  labels:
+    helm.sh/chart: ferroehr-45.0.0-rc19
+    app.kubernetes.io/name: ferroehr-migration
+    app.kubernetes.io/instance: ferroehr
+    app.kubernetes.io/version: "6.0.0-rc18"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: ferroehr
+    app.kubernetes.io/component: migration
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation
+automountServiceAccountToken: false
+---
+# Source: ferroehr/templates/migration-job.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ferroehr-migrate
+  labels:
+    helm.sh/chart: ferroehr-45.0.0-rc19
+    app.kubernetes.io/name: ferroehr-migration
+    app.kubernetes.io/instance: ferroehr
+    app.kubernetes.io/version: "6.0.0-rc18"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: ferroehr
+    app.kubernetes.io/component: migration
+  annotations:
+    kubernetes.io/description: >-
+      Applies the schema migrations as ferroehr_migrator — a DIFFERENT credential from the runtime DSN — before the server rolls. A Helm pre-install/pre-upgrade hook, so a failed migration fails the release.
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 600
+  activeDeadlineSeconds: 600
+  podFailurePolicy:
+    rules:
+      - action: Ignore
+        onPodConditions:
+          - type: DisruptionTarget
+  template:
+    metadata:
+      labels:
+        helm.sh/chart: ferroehr-45.0.0-rc19
+        app.kubernetes.io/name: ferroehr-migration
+        app.kubernetes.io/instance: ferroehr
+        app.kubernetes.io/version: "6.0.0-rc18"
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/part-of: ferroehr
+        app.kubernetes.io/component: migration
+    spec:
+      restartPolicy: Never
+      serviceAccountName: ferroehr-migrate
+      automountServiceAccountToken: false
+      # Same reason as the Deployment: the kubelet's per-Service link variables
+      # land inside the server's reserved FERROEHR_ namespace and the strict
+      # boot-time env sweep then refuses to start.
+      enableServiceLinks: false
+      hostUsers: false
+      securityContext:
+        fsGroup: 65532
+        fsGroupChangePolicy: OnRootMismatch
+        runAsGroup: 65532
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+        supplementalGroupsPolicy: Strict
+      containers:
+        - name: migrate
+          image: "ghcr.io/ferrohealth/ferroehr:6.0.0-rc18"
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            privileged: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          args: ["db", "migrate"]
+          env:
+            # The migrator DSN, as a mounted file rather than an environment
+            # value (readable through /proc/<pid>/environ and inherited by every
+            # child process — OWASP Kubernetes Security Cheat Sheet).
+            - name: FERROEHR__DATABASE__URL_FILE
+              value: "/etc/ferroehr-secrets/db.url"
+            # This pod's job IS the DDL, whatever the server's posture is.
+            - name: FERROEHR__DATABASE__MIGRATIONS
+              value: apply
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: migrator-secret
+              mountPath: /etc/ferroehr-secrets
+              readOnly: true
+          resources:
+            {}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: migrator-secret
+          projected:
+            defaultMode: 0440
+            sources:
+              - secret:
+                  name: ferroehr-db-migrate
+                  items:
+                    - key: FERROEHR__DATABASE__URL
+                      path: db.url
+

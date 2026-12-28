@@ -59,42 +59,25 @@ NOTE: config.management.enabled=false — the ops-introspection surface (info,
 ────────────────────────────────────────────────────────────────────────────
 DATABASE / MIGRATIONS
 ────────────────────────────────────────────────────────────────────────────
-This chart NEVER ships a PostgreSQL. It connects to an EXTERNAL PostgreSQL 18 or 19
-as the unprivileged app role.
-{{ if .Values.database.existingSecret -}}
-  DSN source: existing Secret "{{ .Values.database.existingSecret }}" key "{{ .Values.database.existingSecretKey }}"  [OK]
-{{ else if .Values.database.url -}}
-  ⚠  DSN source: INLINE database.url (dev/test). For production set
-     database.existingSecret and remove database.url from values.
+This chart NEVER ships a PostgreSQL. It connects to an EXTERNAL PostgreSQL 18 or 19.
+{{ if .Values.database.singleCredential -}}
+  ⚠  database.singleCredential=true: ONE login serves requests, owns the schemas
+     and applies the migrations at boot. For a trial alone, never for patient
+     data. The four separate logins:
+     https://ferroehr.eu/docs/latest/installation/kubernetes.html#the-four-database-logins
 {{ else -}}
-  ⚠  No DSN configured — the server falls back to the localhost dev DSN in
-     config.db and will crash-loop against a cluster. Set database.existingSecret
-     (preferred) or database.url.
-{{ end }}
-Migrations are append-only DDL and MUST be applied by the `ferroehr_migrator`
-role, NOT the runtime app role.
-{{ if not .Values.migrations.runByMigratorRole -}}
-  ⚠  migrations.runByMigratorRole is false. That is your own marker that this
-     deployment does NOT separate the migrator and app roles — the chart cannot
-     verify it, and nothing above changes because of it. It is recorded here so
-     the posture is visible at install time rather than assumed.
-{{ end -}}
 {{ if .Values.migrations.job.enabled -}}
-  Migration step: pre-install/pre-upgrade Job, DSN from Secret
-  "{{ .Values.migrations.job.existingSecret }}" key "{{ .Values.migrations.job.existingSecretKey }}"  [OK]
-  {{ if eq (dig "database" "migrations" "apply" .Values.config) "verify" -}}
-  Server posture: config.database.migrations=verify — the server issues no DDL, so its
-  own DSN can be ferroehr_clinical only.  [least privilege]
-  {{ else -}}
-  ⚠  config.database.migrations is "apply": the server still migrates itself at boot, so
-     its DSN must hold DDL rights and the Job buys you nothing. Set
-     config.database.migrations=verify and give the server an app-role-only DSN.
-  {{ end -}}
+  Migrations: a Job before each install and upgrade, on the login in Secret
+  "{{ .Values.migrations.job.existingSecret }}". The server applies none and
+  refuses to start against a database that lacks one.
 {{ else -}}
-  ⚠  No migration Job. The server migrates itself at boot, so the runtime DSN
-     must be a member of ferroehr_migrator — a process holding DDL rights on
-     the clinical schema. For production set migrations.job.enabled=true with a
-     migrator DSN and config.database.migrations=verify.
+  Migrations: migrations.job.enabled is false, so run `ferroehr db migrate` on
+  the migrator's login before each install and upgrade.
+{{ end -}}
+{{ if eq (dig "database" "migrations" "verify" .Values.config) "apply" -}}
+  ⚠  config.database.migrations is "apply": the server applies the migrations
+     itself, so the serving pod holds a login that can change the schema.
+{{ end -}}
 {{ end }}
 Wrap the migration step in a short lock_timeout so DDL blocked behind live
 traffic fails fast instead of queueing, and pin the image by digest so a

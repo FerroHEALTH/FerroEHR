@@ -4,7 +4,8 @@
 # The commands README.md and the book show for the quickstart are the ones CI
 # runs (no specification governs this: our own design). A page marks a fenced
 # block with a `<!-- smoke:<name> -->` line above it, and docker/smoke-test.sh,
-# docker/restore-test.sh or scripts/deploy-probes/kubernetes_backup.sh runs it
+# docker/restore-test.sh, docker/production-test.sh or
+# scripts/deploy-probes/kubernetes_backup.sh runs it
 # with a `follow "$PAGE" <name>` line. This
 # guard refuses a marked block no test runs, a `follow` of a block no page has,
 # a name a page uses twice, and a mark with no block under it. It also refuses a host path
@@ -45,7 +46,7 @@ marked() {
 }
 
 # The tests that run the blocks.
-readonly TESTS=(docker/smoke-test.sh docker/restore-test.sh scripts/deploy-probes/kubernetes_backup.sh)
+readonly TESTS=(docker/smoke-test.sh docker/restore-test.sh docker/production-test.sh scripts/deploy-probes/kubernetes_backup.sh)
 
 # followed ROOT: "<page> <name>" for each block a test runs. A page is a
 # `readonly NAME=<path>.md` of the test that follows it.
@@ -94,6 +95,7 @@ self_test() {
     # shellcheck disable=SC2016 # as above
     printf '%s\n' 'readonly START=website/book/src/a.md' \
       'follow "$START" run' > "$work/$bad/docker/restore-test.sh"
+    : > "$work/$bad/docker/production-test.sh"
     : > "$work/$bad/scripts/deploy-probes/kubernetes_backup.sh"
     printf '%s\n' '<!-- smoke:run -->' '```sh' 'curl -s http://x/' '```' \
       | tee "$work/$bad/README.md" > "$work/$bad/website/book/src/a.md"
