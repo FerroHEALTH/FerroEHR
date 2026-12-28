@@ -180,3 +180,45 @@ async fn a_correction_keeps_the_composer_of_the_branch_it_follows() {
         }
     }
 }
+
+/// A resolved CONTRIBUTION shows the version it committed, and not the other
+/// system's of the same number (RM common master06 §Contributions).
+#[tokio::test]
+async fn a_resolved_contribution_shows_the_version_it_committed() {
+    let (db, svc, ehr) = service().await;
+    let at = (&svc, ehr);
+    for other in OTHERS {
+        let vo = Uuid::now_v7();
+        let copy = format!("{other}::1");
+        import(at, None, (vo, &copy), &composition("first")).await;
+        let tester = doctor("Tester");
+        modify(at, (None, &tester), (vo, &copy), &composition("made here"))
+            .await
+            .expect("a change made here");
+        let elsewhere = format!("{other}::1.1.1");
+        import(at, None, (vo, &elsewhere), &composition("made there")).await;
+
+        for (system, own, others) in [
+            (DEFAULT_SYSTEM_ID, "made here", "made there"),
+            (other, "made there", "made here"),
+        ] {
+            let contribution: Uuid = sqlx::query_scalar(
+                "SELECT contribution_id FROM clinical.version \
+                 WHERE vo_id = $1 AND creating_system_id = $2 AND branch_number = 1",
+            )
+            .bind(vo)
+            .bind(system)
+            .fetch_one(&db.pool())
+            .await
+            .expect("the CONTRIBUTION of the version");
+            let resolved = svc
+                .ehr_contribution(ehr, contribution, true)
+                .await
+                .expect("the resolved CONTRIBUTION")
+                .body
+                .to_string();
+            assert!(resolved.contains(own), "{system}: {resolved}");
+            assert!(!resolved.contains(others), "{system}: {resolved}");
+        }
+    }
+}

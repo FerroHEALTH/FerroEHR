@@ -2,3 +2,4 @@
   - An attestation needs that the caller may read the version it is added to. One of an earlier version that a rule refuses the caller answers as one of a version that is not there.
   - The notices of a COMPOSITION version are its own, and never those of the other system's version of the same number.
   - A person changes the version they inserted, and a professional keeps the composer of the version they correct, also where another system holds a version of the same number. A member of a `CONTRIBUTION` follows the version of the system it names, where it could be refused as following another.
+  - A `CONTRIBUTION` read with `Prefer: resolve_refs` shows the versions it committed, also where another system holds a version of the same number.
