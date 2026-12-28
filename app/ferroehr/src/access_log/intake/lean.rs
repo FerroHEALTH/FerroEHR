@@ -13,10 +13,11 @@
 
 use super::IntakeEntry;
 
-/// The most entries [`LEAN`] writes: it reads each column by its subscript,
-/// which walks the array from its start, so its cost grows with the square of
-/// the batch where [`PLAIN`](super::PLAIN)'s grows with the batch (#7154). The
-/// statement lists the positions up to it.
+/// The most entries [`LEAN`] writes, whose positions it lists.
+///
+/// It reads each column by its subscript, which walks the array from its start,
+/// so its cost grows with the square of the batch where
+/// [`PLAIN`](super::PLAIN)'s grows with the batch (#7154).
 pub const LEAN_MAX: usize = 8;
 
 /// The common table expressions of [`LEAN`], `$gate` closing the entries'
