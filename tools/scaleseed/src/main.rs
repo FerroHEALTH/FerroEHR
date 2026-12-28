@@ -206,6 +206,8 @@ async fn main() -> anyhow::Result<()> {
                 samples,
                 budget_ms,
             };
+            // The side table lives in the party domain, which its own pool reads.
+            let pool = ferroehr::db::domain::DomainPools::from_shared(&pool).party;
             let issuer = lookup::issuer(&pool).await?;
             lookup::seed(&pool, &issuer, target).await?;
             if !seed_only {

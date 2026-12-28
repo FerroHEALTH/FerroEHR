@@ -51,7 +51,7 @@ pub(crate) struct Target {
 }
 
 /// The issuer the seeded keys sit under: the first whose key space the store
-/// records `active`.
+/// records `active`, read on the party pool `pool`.
 ///
 /// A running server deletes the rows of a key space it does not name, so the
 /// seed takes one the server recorded. A store that records none is prepared
@@ -311,6 +311,8 @@ fn write(out: &Path, target: Target, figures: &Figures) -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use ferroehr::db::domain::DomainPools;
+
     use super::{KEY_ISSUER, Lease, PartyBindingConfig, Target, issuer, measure, seed};
 
     /// A seed small enough for a test.
@@ -336,7 +338,7 @@ mod tests {
     #[tokio::test]
     async fn keys_seeded_beside_a_server_bind_after_it_tends_its_key_spaces() {
         let db = testkit::db().await.expect("testkit database");
-        let pool = db.pool();
+        let pool = DomainPools::from_shared(&db.pool()).party;
         let named = "urn:example:basic-user";
         let mapping = PartyBindingConfig::default()
             .sections()
@@ -356,7 +358,7 @@ mod tests {
     #[tokio::test]
     async fn keys_seeded_into_a_store_no_server_ran_on_bind() {
         let db = testkit::db().await.expect("testkit database");
-        let pool = db.pool();
+        let pool = DomainPools::from_shared(&db.pool()).party;
         let under = issuer(&pool).await.expect("an issuer");
         assert_eq!(under, KEY_ISSUER);
         seed(&pool, &under, SMALL).await.expect("the seed");
