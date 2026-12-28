@@ -980,9 +980,9 @@ metadata: the audit, the committed time, and the version uid.
 A `VERSION` needs no class below it. `EHR e CONTAINS VERSION v` answers the
 versions of every object the EHR holds: its compositions, its `EHR_STATUS`,
 its directory and its `EHR_ACCESS`, as far as you may read each. That
-includes the version that logically deletes an object, whose
-`lifecycle_state/value` is `deleted`; a class named below the `VERSION` leaves
-that version out, since it has no content.
+includes the version that logically deletes an object, whose lifecycle state has
+the code `523`; a class named below the `VERSION` leaves that version out, since
+it has no content.
 
 ```text
 SELECT v/commit_audit/time_committed/value, v/commit_audit/change_type/value,
@@ -1079,9 +1079,9 @@ condition on the `value` compares that text alone. `change_type/value =
 through. Compare the code, in stored queries as well: `249` is a creation and
 `523` a deletion.
 
-```sql
+```text
 SELECT v/uid/value
-FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c
+FROM EHR e CONTAINS VERSION v
 WHERE v/lifecycle_state/defining_code/code_string != '523'
 ```
 
