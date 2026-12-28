@@ -121,7 +121,7 @@ fn a_generic_entry_round_trips_through_flat_and_structured() {
 #[test]
 fn an_entry_attribute_on_a_generic_entry_is_refused() {
     let wt = web_template();
-    let flat =
+    let mut flat =
         composition_to_flat(&composition(), &wt).unwrap_or_else(|e| panic!("FLAT is written: {e}"));
     let Some(entry) = flat
         .keys()

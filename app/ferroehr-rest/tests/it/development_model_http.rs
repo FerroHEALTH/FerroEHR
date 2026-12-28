@@ -297,7 +297,7 @@ async fn aql_reads_filters_and_orders_by_the_time_asserted() {
     );
 }
 
-/// RM integration §GENERIC_ENTRY: `data` is an `ITEM`, so a `CLUSTER` or an
+/// RM integration: the `data` of a `GENERIC_ENTRY` is an `ITEM`, so a `CLUSTER` or an
 /// `ELEMENT` and none of the item structures RM 1.1.0 had there.
 #[tokio::test]
 async fn a_generic_entry_holds_a_cluster_or_an_element() {
