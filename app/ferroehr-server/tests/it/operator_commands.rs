@@ -35,7 +35,7 @@ fn every_act_names_its_operator() {
         "party delete",
         "party-binding rekey",
         "recovery replay --since 2026-12-24T01:00:00Z --lost-at 2026-12-24T10:00:00Z",
-        "recovery close 0123456789abcdef --reason nothing-ended",
+        "recovery close --acts ids --reason nothing-ended --since 2026-12-24T01:00:00Z --lost-at 2026-12-24T10:00:00Z",
         "pmir undone-merges",
         "pmir undone-merge 7d44b88c-4199-4bad-97dc-d78268e01398",
         "pmir decide 7d44b88c-4199-4bad-97dc-d78268e01398",

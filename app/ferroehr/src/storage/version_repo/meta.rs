@@ -165,6 +165,24 @@ pub async fn time_created(
     Ok(stamp.map(jiff_sqlx::Timestamp::to_jiff))
 }
 
+/// The instant of the newest commit of the store behind `pool` before
+/// `before`; `None` when it holds none.
+///
+/// # Errors
+/// Returns [`StorageError::Database`] on a driver failure.
+pub async fn newest_commit_before(
+    pool: &PgPool,
+    before: jiff::Timestamp,
+) -> Result<Option<jiff::Timestamp>, StorageError> {
+    const SQL: &str =
+        "SELECT max(time_committed) FROM commit_audit_facts WHERE time_committed < $1";
+    let newest = sqlx::query_scalar::<_, Option<jiff_sqlx::Timestamp>>(SQL)
+        .bind(jiff_sqlx::Timestamp::from(before))
+        .fetch_one(&mut *acquire(pool).await?)
+        .await?;
+    Ok(newest.map(jiff_sqlx::Timestamp::to_jiff))
+}
+
 /// The commit instants bounding the held versions of the object `vo_id`, of
 /// `kind`, owned by `ehr_id`, in ONE read.
 ///

@@ -12,7 +12,7 @@ use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::admin::existence::Existence;
 use ferroehr::service::admin::recovery::record::{RecordError, Withdrawn};
-use ferroehr::service::admin::recovery::{Plan, Reason, Standing};
+use ferroehr::service::admin::recovery::{Plan, Range, Reason, Standing};
 use ferroehr::system_log::event::{
     AuditEvent, EventActionCode, EventOutcome, EventType, ObjectClass,
 };
@@ -79,23 +79,31 @@ fn loss() -> Timestamp {
     Timestamp::now() + SignedDuration::from_hours(1)
 }
 
+/// The range from the beginning of time to [`loss`].
+fn range() -> Range {
+    Range {
+        since: Timestamp::UNIX_EPOCH,
+        lost_at: loss(),
+        end_unknown: true,
+    }
+}
+
 fn read(records: &[Value]) -> Withdrawn {
     Withdrawn::read(&bundle(records), SOURCE, loss()).expect("the record reads")
 }
 
 /// The plan of `records` on `svc`, and what applying it made of each act.
 async fn replayed(svc: &FerroEhrService, records: &[Value]) -> (Plan, Plan) {
-    let (withdrawn, lost_at) = (read(records), loss());
-    let since = Timestamp::UNIX_EPOCH;
+    let (withdrawn, range) = (read(records), range());
     let plan = svc
-        .recovery_plan(&withdrawn, since, lost_at)
+        .recovery_plan(&withdrawn, range)
         .await
         .expect("the plan");
     let digest = plan.digest().expect("a digest");
     let by = operator();
     let applied = ferroehr::system_log::access_context::with_roles(
         vec![ADMIN.to_owned()],
-        svc.apply_recovery(&by, (&withdrawn, since, lost_at), &digest),
+        svc.apply_recovery(&by, (&withdrawn, range), &digest),
     )
     .await
     .expect("the plan is applied");
@@ -128,7 +136,7 @@ async fn an_erased_record_is_planned_and_then_erased_once() {
     ];
     let withdrawn = read(&records);
     let plan = svc
-        .recovery_plan(&withdrawn, Timestamp::UNIX_EPOCH, loss())
+        .recovery_plan(&withdrawn, range())
         .await
         .expect("the plan");
     let expected = [Standing::ToDo, Standing::ToDo, Standing::NotInStore];
@@ -154,7 +162,7 @@ async fn a_plan_is_applied_by_its_own_digest_alone() {
     let (_db, _pool, svc) = repository().await;
     let ehr = create_ehr(&svc).await;
     let withdrawn = read(&[erased(Timestamp::now(), ehr)]);
-    let range = (&withdrawn, Timestamp::UNIX_EPOCH, loss());
+    let range = (&withdrawn, range());
     let refused = svc.apply_recovery(&operator(), range, "0123").await;
     assert!(matches!(refused, Err(ServiceError::Conflict(_))));
     assert!(holds(&svc, ehr).await);
@@ -198,27 +206,49 @@ async fn nothing_made_after_an_erasure_is_erased() {
 }
 
 /// A restore to a moment before an opt-out: the record does not say what the
-/// patient asked for, so the settings are a person's to write, and once they
-/// are written the plan finds them.
+/// patient asked for, so the settings are a person's to write. Settings
+/// written on the restored server are not taken for the opt-out: a person says
+/// that it is in them by closing the act.
 #[tokio::test]
-async fn an_opt_out_is_left_for_a_person_until_it_is_written_again() {
-    let (_db, _pool, svc) = repository().await;
+async fn an_opt_out_is_left_for_a_person_until_it_is_closed() {
+    let (_db, pool, svc) = repository().await;
     let ehr = create_ehr(&svc).await;
-    let act = marked(Timestamp::now(), EventActionCode::Update, ehr, "ehr-access");
-    let records = [act];
-    let (_, applied) = replayed(&svc, &records).await;
-    assert_eq!(standings(&applied), [Standing::ByHand]);
-    assert_eq!(applied.left(), 1);
-    let to_do = applied.acts[0].to_do.expect("what to do");
-    assert!(to_do.contains("opt-out"), "{to_do}");
+    let act = (EventActionCode::Update, "ehr-access");
+    let withdrawn = read(&[marked(Timestamp::now(), act.0, ehr, act.1)]);
+    let range = Range {
+        lost_at: Timestamp::now(),
+        ..range()
+    };
+    let (svc, handle) = recording(svc, &pool).await;
+    let plan = svc.recovery_plan(&withdrawn, range).await.expect("a plan");
+    assert_eq!(standings(&plan), [Standing::ByHand]);
+    let to_do = plan.acts[0].to_do.expect("what to do");
+    assert!(to_do.contains("write the access settings"), "{to_do}");
 
     let versions = svc.ehr_access_versions(ehr).await.expect("the versions");
     let (current, _) = versions.first().expect("a current version");
     svc.commit_ehr_access_settings(ehr, current, crate::admin_existence::restricted())
         .await
         .expect("the settings are written again");
-    let (plan, _) = replayed(&svc, &records).await;
-    assert_eq!(standings(&plan), [Standing::AlreadyDone]);
+    let plan = svc.recovery_plan(&withdrawn, range).await.expect("a plan");
+    assert_eq!(standings(&plan), [Standing::ByHand]);
+    let to_do = plan.acts[0].to_do.expect("what to do");
+    assert!(to_do.contains("on the restored server"), "{to_do}");
+
+    let closed = [plan.acts[0].id.clone()];
+    svc.close_withdrawals(&operator(), (&withdrawn, range), &closed, Reason::DoneAgain)
+        .await
+        .expect("closed");
+    drained(svc, handle).await;
+    let svc = later(&pool).await;
+    let plan = svc.recovery_plan(&withdrawn, range).await.expect("a plan");
+    assert_eq!(standings(&plan), [Standing::Closed]);
+}
+
+/// A service over `pool` that reads the trail another one left.
+async fn later(pool: &sqlx::PgPool) -> FerroEhrService {
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(pool));
+    recording(svc, pool).await.0
 }
 
 fn grant() -> Value {
@@ -248,9 +278,25 @@ async fn an_ended_grant_is_ended_again_once() {
     assert_eq!(standings(&again), [Standing::AlreadyDone], "{again:?}");
 }
 
+/// The end of a grant is done only when the `ROLE` is deleted: one that was
+/// changed on the restored server is still in force and goes to a person.
+#[tokio::test]
+async fn a_role_changed_since_is_not_an_ended_grant() {
+    let (_db, _pool, svc) = repository().await;
+    let svc = granting(svc).await;
+    let lost_at = Timestamp::now();
+    let (_, role) = granted(&svc, "a-client", &[grant()]).await;
+    let mut record = on_role("role_delete", EventActionCode::Delete, &role);
+    record["recorded"] = json!((lost_at - SignedDuration::from_mins(1)).to_string());
+    let withdrawn = Withdrawn::read(&bundle(&[record]), SOURCE, lost_at).expect("reads");
+    let range = Range { lost_at, ..range() };
+    let plan = svc.recovery_plan(&withdrawn, range).await.expect("a plan");
+    assert_eq!(standings(&plan), [Standing::ByHand], "{plan:?}");
+}
+
 /// A changed role is listed, since the change may have ended a grant, and an
 /// operator closes it with a reason the audit trail keeps. A changed person is
-/// counted alone.
+/// counted alone. One id that is in no plan closes nothing.
 #[tokio::test]
 async fn an_act_is_closed_with_a_reason_the_trail_keeps() {
     let (_db, pool, svc) = repository().await;
@@ -258,22 +304,28 @@ async fn an_act_is_closed_with_a_reason_the_trail_keeps() {
     let (_, role) = granted(&svc, "a-client", &[grant()]).await;
     let role: VoId = crate::fixtures::object(&role);
     let uid = format!("{role}::{}::2", ferroehr::service::DEFAULT_SYSTEM_ID);
-    let records = [
+    let withdrawn = read(&[
         on_role("role_update", EventActionCode::Update, &uid),
         on_role("person_update", EventActionCode::Update, &uid),
-    ];
+    ]);
     let (svc, handle) = recording(svc, &pool).await;
-    let (plan, _) = replayed(&svc, &records).await;
+    let range = range();
+    let plan = svc.recovery_plan(&withdrawn, range).await.expect("a plan");
     assert_eq!(standings(&plan), [Standing::ByHand]);
     assert_eq!(plan.other_changes, 1);
+
     let act = plan.acts[0].id.clone();
+    let (by, reason) = (operator(), Reason::NothingEnded);
+    let mistyped = [act.clone(), "0123456789abcdef".to_owned()];
     let refused = svc
-        .close_withdrawal(&operator(), "Jane Doe", Reason::NothingEnded)
+        .close_withdrawals(&by, (&withdrawn, range), &mistyped, reason)
         .await;
     assert!(matches!(refused, Err(ServiceError::BadRequest(_))));
-    svc.close_withdrawal(&operator(), &act, Reason::NothingEnded)
+    let closed = svc
+        .close_withdrawals(&by, (&withdrawn, range), std::slice::from_ref(&act), reason)
         .await
         .expect("closed");
+    assert_eq!(closed, 1);
     drained(svc, handle).await;
 
     let kept: Vec<(Option<String>, Option<String>)> = sqlx::query_as(
@@ -283,18 +335,97 @@ async fn an_act_is_closed_with_a_reason_the_trail_keeps() {
     .fetch_all(&pool)
     .await
     .expect("the system log reads");
-    let closed = format!("{act}:nothing-ended");
-    assert_eq!(kept, [(Some("steward".to_owned()), Some(closed))]);
+    let written = format!("{act}:nothing-ended");
+    assert_eq!(kept, [(Some("steward".to_owned()), Some(written))]);
 
-    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
-    let (svc, _handle) = recording(svc, &pool).await;
-    let withdrawn = read(&records);
-    let plan = svc
-        .recovery_plan(&withdrawn, Timestamp::UNIX_EPOCH, loss())
-        .await
-        .expect("the plan");
+    let svc = later(&pool).await;
+    let plan = svc.recovery_plan(&withdrawn, range).await.expect("a plan");
     assert_eq!(standings(&plan), [Standing::Closed]);
     assert_eq!(plan.left(), 0);
+}
+
+/// What an earlier replay noted never stands for the store: a store restored a
+/// second time beside a trail that was not holds the record again, and the
+/// plan says so.
+#[tokio::test]
+async fn a_note_in_the_trail_hides_no_record_that_is_back() {
+    let (_db, pool, svc) = repository().await;
+    let ehr = create_ehr(&svc).await;
+    let withdrawn = read(&[erased(Timestamp::now(), ehr)]);
+    let range = range();
+    let (svc, handle) = recording(svc, &pool).await;
+    let plan = svc.recovery_plan(&withdrawn, range).await.expect("a plan");
+    let act = plan.acts[0].id.clone();
+    let closing = (&withdrawn, range);
+    let refused = svc
+        .close_withdrawals(&operator(), closing, &[act.clone()], Reason::DoneAgain)
+        .await;
+    assert!(matches!(refused, Err(ServiceError::BadRequest(_))));
+    for operation in ["admin_recovery_replay", "admin_recovery_close"] {
+        let noted = ferroehr::service::operator::Act {
+            operation,
+            action: EventActionCode::Update,
+            object: ObjectClass::ApplicationActivity,
+            object_id: Some(format!("{act}:done-again")),
+        };
+        svc.operate(operator(), noted, async { Ok(()) })
+            .await
+            .expect("noted");
+    }
+    drained(svc, handle).await;
+    let svc = later(&pool).await;
+    let plan = svc.recovery_plan(&withdrawn, range).await.expect("a plan");
+    assert_eq!(standings(&plan), [Standing::ToDo], "{plan:?}");
+}
+
+/// A record that names the patient alone, as earlier candidates wrote it, is
+/// left for a person, with the record this store holds for that patient when
+/// it is older than the act. While it is here the act does not close.
+#[tokio::test]
+async fn an_old_record_names_the_candidate_of_its_patient() {
+    let (_db, pool, svc) = repository().await;
+    let subject = json!({ "_type": "PARTY_REF", "namespace": "urn:oid:2.999.7.1",
+        "type": "PERSON", "id": { "_type": "GENERIC_ID", "value": "p-1", "scheme": "id" } });
+    let ehr = create_ehr(&svc).await;
+    sqlx::query("UPDATE clinical.ehr SET subject_id = $2, subject_namespace = $3 WHERE id = $1")
+        .bind(ehr)
+        .bind(subject["id"]["value"].as_str())
+        .bind(subject["namespace"].as_str())
+        .execute(&pool)
+        .await
+        .expect("the EHR names its patient");
+    let of_patient = |at| {
+        let mut record = marked(at, EventActionCode::Delete, ehr, "ehr-delete");
+        for entity in record["entity"].as_array_mut().expect("entities") {
+            if entity["name"] == "ehr" {
+                *entity = json!({ "type": { "code": "1" }, "what": { "identifier": {
+                    "system": subject["namespace"], "value": subject["id"]["value"] } } });
+            }
+        }
+        record
+    };
+    let now = Timestamp::now();
+    let before = now - SignedDuration::from_hours(1);
+    let withdrawn = read(&[of_patient(before), of_patient(now)]);
+    let (svc, _handle) = recording(svc, &pool).await;
+    let plan = svc.recovery_plan(&withdrawn, range()).await.expect("plan");
+    assert_eq!(standings(&plan), [Standing::ByHand, Standing::ByHand]);
+    let candidates: Vec<Option<String>> = plan
+        .acts
+        .iter()
+        .map(|act| act.candidate_ehr_id.clone())
+        .collect();
+    assert_eq!(candidates, [None, Some(ehr.to_string())]);
+    let still_here = [plan.acts[1].id.clone()];
+    let refused = svc
+        .close_withdrawals(
+            &operator(),
+            (&withdrawn, range()),
+            &still_here,
+            Reason::DoneAgain,
+        )
+        .await;
+    assert!(matches!(refused, Err(ServiceError::BadRequest(_))));
 }
 
 /// An objection comes back as it was made or withdrawn last. A restriction
@@ -368,50 +499,81 @@ fn a_read_and_a_failed_act_withdraw_nothing() {
     assert!(withdrawn.acts.is_empty(), "{:?}", withdrawn.acts);
 }
 
-/// What the restored server writes under the same id counts for neither end of
-/// the range, and the record of another system is counted and left out.
-#[test]
-fn only_what_the_lost_server_did_before_the_loss_counts() {
-    let ehr = EhrId(uuid::Uuid::now_v7());
-    let lost_at = Timestamp::now();
-    let before = lost_at - SignedDuration::from_mins(30);
-    let after = lost_at + SignedDuration::from_mins(30);
-    let object = ehr.to_string();
+/// An act recorded after the moment the operator gave as the loss is listed for
+/// a person, the record of another system is counted and left out, and neither
+/// says until when the lost server was heard.
+#[tokio::test]
+async fn an_act_after_the_given_loss_is_listed_and_not_dropped() {
+    let (_db, _pool, svc) = repository().await;
+    let (first, second) = (create_ehr(&svc).await, create_ehr(&svc).await);
+    let lost_at = Timestamp::now() + SignedDuration::from_mins(5);
+    let after = lost_at + SignedDuration::from_mins(10);
+    let object = first.to_string();
     let operation = Some("admin_ehr_delete");
-    let theirs = delivered("another", before, operation, DELETE, Some(ehr), &object);
-    let text = bundle(&[erased(before, ehr), erased(after, ehr), theirs]);
+    let theirs = delivered("another", after, operation, DELETE, Some(first), &object);
+    let text = bundle(&[
+        erased(Timestamp::now(), first),
+        erased(after, second),
+        theirs,
+    ]);
     let withdrawn = Withdrawn::read(&text, SOURCE, lost_at).expect("the record reads");
-    assert_eq!(withdrawn.acts.len(), 1);
-    assert_eq!((withdrawn.of_others, withdrawn.after_the_loss), (1, 1));
+    assert_eq!(withdrawn.of_others, 1);
     assert!(withdrawn.heard_until < lost_at);
+    let range = Range { lost_at, ..range() };
+    let plan = svc.recovery_plan(&withdrawn, range).await.expect("a plan");
+    assert_eq!(standings(&plan), [Standing::ToDo, Standing::ByHand]);
+    assert_eq!(plan.acts[1].ehr_id, Some(second.to_string()));
 
-    let only_after = bundle(&[erased(after, ehr)]);
+    let only_after = bundle(&[erased(after, second)]);
     assert!(matches!(
         Withdrawn::read(&only_after, SOURCE, lost_at),
         Err(RecordError::NotThisServer { .. })
     ));
 }
 
-/// A repository asked from a later instant than the restored store ends leaves
-/// a gap nobody looked at, and no plan is made.
+/// The backup ends where the store that ends first does: a list that starts
+/// after the last commit is refused although the audit trail goes on. A store
+/// that says nothing is refused until the operator accepts it, and the plan
+/// says that they did.
 #[tokio::test]
-async fn a_list_that_starts_after_the_backup_ends_is_refused() {
+async fn the_range_starts_before_the_first_store_ends() {
     let (_db, pool, svc) = repository().await;
-    let (svc, handle) = recording(svc, &pool).await;
-    create_ehr(&svc).await;
-    svc.close_withdrawal(&operator(), "0123456789abcdef", Reason::NotOurs)
-        .await
-        .expect("a record the backup holds");
-    drained(svc, handle).await;
-    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
-    let (svc, _handle) = recording(svc, &pool).await;
     let withdrawn = read(&[erased(Timestamp::now(), EhrId(uuid::Uuid::now_v7()))]);
-    let since = Timestamp::now() + SignedDuration::from_mins(1);
-    let refused = svc.recovery_plan(&withdrawn, since, loss()).await;
+    let unsaid = Range {
+        end_unknown: false,
+        ..range()
+    };
+    let refused = svc.recovery_plan(&withdrawn, unsaid).await;
     assert!(matches!(refused, Err(ServiceError::BadRequest(_))));
-    svc.recovery_plan(&withdrawn, Timestamp::UNIX_EPOCH, loss())
+    let plan = svc.recovery_plan(&withdrawn, range()).await.expect("plan");
+    assert_eq!((plan.backup_ends, plan.attention.len()), (None, 2));
+
+    create_ehr(&svc).await;
+    let since = Timestamp::now();
+    sqlx::query("UPDATE clinical.commit_audit_facts SET time_committed = $1")
+        .bind(jiff_sqlx::Timestamp::from(
+            since - SignedDuration::from_hours(1),
+        ))
+        .execute(&pool)
         .await
-        .expect("asked from before the end");
+        .expect("the last commit is an hour old");
+    let (svc, handle) = recording(svc, &pool).await;
+    let noted = ferroehr::service::operator::Act {
+        operation: "admin_dump",
+        action: EventActionCode::Read,
+        object: ObjectClass::ApplicationActivity,
+        object_id: None,
+    };
+    svc.operate(operator(), noted, async { Ok(()) })
+        .await
+        .expect("the trail goes on");
+    drained(svc, handle).await;
+    let svc = later(&pool).await;
+    let late = Range { since, ..unsaid };
+    let refused = svc.recovery_plan(&withdrawn, late).await;
+    assert!(matches!(refused, Err(ServiceError::BadRequest(_))));
+    let plan = svc.recovery_plan(&withdrawn, unsaid).await.expect("plan");
+    assert!(plan.backup_ends.is_some() && plan.attention.len() == 1);
 }
 
 /// Each gap the record shows is refused by name before anything is done: a

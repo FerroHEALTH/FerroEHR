@@ -755,42 +755,53 @@ repository has them, when you run one ([Sinks](audit.md#sinks)): it receives a
 record of each act as it happens.
 
 **First, before step 5, ask the repository.** The restored server writes to the same
-repository under the same name as soon as it starts. `LOST_AT` is the moment you lost
-the old server, and must lie before that start: nothing from then on is counted as
-the old server's. `SINCE` is a moment before the backup. `REPOSITORY` is the FHIR
-address, `AUTHORIZATION` the value of its `Authorization` header, and `SOURCE` your
-[`[audit] source_id`](audit.md), which is the `system_id` when you set none:
+repository under the same name as soon as it starts. `SINCE` is a moment before the
+oldest of your dumps, `REPOSITORY` the FHIR address, and `SOURCE` your
+[`[audit] source_id`](audit.md), which is the `system_id` when you set none. Write the
+`Authorization` header of a reader of the repository into the file `repository.header`,
+where the process list cannot show it:
 
 <!-- smoke:restore-withdrawn -->
 ```shell
-install -m 600 /dev/null withdrawn.json
-get() { curl --fail-with-body -sS -H "Authorization: $AUTHORIZATION" "$@"; }
+rm -f withdrawn.json withdrawn.part
+install -m 600 /dev/null withdrawn.part
+get() { curl --fail-with-body -sS -H @repository.header "$@"; }
+ask() { get -G "$REPOSITORY/AuditEvent" --data-urlencode "source.identifier=$SOURCE" \
+  --data-urlencode "date=ge$SINCE" "$@"; }
 every_page() {
-  local page next more
-  page="$(get -G "$REPOSITORY/AuditEvent" --data-urlencode "source.identifier=$SOURCE" \
-    --data-urlencode "date=ge$SINCE" --data-urlencode "date=lt$LOST_AT" -d _count=1000 "$@")" || return 1
-  while next="$(jq -r 'first(.link[]? | select(.relation == "next").url) // empty' <<< "$page")" && [ -n "$next" ]; do
-    more="$(get "$next")" || return 1
-    jq -c 'del(.link)' <<< "$page"
-    page="$more"
+  local page next
+  page="$(ask -d outcome=0 -d _count=1000 "$@")" || return 1
+  while true; do
+    next="$(jq -r 'first(.link[]? | select(.relation == "next").url) // empty' <<< "$page")" || return 1
+    jq -c 'del(.link)' <<< "$page" || return 1
+    case "$next" in
+      "") return 0 ;;
+      "$REPOSITORY"[/?]*) page="$(get "$next")" || return 1 ;;
+      *) echo "the next page is at another address: $next" >&2; return 1 ;;
+    esac
   done
-  jq -c . <<< "$page"
 }
-{
-  every_page -d outcome=0 -d action=C,U,D --data-urlencode \
-    "entity.identifier=ehr-delete:ehr-wide,ehr-access:ehr-wide,restriction:ehr-wide,research-objection:ehr-wide"
-  every_page -d outcome=0 -d "subtype=admin_ehr_delete,admin_party_delete,admin_restrict_processing,admin_lift_restriction,admin_access_log_erase,ehr_access_update"
-  every_page -d outcome=0 -d "subtype=role_update,role_delete,group_update,group_delete,party_relationship_update,party_relationship_delete,person_delete,agent_delete,organisation_delete"
-  get -G "$REPOSITORY/AuditEvent" --data-urlencode "source.identifier=$SOURCE" \
-    --data-urlencode "date=ge$SINCE" --data-urlencode "date=lt$LOST_AT" -d _sort=-date -d _count=1 \
-    | jq -c '.entry[]?.resource'
-} > withdrawn.json
+newest() {
+  local page
+  page="$(ask -d _sort=-date -d _count=1)" && jq -c '.entry[]?.resource' <<< "$page"
+}
+questions() {
+  every_page -d action=C,U,D --data-urlencode \
+    "entity.identifier=ehr-delete:ehr-wide,ehr-access:ehr-wide,restriction:ehr-wide,research-objection:ehr-wide" &&
+    every_page -d "subtype=admin_ehr_delete,admin_party_delete,admin_restrict_processing,admin_lift_restriction,admin_access_log_erase,ehr_access_update" &&
+    every_page -d "subtype=role_update,role_delete,group_update,group_delete,party_relationship_update,party_relationship_delete,person_delete,agent_delete,organisation_delete" &&
+    newest
+}
+questions > withdrawn.part && mv withdrawn.part withdrawn.json
 ```
 
-The last question is for the newest record of the old server. A question that fails
-leaves a list the next command refuses, so read what `curl` says.
+The list, `withdrawn.json`, is there only when every question and every page was
+answered. When it is missing, read what `curl` says in `withdrawn.part`. The last
+question is for the newest record of the old server.
 
-**Then read the plan.** It changes nothing:
+**Then read the plan.** `LOST_AT` is the moment you lost the old server. When you are
+not sure, give a later one, just before you start the restored server: an act from after
+`LOST_AT` is listed for you and not done. The command changes nothing:
 
 <!-- smoke:restore-plan -->
 ```shell
@@ -810,8 +821,14 @@ and its `standing`:
   for. Take that from the request you keep
   ([Legal marks](operations-admin-apis.md#legal-marks-restriction-objection-and-retention)).
   A changed role, group or relationship stands here too, since the change may have ended
-  a grant.
-- **`already_done`, `not_in_store`, `closed`:** nothing is left.
+  a grant, and so does what was written on the restored server since.
+- **`candidate_ehr_id`:** releases before 6.0.0-rc19 named only the patient for an
+  erasure of many records at once, an opt-out and an objection. This is the record
+  the restored database holds for that patient, when it is older than the act. Look at
+  it, and erase it when it is the one. A record without a patient is named by nothing
+  there: only a list you kept yourself tells which it was.
+- **`already_done`, `not_in_store`, `closed`:** nothing is left. The first two are read
+  from the restored databases each time, never from what an earlier run noted.
 
 Read these before you go on:
 
@@ -819,9 +836,10 @@ Read these before you go on:
   with the same `source_id` sends to the same repository, what was erased on the copy
   stands in this plan. Give every copy a `source_id` of its own.
 - **`heard_until` and `lost_at`:** nobody can say what was withdrawn between the two.
-- **`backup_ends`:** the plan is refused when `SINCE` is later. When it is `null`, the
-  restored database cannot say where it ends, and you have to know that `SINCE` was
-  early enough.
+- **`backup_ends`:** the earliest end of the clinical, the party and the audit store. The
+  plan is refused when `SINCE` is later: ask again from the instant it names. When no
+  store says where it ends, it is refused too. `--end-unknown` accepts that, and the plan
+  then says so under `attention`.
 - **`other_changes`:** the changes of persons, organisations and agents, and of the users
   and groups your identity system sends. They are counted and not listed. Let the identity
   system synchronise again: that ends the access of everybody who left since the backup.
@@ -836,16 +854,19 @@ docker compose run --rm --no-deps -T ferroehr recovery replay \
 ```
 
 **Let people in only when this exits 0.** Until then, start the server where nobody can
-reach it but you, do what is left by hand, and close an act that needs nothing more. The
-audit trail keeps who closed it and why:
+reach it but you, do what is left by hand, and close the acts that need nothing more. `ids.txt`
+holds the `id` of each, one a line. The audit trail keeps who closed them and why. One id
+that is no open act of the plan closes none, and the erasure of a record that is still
+there closes only as `not-ours`:
 
 ```shell
-docker compose run --rm --no-deps -T ferroehr recovery close 0123456789abcdef \
-  --reason nothing-ended --operator "$(id -un)"
+docker compose run --rm --no-deps -T -v "$PWD/ids.txt:/ids.txt:ro" ferroehr recovery close \
+  --acts /ids.txt --reason nothing-ended \
+  --since "$SINCE" --lost-at "$LOST_AT" --operator "$(id -un)" < withdrawn.json
 ```
 
-Then read a new plan and apply it. Delete `withdrawn.json` at the end: it names patients
-by their pseudonyms.
+Then read a new plan and apply it. Delete `withdrawn.json` and `repository.header` at the
+end: the list names patients by their pseudonyms.
 
 **What the plan cannot show:** a record the repository never took (look at
 `ferroehr audit-delivery list` on the running server from time to time: a refused

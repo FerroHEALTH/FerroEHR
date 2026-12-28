@@ -23,7 +23,7 @@ pub mod record;
 
 use serde::Serialize;
 
-use self::record::{Kind, Withdrawal, Withdrawn, is_key};
+use self::record::{Kind, Withdrawal, Withdrawn};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
@@ -33,11 +33,18 @@ use crate::service::demographic::types::PartyKind;
 use crate::service::operator::Act;
 use crate::service::version_update::WriteRequest;
 use crate::storage::version_repo::meta;
-use crate::storage::{erasure, marks};
+use crate::storage::{ehr_repo, erasure, marks};
 use crate::system_log::event::{EventActionCode, ObjectClass};
 use crate::versioning::committer::CommitterIdentity;
 use crate::versioning::lifecycle::state;
 use openehr_rm::draft::access_log::access_log::access_log_record::AccessLogRecord;
+
+/// The operation that notes an act as done again.
+pub(crate) const REPLAY: &str = "admin_recovery_replay";
+/// The note of an act that was done again.
+pub(crate) const REPLAYED: &str = "replayed";
+/// The operation that closes an act.
+pub(crate) const CLOSE: &str = "admin_recovery_close";
 
 /// What a plan opens with.
 // NOTE: no specification governs this: our own design; an AuditEvent names its server by the
@@ -46,6 +53,21 @@ const ATTENTION: &str = "These records name their server by [audit] source_id al
      with the same source_id and the same data writes records that look the same, and an erasure on \
      it would be done here. Apply this plan only when no such copy sends to this repository, or \
      every act in it is one of yours.";
+
+/// What a plan says when nothing shows where the restored stores end.
+const END_UNKNOWN: &str = "No restored store says where its backup ends, so nothing shows that the \
+     repository was asked from early enough. The operator accepted that.";
+
+/// The range a replay looks at.
+#[derive(Debug, Clone, Copy)]
+pub struct Range {
+    /// The instant from which the repository was asked.
+    pub since: jiff::Timestamp,
+    /// The moment the old server was lost.
+    pub lost_at: jiff::Timestamp,
+    /// Whether the operator accepts that no store says where it ends.
+    pub end_unknown: bool,
+}
 
 /// How one withdrawal stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -112,6 +134,11 @@ pub struct Line {
     /// The EHR it was about, where the record names it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ehr_id: Option<String>,
+    /// The EHR this store holds for the patient the record names, when the
+    /// record names no EHR and this one is older than the act: most likely the
+    /// one it was about, which a person has to look at.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub candidate_ehr_id: Option<String>,
     /// The document, party, relationship or access-log entry it was about.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub object_id: Option<String>,
@@ -126,10 +153,10 @@ pub struct Line {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Plan {
     /// What to know before anything else.
-    pub attention: &'static str,
-    /// Where the restored store ends: its newest audit record from before the
-    /// loss. `null` when it holds none, and then nothing shows that the
-    /// repository was asked from early enough.
+    pub attention: Vec<&'static str>,
+    /// Where the backup ends: the earliest of the last commit of the clinical
+    /// store, that of the party store and the last record of the audit store,
+    /// each before the loss. An empty store is left out.
     pub backup_ends: Option<String>,
     /// The instant from which the repository was asked.
     pub since: String,
@@ -140,8 +167,6 @@ pub struct Plan {
     pub lost_at: String,
     /// The records of other systems, left out.
     pub records_of_other_systems: usize,
-    /// The records from the loss on, left out.
-    pub records_after_the_loss: usize,
     /// The changes of persons, organisations, agents, and of the users and
     /// groups an identity system feeds: counted, since their records do not
     /// say that an access ended.
@@ -204,21 +229,61 @@ const UNNAMED: Judged = Judged::ByHand(
      repository, do the act again where it is needed, and close it",
 );
 
+/// Whether the version of the lost server at `trunk`, committed at `committed`,
+/// is the one `act` wrote or a later one.
+fn holds(act: &Withdrawal, committed: jiff::Timestamp, trunk: i32) -> bool {
+    committed >= act.at || act.version.is_some_and(|written| trunk >= written)
+}
+
+/// Whether an operator may close `act`, which is left by hand or is one the
+/// command would do (`doable`), for `reason`. While an erased record is still
+/// here, and for an act from after the loss, the only reason is that the act
+/// was another server's; `candidate` says whether the patient still has a
+/// record older than the act.
+fn closes(act: &Withdrawal, candidate: bool, doable: bool, reason: &str) -> bool {
+    let still_here = act.kind == Kind::EhrErased && (candidate || act.target.ehr.is_some());
+    reason == Reason::NotOurs.as_str() || !(doable || act.after_the_loss || still_here)
+}
+
+/// `judged`, given the `note` an operator left on `act`. What the store shows
+/// goes before a note, so a note never says that something was done.
+fn noted(act: &Withdrawal, candidate: bool, judged: Judged, note: Option<&str>) -> Judged {
+    let Some(note) = note else {
+        return judged;
+    };
+    let doable = match judged {
+        Judged::Stands(_) => return judged,
+        Judged::Again(Again::Object(_, true)) if note == REPLAYED => {
+            return Judged::ByHand(
+                "the objection was made again by a replay and is withdrawn since: close the act \
+                 when the patient withdrew it",
+            );
+        }
+        Judged::Again(_) => true,
+        Judged::ByHand(_) => false,
+    };
+    if note != REPLAYED && closes(act, candidate, doable, note) {
+        Judged::Stands(Standing::Closed)
+    } else {
+        judged
+    }
+}
+
 impl FerroEhrService {
-    /// What a replay of `withdrawn` would do on this store, for a server lost
-    /// at `lost_at` and a repository asked from `since`. Nothing is changed.
+    /// What a replay of `withdrawn` would do on this store, for the
+    /// `range` it was asked for. Nothing is changed.
     ///
     /// # Errors
-    /// - `bad_request` (`400`): the store ends before `since`, so nobody has
-    ///   looked at what was withdrawn between them.
+    /// - `bad_request` (`400`): a store ends before the range begins, so nobody
+    ///   has looked at what was withdrawn between them, or no store says where
+    ///   it ends and the operator did not accept that.
     /// - `exception`: a failure of the store.
     pub async fn recovery_plan(
         &self,
         withdrawn: &Withdrawn,
-        since: jiff::Timestamp,
-        lost_at: jiff::Timestamp,
+        range: Range,
     ) -> Result<Plan, ServiceError> {
-        Ok(self.judged_plan(withdrawn, since, lost_at).await?.0)
+        Ok(self.judged_plan(withdrawn, range).await?.0)
     }
 
     /// Does what the plan of `withdrawn` named by `digest` says, as `operator`,
@@ -234,10 +299,10 @@ impl FerroEhrService {
     pub async fn apply_recovery(
         &self,
         operator: &CommitterIdentity,
-        (withdrawn, since, lost_at): (&Withdrawn, jiff::Timestamp, jiff::Timestamp),
+        (withdrawn, range): (&Withdrawn, Range),
         digest: &str,
     ) -> Result<Plan, ServiceError> {
-        let (mut plan, again) = self.judged_plan(withdrawn, since, lost_at).await?;
+        let (mut plan, again) = self.judged_plan(withdrawn, range).await?;
         if plan.digest()? != digest {
             return Err(ServiceError::conflict(
                 "the plan is not the one this digest names, so nothing is done: read the plan \
@@ -260,32 +325,57 @@ impl FerroEhrService {
         Ok(plan)
     }
 
-    /// Closes the act `key`, which a plan left by hand, for `reason`, as
-    /// `operator`. The audit trail keeps who closed what and why, and a later
-    /// plan reads it there.
+    /// Closes the acts `keys` of the plan of `withdrawn` for `reason`, as
+    /// `operator`: acts left by hand, and for [`Reason::NotOurs`] one the
+    /// command would do too. The audit trail keeps who closed what and why, and
+    /// a later plan reads it there. Returns how many were closed.
     ///
     /// # Errors
-    /// - `bad_request` (`400`): `key` is no name of an act.
+    /// - Those of [`Self::recovery_plan`].
+    /// - `bad_request` (`400`): a key names no act of the plan that can be
+    ///   closed for this reason. None is closed.
     /// - `conflict` (`409`): this server keeps no local audit store.
-    /// - `service_overloaded`: the record could not be written.
-    pub async fn close_withdrawal(
+    /// - `service_overloaded`: a record could not be written.
+    pub async fn close_withdrawals(
         &self,
         operator: &CommitterIdentity,
-        key: &str,
+        (withdrawn, range): (&Withdrawn, Range),
+        keys: &[String],
         reason: Reason,
-    ) -> Result<(), ServiceError> {
-        if !is_key(key) {
-            return Err(ServiceError::precondition(
-                "an act is named by the 16 hexadecimal digits of its `id` in the plan",
-            ));
-        }
+    ) -> Result<usize, ServiceError> {
         if self.audit_store.is_none() || !self.audit_enabled() {
             return Err(ServiceError::conflict(
                 "the local audit store is off, and a closed act is kept there alone",
             ));
         }
-        let object = format!("{key}:{}", reason.as_str());
-        self.note(operator, "admin_recovery_close", object).await
+        let (plan, _) = self.judged_plan(withdrawn, range).await?;
+        for (index, key) in keys.iter().enumerate() {
+            let mut acts = withdrawn.acts.iter().zip(&plan.acts);
+            let named = acts.find(|(_, line)| line.id == *key);
+            let open = named.is_some_and(|(act, line)| {
+                let doable = line.standing == Standing::ToDo;
+                (doable || line.standing == Standing::ByHand)
+                    && closes(
+                        act,
+                        line.candidate_ehr_id.is_some(),
+                        doable,
+                        reason.as_str(),
+                    )
+            });
+            if !open {
+                return Err(ServiceError::precondition(format!(
+                    "id {} of the list names no act of this plan that can be closed as {}: \
+                     nothing is closed",
+                    index.saturating_add(1),
+                    reason.as_str()
+                )));
+            }
+        }
+        for key in keys {
+            let object = format!("{key}:{}", reason.as_str());
+            self.note(operator, CLOSE, object).await?;
+        }
+        Ok(keys.len())
     }
 
     /// Records `operation` on `object` as an act of `operator` of its own.
@@ -304,32 +394,57 @@ impl FerroEhrService {
         self.operate(operator.clone(), act, async { Ok(()) }).await
     }
 
+    /// Where the restored stores end, given that the server was lost at
+    /// `lost_at`: the earliest of their last instants, since each is backed up
+    /// on its own. `None` when none of them holds anything.
+    async fn backup_ends(
+        &self,
+        lost_at: jiff::Timestamp,
+    ) -> Result<Option<jiff::Timestamp>, ServiceError> {
+        let mut ends = vec![
+            meta::newest_commit_before(&self.pool, lost_at).await?,
+            meta::newest_commit_before(&self.demographic_pool, lost_at).await?,
+        ];
+        if let Some(store) = &self.audit_store {
+            ends.push(store.newest_record_before(lost_at).await?);
+        }
+        Ok(ends.into_iter().flatten().min())
+    }
+
     async fn judged_plan(
         &self,
         withdrawn: &Withdrawn,
-        since: jiff::Timestamp,
-        lost_at: jiff::Timestamp,
+        range: Range,
     ) -> Result<(Plan, Vec<Option<Again>>), ServiceError> {
-        let (ends, settled) = match &self.audit_store {
-            Some(store) => (
-                store.newest_record_before(lost_at).await?,
-                store.settled_withdrawals().await?,
-            ),
-            None => (None, std::collections::BTreeMap::new()),
-        };
-        if let Some(ends) = ends.filter(|ends| since > *ends) {
-            return Err(ServiceError::precondition(format!(
-                "the restored store ends at {ends} and the repository was asked from {since}: \
-                 nobody has looked at what was withdrawn between them. Ask it from {ends}"
-            )));
+        let Range { since, lost_at, .. } = range;
+        let ends = self.backup_ends(lost_at).await?;
+        match ends {
+            Some(ends) if since > ends => {
+                return Err(ServiceError::precondition(format!(
+                    "a restored store ends at {ends} and the repository was asked from {since}: \
+                     nobody has looked at what was withdrawn between them. Ask it from {ends}"
+                )));
+            }
+            None if !range.end_unknown => {
+                return Err(ServiceError::precondition(
+                    "no restored store holds anything from before the loss, so nothing says where \
+                     the backup ends and whether the repository was asked from early enough. \
+                     Accept that by name, or look whether the backup is in this database",
+                ));
+            }
+            _ => {}
         }
+        let notes = match &self.audit_store {
+            Some(store) => store.withdrawal_notes().await?,
+            None => std::collections::BTreeMap::new(),
+        };
         let mut acts = Vec::with_capacity(withdrawn.acts.len());
         let mut again = Vec::with_capacity(withdrawn.acts.len());
         for act in &withdrawn.acts {
-            let judged = match settled.get(&act.key) {
-                Some(standing) => Judged::Stands(*standing),
-                None => self.judge(act).await?,
-            };
+            let note = notes.get(&act.key).map(String::as_str);
+            let candidate = self.candidate(act).await?;
+            let judged = self.judge(act, lost_at).await?;
+            let judged = noted(act, candidate.is_some(), judged, note);
             let (standing, to_do, next) = match judged {
                 Judged::Again(next) => (Standing::ToDo, None, Some(next)),
                 Judged::Stands(standing) => (standing, None, None),
@@ -343,33 +458,65 @@ impl FerroEhrService {
                 recorded: act.at.to_string(),
                 record: act.record.clone(),
                 ehr_id: act.target.ehr.map(|id| id.to_string()),
+                candidate_ehr_id: candidate.map(|id| id.to_string()),
                 object_id: object.or_else(|| act.target.entry.clone()),
                 standing,
                 to_do,
             });
             again.push(next);
         }
+        let unknown = ends.is_none().then_some(END_UNKNOWN);
         let plan = Plan {
-            attention: ATTENTION,
+            attention: [ATTENTION].into_iter().chain(unknown).collect(),
             backup_ends: ends.map(|ends| ends.to_string()),
             since: since.to_string(),
             heard_until: withdrawn.heard_until.to_string(),
             lost_at: lost_at.to_string(),
             records_of_other_systems: withdrawn.of_others,
-            records_after_the_loss: withdrawn.after_the_loss,
             other_changes: withdrawn.other_changes,
             acts,
         };
         Ok((plan, again))
     }
 
-    async fn judge(&self, act: &Withdrawal) -> Result<Judged, ServiceError> {
+    /// The EHR this store holds for the patient of `act`, which names no EHR,
+    /// when that EHR is older than the act.
+    async fn candidate(&self, act: &Withdrawal) -> Result<Option<EhrId>, ServiceError> {
+        let Some(subject) = &act.subject else {
+            return Ok(None);
+        };
+        let mut conn = acquire(&self.pool).await?;
+        let held = ehr_repo::ehr_id_by_subject(&mut *conn, &subject.id, &subject.namespace).await?;
+        let Some(ehr) = held else {
+            return Ok(None);
+        };
+        let created = erasure::ehr_created(&mut conn, ehr).await?;
+        Ok(created
+            .is_some_and(|created| created < act.at)
+            .then_some(ehr))
+    }
+
+    /// How the store stands to `act`. What was committed from `lost_at` on was
+    /// written on the restored server.
+    async fn judge(
+        &self,
+        act: &Withdrawal,
+        lost_at: jiff::Timestamp,
+    ) -> Result<Judged, ServiceError> {
+        if act.after_the_loss {
+            return Ok(Judged::ByHand(
+                "it was recorded after the moment you gave as the loss: when the old server still ran \
+                 then, give a later --lost-at; when the restored server wrote it, close it",
+            ));
+        }
         match (act.kind, act.target.ehr, act.target.object) {
             (Kind::EhrErased, Some(ehr), _) => self.judge_ehr_erasure(act, ehr).await,
             (Kind::ResearchObjection | Kind::Restriction, Some(ehr), _) => {
                 self.judge_mark(act, ehr).await
             }
-            (Kind::AccessSettings, ehr, object) => self.judge_settings(act, ehr, object).await,
+            (Kind::AccessSettings, ehr, object) => {
+                self.judge_settings(act, ehr, object, lost_at).await
+            }
             (Kind::LogEntryErased, ..) => {
                 let Some(uid) = act.target.entry.as_deref() else {
                     return Ok(UNNAMED);
@@ -395,7 +542,7 @@ impl FerroEhrService {
                 | Kind::PartyChanged,
                 _,
                 Some(object),
-            ) => self.judge_party(act, object).await,
+            ) => self.judge_party(act, object, lost_at).await,
             _ => Ok(UNNAMED),
         }
     }
@@ -472,6 +619,7 @@ impl FerroEhrService {
         act: &Withdrawal,
         ehr: Option<EhrId>,
         object: Option<VoId>,
+        lost_at: jiff::Timestamp,
     ) -> Result<Judged, ServiceError> {
         let ehr = match (ehr, object) {
             (Some(ehr), _) => ehr,
@@ -487,12 +635,11 @@ impl FerroEhrService {
         let current = meta::current_version_meta_by_kind(&self.pool, ehr, "EHR_ACCESS").await?;
         Ok(match current {
             None => ABSENT,
-            Some(current)
-                if current.time_committed >= act.at
-                    || act.version.is_some_and(|at| current.trunk_version >= at) =>
-            {
-                ALREADY
-            }
+            Some(current) if current.time_committed >= lost_at => Judged::ByHand(
+                "the access settings of this EHR were written on the restored server: look whether \
+                 what the patient asked for is in them, and close the act when it is",
+            ),
+            Some(current) if holds(act, current.time_committed, current.trunk_version) => ALREADY,
             Some(_) => Judged::ByHand(
                 "write the access settings of this EHR again, an opt-out or an exclusion included, \
                  from the request you keep",
@@ -500,7 +647,12 @@ impl FerroEhrService {
         })
     }
 
-    async fn judge_party(&self, act: &Withdrawal, object: VoId) -> Result<Judged, ServiceError> {
+    async fn judge_party(
+        &self,
+        act: &Withdrawal,
+        object: VoId,
+        lost_at: jiff::Timestamp,
+    ) -> Result<Judged, ServiceError> {
         let current = meta::current_demographic_meta(&self.demographic_pool, object).await?;
         let Some(current) = current else {
             return Ok(ABSENT);
@@ -513,9 +665,17 @@ impl FerroEhrService {
                 ALREADY
             });
         }
-        if current.lifecycle_state == state::DELETED
-            || current.time_committed >= act.at
-            || act.version.is_some_and(|at| current.trunk_version >= at)
+        if current.lifecycle_state == state::DELETED {
+            return Ok(ALREADY);
+        }
+        if current.time_committed >= lost_at {
+            return Ok(Judged::ByHand(
+                "this was written on the restored server and is in force: end what the act ended, or \
+                 close it when it is meant to stand",
+            ));
+        }
+        if act.kind == Kind::PartyChanged
+            && holds(act, current.time_committed, current.trunk_version)
         {
             return Ok(ALREADY);
         }
@@ -612,6 +772,6 @@ impl FerroEhrService {
             }
         }
         let named = format!("{}:{}", line.id, line.recorded);
-        self.note(operator, "admin_recovery_replay", named).await
+        self.note(operator, REPLAY, named).await
     }
 }

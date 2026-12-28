@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use super::AuditStore;
 use crate::db::acquire::acquire;
-use crate::service::admin::recovery::Standing;
+use crate::service::admin::recovery::{CLOSE, REPLAY, REPLAYED};
 use crate::storage::error::StorageError;
 
 impl AuditStore {
@@ -34,33 +34,24 @@ impl AuditStore {
         Ok(newest.map(jiff_sqlx::Timestamp::to_jiff))
     }
 
-    /// The withdrawals done again or closed on this store, by the name of the
-    /// act, which opens the object of their records.
+    /// What operators noted on withdrawals: for each act by its name, the
+    /// reason it was closed for, else [`REPLAYED`].
     ///
     /// # Errors
     /// [`StorageError::Database`] on a driver failure.
-    pub(crate) async fn settled_withdrawals(
-        &self,
-    ) -> Result<BTreeMap<String, Standing>, StorageError> {
-        let rows: Vec<(String, bool)> = sqlx::query_as(
-            "SELECT split_part(resource_id, ':', 1), operation = 'admin_recovery_close' \
+    pub(crate) async fn withdrawal_notes(&self) -> Result<BTreeMap<String, String>, StorageError> {
+        let rows: Vec<(String, String)> = sqlx::query_as(
+            "SELECT split_part(resource_id, ':', 1), \
+                    CASE WHEN operation = $1 THEN split_part(resource_id, ':', 2) ELSE $3 END \
                FROM audit.audit_event \
-              WHERE operation IN ('admin_recovery_replay', 'admin_recovery_close') \
-                AND outcome = 0 AND resource_id IS NOT NULL \
-              ORDER BY recorded_at",
+              WHERE operation IN ($1, $2) AND outcome = 0 AND resource_id IS NOT NULL \
+              ORDER BY operation = $1, recorded_at",
         )
+        .bind(CLOSE)
+        .bind(REPLAY)
+        .bind(REPLAYED)
         .fetch_all(&mut *acquire(&self.pool).await?)
         .await?;
-        Ok(rows
-            .into_iter()
-            .map(|(act, closed)| {
-                let standing = if closed {
-                    Standing::Closed
-                } else {
-                    Standing::AlreadyDone
-                };
-                (act, standing)
-            })
-            .collect())
+        Ok(rows.into_iter().collect())
     }
 }

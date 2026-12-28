@@ -209,15 +209,14 @@ jq -nc --arg ehr "$FIRST_EHR" '{ehr_id: $ehr, objected: true}' | curl -fsS -o /d
 # FerroEHR answers a query of its own trail as the external repository does
 # that receives the same documents.
 # shellcheck disable=SC2034 # the block of the page reads them
-REPOSITORY="$REST/fhir/r4" AUTHORIZATION="Basic $(printf ferroehr:ferroehr | base64)"
+REPOSITORY="$REST/fhir/r4"
+printf "Authorization: Basic %s\n" "$(printf ferroehr:ferroehr | base64)" > repository.header
 # shellcheck disable=SC2034 # as above
 SOURCE="$(curl -fsS -u ferroehr:ferroehr -G "$REST/fhir/r4/AuditEvent" -d "date=ge$SINCE" -d _count=1 \
   | jq -er '.entry[0].resource.source.observer.identifier.value')"
 # FerroEHR releases the record of a write into the trail once the write's
 # commit is confirmed, a moment after the answer.
 for _ in {1..30}; do
-  # shellcheck disable=SC2034 # as above
-  LOST_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   follow "$BACKUP" restore-withdrawn
   if grep -qF "$ERASED_EHR" withdrawn.json && grep -qF research-objection withdrawn.json; then break; fi
   sleep 1
@@ -225,6 +224,9 @@ done
 grep -qF "$ERASED_EHR" withdrawn.json || fail "the list of withdrawals does not name the erased record"
 grep -qF research-objection withdrawn.json || fail "the list of withdrawals does not name the objection"
 cp withdrawn.json "$WORK/withdrawn.json"
+# The restored server starts later than this.
+# shellcheck disable=SC2034 # the blocks of the page read it
+LOST_AT="$(date -u +%Y-%m-%dT%H:%M:%S.999Z)"
 echo "==> The machine is gone"
 throw_away
 rm -r "${SITE:?}"

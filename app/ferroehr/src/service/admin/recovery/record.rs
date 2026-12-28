@@ -64,11 +64,6 @@ pub enum RecordError {
 /// How many hexadecimal digits name an act.
 const KEY_LENGTH: usize = 16;
 
-/// Whether `key` has the form of the name of an act.
-pub(super) fn is_key(key: &str) -> bool {
-    key.len() == KEY_LENGTH && key.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-}
-
 /// What a withdrawal took away, in the order a replay does them: an erasure
 /// first, since nothing else is left to do on what it removes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -94,6 +89,20 @@ pub enum Kind {
     PartyChanged,
 }
 
+/// The patient a record names, by the subject reference of the EHR. It never
+/// says which EHR an act was about: the patient may have a later one.
+#[derive(Clone)]
+pub(super) struct Subject {
+    pub(super) id: String,
+    pub(super) namespace: String,
+}
+
+impl std::fmt::Debug for Subject {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Subject(..)")
+    }
+}
+
 /// What a withdrawal was about, as far as its record says.
 #[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Target {
@@ -109,6 +118,10 @@ pub struct Withdrawal {
     pub(super) kind: Kind,
     pub(super) at: jiff::Timestamp,
     pub(super) target: Target,
+    /// The patient, where the record names no id.
+    pub(super) subject: Option<Subject>,
+    /// The record is from the moment of the loss or later.
+    pub(super) after_the_loss: bool,
     /// What names the act in the plan, the same in every run: a digest of what
     /// its record says.
     pub(super) key: String,
@@ -128,8 +141,6 @@ pub struct Withdrawn {
     pub heard_until: jiff::Timestamp,
     /// The records another system wrote, which are left out.
     pub of_others: usize,
-    /// The records from the loss on, which the lost server did not write.
-    pub after_the_loss: usize,
     /// The changes of a party and of the users and groups an identity system
     /// feeds. Their records do not say that anybody's access ended.
     pub other_changes: usize,
@@ -195,6 +206,7 @@ struct Reference {
 
 #[derive(Deserialize)]
 struct Identifier {
+    system: Option<String>,
     value: Option<String>,
 }
 
@@ -240,8 +252,8 @@ impl Event {
 impl Withdrawn {
     /// Reads `text`, the answers of a repository one after another, as the
     /// record of the server whose audit source id is `source_id`, which was
-    /// lost at `lost_at`. A restored server writes under the same id, so a
-    /// record from then on is left out.
+    /// lost at `lost_at`. An act recorded from then on is marked as one: the
+    /// old server still ran then, or a restored one wrote it.
     ///
     /// # Errors
     /// [`RecordError`]: the text does not read, a page of it is missing, or
@@ -284,24 +296,26 @@ impl Withdrawn {
             observer.and_then(|observer| observer.value.as_deref()) == Some(source_id)
         });
         let of_others = read.saturating_sub(events.len());
-        let ours = events.len();
-        events.retain(|event| event.recorded < lost_at);
-        let after_the_loss = ours.saturating_sub(events.len());
-        let Some(heard_until) = events.iter().map(|event| event.recorded).max() else {
+        let before = events.iter().map(|event| event.recorded);
+        let Some(heard_until) = before.filter(|recorded| *recorded < lost_at).max() else {
             return Err(RecordError::NotThisServer {
                 source_id: source_id.to_owned(),
             });
         };
         let other_changes = events.iter().filter(|event| changes_only(event)).count();
-        let mut acts: Vec<Withdrawal> = events.iter().filter_map(withdrawal).collect();
+        let mut acts: Vec<Withdrawal> = events
+            .iter()
+            .filter_map(|event| withdrawal(event, lost_at))
+            .collect();
         acts.sort_by(|a, b| {
-            (a.kind, &a.target)
-                .cmp(&(b.kind, &b.target))
+            (a.kind, a.after_the_loss, &a.target)
+                .cmp(&(b.kind, b.after_the_loss, &b.target))
                 .then(b.at.cmp(&a.at))
         });
         acts.dedup_by(|later, kept| {
             // An act that names nothing is one of its own, so each is told.
             later.kind == kept.kind
+                && later.after_the_loss == kept.after_the_loss
                 && later.target == kept.target
                 && kept.target != Target::default()
         });
@@ -309,7 +323,6 @@ impl Withdrawn {
         Ok(Self {
             heard_until,
             of_others,
-            after_the_loss,
             other_changes,
             acts,
         })
@@ -378,9 +391,19 @@ fn in_register<'e>(named: &[&'e Entity], register: &str) -> Option<&'e str> {
         .find_map(|value| value.strip_prefix(register)?.strip_prefix(':'))
 }
 
-/// The withdrawal `event` records; `None` for a record of anything else, and
+/// The patient `event` names under a namespace that is a URI.
+fn subject_of(event: &Event) -> Option<Subject> {
+    let person = event.entity.iter().find(|entity| entity.is_of_type("1"))?;
+    let identifier = person.what.as_ref()?.identifier.as_ref()?;
+    Some(Subject {
+        id: identifier.value.clone()?,
+        namespace: identifier.system.clone()?,
+    })
+}
+
+/// The withdrawal `event` records of a server lost at `lost_at`; `None` for a record of anything else, and
 /// for an act that failed and changed nothing.
-fn withdrawal(event: &Event) -> Option<Withdrawal> {
+fn withdrawal(event: &Event, lost_at: jiff::Timestamp) -> Option<Withdrawal> {
     if !event.succeeded() {
         return None;
     }
@@ -436,14 +459,16 @@ fn withdrawal(event: &Event) -> Option<Withdrawal> {
         _ => {}
     }
     let key = crate::digest::sha256_hex(&format!(
-        "{kind:?} {} {lifted} {target:?} {version:?}",
-        event.recorded
+        "{kind:?} {} {lifted} {target:?} {version:?} {:?}",
+        event.recorded, event.id
     ));
     Some(Withdrawal {
         kind,
         at: event.recorded,
         key: key.chars().take(KEY_LENGTH).collect(),
         record: event.id.clone(),
+        subject: subject_of(event).filter(|_| target.ehr.is_none() && target.object.is_none()),
+        after_the_loss: event.recorded >= lost_at,
         target,
         version,
         lifted,

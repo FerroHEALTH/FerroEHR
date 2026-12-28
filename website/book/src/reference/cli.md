@@ -1179,7 +1179,7 @@ Usage: ferroehr recovery [OPTIONS] <COMMAND>
 
 Commands:
   replay  Print as JSON what was withdrawn between the backup and the loss and how each act stands on this database. It changes nothing without `--apply`. With it, it exits 0 only when nothing is left
-  close   Close an act the plan leaves to a person. The audit trail keeps who closed it and why
+  close   Close acts the plan leaves to a person. The audit trail keeps who closed them and why. One id that no open act of the plan has closes none
   help    Print this message or the help of the given subcommand(s)
 
 Options:
@@ -1213,10 +1213,13 @@ Options:
           One configuration key set over the file and the environment, as `key=value`; repeatable
 
       --since <INSTANT>
-          The instant from which the repository was asked. It is refused when the restored database ends before it
+          The instant from which the repository was asked. It is refused when a restored store ends before it
 
       --lost-at <INSTANT>
-          The moment the old server was lost. A record from then on is not one of the old server and is left out
+          The moment the old server was lost. An act recorded from then on is left to a person
+
+      --end-unknown
+          Accept that no restored store says where the backup ends. Without it such a store is refused
 
       --apply <DIGEST>
           Do what the plan with this `digest` says. When the plan is another one by now, nothing is done
@@ -1231,20 +1234,19 @@ Options:
 ## `ferroehr recovery close`
 
 ```text
-Close an act the plan leaves to a person. The audit trail keeps who closed it and why
+Close acts the plan leaves to a person. The audit trail keeps who closed them and why. One id that no open act of the plan has closes none
 
-Usage: ferroehr recovery close [OPTIONS] --reason <REASON> --operator <NAME> <ID>
-
-Arguments:
-  <ID>
-          The `id` of the act in the plan
+Usage: ferroehr recovery close [OPTIONS] --acts <FILE> --reason <REASON> --since <INSTANT> --lost-at <INSTANT> --operator <NAME>
 
 Options:
+      --acts <FILE>
+          The file with the `id` of each act, one a line
+
       --config <PATH>
           The TOML configuration file; unset, the product's `_CONFIG` variable names it
 
       --reason <REASON>
-          Why it needs nothing more
+          Why they need nothing more
 
           Possible values:
           - done-again:    It was done again in a way the plan does not see
@@ -1254,6 +1256,20 @@ Options:
 
       --set <KEY=VALUE>
           One configuration key set over the file and the environment, as `key=value`; repeatable
+
+      --record <FILE>
+          The file with the audit repository's answers, one FHIR R4 `Bundle` after another; `-` reads standard input
+          
+          [default: -]
+
+      --since <INSTANT>
+          The instant from which the repository was asked. It is refused when a restored store ends before it
+
+      --lost-at <INSTANT>
+          The moment the old server was lost. An act recorded from then on is left to a person
+
+      --end-unknown
+          Accept that no restored store says where the backup ends. Without it such a store is refused
 
       --operator <NAME>
           The operator the audit record names, beside the operating-system account that ran the command

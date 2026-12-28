@@ -11,10 +11,41 @@ use std::path::{Path, PathBuf};
 use anyhow::Context as _;
 use clap::{Subcommand, ValueEnum};
 use ferroehr::service::admin::recovery::record::Withdrawn;
-use ferroehr::service::admin::recovery::{Plan, Reason};
+use ferroehr::service::admin::recovery::{Plan, Range, Reason};
 use ferroehr::system_log::access_context::with_roles;
 
-use crate::operator::{Operator, text};
+use crate::operator::{Operator, ids, text};
+
+/// The list of the lost server's records, and the range it was asked for.
+#[derive(Debug, Clone, clap::Args)]
+pub struct Asked {
+    /// The file with the audit repository's answers, one FHIR R4 `Bundle`
+    /// after another; `-` reads standard input.
+    #[arg(long, value_name = "FILE", default_value = "-")]
+    pub record: PathBuf,
+    /// The instant from which the repository was asked. It is refused when a
+    /// restored store ends before it.
+    #[arg(long, value_name = "INSTANT")]
+    pub since: jiff::Timestamp,
+    /// The moment the old server was lost. An act recorded from then on is
+    /// left to a person.
+    #[arg(long, value_name = "INSTANT")]
+    pub lost_at: jiff::Timestamp,
+    /// Accept that no restored store says where the backup ends. Without it
+    /// such a store is refused.
+    #[arg(long)]
+    pub end_unknown: bool,
+}
+
+impl Asked {
+    const fn range(&self) -> Range {
+        Range {
+            since: self.since,
+            lost_at: self.lost_at,
+            end_unknown: self.end_unknown,
+        }
+    }
+}
 
 /// `ferroehr recovery …` subcommands.
 #[derive(Debug, Subcommand)]
@@ -23,18 +54,9 @@ pub enum RecoveryCmd {
     /// how each act stands on this database. It changes nothing without
     /// `--apply`. With it, it exits 0 only when nothing is left.
     Replay {
-        /// The file with the audit repository's answers, one FHIR R4 `Bundle`
-        /// after another; `-` reads standard input.
-        #[arg(long, value_name = "FILE", default_value = "-")]
-        record: PathBuf,
-        /// The instant from which the repository was asked. It is refused when
-        /// the restored database ends before it.
-        #[arg(long, value_name = "INSTANT")]
-        since: jiff::Timestamp,
-        /// The moment the old server was lost. A record from then on is not
-        /// one of the old server and is left out.
-        #[arg(long, value_name = "INSTANT")]
-        lost_at: jiff::Timestamp,
+        /// The list and its range.
+        #[command(flatten)]
+        asked: Asked,
         /// Do what the plan with this `digest` says. When the plan is another
         /// one by now, nothing is done.
         #[arg(long, value_name = "DIGEST")]
@@ -43,15 +65,19 @@ pub enum RecoveryCmd {
         #[command(flatten)]
         operator: Operator,
     },
-    /// Close an act the plan leaves to a person. The audit trail keeps who
-    /// closed it and why.
+    /// Close acts the plan leaves to a person. The audit trail keeps who
+    /// closed them and why. One id that no open act of the plan has closes
+    /// none.
     Close {
-        /// The `id` of the act in the plan.
-        #[arg(value_name = "ID")]
-        act: String,
-        /// Why it needs nothing more.
+        /// The file with the `id` of each act, one a line.
+        #[arg(long, value_name = "FILE")]
+        acts: PathBuf,
+        /// Why they need nothing more.
         #[arg(long, value_enum)]
         reason: Why,
+        /// The list and its range.
+        #[command(flatten)]
+        asked: Asked,
         /// Who runs it.
         #[command(flatten)]
         operator: Operator,
@@ -113,37 +139,42 @@ pub async fn run(
     file: Option<&Path>,
     sets: &[(String, String)],
 ) -> anyhow::Result<()> {
-    let (record, since, lost_at, apply, operator) = match cmd {
+    let (asked, apply, operator) = match cmd {
         RecoveryCmd::Close {
-            act,
+            acts,
             reason,
+            asked,
             operator,
         } => {
-            crate::operator::run(operator, file, sets, async |session, _| {
-                let closing =
-                    session
-                        .service
-                        .close_withdrawal(session.identity(), act, (*reason).into());
+            let named: Vec<String> = ids(&text(acts).await?)?;
+            let told = text(&asked.record).await?;
+            let closed = crate::operator::run(operator, file, sets, async |session, config| {
+                let source = config.audit_section();
+                let withdrawn = Withdrawn::read(&told, source.source_id(), asked.lost_at)?;
+                let closing = session.service.close_withdrawals(
+                    session.identity(),
+                    (&withdrawn, asked.range()),
+                    &named,
+                    (*reason).into(),
+                );
                 Ok(closing.await?)
             })
             .await?;
-            eprintln!("closed {act}");
+            eprintln!("closed {closed} acts");
             return Ok(());
         }
         RecoveryCmd::Replay {
-            record,
-            since,
-            lost_at,
+            asked,
             apply,
             operator,
-        } => (record, *since, *lost_at, apply, operator),
+        } => (asked, apply, operator),
     };
-    let told = text(record).await?;
+    let told = text(&asked.record).await?;
     let left = crate::operator::run(operator, file, sets, async |session, config| {
-        let withdrawn = Withdrawn::read(&told, config.audit_section().source_id(), lost_at)?;
+        let withdrawn = Withdrawn::read(&told, config.audit_section().source_id(), asked.lost_at)?;
         let plan = match apply {
             None => {
-                let planning = session.service.recovery_plan(&withdrawn, since, lost_at);
+                let planning = session.service.recovery_plan(&withdrawn, asked.range());
                 planning.await?
             }
             Some(digest) => {
@@ -151,7 +182,7 @@ pub async fn run(
                 let roles = vec![config.authz.rbac.admin_role.clone()];
                 let applying = session.service.apply_recovery(
                     session.identity(),
-                    (&withdrawn, since, lost_at),
+                    (&withdrawn, asked.range()),
                     digest,
                 );
                 with_roles(roles, Box::pin(applying)).await?

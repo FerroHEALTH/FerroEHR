@@ -13,25 +13,25 @@ use ferroehr_server::recovery::printed;
 #[test]
 fn a_plan_opens_with_its_digest_and_its_warning() {
     let plan = Plan {
-        attention: "read this first",
+        attention: vec!["read this first"],
         backup_ends: None,
         since: "2026-12-24T01:00:00Z".to_owned(),
         heard_until: "2026-12-24T09:30:00Z".to_owned(),
         lost_at: "2026-12-24T10:00:00Z".to_owned(),
         records_of_other_systems: 0,
-        records_after_the_loss: 0,
         other_changes: 0,
         acts: Vec::new(),
     };
     let text = printed(&plan).expect("the plan prints");
     let digest = plan.digest().expect("a digest");
-    let lines: Vec<&str> = text.lines().take(3).collect();
+    let lines: Vec<&str> = text.lines().take(4).collect();
     assert_eq!(
         lines,
         [
             "{".to_owned(),
             format!("  \"digest\": \"{digest}\","),
-            "  \"attention\": \"read this first\",".to_owned()
+            "  \"attention\": [".to_owned(),
+            "    \"read this first\"".to_owned()
         ]
     );
     let later = Plan {
