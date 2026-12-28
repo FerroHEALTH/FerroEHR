@@ -33,6 +33,7 @@ Commands:
   audit-delivery  The delivery of the audit records to the configured sinks
   ehr-access      The access settings of an EHR: repair ones that do not parse
   party           The demographic parties: physically delete one
+  recovery        After a restore, do again what was withdrawn between the backup and the loss
   party-binding   The party binding side table: `refill` it after a mapping change
   pmir            The PMIR feed: the messages refused, the patients read back and the merges that were undone
   report          Write a redacted report of what this deployment runs (build, features, specification pins, migration level, posture, licence, manufacturer and configuration), the file a complaint or an incident report attaches
@@ -1167,6 +1168,114 @@ Options:
 
   -h, --help
           Print help
+```
+
+## `ferroehr recovery`
+
+```text
+After a restore, do again what was withdrawn between the backup and the loss
+
+Usage: ferroehr recovery [OPTIONS] <COMMAND>
+
+Commands:
+  replay  Print as JSON what was withdrawn between the backup and the loss and how each act stands on this database. It changes nothing without `--apply`. With it, it exits 0 only when nothing is left
+  close   Close acts the plan leaves to a person. The audit trail keeps who closed them and why. One id that no open act of the plan has closes none
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr recovery replay`
+
+```text
+Print as JSON what was withdrawn between the backup and the loss and how each act stands on this database. It changes nothing without `--apply`. With it, it exits 0 only when nothing is left
+
+Usage: ferroehr recovery replay [OPTIONS] --since <INSTANT> --lost-at <INSTANT> --operator <NAME>
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --record <FILE>
+          The file with the audit repository's answers, one FHIR R4 `Bundle` after another; `-` reads standard input
+          
+          [default: -]
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+      --since <INSTANT>
+          The instant from which the repository was asked. It is refused when a restored store ends before it
+
+      --lost-at <INSTANT>
+          The moment the old server was lost. An act recorded from then on is left to a person
+
+      --end-unknown
+          Accept that no restored store says where the backup ends. Without it such a store is refused
+
+      --apply <DIGEST>
+          Do what the plan with this `digest` says. When the plan is another one by now, nothing is done
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr recovery close`
+
+```text
+Close acts the plan leaves to a person. The audit trail keeps who closed them and why. One id that no open act of the plan has closes none
+
+Usage: ferroehr recovery close [OPTIONS] --acts <FILE> --reason <REASON> --since <INSTANT> --lost-at <INSTANT> --operator <NAME>
+
+Options:
+      --acts <FILE>
+          The file with the `id` of each act, one a line
+
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --reason <REASON>
+          Why they need nothing more
+
+          Possible values:
+          - done-again:    It was done again in a way the plan does not see
+          - changed-since: The person asked for something else since
+          - nothing-ended: The change took nobody's access away
+          - not-ours:      The act was not one of this server
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+      --record <FILE>
+          The file with the audit repository's answers, one FHIR R4 `Bundle` after another; `-` reads standard input
+          
+          [default: -]
+
+      --since <INSTANT>
+          The instant from which the repository was asked. It is refused when a restored store ends before it
+
+      --lost-at <INSTANT>
+          The moment the old server was lost. An act recorded from then on is left to a person
+
+      --end-unknown
+          Accept that no restored store says where the backup ends. Without it such a store is refused
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+  -h, --help
+          Print help (see a summary with '-h')
 ```
 
 ## `ferroehr party-binding`

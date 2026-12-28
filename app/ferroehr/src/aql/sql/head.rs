@@ -124,7 +124,9 @@ fn head_cond(h: &str, version_alias: &str, latest: bool, gates: super::gates::Ga
 pub(super) fn node_key(voa: &str, scope: &VersionScope) -> Expr {
     match scope {
         VersionScope::Latest => col(&head_alias(voa), VoHead::TrunkHeadContentKey),
-        VersionScope::All | VersionScope::Predicate(_) => col(voa, VersionRow::ContentKey),
+        VersionScope::All | VersionScope::Predicate(_) | VersionScope::OfFolder => {
+            col(voa, VersionRow::ContentKey)
+        }
     }
 }
 
@@ -132,15 +134,18 @@ pub(super) fn node_key(voa: &str, scope: &VersionScope) -> Expr {
 /// from its head row by primary key, under `LATEST_VERSION`; `None` under any
 /// other scope, where every version sharing the tree is an answer row.
 pub(super) fn trunk_head_version(scope: &VersionScope, voa: &str, vo_id: Expr) -> Option<Expr> {
-    if !matches!(scope, VersionScope::Latest) {
-        return None;
-    }
+    matches!(scope, VersionScope::Latest).then(|| is_trunk_head(voa, vo_id))
+}
+
+/// The version row `voa` is the latest version of the object `vo_id` names, read
+/// from its head row by primary key.
+pub(super) fn is_trunk_head(voa: &str, vo_id: Expr) -> Expr {
     let h = head_alias(&format!("{voa}_pin"));
     let mut sub = Query::select();
     sub.column((iden(&h), VoHead::TrunkHeadSysVersion))
         .from_as(VoHead::Table, iden(&h))
         .and_where(col(&h, VoHead::VoId).eq(vo_id));
-    Some(col(voa, VersionRow::SysVersion).eq(Expr::SubQuery(None, Box::new(sub.into()))))
+    col(voa, VersionRow::SysVersion).eq(Expr::SubQuery(None, Box::new(sub.into())))
 }
 
 impl Builder<'_> {
@@ -214,7 +219,8 @@ impl Builder<'_> {
                 // (QUERY master03 §Version predicate; RM common latest_version).
                 bind_head(&mut self.q, voa, true, self.gates, placement);
             }
-            VersionScope::All => {
+            // Which version `OfFolder` reads, the edge to the folder above says.
+            VersionScope::All | VersionScope::OfFolder => {
                 bind_head(&mut self.q, voa, false, self.gates, placement);
             }
             // QUERY master03 §Standard predicate: the version predicate keeps

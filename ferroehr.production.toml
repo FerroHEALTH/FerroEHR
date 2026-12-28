@@ -1,0 +1,82 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: BUSL-1.1
+
+# The server's configuration beside docker-compose.production.yml. The names
+# under example.org, and the ids under 2.999 and urn:example, are examples to
+# replace with your own. Every key is in
+# https://ferroehr.eu/docs/latest/installation/configuration.html
+#
+# docker-compose.production.yml sets the database connections, the public
+# address and the trusted proxy, so they do not stand here. A secret never
+# stands here either: put it in a file under ./secrets and name the file.
+
+[deployment]
+# The server refuses to start while a separation is missing that is not named
+# in `accepts`, and says each of them at every start.
+profile = "production"
+accepts = [
+  # Caddy ends TLS, and the server's port is on the network the two share.
+  "plaintext_listener",
+  # The record, the identities and the audit trail stand on ONE PostgreSQL
+  # server, the first two each with a login of its own. Servers of their own
+  # are [database.party] and [database.audit] url_file; then this line goes.
+  "shared_cluster",
+  # A merge in the patient index is not followed until you declare [pix].
+  "merges_not_followed",
+]
+
+[audit]
+enabled = true
+
+# Your identity provider. The server reads its metadata and keys when it starts.
+[auth]
+enabled = true
+
+[auth.issuer.idp]
+issuer = "https://idp.example.org/realms/ferroehr"
+audience = ["ferroehr"]
+
+# A login is the PERSON that carries its `sub` under this identifier issuer.
+[auth.issuer.idp.party]
+identifier_issuer = "urn:example:ferroehr-login"
+identifier_type = "uuid"
+
+[authz.rbac]
+enabled = true
+role_issuers = ["idp"]
+# A new EHR admits nobody until its access settings are made.
+ehr_access_default = "restricted"
+
+# The healthcare provider this server keeps records for.
+[authz.party_binding]
+provider = { issuer = "urn:oid:2.999.7.9", id = "00000000" }
+
+# The default party mapping, with the login's key as a UUID.
+[[authz.party_binding.person.template]]
+template_id = "openEHR-DEMOGRAPHIC-PERSON.healthcare_professional.v1.0.0"
+default = true
+key = { path = "/details[id2]/items[id3]", type = "uuid" }
+user_name = { path = "/details[id2]/items[id3]", type = "scim_user_name" }
+external_id = { path = "/details[id2]/items[id3]", type = "scim_external_id" }
+
+# An EHR names its patient by a pseudonym of this namespace, and by nothing else.
+[privacy]
+subject_namespaces = ["urn:oid:2.999.7.1"]
+
+# The patient index that knows which pseudonym belongs to whom, FerroPIX or
+# another IHE PIXm Manager. A server without one says subject_index = "local"
+# and drops everything below this table.
+[record]
+subject_index = "pixm"
+
+[pixm]
+assigning_authority = "urn:oid:2.999.7.1"
+
+[pixm.endpoint]
+url = "https://pix.example.org/fhir"
+
+[pixm.endpoint.credentials.oauth]
+token_endpoint = "https://idp.example.org/realms/pix/protocol/openid-connect/token"
+client_id = "ferroehr"
+client_secret_file = "/etc/ferroehr-secrets/pixm-client-secret"
+scope = "system/Patient.rs"

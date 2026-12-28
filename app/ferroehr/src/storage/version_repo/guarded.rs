@@ -209,6 +209,9 @@ pub struct StatusSync {
     pub subject_id: Option<String>,
     /// The subject's `external_ref` namespace.
     pub subject_namespace: Option<String>,
+    /// Whether the status states no subject, which leaves the EHR's as it
+    /// stands, with its digest. An EHR the write creates has none.
+    pub keeps_subject: bool,
     /// `EHR_STATUS.is_queryable`; `None` leaves the EHR's as it stands, and is
     /// `true` for an EHR the write creates.
     pub is_queryable: Option<bool>,

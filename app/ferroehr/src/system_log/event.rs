@@ -575,7 +575,9 @@ impl AuditEvent {
 
     /// The EHR an administrative operation changed, such as a restriction of
     /// processing: its record names the EHR, and the patient behind it, as the
-    /// record of an access to one does.
+    /// record of an access to one does. So does the record of the act itself,
+    /// which names no operation: an EHR deleted with many others, or one
+    /// without a subject, is named nowhere else outside this store (#8361).
     ///
     /// One that only read, such as the read of an audit record, or that failed
     /// names neither. A linkage record names a party, and the EHR beside
@@ -584,7 +586,8 @@ impl AuditEvent {
     // our own design (#8365), on the BALP 1.1.4 patterns the deletion of an EHR follows.
     pub(crate) fn operated_ehr(&self) -> Option<&str> {
         self.ehr_id.as_deref().filter(|_| {
-            self.object == ObjectClass::ApplicationActivity
+            (self.object == ObjectClass::ApplicationActivity
+                || (self.object == ObjectClass::Ehr && self.event_type.is_none()))
                 && self.action != EventActionCode::Read
                 && self.outcome == EventOutcome::Success
                 && self.domain != AccessDomain::Linkage

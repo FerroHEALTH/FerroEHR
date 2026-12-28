@@ -59,6 +59,8 @@
 /docker-compose.yml                 @rubentalstra
 /docker-compose.keycloak.yml        @rubentalstra
 /docker-compose.caddy.yml           @rubentalstra
+/docker-compose.production.yml      @rubentalstra
+/ferroehr.production.toml           @rubentalstra
 /Caddyfile                          @rubentalstra
 /docker-compose.observability.yml   @rubentalstra
 /docker-compose.dev.yml        @rubentalstra

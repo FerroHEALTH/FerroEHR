@@ -120,6 +120,10 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "singleCredential": {
+          "description": "Run everything on the one login of existingSecret or url, for a trial without patient data. Off, the render requires the logins of the clinical record, the identities, the verifier and the migrator.",
+          "type": "boolean"
+        },
         "existingSecret": {
           "type": "string"
         },
@@ -268,9 +272,6 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "runByMigratorRole": {
-          "type": "boolean"
-        },
         "job": {
           "type": "object",
           "additionalProperties": false,

@@ -165,6 +165,13 @@ impl IntakeEntry {
         self
     }
 
+    /// The search tokens of the entry, then those of each of its members.
+    #[cfg(feature = "fhir")]
+    pub(crate) fn token_sets(&self) -> impl Iterator<Item = &[EntryToken]> {
+        let members = self.members.iter().map(|member| &*member.tokens);
+        std::iter::once(&*self.tokens).chain(members)
+    }
+
     /// The key the writer keeps the search tokens of this entry by: the
     /// SHA-256 of its render policy's digest, its row part and its shared
     /// part, each after its length, which hold all its tokens depend on.

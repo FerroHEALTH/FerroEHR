@@ -5,7 +5,8 @@ preconfigured PostgreSQL 19, for local development and evaluation. The
 quickstart is **one file and zero configuration**: download
 `docker-compose.yml`, run `docker compose up`, and the published images are
 pulled and started: no repository checkout, no bind mounts, no environment
-variables. This chapter describes the three published images, the services, the
+variables. **It is not the form for patient data:** that is [Docker Compose for real
+data](compose-production.md), on database logins of its own. This chapter describes the three published images, the services, the
 authentication posture the quickstart ships with, and the variables that tune
 them. The overlays and optional profiles are on [Overlays and
 profiles](compose-overlays.md). For a step-by-step first run, see
@@ -55,19 +56,12 @@ The role the server connects as in the quickstart owns the database and is a
 member of `ferroehr_migrator` and `ferroehr_clinical`, which is what lets it apply
 migrations at boot, and of `ferroehr_clinical` and `ferroehr_party`, so the
 schema separation is exercised on one credential. That single credential is
-deliberate: one container with one DSN cannot demonstrate the credential
-separation honestly.
+for a trial.
 
-A least-privilege deployment sets `database.migrations = "verify"`, runs
-`ferroehr db migrate` out of band under the migrator DSN, and serves on a
-narrow runtime credential. It also has to name the credential that prepares
-the schema, in `[database] migrate_url`: preparation reads all four
-`_sqlx_migrations` bookkeeping tables even under `verify`, which no
-least-privilege role can do, `ferroehr_clinical` included. Unset, `migrate_url`
-falls back to `[database] url`, which is what the quickstart runs. See
-[Operations → Which credential prepares the
-schema](../database-operations.md#which-credential-prepares-the-schema) and
-[Applying migrations](../database-operations.md#applying-migrations).
+[Docker Compose for real data](compose-production.md) runs the same images on four logins,
+none of which serves requests and can change the schema too, and moves a store of the
+quickstart to them. [Which credential prepares the
+schema](../database-operations.md#which-credential-prepares-the-schema) has the ground.
 
 The PostgreSQL image is **init-scripts only**: it creates roles and schemas,
 and bakes in no migration state. The schema needs no extension, so a plain

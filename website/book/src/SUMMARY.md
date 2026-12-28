@@ -29,6 +29,7 @@
 
 - [Installation](installation/index.md)
   - [Docker Compose](installation/compose.md)
+    - [Docker Compose for real data](installation/compose-production.md)
     - [Overlays and profiles](installation/compose-overlays.md)
     - [Serve it over HTTPS](installation/https-proxy.md)
   - [Kubernetes & Helm](installation/kubernetes.md)

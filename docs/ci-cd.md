@@ -21,7 +21,7 @@ changes no threshold, corpus or test.
 
 | Tier | Runs on | What | Blocks a merge |
 |---|---|---|---|
-| Gate | `pull_request` | change detection, fmt, lint and guards, clippy, the test build and its shards, rustdoc, codegen drift, cargo-deny, the exact budgets, conformance, the deployment harness, chart boot, and the quickstart as the book shows it when a file, a page or a script it follows changed (`quickstart-smoke`), with the restore as the book shows it (`restore-by-the-book`) | yes, through `conclusion` |
+| Gate | `pull_request` | change detection, fmt, lint and guards, clippy, the test build and its shards, rustdoc, codegen drift, cargo-deny, the exact budgets, conformance, the deployment harness, chart boot, and the quickstart as the book shows it when a file, a page or a script it follows changed (`quickstart-smoke`), with the restore and the installation for real data as the book shows them (`restore-by-the-book`) | yes, through `conclusion` |
 | Queue | `merge_group` | change detection, fmt, lint and guards, cargo-deny, clippy and the slim server feature combos, the bin link, the smoke set (every library and bin test target and the server's wiring tests), and, when the viewer changed, its lint, format, types and unit tests, its Rust tests and its screens in Playwright with axe | yes, through `conclusion` |
 | Pull request | `pull_request` | the guards that read pull-request context (changelog, crate and chart versions, migrations, screenshots, privacy boundary), the browser lanes when the viewer changed, the documentation site build with its lint and internal link check when a site input changed (`docs-build.yml`), CodeQL when Rust or workflow paths changed | yes for the guards, the browser lanes and the site build; CodeQL is advisory |
 | Main | `push` to `main` | the caches pull requests read, the docs build and deploy (`docs.yml`), the images, coverage with SonarQube Cloud | no |
@@ -58,6 +58,12 @@ their paths from `scripts/lib/change-lanes.sh`. A viewer-only change runs
 the viewer's lanes and the whole-tree checks (rustfmt, lint and guards,
 cargo-deny, cargo-machete), and no PostgreSQL shard. `conclusion` passes a
 lane that detection skipped and fails one that failed or was cancelled.
+
+The deploy-probe job also runs the hosted sandbox's seed
+(`scripts/sandbox/seed-check.sh`): `scripts/sandbox/reseed.sh`, whole, on the
+stack of `deploy/hosted/` with the image of the pull request. It runs with the
+probes, and for a change under `scripts/sandbox/`. The nightly reseed of the box
+(`sandbox-reseed.yml`) does not use it.
 
 A pull request measures its own change. A merge group measures the whole
 group, from where it forked from the base branch to its head: a group's

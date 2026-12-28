@@ -211,10 +211,8 @@ loop).
 > the restart is the case where the only thing that would migrate is the pod
 > itself.
 >
-> That is what makes the interaction with flow (b) load-bearing: when migrations
-> run out of band, the migration step must complete *before* the Deployment rolls,
-> or the first pods sit unready waiting for a schema. `migrations.job.enabled`
-> does exactly that, as a hook Helm waits on. Durable storage is the other
+> The migrations run outside the pod, so they have to be done *before* the
+> Deployment rolls. The chart's migration Job does that, as a hook Helm waits on. Durable storage is the other
 > half: an `emptyDir`-backed or otherwise disposable PostgreSQL puts a clinical
 > repository one node eviction away from this state.
 >

@@ -19,4 +19,5 @@ mod cli_reference;
 mod definitions;
 mod exit_status;
 mod operator_commands;
+mod recovery;
 mod wiring;

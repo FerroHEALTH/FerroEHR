@@ -239,6 +239,8 @@ mod privacy_rules;
 mod privacy_verbatim_replay;
 mod pseudonymisation_boundary;
 mod record_subject;
+#[cfg(feature = "fhir")]
+mod recovery_replay;
 mod registered_templates;
 mod relationship_commit_contention;
 mod relationship_commit_parity;
@@ -258,6 +260,7 @@ mod service_aql_committer;
 mod service_aql_demographic;
 mod service_aql_distinct;
 mod service_aql_every_class;
+mod service_aql_folder_uid;
 mod service_aql_functions;
 mod service_aql_list_rows;
 mod service_aql_min_max_stored;

@@ -121,9 +121,10 @@ issue per image behind.
 | `zitadel` | `ghcr.io/zitadel/zitadel:v4.23.2@sha256:4faf6b9c782592d2292f608baa730b9f93d24bba0104d0eb77475e7f6be95323` | AGPL-3.0-only, run unmodified |
 | `zitadel-login` | `ghcr.io/zitadel/zitadel-login:v4.23.2@sha256:a1fb209813750e6ca03b04d204c90c854d9b41ad3faa9951895ad9dc493873bf` | MIT (`apps/login/`) |
 
-The Caddy overlay (`docker-compose.caddy.yml`) ends TLS in front of the viewer
-and the CDR. The `caddy` job of `.github/workflows/base-image-watcher.yml`
-reads its row each week against the release caddyserver/caddy marks Latest.
+Caddy ends TLS in front of the viewer and the CDR (`docker-compose.caddy.yml`) and
+of the CDR alone (`docker-compose.production.yml`). The `caddy` job of
+`.github/workflows/base-image-watcher.yml` reads its row each week against the release
+caddyserver/caddy marks Latest.
 
 | Image | Pin | Licence |
 |---|---|---|

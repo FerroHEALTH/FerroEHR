@@ -23,7 +23,7 @@ metadata:
     kubernetes.io/description: >-
       Ingress for the CDR: only the API port (and the management port when enabled), but from EVERY source — this policy narrows ports, NOT sources (networkPolicy.ingressAllowAll=true). Set networkPolicy.ingressFrom for a PHI workload.
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -51,7 +51,7 @@ metadata:
     kubernetes.io/description: >-
       Keeps the CDR available during voluntary disruption (node drains, cluster upgrades). AlwaysAllow lets a drain evict already-unhealthy pods rather than waiting for them to recover.
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -72,7 +72,7 @@ kind: ServiceAccount
 metadata:
   name: ferroehr
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -87,7 +87,7 @@ kind: ConfigMap
 metadata:
   name: ferroehr
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -145,6 +145,7 @@ data:
     
     [database]
       connection_budget = 30
+      migrations = "apply"
     
     [deployment]
       profile = "sandbox"
@@ -177,7 +178,7 @@ kind: Service
 metadata:
   name: ferroehr
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -207,7 +208,7 @@ metadata:
     kubernetes.io/description: >-
       The FerroEHR CDR itself: a stateless openEHR ITS-REST API server against an EXTERNAL PostgreSQL 18 or 19. It stores nothing locally, so a pod is disposable; readiness reports the database and its schema, liveness does not.
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -232,7 +233,7 @@ spec:
         # secret values. Hashing the ConfigMap template alone missed the last two,
         # so a rotated passphrase or an edited mounted file propagated into the
         # volume while every pod kept running on the value it read at startup.
-        checksum/config: 7846360787c59ce5162eba6001c5dd003bc01323c655bf4913f06cea3d91a56d
+        checksum/config: 2fa2ab63ab016ccc7c5c33c5f3cb949cb7d26485954773af1bf372978fbd854b
       labels:
         app.kubernetes.io/name: ferroehr
         app.kubernetes.io/instance: ferroehr

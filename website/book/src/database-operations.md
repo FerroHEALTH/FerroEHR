@@ -12,6 +12,10 @@ operator-run cluster, never a chart-side sidecar, because a database holding
 PHI must be independently backed up and recoverable. The server carries only a
 connection string, ideally sourced from a secret.
 
+[Docker Compose for real data](installation/compose-production.md) and the [Helm
+chart](installation/kubernetes.md#the-four-database-logins) run on four of the roles below,
+each a login of its own, and have the commands that make them. The quickstart runs on one.
+
 The database never runs as a superuser at runtime. Two roles cover
 provisioning and migration:
 
@@ -197,13 +201,13 @@ database:
   existingSecret: ferroehr-db                 # postgres://ferroehr_clinical:…
   party:
     existingSecret: ferroehr-db-party         # postgres://ferroehr_party:…
-  audit:
-    existingSecret: ferroehr-db-audit         # the audit repository's own DSN
-  migrateExistingSecret: ferroehr-db-migrator # postgres://ferroehr_migrator:…
+  verifyExistingSecret: ferroehr-db-verify    # postgres://ferroehr_verifier:…
+migrations:
+  job:
+    existingSecret: ferroehr-db-migrate       # postgres://ferroehr_migrator:…, in the Job alone
 ```
 
-Leave a domain's block unset and that pool uses the shared DSN, which is the
-schema-only posture.
+The chart refuses to render while one of the four is missing.
 
 Provisioning the roles is yours in both cases. The migrations create them
 only when the migrator holds `CREATEROLE` and skip them with a `NOTICE`
@@ -230,11 +234,82 @@ clinical login role that is a member of `ferroehr_clinical` alone writes its own
 access log; no extra membership is needed. The audit trail is not a
 pseudonymisation domain, so this grant adds no reach into `party`.
 
-The compose stacks create the four domain roles and grant the clinical and party domains to
-the single dev login role, which owns the database. That
-demonstrates the schema separation and exercises the boot self-check; it is
-deliberately **not** the credential separation, because one container with one
-DSN cannot show that half honestly.
+The quickstart creates the four domain roles and grants the clinical and party domains to
+its single login, which owns the database. That
+demonstrates the schema separation and exercises the boot self-check. It is
+**not** the credential separation, and not the form for patient data:
+[Docker Compose for real data](installation/compose-production.md) is.
+
+### Move a store to the four logins
+
+`separate-logins.sql` of the release makes the four logins, on an empty database and on a
+store that ran on one login ([Compose](installation/compose-production.md#move-a-store-of-the-quickstart),
+[Kubernetes](installation/kubernetes.md#move-a-store-that-ran-on-one-login)). It hands the
+schemas to `ferroehr_migrator` and drops the old login, so it first looks whether that can
+end well. When it cannot, it stops with the reason and changes nothing:
+
+| It says | What to do |
+|---|---|
+| the server could not work on the new logins | [A store made without the roles](#a-store-made-without-the-roles) |
+| a name such as `ferroehr_clinical` owns the schemas | rename that login, then the same section |
+| the schemas belong to the first superuser | the store came from a dump restored without `--role`: [restore](#restoring) it again |
+| the old login is in use in another database | give what it owns there to another role first |
+| no superuser | [Without a superuser](#without-a-superuser) |
+
+#### A store made without the roles
+
+The migrations grant each role its rights only when the role exists. A store that a login
+without `CREATEROLE` made, on a server where nobody made the roles, has none of these rights,
+and no later migration gives them. An empty database that the same release prepares has them
+all, so copy them from there.
+
+The commands need a superuser and the client programs of the server's own version. Set
+`PGHOST` and `PGUSER`, stop FerroEHR and make a backup. If the old login itself has the name of one
+of the roles, rename it now, for instance with
+`ALTER ROLE ferroehr_clinical RENAME TO ferroehr_before`. Then make the roles and the empty
+database:
+
+<!-- smoke:rights-database -->
+```shell
+createdb ferroehr_rights
+psql --dbname=ferroehr_rights --file=separate-logins.sql
+```
+
+Give `ferroehr_migrator` a password (`\password ferroehr_migrator` in `psql`), and run
+`ferroehr db migrate` against `ferroehr_rights` on that login, as in [Applying
+migrations](#applying-migrations). Use the release that served the store last. Then copy the
+rights, and move the store:
+
+<!-- smoke:rights-copy -->
+```shell
+pg_dump --dbname=ferroehr_rights --format=custom --schema-only --strict-names \
+  --schema=clinical --schema=clinical_door --schema=ext --schema=audit \
+  --schema=party --schema=party_door --file=rights.dump
+pg_restore --list rights.dump | grep -E '^[0-9]+; [0-9]+ [0-9]+ (DEFAULT )?ACL ' > rights.list
+pg_restore --dbname=ferroehr --single-transaction --use-list=rights.list rights.dump
+dropdb ferroehr_rights
+psql --dbname=ferroehr --file=separate-logins.sql
+```
+
+The dump holds rights and no data. CI runs these commands on a store that a login without
+`CREATEROLE` made (`docker/production-test.sh`).
+
+#### Without a superuser
+
+A managed service gives you an administrator who is no superuser, and PostgreSQL lets nobody
+else hand over what another login owns. So a store does not move there where it stands. It
+moves through a dump into a new database:
+
+1. As an administrator with `CREATEROLE`, make an empty database that you own, and run
+   `separate-logins.sql` in it. Then run `GRANT ferroehr_migrator TO CURRENT_USER`.
+2. [Restore](#restoring) your dumps into it with `--no-owner --no-privileges
+   --role=ferroehr_migrator`.
+3. Copy the rights from an empty database as [above](#a-store-made-without-the-roles), with
+   `--role=ferroehr_migrator` on the `pg_restore` command.
+4. Run `separate-logins.sql` in the new database once more: it stops when a right is missing.
+
+FerroEHR's tests do not cover a managed service. Keep the old database until the server has
+run on the new one.
 
 ### Which of these postures is exercised, and which is not
 
@@ -260,15 +335,20 @@ Exercised against a real PostgreSQL 19:
   prepared by the migration Job and booting under `production`
   (`scripts/deploy-probe-k8s.sh --production-only`, probes P-K8S-PROD-BOOT and
   P-K8S-PROD-SHARED).
+- The four logins on one PostgreSQL server, made by the commands of the book: a
+  new installation of `docker-compose.production.yml`, a store of 6.0.0-rc16
+  moved to it, and that store restored from its dumps
+  (`docker/production-test.sh`), and the same move under the chart (probe
+  P-K8S-PROD-LOGINS). Each serving login is refused a change of the schema and
+  the other domain's data. Databases that 6.0.0-rc17 and 6.0.0-rc18 prepared move
+  too, and a store made without the roles is refused, unchanged, until it has its
+  rights.
 - The compose stack's grant boundary read back from the running database by
   `scripts/deploy-probe.sh`, which also records that the stack is
   single-credential by design.
 
 Not exercised by anything, and stated rather than left to inference:
 
-- **A real deployment on separated DSNs**: a container booting with the DSN
-  files mounted, and the chart wiring them through
-  `database.party.existingSecret` and `database.migrateExistingSecret`. What is covered is the in-process half.
 - **Role provisioning on a managed database** where the migrator holds no
   `CREATEROLE` and the roles are created by the manual step above.
 
@@ -307,10 +387,9 @@ migration a release carries.
 
 With `verify`, something else has to run the migrations first. Use the binary's
 own subcommand under the migrator DSN: a CI/CD stage, a one-shot job, or the
-Helm chart's `migrations.job.enabled` pre-install/pre-upgrade hook Job, which
-Helm waits on so a failed migration fails the release (it takes its own
-`migrations.job.existingSecret` holding the migrator DSN, deliberately a
-different credential from the runtime one, and rendering fails without it):
+Helm chart's pre-install/pre-upgrade hook Job, which
+Helm waits on so a failed migration fails the release. It takes its own
+`migrations.job.existingSecret` holding the migrator's DSN. By hand:
 
 ```shell
 FERROEHR__DATABASE__URL='postgres://ferroehr_migrator:***@pg:5432/ferroehr' \
@@ -480,7 +559,8 @@ no data. The server does not start without them, so each goes with its own domai
 Which EHR belongs to which subject is the EHR's own `EHR_STATUS.subject`, so
 it travels in the clinical dump.
 
-The dumps ship as jobs. In Compose they are the opt-in `backup` profile, together
+The dumps ship as jobs. An installation with `docker-compose.production.yml` has [commands of
+its own](installation/compose-production.md#back-up-and-restore). In the quickstart they are the opt-in `backup` profile, together
 with the patient index and the key its identifiers are sealed under:
 
 <!-- smoke:backup -->
@@ -650,7 +730,8 @@ an earlier release is refused as older than this build: run `db migrate` first, 
 docker compose run --rm --no-deps ferroehr db verify
 ```
 
-**5. The start**, with fresh planner statistics:
+**5. The start**, with fresh planner statistics. Before it, ask your audit repository for
+[what was withdrawn](#what-was-withdrawn-is-back):
 
 <!-- smoke:restore-start -->
 ```shell
@@ -751,40 +832,146 @@ erased may not live on because of a restore.
 
 FerroEHR's own log of these acts is in the database you lost. An external audit
 repository has them, when you run one ([Sinks](audit.md#sinks)): it receives a
-record of each act as it happens. With `REPOSITORY` its FHIR address and `SINCE`
-the moment of the backup, such as `2026-12-24T01:00:00Z`, this lists them with the
-time, the act and the ids the record names, a patient by the pseudonym:
+record of each act as it happens.
+
+**First, before step 5, ask the repository.** The restored server writes to the same
+repository under the same name as soon as it starts. `SINCE` is a moment before the
+oldest of your dumps, `REPOSITORY` the FHIR address, and `SOURCE` your
+[`[audit] source_id`](audit.md), which is the `system_id` when you set none. Write the
+`Authorization` header of a reader of the repository into the file `repository.header`,
+where the process list cannot show it:
 
 <!-- smoke:restore-withdrawn -->
 ```shell
-for acts in \
-  "entity.identifier=ehr-delete:ehr-wide,ehr-access:ehr-wide,restriction:ehr-wide,research-objection:ehr-wide" \
-  "subtype=admin_ehr_delete,admin_party_delete,admin_restrict_processing,admin_lift_restriction,role_update,role_delete,person_update,scim_user_delete,scim_user_patch,scim_user_replace"; do
-  curl --fail-with-body -sS -G "$REPOSITORY/AuditEvent" \
-    --data-urlencode "date=ge$SINCE" --data-urlencode "$acts" -d outcome=0 -d _count=1000
-done | jq -r '.entry[]?.resource
-  | [.recorded, (.subtype[]?.code), (.entity[]?.what | .identifier.value? // .reference? // empty)] | @tsv'
+rm -f withdrawn.json withdrawn.part
+install -m 600 /dev/null withdrawn.part
+get() { curl --fail-with-body -sS -H @repository.header "$@"; }
+ask() { get -G "$REPOSITORY/AuditEvent" --data-urlencode "source.identifier=$SOURCE" \
+  --data-urlencode "date=ge$SINCE" "$@"; }
+every_page() {
+  local page next
+  page="$(ask -d outcome=0 -d _count=1000 "$@")" || return 1
+  while true; do
+    next="$(jq -r 'first(.link[]? | select(.relation == "next").url) // empty' <<< "$page")" || return 1
+    jq -c 'del(.link)' <<< "$page" || return 1
+    case "$next" in
+      "") return 0 ;;
+      "$REPOSITORY"[/?]*) page="$(get "$next")" || return 1 ;;
+      *) echo "the next page is at another address: $next" >&2; return 1 ;;
+    esac
+  done
+}
+newest() {
+  local page
+  page="$(ask -d _sort=-date -d _count=1)" && jq -c '.entry[]?.resource' <<< "$page"
+}
+questions() {
+  every_page -d action=C,U,D --data-urlencode \
+    "entity.identifier=ehr-delete:ehr-wide,ehr-access:ehr-wide,restriction:ehr-wide,research-objection:ehr-wide" &&
+    every_page -d "subtype=admin_ehr_delete,admin_party_delete,admin_restrict_processing,admin_lift_restriction,admin_access_log_erase,ehr_access_update" &&
+    every_page -d "subtype=role_update,role_delete,group_update,group_delete,party_relationship_update,party_relationship_delete,person_delete,agent_delete,organisation_delete" &&
+    every_page -d "subtype=person_update,agent_update,organisation_update,scim_user_delete,scim_user_patch,scim_user_replace,scim_group_delete,scim_group_patch,scim_group_replace" &&
+    newest
+}
+questions > withdrawn.part && mv withdrawn.part withdrawn.json
 ```
 
-- **An erased record or party** is erased again with
-  `DELETE /ferroehr/rest/openehr/v1/admin/ehr/{ehr_id}` or
-  `ferroehr party delete`.
-- **An opt-out or another access setting** (`ehr-access`), **a restriction and an
-  objection:** the repository says for which patient, for which
-  document when it was about one, and when, and not what the
-  patient asked for. Take that from the request you keep, and set it again
+The list, `withdrawn.json`, is there only when every question and every page was
+answered. When it is missing, read what `curl` says in `withdrawn.part`. The last
+question is for the newest record of the old server.
+
+The `ferroehr recovery` commands below work on the logins the server itself holds. With [four
+logins](#move-a-store-to-the-four-logins) those are `ferroehr_clinical` and `ferroehr_party`,
+and `ferroehr_verifier` for the look at the migrations. Neither the migrator nor a superuser
+is needed.
+
+**Then read the plan.** `LOST_AT` is the moment you lost the old server. When you are
+not sure, give a later one, just before you start the restored server: an act from after
+`LOST_AT` is listed for you and not done. The command changes nothing:
+
+<!-- smoke:restore-plan -->
+```shell
+docker compose run --rm --no-deps -T ferroehr recovery replay \
+  --since "$SINCE" --lost-at "$LOST_AT" --operator "$(id -un)" < withdrawn.json
+```
+
+It names each act with its time, its record in the repository, the id it was about
+and its `standing`:
+
+- **`to_do`:** the command can do it again: the erasure of a record or a party, the
+  deletion of a role or a relationship, an objection to research or its withdrawal, and
+  the lift of a restriction. An erasure is planned only on the very object the record
+  names, and only when that object is older than the erasure.
+- **`by_hand`:** a person has to, and `to_do` says what. The repository says whose
+  opt-out, access setting or restriction it was and when, never what the patient asked
+  for. Take that from the request you keep
   ([Legal marks](operations-admin-apis.md#legal-marks-restriction-objection-and-retention)).
-- **An ended grant or role** is a change of a role, a person or a user. Look at each
-  one listed and end it again.
-- **FerroPIX** keeps its own list of merges, and FerroSMART its own audit records.
+  A changed role, group or relationship stands here too, since the change may have ended
+  a grant, and so does what was written on the restored server since.
+- **`candidate_ehr_id`:** releases before 6.0.0-rc19 named only the patient for an
+  erasure of many records at once, an opt-out and an objection. This is the record
+  the restored database holds for that patient, when it is older than the act. Look at
+  it, and erase it when it is the one. A record without a patient is named by nothing
+  there: only a list you kept yourself tells which it was.
+- **`already_done`, `not_in_store`, `closed`:** nothing is left. The first two are read
+  from the restored databases each time, never from what an earlier run noted.
+
+Read these before you go on:
+
+- **`attention`:** a record names its server by the `source_id` alone. When a test copy
+  with the same `source_id` sends to the same repository, what was erased on the copy
+  stands in this plan. Give every copy a `source_id` of its own.
+- **`heard_until` and `lost_at`:** nobody can say what was withdrawn between the two.
+- **`backup_ends`:** the earliest end of the clinical, the party and the audit store. The
+  plan is refused when `SINCE` is later: ask again from the instant it names. When no
+  store says where it ends, it is refused too. `--end-unknown` accepts that, and the plan
+  then says so under `attention`.
+- **`other_changes`:** the changes of persons, organisations and agents, and of the users
+  and groups your identity system sends. They are counted and not listed.
+
+**Let the identity system synchronise after every restore**, whatever the count says. A
+user it disabled after the backup is active again until it does. An identity system that
+sends only what changed has to be told to send everything.
+
+**Then apply that plan**, with `DIGEST` its `digest`. When anything in it has changed
+since, nothing is done:
+
+<!-- smoke:restore-apply -->
+```shell
+docker compose run --rm --no-deps -T ferroehr recovery replay \
+  --since "$SINCE" --lost-at "$LOST_AT" --operator "$(id -un)" --apply "$DIGEST" < withdrawn.json
+```
+
+**Let people in only when this exits 0.** Until then, start the server where nobody can
+reach it but you, do what is left by hand, and close the acts that need nothing more. `ids.txt`
+holds the `id` of each, one a line. The audit trail keeps who closed them and why,
+and a closing counts for this restore alone. One id
+that is no open act of the plan closes none, and the erasure of a record that is still
+there closes only as `not-ours`:
+
+```shell
+docker compose run --rm --no-deps -T -v "$PWD/ids.txt:/ids.txt:ro" ferroehr recovery close \
+  --acts /ids.txt --reason nothing-ended \
+  --since "$SINCE" --lost-at "$LOST_AT" --operator "$(id -un)" < withdrawn.json
+```
+
+Then read a new plan and apply it. Delete `withdrawn.json` and `repository.header` at the
+end: the list names patients by their pseudonyms.
+
+**What the plan cannot show:** a record the repository never took (look at
+`ferroehr audit-delivery list` on the running server from time to time: a refused
+record stands there), a change of the access settings inside a CONTRIBUTION, and a
+change of the access policy. The list is not signed: whoever can write to the
+repository can add an act to it, so read each line before you apply it.
+
+**FerroPIX** keeps its own list of merges, and FerroSMART its own audit records.
 
 > [!WARNING]
 > **Without an external audit repository nothing outside the lost database knows
-> of these acts**, and the only list is the one you keep yourself. FerroEHR does
-> not close this gap yet
-> ([#8361](https://github.com/FerroHEALTH/FerroEHR/issues/8361)). Until it does,
-> run a repository, or recover to the moment of the failure with the write-ahead
-> log, which loses none of them.
+> of these acts**, and the only list is the one you keep yourself
+> ([#8361](https://github.com/FerroHEALTH/FerroEHR/issues/8361)). Run a
+> repository, or recover to the moment of the failure with the write-ahead log,
+> which loses none of them.
 
 #### What does not come back
 

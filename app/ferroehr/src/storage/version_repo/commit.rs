@@ -640,7 +640,8 @@ async fn fetch_beside<'q>(
                 .bind(status.is_queryable)
                 .bind(status.is_modifiable)
                 .bind(status.subject_digest.as_deref())
-                .bind(crate::storage::access_projection::CHANNEL),
+                .bind(crate::storage::access_projection::CHANNEL)
+                .bind(status.keeps_subject),
             v,
         )
         .fetch_one(&mut *tx)

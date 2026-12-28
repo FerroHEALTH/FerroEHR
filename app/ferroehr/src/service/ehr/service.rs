@@ -23,6 +23,7 @@ use uuid::Uuid;
 
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
+use crate::service::content::Content;
 use crate::service::ehr::create_commit::Creating;
 use crate::service::ehr::read_ahead::EhrAhead;
 use crate::service::write::Materials;
@@ -62,16 +63,17 @@ impl FerroEhrService {
     pub(in crate::service) async fn commit_new_ehr(
         &self,
         ehr_id: EhrId,
-        request: WriteRequest<EhrStatus>,
+        request: WriteRequest<Body>,
     ) -> Result<ServiceResponse<Ehr>, ServiceError> {
         // The supplied EHR_STATUS must be a structurally valid RM instance
         // before the EHR is created (CNF master06 §Test Data Sets INVALID
-        // class 2). The EHR-create wire carries no lifecycle channel, so the
-        // first status version is complete — full strictness. A valid
-        // status's large media go to the blob store before a connection is held.
-        let promoted = super::status::SubjectColumns::of_typed(&request.data);
-        let mut stored_status = Body::from(request.data);
-        self.accept_body(Kind::EhrStatus, &mut stored_status, false)
+        // class 2); one in a draft state may lack values (RM common master06
+        // §Incomplete Content). A valid status's large media go to the blob
+        // store before a connection is held.
+        let incomplete = request.may_lack_values();
+        let mut stored_status = request.data;
+        let promoted = super::status::SubjectColumns::of_body(&stored_status)?;
+        self.accept_body(Kind::EhrStatus, &mut stored_status, incomplete)
             .await??;
 
         // The creation commit's AUDIT_DETAILS, built BEFORE the transaction so
@@ -492,8 +494,21 @@ impl FerroEhrService {
         &self,
         request: WriteRequest<Option<EhrStatus>>,
     ) -> Result<(EhrId, ResourceMeta), ServiceError> {
+        self.create_ehr_content(request.map(|status| status.map(Content::Read)))
+            .await
+    }
+
+    /// [`Self::create_ehr_meta`] of the `EHR_STATUS` its door read, which a
+    /// draft may lack mandatory values of.
+    ///
+    /// # Errors
+    /// As [`Self::create_ehr_meta`].
+    pub async fn create_ehr_content(
+        &self,
+        request: WriteRequest<Option<Content<EhrStatus>>>,
+    ) -> Result<(EhrId, ResourceMeta), ServiceError> {
         let ehr_id = EhrId::minted(self.stamp());
-        let meta = Box::pin(self.create_ehr_with_id_meta(ehr_id, request)).await?;
+        let meta = Box::pin(self.create_ehr_with_id_content(ehr_id, request)).await?;
         Ok((ehr_id, meta))
     }
 
@@ -511,9 +526,25 @@ impl FerroEhrService {
         an_ehr_id: EhrId,
         request: WriteRequest<Option<EhrStatus>>,
     ) -> Result<ResourceMeta, ServiceError> {
+        self.create_ehr_with_id_content(an_ehr_id, request.map(|status| status.map(Content::Read)))
+            .await
+    }
+
+    /// [`Self::create_ehr_with_id_meta`] of the `EHR_STATUS` its door read,
+    /// which a draft may lack mandatory values of.
+    ///
+    /// # Errors
+    /// As [`Self::create_ehr_with_id_meta`].
+    pub async fn create_ehr_with_id_content(
+        &self,
+        an_ehr_id: EhrId,
+        request: WriteRequest<Option<Content<EhrStatus>>>,
+    ) -> Result<ResourceMeta, ServiceError> {
         // NOTE: ITS-REST EHR API `POST /ehr` accepts an optional EHR_STATUS
         // body, so a subject-bearing status is accepted here.
-        let request = request.map(|status| status.unwrap_or_else(initial_ehr_status));
+        let request = request
+            .map(|status| status.unwrap_or_else(|| Content::Read(initial_ehr_status())))
+            .into_body(Kind::EhrStatus)?;
         let created = self
             .commit_new_ehr(an_ehr_id, request)
             .await

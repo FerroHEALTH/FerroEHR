@@ -442,22 +442,31 @@ fn flags_row(
         .push(" ON true LEFT JOIN c ON true");
 }
 /// The `ehr` column CTEs of an `EHR_STATUS` commit in EHR `ehr`, from `$first`
-/// (the five columns, then the notification channel), written once the
-/// CONTRIBUTION is, as `ehr_repo::update_promoted_columns` writes them; a
-/// moved subject, its namespace or its id, notifies every replica's access
-/// copy (#5513, #6238).
+/// (the five columns, the notification channel, and whether the subject and its
+/// digest stay as they are), written once the CONTRIBUTION is, as
+/// `ehr_repo::update_promoted_columns` writes them; a moved subject, its
+/// namespace or its id, notifies every replica's access copy (#5513, #6238).
 fn status_ctes(sql: &mut SqlText, ehr: Token, first: usize) {
-    sql.push(", es AS ( UPDATE ehr SET subject_id = ")
-        .param(first)
-        .push(", subject_namespace = ")
-        .param(first + 1)
-        .push(", is_queryable = COALESCE(")
+    sql.push(", es AS ( UPDATE ehr SET ");
+    for (column, value) in [
+        ("subject_id", first),
+        ("subject_namespace", first + 1),
+        ("subject_digest", first + 4),
+    ] {
+        sql.push(column)
+            .push(" = CASE WHEN ")
+            .param(first + 6)
+            .push(" THEN ehr.")
+            .push(column)
+            .push(" ELSE ")
+            .param(value)
+            .push(" END, ");
+    }
+    sql.push("is_queryable = COALESCE(")
         .param(first + 2)
         .push(", ehr.is_queryable), is_modifiable = COALESCE(")
         .param(first + 3)
-        .push(", ehr.is_modifiable), subject_digest = ")
-        .param(first + 4)
-        .push(" FROM c WHERE ehr.id = ")
+        .push(", ehr.is_modifiable) FROM c WHERE ehr.id = ")
         .token(ehr)
         .push(
             " RETURNING (OLD.subject_namespace, OLD.subject_id) \
@@ -533,7 +542,7 @@ pub(in crate::storage::version_repo) fn statement(
 ) -> String {
     let after_nodes = 33 + crate::storage::node_write::node_array_count();
     let beside_params = match beside {
-        Beside::Status => 6,
+        Beside::Status => 7,
         Beside::Folder => 4,
         Beside::Party { .. } => 2,
         Beside::Nothing => 0,

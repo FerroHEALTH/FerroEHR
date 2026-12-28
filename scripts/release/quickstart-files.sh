@@ -5,8 +5,9 @@
 # The files of the quickstart a release attaches (no specification governs
 # this: our own design). Whoever follows the book downloads these and nothing
 # else: docker-compose.yml, the overlays the book stacks on it, the Caddyfile
-# one of them reads, and quickstart-examples.tar.gz, a folder with a template
-# and a document to store. Each has a `<file>.sha256sum` beside it. The
+# one of them reads, docker-compose.production.yml with its configuration, the
+# SQL that makes the database logins, and quickstart-examples.tar.gz, a folder
+# with a template and a document to store. Each has a `<file>.sha256sum` beside it. The
 # release lane attaches what `stage` writes, and docker/smoke-test.sh follows
 # the book with the same set, so a command that needs a file no release
 # attaches fails there.
@@ -38,12 +39,16 @@ readonly FILES=(
   docker-compose.caddy.yml
   docker-compose.observability.yml
   docker-compose.db-publish.yml
+  docker-compose.production.yml
+  ferroehr.production.toml
   Caddyfile
 )
+# What an administrator runs against a PostgreSQL of their own.
+readonly SEPARATE_LOGINS=separate-logins.sql
 
 list() {
   local file
-  for file in "${FILES[@]}" "$EXAMPLES.tar.gz"; do
+  for file in "${FILES[@]}" "$SEPARATE_LOGINS" "$EXAMPLES.tar.gz"; do
     printf '%s\n%s.sha256sum\n' "$file" "$file"
   done
 }
@@ -66,6 +71,7 @@ stage() {
   [[ -d "$dir" ]] || { echo "quickstart-files: $dir is not a directory" >&2; return 1; }
   [[ -z "$(find "$dir" -mindepth 1 -maxdepth 1)" ]] || { echo "quickstart-files: $dir is not empty" >&2; return 1; }
   cp "${FILES[@]}" "$dir/"
+  cp "docker/postgres/$SEPARATE_LOGINS" "$dir/"
   if [[ -n "$version" ]]; then
     while IFS= read -r file; do
       pinned+=("$file")
@@ -79,7 +85,7 @@ stage() {
   rm -rf "${work:?}"
   (
     cd "$dir"
-    for file in "${FILES[@]}" "$EXAMPLES.tar.gz"; do
+    for file in "${FILES[@]}" "$SEPARATE_LOGINS" "$EXAMPLES.tar.gz"; do
       sha256sum "$file" > "$file.sha256sum"
     done
     sha256sum --check --quiet ./*.sha256sum
