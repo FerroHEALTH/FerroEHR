@@ -507,8 +507,8 @@ async fn the_codes_of_the_support_terminology_are_taken() {
     }
 }
 
-/// An EHR Extract carries what RM 1.2.0 adds to another CDR unchanged (RM
-/// common master06 §Copying).
+/// An EHR Extract carries what RM 1.2.0 adds to another CDR, and changes
+/// nothing but the namespace of its references (RM common master06 §Copying).
 #[tokio::test]
 async fn an_extract_carries_the_additions() {
     let (_source_db, source) = common::test_router().await;
@@ -529,7 +529,12 @@ async fn an_extract_carries_the_additions() {
     let import = req("POST", common::full("/message/import")).json(extract);
     let (status, _, said) = send(&target, import.build()).await;
     assert_eq!(status, StatusCode::CREATED, "{said}");
-    for (body, uid) in kept {
+    for (mut body, uid) in kept {
+        // RM ehr_extract master09 §Creation Semantics: a reference of the content is
+        // rewritten to the namespace "local".
+        if let Some(namespace) = body.pointer_mut("/composer/external_ref/namespace") {
+            *namespace = json!("local");
+        }
         assert_eq!(read_json(&target, &ehr, &uid).await, body, "{uid}");
     }
 }
