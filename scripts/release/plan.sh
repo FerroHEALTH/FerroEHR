@@ -171,11 +171,12 @@ stable_below() {
 
 # support_statement VERSION END STABLE: the body of the notes' support period.
 # A pre-release is a test build of the version it precedes, so it promises no
-# support of its own and names the stable release that stays supported.
+# support of its own and names the stable release before it, which gets no patch release
+# (SECURITY.md, Supported versions).
 support_statement() {
   local version="$1" end="$2" stable="$3"
   if prerelease "$version"; then
-    echo "This is a pre-release of ${version%%-*} for testing, and it is not a supported release: it receives no fixes, and the next pre-release or ${version%%-*} itself replaces it. Do not run it in production. ${stable} stays the newest supported release until ${version%%-*} is published, and security fixes ship only in the newest release (Regulation (EU) 2024/2847 Art 13(10)); see [SECURITY.md](https://github.com/FerroHEALTH/FerroEHR/blob/main/SECURITY.md#supported-versions)."
+    echo "This is a pre-release of ${version%%-*} for testing, and it is not a supported release: it receives no fixes, and the next pre-release or ${version%%-*} itself replaces it. Do not run it in production. ${stable} stays the newest stable release until ${version%%-*} is published, and it gets no patch release: fixes, security fixes included, ship only in the newest release (Regulation (EU) 2024/2847 Art 13(10)); see [SECURITY.md](https://github.com/FerroHEALTH/FerroEHR/blob/main/SECURITY.md#supported-versions)."
     return 0
   fi
   echo "Only the newest release is supported. When a new release is published, every earlier release stops receiving fixes: there are no maintenance branches, no long-term-support line and no backports. If you are not on the newest release, upgrade; upgrading is free. Under the Cyber Resilience Act, Cadasto B.V. commits to keep publishing security fixes for at least five years after each release (Art 13(8)) and ships them only in the newest release (Art 13(10)). For this release that commitment runs until the end of $end (Regulation (EU) 2024/2847 Art 13(19)); see [SECURITY.md](https://github.com/FerroHEALTH/FerroEHR/blob/main/SECURITY.md#supported-versions)."
@@ -615,7 +616,7 @@ self_test() {
   expect "the stable release below a stable release" "$(stable_below 5.5.0 <<<"$log")" "5.4.2"
   expect "no stable release below" "$(stable_below 5.4.2 <<<"$log")" ""
   got="$(support_statement 5.6.0-rc1 "October 2031" 5.5.0)"
-  [[ "$got" == *"not a supported release"* && "$got" == *"5.5.0 stays the newest supported release"* && "$got" != *"October 2031"* ]] ||
+  [[ "$got" == *"not a supported release"* && "$got" == *"5.5.0 stays the newest stable release"* && "$got" != *"October 2031"* ]] ||
     expect "a pre-release promises no support of its own" "$got" "the pre-release statement naming 5.5.0"
   got="$(support_statement 5.5.0 "October 2031" "")"
   [[ "$got" == *"runs until the end of October 2031"* ]] ||
