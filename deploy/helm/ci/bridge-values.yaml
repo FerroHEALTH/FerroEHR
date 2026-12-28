@@ -9,6 +9,8 @@
 # client credentials client of a machines issuer the CDR trusts, its secret a
 # Secret NAME: the chart never takes the credential as a value.
 database:
+  # This overlay renders another surface, on one database login.
+  singleCredential: true
   existingSecret: ferroehr-db
   existingSecretKey: FERROEHR__DATABASE__URL
 

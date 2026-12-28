@@ -684,7 +684,8 @@ refusal_registry_gate() {
   local hl7v2="${CI_DIR}/bridge-hl7v2-values.yaml"
   local -a registry=(
     "deployment.yaml|no authentication mechanism is configured|${base}|--set config.auth.issuer=null|config.auth.basic.users;config.auth.issuer"
-    "migration-job.yaml|requires migrations.job.existingSecret|${base}|--set migrations.job.enabled=true|migrations.job.existingSecret"
+    "_helpers.tpl|these values do not name|${base}|--set database.existingSecret= --set database.party.existingSecret= --set database.verifyExistingSecret= --set migrations.job.existingSecret=|database.existingSecret (the login ferroehr_clinical);database.party.existingSecret;database.verifyExistingSecret;migrations.job.existingSecret;separate-logins.sql;database.singleCredential=true"
+    "_helpers.tpl|these values name another login too|${base}|--set database.singleCredential=true|database.party.existingSecret;database.verifyExistingSecret;migrations.job.existingSecret"
     "deployment.yaml|server.tls.client_auth is|${tls}|--set config.server.tls.client_auth=required|config.server.tls.client_auth;optional"
     "ingress.yaml|ingress.backendTlsAnnotations is empty|${tls}|--set ingress.backendTlsAnnotations=null|ingress.backendTlsAnnotations;nginx.ingress.kubernetes.io/backend-protocol"
     "hpa.yaml|with every target utilisation at 0|${base}|--set autoscaling.enabled=true --set autoscaling.targetCPUUtilizationPercentage=0 --set autoscaling.targetMemoryUtilizationPercentage=0|autoscaling.targetCPUUtilizationPercentage;autoscaling.targetMemoryUtilizationPercentage"

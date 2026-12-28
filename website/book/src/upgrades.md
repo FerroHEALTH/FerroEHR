@@ -132,6 +132,28 @@ How to move a running deployment to a new release, and how long a release is sup
 
   The migration Job of the upgrade gives the role its reads before the new pods start.
   Your own values file without `verifyExistingSecret` works as before.
+- **The chart asks for four database logins from 45.0.0-rc19 on.** A values file with one
+  Secret is refused, and the message names what is missing. Make the logins with
+  `separate-logins.sql` of the release, which hands your store over to them, and name
+  their Secrets ([Move a store that ran on one
+  login](installation/kubernetes.md#move-a-store-that-ran-on-one-login)):
+
+  | Value | Login |
+  |---|---|
+  | `database.existingSecret` | `ferroehr_clinical` |
+  | `database.party.existingSecret` | `ferroehr_party` |
+  | `database.verifyExistingSecret` | `ferroehr_verifier` |
+  | `migrations.job.existingSecret` | `ferroehr_migrator` |
+
+  Take `runByMigratorRole` out from under `migrations`: it is gone. Upgrade with your values file
+  (`-f`), because `--reuse-values` brings the defaults of the old chart along. A trial
+  without patient data stays on one login with `database.singleCredential: true`. An
+  installation on `values-production.yaml` names all of them already and changes nothing.
+- **An installation with Docker Compose has a file for real data.**
+  `docker-compose.yml` stays the quickstart, on one login with known passwords. If you keep
+  patient data in it, move the store to `docker-compose.production.yml`
+  ([Move a store of the
+  quickstart](installation/compose-production.md#move-a-store-of-the-quickstart)).
 - **Pin the image.** Deploy an immutable tag or, better, a `@sha256` digest,
   never `latest`; roll back by re-pinning the prior digest, since the schema's
   backward compatibility makes that safe.
@@ -332,7 +354,7 @@ Preview an upgrade against what you have installed with
 `helm diff`, or render the new chart version and read it:
 
 ```shell
-helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc18 \
+helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc19 \
   -n ferroehr -f my-values.yaml | less
 ```
 
@@ -369,7 +391,7 @@ rewrites the matching fields of every record.
 
    ```shell
    helm upgrade ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
-     --version 45.0.0-rc18 -n ferroehr -f my-values.yaml \
+     --version 45.0.0-rc19 -n ferroehr -f my-values.yaml \
      --set ferropix.image.digest=sha256:40c8835cac888e6f70ae731d96a3bd8e1a69ea546377a09e4101a4f0a14a4322
    ```
 

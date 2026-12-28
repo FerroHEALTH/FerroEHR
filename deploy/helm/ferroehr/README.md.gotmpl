@@ -12,8 +12,8 @@ single static binary. This chart deploys the server.
 
 **This chart does not deploy a database.** It expects an **external PostgreSQL
 18** (19.0 or newer) and will not start without one. Point it at your own
-instance, a managed service, or a separate PostgreSQL chart: `database.url`
-or, for production, `database.existingSecret`.
+instance, a managed service, or a separate PostgreSQL chart, with a Secret for
+each of its four logins ([Install](#install)).
 
 **With no authentication mechanism configured, the server boots and answers
 `401` to everything.** `auth.enabled` defaults to `true`, and a deployment with
@@ -46,10 +46,19 @@ to add; `helm repo add` does not apply to this chart:
 helm install ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
   --version {{ template "chart.version" . }} \
   --namespace ferroehr --create-namespace \
-  --set config.deployment.profile=sandbox \
-  --set database.existingSecret=ferroehr-db \
-  --set image.tag={{ template "chart.appVersion" . }}
+  --set config.deployment.profile=sandbox \  --set database.existingSecret=ferroehr-db \
+  --set database.party.existingSecret=ferroehr-db-party \
+  --set database.verifyExistingSecret=ferroehr-db-verify \
+  --set migrations.job.existingSecret=ferroehr-db-migrate \
+--set image.tag={{ template "chart.appVersion" . }}
 ```
+
+The database has four logins, each with a Secret of its own, and the render is
+refused while one is missing: the login that serves requests can change no
+schema. The [book](https://ferroehr.eu/docs/latest/installation/kubernetes.html#the-four-database-logins)
+has the commands that make them, on a new database and on one that ran on a single
+login. A trial on one login sets `database.singleCredential=true` and
+`database.existingSecret` alone.
 
 `sandbox` is for a trial; a deployment holding patient data starts from
 `values-production.yaml` instead.

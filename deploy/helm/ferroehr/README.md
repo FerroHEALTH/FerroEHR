@@ -1,8 +1,8 @@
 # ferroehr
 
-Pure-Rust, openEHR-conformant clinical data repository (ITS-REST 1.1.0 + AQL 1.1). A single static binary that runs as a non-root, read-only-rootfs workload and connects to an EXTERNAL PostgreSQL 18 or 19 as an unprivileged app role, with schema preparation on its own credential. The default NetworkPolicy narrows ingress to the serving ports but admits every source until networkPolicy.ingressFrom is set, and the default-deny egress policy is off (networkPolicy.egress.enabled). The chart refuses to render until config.deployment.profile names the posture: sandbox, which must not hold real patient data, or production (start from values-production.yaml).
+Pure-Rust, openEHR-conformant clinical data repository (ITS-REST 1.1.0 + AQL 1.1). A single static binary that runs as a non-root, read-only-rootfs workload and connects to an EXTERNAL PostgreSQL 18 or 19 on separate logins: the clinical record, the identities and the migrations each on their own, so the login that serves requests can change no schema. The default NetworkPolicy narrows ingress to the serving ports but admits every source until networkPolicy.ingressFrom is set, and the default-deny egress policy is off (networkPolicy.egress.enabled). The chart refuses to render until config.deployment.profile names the posture: sandbox, which must not hold real patient data, or production (start from values-production.yaml).
 
-![Version: 45.0.0-rc18](https://img.shields.io/badge/Version-45.0.0--rc18-informational?style=flat-square&logo=helm) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square&logo=helm) ![AppVersion: 6.0.0-rc18](https://img.shields.io/badge/AppVersion-6.0.0--rc18-informational?style=flat-square&logo=helm)
+![Version: 45.0.0-rc19](https://img.shields.io/badge/Version-45.0.0--rc19-informational?style=flat-square&logo=helm) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square&logo=helm) ![AppVersion: 6.0.0-rc18](https://img.shields.io/badge/AppVersion-6.0.0--rc18-informational?style=flat-square&logo=helm)
 
 FerroEHR is a pure-Rust openEHR Clinical Data Repository: ITS-REST 1.1.0 at the
 API, AQL 1.1 as the query language, PostgreSQL 18 and 19 storage, shipped as a
@@ -12,8 +12,8 @@ single static binary. This chart deploys the server.
 
 **This chart does not deploy a database.** It expects an **external PostgreSQL
 18** (19.0 or newer) and will not start without one. Point it at your own
-instance, a managed service, or a separate PostgreSQL chart: `database.url`
-or, for production, `database.existingSecret`.
+instance, a managed service, or a separate PostgreSQL chart, with a Secret for
+each of its four logins ([Install](#install)).
 
 **With no authentication mechanism configured, the server boots and answers
 `401` to everything.** `auth.enabled` defaults to `true`, and a deployment with
@@ -44,12 +44,21 @@ to add; `helm repo add` does not apply to this chart:
 
 ```console
 helm install ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
-  --version 45.0.0-rc18 \
+  --version 45.0.0-rc19 \
   --namespace ferroehr --create-namespace \
-  --set config.deployment.profile=sandbox \
-  --set database.existingSecret=ferroehr-db \
-  --set image.tag=6.0.0-rc18
+  --set config.deployment.profile=sandbox \  --set database.existingSecret=ferroehr-db \
+  --set database.party.existingSecret=ferroehr-db-party \
+  --set database.verifyExistingSecret=ferroehr-db-verify \
+  --set migrations.job.existingSecret=ferroehr-db-migrate \
+--set image.tag=6.0.0-rc18
 ```
+
+The database has four logins, each with a Secret of its own, and the render is
+refused while one is missing: the login that serves requests can change no
+schema. The [book](https://ferroehr.eu/docs/latest/installation/kubernetes.html#the-four-database-logins)
+has the commands that make them, on a new database and on one that ran on a single
+login. A trial on one login sets `database.singleCredential=true` and
+`database.existingSecret` alone.
 
 `sandbox` is for a trial; a deployment holding patient data starts from
 `values-production.yaml` instead.
@@ -62,7 +71,7 @@ They are independent SemVer lines and they move independently:
 
 | What | Set with | This release |
 |---|---|---|
-| the **chart** (templates, defaults, this document) | `--version` | `45.0.0-rc18` |
+| the **chart** (templates, defaults, this document) | `--version` | `45.0.0-rc19` |
 | the **server image** | `image.tag` | `6.0.0-rc18` |
 
 `appVersion` is the image the chart defaults to; pinning `image.tag` explicitly
@@ -74,7 +83,7 @@ The chart carries two keyless Sigstore artifacts, and they answer different
 questions. A **cosign signature:** who signed this:
 
 ```console
-cosign verify ghcr.io/ferrohealth/charts/ferroehr:45.0.0-rc18 \
+cosign verify ghcr.io/ferrohealth/charts/ferroehr:45.0.0-rc19 \
   --certificate-identity-regexp '^https://github\.com/FerroHEALTH/FerroEHR/\.github/workflows/publish-chart\.yml@' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -82,7 +91,7 @@ cosign verify ghcr.io/ferrohealth/charts/ferroehr:45.0.0-rc18 \
 A **SLSA build provenance attestation:** what source it was built from, and how:
 
 ```console
-gh attestation verify oci://ghcr.io/ferrohealth/charts/ferroehr:45.0.0-rc18 \
+gh attestation verify oci://ghcr.io/ferrohealth/charts/ferroehr:45.0.0-rc19 \
   -R FerroHEALTH/FerroEHR
 gh attestation verify oci://ghcr.io/ferrohealth/ferroehr:6.0.0-rc18 \
   -R FerroHEALTH/FerroEHR
@@ -400,20 +409,21 @@ each one holds.
 | database.clinical.url | string | `""` | Inline clinical DSN (DEV/TEST ONLY — lands in a chart-managed Secret). Ignored when `clinical.existingSecret` is set. |
 | database.clinical.verifyExistingSecret | string | `""` | Reference an existing Secret holding the DSN the SERVER checks that database with under `config.database.migrations=verify`: a login of the role `ferroehr_verifier`, which only reads which migrations ran. The migration Job keeps `migrateExistingSecret`. Empty: the server uses that one too. |
 | database.clinical.verifyExistingSecretKey | string | `"FERROEHR__DATABASE__CLINICAL__MIGRATE_URL"` | Key WITHIN verifyExistingSecret holding that DSN. Mounted as a file. |
-| database.existingSecret | string | `""` | Reference an existing Secret holding the app-role DSN (STRONGLY preferred for production — keeps the credential out of chart values and git). The secret's value must be a full `postgres://ferroehr_clinical:...@host:5432/ferroehr` (optionally `?sslmode=verify-full`). |
+| database.existingSecret | string | `""` | REQUIRED: an existing Secret holding the DSN of the clinical login. The secret's value must be a full `postgres://ferroehr_clinical:...@host:5432/ferroehr` (optionally `?sslmode=verify-full`). |
 | database.existingSecretKey | string | `"FERROEHR__DATABASE__URL"` | Key WITHIN existingSecret that holds the DSN. This is a Secret key name, not an environment variable name: the chart mounts that key as a file and passes only its PATH as `FERROEHR__DATABASE__URL_FILE`, so the DSN never enters the pod's environment. The default spelling is kept for compatibility with existing Secrets created for the older env-borne arrangement. |
-| database.migrateExistingSecret | string | `""` | Reference an existing Secret holding the DSN that PREPARES the schema (`postgres://ferroehr_migrator:...@host:5432/ferroehr`). Required when the runtime DSNs are domain-scoped roles, including under `config.database.migrations=verify`. |
+| database.migrateExistingSecret | string | `""` | Reference an existing Secret holding the DSN that PREPARES the schema (`postgres://ferroehr_migrator:...@host:5432/ferroehr`), for a server that applies its migrations itself (`config.database.migrations=apply`). |
 | database.migrateExistingSecretKey | string | `"FERROEHR__DATABASE__MIGRATE_URL"` | Key WITHIN migrateExistingSecret holding that DSN. Mounted as a file; only its PATH reaches the pod's environment. |
 | database.migrateUrl | string | `""` | Inline schema-preparation DSN (DEV/TEST ONLY — lands in a chart-managed Secret). Ignored when migrateExistingSecret is set. |
-| database.party.existingSecret | string | `""` | Reference an existing Secret holding the PARTY-role DSN (`postgres://ferroehr_party:...@host:5432/ferroehr`), a different credential from `database.existingSecret`. |
+| database.party.existingSecret | string | `""` | REQUIRED: an existing Secret holding the PARTY-role DSN (`postgres://ferroehr_party:...@host:5432/ferroehr`), a different credential from `database.existingSecret`. |
 | database.party.existingSecretKey | string | `"FERROEHR__DATABASE__PARTY__URL"` | Key WITHIN it holding that DSN. Mounted as a file. |
 | database.party.migrateExistingSecret | string | `""` | Reference an existing Secret holding the DSN that PREPARES the database this domain lives in, when it is not the database `database.migrateExistingSecret` reaches (a migrator of THAT database). Mounted into the migration Job, which applies the schema there, and into the server, which verifies it there under `config.database.migrations=verify`. Empty: such a database is prepared on this domain's own DSN, which a DML-only role cannot do. |
 | database.party.migrateExistingSecretKey | string | `"FERROEHR__DATABASE__PARTY__MIGRATE_URL"` | Key WITHIN migrateExistingSecret holding that DSN. Mounted as a file. |
 | database.party.url | string | `""` | Inline party DSN (DEV/TEST ONLY). Ignored when `party.existingSecret` is set. |
 | database.party.verifyExistingSecret | string | `""` | Reference an existing Secret holding the DSN the SERVER checks that database with under `config.database.migrations=verify`: a login of the role `ferroehr_verifier`, which only reads which migrations ran. The migration Job keeps `migrateExistingSecret`. Empty: the server uses that one too. |
 | database.party.verifyExistingSecretKey | string | `"FERROEHR__DATABASE__PARTY__MIGRATE_URL"` | Key WITHIN verifyExistingSecret holding that DSN. Mounted as a file. |
+| database.singleCredential | bool | `false` | Run everything on the one login of `existingSecret` or `url`, for a trial without patient data: the server then applies its migrations itself, so the login that serves requests can change the schema, and no migration Job runs. |
 | database.url | string | `""` | Inline DSN (DEV/TEST ONLY — lands in a chart-managed Secret). Leave empty and use existingSecret in production. Ignored when existingSecret is set. |
-| database.verifyExistingSecret | string | `""` | Reference an existing Secret holding the DSN the SERVER checks the schema with under `config.database.migrations=verify`: a login of the role `ferroehr_verifier`, which only reads which migrations ran, so that the serving pod holds no credential that can change the schema. Used in place of `migrateExistingSecret`; the migration Job has its own (`migrations.job.existingSecret`). |
+| database.verifyExistingSecret | string | `""` | REQUIRED: an existing Secret holding the DSN the SERVER checks the schema with under `config.database.migrations=verify`: a login of the role `ferroehr_verifier`, which only reads which migrations ran, so that the serving pod holds no credential that can change the schema. Used in place of `migrateExistingSecret`; the migration Job has its own (`migrations.job.existingSecret`). |
 | database.verifyExistingSecretKey | string | `"FERROEHR__DATABASE__MIGRATE_URL"` | Key WITHIN verifyExistingSecret holding that DSN. Mounted as a file. |
 | definitions.files | list | `[]` | The definitions to load, in order: each `name` a file name ending in `.opt` (an OPT 1.4 template) or `.adls` (an ADL 2 archetype or template, its parents and slot fillers first) and its `content`. |
 | extraEnv | list | `[]` | Extra raw env vars (list of {name,value} or {name,valueFrom}). Escape hatch for anything not surfaced above (array-valued keys via comma-separated values, one-off FERROEHR_* overrides). |
@@ -451,15 +461,14 @@ each one holds.
 | metrics.serviceMonitor.scrapeTimeout | string | `"10s"` | Per-scrape timeout. Must be shorter than the interval. |
 | migrations.job.activeDeadlineSeconds | int | `600` | Hard ceiling on the migration step; a migration blocked behind live traffic must fail the release rather than hang it. |
 | migrations.job.backoffLimit | int | `3` | Retries before the Job (and therefore the release) is declared failed. |
-| migrations.job.enabled | bool | `false` | Run the migrations as a pre-install/pre-upgrade hook Job under the migrator DSN. Pair it with config.database.migrations=verify and an app-role-only runtime DSN for the least-privilege posture. |
-| migrations.job.existingSecret | string | `""` | REQUIRED when enabled: an existing Secret holding the MIGRATOR DSN (`postgres://ferroehr_migrator:...@host:5432/ferroehr`). Deliberately a different credential from `database.*`, which carries the runtime app-role DSN — rendering fails if it is empty. |
+| migrations.job.enabled | bool | `true` | Run the migrations as a pre-install/pre-upgrade hook Job under the migrator DSN. Off, something else has to run `ferroehr db migrate` before the server starts. It never runs with `database.singleCredential`. |
+| migrations.job.existingSecret | string | `""` | REQUIRED when enabled: an existing Secret holding the MIGRATOR DSN (`postgres://ferroehr_migrator:...@host:5432/ferroehr`). Deliberately a different credential from the `database.*` ones, which the serving pod holds. |
 | migrations.job.existingSecretKey | string | `"FERROEHR__DATABASE__URL"` | Key WITHIN existingSecret holding the migrator DSN. Mounted as a file; only its PATH reaches the pod's environment. |
 | migrations.job.nodeSelector | object | `{}` | Node selector for the migration pod. |
 | migrations.job.podAnnotations | object | `{}` | Extra annotations on the migration pod. |
 | migrations.job.resources | object | `{}` | Resource requests/limits for the migration pod. |
 | migrations.job.tolerations | list | `[]` | Tolerations for the migration pod. |
 | migrations.job.ttlSecondsAfterFinished | int | `600` | How long the finished Job's pod is kept for its logs. |
-| migrations.runByMigratorRole | bool | `true` | Purely informational marker rendered into NOTES for the operator. |
 | nameOverride | string | `""` | Override the chart name portion of resource names. |
 | networkPolicy.egress.database | object | `{"port":5432,"to":[]}` | The database, which is NOT optional: the server cannot pass readiness without it. Rendering an egress policy with no database destination is a refusal, not a warning (see the template) — an egress policy that forgets the DSN is a total outage that looks like a database failure. `to` takes raw NetworkPolicyPeer entries: a `podSelector`/ `namespaceSelector` for an in-cluster database, or an `ipBlock` for a managed one. `port` is the DSN's port. |
 | networkPolicy.egress.enabled | bool | `false` | Refuse all outbound traffic except DNS, `database` and `rules`. |

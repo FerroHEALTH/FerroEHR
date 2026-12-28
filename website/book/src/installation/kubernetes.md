@@ -34,20 +34,36 @@ authentication](kubernetes-security.md), and the optional integrations on
 ## Installing
 
 The chart is published to GHCR as an **OCI artifact**, beside the images it
-deploys. Create a Secret holding the app-role connection string, then install:
+deploys. It needs an empty PostgreSQL database with [four
+logins](#the-four-database-logins), and one Secret for each:
 
 ```shell
 kubectl create namespace ferroehr
+at='pg-host:5432/ferroehr?sslmode=verify-full'
 kubectl -n ferroehr create secret generic ferroehr-db \
-  --from-literal=FERROEHR__DATABASE__URL='postgres://ferroehr_clinical:***@pg-host:5432/ferroehr?sslmode=verify-full'
+  --from-literal=FERROEHR__DATABASE__URL="postgres://ferroehr_clinical:***@$at"
+kubectl -n ferroehr create secret generic ferroehr-db-party \
+  --from-literal=FERROEHR__DATABASE__PARTY__URL="postgres://ferroehr_party:***@$at"
+kubectl -n ferroehr create secret generic ferroehr-db-verify \
+  --from-literal=FERROEHR__DATABASE__MIGRATE_URL="postgres://ferroehr_verifier:***@$at"
+kubectl -n ferroehr create secret generic ferroehr-db-migrate \
+  --from-literal=FERROEHR__DATABASE__URL="postgres://ferroehr_migrator:***@$at"
 
 helm install ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
-  --version 45.0.0-rc18 -n ferroehr \
+  --version 45.0.0-rc19 -n ferroehr \
   --set config.deployment.profile=sandbox \
   --set database.existingSecret=ferroehr-db \
+  --set database.party.existingSecret=ferroehr-db-party \
+  --set database.verifyExistingSecret=ferroehr-db-verify \
+  --set migrations.job.existingSecret=ferroehr-db-migrate \
   --set image.tag=6.0.0-rc18 \
   --set ferropix.enabled=false --set config.record.subject_index=local
 ```
+
+The chart refuses to render while one of the four is missing, and names it. To try
+FerroEHR on one login, with no patient data, set
+`database.singleCredential=true` and `database.existingSecret` alone: the server then
+applies its migrations itself.
 
 `config.deployment.profile=sandbox` names the posture of a trial install,
 which must not hold real patient data; the chart has no default and refuses to
@@ -72,7 +88,7 @@ boot would be.
 reference. To read the chart's metadata without installing it:
 
 ```shell
-helm show chart oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc18
+helm show chart oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc19
 ```
 
 ### Pin two versions, not one
@@ -85,7 +101,7 @@ against.
 
 | | Selects | Pin with | Line |
 |---|---|---|---|
-| Chart version | templates, values schema, defaults | `--version 45.0.0-rc18` | SemVer over the chart's own contract |
+| Chart version | templates, values schema, defaults | `--version 45.0.0-rc19` | SemVer over the chart's own contract |
 | Image tag | the server binary | `--set image.tag=6.0.0-rc18` (or `image.digest`) | the application's SemVer line |
 
 Always pin the image to an immutable version or, better, a `@sha256` digest,
@@ -185,7 +201,7 @@ image, and FerroTERM.
 > the image itself as the authority:
 >
 > ```shell
-> helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc18 \
+> helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc19 \
 >   -s templates/configmap.yaml --set database.existingSecret=ferroehr-db \
 >   | sed -n '/ferroehr.toml/,$p' | sed '1d;s/^    //' > /tmp/ferroehr.toml
 > docker run --rm -v /tmp/ferroehr.toml:/etc/ferroehr/ferroehr.toml:ro \
@@ -287,9 +303,9 @@ says what it runs:
   `GET /ferroehr/rest/status`. A deployment holding patient data sets
   `production`, which refuses to start while a separation is missing and not
   named in `config.deployment.accepts`. The chart defaults leave several open:
-  one DSN for every domain, an empty `config.privacy.subject_namespaces`, the
-  server's `open` default for `config.authz.rbac.ehr_access_default`, `config.database.migrations: apply` on the
-  runtime credential, and a plaintext listener behind the ingress; see [`deployment.profile`](configuration.md#deploymentprofile).
+  an empty `config.privacy.subject_namespaces`, the server's `open` default for
+  `config.authz.rbac.ehr_access_default`, one PostgreSQL server for every
+  domain, and a plaintext listener behind the ingress; see [`deployment.profile`](configuration.md#deploymentprofile).
   The chart's [production overlay](#the-production-overlay) closes them and
   accepts the plaintext listener by name.
 - **The access log retention** is no chart value: it is the controller's
@@ -315,8 +331,8 @@ separation that profile checks made, except two it accepts by name:
 | Gap | In the overlay |
 |---|---|
 | `shared_credential` | the clinical and party domains each read their own Secret (`database.existingSecret`, `database.party.existingSecret`), and the audit domain reads `database.audit.existingSecret` |
-| `shared_cluster` | yours to make: the server compares the cluster each domain pool reaches, so the separation is three DSNs on three PostgreSQL clusters. Each cluster is prepared on its own migrator: the migration Job applies the schema in every cluster, and the server verifies it there, on `database.<domain>.migrateExistingSecret` (`database.migrateExistingSecret` for the clinical cluster) |
-| `migrate_on_runtime_credential` | `config.database.migrations: verify`, with `migrations.job.enabled` preparing the schema on `database.migrateExistingSecret` |
+| `shared_cluster` | yours to make: the server compares the cluster each domain pool reaches, so the separation is three DSNs on three PostgreSQL clusters. Each cluster is prepared on its own migrator, which the migration Job alone holds: `migrations.job.existingSecret` for the clinical cluster, `database.<domain>.migrateExistingSecret` for another. The server checks each on `verifyExistingSecret` |
+| `migrate_on_runtime_credential` | the migration Job prepares the schema on `migrations.job.existingSecret`, and the server only checks it, as the chart does by default |
 | `open_subject_namespace` | `config.privacy.subject_namespaces` declared |
 | `audit_off` | the audit trail on (`config.audit.enabled: true`), which refuses an access it cannot record |
 | `no_category_map` | the shipped category map (the default), or templates and archetypes of your own in the audit category register, which refuses a write that opens the gap |
@@ -340,7 +356,7 @@ are examples.
 Replace them in a values file of your own and pass both:
 
 ```shell
-helm pull oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc18 --untar
+helm pull oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc19 --untar
 helm install ferroehr ./ferroehr -n ferroehr \
   -f ./ferroehr/values-production.yaml -f my-site-values.yaml
 ```
@@ -356,124 +372,94 @@ real cluster against three PostgreSQL clusters that refuse a connection without
 encryption: it observes the migration Job prepare all three and the server start
 under `production` with `plaintext_listener` as its only gap, both over
 `sslmode=verify-full` against the CA the overlay mounts, and the server refuse
-all three domains on one cluster by naming `shared_cluster`. Against your own databases, `shared_cluster` is first
+all three domains on one cluster by naming `shared_cluster`. It then moves that
+cluster's store from its one login to the [four](#the-four-database-logins), accepts
+`shared_cluster` by name, and observes the server start on them and PostgreSQL refuse
+each serving login a change of the schema and the other domain's data. Against your own databases, `shared_cluster` is first
 judged when the pod starts.
 
-## Database roles: who runs migrations
+## The four database logins
 
-The chart expects a PostgreSQL role model in which the runtime pod is never a
-superuser. Five roles cover the single-domain posture:
+| Login | What it may do | Chart value | Held by |
+|---|---|---|---|
+| `ferroehr_migrator` | owns the schemas and applies the migrations | `migrations.job.existingSecret` | the migration Job alone |
+| `ferroehr_clinical` | reads and writes the clinical record and the audit trail | `database.existingSecret` | the server |
+| `ferroehr_party` | reads and writes the identities | `database.party.existingSecret` | the server |
+| `ferroehr_verifier` | reads which migrations ran, and nothing else | `database.verifyExistingSecret` | the server |
 
-| Role | Purpose |
-|---|---|
-| owner | owns the database (provisioning only) |
-| `ferroehr_migrator` | runs the append-only schema migrations |
-| `ferroehr_clinical` | day-to-day reads and writes; **the running pod connects as this** |
-| `ferroehr_clinical_reader` | read-only, for replicas and reporting |
-| `ferroehr_verifier` | reads which migrations ran, and nothing else; **the check at the pod's start** |
+So the login that serves requests can change no schema, and one leaked Secret of the
+server reaches one domain. The database itself belongs to whoever makes the logins, and
+the chart never sees that credential.
 
-Migrations are DDL, so whoever applies them can rewrite the schema. Two flows,
-and `config.database.migrations` is where you choose:
+`separate-logins.sql` of the release makes the four. Run it as a superuser in an empty
+database, and give each login a password:
 
-- **(a) The pod migrates itself** (`config.database.migrations: apply`, the default).
-  Simplest for single-tenant or small deployments, and the runtime DSN must
-  then be a member of `ferroehr_migrator`, so the serving process holds DDL
-  rights on the clinical schema for its whole life.
-- **(b) A separate migration step** (`config.database.migrations: verify`) under a
-  migrator DSN, with the pods on a narrow runtime DSN. The server issues no DDL
-  at all and refuses to boot against a database that has not been migrated to
-  its build, so the two versions cannot race the schema. Recommended for
-  production. It needs a credential for the check as well, for the reason the
-  paragraph further down gives: `verify` reads all four bookkeeping tables,
-  which a serving role cannot do. `database.verifyExistingSecret` names a login of
-  `ferroehr_verifier`, which reads those tables and nothing else.
-
-Set `migrations.job.enabled` and the chart runs (b) for you as a
-`pre-install,pre-upgrade` hook `Job` that runs `ferroehr db migrate`. Helm creates
-it before the Deployment and waits for it, so a failed migration fails the release
-rather than rolling pods against a schema that was never applied. The Job
-authenticates from its **own** Secret (deliberately a different credential from
-`database.existingSecret`) and rendering is refused if you enable it without one:
-
-```yaml
-database:
-  existingSecret: ferroehr-db                 # postgres://ferroehr_clinical:…
-  verifyExistingSecret: ferroehr-db-verify    # a login of ferroehr_verifier
-migrations:
-  job:
-    enabled: true
-    existingSecret: ferroehr-db-migrator      # postgres://ferroehr_migrator:…, in the Job alone
-config:
-  database:
-    migrations: verify
+```shell
+curl -fsSLO https://github.com/FerroHEALTH/FerroEHR/releases/latest/download/separate-logins.sql
+createdb --host=pg-host --username=postgres ferroehr
+psql --host=pg-host --username=postgres --dbname=ferroehr --file=separate-logins.sql
+psql --host=pg-host --username=postgres --dbname=ferroehr \
+  -c '\password ferroehr_migrator' -c '\password ferroehr_clinical' \
+  -c '\password ferroehr_party' -c '\password ferroehr_verifier'
 ```
 
-The demographic domain takes its own credential the same way,
-and that is what turns the schema separation into a credential separation. One
-more goes with them, because no runtime credential can prepare the schema:
+The file needs a superuser. A managed service gives you none, so run its statements there
+as the administrator the service gives you; FerroEHR's own tests do not cover that.
 
-```yaml
-database:
-  existingSecret: ferroehr-db             # postgres://ferroehr_clinical:…
-  party:
-    existingSecret: ferroehr-db-party     # postgres://ferroehr_party:…
-  migrateExistingSecret: ferroehr-db-migrator        # postgres://ferroehr_migrator:…
-```
+Two servers in one cluster share these logins, because a PostgreSQL role belongs to the
+cluster. Give a test installation a cluster of its own.
 
-All three are mounted as files, so no DSN enters the pod's environment. Unset
-the demographic one and that pool shares the first, which is
-the schema-only posture, still separated and still verified at boot. Creating
-the four domain
-roles is a database step the chart cannot do for you;
-[Operations](../database-operations.md#turning-the-schema-split-into-a-role-split) has
-the statements and what `ferroehr db verify` reports.
+### Move a store that ran on one login
 
-`database.migrateExistingSecret` is what the pod prepares the schema with, and
-it is required as soon as `database.existingSecret` is anything narrower than a
-credential reaching every schema. Preparation spans them all at once: the DDL
-of all four migration sets under `config.database.migrations: apply`, all four
-`_sqlx_migrations` bookkeeping tables under `verify`. So **`verify` is not the
-exception**, and this is not only about the domain roles. `ferroehr_clinical` holds
-one pseudonymisation domain, `ferroehr_clinical` holds the clinical schemas, and
-neither can read the `party` bookkeeping at all; without
-this value the pod is refused on the first set it cannot read and does not
-start. It is normally the same credential
-`migrations.job.existingSecret` carries; the Job needs its own copy because it
-runs before the Deployment exists. Unset, preparation falls back to
-`database.existingSecret`, which is what a single-credential install has
-always done.
+The same file moves a database that one login made and served, such as an installation
+with the chart up to 45.0.0-rc18 and one Secret. The server is down meanwhile:
 
-**With `verifyExistingSecret` the serving pod holds no credential that can change a
-schema.** The server uses it in place of `migrateExistingSecret`, for the shared
-database and, as `database.<domain>.verifyExistingSecret`, for a domain in a database of
-its own; the migration Job keeps the migrators. It is for `config.database.migrations:
-verify` alone: a server that applies its migrations itself is refused by the database
-on such a login. The production overlay names one for each cluster.
+1. Make a [backup](../database-operations.md#dump-each-domain-separately), and scale the
+   Deployment to 0.
+2. Run `separate-logins.sql` in the database as above, without `createdb`, and give the
+   four logins their passwords. It hands the schemas to `ferroehr_migrator` and drops the
+   old login. It does all of it or nothing, and a second run changes nothing.
+3. Make the four Secrets, name them in your values file, and run `helm upgrade` with it.
+   A value that also names the old login (`database.migrateExistingSecret`) goes.
+4. `kubectl -n ferroehr exec deploy/ferroehr -c ferroehr -- /usr/local/bin/ferroehr db verify`
+   ends without an error.
 
-`database.migrateExistingSecret` reaches one database. A domain whose DSN
-reaches another database or cluster is prepared there, on that database's own
-migrator, which `database.<domain>.migrateExistingSecret` names:
+### Who runs the migrations
+
+A Job runs `ferroehr db migrate` before each install and each upgrade, and Helm waits for
+it, so a migration that fails stops the release before a pod is replaced. The server
+applies none (`config.database.migrations: verify`, which the chart writes) and refuses to
+start against a database that lacks one. Migrations change the schema, so whoever applies
+them can rewrite it: that login lives in the Job and ends with it.
+
+- **You run the migrations yourself**, in a pipeline for instance: set
+  `migrations.job.enabled: false`, and run `ferroehr db migrate` on the migrator's login
+  before each install and upgrade.
+- **The server applies them itself:** set `config.database.migrations: apply` and name the
+  migrator's Secret in `database.migrateExistingSecret`. The serving pod then holds a login
+  that can change the schema.
+
+Every DSN is mounted as a file, so none enters a pod's environment.
+
+`migrations.job.existingSecret` and `database.verifyExistingSecret` reach one database. A
+domain in another database or cluster is prepared and checked there, on logins of its own:
 
 ```yaml
 database:
   party:
-    existingSecret: ferroehr-db-party            # postgres://ferroehr_party:…@party-db/…
+    existingSecret: ferroehr-db-party                  # postgres://ferroehr_party:…@party-db/…
     migrateExistingSecret: ferroehr-db-party-migrate   # postgres://ferroehr_migrator:…@party-db/…
+    verifyExistingSecret: ferroehr-db-party-verify     # postgres://ferroehr_verifier:…@party-db/…
 ```
 
-The migration Job mounts it and applies the schema in that database; the server
-mounts it and verifies the schema there under `config.database.migrations: verify`. The
-domain's own role cannot do either, because it holds one domain and cannot read
-the `ext` set's bookkeeping. The server refuses to start when the two DSNs of
-one domain reach different databases.
+The Job mounts the second and applies the schema in that database. The server mounts the
+third and checks it there. The server refuses to start when the DSNs of one domain reach
+different databases.
 
 Give the migrator DSN a short `lock_timeout`
 (`?options=-c%20lock_timeout%3D5s`) so DDL blocked behind live traffic fails
 fast instead of queueing; `migrations.job.activeDeadlineSeconds` is the hard
-ceiling on the step either way. `migrations.runByMigratorRole` remains an
-informational marker surfaced in the install notes, which also tell you when
-the Job is enabled but `config.database.migrations` is still `apply`, a combination
-that buys nothing, because the server would migrate itself anyway.
+ceiling on the step either way.
 
 You can check the posture from outside the cluster at any time: `ferroehr db
 verify` exits 0 only when the database carries exactly that build's migrations,

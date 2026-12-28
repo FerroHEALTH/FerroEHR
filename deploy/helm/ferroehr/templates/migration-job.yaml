@@ -1,7 +1,5 @@
-{{- if .Values.migrations.job.enabled }}
-{{- if not .Values.migrations.job.existingSecret }}
-{{- fail "migrations.job.enabled requires migrations.job.existingSecret: the migration step authenticates as ferroehr_migrator, which is a DIFFERENT credential from the runtime database.* DSN — that separation is the whole point of the job" }}
-{{- end }}
+{{- if and .Values.migrations.job.enabled (not .Values.database.singleCredential) }}
+{{- include "ferroehr.databaseLogins" . }}
 # Out-of-band schema migration, as a Helm pre-install/pre-upgrade hook Job.
 #
 # Migrations are DDL, so whoever applies them can rewrite the schema. Running

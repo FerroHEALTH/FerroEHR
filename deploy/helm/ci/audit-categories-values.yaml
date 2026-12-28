@@ -7,6 +7,8 @@
 # Otherwise the production-minimal overlay: an external-Secret DSN and an OIDC
 # issuer, no key material.
 database:
+  # This overlay renders another surface, on one database login.
+  singleCredential: true
   existingSecret: ferroehr-db
   existingSecretKey: FERROEHR__DATABASE__URL
 

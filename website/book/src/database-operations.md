@@ -12,6 +12,10 @@ operator-run cluster, never a chart-side sidecar, because a database holding
 PHI must be independently backed up and recoverable. The server carries only a
 connection string, ideally sourced from a secret.
 
+[Docker Compose for real data](installation/compose-production.md) and the [Helm
+chart](installation/kubernetes.md#the-four-database-logins) run on four of the roles below,
+each a login of its own, and have the commands that make them. The quickstart runs on one.
+
 The database never runs as a superuser at runtime. Two roles cover
 provisioning and migration:
 
@@ -196,14 +200,13 @@ the clinical DSN is, so no credential enters the pod's environment:
 database:
   existingSecret: ferroehr-db                 # postgres://ferroehr_clinical:…
   party:
-    existingSecret: ferroehr-db-party         # postgres://ferroehr_party:…
-  audit:
-    existingSecret: ferroehr-db-audit         # the audit repository's own DSN
-  migrateExistingSecret: ferroehr-db-migrator # postgres://ferroehr_migrator:…
+    existingSecret: ferroehr-db-party         # postgres://ferroehr_party:…  verifyExistingSecret: ferroehr-db-verify    # postgres://ferroehr_verifier:…
+migrations:
+  job:
+    existingSecret: ferroehr-db-migrate       # postgres://ferroehr_migrator:…, in the Job alone
 ```
 
-Leave a domain's block unset and that pool uses the shared DSN, which is the
-schema-only posture.
+The chart refuses to render while one of the four is missing.
 
 Provisioning the roles is yours in both cases. The migrations create them
 only when the migrator holds `CREATEROLE` and skip them with a `NOTICE`
@@ -230,11 +233,11 @@ clinical login role that is a member of `ferroehr_clinical` alone writes its own
 access log; no extra membership is needed. The audit trail is not a
 pseudonymisation domain, so this grant adds no reach into `party`.
 
-The compose stacks create the four domain roles and grant the clinical and party domains to
-the single dev login role, which owns the database. That
-demonstrates the schema separation and exercises the boot self-check; it is
-deliberately **not** the credential separation, because one container with one
-DSN cannot show that half honestly.
+The quickstart creates the four domain roles and grants the clinical and party domains to
+its single login, which owns the database. That
+demonstrates the schema separation and exercises the boot self-check. It is
+**not** the credential separation, and not the form for patient data:
+[Docker Compose for real data](installation/compose-production.md) is.
 
 ### Which of these postures is exercised, and which is not
 
@@ -260,15 +263,18 @@ Exercised against a real PostgreSQL 19:
   prepared by the migration Job and booting under `production`
   (`scripts/deploy-probe-k8s.sh --production-only`, probes P-K8S-PROD-BOOT and
   P-K8S-PROD-SHARED).
+- The four logins on one PostgreSQL server, made by the commands of the book: a
+  new installation of `docker-compose.production.yml`, a store of 6.0.0-rc16
+  moved to it, and that store restored from its dumps
+  (`docker/production-test.sh`), and the same move under the chart (probe
+  P-K8S-PROD-LOGINS). Each serving login is refused a change of the schema and
+  the other domain's data.
 - The compose stack's grant boundary read back from the running database by
   `scripts/deploy-probe.sh`, which also records that the stack is
   single-credential by design.
 
 Not exercised by anything, and stated rather than left to inference:
 
-- **A real deployment on separated DSNs**: a container booting with the DSN
-  files mounted, and the chart wiring them through
-  `database.party.existingSecret` and `database.migrateExistingSecret`. What is covered is the in-process half.
 - **Role provisioning on a managed database** where the migrator holds no
   `CREATEROLE` and the roles are created by the manual step above.
 
@@ -307,10 +313,9 @@ migration a release carries.
 
 With `verify`, something else has to run the migrations first. Use the binary's
 own subcommand under the migrator DSN: a CI/CD stage, a one-shot job, or the
-Helm chart's `migrations.job.enabled` pre-install/pre-upgrade hook Job, which
-Helm waits on so a failed migration fails the release (it takes its own
-`migrations.job.existingSecret` holding the migrator DSN, deliberately a
-different credential from the runtime one, and rendering fails without it):
+Helm chart's pre-install/pre-upgrade hook Job, which
+Helm waits on so a failed migration fails the release. It takes its own
+`migrations.job.existingSecret` holding the migrator's DSN. By hand:
 
 ```shell
 FERROEHR__DATABASE__URL='postgres://ferroehr_migrator:***@pg:5432/ferroehr' \
@@ -480,7 +485,8 @@ no data. The server does not start without them, so each goes with its own domai
 Which EHR belongs to which subject is the EHR's own `EHR_STATUS.subject`, so
 it travels in the clinical dump.
 
-The dumps ship as jobs. In Compose they are the opt-in `backup` profile, together
+The dumps ship as jobs. An installation with `docker-compose.production.yml` has [commands of
+its own](installation/compose-production.md#back-up-and-restore). In the quickstart they are the opt-in `backup` profile, together
 with the patient index and the key its identifiers are sealed under:
 
 <!-- smoke:backup -->
