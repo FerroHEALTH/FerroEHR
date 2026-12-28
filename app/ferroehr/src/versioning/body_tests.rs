@@ -4,7 +4,7 @@
 use openehr_base::prelude::ObjectVersionId;
 use serde_json::{Value, json};
 
-use super::{Body, decode_member};
+use super::{Body, decode_member, lacks_values};
 use crate::ids::VoId;
 use crate::privacy::PrivacyPolicy;
 use crate::privacy::config::PrivacyConfig;
