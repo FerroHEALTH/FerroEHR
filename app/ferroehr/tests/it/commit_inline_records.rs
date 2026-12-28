@@ -258,8 +258,10 @@ async fn a_write_judged_again_commits_one_entry() {
     all_judged_at_once(&pool, &svc, ehr, &created).await;
 }
 
-/// The same of the lean form (#8471): a guard that refuses the moved tip writes
-/// neither the version nor its entry.
+/// The same of the lean form (#8471): an attempt refused because another write
+/// took its version's place, by the guard or by the version's key, writes
+/// neither the version nor its entry. The key refuses with an error, which
+/// [`forms`] does not count, so the count is of the commits at least.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_lean_write_judged_again_commits_one_entry() {
     let db = testkit::db().await.expect("testkit database");
@@ -271,7 +273,7 @@ async fn a_lean_write_judged_again_commits_one_entry() {
     all_judged_at_once(&pool, &svc, ehr, &created).await;
     let (lean, whole) = forms(&pool, counted).await;
     assert_eq!(whole, 0, "every attempt is lean");
-    assert!(lean > 4, "an attempt was judged again: {lean} statements");
+    assert!(lean >= 4, "every commit is lean: {lean} statements");
 }
 
 /// Commits a recorded update of `created`.
@@ -397,7 +399,8 @@ async fn a_lean_commit_of_a_lost_part_writes_one_version_and_one_entry() {
 
 /// Runs four unconditioned updates of `created` that all judge its latest
 /// version before any of them writes, and asserts that each commits one
-/// version and one entry, in one transaction.
+/// version and one entry, in one transaction. Only one can take the place all
+/// four judged for, so the three in the places after it were judged again.
 async fn all_judged_at_once(
     pool: &PgPool,
     svc: &Arc<FerroEhrService>,
@@ -432,15 +435,19 @@ async fn all_judged_at_once(
         outcome.expect("every unconditioned update commits");
         nothing_reserved(pool, &recorder).await;
     }
-    let rows: Vec<String> = sqlx::query_scalar(
-        "SELECT xmin::text FROM clinical.version WHERE vo_id = $1 AND sys_version > $2",
+    let rows: Vec<(i32, String)> = sqlx::query_as(
+        "SELECT sys_version, xmin::text FROM clinical.version \
+          WHERE vo_id = $1 AND sys_version > $2 ORDER BY sys_version",
     )
     .bind(created.vo_id.0)
     .bind(before)
     .fetch_all(pool)
     .await
     .expect("the versions written");
-    xids.extend(rows);
+    let places: Vec<i32> = rows.iter().map(|(place, _)| *place).collect();
+    let after: Vec<i32> = (before + 1..=before + 4).collect();
+    assert_eq!(places, after, "each write takes a place of its own");
+    xids.extend(rows.into_iter().map(|(_, xid)| xid));
     xids.sort_unstable();
     let mut entries = entry_xids(pool).await.split_off(recorded_before);
     entries.sort_unstable();
