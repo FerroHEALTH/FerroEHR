@@ -601,18 +601,27 @@ impl TokenArgs {
             ..Self::default()
         };
         for (record, tokens) in (1..).zip(records) {
-            for token in tokens {
-                args.records.push(record);
-                args.shared
-                    .push(crate::system_log::store::AuditElement::shares(
-                        token.parameter,
-                    ));
-                args.parameters.push(token.parameter);
-                args.systems.push(token.system);
-                args.codes.push(token.code);
-            }
+            args.extend(record, tokens);
         }
         Ok(args)
+    }
+
+    /// Adds `tokens` as those of the record at the 1-based position `record`.
+    fn extend(
+        &mut self,
+        record: i32,
+        tokens: impl IntoIterator<Item = crate::system_log::search::SearchToken>,
+    ) {
+        for token in tokens {
+            self.records.push(record);
+            self.shared
+                .push(crate::system_log::store::AuditElement::shares(
+                    token.parameter,
+                ));
+            self.parameters.push(token.parameter);
+            self.systems.push(token.system);
+            self.codes.push(token.code);
+        }
     }
 
     /// [`Self::of`] the tokens `records` of `written`, each record whose tokens
@@ -647,12 +656,14 @@ impl TokenArgs {
     }
 
     /// The tokens of every one of `runs` as one write, the records of each
-    /// run numbered after those of the runs before it.
+    /// run numbered after those of the runs before it, with the tokens
+    /// [`INSERT_BATCH`] adds for each of `records`, the records of all runs,
+    /// that names its request: so each shared set is the one its run names.
     ///
     /// # Errors
     /// [`AuditError::TokenCount`] when the runs hold more records than an
     /// `integer` counts.
-    pub(crate) fn joined(runs: &[Self]) -> Result<Self, AuditError> {
+    pub(crate) fn joined(runs: &[Self], records: &[AuditRecord]) -> Result<Self, AuditError> {
         let mut args = Self::default();
         for run in runs {
             let offset = i64::from(args.count);
@@ -668,8 +679,33 @@ impl TokenArgs {
             args.count =
                 i32::try_from(offset + i64::from(run.count)).map_err(AuditError::TokenCount)?;
         }
+        for (record, written) in (1..).zip(records) {
+            if written.event.names_request() {
+                args.extend(record, request_tokens());
+            }
+        }
         Ok(args)
     }
+}
+
+/// The two search tokens of the request a document names, which
+/// [`INSERT_BATCH`] adds for a record that carries `+`.
+#[cfg(feature = "fhir")]
+fn request_tokens() -> [crate::system_log::search::SearchToken; 2] {
+    use crate::system_log::search::{IdentifierColumn, SearchToken};
+    use ihe_atna::balp::REQUEST_ID;
+    [
+        SearchToken {
+            parameter: super::AuditElement::EntityType.parameter(),
+            system: Some(REQUEST_ID.system.into_owned()),
+            code: Some(REQUEST_ID.code.into_owned()),
+        },
+        SearchToken {
+            parameter: IdentifierColumn::RequestId.parameter(),
+            system: None,
+            code: None,
+        },
+    ]
 }
 
 #[cfg(all(test, feature = "fhir"))]
@@ -698,8 +734,8 @@ mod tests {
         };
         let whole = read(Facts::Whole);
         let sent = read(Facts::BesideRequest);
-        let added: Vec<_> = whole.difference(&sent).collect();
-        assert_eq!(added.len(), 2, "{added:?}");
+        let added: std::collections::BTreeSet<_> = whole.difference(&sent).cloned().collect();
+        assert_eq!(added, super::request_tokens().into());
         for token in added {
             assert!(AuditElement::shares(token.parameter));
             for text in [

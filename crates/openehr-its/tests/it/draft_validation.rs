@@ -397,6 +397,28 @@ fn what_is_missing_is_not_refused() {
     }
 }
 
+/// What stands for a missing value is never refused itself, by an invariant or
+/// by the grammar an identifier is read by (BASE master05 §Syntaxes).
+#[test]
+fn no_stand_in_is_refused() {
+    use openehr_rm::v1_2::model::{class, descendants};
+    use openehr_rm::v1_2::validate::incomplete::completed;
+
+    let roots = ["DATA_VALUE", "OBJECT_ID", "OBJECT_REF", "UID"];
+    let classes = roots.iter().flat_map(|root| descendants(root));
+    let concrete = |name: &&&str| class(name).is_some_and(|class| !class.is_abstract);
+    for ty in classes.filter(concrete).chain(&["VERSION_TREE_ID"]) {
+        let found = whole(&completed(ty, &json!({ "_type": ty })));
+        let wrong: Vec<_> = found.iter().filter(|v| v.fault == Fault::Wrong).collect();
+        assert!(wrong.is_empty(), "{ty}: {wrong:?}");
+    }
+    for id in ["HIER_OBJECT_ID", "OBJECT_VERSION_ID", "ARCHETYPE_ID"] {
+        let node = json!({ "_type": "PARTY_REF", "namespace": "local", "type": "PERSON",
+            "id": { "_type": id } });
+        assert!(draft(&node).is_empty(), "{id}: {:?}", draft(&node));
+    }
+}
+
 /// A member of the wrong kind is refused beside a missing one.
 #[test]
 fn a_wrong_kind_is_refused_in_a_draft() {

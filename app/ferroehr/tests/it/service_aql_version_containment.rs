@@ -187,6 +187,8 @@ async fn a_version_under_or_and_not_contains_answers_as_under_contains() {
         ),
         (format!("{first} NOT CONTAINS COMPOSITION c"), set(&[])),
     ];
+    // `AqlParser.g4`, `containsExpr`: the operand after CONTAINS takes an OR beside it, so
+    // a branch that contains something and stands first is in brackets.
     let none = "VERSION w[uid/value = 'none'] CONTAINS COMPOSITION d";
     for (version, want) in cases {
         for operand in [
@@ -197,7 +199,7 @@ async fn a_version_under_or_and_not_contains_answers_as_under_contains() {
             assert_eq!(kept, want, "CONTAINS {operand}");
             for either in [
                 format!("(({operand}) OR {none})"),
-                format!("({none} OR ({operand}))"),
+                format!("(({none}) OR ({operand}))"),
                 format!("((({operand}) AND EHR_STATUS t) OR {none})"),
             ] {
                 let kept = ehrs(&svc, &format!("CONTAINS {either}")).await;

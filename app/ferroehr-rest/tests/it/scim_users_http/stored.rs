@@ -45,13 +45,21 @@ async fn send(
     call(app, method, path, CLIENT, Some(body), &[]).await
 }
 
-/// From here on no version the party store takes can be read back.
+/// From here on no version the party store takes can be read back once it is
+/// committed.
+///
+/// The commit itself reads what it stored: a `ROLE` is judged by the `PERSON` of
+/// its own CONTRIBUTION. A deferred trigger does its damage after that (PostgreSQL
+/// docs, `CREATE TRIGGER`, `INITIALLY DEFERRED`).
 async fn unreadable(db: &testkit::TestDb) {
     // `jsonb` takes the number and the reader of a stored body does not.
     sqlx::raw_sql(
-        "CREATE FUNCTION party.unreadable() RETURNS trigger LANGUAGE plpgsql AS \
-         $$ BEGIN NEW.body := left(NEW.body, -1) || ',\"x\":1e999}'; RETURN NEW; END $$; \
-         CREATE TRIGGER unreadable BEFORE INSERT ON party.version \
+        "CREATE FUNCTION party.unreadable() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS \
+         $$ BEGIN UPDATE party.version SET body = left(body, -1) || ',\"x\":1e999}' \
+         WHERE tier = NEW.tier AND vo_id = NEW.vo_id AND sys_version = NEW.sys_version; \
+         RETURN NULL; END $$; \
+         CREATE CONSTRAINT TRIGGER unreadable AFTER INSERT ON party.version \
+         DEFERRABLE INITIALLY DEFERRED \
          FOR EACH ROW EXECUTE FUNCTION party.unreadable()",
     )
     .execute(&db.pool())

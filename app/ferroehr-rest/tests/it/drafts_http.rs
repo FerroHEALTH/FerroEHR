@@ -286,10 +286,23 @@ async fn a_draft_is_refused_for_what_is_wrong_and_told_where() {
         ),
         (unnamed, "/content[1]".to_owned()),
     ] {
-        let (status, _, said) =
-            write(&app, ("POST", &compositions), Some(DRAFT), None, &form).await;
+        // A refusal names each place to a client that asks for the representation
+        // (`problem.rs`, `validation-failed`).
+        let request = req("POST", &compositions)
+            .header(
+                "openehr-version",
+                format!("lifecycle_state.code_string=\"{DRAFT}\""),
+            )
+            .prefer_representation()
+            .json(form.to_string())
+            .build();
+        let (status, said) = common::send_json(&app, request).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{said}");
-        assert!(said.contains(&place), "{place}: {said}");
+        let errors = said["errors"].as_array().expect("the violations");
+        assert!(
+            errors.iter().any(|error| error["path"] == place.as_str()),
+            "{place}: {said}"
+        );
     }
 }
 
