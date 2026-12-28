@@ -63,8 +63,13 @@ fn the_typed_resource_holds_the_documents_tokens() {
                         resource_tokens(resource.as_resource(), &event),
                         tokens.clone()
                     );
-                    let facts = crate::system_log::fhir::search_facts(&event, &ctx, subject)
-                        .expect("the facts of a record that renders");
+                    let facts = crate::system_log::fhir::search_facts(
+                        &event,
+                        &ctx,
+                        subject,
+                        crate::system_log::fhir::Facts::Whole,
+                    )
+                    .expect("the facts of a record that renders");
                     prop_assert_eq!(fact_tokens(facts, &event), tokens);
                 }
                 (Err(_), Err(_)) => {}

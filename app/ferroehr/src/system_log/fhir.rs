@@ -14,9 +14,12 @@
 //! access, an extract) is an `ihe-atna` BALP [`Exchange`] FerroEHR fills
 //! directly. Both are written by `ihe-atna`.
 
+mod entities;
+
 use std::net::IpAddr;
 
 use ehds_logging::balp::ObjectIds;
+use ehds_logging::classify::Classification;
 use ehds_logging::emergency::EmergencyPurposes;
 use ehds_logging::label::LabelPolicy;
 use ehds_logging::record::{
@@ -27,10 +30,9 @@ use ehds_logging::regulatory::Regulatory;
 use ehds_logging::retention::RetentionPolicy;
 use ihe_atna::balp::search::SearchFact;
 use ihe_atna::balp::{
-    APPLICATION, CREATE, CUSTODIAN, Coded, DELETE, DESTINATION_ROLE, DOMAIN_RESOURCE, Described,
-    Detail, Direction, EXPORT, Entity, EventKind, Exchange, IMPORT, LOGIN, LOGOUT, NetworkAddress,
-    OPERATION, Observer, Peer, READ, REST, SEARCH, SOURCE_APPLICATION_SERVER, SOURCE_ROLE,
-    SYSTEM_OBJECT, SecurityLabel, UPDATE, USER_AUTHENTICATION, What,
+    APPLICATION, CREATE, CUSTODIAN, Coded, DELETE, DESTINATION_ROLE, Direction, EXPORT, EventKind,
+    Exchange, IMPORT, LOGIN, LOGOUT, NetworkAddress, OPERATION, Observer, Peer, READ, REST, SEARCH,
+    SOURCE_APPLICATION_SERVER, SOURCE_ROLE, UPDATE, USER_AUTHENTICATION,
 };
 use ihe_atna::user::{AccessToken, Code, OnBehalfOf, PurposeOfUse, User};
 use secrecy::SecretString;
@@ -38,7 +40,6 @@ use secrecy::SecretString;
 use crate::system_log::AuditError;
 use crate::system_log::event::{
     AuditEvent, EventActionCode, EventOutcome, EventType, OPERATION_SYSTEM, ObjectClass,
-    REVIEW_DETAIL,
 };
 use crate::system_log::fhir_accessor::accessor;
 use crate::system_log::message::AuditContext;
@@ -155,12 +156,69 @@ pub fn to_resource(
     ctx: &AuditContext,
     subject: Option<&str>,
 ) -> Result<ihe_atna::balp::AuditEventResource, AuditError> {
-    let endpoint = endpoint(ctx);
-    let exchange = match access_record(event, ctx, subject)? {
-        Some(record) => ehds_logging::balp::exchange_with(&record, &endpoint, object_ids()?),
-        None => exchange(event, ctx, subject, endpoint),
+    let classified = event.category.as_ref().map(|c| c.classification.clone());
+    resource(event, classified, ctx, &Recorder::of(ctx), subject)
+}
+
+/// FerroEHR as the system that records an exchange and as the endpoint that
+/// received it, the same for every record of one render policy.
+#[derive(Debug, Clone)]
+pub(crate) struct Recorder {
+    observer: Observer,
+    endpoint: NetworkAddress,
+}
+
+impl Recorder {
+    /// The recorder `ctx` names.
+    pub(crate) fn of(ctx: &AuditContext) -> Self {
+        Self {
+            observer: observer(ctx),
+            endpoint: endpoint(ctx),
+        }
+    }
+}
+
+/// [`to_resource`] by `recorder`, the one of `ctx`, with the classification of
+/// `event` handed over, so a page of records builds neither once a record.
+///
+/// # Errors
+///
+/// As [`to_resource`].
+pub(crate) fn resource(
+    event: &AuditEvent,
+    classified: Option<Classification>,
+    ctx: &AuditContext,
+    recorder: &Recorder,
+    subject: Option<&str>,
+) -> Result<ihe_atna::balp::AuditEventResource, AuditError> {
+    let endpoint = &recorder.endpoint;
+    let exchange = match classified {
+        Some(classification) => {
+            let record = classified_record(event, classification, ctx, subject)?;
+            ehds_logging::balp::exchange_with(&record, endpoint, object_ids()?)
+        }
+        None => exchange(event, ctx, subject, endpoint.clone()),
     };
-    Ok(exchange.audit_event_resource(&observer(ctx)))
+    Ok(exchange.audit_event_resource(&recorder.observer))
+}
+
+/// Which search facts of a record are read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Facts {
+    /// Those of the whole document.
+    Whole,
+    /// All but those of the request, for a record that names it
+    /// ([`AuditEvent::names_request`]): the store adds them itself.
+    BesideRequest,
+}
+
+/// What an [`Exchange`] is filled for.
+#[derive(Clone, Copy)]
+enum Filled {
+    /// The document.
+    Document,
+    /// The search facts alone.
+    Facts(Facts),
 }
 
 /// The search facts of the `AuditEvent` [`to_resource`] writes for `event`,
@@ -173,6 +231,7 @@ pub(crate) fn search_facts(
     event: &AuditEvent,
     ctx: &AuditContext,
     subject: Option<&str>,
+    read: Facts,
 ) -> Result<Vec<SearchFact<'static>>, AuditError> {
     let endpoint = endpoint(ctx);
     // NOTE: no specification governs this: our own design; FerroEHR receives every exchange it
@@ -190,7 +249,8 @@ pub(crate) fn search_facts(
             object_ids()?,
             observer,
         ),
-        None => identified(event, ctx, subject, endpoint, false).into_search_facts(observer),
+        None => identified(event, ctx, subject, endpoint, Filled::Facts(read))
+            .into_search_facts(observer),
     })
 }
 
@@ -249,9 +309,20 @@ pub(crate) fn access_record(
     ctx: &AuditContext,
     subject: Option<&str>,
 ) -> Result<Option<AccessRecord>, AuditError> {
-    let Some(category) = event.category.as_ref() else {
-        return Ok(None);
-    };
+    event
+        .category
+        .as_ref()
+        .map(|category| classified_record(event, category.classification.clone(), ctx, subject))
+        .transpose()
+}
+
+/// The EHDS access record of `event`, which `classification` classifies.
+fn classified_record(
+    event: &AuditEvent,
+    classification: Classification,
+    ctx: &AuditContext,
+    subject: Option<&str>,
+) -> Result<AccessRecord, AuditError> {
     let missing = ctx.value_if_missing.as_str();
     let action = match (event.object, event.action) {
         (ObjectClass::Query, _) | (_, EventActionCode::Execute) => Action::Query,
@@ -280,7 +351,6 @@ pub(crate) fn access_record(
             patient: patient_lookup(event, subject),
         })
         .collect();
-    let classification = category.classification.clone();
     let retention = ctx.recording.retention.retain(
         event.timestamp,
         &classification,
@@ -291,7 +361,7 @@ pub(crate) fn access_record(
         .labels
         .label(&classification, origins.iter().filter_map(Origin::key));
     let (accessor, correlation) = accessor(event, missing, purposes.clone())?;
-    Ok(Some(AccessRecord {
+    Ok(AccessRecord {
         action,
         recorded: event.timestamp,
         outcome: outcome(event.outcome),
@@ -334,7 +404,7 @@ pub(crate) fn access_record(
             legal_basis: event.legal_basis,
             ..Regulatory::default()
         }),
-    }))
+    })
 }
 
 /// The emergency mark of an access that rested on an emergency
@@ -412,7 +482,7 @@ fn exchange(
     endpoint: NetworkAddress,
 ) -> Exchange {
     let missing = ctx.value_if_missing.as_str();
-    let mut exchange = identified(event, ctx, subject, endpoint, true);
+    let mut exchange = identified(event, ctx, subject, endpoint, Filled::Document);
     if let OnBehalfOf::User(user) = std::mem::replace(&mut exchange.on_behalf, OnBehalfOf::System) {
         exchange.on_behalf = OnBehalfOf::User(
             user.with_token(event.token_id.clone().map(AccessToken::Jwt))
@@ -455,13 +525,13 @@ fn exchange(
 /// The BALP exchange of a record that is no classified access, with only
 /// what its search facts read: the user's identity, the client's address,
 /// the pattern and the entities, each with its `name`, `detail` and labels
-/// when `full`; [`exchange`] adds the rest.
+/// when filled for the document; [`exchange`] adds the rest.
 fn identified(
     event: &AuditEvent,
     ctx: &AuditContext,
     subject: Option<&str>,
     endpoint: NetworkAddress,
-    full: bool,
+    filled: Filled,
 ) -> Exchange {
     let missing = ctx.value_if_missing.as_str();
     let user = (!event.user_id.is_empty()).then(|| {
@@ -484,7 +554,7 @@ fn identified(
         outcome_description: None,
         direction: Direction::Received { client, endpoint },
         on_behalf: user.map_or(OnBehalfOf::System, OnBehalfOf::User),
-        entities: entities(event, subject, missing, full),
+        entities: entities::entities(event, subject, missing, filled),
         security: Vec::new(),
     }
 }
@@ -492,7 +562,7 @@ fn identified(
 /// What the BALP pattern of `event` fixes; a `subject` it names as its patient
 /// selects the `Patient*` variant, which requires the patient entity.
 fn kind(event: &AuditEvent, subject: Option<&str>) -> EventKind {
-    let patient = subject.is_some() && event.names_patient(subject);
+    let patient = subject.is_some() && names_patient(event, subject);
     let success = event.outcome == EventOutcome::Success;
     let profile = |plain: &'static str, with_patient: &'static str| match (success, patient) {
         (false, _) => "",
@@ -575,95 +645,10 @@ fn kind(event: &AuditEvent, subject: Option<&str>) -> EventKind {
     }
 }
 
-/// The entities of a record that is no classified access: the query, or the
-/// patient and the object the record names.
-/// The object carries its `name`, `detail` and labels when `full`.
-fn entities(event: &AuditEvent, subject: Option<&str>, missing: &str, full: bool) -> Vec<Entity> {
-    if event.object.is_query() {
-        return vec![Entity::Query(SecretString::from(
-            event
-                .object_id
-                .clone()
-                .unwrap_or_else(|| missing.to_owned()),
-        ))];
-    }
-    let mut entities = Vec::new();
-    if event.names_patient(subject)
-        && let Some(value) = subject
-    {
-        let namespace = event.subject_namespace.clone();
-        let uri = namespace
-            .as_deref()
-            .is_some_and(|namespace| url::Url::parse(namespace).is_ok());
-        entities.push(Entity::Patient {
-            system: namespace.clone().filter(|_| uri),
-            value: SecretString::from(value.to_owned()),
-            namespace: namespace.filter(|_| !uri),
-        });
-    }
-    // NOTE: BALP 1.1.4 Create, Read, Update and Delete require entity:data (type 2) with what
-    // and role, so those records name the operation when they name no object.
-    let crud = !matches!(
-        event.object,
-        ObjectClass::Authentication | ObjectClass::Extract
-    ) && matches!(
-        event.action,
-        EventActionCode::Create
-            | EventActionCode::Read
-            | EventActionCode::Update
-            | EventActionCode::Delete
-    );
-    let id = event
-        .object_id
-        .as_deref()
-        .filter(|id| !id.is_empty())
-        .map(str::to_owned)
-        .or_else(|| crud.then(|| operation(event)));
-    if let Some(id) = id {
-        entities.push(Entity::Described(Described {
-            what: Some(What::Identifier {
-                system: None,
-                value: id,
-            }),
-            kind: SYSTEM_OBJECT,
-            role: crud.then_some(DOMAIN_RESOURCE),
-            name: full.then(|| operation(event)),
-            description: None,
-            details: event
-                .review
-                .filter(|_| full)
-                .map(|level| Detail::new(REVIEW_DETAIL, level.code()))
-                .into_iter()
-                .collect(),
-            security_labels: if full {
-                security_labels(event)
-            } else {
-                Vec::new()
-            },
-        }));
-    }
-    entities
+/// Whether the document of `event` names `subject` as its patient.
+fn names_patient(event: &AuditEvent, subject: Option<&str>) -> bool {
+    event.names_patient(subject) || event.operated_ehr().is_some()
 }
-
-/// The confidentiality of the record the access reached, as the BALP
-/// `entity.securityLabel` of the object it names (HL7 `v3-Confidentiality`).
-fn security_labels(event: &AuditEvent) -> Vec<SecurityLabel> {
-    event
-        .decided
-        .as_ref()
-        .and_then(|decided| decided.confidentiality)
-        .map(|level| SecurityLabel {
-            system: CONFIDENTIALITY_SYSTEM.to_owned(),
-            version: None,
-            code: level.code().to_owned(),
-        })
-        .into_iter()
-        .collect()
-}
-
-/// The canonical URL of the HL7 code system the record's confidentiality is
-/// coded in (draft access control, Terminology).
-const CONFIDENTIALITY_SYSTEM: &str = "http://terminology.hl7.org/CodeSystem/v3-Confidentiality";
 
 /// The operation a record names: the ITS-REST operation id, else the DICOM
 /// event the resource class audits as.

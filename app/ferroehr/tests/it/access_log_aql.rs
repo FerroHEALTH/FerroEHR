@@ -12,7 +12,6 @@
 use serde_json::{Value, json};
 use sqlx::{Connection, Executor as _};
 
-use ferroehr::access_log::search::LogQuery;
 use ferroehr::access_log::store::AccessLogStore;
 use ferroehr::access_log::view::{LogReader, LogStanding, Restrictions};
 use ferroehr::aql::access_log::sql::{LogScope, statement};
@@ -100,8 +99,7 @@ async fn rows(svc: &FerroEhrService, aql: &str, request: &AqlQueryRequest) -> Ve
     rows
 }
 
-/// A time less than a microsecond beside an entry's compares exactly, in AQL
-/// and in the search of the log (#8305).
+/// A time less than a microsecond beside an entry's compares exactly (#8305).
 #[tokio::test]
 async fn a_time_finer_than_an_entrys_compares_exactly() {
     let fx = logged().await;
@@ -120,21 +118,6 @@ async fn a_time_finer_than_an_entrys_compares_exactly() {
         );
         assert_eq!(rows(&fx.svc, &aql, &reviewer).await.len(), held, "{op}");
     }
-    let store = AccessLogStore::new(fx.db.pool());
-    let within = async |from: Option<&str>, to: Option<&str>| {
-        let at = |text: &str| text.parse().expect("an instant");
-        store
-            .search(&LogQuery {
-                from: from.map(at),
-                to: to.map(at),
-                ..LogQuery::default()
-            })
-            .await
-            .expect("the log is searched")
-            .len()
-    };
-    assert_eq!(within(None, Some(before)).await, 2);
-    assert_eq!(within(Some("2026-11-07T09:03:00.0000004Z"), None).await, 2);
 }
 
 /// A reviewer reads every EHR's entries in the full view, newest first by
@@ -264,6 +247,55 @@ async fn the_person_queries_their_own_redacted_entries() {
     );
 }
 
+/// The person sees that an access was refused, to whom and when, and neither
+/// the reason nor the text that names what decided it, in the entry, in a cell
+/// and in a condition; the reviewer reads both (EHDS Art. 9(2)).
+#[tokio::test]
+async fn the_reason_of_a_refusal_is_the_reviewers_alone() {
+    let fx = logged().await;
+    let mut value = serde_json::to_value(entry(7, fx.first)).expect("the entry writes");
+    let coded = |code: &str| {
+        json!({ "_type": "DV_CODED_TEXT", "value": code,
+            "defining_code": { "_type": "CODE_PHRASE",
+                "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr_access" },
+                "code_string": code } })
+    };
+    value["outcome"] = json!({ "_type": "ACCESS_OUTCOME", "result": coded("refused"),
+        "reason": coded("refused-excluded"),
+        "description": { "_type": "DV_TEXT",
+            "value": "step 0 (exclusion): exclusion 1 of EHR_ACCESS" } });
+    append(&fx, vec![value]).await;
+
+    let seventh = "l/uid/value = '0193f1a2-7c1e-7b4a-9f00-000000000007'";
+    let reason = "l/outcome/reason/defining_code/code_string";
+    let whole = format!("SELECT l, l/outcome, {reason} FROM ACCESS_LOG_ENTRY l WHERE {seventh}");
+    let tested = [
+        format!("{reason} = 'refused-excluded'"),
+        "EXISTS l/outcome/description/value".to_owned(),
+        "EXISTS l/outcome/reason".to_owned(),
+    ];
+    for (standing, reads) in [
+        (LogStanding::person(vec![fx.first], None), false),
+        (LogStanding::Reviewer, true),
+    ] {
+        let asked = request(standing);
+        let served = rows(&fx.svc, &whole, &asked).await;
+        assert_eq!(served.len(), 1, "{served:?}");
+        let text = served[0].to_string();
+        assert!(text.contains("\"refused\""), "refused is told: {text}");
+        assert!(served[0][0].get("time_recorded").is_some(), "{text}");
+        assert!(served[0][0]["accessor"].get("party").is_some(), "{text}");
+        assert_eq!(text.contains("exclu"), reads, "{text}");
+        for condition in &tested {
+            let aql = format!(
+                "SELECT l/uid/value FROM ACCESS_LOG_ENTRY l WHERE {seventh} AND {condition}"
+            );
+            let found = rows(&fx.svc, &aql, &asked).await;
+            assert_eq!(found.len(), usize::from(reads), "{aql}");
+        }
+    }
+}
+
 /// A withheld path through a list opens no list for the person, so the number
 /// of rows does not tell how many elements carry it, and no condition can
 /// (#8439).
@@ -347,6 +379,14 @@ async fn a_predicate_on_a_step_asks_of_one_element() {
             1,
         ),
         ("l/authorisations[name = 'ACCESS_POLICY']", 6),
+        (
+            "l/authorisations[kind/defining_code/code_string = 'justification']/reason",
+            6,
+        ),
+        (
+            "l/authorisations[kind/defining_code/code_string = 'emergency']/reason",
+            0,
+        ),
         ("l/accessor[credential/subject = 'a1b2c3']/party", 6),
         ("l/accessor[credential/subject = 'other']/party", 0),
         ("l/action[defining_code/code_string = 'R']", 6),

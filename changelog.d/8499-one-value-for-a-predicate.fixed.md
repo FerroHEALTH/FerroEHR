@@ -1,0 +1,1 @@
+- Two conditions that `AND` joins in one AQL predicate hold for one item of a list, as they do in `WHERE`: `OBSERVATION o[data/events/time/value >= '2026-01' AND data/events/time/value < '2026-02']` asks for one event in January, and `COMPOSITION c[links/meaning/value = 'a' AND links/type/value = 'b']` for one link that is both. Before, two links could meet the two halves.

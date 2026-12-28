@@ -9,10 +9,9 @@
 
 use openehr_query::ast::{FunctionCall, ObjectPath, StandardPredicate, Terminal};
 
-use super::analyze::{
-    Bindings, analyze_path, analyze_rm_path, bind_from_operand, resolve_node_predicate,
-};
+use super::analyze::{Bindings, analyze_path, analyze_rm_path, resolve_node_predicate};
 use super::brackets::plain_names;
+use super::compared::Compared;
 use super::error::{AnalysisError, AqlError, AqlFeatureError};
 use super::ir::{
     Bind, LeafPath, PathTarget, SourceId, TypeSet, TypedLit, VersionField, VersionMetaPredicate,
@@ -188,9 +187,11 @@ pub(crate) fn resolve_version_predicate(
 ) -> Result<VersionMetaPredicate, AqlError> {
     let parts = plain_names(Some(&sp.path))?;
     let field = version_field_from_parts(&parts)?;
-    let value = bind_from_operand(&sp.operand)?;
+    let value = Compared::of(&sp.operand, |path| {
+        version_field_from_parts(&plain_names(Some(path))?)
+    })?;
     if field == VersionField::TimeCommitted
-        && let Bind::Literal(lit) = &value
+        && let Compared::Value(Bind::Literal(lit)) = &value
     {
         // QUERY master03 §Built-in Types: a date/time literal is a quoted
         // string, so a bare number, boolean or NULL has no date/time reading.

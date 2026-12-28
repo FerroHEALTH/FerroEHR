@@ -110,7 +110,7 @@ pub(crate) async fn create(state: AppState, parts: RequestParts) -> Result<Respo
             }
         };
     if let Some(meta) = &resp.meta {
-        negotiate::resource::set_notices(&mut out, &state.config().api.extensions_path(), meta);
+        negotiate::notices::set_notices(&mut out, &state.config().api.extensions_path(), meta);
     }
     Ok(out)
 }

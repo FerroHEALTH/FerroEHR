@@ -67,12 +67,8 @@ pub fn ehr_of(record: &AccessLogRecord) -> Option<Uuid> {
 pub struct Listing {
     /// The records, newest first.
     pub rows: Vec<Row>,
-    /// The records the filters select.
-    pub total: u64,
-    /// Those of them an emergency admitted.
-    pub emergency: u64,
-    /// Those of them that were refused.
-    pub refused: u64,
+    /// Whether the filters select records after these.
+    pub more: bool,
 }
 
 /// The days, the filters and the page the review shows.

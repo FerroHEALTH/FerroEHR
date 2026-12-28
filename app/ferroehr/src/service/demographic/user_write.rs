@@ -27,6 +27,7 @@ use crate::service::FerroEhrService;
 use crate::service::demographic::held::Held;
 use crate::service::demographic::mapped_write::clear_mapped_value;
 use crate::service::demographic::provision::ProvisionedUser;
+use crate::service::demographic::scim_written::ScimWritten;
 use crate::service::demographic::template::TemplateFit;
 use crate::service::demographic::user_lifecycle::{Transition, transition};
 use crate::service::demographic::user_roles::{RoleChanges, RoleWrite};
@@ -119,7 +120,7 @@ impl FerroEhrService {
         id: VoId,
         update: UserUpdate,
         limit: Deactivations,
-    ) -> Result<Option<ProvisionedUser>, UserWriteError> {
+    ) -> Result<Option<ScimWritten<ProvisionedUser>>, UserWriteError> {
         let Some(user) = self.provisioned_user(binding_issuer, id).await? else {
             return Ok(None);
         };
@@ -168,7 +169,7 @@ impl FerroEhrService {
         user: ProvisionedUser,
         update: &UserUpdate,
         limit: Deactivations,
-    ) -> Result<Option<ProvisionedUser>, UserWriteError> {
+    ) -> Result<Option<ScimWritten<ProvisionedUser>>, UserWriteError> {
         let id = user.row.party;
         let ending = update.active == Some(false);
         // A deactivation that edits nothing answers for none of the content.
@@ -188,7 +189,7 @@ impl FerroEhrService {
         if !user.row.professional && !ending {
             refuse_expired(&user, update.active, changed)?;
             if roles.ended.is_empty() {
-                return Ok(Some(user));
+                return Ok(Some(ScimWritten::Resource(Box::new(user))));
             }
         }
         let outcome = transition(&user.row.lifecycle_state, update.active, changed, fits).map_err(
@@ -204,9 +205,11 @@ impl FerroEhrService {
             Transition::Unchanged if !roles.ended.is_empty() => {
                 let commit = ScimCommit::new(binding_issuer, change_type::MODIFICATION);
                 self.commit_scim(commit, roles.ended).await?;
-                return Ok(self.provisioned_user(binding_issuer, id).await?);
+                let read_back = self.provisioned_user(binding_issuer, id);
+                let written = ScimWritten::of(id, Some(user.version_uid), read_back).await;
+                return Ok(Some(written));
             }
-            Transition::Unchanged => return Ok(Some(user)),
+            Transition::Unchanged => return Ok(Some(ScimWritten::Resource(Box::new(user)))),
             Transition::One(lifecycle) => &[lifecycle][..],
             Transition::RetrieveThenComplete => &[state::INCOMPLETE, state::COMPLETE][..],
         };
@@ -218,9 +221,11 @@ impl FerroEhrService {
             alone,
             roles,
         };
-        self.commit_versions(binding_issuer, id, next, limit)
+        let version_uid = self
+            .commit_versions(binding_issuer, id, next, limit)
             .await?;
-        Ok(self.provisioned_user(binding_issuer, id).await?)
+        let read_back = self.provisioned_user(binding_issuer, id);
+        Ok(Some(ScimWritten::of(id, version_uid, read_back).await))
     }
 
     /// Commits `next`, the versions of the `PERSON` `id`, with the roles that change
@@ -228,6 +233,7 @@ impl FerroEhrService {
     ///
     /// The version read is the one the first commit follows, and each commit the one
     /// after it follows, so a write that comes between is refused and never undone.
+    /// Returns the `OBJECT_VERSION_ID` of the last.
     ///
     /// # Errors
     /// As [`Self::update_user`].
@@ -237,7 +243,7 @@ impl FerroEhrService {
         id: VoId,
         next: NextVersions<'_>,
         limit: Deactivations,
-    ) -> Result<(), UserWriteError> {
+    ) -> Result<Option<String>, UserWriteError> {
         let deactivates = |lifecycle| matches!(lifecycle, state::INACTIVE | state::ABANDONED);
         let mut role_versions = next.roles.ended;
         role_versions.extend(next.roles.given);
@@ -248,6 +254,7 @@ impl FerroEhrService {
             dropped = self.plain_memberships(id).await?;
         }
         let mut follows = next.follows;
+        let mut version_uid = None;
         for lifecycle in next.commits.iter().copied() {
             // NOTE: RM common master06 §Abandoned and Inactive States, an abandoned
             // item is one that lost relevance while incomplete, so its content is.
@@ -288,9 +295,10 @@ impl FerroEhrService {
                 .find(|version| version.vo_id == id)
             {
                 follows = version.tree;
+                version_uid = Some(version.version_uid());
             }
         }
-        Ok(())
+        Ok(version_uid)
     }
 
     /// The body `held`, the version of the `PERSON` `id`, has after `update`, and
@@ -462,7 +470,8 @@ impl FerroEhrService {
                 None,
                 None,
                 &audit,
-                (changes, Vec::new(), None),
+                (changes, &change::set::Listed::default()),
+                (Vec::new(), None),
                 &self.signing_ctx(),
             ),
         )

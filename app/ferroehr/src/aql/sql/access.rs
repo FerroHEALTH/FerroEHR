@@ -133,6 +133,31 @@ pub(super) fn on_ehr_id(condition: &AccessCondition, target: &Expr) -> Option<Ex
     Some(confine(condition, target, held))
 }
 
+/// Whether some verdict of `condition` admits some objects of an EHR and
+/// not others, so [`on_ehr_id`] does not state who reads one object of it.
+pub(super) fn judges_objects(condition: &AccessCondition) -> bool {
+    if let Some(pinned) = condition.pinned() {
+        return reads_object(&simplified(&pinned.admitted));
+    }
+    condition.groups().is_some_and(|groups| {
+        std::iter::once(&groups.closed)
+            .chain(groups.groups.iter().map(|(_, pair)| pair))
+            .chain(&groups.default)
+            .flat_map(|pair| [&pair.cared, &pair.uncared])
+            .any(|verdict| reads_object(&simplified(&verdict.admitted())))
+    })
+}
+
+/// Whether `pred` reads a fact of the object.
+fn reads_object(pred: &Pred) -> bool {
+    match pred {
+        Pred::Data(..) | Pred::InEpisodes(_) | Pred::Covered(_) => true,
+        Pred::True | Pred::False | Pred::Ehr(_) | Pred::Care(_) => false,
+        Pred::Not(inner) => reads_object(inner),
+        Pred::All(preds) | Pred::Any(preds) => preds.iter().any(reads_object),
+    }
+}
+
 /// The verdicts of `condition` on the EHR `target`, each as `read` turns its
 /// pair into a predicate, `None` when it admits nothing: the closed settings'
 /// one, each class's against the caller's facts, and the default's.

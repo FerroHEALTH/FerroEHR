@@ -24,7 +24,7 @@ use crate::system_log::sender::ResolvedSubject;
 use crate::versioning::Kind;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::body::Body;
-use crate::versioning::change::set::{Member, Set, prepare_guarded_set};
+use crate::versioning::change::set::{Listed, Member, Set, prepare_guarded_set};
 use crate::versioning::change::{Change, CommittedContribution};
 use crate::versioning::restriction;
 
@@ -83,9 +83,7 @@ impl FerroEhrService {
                 ehr_id,
                 targets: &[],
                 shape: Shape::Plain,
-                persistent: None,
                 addressed: None,
-                items: &[],
             };
             let gate = gate::read(&mut conn, ask).await?;
             self.ensure_gate_policy_held().await?;
@@ -123,8 +121,13 @@ impl FerroEhrService {
                 },
             };
             let members = created_members(audit, &known, materials.take()?);
-            let ready =
-                Box::pin(prepare_guarded_set(&mut conn, set, members, &signing_ctx)).await?;
+            let ready = Box::pin(prepare_guarded_set(
+                &mut conn,
+                set,
+                (members, &Listed::default()),
+                &signing_ctx,
+            ))
+            .await?;
             let facts = WriteFacts {
                 ehr_id: Some(ehr_id.to_string()),
                 object_id: Some(ehr_id.to_string()),

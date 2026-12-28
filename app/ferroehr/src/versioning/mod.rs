@@ -128,6 +128,16 @@ impl Kind {
         self.is_party() || self == Kind::PartyRelationship
     }
 
+    /// The `EHR` attribute this kind fills when the RM makes it 1..1 (RM ehr
+    /// `ehr.adoc`), so an object of it is never deleted.
+    pub(crate) fn mandatory_attribute(self) -> Option<&'static str> {
+        match self {
+            Kind::EhrStatus => Some("ehr_status"),
+            Kind::EhrAccess => Some("ehr_access"),
+            _ => None,
+        }
+    }
+
     /// Every versioned-object kind, in declaration order — the domain of
     /// [`Kind`], for callers that need to derive a subset of the versioned-root
     /// RM types rather than restate one.

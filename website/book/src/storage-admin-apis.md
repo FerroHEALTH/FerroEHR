@@ -387,7 +387,10 @@ Unlike the admin routes, these are **not** admin-gated; see
   naming a subject another EHR already holds.
 - `POST {ext}/message/import/{ehr_id}` with an `EXTRACT` body: add the
   extract's content to an **existing** EHR as new versions. **204**. **404**
-  if the EHR does not exist; **409** if the EHR already holds an `EHR_STATUS`
+  if the EHR does not exist; **403** if the EHR holds a marking or exclusions
+  of the controller, the extract changes them or the subject and the caller
+  does not hold `admin_role`, or if the extract changes any other `EHR_ACCESS`
+  setting and the caller may not write the settings; **409** if the EHR already holds an `EHR_STATUS`
   or `EHR_ACCESS` under a different object id, or the imported status names
   another EHR's subject; **422** if a version in the extract is semantically
   invalid (template, RM-invariant or terminology validation).

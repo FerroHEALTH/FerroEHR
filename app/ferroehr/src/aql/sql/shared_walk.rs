@@ -14,7 +14,7 @@ use crate::aql::error::AqlError;
 use crate::aql::ir::{AggFunc, Coercion, PathTarget, SelectValue};
 
 use super::class::Key;
-use super::expr::iden;
+use super::expr::{always, iden};
 use super::select::aggregate_mode;
 use super::{Builder, ValueMode};
 
@@ -132,7 +132,7 @@ impl Builder<'_> {
                 sea_query::JoinType::Join,
                 sub,
                 iden(alias.as_str()),
-                Expr::val(true),
+                always(),
             );
         } else {
             self.q.from_function(

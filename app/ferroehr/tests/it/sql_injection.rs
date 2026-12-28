@@ -23,6 +23,7 @@ use ferroehr::aql::error::{AnalysisError, AqlError, AqlFeatureError, SqlError};
 use ferroehr::aql::ir::{ParamValue, Params};
 use ferroehr::aql::lineage::ArchetypeLineage;
 use ferroehr::aql::plan;
+use ferroehr::aql::sql::own_records::OwnRecords;
 use ferroehr::aql::sql::{PreparedQuery, SqlCtx};
 use openehr_query::parser::parse_str;
 
@@ -64,7 +65,6 @@ const HOSTILE: &[&str] = &[
 
 fn ctx() -> SqlCtx {
     SqlCtx {
-        system_id: "sys.example.com".to_owned(),
         ehr_ids: Vec::new(),
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),
@@ -529,8 +529,23 @@ const CORPUS: &[&str] = &[
      CONTAINS COMPOSITION c WHERE EXISTS v/attestations[is_pending = true]",
     "SELECT e/ehr_id/value FROM EHR e CONTAINS (COMPOSITION c OR OBSERVATION o)",
     "SELECT c/name/value FROM COMPOSITION c NOT CONTAINS OBSERVATION o",
+    "SELECT v/uid/value, v/commit_audit/change_type/value, c/name/value FROM EHR e CONTAINS \
+     ((VERSION v[commit_audit/change_type/value = 'x'] CONTAINS COMPOSITION c) OR VERSION w)",
+    "SELECT e/ehr_id/value FROM EHR e NOT CONTAINS VERSION v[commit_audit/system_id = 'x'] \
+     CONTAINS COMPOSITION c",
+    "SELECT f/name/value FROM FOLDER f NOT CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c",
+    "SELECT e/ehr_id/value FROM EHR e NOT CONTAINS FOLDER f CONTAINS COMPOSITION c",
+    "SELECT c/name/value FROM EHR e CONTAINS ((FOLDER f CONTAINS COMPOSITION c) OR COMPOSITION d)",
     "SELECT c/name/value FROM COMPOSITION c WHERE c/context/start_time/value > '2020-01-01'",
     "SELECT c/name/value FROM COMPOSITION c[context/setting/value = 'x'] WHERE c/name/value MATCHES {'a','b'}",
+    "SELECT c/name/value FROM COMPOSITION c[links/meaning/value = links/type/value]",
+    "SELECT c/name/value FROM COMPOSITION c[context/end_time/value > context/start_time/value]",
+    "SELECT c/name/value FROM COMPOSITION c[links/meaning/value = 'x' AND links/type/value = 'y']",
+    "SELECT c/name/value FROM COMPOSITION c[content/name/value = 'x' \
+     AND content/archetype_node_id != 'y' OR links/type/value = 'z']",
+    "SELECT v/uid/value, c/name/value FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] \
+     CONTAINS (COMPOSITION c AND (OBSERVATION o OR EVALUATION x))",
+    "SELECT e/ehr_id/value FROM EHR e[ehr_id/value != system_id/value]",
     "SELECT c/name/value FROM COMPOSITION c WHERE NOT (c/name/value LIKE 'a*') AND EXISTS c/name/value",
     "SELECT c/name/value FROM COMPOSITION c LIMIT 5",
 ];
@@ -658,8 +673,11 @@ const ALIAS_PATTERNS: &[&str] = &[
     r"^w[0-9]+$",
     r"^b[0-9]+$",
     r"^(b|w)[0-9]+_(n|one)$",
-    r"^b[0-9]+_n_pin_head$",
+    r"^b[0-9]+_n(_pin)?_head$",
     r"^n[0-9]+_s$",
+    // The FOLDER rows whose references are read (`aql::sql::from`,
+    // `folder_items_exists`), named after the alias of the FOLDER.
+    r"^([nxb][0-9]+|b[0-9]+_n)_items_sf$",
     r"^va[0-9]+(_(n|e))?$",
     // The entry of a streaming statement (`aql::sql::entry`) and the walk its
     // aggregates share (`aql::sql::select`).
@@ -669,7 +687,8 @@ const ALIAS_PATTERNS: &[&str] = &[
     r"^qg[0-9]+$",
     r"^esv[0-9]+$",
     r"^esn[0-9]+$",
-    r"^a_v[0-9]+$",
+    r"^a_x?v[0-9]+$",
+    r"^a_b[0-9]+_n$",
     r"^v[0-9]+_head$",
     r"^v[0-9]+_at$",
     r"^esv[0-9]+_head$",
@@ -696,6 +715,9 @@ const ALIAS_PATTERNS: &[&str] = &[
     // The distinct rows of a sorted `SELECT DISTINCT` (`aql::sql::distinct`).
     r"^d[rc]$",
     r"^dp[0-9]+_(vo|sv|num|cap)$",
+    // The node rows and list items the paths of a predicate go through
+    // (`aql::sql::standard`).
+    r"^part[0-9]*$",
     r"^hit$",
 ];
 
@@ -835,16 +857,21 @@ fn the_sort_direction_is_a_closed_two_valued_choice() {
 
 // ── (7) the execution context ────────────────────────────────────────────────
 
-/// The context value the access layer supplies (`system_id`) is bound too, so
-/// a hostile value there cannot alter the statement either.
+/// The context values the access layer supplies (the subject of the caller's own
+/// record) are bound too, so a hostile value there cannot alter the statement
+/// either.
 #[test]
 fn hostile_execution_context_values_bind() {
-    let query = "SELECT e/system_id, c/name/value FROM EHR e CONTAINS COMPOSITION c";
-    let benign = build_with(query, &Params::default(), &ctx());
+    let query = "SELECT c/name/value FROM EHR e CONTAINS COMPOSITION c";
+    let named = |subject: &str| SqlCtx {
+        own_records: Some(OwnRecords {
+            subjects: vec![(subject.to_owned(), subject.to_owned())].into(),
+        }),
+        ..ctx()
+    };
+    let benign = build_with(query, &Params::default(), &named("subject"));
     for payload in HOSTILE {
-        let mut hostile_ctx = ctx();
-        hostile_ctx.system_id = (*payload).to_owned();
-        let hostile = build_with(query, &Params::default(), &hostile_ctx);
+        let hostile = build_with(query, &Params::default(), &named(payload));
         assert!(
             !hostile.sql.contains(MARKER),
             "a context value reached the SQL text: {}",
@@ -856,9 +883,11 @@ fn hostile_execution_context_values_bind() {
                 .any(|v| v.contains(MARKER)),
             "the context value {payload:?} is not among the bound values"
         );
-        let mut second_ctx = ctx();
-        second_ctx.system_id = format!("{payload}{payload}");
-        let second = build_with(query, &Params::default(), &second_ctx);
+        let second = build_with(
+            query,
+            &Params::default(),
+            &named(&format!("{payload}{payload}")),
+        );
         assert_eq!(
             hostile.sql, second.sql,
             "the SQL structure depends on a context value's content"

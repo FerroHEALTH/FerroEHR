@@ -21,6 +21,8 @@ pub enum Ehr {
     Table,
     /// `id` — the EHR id (`EHR.ehr_id`), a uuidv7.
     Id,
+    /// `system_id` — the system the EHR was created in (`EHR.system_id`).
+    SystemId,
     /// `time_created` — the server-computed EHR creation instant.
     TimeCreated,
     /// `subject_id` — denormalized copy of the current
@@ -485,6 +487,7 @@ mod tests {
                 Ehr::Table.to_string(),
                 vec![
                     Ehr::Id.to_string(),
+                    Ehr::SystemId.to_string(),
                     Ehr::TimeCreated.to_string(),
                     Ehr::SubjectId.to_string(),
                     Ehr::SubjectNamespace.to_string(),

@@ -1,0 +1,1 @@
+- AQL answers in `e/system_id/value` the system an EHR was created in, as `GET /ehr/{ehr_id}` does. Before, it answered the `system_id` this server is configured with, which is another one for an EHR loaded from a dump of another server or created before the setting changed.

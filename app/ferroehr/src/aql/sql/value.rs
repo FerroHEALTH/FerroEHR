@@ -68,7 +68,7 @@ impl Builder<'_> {
                 let alias = self.ehr_alias.get(&source.0).cloned().ok_or_else(|| {
                     SqlError::Unsupported("EHR path without a bound EHR".to_owned())
                 })?;
-                let value = ehr_field_expr(&alias, *field, &self.ctx.system_id);
+                let value = ehr_field_expr(&alias, *field);
                 field_as(value, field.coercion(), mode, "an EHR attribute")
             }
             // A scalar leaf under `e/ehr_status` (e.g. `.../subject/...`,
@@ -77,6 +77,7 @@ impl Builder<'_> {
             // `EHR.ehr_status` (`docs/specs/openehr/RM/docs/ehr/`).
             PathTarget::EhrStatus(leaf) => {
                 if let Some(expr) = self.subject_column_expr(leaf, mode) {
+                    self.ensure_ehr_status_readable(leaf.source.0);
                     return Ok(expr);
                 }
                 self.ensure_ehr_status_root(leaf.source.0)?;

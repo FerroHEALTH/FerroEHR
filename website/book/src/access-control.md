@@ -232,6 +232,12 @@ below say when each step applies.
   covers: objects, templates, root archetypes, categories (through the
   [category map](audit.md)), sensitivities, origins and commit time. One
   level of `exceptions` of the opposite effect narrows it.
+- **A composition is judged as its latest version is.** An update may name
+  another template than the version before it, and a rule on a template then
+  follows the latest one, for the earlier versions too. Name both templates
+  in a rule when you move records to a new version of a template, or name the
+  root archetype, which no update changes. An update is judged on the version
+  it replaces and on the one it writes.
 - **A fact that cannot be read never opens data.** A `time_validity` bound
   with no offset, or a commit with no recorded origin, is read as covered by
   a deny and not by a permit, and so is a purpose the request does not

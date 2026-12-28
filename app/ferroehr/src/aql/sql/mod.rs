@@ -57,6 +57,7 @@ pub(crate) mod one_ehr;
 mod or_exists;
 pub mod own_records;
 mod paging;
+mod pair;
 mod param;
 mod partner;
 mod pinned;
@@ -69,10 +70,12 @@ mod served;
 mod served_columns;
 pub mod shape;
 mod shared_walk;
+mod standard;
 mod stored_time;
 mod stream;
 mod value;
 mod version_source;
+mod versioned_branch;
 
 use crate::access_log::member::PartyClass;
 use crate::ids::EhrId;
@@ -89,13 +92,11 @@ use super::lineage::ArchetypeLineage;
 use elements::StepBinding;
 use readers::{EhrAccessReaders, PolicyParties};
 
-/// Static execution context the SQL generator needs beyond the IR: the CDR
-/// system id (for `OBJECT_VERSION_ID` synthesis), the optional REST `ehr_id`
-/// scope, and the composed effective paging window.
+/// Static execution context the SQL generator needs beyond the IR: the optional
+/// REST `ehr_id` scope, what the caller may read, and the composed effective
+/// paging window.
 #[derive(Debug, Clone)]
 pub struct SqlCtx {
-    /// The openEHR system id stamped into synthesized `OBJECT_VERSION_ID`s.
-    pub system_id: String,
     /// The set of EHRs the query is scoped to (the `ehr_ids`
     /// list). The
     /// ITS-REST single `ehr_id` parameter is the one-element case. Empty = no
@@ -491,6 +492,9 @@ struct Builder<'a> {
     /// The `version` alias of each joined `EHR_STATUS` root (keyed by EHR source
     /// id).
     ehr_status_vo: BTreeMap<usize, String>,
+    /// The EHR sources whose `EHR_STATUS` the caller's access is stated for
+    /// without its join ([`Self::ensure_ehr_status_readable`]).
+    ehr_status_judged: BTreeSet<usize>,
     /// The `version` alias each versioned-object-root RM source opened
     /// (keyed by source id). Used to synthesize the server-assigned
     /// `OBJECT_VERSION_ID` for a `uid[/value]` path on a VO-root variable
@@ -517,6 +521,9 @@ struct Builder<'a> {
     /// a group root, but never filtered as one,
     /// since a `NULL` binding is a row whose branch did not match.
     branch_roots: Vec<(String, String)>,
+    /// The `version` alias bound beside each node alias of a subquery or a left
+    /// binding that can be its object's root ([`Builder::hold_branch_version`]).
+    branch_versions: BTreeMap<String, String>,
     /// The EHR aliases an `OR` containment is bound under, whose rows a
     /// contained object's head decides as a linked root's does.
     ehrs_under_or: BTreeSet<String>,
@@ -571,6 +578,7 @@ impl<'a> Builder<'a> {
             ehr_alias: BTreeMap::new(),
             ehr_status_node: BTreeMap::new(),
             ehr_status_vo: BTreeMap::new(),
+            ehr_status_judged: BTreeSet::new(),
             vo_alias: BTreeMap::new(),
             version_vo: BTreeMap::new(),
             joined_heads: BTreeSet::new(),
@@ -578,6 +586,7 @@ impl<'a> Builder<'a> {
             roots_linked_to_ehr: BTreeMap::new(),
             group_vos: Vec::new(),
             branch_roots: Vec::new(),
+            branch_versions: BTreeMap::new(),
             ehrs_under_or: BTreeSet::new(),
             sub_ctr: 0,
             streaming: false,

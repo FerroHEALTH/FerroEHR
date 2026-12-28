@@ -135,7 +135,9 @@ nothing in `party`. Re-identifying a clinical record still needs both domains,
 so the condition of GDPR Art. 4(5), additional information kept separately,
 holds inside the CDR, and the link sits in the party domain under its own role
 and dump, the "identity cross-reference" BASE Architecture Overview §Anonymity
-describes. Only the `PERSON`s that need care relationships or representation
+describes. Whether the `PERSON` also names the patient is your
+choice: the identity feed writes no name unless
+[`pix.demographics`](installation/config-integrations.md#pix) is on. Only the `PERSON`s that need care relationships or representation
 need the element, so the exposure is per patient (Art. 25(2)). The evaluator's
 resolution tells the caller nothing, so it writes no `linkage` access event; a
 representative's EHR lookup records one per subject reference it resolves.

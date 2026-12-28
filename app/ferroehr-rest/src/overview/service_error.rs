@@ -146,12 +146,7 @@ mod tests {
                 StatusCode::NOT_FOUND,
             ));
         }
-        for kind in [
-            Clash::DuplicateEhrId,
-            Clash::CompositionExists,
-            Clash::EhrForSubject,
-            Clash::State,
-        ] {
+        for kind in [Clash::DuplicateEhrId, Clash::EhrForSubject, Clash::State] {
             rows.push((
                 format!("{kind:?}"),
                 ServiceError::Conflict(refusal(kind, with_cause)),

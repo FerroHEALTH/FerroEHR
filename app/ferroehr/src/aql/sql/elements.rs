@@ -28,7 +28,7 @@ use crate::aql::error::AqlError;
 use crate::aql::ir::{FragmentStep, LeafPath, StructureStep};
 
 use super::class::Stored;
-use super::expr::{derived_col, extract_base, fragment_source, iden};
+use super::expr::{always, derived_col, extract_base, fragment_source, iden};
 use super::jsonpath::filter_holds;
 use super::value::path_items;
 use super::{Builder, ValueMode};
@@ -128,7 +128,7 @@ impl Builder<'_> {
                 host.from_function(one_or_empty(rows, &alias), iden(&alias));
             } else if self.streaming {
                 self.q
-                    .join_lateral(JoinType::LeftJoin, rows, iden(&alias), Expr::val(true));
+                    .join_lateral(JoinType::LeftJoin, rows, iden(&alias), always());
             } else {
                 self.q
                     .from_function(one_or_empty(rows, &alias), iden(&alias));
@@ -313,6 +313,6 @@ fn one_or_empty(rows: SelectStatement, alias: &str) -> FunctionCall {
     bound
         .expr_as(derived_col(&held, alias), iden(alias))
         .from_subquery(one, iden(&format!("{alias}_one")))
-        .join_lateral(JoinType::LeftJoin, rows, iden(&held), Expr::val(true));
+        .join_lateral(JoinType::LeftJoin, rows, iden(&held), always());
     sea_query::Func::cust(iden("LATERAL")).arg(Expr::from(bound))
 }

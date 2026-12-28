@@ -24,6 +24,9 @@ use crate::common::send_body;
 
 const BASE: &str = "/ferroehr/rest/openehr/v1";
 const EXT: &str = "/ferroehr/rest/extensions/v1";
+
+/// A version id no store here holds.
+const NO_COMPOSITION: &str = "0190b3a2-5a3e-7c1d-9e2f-3b4c5d6e7f90::ferroehr::1";
 const AUDIENCE: &str = "ferroehr";
 const DISCOVERY: &str = "/ferroehr/rest/.well-known/smart-configuration";
 
@@ -348,7 +351,8 @@ async fn a_patient_grant_reaches_the_launch_context_ehr_on_its_routes() {
         "patient/composition-*.r",
         &json!({ "ehrId": launched }),
     );
-    for (base, route) in [(BASE, ""), (BASE, "/ehr_status"), (EXT, "/subject")] {
+    let notices = format!("/composition/{NO_COMPOSITION}/notices");
+    for (base, route) in [(BASE, ""), (BASE, "/ehr_status"), (EXT, notices.as_str())] {
         let (status, body) = send_body(
             &app,
             get(&format!("{base}/ehr/{launched}{route}"), Some(&credential)),
@@ -382,7 +386,7 @@ async fn a_user_grant_reaches_an_extension_route_of_an_ehr() {
     let (status, body) = send_body(
         &app,
         get(
-            &format!("{EXT}/ehr/{ehr}/subject"),
+            &format!("{EXT}/ehr/{ehr}/composition/{NO_COMPOSITION}/notices"),
             Some(&token(&uri, "user/composition-*.r", &json!({}))),
         ),
     )

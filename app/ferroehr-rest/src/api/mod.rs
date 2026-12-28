@@ -71,6 +71,7 @@ use utoipa_axum::router::OpenApiRouter;
 use crate::extensions::fhir;
 use crate::overview::error::RestError;
 use crate::state::AppState;
+use ferroehr::service::content::Content;
 
 /// The raw request sources a handler needs to rebuild a `*Params` struct and
 /// decode a body.
@@ -86,7 +87,7 @@ pub(crate) struct RequestParts {
     pub(crate) route: Option<RouteMatch>,
     /// The canonical COMPOSITION the body decodes to, kept by the first
     /// reader that decoded it (the SMART gate), so the commit decodes it once.
-    pub(crate) composition: Decoded<openehr_rm::prelude::Composition>,
+    pub(crate) composition: Decoded<Content<openehr_rm::prelude::Composition>>,
     /// The multimedia data the body was spooled of as it streamed in, held
     /// until the last clone of the request is dropped (#5955).
     #[cfg(feature = "multimedia")]
@@ -283,7 +284,6 @@ pub(crate) fn extension_openapi_router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .merge(ehr::openapi_routes::extension_routes())
         .merge(ehr::ehr_access::routes())
-        .merge(ehr::subject::routes())
         .merge(ehr::access_delay::routes())
         .merge(access_purposes::routes())
         .merge(access_reach::routes())
@@ -293,7 +293,6 @@ pub(crate) fn extension_openapi_router() -> OpenApiRouter<AppState> {
         .merge(definition::archetype::archetype_routes())
         .merge(definition::conversion::conversion_routes())
         .merge(query::openapi_routes::cohort_routes())
-        .merge(admin::access_log::access_log_routes())
         .merge(admin::marks::marks_routes())
         .merge(admin::access_delay::access_delay_routes())
         .merge(admin::ehr_access::ehr_access_routes())

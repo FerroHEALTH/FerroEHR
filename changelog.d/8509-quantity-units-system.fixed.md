@@ -1,0 +1,1 @@
+- **`openehr-rm`: a `DV_QUANTITY` that states no `units_system` is a UCUM one.** It compares with, and adds to, one that names `http://unitsofmeasure.org`, as the Reference Model says ("If not set, the UCUM standard ... is assumed"). An interval or a reference range whose limits differ in that alone is valid, where it was refused as not comparable.

@@ -1,158 +1,93 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! FOLDER `items` referential validation (issue #1951, register AMB-211):
-//! a reference whose namespace claims THIS system must resolve to a
-//! versioned object in the EHR; foreign and `unknown` namespaces pass
-//! verbatim (BASE `object_ref.adoc` — distributed referencing). The check
-//! binds the direct directory routes and the CONTRIBUTION path (inside the
-//! commit transaction, after the set's inserts, so the verdict never
-//! depends on member order).
+//! What a FOLDER's `items` name is not judged: RM ehr master04 §Folders lets a
+//! Folder refer to a COMPOSITION "or other target object", and BASE
+//! `object_ref.adoc` to one that "may exist locally or be maintained outside
+//! the current namespace". A query finds the objects of the EHR alone.
 
 use serde_json::{Value, json};
 
 use ferroehr::error::ServiceError;
-use ferroehr::error::refusal::Invalid;
 use ferroehr::service::DEFAULT_SYSTEM_ID;
+use ferroehr::service::query::request::AqlQueryRequest;
 
-use crate::fixtures::committer;
-use crate::fixtures::{composition, uv};
+use crate::fixtures::{commit_audit, composition, create_ehr, folder, lifecycle, service, uv};
 
-/// A root FOLDER whose single `items` entry references `(namespace, id)`.
-fn folder_with_item(namespace: &str, id_value: &str) -> Value {
-    json!({
-        "_type": "FOLDER",
-        "archetype_node_id": "openEHR-EHR-FOLDER.generic.v1",
-        "archetype_details": {
-            "_type": "ARCHETYPED",
-            "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-FOLDER.generic.v1" },
-            "rm_version": "1.1.0"
-        },
-        "name": { "_type": "DV_TEXT", "value": "root" },
-        "items": [{
-            "_type": "OBJECT_REF",
-            "namespace": namespace,
-            "type": "VERSIONED_COMPOSITION",
-            "id": { "_type": "HIER_OBJECT_ID", "value": id_value }
-        }]
-    })
-}
+/// An id no object of the store has.
+const NOWHERE: &str = "8f8f0d7e-1111-4e6e-9c3a-000000000001";
 
-fn assert_unresolvable(err: &ServiceError, expected_path_fragment: &str) {
-    assert!(
-        matches!(
-            err,
-            ServiceError::Unprocessable {
-                kind: Invalid::Content,
-                ..
-            }
-        ),
-        "an unresolvable this-system reference is content-invalid (→ 422), got {err:?}"
-    );
-    assert!(
-        err.message().contains(expected_path_fragment),
-        "the refusal names the dangling reference's tree path; got: {}",
-        err.message()
-    );
+/// A FOLDER named `root` with one reference per `(namespace, id)`.
+fn folder_of(items: &[(&str, &str)]) -> Value {
+    let mut root = folder("root");
+    root["items"] = items
+        .iter()
+        .map(|(namespace, id)| {
+            json!({ "_type": "OBJECT_REF", "namespace": namespace,
+                "type": "VERSIONED_COMPOSITION",
+                "id": { "_type": "HIER_OBJECT_ID", "value": id } })
+        })
+        .collect();
+    root
 }
 
 #[tokio::test]
-async fn direct_directory_routes_gate_this_system_refs() {
-    let (_db, svc) = crate::fixtures::service().await;
-    let ehr_uuid = crate::fixtures::create_ehr(&svc).await;
-
-    // A this-system (`local`) reference to a uid that exists nowhere: refused,
-    // naming the item's path.
-    let dangling = folder_with_item("local", "8f8f0d7e-1111-4e6e-9c3a-000000000001");
-    let err = svc
-        .create_directory(ehr_uuid, uv(&dangling, "249", None))
+async fn a_reference_to_an_object_of_no_ehr_or_another_is_accepted_and_read_back() {
+    let (_db, svc) = service().await;
+    let (ehr, other) = (create_ehr(&svc).await, create_ehr(&svc).await);
+    let elsewhere = svc
+        .create_composition(other, uv(&composition("elsewhere"), "249", None))
         .await
-        .expect_err("a dangling local reference must be refused");
-    assert_unresolvable(&err, "/items[0]");
-
-    // The configured system id claims this system exactly like `local`.
-    let dangling_sysid =
-        folder_with_item(DEFAULT_SYSTEM_ID, "8f8f0d7e-1111-4e6e-9c3a-000000000002");
-    let err = svc
-        .create_directory(ehr_uuid, uv(&dangling_sysid, "249", None))
+        .expect("the other EHR's composition")
+        .vo_id
+        .to_string();
+    let named = folder_of(&[
+        ("local", NOWHERE),
+        (DEFAULT_SYSTEM_ID, NOWHERE),
+        ("unknown", NOWHERE),
+        ("local", &elsewhere),
+    ]);
+    let created = svc
+        .create_directory(ehr, uv(&named, "249", None))
         .await
-        .expect_err("the configured system id claims this system");
-    assert_unresolvable(&err, "/items[0]");
-
-    // Foreign and `unknown` namespaces are distributed references (BASE
-    // `object_ref.adoc`) — accepted verbatim, resolvable or not.
-    let foreign = folder_with_item("my.system.id", "8f8f0d7e-1111-4e6e-9c3a-000000000003");
-    let meta = svc
-        .create_directory(ehr_uuid, uv(&foreign, "249", None))
+        .expect("POST /directory");
+    svc.update_directory(ehr, uv(&named, "251", Some(&created.uid)))
         .await
-        .expect("a foreign-namespace reference is accepted unchecked");
-    svc.delete_directory(
-        ehr_uuid,
-        crate::fixtures::deleting(Some(meta.uid.parse().expect("ovid"))),
-    )
-    .await
-    .expect("cleanup foreign-ref directory");
-    let unknown = folder_with_item("unknown", "8f8f0d7e-1111-4e6e-9c3a-000000000004");
-    let meta = svc
-        .create_directory(ehr_uuid, uv(&unknown, "249", None))
-        .await
-        .expect("BASE legalizes namespace 'unknown' — accepted unchecked");
-    svc.delete_directory(
-        ehr_uuid,
-        crate::fixtures::deleting(Some(meta.uid.parse().expect("ovid"))),
-    )
-    .await
-    .expect("cleanup unknown-ref directory");
-
-    // A local reference that RESOLVES: commit a composition, reference its
-    // versioned object — accepted, in a nested sub-folder too (the walker
-    // recurses and paths name the nesting).
-    let committed = svc
-        .create_composition(ehr_uuid, uv(&composition("Referenced"), "249", None))
-        .await
-        .expect("composition_create");
-    let comp_root = committed.vo_id.to_string();
-    let nested = json!({
-        "_type": "FOLDER",
-        "archetype_node_id": "openEHR-EHR-FOLDER.generic.v1",
-        "archetype_details": {
-            "_type": "ARCHETYPED",
-            "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-FOLDER.generic.v1" },
-            "rm_version": "1.1.0"
-        },
-        "name": { "_type": "DV_TEXT", "value": "root" },
-        "folders": [{
-            "_type": "FOLDER",
-            "archetype_node_id": "openEHR-EHR-FOLDER.generic.v1",
-            "archetype_details": {
-                "_type": "ARCHETYPED",
-                "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-FOLDER.generic.v1" },
-                "rm_version": "1.1.0"
-            },
-            "name": { "_type": "DV_TEXT", "value": "episodes" },
-            "items": [{
-                "_type": "OBJECT_REF",
-                "namespace": "local",
-                "type": "VERSIONED_COMPOSITION",
-                "id": { "_type": "HIER_OBJECT_ID", "value": comp_root }
-            }]
-        }]
+        .expect("PUT /directory");
+    let set = json!({
+        "audit": commit_audit("249", "creation", "tester"),
+        "versions": [{ "lifecycle_state": lifecycle("532"), "data": named,
+            "commit_audit": commit_audit("249", "creation", "tester") }]
     });
-    let meta = svc
-        .create_directory(ehr_uuid, uv(&nested, "249", None))
+    Box::pin(svc.create_ehr_contribution(ehr, set))
         .await
-        .expect("a resolvable local reference is accepted");
+        .expect("a CONTRIBUTION");
+    let read = svc
+        .get_directory_at_time(ehr, None, None)
+        .await
+        .expect("the directory");
+    assert_eq!(read.body["items"], named["items"], "as written");
 
-    // The UPDATE path gates identically, and the violation path names the
-    // nested location.
-    let mut bad_update = nested.clone();
-    bad_update["folders"][0]["items"][0]["id"]["value"] =
-        json!("8f8f0d7e-1111-4e6e-9c3a-000000000005");
-    let err = svc
-        .update_directory(ehr_uuid, uv(&bad_update, "251", Some(&meta.uid)))
-        .await
-        .expect_err("a dangling local reference is refused on update too");
-    assert_unresolvable(&err, "/folders[0]/items[0]");
+    for (query, found) in [
+        (
+            "SELECT c/uid/value FROM EHR e CONTAINS FOLDER f CONTAINS COMPOSITION c",
+            0,
+        ),
+        (
+            "SELECT f/uid/value FROM EHR e CONTAINS FOLDER f NOT CONTAINS COMPOSITION c",
+            2,
+        ),
+    ] {
+        let answer = svc
+            .execute_aql(query, None, &AqlQueryRequest::default())
+            .await
+            .expect("the query")
+            .result_set
+            .to_value()
+            .expect("a RESULT_SET");
+        let rows = answer["rows"].as_array().expect("rows").len();
+        assert_eq!(rows, found, "{query}");
+    }
 }
 
 /// The `If-Match` precondition is judged before the content checks (RFC 9110
@@ -161,124 +96,24 @@ async fn direct_directory_routes_gate_this_system_refs() {
 /// when its FOLDER would also be refused.
 #[tokio::test]
 async fn a_stale_if_match_wins_over_a_content_refusal() {
-    let (_db, svc) = crate::fixtures::service().await;
-    let ehr_uuid = crate::fixtures::create_ehr(&svc).await;
-    let first = folder_with_item("unknown", "8f8f0d7e-1111-4e6e-9c3a-000000000006");
+    let (_db, svc) = service().await;
+    let ehr = create_ehr(&svc).await;
+    let root = folder("root");
     let v1 = svc
-        .create_directory(ehr_uuid, uv(&first, "249", None))
+        .create_directory(ehr, uv(&root, "249", None))
         .await
         .expect("directory_create");
-    svc.update_directory(ehr_uuid, uv(&first, "251", Some(&v1.uid)))
+    svc.update_directory(ehr, uv(&root, "251", Some(&v1.uid)))
         .await
         .expect("directory_update supersedes v1");
-
-    let dangling = folder_with_item("local", "8f8f0d7e-1111-4e6e-9c3a-000000000007");
+    let mut refused = root;
+    refused["archetype_details"]["archetype_id"]["value"] = json!("openEHR-EHR-FOLDER.another.v1");
     let err = svc
-        .update_directory(ehr_uuid, uv(&dangling, "251", Some(&v1.uid)))
+        .update_directory(ehr, uv(&refused, "251", Some(&v1.uid)))
         .await
         .expect_err("a stale If-Match is refused");
     assert!(
         matches!(err, ServiceError::VersionConflict(_)),
         "the precondition failure (→ 412) precedes the content refusal, got {err:?}"
     );
-}
-
-#[tokio::test]
-async fn contribution_path_gates_this_system_refs() {
-    let (_db, svc) = crate::fixtures::service().await;
-    let ehr_uuid = crate::fixtures::create_ehr(&svc).await;
-
-    // Version identity is repository-allocated (a CONTRIBUTION member never
-    // carries its own uid), so a folder references content committed EARLIER:
-    // contribution A creates the composition, contribution B commits a folder
-    // hierarchy whose local reference names A's allocated uid — accepted
-    // through the CONTRIBUTION path.
-    let complete = json!({
-        "_type": "DV_CODED_TEXT", "value": "complete",
-        "defining_code": {
-            "_type": "CODE_PHRASE",
-            "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
-            "code_string": "532"
-        }
-    });
-    let audit = json!({
-        "change_type": {
-            "_type": "DV_CODED_TEXT", "value": "creation",
-            "defining_code": {
-                "_type": "CODE_PHRASE",
-                "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
-                "code_string": "249"
-            }
-        },
-        "committer": committer("author")
-    });
-    let create_composition = json!({
-        "_type": "CONTRIBUTION",
-        "versions": [{
-            "_type": "ORIGINAL_VERSION",
-            "commit_audit": audit,
-            "lifecycle_state": complete.clone(),
-            "data": composition("Referenced through a contribution")
-        }],
-        "audit": { "change_type": audit["change_type"], "committer": audit["committer"] }
-    });
-    let created = svc
-        .create_ehr_contribution(ehr_uuid, create_composition)
-        .await
-        .expect("contribution A: composition create");
-    let comp_ovid = created.body["versions"][0]["id"]["value"]
-        .as_str()
-        .expect("the created version's OBJECT_VERSION_ID")
-        .to_owned();
-    let comp_root = comp_ovid.split("::").next().expect("uid root").to_owned();
-
-    let mut folder = folder_with_item("local", &comp_root);
-    folder["name"]["value"] = json!("episodes hierarchy");
-    let contribution = json!({
-        "_type": "CONTRIBUTION",
-        "versions": [{
-            "_type": "ORIGINAL_VERSION",
-            "commit_audit": audit,
-            "lifecycle_state": complete.clone(),
-            "data": folder
-        }],
-        "audit": { "change_type": audit["change_type"], "committer": audit["committer"] }
-    });
-    svc.create_ehr_contribution(ehr_uuid, contribution)
-        .await
-        .expect("contribution B: a folder referencing A's allocated uid commits");
-
-    // The same shape with a reference that nothing in the set (or the EHR)
-    // carries: the WHOLE set is refused — the transaction rolls back.
-    let dangling = json!({
-        "_type": "CONTRIBUTION",
-        "versions": [{
-            "_type": "ORIGINAL_VERSION",
-            "commit_audit": audit,
-            "lifecycle_state": complete.clone(),
-            "data": {
-                "_type": "FOLDER",
-                "archetype_node_id": "openEHR-EHR-FOLDER.generic.v1",
-                "archetype_details": {
-                    "_type": "ARCHETYPED",
-                    "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-FOLDER.generic.v1" },
-                    "rm_version": "1.1.0"
-                },
-                "name": { "_type": "DV_TEXT", "value": "second hierarchy" },
-                "items": [{
-                    "_type": "OBJECT_REF",
-                    "namespace": "local",
-                    "type": "VERSIONED_COMPOSITION",
-                    "id": { "_type": "HIER_OBJECT_ID",
-                            "value": "1e5c28d2-2222-4aaa-9bbb-000000000000" }
-                }]
-            }
-        }],
-        "audit": { "change_type": audit["change_type"], "committer": audit["committer"] }
-    });
-    let err = svc
-        .create_ehr_contribution(ehr_uuid, dangling)
-        .await
-        .expect_err("a dangling this-system reference refuses the whole set");
-    assert_unresolvable(&err, "/items[0]");
 }

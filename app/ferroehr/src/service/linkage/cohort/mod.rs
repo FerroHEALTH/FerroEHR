@@ -467,7 +467,9 @@ impl FerroEhrService {
     /// statement that the cell was too small to serve.
     fn suppress(&self, mut outcome: CohortOutcome, hash: &str) -> CohortOutcome {
         let threshold = u64::from(self.cohort.small_cell_threshold);
-        if threshold > 0 && outcome.served_ehrs > 0 && outcome.served_ehrs < threshold {
+        let is_small = outcome.served_ehrs > 0 && outcome.served_ehrs < threshold;
+        // A result that does not name its EHRs may be about one: it is withheld as a small one.
+        if threshold > 0 && (is_small || outcome.query.served_unnamed) {
             outcome.suppressed = true;
             outcome.served_ehrs = 0;
             outcome.query.served_ehrs.clear();

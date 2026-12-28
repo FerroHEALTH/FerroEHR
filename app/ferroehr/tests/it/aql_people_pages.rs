@@ -574,3 +574,85 @@ async fn an_ehr_id_in_capitals_finds_the_ehr_in_every_form() {
         );
     }
 }
+
+/// The rows the scans of `prepared` read, those their filters drop included.
+async fn rows_read(pool: &PgPool, prepared: PreparedQuery) -> f64 {
+    let plan = explained(pool, prepared, "SET LOCAL enable_seqscan = off").await;
+    scans(&crate::served_q::query_plan(&plan))
+        .iter()
+        .map(|scan| (scan.rows + scan.dropped) * scan.loops)
+        .sum()
+}
+
+/// A predicate on the creation time of an `EHR` reads the EHRs it keeps, by the
+/// index over that time, and what they contain costs what the condition in
+/// `WHERE` costs, one on the stored system id included (#8499, #8536).
+#[tokio::test]
+async fn an_ehr_predicate_reads_the_ehrs_it_keeps() {
+    let (_db, _svc, pools, _persons) = Box::pin(seeded()).await;
+    let pool = &pools.clinical;
+    other_records(pool).await;
+    let bound: String = sqlx::query_scalar(
+        "SELECT to_jsonb(time_created) #>> '{}' FROM ehr ORDER BY time_created LIMIT 1 OFFSET 25",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("the time of the 26th EHR");
+    let parameters = Params::default().with("t", ParamValue::Str(bound));
+    let of = |aql: &str| aql_sql_with(aql, &parameters, Vec::new(), None);
+
+    let early = of("SELECT e/ehr_id/value FROM EHR e[time_created/value < $t]");
+    assert_drops_few("the EHRs before a time", pool, early).await;
+
+    for contained in ["", " CONTAINS EHR_STATUS s"] {
+        let select = "SELECT e/ehr_id/value FROM EHR e";
+        let inside = format!("{select}[time_created/value < $t]{contained}");
+        let beside = format!("{select}{contained} WHERE e/time_created/value < $t");
+        let (inside_reads, beside_reads) = (
+            rows_read(pool, of(&inside)).await,
+            rows_read(pool, of(&beside)).await,
+        );
+        assert!(
+            inside_reads <= beside_reads,
+            "{inside} reads {inside_reads} rows, and in WHERE {beside_reads}"
+        );
+    }
+
+    let select = "SELECT e/ehr_id/value FROM EHR e";
+    let inside = format!("{select}[system_id/value = 'elsewhere']");
+    let beside = format!("{select} WHERE e/system_id/value = 'elsewhere'");
+    let mut reads = Vec::new();
+    for aql in [&inside, &beside] {
+        let prepared = aql_sql_with(aql, &Params::default(), Vec::new(), None);
+        reads.push(rows_read(pool, prepared).await);
+    }
+    assert!(
+        reads[0] <= reads[1],
+        "{inside} reads {} rows, and in WHERE {}",
+        reads[0],
+        reads[1]
+    );
+}
+
+/// A `VERSION` under `NOT CONTAINS` and under `OR` of one EHR reads the versions
+/// of that EHR and no other (#8499).
+#[tokio::test]
+async fn a_version_an_ehr_does_not_contain_reads_that_ehr() {
+    let (_db, _svc, pools, _persons) = Box::pin(seeded()).await;
+    let pool = &pools.clinical;
+    other_records(pool).await;
+    let ehr: String = sqlx::query_scalar("SELECT id::text FROM ehr ORDER BY id LIMIT 1")
+        .fetch_one(pool)
+        .await
+        .expect("an EHR");
+    let deleted = "VERSION v[commit_audit/change_type/value = 'deleted']";
+    for contained in [
+        "NOT CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c".to_owned(),
+        format!("NOT CONTAINS {deleted}"),
+        format!("CONTAINS ({deleted} OR (VERSION w CONTAINS EHR_STATUS s))"),
+    ] {
+        let aql = format!("SELECT e/ehr_id/value FROM EHR e[ehr_id/value = '{ehr}'] {contained}");
+        let prepared = aql_sql_with(&aql, &Params::default(), Vec::new(), None);
+        assert_drops_few(&aql, pool, prepared).await;
+    }
+}

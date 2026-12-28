@@ -2064,3 +2064,29 @@ Read on the release branch of the FerroEHR release candidate 6.0.0-rc17.
 - The texts named above as not read, and the pages of the FerroHEALTH book about the EHR system.
 - The public sandbox serves 6.0.0-rc16 until this candidate is rolled onto it by hand after its release (`deploy/hosted/README.md`, #6717).
 - The performance verdict of a release candidate is advisory.
+
+## The review of 2026-12-28, for 6.0.0-rc18
+
+**Extent:** partial. Not every text in scope was read for this release.
+
+- **Read, changed lines alone, since 6.0.0-rc17:** the pages on audit, upgrades, AQL and the compliance pages of this book.
+- **Searched:** what this book and the `README.md` say about queries that are recorded without whose data they read; the earlier version numbers.
+- **Not read:** the other changed pages, the unchanged rest of this book, the landing page, the READMEs of the `openehr-*` crates, the viewer's About section and footer, the labels of the images, and the pages of the public sandbox.
+
+Read on the release branch of the FerroEHR release candidate 6.0.0-rc18.
+
+### Changed on 2026-12-28, for 6.0.0-rc18
+
+- **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), [upgrades](../upgrades.md), the chart README and [verifying releases](../verifying-releases.md) name image 6.0.0-rc18.
+
+### Read and kept on 2026-12-28, for 6.0.0-rc18
+
+- The limit of the access log, two kinds of query recorded [without whose data they read](../audit.md#what-a-querys-record-does-not-name): a `SELECT DISTINCT` without the ids, and an aggregate over more than 10,000 rows of parties. The `README.md` and the pages that name it lead to that text.
+
+### Left open on 2026-12-28, for 6.0.0-rc18
+
+- The [control matrix](control-matrix.md) lists access logging for reads and queries as shipped (#3156), without that limit, since its rows are made from the tracker.
+- The viewer's own page of the access log says "Every access to every record", without that limit.
+- The texts named above as not read, and the pages of the FerroHEALTH book about the EHR system.
+- The public sandbox serves 6.0.0-rc17 until this candidate is rolled onto it by hand after its release (`deploy/hosted/README.md`, #6717).
+- The performance verdict of a release candidate is advisory.

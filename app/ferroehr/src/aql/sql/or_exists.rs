@@ -36,7 +36,7 @@ impl Builder<'_> {
     ) -> Result<Option<Expr>, AqlError> {
         let types = match anchor {
             ExistsAnchor::Vo(_, types) | ExistsAnchor::Version(_, _, types) => types,
-            ExistsAnchor::Ehr(_) => return Ok(None),
+            ExistsAnchor::Ehr(_) | ExistsAnchor::Content(_) => return Ok(None),
         };
         let mut operands = Vec::new();
         if !self.plain_operands(tree, &mut operands) {

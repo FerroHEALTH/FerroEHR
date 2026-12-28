@@ -571,3 +571,34 @@ pub async fn first_version_root(
     .fetch_optional(&mut *tx)
     .await?)
 }
+
+/// Reads the first `archetype_node_id` and the first category code that any
+/// content version of a versioned object states.
+///
+/// A draft may lack either (RM common master06 §Incomplete Content).
+/// Over both storage tiers, as [`first_version_root`].
+///
+/// # Errors
+/// Returns [`StorageError::Database`] on a driver failure.
+pub async fn first_stated_root(
+    conn: &mut PgConnection,
+    vo_id: VoId,
+) -> Result<(Option<String>, Option<String>), StorageError> {
+    Ok(sqlx::query_as(
+        "SELECT (array_agg(r.ani ORDER BY r.sys_version) \
+                 FILTER (WHERE r.ani IS NOT NULL))[1], \
+                (array_agg(r.category ORDER BY r.sys_version) \
+                 FILTER (WHERE r.category IS NOT NULL))[1] \
+         FROM (SELECT v.sys_version, \
+                      COALESCE(n.data->>'archetype_node_id', \
+                               ext.node_archetype_node_id(n.archetype, n.rm_version)) AS ani, \
+                      n.data #>> '{category,defining_code,code_string}' AS category \
+               FROM version v \
+               JOIN node n ON n.tier = v.tier AND n.vo_id = v.vo_id \
+                AND n.sys_version = v.content_key AND n.num = 0 \
+               WHERE v.vo_id = $1 AND v.body IS NOT NULL) r",
+    )
+    .bind(vo_id)
+    .fetch_one(conn)
+    .await?)
+}

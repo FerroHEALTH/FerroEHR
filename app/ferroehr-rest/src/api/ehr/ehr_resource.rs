@@ -214,8 +214,11 @@ fn ehr_read_response(
 ) -> Response {
     let mut out = negotiate::body::respond_typed(h, status, &read.body, super::EHR_ROOT_TAG);
     negotiate::resource::set_etag(&mut out, read.body.ehr_id.value());
-    if let Some(at) = read.meta.as_ref().and_then(|meta| meta.last_modified) {
-        negotiate::resource::set_last_modified(&mut out, at);
+    if let Some(meta) = &read.meta {
+        if let Some(at) = meta.last_modified {
+            negotiate::resource::set_last_modified(&mut out, at);
+        }
+        negotiate::notices::set_record_notices(&mut out, meta.record_notices());
     }
     out
 }

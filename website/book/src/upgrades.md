@@ -101,6 +101,29 @@ How to move a running deployment to a new release, and how long a release is sup
   transaction, and logs how many. A start that stops part way goes on at the next
   one. In a rolling upgrade, load no archive through an old replica once the first
   new one has started: no later start looks for those records.
+- **Take `legal_purposes` out of `[authz.party_binding.patient]`.** The key said
+  which of a person's names `GET {extensions}/ehr/{ehr_id}/subject` showed, and both
+  are gone. The books of v6.0.0-rc17 and v6.0.0-rc18 printed the whole section, so a
+  site that copied it has the key. The server then does not start and names it as an unknown field:
+  delete the line, there is nothing to put in its place. `name`, `birth_date` and
+  `sex` of the same section stay. `ferroehr config check` of the new release finds the
+  key before you switch.
+- **Two endpoints of the extensions are gone.** An application that calls `GET
+  {extensions}/ehr/{ehr_id}/subject` reads the `EHR_STATUS` and asks AQL for the
+  `PERSON` ([whom the record is
+  about](using-the-api/resources.md#whom-the-record-is-about)). One that calls `GET
+  {extensions}/admin/access-log` asks AQL for the entries
+  ([reading the access log](access-log.md#reading-the-access-log-over-its-rest)).
+- **A lift of a restriction or an objection brings its commits back into the change
+  feed.** That holds for a mark set before the upgrade too. A mark that was lifted
+  before it stays missed: a reader that read the record while such a mark stood
+  [reads the record once more](beyond-core/outbox-feed.md#when-events-are-gone). In a
+  rolling upgrade, lift no mark through an old replica.
+- **An audit record from before the upgrade is not found by its request id where it
+  did not name one.** The `AuditEvent` of a read of a party or of an administrative
+  operation now shows its request (`XrequestId`), for the records already stored too.
+  A search by `entity.identifier` with that id finds the ones written since. Every
+  search that found an older record still finds it.
 - **The chart's production overlay asks for a new Secret per cluster from
   v6.0.0-rc17 on.** The serving pod checks the schema on a login of its own, so that it
   no longer holds the migrator's. Before you upgrade with `values-production.yaml`,
@@ -246,6 +269,11 @@ Plan the upgrade cadence around this:
   newest release (Art 13(10)), which every user of an earlier release may run
   under the same licence terms. Staying on an older release means running
   without the fix.
+- **The 5.x line has ended with 5.7.0.** No 5.x release follows, not even for a
+  security fault: fixes ship in the 6.0.0 candidates and in 6.0.0, which starts
+  on a new, empty database. A
+  [published advisory](https://github.com/FerroHEALTH/FerroEHR/security/advisories)
+  names what you can do on 5.x.
 - **A fix normally arrives as the next patch** on the current minor, so taking
   it does not oblige you to take new behaviour, but that is the usual case,
   not a promise. Where a fix is only correct alongside a behavioural change,
@@ -372,7 +400,7 @@ The check that closes that gap runs the image against your rendered
 configuration:
 
 ```shell
-FERROEHR_IMAGE=ghcr.io/ferrohealth/ferroehr:6.0.0-rc17 \
+FERROEHR_IMAGE=ghcr.io/ferrohealth/ferroehr:6.0.0-rc18 \
   deploy/helm/ci/boot-check.sh my-values.yaml
 ```
 

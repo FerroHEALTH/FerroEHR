@@ -404,8 +404,8 @@ hs_lookup_records() {
     | sed -E $'s/\x1b\\[[0-9;]*m//g' \
     | grep -E 'route="/ferroehr/rest/openehr/v1/ehr" status=4' \
     | sed -nE 's/.*request_id="([^"]+)".*/\1/p' | tail -n 2); do
-    h_call 1 p:hans GET "$HX/admin/access-log?request_id=$rid"
-    echo "        the access record of lookup $rid ($H_CODE): $(jq -c '[.entries[]? | del(.uid, .link,
+    h_whole_log p:hans "l/channel/request_id = '$rid'"
+    echo "        the access record of lookup $rid ($H_CODE): $(jq -c '[.rows[]?[0] | del(.uid, .link,
       .system_id, .time_recorded, .action, .operation, .accessor, .retention, .channel)]' <<<"$H_BODY" 2>/dev/null | cut -c1-3000)" >&2
   done
 }

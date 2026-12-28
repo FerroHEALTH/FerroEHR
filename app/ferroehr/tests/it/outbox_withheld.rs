@@ -5,8 +5,9 @@
 //! served, once it may read it, against a real `PostgreSQL` 18 (#8334).
 //!
 //! The reader acknowledges past an event a legal mark or a directive
-//! withheld. While the mark or the denial stands the feed says nothing of it,
-//! and afterwards the event arrives once, for that reader alone. No openEHR
+//! withheld. While the mark or the denial stands the feed says nothing of it.
+//! What a directive denied then arrives once, for that reader alone, and what a
+//! mark hid arrives for every reader when the last mark is lifted (#8432). No openEHR
 //! spec governs eventing: our own design/extension.
 
 use std::time::Duration;
@@ -24,7 +25,7 @@ use crate::outbox_access::{
 };
 
 /// Commits a composition named `name` in `ehr` and returns its contribution.
-async fn committed(
+pub(crate) async fn committed(
     svc: &FerroEhrService,
     pool: &sqlx::PgPool,
     ehr: EhrId,
@@ -37,19 +38,36 @@ async fn committed(
     (made.vo_id.0, contribution_of(pool, made.vo_id.0).await)
 }
 
+/// The contributions of `ehr`, oldest first.
+pub(crate) async fn commits_of(pool: &sqlx::PgPool, ehr: EhrId) -> Vec<Value> {
+    let ids: Vec<uuid::Uuid> = sqlx::query_scalar(
+        "SELECT c.id FROM clinical.contribution c \
+         JOIN clinical.commit_audit_facts a ON a.id = c.commit_audit_id \
+         WHERE c.ehr_id = $1 ORDER BY a.time_committed, c.id",
+    )
+    .bind(ehr)
+    .fetch_all(pool)
+    .await
+    .expect("the contributions of the EHR");
+    ids.into_iter().map(|id| serde_json::json!(id)).collect()
+}
+
 /// Reads everything there is for `reader`, acknowledges the highest `seq` of
-/// the outbox as a reader that keeps up does, and returns the contributions
-/// it was served.
-async fn read_and_acknowledge(
+/// the outbox, held or pruned, as a reader that keeps up does, and returns the
+/// contributions it was served.
+pub(crate) async fn read_and_acknowledge(
     svc: &FerroEhrService,
     pool: &sqlx::PgPool,
     reader: &Reader,
 ) -> Vec<Value> {
     let events = served(svc, reader, 100).await;
-    let tail: i64 = sqlx::query_scalar("SELECT max(seq) FROM clinical.event_outbox")
-        .fetch_one(pool)
-        .await
-        .expect("the tail");
+    let tail: i64 = sqlx::query_scalar(
+        "SELECT GREATEST((SELECT max(seq) FROM clinical.event_outbox), h.pruned_through) \
+         FROM clinical.event_outbox_horizon h",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("the tail");
     svc.outbox_acknowledge(OutboxDomain::Clinical, READER, tail)
         .await
         .expect("acknowledge the tail");
@@ -72,6 +90,7 @@ async fn a_commit_under_a_mark_arrives_once_the_mark_is_lifted() {
     let other = crate::fixtures::create_ehr(&svc).await;
     assert_eq!(read_and_acknowledge(&svc, &pool, &system).await.len(), 2);
 
+    let created = commits_of(&pool, marked).await.remove(0);
     svc.set_research_objection(marked, true, None)
         .await
         .expect("the objection is recorded");
@@ -94,8 +113,8 @@ async fn a_commit_under_a_mark_arrives_once_the_mark_is_lifted() {
         .expect("the objection is withdrawn");
     assert_eq!(
         read_and_acknowledge(&svc, &pool, &system).await,
-        [unseen],
-        "the reader learns of the version it was not served"
+        [created, unseen],
+        "the reader learns of the version it was not served, and gets each commit once"
     );
     assert_eq!(
         read_and_acknowledge(&svc, &pool, &system).await,

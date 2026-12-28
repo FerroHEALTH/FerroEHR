@@ -16,7 +16,6 @@ use sqlx::Connection as _;
 use std::time::Duration;
 
 use ferroehr::access_log::checkpoint::Checkpoints;
-use ferroehr::access_log::search::LogQuery;
 use ferroehr::db::domain::DomainPools;
 use ferroehr::system_log::event::{AuditEvent, EventActionCode, EventOutcome, ObjectClass};
 use ferroehr::system_log::sender::{
@@ -497,13 +496,7 @@ async fn the_seeded_log_verifies_searches_reads_and_erases() {
     assert_eq!(found(&seeded, Vec::new()).await, i64::from(SEEDED));
 
     let log = seeded.checkpoints.store();
-    let own = log
-        .search(&LogQuery {
-            ehr_id: Some(ehr(7)),
-            ..LogQuery::default()
-        })
-        .await
-        .expect("the EHR's log is read");
+    let own = log.of_ehr(&ehr(7)).await.expect("the EHR's log is read");
     assert_eq!(
         i64::try_from(own.len()).expect("a count"),
         reads(SEEDED, of_patient)
@@ -529,13 +522,7 @@ async fn the_seeded_log_verifies_searches_reads_and_erases() {
     .expect("the tombstone is written")
     .expect("the entry is there");
 
-    let own_after = log
-        .search(&LogQuery {
-            ehr_id: Some(ehr(7)),
-            ..LogQuery::default()
-        })
-        .await
-        .expect("the EHR's log is read");
+    let own_after = log.of_ehr(&ehr(7)).await.expect("the EHR's log is read");
     assert_eq!(
         own_after.len() + 1,
         own.len(),

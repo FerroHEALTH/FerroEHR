@@ -13,6 +13,18 @@
 //! violation shape and sub-path reporting below are our own design; a NOTE
 //! comment in the impls flags each such choice.
 
+/// What a violation finds of the value it names.
+///
+/// RM common master06 §Incomplete Content: in an `incomplete` commit "data may be
+/// missing, but it may not be wrong", so a draft is refused for the second alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fault {
+    /// A value that is there breaks the rule, whatever else is filled in.
+    Wrong,
+    /// The rule fails for want of a value, and filling it in can satisfy it.
+    Missing,
+}
+
 /// An RM class-invariant violation: a human-readable message plus the RM
 /// sub-path (relative to the value being checked) it applies to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,24 +36,37 @@ pub struct InvariantViolation {
     /// `Invariant <Name> failed on type <RM_TYPE>` form for invariant cores —
     /// `<Name>` is the released class table's own invariant name).
     pub message: String,
+    /// Whether a value is wrong or missing.
+    pub fault: Fault,
 }
 
 impl InvariantViolation {
-    /// A violation on the value itself (no sub-path).
+    /// A wrong value, the value itself (no sub-path).
     #[must_use]
     pub fn here(message: impl Into<String>) -> Self {
         Self {
             path: String::new(),
             message: message.into(),
+            fault: Fault::Wrong,
         }
     }
 
-    /// A violation on a named sub-attribute of the value.
+    /// A wrong value in a named sub-attribute of the value.
     #[must_use]
     pub fn at(path: impl Into<String>, message: impl Into<String>) -> Self {
         Self {
             path: path.into(),
             message: message.into(),
+            fault: Fault::Wrong,
+        }
+    }
+
+    /// This violation for want of a value.
+    #[must_use]
+    pub fn missing(self) -> Self {
+        Self {
+            fault: Fault::Missing,
+            ..self
         }
     }
 }

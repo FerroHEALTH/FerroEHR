@@ -51,12 +51,12 @@ pub const ALL_VERSION_META_SQL: &str = concat!(
 );
 
 /// The statement [`current_version_meta_scoped`] runs: the `ETag`/`If-Match`
-/// identity of one EHR-owned object's latest version.
+/// identity of the latest version of one object of an EHR and a kind.
 pub const CURRENT_VERSION_META_SCOPED_SQL: &str = "SELECT v.vo_id, v.trunk_version, v.branch_number, v.branch_version, \
      v.creating_system_id, a.time_committed \
      FROM version v JOIN commit_audit_facts a ON a.id = v.commit_audit_id \
      JOIN vo_head h ON h.vo_id = v.vo_id AND h.trunk_head_sys_version = v.sys_version \
-     WHERE v.vo_id = $1 AND v.ehr_id = $2";
+     WHERE v.vo_id = $1 AND v.ehr_id = $2 AND v.kind = $3";
 
 // ── revision-history enumeration ──────────────────────────────────────────────
 
@@ -165,8 +165,8 @@ pub async fn time_created(
     Ok(stamp.map(jiff_sqlx::Timestamp::to_jiff))
 }
 
-/// The owning EHR and the commit instants bounding an object's held
-/// versions, in ONE read.
+/// The commit instants bounding the held versions of the object `vo_id`, of
+/// `kind`, owned by `ehr_id`, in ONE read.
 ///
 /// The earliest instant is `VERSIONED_OBJECT.time_created` (RM common
 /// master06 §Versioned Objects; earliest **held**, so a latest-only import
@@ -174,36 +174,38 @@ pub async fn time_created(
 /// last-modified instant (ITS-REST overview `Requests_and_responses.md`
 /// §"`ETag` and Last-Modified" derives `Last-Modified` from
 /// `VERSION.commit_audit.time_committed.value`, and for a `VERSIONED_OBJECT`
-/// response the newest held version carries that instant). The owner is
-/// `None` for an ehr-less demographic object; the last value is whether the
-/// object is under a restriction of processing; the whole result is `None`
-/// when the object does not exist.
+/// response the newest held version carries that instant). The last value is
+/// whether the object is under a restriction of processing; the whole result
+/// is `None` when the EHR holds no such object of that kind.
 ///
 /// # Errors
 /// Returns [`StorageError::Database`] on a driver failure.
 pub async fn commit_bounds(
     pool: &PgPool,
     vo_id: VoId,
-) -> Result<Option<(Option<EhrId>, jiff::Timestamp, jiff::Timestamp, bool)>, StorageError> {
-    // The owner rides the same aggregate row (constant across an object's
-    // versions), so a container read never pays a separate ownership probe.
-    const SQL: &str = "SELECT (array_agg(v.ehr_id))[1] AS ehr_id, \
-                       min(a.time_committed) AS created, \
+    ehr_id: EhrId,
+    kind: &str,
+) -> Result<Option<(jiff::Timestamp, jiff::Timestamp, bool)>, StorageError> {
+    // The owner and the kind are filters of the one statement (constant across
+    // an object's versions), so a container read never pays a separate probe.
+    const SQL: &str = "SELECT min(a.time_committed) AS created, \
                        max(a.time_committed) AS modified, \
                        EXISTS (SELECT 1 FROM vo_head h WHERE h.vo_id = $1 \
                                AND h.restricted_at IS NOT NULL) AS restricted \
-                       FROM version v JOIN commit_audit_facts a ON a.id = v.commit_audit_id WHERE v.vo_id = $1";
+                       FROM version v JOIN commit_audit_facts a ON a.id = v.commit_audit_id \
+                       WHERE v.vo_id = $1 AND v.ehr_id = $2 AND v.kind = $3";
     let row = sqlx::query(SQL)
         .bind(vo_id)
+        .bind(ehr_id)
+        .bind(kind)
         .fetch_one(&mut *acquire(pool).await?)
         .await?;
-    let owner: Option<EhrId> = row.try_get("ehr_id")?;
     let created: Option<jiff_sqlx::Timestamp> = row.try_get("created")?;
     let modified: Option<jiff_sqlx::Timestamp> = row.try_get("modified")?;
     let restricted: bool = row.try_get("restricted")?;
     Ok(created
         .zip(modified)
-        .map(|(c, m)| (owner, c.to_jiff(), m.to_jiff(), restricted)))
+        .map(|(c, m)| (c.to_jiff(), m.to_jiff(), restricted)))
 }
 
 /// The stored `template_id` of one version of an object — the
@@ -284,19 +286,6 @@ pub async fn object_kinds(
     rows.iter()
         .map(|r| Ok((r.try_get("vo_id")?, r.try_get("kind")?)))
         .collect::<Result<_, StorageError>>()
-}
-
-/// The owning EHR of a versioned object (`None` when the object does not
-/// exist; `Some(None)` for an ehr-less demographic object).
-///
-/// # Errors
-/// Returns [`StorageError::Database`] on a driver failure.
-pub async fn vo_owner(pool: &PgPool, vo_id: VoId) -> Result<Option<Option<EhrId>>, StorageError> {
-    const SQL: &str = "SELECT ehr_id FROM version WHERE vo_id = $1 LIMIT 1";
-    Ok(sqlx::query_scalar(SQL)
-        .bind(vo_id)
-        .fetch_optional(&mut *acquire(pool).await?)
-        .await?)
 }
 
 /// A versioned object's owning EHR, its RM kind and whether it is under a
@@ -463,11 +452,10 @@ pub async fn current_version_meta_by_kind(
     Ok(Some(current_meta_row(&row)?))
 }
 
-/// The latest version's metadata for one EHR's object, by `vo_id`.
+/// The latest version's metadata for one EHR's object of `kind`, by `vo_id`.
 ///
-/// Scoped to that one EHR in a single `version`⋈`audit` statement (no node
-/// reassembly), returning `None` when the object is not the EHR's (a foreign or
-/// unknown id). The lean `ETag`/`If-Match` read for an EHR-owned object; the
+/// Scoped to that EHR and kind in a single `version`⋈`audit` statement (no node
+/// reassembly), returning `None` when the EHR holds no such object of that kind. The lean `ETag`/`If-Match` read for an EHR-owned object; the
 /// version identity is RM common master06 §Version Identification, the commit
 /// instant §Committal and Audits.
 ///
@@ -477,10 +465,12 @@ pub async fn current_version_meta_scoped(
     pool: &PgPool,
     vo_id: VoId,
     ehr_id: EhrId,
+    kind: &str,
 ) -> Result<Option<CurrentMeta>, StorageError> {
     let found = sqlx::query(CURRENT_VERSION_META_SCOPED_SQL)
         .bind(vo_id)
         .bind(ehr_id)
+        .bind(kind)
         .fetch_optional(&mut *acquire(pool).await?)
         .await?;
     let Some(row) = found else {

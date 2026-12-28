@@ -37,7 +37,7 @@ fn role(code: &str) -> ForeignCode {
 }
 
 /// A create body holding `roles`.
-fn with_roles(user_name: &str, key: &str, roles: &[&str]) -> Value {
+pub(super) fn with_roles(user_name: &str, key: &str, roles: &[&str]) -> Value {
     let mut body = create_body(user_name, user_name, key);
     body["roles"] = json!(
         roles

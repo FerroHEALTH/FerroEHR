@@ -308,7 +308,9 @@ access log](access-log.md#reading-the-access-log-over-its-rest). It serves the A
 as FHIR `AuditEvent`s to a portal that holds a `read_subject_audit` grant and
 names the subject itself; AQL over `ACCESS_LOG_ENTRY` serves the openEHR
 access-log entries of the same accesses to the person, or their
-representative, under the person's own credential.
+representative, under the person's own credential. Of an act on a
+record, such as its restriction, the ITI-81 read shows two records: the act with its
+object, and the operation that carried it out. They share the request.
 
 ```bash
 # Who accessed patient-42's data this month?

@@ -108,7 +108,7 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
         DirectoryUpdateParams::PARAMS,
     )?;
     let ehr_id = parse_ehr_id(&p.ehr_id)?;
-    let body = negotiate::decode::rm_value::<Folder>(h, &parts.body)?;
+    let body = negotiate::decode::rm_content::<Folder>(h, &parts.body, "FOLDER")?;
     // NOTE: ITS-REST overview, openehr-item-tag and openehr-version-item-tag, "FOLDER has no
     // ITEM_TAG operations in this API, so these headers do not apply to it": they go unread.
     let uv = crate::overview::committal::write_request(
@@ -117,7 +117,7 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
         body,
         Some(require_if_match(&p.if_match)?),
     )?;
-    match state.backend().update_directory(ehr_id, uv).await {
+    match state.backend().update_directory_content(ehr_id, uv).await {
         Ok(meta) => {
             let statuses = (no_content, ok);
             Ok(directory_answer(&state, h, (&base, ehr_id), statuses, &meta).await)
@@ -201,14 +201,14 @@ pub(crate) async fn create(state: AppState, parts: RequestParts) -> Result<Respo
         DirectoryCreateParams::PARAMS,
     )?;
     let ehr_id = parse_ehr_id(&p.ehr_id)?;
-    let body = negotiate::decode::rm_value::<Folder>(h, &parts.body)?;
+    let body = negotiate::decode::rm_content::<Folder>(h, &parts.body, "FOLDER")?;
     let uv = crate::overview::committal::write_request(
         h,
         ferroehr::versioning::committer::request_committer(state.config().api.system_id()),
         body,
         None,
     )?;
-    let meta = state.backend().create_directory(ehr_id, uv).await?;
+    let meta = state.backend().create_directory_content(ehr_id, uv).await?;
     Ok(directory_answer(&state, h, (&base, ehr_id), (created, created), &meta).await)
 }
 

@@ -489,6 +489,7 @@ async fn the_if_match_check_probes_the_head_row_by_primary_key() {
     )))
     .bind(seeded.vo)
     .bind(seeded.ehr)
+    .bind("COMPOSITION")
     .fetch_one(&mut *tx)
     .await
     .expect("explain the If-Match identity read");
@@ -938,7 +939,6 @@ fn aql_sql_owning(
     let ast = openehr_query::parser::parse_str(aql).expect("the AQL parses");
     let ir = ferroehr::aql::plan(&ast, params, SpecProfile::default()).expect("the AQL plans");
     let ctx = SqlCtx {
-        system_id: "plan.shapes.test".to_owned(),
         ehr_ids,
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),
@@ -2214,6 +2214,75 @@ pub(crate) fn assert_lookup_through(name: &str, plan: &Value, population: u32, i
         buffers < population,
         "#4437: {name} reads fewer buffers than the store holds objects ({buffers}):\n{}",
         render(&scans)
+    );
+}
+
+/// What the condition on a restricted `EHR_STATUS` costs a query that compares
+/// the subject, in a store that holds no restriction: a probe of an empty
+/// index, one page for each EHR at most, and no row.
+#[tokio::test]
+async fn the_condition_on_a_restricted_status_probes_an_empty_index() {
+    const EHRS: u32 = 20;
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
+    for index in 0..EHRS {
+        let subject = ferroehr::service::ehr_index::types::SubjectRef::person(
+            format!("0190b3a2-5a3e-7c1d-9e2f-{index:012}"),
+            "patients",
+        );
+        crate::fixtures::create_ehr_subject(&svc, &subject).await;
+    }
+    analyze_as_autovacuum(&pool).await;
+
+    let subject = "e/ehr_status/subject/external_ref/id/value";
+    // A projection reads the status itself, whose head row states its restriction.
+    let shown = aql_sql(&format!("SELECT {subject} FROM EHR e"), Vec::new());
+    let mut heads = shown.sql.split(r#""vo_head""#).skip(1);
+    assert!(
+        heads.any(|head| head.contains(r#""restricted_at" IS NULL"#)),
+        "a restricted status is left out: {}",
+        shown.sql
+    );
+    let blocks = |plan: &Value| -> u64 {
+        ["Shared Hit Blocks", "Shared Read Blocks"]
+            .iter()
+            .filter_map(|name| plan.pointer(&format!("/0/Plan/{name}")))
+            .filter_map(Value::as_u64)
+            .sum()
+    };
+    let aql = format!(
+        "SELECT e/ehr_id/value FROM EHR e WHERE {subject} = '0190b3a2-5a3e-7c1d-9e2f-000000000003'"
+    );
+    let with = aql_sql(&aql, Vec::new());
+    let start = with
+        .sql
+        .find("NOT EXISTS (SELECT FROM restriction")
+        .expect("the condition is in the statement");
+    let last = "status_head.kind = 'EHR_STATUS')";
+    let end = with.sql[start..].find(last).expect("its end") + start + last.len();
+    let mut without = aql_sql(&aql, Vec::new());
+    without.sql = format!("{}true{}", &with.sql[..start], &with.sql[end..]).into();
+    let with = explain_aql(&pool, with).await;
+    let without = explain_aql(&pool, without).await;
+    let read = scans(&with);
+    let register = on(&read, "restriction");
+    assert!(!register.is_empty(), "{aql}:\n{}", render(&read));
+    for scan in register {
+        assert_eq!(
+            scan.index.as_deref(),
+            Some("idx_restriction_in_force"),
+            "{aql}:\n{}",
+            render(&read)
+        );
+        assert!(scan.rows < f64::EPSILON, "{aql}:\n{}", render(&read));
+    }
+    let (before, after) = (blocks(&without), blocks(&with));
+    println!("{aql}: {before} blocks without the condition, {after} with it");
+    assert!(
+        after <= before + u64::from(EHRS),
+        "{aql}: {before} blocks without the condition, {after} with it:\n{}",
+        render(&read)
     );
 }
 

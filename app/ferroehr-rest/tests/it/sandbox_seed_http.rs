@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 use axum::Router;
 use http::{StatusCode, header};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::common;
 
@@ -356,11 +356,21 @@ async fn the_seed_names_every_patient_before_the_record() {
         assert_eq!(status, StatusCode::CREATED, "patient {file}: {response}");
 
         let ehr_id = seeded_ehr_at(&app, &manifest, entry).await;
-        let subject = common::get(&format!("{}/ehr/{ehr_id}/subject", common::EXT));
-        let (status, about) = common::send_json(&app, subject).await;
+        let status = common::get(&format!("{BASE}/ehr/{ehr_id}/ehr_status"));
+        let (status, read) = common::send_json(&app, status).await;
+        assert_eq!(status, StatusCode::OK, "the status of {file}: {read}");
+        let named = json!({
+            "q": "SELECT p/name/value FROM PERSON p WHERE p/details/items/value/id = $id",
+            "query_parameters": { "id": read["subject"]["external_ref"]["id"]["value"] }
+        });
+        let query = common::req("POST", format!("{BASE}/query/aql"))
+            .json(named.to_string())
+            .build();
+        let (status, about) = common::send_json(&app, query).await;
         assert_eq!(status, StatusCode::OK, "the subject of {file}: {about}");
         assert_eq!(
-            about["name"], body["name"]["value"],
+            about["rows"],
+            json!([[body["name"]["value"]]]),
             "the record names the patient of {file}: {about}"
         );
     }

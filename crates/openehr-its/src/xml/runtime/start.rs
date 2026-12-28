@@ -17,6 +17,10 @@ use super::{StartTag, XSI_NS, XmlError, XmlReader};
 /// for, `xsi` first, as the one canonical XML writes.
 const USUAL_PREFIXES: [&str; 3] = ["xsi:", "xmlns:", "xml:"];
 
+/// The attributes the reference-model schemas declare: that of `LOCATABLE`
+/// (ITS-XML `Structure.xsd`) and the key of a dictionary item (`Resource.xsd`).
+const DECLARED: [&str; 2] = ["archetype_node_id", "id"];
+
 impl<'a> XmlReader<'a> {
     /// `written` where the document holds it at byte `offset`, `None` when it
     /// does not stand there.
@@ -56,6 +60,30 @@ impl<'a> XmlReader<'a> {
             .flat_map(|frame| frame.namespaces.iter())
             .find(|(p, _)| p == prefix)
             .map(|(_, uri)| uri.as_ref())
+    }
+
+    /// Refuses `start`, the element just opened, when it carries an attribute that
+    /// is no namespace declaration, none of the schema instance namespace and none
+    /// a reference-model type declares.
+    ///
+    /// NOTE: XML Schema 1.1 Part 1 §3.4.4.2, an attribute a type neither declares nor
+    /// admits by a wildcard is invalid, and the ITS-XML schemas have no `anyAttribute`.
+    ///
+    /// # Errors
+    /// [`XmlError::Content`] naming the attribute, and never its value.
+    pub(super) fn refuse_undeclared_attribute(&self, start: &StartTag) -> Result<(), XmlError> {
+        let undeclared = start.attrs.iter().map(|(key, _)| key.as_ref()).find(|key| {
+            !DECLARED.contains(key)
+                && *key != "xmlns"
+                && !key.starts_with("xmlns:")
+                && !key.starts_with("xsi:")
+        });
+        match undeclared {
+            Some(key) => Err(self.refuse_open(format!(
+                "carries the attribute {key}, which the schemas do not declare"
+            ))),
+            None => Ok(()),
+        }
     }
 
     /// Gives the attributes of `start` from the XML Schema instance namespace

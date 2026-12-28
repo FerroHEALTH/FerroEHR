@@ -1,0 +1,87 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The headers that tell a client what it is to know beside an answer: what a
+//! commit or an import accepted without anyone checking it, and what holds of
+//! the whole record an answer opens. No openEHR spec governs them: our own
+//! design.
+
+use axum::response::Response;
+use ferroehr::service::response::ResourceMeta;
+use ferroehr::storage::ehr_repo::RecordNotices;
+use ferroehr::versioning::notice::ImportNotices;
+use http::{HeaderValue, header};
+
+/// The response header of what a client is to know beside the answer.
+///
+/// A commit counts in it what it accepted without anyone checking it,
+/// `not-checked=2`, and an answer that opens a record says since when a fact of
+/// the whole record holds, `archived=2026-12-20T08:30:00Z`. It names no path,
+/// code, value or person, since a header ends up in proxy logs. No openEHR spec
+/// governs it: our own design (#8189, #8421).
+pub(crate) const H_NOTICES: &str = "ferroehr-notices";
+
+/// The relation type of the link to a version's notices (RFC 8288 §2.1.2).
+const NOTICES_RELATION: &str = "https://ferroehr.eu/rel/notices";
+
+/// Set the [`H_NOTICES`] header of the commit `meta` describes, and a `Link`
+/// to the notices of each version that has any. A commit with none sets
+/// neither.
+pub(crate) fn set_notices(resp: &mut Response, extensions_path: &str, meta: &ResourceMeta) {
+    let count: usize = meta.not_checked.iter().map(|(_, count)| count).sum();
+    if count == 0 {
+        return;
+    }
+    if let Ok(value) = HeaderValue::from_str(&format!("not-checked={count}")) {
+        resp.headers_mut().insert(H_NOTICES, value);
+    }
+    for (uid, _) in &meta.not_checked {
+        let link = format!(
+            "<{extensions_path}/ehr/{}/composition/{uid}/notices>; rel=\"{NOTICES_RELATION}\"",
+            meta.ehr_id
+        );
+        if let Ok(link) = HeaderValue::from_str(&link) {
+            resp.headers_mut().append(header::LINK, link);
+        }
+    }
+}
+
+/// Set the [`H_NOTICES`] header of an import to what no template checked, each
+/// kind with something to count; none sets no header. The versions list their
+/// own notices. Our own design (#8335).
+pub(crate) fn set_import_notices(resp: &mut Response, notices: ImportNotices) {
+    let counted: Vec<String> = [
+        ("template-missing", notices.template_missing),
+        ("template-refused", notices.template_refused),
+        ("not-checked", notices.not_checked),
+    ]
+    .into_iter()
+    .filter(|(_, count)| *count > 0)
+    .map(|(kind, count)| format!("{kind}={count}"))
+    .collect();
+    if counted.is_empty() {
+        return;
+    }
+    if let Ok(value) = HeaderValue::from_str(&counted.join(", ")) {
+        resp.headers_mut().insert(H_NOTICES, value);
+    }
+}
+
+/// Set the [`H_NOTICES`] header of an answer that opens a record to what holds
+/// of the whole of it, each since when: `archived`, and `undone-merge` while
+/// nobody has decided whose the documents written during a merge that is undone
+/// are. Neither sets no header. Our own design (#8421).
+pub(crate) fn set_record_notices(resp: &mut Response, notices: RecordNotices) {
+    let told: Vec<String> = [
+        ("archived", notices.archived_at),
+        ("undone-merge", notices.undone_merge_since),
+    ]
+    .into_iter()
+    .filter_map(|(kind, since)| Some(format!("{kind}={}", since?)))
+    .collect();
+    if !told.is_empty()
+        && let Ok(value) = HeaderValue::from_str(&told.join(", "))
+    {
+        resp.headers_mut().insert(H_NOTICES, value);
+    }
+}

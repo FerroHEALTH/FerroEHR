@@ -20,7 +20,11 @@
               round-trip drops forward-compatible keys (the openEHR release strategy: minors are compatible supersets)"
 )]
 
+use std::collections::BTreeMap;
+
 use serde_json::Value;
+use sqlx::postgres::PgRow;
+use sqlx::types::Json;
 use sqlx::{PgConnection, PgExecutor, PgPool, Row};
 use uuid::Uuid;
 
@@ -90,15 +94,62 @@ pub async fn status_roots(
     .await?)
 }
 
+/// The predicate that no restriction of processing in force names the
+/// `EHR_STATUS` of the EHR the SQL expression `$ehr` names (GDPR Art. 18(2),
+/// `docs/law/eu/gdpr/text.html`), for a value of the status read from its copy
+/// on the EHR row.
+///
+/// It reads the register by `idx_restriction_in_force`, which holds the
+/// restrictions in force alone, so a store with none probes an empty index
+/// and reads no head row. A restriction of the whole EHR is on the `ehr` row,
+/// which every statement judges. No openEHR spec governs it: our own design.
+macro_rules! unrestricted_status {
+    ($ehr:literal) => {
+        concat!(
+            "NOT EXISTS (SELECT FROM restriction status_mark \
+             JOIN vo_head status_head ON status_head.vo_id = status_mark.vo_id \
+             WHERE status_mark.ehr_id = ",
+            $ehr,
+            " AND status_mark.lifted_at IS NULL AND status_head.kind = 'EHR_STATUS')"
+        )
+    };
+}
+pub(crate) use unrestricted_status;
+
+/// The id of the EHR whose `EHR_STATUS` names `(subject_id, namespace)`, for
+/// a lookup by subject.
+///
+/// `None` too for one whose status alone is under a restriction of
+/// processing, since the subject is a value of it. The write paths hold one
+/// EHR per subject by [`ehr_id_by_subject`], which sees both.
+///
+/// # Errors
+/// Returns [`StorageError::Database`] on a driver failure.
+pub async fn ehr_id_shown_by_subject(
+    pool: &PgPool,
+    subject_id: &str,
+    namespace: &str,
+) -> Result<Option<EhrId>, StorageError> {
+    const SQL: &str = concat!(
+        "SELECT e.id FROM ehr e WHERE e.subject_id = $1 AND e.subject_namespace = $2 AND ",
+        unrestricted_status!("e.id")
+    );
+    Ok(sqlx::query_scalar(SQL)
+        .bind(subject_id)
+        .bind(namespace)
+        .fetch_optional(&mut *acquire(pool).await?)
+        .await?)
+}
+
 /// The id of the EHR whose promoted subject columns match `(subject_id,
 /// namespace)`, or `None`. Served from the unique `ehr.subject_*` columns (one
 /// EHR per subject — RM ehr master04 §EHR Status).
 ///
-/// Generic over the executor (the one such read in this module): the subject
-/// lookup serves both the pooled `GET /ehr?subject_id` path and the
-/// import/archive-load conflict pre-check, which must run on the caller's
+/// Generic over the executor (the one such read in this module): the
+/// import/archive-load conflict pre-check must run on the caller's
 /// transaction connection rather than take a second pooled connection while a
-/// write transaction is open.
+/// write transaction is open. A lookup by a caller reads
+/// [`ehr_id_shown_by_subject`].
 ///
 /// # Errors
 /// Returns [`StorageError::Database`] on a driver failure.
@@ -120,6 +171,9 @@ pub async fn ehr_id_by_subject<'e>(
 /// subject `external_ref` has an `id.value` in `subject_ids` and a `type` in
 /// `types`, ordered by subject then EHR, in any namespace.
 ///
+/// A restricted `EHR_STATUS` names none (GDPR Art. 18(2),
+/// `docs/law/eu/gdpr/text.html`).
+///
 /// The id is matched on the promoted `ehr.subject_id` column and the type on
 /// the current `EHR_STATUS` root fragment, where `subject.external_ref` stays
 /// inline (see [`current_status_root`]). An empty `subject_ids` makes no round
@@ -138,6 +192,7 @@ pub async fn ehrs_by_subject_ids(
     Ok(sqlx::query_as::<_, (String, EhrId)>(
         "SELECT e.subject_id, e.id FROM ehr e \
          JOIN vo_head h ON h.ehr_id = e.id AND h.kind = 'EHR_STATUS' \
+             AND h.restricted_at IS NULL \
          JOIN version v ON v.tier = h.tier AND v.vo_id = h.vo_id \
              AND v.sys_version = h.trunk_head_sys_version \
          JOIN node n ON n.tier = v.tier AND n.vo_id = v.vo_id \
@@ -158,36 +213,38 @@ pub async fn ehrs_by_subject_ids(
     .await?)
 }
 
-/// What the row of an EHR says of the EHR itself.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct EhrState {
-    /// The `EHR_STATUS.is_queryable` in force. The current status leaves it
-    /// out when it is a draft that does not state it.
-    pub is_queryable: bool,
-    /// The `EHR_STATUS.is_modifiable` in force, as [`Self::is_queryable`].
-    pub is_modifiable: bool,
-    /// Since when the EHR is archived, whole or in part. No openEHR spec
-    /// governs storage tiering: our own design.
+/// What the row of an EHR tells whoever opens the record of the whole of it.
+///
+/// It is the same for every reader and names nobody. No openEHR spec governs
+/// either fact: our own design.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RecordNotices {
+    /// Since when the EHR is archived, whole or in part.
     pub archived_at: Option<jiff::Timestamp>,
+    /// Since when a merge of the record's subject with another person is undone
+    /// while nobody has decided yet whose the documents written meanwhile are
+    /// (#8332).
+    pub undone_merge_since: Option<jiff::Timestamp>,
 }
 
-/// The state of the EHR `ehr_id`; `None` for one that does not exist.
-///
-/// # Errors
-/// Returns [`StorageError::Database`] on a driver failure.
-pub async fn ehr_state(pool: &PgPool, ehr_id: EhrId) -> Result<Option<EhrState>, StorageError> {
-    let row: Option<(bool, bool, Option<jiff_sqlx::Timestamp>)> =
-        sqlx::query_as("SELECT is_queryable, is_modifiable, archived_at FROM ehr WHERE id = $1")
-            .bind(ehr_id)
-            .fetch_optional(&mut *acquire(pool).await?)
-            .await?;
-    Ok(
-        row.map(|(is_queryable, is_modifiable, archived_at)| EhrState {
-            is_queryable,
-            is_modifiable,
-            archived_at: archived_at.map(jiff_sqlx::Timestamp::to_jiff),
-        }),
-    )
+/// The undone merges a record waits on, each with since when
+/// (`ehr.undone_merges`).
+pub type UndoneMerges = BTreeMap<Uuid, jiff::Timestamp>;
+
+impl RecordNotices {
+    /// The notices of `row`, which selects `record_notices!`.
+    ///
+    /// # Errors
+    /// Returns [`StorageError::Database`] when a column does not decode.
+    pub(in crate::storage) fn read(row: &PgRow) -> Result<Self, StorageError> {
+        let undone: Option<Json<UndoneMerges>> = row.try_get("undone_merges")?;
+        Ok(Self {
+            archived_at: row
+                .try_get::<Option<jiff_sqlx::Timestamp>, _>("archived_at")?
+                .map(jiff_sqlx::Timestamp::to_jiff),
+            undone_merge_since: undone.and_then(|Json(merges)| merges.into_values().min()),
+        })
+    }
 }
 
 /// The promoted subject `(subject_id, subject_namespace)` of an EHR.
@@ -216,10 +273,10 @@ pub async fn ehr_subject_columns(
 macro_rules! ehr_summary_select {
     ($head:expr) => {
         concat!(
-        "SELECT ", $head, "e.system_id, e.time_created, e.restricted_at IS NOT NULL AS restricted, ",
+        "SELECT ", $head, record_notices!(), "e.system_id, e.time_created, e.restricted_at IS NOT NULL AS restricted, ",
         access_revision!("e.id"),
-        ", s.vo_id AS status_vo, a.vo_id AS access_vo, \
-                COALESCE(f.folders, ARRAY[]::uuid[]) AS folders, f.folders_changed_at \
+        ", s.vo_id AS status_vo, s.restricted_at IS NOT NULL AS status_restricted, a.vo_id AS access_vo, \
+                f.folders, f.folders_changed_at \
          FROM ehr e \
          LEFT JOIN vo_head s ON s.ehr_id = e.id AND s.kind = 'EHR_STATUS' \
                             AND s.trunk_head_sys_version IS NOT NULL \
@@ -282,11 +339,15 @@ pub async fn ehr_summary_read(
             .to_jiff(),
         status_vo: row.try_get("status_vo")?,
         access_vo: row.try_get("access_vo")?,
-        folders: row.try_get("folders")?,
+        folders: row
+            .try_get::<Option<Vec<Uuid>>, _>("folders")?
+            .unwrap_or_default(),
         folders_changed_at: row
             .try_get::<Option<jiff_sqlx::Timestamp>, _>("folders_changed_at")?
             .map(jiff_sqlx::Timestamp::to_jiff),
         restricted: row.try_get("restricted")?,
+        status_restricted: row.try_get("status_restricted")?,
+        notices: RecordNotices::read(&row)?,
         access_revision: crate::storage::access_projection::Revision::read(&row)?,
     }))
 }
@@ -314,6 +375,10 @@ pub struct EhrSummaryRead {
     pub folders_changed_at: Option<jiff::Timestamp>,
     /// Whether the whole EHR is under a restriction of processing.
     pub restricted: bool,
+    /// Whether its `EHR_STATUS` is, alone or with the whole EHR.
+    pub status_restricted: bool,
+    /// What the row tells of the whole record.
+    pub notices: RecordNotices,
     /// The revision of the EHR's access settings row.
     pub access_revision: crate::storage::access_projection::Revision,
 }
@@ -383,62 +448,6 @@ pub async fn ehr_is_modifiable_locked(
 /// Whether an EHR is restricted and the revision of its access settings row;
 /// `None` when the EHR does not exist.
 pub type Restriction = Option<(bool, crate::storage::access_projection::Revision)>;
-
-/// Which of `roots` exist as versioned objects in `ehr_id`.
-///
-/// Reads the full physical store (`version`: hot + cold, so an
-/// archived target still resolves), in any lifecycle state (a logically
-/// deleted object still resolves — its container remains, RM common
-/// master06 §Logical Deletion).
-///
-/// # Errors
-/// Returns [`StorageError::Database`] on a driver failure.
-pub async fn existing_vo_roots<'e>(
-    executor: impl PgExecutor<'e>,
-    ehr_id: EhrId,
-    roots: &[Uuid],
-) -> Result<Vec<Uuid>, StorageError> {
-    Ok(sqlx::query_scalar(
-        "SELECT DISTINCT vo_id FROM version WHERE ehr_id = $1 AND vo_id = ANY($2)",
-    )
-    .bind(ehr_id)
-    .bind(roots)
-    .fetch_all(executor)
-    .await?)
-}
-
-/// Whether the EHR already has a LIVE folder hierarchy with that root identity.
-///
-/// The root must carry the given `archetype_node_id` AND name — the LOCATABLE
-/// identity pair that distinguishes same-archetype siblings (RM common, paths:
-/// the name predicate disambiguates same-archetype nodes). Backs the
-/// CONTRIBUTION-route duplicate-directory rejection.
-///
-/// # Errors
-/// Returns [`StorageError::Database`] on a driver failure.
-pub async fn live_folder_root_exists(
-    pool: &PgPool,
-    ehr_id: EhrId,
-    root_archetype_node_id: &str,
-    root_name: &str,
-) -> Result<bool, StorageError> {
-    Ok(sqlx::query_scalar(
-        "SELECT EXISTS( \
-           SELECT 1 FROM ehr_folder f \
-           JOIN version v ON v.vo_id = f.vo_id \
-           JOIN vo_head h ON h.vo_id = v.vo_id AND h.trunk_head_sys_version = v.sys_version \
-           JOIN node n ON n.vo_id = v.vo_id AND n.sys_version = v.content_key \
-             AND n.num = 0 \
-           WHERE f.ehr_id = $1 AND v.lifecycle_state <> '523' \
-             AND COALESCE(n.data->>'archetype_node_id', ext.node_archetype_node_id(n.archetype, n.rm_version)) = $2 \
-             AND n.name = $3)",
-    )
-    .bind(ehr_id)
-    .bind(root_archetype_node_id)
-    .bind(root_name)
-    .fetch_one(&mut *acquire(pool).await?)
-    .await?)
-}
 
 /// Whether the EHR `ehr_id` is restricted (`ehr.restricted_at`) and the
 /// revision of its access settings row, read on the commit's transaction in

@@ -167,7 +167,8 @@ impl FerroEhrService {
                 read.tree,
                 read.time_committed,
             )
-            .with_content(vec![read.content.clone()]);
+            .with_content(vec![read.content.clone()])
+            .with_notices(raw.notices);
         Ok(RawServiceResponse {
             body: self.served_body(vo_id, read, raw.raw_json)?,
             meta: Some(meta),

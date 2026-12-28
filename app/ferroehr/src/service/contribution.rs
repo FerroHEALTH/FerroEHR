@@ -16,6 +16,7 @@ use std::collections::HashMap;
 
 use openehr_base::prelude::HierObjectId;
 use openehr_its::rest::generated::common::{UpdateAudit, UpdateVersion};
+use openehr_rm::v1_2::validate::incomplete::name_classes;
 use uuid::Uuid;
 
 use crate::db::acquire::acquire;
@@ -33,6 +34,7 @@ use crate::versioning::Kind;
 use crate::versioning::attestation::PendingAttest;
 use crate::versioning::audit::{AuditInput, validate_commit_audit};
 use crate::versioning::body::{Body, decode_member, decode_member_text};
+use crate::versioning::change::set::Listed;
 use crate::versioning::change::{self, Change, CommittedContribution};
 use crate::versioning::contribution::{
     Action, PlannedVersion, body_target_not_found_is_bad_request, check_kind_scope, data_kind,
@@ -97,7 +99,7 @@ pub(crate) async fn commit_version_set(
     let (supplied_uid, contribution_audit, plan) = planned?;
 
     let target_kinds = match &gate {
-        Some(gate) => kinds_of(gate),
+        Some(gate) => kinds_of(gate, ehr_id),
         None => read_target_kinds(cx, &plan, party_only).await?,
     };
 
@@ -105,6 +107,7 @@ pub(crate) async fn commit_version_set(
     refuse_content_into_inactive_ehr(modifiable, &plan)?;
 
     let mut changes: Vec<(AuditInput, Change)> = Vec::with_capacity(plan.len());
+    let mut attested: Vec<usize> = Vec::new();
     // 666 attestations of existing versions (committing no new version).
     let mut attests: Vec<PendingAttest> = Vec::new();
     for mut v in plan {
@@ -113,6 +116,7 @@ pub(crate) async fn commit_version_set(
         // `666|attestation|` member's included.
         validate_commit_audit(&mut v.audit).map_err(|e| e.for_member(v.index))?;
         if v.action == Action::Attest {
+            attested.push(v.index);
             attests.extend(plan_attestation(
                 &target_kinds,
                 v,
@@ -134,26 +138,14 @@ pub(crate) async fn commit_version_set(
     // so no pre-transaction read can race a concurrent EHR_STATUS flip.
     let needs_content_permission = needs_content_write_permission(&changes);
 
-    // The subject-sync hook and the folder item-reference check run after the
-    // commit (a folder may reference a sibling of its own set, RM ehr master04
-    // §Folders), so what they read is taken before `changes` moves into the
-    // commit engine.
-    let system_id = cx.effective_system_id();
+    // The subject-sync hook runs after the commit, so what it reads is taken
+    // before `changes` moves into the commit engine.
     let mut status_commits = Vec::new();
-    let mut folder_commits = Vec::new();
     for (_, change) in &changes {
-        if let Change::Create { kind, body, .. } | Change::Modify { kind, body, .. } = change {
-            match kind {
-                Kind::EhrStatus => {
-                    status_commits.extend(SubjectColumns::of_body(body));
-                }
-                Kind::Folder => {
-                    folder_commits.push(crate::validation::versioned::local_item_refs(
-                        body, &system_id,
-                    ));
-                }
-                _ => {}
-            }
+        if let Change::Create { kind, body, .. } | Change::Modify { kind, body, .. } = change
+            && *kind == Kind::EhrStatus
+        {
+            status_commits.extend(SubjectColumns::of_body(body));
         }
     }
 
@@ -165,9 +157,9 @@ pub(crate) async fn commit_version_set(
             supplied_uid,
             audit: &contribution_audit,
             changes,
+            listed: Listed::beside(attested),
             attests,
             status_commits,
-            folder_commits,
             needs_content_permission,
             gate,
         },
@@ -201,20 +193,27 @@ struct ContributionWrite<'a> {
     supplied_uid: Option<Uuid>,
     audit: &'a AuditInput,
     changes: Vec<(AuditInput, Change)>,
+    /// Where each of `changes` stands in the request.
+    listed: Listed,
     attests: Vec<PendingAttest>,
     /// The promoted columns of the `EHR_STATUS` bodies the set commits,
     /// captured before `changes` moves into the commit engine (the
     /// subject-sync hook runs after the commit).
     status_commits: Vec<SubjectColumns>,
-    /// The local item references of each FOLDER the set commits, for the
-    /// post-insert item-reference check.
-    folder_commits: Vec<Vec<crate::validation::versioned::LocalItemRef>>,
     /// Whether the set needs the content-write gate
     /// ([`needs_content_write_permission`]); evaluated in-transaction.
     needs_content_permission: bool,
     /// The set's gate read, which a set of COMPOSITION members commits on
     /// first (#6256); `None` for a demographic set.
     gate: Option<Gate>,
+}
+
+impl ContributionWrite<'_> {
+    /// Whether the set commits or attests a version of an object of `kind`.
+    fn names(&self, kind: Kind) -> bool {
+        self.changes.iter().any(|(_, change)| change.kind() == kind)
+            || self.attests.iter().any(|attest| attest.kind == kind)
+    }
 }
 
 /// The gate read of the EHR `ehr_id` over the targets `planned` names, with
@@ -242,9 +241,7 @@ async fn confirmed_gate(
         ehr_id,
         targets: &targets,
         shape: Shape::Members,
-        persistent: None,
         addressed: None,
-        items: &[],
     };
     let gate = gate::read(&mut *acquire(&cx.pool).await?, ask).await?;
     cx.ensure_gate_policy_held().await?;
@@ -257,14 +254,36 @@ async fn confirmed_gate(
     Ok(Some(gate))
 }
 
+/// Refuses a set whose caller may not write the `EHR_ACCESS` or the subject
+/// it commits.
+async fn check_writers(
+    cx: &FerroEhrService,
+    tx: &mut sqlx::PgConnection,
+    ehr_id: EhrId,
+    write: &mut ContributionWrite<'_>,
+) -> Result<(), ServiceError> {
+    // NOTE: BASE Architecture Overview, Access control of access settings: the
+    // gate-keeper rule is judged against the settings current in this transaction, for an
+    // attestation of a version (RM common master06 §Attestation) as for a new version.
+    if write.names(Kind::EhrAccess) {
+        cx.check_ehr_access_writer(tx, ehr_id, &mut write.changes)
+            .await?;
+    }
+    let seen = write.gate.as_ref().and_then(|g| g.restriction.as_ref());
+    let named = seen.and_then(|(_, seen)| seen.subject.as_ref());
+    for status in &write.status_commits {
+        cx.check_subject_writer(tx, ehr_id, named, status.subject().as_ref())
+            .await?;
+    }
+    Ok(())
+}
+
 /// Writes the resolved change set in one transaction, with the cross-area
 /// commit hooks around it.
 ///
 /// # Errors
 /// The `VERSIONED_COMPOSITION` cross-version rejections (RM ehr
-/// `versioned_composition.adoc`), the folder item-reference violations (judged
-/// AFTER the set's own inserts so the verdict never depends on member order; a
-/// violation rolls the whole set back), and the commit-engine
+/// `versioned_composition.adoc`), and the commit-engine
 /// placement/storage/signing errors.
 async fn write_contribution(
     cx: &FerroEhrService,
@@ -280,7 +299,9 @@ async fn write_contribution(
         return Ok(outcome);
     }
     let by_object = match ehr_id {
-        Some(ehr_id) if !write.folder_commits.is_empty() => cx.judged_by_object(ehr_id).await?,
+        Some(ehr_id) if write.changes.iter().any(|(_, c)| c.kind() == Kind::Folder) => {
+            cx.judged_by_object(ehr_id).await?
+        }
         _ => false,
     };
     let mut conn = cx.recorded_conn(domain_pool(cx, party_only)).await?;
@@ -300,16 +321,8 @@ async fn write_contribution(
         )
         .await?;
     }
-    // NOTE: BASE Architecture Overview, Access control of access settings: the
-    // gate-keeper rule is judged against the settings current in this transaction.
-    if let Some(ehr_id) = ehr_id
-        && write
-            .changes
-            .iter()
-            .any(|(_, c)| c.kind() == Kind::EhrAccess)
-    {
-        cx.check_ehr_access_writer(&mut tx, ehr_id, &mut write.changes)
-            .await?;
+    if let Some(ehr_id) = ehr_id {
+        check_writers(cx, &mut tx, ehr_id, &mut write).await?;
     }
     let records = match ehr_id.filter(|_| by_object) {
         Some(ehr_id) => {
@@ -318,21 +331,6 @@ async fn write_contribution(
         }
         None => Vec::new(),
     };
-    for (_, change) in &write.changes {
-        if let Change::Modify {
-            vo_id,
-            kind: Kind::Composition,
-            body,
-            ..
-        } = change
-        {
-            crate::validation::versioned::check_versioned_composition_invariants(
-                &mut tx, *vo_id, body,
-            )
-            .await
-            .map_err(body_target_not_found_is_bad_request)?;
-        }
-    }
     // NOTE: our own design (#6256), from here the set may land, so the request is
     // never run again, whatever its copies held.
     crate::policy_register::observed::wrote();
@@ -341,17 +339,13 @@ async fn write_contribution(
         ehr_id,
         write.supplied_uid,
         write.audit,
-        (write.changes, write.attests, None),
+        (write.changes, &write.listed),
+        (write.attests, None),
         &cx.signing_ctx(),
     )
     .await
     .map_err(body_target_not_found_is_bad_request)?;
     if let Some(ehr_id) = ehr_id {
-        let own: Vec<VoId> = outcome.versions.iter().map(|v| v.vo_id).collect();
-        for folder in &write.folder_commits {
-            cx.check_committed_folder(&mut tx, ehr_id, folder, &own)
-                .await?;
-        }
         // Keep the EHR's promoted subject columns in sync after each committed
         // EHR_STATUS version (one EHR per subject — RM ehr master04 §EHR
         // Status).
@@ -424,13 +418,16 @@ fn plan_targets(plan: &[PlannedVersion]) -> Vec<VoId> {
     targets
 }
 
-/// The stored kind of every target the gate read found.
-fn kinds_of(gate: &Gate) -> HashMap<VoId, Kind> {
+/// The stored kind of every target the gate read found in the EHR `ehr_id`: an
+/// object of another EHR is one that does not exist here, and nothing of it
+/// reaches a refusal.
+fn kinds_of(gate: &Gate, ehr_id: Option<EhrId>) -> HashMap<VoId, Kind> {
     gate.targets
         .iter()
         .filter_map(|target| {
             let tip = target.placement.tip.as_ref()?;
-            Kind::from_type(&tip.kind).map(|kind| (target.vo_id, kind))
+            let kind = Kind::from_type(&tip.kind)?;
+            (tip.ehr_id == ehr_id).then_some((target.vo_id, kind))
         })
         .collect()
 }
@@ -455,7 +452,7 @@ async fn commit_member_set(
         return Ok(None);
     };
     let changes = std::mem::take(&mut write.changes);
-    let first = write.gate.take();
+    let first = (write.gate.take(), &write.listed);
     match cx
         .commit_member_set(ehr_id, (write.supplied_uid, write.audit), changes, first)
         .await?
@@ -607,7 +604,10 @@ async fn accept_content(
             .map_err(|e| e.for_member(index))?;
         (typed, notices)
     } else {
-        let data = data.into_value().map_err(|e| e.for_member(index))?;
+        let mut data = data.into_value().map_err(|e| e.for_member(index))?;
+        if incomplete && !signed {
+            name_classes(&mut data, kind.as_str());
+        }
         let typed = decode_member(kind, &data, incomplete).map_err(|e| e.for_member(index))?;
         let checked = match (container, &typed) {
             (container, Some(typed)) => check_typed(cx, kind, container, typed).await,
@@ -657,9 +657,7 @@ async fn check_typed(
 /// # Errors
 /// [`ServiceError::Unprocessable`] for missing `data`, an unrecognized kind or
 /// failed validation; [`ServiceError::Conflict`] for a duplicate EHR singleton
-/// or folder hierarchy (an EHR holds exactly one `EHR_STATUS`/`EHR_ACCESS` —
-/// RM ehr, EHR class; FOLDER hierarchies follow the CNF
-/// master08-func_tc_ehr_contribution E.2 criterion).
+/// (an EHR holds exactly one `EHR_STATUS`/`EHR_ACCESS`, RM ehr, EHR class).
 async fn create_change(
     cx: &FerroEhrService,
     v: &mut PlannedVersion,
@@ -687,7 +685,7 @@ async fn create_change(
     )
     .await?;
     if let Some(ehr_id) = ehr_id {
-        reject_duplicate_singleton(cx, ehr_id, kind, &body).await?;
+        reject_duplicate_singleton(cx, ehr_id, kind).await?;
     }
     Ok(Change::Create {
         allocated,

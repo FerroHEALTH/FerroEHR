@@ -15,6 +15,8 @@ use std::collections::HashMap;
 use openehr_query::ast::BuiltinFunction;
 use openehr_query::lexer::CompOp;
 
+use super::compared::{Compared, PredicatePath};
+
 /// A dense index identifying a [`Source`] within a [`QueryIr`]'s `sources` vec.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SourceId(pub usize);
@@ -119,7 +121,7 @@ pub struct EhrSource {
 /// disjunction.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct EhrConstraint {
-    /// Standard predicates on EHR metadata (currently `ehr_id/value`).
+    /// Standard predicates on the attributes of the EHR.
     pub predicates: Vec<EhrPredicate>,
     /// The `OR` groups, one member of each of which must hold.
     pub any_of: Vec<Vec<EhrConstraint>>,
@@ -132,8 +134,8 @@ pub struct EhrPredicate {
     pub field: EhrField,
     /// The comparison operator.
     pub op: CompOp,
-    /// The right-hand value.
-    pub value: Bind,
+    /// What it is compared with.
+    pub value: Compared<EhrField>,
 }
 
 /// An addressable field of an EHR.
@@ -199,8 +201,8 @@ pub struct VersionMetaPredicate {
     pub field: VersionField,
     /// The comparison operator.
     pub op: CompOp,
-    /// The right-hand value.
-    pub value: Bind,
+    /// What it is compared with.
+    pub value: Compared<VersionField>,
 }
 
 /// A version-metadata field addressable on a VERSION variable (maps to
@@ -435,22 +437,12 @@ pub enum NameConstraint {
 /// as the same comparison in `WHERE` (QUERY master03 §Standard predicate).
 #[derive(Debug, Clone, PartialEq)]
 pub struct StdPredicate {
-    /// The `/`-joined object path (relative to the node), e.g.
-    /// `value/defining_code/code_string`.
-    pub path: Vec<String>,
+    /// The path compared.
+    pub path: PredicatePath,
     /// The operator.
     pub op: CompOp,
-    /// The right-hand value.
-    pub value: Bind,
-    /// The candidate leaf types the path reaches from the node.
-    pub types: TypeSet,
-    /// The typed comparison strategy of the leaf.
-    pub coercion: Coercion,
-    /// Whether the leaf is the `value` of a data value that may be a date/time
-    /// ([`LeafPath::dated`]).
-    pub dated: bool,
-    /// Whether the path crosses a list, any item of which may meet the test.
-    pub multi_valued: bool,
+    /// What it is compared with.
+    pub value: Compared<PredicatePath>,
 }
 
 /// The typed extraction/comparison strategy for a leaf (design §Coercion table).

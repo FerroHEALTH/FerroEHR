@@ -456,7 +456,7 @@ pub(crate) async fn import_ehr(
     let created = state.backend().import_ehr(requested, extract).await?;
     let mut resp =
         negotiate::prefer::identifier_response(h, StatusCode::CREATED, &created.ehr_id.to_string());
-    negotiate::resource::set_import_notices(&mut resp, created.notices);
+    negotiate::notices::set_import_notices(&mut resp, created.notices);
     Ok(resp)
 }
 
@@ -469,7 +469,7 @@ pub(crate) async fn import_ehr_extract(
     let extract = read_extract(&parts)?;
     let notices = state.backend().import_ehr_extract(ehr_id, extract).await?;
     let mut resp = negotiate::body::empty(StatusCode::NO_CONTENT);
-    negotiate::resource::set_import_notices(&mut resp, notices);
+    negotiate::notices::set_import_notices(&mut resp, notices);
     Ok(resp)
 }
 

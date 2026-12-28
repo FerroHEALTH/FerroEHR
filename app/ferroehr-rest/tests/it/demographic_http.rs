@@ -121,7 +121,7 @@ async fn person(app: &Router) -> String {
 /// A relationship between two PERSONs this server holds: its `source` and
 /// `target` name party containers (RM demographic master02 §Party
 /// Relationships).
-async fn held_relationship(app: &Router) -> Value {
+pub(crate) async fn held_relationship(app: &Router) -> Value {
     relationship_body(&person(app).await, &person(app).await)
 }
 

@@ -53,15 +53,6 @@ impl EhrObject {
             EhrObject::Access => "EHR_ACCESS",
         }
     }
-
-    /// The RM class name of its versioned object.
-    #[must_use]
-    pub const fn versioned_rm_type(self) -> &'static str {
-        match self {
-            EhrObject::Status => "VERSIONED_EHR_STATUS",
-            EhrObject::Access => "VERSIONED_EHR_ACCESS",
-        }
-    }
 }
 
 impl FerroEhrService {
@@ -178,7 +169,7 @@ impl FerroEhrService {
         self.object_view(ehr_id, object).await?;
         let vo_id = self.object_vo(ehr_id, object).await?;
         let (body, last_modified) =
-            versioned_object(&self.pool, vo_id, ehr_id, object.versioned_rm_type())
+            versioned_object(&self.pool, vo_id, ehr_id, object.kind().as_str())
                 .await?
                 .ok_or_else(|| {
                     ServiceError::not_found(
@@ -206,7 +197,8 @@ impl FerroEhrService {
     ) -> Result<ServiceResponse, ServiceError> {
         self.object_view(ehr_id, object).await?;
         let vo_id = self.object_vo(ehr_id, object).await?;
-        let (body, last_modified) = revision_history(&self.pool, ehr_id, vo_id).await?;
+        let (body, last_modified) =
+            revision_history(&self.pool, ehr_id, vo_id, object.kind().as_str()).await?;
         Ok(ServiceResponse::new(
             body,
             super::meta::container_meta(ehr_id, vo_id, last_modified),
@@ -372,7 +364,7 @@ fn redacted_object(
     let ServiceResponse { mut body, meta } = response
         .into_value_response()
         .map_err(|e| ServiceError::internal("read a stored EHR object body", e))?;
-    access_view::redact_object(&mut body);
+    access_view::leave_out_of_object(&mut body, &[access_view::MARKING]);
     Ok(RawServiceResponse {
         body: ReadBody::Value(body),
         meta: meta.map(ResourceMeta::redacted),
