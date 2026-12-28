@@ -433,7 +433,11 @@ fn attributes_of(model: &Model, class: &BmmClass) -> Result<Vec<AttrModel>, Stri
                             attr == &rp.prop.name
                                 && (decl == &rp.owner || model.inherits(&rp.owner, decl))
                         })
-                        || crate::plan::its_json_bounds::refuses_empty(&rp.owner, &rp.prop.name)),
+                        || crate::plan::its_json_bounds::refuses_empty(
+                            model,
+                            &rp.owner,
+                            &rp.prop.name,
+                        )),
                 keyed_by: crate::plan::its_json_keyed::keyed_array(&rp.owner, &rp.prop.name)
                     .map(|e| e.key_path.join(".")),
                 ref_target,
