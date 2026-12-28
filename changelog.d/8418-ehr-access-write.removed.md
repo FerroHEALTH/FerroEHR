@@ -1,0 +1,4 @@
+- **The access settings of a record are written with a CONTRIBUTION and an earlier version is read with AQL; two extension operations are gone.** There is no alias and no redirect: each address below `{extensions}` (`/ferroehr/rest/extensions/v1`) answers `404` or `405`.
+  - `PUT /ehr/{ehr_id}/ehr_access`: `POST /ferroehr/rest/openehr/v1/ehr/{ehr_id}/contribution` with one `EHR_ACCESS` version whose `preceding_version_uid` is the current version. Its answer carries the `covers-nothing` header, for every CONTRIBUTION that commits access settings.
+  - `GET /ehr/{ehr_id}/ehr_access/{version_uid}`: `SELECT a FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS EHR_ACCESS a WHERE e/ehr_id/value = $ehr_id AND v/uid/value = $version_uid`.
+- A CONTRIBUTION that changes the access settings leaves a record of that act of its own in the access log and the audit repository, so the list of what was withdrawn after a backup names it too.

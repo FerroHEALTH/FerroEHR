@@ -32,18 +32,17 @@ use crate::overview::negotiate::resource::{Stored, Tree};
 use crate::overview::version_id::{parse_ehr_id, parse_version_uid, require_if_match};
 use crate::state::AppState;
 
-/// The `ehr_status_get_by_version_id` operation, and the read of the same
-/// shape the `EHR_ACCESS` extension serves for `T`.
-pub(crate) async fn get_by_version_id<T: EhrObjectType>(
+/// The `ehr_status_get_by_version_id` operation.
+pub(crate) async fn get_by_version_id(
     state: AppState,
     parts: RequestParts,
 ) -> Result<Response, RestError> {
     let h = &parts.headers;
     let q = parts.query.as_deref();
-    // EHR_STATUS and EHR_ACCESS are not templated → no Simplified-Formats
+    // EHR_STATUS is not templated → no Simplified-Formats
     // mapping; reject a simplified Content-Type/Accept uniformly.
     crate::formats::dispatch::guard_non_templated(h)?;
-    super::refuse_unmapped_xml::<T>(h)?;
+    super::refuse_unmapped_xml::<EhrStatus>(h)?;
     let p = parts.decode(
         EhrStatusGetByVersionIdParams::from_request,
         EhrStatusGetByVersionIdParams::PARAMS,
@@ -55,7 +54,12 @@ pub(crate) async fn get_by_version_id<T: EhrObjectType>(
     // the version metadata rather than the served body.
     let resp = state
         .backend()
-        .ehr_object_at_version_raw(ehr_id, T::OBJECT, ferroehr::ids::VoId(vo_id), &version)
+        .ehr_object_at_version_raw(
+            ehr_id,
+            EhrObject::Status,
+            ferroehr::ids::VoId(vo_id),
+            &version,
+        )
         .await?;
     // A DV_MULTIMEDIA committed in the object is externalized by the
     // generic versioning path, so this is where it comes back.
@@ -67,7 +71,7 @@ pub(crate) async fn get_by_version_id<T: EhrObjectType>(
     let headers = h.clone();
     let served = state.precompressed();
     super::answered(super::expand_requested(q)?, move || {
-        negotiate::resource::read_raw_rm::<T>(
+        negotiate::resource::read_raw_rm::<EhrStatus>(
             &headers,
             resp,
             openehr_its::xml::LOCATABLE_ROOT,

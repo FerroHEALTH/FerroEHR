@@ -38,9 +38,9 @@ use openehr_term::codes::AuditChangeType;
 use uuid::Uuid;
 
 use crate::cdr::composition::VersionUid;
+use crate::cdr::contribute::{Audit, Change};
 use crate::cdr::lifecycle::chosen_or_kept;
 use crate::cdr::parties::text_of;
-use crate::cdr::status::{MODIFICATION, audit_details};
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::config::Site;
 use crate::http::handlers::lost_answer::{Attempt, InState, Writer, committer};
@@ -109,12 +109,9 @@ pub struct AccessInput {
     #[validate(distinct(kept).message("kept"))]
     directives: Vec<DirectiveInput>,
     /// Why the settings change, the version's audit description.
-    // NOTE: ITS-REST 1.1.0 overview, "openehr-audit-details": the reason travels as a quoted
-    // header value, which ends at a double quote and carries visible ASCII as text.
     #[validate(
         required.message("reason"),
-        max_length(500).message("reasonLength"),
-        regex(r"\A[ !#-~]*\z").message("reasonText")
+        max_length(500).message("reasonLength")
     )]
     reason: String,
 }
@@ -204,9 +201,8 @@ fn read(access: Result<EhrAccess, CdrError>) -> Result<Settings, CdrError> {
 /// form was drawn, with `directives` or a field of its row for a directive the
 /// form cannot commit,
 /// with `lifecycle` for settings whose state no new version keeps, with
-/// `reason` for a reason no header carries, with `scheme` for settings of
-/// another scheme, and with `cdr` for any other refusal or failure of the
-/// CDR.
+/// `scheme` for settings of another scheme, and with `cdr` for any other
+/// refusal or failure of the CDR.
 pub async fn update(
     cdr: Inject<Cdr>,
     site: Inject<Site>,
@@ -215,9 +211,6 @@ pub async fn update(
     Valid(input): Valid<AccessInput>,
 ) -> laravel::Result<Redirect> {
     let reason = input.reason.trim();
-    let Ok(audit) = audit_details(MODIFICATION, reason) else {
-        invalid!(reason => "reasonText");
-    };
     let Ok(replaced) = input.version.parse::<VersionUid>() else {
         invalid!(version => "stale");
     };
@@ -232,16 +225,43 @@ pub async fn update(
     let Some(shown) = shown.content else {
         invalid!(version => "stale");
     };
+    let Some(by) = committer(&held, &provider) else {
+        invalid!(cdr => "refused:401");
+    };
+    // The CDR refuses the name of an account it knows by its `PERSON`.
+    let known = if by.is_account() {
+        match cdr.known(&credential).await {
+            Ok(known) => known,
+            Err(error) => return version_refused(&error, SAVE_ACCESS),
+        }
+    } else {
+        None
+    };
     let zone = TimeZone::get(&site.time_zone).unwrap_or(TimeZone::UTC);
     let access = edited(shown, &input.directives, &zone)?;
+    let audit = Audit {
+        committer: by.stated(known),
+        kind: AuditChangeType::Modification,
+        description: Some(reason.to_owned()),
+    };
+    let next = Change {
+        kind: AuditChangeType::Modification,
+        replaces: Some(replaced),
+        state,
+        data: Some(access.clone()),
+    };
+    let contribution = match audit.contribution(vec![next]) {
+        Ok(contribution) => contribution,
+        Err(error) => return version_refused(&error, SAVE_ACCESS),
+    };
     let attempt = Attempt {
-        by: committer(&held, &provider),
+        by: Some(by),
         replaces: &input.version,
         change: AuditChangeType::Modification,
         reason: Some(reason),
     };
     if let Err(error) = cdr
-        .update_ehr_access(&credential, ehr_id, &input.version, &access, state, &audit)
+        .commit_contribution(&credential, ehr_id, &contribution)
         .await
         && attempt
             .landed(

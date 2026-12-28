@@ -76,12 +76,16 @@ async fn restrict(app: &Router, ehr: &str, codes: &[&str]) -> HeaderMap {
         })
         .collect();
     access["settings"] = common::directive_settings(&directives);
-    let write = common::req("PUT", &uri)
+    let set = crate::ehr_access_write_http::contribution_of(
+        &access,
+        &current,
+        &crate::ehr_access_gate::committer("root"),
+    );
+    let write = common::req("POST", format!("{BASE}/ehr/{ehr}/contribution"))
         .auth(&root)
-        .if_match(format!("\"{current}\""))
-        .json(access.to_string());
+        .json(set.to_string());
     let (status, headers, body) = common::send(app, write.build()).await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(status, StatusCode::CREATED, "{body}");
     headers
 }
 

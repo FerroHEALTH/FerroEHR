@@ -960,8 +960,7 @@ end: the list names patients by their pseudonyms.
 
 **What the plan cannot show:** a record the repository never took (look at
 `ferroehr audit-delivery list` on the running server from time to time: a refused
-record stands there), a change of the access settings inside a CONTRIBUTION, and a
-change of the access policy. The list is not signed: whoever can write to the
+record stands there), and a change of the access policy. The list is not signed: whoever can write to the
 repository can add an act to it, so read each line before you apply it.
 
 **FerroPIX** keeps its own list of merges, and FerroSMART its own audit records.

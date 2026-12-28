@@ -117,6 +117,24 @@ pub(crate) async fn queried_versions(
         .collect())
 }
 
+/// The `EHR_ACCESS` of the version `uid` of `ehr`, as an AQL query answers the
+/// controller; empty when there is no such version.
+async fn queried_version(app: &Router, ehr: &str, uid: &str) -> Vec<Value> {
+    let q = format!(
+        "SELECT a FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS EHR_ACCESS a \
+         WHERE v/uid/value = '{uid}'"
+    );
+    let uri = format!(
+        "{BASE}/query/aql?q={}&ehr_id={ehr}",
+        urlencoding::encode(&q)
+    );
+    let (status, body) = send(app, "GET", &uri, "root", Some("TREAT"), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let mut answer: Value = serde_json::from_str(&body).expect("a RESULT_SET");
+    let rows = answer["rows"].as_array_mut().expect("rows");
+    rows.iter_mut().map(|row| row[0].take()).collect()
+}
+
 /// `GET uri` as `user` asking for `accept`: the status, headers and body.
 async fn read(
     app: &Router,
@@ -201,18 +219,17 @@ async fn the_directives_round_trip_through_the_reads() {
     assert!(headers.contains_key(header::LAST_MODIFIED));
     assert!(!headers.contains_key(header::LOCATION));
 
-    let (_, _, by_version) = read_json(&app, &format!("{current}/{uid}"), "root").await;
-    assert_eq!(by_version, access);
+    assert_eq!(
+        queried_version(&app, &ehr, &uid).await,
+        [access.clone()],
+        "a query answers one version whole"
+    );
     let vo = uid.split("::").next().expect("object id").to_owned();
-    let (_, _, first) = read_json(
-        &app,
-        &format!("{current}/{vo}::{DEFAULT_SYSTEM_ID}::1"),
-        "root",
-    )
-    .await;
+    let first = queried_version(&app, &ehr, &format!("{vo}::{DEFAULT_SYSTEM_ID}::1")).await;
+    assert_eq!(first.len(), 1, "{first:?}");
     assert!(
-        first.get("settings").is_none(),
-        "the default carries none: {first}"
+        first[0].get("settings").is_none(),
+        "the default carries none: {first:?}"
     );
 
     let versioned = format!("{EXT}/ehr/{ehr}/versioned_ehr_access/revision_history");
@@ -261,11 +278,12 @@ async fn an_absent_target_is_404() {
         format!("{EXT}/ehr/{NOBODY}/ehr_access"),
         format!("{EXT}/ehr/{NOBODY}/versioned_ehr_access/revision_history"),
         format!("{EXT}/ehr/{ehr}/ehr_access?version_at_time=2000-01-01T00:00:00Z"),
-        format!("{EXT}/ehr/{ehr}/ehr_access/{NOBODY}::{DEFAULT_SYSTEM_ID}::1"),
     ] {
         let (status, _, body) = read(&app, &uri, "root", "application/json").await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{uri}: {body}");
     }
+    let absent = format!("{NOBODY}::{DEFAULT_SYSTEM_ID}::1");
+    assert!(queried_version(&app, &ehr, &absent).await.is_empty());
 }
 
 /// The access evaluator guards the reads: a consent deny naming Dr B refuses

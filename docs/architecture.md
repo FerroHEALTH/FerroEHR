@@ -1146,10 +1146,7 @@ which is what makes an optional stage safe to disable:
    `GET {extensions}/ehr/{ehr_id}/ehr_access` and
    `…/versioned_ehr_access/revision_history`, or every version through AQL
    (`VERSION v[ALL_VERSIONS] CONTAINS EHR_ACCESS a`), and replace them with
-   `PUT {extensions}/ehr/{ehr_id}/ehr_access`, since ITS-REST 1.1.0 has no
-   `EHR_ACCESS` operation (#5517). The `PUT` commits the one-version
-   CONTRIBUTION the contribution route would, so both writes meet one writer
-   gate. The reads are shaped on the `EHR_STATUS`
+   a CONTRIBUTION, since ITS-REST 1.1.0 has no `EHR_ACCESS` operation (#5517). The reads are shaped on the `EHR_STATUS`
    and `VERSIONED_EHR_STATUS` operations and run their handlers, generic over
    the RM class (`api::ehr::ehr_access`, `service::ehr::object`), behind the
    same `guarded_dispatch`; a read that carries the settings is canonical

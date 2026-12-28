@@ -16,7 +16,6 @@
 //! delay withholds from the person, and, for a gate-keeper, one a rule outside
 //! the settings refuses them. No openEHR spec governs this: our own design.
 
-use openehr_base::serde_support::OpenSubtype;
 use openehr_rm::draft::access_control::access_control::access_data_scope::AccessDataScope;
 use openehr_rm::draft::access_control::access_control::access_directive_settings::AccessDirectiveSettings;
 use openehr_rm::draft::access_control::terminology::Refusal;
@@ -29,24 +28,30 @@ use crate::service::FerroEhrService;
 use crate::service::ehr::access_settings::EhrAccessSettings;
 use crate::service::ehr::access_view::SettingsView;
 use crate::storage::access_facts::{self, HeadFacts};
+use crate::versioning::Kind;
+use crate::versioning::audit::AuditInput;
+use crate::versioning::body::Body;
+use crate::versioning::change::Change;
 
 impl FerroEhrService {
-    /// The positions of the directives of `settings`, about to be written to
-    /// `ehr_id`, that name a category and cover no composition now.
+    /// The positions of the directives of an `EHR_ACCESS` among `changes`, about
+    /// to be written to `ehr_id`, that name a category and cover no composition
+    /// now.
     ///
     /// Nothing for a caller who does not read the settings in
     /// force, whom the write refuses.
     ///
     /// # Errors
     /// [`ServiceError`] when the store cannot be read.
-    pub async fn directives_covering_nothing(
+    pub(in crate::service) async fn directives_covering_nothing(
         &self,
         ehr_id: EhrId,
-        settings: &OpenSubtype,
+        changes: &[(AuditInput, Change)],
     ) -> Result<Vec<usize>, ServiceError> {
         // NOTE: our own design, settings that do not read cover nothing here; the write refuses them.
-        let Ok(settings) = serde_json::to_value(settings)
-            .and_then(serde_json::from_value::<AccessDirectiveSettings>)
+        let Some(settings) = changes
+            .iter()
+            .find_map(|(_, change)| written_settings(change))
         else {
             return Ok(Vec::new());
         };
@@ -136,4 +141,18 @@ const fn told_of(outcome: Outcome) -> bool {
                 | Refusal::ConsentRequired
         ),
     }
+}
+
+/// The access directive settings of the `EHR_ACCESS` version `change` writes;
+/// `None` for any other change and for settings that do not read.
+fn written_settings(change: &Change) -> Option<AccessDirectiveSettings> {
+    let (Change::Create { kind, body, .. } | Change::Modify { kind, body, .. }) = change else {
+        return None;
+    };
+    let settings = match body {
+        Body::EhrAccess(access) => serde_json::to_value(access.settings.as_ref()?).ok()?,
+        Body::Canonical(draft) if *kind == Kind::EhrAccess => draft.get("settings")?.clone(),
+        _ => return None,
+    };
+    serde_json::from_value(settings).ok()
 }

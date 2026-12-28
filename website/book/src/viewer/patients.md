@@ -773,9 +773,8 @@ and binds everyone, with its kind, its effect and an optional period from
 one day to another in the site's time zone. A restriction and an opt-out
 always deny. Every other part of a kept directive stays as stored. The
 **Note** is the version's audit description. **Commit version N** sends the
-settings with `If-Match` naming the version the form showed, change type
-modification (`PUT /ehr/{ehr_id}/ehr_access` below the extensions path, the
-CDR's own extension; no ITS-REST endpoint governs it). When someone
+settings as a contribution over the version the form showed, change type
+modification (`POST /ehr/{ehr_id}/contribution`). When someone
 committed newer settings since the form opened, the form keeps your input
 and says so; any other refusal shows the CDR's status.
 

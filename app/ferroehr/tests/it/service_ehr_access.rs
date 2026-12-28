@@ -1153,36 +1153,13 @@ async fn only_the_controller_sets_or_clears_the_marking() {
     );
 }
 
-/// Replaces, as `caller`, the whole `EHR_ACCESS` with one carrying
-/// `settings` over the current version `preceding`, through the PUT write.
-async fn put(
-    svc: &FerroEhrService,
-    ehr_id: EhrId,
-    caller: &Caller,
-    preceding: u32,
-    settings: &Value,
-) -> Result<String, ServiceError> {
-    let contribution = access_contribution(svc, ehr_id, caller, preceding, settings).await;
-    let version = &contribution["versions"][0];
-    let mut request = WriteRequest::new(
-        serde_json::from_value(version["data"].clone()).expect("the EHR_ACCESS body decodes"),
-    );
-    request.preceding = Some(
-        serde_json::from_value(version["preceding_version_uid"].clone())
-            .expect("the preceding version uid decodes"),
-    );
-    let committer = serde_json::from_value(placeholder(caller)).expect("the committer decodes");
-    let meta = as_caller(caller, svc.replace_ehr_access(ehr_id, request, committer)).await?;
-    Ok(meta.uid)
-}
-
-/// The PUT write carries the marking as the contribution path does. The
-/// draft access control, The Decision Procedure, Reading and Writing the
+/// A CONTRIBUTION carries the marking it leaves out. The draft access
+/// control, The Decision Procedure, Reading and Writing the
 /// Settings, item 2: a version from anyone but the controller "MUST carry
-/// them unchanged", so a subject's PUT that sends no marking keeps the
+/// them unchanged", so a subject's version that sends no marking keeps the
 /// stored one, and one that clears it is refused `403` (#7894).
 #[tokio::test]
-async fn a_put_without_the_marking_keeps_the_stored_marking() {
+async fn a_version_without_the_marking_keeps_the_stored_marking() {
     let (_db, svc, ehr_id, guardian) = setup().await;
     write(
         &svc,
@@ -1193,16 +1170,16 @@ async fn a_put_without_the_marking_keeps_the_stored_marking() {
     )
     .await
     .expect("the controller sets the marking");
-    put(&svc, ehr_id, &subject(), 2, &kept(guardian))
+    write(&svc, ehr_id, &subject(), 2, &kept(guardian))
         .await
-        .expect("the subject's PUT without the marking commits");
+        .expect("the subject's version without the marking commits");
     assert_eq!(
         current_marking(&svc, ehr_id).await,
         Some(Confidentiality::Restricted),
-        "a PUT without the marking carries the stored one"
+        "a version without the marking carries the stored one"
     );
     forbidden(
-        &put(&svc, ehr_id, &subject(), 3, &marked(kept(guardian), "N")).await,
-        "the subject clearing the marking through the PUT",
+        &write(&svc, ehr_id, &subject(), 3, &marked(kept(guardian), "N")).await,
+        "the subject clearing the marking",
     );
 }

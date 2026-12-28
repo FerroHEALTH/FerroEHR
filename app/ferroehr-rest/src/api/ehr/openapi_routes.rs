@@ -458,7 +458,7 @@ guarded_handler! {
             answers::RestrictedRead
         )
     )]
-    ehr_status_get_by_version_id => super::ehr_status::get_by_version_id::<EhrStatus>
+    ehr_status_get_by_version_id => super::ehr_status::get_by_version_id
 }
 
 guarded_handler! {
@@ -3213,6 +3213,12 @@ guarded_handler! {
                      description = "OUR EXTENSION (no openEHR spec governs it): how many \
                                     codes of the commit nobody could check, as \
                                     `not-checked=<count>`; absent when there is none."),
+                    ("covers-nothing" = String,
+                     description = "OUR EXTENSION: the directives of the EHR_ACCESS \
+                                    this CONTRIBUTION commits that name a category of \
+                                    data and cover no composition of the record now, \
+                                    as `directives[0], directives[2]`; absent when \
+                                    there is none."),
                     ("Link" = String,
                      description = "OUR EXTENSION: one link per version with such \
                                     codes, to their list, with \

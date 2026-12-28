@@ -85,3 +85,23 @@ pub(crate) fn set_record_notices(resp: &mut Response, notices: RecordNotices) {
         resp.headers_mut().insert(H_NOTICES, value);
     }
 }
+
+/// The header of a commit of access settings that names the directives covering
+/// nothing now, by their place in the settings. No openEHR spec governs it:
+/// our own design (#8158).
+const H_COVERS_NOTHING: &str = "covers-nothing";
+
+/// Set the [`H_COVERS_NOTHING`] header of the commit `meta` describes, as
+/// `directives[0], directives[2]`; a commit with no such directive sets none.
+pub(crate) fn set_covers_nothing(resp: &mut Response, meta: &ResourceMeta) {
+    let named: Vec<String> = meta
+        .uncovering
+        .iter()
+        .map(|at| format!("directives[{at}]"))
+        .collect();
+    if !named.is_empty()
+        && let Ok(value) = HeaderValue::from_str(&named.join(", "))
+    {
+        resp.headers_mut().insert(H_COVERS_NOTHING, value);
+    }
+}

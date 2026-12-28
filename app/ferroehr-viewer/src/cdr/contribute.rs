@@ -283,11 +283,11 @@ impl Cdr {
     /// `412` of a replaced version that is no longer the latest and the
     /// `422` of content a template refuses, and the errors of the call. The
     /// CDR then committed none of the versions.
-    pub async fn commit_contribution(
+    pub async fn commit_contribution<T: serde::Serialize + Sync>(
         &self,
         credential: &Credential,
         ehr_id: Uuid,
-        contribution: &NewContribution,
+        contribution: &NewContribution<T>,
     ) -> Result<(), CdrError> {
         let mut request = Request::new(Method::POST, format!("/ehr/{ehr_id}/contribution"));
         request

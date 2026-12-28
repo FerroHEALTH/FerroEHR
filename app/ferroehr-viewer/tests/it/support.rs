@@ -501,6 +501,29 @@ impl Viewer {
         Ok(())
     }
 
+    /// Mounts the query that reads the version `uid` of a record's access
+    /// settings: it holds `access` in the lifecycle state `state`.
+    pub(crate) async fn serve_access_version(
+        &self,
+        uid: &str,
+        state: VersionLifecycleState,
+        access: &impl Serialize,
+    ) {
+        let access = serde_json::to_string(access).expect("the settings");
+        let set = format!(
+            r#"{{"q":"","rows":[["{uid}","{}",{access}]]}}"#,
+            state.code()
+        );
+        Mock::given(method("POST"))
+            .and(path("/ferroehr/rest/openehr/v1/query/aql"))
+            .and(body_string_contains("CONTAINS EHR_ACCESS a"))
+            .and(body_string_contains(uid))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(set, "application/json"))
+            .with_priority(1)
+            .mount(&self.cdr)
+            .await;
+    }
+
     /// Mounts the version at `at` as an `ORIGINAL_VERSION` in the lifecycle
     /// state `state`.
     pub(crate) async fn serve_state(&self, at: &str, state: VersionLifecycleState) {

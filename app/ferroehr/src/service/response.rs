@@ -75,6 +75,9 @@ pub struct ResourceMeta {
     /// with how many ([`crate::versioning::notice`]); empty for a read. The
     /// protocol adapter counts them in a header and links their lists.
     pub not_checked: Vec<(String, usize)>,
+    /// The directives of the access settings a commit wrote that name a category
+    /// of data and cover nothing now, by their place in the settings (#8158).
+    pub uncovering: Vec<usize>,
     /// What an answer that opens a record tells of the whole of it; nothing on
     /// any other. The protocol adapter names it in a header.
     pub notices: Option<Box<RecordNotices>>,
@@ -95,6 +98,7 @@ impl ResourceMeta {
             version_item_tags: None,
             redacted: false,
             not_checked: Vec::new(),
+            uncovering: Vec::new(),
             notices: None,
         }
     }
@@ -125,6 +129,13 @@ impl ResourceMeta {
             .filter(|committed| committed.not_checked > 0)
             .map(|committed| (committed.version_uid(), committed.not_checked))
             .collect();
+        self
+    }
+
+    /// Attach the directives a commit wrote that cover nothing now.
+    #[must_use]
+    pub fn with_uncovering(mut self, directives: Vec<usize>) -> Self {
+        self.uncovering = directives;
         self
     }
 

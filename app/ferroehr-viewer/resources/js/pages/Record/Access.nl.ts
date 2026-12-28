@@ -128,7 +128,6 @@ export const access: typeof en.access = {
     reasonErrors: {
         reason: 'Zeg waarom de instellingen veranderen.',
         reasonLength: 'Houd de notitie onder 500 tekens.',
-        reasonText: 'De notitie bevat letters zonder accenten, cijfers en leestekens, en geen dubbel aanhalingsteken.',
     } as Record<string, string>,
 };
 

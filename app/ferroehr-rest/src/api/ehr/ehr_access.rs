@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The `EHR_ACCESS` reads and its replacement, **our own extension**.
+//! The `EHR_ACCESS` reads, **our own extension**.
 //!
 //! They carry an EHR's access directives over the wire, so that another
-//! product can read the directives a CONTRIBUTION wrote, exchange them
-//! (#5517) and replace them in one write.
+//! product can read the directives a CONTRIBUTION wrote and exchange them
+//! (#5517). A CONTRIBUTION is the one write of them, and AQL reads an earlier
+//! version (`VERSION v[ALL_VERSIONS] CONTAINS EHR_ACCESS a`).
 //!
 //! An EHR holds exactly one `EHR_ACCESS`, versioned "via the normal
 //! mechanism" (RM ehr `master04-ehr_package.adoc` §EHR Access; EHR class
@@ -15,50 +16,24 @@
 //! mounted under the extensions root and shaped on the ITS-REST `EHR_STATUS`
 //! and `VERSIONED_EHR_STATUS` operations (`docs/specs/openehr/ITS-REST/`
 //! `specifications/docs/ehr/`): the same paths below the EHR, the same
-//! `version_at_time` and `version_uid` addressing, the weak `ETag` and
+//! `version_at_time` addressing, the weak `ETag` and
 //! `Last-Modified`. Each route runs the `EHR_STATUS` handler of its shape for
 //! [`EhrAccess`]. A read that carries the `EHR_ACCESS` itself is canonical
 //! JSON only, since canonical XML maps only published classes and no
 //! published class defines the settings; its revision history is canonical JSON
 //! or XML by `Accept`.
-//!
-//! The replacement (`PUT /ehr/{ehr_id}/ehr_access`) is shaped on the
-//! ITS-REST `EHR_STATUS` update: `If-Match` names the current version, the
-//! committal headers are merged into the commit, and `Prefer` chooses the
-//! answer. It commits the one-version CONTRIBUTION the contribution route
-//! would, with the committer the server writes for the caller, so both
-//! writes meet one `EHR_ACCESS` writer gate and give one set of refusals.
-//!
-//! A directive may name data by category, which the deployment's category map
-//! reads, so one can cover nothing in a record. The
-//! replacement names the directives that cover nothing in its
-//! `covers-nothing` header (#8158,
-//! [`ferroehr::service::ehr::access_coverage`]).
 
-use axum::response::Response;
-use ferroehr::error::ServiceError;
-use ferroehr::service::ehr::object::EhrObject;
-use http::{HeaderValue, StatusCode};
-use openehr_its::rest::generated::ehr::EhrStatusUpdateParams;
-use openehr_its::rest::runtime::ApiError;
 use openehr_rm::prelude::EhrAccess;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
-use crate::api::RequestParts;
 use crate::api::guarded_handler;
 use crate::api::refusals::{NO_CREDENTIAL, ResponseMap, SpecProfileConflict, json_responses};
-use crate::negotiate;
-use crate::overview::error::RestError;
-use crate::overview::negotiate::resource::{Stored, Tree};
-use crate::overview::negotiate::{WireFormat, content_type_format};
-use crate::overview::version_id::{parse_ehr_id, require_if_match};
 use crate::state::AppState;
 
 /// The `EHR_ACCESS` routes, mounted beside the openEHR base path.
 pub(crate) fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
-        .routes(routes!(ehr_access_get_at_time, ehr_access_update))
-        .routes(routes!(ehr_access_get_by_version_id))
+        .routes(routes!(ehr_access_get_at_time))
         .routes(routes!(versioned_ehr_access_revision_history))
 }
 
@@ -75,15 +50,14 @@ impl utoipa::IntoResponses for EhrAccessRefusal {
         json_responses(&[
             (
                 400,
-                "`ehr_id` is not a UUID, `version_uid` is not an OBJECT_VERSION_ID, or \
-                 `version_at_time` is not an extended ISO 8601 date-time.",
+                "`ehr_id` is not a UUID, or `version_at_time` is not an extended ISO 8601 date-time.",
             ),
             (401, NO_CREDENTIAL),
             (403, READ_REFUSED),
             (
                 404,
                 "No such EHR, an EHR an EHDS restriction or opt-out hides from the \
-                 caller, or no EHR_ACCESS version at the addressed version or instant.",
+                 caller, or no EHR_ACCESS version at the addressed instant.",
             ),
             (
                 406,
@@ -127,33 +101,6 @@ guarded_handler! {
 }
 
 guarded_handler! {
-    /// Read the `EHR_ACCESS` of an EHR at a version
-    /// (`GET /ehr/{ehr_id}/ehr_access/{version_uid}`). **Our own extension**
-    /// (module docs).
-    #[utoipa::path(
-        get, path = "/ehr/{ehr_id}/ehr_access/{version_uid}", tag = "EHR_ACCESS",
-        params(
-            ("ehr_id" = String, Path, description = "The EHR, by `EHR.ehr_id.value`."),
-            ("version_uid" = String, Path,
-             description = "The version, its full `object_id::creating_system_id::\
-                            version_tree_id`; one naming another system is `404`.")
-        ),
-        responses(
-            (status = 200, description = "The bare EHR_ACCESS of that version, its \
-                                          weak `ETag` and its `Last-Modified`.",
-             headers(("redacted" = String, description = "`marking` when the \
-                      caller is a gate-keeper who is not the subject, who reads the \
-                      settings without their marking and a version without its \
-                      `signature`.")),
-             body = serde_json::Value),
-            EhrAccessRefusal,
-            SpecProfileConflict
-        )
-    )]
-    ehr_access_get_by_version_id => super::ehr_status::get_by_version_id::<EhrAccess>
-}
-
-guarded_handler! {
     /// Read the revision history of an EHR's `EHR_ACCESS`
     /// (`GET /ehr/{ehr_id}/versioned_ehr_access/revision_history`). **Our own
     /// extension** (module docs).
@@ -170,206 +117,4 @@ guarded_handler! {
     )]
     versioned_ehr_access_revision_history =>
         super::versioned_ehr_status::revision_history::<EhrAccess>
-}
-
-/// The response header of a settings write that names the directives covering
-/// nothing now, by their place in the written settings. No openEHR spec
-/// governs it: our own design (#8158).
-const H_COVERS_NOTHING: &str = "covers-nothing";
-
-/// `resp`, the answer of a settings write, naming the directives at
-/// `positions` as covering nothing.
-fn naming_uncovering(mut resp: Response, positions: &[usize]) -> Response {
-    if !positions.is_empty() {
-        let named: Vec<String> = positions
-            .iter()
-            .map(|at| format!("directives[{at}]"))
-            .collect();
-        if let Ok(value) = HeaderValue::from_str(&named.join(", ")) {
-            resp.headers_mut().insert(H_COVERS_NOTHING, value);
-        }
-    }
-    resp
-}
-
-/// The answers the `EHR_ACCESS` replacement can give besides its `200` and
-/// `204`, as one response map for the OpenAPI document.
-struct EhrAccessWriteRefusal;
-
-impl utoipa::IntoResponses for EhrAccessWriteRefusal {
-    fn responses() -> ResponseMap {
-        json_responses(&[
-            (
-                400,
-                "`ehr_id` is not a UUID, `If-Match` is absent or not a version uid, or \
-                 the body is not an EHR_ACCESS.",
-            ),
-            (401, NO_CREDENTIAL),
-            (
-                403,
-                "The caller is neither an administrator nor a gate-keeper of the \
-                 current settings, changes the controller's marking or exclusions, \
-                 states a committer who is not the caller, or the role, scope or ABAC \
-                 layer refuses the write.",
-            ),
-            (
-                404,
-                "No such EHR, an EHR an EHDS restriction or opt-out hides from the \
-                 caller, or an EHR with no EHR_ACCESS.",
-            ),
-            (
-                406,
-                "The `Accept` header wins canonical XML, which no class maps the \
-                 settings to.",
-            ),
-            (
-                412,
-                "`If-Match` does not name the current EHR_ACCESS version. The answer \
-                 carries the current version's `ETag` and `Last-Modified`.",
-            ),
-            (
-                415,
-                "The `Content-Type` is not `application/json`: a Simplified Format, or \
-                 canonical XML, which no class maps the settings from.",
-            ),
-            (
-                422,
-                "The body parses and breaks the reference model or the access \
-                 settings' rules.",
-            ),
-        ])
-    }
-}
-
-guarded_handler! {
-    /// Replace the `EHR_ACCESS` of an EHR (`PUT /ehr/{ehr_id}/ehr_access`).
-    /// **Our own extension** (module docs).
-    #[utoipa::path(
-        put, path = "/ehr/{ehr_id}/ehr_access", tag = "EHR_ACCESS",
-        params(
-            ("ehr_id" = String, Path, description = "The EHR, by `EHR.ehr_id.value`."),
-            ("If-Match" = String, Header,
-             description = "The current EHR_ACCESS version uid, double-quoted, or the \
-                            weak `W/\"…\"` form the reads emit. It becomes the new \
-                            version's `preceding_version_uid`."),
-            ("Prefer" = Option<String>, Header,
-             description = "`return=minimal` (the default, `204`), \
-                            `return=identifier` (`200` with `{\"uid\"}`) or \
-                            `return=representation` (`200` with the EHR_ACCESS)."),
-            ("openehr-version" = Option<String>, Header,
-             description = "Committal metadata for the new version, as on the \
-                            ITS-REST `EHR_STATUS` update."),
-            ("openehr-audit-details" = Option<String>, Header,
-             description = "Committal AUDIT_DETAILS, as on the ITS-REST `EHR_STATUS` \
-                            update. `change_type` defaults to `251|modification|`; \
-                            a stated committer who is not the caller is `403`.")
-        ),
-        request_body(content = serde_json::Value, content_type = "application/json",
-                     description = "The whole EHR_ACCESS, its `settings` the \
-                                    `ACCESS_DIRECTIVE_SETTINGS` of the EHR's \
-                                    directives."),
-        responses(
-            (status = 200, description = "Replaced, with the identifier or the \
-                                          EHR_ACCESS the `Prefer` header asked for. \
-                                          `ETag`, `Last-Modified` and `Location` name \
-                                          the new version.",
-             headers(("covers-nothing" = String, description = "The directives \
-                      that name a category of data and cover no composition of the \
-                      record now, as `directives[0], directives[2]`; absent when \
-                      there is none.")),
-             body = serde_json::Value),
-            (status = 204, description = "Replaced. `ETag`, `Last-Modified` and \
-                                          `Location` name the new version.",
-             headers(("covers-nothing" = String, description = "The directives \
-                      that name a category of data and cover no composition of the \
-                      record now, as `directives[0], directives[2]`; absent when \
-                      there is none."))),
-            EhrAccessWriteRefusal,
-            SpecProfileConflict
-        )
-    )]
-    ehr_access_update => update
-}
-
-/// The `ehr_access_update` operation.
-async fn update(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
-    let h = &parts.headers;
-    // NOTE: our own design, EHR_ACCESS is an extension, so its `Location` names the
-    // extensions root, as PARTY_RELATIONSHIP's does (#4330).
-    let base = state.config().api.extensions_path();
-    crate::formats::dispatch::guard_non_templated(h)?;
-    super::refuse_unmapped_xml::<EhrAccess>(h)?;
-    if content_type_format(h) != Some(WireFormat::CanonicalJson) {
-        return Err(RestError::from(ApiError::UnsupportedMediaType(
-            "the EHR_ACCESS settings are of a scheme no canonical-XML class maps, so this \
-             operation accepts application/json only"
-                .to_owned(),
-        )));
-    }
-    let p = parts.decode(
-        EhrStatusUpdateParams::from_request,
-        EhrStatusUpdateParams::PARAMS,
-    )?;
-    let ehr_id = parse_ehr_id(&p.ehr_id)?;
-    let body = negotiate::decode::rm_value::<EhrAccess>(h, &parts.body)?;
-    let uncovering = match &body.settings {
-        Some(settings) => {
-            state
-                .backend()
-                .directives_covering_nothing(ehr_id, settings)
-                .await?
-        }
-        None => Vec::new(),
-    };
-    let committer =
-        ferroehr::versioning::committer::request_committer(state.config().api.system_id());
-    let request = crate::overview::committal::write_request(
-        h,
-        committer.clone(),
-        body,
-        Some(require_if_match(&p.if_match)?),
-    )?;
-    match state
-        .backend()
-        .replace_ehr_access(ehr_id, request, committer)
-        .await
-    {
-        Ok(meta) => {
-            let stored = Stored {
-                headers: h,
-                base_path: &base,
-                tree: Tree::Ehr,
-                segment: Some("ehr_access"),
-                statuses: (StatusCode::NO_CONTENT, StatusCode::OK),
-                meta: Some(&meta),
-            };
-            let resp = stored
-                .answer(|| async {
-                    let written =
-                        super::written_object(&state, ehr_id, EhrObject::Access, &meta).await?;
-                    Ok(negotiate::body::respond_rm::<EhrAccess>(
-                        h,
-                        StatusCode::OK,
-                        &written,
-                        openehr_its::xml::LOCATABLE_ROOT,
-                    ))
-                })
-                .await;
-            Ok(naming_uncovering(resp, &uncovering))
-        }
-        Err(e @ ServiceError::VersionConflict(_)) => {
-            let meta = state
-                .backend()
-                .ehr_object_latest_meta(ehr_id, EhrObject::Access)
-                .await
-                .ok()
-                .flatten();
-            Ok(negotiate::resource::error_with_meta(
-                crate::overview::service_error::api_error(e),
-                meta.as_ref(),
-                Tree::Ehr,
-            ))
-        }
-        Err(e) => Err(RestError::from(e)),
-    }
 }

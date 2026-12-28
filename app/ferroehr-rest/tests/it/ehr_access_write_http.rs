@@ -1,19 +1,16 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The `EHR_ACCESS` replacement at the wire: FerroEHR's own extension
-//! `PUT {extensions}/ehr/{ehr_id}/ehr_access`, shaped on the ITS-REST
-//! `EHR_STATUS` update, since ITS-REST 1.1.0 publishes no `EHR_ACCESS`
-//! write. It commits the one-version CONTRIBUTION the contribution route
-//! would, so it meets the same writer gate. One case per answer: the write,
-//! a stale or absent `If-Match`, an absent EHR, a caller who is no
-//! gate-keeper, and a body that is no `EHR_ACCESS` or breaks the settings'
-//! rules. The route and its refusals are our own design.
+//! The `EHR_ACCESS` write at the wire: a one-version CONTRIBUTION
+//! (`POST /ehr/{ehr_id}/contribution`), since ITS-REST 1.1.0 publishes no
+//! `EHR_ACCESS` write. One case per answer: the write, a stale or absent
+//! preceding version, an absent EHR, a caller who is no gate-keeper, and a body
+//! that is no `EHR_ACCESS` or breaks the settings' rules. The writer gate and
+//! its refusals are our own design.
 
 use axum::Router;
-use axum::body::Body;
 use ferroehr::service::DEFAULT_SYSTEM_ID;
-use http::{HeaderMap, Request, StatusCode, header};
+use http::{HeaderMap, StatusCode, header};
 use serde_json::{Value, json};
 
 use crate::access_evaluator_http::{app_with, credential, directive, naming, send};
@@ -67,25 +64,48 @@ pub(crate) fn ehr_access(settings: &Value) -> Value {
     })
 }
 
-/// `user`'s `PUT` of `body` as `content_type` over the version `if_match`
-/// (none when `None`), asking for `prefer`.
-async fn put(
+/// The CONTRIBUTION by which `committer` commits `access` over the version
+/// `preceding`.
+pub(crate) fn contribution_of(access: &Value, preceding: &str, committer: &Value) -> Value {
+    let ehr = json!({ "ehr_access": { "id": { "value": "" } } });
+    let mut set = crate::ehr_access_gate::access_contribution_over(&ehr, &Value::Null, 1, "root");
+    set["audit"]["committer"] = committer.clone();
+    let version = &mut set["versions"][0];
+    version["commit_audit"]["committer"] = committer.clone();
+    version["preceding_version_uid"]["value"] = json!(preceding);
+    version["data"] = access.clone();
+    set
+}
+
+/// `user`'s CONTRIBUTION of `body`, sent as `content_type`.
+async fn contribute(
     app: &Router,
     ehr: &str,
     user: &str,
-    if_match: Option<&str>,
-    prefer: &str,
     (content_type, body): (&str, String),
 ) -> (StatusCode, HeaderMap, String) {
-    let mut request = Request::put(format!("{EXT}/ehr/{ehr}/ehr_access"))
-        .header(header::AUTHORIZATION, credential(user))
-        .header(header::ACCEPT, "application/json")
+    let request = common::req("POST", format!("{BASE}/ehr/{ehr}/contribution"))
+        .auth(credential(user))
         .header(header::CONTENT_TYPE, content_type)
-        .header("Prefer", prefer);
-    if let Some(uid) = if_match {
-        request = request.header(header::IF_MATCH, format!("\"{uid}\""));
-    }
-    common::send(app, request.body(Body::from(body)).unwrap()).await
+        .body(body)
+        .build();
+    common::send(app, request).await
+}
+
+/// `user`'s commit of an `EHR_ACCESS` with `settings` over `preceding`.
+async fn commit(
+    app: &Router,
+    ehr: &str,
+    user: &str,
+    preceding: &str,
+    settings: &Value,
+) -> (StatusCode, HeaderMap, String) {
+    let set = contribution_of(
+        &ehr_access(settings),
+        preceding,
+        &crate::ehr_access_gate::committer(user),
+    );
+    contribute(app, ehr, user, ("application/json", set.to_string())).await
 }
 
 /// The version `n` of the `EHR_ACCESS` whose versioned object is `vo`.
@@ -112,47 +132,19 @@ async fn newest(app: &Router, ehr: &str) -> Value {
         .remove(0)
 }
 
-/// The controller replaces the settings: the answer names the new version in
-/// its `ETag` and its `Location` under the extensions root, the read returns
-/// the settings unchanged, and the version's committer is the caller the
-/// server knows. `return=representation` answers the `EHR_ACCESS`.
+/// The controller replaces the settings: the read returns them unchanged, and
+/// the version's committer is the caller the server knows.
 #[tokio::test]
 async fn the_controller_replaces_the_settings() {
     let (_db, pool, _svc, app) = Box::pin(app()).await;
     let (ehr, vo) = new_ehr(&app).await;
     let root = common::basic_person(&pool, "root").await;
     let settings = common::access_settings("open", &[root]);
-    let body = ehr_access(&settings).to_string();
-    let (status, headers, answer) = put(
-        &app,
-        &ehr,
-        "root",
-        Some(&version(&vo, 1)),
-        "return=minimal",
-        ("application/json", body),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{answer}");
-    let second = version(&vo, 2);
-    assert_eq!(
-        headers.get(header::ETAG).and_then(|v| v.to_str().ok()),
-        Some(format!("W/\"{second}\"").as_str())
-    );
-    assert_eq!(
-        headers.get(header::LOCATION).and_then(|v| v.to_str().ok()),
-        Some(format!("{EXT}/ehr/{ehr}/ehr_access/{second}").as_str())
-    );
-    assert!(headers.contains_key(header::LAST_MODIFIED));
+    let (status, _, answer) = commit(&app, &ehr, "root", &version(&vo, 1), &settings).await;
+    assert_eq!(status, StatusCode::CREATED, "{answer}");
 
-    let (status, body) = send(
-        &app,
-        "GET",
-        &format!("{EXT}/ehr/{ehr}/ehr_access"),
-        "root",
-        None,
-        None,
-    )
-    .await;
+    let uri = format!("{EXT}/ehr/{ehr}/ehr_access");
+    let (status, body) = send(&app, "GET", &uri, "root", None, None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let read: Value = serde_json::from_str(&body).expect("JSON");
     assert_eq!(
@@ -161,26 +153,12 @@ async fn the_controller_replaces_the_settings() {
     );
 
     let written = newest(&app, &ehr).await;
-    assert_eq!(written["version_uid"], json!(second));
+    assert_eq!(written["version_uid"], json!(version(&vo, 2)));
     assert_eq!(written["change_type"], json!("251"), "{written}");
     assert!(
         written["committer"].to_string().contains("root"),
         "the server's committer for root: {written}"
     );
-
-    let (status, _, answer) = put(
-        &app,
-        &ehr,
-        "root",
-        Some(&second),
-        "return=representation",
-        ("application/json", ehr_access(&settings).to_string()),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{answer}");
-    let answer: Value = serde_json::from_str(&answer).expect("JSON");
-    assert_eq!(answer["_type"], json!("EHR_ACCESS"), "{answer}");
-    assert_eq!(answer["settings"], settings);
 }
 
 /// A gate-keeper the current settings name replaces them, keeping itself
@@ -198,23 +176,10 @@ async fn a_gate_keeper_replaces_the_settings() {
     )
     .await;
     let settings = common::access_settings("restricted", &[nurse]);
-    let (status, headers, answer) = put(
-        &app,
-        &ehr,
-        "nurse",
-        Some(&version(&vo, 2)),
-        "return=minimal",
-        ("application/json", ehr_access(&settings).to_string()),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{answer}");
-    let third = version(&vo, 3);
-    assert_eq!(
-        headers.get(header::ETAG).and_then(|v| v.to_str().ok()),
-        Some(format!("W/\"{third}\"").as_str())
-    );
+    let (status, _, answer) = commit(&app, &ehr, "nurse", &version(&vo, 2), &settings).await;
+    assert_eq!(status, StatusCode::CREATED, "{answer}");
     let written = newest(&app, &ehr).await;
-    assert_eq!(written["version_uid"], json!(third));
+    assert_eq!(written["version_uid"], json!(version(&vo, 3)));
     assert!(
         written["committer"].to_string().contains("nurse"),
         "the server's committer for the nurse: {written}"
@@ -222,35 +187,23 @@ async fn a_gate_keeper_replaces_the_settings() {
     assert_eq!(written["settings"], settings);
 }
 
-/// An `If-Match` that names a version other than the current one is `412`
-/// with the current version's `ETag`, and an absent one is `400`. Nothing is
-/// committed.
+/// A preceding version other than the current one is `412`, and a modification
+/// that names none is `422`. Nothing is committed.
 #[tokio::test]
-async fn a_stale_or_absent_if_match_is_refused() {
+async fn a_stale_or_absent_preceding_version_is_refused() {
     let (_db, _pool, _svc, app) = Box::pin(app()).await;
     let (ehr, vo) = new_ehr(&app).await;
-    let body = || {
-        (
-            "application/json",
-            ehr_access(&common::access_settings("open", &[])).to_string(),
-        )
-    };
-    let (status, headers, answer) = put(
-        &app,
-        &ehr,
-        "root",
-        Some(&version(&vo, 7)),
-        "return=minimal",
-        body(),
-    )
-    .await;
+    let settings = common::access_settings("open", &[]);
+    let (status, _, answer) = commit(&app, &ehr, "root", &version(&vo, 7), &settings).await;
     assert_eq!(status, StatusCode::PRECONDITION_FAILED, "{answer}");
-    assert_eq!(
-        headers.get(header::ETAG).and_then(|v| v.to_str().ok()),
-        Some(format!("W/\"{}\"", version(&vo, 1)).as_str())
-    );
-    let (status, _, answer) = put(&app, &ehr, "root", None, "return=minimal", body()).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{answer}");
+    let committer = crate::ehr_access_gate::committer("root");
+    let mut set = contribution_of(&ehr_access(&settings), &version(&vo, 1), &committer);
+    if let Some(members) = set["versions"][0].as_object_mut() {
+        members.remove("preceding_version_uid");
+    }
+    let body = ("application/json", set.to_string());
+    let (status, _, answer) = contribute(&app, &ehr, "root", body).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{answer}");
     assert_eq!(versions(&app, &ehr).await, 1);
 }
 
@@ -258,23 +211,13 @@ async fn a_stale_or_absent_if_match_is_refused() {
 #[tokio::test]
 async fn an_absent_ehr_is_404() {
     let (_db, _pool, _svc, app) = Box::pin(app()).await;
-    let (status, _, answer) = put(
-        &app,
-        NOBODY,
-        "root",
-        Some(&version(NOBODY, 1)),
-        "return=minimal",
-        (
-            "application/json",
-            ehr_access(&common::access_settings("open", &[])).to_string(),
-        ),
-    )
-    .await;
+    let settings = common::access_settings("open", &[]);
+    let (status, _, answer) = commit(&app, NOBODY, "root", &version(NOBODY, 1), &settings).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{answer}");
 }
 
 /// A caller the current settings do not name a gate-keeper is refused with
-/// `403`, as the contribution route refuses them, and nothing is committed.
+/// `403`, and nothing is committed.
 #[tokio::test]
 async fn a_caller_who_is_no_gate_keeper_is_refused() {
     let (_db, pool, svc, app) = Box::pin(app()).await;
@@ -286,54 +229,36 @@ async fn a_caller_who_is_no_gate_keeper_is_refused() {
         common::access_settings("open", &[root]),
     )
     .await;
-    let (status, _, answer) = put(
-        &app,
-        &ehr,
-        "nurse",
-        Some(&version(&vo, 2)),
-        "return=minimal",
-        (
-            "application/json",
-            ehr_access(&common::access_settings("open", &[])).to_string(),
-        ),
-    )
-    .await;
+    let settings = common::access_settings("open", &[]);
+    let (status, _, answer) = commit(&app, &ehr, "nurse", &version(&vo, 2), &settings).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{answer}");
     assert!(answer.contains("gate-keeper"), "{answer}");
     assert_eq!(versions(&app, &ehr).await, 2);
 }
 
-/// A body that is no `EHR_ACCESS` is `400`, one in canonical XML is `415`,
-/// and settings whose directive names a party the store does not hold are
-/// `422`. Nothing is committed.
+/// A body that is no CONTRIBUTION is `400`, one in canonical XML is `415`, and
+/// settings whose directive names a party the store does not hold are `422`.
+/// Nothing is committed.
 #[tokio::test]
 async fn a_body_that_is_no_valid_ehr_access_is_refused() {
     let (_db, pool, _svc, app) = Box::pin(app()).await;
     let (ehr, vo) = new_ehr(&app).await;
-    let first = version(&vo, 1);
-    let (status, _, answer) = put(
-        &app,
-        &ehr,
-        "root",
-        Some(&first),
-        "return=minimal",
+    for (content_type, body, refused) in [
         (
             "application/json",
-            String::from("{\"_type\": \"EHR_ACCESS\""),
+            "{\"_type\": \"CONTRIBUTION\"",
+            StatusCode::BAD_REQUEST,
         ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{answer}");
-    let (status, _, answer) = put(
-        &app,
-        &ehr,
-        "root",
-        Some(&first),
-        "return=minimal",
-        ("application/xml", String::from("<ehr_access/>")),
-    )
-    .await;
-    assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE, "{answer}");
+        (
+            "application/xml",
+            "<contribution/>",
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        ),
+    ] {
+        let sent = (content_type, String::from(body));
+        let (status, _, answer) = contribute(&app, &ehr, "root", sent).await;
+        assert_eq!(status, refused, "{answer}");
+    }
 
     let nurse = common::basic_person(&pool, "nurse").await;
     let mut settings = common::access_settings("open", &[nurse]);
@@ -342,56 +267,10 @@ async fn a_body_that_is_no_valid_ehr_access_is_refused() {
         "permit",
         &json!({ "applies_to": naming(NOBODY.parse().expect("a UUID")) }),
     )]);
-    let (status, _, answer) = put(
-        &app,
-        &ehr,
-        "root",
-        Some(&first),
-        "return=minimal",
-        ("application/json", ehr_access(&settings).to_string()),
-    )
-    .await;
+    let (status, _, answer) = commit(&app, &ehr, "root", &version(&vo, 1), &settings).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{answer}");
     assert!(answer.contains(NOBODY), "the party is named: {answer}");
     assert_eq!(versions(&app, &ehr).await, 1);
-}
-
-/// A gate-keeper who hands the settings over may not read them any more, and
-/// the write they asked the representation of is stored: it is answered as one,
-/// with the version it made and without the settings (#8306).
-#[tokio::test]
-async fn a_replacement_its_writer_may_not_read_is_answered_as_stored() {
-    let (_db, pool, svc, app) = Box::pin(app()).await;
-    let (ehr, vo) = new_ehr(&app).await;
-    let nurse = common::basic_person(&pool, "nurse").await;
-    let successor = common::basic_person(&pool, "psychiatrist").await;
-    common::commit_access_settings(
-        &svc,
-        ehr.parse().expect("an EHR id"),
-        common::access_settings("open", &[nurse]),
-    )
-    .await;
-    let settings = common::access_settings("open", &[successor]);
-    let (status, headers, answer) = put(
-        &app,
-        &ehr,
-        "nurse",
-        Some(&version(&vo, 2)),
-        "return=representation",
-        ("application/json", ehr_access(&settings).to_string()),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{answer}");
-    assert_eq!(answer, "", "the settings are not theirs to read");
-    let third = version(&vo, 3);
-    let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
-    assert_eq!(header("etag"), Some(format!("W/\"{third}\"").as_str()));
-    assert!(
-        header("location").is_some_and(|at| at.ends_with(&third)),
-        "the version it made: {headers:?}"
-    );
-    assert_eq!(header("preference-applied"), Some("return=minimal"));
-    assert_eq!(versions(&app, &ehr).await, 3, "the replacement is stored");
 }
 
 /// A gate-keeper's CONTRIBUTION whose settings no longer name them is stored

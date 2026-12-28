@@ -23,12 +23,13 @@ use crate::db::acquire::acquire;
 use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
+use crate::service::admin::access_repair::SETTINGS;
 use crate::service::demographic::validate::Container;
 use crate::service::ehr::kind_rules::reject_duplicate_singleton;
 use crate::service::ehr::status::SubjectColumns;
 use crate::storage::version_repo::gate::{self, Ask, Gate, Shape};
 use crate::system_log::categories::AccessedContent;
-use crate::system_log::event::AccessDomain;
+use crate::system_log::event::{AccessDomain, EventActionCode};
 use crate::system_log::recorder::WriteFacts;
 use crate::versioning::Kind;
 use crate::versioning::attestation::PendingAttest;
@@ -133,6 +134,11 @@ pub(crate) async fn commit_version_set(
         changes.push(change);
     }
 
+    let uncovering = match ehr_id {
+        Some(ehr_id) => cx.directives_covering_nothing(ehr_id, &changes).await?,
+        None => Vec::new(),
+    };
+
     // Whether the set needs the content-write gate; the gate itself runs
     // INSIDE the commit transaction (`write_contribution`), under a row lock,
     // so no pre-transaction read can race a concurrent EHR_STATUS flip.
@@ -149,7 +155,7 @@ pub(crate) async fn commit_version_set(
         }
     }
 
-    let outcome = write_contribution(
+    let mut outcome = write_contribution(
         cx,
         ehr_id,
         party_only,
@@ -165,6 +171,8 @@ pub(crate) async fn commit_version_set(
         },
     )
     .await?;
+
+    outcome.uncovering = uncovering;
 
     // Meter the COMPOSITION versions this CONTRIBUTION landed, after the commit
     // (a rolled-back contribution counts nothing).
@@ -324,13 +332,26 @@ async fn write_contribution(
     if let Some(ehr_id) = ehr_id {
         check_writers(cx, &mut tx, ehr_id, &mut write).await?;
     }
-    let records = match ehr_id.filter(|_| by_object) {
+    let mut records = match ehr_id.filter(|_| by_object) {
         Some(ehr_id) => {
             cx.keep_hidden_references(&mut tx, ehr_id, &mut write.changes)
                 .await?
         }
         None => Vec::new(),
     };
+    if let Some(ehr_id) = ehr_id
+        && cx.audit_enabled()
+        && write
+            .changes
+            .iter()
+            .any(|(_, c)| c.kind() == Kind::EhrAccess)
+    {
+        // NOTE: our own design (#8361), a CONTRIBUTION names no settings in its own record, so the
+        // act is recorded beside it, and a replay after a restore finds what it withdrew.
+        let mut act = cx.mark_record(EventActionCode::Update, ehr_id, None, SETTINGS);
+        crate::system_log::stamp_origin(&mut act);
+        records.push(act);
+    }
     // NOTE: our own design (#6256), from here the set may land, so the request is
     // never run again, whatever its copies held.
     crate::policy_register::observed::wrote();

@@ -3,16 +3,19 @@
 
 //! A record's access settings over a `wiremock` CDR: the page reads the
 //! current `EHR_ACCESS` and its revision history from the CDR's extension
-//! routes and draws the directives of its `ACCESS_DIRECTIVE_SETTINGS`.
+//! routes and draws the directives of its `ACCESS_DIRECTIVE_SETTINGS`, and a
+//! save commits the next version as a contribution.
 
 use laravel::testing::MakesHttpRequests as _;
+use openehr_its::rest::generated::common::UpdateAudit;
+use openehr_its::rest::generated::ehr::NewContribution;
 use openehr_rm::draft::access_control::access_control::access_directive_settings::AccessDirectiveSettings;
 use openehr_rm::v1_2::data_types::text::dv_text::DvText;
 use openehr_rm::v1_2::ehr::ehr_access::EhrAccess;
 use openehr_term::codes::VersionLifecycleState;
 use serde::Serialize;
 use serde_json::value::RawValue;
-use wiremock::matchers::{header, headers, method, path};
+use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
@@ -23,6 +26,21 @@ const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
 /// The `EHR_ACCESS` of the invented EHR at the CDR.
 fn access_path() -> String {
     format!("/ferroehr/rest/extensions/v1/ehr/{EHR}/ehr_access")
+}
+
+/// Where the CDR takes a contribution to the invented EHR.
+fn contribution_path() -> String {
+    format!("/ferroehr/rest/openehr/v1/ehr/{EHR}/contribution")
+}
+
+/// The one contribution `viewer` sent the CDR.
+async fn contributed(viewer: &Viewer) -> NewContribution<EhrAccess> {
+    let received = viewer.cdr.received_requests().await.unwrap_or_default();
+    let sent = received
+        .iter()
+        .find(|request| request.url.path() == contribution_path())
+        .expect("the contribution");
+    serde_json::from_slice(&sent.body).expect("a contribution of an EHR_ACCESS")
 }
 
 /// The settings the fixture holds.
@@ -40,13 +58,8 @@ async fn serve_access(viewer: &Viewer) {
 /// [`serve_access`] with a version that holds `access`.
 async fn serve_access_of(viewer: &Viewer, access: &EhrAccess) {
     viewer.serve_record().await.expect("the record's reads");
-    Mock::given(method("GET"))
-        .and(path(format!("{}/{VERSION}", access_path())))
-        .respond_with(ResponseTemplate::new(200).set_body_json(access))
-        .mount(&viewer.cdr)
-        .await;
     viewer
-        .serve_queried_state(VERSION, VersionLifecycleState::Complete)
+        .serve_access_version(VERSION, VersionLifecycleState::Complete, access)
         .await;
     Mock::given(method("GET"))
         .and(path(format!(
@@ -365,23 +378,10 @@ async fn a_save_keeps_renames_removes_and_adds_directives() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     serve_current(&viewer).await;
-    Mock::given(method("PUT"))
-        .and(path(access_path()))
+    Mock::given(method("POST"))
+        .and(path(contribution_path()))
         .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
-        .and(header("if-match", format!("\"{VERSION}\"").as_str()))
-        .and(header(
-            "openehr-version",
-            "lifecycle_state.code_string=\"532\"",
-        ))
-        // NOTE: wiremock splits a header value at its commas, so the two pairs are matched apart.
-        .and(headers(
-            "openehr-audit-details",
-            vec![
-                "change_type.code_string=\"251\"",
-                "description.value=\"Patient asked on the phone\"",
-            ],
-        ))
-        .respond_with(ResponseTemplate::new(204))
+        .respond_with(ResponseTemplate::new(201))
         .expect(1)
         .mount(&viewer.cdr)
         .await;
@@ -401,13 +401,23 @@ async fn a_save_keeps_renames_removes_and_adds_directives() {
         .await
         .assert_redirect_to(format!("/patients/{EHR}/access"));
 
-    let received = viewer.cdr.received_requests().await.unwrap_or_default();
-    let sent = received
-        .iter()
-        .find(|request| request.method.as_str() == "PUT")
-        .expect("the PUT");
-    let access: EhrAccess =
-        openehr_its::json::from_canonical_slice(&sent.body).expect("an EHR_ACCESS");
+    let sent = contributed(&viewer).await;
+    let version = &sent.versions[0];
+    let replaced = version
+        .preceding_version_uid
+        .as_ref()
+        .expect("a version id");
+    assert_eq!(replaced.value(), VERSION);
+    assert_eq!(version.lifecycle_state.defining_code.code_string, "532");
+    let UpdateAudit::UpdateAudit(audit) = &version.commit_audit else {
+        panic!("an audit");
+    };
+    assert_eq!(audit.change_type.defining_code.code_string, "251");
+    assert_eq!(
+        audit.description.as_ref().map(text_of),
+        Some("Patient asked on the phone")
+    );
+    let access = version.data.as_ref().expect("an EHR_ACCESS");
     let settings: AccessDirectiveSettings = openehr_its::json::from_canonical_json(
         &openehr_its::json::to_canonical_json(access.settings.as_ref().expect("settings")),
     )
@@ -455,9 +465,9 @@ async fn a_kept_directive_keeps_the_code_of_its_name() {
     );
     let coded = openehr_its::json::from_canonical_json(&coded).expect("an EHR_ACCESS");
     serve_access_of(&viewer, &coded).await;
-    Mock::given(method("PUT"))
-        .and(path(access_path()))
-        .respond_with(ResponseTemplate::new(204))
+    Mock::given(method("POST"))
+        .and(path(contribution_path()))
+        .respond_with(ResponseTemplate::new(201))
         .expect(1)
         .mount(&viewer.cdr)
         .await;
@@ -469,12 +479,9 @@ async fn a_kept_directive_keeps_the_code_of_its_name() {
     put(&viewer, &session, &edit)
         .await
         .assert_redirect_to(format!("/patients/{EHR}/access"));
-    let received = viewer.cdr.received_requests().await.unwrap_or_default();
-    let sent = received
-        .iter()
-        .find(|request| request.method.as_str() == "PUT")
-        .expect("the PUT");
-    assert!(String::from_utf8_lossy(&sent.body).contains("at0009"));
+    let sent = contributed(&viewer).await;
+    let access = sent.versions[0].data.as_ref().expect("an EHR_ACCESS");
+    assert!(openehr_its::json::to_canonical_json(access).contains("at0009"));
 }
 
 /// The text of a `DV_TEXT`.
@@ -547,8 +554,8 @@ async fn a_newer_version_of_the_settings_keeps_the_input_and_says_so() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     serve_current(&viewer).await;
-    Mock::given(method("PUT"))
-        .and(path(access_path()))
+    Mock::given(method("POST"))
+        .and(path(contribution_path()))
         .respond_with(ResponseTemplate::new(412))
         .mount(&viewer.cdr)
         .await;
@@ -567,8 +574,8 @@ async fn a_refused_save_of_the_settings_carries_its_status() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     serve_current(&viewer).await;
-    Mock::given(method("PUT"))
-        .and(path(access_path()))
+    Mock::given(method("POST"))
+        .and(path(contribution_path()))
         .respond_with(ResponseTemplate::new(403))
         .mount(&viewer.cdr)
         .await;
@@ -606,9 +613,9 @@ async fn a_save_that_leaves_the_directives_or_a_period_out_is_refused() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     serve_current(&viewer).await;
-    Mock::given(method("PUT"))
-        .and(path(access_path()))
-        .respond_with(ResponseTemplate::new(204))
+    Mock::given(method("POST"))
+        .and(path(contribution_path()))
+        .respond_with(ResponseTemplate::new(201))
         .expect(0)
         .mount(&viewer.cdr)
         .await;

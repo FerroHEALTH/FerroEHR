@@ -252,6 +252,7 @@ impl ReadySet<'_> {
             id: uid,
             time_committed,
             versions,
+            uncovering: Vec::new(),
         })
     }
 }

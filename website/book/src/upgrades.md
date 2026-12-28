@@ -108,6 +108,13 @@ How to move a running deployment to a new release, and how long a release is sup
   delete the line, there is nothing to put in its place. `name`, `birth_date` and
   `sex` of the same section stay. `ferroehr config check` of the new release finds the
   key before you switch.
+- **The access settings are written with a CONTRIBUTION.** In place of `PUT
+  {extensions}/ehr/{ehr_id}/ehr_access`, send `POST /ehr/{ehr_id}/contribution`
+  with one `EHR_ACCESS` version whose `preceding_version_uid` is the current
+  version; its answer carries the `covers-nothing` header. In place of `GET
+  {extensions}/ehr/{ehr_id}/ehr_access/{version_uid}`, ask `SELECT a FROM EHR e
+  CONTAINS VERSION v[ALL_VERSIONS] CONTAINS EHR_ACCESS a WHERE e/ehr_id/value =
+  $ehr_id AND v/uid/value = $version_uid`.
 - **Two endpoints of the extensions are gone.** An application that calls `GET
   {extensions}/ehr/{ehr_id}/subject` reads the `EHR_STATUS` and asks AQL for the
   `PERSON` ([whom the record is

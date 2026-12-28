@@ -256,10 +256,6 @@ const CLINICAL_READ: &[(&str, &str)] = &[
         "GET",
         "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/ehr_access",
     ),
-    (
-        "GET",
-        "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/ehr_access/{version_uid}",
-    ),
     // Whom the record is about, for whoever may read its status (#8277).
     (
         "GET",
@@ -294,12 +290,6 @@ const CLINICAL_WRITE: &[(&str, &str)] = &[
     (
         "POST",
         "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/versioned_composition/{versioned_object_uid}/access-delay/release",
-    ),
-    // The EHR_ACCESS replacement, an extension spelled at its full path: a
-    // clinical write, which the EHR_ACCESS writer gate then judges.
-    (
-        "PUT",
-        "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/ehr_access",
     ),
     ("POST", "/ehr/{ehr_id}/directory"),
     ("PUT", "/ehr/{ehr_id}/directory"),

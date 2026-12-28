@@ -502,8 +502,8 @@ openEHR specification governs this; it is our own design.
   [the map FerroEHR ships](installation/config-audit.md#the-audit-category-register)
   applies.
 
-  `PUT /ferroehr/rest/extensions/v1/ehr/{ehr_id}/ehr_access` answers a
-  `covers-nothing` header that lists each directive naming a category that
+  The CONTRIBUTION that commits the settings answers a `covers-nothing` header
+  that lists each directive naming a category that
   covers no composition now, as `directives[0]`. The write stands: the
   directive also covers what is recorded later. A composition the writer is not
   told of elsewhere counts as not covered: for the person, a result a

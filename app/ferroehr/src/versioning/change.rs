@@ -127,6 +127,9 @@ pub struct CommittedContribution {
     /// The versions the CONTRIBUTION landed, in commit order (attestation-only
     /// members last).
     pub versions: Vec<Committed>,
+    /// The places, in the settings written, of the directives of an `EHR_ACCESS`
+    /// version that name a category of data and cover nothing now.
+    pub uncovering: Vec<usize>,
 }
 
 impl CommittedContribution {
@@ -1169,5 +1172,6 @@ pub(crate) async fn commit_contribution(
         id: contribution_id,
         time_committed: contribution_time,
         versions: committed,
+        uncovering: Vec::new(),
     })
 }
