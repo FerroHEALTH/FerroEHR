@@ -26,7 +26,7 @@
 //! - `ehr.research_objected_at` / `ehr.research_objection_ground` carry the
 //!   Art. 21(6) objection at EHR grain.
 //! - `ehr.hidden_at` is since when either of the two hides the EHR without a
-//!   break, which the change feed goes by ([`crate::extensions::outbox::lifted`]).
+//!   break, which the change feed goes by (`extensions::outbox::lifted`).
 //! - `retention_policy` / `retention_anchor` and the `retention_due` view hold
 //!   the periods, their citations, and what has fallen due — a list, never a
 //!   disposal. The register covers EHR content only: an access-log entry
