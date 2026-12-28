@@ -171,3 +171,33 @@ async fn an_import_writes_no_content_into_a_deactivated_ehr() {
         .await
         .expect("content with the status that reactivates the EHR");
 }
+
+/// An import onto an object of another EHR is refused for its owner alone, with one
+/// answer whether the other EHR holds the version a branch starts from or not.
+#[tokio::test]
+async fn an_import_onto_an_object_of_another_ehr_tells_nothing_of_its_versions() {
+    let (db, svc) = crate::fixtures::service().await;
+    let owner = crate::fixtures::create_ehr(&svc).await;
+    let other = crate::fixtures::create_ehr(&svc).await;
+    let vo = Uuid::now_v7();
+    import(&svc, owner, &[folder_item(vo, 1)])
+        .await
+        .expect("the first receipt");
+    let before = stored(&db).await;
+    let mut answers = Vec::new();
+    for tree in ["1.1.1", "7.1.1", "1.1.2"] {
+        let mut version = received(vo, 2, &folder("root"));
+        version["uid"]["value"] = json!(format!("{vo}::source.example::{tree}"));
+        let refused = import(&svc, other, &[item("X_VERSIONED_FOLDER", vo, &[version])])
+            .await
+            .expect_err("an object of another EHR");
+        assert!(
+            matches!(refused, ServiceError::Conflict(_)),
+            "{tree}: {refused:?}"
+        );
+        answers.push(refused.message().to_owned());
+    }
+    answers.dedup();
+    assert_eq!(answers.len(), 1, "one answer: {answers:?}");
+    assert_eq!(stored(&db).await, before, "nothing is stored");
+}

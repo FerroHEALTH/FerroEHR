@@ -369,26 +369,19 @@ fn reject_duplicate_identities(container: &ImportContainer) -> Result<(), Servic
 }
 
 /// Prepares a container whose first receipt already happened (master06
-/// §Copying Case 3): the kind must match, the EHR must own it, every imported
-/// version must be strictly newer than the stored tip of its lineage, and a
-/// still-open stored tip closes at the import base.
+/// §Copying Case 3): the kind must match, every imported version must
+/// be strictly newer than the stored tip of its lineage, and a still-open stored
+/// tip closes at the import base. The caller has judged the owner.
 ///
 /// # Errors
-/// [`ServiceError::Conflict`] on a foreign owner, a kind mismatch, or a
-/// re-imported trunk or branch version; storage errors from the lineage reads.
+/// [`ServiceError::Conflict`] on a kind mismatch, or a re-imported trunk or
+/// branch version; storage errors from the lineage reads.
 async fn append_to_existing_clone(
     tx: &mut PgConnection,
-    act: &ImportAct<'_>,
     container: &ImportContainer,
     state: &ContainerState,
     existing_kind: Kind,
 ) -> Result<(), ServiceError> {
-    if state.owner != act.ehr_id {
-        return Err(ServiceError::conflict(format!(
-            "versioned object {} already exists in another EHR",
-            container.vo_id
-        )));
-    }
     if existing_kind != container.kind {
         return Err(ServiceError::conflict(format!(
             "versioned object {} is a {}, cannot import a {}",
@@ -706,6 +699,14 @@ pub(super) async fn commit_import_scoped(
         if container.versions.is_empty() {
             continue;
         }
+        // The owner first, so a refusal tells nothing of the versions another EHR holds.
+        let state = container_state(tx, container.vo_id).await?;
+        if state.kind.is_some() && state.owner != ehr_id {
+            return Err(ServiceError::conflict(format!(
+                "versioned object {} already exists in another EHR",
+                container.vo_id
+            )));
+        }
         enforce_copy_closure(tx, &container).await?;
         // Version-tree order; a duplicated version identity within one import
         // is a conflict (the identity tuple is {object_id, creating_system_id,
@@ -716,12 +717,11 @@ pub(super) async fn commit_import_scoped(
         reject_duplicate_identities(&container)?;
         order_as_made(&mut container.versions);
 
-        let state = container_state(tx, container.vo_id).await?;
         if skip_existing && state.kind.is_some() {
             continue;
         }
         if let Some(existing_kind) = state.kind {
-            append_to_existing_clone(tx, &act, &container, &state, existing_kind).await?;
+            append_to_existing_clone(tx, &container, &state, existing_kind).await?;
         } else {
             if container.kind.is_demographic() {
                 judge_party(tx, ctx, &container).await?;
