@@ -25,8 +25,9 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::super::super::body::{self, SubjectRef, named};
+use super::super::super::owner::{self, Announced};
 use super::super::super::plan;
-use super::super::super::{ChangeKind, FeedEvent, Identifier, Refusal, owner};
+use super::super::super::{ChangeKind, FeedEvent, Identifier, Refusal};
 use super::super::ApplyError;
 use super::{Base, Person, Work};
 use crate::templates::identity::canonical_key;
@@ -212,20 +213,21 @@ impl Work<'_> {
             (Some(person), None) => return Ok(person),
             (None, _) => {}
         }
-        if let Some(found) =
-            owner::resolve(tx, &event.id, None, &event.identifiers, exclude).await?
+        let announced = Announced::by(event, &self.message.events);
+        if let Some(found) = owner::resolve(tx, announced, None, exclude).await?
             && matches!(
                 self.whose(tx, found, &event.id, merged).await?,
                 Whose::Own | Whose::Nobodys
             )
         {
-            return self.unclaimed(found, event).await;
+            self.unclaimed(found, event, &[]).await?;
+            return Ok(found);
         }
         self.make(tx, event).await
     }
 
-    /// `found`, the `PERSON` that carries an identifier `event` announces, when
-    /// it declares no pseudonym of the domain but the announced ones.
+    /// Holds that `found`, the `PERSON` of the patient `event` announces, declares
+    /// no pseudonym of the domain but the announced ones and those merges `brought`.
     ///
     /// # Errors
     /// [`Refusal::PseudonymHeld`] when it does: the index and the `PERSON`
@@ -234,19 +236,22 @@ impl Work<'_> {
         &mut self,
         found: Uuid,
         event: &FeedEvent,
-    ) -> Result<Uuid, ApplyError> {
+        brought: &[SubjectRef],
+    ) -> Result<(), ApplyError> {
         let announced: Vec<SubjectRef> = event.pseudonyms.iter().map(reference).collect();
         let declared = self
             .person(found)
             .await?
             .map_or_default(|person| body::record_subjects(&person.body));
         let foreign = declared.iter().any(|subject| {
-            announced.iter().any(|(domain, _)| *domain == subject.0) && !named(&announced, subject)
+            announced.iter().any(|(domain, _)| *domain == subject.0)
+                && !named(&announced, subject)
+                && !named(brought, subject)
         });
         if foreign {
             Err(ApplyError::Refused(Refusal::PseudonymHeld))
         } else {
-            Ok(found)
+            Ok(())
         }
     }
 
@@ -282,20 +287,23 @@ impl Work<'_> {
         Ok(holder)
     }
 
-    /// Makes `holder`, the `PERSON` of the identity `pix`, declare `pseudonym`.
+    /// Makes `holder`, the `PERSON` of the identity `event` announces, declare
+    /// `pseudonym`.
     ///
     /// # Errors
     /// [`Refusal::PseudonymHeld`] when the `PERSON` of an unrelated identity, or
     /// of none, or more than one `PERSON` declares it, or when nobody does and
-    /// `holder` is that of an identity merged into `pix`, which would keep it;
+    /// `holder` is that of an identity merged into this one, which would keep it, or
+    /// is refused by [`Self::unclaimed`];
     /// [`Refusal::NoHolder`] and [`Refusal::Unmapped`] when `holder` cannot take it.
     pub(super) async fn declare(
         &mut self,
         tx: &mut PgConnection,
         holder: Uuid,
-        pix: &str,
+        event: &FeedEvent,
         pseudonym: &Identifier,
     ) -> Result<(), ApplyError> {
+        let pix = event.id.as_str();
         let declarers = self.declarers(tx, pseudonym).await?;
         if declarers.contains(&holder) {
             return Ok(());
@@ -305,7 +313,11 @@ impl Work<'_> {
             (None, _) if owner::borrowed(tx, pix, holder).await? => {
                 return Err(ApplyError::Refused(Refusal::PseudonymHeld));
             }
-            (None, _) => return self.put(holder, pseudonym).await,
+            (None, _) => {
+                let brought = plan::moved_into(tx, pix).await?.standing;
+                self.unclaimed(holder, event, &brought).await?;
+                return self.put(holder, pseudonym).await;
+            }
             (Some(declarer), None) => declarer,
             (Some(_), Some(_)) => return Err(ApplyError::Refused(Refusal::PseudonymHeld)),
         };

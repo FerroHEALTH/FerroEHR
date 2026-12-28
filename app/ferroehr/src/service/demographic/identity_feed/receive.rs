@@ -25,7 +25,7 @@ use uuid::Uuid;
 
 use super::apply::APPLY_LOCK;
 use super::demographics::Demographics;
-use super::owner;
+use super::owner::{self, Announced};
 use super::plan::{self, Identity};
 use super::read_back::RECEIPT_LOCK;
 use super::{ChangeKind, FeedEvent, FeedSender, Identifier};
@@ -380,8 +380,9 @@ impl FerroEhrService {
     /// those an update or a delete no longer announces, and the record
     /// subjects a standing merge moved when a message about the merged
     /// identity states anything but that merge, its pseudonyms among them
-    /// wherever they are declared. Read on `tx` before the
-    /// message is applied, so the split holds from receipt.
+    /// wherever they are declared; and what an undoing leaves with the survivors
+    /// (`split_left`). Read on `tx` before the message is applied, so the split holds
+    /// from receipt.
     async fn splits(
         tx: &mut PgConnection,
         events: &[FeedEvent],
@@ -424,25 +425,25 @@ impl FerroEhrService {
                     );
                 }
                 Self::split_lent(tx, event, &merge, &mut splits).await?;
+                Self::split_left(tx, event, &merge, &mut splits).await?;
             }
             if matches!(event.kind, ChangeKind::Merge) || merged_into.is_some() {
                 continue;
             }
-            let Some((person, one_patient)) = Self::bound(tx, event, known.as_ref()).await? else {
-                continue;
-            };
-            let announced: &[Identifier] = match event.kind {
-                _ if !one_patient => &[],
-                ChangeKind::Delete => &[],
-                _ => &event.identifiers,
-            };
-            for row in plan::unannounced(tx, person, announced).await? {
-                splits.push(Split {
-                    holder: person,
-                    kind: "identifier",
-                    namespace: row.issuer,
-                    value: row.value,
-                });
+            for (person, one_patient) in Self::bound(tx, event, known.as_ref(), events).await? {
+                let announced: &[Identifier] = match event.kind {
+                    _ if !one_patient => &[],
+                    ChangeKind::Delete => &[],
+                    _ => &event.identifiers,
+                };
+                for row in plan::unannounced(tx, person, announced).await? {
+                    splits.push(Split {
+                        holder: person,
+                        kind: "identifier",
+                        namespace: row.issuer,
+                        value: row.value,
+                    });
+                }
             }
         }
         splits.sort();
@@ -485,22 +486,67 @@ impl FerroEhrService {
         Ok(())
     }
 
-    /// The `PERSON` an identity is bound to for the receipt's split, its
-    /// binding or the one that carries one of its identifiers, and whether it is
-    /// of one patient. One of two patients loses every identifier until an operator
-    /// has unbound the other, so none opens the wrong record. An identity whose
-    /// `PERSON` is not known splits nothing here.
+    /// Adds to `splits` what the undoing `event` states of `merge` leaves with the
+    /// survivors: the identifiers it announces, on every `PERSON` but the merged
+    /// identity's own, and, for one without a `PERSON`, the record subjects that came
+    /// with it. A Registry may name the merged patient alone.
+    async fn split_left(
+        tx: &mut PgConnection,
+        event: &FeedEvent,
+        merge: &plan::StandingMerge,
+        splits: &mut Vec<Split>,
+    ) -> Result<(), ServiceError> {
+        if event.stands_alone() {
+            for identifier in &event.identifiers {
+                let rows = plan::carried(tx, identifier).await?;
+                splits.extend(
+                    rows.into_iter()
+                        .filter(|row| Some(row.holder) != merge.merged_person)
+                        .map(|row| Split {
+                            holder: row.holder,
+                            kind: "identifier",
+                            namespace: row.issuer,
+                            value: row.value,
+                        }),
+                );
+            }
+        }
+        if merge.merged_person.is_none() {
+            for (holder, subjects) in plan::passed_on(tx, &event.id).await? {
+                splits.extend(subjects.into_iter().map(|(namespace, value)| Split {
+                    holder,
+                    kind: "subject",
+                    namespace,
+                    value,
+                }));
+            }
+        }
+        Ok(())
+    }
+
+    /// The `PERSON`s the receipt splits identifiers off for the identity `event`, of
+    /// `events`, is about, each with whether it is of that patient: its binding, or
+    /// the one that carries one of its identifiers. One of two patients loses every
+    /// identifier until an operator has unbound the other, and so does one that may
+    /// as well be another patient's, so none opens the wrong record. An identity
+    /// whose `PERSON` is not known splits nothing here.
     async fn bound(
         tx: &mut PgConnection,
         event: &FeedEvent,
         known: Option<&Identity>,
-    ) -> Result<Option<(Uuid, bool)>, ServiceError> {
-        match owner::resolve(tx, &event.id, known, &event.identifiers, None).await {
-            Ok(person) => Ok(person.map(|person| (person, true))),
+        events: &[FeedEvent],
+    ) -> Result<Vec<(Uuid, bool)>, ServiceError> {
+        let announced = Announced::by(event, events);
+        match owner::resolve(tx, announced, known, None).await {
+            Ok(person) => Ok(person.map(|person| (person, true)).into_iter().collect()),
             Err(plan::Resolved::Storage(error)) => Err(error.into()),
-            Err(plan::Resolved::Refused(_)) => Ok(known
-                .and_then(|identity| identity.person)
-                .map(|person| (person, false))),
+            Err(plan::Resolved::Refused(_)) => {
+                let closed = match known.and_then(|identity| identity.person) {
+                    Some(person) => vec![person],
+                    None => owner::doubted(tx, announced).await?,
+                };
+                Ok(closed.into_iter().map(|person| (person, false)).collect())
+            }
         }
     }
 }

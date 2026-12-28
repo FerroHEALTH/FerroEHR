@@ -519,22 +519,24 @@ impl FerroEhrService {
 )]
 async fn applier(service: Arc<FerroEhrService>, replica: Uuid, registry: Subscription) {
     let listened = Arc::clone(service.pmir_listened());
-    match service.pmir_shared_persons().await {
-        Ok(0) => {}
-        Ok(persons) => tracing::error!(
-            persons,
-            "two patients of the Patient Identity Registry are bound to one PERSON: their messages \
-             are refused until an operator unbinds the one it is not of"
-        ),
-        Err(error) => tracing::warn!(
-            error = %crate::error::ErrorChain::new(&error),
-            "whether two patients are bound to one PERSON could not be read"
-        ),
-    }
+    let mut closed = false;
     loop {
         // NOTE: our own design (#5845), the count is taken before the queue is read, so a
         // message stored while this turn runs wakes the next wait at once.
         let seen = listened.notifications();
+        if !closed {
+            closed = match service.pmir_close_shared(&registry).await {
+                Ok(_) => true,
+                Err(error) => {
+                    tracing::warn!(
+                        error = %crate::error::ErrorChain::new(&error),
+                        "whether two patients are bound to one PERSON could not be read, or such a \
+                         PERSON not be closed; it is tried again"
+                    );
+                    false
+                }
+            };
+        }
         loop {
             match Box::pin(service.pmir_apply_next(replica, &registry)).await {
                 Ok(Some(_)) => {}

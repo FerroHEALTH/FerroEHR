@@ -24,9 +24,10 @@ use uuid::Uuid;
 
 use super::super::body::{self, SubjectRef, named};
 use super::super::demographics::Demographics;
+use super::super::owner::{self, Announced};
 use super::super::plan;
 use super::super::receive::Origin;
-use super::super::{ChangeKind, FeedEvent, Identifier, Refusal, owner};
+use super::super::{ChangeKind, FeedEvent, Identifier, Refusal};
 use super::{ApplyError, Claimed};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
@@ -302,19 +303,22 @@ impl Work<'_> {
             self.unmerge(tx, &event.id).await?;
             survivor_known = plan::identity(tx, &survivor).await?;
         }
+        let events = &{ self.message }.events;
         let identified =
-            owner::resolve(tx, &event.id, known.as_ref(), &event.identifiers, None).await?;
-        let survivor_identifiers = self
-            .announcement(&survivor)
-            .map_or_default(|announced| announced.identifiers.clone());
-        let survivor_person = owner::resolve(
-            tx,
-            &survivor,
-            survivor_known.as_ref(),
-            &survivor_identifiers,
-            identified,
-        )
-        .await?;
+            owner::resolve(tx, Announced::by(event, events), known.as_ref(), None).await?;
+        let announced = self.announcement(&survivor).cloned();
+        let surviving = Announced {
+            pix: &survivor,
+            identifiers: announced
+                .as_ref()
+                .map_or_default(|event| event.identifiers.as_slice()),
+            pseudonyms: announced
+                .as_ref()
+                .map_or_default(|event| event.pseudonyms.as_slice()),
+            events,
+        };
+        let survivor_person =
+            owner::resolve(tx, surviving, survivor_known.as_ref(), identified).await?;
         let survivor_person = match survivor_person {
             Some(person) => Some(person),
             None => {
@@ -326,7 +330,11 @@ impl Work<'_> {
         // identifiers; the survivor's announcement does, on a PERSON other than the survivor's.
         let merged = match (identified, survivor_person) {
             (None, Some(person)) => {
-                owner::resolve(tx, &event.id, None, &survivor_identifiers, Some(person)).await?
+                let merged = Announced {
+                    pix: &event.id,
+                    ..surviving
+                };
+                owner::resolve(tx, merged, None, Some(person)).await?
             }
             (identified, _) => identified,
         };
@@ -406,7 +414,8 @@ impl Work<'_> {
         };
         self.admit(pseudonyms)?;
         let holder = if bound || pseudonyms.is_empty() {
-            owner::resolve(tx, &event.id, known.as_ref(), &event.identifiers, None).await?
+            let announced = Announced::by(event, &self.message.events);
+            owner::resolve(tx, announced, known.as_ref(), None).await?
         } else {
             Some(self.holder(tx, event, None).await?)
         };
@@ -418,7 +427,7 @@ impl Work<'_> {
             return Ok(());
         };
         for pseudonym in pseudonyms {
-            self.declare(tx, holder, &event.id, pseudonym).await?;
+            self.declare(tx, holder, event, pseudonym).await?;
         }
         let announced: &[Identifier] = match event.kind {
             ChangeKind::Delete => &[],

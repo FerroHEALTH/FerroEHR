@@ -277,14 +277,24 @@ How to move a running deployment to a new release, and how long a release is sup
   patient data in it, move the store to `docker-compose.production.yml`
   ([Move a store of the
   quickstart](installation/compose-production.md#move-a-store-of-the-quickstart)).
-- **With the patient identity feed (`[pix]`), look for two patients on one `PERSON`.**
-  a candidate up to 6.0.0-rc18 could tie a patient without a `PERSON` to another patient's, whose
-  record their identifier then opened. No new message does so any more, and what an
-  earlier release tied stays until you put it right. Run the statement of
-  [One `PERSON` is of one patient](installation/config-integrations.md#pix) once the last
-  replica of the earlier release has stopped, because one still running can apply a
-  message. No row means nobody is tied so now. For each row take the steps there. They
-  also say how to see who opened the record meanwhile. The statement does not find a
+- **With the patient identity feed (`[pix]`), look for two patients on one `PERSON` before
+  you upgrade.** A candidate up to 6.0.0-rc18 could tie a patient without a `PERSON` to another
+  patient's, whose record their identifier then opened. The first start of this release
+  closes such a `PERSON` to every identifier it carries, **the right one too**: from then
+  on a contact point and an agreement of `attested_care` find no record by either
+  patient's identifier, and the `pmir_refused_messages` indicator reads `DEGRADED`, until you have put
+  the `PERSON` right. The record is still reached by its EHR id and through care
+  relationships.
+  1. Before the upgrade, run the statement of
+     [One `PERSON` is of one patient](installation/config-integrations.md#pix). It only
+     reads. No row means nobody is tied so now. For each row, tell those who find the
+     patient by a number how they reach the record meanwhile.
+  2. Upgrade. Once the last replica of the earlier release has stopped, run the statement
+     again, because one still running can tie a patient. A `PERSON` it tied after the
+     start is closed by the next start, so restart a replica when there is a new row.
+  3. For each row take the steps there. They also say how to see who opened the record.
+
+  The statement does not find a
   patient the Registry has deleted since, nor a record a merge took along that is undone
   by now. For those look at each undone merge:
 

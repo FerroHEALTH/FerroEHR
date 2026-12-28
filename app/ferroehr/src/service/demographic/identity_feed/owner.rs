@@ -12,17 +12,14 @@
 //! specification governs these rules: our own design (PMIR 1.6.0
 //! §2:3.93.4.1.3).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::body::SubjectRef;
-use super::plan::{self, Identity, Resolved, StandingMerge};
-use super::{Identifier, Refusal};
-use crate::db::acquire::acquire;
-use crate::error::ServiceError;
-use crate::service::FerroEhrService;
+use super::plan::{self, Identity, Resolved, Row, StandingMerge};
+use super::{ChangeKind, FeedEvent, Identifier, Refusal};
 use crate::storage::error::StorageError;
 
 /// The patients the identities bound to the `PERSON` `$1` stand for, two at the
@@ -33,15 +30,6 @@ const PATIENTS: &str = "WITH RECURSIVE line (pix_id, merged_into) AS ( \
        SELECT i.pix_id, i.merged_into \
        FROM line JOIN pmir_identity i ON i.pix_id = line.merged_into) \
      SELECT pix_id FROM line WHERE merged_into IS NULL ORDER BY pix_id LIMIT 2";
-
-/// How many `PERSON`s are bound to identities of more than one patient.
-const SHARED: &str = "WITH RECURSIVE line (person_id, pix_id, merged_into) AS ( \
-       SELECT person_id, pix_id, merged_into FROM pmir_identity WHERE person_id IS NOT NULL \
-       UNION \
-       SELECT line.person_id, i.pix_id, i.merged_into \
-       FROM line JOIN pmir_identity i ON i.pix_id = line.merged_into) \
-     SELECT count(*) FROM (SELECT person_id FROM line WHERE merged_into IS NULL \
-       GROUP BY person_id HAVING count(*) > 1) shared";
 
 /// The patient `person` is of, as the identity that stands for them; `None` when
 /// it is nobody's.
@@ -75,43 +63,168 @@ pub(super) async fn of(conn: &mut PgConnection, person: Uuid) -> Result<Option<S
     Ok(plan::identity_of(conn, person).await?)
 }
 
-/// The `PERSON` of the identity `pix`, which stands unmerged and the store holds
-/// as `known`: its binding, or else the one `PERSON` other than `exclude` that
-/// carries one of `identifiers` and is nobody's or of an identity merged into
-/// `pix`.
+/// An identity as a message announces it.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Announced<'a> {
+    /// The Registry's `Patient.id`.
+    pub(super) pix: &'a str,
+    /// The identifiers it is looked for by.
+    pub(super) identifiers: &'a [Identifier],
+    /// The pseudonyms announced with them.
+    pub(super) pseudonyms: &'a [Identifier],
+    /// Every change of the message.
+    pub(super) events: &'a [FeedEvent],
+}
+
+impl<'a> Announced<'a> {
+    /// The identity `event` is about, as `events` announce it.
+    pub(super) fn by(event: &'a FeedEvent, events: &'a [FeedEvent]) -> Self {
+        Self {
+            pix: &event.id,
+            identifiers: &event.identifiers,
+            pseudonyms: &event.pseudonyms,
+            events,
+        }
+    }
+
+    /// The identity that stands for `pix` once the merges of the message are made.
+    fn survivor(&self, pix: &'a str) -> &'a str {
+        let mut stands = pix;
+        for _ in self.events {
+            let Some(next) = self
+                .events
+                .iter()
+                .find(|event| event.kind == ChangeKind::Merge && event.id == stands)
+                .and_then(|event| event.replaced_by.as_deref())
+            else {
+                break;
+            };
+            stands = next;
+        }
+        stands
+    }
+
+    /// Whether the message announces the identifier of `row` for another patient.
+    fn of_another(&self, row: &Row) -> bool {
+        let own = self.survivor(self.pix);
+        self.events.iter().any(|event| {
+            self.survivor(&event.id) != own
+                && event
+                    .identifiers
+                    .iter()
+                    .any(|other| other.system == row.issuer && other.value == row.value)
+        })
+    }
+}
+
+/// The `PERSON`s that carry an identifier of an identity bound to none.
+#[derive(Debug, Default)]
+struct Carrying {
+    /// Those that are nobody's or of an identity merged into it.
+    theirs: Vec<Uuid>,
+    /// Those that are nobody's and may as well be another patient's.
+    doubted: Vec<Uuid>,
+    /// Whether one is of two patients.
+    shared: bool,
+}
+
+/// The `PERSON`s other than `exclude` that carry an identifier of `announced`,
+/// without those of another patient.
 ///
 /// # Errors
-/// [`Refusal::Ambiguous`] when more than one is, or when one of them or the
-/// binding is of two patients; a storage failure as [`Resolved::Storage`].
+/// [`StorageError::Database`] on a driver failure.
+async fn carrying(
+    conn: &mut PgConnection,
+    announced: Announced<'_>,
+    exclude: Option<Uuid>,
+) -> Result<Carrying, StorageError> {
+    let mut holders: BTreeMap<Uuid, BTreeSet<(String, String)>> = BTreeMap::new();
+    for identifier in announced.identifiers {
+        for row in plan::carried(conn, identifier).await? {
+            if Some(row.holder) != exclude {
+                holders
+                    .entry(row.holder)
+                    .or_default()
+                    .insert((row.issuer, row.value));
+            }
+        }
+    }
+    let mut carrying = Carrying::default();
+    for (holder, matched) in holders {
+        match patient(conn, holder).await {
+            Ok(Some(of)) if of != announced.pix => {}
+            Ok(None) if in_doubt(conn, announced, holder, &matched).await? => {
+                carrying.doubted.push(holder);
+            }
+            Ok(_) => carrying.theirs.push(holder),
+            Err(Resolved::Refused(_)) => carrying.shared = true,
+            Err(Resolved::Storage(error)) => return Err(error),
+        }
+    }
+    Ok(carrying)
+}
+
+/// Whether `person`, which is nobody's and carries the identifiers `matched` of
+/// `announced`, may be another patient's: it carries a second one of such a domain
+/// that is not announced with them, or one the message announces for somebody else.
+/// One that declares a pseudonym announced with them is theirs.
+async fn in_doubt(
+    conn: &mut PgConnection,
+    announced: Announced<'_>,
+    person: Uuid,
+    matched: &BTreeSet<(String, String)>,
+) -> Result<bool, StorageError> {
+    for pseudonym in announced.pseudonyms {
+        if plan::declarers(conn, pseudonym).await?.contains(&person) {
+            return Ok(false);
+        }
+    }
+    Ok(plan::unannounced(conn, person, announced.identifiers)
+        .await?
+        .iter()
+        .filter(|row| !matched.contains(&(row.issuer.clone(), row.value.clone())))
+        .any(|row| {
+            matched.iter().any(|(issuer, _)| *issuer == row.issuer) || announced.of_another(row)
+        }))
+}
+
+/// The `PERSON`s of nobody that carry an identifier of `announced`, an identity
+/// bound to none, and may as well be another patient's.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn doubted(
+    conn: &mut PgConnection,
+    announced: Announced<'_>,
+) -> Result<Vec<Uuid>, StorageError> {
+    Ok(carrying(conn, announced, None).await?.doubted)
+}
+
+/// The `PERSON` of the identity `announced`, which stands unmerged and the store
+/// holds as `known`: its binding, or else the one `PERSON` other than `exclude` that
+/// carries one of its identifiers and is nobody's or of an identity merged into it.
+///
+/// # Errors
+/// [`Refusal::Ambiguous`] when more than one is, when one that is nobody's may as
+/// well be another patient's, or when one of them or the binding is of two patients;
+/// a storage failure as [`Resolved::Storage`].
 pub(super) async fn resolve(
     conn: &mut PgConnection,
-    pix: &str,
+    announced: Announced<'_>,
     known: Option<&Identity>,
-    identifiers: &[Identifier],
     exclude: Option<Uuid>,
 ) -> Result<Option<Uuid>, Resolved> {
     if let Some(person) = known.and_then(|identity| identity.person) {
         patient(conn, person).await?;
         return Ok(Some(person));
     }
-    let mut holders = BTreeSet::new();
-    for identifier in identifiers {
-        for row in plan::carried(conn, identifier).await? {
-            if Some(row.holder) != exclude {
-                holders.insert(row.holder);
-            }
-        }
+    let carrying = carrying(conn, announced, exclude).await?;
+    let unsure = carrying.shared || !carrying.doubted.is_empty();
+    match carrying.theirs.as_slice() {
+        [] if !unsure => Ok(None),
+        [person] if !unsure => Ok(Some(*person)),
+        _ => Err(Resolved::Refused(Refusal::Ambiguous)),
     }
-    let mut found = None;
-    for holder in holders {
-        if patient(conn, holder).await?.is_some_and(|of| of != pix) {
-            continue;
-        }
-        if found.replace(holder).is_some() {
-            return Err(Resolved::Refused(Refusal::Ambiguous));
-        }
-    }
-    Ok(found)
 }
 
 /// What a merge into an identity without a `PERSON` left with its survivors: the
@@ -177,19 +290,4 @@ pub(super) async fn borrowed(
     .bind(person)
     .fetch_one(&mut *conn)
     .await?)
-}
-
-impl FerroEhrService {
-    /// How many `PERSON`s two or more patients of the Registry are bound to, each
-    /// a fault a release before the rule of one patient left for an operator.
-    ///
-    /// # Errors
-    /// [`ServiceError`] when the store does not answer.
-    pub async fn pmir_shared_persons(&self) -> Result<i64, ServiceError> {
-        let mut conn = acquire(&self.demographic_pool).await?;
-        Ok(sqlx::query_scalar(SHARED)
-            .fetch_one(&mut *conn)
-            .await
-            .map_err(StorageError::from)?)
-    }
 }

@@ -50,7 +50,8 @@
 //!
 //! An identity is bound to a `PERSON` that is nobody's or its own, never to another
 //! patient's ([`owner`]): the `PERSON` names the records of its patient, so a
-//! shared one would open them by the other's identifier.
+//! shared one would open them by the other's identifier. One an earlier release
+//! left to two patients is closed at the start ([`shared`]).
 //!
 //! A feed that stood still is made up for by reading every tied patient back
 //! ([`read_back`], ITI-78): a state that differs is stored as a message and
@@ -76,6 +77,7 @@ mod confirm;
 pub(in crate::service) mod demographics;
 mod owner;
 mod plan;
+mod shared;
 
 use std::fmt;
 
@@ -187,6 +189,14 @@ impl FeedEvent {
             active: None,
             replaced_by: None,
         }
+    }
+
+    /// Whether it states its patient in use and merged into nobody, which undoes a
+    /// merge that stands.
+    pub(crate) fn stands_alone(&self) -> bool {
+        matches!(self.kind, ChangeKind::Create | ChangeKind::Update)
+            && self.active == Some(true)
+            && self.replaced_by.is_none()
     }
 }
 

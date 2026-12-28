@@ -314,6 +314,8 @@ FerroEHR therefore asks the Registry for each of them (`GET [base]/Patient/{id}`
 
 - What the Registry still states is applied. Where it states something else, its
   present state is applied in place of the message.
+- A message may name the patient who gets an identifier and leave out the one whose
+  `PERSON` carries it. FerroEHR asks for that one too, and applies both.
 - While the Registry does not answer, the message and those after it wait, their
   splits in force, and the log says so at each try.
 - An answer that settles nothing refuses the message as `unanswered`. A patient the
@@ -340,17 +342,33 @@ nobody's or their own, never to another patient's:
 
 - An identifier announced for a patient without a `PERSON` leaves the `PERSON` that
   gave it up, and does not make that `PERSON` theirs. While its patient still has the
-  identifier at the Registry, the message is refused as `contested`.
+  identifier at the Registry, the message is refused as `contested`. The log and the
+  list do not say which patient that is: look the identifier up at the Registry.
+- A `PERSON` the feed has not tied to anybody is taken for the patient whose identifier it
+  carries. It is refused as `ambiguous`, and closed to every identifier, when it may as
+  well be another patient's: it carries a second identifier of the same domain that the
+  message does not give this patient, or one that the message gives somebody else. Commit
+  a version of the `PERSON` with its own patient's identifiers alone, and retry the
+  message.
+- One case the store cannot see: a `PERSON` whose only identifier the Registry gave to
+  somebody else before the feed first named its patient. It is taken for the new holder's.
+  Before you switch the feed on, compare such `PERSON`s with the Registry.
+- A pseudonym announced for a patient whose `PERSON` declares another one of the domain,
+  which neither the message nor a merge explains, is refused as `pseudonym-held`.
 - A merge into a patient without a `PERSON` leaves the merged patient's own with them,
   and the undoing gives it back. A pseudonym announced for the survivor meanwhile is
   refused as `pseudonym-held`: have the Registry undo the merge and make it again, and
   the survivor gets a `PERSON`. The undoing is refused as `no-holder` while the `PERSON`
-  holds the record of a second patient merged into the same survivor: undo that merge
-  first.
+  holds the record of a second patient merged into the same survivor, and so is that of
+  a survivor who has no `PERSON` for such a record: undo that merge first.
 - Two patients on one `PERSON`, as a candidate up to 6.0.0-rc18 could leave them, are never
-  told apart by the server. The first message about either closes the `PERSON` to every
-  identifier it carries and is refused as `ambiguous`. A start that finds such a
-  `PERSON` logs how many there are, and no id.
+  told apart by the server. **Each start closes such a `PERSON` to every identifier it
+  carries, the right one too.** It stores a refused message for each, `shared-person-<id>`
+  with the reason `ambiguous`, which `ferroehr pmir list` shows with the Registry's
+  `Patient.id`s. The `pmir_refused_messages` indicator then reads `DEGRADED`. A contact
+  point and an agreement of `attested_care` find no record by these identifiers until you
+  have put the `PERSON` right. The record is still reached by its EHR id and through care
+  relationships.
 
 This statement finds them, with the Registry's `Patient.id`s. It only reads:
 
@@ -366,12 +384,15 @@ SELECT person_id, array_agg(bound ORDER BY bound) AS registry_ids
  GROUP BY person_id HAVING count(DISTINCT pix_id) > 1;
 ```
 
-To put one right:
+To put one right, once the last replica of the earlier release has stopped:
 
 1. Find out whose the `PERSON` is. The first version shows whom it was made for. Its
    `record_subject` is the pseudonym its EHR is filed under, and the Registry knows
-   which patient has it.
-2. Untie every other patient, as the owner of the party tables:
+   which patient has it. When it is of none of the ids, because the Registry deleted its
+   patient, first commit a version without the identifiers, and then untie all of them.
+   Otherwise the next message ties one of them again.
+2. Make a backup. Untie every other patient, as the owner of the party tables, and check
+   that the statement reports one row:
 
    ```sql
    UPDATE party.pmir_identity SET person_id = NULL, updated_at = now()
@@ -380,18 +401,28 @@ To put one right:
 
 3. Read the `PERSON` as it stands. A `record_subject`, a name, a date of birth or a sex
    of another patient may have been written into it while they were tied. Commit a
-   version without what is not its patient's.
-4. Retry the refused messages (`ferroehr pmir retry`), those about the patient the
-   `PERSON` is of first, or have the Registry announce the patients again in that order.
-   Until each refused message is applied or settled, what it closed stays closed.
+   version without what is not its patient's. Do this before step 4: while the `PERSON`
+   declares the other patient's pseudonym, their message is refused as `pseudonym-held`.
+4. Retry the refused messages (`ferroehr pmir retry <id> --operator <name>`), the oldest
+   first, as the list shows them. A retry of the `shared-person-` one reads the patient
+   still tied at the Registry. It does not read the untied patient: have the Registry
+   announce them. Until each refused message is applied or settled, what it
+   closed stays closed.
    Was the other patient merged into a third one meanwhile, the references to the record
    went along: have the Registry undo that merge after step 2, and make it again.
-5. See what was opened meanwhile. The revision history of the `PERSON`
+5. A message that a later one superseded cannot be retried. Settle it with
+   `ferroehr pmir settle <id> --decision lift-splits --reason <text> --operator <name>`.
+   **Do this only when the `PERSON` carries its own patient's identifiers alone.** Lifted
+   earlier, the wrong identifier opens the record again. The next start closes it only
+   while two patients are still tied to it.
+6. Run the first statement again, which now finds no row for the `PERSON`, and look both
+   identifiers up.
+7. See what was opened meanwhile. The revision history of the `PERSON`
    (`GET /demographic/versioned_party/{id}/revision_history`) names the message behind
    each change, as `PMIR ITI-93 message <id>` or as found by reading back. So it shows
    from when to when the `PERSON` carried the other patient's identifier. For that time,
    read the [access log](../access-log.md#reading-the-access-log-over-its-rest) of the
-   EHR of each `record_subject` the `PERSON` declared:
+   EHR of each `record_subject` the `PERSON` declared in any of its versions:
 
    ```sql
    SELECT l FROM ACCESS_LOG_ENTRY l

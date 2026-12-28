@@ -363,7 +363,7 @@ pub(super) async fn trail(
     while let Some(person) = holder
         && !held.is_empty()
     {
-        let next = standing_merge(conn, &survivor).await?;
+        let next = moving_merge(conn, &survivor).await?;
         let (gone, stays): (Vec<SubjectRef>, Vec<SubjectRef>) =
             held.into_iter().partition(|subject| {
                 next.as_ref()
@@ -381,6 +381,54 @@ pub(super) async fn trail(
         }
     }
     Ok(trail)
+}
+
+/// The first standing merge, from that of `survivor` on, into an identity with a
+/// `PERSON`: one into an identity without moved nothing.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+async fn moving_merge(
+    conn: &mut PgConnection,
+    survivor: &str,
+) -> Result<Option<StandingMerge>, StorageError> {
+    let mut next = standing_merge(conn, survivor).await?;
+    while let Some(merge) = &next
+        && merge.survivor_person.is_none()
+    {
+        next = standing_merge(conn, &merge.survivor_pix).await?;
+    }
+    Ok(next)
+}
+
+/// The record subjects the merges into `pix` brought and a later merge took on, by
+/// the `PERSON` that holds them now.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn passed_on(
+    conn: &mut PgConnection,
+    pix: &str,
+) -> Result<BTreeMap<Uuid, Vec<SubjectRef>>, StorageError> {
+    let merged: Vec<String> = sqlx::query_scalar(
+        "SELECT merged_pix FROM pmir_merge WHERE survivor_pix = $1 AND reverted_by IS NULL \
+         ORDER BY merged_pix",
+    )
+    .bind(pix)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut passed: BTreeMap<Uuid, Vec<SubjectRef>> = BTreeMap::new();
+    for merged in merged {
+        let Some(merge) = standing_merge(conn, &merged).await? else {
+            continue;
+        };
+        for (holder, subjects) in trail(conn, &merge).await?.homes {
+            if Some(holder) != merge.survivor_person {
+                passed.entry(holder).or_default().extend(subjects);
+            }
+        }
+    }
+    Ok(passed)
 }
 
 /// The first standing merge, from that of `survivor` on, that took the record

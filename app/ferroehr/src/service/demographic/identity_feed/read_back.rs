@@ -332,7 +332,7 @@ impl FerroEhrService {
     /// Adds to `events` what the Registry states of `patient` and of each
     /// survivor it leads to; `false` when it states nothing of one of them, or
     /// the line does not end.
-    async fn follow(
+    pub(super) async fn follow(
         &self,
         registry: &Subscription,
         patient: String,

@@ -29,9 +29,7 @@ impl Work<'_> {
     ) -> Result<(), ApplyError> {
         let events = &{ self.message }.events;
         for event in events {
-            let undoes = matches!(event.kind, ChangeKind::Create | ChangeKind::Update)
-                && event.active == Some(true)
-                && event.replaced_by.is_none()
+            let undoes = event.stands_alone()
                 && !events
                     .iter()
                     .any(|other| other.id == event.id && other.kind == ChangeKind::Merge);
@@ -79,8 +77,9 @@ impl Work<'_> {
     /// # Errors
     /// [`Refusal::MergedStateMissing`] when no merge of it stands, and
     /// [`Refusal::NoHolder`] as [`Self::rehome`] gives it, but for a subject a
-    /// reverted merge brought and no `PERSON` on the way holds any more; those of
-    /// [`Self::hand_back`].
+    /// reverted merge brought and no `PERSON` on the way holds any more, and when
+    /// `pix` has no `PERSON` for the record of a patient still merged into it; those
+    /// of [`Self::hand_back`].
     pub(super) async fn unmerge(
         &mut self,
         tx: &mut PgConnection,
@@ -90,6 +89,9 @@ impl Work<'_> {
             return Err(ApplyError::Refused(Refusal::MergedStateMissing));
         };
         if merge.merged_person.is_none() {
+            if !plan::passed_on(tx, pix).await?.is_empty() {
+                return Err(ApplyError::Refused(Refusal::NoHolder));
+            }
             let line = Self::line(tx, &merge.survivor_pix).await?;
             self.freed.insert(pix.to_owned(), line);
         }
@@ -144,7 +146,8 @@ impl Work<'_> {
     }
 
     /// Leaves the `PERSON` `lent` to the identity `pix` alone: each survivor that
-    /// was bound to it by the merge is bound to none.
+    /// was bound to it by the merge is bound to none, and the undoing of a later merge
+    /// of one gives nothing back to it.
     ///
     /// # Errors
     /// [`Refusal::NoHolder`] when it declares a record subject another merge
@@ -170,11 +173,19 @@ impl Work<'_> {
             .filter(|event| !event.pseudonyms.is_empty())
             .cloned()
         {
-            self.unclaimed(lent.person, &event).await?;
+            self.unclaimed(lent.person, &event, &[]).await?;
         }
         sqlx::query(
             "UPDATE pmir_identity SET person_id = NULL, updated_at = now() \
              WHERE pix_id = ANY($1) AND person_id = $2",
+        )
+        .bind(&lent.to)
+        .bind(lent.person)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "UPDATE pmir_merge SET merged_person = NULL \
+             WHERE merged_pix = ANY($1) AND merged_person = $2 AND reverted_by IS NULL",
         )
         .bind(&lent.to)
         .bind(lent.person)
