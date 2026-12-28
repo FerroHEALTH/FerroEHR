@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A version the query names by its `uid`, below a `FOLDER` that a `VERSION`
-//! stands over, executed against a real `PostgreSQL`.
+//! A `uid` predicate on what a `FOLDER` refers to, below a `VERSION`, executed
+//! against a real `PostgreSQL`.
 //!
 //! What a `FOLDER` refers to is another object than the one the `VERSION` selects
-//! versions of (QUERY master03 §Version predicate, RM common master05), read at its
-//! latest version unless the query names one. Each form is asked beside the same
-//! one without the folder, or with the `VERSION` on the object itself.
+//! versions of (RM common master05), and a query "is applied only to the latest
+//! version" of an object no `VERSION` stands on (QUERY master03 §Version predicate).
+//! A condition on the `uid` filters that version and selects no other, and a
+//! `VERSION` on the object itself selects the one it names.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -75,7 +76,7 @@ impl Filed {
     }
 }
 
-/// What a folder contains, and the `WHERE` beside it, that names the version
+/// What a folder contains, and the `WHERE` beside it, that asks for the version
 /// `uid` as `c`.
 fn naming(uid: &str) -> [String; 7] {
     [
@@ -89,41 +90,55 @@ fn naming(uid: &str) -> [String; 7] {
     ]
 }
 
-/// Each form that names a version answers that version, the latest or not, as the
-/// same query without the folder does.
+/// The clause down to a folder's reference that a `VERSION` of its own stands on.
+const OWN: &str = "FROM EHR e CONTAINS FOLDER f CONTAINS VERSION w[ALL_VERSIONS]";
+
+/// An earlier version asked for by its `uid` answers nothing in any form, the
+/// latest answers itself, and a `VERSION` on the composition reaches both.
 #[tokio::test]
-async fn a_version_named_below_a_folder_is_read() {
+async fn an_earlier_version_below_a_folder_answers_nothing() {
     let (_db, svc) = crate::fixtures::service().await;
     let filed = Filed::new(&svc).await;
-    for uid in [&filed.first, &filed.second] {
-        let want = names(&[uid]);
-        let plain = format!(
-            "SELECT c/uid/value FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] \
-             CONTAINS COMPOSITION c[uid/value = '{uid}']"
-        );
-        assert_eq!(answer(&svc, &plain).await, want, "{plain}");
+    for (uid, want) in [
+        (&filed.first, names(&[])),
+        (&filed.second, names(&[&filed.second])),
+    ] {
         for from in filed.folders() {
             for form in naming(uid) {
                 let aql = format!("SELECT c/uid/value {from} CONTAINS {form}");
                 assert_eq!(answer(&svc, &aql).await, want, "{aql}");
             }
         }
+        for form in [
+            format!("COMPOSITION c[uid/value = '{uid}']"),
+            format!("COMPOSITION c WHERE c/uid/value = '{uid}'"),
+        ] {
+            let aql = format!("SELECT c/uid/value {OWN} CONTAINS {form}");
+            assert_eq!(answer(&svc, &aql).await, names(&[uid]), "{aql}");
+        }
     }
 }
 
-/// A parameter names a version as a literal does, in the predicate and in `WHERE`.
+/// A parameter answers as the literal does, in the predicate and in `WHERE`.
 #[tokio::test]
-async fn a_parameter_names_a_version_below_a_folder() {
+async fn a_uid_parameter_below_a_folder_answers_as_the_literal() {
     let (_db, svc) = crate::fixtures::service().await;
     let filed = Filed::new(&svc).await;
-    for from in filed.folders() {
+    let own = OWN.to_owned();
+    let mut cases = vec![(&own, &filed.first, json!([[filed.first]]))];
+    let folders = filed.folders();
+    for from in &folders {
+        cases.push((from, &filed.first, json!([])));
+        cases.push((from, &filed.second, json!([[filed.second]])));
+    }
+    for (from, uid, want) in cases {
         for form in [
             "COMPOSITION c[uid/value = $uid]",
             "COMPOSITION c WHERE c/uid/value = $uid",
         ] {
             let aql = format!("SELECT DISTINCT c/uid/value {from} CONTAINS {form}");
             let request = AqlQueryRequest {
-                parameters: BTreeMap::from([("uid".to_owned(), json!(filed.first))]),
+                parameters: BTreeMap::from([("uid".to_owned(), json!(uid))]),
                 ..AqlQueryRequest::default()
             };
             let found = svc
@@ -133,50 +148,53 @@ async fn a_parameter_names_a_version_below_a_folder() {
                 .result_set
                 .to_value()
                 .expect("the result set renders");
-            assert_eq!(found["rows"], json!([[filed.first]]), "{aql}");
+            assert_eq!(found["rows"], want, "{aql}");
         }
     }
 }
 
-/// Only the class the query names a version of is read at it: one beside it is
-/// read at its latest, and so is one where a side of an `OR` names none.
+/// A condition filters the latest version: with one side of an `OR` that holds
+/// for it, the answer is that version and no earlier one.
 #[tokio::test]
-async fn a_class_whose_version_is_not_named_is_read_at_its_latest() {
+async fn a_condition_on_the_uid_filters_the_latest_version() {
     let (_db, svc) = crate::fixtures::service().await;
     let filed = Filed::new(&svc).await;
     let (first, second) = (&filed.first, &filed.second);
-    for from in filed.folders() {
-        let from = format!("{from}[name/value = 'current']");
-        let beside = format!(
-            "SELECT DISTINCT c/uid/value, d/uid/value {from} \
-             CONTAINS (COMPOSITION c[uid/value = '{first}'] AND COMPOSITION d)"
-        );
-        let found = rows(&svc, &beside).await;
-        assert_eq!(found, [json!([first, second])], "{beside}");
-        for (form, want) in [
-            ("COMPOSITION c".to_owned(), names(&[second])),
-            (
-                format!("COMPOSITION c[uid/value != '{second}']"),
-                names(&[]),
-            ),
-            (
-                format!("COMPOSITION c[uid/value = '{first}' OR uid/value = '{second}']"),
-                names(&[first, second]),
-            ),
-            (
-                format!("COMPOSITION c WHERE c/uid/value = '{first}' OR c/uid/value = '{second}'"),
-                names(&[first, second]),
-            ),
-        ] {
-            let aql = format!("SELECT c/uid/value {from} CONTAINS {form}");
-            assert_eq!(answer(&svc, &aql).await, want, "{aql}");
+    for (condition, holds) in [
+        (format!("uid/value != '{second}'"), false),
+        (format!("uid/value != '{first}'"), true),
+        (
+            format!("uid/value = '{first}' OR uid/value = '{second}'"),
+            true,
+        ),
+        (
+            format!("uid/value = '{first}' OR name/value = 'beta'"),
+            true,
+        ),
+        (
+            format!("uid/value = '{first}' OR name/value = 'alpha'"),
+            false,
+        ),
+    ] {
+        let want = if holds { names(&[second]) } else { names(&[]) };
+        let filter = condition
+            .replace("uid/value", "c/uid/value")
+            .replace("name/value", "c/name/value");
+        for from in filed.folders() {
+            for form in [
+                format!("COMPOSITION c[{condition}]"),
+                format!("COMPOSITION c WHERE {filter}"),
+            ] {
+                let aql =
+                    format!("SELECT c/uid/value {from}[name/value = 'current'] CONTAINS {form}");
+                assert_eq!(answer(&svc, &aql).await, want, "{aql}");
+            }
         }
     }
 }
 
-/// Without a `VERSION`, or below one that reads the latest, an earlier version is
-/// named in vain, with a folder above it and without (QUERY master03 §Version
-/// predicate).
+/// Without a `VERSION`, or below one that reads the latest, an earlier version
+/// answers nothing, with a folder above it and without.
 #[tokio::test]
 async fn an_earlier_version_is_not_read_without_a_version() {
     let (_db, svc) = crate::fixtures::service().await;
@@ -198,62 +216,42 @@ async fn an_earlier_version_is_not_read_without_a_version() {
     }
 }
 
-/// The content of a named version is that version's, as without the folder.
+/// `NOT CONTAINS` keeps the folders that `CONTAINS` leaves out: every one for an
+/// earlier version, unless a `VERSION` on the composition reaches it.
 #[tokio::test]
-async fn the_content_of_a_named_version_is_read_from_it() {
-    let (_db, svc) = crate::fixtures::service().await;
-    let filed = Filed::new(&svc).await;
-    for (uid, magnitude) in [(&filed.first, 1.0), (&filed.second, 9.0)] {
-        for (named, filter) in [
-            (format!("COMPOSITION c[uid/value = '{uid}']"), String::new()),
-            (
-                "COMPOSITION c".to_owned(),
-                format!(" WHERE c/uid/value = '{uid}'"),
-            ),
-        ] {
-            let of = |from: &str| {
-                format!(
-                    "SELECT DISTINCT c/uid/value, el/value/magnitude {from} CONTAINS {named} \
-                     CONTAINS OBSERVATION o CONTAINS ELEMENT el[value/magnitude > 0]{filter}"
-                )
-            };
-            let plain = rows(&svc, &of("FROM EHR e CONTAINS VERSION v[ALL_VERSIONS]")).await;
-            assert_eq!(plain.len(), 1, "{plain:?}");
-            assert_eq!(plain[0][1].as_f64(), Some(magnitude), "{plain:?}");
-            for from in filed.folders() {
-                let aql = of(&from);
-                assert_eq!(rows(&svc, &aql).await, plain, "{aql}");
-            }
-        }
-    }
-}
-
-/// `NOT CONTAINS` leaves out the folders that `CONTAINS` keeps, for each version
-/// of what a folder refers to, and keeps them all for one of another EHR.
-#[tokio::test]
-async fn not_contains_a_named_version_is_the_absence_of_it() {
+async fn not_contains_a_uid_is_the_absence_of_that_version() {
     let (_db, svc) = crate::fixtures::service().await;
     let filed = Filed::new(&svc).await;
     let every = names(&["root", "current", "elsewhere", "bare"]);
-    for (uid, held) in [
-        (&filed.first, names(&["root", "current"])),
-        (&filed.second, names(&["root", "current"])),
-        (&filed.foreign, names(&[])),
+    let holding = names(&["root", "current"]);
+    let own = "VERSION w[ALL_VERSIONS] CONTAINS ";
+    for (uid, version, held) in [
+        (&filed.first, "", names(&[])),
+        (&filed.first, own, holding.clone()),
+        (&filed.second, "", holding.clone()),
+        (&filed.second, own, holding),
+        (&filed.foreign, "", names(&[])),
+        (&filed.foreign, own, names(&[])),
     ] {
         for from in filed.folders() {
             let of = |link: &str| {
-                format!("SELECT f/name/value {from} {link} COMPOSITION c[uid/value = '{uid}']")
+                format!(
+                    "SELECT f/name/value {from} {link} {version}COMPOSITION c[uid/value = '{uid}']"
+                )
             };
-            assert_eq!(answer(&svc, &of("CONTAINS")).await, held, "{from}");
+            let kept = of("CONTAINS");
+            assert_eq!(answer(&svc, &kept).await, held, "{kept}");
             let rest: BTreeSet<String> = every.difference(&held).cloned().collect();
-            assert_eq!(answer(&svc, &of("NOT CONTAINS")).await, rest, "{from}");
+            let left = of("NOT CONTAINS");
+            assert_eq!(answer(&svc, &left).await, rest, "{left}");
         }
     }
 }
 
-/// A named version of another EHR, or of a restricted object, answers nothing.
+/// A version of another EHR, or of a restricted object, answers nothing, with a
+/// `VERSION` on the composition too.
 #[tokio::test]
-async fn a_named_version_out_of_reach_answers_nothing() {
+async fn a_version_out_of_reach_below_a_folder_answers_nothing() {
     let (db, svc) = crate::fixtures::service().await;
     let filed = Filed::new(&svc).await;
     let nothing = async |uid: &str| {
@@ -263,6 +261,8 @@ async fn a_named_version_out_of_reach_answers_nothing() {
                 assert_eq!(rows(&svc, &aql).await, Vec::<Value>::new(), "{aql}");
             }
         }
+        let own = format!("SELECT c/uid/value {OWN} CONTAINS COMPOSITION c[uid/value = '{uid}']");
+        assert_eq!(rows(&svc, &own).await, Vec::<Value>::new(), "{own}");
     };
     nothing(&filed.foreign).await;
     sqlx::query("UPDATE vo_head SET restricted_at = now() WHERE vo_id = $1::uuid")
@@ -274,17 +274,22 @@ async fn a_named_version_out_of_reach_answers_nothing() {
     nothing(&filed.second).await;
 }
 
-/// A folder in a folder is read at the version the query names: any of the object
-/// its parent refers to, and the one its parent is of when it is nested by value.
+/// The `uid` of a folder nested by value is that of the version its parent is of,
+/// and one its parent refers to answers for its latest version alone.
 #[tokio::test]
-async fn a_version_named_of_a_folder_in_a_folder_is_read() {
+async fn a_uid_of_a_folder_in_a_folder_filters_the_version_read() {
     let (_db, svc) = crate::fixtures::service().await;
     let (_, old, versions) = two_folder_objects(&svc).await;
+    let current = "SELECT v/uid/value FROM EHR e CONTAINS VERSION v \
+                   CONTAINS FOLDER g[name/value = 'new']";
+    let current = answer(&svc, current).await;
+    let new = current.first().expect("the latest version");
     let first = format!("[uid/value = '{}']", versions[0]);
     let none = "COMPOSITION d[name/value = 'none']";
     for (scope, uid, parents, read) in [
-        ("[ALL_VERSIONS]", &old, vec!["root 1", "root 2"], "old"),
-        (first.as_str(), &old, vec!["root 1"], "old"),
+        ("[ALL_VERSIONS]", &old, vec![], "old"),
+        ("[ALL_VERSIONS]", new, vec!["root 1", "root 2"], "new"),
+        (first.as_str(), new, vec!["root 1"], "new"),
         ("[ALL_VERSIONS]", &versions[0], vec!["root 1"], "inner 1"),
         ("[ALL_VERSIONS]", &versions[1], vec!["root 2"], "inner 2"),
     ] {
@@ -303,10 +308,7 @@ async fn a_version_named_of_a_folder_in_a_folder_is_read() {
             assert_eq!(rows(&svc, &aql).await, want, "{aql}");
         }
     }
-    // The same version, selected by a VERSION on the inner folder.
-    let own = format!(
-        "SELECT g/name/value FROM EHR e CONTAINS FOLDER f \
-         CONTAINS VERSION w[uid/value = '{old}'] CONTAINS FOLDER g"
-    );
+    // The earlier version, selected by a VERSION on the inner folder.
+    let own = format!("SELECT g/name/value {OWN} CONTAINS FOLDER g[uid/value = '{old}']");
     assert_eq!(answer(&svc, &own).await, names(&["old"]), "{own}");
 }

@@ -5,8 +5,6 @@
 //! envelope; every rejected
 //! construct maps to a precise [`AqlFeatureError`].
 
-use std::collections::BTreeSet;
-
 use openehr_query::ast::{
     AggregateCall, BuiltinFunction, ClassExprOperand, ColumnExpr, CompareOperand, ContainsExpr,
     DateTimeFunction, FunctionCall, IdentifiedExpr, LikeOperand, MatchesOperand, NumericFunction,
@@ -27,7 +25,6 @@ use super::ir::{
     Link, Operand, OrderKey, PathTarget, QueryDomain, QueryIr, RmSource, SelectColumn, SelectValue,
     Source, SourceId, TypeSet, VersionScope, VersionSource,
 };
-use super::named;
 use super::operand::{as_text, comparison_coercion, read_as_text, retype_temporal};
 use super::sql::class::comparison;
 use super::version_path::{last_attestation, resolve_version_predicate};
@@ -71,12 +68,6 @@ pub(crate) fn lower(
     profile: crate::config::profile::SpecProfile,
 ) -> Result<QueryIr, AqlError> {
     let mut planner = Planner::for_profile(profile);
-    let filter = query.where_.as_ref();
-    planner.named = filter
-        .into_iter()
-        .flat_map(named::in_where)
-        .map(str::to_owned)
-        .collect();
     let contains = planner.lower_from(&query.from, None)?;
     let domain = planner.domain(&contains)?;
 
@@ -88,7 +79,11 @@ pub(crate) fn lower(
         .collect::<Result<Vec<_>, _>>()?;
     refuse_mixed_aggregates(&select)?;
 
-    let filter = filter.map(|w| planner.lower_where(w)).transpose()?;
+    let filter = query
+        .where_
+        .as_ref()
+        .map(|w| planner.lower_where(w))
+        .transpose()?;
 
     let order_by = query
         .order_by
@@ -141,8 +136,6 @@ struct Planner {
     /// The class of every operand whose concrete types are all clinical
     /// versioned-object roots (`COMPOSITION`, `FOLDER`, …), and `EHR`.
     clinical_classes: Vec<String>,
-    /// The variables whose version `WHERE` names by its `uid`.
-    named: BTreeSet<String>,
 }
 
 impl Planner {
@@ -276,10 +269,7 @@ impl Planner {
                 predicate,
             } => {
                 let id = self.next_id();
-                let named = predicate.as_ref().is_some_and(named::by_predicate)
-                    || variable.as_ref().is_some_and(|v| self.named.contains(v));
-                let scope =
-                    above.map_or(VersionScope::Latest, |above| above.scope_of(rm_type, named));
+                let scope = above.map_or(VersionScope::Latest, |above| above.scope_of(rm_type));
                 if rm_type == "VERSIONED_OBJECT" {
                     if predicate.is_some() {
                         return Err(

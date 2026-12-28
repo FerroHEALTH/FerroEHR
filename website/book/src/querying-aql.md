@@ -1033,10 +1033,10 @@ object, and is read at its latest version: `VERSION v[uid/value = '…'] CONTAIN
 FOLDER f CONTAINS COMPOSITION c` answers the current compositions of that version
 of the folder. A folder nested in it is part of the same version. To read every
 version of what a folder refers to, name them: `FOLDER f CONTAINS VERSION
-v[ALL_VERSIONS] CONTAINS COMPOSITION c`. A query that names one version by its uid
-reads that version, in the predicate or in `WHERE`: `VERSION v[ALL_VERSIONS]
-CONTAINS FOLDER f CONTAINS COMPOSITION c[uid/value = '…']`. When `OR` joins the
-conditions, each of them has to name one.
+v[ALL_VERSIONS] CONTAINS COMPOSITION c`. An older version asked for by its uid
+below the folder answers nothing, in the predicate and in `WHERE`; `FOLDER f
+CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c[uid/value = '…']` answers
+it.
 
 A `VERSIONED_OBJECT` operand between the EHR and the version names the
 versioned object itself. Its variable answers `uid/value`, the object id every

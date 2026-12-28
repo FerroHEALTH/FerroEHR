@@ -23,7 +23,6 @@ mod ir_impl;
 pub mod join;
 pub mod lineage;
 mod lower;
-mod named;
 mod operand;
 mod read;
 pub mod redact;

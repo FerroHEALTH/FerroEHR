@@ -930,7 +930,8 @@ async fn a_version_over_an_or_is_read() {
 }
 
 /// A `uid` below an `OR` names one version, also where a later version has the
-/// same content, and so shares its stored nodes.
+/// same content, and so shares its stored nodes. Below a `FOLDER` the composition
+/// needs a `VERSION` of its own for that.
 #[tokio::test]
 async fn a_uid_below_an_or_reads_the_version_it_names() {
     let (db, svc) = crate::fixtures::service().await;
@@ -974,12 +975,16 @@ async fn a_uid_below_an_or_reads_the_version_it_names() {
                 }
             }
         }
-        // Through a reference, the composition binds a version of its own.
-        let aql = format!(
-            "SELECT DISTINCT c/uid/value FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] \
-             CONTAINS FOLDER f[name/value = 'current'] CONTAINS ({named} OR ELEMENT el)"
-        );
-        assert_eq!(rows(&svc, &aql).await, [json!([uid])], "{aql}");
+        // NOTE: QUERY master03 §Version predicate, without a VERSION on it the composition a
+        // FOLDER refers to is read at its latest version only.
+        let folder = "SELECT DISTINCT c/uid/value FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] \
+                      CONTAINS FOLDER f[name/value = 'current']";
+        let below = format!("{folder} CONTAINS ({named} OR ELEMENT el)");
+        let latest: Vec<Value> = (uid == &second).then(|| json!([uid])).into_iter().collect();
+        assert_eq!(rows(&svc, &below).await, latest, "{below}");
+        let own =
+            format!("{folder} CONTAINS ((VERSION w[ALL_VERSIONS] CONTAINS {named}) OR ELEMENT el)");
+        assert_eq!(rows(&svc, &own).await, [json!([uid])], "{own}");
     }
 }
 

@@ -22,20 +22,17 @@ pub(super) struct Above<'q> {
 }
 
 impl Above<'_> {
-    /// The versions a `class` is read at here; `named` says whether the query names
-    /// its version by the `uid`.
-    pub(super) fn scope_of(&self, class: &str, named: bool) -> VersionScope {
+    /// The versions a `class` is read at here.
+    pub(super) fn scope_of(&self, class: &str) -> VersionScope {
         match &self.scope {
             // NOTE: QUERY master03 §Version predicate, it selects "the versions of a versioned
-            // object": what a FOLDER refers to is another one, read at its latest unless
-            // the query names its version.
-            VersionScope::All | VersionScope::Predicate(_) | VersionScope::OfFolder { .. }
+            // object": what a FOLDER refers to is another one, and without a VERSION of its own it
+            // is read at its latest.
+            VersionScope::All | VersionScope::Predicate(_) | VersionScope::OfFolder
                 if self.class == "FOLDER" =>
             {
                 if class == "FOLDER" {
-                    VersionScope::OfFolder { named }
-                } else if named {
-                    VersionScope::All
+                    VersionScope::OfFolder
                 } else {
                     VersionScope::Latest
                 }
