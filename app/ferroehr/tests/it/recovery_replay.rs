@@ -358,7 +358,12 @@ async fn a_note_in_the_trail_hides_no_record_that_is_back() {
     let act = plan.acts[0].id.clone();
     let closing = (&withdrawn, range);
     let refused = svc
-        .close_withdrawals(&operator(), closing, &[act.clone()], Reason::DoneAgain)
+        .close_withdrawals(
+            &operator(),
+            closing,
+            std::slice::from_ref(&act),
+            Reason::DoneAgain,
+        )
         .await;
     assert!(matches!(refused, Err(ServiceError::BadRequest(_))));
     for operation in ["admin_recovery_replay", "admin_recovery_close"] {
