@@ -169,6 +169,7 @@ impl Default for FerroEhrConfig {
             terminology: None,
             pixm: None,
             pix: None,
+            recovery: None,
         }
     }
 }
