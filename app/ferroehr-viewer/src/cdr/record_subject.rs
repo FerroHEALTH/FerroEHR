@@ -106,7 +106,7 @@ impl fmt::Debug for RecordSubject {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Apart {
     /// The user may read whom the record is about.
-    Known(RecordSubject),
+    Known(Box<RecordSubject>),
     /// The CDR holds the record and does not tell the user whom it is about.
     Unnamed,
     /// The CDR holds no such record for the user.
@@ -182,7 +182,7 @@ impl Cdr {
     ) -> Result<Apart, CdrError> {
         let forbidden = |error: &CdrError| error.refused() == Some(StatusCode::FORBIDDEN);
         let refused = match self.record(credential, ehr_id).await {
-            Ok(Some(about)) => return Ok(Apart::Known(about)),
+            Ok(Some(about)) => return Ok(Apart::Known(Box::new(about))),
             Ok(None) => None,
             Err(error) if forbidden(&error) => Some(error),
             Err(error) => return Err(error),

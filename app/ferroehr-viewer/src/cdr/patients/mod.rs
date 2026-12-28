@@ -362,11 +362,7 @@ impl Cdr {
     ) -> Result<Vec<OtherRecord>, CdrError> {
         let references: Vec<Reference> = references_of(person).into_iter().collect();
         let read = self
-            .listed(
-                credential,
-                references.chunks(MOST_NAMED),
-                |some, parameters| named_by(some, parameters),
-            )
+            .listed(credential, references.chunks(MOST_NAMED), named_by)
             .await;
         let mut listed = match read {
             Err(error) if error.refused() == Some(StatusCode::FORBIDDEN) => {

@@ -260,7 +260,7 @@ pub fn header_beside(
         Ok(Apart::Absent) if held => return Ok(None),
         Err(error) if held && error.refused() == Some(StatusCode::FORBIDDEN) => return Ok(None),
         Ok(Apart::Absent) => Ok(None),
-        Ok(Apart::Known(about)) => Ok(Some(about)),
+        Ok(Apart::Known(about)) => Ok(Some(*about)),
         Err(error) => Err(error),
     };
     header(read).map(Some)
