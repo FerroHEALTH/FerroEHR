@@ -272,9 +272,22 @@ not classify is a BALP exchange without the EHDS entities. Each row is a test
 ## Reading the access log over ITS-REST
 
 One EHR's log is read with AQL, on the ITS-REST query endpoint, by the person it
-is about, their representative and a reviewer. Name the EHR as the query's
-`ehr_id`; a patient's token needs the scope `patient/aql-*.s`, and a reviewer's
-`user/aql-*.s`:
+is about, their representative and a reviewer. A natural person has the right to
+know who accessed their data, free of charge and without delay (Regulation (EU)
+2025/327, EHDS, Art. 9(1) and (2)), and a representative reads it for them
+(Art. 4(2)). The log needs a scope, as every query does, so give it to the
+application they use:
+
+| Who reads | Scope of the token | What the token names besides |
+|---|---|---|
+| the person | `patient/aql-*.s` | their own EHR, as the launch context, when they have one |
+| a representative | `patient/aql-*.s` | the EHR of the person they represent, as the launch context |
+| a reviewer | `user/aql-*.s` | a role of the admin class (`admin_role`) |
+
+A token without the scope is refused with `403`. A person or a representative
+who signs in with HTTP Basic holds no scope and cannot read the log
+([#8555](https://github.com/FerroHEALTH/FerroEHR/issues/8555)): give them an application that signs in with a token. Name the EHR
+as the query's `ehr_id`:
 
 ```sql
 SELECT l FROM ACCESS_LOG_ENTRY l
