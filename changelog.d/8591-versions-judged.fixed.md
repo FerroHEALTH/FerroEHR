@@ -1,0 +1,6 @@
+- **An access rule judges every version of an object by what that version states.** Rules by template, archetype, category, origin, episode of care and commit time hold on a query of any versions, also with `VERSION` under `OR` and `NOT CONTAINS`, on a named read, the revision history, the EHR Extract, the contribution, the change feed and the item tags of a version. The latest version is judged as before.
+  - An earlier version is served when both it and the latest version are admitted, and the versions of a deleted object, its deletion included, by the last content they state. The episodes are those the content names and the commit time is that version's own, also for the versions stored before this release. A caller narrowed to an episode sees the deletions of that episode.
+  - A revision history leaves out the revisions the caller may not read, and `GET /ehr/{ehr_id}/tags` the tags of such a version.
+  - A SMART `composition-<template>` scope covers each version by its own template.
+  - A draft that states no template is judged by the last one stated before it, for a rule and for a SMART scope.
+  - An EHR Extract leaves out a version the caller may not read. `total_version_count` and `extract_version_count` tell the difference.

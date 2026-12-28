@@ -113,6 +113,7 @@ impl Received {
             .import_ehr_extract(
                 self.ehr,
                 openehr_its::json::from_canonical_value(&next).expect("EXTRACT deserializes"),
+                &Unscoped,
             )
             .await
             .expect("the next trunk version lands");
@@ -275,7 +276,11 @@ async fn an_extract_of_the_latest_version_carries_its_branch_and_its_fork() {
         .await
         .expect("the correction");
     let second = store.correct(&first).await.expect("the second correction");
-    let extract = store.svc.export_ehr(store.ehr).await.expect("the export");
+    let extract = store
+        .svc
+        .export_ehr(store.ehr, &Unscoped)
+        .await
+        .expect("the export");
 
     let (_db, other) = crate::fixtures::service().await;
     let copy = EhrId(Uuid::now_v7());
@@ -283,6 +288,7 @@ async fn an_extract_of_the_latest_version_carries_its_branch_and_its_fork() {
         .import_ehr(
             Some(copy),
             openehr_its::json::from_canonical_value(&extract).expect("EXTRACT deserializes"),
+            &Unscoped,
         )
         .await
         .expect("the copy closure holds");

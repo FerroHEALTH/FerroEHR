@@ -9,6 +9,10 @@
 set -Eeuo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
+# The viewer seals its cookies with this key and does not start without one; a
+# new key at a restart only ends the sessions of the one before.
+export FERROEHR_VIEWER_APP_KEY="${FERROEHR_VIEWER_APP_KEY:-$(openssl rand -base64 32)}"
+
 docker compose -f docker-compose.yml --profile viewer up -d --wait
 
 cat <<'EOF'

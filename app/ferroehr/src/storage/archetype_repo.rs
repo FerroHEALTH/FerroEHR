@@ -16,7 +16,7 @@ use crate::storage::error::StorageError;
 
 /// Store the ADL 1.4 source `adl` under `archetype_id`, removing any
 /// case-variant of the id on `tx`, the caller's transaction, so a re-upload
-/// replaces.
+/// replaces; whether one was there.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -24,17 +24,14 @@ pub async fn replace_archetype(
     tx: &mut PgConnection,
     archetype_id: &str,
     adl: &str,
-) -> Result<(), StorageError> {
-    sqlx::query("DELETE FROM archetype_store WHERE lower(archetype_id) = lower($1)")
-        .bind(archetype_id)
-        .execute(&mut *tx)
-        .await?;
+) -> Result<bool, StorageError> {
+    let replaced = delete_archetype(tx, archetype_id).await?;
     sqlx::query("INSERT INTO archetype_store (archetype_id, adl) VALUES ($1, $2)")
         .bind(archetype_id)
         .bind(adl)
         .execute(&mut *tx)
         .await?;
-    Ok(())
+    Ok(replaced)
 }
 
 /// The ADL 1.4 source stored under `archetype_id`, or `None`.

@@ -194,8 +194,6 @@ The `versioned_ehr_status` sub-resource exposes the full version history:
 - `GET …/versioned_ehr_status/revision_history`: the revision history,
 - `GET …/versioned_ehr_status/version` (optionally `?version_at_time=`) and
   `…/version/{version_uid}`: a specific version.
-- `PUT …/ehr_access` with `If-Match`: replaces the `EHR_ACCESS`, as the
-  `EHR_STATUS` update replaces its object.
 
 ## EHR_ACCESS
 
@@ -214,7 +212,9 @@ curl -u ferroehr:ferroehr \
 
 - `GET …/ehr_access` (optionally `?version_at_time=`) and
   `…/ehr_access/{version_uid}`: the `EHR_ACCESS` with its settings,
-- `GET …/versioned_ehr_access/revision_history`: the revision history.
+- `GET …/versioned_ehr_access/revision_history`: the revision history,
+- `PUT …/ehr_access` with `If-Match`: replaces the `EHR_ACCESS`, as the
+  `EHR_STATUS` update replaces its object.
 
 AQL reads every version with its settings and its commit audit:
 
@@ -332,7 +332,7 @@ an `If-Match` mismatch, **422** on validation failure. A `PUT` whose content
 equals the current version's still creates a version, with its own commit
 audit, contribution and id, and stores the content once (the new version
 reads its predecessor's rows); a deployment that prefers Cadasto's answer to
-a repeated send turns on `[record.versioning] record.versioning.idempotent_resend`
+a repeated send turns on `[record.versioning] idempotent_resend`
 ([Authentication & access](../installation/config-auth.md#recordversioning)), and
 the server then answers with the existing version's id and commits nothing. A
 `PUT` that changes the lifecycle state, such as a draft completed as it stands,

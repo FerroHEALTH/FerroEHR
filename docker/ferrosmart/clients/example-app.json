@@ -5,7 +5,7 @@
   "redirect_uris": [
     "http://localhost:9000/callback"
   ],
-  "scope": "openid fhirUser launch launch/patient user/composition-*.cruds user/aql-*.cruds user/template-*.r patient/composition-*.crs patient/aql-*.rs",
+  "scope": "openid fhirUser launch launch/patient user/composition-*.cruds user/aql-*.cruds user/template-*.r patient/composition-*.crus patient/aql-*.rs",
   "resources": [
     "http://localhost:8080/ferroehr/rest/openehr/v1"
   ],

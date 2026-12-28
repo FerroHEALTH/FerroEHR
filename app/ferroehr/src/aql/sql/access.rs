@@ -45,10 +45,16 @@ const SETTINGS: &str = "access_settings_row";
 /// facts are compared with, `None` outside a class; and the caller's care
 /// with the EHR id it is probed by, `None` where no care is read.
 #[derive(Clone, Copy)]
-struct Facts<'a> {
+pub(super) struct Facts<'a> {
     caller: Option<&'a CallerKeys>,
     care: Option<(&'a ConditionGroups, &'a Expr)>,
 }
+
+/// The facts of an EHR outside every class, whose care is not read.
+const UNFACTED: Facts<'static> = Facts {
+    caller: None,
+    care: None,
+};
 
 /// The predicate on the head row `h` of a versioned object; `None` when the
 /// condition admits every row.
@@ -58,12 +64,25 @@ pub(super) fn on_head(condition: &AccessCondition, h: &str) -> Option<Expr> {
     }
     let condition = condition.groups()?;
     let target = col(h, VoHead::EhrId);
+    let held = held_on_head(condition, h, &target);
+    let held = bounded(condition, &target, held, |pair| pair.uncared.admitted());
+    Some(confine(condition, &target, held))
+}
+
+/// The verdicts of [`on_head`] on the head row `h` without its bound on the EHR,
+/// which [`bounding`] states beside them; `None` when they admit every row.
+pub(super) fn verdict_on_head(condition: &AccessCondition, h: &str) -> Option<Expr> {
+    if let Some(pinned) = condition.pinned() {
+        return super::pinned::on_named_head(pinned, h);
+    }
+    let target = col(h, VoHead::EhrId);
+    Some(held_on_head(condition.groups()?, h, &target))
+}
+
+/// The verdicts of `condition` on the head row `h` of the EHR `target`.
+fn held_on_head(condition: &ConditionGroups, h: &str, target: &Expr) -> Expr {
     if admits_every_known(condition) {
-        return Some(confine(
-            condition,
-            &target,
-            class_known(condition, target.clone()),
-        ));
+        return class_known(condition, target.clone());
     }
     let admits = |pair: &VerdictPair, facts: Facts<'_>| -> Option<Expr> {
         if pair.admits_all() {
@@ -71,12 +90,10 @@ pub(super) fn on_head(condition: &AccessCondition, h: &str) -> Option<Expr> {
         } else if pair.admits_none() {
             None
         } else {
-            Some(admitted(condition, pair, h, &target, facts))
+            Some(admitted(condition, pair, h, target, facts))
         }
     };
-    let held = by_verdicts(condition, &target, admits);
-    let held = bounded(condition, &target, held, |pair| pair.uncared.admitted());
-    Some(confine(condition, &target, held))
+    by_verdicts(condition, target, admits)
 }
 
 /// [`on_head`] on a head row of the one EHR a pinned statement reads, which
@@ -133,29 +150,27 @@ pub(super) fn on_ehr_id(condition: &AccessCondition, target: &Expr) -> Option<Ex
     Some(confine(condition, target, held))
 }
 
-/// Whether some verdict of `condition` admits some objects of an EHR and
-/// not others, so [`on_ehr_id`] does not state who reads one object of it.
-pub(super) fn judges_objects(condition: &AccessCondition) -> bool {
+/// The part of [`on_head`] that reads the EHR of the head row `h` alone, as a
+/// condition of its own: the pinned EHR, or the caller's caseload, the EHRs a
+/// person is confined to and those of a conflict; `None` when it bounds none.
+///
+/// With [`verdict_on_head`] it is [`on_head`]. The planner cannot look into the
+/// condition on an earlier version ([`super::stated`]), so a statement over several
+/// EHRs starts from this one. No openEHR spec governs this: our own design.
+pub(super) fn bounding(condition: &AccessCondition, h: &str) -> Option<Expr> {
+    let target = col(h, VoHead::EhrId);
     if let Some(pinned) = condition.pinned() {
-        return reads_object(&simplified(&pinned.admitted));
+        return Some(target.eq(Expr::val(pinned.ehr)));
     }
-    condition.groups().is_some_and(|groups| {
-        std::iter::once(&groups.closed)
-            .chain(groups.groups.iter().map(|(_, pair)| pair))
-            .chain(&groups.default)
-            .flat_map(|pair| [&pair.cared, &pair.uncared])
-            .any(|verdict| reads_object(&simplified(&verdict.admitted())))
-    })
-}
-
-/// Whether `pred` reads a fact of the object.
-fn reads_object(pred: &Pred) -> bool {
-    match pred {
-        Pred::Data(..) | Pred::InEpisodes(_) | Pred::Covered(_) => true,
-        Pred::True | Pred::False | Pred::Ehr(_) | Pred::Care(_) => false,
-        Pred::Not(inner) => reads_object(inner),
-        Pred::All(preds) | Pred::Any(preds) => preds.iter().any(reads_object),
-    }
+    let condition = condition.groups()?;
+    [
+        confined_to(condition, &target),
+        caseload(condition, &target, |pair| pair.uncared.admitted()),
+        unconflicted(condition, &target),
+    ]
+    .into_iter()
+    .flatten()
+    .reduce(ExprTrait::and)
 }
 
 /// The verdicts of `condition` on the EHR `target`, each as `read` turns its
@@ -166,16 +181,26 @@ fn by_verdicts(
     target: &Expr,
     read: impl Fn(&VerdictPair, Facts<'_>) -> Option<Expr>,
 ) -> Expr {
+    let default = condition
+        .default
+        .as_deref()
+        .map(|pair| read(pair, UNFACTED).unwrap_or_else(|| Expr::val(false)));
+    let with = verdict_branches(condition, read);
+    by_settings(condition, target.clone(), with, default)
+}
+
+/// The branches of [`by_verdicts`] over the settings row of an EHR: the closed
+/// settings' one, and each class's against the caller's facts.
+pub(super) fn verdict_branches(
+    condition: &ConditionGroups,
+    read: impl Fn(&VerdictPair, Facts<'_>) -> Option<Expr>,
+) -> Expr {
     let caller = Facts {
         caller: Some(&condition.facts),
         care: None,
     };
-    let none = Facts {
-        caller: None,
-        care: None,
-    };
     let mut branches = Vec::new();
-    if let Some(admitted) = read(&condition.closed, none) {
+    if let Some(admitted) = read(&condition.closed, UNFACTED) {
         branches.push(col(SETTINGS, AccessSettings::HeldClosed).and(admitted));
     }
     for (ids, pair) in &condition.groups {
@@ -183,11 +208,7 @@ fn by_verdicts(
             branches.push(in_classes(ids).and(admitted));
         }
     }
-    let default = condition
-        .default
-        .as_deref()
-        .map(|pair| read(pair, none).unwrap_or_else(|| Expr::val(false)));
-    by_settings(condition, target.clone(), or_all(branches), default)
+    or_all(branches)
 }
 
 /// `held` on the EHR `target`, and in the caller's caseload
@@ -202,20 +223,39 @@ fn bounded(
     held: Expr,
     uncared: impl Fn(&VerdictPair) -> Pred,
 ) -> Expr {
-    let Some(default) = condition.default.as_deref() else {
-        return held;
-    };
+    match caseload(condition, target, uncared) {
+        Some(caseload) => held.and(caseload),
+        None => held,
+    }
+}
+
+/// The caseload [`bounded`] holds the EHR `target` to; `None` when a verdict of
+/// `condition` admits an EHR outside the caller's care.
+fn caseload(
+    condition: &ConditionGroups,
+    target: &Expr,
+    uncared: impl Fn(&VerdictPair) -> Pred,
+) -> Option<Expr> {
+    let default = condition.default.as_deref()?;
     let needs_care = std::iter::once(condition.closed.as_ref())
         .chain(condition.groups.iter().map(|(_, pair)| pair.as_ref()))
         .chain(std::iter::once(default))
         .all(|pair| simplified(&uncared(pair)) == Pred::False);
     if !needs_care {
-        return held;
+        return None;
     }
-    match super::care::caseload(condition, target.clone(), known_classes(condition)) {
-        Some(caseload) => held.and(caseload),
-        None => held,
-    }
+    super::care::caseload(condition, target.clone(), known_classes(condition))
+}
+
+/// The EHR `target` is one of those `condition` confines a person to (#5586);
+/// `None` when it confines to none.
+fn confined_to(condition: &ConditionGroups, target: &Expr) -> Option<Expr> {
+    let ehrs = condition.confined.as_ref()?;
+    Some(
+        target
+            .clone()
+            .eq(Expr::from(PgFunc::any(Expr::val(ehrs.to_vec())))),
+    )
 }
 
 /// Whether every class `condition` knows, an EHR held closed and an EHR with
@@ -280,15 +320,21 @@ fn unknown_class(condition: &ConditionGroups, with: Expr) -> Expr {
 /// condition confines it to (#5586), and never in an EHR whose subject a
 /// professional is in conflict with (#6077).
 fn confine(condition: &ConditionGroups, target: &Expr, held: Expr) -> Expr {
-    let held = match &condition.confined {
-        Some(ehrs) => target
-            .clone()
-            .eq(Expr::from(PgFunc::any(Expr::val(ehrs.to_vec()))))
-            .and(held),
+    let held = match confined_to(condition, target) {
+        Some(confined) => confined.and(held),
         None => held,
     };
+    match unconflicted(condition, target) {
+        Some(unconflicted) => held.and(unconflicted),
+        None => held,
+    }
+}
+
+/// The subject of the EHR `target` is none a professional is in conflict with
+/// (#6077); `None` when `condition` names no conflict.
+fn unconflicted(condition: &ConditionGroups, target: &Expr) -> Option<Expr> {
     if condition.conflicts.is_empty() {
-        return held;
+        return None;
     }
     let mut probe = Query::select();
     probe
@@ -304,7 +350,7 @@ fn confine(condition: &ConditionGroups, target: &Expr, held: Expr) -> Expr {
                 sea_query::ValueTuple::Two(id.clone().into(), namespace.clone().into())
             })),
         );
-    held.and(Expr::exists(probe).not())
+    Some(Expr::exists(probe).not())
 }
 
 /// The predicate on the head row `h` that only a gate-keeper `keepers` names
@@ -369,7 +415,7 @@ pub(super) fn settled(condition: &AccessCondition, target: Expr) -> Expr {
 /// does not, which `default` then replaces. An `EXISTS` beside a `NOT EXISTS`
 /// under an `OR` would plan two hashed `SubPlans` over every settings row
 /// (#5701). No openEHR spec governs this: our own design.
-fn by_settings(
+pub(super) fn by_settings(
     condition: &ConditionGroups,
     target: Expr,
     with: Expr,
@@ -461,14 +507,7 @@ fn pred(pred: &Pred, h: &str, facts: Facts<'_>) -> Expr {
 
 /// `pred` on the head row `h`, over the facts of the object alone.
 pub(super) fn item_pred(pred: &Pred, h: &str) -> Expr {
-    self::pred(
-        &simplified(pred),
-        h,
-        Facts {
-            caller: None,
-            care: None,
-        },
-    )
+    self::pred(&simplified(pred), h, UNFACTED)
 }
 
 /// The text of the fact at `at` of the settings row.

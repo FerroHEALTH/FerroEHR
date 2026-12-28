@@ -68,7 +68,7 @@ scopes = ["user/composition-*.cruds", "user/aql-*.cruds", "user/template-*.cruds
 
 [[ferrosmart.role]]
 name = "PATIENT"
-scopes = ["patient/composition-*.crs", "patient/aql-*.rs"]
+scopes = ["patient/composition-*.crus", "patient/aql-*.rs"]
 
 # The clients live in FerroSMART's database: the `ferrosmart-clients` one-shot of
 # docker-compose.ferrosmart.yml applies docker/ferrosmart/clients/ and the viewer's

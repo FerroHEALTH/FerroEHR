@@ -5,7 +5,7 @@
 //! read (#7658).
 //!
 //! The write takes the EHR's access verdict, the policy and definition
-//! revisions and the party copies the request decided on as they stand, and
+//! revisions the request was admitted on and its party copies, and
 //! its one guarded statement requires the store to hold what they held: the
 //! EHR modifiable and unrestricted, the revisions and the EHR's settings
 //! revision unmoved, and the party store's revisions proving the copies
@@ -78,10 +78,10 @@ impl FerroEhrService {
         ehr_id: EhrId,
         plain: bool,
     ) -> Result<Option<Judged>, ServiceError> {
-        if !plain
-            || !crate::policy_register::observed::may_judge_unread()
-            || self.signing_ctx().access_delay.is_some()
-        {
+        let Some(decided_on) = crate::policy_register::observed::judged_unread_on() else {
+            return Ok(None);
+        };
+        if !plain || self.signing_ctx().access_delay.is_some() {
             return Ok(None);
         }
         let ride = match request::unread::unread() {
@@ -109,11 +109,10 @@ impl FerroEhrService {
             Some(_) => Some(self.fenced_at_own()?),
             None => None,
         };
-        let (policy, definitions) = self.copies_revisions();
         Ok(Some(Judged {
             guard: Guard {
-                policy: Some(policy),
-                definitions: Some(definitions),
+                policy: Some(decided_on.policy),
+                definitions: Some(decided_on.definitions),
                 unread: Some(Box::new(Unread {
                     settings,
                     ride,

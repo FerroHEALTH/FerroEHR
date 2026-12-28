@@ -129,7 +129,7 @@ impl FerroEhrService {
     /// The current status root is read on the caller's transaction
     /// ([`ehr_repo::current_status_root`]) and handed to
     /// [`Self::sync_ehr_subject`]. A subject another EHR owns is refused first,
-    /// naming both; `uq_ehr_subject` remains the backstop for a holder this check
+    /// without the id of that EHR; `uq_ehr_subject` remains the backstop for a holder this check
     /// cannot see. An EHR with no current `EHR_STATUS` keeps its defaults.
     /// What the current status leaves out is taken from the latest version that
     /// states it, as it is in force where the versions were committed
@@ -156,7 +156,7 @@ impl FerroEhrService {
             return Err(ServiceError::Conflict(Refusal::new(
                 Clash::EhrForSubject,
                 format!(
-                    "EHR {ehr_id} names subject {subject_id}@{namespace}, which EHR {owner} \
+                    "EHR {ehr_id} names subject {subject_id}@{namespace}, which another EHR \
                      already holds (one EHR per subject)"
                 ),
             )));

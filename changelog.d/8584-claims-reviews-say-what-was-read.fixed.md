@@ -1,0 +1,3 @@
+- **The claims reviews say what was read.** Those for 6.0.0-rc13 to 6.0.0-rc15 said that every public text was checked against EHDS Art. 28, which was not done. Each now names what was read and what was not.
+- **Texts that said more than FerroEHR does are corrected:** the landing page, the `README.md`, Getting started and the pages on Codespaces, the resources and AQL. The viewer is described for FerroEHR and no longer for any openEHR CDR.
+- **The viewer starts in a GitHub Codespace.** The start script now makes the key that the viewer needs.

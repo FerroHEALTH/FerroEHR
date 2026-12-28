@@ -49,7 +49,7 @@ pub(crate) fn operator() -> CommitterIdentity {
     }
 }
 
-async fn list(svc: &FerroEhrService) -> Vec<RefusedMessage> {
+pub(crate) async fn list(svc: &FerroEhrService) -> Vec<RefusedMessage> {
     with_committer(Some(operator()), svc.pmir_refused())
         .await
         .expect("the list reads")
@@ -69,7 +69,7 @@ pub(crate) async fn read_back(svc: &FerroEhrService) {
         .expect("the reading back is asked for");
 }
 
-async fn settle(
+pub(crate) async fn settle(
     svc: &FerroEhrService,
     id: &str,
     decision: Decision,
