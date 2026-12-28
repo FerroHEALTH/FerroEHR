@@ -32,12 +32,12 @@ use uuid::Uuid;
 
 use crate::cdr::parties::object_id;
 use crate::cdr::party::{MOST_NAMED, parties};
-use crate::cdr::patients::persons::{Listed, Persons, born_on, uid};
+use crate::cdr::patients::persons::{Listed, Persons, born_on, references_of, uid};
 use crate::cdr::patients::query::{
     Aql, COLUMNS, MOST_FOUND, PatientQuery, Reference, SUBJECT_ID, named_by, one_of,
 };
 use crate::cdr::query::Scope;
-use crate::cdr::record_subject::RecordSubject;
+use crate::cdr::record_subject::{OtherRecord, RecordSubject};
 use crate::cdr::{Cdr, CdrError, Credential};
 
 pub mod persons;
@@ -257,7 +257,7 @@ impl Cdr {
     /// its pages is; one the user may not read is absent.
     ///
     /// # Errors
-    /// Returns the errors of [`Cdr::record`] but its `403`.
+    /// Returns the errors of the calls but a `403`.
     pub async fn records_one_by_one(
         &self,
         credential: &Credential,
@@ -265,12 +265,12 @@ impl Cdr {
     ) -> Result<BTreeMap<Uuid, RecordSubject>, CdrError> {
         let read: Vec<Option<RecordSubject>> = stream::iter(ids.to_vec())
             .map(|id| async move {
-                match self.record(credential, id).await {
+                match self.whom(credential, id).await {
                     Err(error) if error.refused() == Some(StatusCode::FORBIDDEN) => {
                         tracing::warn!(read = "a patient a page names", status = ?error.refused(), "the CDR refused a read");
                         Ok(None)
                     }
-                    about => about,
+                    read => Ok(read?.map(|(about, _)| about)),
                 }
             })
             .buffered(AT_ONCE)
@@ -326,8 +326,9 @@ impl Cdr {
     }
 
     /// Whom the record `ehr_id` is about, whose status names `subject` and says by
-    /// `flags` whether it is queryable and modifiable. A `PERSON` the CDR does not
-    /// show the user leaves the record without a name and keeps it open.
+    /// `flags` whether it is queryable and modifiable, with the `PERSON` that says so.
+    /// One the CDR does not show the user leaves the record without a name and keeps
+    /// it open.
     ///
     /// # Errors
     /// Returns [`CdrError::Shape`] when a row is not one party, and the errors of
@@ -338,7 +339,7 @@ impl Cdr {
         ehr_id: Uuid,
         flags: (bool, bool),
         subject: Option<Subject>,
-    ) -> Result<RecordSubject, CdrError> {
+    ) -> Result<(RecordSubject, Option<Party>), CdrError> {
         let read = match self.persons_of(credential, subject.iter()).await {
             Err(error) if error.refused() == Some(StatusCode::FORBIDDEN) => {
                 tracing::warn!(read = "whom a record is about", status = ?error.refused(), "the CDR refused a read");
@@ -346,7 +347,57 @@ impl Cdr {
             }
             read => read?,
         };
-        Ok(read.about(ehr_id, flags, subject.as_ref()))
+        let person = subject.as_ref().and_then(|subject| read.of(subject));
+        Ok((read.about(ehr_id, flags, subject.as_ref()), person.cloned()))
+    }
+
+    /// Reads the records beside `ehr_id` that are about `person` too, as after a
+    /// merge in the patient index, newest first. AQL answers the ones the user may
+    /// read, and leaves out one that is archived or not queryable.
+    pub(in crate::cdr) async fn others_of(
+        &self,
+        credential: &Credential,
+        ehr_id: Uuid,
+        person: &Party,
+    ) -> Result<Vec<OtherRecord>, CdrError> {
+        let references: Vec<Reference> = references_of(person).into_iter().collect();
+        let read = self
+            .listed(
+                credential,
+                references.chunks(MOST_NAMED),
+                |some, parameters| named_by(some, parameters),
+            )
+            .await;
+        let mut listed = match read {
+            Err(error) if error.refused() == Some(StatusCode::FORBIDDEN) => {
+                tracing::warn!(read = "the other records of a person", status = ?error.refused(), "the CDR refused a read");
+                Vec::new()
+            }
+            read => read?,
+        };
+        listed.retain(|one| one.ehr_id != ehr_id);
+        if listed.is_empty() {
+            return Ok(Vec::new());
+        }
+        // An identifier another person carries too tells neither, so each record is told from its
+        // own subject before it is called this person's.
+        let named = listed.iter().filter_map(|one| one.subject.as_ref());
+        let persons = self.persons_of(credential, named).await?;
+        let same = |one: &Listed| {
+            let about = one.subject.as_ref().and_then(|subject| persons.of(subject));
+            about.and_then(uid) == uid(person)
+        };
+        let mut others: Vec<OtherRecord> = listed
+            .into_iter()
+            .filter(same)
+            .map(|one| OtherRecord {
+                ehr_id: one.ehr_id,
+                created: one.created,
+            })
+            .collect();
+        others.sort_by(|a, b| (&b.created, b.ehr_id).cmp(&(&a.created, a.ehr_id)));
+        others.dedup();
+        Ok(others)
     }
 
     /// Reads the records each of `chunks` names by the condition `clause`

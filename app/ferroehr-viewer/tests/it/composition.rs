@@ -512,3 +512,53 @@ async fn the_edit_form_and_a_contribution_open_a_received_version() {
             .equals(&format!("{version}.value.lifecycle"), "532");
     }
 }
+
+/// Each list of a record reads the newest version of a composition, so it says
+/// which change made here that version lacks, and says nothing once a version
+/// follows the change.
+#[tokio::test]
+async fn the_lists_of_a_record_say_which_change_a_newest_version_lacks() {
+    let later = format!("{SENDER}::2");
+    let newest = |uid: &str| format!(r#"{{"rows":[["{OBJECT}::{uid}","Vital signs"]]}}"#);
+    let branched = format!(
+        r#"{{"rows":[["{OBJECT}::example.cdr::1.1.2"],["{OBJECT}::example.cdr::1.1.1"]]}}"#
+    );
+    for (uid, before, left_out) in [
+        (later.as_str(), format!("{SENDER}::1"), 1),
+        (later.as_str(), "example.cdr::1.1.2".to_owned(), 0),
+        ("example.cdr::1.1.2", "example.cdr::1.1.1".to_owned(), 0),
+    ] {
+        let viewer = Viewer::start().await.expect("the viewer starts");
+        let (session, _) = viewer.sign_in().await.expect("the user signs in");
+        viewer
+            .serve_queried(&["LIKE '*::*::*.*'"], branched.as_str())
+            .await;
+        viewer
+            .serve_queried(
+                &["SELECT v/uid/value, c/name/value", "$object0"],
+                newest(uid),
+            )
+            .await;
+        serve_as(&viewer, uid, &before).await;
+        serve_beside(&viewer).await;
+        for page in ["", "/problems", "/medication", "/results", "/compositions"] {
+            let answer = viewer
+                .app
+                .get(format!("/patients/{EHR}{page}"))
+                .cookie(SESSION_COOKIE, &session)
+                .await;
+            answer.assert_ok();
+            let shown = answer.assert_inertia();
+            shown
+                .equals("leftOut.state", "read")
+                .equals("leftOut.value.more", false)
+                .has_count("leftOut.value.rows", left_out);
+            if left_out == 1 {
+                shown
+                    .equals("leftOut.value.rows.0.name", "Vital signs")
+                    .has_count("leftOut.value.rows.0.branches", 1)
+                    .equals("leftOut.value.rows.0.branches.0.tree", "1.1.2");
+            }
+        }
+    }
+}

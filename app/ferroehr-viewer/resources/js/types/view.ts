@@ -36,7 +36,18 @@ export type PatientRow = {
     archivedAt: string | null;
     /** Since when a merge with another patient is undone while nobody has decided whose its documents are. */
     undoneMergeSince: string | null;
+    /** The other records of the same patient the user may read, newest first. */
+    others: OtherRecord[];
 };
+
+/** Another record of the same patient (`cdr::record_subject::OtherRecord`). */
+export type OtherRecord = { ehrId: string; created: string };
+
+/** The last version of a branch (`views::composition::Branch`). */
+export type Branch = { uid: string; tree: string };
+
+/** The compositions whose newest version lacks a change made here (`views::composition::Lacking`). */
+export type Lacking = { rows: { name: string | null; branches: Branch[] }[]; more: boolean };
 
 /** One EHR of the patient list (`views::patients::Row`). */
 export type ListedPatient = PatientRow & {

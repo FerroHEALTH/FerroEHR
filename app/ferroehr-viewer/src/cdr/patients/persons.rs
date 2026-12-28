@@ -117,6 +117,7 @@ impl Persons {
             sex: held.as_ref().and_then(sex),
             archived_at: None,
             undone_merge_since: None,
+            others: Vec::new(),
         }
     }
 }
@@ -189,28 +190,32 @@ impl Persons {
 
     /// Every reference a record can name one of them by.
     pub(super) fn references(&self) -> BTreeSet<Reference> {
-        let mut references = BTreeSet::new();
-        for party in &self.0 {
-            references.extend(uid(party).map(|id| Reference {
-                namespace: None,
-                id,
-            }));
-            let details = parts(party).details;
-            references.extend(
-                details
-                    .into_iter()
-                    .flat_map(identifiers)
-                    .filter_map(|identifier| {
-                        let issuer = identifier.issuer.clone().filter(|text| !text.is_empty())?;
-                        Some(Reference {
-                            namespace: Some(issuer),
-                            id: identifier.id.clone(),
-                        })
-                    }),
-            );
-        }
-        references
+        self.0.iter().flat_map(references_of).collect()
     }
+}
+
+/// Every reference a record can name `person` by: its id, and each identifier
+/// with who issued it.
+pub(super) fn references_of(person: &Party) -> BTreeSet<Reference> {
+    let carried = parts(person)
+        .details
+        .into_iter()
+        .flat_map(identifiers)
+        .filter_map(|identifier| {
+            let issuer = identifier.issuer.clone().filter(|text| !text.is_empty())?;
+            Some(Reference {
+                namespace: Some(issuer),
+                id: identifier.id.clone(),
+            })
+        });
+    uid(person)
+        .map(|id| Reference {
+            namespace: None,
+            id,
+        })
+        .into_iter()
+        .chain(carried)
+        .collect()
 }
 
 /// Whether `person` was born on the day `born`, as far as its archetype says

@@ -16,6 +16,7 @@ use openehr_rm::v1_2::data_types::text::dv_text::DvText;
 use serde::Serialize;
 
 use crate::cdr::composition::{Held, VersionUid};
+use crate::cdr::left_out::LeftOut;
 
 /// The text of a `DV_TEXT` or a `DV_CODED_TEXT`.
 #[must_use]
@@ -213,6 +214,48 @@ impl Branch {
         Self {
             uid: tip.to_string(),
             tree: tip.tree().to_owned(),
+        }
+    }
+}
+
+/// A composition of a record whose newest version lacks a change made here.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+pub struct Lacks {
+    /// The composition's name.
+    pub name: Option<String>,
+    /// The last version of each branch that is not in the newest one.
+    pub branches: Vec<Branch>,
+}
+
+impl fmt::Debug for Lacks {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Lacks")
+            .field("branches", &self.branches)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What the lists of a record may lack.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Lacking {
+    /// The compositions, the one changed last first.
+    pub rows: Vec<Lacks>,
+    /// Whether the record can hold more of them.
+    pub more: bool,
+}
+
+impl From<LeftOut> for Lacking {
+    fn from(read: LeftOut) -> Self {
+        Self {
+            more: read.more,
+            rows: read
+                .rows
+                .into_iter()
+                .map(|row| Lacks {
+                    name: row.name,
+                    branches: row.branches.iter().map(Branch::of).collect(),
+                })
+                .collect(),
         }
     }
 }

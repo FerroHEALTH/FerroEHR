@@ -30,8 +30,10 @@ export function ArchivedNote({ since }: Readonly<{ since: string }>) {
     );
 }
 
-/** What an empty list of `record` says: `none`, or that an archived record's content is not shown. */
+/** What an empty list of `record` says: `none`, or that an archived record's content is not shown, and that another record can hold some. */
 export function EmptyList({ record, none }: Readonly<{ record: Part<PatientRow>; none: string }>) {
     const t = useViewerMessages().record;
-    return <p className="text-muted-foreground text-sm">{archivedSince(record) === null ? none : t.archivedEmpty}</p>;
+    const says = archivedSince(record) === null ? none : t.archivedEmpty;
+    const others = record.state === 'read' && record.value.others.length > 0;
+    return <p className="text-muted-foreground text-sm">{others ? `${says} ${t.othersEmpty}` : says}</p>;
 }

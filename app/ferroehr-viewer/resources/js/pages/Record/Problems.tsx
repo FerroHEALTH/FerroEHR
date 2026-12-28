@@ -20,26 +20,34 @@ import { DraftNote } from '@/components/DraftNote';
 import { EmptyList } from '@/components/ArchivedNote';
 import { FailureNote } from '@/components/FailureNote';
 import { FiledUnder } from '@/components/FiledUnder';
+import { ListLacks } from '@/components/LeftOutNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
 import { problemsIn, useEnded, type ProblemList } from '@/lib/clinical';
 import { useRecorded } from '@/lib/use-recorded';
 import { archivedSince, compositionHref, recordHref } from '@/lib/ehr';
 import type { FrameProps } from '@/types/global';
-import type { Part, Problem, PatientRow } from '@/types/view';
+import type { Lacking, Part, PatientRow, Problem } from '@/types/view';
 
 /** The problems a tab shows. */
 type Shown = ProblemList | 'all';
 
 /** The page's props (`handlers::record::problems`). */
-type Props = { ehrId: string; record: Part<PatientRow>; problems: Part<Problem[]>; cut: boolean; now: string };
+type Props = {
+    ehrId: string;
+    record: Part<PatientRow>;
+    problems: Part<Problem[]>;
+    leftOut: Part<Lacking>;
+    cut: boolean;
+    now: string;
+};
 
 /**
  * Every problem and diagnosis of a record, newest first, with its code, onset, severity, the
  * composer who recorded it, the heading it was filed under and where the record says it stands. What is
  * past without an end has a list of its own. Each row opens the composition that holds it.
  */
-export default function RecordProblems({ ehrId, record, cut, problems, now }: Readonly<Props>) {
+export default function RecordProblems({ ehrId, record, leftOut, cut, problems, now }: Readonly<Props>) {
     const t = useViewerMessages().problems;
     const { number } = useFormat();
     const { day } = useRecorded();
@@ -133,6 +141,7 @@ export default function RecordProblems({ ehrId, record, cut, problems, now }: Re
             <Head title={t.title} />
             <div className="flex flex-col gap-6">
                 <RecordHeader ehrId={ehrId} record={record} active="problems" now={now} />
+                <ListLacks ehrId={ehrId} leftOut={leftOut} />
                 {problems.state === 'failed' ? (
                     <FailureNote failure={problems.failure} />
                 ) : (

@@ -21,11 +21,22 @@ type Apart = {
     queryable: boolean;
     /** The value of the header that says what holds of the whole record. */
     notices?: string;
-    person?: { identities: [string, string[]][]; born?: string; sex?: string };
+    person?: {
+        identities: [string, string[]][];
+        born?: string;
+        sex?: string;
+        /** A subject id of another record the person also has, as after a merge. */
+        also?: string;
+    };
+    /** When the EHR was created, of a record AQL answers by its subject. */
+    created?: string;
 };
 
 /** An invented record that was joined with another patient's, and whose documents nobody has decided on. */
 export const UNDONE_EHR = 'd9b37c10-5e2a-4f64-8c1b-7a0e3f925d18';
+
+/** Two invented records of one patient, as after a merge in the patient index. The first holds a change its newest version lacks. */
+export const TWIN_EHRS = ['6a0f3c81-92d4-4e7b-b5c6-1d8e2f9a3301', 'b7e4d215-0c6a-4983-a1f2-5e3b9c8d3302'] as const;
 
 const archived: Omit<Apart, 'subject'> = {
     namespace: 'example.mrn',
@@ -44,6 +55,25 @@ export const APART: Record<string, Apart> = {
         queryable: true,
         notices: 'undone-merge=2026-12-14T11:05:00Z',
         person: { identities: [['Legal name', ['Sasha Joined']]], born: '1971-08-22', sex: 'Male' },
+    },
+    [TWIN_EHRS[0]]: {
+        subject: 'SYN-000-3301',
+        namespace: 'example.mrn',
+        queryable: true,
+        created: '2026-11-03T10:15:00Z',
+        person: {
+            identities: [['Legal name', ['Robin Twofold-van der Voorbeeldstraten']]],
+            born: '1964-02-11',
+            sex: 'Female',
+            also: 'SYN-000-3302',
+        },
+    },
+    // The person above is this one's subject too, so it names none of its own.
+    [TWIN_EHRS[1]]: {
+        subject: 'SYN-000-3302',
+        namespace: 'example.mrn',
+        queryable: true,
+        created: '2024-05-21T08:40:00Z',
     },
     // A record that is not queryable.
     'f61a7d09-8e2b-4a3c-9d4f-1b6c0e8a5520': {
@@ -98,7 +128,7 @@ const tree = <T>(node: string, items: T[]) => ({
 /** The persons of these records that carry one of the identifiers `ids`. */
 export function personsApart(ids: string[]): Person[] {
     return Object.values(APART).flatMap(({ subject, namespace, person }, index) =>
-        person === undefined || !ids.includes(subject)
+        person === undefined || !ids.some((id) => id === subject || id === person.also)
             ? []
             : [
                   {
@@ -123,6 +153,9 @@ export function personsApart(ids: string[]): Person[] {
                           ...(person.born ? [element('id4', { _type: 'DV_DATE', value: person.born })] : []),
                           ...(person.sex ? [element('id5', text(person.sex))] : []),
                           element('id36', { _type: 'DV_IDENTIFIER', issuer: namespace, id: subject }),
+                          ...(person.also
+                              ? [element('id36', { _type: 'DV_IDENTIFIER', issuer: namespace, id: person.also })]
+                              : []),
                       ]),
                   },
               ],

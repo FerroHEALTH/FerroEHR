@@ -5,11 +5,9 @@ import { randomUUID } from 'node:crypto';
 
 import { expect, test } from '@playwright/test';
 
+import { BRANCHED } from '../branched';
 import { capture } from '../capture';
 import { choose } from '../pick';
-
-/** An invented composition received twice, with a change made here to its first version (`composition.cdr.ts`). */
-const BRANCHED = '7a2e9c41-6b0d-4f58-9e37-c1d4a8f05b62';
 
 test('a composition read by template path', async ({ page }) => {
     await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/compositions');

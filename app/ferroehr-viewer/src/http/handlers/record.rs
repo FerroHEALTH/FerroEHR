@@ -25,6 +25,7 @@ use crate::cdr::record::{Entries, MOST_RECENT, MOST_RESULTS, MOST_STEPS, RECENT,
 use crate::cdr::record_subject::{Apart, RecordSubject};
 use crate::cdr::{Cdr, CdrError, Credential};
 use crate::http::middleware::handle_inertia_requests::NOTICE;
+use crate::views::composition::Lacking;
 use crate::views::part::Part;
 use crate::views::patients::Head;
 use crate::views::record::order::{Order, Steps};
@@ -53,7 +54,7 @@ pub async fn summary(
     Path(ehr_id): Path<Uuid>,
 ) -> laravel::Result<Response> {
     let (count, count_parameters) = Narrowing::default().count();
-    let (head, total, drafts, recent, problems, medication, allergies, vitals) = futures::join!(
+    let (head, total, drafts, recent, problems, medication, allergies, vitals, left_out) = futures::join!(
         cdr.record(&credential, ehr_id),
         cdr.count(
             &credential,
@@ -67,6 +68,7 @@ pub async fn summary(
         orders(&cdr, &credential, ehr_id),
         cdr.filed(&credential, (ALLERGIES, ALLERGY_SECTIONS), ehr_id),
         cdr.vitals(&credential, ehr_id),
+        cdr.left_out(&credential, ehr_id),
     );
     let record = header(head)?;
     let items = |list: Entries| list.rows.into_iter().map(Item::from).collect::<Vec<_>>();
@@ -98,7 +100,7 @@ pub async fn summary(
     };
     Ok(inertia::render(
         "Record/Summary",
-        props! { ehrId => ehr_id, record => record, summary => summary, now => jiff::Timestamp::now().to_string() },
+        props! { ehrId => ehr_id, record => record, summary => summary, leftOut => Part::of("changes left out", left_out, Lacking::from), now => jiff::Timestamp::now().to_string() },
     )
     .into_response())
 }
@@ -113,9 +115,10 @@ pub async fn problems(
     Signed(credential): Signed,
     Path(ehr_id): Path<Uuid>,
 ) -> laravel::Result<Response> {
-    let (head, problems) = futures::join!(
+    let (head, problems, left_out) = futures::join!(
         cdr.record(&credential, ehr_id),
         cdr.filed(&credential, (PROBLEMS, PROBLEM_SECTIONS), ehr_id),
+        cdr.left_out(&credential, ehr_id),
     );
     let record = header(head)?;
     let more = cut(&problems);
@@ -124,7 +127,7 @@ pub async fn problems(
     });
     Ok(inertia::render(
         "Record/Problems",
-        props! { ehrId => ehr_id, record => record, problems => problems, cut => more, now => jiff::Timestamp::now().to_string() },
+        props! { ehrId => ehr_id, record => record, problems => problems, leftOut => Part::of("changes left out", left_out, Lacking::from), cut => more, now => jiff::Timestamp::now().to_string() },
     )
     .into_response())
 }
@@ -139,16 +142,17 @@ pub async fn medication(
     Signed(credential): Signed,
     Path(ehr_id): Path<Uuid>,
 ) -> laravel::Result<Response> {
-    let (head, orders) = futures::join!(
+    let (head, orders, left_out) = futures::join!(
         cdr.record(&credential, ehr_id),
         orders(&cdr, &credential, ehr_id),
+        cdr.left_out(&credential, ehr_id),
     );
     let record = header(head)?;
     let (orders, more, unnamed) = apart(orders);
     let orders = Part::of("medication", orders, std::convert::identity);
     Ok(inertia::render(
         "Record/Medication",
-        props! { ehrId => ehr_id, record => record, orders => orders, unnamed => unnamed, cut => more, now => jiff::Timestamp::now().to_string() },
+        props! { ehrId => ehr_id, record => record, orders => orders, leftOut => Part::of("changes left out", left_out, Lacking::from), unnamed => unnamed, cut => more, now => jiff::Timestamp::now().to_string() },
     )
     .into_response())
 }
@@ -163,9 +167,10 @@ pub async fn results(
     Signed(credential): Signed,
     Path(ehr_id): Path<Uuid>,
 ) -> laravel::Result<Response> {
-    let (head, results) = futures::join!(
+    let (head, results, left_out) = futures::join!(
         cdr.record(&credential, ehr_id),
         cdr.clinical(&credential, RESULTS, ehr_id, MOST_RESULTS),
+        cdr.left_out(&credential, ehr_id),
     );
     let record = header(head)?;
     let more = cut(&results);
@@ -174,7 +179,7 @@ pub async fn results(
     });
     Ok(inertia::render(
         "Record/Results",
-        props! { ehrId => ehr_id, record => record, results => results, cut => more, now => jiff::Timestamp::now().to_string() },
+        props! { ehrId => ehr_id, record => record, results => results, leftOut => Part::of("changes left out", left_out, Lacking::from), cut => more, now => jiff::Timestamp::now().to_string() },
     )
     .into_response())
 }

@@ -1,0 +1,1 @@
+- **A record in the viewer says when the patient has another one.** After a merge in the patient index a person can have two records. Every page of either names the other one the user may read and opens it, and an empty list says that the other record may hold something. A second record that is archived or not queryable is not named (#8331).

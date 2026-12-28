@@ -99,6 +99,15 @@ impl VersionUid {
         self.tree.split('.').next()?.parse().ok()
     }
 
+    /// The version id a cell of a result set names.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Shape`] for no text and for one of another form.
+    pub(in crate::cdr) fn named(text: Option<&str>) -> Result<Self, CdrError> {
+        text.and_then(|text| text.parse().ok())
+            .ok_or(CdrError::Shape)
+    }
+
     /// The system that made the version (BASE 1.2.0,
     /// `OBJECT_VERSION_ID.creating_system_id`).
     #[must_use]

@@ -19,12 +19,13 @@ import { EmptyList } from '@/components/ArchivedNote';
 import { DraftNote } from '@/components/DraftNote';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordedTime } from '@/components/RecordedTime';
+import { ListLacks } from '@/components/LeftOutNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
 import { archivedSince, compositionHref, recordHref } from '@/lib/ehr';
 import { counted } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { CompositionRow, Part, PatientRow } from '@/types/view';
+import type { CompositionRow, Lacking, Part, PatientRow } from '@/types/view';
 
 /** One composition of the page. */
 type Row = CompositionRow;
@@ -57,10 +58,17 @@ const firstPage = { index: 0, size: 25 as PageSize, total: 0 };
  */
 export default function RecordCompositions({
     ehrId,
+    leftOut,
     record,
     compositions,
     now,
-}: Readonly<{ ehrId: string; record: Part<PatientRow>; compositions: Compositions; now: string }>) {
+}: Readonly<{
+    ehrId: string;
+    record: Part<PatientRow>;
+    leftOut: Part<Lacking>;
+    compositions: Compositions;
+    now: string;
+}>) {
     const t = useViewerMessages().compositions;
     const { number } = useFormat();
     const locale = useLocale();
@@ -159,6 +167,7 @@ export default function RecordCompositions({
                         </Link>
                     }
                 />
+                <ListLacks ehrId={ehrId} leftOut={leftOut} />
                 <DataTable
                     caption={t.caption}
                     columns={columns}

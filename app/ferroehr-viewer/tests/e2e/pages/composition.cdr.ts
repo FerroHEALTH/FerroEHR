@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import { done, fixture, get, json, lifecycleState, post, put, read, type Answer } from '../answer.ts';
+import { BRANCHED, SENDER } from '../branched.ts';
 
 /** The magnitude that makes the stub refuse a new composition as the template would, `422`, and a new version as stale, `412`. */
 const REFUSED_MAGNITUDE = 999;
@@ -75,12 +76,6 @@ const caller = {
         identifiers: [{ _type: 'DV_IDENTIFIER', issuer: 'https://login.example', id: 'user-1', type: 'oauth2' }],
     },
 };
-
-/** The system that sent the invented composition this CDR received. */
-const SENDER = 'records.example-hospital-north.org';
-
-/** An invented composition received twice, with a change made here to its first version. */
-const BRANCHED = '7a2e9c41-6b0d-4f58-9e37-c1d4a8f05b62';
 
 /** The revision history of the composition `object`, the oldest version first. */
 function historyOf(object: string): object {

@@ -11,8 +11,6 @@ export const composition: typeof en.composition = {
     views: 'Weergaven van deze compositie',
     templateLine: 'Template {template}',
     versionOf: 'Versie {number} van {latest}',
-    leftOut: 'Een wijziging van een eerdere versie kan hier ontbreken.',
-    openBranch: 'v{tree} openen',
     received: 'Ontvangen van {system}',
     committedThere: 'Daar vastgelegd {time}, {by}',
     storedHere: 'Hier opgeslagen {time}, {by}',

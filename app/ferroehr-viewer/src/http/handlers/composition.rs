@@ -11,8 +11,6 @@
 //! user's own request to the CDR (ITS-REST 1.1.0 EHR API), which writes it
 //! to its access log; no clinical value reaches a log line here.
 
-use std::collections::BTreeMap;
-
 use axum::Json;
 use axum::extract::{Path, Query};
 use http::StatusCode;
@@ -117,16 +115,10 @@ pub async fn show(
     ))
 }
 
-/// The most versions [`left_out`] reads.
-const MOST_READ: usize = 10;
-
 /// The last version of each branch of a composition that its newest version,
 /// `shown`, does not come from: a change made here that a version received
-/// later lacks. Empty for an older version, which its page calls one.
-///
-/// A composition without a branch costs no read. For one with a branch, the
-/// versions behind the one shown are read back to where the branch leaves, and
-/// a branch none of them names is left out.
+/// later lacks. Empty for an older version, which its page calls one, and for a
+/// composition without a branch, which costs no read.
 async fn left_out(
     cdr: &Cdr,
     credential: &Credential,
@@ -142,35 +134,12 @@ async fn left_out(
     if known.last() != Some(uid) {
         return Vec::new();
     }
-    // NOTE: RM 1.2.0 common, REVISION_HISTORY.items: in most-recent-last order, so the last
-    // version of a branch replaces those before it.
-    let mut open: BTreeMap<(u32, u32, String), VersionUid> = BTreeMap::new();
-    for version in known {
-        if let Some((trunk, branch, _)) = version.on_branch() {
-            open.insert((trunk, branch, version.system().to_owned()), version);
-        }
-    }
-    open.retain(|_, tip| tip != uid);
-    let mut behind: Vec<VersionUid> = shown.inputs().collect();
-    let mut read = 0;
-    while let Some(uid) = behind.pop() {
-        open.retain(|_, tip| *tip != uid);
-        let Some(leaves) = open.keys().map(|(trunk, ..)| *trunk).min() else {
-            break;
-        };
-        if uid.number().is_none_or(|number| number <= leaves) || read == MOST_READ {
-            continue;
-        }
-        read += 1;
-        match cdr.composition_version(credential, ehr_id, &uid).await {
-            Ok(held) => behind.extend(held.inputs()),
-            Err(error) => {
-                let failure = error.failure();
-                tracing::warn!(read = "an earlier version", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
-            }
-        }
-    }
-    open.into_values().map(|tip| Branch::of(&tip)).collect()
+    // NOTE: RM 1.2.0 common, REVISION_HISTORY.items: in most-recent-last order.
+    cdr.branches_left_out(credential, ehr_id, (uid, shown), known)
+        .await
+        .iter()
+        .map(Branch::of)
+        .collect()
 }
 
 /// `GET /patients/{ehr_id}/compositions/{uid}/latest`: opens the newest version

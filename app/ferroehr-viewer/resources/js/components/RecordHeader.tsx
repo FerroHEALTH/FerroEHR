@@ -7,6 +7,7 @@ import { useState, type ReactNode } from 'react';
 
 import { ArchivedNote } from '@/components/ArchivedNote';
 import { FailureNote } from '@/components/FailureNote';
+import { OtherRecordsNote } from '@/components/OtherRecordsNote';
 import { PageHeader } from '@/components/PageHeader';
 import { ReasonHolds } from '@/components/ReasonHolds';
 import { RefusalAlert, failureOf } from '@/components/RefusalAlert';
@@ -194,6 +195,7 @@ export function RecordHeader({
                 </div>
             </PageHeader>
             {tabs}
+            <OtherRecordsNote others={patient.others} />
             {archived === null ? null : <ArchivedNote since={archived} />}
             {patient.undoneMergeSince === null ? null : <UndoneMergeNote since={patient.undoneMergeSince} />}
             <ConfirmDialog

@@ -2,9 +2,6 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import {
-    Alert,
-    AlertDescription,
-    AlertTitle,
     Card,
     CardContent,
     CardDescription,
@@ -21,12 +18,12 @@ import {
     useFormat,
 } from '@ferrohealth/ui';
 import { Head, Link } from '@inertiajs/react';
-import { TriangleAlertIcon } from 'lucide-react';
 import { useState } from 'react';
 
 import { ContentView, lineItems } from '@/components/ContentView';
 import { DraftNote } from '@/components/DraftNote';
 import { FailureNote } from '@/components/FailureNote';
+import { LeftOutNote } from '@/components/LeftOutNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
 import { useCommitter } from '@/lib/committer';
@@ -37,7 +34,7 @@ import { useRecorded } from '@/lib/use-recorded';
 import { readComposition, type Reading } from '@/lib/rm';
 import { useReach } from '@/lib/reach';
 import type { FrameProps } from '@/types/global';
-import type { Commit, CompositionRow, Failure, Part, PatientRow, Revision, ShownVersion } from '@/types/view';
+import type { Branch, Commit, CompositionRow, Failure, Part, PatientRow, Revision, ShownVersion } from '@/types/view';
 
 /** The formats the Document tab reads (`cdr::composition::Format`). */
 const formats = ['json', 'xml', 'flat', 'structured'] as const;
@@ -173,7 +170,7 @@ export default function RecordComposition({
     composition: Part<ShownVersion>;
     revisions: Part<Revision[]>;
     /** The last version of each branch the newest version does not come from (`views::composition::Branch`). */
-    leftOut: { uid: string; tree: string }[];
+    leftOut: Branch[];
     nearby: Part<CompositionRow[]>;
     now: string;
 }>) {
@@ -227,23 +224,7 @@ export default function RecordComposition({
                                     )}
                                 </CardHeader>
                                 <CardContent className="flex flex-col gap-4">
-                                    {leftOut.length === 0 ? null : (
-                                        <Alert>
-                                            <TriangleAlertIcon aria-hidden="true" />
-                                            <AlertTitle>{t.leftOut}</AlertTitle>
-                                            <AlertDescription className="flex flex-wrap gap-x-4 gap-y-1">
-                                                {leftOut.map(({ uid, tree }) => (
-                                                    <Link
-                                                        key={uid}
-                                                        href={compositionHref(ehrId, uid)}
-                                                        className="underline underline-offset-4"
-                                                    >
-                                                        {fill(t.openBranch, { tree })}
-                                                    </Link>
-                                                ))}
-                                            </AlertDescription>
-                                        </Alert>
-                                    )}
+                                    <LeftOutNote ehrId={ehrId} rows={[{ branches: leftOut }]} />
                                     <div className="flex flex-wrap gap-2">
                                         <Link
                                             href={`${compositionHref(ehrId, composition.value.uid)}/versions`}
