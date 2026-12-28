@@ -23,6 +23,13 @@ const FLAT: &str = "application/openehr.wt.flat+json";
 const STRUCTURED: &str = "application/openehr.wt.structured+json";
 const TEMPLATE: &str = "minimal_evaluation.en.v1";
 
+/// The `ARCHETYPED` of an entry of `archetype`, which its root states (RM common
+/// `locatable.adoc`, `Archetyped_valid`).
+fn archetyped(archetype: &str) -> Value {
+    json!({ "_type": "ARCHETYPED", "rm_version": "1.2.0",
+        "archetype_id": { "_type": "ARCHETYPE_ID", "value": archetype } })
+}
+
 /// A COMPOSITION of the minimal evaluation template, whose EVALUATION was last
 /// asserted at `time`.
 fn asserted(time: &Value) -> Value {
@@ -30,7 +37,9 @@ fn asserted(time: &Value) -> Value {
         "../../../../crates/openehr-its/tests/vendor/openehr_sdk/composition/canonical_json/minimal_evaluation.json"
     ))
     .expect("the fixture is JSON");
-    composition["content"][0]["time_asserted"] = time.clone();
+    let entry = &mut composition["content"][0];
+    entry["archetype_details"] = archetyped("openEHR-EHR-EVALUATION.minimal.v1");
+    entry["time_asserted"] = time.clone();
     composition
 }
 
@@ -84,6 +93,7 @@ async fn commit(
 ) -> (StatusCode, String, String) {
     let mut request = req("POST", format!("{BASE}/ehr/{ehr}/composition"))
         .header(header::CONTENT_TYPE, media_type)
+        .prefer_representation()
         .body(body);
     if [FLAT, STRUCTURED].contains(&media_type) {
         request = request.header("openehr-template-id", TEMPLATE);
@@ -246,6 +256,8 @@ async fn a_time_asserted_that_is_no_date_time_is_refused() {
         let (status, _, said) = commit(&app, &ehr, JSON, body).await;
         assert!(status.is_client_error(), "{wrong}: {status} {said}");
     }
+    // The same body with a right time is taken, so the time is what was refused.
+    committed(&app, &ehr, &asserted_freely(&at("2026-12-01T00:00:00Z"))).await;
 }
 
 /// AQL compares and orders the time as the instant it is (QUERY master03
@@ -312,6 +324,7 @@ async fn an_action_at_an_unknown_time_stays_one() {
     let entry = &mut body["content"][0];
     entry["_type"] = json!("ACTION");
     entry["archetype_node_id"] = json!("openEHR-EHR-ACTION.minimal.v1");
+    entry["archetype_details"] = archetyped("openEHR-EHR-ACTION.minimal.v1");
     let members = entry.as_object_mut().expect("an entry");
     members.remove("time_asserted");
     let data = members.remove("data").expect("the data");
@@ -400,9 +413,7 @@ async fn a_generic_entry_of_a_template_is_written_in_the_simplified_formats() {
     body["content"] = json!([{ "_type": "GENERIC_ENTRY",
         "name": { "_type": "DV_TEXT", "value": "Minimal" },
         "archetype_node_id": "openEHR-EHR-GENERIC_ENTRY.minimal.v1",
-        "archetype_details": { "_type": "ARCHETYPED", "rm_version": "1.2.0",
-            "archetype_id": { "_type": "ARCHETYPE_ID",
-                "value": "openEHR-EHR-GENERIC_ENTRY.minimal.v1" } },
+        "archetype_details": archetyped("openEHR-EHR-GENERIC_ENTRY.minimal.v1"),
         "data": data }]);
     let uid = committed(&app, &ehr, &body).await;
     for media_type in [FLAT, STRUCTURED] {

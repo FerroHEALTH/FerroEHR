@@ -309,7 +309,8 @@ fn summarise_first_empty_history(v: &mut Value) -> bool {
 }
 
 /// RM `data_structures` `history.adoc`, `Events_valid`: a HISTORY has an event or
-/// a `summary`. One with `events: []` and no `summary` breaks it, so the commit is `422` and the EHR holds no composition.
+/// a `summary`. One with `events: []` and no `summary` breaks it, so the commit
+/// is `422` and the EHR holds no composition.
 #[tokio::test]
 async fn a_history_with_neither_an_event_nor_a_summary_is_422() {
     let (_pg, app, ehr_id) = app_with_template().await;
@@ -321,6 +322,7 @@ async fn a_history_with_neither_an_event_nor_a_summary_is_422() {
     let (status, _h, body) = send(
         &app,
         common::req("POST", format!("{BASE}/ehr/{ehr_id}/composition"))
+            .prefer_representation()
             .json(broken.to_string())
             .build(),
     )
