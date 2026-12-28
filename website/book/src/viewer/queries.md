@@ -30,10 +30,25 @@ gives a value with a bound a mark of its own, as the Results tab does. It leaves
 out a value of an interval and says how many.
 
 A condition needs its value before the query runs, and a unit where the
-template allows more than one. It compares the magnitude alone, so "< 5" is
-compared as 5. Where the template lists the codes of a coded text, you pick one
+template allows more than one. Where the template lists the codes of a coded text, you pick one
 and the query compares the code, since its text is in the language of each
 record. A field that holds yes or no offers the two.
+
+A value with a bound counts wherever it may meet the condition, so no patient is
+left out in silence:
+
+| Stored | at least 250 | at least 350 | at most 350 | at most 250 |
+|---|---|---|---|---|
+| 300 | yes | no | yes | no |
+| > 300 | yes | yes, it can be 400 | yes, it can be 320 | no |
+| < 300 | yes, it can be 260 | no | yes | yes, it can be 200 |
+
+"Equal to" and "not equal to" work alike. An approximate value ("~ 300") counts
+by its number, because it states no range. A bound at the limit itself counts
+too: "< 300" is found by "at least 300". List the value as a data point to see
+its bound in the rows; a count or a list of patients does not show which rest on
+one. RM 1.2.0 compares magnitudes alone (`DV_QUANTIFIED.less_than`) and AQL
+1.1.0 does not speak of a bound: our own design.
 
 A record can hold an entry about a foetus, a donor or a relative
 (`ENTRY.subject`). **Entries about** keeps the query to the patient's own unless
@@ -142,7 +157,8 @@ A problem or a result counts only when it is the patient's: an entry about a
 foetus, a donor or a family member is left out (RM 1.2.0 `ENTRY.subject`).
 
 A result stored with a bound counts only when the bound puts it above the
-value: "< 150" does not count as above 100, and "> 100" does.
+value: "< 150" does not count as above 100, and "> 100" does. The page says so
+under the counts.
 
 A problem is named by its SNOMED CT code alone.
 

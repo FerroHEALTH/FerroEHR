@@ -42,7 +42,8 @@ export const build = {
     value: 'Value',
     unit: 'Unit',
     valueHint: 'Enter a number for a quantity, such as 140. Every value is sent as a parameter.',
-    boundHint: 'A value with a bound, such as < 5, is compared by its number.',
+    boundHint:
+        'A value with a bound counts wherever it may meet the condition: "> 300" counts for "at least 350" and for "at most 350", since it can be either. List the value as a data point to see its bound. An approximate value, such as "~ 300", counts by its number.',
     lacks: {
         value: 'Fill in a value, or remove the condition. The query does not run without it.',
         number: 'Enter a number such as 7.5, with a decimal point.',

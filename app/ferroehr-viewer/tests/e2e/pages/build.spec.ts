@@ -20,7 +20,7 @@ test('a query is built from a template and runs', async ({ page }) => {
     await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeDisabled();
     await page.getByRole('textbox', { name: 'Value', exact: true }).fill('120');
     await expect(
-        page.getByText('AND o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude >= $v1'),
+        page.getByText('AND (o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude >= $v1'),
     ).toBeVisible();
     await expect(page.getByText(/^Valid AQL 1\.1\./)).toBeVisible();
     await page.getByRole('button', { name: 'Run', exact: true }).click();
@@ -47,7 +47,9 @@ test('a group of conditions is written in brackets, and the query opens in AQL a
     await add.first().click();
     await values.nth(1).fill('90');
     await values.nth(2).fill('100');
-    await expect(page.getByText(/>= \$v1 AND \(.* >= \$v2 OR .* >= \$v3\)\)/)).toBeVisible();
+    await expect(
+        page.getByText(/>= \$v1 OR .*\) AND \(\(.* >= \$v2 OR .*\) OR \(.* >= \$v3 OR .*\)\)\)/),
+    ).toBeVisible();
     await expect(page.getByText(/^Valid AQL 1\.1\./)).toBeVisible();
     await capture(page, 'query-build-group');
     await page.getByRole('button', { name: 'Open in AQL' }).click();

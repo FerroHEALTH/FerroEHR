@@ -44,7 +44,8 @@ export const build: typeof en.build = {
     value: 'Waarde',
     unit: 'Eenheid',
     valueHint: 'Vul een getal in voor een hoeveelheid, zoals 140. Elke waarde gaat als parameter mee.',
-    boundHint: 'Een waarde met een grens, zoals < 5, wordt op haar getal vergeleken.',
+    boundHint:
+        'Een waarde met een grens telt mee zodra ze aan de voorwaarde kan voldoen: "> 300" telt mee voor "minstens 350" en voor "hoogstens 350", want ze kan beide zijn. Zet de waarde als gegeven in de lijst om haar grens te zien. Een waarde bij benadering, zoals "~ 300", telt op haar getal.',
     lacks: {
         value: 'Vul een waarde in of verwijder de voorwaarde. De query draait niet zonder.',
         number: 'Vul een getal in zoals 7.5, met een decimale punt.',
