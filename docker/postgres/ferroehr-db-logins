@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: BUSL-1.1
+# Makes the four logins of the FerroEHR database (separate-logins.sql) and
+# gives each the password its file holds. The init script runs it on a new
+# database, and an operator runs it on one that ran on a single login:
+#
+#   docker compose exec ferroehr-postgres ferroehr-db-logins
+#
+# PG_INIT_LOGIN_PASSWORDS names the directory with one file per login, named as
+# the login. A file named as the superuser sets that password too. A second run
+# sets the passwords again and changes nothing else.
+set -Eeuo pipefail
+
+export PASSWORDS="${PG_INIT_LOGIN_PASSWORDS:?names the directory of the password files}"
+readonly LOGINS=(ferroehr_migrator ferroehr_clinical ferroehr_party ferroehr_verifier)
+readonly SUPERUSER="${POSTGRES_USER:-postgres}"
+readonly DATABASE="${PG_INIT_DB:-ferroehr}"
+
+for login in "${LOGINS[@]}"; do
+  if [[ ! -s "$PASSWORDS/$login" ]]; then
+    echo "ferroehr-db-logins: $PASSWORDS/$login holds no password" >&2
+    exit 1
+  fi
+done
+
+psql --no-psqlrc --quiet --username "$SUPERUSER" --dbname "$DATABASE" \
+  --file /usr/local/share/ferroehr/separate-logins.sql
+
+# The passwords reach psql from their files, and neither the server's log nor
+# its statement statistics keep the statements that set them.
+set_password() {
+  local login="$1"
+  LOGIN="$login" psql --no-psqlrc --quiet --username "$SUPERUSER" --dbname "$DATABASE" -v ON_ERROR_STOP=1 <<'SQL'
+SET log_statement = 'none';
+SET log_min_duration_statement = -1;
+SET log_min_error_statement = 'panic';
+SET pg_stat_statements.track_utility = off;
+\getenv login LOGIN
+\set password `cat "$PASSWORDS/$LOGIN"`
+ALTER ROLE :"login" PASSWORD :'password';
+SQL
+}
+
+for login in "${LOGINS[@]}"; do
+  set_password "$login"
+done
+if [[ -s "$PASSWORDS/$SUPERUSER" ]]; then
+  set_password "$SUPERUSER"
+fi
+echo "ferroehr-db-logins: '$DATABASE' has its four logins"

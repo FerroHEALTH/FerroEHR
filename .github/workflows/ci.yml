@@ -2625,6 +2625,13 @@ jobs:
           FERROEHR_IMAGE: ferroehr:smoke
           FERROEHR_POSTGRES_IMAGE: ferroehr-postgres:smoke
         run: bash docker/restore-test.sh
+      # The installation for real data (#8373): a store of a candidate moves to
+      # the four database logins, and a new one starts, by the page.
+      - name: Install for production by the book
+        env:
+          FERROEHR_IMAGE: ferroehr:smoke
+          FERROEHR_POSTGRES_IMAGE: ferroehr-postgres:smoke
+        run: bash docker/production-test.sh
 
   # The viewer binary of the tree, which the hospital scenario packages to
   # launch its app from a record (#7779); the image build adds the bundle.

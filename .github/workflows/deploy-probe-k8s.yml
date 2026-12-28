@@ -38,6 +38,7 @@ on:
   pull_request:
     paths:
       - deploy/helm/ferroehr/**
+      - docker/postgres/**
       - scripts/deploy-probe-k8s.sh
       - scripts/deploy-probes/kubernetes*.sh
       - scripts/deploy-probes/lib.sh

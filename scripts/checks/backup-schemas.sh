@@ -16,7 +16,8 @@
 #   1. a command that names one schema of a domain names all of them;
 #   2. the commands of one file name every schema together.
 # The chart's job is a template, so its rendered form in deploy/helm/golden/ is
-# read. A command runs from the line with `pg_dump` to the one with `--file=`.
+# read. A command runs from the line with `pg_dump` to the one with `--file=` or a
+# redirection to a file.
 #
 # Usage: scripts/checks/backup-schemas.sh [--self-test | <root>]
 #   no args     → this tree
@@ -47,7 +48,7 @@ commands() {
         held = held " " substr(line, RSTART + 9, RLENGTH - 9)
         line = substr(line, RSTART + RLENGTH)
       }
-      if ($0 ~ /--file=/) { if (held != "") print held; open = 0 }
+      if ($0 ~ /--file=| > /) { if (held != "") print held; open = 0 }
     }' "$1"
 }
 

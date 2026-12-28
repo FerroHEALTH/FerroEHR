@@ -11,6 +11,10 @@
 #   * schemas `clinical`, `ext` and `audit` owned by that role (the app's
 #     `CREATE SCHEMA IF NOT EXISTS` then no-ops; it also bootstraps `party`,
 #     which it owns and this script leaves to it).
+#
+# With PG_INIT_LOGIN_PASSWORDS naming a directory of password files it makes
+# four logins in place of the one, each with its own part of the database
+# (ferroehr-db-logins), and none of what is above.
 set -Eeuo pipefail
 
 # PG_INIT_* configure the DB container's app role/database. They are
@@ -24,6 +28,12 @@ APP_DB="${PG_INIT_DB:-ferroehr}"
 psql_super() { psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" "$@"; }
 # shellcheck disable=SC2120 # forwards flags like its psql_super twin; today's one caller passes none
 psql_app() { psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$APP_DB" "$@"; }
+
+if [[ -n "${PG_INIT_LOGIN_PASSWORDS:-}" ]]; then
+  psql_super -v database="$APP_DB" <<< 'CREATE DATABASE :"database";'
+  ferroehr-db-logins
+  exit 0
+fi
 
 echo "ferroehr init: creating role '${APP_USER}' and database '${APP_DB}'"
 

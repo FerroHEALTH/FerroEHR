@@ -14,7 +14,7 @@
 # `ferroehr-config` compose config below (requires Docker Compose >= 2.23.1 —
 # docs.docker.com/reference/compose-file/configs). The quickstart posture is
 # Basic auth with the dev user ferroehr/ferroehr and RBAC disabled — dev
-# credentials, NOT for production (see the config block for the ways out).
+# credentials, NOT for patient data: docker-compose.production.yml is that file.
 #
 # The release lane writes the release's version in place of `:main` in the
 # copy it attaches (scripts/release/quickstart-compose.sh), and

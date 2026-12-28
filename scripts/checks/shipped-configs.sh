@@ -21,7 +21,8 @@
 #     on, docker-compose.ferrosmart.yml). A file the server reads
 #     from a named volume (the Keycloak overlay's development CA) is staged as
 #     a throwaway CA certificate, since the volume exists only on a running
-#     stack.
+#     stack. docker-compose.production.yml, which stands alone, is read
+#     the same way with ferroehr.production.toml.
 #
 # The viewer reads its configuration through its own loader, so a viewer
 # binary checks, with `ferroehr-viewer config check`:
@@ -70,6 +71,8 @@ readonly target=/etc/ferroehr/ferroehr.toml
 # A password made for this run: the check resolves configuration and never connects.
 dsn="postgres://ferroehr:$(openssl rand -hex 16)@ferroehr-postgres:5432/ferroehr"
 readonly dsn
+# docker-compose.production.yml has no default for the name of the server.
+export FERROEHR_HOST=ehr.example.org
 fail=0
 
 # A throwaway CA certificate for a trust-roots file a volume would hold.
@@ -84,12 +87,18 @@ mounts=()
 # with the label they read as. An overlay docker-compose.<a>-<b>.yml sits on
 # docker-compose.<a>.yml when that file exists (the upstream providers of
 # docker-compose.ferrosmart.yml), and every overlay on docker-compose.yml.
+# docker-compose.production.yml stands alone.
 stack_files=()
 stack_label=""
 stack() {
   local overlay="$1" name base
   name="${overlay#docker-compose.}"
   name="${name%.yml}"
+  if [[ "$name" == production ]]; then
+    stack_files=(-f "$overlay")
+    stack_label="$overlay"
+    return
+  fi
   stack_files=(-f docker-compose.yml)
   stack_label="docker-compose.yml"
   if [[ "$name" == *-* ]]; then
@@ -181,19 +190,41 @@ if [[ -n "${FERROEHR_CONFIG_IMAGE:-}" || -n "${FERROEHR_BIN:-}" ]]; then
       jq -r --arg s "$source" '.configs[$s].content | gsub("\\$\\$"; "$")' "$work/compose.json" >"$work/$name.toml"
     fi
     # Each value under a named volume the service mounts names a file there:
-    # stage the CA certificate at it.
+    # stage a database URL at a `*.url`, and the CA certificate at any other.
     mounts=()
     local_paths=()
     while IFS=$'\t' read -r volume vtarget; do
       mkdir -p "$work/vol/$volume"
       while IFS= read -r path; do
         mkdir -p "$(dirname "$work/vol/$volume/${path#"$vtarget"/}")"
-        cp "$work/ca.crt" "$work/vol/$volume/${path#"$vtarget"/}"
+        case "$path" in
+          *.url)
+            # A login of its own per file, as the installation has.
+            printf "postgres://ferroehr_%s:%s@ferroehr-postgres:5432/ferroehr?sslmode=verify-full&sslrootcert=/etc/ferroehr-db-ca/ca.crt" \
+              "$(basename "$path" .url)" "$(openssl rand -hex 16)" >"$work/vol/$volume/${path#"$vtarget"/}"
+            ;;
+          *) cp "$work/ca.crt" "$work/vol/$volume/${path#"$vtarget"/}" ;;
+        esac
       done < <(jq -r --arg t "$vtarget/" '.services.ferroehr.environment // {} | to_entries[] | .value // "" | tostring | select(startswith($t))' "$work/compose.json")
       chmod -R a+rX "$work/vol"
       mounts+=(-v "$work/vol/$volume:$vtarget:ro")
       local_paths+=("$vtarget|$work/vol/$volume")
     done < <(jq -r '.services.ferroehr.volumes[]? | select(.type == "volume") | "\(.source)\t\(.target)"' "$work/compose.json")
+    # A file the configuration names under a directory of the host holds a secret
+    # of the site: stage a random one.
+    while IFS= read -r vtarget; do
+      mkdir -p "$work/site/$name"
+      while IFS= read -r path; do
+        openssl rand -hex 16 >"$work/site/$name/${path#"$vtarget"/}"
+      done < <(grep -oE "\"$vtarget/[^\"/]+\"" "$work/$name.toml" | tr -d '"')
+      [[ -n "$(ls -A "$work/site/$name")" ]] || continue
+      chmod -R a+rX "$work/site"
+      if [[ -n "${FERROEHR_CONFIG_IMAGE:-}" ]]; then
+        mounts+=(-v "$work/site/$name:$vtarget:ro")
+      else
+        sed -i.bak "s|\"$vtarget/|\"$work/site/$name/|" "$work/$name.toml"
+      fi
+    done < <(jq -r '.services.ferroehr.volumes[]? | select(.type == "bind") | .target' "$work/compose.json")
     jq -r '.services.ferroehr.environment // {} | to_entries[]
       | select(.value != null) | "\(.key)=\(.value)"' "$work/compose.json" \
       | grep -v -e '^FERROEHR__USAGE_REPORT__ENABLED=' -e '^FERROEHR_CONFIG=' >"$work/$name.env" || true
