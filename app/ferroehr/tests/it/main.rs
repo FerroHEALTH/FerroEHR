@@ -76,6 +76,7 @@ mod aql_aggregate_order;
 mod aql_code_anchor;
 mod aql_depth_bound;
 mod aql_dropped_parts;
+mod aql_entry_by_estimate;
 mod aql_event_time_order;
 mod aql_first_row_revisions;
 mod aql_matches_anchor;

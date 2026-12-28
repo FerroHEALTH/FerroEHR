@@ -13,6 +13,7 @@
 //! master03 §Containment and §Comparison operators govern the answers; no
 //! openEHR spec governs access paths: our own design.
 
+use ferroehr::access_eval::condition::AccessCondition;
 use ferroehr::aql::exec::few_beside;
 use ferroehr::aql::ir::{Params, QueryIr};
 use ferroehr::aql::sql::range::{Estimate, build_entered, looks};
@@ -29,13 +30,14 @@ use crate::storage_plans::{
 };
 
 /// The magnitude of the one ELEMENT of an event under the OBSERVATION `o`.
-const MAGNITUDE: &str = "o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/magnitude";
+pub(crate) const MAGNITUDE: &str =
+    "o/data[at0001]/events[at0002]/data[at0003]/items[at0004]/value/magnitude";
 /// The time of an event under the OBSERVATION `o`.
 const TIME: &str = "o/data[at0001]/events[at0002]/time/value";
 /// The archetype the queries name, the one [`timed_composition`] commits.
-const NAMED: &str = "openEHR-EHR-OBSERVATION.timed.v1";
+pub(crate) const NAMED: &str = "openEHR-EHR-OBSERVATION.timed.v1";
 /// An archetype that shares its at-codes.
-const OTHER: &str = "openEHR-EHR-OBSERVATION.untimed.v1";
+pub(crate) const OTHER: &str = "openEHR-EHR-OBSERVATION.untimed.v1";
 /// A specialisation of [`NAMED`].
 const SPECIAL: &str = "openEHR-EHR-OBSERVATION.timed-late.v1";
 /// The archetype of a CLUSTER in a slot.
@@ -53,6 +55,12 @@ impl Statements {
     pub(crate) fn of(aql: &str) -> Self {
         let (ir, ctx) = planned(aql, &Params::default(), Vec::new(), Some(1000));
         Self { ir, ctx }
+    }
+
+    /// The same statements for a caller `access` holds.
+    pub(crate) fn under(mut self, access: AccessCondition) -> Self {
+        self.ctx.ehr_access = access;
+        self
     }
 
     /// How many looks are taken before the statement.
@@ -116,7 +124,7 @@ pub(crate) async fn explained(pool: &PgPool, sql: &str, values: SqlxValues) -> V
 }
 
 /// The projected columns of every row `prepared` returns, sorted.
-async fn answers(pool: &PgPool, prepared: PreparedQuery) -> Vec<String> {
+pub(crate) async fn answers(pool: &PgPool, prepared: PreparedQuery) -> Vec<String> {
     let columns: Vec<String> = prepared
         .layout
         .columns
@@ -270,13 +278,13 @@ fn a_look_is_taken_where_every_match_is_read() {
 }
 
 /// The `DV_QUANTITY` of `magnitude`.
-fn quantity(magnitude: i32) -> Value {
+pub(crate) fn quantity(magnitude: i32) -> Value {
     json!({ "_type": "DV_QUANTITY", "magnitude": magnitude, "units": "mm[Hg]" })
 }
 
 /// An OBSERVATION of `archetype` with one event that holds `magnitude`, and in
 /// a CLUSTER of [`PART`] beside it `part`.
-fn entry(archetype: &str, magnitude: i32, part: Option<i32>) -> Value {
+pub(crate) fn entry(archetype: &str, magnitude: i32, part: Option<i32>) -> Value {
     let mut body = timed_composition(
         "one entry",
         &date_time("2026-03-01T10:00:00Z", false),

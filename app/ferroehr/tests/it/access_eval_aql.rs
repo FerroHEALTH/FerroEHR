@@ -40,6 +40,7 @@ use crate::fixtures::{change_type, composition, create_ehr_for_party, uv};
 
 mod imported_template;
 mod judged_versions;
+mod value_entry;
 
 /// The controller the test access policy names.
 const CONTROLLER: &str = "0190b3a2-5a3e-7c1d-9e2f-3b4c5d6e7f83";
