@@ -127,7 +127,7 @@
         <!-- The version is rendered from the root Cargo.toml when the site is
              built (scripts/site/build.sh), so it is always the release main
              carries. -->
-        <a class="status" href="https://github.com/FerroHEALTH/FerroEHR/releases/latest" rel="noopener">v{{version:ferroehr}} released</a>
+        <a class="status" href="https://github.com/FerroHEALTH/FerroEHR/releases" rel="noopener">v{{version:ferroehr}}, and every release</a>
         <h1>A pure-Rust openEHR Clinical Data Repository, with its conformance measured.</h1>
         <p class="sub">
           openEHR separates clinical knowledge from software: applications
@@ -155,8 +155,9 @@
           <h2>The openEHR platform services</h2>
           <p>
             Generated from the official machine-readable models, so a
-            specification update is a regeneration, and every service is
-            reached over the openEHR REST API.
+            specification update is a regeneration. The clinical services are
+            reached over the openEHR REST API, and what openEHR defines no
+            route for over FerroEHR's own.
           </p>
         </div>
         <div class="grid">
@@ -185,8 +186,8 @@
             <span class="tag">PostgreSQL 19</span>
             <h3>Full versioning</h3>
             <p>
-              Contribution-atomic commits, indelible version history with
-              database-enforced non-overlap, logical delete, attestations and
+              Contribution-atomic commits, a version history no commit
+              overwrites, with database-enforced non-overlap, logical delete, attestations and
               per-version digital signatures.
             </p>
           </a>
@@ -256,10 +257,10 @@
           <span class="eyebrow">The viewer</span>
           <h2>See what the API serves</h2>
           <p>
-            <code>ferroehr-viewer</code> is a web UI for any ITS-REST 1.1.0
-            CDR. It goes through the public API and never the database, so
-            what you see is exactly what the API serves: queries, templates,
-            EHRs, parties, terminology and the audit log.
+            <code>ferroehr-viewer</code> is a web UI for FerroEHR. It goes
+            through the public API, FerroEHR's own routes included, and never
+            the database: patients, parties, queries, templates, the audit
+            trail and the access log.
           </p>
         </div>
         <figure class="shot">
@@ -292,8 +293,9 @@
             <h3>The quickstart</h3>
             <p>
               <code>docker-compose.yml</code> ships with every release:
-              <code>docker compose up</code> starts the server and PostgreSQL,
-              and the <code>viewer</code> profile adds the viewer.
+              <code>docker compose up</code> starts the server, PostgreSQL and
+              the patient index FerroPIX, and the <code>viewer</code> profile
+              adds the viewer.
             </p>
           </a>
 
