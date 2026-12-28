@@ -181,13 +181,13 @@ store() {
   shift
   STEP="the start of $image"
   docker rm -fv "$STORE" > /dev/null 2>&1 || true
-  docker run -d --name "$STORE" -e POSTGRES_PASSWORD=probe -v "$PWD:$PWD" -w "$PWD" "$@" "$image" > /dev/null
+  docker run -d --name "$STORE" -e POSTGRES_PASSWORD=probe -v "$PWD:$PWD" "$@" "$image" > /dev/null
   # shellcheck disable=SC2016 # the inner shell expands $0
   timeout 180 bash -c 'until docker exec "$0" pg_isready -q -h 127.0.0.1 -U postgres; do sleep 1; done' "$STORE"
 }
 
 # in_store COMMAND...: a client program of the PostgreSQL by itself, as its superuser.
-in_store() { docker exec -e PGUSER=postgres "$STORE" "$@"; }
+in_store() { docker exec -w "$PWD" -e PGUSER=postgres "$STORE" "$@"; }
 
 # server_in_store IMAGE COMMAND [NAME=VALUE...]: the server's own command
 # against that PostgreSQL, which asks no password on its loopback.
@@ -278,6 +278,9 @@ for lost in db-server-urls db-passwords; do
       || fail "the start made passwords for a store that has others"
   fi
   follow "$PAGE" production-secrets
+  docker compose logs --no-log-prefix ferroehr-db-secrets > "$ANSWER" 2>&1
+  says "cannot sign in until this has run" "a start before ferroehr-db-logins does not say that it has to run"
+  [[ "$(tail -n 1 "$ANSWER")" == "ferroehr-db-secrets: the secrets are there" ]] || fail "the start asks for ferroehr-db-logins after it ran"
   is_kept "with new secrets after the loss of $lost"
 done
 logins_are_apart "after new secrets"
@@ -293,6 +296,9 @@ sed -e '/^\[pixm\]/,$d' -e 's/^subject_index = .*/subject_index = "local"/' \
   -e 's|^issuer = "https://idp.example.org/realms/ferroehr"|&\njwks_file = "/opt/sandbox-posture/basic-users-jwks.json"|' \
   "$ATTACHED/ferroehr.production.toml" > ferroehr.production.toml
 grep -q '^jwks_file' ferroehr.production.toml || fail "the shipped configuration names its issuer in another way"
+cp ferroehr.production.toml "$WORK/filled-in"
+follow "$PAGE" production-files
+cmp -s ferroehr.production.toml "$WORK/filled-in" || fail "fetching the files again overwrites a filled-in configuration"
 follow "$PAGE" production-start
 logins_are_apart "of a new installation"
 expect '.gaps == ["shared_cluster", "plaintext_listener"]' "a new installation lacks another separation than the two it says"

@@ -59,6 +59,24 @@ CREATE FUNCTION pg_temp.logins_lack() RETURNS SETOF text LANGUAGE sql STABLE AS 
       AND c.relname <> '_sqlx_migrations'
       AND NOT coalesce(has_table_privilege(role, c.oid, 'SELECT'), false)
     UNION ALL
+    -- The migrations let a login write every table of its own domain but the two
+    -- of the access fence, and add to the audit trail.
+    SELECT format('%s may not write %s.%s', login, schema, c.relname)
+    FROM serves
+    JOIN pg_class c ON c.relnamespace = namespace
+    WHERE c.relkind IN ('r', 'p')
+      AND CASE
+              WHEN schema IN ('clinical', 'party')
+                  THEN c.relname NOT IN ('_sqlx_migrations', 'access_fence_mode', 'access_fence_key')
+                       AND NOT coalesce(has_table_privilege(role, c.oid, 'INSERT')
+                                        AND has_table_privilege(role, c.oid, 'UPDATE')
+                                        AND has_table_privilege(role, c.oid, 'DELETE'), false)
+              WHEN schema = 'audit'
+                  THEN c.relname IN ('audit_event', 'audit_event_seal', 'access_log_entry', 'access_log_seal')
+                       AND NOT coalesce(has_table_privilege(role, c.oid, 'INSERT'), false)
+              ELSE false
+          END
+    UNION ALL
     SELECT format('%s may not call %s.%s', login, schema, p.proname)
     FROM serves
     JOIN pg_proc p ON p.pronamespace = namespace

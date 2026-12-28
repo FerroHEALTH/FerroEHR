@@ -404,7 +404,7 @@ psql --host=pg-host --username=postgres --dbname=ferroehr \
 ```
 
 `latest` is the newest full release. For a release candidate, write its tag in the address,
-as in `releases/download/v6.0.0-rc18/`.
+as in `releases/download/v6.0.0-rc19/`, the first that carries this file.
 
 A managed service gives you no superuser. On an empty database the file also runs as an
 administrator with `CREATEROLE` who owns the database. A store there moves [through a

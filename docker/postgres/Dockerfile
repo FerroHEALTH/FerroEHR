@@ -55,7 +55,9 @@ COPY --chmod=0755 gosu /usr/local/bin/gosu
 # The four database logins of an installation for real data, and their secrets
 # (docker-compose.production.yml).
 COPY --chmod=0755 ferroehr-db-logins ferroehr-db-secrets /usr/local/bin/
-COPY --chmod=0644 separate-logins.sql /usr/local/share/ferroehr/separate-logins.sql
+# Into a directory that is there already: COPY gives a directory it makes the
+# mode of the file, and the init script, which runs as postgres, cannot enter it.
+COPY --chmod=0644 separate-logins.sql /usr/local/share/separate-logins.sql
 
 # Init scripts run once, on an empty data directory, as the bootstrap superuser.
 COPY initdb/ /docker-entrypoint-initdb.d/

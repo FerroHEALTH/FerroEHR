@@ -27,7 +27,7 @@ Make a directory that only you can enter, and fetch two files into it:
 chmod 700 .
 mkdir -p secrets
 curl -fsSLO https://github.com/FerroHEALTH/FerroEHR/releases/latest/download/docker-compose.production.yml
-curl -fsSLO https://github.com/FerroHEALTH/FerroEHR/releases/latest/download/ferroehr.production.toml
+[ -e ferroehr.production.toml ] || curl -fsSLO https://github.com/FerroHEALTH/FerroEHR/releases/latest/download/ferroehr.production.toml
 [ -e .env ] || cat > .env <<'ENV'
 COMPOSE_FILE=docker-compose.production.yml
 FERROEHR_HOST=ehr.example.org
@@ -35,11 +35,11 @@ FERROEHR_BIND_HOST=0.0.0.0
 ENV
 ```
 
-A `.env` file that is there already stays as it is. Add the three lines above to it
-yourself: without `COMPOSE_FILE`, the commands on this page reach the file of the quickstart.
+A `ferroehr.production.toml` and a `.env` that are there already stay as they are. Add the
+three lines above to your `.env` yourself: without `COMPOSE_FILE`, the commands on this page reach the file of the quickstart.
 
 `latest` is the newest full release. For a release candidate, write its tag in the
-address, as in `releases/download/v6.0.0-rc18/`.
+address, as in `releases/download/v6.0.0-rc19/`, the first that carries these files.
 
 1. In `.env`, write the name of your server.
 2. In `ferroehr.production.toml`, replace the examples: the identity provider, the
@@ -56,7 +56,9 @@ docker compose up --wait
 ```
 
 There is no password to choose. The first start makes one for each database login,
-and a certificate for the database.
+and a certificate for the database. If the first start of a **new** installation is cut off,
+the database can be left half made. It holds nothing yet, so run `docker compose down -v` and
+start again. Never do that with a store you moved here: it deletes the data.
 
 This shows what the server says about itself:
 

@@ -25,7 +25,16 @@ for login in "${LOGINS[@]}"; do
 done
 
 psql --no-psqlrc --quiet --username "$SUPERUSER" --dbname "$DATABASE" \
-  --file /usr/local/share/ferroehr/separate-logins.sql
+  --file /usr/local/share/separate-logins.sql
+
+# Which set of secrets the store has, for ferroehr-db-secrets at the next start.
+# It is written before the passwords, so no store has them without it.
+if [[ -s "$PASSWORDS/made" ]]; then
+  store=/var/lib/postgresql/ferroehr-db-secrets
+  cat "$PASSWORDS/made" > "$store.new"
+  chmod 0444 "$store.new"
+  mv -f "$store.new" "$store"
+fi
 
 # The passwords reach psql from their files, and neither the server's log nor
 # its statement statistics keep the statements that set them.
@@ -47,12 +56,5 @@ for login in "${LOGINS[@]}"; do
 done
 if [[ -s "$PASSWORDS/$SUPERUSER" ]]; then
   set_password "$SUPERUSER"
-fi
-# Which set of secrets the store has now, for ferroehr-db-secrets at the next start.
-if [[ -s "$PASSWORDS/made" ]]; then
-  store=/var/lib/postgresql/ferroehr-db-secrets
-  cat "$PASSWORDS/made" > "$store.new"
-  chmod 0444 "$store.new"
-  mv -f "$store.new" "$store"
 fi
 echo "ferroehr-db-logins: '$DATABASE' has its four logins"
