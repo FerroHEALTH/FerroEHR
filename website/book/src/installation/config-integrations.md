@@ -360,7 +360,8 @@ nobody's or their own, never to another patient's:
   | no answer | the message waits, and those after it |
 
   From receipt until the message is applied the `PERSON` is closed to every identifier,
-  which takes moments while the Registry answers, and as long as an outage of it lasts.
+  which takes moments while the Registry answers and no queue stands before it, and as
+  long as an outage of it lasts. Run a bulk load at a quiet hour.
 - One case neither side can see: a `PERSON` the feed has not tied yet, on which the
   Registry gives one identifier to somebody else by now and none to its own patient. It is
   taken for the new holder's. If the Registry may not know a patient by an identifier on

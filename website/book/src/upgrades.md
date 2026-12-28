@@ -312,7 +312,12 @@ How to move a running deployment to a new release, and how long a release is sup
     (`system/Patient.rs`) and that the Registry answers `POST [base]/Patient/_search`.
     Without an answer, the first message that needs one waits, and every one after it.
   - From the receipt of such a message until it is applied, the `PERSON` is found by no
-    identifier. That takes moments, or as long as the Registry does not answer.
+    identifier. That takes moments, or as long as the queue before it takes: run a bulk
+    load at a quiet hour. It also lasts while the Registry does not answer.
+  - One case nothing can see: a `PERSON` tied to no patient yet, whose own patient the
+    Registry knows by no identifier on it. The first patient announced with one of those
+    identifiers is then taken for its owner. If you may have such patients, correct the
+    identifiers on their `PERSON` or at the Registry before the upgrade.
 - **Pin the image.** Deploy an immutable tag or, better, a `@sha256` digest,
   never `latest`; roll back by re-pinning the prior digest, since the schema's
   backward compatibility makes that safe.
