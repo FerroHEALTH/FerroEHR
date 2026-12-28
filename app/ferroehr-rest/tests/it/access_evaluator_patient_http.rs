@@ -30,7 +30,7 @@ use crate::common;
 use crate::common::BASE;
 
 /// The issuer of the professionals' tokens.
-const ISSUER: &str = "https://issuer.example";
+pub(crate) const ISSUER: &str = "https://issuer.example";
 /// The issuer of the person's own tokens, an issuer of its own.
 pub(crate) const PATIENTS: &str = "https://patients.example";
 /// The audience every fixture token is minted for.

@@ -154,6 +154,7 @@ mod outbox_http;
 mod overload_http;
 mod own_access_http;
 mod own_person_http;
+mod own_person_query_http;
 mod own_reach_http;
 mod party_binding_http;
 mod party_key_space_replicas;
