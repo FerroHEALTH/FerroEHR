@@ -79,6 +79,8 @@ BEGIN
     RETURN NULL;
 END;
 $$;
+-- PUBLIC holds EXECUTE by default, which would reach across the domains.
+REVOKE ALL ON FUNCTION withdrawal_noted() FROM PUBLIC;
 COMMENT ON FUNCTION withdrawal_noted() IS 'Notes an act in withdrawal: its kind and the columns that hold the EHR and the object; refuses it while the journal cannot be written. Our own design (#8361).';
 
 CREATE TRIGGER ehr_deletion_withdrawn AFTER INSERT OR UPDATE ON ehr_deletion

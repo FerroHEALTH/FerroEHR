@@ -386,7 +386,7 @@ fn restriction(
     let state = State::Restriction {
         object,
         ground: "gdpr-18-1-a".to_owned(),
-        requested_at: Timestamp::now(),
+        requested_at: lifted_at.unwrap_or_else(Timestamp::now),
         lifted_at,
     };
     let mut restriction = act("restriction", ehr, Some(state));

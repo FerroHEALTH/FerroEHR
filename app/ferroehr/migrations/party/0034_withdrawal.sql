@@ -79,6 +79,8 @@ BEGIN
     RETURN NULL;
 END;
 $$;
+-- PUBLIC holds EXECUTE by default, which would reach across the domains.
+REVOKE ALL ON FUNCTION withdrawal_noted() FROM PUBLIC;
 COMMENT ON FUNCTION withdrawal_noted() IS 'Notes in withdrawal that a party was erased, deleted, set inactive or changed. Our own design (#8361).';
 
 CREATE TRIGGER vo_head_withdrawn AFTER DELETE ON vo_head
