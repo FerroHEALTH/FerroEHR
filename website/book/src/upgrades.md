@@ -103,8 +103,8 @@ How to move a running deployment to a new release, and how long a release is sup
   new one has started: no later start looks for those records.
 - **Take `legal_purposes` out of `[authz.party_binding.patient]`.** The key said
   which of a person's names `GET {extensions}/ehr/{ehr_id}/subject` showed, and both
-  are gone. The book of v6.0.0-rc17 printed the whole section, so a site that copied it
-  has the key. The server then does not start and names it as an unknown field:
+  are gone. The books of v6.0.0-rc17 and v6.0.0-rc18 printed the whole section, so a
+  site that copied it has the key. The server then does not start and names it as an unknown field:
   delete the line, there is nothing to put in its place. `name`, `birth_date` and
   `sex` of the same section stay. `ferroehr config check` of the new release finds the
   key before you switch.
