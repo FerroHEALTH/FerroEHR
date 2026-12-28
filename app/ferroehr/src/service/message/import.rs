@@ -67,6 +67,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
+use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
 use crate::ids::{EhrId, VoId};
@@ -119,7 +120,7 @@ impl FerroEhrService {
     /// - [`ServiceError::ScopeRefused`] (`403`) — the extract carries parties and
     ///   `scope` does not reach the demographic store.
     /// - The refusal of a party the store does not hold, as its own route
-    ///   answers it ([`commit_demographic_import`]).
+    ///   answers it (`commit_demographic_import`).
     /// - `exception` — a database/replay fault mid-transaction (rolled back).
     pub async fn import_ehr(
         &self,
@@ -199,7 +200,9 @@ impl FerroEhrService {
     ///
     /// The import transaction locks the EHR row before it checks the singleton
     /// containers and holds it to commit, so a concurrent import into the same
-    /// EHR waits and is then judged against what this one landed. The row lock
+    /// EHR waits and is then judged against what this one landed. An import that
+    /// carries parties is judged before they land too, so a refusal leaves none
+    /// behind. The row lock
     /// comes before the per-object locks, the order the CONTRIBUTION path takes
     /// them in.
     ///
@@ -221,7 +224,7 @@ impl FerroEhrService {
     /// - The refusal a commit of one of the versions into the EHR would meet
     ///   (`import_commit_rules::check_writes`).
     /// - The refusal of a party the store does not hold, as its own route
-    ///   answers it ([`commit_demographic_import`]).
+    ///   answers it (`commit_demographic_import`).
     /// - `exception` — a database/replay fault mid-transaction (rolled back).
     pub async fn import_ehr_extract(
         &self,
@@ -237,30 +240,26 @@ impl FerroEhrService {
             .await?;
         let checking = self.check_beside(&containers).await?;
 
-        let mut conn = self.recorded_conn(&self.pool).await?;
-        let mut tx = conn.begin().await.map_err(ServiceError::from)?;
-        // Exclusive, because the import re-derives the promoted `ehr` columns
-        // before it commits.
-        let locked = ehr_repo::ehr_is_modifiable_locked(&mut tx, an_ehr_id, true)
-            .await
-            .map_err(ServiceError::from)?;
-        let Some(modifiable) = locked else {
-            return Err(ServiceError::not_found(
-                Missing::Ehr,
-                format!("EHR {an_ehr_id}"),
-            ));
-        };
-        super::import_scope::check_containers(&mut tx, an_ehr_id, &containers, scope).await?;
-        // Before the parties, which commit on their own, so a refusal leaves none behind.
-        super::import_commit_rules::check_writes(&mut tx, an_ehr_id, modifiable, &containers)
-            .await?;
-        super::import_singletons::reject_second_singleton(&mut tx, an_ehr_id, &containers).await?;
-
         let audit = self.audit(change_type::CREATION, "EHR Extract import");
         let signing = self.signing_ctx();
-        self.import_parties(&signing, &audit, parties)
-            .await
-            .map_err(ServiceError::flattened)?;
+        if !parties.is_empty() {
+            // NOTE: our own design (#5879), the parties commit on their own, so the import is
+            // judged once before them and gives its connection back, and again as it lands.
+            let mut conn = acquire(&self.pool).await?;
+            let mut tx = sqlx::Connection::begin(&mut *conn)
+                .await
+                .map_err(ServiceError::from)?;
+            judge_into(&mut tx, an_ehr_id, &containers, scope).await?;
+            tx.rollback().await.map_err(ServiceError::from)?;
+            drop(conn);
+            self.import_parties(&signing, &audit, parties)
+                .await
+                .map_err(ServiceError::flattened)?;
+        }
+
+        let mut conn = self.recorded_conn(&self.pool).await?;
+        let mut tx = conn.begin().await.map_err(ServiceError::from)?;
+        judge_into(&mut tx, an_ehr_id, &containers, scope).await?;
 
         let touches_ehr_access = containers.iter().any(|c| c.kind == Kind::EhrAccess);
         let landed: Vec<VoId> = containers.iter().map(|c| c.vo_id).collect();
@@ -306,6 +305,8 @@ impl FerroEhrService {
         let notices = checking.recorded(&mut tx).await?;
         let records = self.import_record(&mut tx, an_ehr_id, &landed).await;
         self.commit_act_recorded(tx, records).await?;
+        // NOTE: our own design (#5879), the connection goes back before the next read, as above.
+        drop(conn);
         if touches_ehr_access {
             self.invalidate_ehr_access(an_ehr_id).await;
         }
@@ -338,6 +339,36 @@ impl FerroEhrService {
         self.commit_act_recorded(tx, Vec::new()).await?;
         Ok(())
     }
+}
+
+/// Judges an import of `containers` into the EHR `ehr_id` on `tx`, which holds the
+/// EHR row lock from here on: the EHR exists, `scope` covers what the import does
+/// to it, a commit of the same would land, and no second singleton arrives.
+///
+/// # Errors
+/// `404` for no such EHR, and the refusals of `import_scope::check_containers`,
+/// `import_commit_rules::check_writes` and
+/// `import_singletons::reject_second_singleton`.
+async fn judge_into(
+    tx: &mut sqlx::PgConnection,
+    ehr_id: EhrId,
+    containers: &[ImportContainer],
+    scope: &dyn ScopeJudge,
+) -> Result<(), ServiceError> {
+    // Exclusive, because the import re-derives the promoted `ehr` columns
+    // before it commits.
+    let locked = ehr_repo::ehr_is_modifiable_locked(tx, ehr_id, true)
+        .await
+        .map_err(ServiceError::from)?;
+    let Some(modifiable) = locked else {
+        return Err(ServiceError::not_found(
+            Missing::Ehr,
+            format!("EHR {ehr_id}"),
+        ));
+    };
+    super::import_scope::check_containers(tx, ehr_id, containers, scope).await?;
+    super::import_commit_rules::check_writes(tx, ehr_id, modifiable, containers).await?;
+    super::import_singletons::reject_second_singleton(tx, ehr_id, containers).await
 }
 
 /// Reverse of the export `X_VERSIONED_*` mapping: the versioned-object [`Kind`]
