@@ -380,7 +380,7 @@ fn shallow_collections_mirror_the_prune() {
 // ── corpus equivalence: the load-bearing oracle ──────────────────────────────
 
 /// Every `_type`-bearing object node in `v`, depth-first.
-fn collect_nodes<'a>(v: &'a Value, out: &mut Vec<&'a Value>) {
+pub(crate) fn collect_nodes<'a>(v: &'a Value, out: &mut Vec<&'a Value>) {
     match v {
         Value::Object(map) => {
             if map.get("_type").is_some_and(Value::is_string) {
@@ -422,7 +422,7 @@ fn push_corpus_file(path: std::path::PathBuf, files: &mut Vec<std::path::PathBuf
     }
 }
 
-fn corpus_files() -> Vec<std::path::PathBuf> {
+pub(crate) fn corpus_files() -> Vec<std::path::PathBuf> {
     let mut roots = vec![std::path::PathBuf::from(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/tests/vendor/openehr_sdk"

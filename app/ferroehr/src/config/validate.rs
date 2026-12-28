@@ -194,6 +194,21 @@ impl FerroEhrConfig {
                     .into_iter()
                     .map(ConfigError::semantic),
             );
+            let placed = self
+                .authz
+                .party_binding
+                .patient
+                .as_ref()
+                .is_some_and(|patient| {
+                    patient.name.is_some() || patient.birth_date.is_some() || patient.sex.is_some()
+                });
+            if pix.demographics && !placed {
+                errors.push(ConfigError::semantic(
+                    "pix.demographics needs the path of the name, birth_date or sex in \
+                     [authz.party_binding.patient] to write it at"
+                        .to_owned(),
+                ));
+            }
         }
     }
 

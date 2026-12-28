@@ -17,7 +17,6 @@ use openehr_query::ast::{
     NodePredicate,
     ObjectPath,
     PathPredicate,
-    PathPredicateOperand,
     Primitive,
     StandardPredicate,
     // PathPart intentionally not imported: parts are walked via ObjectPath.
@@ -27,11 +26,12 @@ use openehr_rm::v1_2::model;
 use std::collections::HashMap;
 
 use super::brackets::plain_names;
+use super::compared::{Compared, PredicatePath};
 use super::error::{AnalysisError, AqlError, AqlFeatureError};
 use super::ir::{
-    ArchetypeConstraint, Bind, Coercion, EhrField, FragmentStep, LeafPath, NameConstraint,
-    NodeConstraint, PathTarget, SUBJECT_IS_SELF, SourceId, StdPredicate, StructureStep, TypeSet,
-    TypedLit,
+    ArchetypeConstraint, Bind, Coercion, EhrField, EhrPredicate, FragmentStep, LeafPath,
+    NameConstraint, NodeConstraint, PathTarget, SUBJECT_IS_SELF, SourceId, StdPredicate,
+    StructureStep, TypeSet, TypedLit,
 };
 use super::sql::class::{DATE_TIME_TYPES, compared_as};
 
@@ -175,12 +175,7 @@ pub(super) fn analyze_rm_path(
                 .map(|p| resolve_node_predicate(p, &step_types, profile))
                 .transpose()?;
 
-            let is_hop = !in_fragment
-                && !step_types.is_empty()
-                && step_types
-                    .names()
-                    .iter()
-                    .all(|t| crate::storage::structure::is_structure_type(t));
+            let is_hop = !in_fragment && is_node_step(&step_types);
 
             if is_hop {
                 anchor.push(StructureStep {
@@ -214,6 +209,15 @@ pub(super) fn analyze_rm_path(
     })
 }
 
+/// Whether a step to one of `types` reaches a node row of its own.
+fn is_node_step(types: &TypeSet) -> bool {
+    !types.is_empty()
+        && types
+            .names()
+            .iter()
+            .all(|t| crate::storage::structure::is_structure_type(t))
+}
+
 /// The [`Coercion`] of a leaf of `types` reached by the attribute `last` on a
 /// parent of `parent_types`: the `value` of a date/time data value is
 /// temporal (its ISO 8601 String; QUERY master03 §Dates and Times), any other
@@ -239,43 +243,38 @@ fn may_be_dated(parent_types: &TypeSet, last: Option<&str>, coercion: Coercion) 
         && DATE_TIME_TYPES.iter().any(|t| parent_types.contains(t))
 }
 
-/// How the leaf of an object path compares, as the same `WHERE` path does.
-struct LeafTyping {
-    types: TypeSet,
-    coercion: Coercion,
-    /// Whether the leaf may be the `value` of a date/time ([`LeafPath::dated`]).
-    dated: bool,
-    /// Whether the path crosses a list.
-    multi_valued: bool,
-}
-
-/// The typing of the leaf an object path of attribute `names` reaches from a
-/// node of `node_types`, the one a `WHERE` path gets ([`analyze_rm_path`]).
+/// The path of a predicate on `node`, typed as the same `WHERE` path is
+/// ([`analyze_rm_path`]).
 ///
 /// # Errors
 /// [`AnalysisError::UnresolvableAttribute`] or
 /// [`AnalysisError::AttributeNotInProfile`] for a step the RM does not define
 /// on the candidate types.
-fn leaf_typing(
-    node_types: &TypeSet,
-    names: &[String],
-    profile: crate::config::profile::SpecProfile,
-) -> Result<LeafTyping, AqlError> {
-    let mut parent = node_types.clone();
-    let mut current = node_types.clone();
-    let mut multi = false;
-    for name in names {
+fn predicate_path(node: &NodeTyping<'_>, names: Vec<String>) -> Result<PredicatePath, AqlError> {
+    let mut parent = node.types.clone();
+    let mut current = node.types.clone();
+    let mut nodes = Vec::new();
+    let mut lists = Vec::new();
+    for (at, name) in names.iter().enumerate() {
         parent = current;
-        let (types, container) = resolve_attribute(&parent, name, profile)?;
+        let (types, container) = resolve_attribute(&parent, name, node.profile)?;
+        if nodes.len() == at && is_node_step(&types) {
+            nodes.push(types.clone());
+        }
+        if container {
+            lists.push(at + 1);
+        }
         current = types;
-        multi |= container;
     }
-    let coercion = leaf_coercion(&parent, names.last().map(String::as_str), &current);
-    Ok(LeafTyping {
-        dated: may_be_dated(&parent, names.last().map(String::as_str), coercion),
+    let last = names.last().map(String::as_str);
+    let coercion = leaf_coercion(&parent, last, &current);
+    Ok(PredicatePath {
+        nodes,
+        lists,
+        dated: may_be_dated(&parent, last, coercion),
+        coercion: compared_as(coercion, current.names()),
         types: current,
-        coercion,
-        multi_valued: multi,
+        names,
     })
 }
 
@@ -528,12 +527,21 @@ fn resolve_ehr_field(names: &[&str]) -> Result<EhrField, AqlError> {
 
 // ── predicate resolution ─────────────────────────────────────────────────────
 
-/// Resolve an EHR class-predicate `[ehr_id/value=$id]` to its field + value.
-pub(crate) fn resolve_ehr_predicate(
-    sp: &StandardPredicate,
-) -> Result<(EhrField, CompOp, Bind), AqlError> {
-    let field = resolve_ehr_field(&plain_names(Some(&sp.path))?)?;
-    Ok((field, sp.op, bind_from_operand(&sp.operand)?))
+/// Resolve one standard predicate of an `EHR` class expression, as
+/// `[ehr_id/value=$id]`.
+pub(crate) fn resolve_ehr_predicate(sp: &StandardPredicate) -> Result<EhrPredicate, AqlError> {
+    let field = |path: &ObjectPath| match plain_names(Some(path))?.as_slice() {
+        // NOTE: RM ehr §EHR Class, `ehr_status` is an object of its own, which no EHR row holds.
+        names @ ["ehr_status", ..] => {
+            Err(AqlFeatureError::UnsupportedPathPredicate(names.join("/")).into())
+        }
+        names => resolve_ehr_field(names),
+    };
+    Ok(EhrPredicate {
+        field: field(&sp.path)?,
+        op: sp.op,
+        value: Compared::of(&sp.operand, field)?,
+    })
 }
 
 /// Resolve an AST [`PathPredicate`] on a node of `node_types` into a typed
@@ -573,12 +581,12 @@ struct NodeTyping<'t> {
     profile: crate::config::profile::SpecProfile,
 }
 
-fn apply_standard(
-    sp: &StandardPredicate,
-    node: &NodeTyping<'_>,
-    out: &mut NodeConstraint,
-) -> Result<(), AqlError> {
-    if sp.path.parts.iter().any(|part| part.predicate.is_some()) {
+/// The attribute names of a path inside a predicate.
+///
+/// # Errors
+/// [`AnalysisError::TypeMismatch`] for a predicate on one of its steps.
+fn step_names(path: &ObjectPath) -> Result<Vec<String>, AqlError> {
+    if path.parts.iter().any(|part| part.predicate.is_some()) {
         return Err(AnalysisError::TypeMismatch(
             "a predicate on a step inside another predicate is not supported; write the inner \
              list as a step of the path, as in `EXISTS list/inner[a = 'x' AND b = 'y']`"
@@ -586,10 +594,21 @@ fn apply_standard(
         )
         .into());
     }
-    let parts: Vec<String> = sp.path.parts.iter().map(|p| p.name.clone()).collect();
-    let value = bind_from_operand(&sp.operand)?;
+    Ok(path.parts.iter().map(|part| part.name.clone()).collect())
+}
+
+fn apply_standard(
+    sp: &StandardPredicate,
+    node: &NodeTyping<'_>,
+    out: &mut NodeConstraint,
+) -> Result<(), AqlError> {
+    let parts = step_names(&sp.path)?;
+    let value = Compared::of(&sp.operand, |path| predicate_path(node, step_names(path)?))?;
     // `name/value = <text|param>` is the common name shortcut.
-    if sp.op == CompOp::Eq && parts == ["name", "value"] {
+    if sp.op == CompOp::Eq
+        && parts == ["name", "value"]
+        && let Compared::Value(value) = value
+    {
         out.ask_name(match value {
             Bind::Literal(TypedLit::String(s)) => NameConstraint::Value(s),
             Bind::Param(p) => NameConstraint::Param(p),
@@ -609,7 +628,7 @@ fn apply_standard(
     // guess.
     if sp.op == CompOp::Eq
         && parts == ["archetype_node_id"]
-        && let Bind::Literal(TypedLit::String(s)) = &value
+        && let Compared::Value(Bind::Literal(TypedLit::String(s))) = &value
     {
         out.ask_archetype(if openehr_rm::v1_2::paths::is_archetype_root_node_id(s) {
             ArchetypeConstraint::Archetype(s.clone())
@@ -620,15 +639,10 @@ fn apply_standard(
         });
         return Ok(());
     }
-    let leaf = leaf_typing(node.types, &parts, node.profile)?;
     out.standard.push(StdPredicate {
-        path: parts,
+        path: predicate_path(node, parts)?,
         op: sp.op,
         value,
-        coercion: compared_as(leaf.coercion, leaf.types.names()),
-        types: leaf.types,
-        dated: leaf.dated,
-        multi_valued: leaf.multi_valued,
     });
     Ok(())
 }
@@ -712,26 +726,6 @@ fn parse_name_term_code(raw: &str) -> NameConstraint {
     NameConstraint::TermCode {
         terminology: terminology.to_owned(),
         code: code.to_owned(),
-    }
-}
-
-/// Convert a path-predicate operand to a [`Bind`]. A path operand (rare in a
-/// standard predicate RHS) is rejected as a type mismatch — the SQL package
-/// handles path-vs-path comparisons only in the WHERE clause, not in predicates.
-pub(super) fn bind_from_operand(operand: &PathPredicateOperand) -> Result<Bind, AqlError> {
-    match operand {
-        PathPredicateOperand::Primitive(p) => Ok(Bind::Literal(typed_lit(p))),
-        PathPredicateOperand::Parameter(p) => Ok(Bind::Param(param_name(p))),
-        PathPredicateOperand::Code(c) => Ok(Bind::Literal(TypedLit::String(c.clone()))),
-        PathPredicateOperand::Path(op) => Err(AnalysisError::TypeMismatch(format!(
-            "path operand `{}` is not supported in a predicate right-hand side",
-            op.parts
-                .iter()
-                .map(|p| p.name.as_str())
-                .collect::<Vec<_>>()
-                .join("/")
-        ))
-        .into()),
     }
 }
 

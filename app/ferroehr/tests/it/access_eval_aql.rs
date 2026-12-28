@@ -836,6 +836,100 @@ async fn a_restricted_ehr_status_joins_its_ehr_to_no_person() {
     assert_eq!(rows(&world, &ask, &named, None).await, row, "the EHR reads");
 }
 
+/// A restricted object is in no `VERSION` under `OR`, and `NOT CONTAINS` keeps
+/// for it the EHRs it keeps for a version that does not exist (#8499).
+#[tokio::test]
+async fn a_restricted_object_shows_through_no_version_form() {
+    let world = Box::pin(World::new()).await;
+    let ask = Ask::professional(&world);
+    let hidden = world.objects(1)[0].clone();
+    let before = rows(&world, &ask, COMPOSITIONS, None).await;
+    let uid = before
+        .iter()
+        .filter_map(|row| row[0].as_str())
+        .find(|uid| uid.starts_with(hidden.as_str()))
+        .expect("the version of the object")
+        .to_owned();
+    let absent = uid.replace(hidden.as_str(), &uuid::Uuid::nil().to_string());
+    let forms = |uid: &str| {
+        let named = format!("VERSION v[uid/value = '{uid}']");
+        let content = format!("{named} CONTAINS COMPOSITION c");
+        [
+            format!("CONTAINS ({named} OR FOLDER f)"),
+            format!("CONTAINS (({content}) OR FOLDER f)"),
+            format!("NOT CONTAINS {named}"),
+            format!("NOT CONTAINS {content}"),
+        ]
+    };
+    let kept = async |from: &str| {
+        let aql = format!("SELECT e/ehr_id/value FROM EHR e {from} ORDER BY e/ehr_id/value");
+        rows(&world, &ask, &aql, None).await
+    };
+    for (form, none) in forms(&uid).iter().zip(&forms(&absent)) {
+        assert_ne!(kept(form).await, kept(none).await, "readable: {form}");
+    }
+    let restriction = directive(
+        "restriction",
+        "deny",
+        &json!({ "data": [{ "objects": [object_ref(&hidden)] }] }),
+    );
+    world
+        .settings(1, &settings("open", &[restriction], &[]))
+        .await;
+    for (form, none) in forms(&uid).iter().zip(&forms(&absent)) {
+        assert_eq!(kept(form).await, kept(none).await, "restricted: {form}");
+    }
+}
+
+/// Step 2 on the `EHR_STATUS` below a `VERSION`: one the caller may not read is
+/// in no version of its EHR, so a query for its subject answers as one for a
+/// subject no EHR names, in a predicate, under `OR` and under `NOT CONTAINS`.
+#[tokio::test]
+async fn a_restricted_ehr_status_shows_through_no_version_form() {
+    let world = Box::pin(World::new()).await;
+    let ask = Ask::professional(&world);
+    let (ehr_id, subject) = (world.ehrs[1].0, world.ehrs[1].1.to_string());
+    let absent = uuid::Uuid::nil().to_string();
+    let forms = |subject: &str| {
+        let named = format!("EHR_STATUS s[subject/external_ref/id/value = '{subject}']");
+        let latest = format!("VERSION v CONTAINS {named}");
+        let every = format!("VERSION v[ALL_VERSIONS] CONTAINS {named}");
+        [
+            format!("CONTAINS {named}"),
+            format!("CONTAINS (({latest}) OR FOLDER f)"),
+            format!("CONTAINS (({every}) OR FOLDER f)"),
+            format!("CONTAINS VERSION v[ALL_VERSIONS] CONTAINS ({named} OR FOLDER f)"),
+            format!("NOT CONTAINS {latest}"),
+            format!("NOT CONTAINS {every}"),
+        ]
+    };
+    let kept = async |from: &str| {
+        let aql = format!("SELECT e/ehr_id/value FROM EHR e {from} ORDER BY e/ehr_id/value");
+        rows(&world, &ask, &aql, None).await
+    };
+    for (form, none) in forms(&subject).iter().zip(&forms(&absent)) {
+        assert_ne!(kept(form).await, kept(none).await, "readable: {form}");
+    }
+    let ehr = openehr_its::json::to_canonical_value(
+        &world.svc.ehr_read(ehr_id).await.expect("the EHR").body,
+    );
+    let mut status = object_ref(
+        ehr["ehr_status"]["id"]["value"]
+            .as_str()
+            .expect("EHR.ehr_status"),
+    );
+    status["type"] = json!("VERSIONED_EHR_STATUS");
+    let hidden = directive(
+        "restriction",
+        "deny",
+        &json!({ "data": [{ "objects": [status] }] }),
+    );
+    world.settings(1, &settings("open", &[hidden], &[])).await;
+    for (form, none) in forms(&subject).iter().zip(&forms(&absent)) {
+        assert_eq!(kept(form).await, kept(none).await, "restricted: {form}");
+    }
+}
+
 /// Step 3: a consent deny naming the caller removes its EHR from the query.
 #[tokio::test]
 async fn step_3_a_consent_deny_leaves_the_query() {

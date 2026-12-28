@@ -284,6 +284,10 @@ pub async fn prepare(
     else {
         return Ok(None);
     };
+    service
+        .mark_undone_merges()
+        .await
+        .context("marking the records of the undone merges that wait for a decision")?;
     let lease = Arc::new(lease);
     let renewing = Arc::clone(&lease);
     let tending = Arc::clone(service);

@@ -14,7 +14,7 @@ use wiremock::matchers::{
 };
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{ACCESS, SESSION_COOKIE, SUBJECT, Viewer, fixture};
+use crate::support::{ACCESS, SESSION_COOKIE, STATUS, Viewer, fixture};
 
 /// The invented EHR.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
@@ -566,7 +566,7 @@ async fn a_hold_the_cdr_refuses_comes_back_with_its_status() {
 /// of processing.
 async fn serve_unnamed(viewer: &Viewer) {
     Mock::given(method("GET"))
-        .and(path_regex(SUBJECT))
+        .and(path_regex(STATUS))
         .respond_with(ResponseTemplate::new(403))
         .with_priority(1)
         .mount(&viewer.cdr)
@@ -613,6 +613,12 @@ async fn an_absent_record_is_not_found_without_its_registers() {
                 .mount(&viewer.cdr)
                 .await;
         }
+        Mock::given(method("GET"))
+            .and(path_regex(STATUS))
+            .respond_with(ResponseTemplate::new(404))
+            .with_priority(1)
+            .mount(&viewer.cdr)
+            .await;
         viewer
             .app
             .get(format!("/patients/{EHR}/legal-marks"))

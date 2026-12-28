@@ -125,7 +125,6 @@ fn lowered(aql: &str) -> ferroehr::aql::sql::PreparedQuery {
     let params = Params::default();
     let ir = ferroehr::aql::plan(&ast, &params, SpecProfile::default()).expect("the AQL plans");
     let ctx = SqlCtx {
-        system_id: "fan.out.test".to_owned(),
         ehr_ids: Vec::new(),
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),

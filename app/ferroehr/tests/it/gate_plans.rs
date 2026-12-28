@@ -11,7 +11,7 @@
 use ferroehr::db::domain::DomainPools;
 use ferroehr::ids::VoId;
 use ferroehr::service::FerroEhrService;
-use ferroehr::storage::version_repo::gate::{self, Ask, Persistent, Shape};
+use ferroehr::storage::version_repo::gate::{self, Ask, Shape};
 use sqlx::PgConnection;
 
 use crate::fixtures::{composition, create_ehr, uv};
@@ -52,25 +52,14 @@ async fn every_gate_read_settles_on_a_generic_plan() {
         vo_ids.push(created.vo_id);
     }
     let one = &vo_ids[..1];
-    let persistent = Persistent {
-        template_id: "ferroehr.test.v1",
-        category_code: "431",
-        deleted_state: "523",
-    };
     let ask = |targets, shape| Ask {
         ehr_id,
         targets,
         shape,
-        persistent: None,
         addressed: None,
-        items: &[],
     };
     let asks = [
         ask(&[], Shape::Plain),
-        Ask {
-            persistent: Some(persistent),
-            ..ask(&[], Shape::Plain)
-        },
         ask(one, Shape::Update),
         Ask {
             addressed: Some((1, 0, 0)),
@@ -80,10 +69,7 @@ async fn every_gate_read_settles_on_a_generic_plan() {
         ask(one, Shape::Members),
         ask(&vo_ids, Shape::Members),
         ask(&[], Shape::Status),
-        Ask {
-            items: &[vo_ids[0].0],
-            ..ask(&[], Shape::Directory)
-        },
+        ask(&[], Shape::Directory),
     ];
     let mut clinical = ferroehr::db::acquire::acquire(&pools.clinical)
         .await
@@ -94,7 +80,7 @@ async fn every_gate_read_settles_on_a_generic_plan() {
         }
     }
     let gates = plans(&mut clinical, "SELECT e.is_modifiable").await;
-    assert_eq!(gates.len(), 8, "one statement per form: {gates:?}");
+    assert_eq!(gates.len(), 7, "one statement per form: {gates:?}");
     let mut party = ferroehr::db::acquire::acquire(&pools.party)
         .await
         .expect("a party connection");
@@ -152,9 +138,7 @@ async fn a_gate_read_brings_an_archived_target_back_to_the_hot_tier() {
             ehr_id,
             targets: &[created.vo_id],
             shape: Shape::Update,
-            persistent: None,
             addressed: None,
-            items: &[],
         },
     )
     .await
@@ -175,9 +159,7 @@ async fn a_gate_read_brings_an_archived_target_back_to_the_hot_tier() {
             ehr_id,
             targets: &[created.vo_id],
             shape: Shape::Update,
-            persistent: None,
             addressed: None,
-            items: &[],
         },
     )
     .await

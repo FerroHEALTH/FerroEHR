@@ -1,0 +1,1 @@
+- The predicate of an AQL `VERSION` over a `FOLDER` selects versions of the folder only. `VERSION v[uid/value = 'x'] CONTAINS FOLDER f CONTAINS COMPOSITION c` also asked it of the compositions the folder refers to and found none; it now answers them at their latest version.

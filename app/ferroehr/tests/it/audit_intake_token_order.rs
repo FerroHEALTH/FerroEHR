@@ -12,7 +12,7 @@ use sqlx::PgPool;
 
 use ferroehr::system_log::categories::CategoryMapConfig;
 use ferroehr::system_log::event::{
-    AuditEvent, EventActionCode, EventOutcome, EventType, ObjectClass,
+    AccessDomain, AuditEvent, EventActionCode, EventOutcome, EventType, ObjectClass,
 };
 use ferroehr::system_log::render::RenderPolicy;
 use ferroehr::system_log::store::{AuditRecord, AuditStore};
@@ -59,6 +59,35 @@ fn login(address: &str, map: Option<ferroehr::system_log::categories::MapDigest>
         entry: None,
         members: Vec::new(),
     }
+}
+
+/// A party read of `request` from `address`, a record that names its request;
+/// classified under `map` when one is given.
+fn party_read(
+    request: &str,
+    address: &str,
+    map: Option<ferroehr::system_log::categories::MapDigest>,
+) -> AuditRecord {
+    let mut read = login(address, map);
+    read.event.action = EventActionCode::Read;
+    read.event.object = ObjectClass::Demographic;
+    read.event.domain = AccessDomain::of(ObjectClass::Demographic);
+    read.event.outcome = EventOutcome::Success;
+    read.event.event_type = Some(EventType::rest("person_get"));
+    read.event.object_id = Some("8fa1::ferroehr::1".to_owned());
+    read.event.request_id = Some(request.to_owned());
+    read
+}
+
+/// The category map of the policy the tests put in force second.
+fn second_map() -> CategoryMapConfig {
+    toml::from_str(
+        r#"
+        [templates]
+        "Lab Report" = ["Laboratory-Reports"]
+        "#,
+    )
+    .expect("parse the second map")
 }
 
 /// The two records of one write: the first under the store's first policy,
@@ -139,14 +168,7 @@ async fn a_write_of_two_runs_and_another_token_writer_do_not_deadlock() {
         .expect("the first policy compiles")
         .categories
         .digest();
-    let categories: CategoryMapConfig = toml::from_str(
-        r#"
-        [templates]
-        "Lab Report" = ["Laboratory-Reports"]
-        "#,
-    )
-    .expect("parse the second map");
-    store.change_render_policy(|policy| policy.categories = categories);
+    store.change_render_policy(|policy| policy.categories = second_map());
     store
         .write(two_runs("10.72.9.1", "10.72.9.2", map), &[])
         .await
@@ -203,4 +225,50 @@ async fn a_write_of_two_runs_and_another_token_writer_do_not_deadlock() {
         .await
         .expect("the other writer settles")
         .expect("the other writer commits");
+}
+
+/// A write of two runs whose records name their requests stores ahead of both
+/// runs the very shared sets the runs name, so no run stores a set of its own
+/// while another writer waits for it: a set stored ahead without the tokens of
+/// the request would stand in the store with no record naming it.
+#[tokio::test]
+async fn the_sets_stored_ahead_of_two_runs_are_the_ones_their_records_name() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let store = AuditStore::new(pool.clone()).with_render_policy(first_policy());
+    let map = first_policy()
+        .compile()
+        .expect("the first policy compiles")
+        .categories
+        .digest();
+    store.change_render_policy(|policy| policy.categories = second_map());
+    let records = vec![
+        party_read("req-1", "10.72.8.1", Some(map)),
+        login("10.72.8.2", None),
+        party_read("req-2", "10.72.8.3", None),
+    ];
+    store
+        .write(records, &[])
+        .await
+        .expect("the write of two runs commits");
+    let policies: i64 =
+        sqlx::query_scalar("SELECT count(DISTINCT render_policy) FROM audit.audit_event")
+            .fetch_one(&pool)
+            .await
+            .expect("the policies read");
+    assert_eq!(policies, 2, "the write took two runs");
+    let (named, unnamed): (i64, i64) = sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE s.named), count(*) FILTER (WHERE NOT s.named) \
+         FROM (SELECT EXISTS (SELECT FROM audit.audit_event e \
+                               WHERE -s.id = ANY (e.search_tokens)) AS named \
+                 FROM audit.audit_search_set s) s",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("the sets read");
+    assert_eq!(
+        (named, unnamed),
+        (2, 0),
+        "the set of the two reads and the set of the sign-in, and no other"
+    );
 }

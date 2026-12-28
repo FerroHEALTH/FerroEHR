@@ -371,10 +371,18 @@ mod tests {
                 "rm_version": "1.1.0"
             },
         });
+        // Two that v6.0.0-rc17 stored and a commit refuses now.
+        let mut unnamed = draft.clone();
+        unnamed["content"] = serde_json::json!([{ "_type": "OBSERVATION",
+            "data": { "events": [{ "_type": "POINT_EVENT", "data": { "items": [] } }] } }]);
+        let mut wrong = draft.clone();
+        wrong["content"] = serde_json::json!([{ "_type": "SECTION", "archetype_node_id": "" }]);
         let mut damaged = draft.clone();
         damaged["name"] = serde_json::json!(5);
         for (stored, status) in [
             (draft, StatusCode::NOT_ACCEPTABLE),
+            (unnamed, StatusCode::NOT_ACCEPTABLE),
+            (wrong, StatusCode::NOT_ACCEPTABLE),
             (damaged, StatusCode::INTERNAL_SERVER_ERROR),
         ] {
             let bare = respond_rm::<Composition>(&xml, StatusCode::OK, &stored, "composition");

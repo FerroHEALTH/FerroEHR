@@ -47,6 +47,7 @@ pub(crate) mod seams;
 pub mod terminology;
 pub mod upkeep;
 
+pub mod content;
 pub(crate) mod contribution;
 mod contribution_set;
 pub(crate) mod datetime;
@@ -218,6 +219,10 @@ pub struct FerroEhrService {
     /// `[[pix.identifier_domain]]` names, by `Identifier.system`, which an
     /// applied PMIR message writes a linked identifier with.
     pub(in crate::service) pmir_domains: Arc<std::collections::BTreeMap<String, String>>,
+    /// Where an applied PMIR message writes the name, the date of birth
+    /// and the sex it announces; `None` unless `[pix] demographics` keeps them.
+    pub(in crate::service) pmir_demographics:
+        Option<Arc<demographic::identity_feed::demographics::Places>>,
     /// The party snapshot the clinical care projection is known to have been
     /// read under on this replica ([`ehr::care_projection`]); a query reads
     /// the projection only while it covers the snapshot of the facts this
@@ -367,6 +372,7 @@ impl FerroEhrService {
             audit_shares: Arc::default(),
             created_ehr_repr: ehr::created::created_ehrs(ehr::created::CREATED_EHRS),
             pmir_domains: Arc::default(),
+            pmir_demographics: None,
             care_projected: Arc::default(),
             privacy: Arc::new(crate::privacy::PrivacyPolicy::default()),
             cohort: Arc::new(linkage::cohort::config::CohortConfig::default()),

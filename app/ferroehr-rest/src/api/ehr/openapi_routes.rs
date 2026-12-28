@@ -120,6 +120,15 @@ guarded_handler! {
                                  Last-Modified\": the value \"is usually taken from \
                                  e.g. … EHR.ehr_id.value\" and the `W/` weakness \
                                  indicator is required since Release 1.1.0)."),
+                 ("ferroehr-notices" = String,
+                  description = "OUR EXTENSION (no openEHR spec governs it): what holds \
+                                 of the whole record, each since when. \
+                                 `archived=<instant>`: it is archived, whole or in \
+                                 part, and AQL answers none of that. \
+                                 `undone-merge=<instant>`: a merge of this patient \
+                                 with another was undone, and nobody has decided yet \
+                                 whose the documents written meanwhile are. Both are \
+                                 separated by `, `; absent when neither holds."),
                  ("Link" = String,
                   description = "One `<{base}/ehr/{ehr_id}>; rel=\"related\"` (RFC \
                                  8288) for each other EHR of the same person that the \
@@ -268,6 +277,15 @@ guarded_handler! {
                  ("ETag" = String,
                   description = "The weak entity tag `W/\"<ehr_id>\"` \
                                  (§\"ETag and Last-Modified\")."),
+                 ("ferroehr-notices" = String,
+                  description = "OUR EXTENSION (no openEHR spec governs it): what holds \
+                                 of the whole record, each since when. \
+                                 `archived=<instant>`: it is archived, whole or in \
+                                 part, and AQL answers none of that. \
+                                 `undone-merge=<instant>`: a merge of this patient \
+                                 with another was undone, and nobody has decided yet \
+                                 whose the documents written meanwhile are. Both are \
+                                 separated by `, `; absent when neither holds."),
              ),
              example = json!(examples::ehr())),
             (status = 400, description = "`ehr_id` is malformed — it is not a UUID \
@@ -488,6 +506,15 @@ guarded_handler! {
                                  (§\"ETag and Last-Modified\"). The bare EHR_STATUS \
                                  body carries no commit audit, so the instant comes \
                                  from the version metadata."),
+                 ("ferroehr-notices" = String,
+                  description = "OUR EXTENSION (no openEHR spec governs it): what holds \
+                                 of the whole record, each since when. \
+                                 `archived=<instant>`: it is archived, whole or in \
+                                 part, and AQL answers none of that. \
+                                 `undone-merge=<instant>`: a merge of this patient \
+                                 with another was undone, and nobody has decided yet \
+                                 whose the documents written meanwhile are. Both are \
+                                 separated by `, `; absent when neither holds."),
              ),
              example = json!(stored(examples::ehr_status(true), examples::EHR_STATUS, 2))),
             answers::MalformedVersionAtTime,
@@ -1146,24 +1173,18 @@ guarded_handler! {
                                           current state (`Requests_and_responses.md` \
                                           §\"HTTP status codes\", the `409` row: the \
                                           request \"might generate a duplicate or a \
-                                          conflict\"). Two triggers, both of which are \
-                                          OUR OWN DESIGN — the released text assigns \
-                                          neither a status code: (1) the EHR already \
-                                          holds a live persistent COMPOSITION for the \
-                                          same template (no released text defines a \
-                                          uniqueness rule for persistent \
-                                          COMPOSITIONs — RM ehr master05 §\"Persistent \
-                                          Compositions\" and the COMPOSITION \
-                                          invariants are silent; the conformance \
-                                          catalogue carries it as an ambiguity-register \
-                                          entry, reported and excluded from profile \
-                                          computation); (2) the EHR is not modifiable \
+                                          conflict\"). The trigger is that the EHR is not modifiable \
                                           (`EHR_STATUS.is_modifiable = false`, RM ehr \
                                           master04 §\"EHR Active Status\": the flag \
                                           \"is used to indicate whether the contents \
                                           of an EHR are modifiable\" — the refusal is \
                                           spec-required, but the status choice is \
-                                          ours)."),
+                                          ours). A second persistent COMPOSITION of one \
+                                          template is accepted: RM ehr master04 \
+                                          §\"Persistent Compositions\" names \"the \
+                                          possibility of more than one instance of \
+                                          some, e.g. multiple condition-specific \
+                                          problem lists\"."),
             (status = 415, description = "The request `Content-Type` is not one this \
                                           resource can process — a media type outside \
                                           canonical JSON/XML and the two Simplified \
@@ -1679,21 +1700,20 @@ guarded_handler! {
                                           well-formed body whose contradiction with \
                                           the URL cannot be followed — no released \
                                           sentence assigns this rejection; our \
-                                          adjudicated handling), or the body \
-                                          declares a DIFFERENT `template_id` than the \
-                                          stored composition it supersedes \
+                                          adjudicated handling), or it breaks an \
+                                          invariant of RM ehr VERSIONED_COMPOSITION, \
+                                          which fixes the `archetype_node_id` of the \
+                                          root and `is_persistent` for every version \
                                           (`Requests_and_responses.md` §\"HTTP status \
                                           codes\", the `422` row; ITS-REST \
                                           `specifications/responses/422.yaml`: \"the \
                                           underlying template is not known or is not \
                                           validating the supplied resource\"). The \
-                                          template-change rejection specifically is \
-                                          OUR OWN CONVENTION: no released text forbids \
-                                          changing `archetype_details.template_id` \
-                                          across the versions of one \
-                                          VERSIONED_COMPOSITION, and the conformance \
-                                          catalogue carries the rule as a \
-                                          register-backed, reported-only expectation."),
+                                          body may name another `template_id` than the \
+                                          version it follows, a later version of the \
+                                          template for one: those invariants do not \
+                                          name the template, and the content is \
+                                          validated against the one it names."),
             answers::RestrictedWrite
         )
     )]
@@ -3323,12 +3343,17 @@ guarded_handler! {
                                           ehr master04 §\"EHR Active Status\", the \
                                           refusal is spec-required, the code is \
                                           ours); a member would create a SECOND \
-                                          EHR_STATUS / EHR_ACCESS or re-create an \
-                                          existing root FOLDER hierarchy (RM ehr, \
+                                          EHR_STATUS / EHR_ACCESS (RM ehr, \
                                           EHR class: `ehr_status` 1..1); and a \
                                           `523|deleted|` member targeting the \
-                                          EHR_STATUS, which the same 1..1 \
-                                          cardinality forbids."),
+                                          EHR_STATUS or the EHR_ACCESS, which the \
+                                          same 1..1 \
+                                          cardinality forbids. A FOLDER hierarchy is \
+                                          accepted beside every other, one of the \
+                                          same root and name included: RM ehr \
+                                          master04 §\"Folders\", \"at any time, an \
+                                          entirely new Folder hierarchy may be \
+                                          added\"."),
             (status = 412, description = "A member's `preceding_version_uid` names \
                                           an EXISTING VERSIONED_OBJECT but a \
                                           version that does not exist or has \

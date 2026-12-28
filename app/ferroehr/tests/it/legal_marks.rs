@@ -920,6 +920,18 @@ async fn a_restricted_ehr_status_shows_no_value_of_its_subject() {
                 "SELECT e/ehr_id/value FROM PERSON p CONTAINS EHR e \
                  WHERE p/uid/value LIKE '{subject}::*'"
             ),
+            format!(
+                "SELECT s/subject/external_ref/id/value {from} \
+                 CONTAINS ((VERSION v CONTAINS EHR_STATUS s) OR FOLDER f)"
+            ),
+            format!(
+                "SELECT e/ehr_id/value FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] \
+                 CONTAINS EHR_STATUS s[subject/external_ref/id/value = '{subject}']"
+            ),
+            format!(
+                "SELECT e/ehr_id/value FROM EHR e CONTAINS ((VERSION v[ALL_VERSIONS] \
+                 CONTAINS EHR_STATUS s[subject/external_ref/id/value = '{subject}']) OR FOLDER f)"
+            ),
         ] {
             let served = svc
                 .execute_aql(&aql, None, &AqlQueryRequest::default())

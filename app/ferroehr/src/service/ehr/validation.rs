@@ -14,8 +14,7 @@
 //! 1..1) and `feeder_audit_details.adoc` (`System_id_valid`); RM common
 //! master06 §Incomplete Content (the `553|incomplete|` relaxation); ITS-REST
 //! `responses/422.yaml`; CNF `master06 §Test Data Sets`
-//! (INVALID class 2) + `master07-func_tc_ehr_composition.adoc` (the
-//! persistent-cardinality convention).
+//! (INVALID class 2).
 
 #![expect(
     clippy::disallowed_types,
@@ -23,20 +22,15 @@
               fragment the seam produced once; stored-content serving"
 )]
 
-use crate::error::refusal::{Clash, Refusal};
 use openehr_base::validate::InvariantViolation;
 use serde_json::Value;
 
 use super::kind_rules::{validate_ehr_status, validate_folder};
 use crate::error::ServiceError;
-use crate::ids::EhrId;
 use crate::service::FerroEhrService;
-use crate::storage::version_repo::gate::Persistent;
 use crate::telemetry::stage::{self, Stage};
-use crate::validation::category::code;
-use crate::versioning::body::Body;
+use crate::versioning::Kind;
 use crate::versioning::notice::Notice;
-use crate::versioning::{Kind, lifecycle};
 use openehr_rm::prelude::Composition;
 
 /// The instance size, in JSON nodes, above which the COMPOSITION validation
@@ -120,45 +114,6 @@ fn exceeds_node_count(value: &Value, limit: usize) -> bool {
         }
     }
     false
-}
-
-/// The template of the live persistent sibling a create of `body` is refused
-/// by, under the CNF persistent-COMPOSITION uniqueness convention: an EHR may
-/// hold only one *live* persistent COMPOSITION per template; `None` for a
-/// body that is not persistent or declares no template, which no sibling
-/// refuses.
-///
-/// NOTE: the openEHR RM does not define this cardinality; the CNF schedule
-/// records it as "under debate in the openEHR SEC"
-/// (`CNF/docs/platform_test_schedule/master07-func_tc_ehr_composition.adoc`).
-pub(super) fn persistent_template(body: &Body) -> Option<String> {
-    (body.category_code() == Some(code::PERSISTENT))
-        .then(|| body.template_id().map(str::to_owned))
-        .flatten()
-}
-
-/// What the gate read asks of a persistent sibling of `template_id`
-/// ([`persistent_template`]).
-pub(super) fn persistent_sibling(template_id: &str) -> Persistent<'_> {
-    Persistent {
-        template_id,
-        category_code: code::PERSISTENT,
-        deleted_state: lifecycle::state::DELETED,
-    }
-}
-
-/// The `409` of a create whose live persistent sibling of the same template
-/// already exists in `ehr_id` ([`persistent_sibling`]).
-pub(super) fn duplicate_persistent(ehr_id: EhrId, template_id: &str) -> ServiceError {
-    // NOTE: no specification names this refusal's status token: our own
-    // design for a COMPOSITION-exists conflict.
-    ServiceError::Conflict(Refusal::new(
-        Clash::CompositionExists,
-        format!(
-            "EHR {ehr_id} already has a persistent COMPOSITION for template {template_id}; \
-             only one create is allowed (subsequent commits must be modifications)"
-        ),
-    ))
 }
 
 impl FerroEhrService {

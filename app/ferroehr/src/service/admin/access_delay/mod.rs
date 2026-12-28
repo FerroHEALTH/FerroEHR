@@ -26,7 +26,8 @@ use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
 use crate::policy_register::access_delay::AccessDelayPolicy;
 use crate::service::FerroEhrService;
-use crate::service::admin::marks::no_such_object;
+use crate::service::admin::marks::{self, no_such_object};
+use crate::service::demographic::identity_feed::undone;
 use crate::storage::access_delay;
 use crate::system_log::event::EventActionCode;
 use crate::versioning::Kind;
@@ -35,6 +36,14 @@ use crate::versioning::Kind;
 const REGISTER: &str = "access-delay";
 /// The register name the expiry of a hold carries in the access record.
 const EXPIRY: &str = "access-delay-expiry";
+/// The registers whose record of an act on one document names the document as
+/// `<register>:<vo>`, which would tell the person that it exists.
+const NAMING: [&str; 4] = [
+    REGISTER,
+    marks::RESTRICTION,
+    marks::RETENTION_HOLD,
+    undone::REGISTER,
+];
 
 impl FerroEhrService {
     /// Whether the access-delay register in force enables the EHDS Art. 3(3)
@@ -97,7 +106,8 @@ impl FerroEhrService {
                 policy.hours()
             )));
         }
-        let record = self.mark_record(EventActionCode::Create, ehr_id, Some(vo_id), REGISTER);
+        let mut record = self.mark_record(EventActionCode::Create, ehr_id, Some(vo_id), REGISTER);
+        crate::system_log::stamp_origin(&mut record);
         self.commit_act_recorded(tx, vec![record]).await?;
         Ok(())
     }
@@ -124,7 +134,8 @@ impl FerroEhrService {
         access_delay::release(&mut tx, vo_id)
             .await
             .map_err(ServiceError::Storage)?;
-        let record = self.mark_record(EventActionCode::Delete, ehr_id, Some(vo_id), REGISTER);
+        let mut record = self.mark_record(EventActionCode::Delete, ehr_id, Some(vo_id), REGISTER);
+        crate::system_log::stamp_origin(&mut record);
         self.commit_act_recorded(tx, vec![record]).await?;
         Ok(())
     }
@@ -240,9 +251,10 @@ impl FerroEhrService {
         }
         let mut holds = ehds_logging::withheld::Holds::default();
         for row in &rows {
-            // NOTE: EHDS Art. 3(3), the hold's own mark (`access-delay:<vo>`) would tell the
-            // person a result exists, so it is held with the composition.
-            for key in [row.vo_id.to_string(), format!("{REGISTER}:{}", row.vo_id)] {
+            // NOTE: EHDS Art. 3(3), the record of an act on the document tells the person that it
+            // exists, as the hold's own does, so each is held with the document.
+            let acts = NAMING.map(|register| format!("{register}:{}", row.vo_id));
+            for key in [row.vo_id.to_string()].into_iter().chain(acts) {
                 holds.hold(key.as_str(), row.withheld_until);
                 if let Some(released) = row.released_at {
                     holds

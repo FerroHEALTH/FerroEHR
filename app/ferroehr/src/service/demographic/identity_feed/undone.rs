@@ -17,13 +17,13 @@
 //! capabilities (PMIR 1.6.0 §2:3.93.4.1.3): our own design.
 
 mod elsewhere;
+mod marks;
 pub mod moving;
 mod source;
 
 use std::collections::BTreeMap;
 
 use serde::Serialize;
-use sqlx::PgConnection;
 use uuid::Uuid;
 
 use self::moving::Barrier;
@@ -53,7 +53,7 @@ const LOOK_AGAIN: std::time::Duration = std::time::Duration::from_mins(10);
 const REVIEWS: i64 = 200;
 
 /// What an access record of a decision names beside the object.
-const REGISTER: &str = "undone-merge";
+pub(in crate::service) const REGISTER: &str = "undone-merge";
 
 /// Where a review stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -276,8 +276,8 @@ pub struct ReviewedRecord {
     pub ehr_id: Uuid,
     /// Whose record it is.
     pub record_of: Side,
-    /// The query of the access log, under the extension root, that answers who
-    /// read it while the merge stood.
+    /// The AQL query of the access log that answers who read it while the merge
+    /// stood.
     pub access_log: String,
 }
 
@@ -368,8 +368,7 @@ impl Row {
     }
 }
 
-/// The records of a review the caller is shown, whose each is, and why it
-/// cannot tell everything.
+/// The records of a review, whose each is, and why it cannot tell everything.
 type Records = (BTreeMap<EhrId, Side>, Vec<Untold>);
 
 impl FerroEhrService {
@@ -461,27 +460,18 @@ impl FerroEhrService {
         self.undone_merge(id).await
     }
 
-    /// Since when a merge of the person `person` with another is undone and somebody
-    /// still has to decide what was written meanwhile; `None` when nothing waits.
-    ///
-    /// # Errors
-    /// [`ServiceError`] when the store does not answer.
-    pub(in crate::service) async fn under_review_since(
-        &self,
-        person: Uuid,
-    ) -> Result<Option<jiff::Timestamp>, ServiceError> {
+    /// The undone merges that wait for a person: those the message `undoing` undid,
+    /// or all of them.
+    async fn waiting(&self, undoing: Option<&str>) -> Result<Vec<Row>, ServiceError> {
         let mut conn = acquire(&self.demographic_pool).await?;
-        let since: Option<jiff_sqlx::Timestamp> = sqlx::query_scalar(
-            "SELECT min(COALESCE(u.settled_at, u.received_at)) \
-             FROM pmir_merge m JOIN pmir_message u ON u.message_id = m.reverted_by \
-             WHERE m.review IS DISTINCT FROM 'closed' \
-               AND (m.merged_person = $1 OR m.survivor_person = $1)",
-        )
-        .bind(person)
-        .fetch_one(&mut *conn)
+        sqlx::query_as(review_sql!(
+            "WHERE m.reverted_by IS NOT NULL AND m.review IS DISTINCT FROM 'closed' \
+               AND ($1::text IS NULL OR m.reverted_by = $1)"
+        ))
+        .bind(undoing)
+        .fetch_all(&mut *conn)
         .await
-        .map_err(StorageError::from)?;
-        Ok(since.map(jiff_sqlx::Timestamp::to_jiff))
+        .map_err(|error| StorageError::from(error).into())
     }
 
     /// Looks into the undone merges nobody has looked into, and again into the open
@@ -505,9 +495,11 @@ impl FerroEhrService {
             .map_err(StorageError::from)?
         };
         for row in unseen {
+            self.mark_records(&row).await?;
             let review = self.reviewed(row).await?;
             self.keep_review(&review).await?;
         }
+        self.settle_marks().await?;
         let mut conn = acquire(&self.demographic_pool).await?;
         let open: i64 = sqlx::query_scalar("SELECT count(*) FROM pmir_merge WHERE review = 'open'")
             .fetch_one(&mut *conn)
@@ -567,7 +559,9 @@ impl FerroEhrService {
                     ehr_id: ehr_id.0,
                     record_of,
                     access_log: format!(
-                        "/admin/access-log?ehr_id={ehr_id}&from={}&to={}",
+                        "SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/ehr_id/value = '{ehr_id}' \
+                         AND l/time_recorded/value >= '{}' AND l/time_recorded/value <= '{}' \
+                         ORDER BY l/time_recorded/value DESC",
                         row.stood_from.to_jiff(),
                         row.stood_until.to_jiff()
                     ),
@@ -576,9 +570,24 @@ impl FerroEhrService {
         })
     }
 
-    /// The records of the two persons of `row`, by the record subjects each had
-    /// when the merge was applied and by their `PERSON` itself.
+    /// The records of the two persons of `row` that the running request may read.
     async fn records_of(&self, row: &Row) -> Result<Records, ServiceError> {
+        let (sides, mut untold) = self.sides_of(row).await?;
+        let mut records = BTreeMap::new();
+        for (ehr_id, side) in sides {
+            if self.may_be_told(ehr_id).await? {
+                records.insert(ehr_id, side);
+            } else if !untold.contains(&Untold::RecordNotShown) {
+                untold.push(Untold::RecordNotShown);
+            }
+        }
+        untold.sort();
+        Ok((records, untold))
+    }
+
+    /// The records of the two persons of `row`, by the record subjects each had
+    /// when the merge was applied and by their `PERSON` itself, whoever asks.
+    async fn sides_of(&self, row: &Row) -> Result<Records, ServiceError> {
         let mut records = BTreeMap::new();
         let mut untold = Vec::new();
         let stored = row.survivor_subjects.as_ref().map(|subjects| &subjects.0);
@@ -622,14 +631,9 @@ impl FerroEhrService {
                     .map(|(namespace, id)| EhrSubject::new(namespace, id)),
             );
             for (_, ehr_id) in ehrs_of_subjects(&self.pool, &references).await? {
-                if self.may_be_told(ehr_id).await? {
-                    records.entry(ehr_id).or_insert(side);
-                } else if !untold.contains(&Untold::RecordNotShown) {
-                    untold.push(Untold::RecordNotShown);
-                }
+                records.entry(ehr_id).or_insert(side);
             }
         }
-        untold.sort();
         Ok((records, untold))
     }
 
@@ -696,25 +700,6 @@ impl FerroEhrService {
         let record = self.party_record(EventActionCode::Update, format!("{REGISTER}:{id}"), None);
         self.commit_act_recorded(tx, vec![record]).await
     }
-
-    /// Keeps whether `review` still waits for a person.
-    async fn keep_review(&self, review: &Review) -> Result<(), ServiceError> {
-        let open = match review.state {
-            _ if review.closed.is_some() => false,
-            State::Open | State::CannotTell => true,
-            State::Decided | State::NothingWritten => {
-                review.truncated || review.cannot_tell.contains(&Untold::RecordNotShown)
-            }
-        };
-        let mut conn = acquire(&self.demographic_pool).await?;
-        set_review(
-            &mut conn,
-            review.merge.id,
-            if open { "open" } else { "closed" },
-        )
-        .await?;
-        Ok(())
-    }
 }
 
 /// `reason` without the space around it, when it is one.
@@ -729,16 +714,6 @@ fn reasoned(reason: &str) -> Result<&str, ServiceError> {
         )));
     }
     Ok(reason)
-}
-
-/// Sets where the review of the merge `id` stands.
-async fn set_review(conn: &mut PgConnection, id: Uuid, stands: &str) -> Result<(), StorageError> {
-    sqlx::query("UPDATE pmir_merge SET review = $2, review_seen_at = now() WHERE id = $1")
-        .bind(id)
-        .bind(stands)
-        .execute(&mut *conn)
-        .await?;
-    Ok(())
 }
 
 /// The documents `versions` are of, in the order each is first named.

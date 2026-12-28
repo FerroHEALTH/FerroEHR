@@ -35,7 +35,6 @@ use crate::storage::access_facts::hidden_objects;
 use crate::storage::version_repo::folder::current_body;
 use crate::system_log::access_context::access_delay_enforced_on;
 use crate::system_log::event::{AuditEvent, EventActionCode};
-use crate::validation::versioned::{LocalItemRef, check_folder_item_refs, item_ref_roots};
 use crate::versioning::Kind;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::body::Body;
@@ -47,25 +46,16 @@ use crate::versioning::change::Change;
 /// update.
 pub(in crate::service) const UNSIGNED: &str = "directory-signature-not-stored";
 
-/// The references a write of one stored `FOLDER` puts back, and the objects
-/// its caller may not name.
+/// The references a write of one stored `FOLDER` puts back.
 #[derive(Debug, Default)]
 pub(in crate::service) struct Kept {
     /// The stored tree, `None` for one that holds no hidden reference.
     stored: Option<Value>,
-    /// The objects the stored tree or the write names that the caller may not
-    /// read.
+    /// The objects the stored tree names that the caller may not read.
     hidden: BTreeSet<VoId>,
 }
 
 impl Kept {
-    /// `known`, the objects the store holds, without those the caller may not
-    /// read: naming one is answered as naming an object no store holds.
-    pub(in crate::service) fn known(&self, mut known: Vec<uuid::Uuid>) -> Vec<uuid::Uuid> {
-        known.retain(|id| !self.hidden.contains(&VoId(*id)));
-        known
-    }
-
     /// Puts the stored tree's hidden references back into `body`, the
     /// `FOLDER` a write commits. A `signature` its client sent does not sign
     /// the tree once one is back, so it is taken out, and the answer says
@@ -223,30 +213,22 @@ impl FerroEhrService {
         Ok(())
     }
 
-    /// What a write of the `FOLDER` `vo_id` keeps, and which of
-    /// `items`, the objects it names, its caller may not read, judged on the
-    /// write's own connection; `None` for a hierarchy the write creates.
+    /// What a write of the stored `FOLDER` `vo_id` keeps, judged on the
+    /// write's own connection.
     ///
     /// # Errors
-    /// The read of the stored tree or of the objects.
+    /// The read of the stored tree or of the objects it names.
     pub(in crate::service) async fn kept_of_folder(
         &self,
         conn: &mut PgConnection,
-        vo_id: Option<VoId>,
-        items: &[uuid::Uuid],
+        vo_id: VoId,
     ) -> Result<Kept, ServiceError> {
-        let stored = match vo_id {
-            Some(vo_id) => current_body(conn, vo_id).await?,
-            None => None,
-        };
-        let stored: Option<Value> = stored
+        let stored: Option<Value> = current_body(conn, vo_id)
+            .await?
             .map(|text| serde_json::from_str(&text))
             .transpose()
             .map_err(|e| ServiceError::internal("read a stored FOLDER body", e))?;
-        let mut asked: Vec<VoId> = items.iter().copied().map(VoId).collect();
-        if let Some(stored) = &stored {
-            asked.extend(named(stored));
-        }
+        let asked = stored.as_ref().map_or_default(named);
         if asked.is_empty() {
             return Ok(Kept::default());
         }
@@ -284,7 +266,7 @@ impl FerroEhrService {
             else {
                 continue;
             };
-            let kept = self.kept_of_folder(conn, Some(*vo_id), &[]).await?;
+            let kept = self.kept_of_folder(conn, *vo_id).await?;
             let sent = std::mem::replace(body, Body::Canonical(Value::Null));
             let (whole, unsigned) = kept.put_into(sent, signature)?;
             *body = whole;
@@ -298,26 +280,6 @@ impl FerroEhrService {
             }
         }
         Ok(records)
-    }
-
-    /// Refuses `refs`, the references of a `FOLDER` a CONTRIBUTION to
-    /// `ehr_id` committed, when one names no object the caller may name
-    /// ([`check_folder_item_refs`]); those of `own`, the objects the
-    /// CONTRIBUTION itself commits, are the caller's to name.
-    ///
-    /// # Errors
-    /// The `422` of such a reference, and as [`Self::kept_of_folder`].
-    pub(in crate::service) async fn check_committed_folder(
-        &self,
-        conn: &mut PgConnection,
-        ehr_id: EhrId,
-        refs: &[LocalItemRef],
-        own: &[VoId],
-    ) -> Result<(), ServiceError> {
-        let mut items = item_ref_roots(refs);
-        items.retain(|id| !own.contains(&VoId(*id)));
-        let hidden = self.kept_of_folder(conn, None, &items).await?.hidden;
-        check_folder_item_refs(conn, ehr_id, refs, &hidden).await
     }
 }
 

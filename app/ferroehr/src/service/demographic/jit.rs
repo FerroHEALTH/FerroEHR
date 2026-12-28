@@ -112,6 +112,7 @@ impl FerroEhrService {
             template_id: person.template_id,
             namespace: person.namespace.clone(),
             values,
+            roles: None,
         };
         let (id, parties) = self
             .person_with_role(

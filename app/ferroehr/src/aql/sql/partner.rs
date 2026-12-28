@@ -8,9 +8,7 @@
 use openehr_query::lexer::CompOp;
 use sea_query::{Expr, ExprTrait as _};
 
-use crate::aql::ir::PathTarget;
-
-use super::class::{Candidates, Key, TemporalKinds, Texts, Truth, moment};
+use super::class::{Candidates, Key, Side, TemporalKinds, Texts, Truth, moment};
 use super::coerce::{is_number, numeric_cast};
 use super::expr::{binoper, call, cast};
 
@@ -186,16 +184,17 @@ impl Partner {
     }
 
     /// The partner the string `text` of another path makes for the date/times
-    /// of `target`, which are of `kinds`, as the literal of it would.
-    pub(super) fn of_dates(text: Expr, target: &PathTarget, kinds: Vec<TemporalKinds>) -> Self {
+    /// of `dated`, which are of `kinds`, as the literal of it would.
+    pub(super) fn of_dates(text: Expr, dated: Side<'_>, kinds: Vec<TemporalKinds>) -> Self {
         Self::Text {
             text: None,
             moments: kinds
                 .into_iter()
                 .map(|kind| (kind, computed_moment(kind, text.clone())))
                 .collect(),
-            undated: Candidates::of(target)
-                .dated_string(target.coercion())
+            undated: dated
+                .leaf
+                .dated_string(dated.coercion)
                 .then(|| computed_undated(text)),
         }
     }

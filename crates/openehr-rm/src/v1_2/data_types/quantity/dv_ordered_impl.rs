@@ -404,12 +404,23 @@ macro_rules! ordered_limit {
     };
 }
 
-// DV_QUANTITY: comparable iff same `units` (and same `units_system` if set);
-// ordered by `magnitude`.
+/// The units system `quantity` is measured in: UCUM when it states none.
+///
+/// NOTE: RM 1.2.0 `DV_QUANTITY.units_system`, "If not set, the UCUM standard (case-sensitive
+/// codes) is assumed as the units system."
+fn units_system(quantity: &DvQuantity) -> &str {
+    quantity
+        .units_system
+        .as_deref()
+        .unwrap_or("http://unitsofmeasure.org")
+}
+
+// DV_QUANTITY: comparable iff same `units` of the same units system; ordered by
+// `magnitude`.
 ordered_limit!(
     DvQuantity,
     "DV_QUANTITY",
-    comparable(a, b) = a.units == b.units && a.units_system == b.units_system,
+    comparable(a, b) = a.units == b.units && units_system(a) == units_system(b),
     key(v) = Some(v.magnitude)
 );
 

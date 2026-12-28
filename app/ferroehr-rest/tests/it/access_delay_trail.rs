@@ -273,3 +273,90 @@ async fn a_record_about_a_held_composition_appears_in_the_persons_trail_at_expir
         );
     }
 }
+
+/// Sends the administrator's `body` to the admin route `path`, and waits until
+/// the record of the act on `resource` is in the trail.
+async fn act(app: &Router, pool: &PgPool, path: &str, body: &Value, resource: &str) {
+    let req = Request::post(format!("{EXT}/admin/{path}"))
+        .header(header::AUTHORIZATION, common::basic_credential("root"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let (status, answer) = common::send_body(app, req).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{path}: {answer}");
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let stored: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM audit.access_trail WHERE resource_id = $1)",
+        )
+        .bind(resource)
+        .fetch_one(pool)
+        .await
+        .expect("read the trail");
+        if stored {
+            return;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "no access record of {resource}"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// A restriction and a retention hold of a composition held from the person
+/// are in the controller's trail and not in the person's, which would tell
+/// them that a result exists (EHDS Art. 3(3)); its release shows them.
+#[tokio::test]
+async fn an_act_on_a_held_composition_is_not_told_to_the_person() {
+    let (_db, pool, app) = Box::pin(app()).await;
+    let ehr = ehr(&app).await;
+    let vo = commit(&app, &pool, &ehr).await;
+    let acts = [
+        (
+            "restriction",
+            serde_json::json!({ "ehr_id": ehr, "vo_id": vo, "ground": "gdpr-18-1-a" }),
+            format!("restriction:{vo}"),
+        ),
+        (
+            "restriction/lift",
+            serde_json::json!({ "ehr_id": ehr, "vo_id": vo }),
+            format!("restriction:{vo}"),
+        ),
+        (
+            "retention/hold",
+            serde_json::json!({ "vo_id": vo, "held": true }),
+            format!("retention-hold:{vo}"),
+        ),
+    ];
+    for (path, body, resource) in acts {
+        act(&app, &pool, path, &body, &resource).await;
+    }
+    for register in ["restriction", "retention-hold"] {
+        let named = format!("{register}:{vo}");
+        assert!(
+            !recorded(&app, "root", &named).await.is_empty(),
+            "the controller reads the record of {register}"
+        );
+    }
+    assert_eq!(
+        recorded(&app, "portal", &vo).await,
+        Vec::<String>::new(),
+        "the person is told of no act on it"
+    );
+
+    let (status, body) = send(
+        &app,
+        "POST",
+        &format!("{EXT}/ehr/{ehr}/versioned_composition/{vo}/access-delay/release"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "release: {body}");
+    assert!(
+        !recorded(&app, "portal", &format!("restriction:{vo}"))
+            .await
+            .is_empty(),
+        "the release shows the record"
+    );
+}

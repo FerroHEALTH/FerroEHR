@@ -174,7 +174,6 @@ async fn query(dsn: &str, case: &Case, ehr: Uuid, plan: &Path) -> anyhow::Result
     let ir = ferroehr::aql::plan(&ast, &params, SpecProfile::default())
         .map_err(|e| anyhow!("plan {}: {e}", case.name))?;
     let ctx = SqlCtx {
-        system_id: "scaleseed".to_owned(),
         ehr_ids: if case.scoped {
             vec![EhrId(ehr)]
         } else {

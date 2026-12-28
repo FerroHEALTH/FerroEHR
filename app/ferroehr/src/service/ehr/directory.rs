@@ -35,6 +35,7 @@ use serde_json::Value;
 
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
+use crate::service::content::Content;
 use crate::service::version_update::WriteRequest;
 use crate::storage::version_repo::read::VersionAt;
 use crate::versioning::Kind;
@@ -294,6 +295,21 @@ impl FerroEhrService {
         an_ehr_id: EhrId,
         request: WriteRequest<Folder>,
     ) -> Result<ResourceMeta, ServiceError> {
+        self.create_directory_content(an_ehr_id, request.map(Content::Read))
+            .await
+    }
+
+    /// [`Self::create_directory`] of the content its door read, which a draft may
+    /// lack mandatory values of.
+    ///
+    /// # Errors
+    /// As [`Self::create_directory`].
+    pub async fn create_directory_content(
+        &self,
+        an_ehr_id: EhrId,
+        request: WriteRequest<Content<Folder>>,
+    ) -> Result<ResourceMeta, ServiceError> {
+        let request = request.into_body(Kind::Folder)?;
         super::committed_meta(
             self.commit_new_directory(an_ehr_id, request)
                 .await
@@ -351,6 +367,21 @@ impl FerroEhrService {
         an_ehr_id: EhrId,
         request: WriteRequest<Folder>,
     ) -> Result<ResourceMeta, ServiceError> {
+        self.update_directory_content(an_ehr_id, request.map(Content::Read))
+            .await
+    }
+
+    /// [`Self::update_directory`] of the content its door read, which a draft may
+    /// lack mandatory values of.
+    ///
+    /// # Errors
+    /// As [`Self::update_directory`].
+    pub async fn update_directory_content(
+        &self,
+        an_ehr_id: EhrId,
+        request: WriteRequest<Content<Folder>>,
+    ) -> Result<ResourceMeta, ServiceError> {
+        let request = request.into_body(Kind::Folder)?;
         super::committed_meta(
             self.commit_directory_update(an_ehr_id, request)
                 .await

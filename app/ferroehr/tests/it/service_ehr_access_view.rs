@@ -214,6 +214,7 @@ async fn rows(
 async fn a_representatives_query_reads_the_settings_without_the_marking() {
     let (_db, svc, ehr_id, guardian, _) = marked_record().await;
     let level = "a/settings/marking/confidentiality/defining_code/code_string";
+    let below = "settings/marking/confidentiality/defining_code/code_string";
     for from in [
         format!("FROM EHR e[ehr_id/value='{ehr_id}'] CONTAINS EHR_ACCESS a"),
         "FROM EHR e CONTAINS EHR_ACCESS a".to_owned(),
@@ -242,6 +243,8 @@ async fn a_representatives_query_reads_the_settings_without_the_marking() {
                 format!("SELECT a/uid/value {from} WHERE EXISTS a/settings/marking"),
                 format!("SELECT COUNT({level}) {from}"),
                 format!("SELECT a/uid/value {from} ORDER BY {level}"),
+                format!("SELECT a/uid/value {from}[{below} = 'R']"),
+                format!("SELECT a/uid/value {from}[uid/value = {below}]"),
             ] {
                 assert!(
                     matches!(
@@ -274,21 +277,25 @@ async fn a_query_over_every_version_serves_ended_exclusions_to_the_controller_al
     ] {
         for (who, caller, _) in readers(guardian) {
             for select in ["a", "a/settings", "DISTINCT a/settings"] {
-                let aql = format!(
-                    "SELECT {select} {from}CONTAINS VERSION v[ALL_VERSIONS] CONTAINS EHR_ACCESS a"
-                );
-                let served = Value::Array(
-                    rows(&svc, &caller, &aql)
-                        .await
-                        .unwrap_or_else(|error| panic!("{who}: {aql}: {error:?}")),
-                )
-                .to_string();
-                assert!(served.contains("gate_keepers"), "{who}: {aql}: {served}");
-                assert_eq!(
-                    served.contains("exclusions"),
-                    who == "the controller",
-                    "{who}: {aql}: {served}"
-                );
+                for contained in [
+                    "VERSION v[ALL_VERSIONS] CONTAINS EHR_ACCESS a",
+                    "((VERSION v[ALL_VERSIONS] CONTAINS EHR_ACCESS a) OR FOLDER f)",
+                    "VERSION v[ALL_VERSIONS] CONTAINS (EHR_ACCESS a OR FOLDER f)",
+                ] {
+                    let aql = format!("SELECT {select} {from}CONTAINS {contained}");
+                    let served = Value::Array(
+                        rows(&svc, &caller, &aql)
+                            .await
+                            .unwrap_or_else(|error| panic!("{who}: {aql}: {error:?}")),
+                    )
+                    .to_string();
+                    assert!(served.contains("gate_keepers"), "{who}: {aql}: {served}");
+                    assert_eq!(
+                        served.contains("exclusions"),
+                        who == "the controller",
+                        "{who}: {aql}: {served}"
+                    );
+                }
             }
         }
     }

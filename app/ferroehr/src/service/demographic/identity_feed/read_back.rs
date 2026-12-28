@@ -270,7 +270,7 @@ impl FerroEhrService {
             return Ok(Stated::Unanswered);
         };
         let known = plan::identity(tx, patient).await?.unwrap_or_default();
-        if !plan::differs(tx, &known, &own).await? {
+        if !plan::differs(tx, &known, &own).await? && !self.fills(tx, &known, &own).await? {
             return Ok(Stated::Same);
         }
         Ok(match self.concerned(tx, registry, &known, own).await? {
@@ -310,6 +310,23 @@ impl FerroEhrService {
             }
         }
         Ok(Some(events))
+    }
+
+    /// Whether `own` states a name, a date of birth or a sex that the `PERSON` of
+    /// `known` holds none of.
+    async fn fills(
+        &self,
+        tx: &mut PgConnection,
+        known: &Identity,
+        own: &FeedEvent,
+    ) -> Result<bool, ReadBackError> {
+        let (Some(person), Some(stated)) = (known.person, &own.demographics) else {
+            return Ok(false);
+        };
+        let Some((template, body)) = plan::stored(tx, person).await? else {
+            return Ok(false);
+        };
+        Ok(!self.unheld(&template, &body, stated).await?.is_empty())
     }
 
     /// Adds to `events` what the Registry states of `patient` and of each
@@ -360,7 +377,7 @@ impl FerroEhrService {
             Err(error) => return Err(error.into()),
         };
         match PatientIdentity::read(0, retrieved.patient()) {
-            Ok(identity) => Ok(match state(&identity, self.ehr_index.pseudonym_domain()) {
+            Ok(identity) => Ok(match state(&identity, self.pmir_kept()) {
                 Answer::Stands(event) if event.id != patient => Answer::Unreadable,
                 answer => answer,
             }),

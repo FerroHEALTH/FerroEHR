@@ -150,8 +150,10 @@ impl<'a> Gates<'a> {
         }
     }
 
-    /// The predicates on the head row `h` of one versioned object.
-    pub(super) fn on_head(self, h: &str) -> Vec<Expr> {
+    /// The predicates on the head row `h` of one versioned object, and on the
+    /// version row `version` of it where the query reads other versions than
+    /// the latest.
+    pub(super) fn on_head(self, h: &str, version: Option<&str>) -> Vec<Expr> {
         let mut predicates = Vec::new();
         // NOTE: draft access control, ITS-REST Resources, Care Relationships, a care
         // relationship the request may not read is left out of every answer (#7205).
@@ -164,7 +166,10 @@ impl<'a> Gates<'a> {
         }
         // NOTE: master08 §Resource Scopes, our own design (#7406), a scope never widens access, so
         // an object of a template no `composition-` read scope admits contributes no row.
-        predicates.extend(self.composition_reads.and_then(|reads| reads.on_head(h)));
+        predicates.extend(
+            self.composition_reads
+                .and_then(|reads| reads.on_head(h, version)),
+        );
         // NOTE: our own design (#5513), a row the access evaluator does not admit contributes none.
         predicates.extend(self.access.and_then(|access| {
             if self.named {
@@ -243,7 +248,7 @@ impl<'a> Gates<'a> {
             .and_where(col(STATUS, VoHead::EhrId).eq(target.clone()))
             .and_where(col(STATUS, VoHead::Kind).eq(Expr::val("EHR_STATUS")))
             .and_where(col(STATUS, VoHead::RestrictedAt).is_null());
-        for predicate in self.on_head(STATUS) {
+        for predicate in self.on_head(STATUS, None) {
             probe.and_where(predicate);
         }
         Expr::exists(probe)

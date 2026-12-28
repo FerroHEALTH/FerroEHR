@@ -34,6 +34,7 @@ use crate::error::ServiceError;
 use crate::ids::VoId;
 use crate::service::FerroEhrService;
 use crate::service::demographic::mapped_write::party_ref;
+use crate::service::demographic::party_set::NewParty;
 use crate::service::demographic::support;
 use crate::service::demographic::types::PartyKind;
 use crate::versioning::Kind;
@@ -155,35 +156,61 @@ impl FerroEhrService {
             if held.iter().any(|(held, _)| held == code) {
                 continue;
             }
-            let id = self.allocate_party_id();
-            let mut role = self
-                .professional_role_body(&write.role_template, person, &write.namespace)
-                .await?;
-            if let Some(object) = role.as_object_mut() {
-                object.insert("name".to_owned(), coded(&write.terminology, code));
-                object.insert("time_validity".to_owned(), from(&today));
-            }
+            let role = self.new_role(person, body, write, code).await?;
             let envelope = WriteEnvelope {
-                lifecycle_state: Some(self.first_state(&role, &write.role_template).await?),
+                lifecycle_state: role.lifecycle_state,
                 ..WriteEnvelope::default()
             };
-            let role = decoded(Kind::Role, role, false)?;
-            if let Some(roles) = body
-                .as_object_mut()
-                .map(|object| {
-                    object
-                        .entry("roles")
-                        .or_insert_with(|| Value::Array(Vec::new()))
-                })
-                .and_then(Value::as_array_mut)
-            {
-                roles.push(party_ref(&write.namespace, "ROLE", id.id()));
-            }
-            changes
-                .given
-                .push(Change::create_allocated(id, Kind::Role, role, envelope));
+            let given = decoded(Kind::Role, role.body, false)?;
+            changes.given.push(Change::create_allocated(
+                role.id,
+                Kind::Role,
+                given,
+                envelope,
+            ));
         }
         Ok(changes)
+    }
+
+    /// The new `ROLE` that gives the `PERSON` `person` the role `code` of `write`
+    /// from today, listed in the `roles` of `body`, the version of the `PERSON`
+    /// the same CONTRIBUTION commits.
+    ///
+    /// # Errors
+    /// The refusals of a new `ROLE` by its template and a storage failure.
+    pub(super) async fn new_role(
+        &self,
+        person: VoId,
+        body: &mut Value,
+        write: &RoleWrite,
+        code: &str,
+    ) -> Result<NewParty, ServiceError> {
+        let id = self.allocate_party_id();
+        let mut role = self
+            .professional_role_body(&write.role_template, person, &write.namespace)
+            .await?;
+        if let Some(object) = role.as_object_mut() {
+            object.insert("name".to_owned(), coded(&write.terminology, code));
+            let today = crate::party_binding::source::today();
+            object.insert("time_validity".to_owned(), from(&today));
+        }
+        if let Some(roles) = body
+            .as_object_mut()
+            .map(|object| {
+                object
+                    .entry("roles")
+                    .or_insert_with(|| Value::Array(Vec::new()))
+            })
+            .and_then(Value::as_array_mut)
+        {
+            roles.push(party_ref(&write.namespace, "ROLE", id.id()));
+        }
+        Ok(NewParty {
+            id,
+            kind: PartyKind::Role,
+            lifecycle_state: Some(self.first_state(&role, &write.role_template).await?),
+            body: role,
+        })
     }
 
     /// The `ROLE`s of the professional role template the `PERSON` `body`

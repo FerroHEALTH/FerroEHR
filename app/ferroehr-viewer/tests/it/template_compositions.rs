@@ -135,7 +135,7 @@ async fn the_tab_lists_the_compositions_with_their_patients() {
         .missing("page.patients.value.0.namespace");
 }
 
-/// A clinician is no administrator, so no query asks for the persons, and they
+/// A clinician is no administrator, so no query asks for the records, and they
 /// see the name of each record they may read: one that refuses them takes no
 /// other name away (#8277).
 #[tokio::test]
@@ -159,7 +159,7 @@ async fn a_clinician_sees_the_patients_of_the_records_they_may_read() {
         .await;
     Mock::given(method("GET"))
         .and(path(format!(
-            "/ferroehr/rest/extensions/v1/ehr/{REFUSED}/subject"
+            "/ferroehr/rest/openehr/v1/ehr/{REFUSED}/ehr_status"
         )))
         .respond_with(ResponseTemplate::new(403))
         .with_priority(1)

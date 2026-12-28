@@ -3,20 +3,19 @@
 **Access log**, under Console at `/access-log`, lists the accesses to every
 record across the CDR for the privacy officer, the last seven days by
 default. Two kinds of query stand in the log
-[without whose data they read](../audit.md#what-a-querys-record-does-not-name). The viewer reads it with your credential (`GET
-/ferroehr/rest/extensions/v1/admin/access-log`). Without the CDR's admin
+[without whose data they read](../audit.md#what-a-querys-record-does-not-name). The viewer reads it with your credential, in
+[AQL over the log](../access-log.md#reading-the-access-log-over-its-rest). Without the CDR's admin
 role you meet the no-access page; a CDR whose audit store is off answers a
 refusal the page shows with its status.
 
 The accesses to one record are on its own tab:
 [Access log](patients.md#access-log) under **Patients**.
 
-- **The cards** count the accesses your filters select, those an emergency
-  admitted and those the CDR refused.
 - **Each access** shows its time, who accessed with their roles and
   organisation, the patient, the ground the decision relied on, the action
   and the outcome. **Open** draws the entry as the patient's own access log
-  does. An entry whose retention ended is shown as removed.
+  does. An entry that was removed is not in the list: `ferroehr access-log
+  export` writes the log of one record with what was removed from it.
 - **The patient** is shown by name, sex, date of birth and the last
   characters of the subject id, which the viewer reads by the EHR id. A
   record the CDR does not name to you is shown as such.
@@ -24,7 +23,7 @@ The accesses to one record are on its own tab:
   accesses, and those a justification or an emergency admitted. They travel
   in the page's address; no patient and no accessor ever does.
 
-![The access log: how many accesses, emergencies and refusals, and each access with its accessor, patient, ground and outcome](img/access-log-review.png)
+![The access log: each access with its accessor, patient, ground and outcome](img/access-log-review.png)
 
 [The same page in the dark theme](img/access-log-review-dark.png)
 
@@ -36,8 +35,8 @@ stands ([audit integrity](../audit-integrity.md)).
 It also names `ferroehr access-log erase`, with which an operator replaces one entry
 by a tombstone, for an erasure a law orders before the entry's retention ends
 ([retention](../ehds-logging.md#retention-and-who-chooses-it)). The entry's id is
-the last part of the address **Open** leads to. The log then shows the entry as
-removed.
+the last part of the address **Open** leads to. The log then lists the entry no
+more.
 
 The CDR logs every search here, each patient a page names, and every entry
 you open.

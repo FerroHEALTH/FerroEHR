@@ -564,10 +564,11 @@ pub(crate) async fn create(state: AppState, parts: RequestParts) -> Result<Respo
     // reject a simplified Content-Type/Accept uniformly.
     crate::formats::dispatch::guard_non_templated(h)?;
     let _p = parts.decode(AgentCreateParams::from_request, AgentCreateParams::PARAMS)?;
-    let body = negotiate::decode::rm_value::<PartyRelationship>(h, &parts.body)?;
+    let body =
+        negotiate::decode::rm_content::<PartyRelationship>(h, &parts.body, "PARTY_RELATIONSHIP")?;
     let resp = state
         .backend()
-        .party_relationship_create(crate::overview::committal::write_request(
+        .party_relationship_create_content(crate::overview::committal::write_request(
             h,
             ferroehr::versioning::committer::request_committer(state.config().api.system_id()),
             body,
@@ -588,7 +589,8 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
     // reject a simplified Content-Type/Accept uniformly.
     crate::formats::dispatch::guard_non_templated(h)?;
     let p = parts.decode(AgentUpdateParams::from_request, AgentUpdateParams::PARAMS)?;
-    let body = negotiate::decode::rm_value::<PartyRelationship>(h, &parts.body)?;
+    let body =
+        negotiate::decode::rm_content::<PartyRelationship>(h, &parts.body, "PARTY_RELATIONSHIP")?;
     let request = crate::overview::committal::write_request(
         h,
         ferroehr::versioning::committer::request_committer(state.config().api.system_id()),
@@ -598,7 +600,7 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
     let (vo_id, precondition) = super::update_target(&p.uid_based_id, &p.if_match)?;
     match state
         .backend()
-        .party_relationship_update(vo_id, precondition, request)
+        .party_relationship_update_content(vo_id, precondition, request)
         .await
     {
         Ok(resp) => {

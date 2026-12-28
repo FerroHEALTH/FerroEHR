@@ -151,6 +151,49 @@ fn a_nil_element_is_refused_under_any_prefix() {
     }
 }
 
+/// The refusal names the attribute and never its value. A prefix says nothing for it
+/// but the two that XML and XML Schema give a meaning.
+#[test]
+fn an_attribute_the_schemas_do_not_declare_is_refused() {
+    let document = |attributes: &str| {
+        format!(
+            "<translations xmlns=\"http://schemas.openehr.org/v1\">\
+             <language><terminology_id><value>ISO_639-1</value></terminology_id>\
+             <code_string {attributes}>de</code_string></language>\
+             <author id=\"name\">Ada</author></translations>"
+        )
+    };
+    for (attributes, named) in [
+        ("comment=\"stray\"", "comment"),
+        ("xml:lang=\"stray\"", "xml:lang"),
+        ("xmlns:a=\"urn:a\" a:note=\"stray\"", "a:note"),
+    ] {
+        let _sender = from_sender();
+        let (path, detail) = refused(from_xml::<TranslationDetails>(&document(attributes)));
+        assert_eq!(path, "/translations/language[1]/code_string[1]", "{named}");
+        assert!(
+            detail.contains(&format!("the attribute {named},")) && !detail.contains("stray"),
+            "{named}: {detail}"
+        );
+    }
+    let layout =
+        document("xmlns:i=\"http://www.w3.org/2001/XMLSchema-instance\" i:schemaLocation=\"a b\"");
+    let _sender = from_sender();
+    from_xml::<TranslationDetails>(&layout).expect("a schema location says nothing of the data");
+}
+
+/// A stored document with such an attribute is read, without it.
+#[test]
+fn a_stored_document_with_an_undeclared_attribute_is_read() {
+    let read: TranslationDetails = from_xml(
+        "<translations xmlns=\"http://schemas.openehr.org/v1\" note=\"stray\">\
+         <language><terminology_id><value>ISO_639-1</value></terminology_id>\
+         <code_string>de</code_string></language><author id=\"name\">Ada</author></translations>",
+    )
+    .expect("a stored document is read");
+    assert_eq!(read.author.get("name").map(String::as_str), Some("Ada"));
+}
+
 /// A store may hold a document from before these rules, and it is read: loose text and
 /// `xsi:nil` say nothing, and the last of two values is kept.
 #[test]

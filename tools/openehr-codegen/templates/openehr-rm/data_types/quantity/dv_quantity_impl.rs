@@ -152,13 +152,26 @@ mod tests {
         assert_eq!(sum.units, "kg", "the sum stays in the operands' units");
     }
 
-    /// A `units_system` on one side only is not the same quantity kind.
+    /// A quantity that states no `units_system` is a UCUM one, and one of
+    /// another system is not comparable with it.
     #[test]
-    fn a_units_system_mismatch_does_not_combine() {
+    fn a_quantity_without_a_units_system_is_a_ucum_one() {
         let plain = quantity();
-        let mut systematised = quantity();
-        systematised.units_system = Some("http://unitsofmeasure.org".to_owned());
-        assert!(plain.add(&systematised).is_none());
+        let mut ucum = quantity();
+        ucum.magnitude = 7.0;
+        ucum.units_system = Some("http://unitsofmeasure.org".to_owned());
+        assert_eq!(ucum.less_than(&plain), Some(true));
+        assert_eq!(plain.less_than(&ucum), Some(false));
+        let sum = plain.add(&ucum).expect("one units system");
+        assert!((sum.magnitude - 50.0).abs() < f64::EPSILON);
+
+        let mut other = quantity();
+        other.units_system = Some("http://example.org/units".to_owned());
+        for system in [&plain, &ucum] {
+            assert!(!system.is_strictly_comparable_to(&other));
+            assert_eq!(system.less_than(&other), None);
+            assert!(system.add(&other).is_none());
+        }
     }
 
     /// Recorded accuracies are added.

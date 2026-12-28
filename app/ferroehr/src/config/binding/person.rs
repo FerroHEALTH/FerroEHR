@@ -22,7 +22,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::party_binding::name::LEGAL_PURPOSES;
 use crate::party_binding::{
     BindingMapping, IdentifierSelector, NameSelector, PersonSelectors, SelectorError,
 };
@@ -224,7 +223,7 @@ pub struct MembershipSection {
 }
 
 /// `[authz.party_binding.patient]`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(default, deny_unknown_fields)]
 #[cfg_attr(feature = "schema", schemars(extend("x-ferroehr-class" = "optional")))]
@@ -239,31 +238,15 @@ pub struct PatientSection {
     /// which an EHR names this patient: a `DV_IDENTIFIER` directly in `details`,
     /// where the `[pix]` feed writes the pseudonym of a `PERSON` it makes.
     pub record_subject: Option<String>,
-    /// The path of the patient's name, a `DV_TEXT` in `identities`.
+    /// The path of the patient's name, a `DV_TEXT` in `identities`, where
+    /// `[pix] demographics` writes it.
     pub name: Option<String>,
-    /// The purposes that mark the legal one of a person's several names, the
-    /// one a patient is shown under: each the text of `PARTY_IDENTITY.name`
-    /// or, for a coded one, its `terminology::code`, compared without case.
-    pub legal_purposes: Vec<String>,
-    /// The path of the patient's date of birth, a `DV_DATE` in `details`.
+    /// The path of the patient's date of birth, a `DV_DATE` in `details`, where
+    /// `[pix] demographics` writes it.
     pub birth_date: Option<String>,
     /// The path of the patient's administrative sex, a `DV_CODED_TEXT` or
-    /// `DV_TEXT` in `details`.
+    /// `DV_TEXT` in `details`, where `[pix] demographics` writes it.
     pub sex: Option<String>,
-}
-
-impl Default for PatientSection {
-    fn default() -> Self {
-        Self {
-            template_id: String::new(),
-            identifier: String::new(),
-            record_subject: None,
-            name: None,
-            legal_purposes: LEGAL_PURPOSES.map(str::to_owned).to_vec(),
-            birth_date: None,
-            sex: None,
-        }
-    }
 }
 
 /// The mapping sections of `[authz.party_binding]`.
@@ -505,13 +488,7 @@ impl Sections<'_> {
         if let Some(patient) = self.patient {
             mapping = mapping
                 .with_patient(&patient.template_id, &patient.identifier)?
-                .with_patient_card(
-                    patient.name.as_deref(),
-                    patient.birth_date.as_deref(),
-                    patient.sex.as_deref(),
-                )?
-                .with_record_subject(&patient.template_id, patient.record_subject.as_deref())
-                .with_legal_purposes(&patient.legal_purposes);
+                .with_record_subject(&patient.template_id, patient.record_subject.as_deref());
         }
         Ok(mapping.with_policy())
     }
@@ -605,9 +582,6 @@ fn patient_errors(patient: &PatientSection, errors: &mut Vec<String>) {
              steps with an optional node id predicate each",
             patient.identifier
         ));
-    }
-    if patient.legal_purposes.iter().any(|p| p.trim().is_empty()) {
-        errors.push("authz.party_binding.patient.legal_purposes holds an empty purpose".to_owned());
     }
     for (key, path) in [
         ("record_subject", &patient.record_subject),

@@ -154,9 +154,9 @@ impl FerroEhrService {
             &audit,
             (
                 vec![(audit.clone(), initial_ehr_access_change())],
-                Vec::new(),
-                None,
+                &crate::versioning::change::set::Listed::default(),
             ),
+            (Vec::new(), None),
             &self.signing_ctx(),
         )
         .await?;

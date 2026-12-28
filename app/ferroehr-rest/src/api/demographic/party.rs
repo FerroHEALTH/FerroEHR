@@ -57,7 +57,7 @@ pub(crate) async fn create(
         None,
     )?;
     request.tags = tags.clone();
-    let resp = state.backend().party_create(kind, request).await?;
+    let resp = state.backend().party_create_content(kind, request).await?;
     let statuses = (StatusCode::CREATED, StatusCode::CREATED);
     Ok(respond_written(&state, kind, h, &base, statuses, &tags, resp).await)
 }
@@ -130,7 +130,7 @@ pub(crate) async fn update(
     let (vo_id, precondition) = super::update_target(&p.uid_based_id, &p.if_match)?;
     match state
         .backend()
-        .party_update(kind, vo_id, precondition, request)
+        .party_update_content(kind, vo_id, precondition, request)
         .await
     {
         Ok(resp) => {

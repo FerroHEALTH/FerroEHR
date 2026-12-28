@@ -188,6 +188,7 @@ pub(crate) fn user(
                 json!({ "_type": "DV_TEXT", "value": name }),
             ),
         ],
+        roles: None,
     }
 }
 
@@ -216,7 +217,8 @@ pub(crate) async fn provision(
     issuer: &str,
     user: NewUser,
 ) -> Result<ProvisionedUser, ServiceError> {
-    as_client(Box::pin(svc.provision_user(issuer, ROLE, user))).await
+    let written = as_client(Box::pin(svc.provision_user(issuer, ROLE, user))).await?;
+    Ok(written.resource().expect("the User is read back"))
 }
 
 /// The ids of the Users of the client of `issuer` matching `filter`.
@@ -482,7 +484,8 @@ async fn update(
     update: UserUpdate,
     limit: Deactivations,
 ) -> Result<Option<ProvisionedUser>, UserWriteError> {
-    as_client(Box::pin(svc.update_user(LOGIN, id, update, limit))).await
+    let written = as_client(Box::pin(svc.update_user(LOGIN, id, update, limit))).await?;
+    Ok(written.map(|user| user.resource().expect("the User is read back")))
 }
 
 /// The `active` write of `active`.

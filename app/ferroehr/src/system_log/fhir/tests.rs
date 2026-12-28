@@ -15,6 +15,8 @@ use secrecy::ExposeSecret as _;
 
 mod justified;
 
+mod operations;
+
 mod purposes;
 
 const OTHER_ID: &str = "https://profiles.ihe.net/ITI/BALP/StructureDefinition/ihe-otherId";

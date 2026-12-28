@@ -426,6 +426,19 @@ const DIVERGENCES: &[(&str, &str, Option<&str>)] = &[
     ("openehr_timestamp", "yesterday", None),
 ];
 
+/// The times of [`CORPUS`] with neither a date nor an offset, which a zone with
+/// daylight saving reads in its standard time (`ext/0009`) and the first
+/// generation read in the local mean time of its place.
+const TIMES_ALONE: &[&str] = &[
+    "10:30",
+    "10:30:45",
+    "10:30:45.5",
+    "10:30:45:99",
+    "24:00:00",
+    "T10:30",
+    "t10:30:45",
+];
+
 /// The text helpers both generations define, in the order the comparison reads
 /// them.
 const TEXT_HELPERS: &[&str] = &[
@@ -603,7 +616,7 @@ async fn the_corpus_reads_as_the_first_generation_read_it() {
 }
 
 #[tokio::test]
-async fn the_deviations_do_not_depend_on_the_session_time_zone() {
+async fn in_a_named_zone_only_a_time_alone_reads_otherwise() {
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
     let mut tx = with_generation_1(&pool, "Europe/Amsterdam").await;
@@ -613,14 +626,58 @@ async fn the_deviations_do_not_depend_on_the_session_time_zone() {
         .into_iter()
         .map(|(helper, input, _)| (helper, input))
         .collect();
-    let expected: Vec<(String, String)> = DIVERGENCES
+    let mut expected: Vec<(String, String)> = DIVERGENCES
         .iter()
         .map(|(helper, input, _)| ((*helper).to_owned(), (*input).to_owned()))
+        .chain(
+            TIMES_ALONE
+                .iter()
+                .map(|time| ("openehr_timestamp".to_owned(), (*time).to_owned())),
+        )
         .collect();
+    expected.sort();
     assert_eq!(
         found, expected,
-        "a zone with daylight saving changes which values read, not which values deviate"
+        "a zone with daylight saving changes the reading of a time alone, and of nothing else"
     );
+}
+
+/// A time with neither a date nor an offset has the standard time of the
+/// session's zone, on either half of the globe, and two of them keep their order.
+/// RM `data_types` master07 asks for the offset and is silent on a time without
+/// one: our own design.
+#[tokio::test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test reads the database on a raw pool connection, outside any request"
+)]
+async fn a_time_alone_is_in_the_standard_time_of_the_sessions_zone() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    for (zone, offset) in [
+        ("Europe/Amsterdam", "+01:00"),
+        ("Australia/Sydney", "+10:00"),
+        ("America/New_York", "-05:00"),
+        ("Asia/Kolkata", "+05:30"),
+        ("UTC", "Z"),
+        ("<+02>-02", "+02:00"),
+    ] {
+        let mut tx = pool.begin().await.expect("open transaction");
+        tx.execute(sqlx::AssertSqlSafe(format!("SET LOCAL TIME ZONE '{zone}'")))
+            .await
+            .expect("set the session time zone");
+        let (same, ordered): (bool, bool) = sqlx::query_as(
+            "SELECT bool_and(ext.openehr_timestamp(t) = ext.openehr_timestamp(t || $1)), \
+                    ext.openehr_timestamp('T02:30') < ext.openehr_timestamp('T02:31') \
+             FROM unnest(ARRAY['T10:45', '10:45:00', 'T1045', 'T00:00', 'T24:00']) AS times(t)",
+        )
+        .bind(offset)
+        .fetch_one(&mut *tx)
+        .await
+        .expect("read the times");
+        assert!(same, "a time alone in {zone} is one at {offset}");
+        assert!(ordered, "two times alone keep their order in {zone}");
+    }
 }
 
 #[tokio::test]

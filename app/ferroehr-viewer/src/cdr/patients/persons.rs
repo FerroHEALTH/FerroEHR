@@ -84,7 +84,21 @@ impl Listed {
 
     /// Whom the record is about, told from the persons `read`.
     pub(super) fn about(&self, read: &Persons) -> RecordSubject {
-        let person = self.subject.as_ref().and_then(|subject| read.of(subject));
+        let flags = (self.is_queryable, self.is_modifiable);
+        read.about(self.ehr_id, flags, self.subject.as_ref())
+    }
+}
+
+impl Persons {
+    /// Whom the record `ehr_id` is about, whose status names `subject` and says
+    /// whether it is queryable and modifiable.
+    pub(super) fn about(
+        &self,
+        ehr_id: Uuid,
+        (is_queryable, is_modifiable): (bool, bool),
+        subject: Option<&Subject>,
+    ) -> RecordSubject {
+        let person = subject.and_then(|subject| self.of(subject));
         let held = person.map(parts);
         let (name, name_unknown) = match person.map(legal_name) {
             Some(Ok(name)) => (name, None),
@@ -92,24 +106,22 @@ impl Listed {
             None => (None, None),
         };
         RecordSubject {
-            ehr_id: self.ehr_id,
-            is_queryable: self.is_queryable,
-            is_modifiable: self.is_modifiable,
-            subject_id: self.subject.as_ref().map(|subject| masked(&subject.id)),
-            subject_namespace: self
-                .subject
-                .as_ref()
-                .map(|subject| subject.namespace.clone()),
+            ehr_id,
+            is_queryable,
+            is_modifiable,
+            subject_id: subject.map(|subject| masked(&subject.id)),
+            subject_namespace: subject.map(|subject| subject.namespace.clone()),
             name,
             name_unknown,
             birth_date: held.as_ref().and_then(birth_date),
             sex: held.as_ref().and_then(sex),
             archived_at: None,
+            undone_merge_since: None,
         }
     }
 }
 
-/// `id` with all but its last characters masked, as the CDR masks one.
+/// `id` with all but its last characters masked.
 fn masked(id: &str) -> String {
     format!("****{}", crate::views::parties::last_of(id))
 }

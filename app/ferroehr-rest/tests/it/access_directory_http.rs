@@ -203,6 +203,51 @@ async fn a_directory_is_read_without_and_written_back_with_what_is_hidden() {
     assert_eq!(rows(&app, &ehr, counted).await, [json!([5])], "each counts");
 }
 
+/// A draft of the directory, which may lack a name (RM common master06 §Incomplete
+/// Content), keeps the hidden references as a complete one does.
+#[tokio::test]
+async fn a_draft_of_a_directory_keeps_what_is_hidden() {
+    let (_db, _pool, app) = Box::pin(app()).await;
+    let ehr = ehr(&app).await;
+    let seen = commit(&app, &ehr).await;
+    let hidden = [commit(&app, &ehr).await, commit(&app, &ehr).await];
+    let tree = folder(
+        "record",
+        &[&hidden[0], &seen],
+        &[folder("mixed", &[&hidden[1]], &[])],
+    );
+    let (status, first, body) = write(&app, &ehr, None, &tree).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    for vo in &hidden {
+        mark(&app, &ehr, Some(vo), false).await;
+    }
+
+    let mut draft = read(&app, &ehr, "/directory").await;
+    for unnamed in ["", "/folders/0"] {
+        let folder = draft.pointer_mut(unnamed).and_then(Value::as_object_mut);
+        folder.expect("a folder").remove("name");
+    }
+    let request = Request::put(format!("{BASE}/ehr/{ehr}/directory"))
+        .header(header::AUTHORIZATION, common::basic_credential("clinician"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::IF_MATCH, format!("\"{first}\""))
+        .header("openehr-version", "lifecycle_state.code_string=\"553\"")
+        .header("Prefer", "return=representation")
+        .body(Body::from(draft.to_string()))
+        .expect("a request");
+    let (status, _, body) = common::send(&app, request).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains(&seen), "the answer: {body}");
+    for vo in &hidden {
+        assert!(!body.contains(vo.as_str()), "the answer: {body}");
+        mark(&app, &ehr, Some(vo), true).await;
+    }
+    let whole = read(&app, &ehr, "/directory").await.to_string();
+    for vo in [&seen, &hidden[0], &hidden[1]] {
+        assert!(whole.contains(vo.as_str()), "all after a lift: {whole}");
+    }
+}
+
 /// A row per reference tells of no hidden one (#8439), in the rows, their
 /// number, a condition, a sort, a page and an aggregate: a folder with hidden
 /// references alone answers as an empty folder does.
@@ -321,6 +366,16 @@ async fn assert_no_predicate_tells_of(
             names(&["covered", "record"]),
         ),
         (
+            "f/name/value".to_owned(),
+            format!("[items/id/value = '{}']", hidden[0]),
+            Vec::new(),
+        ),
+        (
+            "f/name/value".to_owned(),
+            format!("[items/id/value = '{}']", seen[0]),
+            names(&["record"]),
+        ),
+        (
             format!("COUNT(f/items[id/value = '{}'])", hidden[1]),
             String::new(),
             vec![json!([0])],
@@ -333,8 +388,8 @@ async fn assert_no_predicate_tells_of(
     }
 }
 
-/// Naming a hidden composition in the directory is refused as naming one no
-/// store holds.
+/// What `items` names is not judged, so a hidden composition is named as one no
+/// store holds is: both writes are accepted, and no answer names the hidden one.
 #[tokio::test]
 async fn a_hidden_composition_is_named_as_an_unknown_one_is() {
     let (_db, _pool, app) = Box::pin(app()).await;
@@ -345,21 +400,13 @@ async fn a_hidden_composition_is_named_as_an_unknown_one_is() {
     assert_eq!(status, StatusCode::CREATED, "{body}");
     mark(&app, &ehr, Some(&hidden), false).await;
     let naming = |vo: &str| folder("record", &[&seen, vo], &[]);
-    let (status, _, told) = write(&app, &ehr, Some(&first), &naming(&hidden)).await;
-    let (unknown_status, _, unknown) = write(&app, &ehr, Some(&first), &naming(UNKNOWN_VO)).await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{told}");
-    assert_eq!(status, unknown_status);
-    let lasting = |body: &str| {
-        let mut body: Value = serde_json::from_str(body).expect("a problem body");
-        body.as_object_mut()
-            .expect("an object")
-            .shift_remove("instance");
-        body
-    };
-    assert_eq!(
-        lasting(&told.replace(&hidden, UNKNOWN_VO)),
-        lasting(&unknown)
-    );
+    let (status, second, told) = write(&app, &ehr, Some(&first), &naming(&hidden)).await;
+    assert_eq!(status, StatusCode::OK, "{told}");
+    assert!(!told.contains(&hidden), "{told}");
+    let (status, _, told) = write(&app, &ehr, Some(&second), &naming(UNKNOWN_VO)).await;
+    assert_eq!(status, StatusCode::OK, "{told}");
+    assert!(!told.contains(&hidden), "{told}");
+    assert!(told.contains(UNKNOWN_VO), "{told}");
 }
 
 /// The answer to the clinician's CONTRIBUTION that commits `tree` over the

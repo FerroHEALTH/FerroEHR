@@ -17,16 +17,17 @@
               fragment the seam produced once; stored-content serving"
 )]
 
-use openehr_base::prelude::{HierObjectId, ObjectId, PartyRef};
+use openehr_base::prelude::{HierObjectId, ObjectId, PartyRef, TerminologyId};
 use openehr_rm::draft::access_control::terminology::{CareRelationship, Term};
-use openehr_rm::prelude::{DvIdentifier, DvUri, DvUriData};
-use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateNode};
+use openehr_rm::prelude::{CodePhrase, DvCodedText, DvIdentifier, DvUri, DvUriData};
+use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateCodedValue, WebTemplateNode};
 use serde_json::{Map, Value};
 
 use crate::error::{ServiceError, Violation};
 use crate::ids::VoId;
 use crate::party_binding::policy_mark::coded_term;
 use crate::service::FerroEhrService;
+use crate::service::definition::binding_uri::code_system_and_code;
 
 /// The RM attributes of the demographic model that hold a list.
 const LISTS: [&str; 7] = [
@@ -78,6 +79,56 @@ impl FerroEhrService {
             object.insert("identities".to_owned(), Value::Array(vec![identity(&wt)?]));
         }
         Ok(body)
+    }
+
+    /// Returns the coded text the template `template_id` takes at the `ELEMENT`
+    /// `path` for the external term `(system, code)`: the option the template
+    /// binds to that term; `None` when it binds none, or more than one.
+    ///
+    /// The template alone says what its codes mean, so no mapping from one code
+    /// system to another is kept here. A binding names its term by a URI of the
+    /// `<system>/id/<code>` form (ADL2 `master07.13-adl_terminology.adoc`
+    /// §`Term_bindings` Sub-section), or in an OPT 1.4 by a code phrase.
+    ///
+    /// # Errors
+    /// The [`Self::web_template`] refusals when the template does not resolve.
+    pub(crate) async fn mapped_bound_value(
+        &self,
+        template_id: &str,
+        path: &str,
+        (system, code): (&str, &str),
+    ) -> Result<Option<Value>, ServiceError> {
+        let wt = self.web_template(template_id).await?;
+        let mut bound: Vec<&WebTemplateCodedValue> = super::mapping::options(&wt.tree, path)
+            .into_iter()
+            .filter(|option| {
+                option.term_bindings.values().any(|binding| {
+                    code_system_and_code(&binding.value).map_or_else(
+                        || binding.terminology_id == system && binding.value == code,
+                        |(named, term)| named == system && term == code,
+                    )
+                })
+            })
+            .collect();
+        bound.dedup_by(|a, b| a.value == b.value);
+        let [option] = bound.as_slice() else {
+            return Ok(None);
+        };
+        Ok(Some(openehr_its::json::to_canonical_value(&DvCodedText {
+            value: option.label.as_ref().unwrap_or(&option.value).clone(),
+            hyperlink: None,
+            formatting: None,
+            mappings: None,
+            language: None,
+            encoding: None,
+            defining_code: CodePhrase {
+                terminology_id: TerminologyId {
+                    value: option.terminology.as_deref().unwrap_or("local").to_owned(),
+                },
+                code_string: option.value.clone(),
+                preferred_term: None,
+            },
+        })))
     }
 
     /// Returns the data value `text` takes at the `ELEMENT` `path` of
@@ -210,6 +261,18 @@ pub fn mapped_value<'a>(
     path: &str,
     identifier: Option<(&str, &str)>,
 ) -> Option<&'a Value> {
+    elements(body, path)
+        .into_iter()
+        .filter_map(|element| element.get("value"))
+        .find(|value| {
+            identifier.is_none_or(|(identifier_type, issuer)| {
+                identifier_slot(Some(value)) == Some((Some(identifier_type), Some(issuer)))
+            })
+        })
+}
+
+/// The nodes `path` names in the party `body`, with a value or without.
+pub(super) fn elements<'a>(body: &'a Value, path: &str) -> Vec<&'a Value> {
     let steps: Vec<&str> = path
         .trim_end_matches("/value")
         .trim_start_matches('/')
@@ -232,13 +295,6 @@ pub fn mapped_value<'a>(
             .collect();
     }
     current
-        .into_iter()
-        .filter_map(|element| element.get("value"))
-        .find(|value| {
-            identifier.is_none_or(|(identifier_type, issuer)| {
-                identifier_slot(Some(value)) == Some((Some(identifier_type), Some(issuer)))
-            })
-        })
 }
 
 impl FerroEhrService {

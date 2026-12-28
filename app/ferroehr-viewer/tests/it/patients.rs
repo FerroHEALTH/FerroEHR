@@ -8,10 +8,10 @@
 use std::collections::BTreeMap;
 
 use laravel::testing::{MakesHttpRequests as _, TestResponse};
-use wiremock::matchers::{header, method, path, query_param};
+use wiremock::matchers::{header, method, path, path_regex, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{ACCESS, AQL, RECORDS, SESSION_COOKIE, Viewer, fixture};
+use crate::support::{ACCESS, AQL, RECORDS, SESSION_COOKIE, STATUS, Viewer, fixture};
 
 /// What a search of the persons selects first.
 const PERSONS: &str = "SELECT p FROM PERSON p WHERE ";
@@ -209,17 +209,20 @@ async fn an_ehr_id_finds_the_record_aql_leaves_out() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     viewer.serve_queried(&[RECORDS, EHR], NONE).await;
-    let archived = format!(
-        r#"{{"ehr_id":"{EHR}","is_queryable":false,"is_modifiable":true,"name":"Jordan Sample","archived_at":"2026-12-20T08:30:00Z"}}"#
-    );
+    let status = fixture("ehr-status.json")
+        .expect("a fixture")
+        .replace(r#""is_queryable": true"#, r#""is_queryable": false"#);
     Mock::given(method("GET"))
-        .and(path(format!(
-            "/ferroehr/rest/extensions/v1/ehr/{EHR}/subject"
-        )))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(archived, "application/json"))
+        .and(path_regex(STATUS))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("ferroehr-notices", "archived=2026-12-20T08:30:00Z")
+                .set_body_raw(status, "application/json"),
+        )
         .expect(1)
         .mount(&viewer.cdr)
         .await;
+    viewer.serve_subject().await.expect("the persons");
     searched(&viewer, &session, EHR)
         .await
         .assert_inertia()
@@ -239,6 +242,12 @@ async fn an_ehr_id_opens_the_record_the_cdr_does_not_name() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     viewer.serve_queried(&[RECORDS], NONE).await;
+    Mock::given(method("GET"))
+        .and(path_regex(STATUS))
+        .respond_with(ResponseTemplate::new(404))
+        .with_priority(1)
+        .mount(&viewer.cdr)
+        .await;
     Mock::given(method("GET"))
         .and(path("/ferroehr/rest/extensions/v1/admin/restriction"))
         .and(query_param("ehr_id", EHR))

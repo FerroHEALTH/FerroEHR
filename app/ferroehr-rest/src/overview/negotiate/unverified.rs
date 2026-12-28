@@ -9,7 +9,7 @@ use http::HeaderValue;
 
 use ferroehr::service::definition::types::UnverifiedBinding;
 
-use super::resource::H_NOTICES;
+use super::notices::H_NOTICES;
 
 /// The response header that lists the term bindings of an uploaded ADL 2
 /// artefact nobody could verify, the warning VETDF asks for (AM AOM2

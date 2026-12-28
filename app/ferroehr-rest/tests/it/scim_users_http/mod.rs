@@ -43,6 +43,7 @@ mod records;
 mod refusals;
 mod representations;
 mod roles;
+mod stored;
 
 /// The deployment's own authorization server, which issues the clients' tokens.
 const MACHINES: &str = "https://as.example";

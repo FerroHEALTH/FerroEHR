@@ -36,7 +36,6 @@ use ferroehr::aql::sql::SqlCtx;
 fn build_sql(q: &str) -> String {
     let ir = plan_ok(q);
     let ctx = SqlCtx {
-        system_id: "sys.example.com".to_owned(),
         ehr_ids: Vec::new(),
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),
@@ -60,7 +59,6 @@ fn build_sql(q: &str) -> String {
 fn build_prepared(q: &str) -> ferroehr::aql::sql::PreparedQuery {
     let ir = plan_ok(q);
     let ctx = SqlCtx {
-        system_id: "sys.example.com".to_owned(),
         ehr_ids: Vec::new(),
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),
@@ -1889,7 +1887,6 @@ fn every_partitioned_relation_is_pinned_to_the_hot_tier_by_a_literal() {
 fn build_sql_limited(q: &str) -> String {
     let ir = plan_ok(q);
     let ctx = SqlCtx {
-        system_id: "sys.example.com".to_owned(),
         ehr_ids: Vec::new(),
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),
@@ -2104,7 +2101,6 @@ fn no_limit_keeps_the_flat_shape() {
 fn a_named_ehr_scope_streams_on_its_spine() {
     let ir = plan_ok(&format!("{WARD_QUERY} ORDER BY c/uid/value"));
     let scoped = |kind| SqlCtx {
-        system_id: "sys.example.com".to_owned(),
         ehr_ids: vec![ferroehr::ids::EhrId(uuid::Uuid::nil())],
         ehr_scope_kind: kind,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),
@@ -2434,7 +2430,6 @@ fn stable_profile_gate_matches_the_released_model() {
 fn build_err(q: &str) -> AqlError {
     let ir = plan_ok(q);
     let ctx = SqlCtx {
-        system_id: "sys.example.com".to_owned(),
         ehr_ids: Vec::new(),
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),
@@ -2714,7 +2709,6 @@ fn prepare(
 ) -> ferroehr::aql::sql::PreparedQuery {
     let ir = plan_ok(q);
     let ctx = SqlCtx {
-        system_id: "sys.example.com".to_owned(),
         ehr_ids,
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),
@@ -3266,7 +3260,6 @@ fn a_composition_template_like_reads_the_version_column() {
 fn build_sql_with(q: &str, params: &Params) -> String {
     let ir = plan_with(q, params).unwrap_or_else(|e| panic!("plan failed for {q:?}: {e}"));
     let ctx = SqlCtx {
-        system_id: "sys.example.com".to_owned(),
         ehr_ids: Vec::new(),
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),

@@ -111,6 +111,8 @@ async fn open(viewer: &Viewer, session: &str, at: &str) -> TestResponse {
 }
 
 /// Each request the CDR got since `from`: its path, its purpose, its reason.
+/// The query of whom the record is about reads the demographic store and names
+/// no EHR, so its path says that it asks for a person.
 async fn sent(viewer: &Viewer, from: usize) -> Vec<(String, Option<String>, Option<String>)> {
     let requests = viewer
         .cdr
@@ -128,8 +130,13 @@ async fn sent(viewer: &Viewer, from: usize) -> Vec<(String, Option<String>, Opti
                     .and_then(|value| value.to_str().ok())
                     .map(str::to_owned)
             };
+            let of_person = String::from_utf8_lossy(&request.body).contains("FROM PERSON p");
             (
-                request.url.path().to_owned(),
+                format!(
+                    "{}{}",
+                    request.url.path(),
+                    if of_person { " of a person" } else { "" }
+                ),
                 named("x-example-purpose"),
                 named("x-example-reason"),
             )

@@ -212,7 +212,6 @@ impl FerroEhrService {
                 .await
                 .map_err(Failure::analysis)?;
             let ctx = SqlCtx {
-                system_id: self.effective_system_id(),
                 ehr_ids: request.ehr_ids.clone(),
                 ehr_scope_kind: request.ehr_scope_kind,
                 ehr_access: ehr_access.clone(),

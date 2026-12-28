@@ -1,0 +1,1 @@
+- An AQL predicate on the template or the `uid` of a composition is answered under `OR` and `NOT CONTAINS`. `EHR e NOT CONTAINS COMPOSITION c[archetype_details/template_id/value = 'x']` kept the EHRs that do hold such a composition, and `COMPOSITION c[uid/value = 'x']` was refused there with `400`.

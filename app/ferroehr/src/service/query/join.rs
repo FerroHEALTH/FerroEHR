@@ -122,7 +122,6 @@ impl FerroEhrService {
         let ceiling = self.query_result_ceiling;
         let archetype_lineage = self.archetype_lineage().await.map_err(Failure::analysis)?;
         let party_ctx = SqlCtx {
-            system_id: self.effective_system_id(),
             ehr_ids: Vec::new(),
             ehr_scope_kind: EhrScopeKind::Named,
             ehr_access: crate::access_eval::condition::AccessCondition::default(),

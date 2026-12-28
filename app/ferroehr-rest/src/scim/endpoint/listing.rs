@@ -20,6 +20,7 @@ use serde_json::Value;
 
 use crate::scim::endpoint::scim_json;
 use crate::scim::protocol::error::{ScimError, ScimType};
+use crate::scim::protocol::etag::EntityTag;
 use crate::scim::protocol::filter::{
     self, CompValue, CompareOp, Filter, FilterSupport, Logic, Term, Test,
 };
@@ -234,5 +235,31 @@ pub(super) fn audited(
         domain: Some(AccessDomain::Demographic),
         ..AuditObject::default()
     });
+    response
+}
+
+/// An empty response of `status`.
+pub(super) fn no_body(status: StatusCode) -> Response {
+    let mut response = Response::new(axum::body::Body::empty());
+    *response.status_mut() = status;
+    response
+}
+
+/// The answer to a stored write whose resource cannot be read back, where one
+/// that can is answered `status`: `201` or `204`, with the entity tag of
+/// `version_uid` when the write tells it.
+///
+/// NOTE: RFC 7644 §3.3 says a `201` SHOULD hold the resource; the `204` of a `PUT` is that of
+/// RFC 9110 §9.3.4, for §3.5.1 names no answer without the resource.
+pub(super) fn unread(status: StatusCode, version_uid: Option<&str>) -> Response {
+    let mut response = no_body(match status {
+        StatusCode::CREATED => StatusCode::CREATED,
+        _ => StatusCode::NO_CONTENT,
+    });
+    if let Some(tag) = version_uid.and_then(|uid| EntityTag::weak(uid.to_owned()).ok())
+        && let Ok(value) = HeaderValue::from_str(&tag.to_string())
+    {
+        response.headers_mut().insert(header::ETAG, value);
+    }
     response
 }
