@@ -164,10 +164,13 @@ async fn a_write_after_a_restore_names_no_id_learned_before_it() {
         .insert(&party_read("nurse"), None)
         .await
         .expect("the first write");
-    let learned = *tokens_of(&pool, first)
-        .await
-        .last()
-        .expect("a token of the caller's own");
+    let learned: i32 = sqlx::query_scalar(
+        "SELECT id FROM audit.audit_search_token WHERE code = 'nurse' AND id = ANY ($1::integer[])",
+    )
+    .bind(tokens_of(&pool, first).await)
+    .fetch_one(&pool)
+    .await
+    .expect("the caller's own token");
     let mut tx = pool.begin().await.expect("begin");
     for statement in [
         "ALTER TABLE audit.audit_search_token DISABLE TRIGGER USER",
