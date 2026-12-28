@@ -43,6 +43,10 @@ pub(crate) const PATIENT_ROLE: &str = "PATIENT";
 pub(crate) const BASIC_PARENT: &str = "basic-parent";
 /// The Basic user bound to the child's own `PERSON`.
 pub(crate) const BASIC_CHILD: &str = "basic-child";
+/// The Basic user bound to the key [`STAFF`], whose `PERSON` a test commits.
+pub(crate) const BASIC_STAFF: &str = "basic-staff";
+/// The key of the `PERSON` of [`BASIC_STAFF`] under the portal.
+pub(crate) const STAFF: &str = "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a";
 
 /// The assembled server and what a test reads beside it.
 pub(crate) struct Fixture {
@@ -66,8 +70,14 @@ pub(crate) struct Fixture {
 /// on, and the audit drain writing the access log; `root` has read the
 /// child's EHR once, so its log holds a professional's access. The Basic
 /// users [`BASIC_PARENT`] and [`BASIC_CHILD`] bind the parent's and the
-/// child's own `PERSON`, which hold no grant.
+/// child's own `PERSON`, which hold no grant, and [`BASIC_STAFF`] binds none
+/// yet.
 pub(crate) async fn fixture() -> Fixture {
+    fixture_gated(true).await
+}
+
+/// [`fixture`], with the RBAC gate on when `rbac`.
+pub(crate) async fn fixture_gated(rbac: bool) -> Fixture {
     let (db, pool) = common::migrated_pool().await;
     let (sender, drain) =
         ferroehr::system_log::sender::start(common::local_audit(), None, pool.clone())
@@ -97,11 +107,15 @@ pub(crate) async fn fixture() -> Fixture {
         &[("dr", &["USER"]), ("root", &["ADMIN"])],
     )
     .await;
-    for (user, key) in [(BASIC_PARENT, PARENT), (BASIC_CHILD, CHILD_LOGIN)] {
+    for (user, key) in [
+        (BASIC_PARENT, PARENT),
+        (BASIC_CHILD, CHILD_LOGIN),
+        (BASIC_STAFF, STAFF),
+    ] {
         common::portal_basic_user(&mut config, user, (PORTAL, key));
     }
     let mut authz = AuthzConfig::default();
-    authz.rbac.enabled = true;
+    authz.rbac.enabled = rbac;
     let handle = AuthzHandle::build(&authz, &config.api.base_path).map(Arc::new);
     let app = common::build_full(config, Arc::clone(&svc), handle, Observability::default()).await;
     let fixture = Fixture {

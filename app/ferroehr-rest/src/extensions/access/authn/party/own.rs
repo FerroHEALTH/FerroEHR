@@ -216,12 +216,12 @@ pub(in crate::extensions::access::authn) fn roles(
 
 /// The scopes `caller` holds of `granted`, the texts of its `hold_scopes`
 /// grants, each a space-separated list: every one, or for the person themself
-/// and a representative the `patient/` and `user/` resource scopes alone.
+/// and a representative the `patient/` resource scopes alone.
 ///
-/// The access evaluator confines those two to a record, which only a resource
-/// scope reaches; the product scope and the other platform scopes open the
-/// ADMIN and DEMOGRAPHIC APIs, a professional right neither holds (EHDS Art. 3
-/// and Art. 4(2)). No openEHR spec governs this: our own design (#8555).
+/// A `patient/` scope says what the two need, "access is restricted to data
+/// within that patient's EHR" (SMART on openEHR `master08` §Resource Scopes),
+/// so no other scope counts for them (EHDS Art. 3 and Art. 4(2)). No openEHR
+/// spec governs this: our own design (#8555).
 pub(in crate::extensions::access::authn) fn scopes(
     caller: &Caller,
     granted: Vec<String>,
@@ -234,7 +234,7 @@ pub(in crate::extensions::access::authn) fn scopes(
         .flat_map(|text| text.split_whitespace())
         .filter(|token| {
             matches!(SmartScope::parse(token), SmartScope::Resource(scope)
-                if matches!(scope.compartment, Compartment::Patient | Compartment::User))
+                if scope.compartment == Compartment::Patient)
         })
         .map(str::to_owned)
         .collect()
@@ -334,15 +334,16 @@ mod tests {
         }
     }
 
-    /// The person themself and a representative hold the resource scopes of
-    /// their grants and no platform scope; a professional holds every one.
+    /// The person themself and a representative hold the `patient/` scopes of
+    /// their grants and no other; a professional holds every one.
     #[test]
-    fn a_record_person_holds_no_platform_scope() {
+    fn a_record_person_holds_the_patient_scopes_alone() {
         let granted = || {
             vec![
                 "user/aql-*.s __ferroehr.platform".to_owned(),
                 "patient/composition-*.r".to_owned(),
                 "system/aql-*.s".to_owned(),
+                "user/template-*.cruds patient/aql-*.s".to_owned(),
             ]
         };
         for markers in [Markers::default(), REP] {
@@ -350,7 +351,7 @@ mod tests {
                 caller(CallerKind::User).with_party(wrong("PERSON", markers, Marker::Professional));
             assert_eq!(
                 scopes(&bound, granted()),
-                ["user/aql-*.s", "patient/composition-*.r"],
+                ["patient/composition-*.r", "patient/aql-*.s"],
                 "{markers:?}"
             );
         }

@@ -218,15 +218,15 @@ pub(crate) fn capability(operation: &str, items: Vec<Value>) -> Value {
 /// Commits, as the server, a `ROLE` of a deployment's own archetype the
 /// `PERSON` `person` performs, holding `capabilities`; its container.
 async fn grant(svc: &FerroEhrService, person: &str, capabilities: Vec<Value>) -> VoId {
-    granted_until(svc, person, capabilities, None).await
+    granted_over(svc, person, capabilities, None).await
 }
 
-/// [`grant`], whose `ROLE` ends on the date `until` when one is given.
-pub(crate) async fn granted_until(
+/// [`grant`], whose `ROLE` is valid over `validity` when one is given.
+pub(crate) async fn granted_over(
     svc: &FerroEhrService,
     person: &str,
     capabilities: Vec<Value>,
-    until: Option<&str>,
+    validity: Option<Value>,
 ) -> VoId {
     let archetype = "openEHR-DEMOGRAPHIC-ROLE.ward_access.v1";
     let mut role = serde_json::json!({
@@ -245,11 +245,8 @@ pub(crate) async fn granted_until(
                        "id": { "_type": "HIER_OBJECT_ID", "value": person } },
         "capabilities": capabilities
     });
-    if let Some(until) = until {
-        role["time_validity"] = serde_json::json!({ "_type": "DV_INTERVAL",
-            "upper": { "_type": "DV_DATE", "value": until },
-            "lower_unbounded": true, "upper_unbounded": false,
-            "lower_included": false, "upper_included": true });
+    if let Some(validity) = validity {
+        role["time_validity"] = validity;
     }
     let created = Box::pin(svc.party_create(
         PartyKind::Role,

@@ -197,7 +197,9 @@ pub(super) async fn scoped<F: Future<Output = Response>>(
 /// privileged role comes from a `role_issuers` token, the first
 /// administrator or an operation of its own, under the grant ceiling. The
 /// person themself and a representative hold no role of a grant
-/// ([`own::roles`]) and only the resource scopes of one ([`own::scopes`]).
+/// ([`own::roles`]) and only the `patient/` scopes of one ([`own::scopes`]),
+/// which count as the ones of a trusted issuer's token do: the binding names
+/// the record that a launch context names there.
 pub(super) fn basic(
     principal: Principal,
     granted: &Capabilities,
@@ -226,6 +228,8 @@ pub(super) fn basic(
     if roles.is_empty() && scopes.is_empty() {
         return principal;
     }
+    let mut honoured = principal.honoured;
+    honoured.patient |= record_person(caller).is_some();
     let mut held = principal.roles.clone();
     for role in &roles {
         if !held.contains(role) {
@@ -236,7 +240,7 @@ pub(super) fn basic(
         .clone()
         .with_granted_scope(&scopes)
         .with_granted_roles(&roles);
-    Principal::new(Access::Caller(Arc::new(holding)), held, principal.honoured)
+    Principal::new(Access::Caller(Arc::new(holding)), held, honoured)
 }
 
 impl Authenticator {

@@ -47,7 +47,7 @@ use uuid::Uuid;
 
 use super::authn::attested::{Attested, ReadUnder};
 use super::authn::trc::TrcPatientEhr;
-use super::authn::{Principal, current_principal};
+use super::authn::{AuthMethod, Principal, current_principal};
 use super::authz::AuthzHandle;
 use crate::api::operation::{Verb, operation};
 use crate::state::AppState;
@@ -372,13 +372,18 @@ fn own_ehrs(
 /// grants alone (SMART on openEHR `master08` §Resource Scopes): it holds one
 /// for the operation's family and permission, and no other grant covers
 /// every resource of them. A grant of another compartment on some templates
-/// leaves the caller confined, so no template it names widens its reach.
+/// leaves the caller confined, so no template it names widens its reach. A
+/// Basic user bound as the person themself is never one: the binding names
+/// their records, which the launch context names for a token (#8555).
 pub(crate) fn patient_grants_only(principal: Option<&Principal>, op: &str) -> bool {
     let Some((principal, caller)) =
         principal.and_then(|p| p.access.caller().map(|caller| (p, caller)))
     else {
         return false;
     };
+    if principal.method == AuthMethod::Basic && binds_the_person(principal) {
+        return false;
+    }
     let (family, permission) = match operation(op) {
         Some(row) if row.verb == Verb::Search => (ResourceFamily::Aql, Permission::Search),
         Some(row) => (ResourceFamily::Composition, row.permission()),

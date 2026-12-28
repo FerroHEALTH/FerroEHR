@@ -289,11 +289,12 @@ With HTTP Basic, give it to their `PERSON` in a `hold_scopes` grant
 
 | Who reads | Scope of the grant |
 |---|---|
-| the person | `user/aql-*.s`: a Basic login has no launch context, which a `patient/` scope needs |
-| a representative | `patient/aql-*.s` or `user/aql-*.s` |
+| the person | `patient/aql-*.s` |
+| a representative | `patient/aql-*.s` |
 | a reviewer | `user/aql-*.s` |
 
-A caller without the scope is refused with `403`. Whatever scope they hold, a
+A caller without the scope is refused with `403`. For a person and a
+representative on HTTP Basic no other scope than a `patient/` one counts. A
 person reads only their own log and a representative only the log of someone they
 represent. Name the EHR as the query's `ehr_id`:
 

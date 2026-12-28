@@ -191,7 +191,7 @@ pub(crate) async fn record(svc: &FerroEhrService, relationship: &Value) -> Strin
 }
 
 /// A `DV_INTERVAL<DV_DATE>` from `lower` to `upper`.
-fn interval(lower: &str, upper: &str) -> Value {
+pub(crate) fn interval(lower: &str, upper: &str) -> Value {
     json!({ "_type": "DV_INTERVAL",
         "lower": { "_type": "DV_DATE", "value": lower },
         "upper": { "_type": "DV_DATE", "value": upper },
