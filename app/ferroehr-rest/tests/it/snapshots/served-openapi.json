@@ -5032,7 +5032,7 @@
             }
           },
           "403": {
-            "description": "The authenticated principal carries the configured read-only role: an import writes, so it is refused before the body is read. Or the extract carries parties and the caller may not write the DEMOGRAPHIC API.",
+            "description": "The authenticated principal carries the configured read-only role: an import writes, so it is refused before the body is read. Or the extract carries parties and the caller may not write the DEMOGRAPHIC API, or one of them there.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5223,7 +5223,7 @@
             }
           },
           "403": {
-            "description": "The authenticated principal carries the configured read-only role: an import writes, so it is refused before the body is read. Or the caller's scopes do not cover what the extract does to the EHR (`c` for a new object, `u` for a version of one it holds, `d` for a deletion), or it carries parties and the caller may not write the DEMOGRAPHIC API.",
+            "description": "The authenticated principal carries the configured read-only role: an import writes, so it is refused before the body is read. Or the caller's scopes do not cover what the extract does to the EHR (`c` for a new object, `u` for a version of one it holds, `d` for a deletion), or it carries parties and the caller may not write the DEMOGRAPHIC API, or one of them there.",
             "content": {
               "application/problem+json": {
                 "schema": {

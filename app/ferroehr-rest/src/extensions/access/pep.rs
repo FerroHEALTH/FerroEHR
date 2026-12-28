@@ -260,6 +260,13 @@ impl ScopeJudge for CredentialScope<'_> {
             .is_none_or(|principal| reaches_parties(&product, principal))
     }
 
+    fn own_party(&self) -> Option<uuid::Uuid> {
+        let own = self.principal.as_ref()?.own.as_ref()?;
+        // NOTE: our own design, the binding names a PERSON of this store by its container, and
+        // an id that is no UUID names none, so the caller has no own party here.
+        own.id().parse().ok()
+    }
+
     fn covers_archetype_update(&self) -> bool {
         // NOTE: our own design, master08 §Resource Scopes names no archetype family: an archetype
         // is held to the `template-` family over every template, as its upload is.

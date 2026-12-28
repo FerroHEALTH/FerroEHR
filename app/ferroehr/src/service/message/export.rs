@@ -32,6 +32,7 @@ use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
 use crate::ids::{EhrId, VoId};
+use crate::party_binding::protect::unreadable_among;
 use crate::service::FerroEhrService;
 use crate::service::ehr::scope::ScopeJudge;
 use crate::service::message::export_parties::{collect_party_ids, masked};
@@ -571,19 +572,17 @@ impl FerroEhrService {
         }))
     }
 
-    /// The demographics-chapter items: every locally-held demographic PARTY
-    /// referenced from the exported content via a `PARTY_REF` with namespace
-    /// `demographic` becomes an `X_VERSIONED_PARTY` content item
-    /// (`is_primary = false`) — `master09-semantics.adoc` §Creation Semantics
-    /// ("Create a demographics `EXTRACT_CHAPTER` and write the `PARTYs` in").
-    /// Parties not held locally cannot be
-    /// written in and are skipped. Collected from the ORIGINAL references,
-    /// *before* the content refs are rewritten to `"local"`
-    /// (`master09-semantics.adoc` orders reference resolution ahead of the
-    /// namespace rewrite).
+    /// The demographics-chapter items: every locally-held demographic PARTY the
+    /// exported content refers to via a `PARTY_REF` with namespace `demographic`,
+    /// as an `X_VERSIONED_PARTY` (`master09-semantics.adoc` §Creation Semantics),
+    /// collected *before* the references are rewritten to `"local"`. One not held
+    /// here is skipped, and so is a `PARTY_RELATIONSHIP`, which is no `PARTY`.
     ///
     /// A requestor whose `scope` does not reach that store gets a [`masked`] item
-    /// for each reference, held here or not, so none learns which parties exist.
+    /// for each reference, held here or not, so none learns which parties exist;
+    /// only their own `PERSON` is written in (`ScopeJudge::own_party`; EHDS
+    /// Art. 3, Annex I). So is each party masked whose own route refuses the
+    /// requestor the read ([`unreadable_among`]).
     async fn demographic_chapter_items(
         &self,
         content_items: &[Value],
@@ -593,21 +592,35 @@ impl FerroEhrService {
         for item in content_items {
             collect_party_ids(item, &mut party_ids);
         }
+        let own = scope.own_party();
+        let mut readable = party_ids.clone();
         if !scope.covers_parties() {
+            readable.retain(|party| Some(party.0) == own);
+        }
+        if readable.is_empty() {
             return Ok(party_ids.into_iter().map(masked).collect());
         }
+        let refused = {
+            let mut conn = acquire(&self.demographic_pool).await?;
+            unreadable_among(&mut conn, &self.binding, &readable).await?
+        };
+        readable.retain(|party| !refused.contains(party));
         // One statement resolves every referenced party, one more counts their
         // stored versions — never a round-trip pair per party.
         let mut currents =
-            read_currents(&self.demographic_pool, self.spec_profile, &party_ids).await?;
-        let totals = self.vo_version_counts(&party_ids).await?;
+            read_currents(&self.demographic_pool, self.spec_profile, &readable).await?;
+        let totals = self.vo_version_counts(&readable).await?;
         let mut out = Vec::new();
         for vo_id in party_ids {
+            if !readable.contains(&vo_id) {
+                out.push(masked(vo_id));
+                continue;
+            }
             let Some(read) = currents.remove(&vo_id) else {
                 continue; // not held locally — cannot be written in
             };
-            if read.ehr_id.is_some() {
-                continue; // an EHR-owned object, not a demographic party
+            if read.ehr_id.is_some() || !read.kind.is_party() {
+                continue; // an EHR-owned object or a relationship, not a demographic party
             }
             let mut version = original_version(&read, self.signer())?;
             if !sel.include_multimedia {

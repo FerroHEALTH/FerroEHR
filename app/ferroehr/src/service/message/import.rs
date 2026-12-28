@@ -17,7 +17,7 @@
 //! the [`ImportContainer`] sets and choosing clone against append. The
 //! `IMPORTED_VERSION` replay lives in the change-control engine
 //! ([`crate::versioning::import::commit_import`] /
-//! [`crate::versioning::import::commit_demographic_import`]), which records the
+//! [`crate::versioning::import_parties::commit_demographic_import`]), which records the
 //! local act of committal at `249|creation|` while preserving each wrapped
 //! original's identity, `commit_audit`, lifecycle, data, signature and
 //! attestations verbatim (master06 §Copying: "the `ORIGINAL_VERSION` instance is
@@ -75,13 +75,13 @@ use crate::service::FerroEhrService;
 use crate::service::ehr::access_settings::check_written_settings;
 use crate::service::ehr::scope::ScopeJudge;
 use crate::service::message::import_check::Imported;
+use crate::service::message::import_containers::push_version;
 use crate::storage::ehr_repo;
 use crate::versioning::Kind;
 use crate::versioning::audit::{change_type, change_type_code};
 use crate::versioning::coded::{CHANGE_TYPE, Coded, LIFECYCLE_STATE};
-use crate::versioning::import::{
-    ImportContainer, ImportVersion, commit_demographic_import, commit_import,
-};
+use crate::versioning::import::{ImportContainer, ImportVersion, commit_import};
+use crate::versioning::import_parties::commit_demographic_import;
 use crate::versioning::lifecycle;
 use crate::versioning::lifecycle::lifecycle_state_code;
 use crate::versioning::notice::ImportNotices;
@@ -118,6 +118,8 @@ impl FerroEhrService {
     ///   master04 §EHR Status).
     /// - [`ServiceError::ScopeRefused`] (`403`) — the extract carries parties and
     ///   `scope` does not reach the demographic store.
+    /// - The refusal of a party the store does not hold, as its own route
+    ///   answers it ([`commit_demographic_import`]).
     /// - `exception` — a database/replay fault mid-transaction (rolled back).
     pub async fn import_ehr(
         &self,
@@ -216,6 +218,8 @@ impl FerroEhrService {
     /// - [`ServiceError::ScopeRefused`] (`403`) — `scope` does not cover what a
     ///   container does to the EHR, or the extract carries parties and it does not
     ///   reach the demographic store.
+    /// - The refusal of a party the store does not hold, as its own route
+    ///   answers it ([`commit_demographic_import`]).
     /// - `exception` — a database/replay fault mid-transaction (rolled back).
     pub async fn import_ehr_extract(
         &self,
@@ -530,7 +534,8 @@ fn at_position(position: &str, err: ServiceError) -> ServiceError {
 /// demographic containers, keyed by cloned `vo_id`.
 ///
 /// # Errors
-/// [`ServiceError::precondition`] when a version's data is not a PARTY subtype, and
+/// [`ServiceError::precondition`] when a version's data is not a PARTY subtype,
+/// when one `vo_id` arrives under two kinds, and
 /// the [`parse_imported_version`] rejections, each naming the version's
 /// extract position.
 fn collect_party_versions(
@@ -543,14 +548,14 @@ fn collect_party_versions(
             .pointer("/data/_type")
             .and_then(Value::as_str)
             .unwrap_or_default();
-        let Some(kind) = Kind::from_type(party_type).filter(|k| k.is_demographic()) else {
+        let Some(kind) = Kind::from_type(party_type).filter(|k| k.is_party()) else {
             return Err(ServiceError::precondition(format!(
                 "{position}: X_VERSIONED_PARTY version data must be a PARTY subtype, \
                  got {party_type:?}"
             )));
         };
         let (vo_id, version) = parse_imported_version(ov).map_err(|e| at_position(&position, e))?;
-        push_version(parties, vo_id, kind, version);
+        push_version(parties, (vo_id, kind), version)?;
     }
     Ok(())
 }
@@ -579,41 +584,9 @@ fn collect_content_versions(
         {
             check_written_settings(settings).map_err(|e| at_position(&position, e))?;
         }
-        if let Some(existing) = by_container.get(&vo_id)
-            && existing.kind != kind
-        {
-            return Err(ServiceError::precondition(format!(
-                "versioned object {vo_id} appears as both {} and {}",
-                existing.kind.as_str(),
-                kind.as_str()
-            )));
-        }
-        push_version(by_container, vo_id, kind, version);
+        push_version(by_container, (vo_id, kind), version)?;
     }
     Ok(())
-}
-
-/// Appends one version to its container, creating the container on first
-/// receipt.
-fn push_version(
-    containers: &mut BTreeMap<VoId, ImportContainer>,
-    vo_id: VoId,
-    kind: Kind,
-    version: ImportVersion,
-) {
-    match containers.get_mut(&vo_id) {
-        Some(existing) => existing.versions.push(version),
-        None => {
-            containers.insert(
-                vo_id,
-                ImportContainer {
-                    vo_id,
-                    kind,
-                    versions: vec![version],
-                },
-            );
-        }
-    }
 }
 
 /// Holds the `text` a received version states beside a code of `coded` to the

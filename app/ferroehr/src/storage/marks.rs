@@ -314,6 +314,24 @@ pub async fn is_restricted(tx: &mut PgConnection, vo_id: VoId) -> Result<bool, S
     Ok(restricted.unwrap_or(false))
 }
 
+/// The objects of `among` that carry a restriction mark ([`is_restricted`]).
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn restricted_among(
+    conn: &mut PgConnection,
+    among: &[VoId],
+) -> Result<Vec<VoId>, StorageError> {
+    let ids: Vec<Uuid> = among.iter().map(|id| id.0).collect();
+    let restricted: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT vo_id FROM vo_head WHERE vo_id = ANY($1) AND restricted_at IS NOT NULL",
+    )
+    .bind(ids)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(restricted.into_iter().map(VoId).collect())
+}
+
 // ── the research objection ───────────────────────────────────────────────────
 
 /// Record the subject's objection to research processing, or the controller's

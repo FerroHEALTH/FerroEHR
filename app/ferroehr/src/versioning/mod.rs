@@ -47,6 +47,7 @@ pub mod envelope;
 pub mod episode;
 pub(crate) mod external;
 pub(crate) mod import;
+pub(crate) mod import_parties;
 pub(crate) mod integrity;
 pub(crate) mod latest;
 pub(crate) mod lifecycle;

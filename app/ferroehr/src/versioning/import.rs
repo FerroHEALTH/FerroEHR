@@ -50,6 +50,7 @@ use crate::storage::compact::RootIdentity;
 use crate::storage::node_write::write_nodes;
 use crate::storage::render::Decomposed;
 use crate::versioning::audit::AuditInput;
+use crate::versioning::import_parties::judge_party;
 use crate::versioning::latest::{Place, made_in_order};
 use crate::versioning::object_version_id::{TreeId, object_version_id};
 use crate::versioning::stated::{keep_names, named_by};
@@ -64,9 +65,9 @@ type Lineage = (String, i32, i32);
 /// mapped from the storage aggregate read
 /// (`crate::storage::version_repo::import::imported_container_state`).
 #[derive(Debug, Clone, Default)]
-struct ContainerState {
+pub(super) struct ContainerState {
     /// The stored kind, if the `vo_id` already exists.
-    kind: Option<Kind>,
+    pub(super) kind: Option<Kind>,
     /// The owning EHR of the existing container.
     owner: Option<EhrId>,
     /// The highest trunk version currently held.
@@ -77,7 +78,7 @@ struct ContainerState {
 
 /// Read + map the container state through the storage row I/O; an existing
 /// container with an unrecognized stored kind is a server fault.
-async fn container_state(
+pub(super) async fn container_state(
     tx: &mut PgConnection,
     vo_id: VoId,
 ) -> Result<ContainerState, ServiceError> {
@@ -231,38 +232,6 @@ pub(crate) async fn commit_import(
         false,
     )
     .await
-}
-
-/// Land demographics-chapter parties into the demographic repository under their
-/// own (ehr-less) import CONTRIBUTION (master09 §Creation Semantics — demographic
-/// content is not EHR-owned). A party whose version container already exists
-/// locally is SKIPPED — parties are shared continuants across extracts.
-///
-/// # Errors
-/// The same conflicts and storage errors as [`commit_import`], restricted to
-/// the containers that do not already exist locally.
-pub(crate) async fn commit_demographic_import(
-    tx: &mut PgConnection,
-    ctx: &SigningCtx<'_>,
-    privacy: &crate::privacy::PrivacyPolicy,
-    import_audit: &AuditInput,
-    containers: Vec<ImportContainer>,
-) -> Result<(), ServiceError> {
-    if containers.is_empty() {
-        return Ok(());
-    }
-    let mut fresh = Vec::with_capacity(containers.len());
-    for container in containers {
-        let state = container_state(tx, container.vo_id).await?;
-        if state.kind.is_none() {
-            fresh.push(container);
-        }
-    }
-    if fresh.is_empty() {
-        return Ok(());
-    }
-    commit_import_scoped(tx, ctx, privacy, None, import_audit, fresh, true).await?;
-    Ok(())
 }
 
 /// Enforce the copy closure on one received container (RM common
@@ -680,7 +649,7 @@ fn order_as_made(versions: &mut Vec<ImportVersion>) {
 /// owner, a kind mismatch or a re-imported version;
 /// [`ServiceError::BadRequest`] on a copy-closure violation; decompose,
 /// signing and storage errors otherwise.
-async fn commit_import_scoped(
+pub(super) async fn commit_import_scoped(
     tx: &mut PgConnection,
     ctx: &SigningCtx<'_>,
     privacy: &crate::privacy::PrivacyPolicy,
@@ -751,13 +720,13 @@ async fn commit_import_scoped(
         if skip_existing && state.kind.is_some() {
             continue;
         }
-        match state.kind {
-            Some(existing_kind) => {
-                append_to_existing_clone(tx, &act, &container, &state, existing_kind).await?;
+        if let Some(existing_kind) = state.kind {
+            append_to_existing_clone(tx, &act, &container, &state, existing_kind).await?;
+        } else {
+            if container.kind.is_demographic() {
+                judge_party(tx, ctx, &container).await?;
             }
-            None => {
-                land_first_receipt(tx, &act, &container).await?;
-            }
+            land_first_receipt(tx, &act, &container).await?;
         }
 
         let cursor = ContainerCursor {

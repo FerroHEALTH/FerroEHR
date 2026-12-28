@@ -152,8 +152,9 @@ impl FerroEhrService {
         }
     }
 
-    /// The checks `import_ehr` runs before its transaction, then the two it
-    /// meets inside it: the target id is free and no EHR holds the subject.
+    /// The checks `import_ehr` runs before its transaction, then those it meets
+    /// inside one: each new party is one the caller may write, the target id is
+    /// free and no EHR holds the subject.
     async fn import_admission(
         &self,
         an_ehr_id: Option<EhrId>,
@@ -170,6 +171,13 @@ impl FerroEhrService {
             Some(id) => id,
             None => super::import::source_ehr_id(an_extract)?,
         };
+        if !parties.is_empty() {
+            let signing = self.signing_ctx();
+            let mut conn = crate::db::acquire::acquire(&self.demographic_pool).await?;
+            crate::versioning::import_parties::judge_parties(&mut conn, &signing, &parties)
+                .await
+                .map_err(ServiceError::flattened)?;
+        }
         let mut conn = crate::db::acquire::acquire(&self.pool).await?;
         if ehr_repo::ehr_exists(&mut *conn, ehr_id).await? {
             return Err(super::import_policy::duplicate_target(ehr_id));

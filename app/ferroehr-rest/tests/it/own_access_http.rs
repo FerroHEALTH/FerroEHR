@@ -37,9 +37,9 @@ const PERSON: &str = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
 /// The scopes of a patient's own launch: `patient/` alone.
 const PATIENT_SCOPES: &str = "patient/composition-*.rs";
 
-/// A party source answering every login with one `PERSON` of `markers`, or
-/// with no party at all.
-struct Source(Option<Markers>);
+/// A party source answering every login with the `PERSON` it names, of its
+/// markers, or with no party at all.
+struct Source(Option<Markers>, String);
 
 impl BindingSource for Source {}
 
@@ -52,7 +52,7 @@ impl PartySource for Source {
             .0
             .map(|markers| {
                 PartyRecord::new(
-                    PartyRef::new("demographic", "PERSON", PERSON),
+                    PartyRef::new("demographic", "PERSON", &*self.1),
                     PartyState::Active,
                     markers,
                 )
@@ -117,7 +117,11 @@ async fn a_patients_own_token_bound_to_their_person_reads_their_own_ehr() {
     let (_db, svc) = service().await;
     let own = ehr(&svc, Some(PERSON)).await;
     let stranger = ehr(&svc, Some(STRANGER)).await;
-    let app = router(Arc::clone(&svc), Source(Some(Markers::default()))).await;
+    let app = router(
+        Arc::clone(&svc),
+        Source(Some(Markers::default()), PERSON.to_owned()),
+    )
+    .await;
     let credential = patient_token("p-1", "p-1", PATIENT_SCOPES, Some(&own));
 
     let (code, body) = get(&app, &format!("/ehr/{own}"), &credential).await;
@@ -130,7 +134,7 @@ async fn a_patients_own_token_bound_to_their_person_reads_their_own_ehr() {
 async fn a_patients_own_token_whose_login_binds_no_person_is_refused_unbound() {
     let (_db, svc) = service().await;
     let own = ehr(&svc, Some(PERSON)).await;
-    let app = router(Arc::clone(&svc), Source(None)).await;
+    let app = router(Arc::clone(&svc), Source(None, PERSON.to_owned())).await;
     let credential = patient_token("p-1", "p-1", PATIENT_SCOPES, Some(&own));
 
     let (code, body) = get(&app, &format!("/ehr/{own}"), &credential).await;
@@ -146,7 +150,11 @@ async fn a_patients_own_token_bound_to_a_professional_is_refused_wrong_marker() 
         professional: true,
         representative: false,
     };
-    let app = router(Arc::clone(&svc), Source(Some(professional))).await;
+    let app = router(
+        Arc::clone(&svc),
+        Source(Some(professional), PERSON.to_owned()),
+    )
+    .await;
     let credential = patient_token("p-1", "p-1", PATIENT_SCOPES, Some(&own));
 
     let (code, body) = get(&app, &format!("/ehr/{own}"), &credential).await;
@@ -159,7 +167,11 @@ async fn a_patients_own_token_launched_for_another_persons_ehr_is_refused() {
     let (_db, svc) = service().await;
     ehr(&svc, Some(PERSON)).await;
     let stranger = ehr(&svc, Some(STRANGER)).await;
-    let app = router(Arc::clone(&svc), Source(Some(Markers::default()))).await;
+    let app = router(
+        Arc::clone(&svc),
+        Source(Some(Markers::default()), PERSON.to_owned()),
+    )
+    .await;
     let credential = patient_token("p-1", "p-1", PATIENT_SCOPES, Some(&stranger));
 
     let (code, body) = get(&app, &format!("/ehr/{stranger}"), &credential).await;
@@ -181,7 +193,11 @@ async fn a_professional_token_with_patient_scopes_is_not_the_persons_own() {
         professional: true,
         representative: false,
     };
-    let app = router(Arc::clone(&svc), Source(Some(professional))).await;
+    let app = router(
+        Arc::clone(&svc),
+        Source(Some(professional), PERSON.to_owned()),
+    )
+    .await;
     let credential = token(
         "eva-login",
         &json!({ "scope": PATIENT_SCOPES, "ehrId": launch }),
@@ -208,10 +224,83 @@ async fn a_token_whose_patient_claim_differs_from_its_fhir_user_is_not_the_perso
         professional: true,
         representative: false,
     };
-    let app = router(Arc::clone(&svc), Source(Some(professional))).await;
+    let app = router(
+        Arc::clone(&svc),
+        Source(Some(professional), PERSON.to_owned()),
+    )
+    .await;
     let credential = patient_token("p-1", "p-2", PATIENT_SCOPES, Some(&launch));
 
     let (code, body) = get(&app, &format!("/ehr/{launch}"), &credential).await;
     assert_eq!(code, StatusCode::FORBIDDEN, "{body}");
     assert!(refused_with(&body, "refused-wrong-marker"), "{body}");
+}
+
+/// The extract of a person's own record holds their own `PERSON` (EHDS Art. 3,
+/// Annex I: personal details, contact information; GDPR Art. 15(3)) and masks
+/// every other party it refers to (GDPR Art. 15(4)); a representative's extract
+/// of the same record masks them all.
+#[tokio::test]
+async fn a_persons_extract_of_their_own_record_holds_their_own_person_alone() {
+    let (_db, svc) = service().await;
+    let (person, ehr) = crate::portal_representatives_http::child(&svc).await;
+    let (other, _) = crate::portal_representatives_http::child(&svc).await;
+    svc.template_adl14_upload(&common::ips_opt_xml())
+        .await
+        .expect("the template uploads");
+    let mut summary = common::ips_canonical_composition();
+    summary["composer"] = json!({ "_type": "PARTY_IDENTIFIED", "name": "A composer",
+        "external_ref": { "_type": "PARTY_REF", "namespace": "demographic", "type": "PERSON",
+            "id": { "_type": "HIER_OBJECT_ID", "value": other.to_string() } } });
+    let summary: openehr_rm::prelude::Composition =
+        openehr_its::json::from_canonical_value(&summary).expect("a COMPOSITION");
+    svc.create_composition(
+        ferroehr::ids::EhrId(ehr.parse().expect("an EHR id")),
+        ferroehr::service::version_update::WriteRequest::new(summary),
+    )
+    .await
+    .expect("the summary commits");
+
+    let export = async |app: &Router, credential: &str| {
+        let path = format!("{}/message/export/{ehr}", common::EXT);
+        let request = common::req("GET", path).auth(credential).build();
+        let (status, body) = common::send_json(app, request).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let items = body["chapters"][1]["items"].as_array().cloned();
+        let items = items.expect("a demographics chapter");
+        assert_eq!(items.len(), 2, "one item for each reference: {items:?}");
+        items
+    };
+    let masked = |items: &[serde_json::Value], party: &str| {
+        items
+            .iter()
+            .any(|item| item["is_masked"] == json!(true) && item["uid"]["value"] == json!(party))
+    };
+    let (person, other) = (person.to_string(), other.to_string());
+
+    let source = Source(Some(Markers::default()), person.clone());
+    let app = router(Arc::clone(&svc), source).await;
+    let credential = patient_token("p-1", "p-1", "patient/composition-*.r", Some(&ehr));
+    let items = export(&app, &credential).await;
+    let whole: Vec<_> = items
+        .iter()
+        .filter_map(|item| item.pointer("/item/uid/value"))
+        .collect();
+    assert_eq!(whole, [&json!(person)], "their own PERSON: {items:?}");
+    assert!(masked(&items, &other), "the other one: {items:?}");
+
+    let family = crate::representation_http::Family {
+        representative: other.clone(),
+        child: person.clone(),
+        ehr: ehr.clone(),
+    };
+    crate::representation_http::stored(&svc, &family).await;
+    let source = Arc::new(crate::representation_http::Recorded::of(&family));
+    let app = crate::representation_http::router(Arc::clone(&svc), source).await;
+    let credential = crate::representation_http::representative(&family.ehr);
+    let items = export(&app, &credential).await;
+    assert!(
+        masked(&items, &person) && masked(&items, &other),
+        "a representative: {items:?}"
+    );
 }

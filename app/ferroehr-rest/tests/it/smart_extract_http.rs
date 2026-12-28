@@ -27,7 +27,7 @@ fn object(uid: &str) -> &str {
 
 /// The received version `uid` of `data`, made at the hour `hour`, or a deletion
 /// without `data`.
-fn received(uid: &str, hour: u8, data: Option<&Value>) -> Value {
+pub(crate) fn received(uid: &str, hour: u8, data: Option<&Value>) -> Value {
     let (state, change) = match data {
         Some(_) => (coded("532", "complete"), coded("251", "modification")),
         None => (coded("523", "deleted"), coded("523", "deleted")),
@@ -54,7 +54,7 @@ fn received(uid: &str, hour: u8, data: Option<&Value>) -> Value {
 }
 
 /// The content item of the class `class` that holds `versions` of one object.
-fn item(class: &str, versions: &[Value]) -> Value {
+pub(crate) fn item(class: &str, versions: &[Value]) -> Value {
     let uid = versions[0]["uid"]["value"].as_str().expect("a version uid");
     json!({
         "_type": "OPENEHR_CONTENT_ITEM",
@@ -80,12 +80,12 @@ fn composition(uid: &str, data: Option<&Value>) -> Value {
 }
 
 /// The first version of an object no store holds.
-fn unheld() -> String {
+pub(crate) fn unheld() -> String {
     format!("{}::source.example::1", uuid::Uuid::now_v7())
 }
 
 /// The EXTRACT of `items`.
-fn extract(items: &[Value]) -> Value {
+pub(crate) fn extract(items: &[Value]) -> Value {
     json!({
         "_type": "EXTRACT",
         "name": { "_type": "DV_TEXT", "value": "EHR Extract" },

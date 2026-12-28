@@ -14,6 +14,8 @@
 //! The credential is the REST layer's, so the service asks it through
 //! [`ScopeJudge`].
 
+use uuid::Uuid;
+
 use crate::error::ServiceError;
 use crate::error::refusal::Refusal;
 
@@ -39,6 +41,11 @@ pub trait ScopeJudge: Sync {
     /// each route of that store asks it.
     fn covers_parties(&self) -> bool;
 
+    /// The `PERSON` the login binding binds the caller to as the person
+    /// themself, whose own data an extract of their record gives them whatever
+    /// [`Self::covers_parties`] says; never a claim of the token.
+    fn own_party(&self) -> Option<Uuid>;
+
     /// Whether the scope covers an update of a stored archetype.
     fn covers_archetype_update(&self) -> bool;
 }
@@ -55,6 +62,10 @@ impl ScopeJudge for Unscoped {
 
     fn covers_parties(&self) -> bool {
         true
+    }
+
+    fn own_party(&self) -> Option<Uuid> {
+        None
     }
 
     fn covers_archetype_update(&self) -> bool {

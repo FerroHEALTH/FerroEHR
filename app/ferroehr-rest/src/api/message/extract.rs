@@ -246,7 +246,7 @@ guarded_handler! {
                                           writes, so it is refused before the body \
                                           is read. Or the extract carries parties \
                                           and the caller may not write the \
-                                          DEMOGRAPHIC API.",
+                                          DEMOGRAPHIC API, or one of them there.",
              body = serde_json::Value),
             (status = 409, description = "An EHR with the target id already \
                                           exists, or the imported \
@@ -312,7 +312,8 @@ guarded_handler! {
                                           (`c` for a new object, `u` for a version \
                                           of one it holds, `d` for a deletion), or \
                                           it carries parties and the caller may \
-                                          not write the DEMOGRAPHIC API.",
+                                          not write the DEMOGRAPHIC API, or one of \
+                                          them there.",
              body = serde_json::Value),
             (status = 404, description = "No EHR with this id.",
              body = serde_json::Value),

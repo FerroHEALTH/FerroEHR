@@ -380,7 +380,9 @@ Unlike the admin routes, these are **not** admin-gated; see
   for a caller who may read the DEMOGRAPHIC API. Any other caller gets a content
   item with `is_masked` true and the `uid` of the party in its place, whether this
   server holds the party or not. RM EHR Extract has that attribute for content left
-  out "due to insufficient access rights of requestor".
+  out "due to insufficient access rights of requestor". A person who exports their own
+  record gets their own `PERSON`. A party that only an administrator reads
+  ([policy parties](operational-policy.md)) is masked for everybody else.
 - `POST {ext}/message/import` with an `EXTRACT` body: clone a whole EHR. The
   body is the `EXTRACT` an export answers, unchanged; an extract carrying
   more than one entity chapter is **400**, since a clone lands in one EHR. Add
@@ -414,7 +416,11 @@ Unlike the admin routes, these are **not** admin-gated; see
   read-only role.
 
 An extract that carries parties is imported, and checked, for a caller who may write
-the DEMOGRAPHIC API alone; any other gets a **403**.
+the DEMOGRAPHIC API alone; any other gets a **403**. Each party this server does not
+hold is then judged as its own route judges it, every version of it. One that the caller
+could not commit there, such as a `PERSON` with a login key or a `ROLE` that grants an
+operation, refuses the whole import. Let an administrator load such parties first: an
+import leaves a party that is held as it is.
 
 All five accept either `application/json` or `application/xml` bodies; any
 other `Content-Type` is **415**.
