@@ -121,11 +121,12 @@ impl JournalPlan {
     }
 }
 
-/// The service failure a store and its journal answer with.
-fn failed(error: CopyError) -> ServiceError {
-    match error {
+/// The service failure `store` and its journal answer with.
+fn failed(store: &Store) -> impl FnOnce(CopyError) -> ServiceError {
+    move |error| match error {
         CopyError::Store(error) => error.into(),
-        error @ (CopyError::Journal(_) | CopyError::Apart(_) | CopyError::Full(_)) => {
+        CopyError::Apart(standing) => ServiceError::conflict(store.told(standing)),
+        error @ (CopyError::Journal(_) | CopyError::Full(_)) => {
             ServiceError::conflict(error.to_string())
         }
         error @ CopyError::Cut(_) => ServiceError::internal("reading the journal", error),
@@ -162,7 +163,7 @@ impl FerroEhrService {
         let mut plan = JournalPlan { stores: Vec::new() };
         let mut all = Vec::new();
         for store in stores {
-            let pending = store.pending().await.map_err(failed)?;
+            let pending = store.pending().await.map_err(failed(store))?;
             let mut acts = Vec::with_capacity(pending.acts.len());
             for act in &pending.acts {
                 acts.push(JournalLine {
@@ -227,14 +228,14 @@ impl FerroEhrService {
             }
         }
         for (store, pending) in stores.iter().zip(&all) {
-            store.take_over(pending).await.map_err(failed)?;
+            store.take_over(pending).await.map_err(failed(store))?;
         }
         for ((store, pending), part) in stores.iter().zip(&all).zip(&mut plan.stores) {
             for (act, line) in pending.acts.iter().zip(&mut part.acts) {
                 line.standing = self.journal_act(operator, store, act).await;
             }
             // The acts done here are lines of the journal too.
-            store.copy().await.map_err(failed)?;
+            store.copy().await.map_err(failed(store))?;
         }
         Ok(plan)
     }
@@ -260,7 +261,7 @@ impl FerroEhrService {
                 standing = Standing::Done;
             }
             if standing != Standing::ByHand {
-                store.settle(act.id, None).await.map_err(failed)?;
+                store.settle(act.id, None).await.map_err(failed(store))?;
             }
             Ok::<_, ServiceError>(standing)
         };
@@ -290,7 +291,7 @@ impl FerroEhrService {
         for (index, id) in ids.iter().enumerate() {
             let mut owing = None;
             for store in stores {
-                if store.owes(*id).await.map_err(failed)? {
+                if store.owes(*id).await.map_err(failed(store))? {
                     owing = Some(store);
                 }
             }
@@ -309,7 +310,7 @@ impl FerroEhrService {
             store
                 .settle(*id, Some(reason.as_str()))
                 .await
-                .map_err(failed)?;
+                .map_err(failed(store))?;
         }
         Ok(named.len())
     }
@@ -326,7 +327,7 @@ impl FerroEhrService {
         operator: &CommitterIdentity,
         store: &Store,
     ) -> Result<u64, ServiceError> {
-        let lines = store.begin_anew().await.map_err(failed)?;
+        let lines = store.begin_anew().await.map_err(failed(store))?;
         let now = jiff::Timestamp::now().to_string();
         self.accepted_gap(operator, store.name(), &now).await?;
         Ok(lines)
@@ -362,7 +363,7 @@ impl FerroEhrService {
                         Some(_) => Standing::ToDo,
                     }
                 }
-                _ if store.superseded(act).await.map_err(failed)? => Standing::AlreadyDone,
+                _ if store.superseded(act).await.map_err(failed(store))? => Standing::AlreadyDone,
                 _ => Standing::ToDo,
             });
         }

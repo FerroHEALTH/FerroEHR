@@ -99,7 +99,7 @@ impl std::fmt::Display for Standing {
                 "this database was restored: it ends at line {store} of the journal of \
                  withdrawals, which goes on to line {journal}. Erasures, restrictions, opt-outs \
                  and ended accesses of these lines are not in force here, so nothing is served. \
-                 Run `ferroehr recovery replay --journal`"
+                 Run `ferroehr recovery replay --journal --operator NAME`"
             ),
             Self::JournalBehind {
                 store,
@@ -108,8 +108,8 @@ impl std::fmt::Display for Standing {
             } => {
                 write!(
                     f,
-                    "[recovery] journal_dir ends at line {journal} and this database names line \
-                     {store}: the directory is another one or an older copy. Nobody can say from \
+                    "the journal in this directory ends at line {journal} and this database names \
+                     line {store}: it is another directory or an older copy. Nobody can say from \
                      it what was withdrawn since "
                 )?;
                 match until {
@@ -118,21 +118,23 @@ impl std::fmt::Display for Standing {
                 }
                 f.write_str(
                     ", so nothing is served. Put the newest copy of the journal back; without \
-                     one move the directory away, keep it, and run `ferroehr recovery accept-gap`",
+                     one move the directory away, keep it, and run `ferroehr recovery accept-gap \
+                     --operator NAME`",
                 )
             }
             Self::Forked { number } => write!(
                 f,
-                "line {number} of [recovery] journal_dir is not the one this database wrote: two \
-                 databases use one directory, so nothing is served. Give each database a directory \
-                 of its own; when the lines of this one are lost, use an empty directory and run \
-                 `ferroehr recovery accept-gap`"
+                "line {number} of this directory is not the one this database wrote: two databases \
+                 use one [recovery] journal_dir, so nothing is served. Give each database a \
+                 directory of its own; when the lines of this one are lost, use an empty directory \
+                 and run `ferroehr recovery accept-gap --operator NAME`"
             ),
             Self::Owed { acts } => write!(
                 f,
                 "a replay after a restore left {acts} withdrawals that are not in force, so \
-                 nothing is served. Run `ferroehr recovery replay --journal` again, or close each \
-                 with `ferroehr recovery close --journal`"
+                 nothing is served. Run `ferroehr recovery replay --journal --operator NAME` again and \
+                 apply its plan; close what you did by hand with `ferroehr recovery close --journal \
+                 --acts FILE --reason REASON --operator NAME`"
             ),
         }
     }

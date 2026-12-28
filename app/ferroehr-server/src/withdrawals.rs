@@ -62,7 +62,7 @@ pub async fn admit(stores: &[Store]) -> anyhow::Result<()> {
     for store in stores {
         store.begin().await?;
         let standing = store.standing().await?;
-        anyhow::ensure!(standing == Standing::Even, "{standing}");
+        anyhow::ensure!(standing == Standing::Even, "{}", store.told(standing));
         store.copy().await?;
     }
     Ok(())
@@ -121,7 +121,7 @@ impl Watched {
                 for store in &self.stores {
                     match look(store).await {
                         Ok(Standing::Even) => {}
-                        Ok(apart) | Err(CopyError::Apart(apart)) => return apart.to_string(),
+                        Ok(apart) | Err(CopyError::Apart(apart)) => return store.told(apart),
                         Err(error) => {
                             behind = true;
                             refuse(store, &error).await;

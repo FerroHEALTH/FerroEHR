@@ -320,7 +320,8 @@ async fn replay_journal(
     anyhow::ensure!(
         left == 0,
         "the server does not serve yet: {left} acts are left. Do each by hand and close it with \
-         `ferroehr recovery close --journal`, or run this again without --apply for a new plan"
+         `ferroehr recovery close --journal --acts FILE --reason REASON --operator NAME`, or run \
+         this again without --apply for a new plan"
     );
     eprintln!("everything the journal holds is in force: the server can start");
     Ok(())
@@ -339,13 +340,16 @@ async fn accept_gap(
     crate::operator::run(operator, file, sets, async |session, config| {
         for store in journals(config, session).await? {
             if store.standing().await? == Standing::Even {
+                eprintln!("{}: the journal is whole and stays", store.name());
                 continue;
             }
             let service = &session.service;
             let beginning = service.begin_journal_anew(session.identity(), &store);
             let lines = beginning.await?;
             eprintln!(
-                "{}: the journal begins anew with {lines} lines",
+                "{}: the journal begins anew with {lines} lines. When this database was restored, \
+                 what was withdrawn after its backup is in none of them: ask the audit repository \
+                 before you start the server",
                 store.name()
             );
         }

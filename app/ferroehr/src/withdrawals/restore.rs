@@ -69,6 +69,12 @@ impl Store {
         self.journal.dir()
     }
 
+    /// `standing` as an operator reads it, after the directory it is about.
+    #[must_use]
+    pub fn told(&self, standing: Standing) -> String {
+        format!("{}: {standing}", self.dir().display())
+    }
+
     /// What the store owes to its journal, which is checked line by line.
     /// Nothing is changed.
     ///

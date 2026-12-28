@@ -54,11 +54,13 @@ pub enum JournalError {
     Taken(u64),
     /// A line is not what its successor, its name or its seal says.
     #[error(
-        "line {number} of the journal of withdrawals is damaged: {what}. Put a whole copy of \
-             the journal back; without one move the directory away, keep it, and run \
-             `ferroehr recovery accept-gap`"
+        "line {number} of the journal of withdrawals in {dir} is damaged: {what}. Put a whole \
+             copy of that directory back; without one move it away, keep it, and run \
+             `ferroehr recovery accept-gap --operator NAME`"
     )]
     Damaged {
+        /// The directory of the store's journal.
+        dir: PathBuf,
         /// The line.
         number: u64,
         /// What does not hold.
@@ -232,6 +234,14 @@ impl Journal {
         &self.dir
     }
 
+    fn damaged(&self, number: u64, what: &'static str) -> JournalError {
+        JournalError::Damaged {
+            dir: self.dir.clone(),
+            number,
+            what,
+        }
+    }
+
     fn file(&self, number: u64, part: &str) -> PathBuf {
         // Twenty digits hold every number, so the names sort as the numbers do.
         self.dir.join(format!("{number:020}.{part}"))
@@ -355,7 +365,7 @@ impl Journal {
             Err(gone) if gone.kind() == io::ErrorKind::NotFound => return Ok(None),
             read => read.map_err(at(&path))?,
         };
-        let damaged = |what| JournalError::Damaged { number, what };
+        let damaged = |what| self.damaged(number, what);
         let open: Open =
             serde_json::from_str(&text).map_err(|_e| damaged("it does not read as a line"))?;
         if open.format != FORMAT || open.store != self.store || open.number != number {
@@ -374,15 +384,9 @@ impl Journal {
         let mut lines: Vec<Line> = Vec::new();
         let mut wanted = first;
         for number in self.numbers()?.range(first..) {
-            let damaged = |what| JournalError::Damaged {
-                number: *number,
-                what,
-            };
+            let damaged = |what| self.damaged(*number, what);
             if *number != wanted {
-                return Err(JournalError::Damaged {
-                    number: wanted,
-                    what: "it is missing",
-                });
+                return Err(self.damaged(wanted, "it is missing"));
             }
             wanted = wanted.saturating_add(1);
             let (open, digest) = self
@@ -413,10 +417,10 @@ impl Journal {
         for line in &lines {
             let number = line.open.number;
             if line.sealed.is_none() && replaced.get(&number).is_none_or(|by| *by <= number) {
-                return Err(JournalError::Damaged {
+                return Err(self.damaged(
                     number,
-                    what: "its sealed part is gone and no later line replaced it",
-                });
+                    "its sealed part is gone and no later line replaced it",
+                ));
             }
         }
         Ok(lines)
@@ -424,7 +428,7 @@ impl Journal {
 
     /// The sealed part of line `number`, opened; `None` when it is gone.
     pub(super) fn sealed_part(&self, number: u64) -> Result<Option<Sealed>, JournalError> {
-        let damaged = |what| JournalError::Damaged { number, what };
+        let damaged = |what| self.damaged(number, what);
         let path = self.file(number, "sealed");
         let mut kept = match fs::read(&path) {
             Err(gone) if gone.kind() == io::ErrorKind::NotFound => return Ok(None),
