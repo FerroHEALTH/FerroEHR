@@ -3346,7 +3346,8 @@ guarded_handler! {
                                           EHR_STATUS / EHR_ACCESS (RM ehr, \
                                           EHR class: `ehr_status` 1..1); and a \
                                           `523|deleted|` member targeting the \
-                                          EHR_STATUS, which the same 1..1 \
+                                          EHR_STATUS or the EHR_ACCESS, which the \
+                                          same 1..1 \
                                           cardinality forbids. A FOLDER hierarchy is \
                                           accepted beside every other, one of the \
                                           same root and name included: RM ehr \
