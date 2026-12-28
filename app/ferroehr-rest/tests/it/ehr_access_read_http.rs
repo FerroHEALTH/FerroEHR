@@ -221,7 +221,7 @@ async fn the_directives_round_trip_through_the_reads() {
 
     assert_eq!(
         queried_version(&app, &ehr, &uid).await,
-        [access.clone()],
+        std::slice::from_ref(&access),
         "a query answers one version whole"
     );
     let vo = uid.split("::").next().expect("object id").to_owned();
@@ -283,7 +283,10 @@ async fn an_absent_target_is_404() {
         assert_eq!(status, StatusCode::NOT_FOUND, "{uri}: {body}");
     }
     let absent = format!("{NOBODY}::{DEFAULT_SYSTEM_ID}::1");
-    assert!(queried_version(&app, &ehr, &absent).await.is_empty());
+    assert_eq!(
+        queried_version(&app, &ehr, &absent).await,
+        Vec::<Value>::new()
+    );
 }
 
 /// The access evaluator guards the reads: a consent deny naming Dr B refuses
