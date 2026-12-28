@@ -1,0 +1,366 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The entry a range on a value gives a statement (`super::anchor`), and the
+//! look that decides it beside an archetype.
+//!
+//! A range index keys a row by its own `archetype_node_id`, and an at-code is
+//! shared by every archetype, so beside a source that names an archetype a
+//! range may keep far more rows than the archetype has (#7554). The planner
+//! cannot tell: its statistics hold the share of the at-code and the share of
+//! the values apart. So [`super::build`] enters by the archetype, and the
+//! executor first runs a [`Look`]: whether the range holds at most a quarter as
+//! many rows as the archetype. Only then does the statement enter by the range
+//! ([`build_entered`], #8473). What it can tell is how many rows the archetype
+//! has, so the look asks it that, and reads the range alone, up to its bound. No
+//! openEHR spec governs access paths: our own design.
+
+use openehr_query::lexer::CompOp;
+use sea_query::{Expr, ExprTrait, PostgresQueryBuilder, Query, SelectStatement};
+use sea_query_sqlx::{SqlxBinder as _, SqlxValues};
+
+use crate::aql::error::AqlError;
+use crate::aql::exec::READ_MARK;
+use crate::aql::ir::{self, LeafPath, Params, PathTarget, QueryDomain, QueryIr};
+use crate::db::iden::Node;
+
+use super::anchor::{Ranged, ValueAnchor, leaf_step};
+use super::anchorable::{Anchorable, Bound};
+use super::entry::ehr_type_indexed;
+use super::expr::{binoper, col, hot, iden, type_cond};
+use super::head::is_root_only;
+use super::{Builder, PreparedQuery, SqlCtx, stored_time, stream};
+
+/// The most rows of the archetype a look goes by, four times the most rows of
+/// the range it reads.
+///
+/// It bounds the look where the statement reads less than the whole archetype,
+/// as an access condition may make it. No openEHR spec governs it: our own
+/// tuning.
+const LOOKED_AT: u64 = 400_000;
+
+/// Which ranges beside an archetype a statement is built with an entry for.
+#[derive(Debug, Clone, Default)]
+pub(super) enum Beside {
+    /// None: the archetype is the entry.
+    #[default]
+    Archetype,
+    /// Every one, to find those a look is taken for.
+    Every,
+    /// The one on this leaf, which a look found few rows for.
+    Few(Box<LeafPath>),
+}
+
+/// The question whether the range on `leaf` holds few rows beside those of the
+/// archetype its source names.
+pub struct Look {
+    /// The leaf the range compares.
+    pub leaf: LeafPath,
+    /// The rows of the archetype.
+    held: SelectStatement,
+    /// The rows of the range.
+    kept: SelectStatement,
+}
+
+// The leaf and the statements hold what the query compares with, so none prints.
+impl std::fmt::Debug for Look {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Look").finish_non_exhaustive()
+    }
+}
+
+impl Look {
+    /// The statement whose answer, a JSON plan, holds how many rows of the
+    /// archetype the planner expects ([`Self::expected`]).
+    ///
+    /// The planner reads that off the statistics on the archetype
+    /// (`st_node_hot_archetype`), where a count would read the index entries of
+    /// every EHR.
+    #[must_use]
+    pub fn estimate(&self) -> (String, SqlxValues) {
+        let (sql, values) = self.held.build_sqlx(PostgresQueryBuilder);
+        (format!("{READ_MARK}EXPLAIN (FORMAT JSON) {sql}"), values)
+    }
+
+    /// The rows the plan [`Self::estimate`] answers expects, or `None` when it
+    /// states none.
+    #[must_use]
+    pub fn expected(plan: &serde_json::Value) -> Option<u64> {
+        plan.pointer("/0/Plan/Plan Rows")?.as_u64()
+    }
+
+    /// The statement that answers, in one Boolean, whether the range holds at
+    /// most a quarter of `expected` rows, or `None` where a quarter is no row.
+    ///
+    /// It reads one row past the quarter at most. A quarter leaves a margin: a
+    /// statement entered by a range reads the version, the root and the
+    /// archetype's row for each version the range keeps, about two thirds of what
+    /// one entered by the archetype reads for each of its rows (#7554).
+    #[must_use]
+    pub fn few(&self, expected: u64) -> Option<(String, SqlxValues)> {
+        let quarter = expected.min(LOOKED_AT).div_euclid(4);
+        if quarter == 0 {
+            return None;
+        }
+        let mut kept = self.kept.clone();
+        kept.limit(quarter.saturating_add(1));
+        let mut look = Query::select();
+        look.expr(Expr::cust(format!("count(*) <= {quarter}")))
+            .from_subquery(kept, iden("few"));
+        let (sql, values) = look.build_sqlx(PostgresQueryBuilder);
+        Some((format!("{READ_MARK}{sql}"), values))
+    }
+}
+
+/// The looks to take before `ir` is lowered, in the order of its conditions.
+///
+/// There is one for each range beside an archetype, when the statement reads
+/// every match whatever its LIMIT and nothing else could be its entry.
+///
+/// # Errors
+/// As [`super::build`].
+pub fn looks(ir: &QueryIr, params: &Params, ctx: &SqlCtx) -> Result<Vec<Look>, AqlError> {
+    if ir.filter.is_none() || (ir.order_by.is_empty() && !ir.aggregates()) {
+        return Ok(Vec::new());
+    }
+    let ir = stored_time::exact(ir, params);
+    let ir = ir.as_ref();
+    let Some(filter) = ir.filter.as_ref() else {
+        return Ok(Vec::new());
+    };
+    if stream::statement_plan(ir, ctx).is_some() {
+        return Ok(Vec::new());
+    }
+    let mut builder = Builder::new(ir, params, ctx);
+    builder.beside = Beside::Every;
+    let mut ranges = Vec::new();
+    for conjunct in builder.anchorable(filter) {
+        match conjunct {
+            Anchorable::Range {
+                leaf,
+                ranged,
+                bounds,
+            } if builder.archetype_leads(leaf) && builder.reads_every_match(filter, leaf) => {
+                ranges.push(builder.range(leaf, ranged, bounds)?);
+            }
+            // An entry the statement has without a look.
+            _ => return Ok(Vec::new()),
+        }
+    }
+    let looks = ranges
+        .iter()
+        .map(|range| builder.look(range))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(looks.into_iter().flatten().collect())
+}
+
+/// [`super::build`], entered by the range on `leaf` in place of the archetype
+/// beside it, which a [`Look`] found few rows for.
+///
+/// The range only narrows the versions the statement visits and the condition
+/// itself stays in it, so the answer is that of [`super::build`] whatever the
+/// store has become since the look.
+///
+/// # Errors
+/// As [`super::build`].
+pub fn build_entered(
+    ir: &QueryIr,
+    params: &Params,
+    ctx: &SqlCtx,
+    leaf: LeafPath,
+) -> Result<PreparedQuery, AqlError> {
+    let ir = stored_time::exact(ir, params);
+    let mut builder = Builder::new(&ir, params, ctx);
+    builder.beside = Beside::Few(Box::new(leaf));
+    Builder::lower(builder)
+}
+
+/// The range comparisons of one leaf: what they read and what each keeps.
+pub(super) struct Range<'a> {
+    pub(super) leaf: &'a LeafPath,
+    ranged: Ranged,
+    bounds: Vec<Kept>,
+}
+
+/// The values one comparison keeps, lowered.
+enum Kept {
+    /// Those the operator relates to the bound.
+    Compared(CompOp, Expr),
+    /// Those of a list.
+    OneOf(Vec<Expr>),
+}
+
+impl Range<'_> {
+    /// The two conditions on a row `node` the comparisons keep: its RM type
+    /// and the test of its value.
+    fn conds(&self, node: &str) -> (Expr, Expr) {
+        let tests = self
+            .bounds
+            .iter()
+            .map(|bound| match bound {
+                Kept::Compared(op, bound) => {
+                    self.ranged.read(node).binary(binoper(*op), bound.clone())
+                }
+                Kept::OneOf(members) => self.ranged.read(node).is_in(members.iter().cloned()),
+            })
+            .reduce(ExprTrait::and)
+            .unwrap_or_else(|| Expr::val(true));
+        let of_type = Expr::cust_with_exprs(
+            format!("$1 IN ({})", self.ranged.literals()),
+            [col(node, Node::RmType)],
+        );
+        (of_type, tests)
+    }
+}
+
+impl Builder<'_> {
+    /// The range `bounds` state on `leaf`, each bound lowered.
+    ///
+    /// # Errors
+    /// [`AqlError`] from a bound the comparison itself refuses.
+    pub(super) fn range<'q>(
+        &mut self,
+        leaf: &'q LeafPath,
+        ranged: Ranged,
+        bounds: Vec<Bound<'_>>,
+    ) -> Result<Range<'q>, AqlError> {
+        let bounds = bounds
+            .into_iter()
+            .map(|bound| {
+                Ok(match bound {
+                    Bound::Compared(op, bound) => {
+                        Kept::Compared(op, self.operand_value(bound, ranged.coercion())?)
+                    }
+                    Bound::OneOf(values) => {
+                        Kept::OneOf(self.matches_members(values, ranged.coercion())?.1)
+                    }
+                })
+            })
+            .collect::<Result<Vec<_>, AqlError>>()?;
+        Ok(Range {
+            leaf,
+            ranged,
+            bounds,
+        })
+    }
+
+    /// The anchor of the range comparisons of one leaf, or `None` when the
+    /// leaf's step can bind a row that does not carry the value.
+    ///
+    /// # Errors
+    /// [`AqlError`] from the leaf step's predicate lowering.
+    pub(super) fn range_anchor(
+        &mut self,
+        range: &Range<'_>,
+        first: bool,
+    ) -> Result<Option<ValueAnchor>, AqlError> {
+        let Some((types, predicate)) = leaf_step(self.ir, range.leaf) else {
+            return Ok(None);
+        };
+        if !range.ranged.binds(types) {
+            return Ok(None);
+        }
+        let first = first || !self.streaming;
+        self.row_anchor(range.leaf, predicate, (first, true), |_, node| {
+            Ok(range.conds(node))
+        })
+    }
+
+    /// The look for `range`, or `None` when its source is no RM class.
+    ///
+    /// # Errors
+    /// [`AqlError`] from the type, archetype and step predicate lowerings.
+    fn look(&self, range: &Range<'_>) -> Result<Option<Look>, AqlError> {
+        let Some(ir::Source::Rm(source)) = self.ir.sources.get(range.leaf.source.0) else {
+            return Ok(None);
+        };
+        let mut held = Query::select();
+        held.expr(Expr::cust("1"))
+            .from_as(Node::Table, iden("a"))
+            .and_where(hot("a", Node::Tier));
+        if let Some(of_type) = type_cond("a", &source.rm_type)? {
+            held.and_where(of_type);
+        }
+        if let Some(archetype) = &source.constraint.archetype {
+            held.and_where(self.archetype_cond("a", archetype)?);
+        }
+        let predicate = leaf_step(self.ir, range.leaf).and_then(|(_, predicate)| predicate);
+        let mut kept = self.anchor_rows("r", predicate, &|_, node| Ok(range.conds(node)), false)?;
+        kept.expr(Expr::cust("1"));
+        Ok(Some(Look {
+            leaf: range.leaf.clone(),
+            held,
+            kept,
+        }))
+    }
+
+    /// Whether a statement reads every match of a range on `leaf` whatever its
+    /// LIMIT, and nothing else in it could be its entry.
+    ///
+    /// An aggregate reads every match, and so do a sorted `DISTINCT` and an
+    /// ORDER BY on a path of the contained source, which no index orders. Any
+    /// other statement may stop at its LIMIT. One that names EHRs or a
+    /// caseload, a version or an EHR predicate, or has a condition on another
+    /// source, may enter there and read less.
+    fn reads_every_match(&self, filter: &ir::Expr, leaf: &LeafPath) -> bool {
+        let own = |target: &PathTarget| matches!(target, PathTarget::Data(other) if other.source == leaf.source);
+        let ends_late = self.ir.aggregates()
+            || self
+                .ir
+                .order_by
+                .first()
+                .is_some_and(|key| self.ir.distinct || own(&key.path));
+        let mut alone = true;
+        filter.for_each_path(&mut |target| alone &= own(target));
+        ends_late
+            && alone
+            && self.ir.domain == QueryDomain::Clinical
+            && self.ctx.ehr_ids.is_empty()
+            && self.ctx.caseload.is_none()
+            && self.ir.sources.iter().all(|source| match source {
+                ir::Source::Ehr(ehr) => ehr.constraint == ir::EhrConstraint::default(),
+                ir::Source::Rm(rm) => matches!(rm.scope, ir::VersionScope::Latest),
+                ir::Source::Version(_) => false,
+            })
+            && matches!(
+                self.ir.sources.get(leaf.source.0),
+                Some(ir::Source::Rm(source))
+                    if ehr_type_indexed(&source.rm_type) && !is_root_only(&source.rm_type)
+            )
+    }
+
+    /// Whether the archetype of `leaf`'s source, rather than a range on the
+    /// leaf, is the statement's entry unless a [`Look`] says otherwise: the
+    /// source names an archetype and the node the range reads does not. The
+    /// range indexes key a row by its own `archetype_node_id`, and an at-code
+    /// such as `at0004` is shared by every archetype, so it keeps the rows of
+    /// all of them (#7554). No openEHR spec governs access paths: our own design.
+    pub(super) fn archetype_leads(&self, leaf: &LeafPath) -> bool {
+        let names_archetype = |constraint: Option<&ir::ArchetypeConstraint>| {
+            matches!(
+                constraint,
+                Some(ir::ArchetypeConstraint::Archetype(_) | ir::ArchetypeConstraint::Param(_))
+            )
+        };
+        let source = match self.ir.sources.get(leaf.source.0) {
+            Some(ir::Source::Rm(source)) => source.constraint.archetype.as_ref(),
+            _ => None,
+        };
+        // The node the range reads is the last structure step, or the source itself.
+        let step = match leaf.anchor.last() {
+            Some(step) => step.predicate.as_ref().and_then(|p| p.archetype.as_ref()),
+            None => source,
+        };
+        names_archetype(source) && !names_archetype(step)
+    }
+
+    /// Whether a range on `leaf` beside an archetype is an entry of the
+    /// statement being built.
+    pub(super) fn enters_beside(&self, leaf: &LeafPath) -> bool {
+        match &self.beside {
+            Beside::Archetype => false,
+            Beside::Every => true,
+            Beside::Few(few) => few.as_ref() == leaf,
+        }
+    }
+}

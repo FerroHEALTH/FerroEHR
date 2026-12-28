@@ -62,6 +62,7 @@ mod partner;
 mod pinned;
 mod predicate;
 mod project;
+pub mod range;
 pub mod readers;
 mod scope;
 mod select;
@@ -536,6 +537,8 @@ struct Builder<'a> {
     streaming: bool,
     /// How the anchor of a range comparison enters the statement.
     range_entry: anchor::RangeEntry,
+    /// Which ranges beside an archetype are an entry ([`range::looks`]).
+    beside: range::Beside,
     /// Whether a whole-object read only has to say that the object is there:
     /// set while a plain `COUNT` lowers its argument, so the row stands for
     /// its rebuilt fragment, which is never `NULL` (`crate::storage::slim`).
@@ -590,6 +593,7 @@ impl<'a> Builder<'a> {
             sub_ctr: 0,
             streaming: false,
             range_entry: anchor::RangeEntry::default(),
+            beside: range::Beside::default(),
             presence_only: false,
             truth: class::Truth::Two,
             gates: gates::Gates::current(
@@ -691,15 +695,7 @@ impl Builder<'_> {
             )
             .into());
         }
-        // A query aimed at named EHRs, or pinned to one by its own text, reads
-        // only those EHRs' versions, which the spine enters through the
-        // `ehr_id` index, so it streams whatever its clauses (#5076).
-        let plan = stream::streaming_plan(ir).filter(|plan| {
-            stream::streaming_eligible(ir, ctx)
-                || ctx.names_ehrs()
-                || (ctx.ehr_ids.is_empty() && (plan.counts_roots(ir) || plan.pins_one_ehr(ir)))
-        });
-        match plan {
+        match stream::statement_plan(ir, ctx) {
             Some(plan) => {
                 b.range_entry = if stream::streaming_eligible(ir, ctx) && !plan.pins_one_ehr(ir) {
                     anchor::RangeEntry::Leading

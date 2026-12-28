@@ -8,7 +8,7 @@
 
 use openehr_query::lexer::CompOp;
 
-use crate::aql::ir::{self, Coercion, LeafPath, Operand, PathTarget, QueryDomain, TypedLit};
+use crate::aql::ir::{self, Bind, Coercion, LeafPath, Operand, PathTarget, QueryDomain, TypedLit};
 
 use super::Builder;
 use super::anchor::{RangeEntry, Ranged, TextLeaf, leaf_step, ranged, text_leaf};
@@ -24,11 +24,11 @@ pub(super) enum Anchorable<'q> {
         leaf: &'q LeafPath,
         texts: Vec<&'q str>,
     },
-    /// The range comparisons of one leaf, each operator with its bound.
+    /// The range comparisons of one leaf and what each keeps.
     Range {
         leaf: &'q LeafPath,
         ranged: Ranged,
-        bounds: Vec<(CompOp, &'q Operand)>,
+        bounds: Vec<Bound<'q>>,
     },
     /// An `EXISTS` of a path whose last node step binds only types
     /// `idx_node_hot_ehr_entry` holds, in a clinical statement that streams
@@ -37,6 +37,22 @@ pub(super) enum Anchorable<'q> {
     /// A `LIKE` that names a part of a text, or an `OR` that holds one, each
     /// arm of which an index of the party store serves.
     Part { arms: Vec<Arm<'q>> },
+}
+
+/// The values one comparison of a range leaf keeps.
+#[derive(Clone, Copy)]
+pub(super) enum Bound<'q> {
+    /// Those the operator relates to the bound.
+    Compared(CompOp, &'q Operand),
+    /// Those of a `matches` list, which is never empty.
+    OneOf(&'q [Bind]),
+}
+
+impl Bound<'_> {
+    /// Whether the comparison is an equality or a list of them.
+    const fn equals(self) -> bool {
+        matches!(self, Self::Compared(CompOp::Eq, _) | Self::OneOf(_))
+    }
 }
 
 impl<'a> Builder<'a> {
@@ -81,21 +97,14 @@ impl<'a> Builder<'a> {
                         found.push(Anchorable::Part { arms });
                     }
                 }
-                // NOTE: AQL QUERY master03 §WHERE (`identifiedExpr`): the grammar puts the
-                // path on the left of a comparison and the terminal on its right.
-                ir::Expr::Compare {
-                    lhs: Operand::Path(PathTarget::Data(leaf)),
-                    op,
-                    rhs: bound @ (Operand::Literal(_) | Operand::Param(_)),
-                    coercion,
-                } if self.range_entry != RangeEntry::Off => {
-                    let Some(reads) = ranged(leaf, *op, *coercion) else {
-                        continue;
-                    };
-                    let leaf: &LeafPath = leaf;
-                    if !leaf_step(self.ir, leaf).is_some_and(|(types, _)| reads.binds(types))
-                        || self.archetype_leads(leaf)
-                    {
+                ir::Expr::Compare { .. } | ir::Expr::Matches { .. }
+                    if let Some((leaf, reads, bound)) = self.bounded(expr) =>
+                {
+                    if self.archetype_leads(leaf) {
+                        if !self.enters_beside(leaf) {
+                            continue;
+                        }
+                    } else if reads == Ranged::Magnitude && bound.equals() {
                         continue;
                     }
                     let same = found.iter_mut().find_map(|conjunct| match conjunct {
@@ -107,11 +116,11 @@ impl<'a> Builder<'a> {
                         _ => None,
                     });
                     match same {
-                        Some(bounds) => bounds.push((*op, bound)),
+                        Some(bounds) => bounds.push(bound),
                         None => found.push(Anchorable::Range {
                             leaf,
                             ranged: reads,
-                            bounds: vec![(*op, bound)],
+                            bounds: vec![bound],
                         }),
                     }
                 }
@@ -127,6 +136,37 @@ impl<'a> Builder<'a> {
             }
         }
         found
+    }
+
+    /// The leaf `expr` compares with a bound or a list a range index serves,
+    /// what it reads of a node row and what it keeps.
+    fn bounded<'q>(&self, expr: &'q ir::Expr) -> Option<(&'q LeafPath, Ranged, Bound<'q>)> {
+        if self.range_entry == RangeEntry::Off {
+            return None;
+        }
+        let (leaf, op, coercion, bound): (&LeafPath, _, _, _) = match expr {
+            // NOTE: AQL QUERY master03 §WHERE (`identifiedExpr`): the grammar puts the
+            // path on the left of a comparison and the terminal on its right.
+            ir::Expr::Compare {
+                lhs: Operand::Path(PathTarget::Data(leaf)),
+                op,
+                rhs: bound @ (Operand::Literal(_) | Operand::Param(_)),
+                coercion,
+            } => (leaf, *op, *coercion, Bound::Compared(*op, bound)),
+            ir::Expr::Matches {
+                path: PathTarget::Data(leaf),
+                values,
+                coercion: Coercion::Magnitude,
+            } if !values.is_empty() => {
+                let bound = Bound::OneOf(values);
+                (leaf, CompOp::Eq, Coercion::Magnitude, bound)
+            }
+            _ => return None,
+        };
+        let reads = ranged(leaf, op, coercion)?;
+        leaf_step(self.ir, leaf)
+            .is_some_and(|(types, _)| reads.binds(types))
+            .then_some((leaf, reads, bound))
     }
 
     /// The leaf `expr` compares and the texts it compares it with, when `expr`
@@ -176,31 +216,6 @@ impl<'a> Builder<'a> {
         let enters =
             text_leaf(&leaf.fragment) != Some(TextLeaf::Value) || instants::enterable(&texts);
         (!texts.is_empty() && enters).then_some((leaf, texts))
-    }
-
-    /// Whether the archetype of `leaf`'s source, rather than a range on the
-    /// leaf, is the statement's entry: the source names an archetype and the
-    /// node the range reads does not. The range indexes key a row by its own
-    /// `archetype_node_id`, and an at-code such as `at0004` is shared by every
-    /// archetype, so it keeps the rows of all of them (#7554). No openEHR spec
-    /// governs access paths: our own design.
-    fn archetype_leads(&self, leaf: &LeafPath) -> bool {
-        let names_archetype = |constraint: Option<&ir::ArchetypeConstraint>| {
-            matches!(
-                constraint,
-                Some(ir::ArchetypeConstraint::Archetype(_) | ir::ArchetypeConstraint::Param(_))
-            )
-        };
-        let source = match self.ir.sources.get(leaf.source.0) {
-            Some(ir::Source::Rm(source)) => source.constraint.archetype.as_ref(),
-            _ => None,
-        };
-        // The node the range reads is the last structure step, or the source itself.
-        let step = match leaf.anchor.last() {
-            Some(step) => step.predicate.as_ref().and_then(|p| p.archetype.as_ref()),
-            None => source,
-        };
-        names_archetype(source) && !names_archetype(step)
     }
 
     /// Whether an equality of `leaf` with one of `texts` has an anchor: the

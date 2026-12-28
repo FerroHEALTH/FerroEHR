@@ -24,7 +24,8 @@
 //!   `<=`, `>` or `>=`, by `node.event_time`, which the node insert fills
 //!   with the value the comparison reads (`idx_node_hot_event_time`);
 //! - the `magnitude` of an `ELEMENT` value under `<`, `<=`, `>` or `>=`, by
-//!   `ext.node_magnitude` (`idx_node_hot_value_magnitude`);
+//!   `ext.node_magnitude` (`idx_node_hot_value_magnitude`), and beside an
+//!   archetype under `=` and `matches` too;
 //! - the `relationships/target/id/value` of a party root under `=` or
 //!   `matches` over a list of strings, in a demographic query that reads the
 //!   latest version, by the open rows of `party_relationship_target`
@@ -51,6 +52,11 @@
 //! ([`RangeEntry`]). The comparisons of one leaf bind one node row, so they
 //! share one anchor: a window `>= $from AND < $to` reads the rows inside it.
 //!
+//! A range index keys a row by its own `archetype_node_id`, and an at-code is
+//! shared by every archetype. Beside a source that names an archetype, a range
+//! has an anchor only when a look at the store found that it holds few rows
+//! (`super::range`, #8473).
+//!
 //! A FROM item rather than an `EXISTS`: PostgreSQL pulls an `EXISTS` up into
 //! a semi-join it orders freely only while the FROM list stays within
 //! `join_collapse_limit`, eight items, which a projection of a few path
@@ -70,8 +76,9 @@ use crate::db::iden::{Node, RelationshipTarget, VersionRow, VoHead};
 
 use super::Builder;
 use super::anchorable::Anchorable;
-use super::expr::{binoper, call, col, derived_col, hot, iden};
+use super::expr::{call, col, derived_col, hot, iden};
 use super::listed::{SetElement, in_hidden_set};
+use super::range::Range;
 
 /// The RM type of the one structure node that carries a `value`, as a SQL
 /// LITERAL: the value indexes are partial on it, and a partial index serves a
@@ -118,7 +125,7 @@ pub(super) enum Ranged {
 
 impl Ranged {
     /// The RM types of the rows that carry the value, as SQL literals.
-    const fn literals(self) -> &'static str {
+    pub(super) const fn literals(self) -> &'static str {
         match self {
             Self::EventTime => "'INTERVAL_EVENT', 'POINT_EVENT'",
             Self::Origin => "'HISTORY'",
@@ -140,7 +147,7 @@ impl Ranged {
     }
 
     /// The value of the row `node`.
-    fn read(self, node: &str) -> Expr {
+    pub(super) fn read(self, node: &str) -> Expr {
         match self {
             Self::EventTime | Self::Origin => col(node, Node::EventTime),
             // NOTE: crate::storage::shared::UNSHARED, `value` is never shared, so the row's own
@@ -157,20 +164,12 @@ impl Ranged {
     }
 
     /// The coercion of the comparison.
-    const fn coercion(self) -> Coercion {
+    pub(super) const fn coercion(self) -> Coercion {
         match self {
             Self::EventTime | Self::Origin => Coercion::Temporal,
             Self::Magnitude => Coercion::Magnitude,
         }
     }
-}
-
-/// The range comparisons of one leaf: what they read and each operator with
-/// its bound.
-struct Range<'a> {
-    leaf: &'a LeafPath,
-    ranged: Ranged,
-    bounds: Vec<(CompOp, Expr)>,
 }
 
 impl<'a> Builder<'a> {
@@ -203,15 +202,7 @@ impl<'a> Builder<'a> {
                     ranged,
                     bounds,
                 } => {
-                    let bounds = bounds
-                        .into_iter()
-                        .map(|(op, bound)| Ok((op, self.operand_value(bound, ranged.coercion())?)))
-                        .collect::<Result<Vec<_>, AqlError>>()?;
-                    ranges.push(Range {
-                        leaf,
-                        ranged,
-                        bounds,
-                    });
+                    ranges.push(self.range(leaf, ranged, bounds)?);
                 }
             }
         }
@@ -401,41 +392,6 @@ impl<'a> Builder<'a> {
         })
     }
 
-    /// The anchor of the range comparisons of one leaf, or `None` when the
-    /// leaf's step can bind a row that does not carry the value.
-    ///
-    /// # Errors
-    /// [`AqlError`] from the leaf step's predicate lowering.
-    fn range_anchor(
-        &mut self,
-        range: &Range<'_>,
-        first: bool,
-    ) -> Result<Option<ValueAnchor>, AqlError> {
-        let Some((types, predicate)) = leaf_step(self.ir, range.leaf) else {
-            return Ok(None);
-        };
-        if !range.ranged.binds(types) {
-            return Ok(None);
-        }
-        let ranged = range.ranged;
-        let first = first || !self.streaming;
-        self.row_anchor(range.leaf, predicate, (first, true), |_, node| {
-            let tests = range
-                .bounds
-                .iter()
-                .map(|(op, bound)| ranged.read(node).binary(binoper(*op), bound.clone()))
-                .reduce(ExprTrait::and)
-                .unwrap_or_else(|| Expr::val(true));
-            Ok((
-                Expr::cust_with_exprs(
-                    format!("$1 IN ({})", ranged.literals()),
-                    [col(node, Node::RmType)],
-                ),
-                tests,
-            ))
-        })
-    }
-
     /// The versions some node row of which satisfies, under `predicate`, the
     /// two conditions `of` states of a row, its RM type and the test of its
     /// value, as an anchor of `leaf`'s versioned object; `None` when the
@@ -546,7 +502,7 @@ impl<'a> Builder<'a> {
     /// `probe` states each condition but the tier as `(…) IS TRUE`, which no
     /// index matches, so the earlier-row probe reads a version's rows by
     /// `node_hot_pkey` whatever the statistics say (#6243).
-    fn anchor_rows(
+    pub(super) fn anchor_rows(
         &self,
         node: &str,
         predicate: Option<&ir::NodeConstraint>,
@@ -600,9 +556,7 @@ pub(super) fn ranged(leaf: &LeafPath, op: CompOp, coercion: Coercion) -> Option<
     match (coercion, names.as_slice()) {
         (Coercion::Temporal, ["time", "value"]) => Some(Ranged::EventTime),
         (Coercion::Temporal, ["origin", "value"]) => Some(Ranged::Origin),
-        (Coercion::Magnitude, ["value", "magnitude"]) if op != CompOp::Eq => {
-            Some(Ranged::Magnitude)
-        }
+        (Coercion::Magnitude, ["value", "magnitude"]) => Some(Ranged::Magnitude),
         _ => None,
     }
 }

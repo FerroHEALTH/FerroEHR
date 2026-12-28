@@ -86,6 +86,7 @@ mod aql_planner;
 mod aql_population_entry;
 mod aql_population_reads;
 mod aql_range_anchor;
+mod aql_range_beside_archetype;
 mod aql_root_text;
 mod aql_served_parties;
 mod aql_served_version;
