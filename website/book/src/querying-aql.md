@@ -1060,16 +1060,20 @@ A `VERSION` variable answers these paths:
 |---|---|
 | `uid/value` | the version id, `object_id::creating_system_id::version_tree_id` |
 | `contribution/id/value` | the CONTRIBUTION the version was committed in |
-| `lifecycle_state/value`, `lifecycle_state/defining_code/code_string`, `lifecycle_state/defining_code/terminology_id/value` | the lifecycle state as rubric, code or terminology |
+| `lifecycle_state/value`, `lifecycle_state/defining_code/code_string`, `lifecycle_state/defining_code/terminology_id/value` | the lifecycle state as text, code or terminology |
 | `commit_audit/time_committed`, `commit_audit/time_committed/value`, `commit_audit/system_id`, `commit_audit/committer` | the commit audit |
 | `commit_audit/committer/name`, `commit_audit/committer/external_ref/id/value`, `.../external_ref/namespace`, `.../external_ref/type` | the committer's name and the party it refers to; empty where the committer holds none, as a `PARTY_SELF` has no name |
-| `commit_audit/change_type/value`, `.../defining_code/code_string`, `.../defining_code/terminology_id/value` | the audit change type |
+| `commit_audit/change_type/value`, `.../defining_code/code_string`, `.../defining_code/terminology_id/value` | the audit change type as text, code or terminology |
 | `commit_audit/description`, `commit_audit/description/value`, `.../defining_code/code_string`, `.../defining_code/terminology_id/value` | the audit description |
 | `commit_audit/is_pending`, `commit_audit/reason`, `commit_audit/reason/value` | the `ATTESTATION` attributes of a commit audit that is an `ATTESTATION`; empty on a plain `AUDIT_DETAILS` |
 | `attestations`, `attestations[<predicate>]`, `attestations/<path>` | the version's `ATTESTATION`s, see below |
 | `LAST(v/attestations/<path>)` | the path on the most recent `ATTESTATION`, a FerroEHR extension function |
 
 Any other path on a `VERSION` variable is refused with a typed error.
+
+The `value` of a lifecycle state or a change type is the text its committer
+stated, such as "aanmaak", and the English rubric when it stated none. To find
+every creation whatever its language, compare the `code_string`.
 
 ### Attestations and the review worklist
 

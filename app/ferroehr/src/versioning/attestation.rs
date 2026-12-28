@@ -42,9 +42,7 @@ use crate::error::refusal::Missing;
 use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
 use crate::versioning::Kind;
-use crate::versioning::audit::{
-    change_type, change_type_rubric, check_committer, dv_date_time, openehr_coded_text,
-};
+use crate::versioning::audit::{change_type, check_committer, dv_date_time};
 use crate::versioning::change::Committed;
 use crate::versioning::change::precondition::Expected;
 use crate::versioning::coded::CHANGE_TYPE;
@@ -368,11 +366,14 @@ impl AttestationParts {
 /// ITS-REST `schemas/common/UpdateAttestation.yaml` through its `allOf` over
 /// `UpdateAudit.yaml`), `description` (0..1) and `system_id` (optional on the
 /// wire: "when omitted the server sets its own value", `UpdateAudit.yaml`).
-/// `time_committed` is the server's and `change_type` is `666|attestation|`.
+/// `time_committed` is the server's and `change_type` is `666|attestation|`,
+/// with the text the client stated beside the code.
 #[derive(Debug, Clone)]
 pub(crate) struct AttestationInput {
     /// The `ATTESTATION`-declared attributes.
     pub(crate) parts: AttestationParts,
+    /// The text stated beside `666`, where it is not openEHR's rubric.
+    pub(crate) change_type_text: Option<String>,
     /// The inherited `AUDIT_DETAILS.committer` the client stated.
     pub(crate) committer: PartyProxy,
     /// The inherited `AUDIT_DETAILS.description` (0..1).
@@ -432,6 +433,7 @@ impl AttestationInput {
                 reason: update.reason.clone(),
                 is_pending: update.is_pending,
             },
+            change_type_text: CHANGE_TYPE.text(change_type::ATTESTATION, &update.change_type.value),
             committer,
             // The inherited `UPDATE_AUDIT.description`, kept WHOLE: the wire
             // types it `DV_TEXT` (`schemas/common/UpdateAudit.yaml`), whose
@@ -464,9 +466,9 @@ pub(crate) fn complete_attestation(
             .clone()
             .unwrap_or_else(|| default_system_id.to_owned()),
         time_committed: dv_date_time(&now),
-        change_type: openehr_coded_text(
+        change_type: CHANGE_TYPE.served(
             change_type::ATTESTATION,
-            change_type_rubric(change_type::ATTESTATION),
+            partial.change_type_text.as_deref(),
         ),
         description: partial.description.clone().map(Box::new),
         committer: Box::new(partial.committer.clone()),

@@ -90,7 +90,7 @@ impl PolicyVersion {
             other_input_version_uids: &[],
             contribution: contribution_ref(row.contribution_id),
             commit_audit,
-            lifecycle_state: &row.lifecycle_state,
+            lifecycle_state: (&row.lifecycle_state, None),
             data: &data,
             attestations: &[],
             signature: None,

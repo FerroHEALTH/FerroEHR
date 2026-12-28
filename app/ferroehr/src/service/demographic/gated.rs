@@ -255,7 +255,8 @@ impl FerroEhrService {
                             change_type::DELETED,
                             description,
                         )?;
-                        let change = Change::delete(vo_id, kind, None);
+                        let change = Change::delete(vo_id, kind, None)
+                            .stated(request.lifecycle_text.as_deref());
                         let write = Write::new(None, change, audit);
                         Ok(self.guarded(write, target, (prior, revisions)))
                     }
@@ -315,11 +316,15 @@ impl FerroEhrService {
             change_type::DELETED,
             "PARTY_RELATIONSHIP delete",
         )?;
-        let mut set = vec![(audit.clone(), Change::delete(vo_id, kind, Some(tree)))];
+        let text = request.lifecycle_text.as_deref();
+        let mut set = vec![(
+            audit.clone(),
+            Change::delete(vo_id, kind, Some(tree)).stated(text),
+        )];
         set.extend(retired.into_iter().map(|container| {
             (
                 relationship.clone(),
-                Change::delete(container, Kind::PartyRelationship, None),
+                Change::delete(container, Kind::PartyRelationship, None).stated(text),
             )
         }));
         let committed = crate::party_binding::protect::retire::retiring(

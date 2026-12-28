@@ -65,6 +65,8 @@ pub struct StoredVersion {
     pub other_input_version_uids: Vec<String>,
     /// The `version_lifecycle_state` numeric code.
     pub lifecycle_state: String,
+    /// The text stated beside it, where it is not openEHR's rubric.
+    pub lifecycle_state_text: Option<String>,
     /// The version's immutable `creating_system_id`.
     pub creating_system_id: String,
     /// The CONTRIBUTION this version was committed in — on an imported row the
@@ -74,6 +76,8 @@ pub struct StoredVersion {
     pub audit_system_id: String,
     /// The version audit's numeric `audit_change_type` group code.
     pub audit_change_type: String,
+    /// The text stated beside it, where it is not openEHR's rubric.
+    pub audit_change_type_text: Option<String>,
     /// The canonical `DV_TEXT` fragment of the version audit's description,
     /// when the committer supplied one.
     pub audit_description: Option<Value>,
@@ -329,10 +333,12 @@ fn stored_version_fields(
         preceding_version_uid: row.try_get("preceding_version_uid")?,
         other_input_version_uids,
         lifecycle_state: row.try_get("lifecycle_state")?,
+        lifecycle_state_text: row.try_get("lifecycle_state_text")?,
         creating_system_id: row.try_get("creating_system_id")?,
         contribution_id: row.try_get("contribution_id")?,
         audit_system_id: row.try_get("system_id")?,
         audit_change_type: row.try_get("change_type")?,
+        audit_change_type_text: row.try_get("change_type_text")?,
         audit_description: row.try_get("description")?,
         audit_committer: row.try_get("committer")?,
         audit_attestation: row.try_get("attestation")?,

@@ -58,6 +58,9 @@ pub enum CommitAudit {
     SystemId,
     /// `change_type` — the `audit_change_type` terminology-group code.
     ChangeType,
+    /// `change_type_text` — the text stated beside that code, where it is not
+    /// openEHR's rubric.
+    ChangeTypeText,
     /// `description` — the canonical `DV_TEXT` fragment of
     /// `AUDIT_DETAILS.description` (0..1), as JSONB.
     Description,
@@ -122,6 +125,9 @@ pub enum VersionRow {
     /// `lifecycle_state` — the `version_lifecycle_state` code (`523` is the
     /// content-less logical delete).
     LifecycleState,
+    /// `lifecycle_state_text` — the text stated beside that code, where it is
+    /// not openEHR's rubric.
+    LifecycleStateText,
     /// `creating_system_id` — the immutable middle segment of this version's
     /// `OBJECT_VERSION_ID`, reconstructed from storage and never live config.
     CreatingSystemId,
@@ -339,8 +345,9 @@ mod tests {
     use super::*;
     use sea_query::{Expr, ExprTrait as _, Iden as _, PostgresQueryBuilder, Query};
 
-    /// The relations the emitter names, and the baseline files that declare
-    /// them, each in its final shape.
+    /// The relations the emitter names, and the files that declare them: the
+    /// baseline, and a later one that adds a column or gives a view its final
+    /// shape.
     const DDL: &[(&str, &str)] = &[
         (
             "ehr",
@@ -356,7 +363,11 @@ mod tests {
         ),
         (
             "commit_audit",
-            include_str!("../../migrations/clinical/0003_baseline_change_control.sql"),
+            include_str!("../../migrations/clinical/0035_stated_commit_texts.sql"),
+        ),
+        (
+            "version",
+            include_str!("../../migrations/clinical/0035_stated_commit_texts.sql"),
         ),
         (
             "vo_attestation",
@@ -379,7 +390,8 @@ mod tests {
     /// The `CREATE TABLE {table} ( … )` body, comments stripped before the
     /// parentheses are counted: the DDL documents itself in prose, and an
     /// interval written `[a, b)` would otherwise close the table early and
-    /// hide every column after it.
+    /// hide every column after it. The columns a later file adds follow, one to
+    /// a line.
     fn create_table_body(table: &str) -> String {
         if let Some(columns) = view_columns(table) {
             return columns;
@@ -403,7 +415,8 @@ mod tests {
                 ')' => {
                     depth -= 1;
                     if depth == 0 {
-                        return code.get(..i).unwrap_or_default().to_owned();
+                        let declared = code.get(..i).unwrap_or_default();
+                        return format!("{declared}\n{}", added_columns(table));
                     }
                 }
                 _ => {}
@@ -412,10 +425,21 @@ mod tests {
         panic!("unterminated CREATE TABLE {table} in the migration sets");
     }
 
+    /// The columns `ALTER TABLE {table} ADD COLUMN` adds, one to a line.
+    fn added_columns(table: &str) -> String {
+        let head = format!("ALTER TABLE {table} ADD COLUMN ");
+        DDL.iter()
+            .filter(|(name, _)| *name == table)
+            .flat_map(|(_, file)| file.lines())
+            .filter_map(|line| line.strip_prefix(head.as_str()))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
     /// The output columns of the view `table`, one per line as a table body
     /// declares them, when the migration sets declare `table` as a view.
     fn view_columns(table: &str) -> Option<String> {
-        let head = format!("CREATE VIEW {table} AS");
+        let head = format!("VIEW {table} AS");
         let body = DDL
             .iter()
             .filter(|(name, _)| *name == table)
@@ -503,6 +527,7 @@ mod tests {
                     CommitAudit::Id.to_string(),
                     CommitAudit::SystemId.to_string(),
                     CommitAudit::ChangeType.to_string(),
+                    CommitAudit::ChangeTypeText.to_string(),
                     CommitAudit::Description.to_string(),
                     CommitAudit::Committer.to_string(),
                     CommitAudit::Attestation.to_string(),
@@ -520,6 +545,7 @@ mod tests {
                     VersionRow::BranchNumber.to_string(),
                     VersionRow::BranchVersion.to_string(),
                     VersionRow::LifecycleState.to_string(),
+                    VersionRow::LifecycleStateText.to_string(),
                     VersionRow::CreatingSystemId.to_string(),
                     VersionRow::Origins.to_string(),
                     VersionRow::ContributionId.to_string(),

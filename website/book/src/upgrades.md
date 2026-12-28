@@ -101,6 +101,13 @@ How to move a running deployment to a new release, and how long a release is sup
   transaction, and logs how many. A start that stops part way goes on at the next
   one. In a rolling upgrade, load no archive through an old replica once the first
   new one has started: no later start looks for those records.
+- **The text beside a change type and a lifecycle state is kept from the release
+  after v6.0.0-rc18 on.** A commit that said "aanmaak" beside `249` was answered
+  with "creation". New commits are served as they were sent. For the versions
+  already stored the text is gone, so they keep the English word. The clinical
+  migration `0035` and the party migration `0033` add an empty column to the
+  versions and to the commit audits each, and rewrite no row. In a rolling
+  upgrade, an old replica still keeps the code alone.
 - **Take `legal_purposes` out of `[authz.party_binding.patient]`.** The key said
   which of a person's names `GET {extensions}/ehr/{ehr_id}/subject` showed, and both
   are gone. The books of v6.0.0-rc17 and v6.0.0-rc18 printed the whole section, so a

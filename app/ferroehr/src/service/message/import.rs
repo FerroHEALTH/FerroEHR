@@ -77,6 +77,7 @@ use crate::service::message::import_check::Imported;
 use crate::storage::ehr_repo;
 use crate::versioning::Kind;
 use crate::versioning::audit::{change_type, change_type_code};
+use crate::versioning::coded::LIFECYCLE_STATE;
 use crate::versioning::import::{
     ImportContainer, ImportVersion, commit_demographic_import, commit_import,
 };
@@ -717,10 +718,11 @@ fn parse_imported_version(ov: &Value) -> Result<(VoId, ImportVersion), ServiceEr
     let commit_audit = parse_wrapped_commit_audit(ov)?;
 
     // lifecycle_state (ORIGINAL_VERSION.lifecycle_state) resolved to its code.
+    let lifecycle_text = ov.pointer("/lifecycle_state/value").and_then(Value::as_str);
     let lifecycle_token = ov
         .pointer("/lifecycle_state/defining_code/code_string")
         .and_then(Value::as_str)
-        .or_else(|| ov.pointer("/lifecycle_state/value").and_then(Value::as_str))
+        .or(lifecycle_text)
         .ok_or_else(|| {
             ServiceError::precondition(
                 "imported ORIGINAL_VERSION has no lifecycle_state \
@@ -769,6 +771,8 @@ fn parse_imported_version(ov: &Value) -> Result<(VoId, ImportVersion), ServiceEr
             creating_system_id,
             preceding_version_uid,
             other_input_version_uids,
+            lifecycle_state_text: lifecycle_text
+                .and_then(|text| LIFECYCLE_STATE.text(&lifecycle_state, text)),
             lifecycle_state,
             contribution,
             commit_audit,

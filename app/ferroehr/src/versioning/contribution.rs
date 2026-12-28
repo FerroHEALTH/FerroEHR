@@ -245,6 +245,8 @@ pub(crate) struct PlannedVersion {
     /// The `lifecycle_state` code the member states (`UPDATE_VERSION.lifecycle_state`,
     /// a required `DV_CODED_TEXT`).
     pub(crate) lifecycle_state: String,
+    /// The text the member states beside that code.
+    pub(crate) lifecycle_text: String,
     pub(crate) incomplete: bool,
     pub(crate) signature: Option<String>,
     /// `UPDATE_VERSION.attestations`: committed WITH the new version on a
@@ -465,6 +467,7 @@ pub(crate) fn plan_version<D: Into<MemberData>>(
     let audit = AuditInput::from_commit_audit(member_audit, code, contrib_system_id);
     // NOTE: no openEHR spec governs the meaning of lifecycle_state on a member that creates no
     // version, so a 666 member's state is checked against its group here and never stored.
+    let lifecycle_text = lifecycle_state.value.clone();
     let lifecycle_state = LIFECYCLE_STATE
         .code(&lifecycle_state)
         .map_err(|e| e.for_member(index))?
@@ -499,6 +502,7 @@ pub(crate) fn plan_version<D: Into<MemberData>>(
         data,
         audit,
         lifecycle_state,
+        lifecycle_text,
         incomplete,
         // A client UPDATE_VERSION.signature is stored verbatim; absent, the
         // server signs (master06 §Digital Signature).
@@ -685,6 +689,7 @@ pub(crate) fn delete_change(
         kind,
         expected: Some(expected),
         signature: v.signature.take(),
+        lifecycle_text: Some(std::mem::take(&mut v.lifecycle_text)),
         attestations: std::mem::take(&mut v.attestations),
         other_input_version_uids: std::mem::take(&mut v.other_input_version_uids),
     })

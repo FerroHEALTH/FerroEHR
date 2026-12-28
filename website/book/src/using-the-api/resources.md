@@ -522,8 +522,9 @@ These things about the payload are worth calling out:
   or `666` (attestation); a code outside the group, a code of another
   terminology, a rubric in the place of the code, a mapped code and a text that
   openEHR gives another code of the group ("modification" beside `249`) are a
-  **422**. The version carries the rubric openEHR gives the code. The server
-  fills in `time_committed`, and `system_id` when you do not supply one. A
+  **422**. Any other text is kept and served as you sent it, "aanmaak" beside
+  `249` too: the server translates nothing, whatever language a reader asks
+  for. The same holds for `lifecycle_state`. The server fills in `time_committed`, and `system_id` when you do not supply one. A
   `system_id` that is not a string is a **400**, and an empty one a **422**.
 - **An audit is sent as `UPDATE_AUDIT`**, `AUDIT_DETAILS` or with no `_type`.
   An `ATTESTATION` or `UPDATE_ATTESTATION` audit is a **400**: attestations go

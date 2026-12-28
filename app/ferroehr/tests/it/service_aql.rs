@@ -920,6 +920,7 @@ async fn all_versions_includes_a_branch_row() {
             preceding_version_uid: None,
             other_input_version_uids: None,
             lifecycle_state: "532",
+            lifecycle_state_text: None,
             contribution_id,
             commit_audit_id,
             template_id: None,

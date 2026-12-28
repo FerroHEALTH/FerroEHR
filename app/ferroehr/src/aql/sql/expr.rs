@@ -543,10 +543,15 @@ pub(super) fn version_field_expr(
         VersionField::TimeCommitted => col(voa, VersionRow::CommittedAt),
         VersionField::SystemId => col(&audit(), CommitAudit::SystemId),
         VersionField::ChangeType => col(&audit(), CommitAudit::ChangeType),
-        // The rubric renders from the openEHR terminology group at SQL-build
-        // time — the bundle is the authority, never a hardcoded rubric.
+        // The text is the one the committer stated, else the rubric, which renders
+        // from the openEHR terminology group at SQL-build time.
         VersionField::ChangeTypeRubric => {
-            coded_rubric_case(&col(&audit(), CommitAudit::ChangeType), "audit_change_type")
+            let audit = audit();
+            stated_or_rubric(
+                col(&audit, CommitAudit::ChangeTypeText),
+                &col(&audit, CommitAudit::ChangeType),
+                "audit_change_type",
+            )
         }
         VersionField::Committer => col(&audit(), CommitAudit::Committer),
         VersionField::CommitterName => json_text(col(&audit(), CommitAudit::Committer), "name"),
@@ -613,7 +618,8 @@ pub(super) fn version_field_expr(
         }
         VersionField::ContributionId => cast(col(voa, VersionRow::ContributionId), "text"),
         VersionField::LifecycleState => col(voa, VersionRow::LifecycleState),
-        VersionField::LifecycleStateRubric => coded_rubric_case(
+        VersionField::LifecycleStateRubric => stated_or_rubric(
+            col(voa, VersionRow::LifecycleStateText),
             &col(voa, VersionRow::LifecycleState),
             "version_lifecycle_state",
         ),
@@ -634,6 +640,12 @@ pub(super) const COMMITTER_REF_ID: &str = "external_ref,id,value";
 /// the object `json`; `NULL` where one is absent.
 pub(super) fn json_text(json: Expr, path: &'static str) -> Expr {
     Expr::cust_with_exprs(format!("$1 #>> '{{{path}}}'"), [json])
+}
+
+/// The `value` of a coded version field: the `text` kept with it, else the
+/// rubric of its code (RM `data_types` `DV_CODED_TEXT`).
+fn stated_or_rubric(text: Expr, code: &Expr, group: &str) -> Expr {
+    sea_query::Func::coalesce([text, coded_rubric_case(code, group)]).into()
 }
 
 /// `CASE <code_col> WHEN '<code>' THEN '<rubric>' … END` over an openEHR

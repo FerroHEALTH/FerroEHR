@@ -47,6 +47,8 @@ pub struct AuditRow<'a> {
     pub shared: SharedPart<'a>,
     /// The numeric `audit_change_type` group code.
     pub change_type: &'a str,
+    /// The text stated beside the code, where it is not openEHR's rubric.
+    pub change_type_text: Option<&'a str>,
     /// The canonical `DV_TEXT` JSON text of a description the shared part
     /// does not hold.
     pub description: Option<String>,
@@ -59,7 +61,7 @@ pub struct AuditRow<'a> {
     pub attestation: Option<Value>,
 }
 
-/// Binds the five parameters of `audit`, its first the id of its shared part
+/// Binds the six parameters of `audit`, its first the id of its shared part
 /// or, when `shared` is new, the part's JSON text.
 pub(super) fn bind_audit<'q>(
     query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
@@ -75,6 +77,7 @@ pub(super) fn bind_audit<'q>(
         .bind(&audit.description)
         .bind(&audit.committer)
         .bind(&audit.attestation)
+        .bind(audit.change_type_text)
 }
 
 /// Takes the per-vo transaction advisory lock that serializes concurrent
@@ -124,6 +127,8 @@ pub struct FoldedVersion<'a> {
     pub branch_version: i32,
     /// The `version_lifecycle_state` numeric code.
     pub lifecycle_state: &'a str,
+    /// The text stated beside the code, where it is not openEHR's rubric.
+    pub lifecycle_state_text: Option<&'a str>,
     /// The version's immutable `creating_system_id`.
     pub creating_system_id: &'a str,
     /// `ORIGINAL_VERSION.preceding_version_uid`; `None` for a first version.
@@ -256,10 +261,10 @@ enum Shape {
 /// The statement text of one [`Folded`] shape, for a version of
 /// `placement`.
 ///
-/// Every shape binds the same parameters in the same order: `$1` to `$5` the
-/// audit, `$6` the CONTRIBUTION uid, `$7` the owning EHR, `$8` to `$26` the
-/// version, `$27` the version's root archetype, `$28` on the node arrays and
-/// then a placed version's episodes, so one binder serves all three.
+/// Every shape binds the same parameters in the same order: `$1` to `$6` the
+/// audit, `$7` the CONTRIBUTION uid, `$8` the owning EHR, `$9` to `$29` the
+/// version, `$30` on the node arrays and then a placed version's episodes, so
+/// one binder serves all three.
 fn folded_statement(shape: Shape, placement: Placement, plan: &SharedPlan) -> String {
     let contribution = matches!(shape, Shape::Contribution | Shape::Standalone);
     let version = matches!(shape, Shape::Standalone | Shape::Into);
@@ -270,23 +275,23 @@ fn folded_statement(shape: Shape, placement: Placement, plan: &SharedPlan) -> St
     }
     sql.push(
         " a AS ( INSERT INTO commit_audit_facts (shared, change_type, description, committer, \
-         attestation",
+         attestation, change_type_text",
     );
     if version {
         sql.push(", time_committed");
     }
     sql.push(") VALUES (");
     shared_value(&mut sql, plan.audit(0), 1);
-    sql.push(", $2, $3::jsonb, $4::jsonb, $5");
+    sql.push(", $2, $3::jsonb, $4::jsonb, $5, $6");
     if version {
-        sql.push(", $22::timestamptz");
+        sql.push(", $23::timestamptz");
     }
     sql.push(") RETURNING id, time_committed )");
     if contribution {
         sql.push(
             ", c AS ( \
              INSERT INTO contribution (id, ehr_id, commit_audit_id) \
-             SELECT $6, $7, a.id FROM a \
+             SELECT $7, $8, a.id FROM a \
              RETURNING id \
              )",
         );
@@ -295,20 +300,20 @@ fn folded_statement(shape: Shape, placement: Placement, plan: &SharedPlan) -> St
         let (contribution_id, from) = if contribution {
             ("c.id", "a, c")
         } else {
-            ("k.id", "a JOIN contribution k ON k.id = $6")
+            ("k.id", "a JOIN contribution k ON k.id = $7")
         };
-        let after_nodes = 28 + crate::storage::node_write::node_array_count();
+        let after_nodes = 30 + crate::storage::node_write::node_array_count();
         text::version_ctes(
             &mut sql,
             None,
             [
-                Token::Param(7),
+                Token::Param(8),
                 Token::Text(contribution_id),
                 Token::Text("a.id"),
                 Token::Text(from),
             ],
-            8,
-            (28, placement, after_nodes, false),
+            9,
+            (30, placement, after_nodes, false),
         );
     }
     if contribution {
@@ -320,12 +325,12 @@ fn folded_statement(shape: Shape, placement: Placement, plan: &SharedPlan) -> St
     if contribution {
         sql.push(" FROM a LEFT JOIN c ON true");
     } else {
-        sql.push(" FROM a LEFT JOIN contribution k ON k.id = $6");
+        sql.push(" FROM a LEFT JOIN contribution k ON k.id = $7");
     }
     sql.finish()
 }
 
-/// Bind the twenty parameters of `v` that [`text::version_ctes`] reads, the
+/// Bind the twenty-one parameters of `v` that [`text::version_ctes`] reads, the
 /// body as its schema stores it ([`bind_body`]).
 pub(super) fn bind_version<'q>(
     query: sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments>,
@@ -352,6 +357,7 @@ pub(super) fn bind_version<'q>(
         .bind(v.content_digest)
         .bind(v.content_sys_version)
         .bind(v.root_archetype)
+        .bind(v.lifecycle_state_text)
 }
 
 /// Bind the episodes of a placed `v` as one `bytea[]`, the parameter

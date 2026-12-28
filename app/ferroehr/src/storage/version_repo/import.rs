@@ -57,6 +57,8 @@ pub struct ImportedVersionRow<'a> {
     pub branch_version: i32,
     /// The `version_lifecycle_state` numeric code.
     pub lifecycle_state: &'a str,
+    /// The text stated beside it, where it is not openEHR's rubric.
+    pub lifecycle_state_text: Option<&'a str>,
     /// The version's immutable `creating_system_id`.
     pub creating_system_id: &'a str,
     /// `ORIGINAL_VERSION.preceding_version_uid`; `None` for a first version.
@@ -107,9 +109,9 @@ pub async fn insert_imported_vo_version(
          (vo_id, kind, ehr_id, sys_version, trunk_version, branch_number, branch_version, \
           committed_at, lifecycle_state, creating_system_id, preceding_version_uid, \
           other_input_version_uids, contribution_id, commit_audit_id, template_id, signature, \
-          signature_client_supplied, wrapped_original, body, origins) \
+          signature_client_supplied, wrapped_original, body, origins, lifecycle_state_text) \
          SELECT $1, $2, $3, $4, $5, $6, $7, a.time_committed, \
-                $8, $9, $10, $11, $12, a.id, NULL, $14, false, $15, $16, $17 \
+                $8, $9, $10, $11, $12, a.id, NULL, $14, false, $15, $16, $17, $18 \
            FROM commit_audit_facts a \
           WHERE a.id = $13 AND EXISTS (SELECT 1 FROM contribution WHERE id = $12)",
         )
@@ -138,6 +140,7 @@ pub async fn insert_imported_vo_version(
             .map(|body| crate::versioning::origins::origins(row.creating_system_id, body))
             .map(|set| serde_json::json!(set)),
     )
+    .bind(row.lifecycle_state_text)
     .execute(&mut *tx)
     .await?;
     if written.rows_affected() == 0 {
@@ -178,6 +181,8 @@ pub struct VerbatimVersionRow<'a> {
     pub other_input_version_uids: Option<&'a Value>,
     /// The `version_lifecycle_state` numeric code.
     pub lifecycle_state: &'a str,
+    /// The text stated beside it, where it is not openEHR's rubric.
+    pub lifecycle_state_text: Option<&'a str>,
     /// The CONTRIBUTION this version was committed in.
     pub contribution_id: Uuid,
     /// This version's own `AUDIT_DETAILS` row.
@@ -236,6 +241,7 @@ pub async fn insert_versions_verbatim(
     let mut precedings: Vec<Option<&str>> = Vec::with_capacity(n);
     let mut other_inputs: Vec<Option<&Value>> = Vec::with_capacity(n);
     let mut lifecycles: Vec<&str> = Vec::with_capacity(n);
+    let mut lifecycle_texts: Vec<Option<&str>> = Vec::with_capacity(n);
     let mut contribution_ids: Vec<Uuid> = Vec::with_capacity(n);
     let mut commit_audit_ids: Vec<Uuid> = Vec::with_capacity(n);
     let mut template_ids: Vec<Option<&str>> = Vec::with_capacity(n);
@@ -255,6 +261,7 @@ pub async fn insert_versions_verbatim(
         precedings.push(r.preceding_version_uid);
         other_inputs.push(r.other_input_version_uids);
         lifecycles.push(r.lifecycle_state);
+        lifecycle_texts.push(r.lifecycle_state_text);
         contribution_ids.push(r.contribution_id);
         commit_audit_ids.push(r.commit_audit_id);
         template_ids.push(r.template_id);
@@ -293,7 +300,8 @@ pub async fn insert_versions_verbatim(
         .bind(signatures)
         .bind(sig_client)
         .bind(creating)
-        .bind(wrappeds);
+        .bind(wrappeds)
+        .bind(lifecycle_texts);
     let query = if clinical {
         let members: Vec<Option<Vec<u8>>> = bodies
             .iter()
@@ -321,25 +329,25 @@ macro_rules! insert_verbatim {
             "WITH t AS (SELECT * FROM unnest($1::uuid[], $2::text[], \
          $3::uuid[], $4::int[], $5::int[], $6::int[], $7::int[], $8::text[], $9::jsonb[], $10::text[], \
          $11::uuid[], $12::uuid[], $13::text[], $14::text[], $15::bool[], $16::text[], \
-         $17::jsonb[], $18::",
+         $17::jsonb[], $18::text[], $19::",
             $body,
             "[]) \
          AS t(vo_id, kind, ehr_id, sys_version, trunk_version, branch_number, branch_version, \
          preceding_version_uid, other_input, lifecycle_state, contribution_id, \
          commit_audit_id, template_id, signature, sig_client, creating_system_id, wrapped_original, \
-         body)), \
+         lifecycle_state_text, body)), \
          d AS (SELECT count(*) AS n FROM t \
                WHERE NOT EXISTS (SELECT 1 FROM contribution c WHERE c.id = t.contribution_id) \
                   OR NOT EXISTS (SELECT 1 FROM commit_audit_facts a WHERE a.id = t.commit_audit_id)), \
          i AS (INSERT INTO version (vo_id, kind, ehr_id, sys_version, trunk_version, \
          branch_number, branch_version, preceding_version_uid, other_input_version_uids, \
          committed_at, lifecycle_state, contribution_id, commit_audit_id, template_id, signature, \
-         signature_client_supplied, creating_system_id, wrapped_original, body) \
+         signature_client_supplied, creating_system_id, wrapped_original, lifecycle_state_text, body) \
          SELECT t.vo_id, t.kind, t.ehr_id, t.sys_version, t.trunk_version, t.branch_number, \
          t.branch_version, t.preceding_version_uid, t.other_input, \
          a.time_committed, t.lifecycle_state, \
          t.contribution_id, t.commit_audit_id, t.template_id, t.signature, t.sig_client, \
-         t.creating_system_id, t.wrapped_original, t.body \
+         t.creating_system_id, t.wrapped_original, t.lifecycle_state_text, t.body \
          FROM t JOIN commit_audit_facts a ON a.id = t.commit_audit_id \
          WHERE (SELECT n FROM d) = 0) \
          SELECT n FROM d"

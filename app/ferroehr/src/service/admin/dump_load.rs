@@ -769,6 +769,7 @@ fn original_version_envelope(
         let commit_audit = AuditInput {
             system_id: audit.system_id.clone(),
             change_type: audit.change_type.clone(),
+            change_type_text: audit.change_type_text.clone(),
             description: audit
                 .description
                 .as_ref()
@@ -808,7 +809,7 @@ fn original_version_envelope(
         other_input_version_uids: &other_input_version_uids,
         contribution,
         commit_audit,
-        lifecycle_state: &v.lifecycle_state,
+        lifecycle_state: (&v.lifecycle_state, v.lifecycle_state_text.as_deref()),
         data: &v.body,
         attestations: &at_committal,
         signature: signature.as_deref(),
@@ -1521,6 +1522,7 @@ async fn load_versions(
             preceding_version_uid: v.preceding_version_uid.as_deref(),
             other_input_version_uids: v.other_input_version_uids.as_ref(),
             lifecycle_state: &v.lifecycle_state,
+            lifecycle_state_text: v.lifecycle_state_text.as_deref(),
             contribution_id: v.contribution_id,
             commit_audit_id: v.commit_audit_id,
             template_id: v.template_id.as_deref(),

@@ -32,6 +32,7 @@ pub(crate) fn stored_audit(
     Ok(AuditInput {
         system_id: audit.system_id,
         change_type: audit.change_type,
+        change_type_text: audit.change_type_text,
         description: audit
             .description
             .as_ref()

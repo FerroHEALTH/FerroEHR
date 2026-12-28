@@ -92,6 +92,8 @@ pub(crate) struct VersionRead {
     pub(crate) preceding_version_uid: Option<String>,
     pub(crate) other_input_version_uids: Vec<String>,
     pub(crate) lifecycle_state: String,
+    /// The text stated beside it, where it is not openEHR's rubric.
+    pub(crate) lifecycle_state_text: Option<String>,
     /// The immutable identity of the system that created this version (RM common
     /// master06 §Distributed Versioning), the middle part of its
     /// `OBJECT_VERSION_ID`.
@@ -232,11 +234,13 @@ fn version_read(
         preceding_version_uid: stored.preceding_version_uid,
         other_input_version_uids: stored.other_input_version_uids,
         lifecycle_state: stored.lifecycle_state,
+        lifecycle_state_text: stored.lifecycle_state_text,
         creating_system_id: stored.creating_system_id,
         contribution_id: stored.contribution_id,
         audit: StoredAudit {
             system_id: stored.audit_system_id,
             change_type: stored.audit_change_type,
+            change_type_text: stored.audit_change_type_text,
             description: stored.audit_description,
             committer: stored.audit_committer,
             attestation: stored.audit_attestation,

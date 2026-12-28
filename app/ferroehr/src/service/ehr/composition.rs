@@ -675,7 +675,8 @@ impl FerroEhrService {
                 });
                 Ok(Write::new(
                     Some(ehr_id),
-                    Change::delete(vo_id, Kind::Composition, None),
+                    Change::delete(vo_id, Kind::Composition, None)
+                        .stated(request.lifecycle_text.as_deref()),
                     audit,
                 )
                 .guarded(guard_of(&gate, target.head))
