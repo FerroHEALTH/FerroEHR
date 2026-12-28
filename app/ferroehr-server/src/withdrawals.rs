@@ -16,8 +16,10 @@ use anyhow::Context as _;
 use ferroehr::config::FerroEhrConfig;
 use ferroehr::db::domain::{Domain, DomainPools};
 use ferroehr::policy_register::listen::Listened;
+use ferroehr::telemetry::indicators::WithdrawalJournalHealth;
 use ferroehr::withdrawals::journal::Journal;
 use ferroehr::withdrawals::store::{CHANNEL, CopyError, Standing, Store};
+use ferrohealth_health::registry::HealthIndicator;
 use tokio::task::JoinHandle;
 
 /// How long the copier waits for a store to wake it. It looks at the journal then
@@ -54,18 +56,66 @@ pub async fn stores(
     ]))
 }
 
-/// Begins the journal of each store and refuses one that was restored.
+/// Begins the journal of each store, refuses one that was restored, and returns
+/// the watch over them; `None` without `[recovery]`.
 ///
 /// # Errors
-/// A store does not stand even with its journal, or one of the two fails.
-pub async fn admit(stores: &[Store]) -> anyhow::Result<()> {
-    for store in stores {
+/// Those of [`stores`], and a store that does not stand even with its journal.
+pub async fn admitted(
+    config: &FerroEhrConfig,
+    pools: &DomainPools,
+) -> anyhow::Result<Option<Watched>> {
+    let (Some(recovery), Some(stores)) = (&config.recovery, stores(config, pools).await?) else {
+        return Ok(None);
+    };
+    for store in &stores {
         store.begin().await?;
         let standing = store.standing().await?;
         anyhow::ensure!(standing == Standing::Even, "{}", store.told(standing));
         store.copy().await?;
     }
-    Ok(())
+    Ok(Some(Watched::new(stores, recovery.keep_days.get())))
+}
+
+/// The channels the server listens on for `watched`, whose health it adds to
+/// `indicators`.
+#[must_use]
+pub fn heard(
+    watched: Option<&Watched>,
+    indicators: &mut Vec<Arc<dyn HealthIndicator>>,
+) -> Vec<Arc<Listened>> {
+    let Some(watched) = watched else {
+        return Vec::new();
+    };
+    let behind = Arc::clone(&watched.behind);
+    indicators.push(Arc::new(WithdrawalJournalHealth::new(behind)));
+    watched.heard.to_vec()
+}
+
+/// Runs `serving` to its end, or until a store of `watched` is found restored.
+///
+/// # Errors
+/// That of `serving`, and what to do about a restored store.
+pub async fn beside<T, E>(
+    watched: Option<Watched>,
+    serving: impl Future<Output = Result<T, E>>,
+) -> anyhow::Result<T>
+where
+    E: Into<anyhow::Error>,
+{
+    let Some(watched) = watched else {
+        return serving.await.map_err(Into::into);
+    };
+    let mut watch = watched.spawn();
+    tokio::select! {
+        served = serving => {
+            watch.abort();
+            served.map_err(Into::into)
+        }
+        apart = &mut watch => {
+            anyhow::bail!(apart.context("watching the journal of withdrawals")?)
+        }
+    }
 }
 
 /// How often the lines no backup needs any more are removed.
@@ -84,8 +134,7 @@ pub struct Watched {
 
 impl Watched {
     /// The watch over `stores`, whose lines stay `keep_days`.
-    #[must_use]
-    pub fn new(stores: [Store; 2], keep_days: u16) -> Self {
+    fn new(stores: [Store; 2], keep_days: u16) -> Self {
         Self {
             stores,
             heard: [Domain::Clinical, Domain::Party]
@@ -95,23 +144,10 @@ impl Watched {
         }
     }
 
-    /// The channels the server listens on for it.
-    #[must_use]
-    pub const fn heard(&self) -> &[Arc<Listened>; 2] {
-        &self.heard
-    }
-
-    /// Whether an act waits that the journal does not take.
-    #[must_use]
-    pub const fn behind(&self) -> &Arc<AtomicBool> {
-        &self.behind
-    }
-
     /// Copies each withdrawal as soon as it is committed. While the journal
     /// cannot be written the clinical store refuses a new one; a store found
     /// restored under the running server ends the task with what to do.
-    #[must_use]
-    pub fn spawn(self) -> JoinHandle<String> {
+    fn spawn(self) -> JoinHandle<String> {
         tokio::spawn(async move {
             let mut forgot: Option<tokio::time::Instant> = None;
             loop {

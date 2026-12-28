@@ -772,15 +772,7 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     // reached (#3226): `production` refuses here, `sandbox` says what is open.
     let deployment = evaluate_deployment(&config, &pools).await?;
     // Nothing reads the record before a restored database is told apart (#8361).
-    let withdrawals = withdrawals::stores(&config, &pools).await?;
-    if let Some(stores) = &withdrawals {
-        withdrawals::admit(stores).await?;
-    }
-    let keep_days = config
-        .recovery
-        .as_ref()
-        .map_or(0, |kept| kept.keep_days.get());
-    let withdrawals = withdrawals.map(|stores| withdrawals::Watched::new(stores, keep_days));
+    let withdrawals = withdrawals::admitted(&config, &pools).await?;
 
     // The database's own subject-shape guard follows the declared namespaces
     // (#3241): stamped by the runtime role on every boot, read by the trigger.
@@ -918,12 +910,7 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     let upkeep = service.spawn_upkeep();
     let fence_copier = service.spawn_fence_copier();
     pmir::start(&service, &config, &mut indicators).context("starting the PMIR consumer")?;
-    let heard = withdrawals.as_ref().map_or_else(Vec::new, |watched| {
-        indicators.push(Arc::new(indicators::WithdrawalJournalHealth::new(
-            Arc::clone(watched.behind()),
-        )));
-        watched.heard().to_vec()
-    });
+    let heard = withdrawals::heard(withdrawals.as_ref(), &mut indicators);
     let listener_sessions = policy::listen(&service, &config, config.pix.is_some(), heard).await?;
     tracing::info!(
         budget = config.database.connection_budget,
@@ -1008,25 +995,10 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
         .finish()
         .await
         .context("closing the listener of the boot")?;
-    let serving = Box::pin(ferroehr_rest::serve_full(
-        app_config,
-        service,
-        authz,
-        observability,
-    ));
-    let drained = match withdrawals.map(withdrawals::Watched::spawn) {
-        None => serving.await,
-        Some(mut watch) => tokio::select! {
-            drained = serving => {
-                watch.abort();
-                drained
-            }
-            apart = &mut watch => {
-                anyhow::bail!(apart.context("watching the journal of withdrawals")?)
-            }
-        },
-    }
-    .context("serving ferroehr-rest")?;
+    let serving = ferroehr_rest::serve_full(app_config, service, authz, observability);
+    let drained = withdrawals::beside(withdrawals, Box::pin(serving))
+        .await
+        .context("serving ferroehr-rest")?;
     tracing::info!(?drained, "the listeners drained");
     instances::leave(&instances).await;
 
