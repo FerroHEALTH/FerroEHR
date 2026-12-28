@@ -9,18 +9,19 @@
 use ferroehr_server::recovery::{covers, whole};
 use jiff::Timestamp;
 
-fn at(instant: &str) -> Timestamp {
-    instant.parse().expect("an instant")
+/// The instant `minutes` after 2026-12-24T00:00:00Z.
+fn at(minutes: i64) -> Timestamp {
+    Timestamp::constant(1_798_070_400 + minutes * 60, 0)
 }
 
 /// A repository asked from a later instant than the backup ends leaves a gap
 /// nobody looked at, and the refusal names both ends of it.
 #[test]
 fn a_record_that_starts_after_the_backup_ends_is_refused() {
-    let ends = at("2026-12-24T01:00:00Z");
+    let ends = at(60);
     covers(ends, Some(ends)).expect("it starts where the backup ends");
-    covers(at("2026-12-23T00:00:00Z"), Some(ends)).expect("it starts before");
-    let refused = covers(at("2026-12-24T02:00:00Z"), Some(ends))
+    covers(at(-1440), Some(ends)).expect("it starts before");
+    let refused = covers(at(120), Some(ends))
         .expect_err("an hour nobody asked for")
         .to_string();
     for instant in ["2026-12-24T01:00:00Z", "2026-12-24T02:00:00Z"] {
@@ -32,9 +33,9 @@ fn a_record_that_starts_after_the_backup_ends_is_refused() {
 /// silence after the last record accepted by its own instant.
 #[test]
 fn a_silence_is_accepted_by_its_instant_alone() {
-    let heard = at("2026-12-24T09:30:00Z");
+    let heard = at(570);
     whole(0, heard, Some(heard)).expect("accepted");
-    for accepted in [None, Some(at("2026-12-24T10:00:00Z"))] {
+    for accepted in [None, Some(at(600))] {
         let refused = whole(0, heard, accepted).expect_err("not accepted");
         assert!(
             refused
