@@ -502,6 +502,19 @@ impl RefusedVersions {
     }
 }
 
+/// Whether the running request may not read the version of `vo_id` at `ordinal`, an
+/// object of `ehr_id`: nothing is read where no rule judges a version by itself.
+///
+/// # Errors
+/// As [`refused_versions`].
+pub async fn refuses_version(
+    conn: &mut sqlx::PgConnection,
+    ehr_id: Option<EhrId>,
+    (vo_id, ordinal): (VoId, i32),
+) -> Result<bool, StorageError> {
+    Ok(judges_each_version(ehr_id) && refused_versions(conn, &[vo_id]).await?.at(vo_id, ordinal))
+}
+
 /// The versions of `vo_ids` the running request may not read, each judged by
 /// what it states itself and by the latest version.
 ///

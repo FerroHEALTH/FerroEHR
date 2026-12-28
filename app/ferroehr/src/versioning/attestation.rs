@@ -41,7 +41,7 @@ use uuid::Uuid;
 use crate::error::refusal::Missing;
 use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
-use crate::storage::access_facts::{judges_each_version, refused_versions};
+use crate::storage::access_facts::refuses_version;
 use crate::versioning::Kind;
 use crate::versioning::audit::{change_type, check_committer, dv_date_time};
 use crate::versioning::change::Committed;
@@ -105,10 +105,7 @@ pub(crate) async fn attest(
     // NOTE: our own design, the caller is judged on the latest version before this, and a read
     // judges an earlier one by itself too, so a version not read is one not attested.
     if let Some(found) = &target
-        && judges_each_version(ehr_id)
-        && refused_versions(tx, &[vo_id])
-            .await?
-            .at(vo_id, found.sys_version)
+        && refuses_version(tx, ehr_id, (vo_id, found.sys_version)).await?
     {
         target = None;
     }

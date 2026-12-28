@@ -29,6 +29,7 @@ use uuid::Uuid;
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
 use crate::ids::{AllocatedVoId, EhrId, VoId};
+use crate::storage::access_facts::refuses_version;
 use crate::storage::render::index::Rendered;
 use crate::storage::version_repo::commit::{Folded, FoldedRows, commit_folded, outbox_envelope};
 use crate::storage::version_repo::guarded::Guard;
@@ -430,8 +431,8 @@ struct NextVersion {
 /// - [`ServiceError::NotFound`] when the object does not exist, or its stored
 ///   owner/kind do not match the addressed `(ehr_id, kind)`;
 /// - [`ServiceError::VersionConflict`] when `expected` names a version that
-///   does not exist, one of another creating system included, or has been
-///   superseded (a closed lineage tip).
+///   does not exist, one of another creating system or one the running request
+///   may not read included, or has been superseded (a closed lineage tip).
 async fn next_version(
     tx: &mut PgConnection,
     ehr_id: Option<EhrId>,
@@ -454,13 +455,22 @@ async fn next_version(
 
         // ONE statement: preceding tip + next ordinal + the transaction
         // timestamp (the commit instant every row of this transaction stamps).
-        crate::storage::version_repo::placement::next_placement(
+        let mut read = crate::storage::version_repo::placement::next_placement(
             tx,
             vo_id,
             expected.map(|expected| expected.tree.columns()),
             expected.and_then(Expected::creating_system),
         )
-        .await?
+        .await?;
+        // NOTE: our own design, the caller is judged on the latest version before this, so a
+        // version named beside it is judged by itself, and one not read is one not there.
+        if expected.is_some()
+            && let Some(named) = read.tip.as_ref().filter(|tip| tip.ehr_id == ehr_id)
+            && refuses_version(tx, ehr_id, (vo_id, named.sys_version)).await?
+        {
+            read.tip = None;
+        }
+        read
     };
     let ordinal = placement.next_ordinal;
     let now = placement.now;
