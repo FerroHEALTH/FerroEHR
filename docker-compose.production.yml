@@ -24,7 +24,8 @@
 #
 # THE SECRETS. ferroehr-db-secrets makes every password and the database's
 # certificate at the first start, on volumes that hold what one service needs
-# and no more. None has a default, and none stands in this file.
+# and no more. None has a default, and none stands in this file. When a volume
+# is lost, the start stops and names it.
 #
 # On main this file pulls the `:main` images; the copy attached to a release
 # names that release's (scripts/release/quickstart-files.sh).
@@ -42,6 +43,9 @@ services:
       - db-migrate-url:/secrets/migrate
       - db-server-tls:/secrets/tls
       - db-server-ca:/secrets/ca
+      # Which set of secrets the store has. The path is the database's own, so
+      # Docker gives a new volume the owner PostgreSQL needs.
+      - ferroehr-pgdata:/var/lib/postgresql:ro
     cap_drop: [ALL]
     cap_add: [CHOWN]
     security_opt:

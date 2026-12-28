@@ -403,8 +403,13 @@ psql --host=pg-host --username=postgres --dbname=ferroehr \
   -c '\password ferroehr_party' -c '\password ferroehr_verifier'
 ```
 
-The file needs a superuser. A managed service gives you none, so run its statements there
-as the administrator the service gives you; FerroEHR's own tests do not cover that.
+`latest` is the newest full release. For a release candidate, write its tag in the address,
+as in `releases/download/v6.0.0-rc18/`.
+
+A managed service gives you no superuser. On an empty database the file also runs as an
+administrator with `CREATEROLE` who owns the database. A store there moves [through a
+dump](../database-operations.md#without-a-superuser). FerroEHR's own tests do not cover a
+managed service.
 
 Two servers in one cluster share these logins, because a PostgreSQL role belongs to the
 cluster. Give a test installation a cluster of its own.
@@ -417,8 +422,11 @@ with the chart up to 45.0.0-rc18 and one Secret. The server is down meanwhile:
 1. Make a [backup](../database-operations.md#dump-each-domain-separately), and scale the
    Deployment to 0.
 2. Run `separate-logins.sql` in the database as above, without `createdb`, and give the
-   four logins their passwords. It hands the schemas to `ferroehr_migrator` and drops the
-   old login. It does all of it or nothing, and a second run changes nothing.
+   four logins their passwords. It first looks whether each login can do its work, then
+   hands the schemas to `ferroehr_migrator` and drops the old login. It does all of it or
+   nothing, and a second run changes nothing. A refusal names its reason, and [Move a store
+   to the four logins](../database-operations.md#move-a-store-to-the-four-logins) has the way
+   out of each. Expect one when the old login had no `CREATEROLE`.
 3. Make the four Secrets, name them in your values file, and run `helm upgrade` with it.
    A value that also names the old login (`database.migrateExistingSecret`) goes.
 4. `kubectl -n ferroehr exec deploy/ferroehr -c ferroehr -- /usr/local/bin/ferroehr db verify`

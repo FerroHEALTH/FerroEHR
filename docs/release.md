@@ -106,8 +106,9 @@ before anything is published.
 default ports. A release whose smoke test fails gets no image tag and is not
 published. `docker/production-test.sh` does the same on a pull request for the
 [installation for real data](../website/book/src/installation/compose-production.md): it moves
-a store of 6.0.0-rc16 to the four database logins, restores it from its dumps, and
-starts a new one.
+a store of 6.0.0-rc16 to the four database logins, restores it from its dumps, gives it new
+secrets after a lost volume, starts a new one, and moves the databases of 6.0.0-rc17 and
+6.0.0-rc18.
 
 The default demographic definitions under `deploy/definitions/` ride every
 release as well, one asset per `.adls` file with a `.sha256sum` beside it

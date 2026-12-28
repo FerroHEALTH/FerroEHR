@@ -28,12 +28,15 @@ chmod 700 .
 mkdir -p secrets
 curl -fsSLO https://github.com/FerroHEALTH/FerroEHR/releases/latest/download/docker-compose.production.yml
 curl -fsSLO https://github.com/FerroHEALTH/FerroEHR/releases/latest/download/ferroehr.production.toml
-cat > .env <<'ENV'
+[ -e .env ] || cat > .env <<'ENV'
 COMPOSE_FILE=docker-compose.production.yml
 FERROEHR_HOST=ehr.example.org
 FERROEHR_BIND_HOST=0.0.0.0
 ENV
 ```
+
+A `.env` file that is there already stays as it is. Add the three lines above to it
+yourself: without `COMPOSE_FILE`, the commands on this page reach the file of the quickstart.
 
 `latest` is the newest full release. For a release candidate, write its tag in the
 address, as in `releases/download/v6.0.0-rc18/`.
@@ -93,7 +96,8 @@ own, set `url_file` in `[database.party]` and `[database.audit]`, and take the g
 ## Move a store of the quickstart
 
 A store that ran on `docker-compose.yml` moves where it stands, and keeps its data.
-CI does it with a store of 6.0.0-rc16. The server is down meanwhile.
+CI does it with a store of 6.0.0-rc16, and moves the empty databases of 6.0.0-rc17 and
+6.0.0-rc18 too. The server is down meanwhile.
 
 Make a [backup](../database-operations.md#dump-each-domain-separately) first, and try it.
 Then stop the stack in the directory of the old file. Leave `-v` out, since it deletes
@@ -104,7 +108,8 @@ the data:
 docker compose down
 ```
 
-In the same directory, fetch the files and fill them in, as [above](#install). To keep the
+In the same directory, fetch the files and fill them in, as [above](#install). An `.env` of
+the quickstart is kept, so add the three lines to it. To keep the
 id the system writes into each record, add the old one to `.env`, which is `localhost` for
 the quickstart: `FERROEHR__API__SYSTEM_ID=localhost`. Then start the database alone, make
 the four logins in it, and start the rest:
@@ -116,8 +121,10 @@ docker compose exec -T ferroehr-postgres ferroehr-db-logins
 docker compose up --wait
 ```
 
-`ferroehr-db-logins` hands the schemas to `ferroehr_migrator` and removes the old login.
-It does all of it or nothing, and you can run it again. When it is not run, the migration
+`ferroehr-db-logins` first looks whether each new login can do its work, then hands the
+schemas to `ferroehr_migrator` and removes the old login. It does all of it or nothing, and
+you can run it again. When it refuses, it says why, and the store is as it was
+([Move a store to the four logins](../database-operations.md#move-a-store-to-the-four-logins)). When it is not run, the migration
 fails and the server does not start. The patient index of the quickstart is a trial of its
 own and does not move: a record names its patient by the pseudonym that index made.
 
@@ -157,6 +164,30 @@ A dump of a quickstart store names its old login, so restore it with the
 [quickstart's file](../database-operations.md#restoring) and move the store afterwards.
 [Restoring](../database-operations.md#restoring) also says what to check before you let
 people in, and what was withdrawn after the backup and has to be withdrawn again.
+
+## A volume with secrets is lost
+
+`docker compose up` then stops at `ferroehr-db-secrets`, and its log names what is missing:
+
+```shell
+docker compose logs ferroehr-db-secrets
+```
+
+The store still has the old passwords, so nothing new is made by itself. If you have a copy of
+the volumes, put it back. If not, make a new set and give it to the store. No data is touched,
+and the server is down meanwhile:
+
+<!-- smoke:production-secrets -->
+```shell
+docker compose down
+docker compose run --rm -T ferroehr-db-secrets --renew
+docker compose up --wait ferroehr-postgres
+docker compose exec -T ferroehr-postgres ferroehr-db-logins
+docker compose up --wait
+```
+
+The same commands replace the passwords and the certificate at any time, for instance when
+somebody has read them. Your own files under `secrets/` are not part of the set.
 
 ## Upgrade
 

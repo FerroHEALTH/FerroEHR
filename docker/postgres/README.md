@@ -60,10 +60,14 @@ script makes none of the above and calls **`ferroehr-db-logins`**. It runs
 `ferroehr_clinical`, `ferroehr_party` and `ferroehr_verifier` as logins, and sets their
 passwords from the files. The superuser owns the database. On a store that ran on a single
 login, `docker compose exec ferroehr-postgres ferroehr-db-logins` hands the schemas over and
-drops the old login, in one transaction.
+drops the old login, in one transaction. It refuses, with nothing changed, a store on which
+the new logins could not do their work.
 
 **`ferroehr-db-secrets`** makes those files, the connection URLs of the server and the
 database's certificate, once. `docker-compose.production.yml` runs it before the database.
+The set has an id, which `ferroehr-db-logins` writes to `ferroehr-db-secrets` on the data
+volume. A start that finds a store without its set stops and names what is missing;
+`ferroehr-db-secrets --renew` makes a new set.
 
 ## Init-scripts only — NO baked migration state (policy)
 

@@ -99,8 +99,11 @@ interface and bypasses the host firewall"
   # merges the two definitions, and restating `security_opt` there is not merely
   # redundant — it makes `docker compose config` fail with "items at 0 and 1 are
   # equal", because list-valued keys concatenate.
+  #
+  # docker-compose.production.yml is no overlay: it stands alone and inherits
+  # nothing, so every service of it declares the floor itself.
   base_services=""
-  if [[ "$f" != "./docker-compose.yml" ]] && [[ -f docker-compose.yml ]]; then
+  if [[ "$f" != "./docker-compose.yml" && "$f" != "./docker-compose.production.yml" ]] && [[ -f docker-compose.yml ]]; then
     base_services=$(awk '
       /^services:/ { in_services = 1; next }
       /^[a-z]/     { in_services = 0 }

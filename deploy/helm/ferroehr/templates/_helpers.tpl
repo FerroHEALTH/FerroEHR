@@ -197,14 +197,15 @@ true
 Refuses values that do not name the database logins: one Secret for each of the
 four, or `database.singleCredential` and none beside it. A values file written
 for the single login of an earlier chart is refused here, and the message says
-what to set.
+what to set. So is a verifier for a server that applies its migrations, and one
+Secret under the name of two logins.
 */}}
 {{- define "ferroehr.databaseLogins" -}}
 {{- $db := .Values.database -}}
 {{- $job := .Values.migrations.job -}}
 {{- if $db.singleCredential -}}
 {{- $named := list -}}
-{{- range $domain := list "clinical" "party" -}}
+{{- range $domain := list "clinical" "party" "audit" -}}
 {{- $dsn := index $db $domain -}}
 {{- range $key := list "existingSecret" "url" "migrateExistingSecret" "verifyExistingSecret" -}}
 {{- if get $dsn $key -}}{{- $named = append $named (printf "database.%s.%s" $domain $key) -}}{{- end -}}
@@ -218,6 +219,7 @@ what to set.
 {{- fail (printf "database.singleCredential=true runs everything on the one login of database.existingSecret, and these values name another login too: %s. Drop them, or drop database.singleCredential to run on separate logins." (join ", " $named)) -}}
 {{- end -}}
 {{- else -}}
+{{- $applies := eq (dig "database" "migrations" "verify" .Values.config) "apply" -}}
 {{- $missing := list -}}
 {{- if not (or $db.existingSecret $db.url $db.clinical.existingSecret $db.clinical.url) -}}
 {{- $missing = append $missing "database.existingSecret (the login ferroehr_clinical)" -}}
@@ -225,7 +227,9 @@ what to set.
 {{- if not (or $db.party.existingSecret $db.party.url) -}}
 {{- $missing = append $missing "database.party.existingSecret (the login ferroehr_party)" -}}
 {{- end -}}
-{{- if not (or $db.verifyExistingSecret $db.migrateExistingSecret $db.migrateUrl) -}}
+{{- if and $applies (not (or $db.migrateExistingSecret $db.migrateUrl)) -}}
+{{- $missing = append $missing "database.migrateExistingSecret (the login ferroehr_migrator, since config.database.migrations is apply)" -}}
+{{- else if not (or $db.verifyExistingSecret $db.migrateExistingSecret $db.migrateUrl) -}}
 {{- $missing = append $missing "database.verifyExistingSecret (the login ferroehr_verifier)" -}}
 {{- end -}}
 {{- if and $job.enabled (not $job.existingSecret) -}}
@@ -233,6 +237,30 @@ what to set.
 {{- end -}}
 {{- if $missing -}}
 {{- fail (printf "the database has separate logins, each with a Secret that holds its DSN, and these values do not name: %s. The file separate-logins.sql of the release makes the logins, on a new database and on one that ran on a single login (https://ferroehr.eu/docs/latest/installation/kubernetes.html#the-four-database-logins). For a trial without patient data on one login, set database.singleCredential=true." (join ", " $missing)) -}}
+{{- end -}}
+{{- if $applies -}}
+{{- $verifiers := list -}}
+{{- if $db.verifyExistingSecret -}}{{- $verifiers = append $verifiers "database.verifyExistingSecret" -}}{{- end -}}
+{{- range $domain := list "clinical" "party" "audit" -}}
+{{- if (index $db $domain).verifyExistingSecret -}}{{- $verifiers = append $verifiers (printf "database.%s.verifyExistingSecret" $domain) -}}{{- end -}}
+{{- end -}}
+{{- if $verifiers -}}
+{{- fail (printf "config.database.migrations=apply lets the server apply the migrations, and these values give it a login that can only read which ran: %s. Drop config.database.migrations, so that the migration Job applies them, or drop these values." (join ", " $verifiers)) -}}
+{{- end -}}
+{{- end -}}
+{{- $logins := dict -}}
+{{- range $login := list
+      (list "database.existingSecret" $db.existingSecret $db.existingSecretKey)
+      (list "database.party.existingSecret" $db.party.existingSecret $db.party.existingSecretKey)
+      (list "database.verifyExistingSecret" $db.verifyExistingSecret $db.verifyExistingSecretKey)
+      (list "migrations.job.existingSecret" $job.existingSecret $job.existingSecretKey) -}}
+{{- if index $login 1 -}}
+{{- $place := printf "%s/%s" (index $login 1) (index $login 2) -}}
+{{- if hasKey $logins $place -}}
+{{- fail (printf "%s and %s name the same key of the same Secret (%s), and each is the DSN of a login of its own. Give each login its own Secret, or its own key." (get $logins $place) (index $login 0) $place) -}}
+{{- end -}}
+{{- $_ := set $logins $place (index $login 0) -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- end }}

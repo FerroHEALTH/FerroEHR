@@ -200,7 +200,8 @@ the clinical DSN is, so no credential enters the pod's environment:
 database:
   existingSecret: ferroehr-db                 # postgres://ferroehr_clinical:…
   party:
-    existingSecret: ferroehr-db-party         # postgres://ferroehr_party:…  verifyExistingSecret: ferroehr-db-verify    # postgres://ferroehr_verifier:…
+    existingSecret: ferroehr-db-party         # postgres://ferroehr_party:…
+  verifyExistingSecret: ferroehr-db-verify    # postgres://ferroehr_verifier:…
 migrations:
   job:
     existingSecret: ferroehr-db-migrate       # postgres://ferroehr_migrator:…, in the Job alone
@@ -239,6 +240,77 @@ demonstrates the schema separation and exercises the boot self-check. It is
 **not** the credential separation, and not the form for patient data:
 [Docker Compose for real data](installation/compose-production.md) is.
 
+### Move a store to the four logins
+
+`separate-logins.sql` of the release makes the four logins, on an empty database and on a
+store that ran on one login ([Compose](installation/compose-production.md#move-a-store-of-the-quickstart),
+[Kubernetes](installation/kubernetes.md#move-a-store-that-ran-on-one-login)). It hands the
+schemas to `ferroehr_migrator` and drops the old login, so it first looks whether that can
+end well. When it cannot, it stops with the reason and changes nothing:
+
+| It says | What to do |
+|---|---|
+| the server could not work on the new logins | [A store made without the roles](#a-store-made-without-the-roles) |
+| a name such as `ferroehr_clinical` owns the schemas | rename that login, then the same section |
+| the schemas belong to the first superuser | the store came from a dump restored without `--role`: [restore](#restoring) it again |
+| the old login is in use in another database | give what it owns there to another role first |
+| no superuser | [Without a superuser](#without-a-superuser) |
+
+#### A store made without the roles
+
+The migrations grant each role its rights only when the role exists. A store that a login
+without `CREATEROLE` made, on a server where nobody made the roles, has none of these rights,
+and no later migration gives them. An empty database that the same release prepares has them
+all, so copy them from there.
+
+The commands need a superuser and the client programs of the server's own version. Set
+`PGHOST` and `PGUSER`, stop FerroEHR and make a backup. If the old login itself has the name of one
+of the roles, rename it now, for instance with
+`ALTER ROLE ferroehr_clinical RENAME TO ferroehr_before`. Then make the roles and the empty
+database:
+
+<!-- smoke:rights-database -->
+```shell
+createdb ferroehr_rights
+psql --dbname=ferroehr_rights --file=separate-logins.sql
+```
+
+Give `ferroehr_migrator` a password (`\password ferroehr_migrator` in `psql`), and run
+`ferroehr db migrate` against `ferroehr_rights` on that login, as in [Applying
+migrations](#applying-migrations). Use the release that served the store last. Then copy the
+rights, and move the store:
+
+<!-- smoke:rights-copy -->
+```shell
+pg_dump --dbname=ferroehr_rights --format=custom --schema-only --strict-names \
+  --schema=clinical --schema=clinical_door --schema=ext --schema=audit \
+  --schema=party --schema=party_door --file=rights.dump
+pg_restore --list rights.dump | grep -E '^[0-9]+; [0-9]+ [0-9]+ (DEFAULT )?ACL ' > rights.list
+pg_restore --dbname=ferroehr --single-transaction --use-list=rights.list rights.dump
+dropdb ferroehr_rights
+psql --dbname=ferroehr --file=separate-logins.sql
+```
+
+The dump holds rights and no data. CI runs these commands on a store that a login without
+`CREATEROLE` made (`docker/production-test.sh`).
+
+#### Without a superuser
+
+A managed service gives you an administrator who is no superuser, and PostgreSQL lets nobody
+else hand over what another login owns. So a store does not move there where it stands. It
+moves through a dump into a new database:
+
+1. As an administrator with `CREATEROLE`, make an empty database that you own, and run
+   `separate-logins.sql` in it. Then run `GRANT ferroehr_migrator TO CURRENT_USER`.
+2. [Restore](#restoring) your dumps into it with `--no-owner --no-privileges
+   --role=ferroehr_migrator`.
+3. Copy the rights from an empty database as [above](#a-store-made-without-the-roles), with
+   `--role=ferroehr_migrator` on the `pg_restore` command.
+4. Run `separate-logins.sql` in the new database once more: it stops when a right is missing.
+
+FerroEHR's tests do not cover a managed service. Keep the old database until the server has
+run on the new one.
+
 ### Which of these postures is exercised, and which is not
 
 A recommendation nothing runs is a guess. This is what the suites cover.
@@ -268,7 +340,9 @@ Exercised against a real PostgreSQL 19:
   moved to it, and that store restored from its dumps
   (`docker/production-test.sh`), and the same move under the chart (probe
   P-K8S-PROD-LOGINS). Each serving login is refused a change of the schema and
-  the other domain's data.
+  the other domain's data. Databases that 6.0.0-rc17 and 6.0.0-rc18 prepared move
+  too, and a store made without the roles is refused, unchanged, until it has its
+  rights.
 - The compose stack's grant boundary read back from the running database by
   `scripts/deploy-probe.sh`, which also records that the stack is
   single-credential by design.

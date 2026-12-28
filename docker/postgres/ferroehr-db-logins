@@ -48,4 +48,11 @@ done
 if [[ -s "$PASSWORDS/$SUPERUSER" ]]; then
   set_password "$SUPERUSER"
 fi
+# Which set of secrets the store has now, for ferroehr-db-secrets at the next start.
+if [[ -s "$PASSWORDS/made" ]]; then
+  store=/var/lib/postgresql/ferroehr-db-secrets
+  cat "$PASSWORDS/made" > "$store.new"
+  chmod 0444 "$store.new"
+  mv -f "$store.new" "$store"
+fi
 echo "ferroehr-db-logins: '$DATABASE' has its four logins"

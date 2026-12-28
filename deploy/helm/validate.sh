@@ -686,6 +686,8 @@ refusal_registry_gate() {
     "deployment.yaml|no authentication mechanism is configured|${base}|--set config.auth.issuer=null|config.auth.basic.users;config.auth.issuer"
     "_helpers.tpl|these values do not name|${base}|--set database.existingSecret= --set database.party.existingSecret= --set database.verifyExistingSecret= --set migrations.job.existingSecret=|database.existingSecret (the login ferroehr_clinical);database.party.existingSecret;database.verifyExistingSecret;migrations.job.existingSecret;separate-logins.sql;database.singleCredential=true"
     "_helpers.tpl|these values name another login too|${base}|--set database.singleCredential=true|database.party.existingSecret;database.verifyExistingSecret;migrations.job.existingSecret"
+    "_helpers.tpl|a login that can only read which ran|${base}|--set config.database.migrations=apply --set database.migrateExistingSecret=ferroehr-db-migrate|database.verifyExistingSecret;config.database.migrations;migration Job"
+    "_helpers.tpl|name the same key of the same Secret|${base}|--set migrations.job.existingSecret=ferroehr-db|database.existingSecret;migrations.job.existingSecret"
     "deployment.yaml|server.tls.client_auth is|${tls}|--set config.server.tls.client_auth=required|config.server.tls.client_auth;optional"
     "ingress.yaml|ingress.backendTlsAnnotations is empty|${tls}|--set ingress.backendTlsAnnotations=null|ingress.backendTlsAnnotations;nginx.ingress.kubernetes.io/backend-protocol"
     "hpa.yaml|with every target utilisation at 0|${base}|--set autoscaling.enabled=true --set autoscaling.targetCPUUtilizationPercentage=0 --set autoscaling.targetMemoryUtilizationPercentage=0|autoscaling.targetCPUUtilizationPercentage;autoscaling.targetMemoryUtilizationPercentage"
@@ -1355,6 +1357,11 @@ migration_job_gate() {
     || { red "  the serving pod mounts a migrator's Secret: ${shared}"; missing=1; }
   [[ "$(yq -r 'select(.kind == "Job") | .spec.template.spec.volumes[] | select(.name == "migrator-secret") | .projected.sources | length' <<<"$rendered")" -eq 3 ]] \
     || { red "  the Job's migrator volume does not project three Secrets (the shared migrator and two domain migrators)"; missing=1; }
+  # With every domain in one database the Job needs one login, and gets no other.
+  [[ "$(helm template "$RELEASE_NAME" "$CHART_DIR" -n "$NAMESPACE" -f "${CI_DIR}/default-values.yaml" \
+    | yq -o=json -I=0 'select(.kind == "Job")' \
+    | jq -r '[.. | objects | (.secret, .secretRef, .secretKeyRef) // empty | .name // .secretName] | join(" ")')" == ferroehr-db-migrate ]] \
+    || { red "  on one database the Job holds another Secret than the migrator's"; missing=1; }
   rendered="$(helm template "$RELEASE_NAME" "$CHART_DIR" -n "$NAMESPACE" -f "$values" \
     --set serviceAccount.create=false --set serviceAccount.name=operator-account)"
   # The FerroPIX dependency's account is that chart's own (ferropix.serviceAccount).

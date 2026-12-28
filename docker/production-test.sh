@@ -9,7 +9,10 @@
 #   1. a store that 6.0.0-rc16 made on one database login moves to the four
 #      logins, and still answers its records;
 #   2. it is backed up, thrown away and restored;
-#   3. a new installation starts with the shipped configuration.
+#   3. a volume with its secrets is lost, which the start says, and it gets new ones;
+#   4. a new installation starts with the shipped configuration;
+#   5. the databases of 6.0.0-rc17 and 6.0.0-rc18 move, and a store made without
+#      the roles is refused, unchanged, until it has its rights.
 #
 # Each time PostgreSQL has to refuse the logins of the server what they may not
 # do, and the server has to name no shared login.
@@ -34,6 +37,8 @@ WORK="$(mktemp -d)"
 readonly WORK
 readonly ATTACHED="$WORK/attached" ANSWER="$WORK/answer"
 mkdir "$ATTACHED"
+# A PostgreSQL by itself, for the stores that need no server around them.
+readonly STORE="$COMPOSE_PROJECT_NAME-store"
 
 # The stacks of the current directory, with their data.
 throw_away() {
@@ -49,8 +54,10 @@ cleanup() {
   echo "::group::container states and logs"
   docker compose ps --all || true
   docker compose logs --tail 80 || true
+  docker logs --tail 80 "$STORE" 2> /dev/null || true
   echo "::endgroup::"
   throw_away || true
+  docker rm -fv "$STORE" > /dev/null 2>&1 || true
   cd "$ROOT_DIR"
   rm -rf "${WORK:?}"
 }
@@ -61,6 +68,7 @@ source "$ROOT_DIR/docker/follow-book.sh"
 
 readonly START=website/book/src/getting-started.md
 readonly PAGE=website/book/src/installation/compose-production.md
+readonly ROLES=website/book/src/database-operations.md
 
 # https PATH [curl arguments]: asks the server through Caddy.
 https() {
@@ -166,12 +174,59 @@ subject_index = "local"
 TOML
 }
 
+# store IMAGE [docker run arguments]: starts the PostgreSQL by itself, with the
+# current directory at its own path.
+store() {
+  local image="$1"
+  shift
+  STEP="the start of $image"
+  docker rm -fv "$STORE" > /dev/null 2>&1 || true
+  docker run -d --name "$STORE" -e POSTGRES_PASSWORD=probe -v "$PWD:$PWD" -w "$PWD" "$@" "$image" > /dev/null
+  # shellcheck disable=SC2016 # the inner shell expands $0
+  timeout 180 bash -c 'until docker exec "$0" pg_isready -q -h 127.0.0.1 -U postgres; do sleep 1; done' "$STORE"
+}
+
+# in_store COMMAND...: a client program of the PostgreSQL by itself, as its superuser.
+in_store() { docker exec -e PGUSER=postgres "$STORE" "$@"; }
+
+# server_in_store IMAGE COMMAND [NAME=VALUE...]: the server's own command
+# against that PostgreSQL, which asks no password on its loopback.
+server_in_store() {
+  local image="$1" command="$2" setting
+  shift 2
+  local -a settings=(-e FERROEHR__USAGE_REPORT__ENABLED=false)
+  for setting in "$@"; do settings+=(-e "$setting"); done
+  STEP="ferroehr db $command of $image"
+  docker run --rm --network "container:$STORE" "${settings[@]}" "$image" db "$command"
+}
+
+at() { printf 'postgres://%s:probe@127.0.0.1:5432/%s' "$1" "${2:-ferroehr}"; }
+
+# The build under test prepares and verifies the moved store on its logins.
+store_works_on_four() {
+  local when="$1"
+  server_in_store "$APP" migrate "FERROEHR__DATABASE__URL=$(at ferroehr_migrator)"
+  server_in_store "$APP" verify "FERROEHR__DATABASE__URL=$(at ferroehr_clinical)" \
+    "FERROEHR__DATABASE__PARTY__URL=$(at ferroehr_party)" "FERROEHR__DATABASE__MIGRATE_URL=$(at ferroehr_verifier)"
+  STEP="the logins $when"
+  in_store psql -U ferroehr_clinical -d ferroehr -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM clinical.ehr' > /dev/null
+  in_store psql -U ferroehr_party -d ferroehr -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM party.vo_head' > /dev/null
+  [[ "$(owners)" == ferroehr_migrator ]] || fail "the schemas have another owner than the migrator $when: $(owners)"
+}
+
+# Who owns the schemas of the PostgreSQL by itself.
+owners() {
+  in_store psql -d ferroehr -tAc "SELECT string_agg(DISTINCT pg_get_userbyid(nspowner)::text, ',') FROM pg_namespace
+    WHERE nspname IN ('ext', 'clinical', 'party', 'audit', 'clinical_door', 'party_door')"
+}
+
 cd "$ROOT_DIR"
 bash scripts/release/quickstart-files.sh stage "$ATTACHED"
 
 echo "==> A store that $OLDER made on one login"
 BUILT="${FERROEHR_IMAGE:-}" BUILT_POSTGRES="${FERROEHR_POSTGRES_IMAGE:-}"
 readonly BUILT BUILT_POSTGRES
+readonly APP="${BUILT:-ghcr.io/ferrohealth/ferroehr:main}" POSTGRES="${BUILT_POSTGRES:-ghcr.io/ferrohealth/ferroehr-postgres:main}"
 unset FERROEHR_IMAGE FERROEHR_POSTGRES_IMAGE
 mkdir "$WORK/site"
 cd "$WORK/site"
@@ -190,7 +245,11 @@ echo "==> It moves to the four logins"
 follow "$PAGE" production-stop
 [[ -z "$BUILT" ]] || export FERROEHR_IMAGE="$BUILT"
 [[ -z "$BUILT_POSTGRES" ]] || export FERROEHR_POSTGRES_IMAGE="$BUILT_POSTGRES"
+# The site has a .env of its own, which the page leaves alone.
+echo 'FERROEHR_DB_MEM=3G' > .env
 follow "$PAGE" production-files
+[[ "$(cat .env)" == 'FERROEHR_DB_MEM=3G' ]] || fail "the page overwrites the .env of the site"
+printf '%s\n' COMPOSE_FILE=docker-compose.production.yml FERROEHR_HOST=ehr.example.org FERROEHR_BIND_HOST=0.0.0.0 >> .env
 quickstart_people
 follow "$PAGE" production-move
 is_kept "after the move"
@@ -205,6 +264,23 @@ throw_away
 follow "$PAGE" production-restore
 is_kept "after the restore"
 logins_are_apart "after the restore"
+
+echo "==> A volume with secrets is lost"
+for lost in db-server-urls db-passwords; do
+  STEP="the loss of $lost"
+  docker compose down
+  docker volume rm "${COMPOSE_PROJECT_NAME}_$lost"
+  if docker compose up --wait > "$ANSWER" 2>&1; then fail "the installation starts without $lost"; fi
+  docker compose logs ferroehr-db-secrets > "$ANSWER" 2>&1
+  says "a volume with secrets is lost" "the start does not say that $lost is lost"
+  if [[ "$lost" == db-passwords ]]; then
+    [[ -z "$(docker compose run --rm -T --entrypoint ls ferroehr-db-secrets /secrets/passwords)" ]] \
+      || fail "the start made passwords for a store that has others"
+  fi
+  follow "$PAGE" production-secrets
+  is_kept "with new secrets after the loss of $lost"
+done
+logins_are_apart "after new secrets"
 throw_away
 
 echo "==> A new installation"
@@ -232,5 +308,51 @@ docker compose down
 docker compose up --wait
 docker compose exec -T ferroehr-postgres sha256sum /etc/ferroehr-db-passwords/ferroehr_clinical > "$WORK/after"
 cmp -s "$WORK/before" "$WORK/after" || fail "a second start made other passwords"
+throw_away
+
+mkdir "$WORK/stores"
+cd "$WORK/stores"
+cp "$ATTACHED/separate-logins.sql" .
+for older in 6.0.0-rc17 6.0.0-rc18; do
+  echo "==> The database of $older moves"
+  store "ghcr.io/ferrohealth/ferroehr-postgres:$older"
+  server_in_store "ghcr.io/ferrohealth/ferroehr:$older" migrate "FERROEHR__DATABASE__URL=postgres://ferroehr:ferroehr@127.0.0.1:5432/ferroehr"
+  STEP="the move of $older"
+  in_store psql --dbname=ferroehr --file=separate-logins.sql
+  # A second run changes nothing.
+  in_store psql --dbname=ferroehr --file=separate-logins.sql
+  store_works_on_four "after the move of $older"
+done
+
+echo "==> A store made without the roles"
+store "$POSTGRES" --tmpfs /docker-entrypoint-initdb.d
+in_store psql -v ON_ERROR_STOP=1 -c 'CREATE ROLE site LOGIN' -c 'CREATE DATABASE ferroehr OWNER site'
+server_in_store "$APP" migrate "FERROEHR__DATABASE__URL=$(at site)"
+STEP="the refusal of a store without the roles"
+if in_store psql --dbname=ferroehr --file=separate-logins.sql > "$ANSWER" 2>&1; then
+  fail "a store without the roles moves, and the server has no rights in it"
+fi
+says "nothing is changed: the server could not work on the new logins" "the refusal does not name its reason"
+if in_store psql -U site --dbname=ferroehr --file=separate-logins.sql > "$ANSWER" 2>&1; then
+  fail "a login that is no superuser moves a store"
+fi
+says "nothing is changed: site is no superuser" "the refusal does not say that a superuser is needed"
+[[ "$(owners)" == site ]] || fail "a refused move changed the owner of the schemas"
+[[ "$(in_store psql -tAc "SELECT count(*) FROM pg_roles WHERE rolname LIKE 'ferroehr%'")" == 0 ]] || fail "a refused move left roles behind"
+# The commands of the page run the client programs of that PostgreSQL.
+# shellcheck disable=SC2329 # the page's commands call them
+{
+psql() { in_store psql "$@"; }
+createdb() { in_store createdb "$@"; }
+dropdb() { in_store dropdb "$@"; }
+pg_dump() { in_store pg_dump "$@"; }
+pg_restore() { in_store pg_restore "$@"; }
+}
+follow "$ROLES" rights-database
+server_in_store "$APP" migrate "FERROEHR__DATABASE__URL=$(at ferroehr_migrator ferroehr_rights)"
+follow "$ROLES" rights-copy
+unset -f psql createdb dropdb pg_dump pg_restore
+store_works_on_four "after the rights were copied"
+[[ "$(in_store psql -tAc "SELECT count(*) FROM pg_roles WHERE rolname = 'site'")" == 0 ]] || fail "the old login is still there"
 
 echo "==> Production test passed"
