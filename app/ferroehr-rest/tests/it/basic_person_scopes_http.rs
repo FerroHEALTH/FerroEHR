@@ -25,7 +25,7 @@ use serde_json::{Value, json};
 use crate::access_evaluator_http::directive;
 use crate::access_log_reads_http::{
     BASIC_CHILD, BASIC_PARENT, BASIC_STAFF, Fixture, STAFF, entries, fixture, fixture_gated, get,
-    log_of, root,
+    log_of,
 };
 use crate::basic_binding_http::{capability, granted_over, named};
 use crate::common::{self, BASE, EXT};
