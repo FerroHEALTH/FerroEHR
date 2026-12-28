@@ -145,7 +145,7 @@ pub(crate) async fn commit_version_set(
         if let Change::Create { kind, body, .. } | Change::Modify { kind, body, .. } = change
             && *kind == Kind::EhrStatus
         {
-            status_commits.extend(SubjectColumns::of_body(body));
+            status_commits.push(SubjectColumns::of_body(body)?);
         }
     }
 

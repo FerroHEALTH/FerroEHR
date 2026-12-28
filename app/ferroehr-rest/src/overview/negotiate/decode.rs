@@ -237,18 +237,22 @@ pub(crate) fn canonical_json_refusal(json: &str, error: &JsonParseError) -> ApiE
     }
 }
 
-/// Optional RM-typed body (empty → `None`).
+/// [`rm_content`] of an optional body (empty → `None`).
 ///
 /// # Errors
-/// As [`rm_value`], for a non-empty body.
-pub(crate) fn optional_rm_value<T>(headers: &HeaderMap, body: &Bytes) -> Result<Option<T>, ApiError>
+/// As [`rm_content`], for a non-empty body.
+pub(crate) fn optional_rm_content<T>(
+    headers: &HeaderMap,
+    body: &Bytes,
+    rm_type: &str,
+) -> Result<Option<Content<T>>, ApiError>
 where
     T: FromXml + DeserializeOwned,
 {
     if body.is_empty() {
         return Ok(None);
     }
-    Ok(Some(rm_value::<T>(headers, body)?))
+    rm_content(headers, body, rm_type).map(Some)
 }
 
 /// A JSON-only write op accepts only canonical JSON on the wire.

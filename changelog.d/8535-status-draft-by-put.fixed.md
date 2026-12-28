@@ -1,0 +1,1 @@
+- `PUT /ehr/{ehr_id}/ehr_status`, `POST /ehr` and `PUT /ehr/{ehr_id}` accept an `EHR_STATUS` that lacks a mandatory value when `openehr-version` states the lifecycle state `553` (incomplete) or `801` (abandoned), as a CONTRIBUTION does. They refused it. A status in any other state still has to be complete, and wrong content is refused in every state.

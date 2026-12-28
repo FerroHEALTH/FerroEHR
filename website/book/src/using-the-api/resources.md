@@ -364,12 +364,10 @@ version id that is not the latest returns **409**.
 >   unaffected.
 > - **`553|incomplete|` relaxes what a commit must contain.** Content
 >   committed as `incomplete` may leave mandatory attributes absent and
->   `1..*` containers empty, for compositions, folders, and demographic
->   parties and relationships alike. Everything else is still checked: types,
->   terminology codes, patterns and archetype constraints. Missing content is
->   allowed here; *wrong* content is still rejected **422**. The
->   `EHR_STATUS` resource is the one exception: it does not accept the
->   `incomplete` state.
+>   `1..*` containers empty, for compositions, folders, the `EHR_STATUS`, and
+>   demographic parties and relationships alike. Everything else is still
+>   checked: types, terminology codes, patterns and archetype constraints.
+>   Missing content is allowed here; *wrong* content is still rejected **422**.
 
 ### Composition version history
 

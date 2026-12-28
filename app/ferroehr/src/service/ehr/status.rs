@@ -28,6 +28,7 @@ use sqlx::PgConnection;
 
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
+use crate::service::content::Content;
 use crate::service::version_update::WriteRequest;
 use crate::service::write::{Materials, Resolved, first_attempt};
 use crate::storage::access_projection::EhrSubject;
@@ -198,7 +199,7 @@ pub(crate) struct SubjectColumns {
 
 impl SubjectColumns {
     /// The columns of a typed `EHR_STATUS`.
-    pub(crate) fn of_typed(status: &EhrStatus) -> Self {
+    fn of_typed(status: &EhrStatus) -> Self {
         let subject = status.subject.external_ref.as_deref().map(|external| {
             let id = crate::validation::versioned::object_id_value(&external.id).to_owned();
             (id, external.namespace.clone())
@@ -228,12 +229,17 @@ impl SubjectColumns {
         }
     }
 
-    /// The columns of an `EHR_STATUS` commit body; `None` for another kind.
-    pub(crate) fn of_body(body: &Body) -> Option<Self> {
+    /// The columns of an `EHR_STATUS` commit body.
+    ///
+    /// # Errors
+    /// [`ServiceError::Internal`] for the body of another kind.
+    pub(crate) fn of_body(body: &Body) -> Result<Self, ServiceError> {
         match body {
-            Body::EhrStatus(status) => Some(Self::of_typed(status)),
-            Body::Canonical(canonical) => Some(Self::of_canonical(canonical)),
-            _ => None,
+            Body::EhrStatus(status) => Ok(Self::of_typed(status)),
+            Body::Canonical(canonical) => Ok(Self::of_canonical(canonical)),
+            _ => Err(ServiceError::exception(
+                "the body of an EHR_STATUS version is of another kind",
+            )),
         }
     }
 
@@ -296,8 +302,23 @@ impl FerroEhrService {
     pub async fn replace_ehr_status(
         &self,
         an_ehr_id: EhrId,
-        mut request: WriteRequest<EhrStatus>,
+        request: WriteRequest<EhrStatus>,
     ) -> Result<ResourceMeta, ServiceError> {
+        self.replace_ehr_status_content(an_ehr_id, request.map(Content::Read))
+            .await
+    }
+
+    /// [`Self::replace_ehr_status`] of the content its door read, which a draft
+    /// may lack mandatory values of.
+    ///
+    /// # Errors
+    /// As [`Self::replace_ehr_status`].
+    pub async fn replace_ehr_status_content(
+        &self,
+        an_ehr_id: EhrId,
+        request: WriteRequest<Content<EhrStatus>>,
+    ) -> Result<ResourceMeta, ServiceError> {
+        let mut request = request.into_body(Kind::EhrStatus)?;
         let tags = std::mem::take(&mut request.tags);
         // NOTE: the ITS-REST wire replaces the whole EHR_STATUS in one PUT; a
         // mismatch → 412.
@@ -306,10 +327,10 @@ impl FerroEhrService {
         // their refusals surface after the `If-Match` check, in pre-check order.
         let resolved = self.resolve_write(&request, change_type::MODIFICATION, "EHR_STATUS update");
         let preceding = request.preceding;
-        let promoted = SubjectColumns::of_typed(&request.data);
+        let mut content = request.data;
+        let promoted = SubjectColumns::of_body(&content)?;
         let subject = promoted.subject();
         let digest = self.care_subject_digest(subject.as_ref());
-        let mut content = Body::from(request.data);
         // A valid body's large media go to the blob store before a connection is held.
         let validated = match &resolved {
             Ok(parts) => Some(
