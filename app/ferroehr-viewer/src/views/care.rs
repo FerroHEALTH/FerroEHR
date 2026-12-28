@@ -107,7 +107,7 @@ impl Judged {
     }
 }
 
-/// An identifier with who issued it (RM 1.2.0 data_types, `DV_IDENTIFIER`).
+/// An identifier with who issued it (RM 1.2.0 `data_types`, `DV_IDENTIFIER`).
 #[derive(Clone, PartialEq, Eq, Serialize)]
 pub struct Identified {
     /// The issuer of the identifier.

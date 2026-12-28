@@ -93,7 +93,9 @@ pub async fn show(
     );
     let record = header(head)?;
     let left_out = match (&version, &history) {
-        (Ok(held), Ok(history)) => left_out(&cdr, &credential, ehr_id, (&uid, held), history).await,
+        (Ok(newest), Ok(history)) => {
+            left_out(&cdr, &credential, ehr_id, (&uid, newest), history).await
+        }
         _ => Vec::new(),
     };
     let composition = shown(&uid, version)?;
