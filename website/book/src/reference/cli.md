@@ -33,6 +33,7 @@ Commands:
   audit-delivery  The delivery of the audit records to the configured sinks
   ehr-access      The access settings of an EHR: repair ones that do not parse
   party           The demographic parties: physically delete one
+  recovery        After a restore, do again what was withdrawn between the backup and the loss
   party-binding   The party binding side table: `refill` it after a mapping change
   pmir            The PMIR feed: the messages refused, the patients read back and the merges that were undone
   report          Write a redacted report of what this deployment runs (build, features, specification pins, migration level, posture, licence, manufacturer and configuration), the file a complaint or an incident report attaches
@@ -1164,6 +1165,60 @@ Options:
 
       --set <KEY=VALUE>
           One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr recovery`
+
+```text
+After a restore, do again what was withdrawn between the backup and the loss
+
+Usage: ferroehr recovery [OPTIONS] <COMMAND>
+
+Commands:
+  replay  Do again what was withdrawn between the backup and the loss, and print how each act stands as JSON. It exits 0 only when nothing is left for a person and `--heard-until` accepts the last instant the record covers. It can be run again at any time
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
+## `ferroehr recovery replay`
+
+```text
+Do again what was withdrawn between the backup and the loss, and print how each act stands as JSON. It exits 0 only when nothing is left for a person and `--heard-until` accepts the last instant the record covers. It can be run again at any time
+
+Usage: ferroehr recovery replay [OPTIONS] --since <INSTANT> --operator <NAME>
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --record <FILE>
+          The file with the audit repository's answers, one FHIR R4 `Bundle` after another; `-` reads standard input
+          
+          [default: -]
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+      --since <INSTANT>
+          The instant from which the repository was asked. It is refused when the restored database ends before it
+
+      --heard-until <INSTANT>
+          The last instant the repository heard the lost server, as an earlier run printed it: nobody can say what was withdrawn after it, and you accept that
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
 
   -h, --help
           Print help

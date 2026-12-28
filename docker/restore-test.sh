@@ -169,6 +169,9 @@ cd "$ROOT_DIR"
 bash scripts/release/quickstart-files.sh stage "$ATTACHED"
 
 echo "==> A hospital with two patients"
+# The list is asked for from a moment before the backup.
+# shellcheck disable=SC2034 # the blocks of the page read it
+SINCE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 cd "$SITE"
 follow "$START" start
 follow "$START" template
@@ -199,8 +202,6 @@ follow "$BACKUP" backup
 cp -R backups "$WORK/saved"
 
 echo "==> A record is erased after the backup, and the audit repository knows"
-# shellcheck disable=SC2034 # the block of the page reads it
-SINCE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 erase "$ERASED_EHR"
 # The first patient objects to the use of the record for research (GDPR Art. 21).
 jq -nc --arg ehr "$FIRST_EHR" '{ehr_id: $ehr, objected: true}' | curl -fsS -o /dev/null -u ferroehr:ferroehr \
@@ -213,11 +214,12 @@ REPOSITORY="${REST/http:\/\//http://ferroehr:ferroehr@}/fhir/r4"
 # commit is confirmed, a moment after the answer.
 for _ in {1..30}; do
   follow "$BACKUP" restore-withdrawn
-  if grep -qF "$ERASED_EHR" "$ANSWER" && grep -qF research-objection "$ANSWER"; then break; fi
+  if grep -qF "$ERASED_EHR" withdrawn.json && grep -qF research-objection withdrawn.json; then break; fi
   sleep 1
 done
-says "$ERASED_EHR" "the list of withdrawals does not name the erased record"
-grep -F research-objection "$ANSWER" | grep -cF "$(pseudonym_of "$FIRST")" > /dev/null || fail "the list of withdrawals does not name the patient who objected"
+grep -qF "$ERASED_EHR" withdrawn.json || fail "the list of withdrawals does not name the erased record"
+grep -qF research-objection withdrawn.json || fail "the list of withdrawals does not name the objection"
+cp withdrawn.json "$WORK/withdrawn.json"
 echo "==> The machine is gone"
 throw_away
 rm -r "${SITE:?}"
@@ -263,8 +265,17 @@ is_found "$SECOND" "$SECOND_EHR" "after the restore"
 
 echo "==> The erased record is back, and is erased again"
 [[ "$(answers "$ERASED_EHR")" == 200 ]] || fail "the backup held no record to erase again"
-erase "$ERASED_EHR"
+cp "$WORK/withdrawn.json" .
+# The last moment the repository heard the server is not accepted yet.
+if (
+  follow "$BACKUP" restore-replay
+); then
+  fail "the replay calls a list whole that nobody accepted the end of"
+fi
+says "$ERASED_EHR" "the replay does not name the erased record"
 [[ "$(answers "$ERASED_EHR")" == 404 ]] || fail "the erased record is still there"
+curl -fsS -u ferroehr:ferroehr -G "$EXT/admin/research-objection" -d "ehr_id=$FIRST_EHR" > "$ANSWER"
+expect ".objected" "the objection of the first patient is not back"
 
 echo "==> A record goes on after the restore"
 tar -xzf "$ATTACHED/quickstart-examples.tar.gz"

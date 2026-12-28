@@ -751,40 +751,67 @@ erased may not live on because of a restore.
 
 FerroEHR's own log of these acts is in the database you lost. An external audit
 repository has them, when you run one ([Sinks](audit.md#sinks)): it receives a
-record of each act as it happens. With `REPOSITORY` its FHIR address and `SINCE`
-the moment of the backup, such as `2026-12-24T01:00:00Z`, this lists them with the
-time, the act and the ids the record names, a patient by the pseudonym:
+record of each act as it happens. Ask it for them with `REPOSITORY`, its FHIR
+address, and `SINCE`, a moment before the backup, such as `2026-12-24T00:00:00Z`.
+The last line asks for its newest record, which says until when it heard the lost
+server:
 
 <!-- smoke:restore-withdrawn -->
 ```shell
+ask() { curl --fail-with-body -sS -G "$REPOSITORY/AuditEvent" "$@"; }
 for acts in \
   "entity.identifier=ehr-delete:ehr-wide,ehr-access:ehr-wide,restriction:ehr-wide,research-objection:ehr-wide" \
-  "subtype=admin_ehr_delete,admin_party_delete,admin_restrict_processing,admin_lift_restriction,role_update,role_delete,person_update,scim_user_delete,scim_user_patch,scim_user_replace"; do
-  curl --fail-with-body -sS -G "$REPOSITORY/AuditEvent" \
-    --data-urlencode "date=ge$SINCE" --data-urlencode "$acts" -d outcome=0 -d _count=1000
-done | jq -r '.entry[]?.resource
-  | [.recorded, (.subtype[]?.code), (.entity[]?.what | .identifier.value? // .reference? // empty)] | @tsv'
+  "subtype=admin_ehr_delete,admin_party_delete,admin_restrict_processing,admin_lift_restriction,admin_access_log_erase,ehr_access_update" \
+  "subtype=role_update,role_delete,person_update,person_delete,agent_update,agent_delete,group_update,group_delete,organisation_update,organisation_delete,party_relationship_update,party_relationship_delete" \
+  "subtype=scim_user_delete,scim_user_patch,scim_user_replace,scim_group_delete,scim_group_patch,scim_group_replace"; do
+  ask --data-urlencode "date=ge$SINCE" --data-urlencode "$acts" -d outcome=0 -d _count=1000
+done > withdrawn.json
+ask --data-urlencode "date=ge$SINCE" -d _sort=-date -d _count=1 | jq -c '.entry[].resource' >> withdrawn.json
 ```
 
-- **An erased record or party** is erased again with
-  `DELETE /ferroehr/rest/openehr/v1/admin/ehr/{ehr_id}` or
-  `ferroehr party delete`.
-- **An opt-out or another access setting** (`ehr-access`), **a restriction and an
-  objection:** the repository says for which patient, for which
-  document when it was about one, and when, and not what the
-  patient asked for. Take that from the request you keep, and set it again
-  ([Legal marks](operations-admin-apis.md#legal-marks-restriction-objection-and-retention)).
-- **An ended grant or role** is a change of a role, a person or a user. Look at each
-  one listed and end it again.
-- **FerroPIX** keeps its own list of merges, and FerroSMART its own audit records.
+Start the restored server where nobody can reach it but you, and give it that
+list:
+
+<!-- smoke:restore-replay -->
+```shell
+docker compose run --rm --no-deps -T ferroehr recovery replay \
+  --since "$SINCE" --operator "$(id -un)" < withdrawn.json
+```
+
+It does again what the record says in full, and prints each act with how it
+stands: `done`, `already_done`, `not_in_store` when the backup never held it, or
+`by_hand` with what is left to do. You can run it as often as you like.
+
+- **Done for you:** the erasure of a record or a party, the deletion of a role, a
+  grant's holder or a relationship, an objection to research and its withdrawal,
+  and the lift of a restriction.
+- **By hand:** an opt-out or another access setting, a restriction (it needs its
+  ground), a changed role, person or user, and an erased entry of the access log.
+  The repository says whose it was and when, never what the patient asked for. Take
+  that from the request you keep
+  ([Legal marks](operations-admin-apis.md#legal-marks-restriction-objection-and-retention)),
+  and run the command again: it finds what you did.
+
+**Let people in only when the command exits 0.** It does so when nothing is left by
+hand and you accept, with `--heard-until`, the last moment the repository heard the
+lost server. Nobody can say what was withdrawn after that moment, so compare it with
+the moment of the loss. The command does nothing at all with a list that has a
+gap it can see: a page you did not fetch, a refused search, a list of another server,
+or one that starts after the restored database ends.
+
+It cannot see a record the repository never took. Look at
+`ferroehr audit-delivery list` on the running server from time to time: a refused
+record stands there. A change of the access settings inside a CONTRIBUTION, and a
+change of the access policy, are not in the list either.
+
+**FerroPIX** keeps its own list of merges, and FerroSMART its own audit records.
 
 > [!WARNING]
 > **Without an external audit repository nothing outside the lost database knows
-> of these acts**, and the only list is the one you keep yourself. FerroEHR does
-> not close this gap yet
-> ([#8361](https://github.com/FerroHEALTH/FerroEHR/issues/8361)). Until it does,
-> run a repository, or recover to the moment of the failure with the write-ahead
-> log, which loses none of them.
+> of these acts**, and the only list is the one you keep yourself
+> ([#8361](https://github.com/FerroHEALTH/FerroEHR/issues/8361)). Run a
+> repository, or recover to the moment of the failure with the write-ahead log,
+> which loses none of them.
 
 #### What does not come back
 
