@@ -32,6 +32,7 @@ mod flat;
 mod flat_context_and_flags;
 mod form_fields;
 mod format_parity;
+mod generic_entry;
 mod list_families;
 mod master05_tables;
 mod model_walkgen;
