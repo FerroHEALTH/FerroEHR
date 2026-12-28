@@ -794,8 +794,15 @@ subject has none, and neither has one whose subject is no `PERSON` you may read.
 The list is AQL over the relationships of that `PERSON`
 (`FROM VERSION v CONTAINS PARTY_RELATIONSHIP r WHERE r/source/id/value = $person`),
 and each carer's name comes from the Demographic API. The subject id stays on the
-server. Without **Ended ones too** the list leaves out one that has ended, also
-while the time the access policy allows after an end still runs.
+server.
+
+A relationship past its end can still give access, for as long as the access
+policy's `relationship_grace` says. The list keeps such a relationship and marks
+it *Ended, access until* with the last day. When you may not read the policy, it
+reads *Ended* and the page says that it cannot tell. A relationship that names an
+episode of care reaches only that episode's data, and the page names the episode.
+An end that is only a month or a year counts to its last day, as in the CDR. One
+whose period is no date, or that is stored as out of use, gives no access.
 
 ![The Care tab: two live care relationships with their carer, care role, period, path and state](img/record-care.png)
 

@@ -93,7 +93,9 @@ impl Detail {
             uid,
         });
         let held = role(relationship);
-        let Span { from, until, state } = Span::of(relationship, on);
+        let Span {
+            from, until, state, ..
+        } = Span::of(relationship, on);
         let (from_day, until_day) = shown_days(relationship);
         Self {
             version: relationship.uid.as_ref().map(|uid| uid.value().to_owned()),
