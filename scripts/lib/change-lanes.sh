@@ -26,7 +26,8 @@ readonly ROOT
 # Each lane's reason, with the issue that set it:
 #
 # ci deploy: the deployment harness, the compose files and the server image. The
-# hosted sandbox's files and the guard that reads them (#5396).
+# hosted sandbox's files and the guard that reads them (#5396), and the
+# sandbox's seed, which the deploy-probe job runs (#8553).
 # ci quickstart (#8341, #8340, #8373): what docker/smoke-test.sh,
 # docker/restore-test.sh and docker/production-test.sh follow and nothing else: the files a release attaches
 # with what they are made of, the pages whose commands they run, the scripts
@@ -68,7 +69,7 @@ readonly ROOT
 # the committed record its run is compared with (#6747), the conformance
 # deployment's compose files and what it mounts, the pipeline scripts and
 # the recipe, conformance.yml, which ci.yml calls.
-readonly LANES='ci|deploy|^(scripts/deploy-probe|docker-compose|docker/|deploy/hosted/|scripts/checks/shipped-configs\.sh$)
+readonly LANES='ci|deploy|^(scripts/deploy-probe|scripts/sandbox/|docker-compose|docker/|deploy/hosted/|scripts/checks/shipped-configs\.sh$)
 ci|quickstart|^(docker-compose(\.(caddy|db-publish|ferrosmart(-keycloak)?|keycloak|observability|production|terminology))?\.yml$|ferroehr\.production\.toml$|Caddyfile$|README\.md$|website/book/src/(getting-started|database-operations|installation/compose-(overlays|production))\.md$|app/ferroehr/migrations/|docker/((smoke-test|restore-test|production-test|follow-book)\.sh$|postgres/|terminology/seed/|ferrosmart/)|scripts/checks/readme-quickstart\.sh$|scripts/release/quickstart-(compose|files)\.sh$|deploy/quickstart/|corpus/templates/(ckm/vital-signs|dt_coded_text_binding_sct)\.opt$|corpus/fixtures/composition/terminology_binding_sct_(non_)?member\.json$)
 ci|code|^deploy/hosted/ferroehr-viewer\.sandbox\.toml$|^(app/|crates/|tools/|corpus/|\.cargo/|\.config/|Cargo\.toml$|Cargo\.lock$|rust-toolchain\.toml$|rustfmt\.toml$|clippy\.toml$|deny\.toml$)
 ci|viewer|^(app/ferroehr-viewer/|Cargo\.lock$|scripts/checks/shipped-configs\.sh$|\.github/workflows/ci\.yml$)
@@ -222,6 +223,8 @@ the example document runs the smoke test|ci|deploy/quickstart/vital-signs.json|q
 the template of the example runs the smoke test|ci|corpus/templates/ckm/vital-signs.opt|quickstart,code
 the deploy probe runs the deploy lane|ci|scripts/deploy-probe.sh|deploy
 the hosted sandbox configuration runs the deploy lane|ci|deploy/hosted/ferroehr.sandbox.toml|deploy
+the sandbox seed runs the deploy lane|ci|scripts/sandbox/reseed.sh|deploy
+a body of the sandbox seed runs the deploy lane|ci|scripts/sandbox/seed/manifest.json|deploy
 a deploy probe family runs the deploy lane|ci|scripts/deploy-probes/bootstrap.sh|deploy
 the server Dockerfile reaches five lanes|ci|docker/Dockerfile|deploy,server_dockerfile,chart_boot,perf
 the viewer Dockerfile reaches its own image lane|ci|docker/viewer/Dockerfile|deploy,viewer_dockerfile

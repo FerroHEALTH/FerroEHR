@@ -59,6 +59,12 @@ the viewer's lanes and the whole-tree checks (rustfmt, lint and guards,
 cargo-deny, cargo-machete), and no PostgreSQL shard. `conclusion` passes a
 lane that detection skipped and fails one that failed or was cancelled.
 
+The deploy-probe job also runs the hosted sandbox's seed
+(`scripts/sandbox/seed-check.sh`): `scripts/sandbox/reseed.sh`, whole, on the
+stack of `deploy/hosted/` with the image of the pull request. It runs with the
+probes, and for a change under `scripts/sandbox/`. The nightly reseed of the box
+(`sandbox-reseed.yml`) does not use it.
+
 A pull request measures its own change. A merge group measures the whole
 group, from where it forked from the base branch to its head: a group's
 `base_sha` is the head of the entry ahead of it, and GitHub merges every
