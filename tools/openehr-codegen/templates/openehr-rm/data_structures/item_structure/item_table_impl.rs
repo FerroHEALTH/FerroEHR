@@ -255,7 +255,7 @@ fn columns_contradict(rows: &[Cluster]) -> bool {
     let mut contradicted = BTreeSet::new();
     for row in rows {
         let mut held = BTreeSet::new();
-        for item in row.items.iter() {
+        for item in &row.items {
             let (name, value) = cell(item);
             if !held.insert(name) {
                 unidentified.insert(name);
