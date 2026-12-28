@@ -1,0 +1,1 @@
+- Two writes to the audit store that each hold a system record and an access-log entry no longer wait for each other until PostgreSQL ends one of them.

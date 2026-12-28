@@ -331,3 +331,46 @@ async fn the_served_openapi_declares_the_profile_conflict_on_version_reads() {
         );
     }
 }
+
+/// RM common master06 §Incomplete Content: a draft may lack mandatory values,
+/// which is no surface of another release. The `stable` profile reads one, and
+/// a query over a population that holds it answers its rows; a draft that also
+/// holds what the released RM does not define stays refused.
+#[tokio::test]
+async fn a_draft_that_only_lacks_a_value_is_served_under_the_stable_profile() {
+    let db = common::test_db().await;
+    let development = common::router_for_profile(SpecProfile::Development, &db.pool()).await;
+    let stable = common::router_for_profile(SpecProfile::Stable, &db.pool()).await;
+    let ehr = common::create_ehr(&development).await;
+    let compositions = format!("{BASE}/ehr/{ehr}/composition");
+    let read_all = || {
+        let query = json!({ "q": "SELECT c FROM EHR e CONTAINS COMPOSITION c" });
+        common::req("POST", format!("{BASE}/query/aql"))
+            .json(query.to_string())
+            .build()
+    };
+
+    let mut lacks = development_only_composition();
+    let members = lacks.as_object_mut().expect("an object");
+    members.remove("composer");
+    let mut released = lacks.clone();
+    let members = released.as_object_mut().expect("an object");
+    members.remove("content");
+    for (draft, served) in [(&released, StatusCode::OK), (&lacks, StatusCode::CONFLICT)] {
+        let post = common::req("POST", &compositions)
+            .header("openehr-version", "lifecycle_state.code_string=\"553\"")
+            .json(draft.to_string())
+            .build();
+        let (status, headers, said) = common::send(&development, post).await;
+        assert_eq!(status, StatusCode::CREATED, "{said}");
+        let at = format!("{compositions}/{}", common::etag_uid(&headers));
+        let (status, said) = send_body(&stable, common::req("GET", at).build()).await;
+        assert_eq!(status, served, "{said}");
+        let (status, said) = send_body(&stable, read_all()).await;
+        assert_eq!(status, served, "{said}");
+        if served == StatusCode::OK {
+            let answer: Value = serde_json::from_str(&said).expect("a RESULT_SET");
+            assert_eq!(answer["rows"].as_array().map(Vec::len), Some(1), "{said}");
+        }
+    }
+}

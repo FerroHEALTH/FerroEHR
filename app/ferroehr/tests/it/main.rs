@@ -260,6 +260,7 @@ mod service_aql_committer;
 mod service_aql_demographic;
 mod service_aql_distinct;
 mod service_aql_every_class;
+mod service_aql_folder_uid;
 mod service_aql_functions;
 mod service_aql_list_rows;
 mod service_aql_min_max_stored;

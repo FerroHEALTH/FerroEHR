@@ -229,6 +229,41 @@ async fn a_document_is_told_at_the_lift_of_its_own_restriction() {
     );
 }
 
+/// The lift of one document tells the attestation added to it with the version
+/// that wrote it, and those of an archived document as those of one at hand.
+#[tokio::test]
+async fn the_lift_of_an_attested_and_archived_document_tells_all_its_commits() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (svc, _) = granted_feed(&pool).await;
+    let system = Reader::new(CallerKind::System, None);
+    let ehr = crate::fixtures::create_ehr(&svc).await;
+    read_and_acknowledge(&svc, &pool, &system).await;
+    let body = composition_by("attested", "a clinician");
+    let made = svc
+        .create_composition(ehr, uv(&body, "249", None))
+        .await
+        .expect("the composition commits");
+    crate::service_aql_attestation::attest(&svc, ehr, &made.version_uid(), "signed", false).await;
+    let first = events(&svc, &system).await;
+    assert_eq!(first.len(), 2, "the version and its attestation: {first:?}");
+    read_and_acknowledge(&svc, &pool, &system).await;
+    committed(&svc, &pool, ehr, "another").await;
+    read_and_acknowledge(&svc, &pool, &system).await;
+
+    let document = Some(made.vo_id.0);
+    for archived in [false, true] {
+        restrict(&svc, ehr, document).await;
+        if archived {
+            svc.archive_ehrs(&[ehr]).await.expect("archive the EHR");
+        }
+        assert_eq!(events(&svc, &system).await, Vec::<Value>::new());
+        lift(&svc, ehr, document).await;
+        assert_eq!(events(&svc, &system).await, first, "archived: {archived}");
+        read_and_acknowledge(&svc, &pool, &system).await;
+    }
+}
+
 /// Of the marks lifted at once the last lift tells the reader, whichever that
 /// is.
 #[tokio::test]

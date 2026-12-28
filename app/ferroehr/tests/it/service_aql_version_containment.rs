@@ -18,12 +18,12 @@ use openehr_base::prelude::ObjectVersionId;
 use serde_json::{Value, json};
 
 use crate::fixtures::{
-    ckm_example, create_ehr, deleting, folder, object, observation_composition, set_not_queryable,
-    uv, vo_of,
+    ckm_example, commit_audit, create_ehr, deleting, folder, lifecycle, object,
+    observation_composition, set_not_queryable, uv, vo_of,
 };
 
 /// The rows `aql` answers over the population.
-async fn rows(svc: &FerroEhrService, aql: &str) -> Vec<Value> {
+pub(crate) async fn rows(svc: &FerroEhrService, aql: &str) -> Vec<Value> {
     svc.execute_aql(aql, None, &AqlQueryRequest::default())
         .await
         .unwrap_or_else(|e| panic!("{aql}: {e:?}"))
@@ -36,7 +36,7 @@ async fn rows(svc: &FerroEhrService, aql: &str) -> Vec<Value> {
 }
 
 /// The first cells `aql` answers over the population.
-async fn answer(svc: &FerroEhrService, aql: &str) -> BTreeSet<String> {
+pub(crate) async fn answer(svc: &FerroEhrService, aql: &str) -> BTreeSet<String> {
     rows(svc, aql)
         .await
         .iter()
@@ -49,7 +49,12 @@ async fn ehrs(svc: &FerroEhrService, from: &str) -> BTreeSet<String> {
     answer(svc, &format!("SELECT e/ehr_id/value FROM EHR e {from}")).await
 }
 
-async fn commit(svc: &FerroEhrService, ehr: EhrId, name: &str, magnitude: f64) -> String {
+pub(crate) async fn commit(
+    svc: &FerroEhrService,
+    ehr: EhrId,
+    name: &str,
+    magnitude: f64,
+) -> String {
     let c = observation_composition(name, magnitude);
     svc.create_composition(ehr, uv(&c, "249", None))
         .await
@@ -493,12 +498,6 @@ async fn a_version_no_object_holds_is_refused() {
             "a VERSIONED_OBJECT over a VERSION under NOT CONTAINS, AND or OR",
         ),
         (
-            format!(
-                "{e} NOT CONTAINS VERSION v[uid/value = 'x'] CONTAINS FOLDER f CONTAINS FOLDER g"
-            ),
-            "a FOLDER below the FOLDER of a VERSION with a predicate",
-        ),
-        (
             format!("{e} NOT CONTAINS FOLDER f[uid/value = 'x']"),
             "a uid predicate on a FOLDER",
         ),
@@ -603,6 +602,7 @@ async fn the_predicate_of_a_version_stops_at_a_reference() {
         String::new(),
         format!("[uid/value = '{directory}']"),
         "[commit_audit/change_type/value = 'creation']".to_owned(),
+        "[ALL_VERSIONS]".to_owned(),
     ] {
         let folders = format!("VERSION v{scope} CONTAINS FOLDER f");
         let names = |path: &str, link: &str| {
@@ -623,6 +623,180 @@ async fn the_predicate_of_a_version_stops_at_a_reference() {
         let without = format!("NOT CONTAINS {operand}");
         assert_eq!(ehrs(&svc, &without).await, set(&[]), "{without}");
     }
+}
+
+/// An EHR with two folder objects of two versions each: its directory, "old" and
+/// then "new", and a second one, "root 1" and then "root 2", that refers to the
+/// directory and nests "inner 1" and then "inner 2". Returns the EHR, the first
+/// version of the directory and both versions of the second one.
+pub(crate) async fn two_folder_objects(svc: &FerroEhrService) -> (EhrId, String, Vec<String>) {
+    let ehr = create_ehr(svc).await;
+    let old = Box::pin(svc.create_directory(ehr, uv(&folder("old"), "249", None)))
+        .await
+        .expect("the directory is created")
+        .uid;
+    Box::pin(svc.update_directory(ehr, uv(&folder("new"), "251", Some(&old))))
+        .await
+        .expect("the directory is renamed");
+    let mut versions: Vec<String> = Vec::new();
+    for (name, nested, change) in [
+        ("root 1", "inner 1", ("249", "creation")),
+        ("root 2", "inner 2", ("251", "modification")),
+    ] {
+        let mut body = referring(name, &old, "local");
+        body["items"][0]["type"] = json!("VERSIONED_FOLDER");
+        body["folders"] = json!([folder(nested)]);
+        let audit = commit_audit(change.0, change.1, "conformance tester");
+        let mut version = json!({
+            "lifecycle_state": lifecycle("532"), "data": body, "commit_audit": audit
+        });
+        if let Some(preceding) = versions.last() {
+            version["preceding_version_uid"] =
+                json!({ "_type": "OBJECT_VERSION_ID", "value": preceding });
+        }
+        let audit = commit_audit("251", "modification", "conformance tester");
+        let committed = svc
+            .create_ehr_contribution(ehr, json!({ "audit": audit, "versions": [version] }))
+            .await
+            .expect("the second hierarchy is committed");
+        let uid = committed.body["versions"][0]["id"]["value"].as_str();
+        versions.push(uid.expect("a version uid").to_owned());
+    }
+    (ehr, old, versions)
+}
+
+/// A folder nested in the folder of a `VERSION` is content of that version, and
+/// one it refers to is another object, read at its latest version (QUERY master03
+/// §Version predicate, RM common master05).
+#[tokio::test]
+async fn a_folder_referred_to_is_read_at_its_latest_version() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let (ehr, _, versions) = two_folder_objects(&svc).await;
+    let first = format!("VERSION v[uid/value = '{}']", versions[0]);
+    let all = "VERSION v[ALL_VERSIONS]".to_owned();
+    let names = |names: &[&str]| -> BTreeSet<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    };
+    for (version, held) in [
+        (&first, vec!["inner 1", "new"]),
+        (&"VERSION v".to_owned(), vec!["inner 2", "new"]),
+        (&all, vec!["inner 1", "inner 2", "new", "new"]),
+    ] {
+        for below in [
+            "FOLDER g",
+            "(FOLDER g OR COMPOSITION d[name/value = 'none'])",
+        ] {
+            let aql = format!(
+                "SELECT g/name/value FROM EHR e CONTAINS {version} \
+                 CONTAINS FOLDER f CONTAINS {below}"
+            );
+            let mut read: Vec<String> = rows(&svc, &aql)
+                .await
+                .iter()
+                .filter_map(|row| row[0].as_str().map(str::to_owned))
+                .collect();
+            read.sort();
+            assert_eq!(read, held, "{aql}");
+        }
+    }
+    let id = ehr.to_string();
+    for (version, folders) in [
+        (&first, names(&["root 1", "inner 1"])),
+        (
+            &all,
+            names(&["old", "new", "root 1", "inner 1", "root 2", "inner 2"]),
+        ),
+    ] {
+        let without = |name: &str| {
+            format!(
+                "SELECT f/name/value FROM EHR e CONTAINS {version} \
+                 CONTAINS FOLDER f NOT CONTAINS FOLDER g[name/value = '{name}']"
+            )
+        };
+        assert_eq!(answer(&svc, &without("old")).await, folders, "{version}");
+        let left: BTreeSet<String> = folders
+            .iter()
+            .filter(|name| !name.starts_with("root"))
+            .cloned()
+            .collect();
+        assert_eq!(answer(&svc, &without("new")).await, left, "{version}");
+        let of = |name: &str| {
+            format!(
+                "NOT CONTAINS {version} CONTAINS FOLDER f CONTAINS FOLDER g[name/value = '{name}']"
+            )
+        };
+        assert_eq!(ehrs(&svc, &of("old")).await, set(&[&id]), "{version}");
+        assert_eq!(ehrs(&svc, &of("new")).await, set(&[]), "{version}");
+    }
+}
+
+/// A `VERSION` that stands on the folder another one refers to or nests selects
+/// the versions of that folder, in every form of the containment (QUERY master03
+/// §Version predicate).
+#[tokio::test]
+async fn a_version_on_the_inner_folder_selects_its_versions() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let (_, old, versions) = two_folder_objects(&svc).await;
+    let names = |names: &[&str]| -> BTreeSet<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    };
+    let first = format!("VERSION v[uid/value = '{old}']");
+    let nesting = format!("VERSION v[uid/value = '{}']", versions[1]);
+    for (version, held) in [
+        ("VERSION v", names(&["inner 2", "new"])),
+        ("VERSION v[ALL_VERSIONS]", names(&["inner 2", "new", "old"])),
+        (first.as_str(), names(&["old"])),
+        (nesting.as_str(), names(&["inner 2"])),
+    ] {
+        for below in [
+            "FOLDER g",
+            "(FOLDER g AND FOLDER h)",
+            "(FOLDER g OR COMPOSITION d[name/value = 'none'])",
+        ] {
+            let aql = format!(
+                "SELECT g/name/value FROM EHR e CONTAINS FOLDER f CONTAINS {version} \
+                 CONTAINS {below}"
+            );
+            assert_eq!(answer(&svc, &aql).await, held, "{aql}");
+        }
+        for name in ["old", "new", "inner 2"] {
+            let folder = format!("FOLDER g[name/value = '{name}']");
+            let (kept, left) = if held.contains(name) {
+                (names(&["root 2"]), names(&["new", "inner 2"]))
+            } else {
+                (names(&[]), names(&["new", "root 2", "inner 2"]))
+            };
+            let none = "COMPOSITION d[name/value = 'none']";
+            for (form, want) in [
+                (format!("CONTAINS {version} CONTAINS {folder}"), &kept),
+                (
+                    format!("CONTAINS VERSIONED_OBJECT o CONTAINS {version} CONTAINS {folder}"),
+                    &kept,
+                ),
+                (
+                    format!("CONTAINS {version} CONTAINS ({folder} OR {none})"),
+                    &kept,
+                ),
+                (
+                    format!("CONTAINS (({version} CONTAINS {folder}) OR {none})"),
+                    &kept,
+                ),
+                (format!("NOT CONTAINS {version} CONTAINS {folder}"), &left),
+            ] {
+                let aql = format!("SELECT f/name/value FROM EHR e CONTAINS FOLDER f {form}");
+                assert_eq!(answer(&svc, &aql).await, *want, "{aql}");
+            }
+        }
+    }
+    // The same version, asked for with no folder above it.
+    let alone = format!("SELECT g/name/value FROM EHR e CONTAINS {first} CONTAINS FOLDER g");
+    assert_eq!(answer(&svc, &alone).await, names(&["old"]), "{alone}");
+    let below_another = format!(
+        "SELECT f/name/value FROM EHR e CONTAINS VERSION w[ALL_VERSIONS] CONTAINS FOLDER f \
+         CONTAINS {first} CONTAINS FOLDER g"
+    );
+    let both = names(&["root 1", "root 2"]);
+    assert_eq!(answer(&svc, &below_another).await, both, "{below_another}");
 }
 
 /// A `FOLDER` reaches no object of another EHR, whatever its reference names.
@@ -654,7 +828,7 @@ async fn a_folder_reaches_no_version_of_another_ehr() {
 }
 
 /// A folder `name` that refers to the composition of the version `uid`.
-fn referring(name: &str, uid: &str, namespace: &str) -> Value {
+pub(crate) fn referring(name: &str, uid: &str, namespace: &str) -> Value {
     let mut folder = folder(name);
     folder["items"] = json!([{
         "_type": "OBJECT_REF",
@@ -756,7 +930,8 @@ async fn a_version_over_an_or_is_read() {
 }
 
 /// A `uid` below an `OR` names one version, also where a later version has the
-/// same content, and so shares its stored nodes.
+/// same content, and so shares its stored nodes. Below a `FOLDER` the composition
+/// needs a `VERSION` of its own for that.
 #[tokio::test]
 async fn a_uid_below_an_or_reads_the_version_it_names() {
     let (db, svc) = crate::fixtures::service().await;
@@ -800,12 +975,16 @@ async fn a_uid_below_an_or_reads_the_version_it_names() {
                 }
             }
         }
-        // Through a reference, the composition binds a version of its own.
-        let aql = format!(
-            "SELECT DISTINCT c/uid/value FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] \
-             CONTAINS FOLDER f[name/value = 'current'] CONTAINS ({named} OR ELEMENT el)"
-        );
-        assert_eq!(rows(&svc, &aql).await, [json!([uid])], "{aql}");
+        // NOTE: QUERY master03 §Version predicate, without a VERSION on it the composition a
+        // FOLDER refers to is read at its latest version only.
+        let folder = "SELECT DISTINCT c/uid/value FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] \
+                      CONTAINS FOLDER f[name/value = 'current']";
+        let below = format!("{folder} CONTAINS ({named} OR ELEMENT el)");
+        let latest: Vec<Value> = (uid == &second).then(|| json!([uid])).into_iter().collect();
+        assert_eq!(rows(&svc, &below).await, latest, "{below}");
+        let own =
+            format!("{folder} CONTAINS ((VERSION w[ALL_VERSIONS] CONTAINS {named}) OR ELEMENT el)");
+        assert_eq!(rows(&svc, &own).await, [json!([uid])], "{own}");
     }
 }
 

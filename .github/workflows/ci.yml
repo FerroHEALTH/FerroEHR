@@ -2541,6 +2541,15 @@ jobs:
           FERROEHR_IMAGE: ferroehr:deploy-probe
           FERROEHR_POSTGRES_IMAGE: ferroehr-postgres:deploy-probe
         run: bash scripts/deploy-probe.sh
+      # The hosted sandbox's seed, whole, on the hosted posture (#8553): a
+      # change that breaks a step of it is red here and not on the box.
+      - name: Run the sandbox seed
+        if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        env:
+          FERROEHR_IMAGE: ferroehr:deploy-probe
+          FERROEHR_POSTGRES_IMAGE: ferroehr-postgres:deploy-probe
+        run: bash scripts/sandbox/seed-check.sh
       # The RECORD, always — a failed run is exactly when the per-probe layer
       # attribution and the not-exercised ledger are worth reading.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

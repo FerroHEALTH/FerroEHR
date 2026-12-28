@@ -27,9 +27,15 @@ impl Above<'_> {
         match &self.scope {
             // NOTE: QUERY master03 §Version predicate, it selects "the versions of a versioned
             // object": what a FOLDER refers to is another one, and without a VERSION of its own it
-            // is read at its latest. A FOLDER may be content of the same version.
-            VersionScope::Predicate(_) if self.class == "FOLDER" && class != "FOLDER" => {
-                VersionScope::Latest
+            // is read at its latest.
+            VersionScope::All | VersionScope::Predicate(_) | VersionScope::OfFolder
+                if self.class == "FOLDER" =>
+            {
+                if class == "FOLDER" {
+                    VersionScope::OfFolder
+                } else {
+                    VersionScope::Latest
+                }
             }
             scope => scope.clone(),
         }

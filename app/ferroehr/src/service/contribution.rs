@@ -145,7 +145,7 @@ pub(crate) async fn commit_version_set(
         if let Change::Create { kind, body, .. } | Change::Modify { kind, body, .. } = change
             && *kind == Kind::EhrStatus
         {
-            status_commits.extend(SubjectColumns::of_body(body));
+            status_commits.push(SubjectColumns::of_body(body)?);
         }
     }
 
@@ -271,7 +271,7 @@ async fn check_writers(
     }
     let seen = write.gate.as_ref().and_then(|g| g.restriction.as_ref());
     let named = seen.and_then(|(_, seen)| seen.subject.as_ref());
-    for status in &write.status_commits {
+    for status in write.status_commits.iter().filter(|s| s.states_subject) {
         cx.check_subject_writer(tx, ehr_id, named, status.subject().as_ref())
             .await?;
     }

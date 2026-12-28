@@ -13,7 +13,7 @@ use crate::aql::ir::{Contained, NodeConstraint, RmSource, VersionScope};
 use crate::db::iden::{Ehr, Node, VersionRow};
 
 use super::expr::{col, hot};
-use super::from::{BoundTable, ExistsAnchor};
+use super::from::{BoundTable, EdgeKind, ExistsAnchor, classify_edge, folder_in_folder};
 use super::head::trunk_head_version;
 use super::{Builder, VoGroup};
 
@@ -84,6 +84,16 @@ impl Builder<'_> {
             ];
             if let VersionScope::Predicate(p) = &r.scope {
                 on.push(b.version_cond(inner, p)?);
+            }
+            // The node of a FOLDER in a FOLDER is the one of every version that shares it.
+            if matches!(r.scope, VersionScope::OfFolder)
+                && let ExistsAnchor::Vo(parent, types) = anchor
+                && classify_edge(types, &r.rm_type)? == EdgeKind::FolderChild
+            {
+                let bound = b.node_alias.iter().find(|(_, alias)| *alias == parent);
+                let above = bound.and_then(|(sid, _)| b.vo_alias.get(sid));
+                let above = above.map(String::as_str);
+                on.push(folder_in_folder((&node, inner), (parent, above), &r.scope));
             }
             // Versions of one content share the node, so what the predicate asks of the
             // version row is asked of the one bound too.

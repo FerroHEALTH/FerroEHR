@@ -192,6 +192,11 @@ pub enum VersionScope {
     /// `commit_audit/time_committed <= $t` (every version committed at or
     /// before `$t`) or `uid/value=$v`.
     Predicate(VersionMetaPredicate),
+    /// The scope of a `FOLDER` below a `FOLDER` that a `VERSION` stands over with
+    /// another scope than `LATEST_VERSION`: content of the version its parent is
+    /// when it is nested by value, and the latest version of the object when its
+    /// parent refers to it.
+    OfFolder,
 }
 
 /// A resolved standard predicate on version metadata.
