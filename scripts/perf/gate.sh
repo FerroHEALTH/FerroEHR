@@ -125,7 +125,10 @@ readonly BASE_TREE="$ROOT/target/perf-base"
 # The population query of the plan (`@AQL_POPULATION@`): it names no EHR, so
 # the access log writes one entry for each EHR it serves.
 readonly POPULATION_AQL="SELECT e/ehr_id/value FROM EHR e LIMIT 20"
-OUT="${PERF_OUT:-$ROOT/target/perf}"
+# absolute PATH: PATH as an absolute one. Docker takes a relative host path of `-v` for
+# the name of a volume (#8548).
+absolute() { if [[ "$1" == /* ]]; then printf "%s" "$1"; else printf "%s/%s" "$PWD" "$1"; fi; }
+OUT="$(absolute "${PERF_OUT:-$ROOT/target/perf}")"
 readonly OUT
 readonly DB_CA="$OUT/db-tls/ca.crt"
 # shellcheck source=scripts/perf/access-seed.sh
@@ -1275,6 +1278,8 @@ tables_self_test() {
     grep -qE "^CREATE TABLE $table \(" "$ROOT"/app/ferroehr/migrations/audit/*.sql \
       || die "self-test: no audit migration creates $table, which the summaries read"
   done
+  [[ "$(absolute perf-gate)" == "$PWD/perf-gate" && "$(absolute /x)" == /x ]] ||
+    die "self-test: a relative PERF_OUT stays relative, which docker takes for a volume"
   echo "perf gate: self-test OK (every audit table the summaries read is created by a migration)"
 }
 
