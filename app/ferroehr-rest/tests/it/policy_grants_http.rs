@@ -513,3 +513,51 @@ async fn the_demographic_api_admits_a_client_granted_access_demographic() {
         "the ended grant no longer admits the client on the next request"
     );
 }
+
+/// The `access_demographic` grant opens the parties of an extract as it opens the
+/// DEMOGRAPHIC API: a client that holds it imports a `PERSON`, and still plants no
+/// client of its own, which only an administrator commits.
+#[tokio::test]
+async fn a_client_granted_access_demographic_imports_no_policy_party() {
+    use crate::smart_extract_http::{extract, item, received, unheld};
+
+    let (_db, pool) = common::migrated_pool().await;
+    let ceiling = GrantCeiling::new([Operation::AccessDemographic]);
+    let app = Box::pin(replica(&pool, None, ceiling)).await;
+    let mover = system_with("mover", "system/composition-*.c");
+    let status = json!({
+        "_type": "EHR_STATUS", "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",
+        "archetype_details": archetyped("openEHR-EHR-EHR_STATUS.generic.v1"),
+        "name": text("EHR Status"), "subject": { "_type": "PARTY_SELF" },
+        "is_queryable": true, "is_modifiable": true
+    });
+    // Without it the clone commits the default settings, which needs a commit grant.
+    let settings = crate::ehr_access_write_http::ehr_access(&common::access_settings("open", &[]));
+    let import = async |party: &Value| {
+        let one = |class: &str, data: &Value| item(class, &[received(&unheld(), 9, Some(data))]);
+        let body = extract(&[
+            one("X_VERSIONED_EHR_STATUS", &status),
+            one("X_VERSIONED_EHR_ACCESS", &settings),
+            one("X_VERSIONED_PARTY", party),
+        ]);
+        let path = format!(
+            "{}/message/import?ehr_id={}",
+            common::EXT,
+            uuid::Uuid::now_v7()
+        );
+        let request = common::req("POST", path)
+            .auth(&mover)
+            .json(body.to_string())
+            .build();
+        common::send_body(&app, request).await
+    };
+    let person = crate::demographic_http::person_body();
+    let (code, said) = import(&person).await;
+    assert_eq!(code, StatusCode::FORBIDDEN, "without the grant: {said}");
+    client_granted(&app, "mover", "access_demographic").await;
+    let (code, said) = import(&person).await;
+    assert_eq!(code, StatusCode::CREATED, "an ordinary PERSON: {said}");
+    let (code, said) = import(&agent("planted")).await;
+    assert_eq!(code, StatusCode::FORBIDDEN, "a client's AGENT: {said}");
+    assert!(said.contains("is a policy party"), "{said}");
+}

@@ -35,6 +35,7 @@ use super::Kind;
 use crate::error::ServiceError;
 use crate::storage::render::index::Rendered;
 use crate::telemetry::stage::{self, Stage};
+use crate::versioning::stated::stated_template;
 
 /// The content of a create or a modify. It has no `Debug`: it is clinical
 /// content (`reliability.md`).
@@ -207,9 +208,7 @@ impl Body {
     /// The template id the root's `archetype_details` names.
     pub(crate) fn template_id(&self) -> Option<&str> {
         match self {
-            Body::Canonical(view) => view
-                .pointer("/archetype_details/template_id/value")
-                .and_then(Value::as_str),
+            Body::Canonical(view) => stated_template(view),
             typed => typed
                 .archetype_details()
                 .and_then(|details| details.template_id.as_ref())

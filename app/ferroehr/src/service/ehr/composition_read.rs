@@ -32,7 +32,9 @@ use crate::service::FerroEhrService;
 use crate::service::ehr::rendered::RenderSlot;
 use crate::service::ehr::version_copy::Held;
 use crate::service::response::{RawServiceResponse, ReadBody};
-use crate::storage::access_facts::{HeadFacts, visible};
+use crate::storage::access_facts::{
+    HeadFacts, RefusedVersions, judged_apart, refused_apart, visible,
+};
 use crate::storage::version_repo::judged::{JudgedAt, read_judged, read_marks};
 use crate::storage::version_repo::read::StoredVersion;
 use crate::versioning::Kind;
@@ -168,8 +170,18 @@ impl FerroEhrService {
                 };
             }
         }
+        let refused = match &stored {
+            Some(stored) if judged_apart(stored) => {
+                Box::pin(refused_apart(&self.pool, std::slice::from_ref(stored))).await
+            }
+            _ => Ok(RefusedVersions::default()),
+        };
+        let refused = match refused {
+            Ok(refused) => refused,
+            Err(error) => return JudgedRead::Unjudged(error.into()),
+        };
         let served = stored
-            .filter(visible)
+            .filter(|stored| visible(stored, &refused))
             .map(|stored| raw_version_read(self.spec_profile, stored))
             .transpose()
             .and_then(|raw| self.composition_served(ehr_id, vo_id, raw))

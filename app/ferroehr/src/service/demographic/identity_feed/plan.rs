@@ -6,10 +6,8 @@
 //! identifiers its `PERSON` carries that the Registry no longer announces.
 //!
 //! Receipt reads these to decide what stops resolving at once, and the apply
-//! reads them to decide what moves. An identity is bound to the one `PERSON`
-//! that carries one of its announced identifiers; none is no binding yet, and
-//! more than one is refused. No specification governs the binding: our own
-//! design.
+//! reads them to decide what moves. Which `PERSON` an identity is bound to is
+//! [`super::owner`]'s.
 
 #![expect(
     clippy::disallowed_types,
@@ -57,7 +55,8 @@ pub(super) async fn identity(
     }))
 }
 
-/// The identity bound to the `PERSON` `person`, read on `conn`.
+/// The identity bound to the `PERSON` `person`, the one not merged first,
+/// read on `conn`.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -65,12 +64,13 @@ pub(super) async fn identity_of(
     conn: &mut PgConnection,
     person: Uuid,
 ) -> Result<Option<String>, StorageError> {
-    Ok(
-        sqlx::query_scalar("SELECT pix_id FROM pmir_identity WHERE person_id = $1 LIMIT 1")
-            .bind(person)
-            .fetch_optional(&mut *conn)
-            .await?,
+    Ok(sqlx::query_scalar(
+        "SELECT pix_id FROM pmir_identity WHERE person_id = $1 \
+             ORDER BY merged_into IS NOT NULL, pix_id LIMIT 1",
     )
+    .bind(person)
+    .fetch_optional(&mut *conn)
+    .await?)
 }
 
 /// The rows of every `PERSON` that carries `identifier`, split or not.
@@ -101,37 +101,6 @@ pub(super) async fn declarers(
     .bind(&pseudonym.value)
     .fetch_all(&mut *conn)
     .await?)
-}
-
-/// The `PERSON` the identity `known` with `identifiers` is bound to: its
-/// binding, or else the one `PERSON` other than `exclude` that carries one
-/// of `identifiers`.
-///
-/// # Errors
-/// [`Refusal::Ambiguous`] when more than one does; a storage failure as
-/// [`Resolved::Storage`].
-pub(super) async fn resolve(
-    conn: &mut PgConnection,
-    known: Option<&Identity>,
-    identifiers: &[Identifier],
-    exclude: Option<Uuid>,
-) -> Result<Option<Uuid>, Resolved> {
-    if let Some(person) = known.and_then(|identity| identity.person) {
-        return Ok(Some(person));
-    }
-    let mut holders = BTreeSet::new();
-    for identifier in identifiers {
-        for row in carried(conn, identifier).await? {
-            if Some(row.holder) != exclude {
-                holders.insert(row.holder);
-            }
-        }
-    }
-    let mut holders = holders.into_iter();
-    match (holders.next(), holders.next()) {
-        (Some(_), Some(_)) => Err(Resolved::Refused(Refusal::Ambiguous)),
-        (one, _) => Ok(one),
-    }
 }
 
 /// Why a binding could not be read.
@@ -362,7 +331,9 @@ pub(super) struct Trail {
 }
 
 /// Follows the record subjects `merge` moved to where the merges of its
-/// survivor, and of that one's, took them.
+/// survivor, and of that one's, took them. A merge into an identity without a
+/// `PERSON` moved none and left the merged one's `PERSON` with it, so its
+/// subjects are followed from the merge that took them off that `PERSON`.
 ///
 /// Only a merge that lists a subject moves it on, so a `PERSON` that declares
 /// one otherwise is never named. A merge is applied into an identity that is
@@ -378,10 +349,21 @@ pub(super) async fn trail(
     let mut held = merge.subjects.clone();
     let mut holder = merge.survivor_person;
     let mut survivor = merge.survivor_pix.clone();
+    if let Some(lent) = super::owner::lent(conn, merge).await?
+        && let Some(next) = moved_off(conn, lent.person, &survivor).await?
+    {
+        held.extend(next.subjects.iter().cloned());
+        held.retain(|subject| !named(&lent.brought, subject));
+        holder = next.survivor_person;
+        survivor.clone_from(&next.survivor_pix);
+        if !held.is_empty() {
+            trail.onward.push(next);
+        }
+    }
     while let Some(person) = holder
         && !held.is_empty()
     {
-        let next = standing_merge(conn, &survivor).await?;
+        let next = moving_merge(conn, &survivor).await?;
         let (gone, stays): (Vec<SubjectRef>, Vec<SubjectRef>) =
             held.into_iter().partition(|subject| {
                 next.as_ref()
@@ -399,6 +381,77 @@ pub(super) async fn trail(
         }
     }
     Ok(trail)
+}
+
+/// The first standing merge, from that of `survivor` on, into an identity with a
+/// `PERSON`: one into an identity without moved nothing.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+async fn moving_merge(
+    conn: &mut PgConnection,
+    survivor: &str,
+) -> Result<Option<StandingMerge>, StorageError> {
+    let mut next = standing_merge(conn, survivor).await?;
+    while let Some(merge) = &next
+        && merge.survivor_person.is_none()
+    {
+        next = standing_merge(conn, &merge.survivor_pix).await?;
+    }
+    Ok(next)
+}
+
+/// The record subjects the merges into `pix` brought and a later merge took on, by
+/// the `PERSON` that holds them now.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn passed_on(
+    conn: &mut PgConnection,
+    pix: &str,
+) -> Result<BTreeMap<Uuid, Vec<SubjectRef>>, StorageError> {
+    let merged: Vec<String> = sqlx::query_scalar(
+        "SELECT merged_pix FROM pmir_merge WHERE survivor_pix = $1 AND reverted_by IS NULL \
+         ORDER BY merged_pix",
+    )
+    .bind(pix)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut passed: BTreeMap<Uuid, Vec<SubjectRef>> = BTreeMap::new();
+    for merged in merged {
+        let Some(merge) = standing_merge(conn, &merged).await? else {
+            continue;
+        };
+        for (holder, subjects) in trail(conn, &merge).await?.homes {
+            if Some(holder) != merge.survivor_person {
+                passed.entry(holder).or_default().extend(subjects);
+            }
+        }
+    }
+    Ok(passed)
+}
+
+/// The first standing merge, from that of `survivor` on, that took the record
+/// subjects of the `PERSON` `lent` to another one.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+async fn moved_off(
+    conn: &mut PgConnection,
+    lent: Uuid,
+    survivor: &str,
+) -> Result<Option<StandingMerge>, StorageError> {
+    let mut next = standing_merge(conn, survivor).await?;
+    while let Some(merge) = next {
+        if merge.merged_person != Some(lent) {
+            break;
+        }
+        if merge.survivor_person.is_some_and(|person| person != lent) {
+            return Ok(Some(merge));
+        }
+        next = standing_merge(conn, &merge.survivor_pix).await?;
+    }
+    Ok(None)
 }
 
 /// The record subjects the merges into an identity moved to it.

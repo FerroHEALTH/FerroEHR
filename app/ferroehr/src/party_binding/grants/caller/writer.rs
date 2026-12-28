@@ -30,7 +30,7 @@ use crate::storage::version_repo::gate::party_statement::body_before;
 use crate::versioning::Kind;
 use openehr_rm::draft::access_control::terminology::{CareRelationship, Term};
 
-/// Refuses the commit `committed` of a `PERSON`, an `ORGANISATION`, a
+/// Refuses the commit of the version `judged` of a `PERSON`, an `ORGANISATION`, a
 /// `GROUP` or a `PARTY_RELATIONSHIP` its caller may not write
 /// ([`check_care_writer`]), and returns whether the commit changed the
 /// memberships, care relationships or record subjects.
@@ -49,17 +49,12 @@ use openehr_rm::draft::access_control::terminology::{CareRelationship, Term};
 pub(crate) async fn check_care(
     tx: &mut sqlx::PgConnection,
     mapping: &BindingMapping,
-    committed: &crate::versioning::change::Committed,
+    judged: crate::party_binding::protect::judged::Judged,
     facts: Option<&Facts>,
     prior: Option<&crate::storage::version_repo::gate::Prior>,
 ) -> Result<bool, ServiceError> {
-    let standalone = committed.kind == Kind::PartyRelationship;
-    if !standalone
-        && !matches!(
-            committed.kind,
-            Kind::Person | Kind::Organisation | Kind::Group
-        )
-    {
+    let standalone = judged.kind == Kind::PartyRelationship;
+    if !standalone && !matches!(judged.kind, Kind::Person | Kind::Organisation | Kind::Group) {
         return Ok(false);
     }
     let after = match facts {
@@ -67,10 +62,10 @@ pub(crate) async fn check_care(
         None if standalone => &GrantFacts::default(),
         None => return Ok(false),
     };
-    let before = match body_before(tx, (committed.vo_id, committed.sys_version), prior).await? {
+    let before = match body_before(tx, (judged.vo_id, judged.sys_version), prior).await? {
         Some(body) => {
             let body: Value = serde_json::from_str(&body).map_err(StorageError::BodyDecode)?;
-            GrantFacts::of(committed.kind, &body)
+            GrantFacts::of(judged.kind, &body)
         }
         None => GrantFacts::default(),
     };
@@ -84,7 +79,7 @@ pub(crate) async fn check_care(
     if written.is_empty() && !subjects {
         return Ok(false);
     }
-    check_care_writer(tx, mapping, committed.vo_id.0, &written).await?;
+    check_care_writer(tx, mapping, judged.vo_id.0, &written).await?;
     if standalone && facts.is_some() {
         same_care_subject(before.care_source, after.care_source)?;
     }

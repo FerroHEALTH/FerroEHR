@@ -82,8 +82,13 @@ impl Builder<'_> {
                 col(inner, VersionRow::VoId).eq(col(&node, Node::VoId)),
                 version,
             ];
-            if let VersionScope::Predicate(p) = &r.scope {
-                on.push(b.version_cond(inner, p)?);
+            // Versions of one content may differ in their origin, so an earlier one is
+            // judged itself.
+            if !matches!(r.scope, VersionScope::Latest) {
+                let mut head = Query::select();
+                head.expr(Expr::val(1));
+                b.bind_branch_scope(&mut head, inner, &r.scope, false)?;
+                on.push(Expr::exists(head));
             }
             // The node of a FOLDER in a FOLDER is the one of every version that shares it.
             if matches!(r.scope, VersionScope::OfFolder)

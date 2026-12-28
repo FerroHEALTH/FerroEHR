@@ -21,6 +21,7 @@
 
 use crate::ids::EhrId;
 use crate::service::ehr::access_view;
+use crate::service::ehr::scope::{ScopeJudge, Unscoped};
 use crate::service::response::{ContributionRead, ResourceMeta, ServiceResponse};
 use openehr_its::rest::generated::ehr::NewContribution;
 use serde_json::Value;
@@ -32,14 +33,15 @@ use crate::error::refusal::Missing;
 use crate::service::FerroEhrService;
 use crate::service::contribution::commit_version_set;
 use crate::versioning::audit::AuditInput;
+use crate::versioning::change::CommittedContribution;
 use crate::versioning::contribution::get_contribution;
 use crate::versioning::contribution::served;
 use crate::versioning::envelope::{self, ContributionText, Parts};
 
 impl FerroEhrService {
-    /// `POST /ehr/{ehr_id}/contribution` — commit a raw wire CONTRIBUTION body
-    /// atomically and return the stored `CONTRIBUTION` with its resource
-    /// metadata (the `contribution_uid` for the `201` `ETag`/`Location`).
+    /// Commits a raw wire CONTRIBUTION body atomically for a caller no SMART
+    /// scope binds ([`Self::ehr_contribution_commit`] judges one), and returns the
+    /// stored `CONTRIBUTION` with its resource metadata.
     ///
     /// The body is the wire CONTRIBUTION, decoded through the generated
     /// `NewContribution` (ITS-REST `schemas/ehr/NewContribution.yaml`) and then
@@ -59,10 +61,19 @@ impl FerroEhrService {
         ehr_id: EhrId,
         body: impl Into<ContributionText>,
     ) -> Result<ServiceResponse, ServiceError> {
-        let (committed, audit) = self
-            .commit_wire_contribution(ehr_id, &body.into())
-            .await
-            .map_err(ServiceError::flattened)?;
+        let committed = self
+            .commit_wire_contribution(ehr_id, &body.into(), &Unscoped)
+            .await?;
+        self.committed_contribution(ehr_id, committed).await
+    }
+
+    /// The stored CONTRIBUTION `committed` as a commit of it into `ehr_id`
+    /// answers, with its resource metadata.
+    async fn committed_contribution(
+        &self,
+        ehr_id: EhrId,
+        (committed, audit): (CommittedContribution, AuditInput),
+    ) -> Result<ServiceResponse, ServiceError> {
         let body = async {
             match served::written_contribution(Some(ehr_id), &committed, &audit)? {
                 Some(written) => self
@@ -92,13 +103,24 @@ impl FerroEhrService {
         &self,
         ehr_id: EhrId,
         body: &ContributionText,
-    ) -> Result<(crate::versioning::change::CommittedContribution, AuditInput), ServiceError> {
+        scope: &dyn ScopeJudge,
+    ) -> Result<(CommittedContribution, AuditInput), ServiceError> {
         let Parts {
             uid,
             versions,
             audit,
         } = envelope::read::<NewContribution<Box<RawValue>>, NewContribution<Value>>(body)?;
-        commit_version_set(self, Some(ehr_id), uid.as_ref(), versions, &audit, false).await
+        commit_version_set(
+            self,
+            Some(ehr_id),
+            uid.as_ref(),
+            versions,
+            &audit,
+            false,
+            scope,
+        )
+        .await
+        .map_err(ServiceError::flattened)
     }
 
     /// The stored `CONTRIBUTION`
@@ -214,7 +236,8 @@ impl FerroEhrService {
     /// `return=minimal` commits and returns just the metadata.
     ///
     /// # Errors
-    /// [`ServiceError`] if the CONTRIBUTION fails classification, content
+    /// [`ServiceError::ScopeRefused`] when `scope` does not cover a member of the
+    /// set, and [`ServiceError`] if the CONTRIBUTION fails classification, content
     /// validation, the optimistic lock, or its storage commit.
     ///
     /// Both branches carry `Last-Modified` beside the `ETag` and `Location` uid,
@@ -227,22 +250,22 @@ impl FerroEhrService {
         an_ehr_id: EhrId,
         a_contribution: impl Into<ContributionText>,
         representation: bool,
+        scope: &dyn ScopeJudge,
     ) -> Result<ServiceResponse, ServiceError> {
+        let committed = self
+            .commit_wire_contribution(an_ehr_id, &a_contribution.into(), scope)
+            .await?;
         if representation {
             // `return=representation`: assemble the stored CONTRIBUTION body
             // (audit + version OBJECT_REFs) for the response.
-            self.create_ehr_contribution(an_ehr_id, a_contribution)
-                .await
+            self.committed_contribution(an_ehr_id, committed).await
         } else {
             // `return=minimal`: the response is headers-only, so commit and
             // return just the contribution uid (the `201` `ETag`/`Location`) —
             // the post-commit composite re-read the representation path pays is
             // pure waste here (RM common master06 §Committal and Audits — the
             // commit itself yields the new CONTRIBUTION id).
-            let (committed, _) = self
-                .commit_wire_contribution(an_ehr_id, &a_contribution.into())
-                .await
-                .map_err(ServiceError::flattened)?;
+            let (committed, _) = committed;
             let meta = ResourceMeta::new(an_ehr_id.to_string(), committed.id.to_string())
                 .with_last_modified(committed.time_committed)
                 .with_unchecked(&committed.versions)

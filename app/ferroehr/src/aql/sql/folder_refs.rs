@@ -11,6 +11,9 @@
 //! every head row carries ([`super::gates::Gates::on_head`]), and the stored
 //! columns the statement hands to the executor ([`super::project`]) hold no
 //! `items` at all.
+//! Where the request reads some objects of the EHR and not others, a `local`
+//! reference that names no object of it is left out too, so that a hidden object
+//! and an unknown one read alike.
 //! A whole folder served as a cell is filtered once it is read
 //! (`crate::service::ehr::folder_refs`). No openEHR spec governs this: our
 //! own design.
@@ -19,16 +22,24 @@ use sea_query::Expr;
 
 use super::Builder;
 use super::expr::col;
+use super::stated::Read;
 use crate::aql::ir::Source;
 use crate::db::iden::Node;
 
 /// The alias of the head row of the object a reference names.
 const HEAD: &str = "folder_ref_head";
 
-/// The condition a referenced object's head row must meet for the reference
-/// to be read.
+/// The alias of the folder's fragment and its EHR.
+const FOLDER: &str = "folder_data";
+
+/// Which references of a `FOLDER` are read.
 #[derive(Debug, Clone)]
-pub(super) struct FolderRefs(Expr);
+pub(super) struct FolderRefs {
+    /// The condition a referenced object's head row must meet.
+    read: Expr,
+    /// Whether a `local` reference to no object of the folder's EHR is left out.
+    unknown: Expr,
+}
 
 impl Builder<'_> {
     /// The condition on the references a `FOLDER` of this query holds; `None`
@@ -40,10 +51,16 @@ impl Builder<'_> {
             return None;
         }
         self.gates
-            .on_head(HEAD, None)
+            .on_head(HEAD, &Read::LatestOrDeleted)
             .into_iter()
             .reduce(sea_query::ExprTrait::and)
-            .map(FolderRefs)
+            .map(|read| FolderRefs {
+                read,
+                unknown: self
+                    .gates
+                    .judged_by_object(&col(FOLDER, Node::EhrId))
+                    .unwrap_or_else(|| Expr::val(false)),
+            })
     }
 }
 
@@ -68,20 +85,25 @@ pub(super) fn readable(alias: &str, data: &Expr, refs: &FolderRefs) -> Expr {
              (SELECT jsonb_build_object('items', jsonb_agg(folder_ref.item ORDER BY folder_ref.ord)) \
               FROM jsonb_array_elements(folder_data.v -> 'items') \
                    WITH ORDINALITY AS folder_ref(item, ord) \
-              WHERE NOT EXISTS ( \
-                  SELECT 1 FROM vo_head folder_ref_head \
-                  WHERE folder_ref_head.ehr_id = $2 \
-                    AND replace(folder_ref_head.vo_id::text, '-', '') = \
-                        replace(lower(split_part(folder_ref.item #>> '{id,value}', '::', 1)), '-', '') \
-                    AND ($3) IS NOT TRUE) \
+              WHERE COALESCE( \
+                  (SELECT ($2) IS TRUE FROM vo_head folder_ref_head \
+                   WHERE folder_ref_head.ehr_id = folder_data.ehr_id \
+                     AND replace(folder_ref_head.vo_id::text, '-', '') = \
+                         replace(lower(split_part(folder_ref.item #>> '{id,value}', '::', 1)), '-', '') \
+                   LIMIT 1), \
+                  (folder_ref.item ->> 'namespace') IS DISTINCT FROM 'local' \
+                  OR COALESCE(replace(lower(split_part(folder_ref.item #>> '{id,value}', '::', 1)), \
+                                      '-', '') !~ '^[0-9a-f]{32}$', true) \
+                  OR NOT ($3)) \
               HAVING count(*) > 0), '{}'::jsonb) \
-          FROM (SELECT $4 AS v) folder_data) \
-         ELSE $5 END",
+          FROM (SELECT $4 AS v, $5 AS ehr_id) folder_data) \
+         ELSE $6 END",
         [
             col(alias, Node::RmType),
-            col(alias, Node::EhrId),
-            refs.0.clone(),
+            refs.read.clone(),
+            refs.unknown.clone(),
             data.clone(),
+            col(alias, Node::EhrId),
             data.clone(),
         ],
     )

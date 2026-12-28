@@ -14,6 +14,7 @@
 //! (`ADL2/master01-preface.adoc` §Backward Compatibility), and one breaking a
 //! constraint is refused (ITS-REST `responses/422.yaml`).
 
+use ferroehr::service::ehr::scope::Unscoped;
 use std::path::Path;
 
 use ferroehr::error::ServiceError;
@@ -177,7 +178,7 @@ fn composition(status: &str) -> Value {
 async fn provision(svc: &FerroEhrService) {
     for name in CONSTITUENTS {
         let id = svc
-            .upload_archetype(ckm(name))
+            .upload_archetype(ckm(name), &Unscoped)
             .await
             .unwrap_or_else(|e| panic!("upload {name}: {e:?}"));
         let conversion = svc
@@ -198,7 +199,10 @@ async fn provision(svc: &FerroEhrService) {
 async fn a_14_archetype_converts_to_at_coded_adl_2_4_under_its_full_identifier() {
     let (_db, svc) = crate::fixtures::service().await;
     let id = svc
-        .upload_archetype(ckm("openEHR-EHR-EVALUATION.device_summary.v0.adl"))
+        .upload_archetype(
+            ckm("openEHR-EHR-EVALUATION.device_summary.v0.adl"),
+            &Unscoped,
+        )
         .await
         .expect("the 1.4 archetype uploads");
     let conversion = svc.adl14_convert_to_adl2(id).await.expect("it converts");

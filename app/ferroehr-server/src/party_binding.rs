@@ -243,6 +243,10 @@ pub async fn prepare(
         .await
         .context("filling the root archetype of the head rows that name none")?;
     service
+        .fill_stated_templates()
+        .await
+        .context("filling the template of the compositions whose rows name none")?;
+    service
         .rebuild_ehr_access_projection(Rebuild::Fill)
         .await
         .context("filling the EHR_ACCESS projection")?;

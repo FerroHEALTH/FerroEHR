@@ -1,6 +1,6 @@
 # Try it in Codespaces
 
-The fastest way to try FerroEHR is a GitHub Codespace: one click boots the
+A GitHub Codespace is a way to try FerroEHR: one click boots the
 published images in your browser, with nothing installed on your machine.
 
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/FerroHEALTH/FerroEHR)
@@ -12,7 +12,8 @@ published images in your browser, with nothing installed on your machine.
 Creating a Codespace on the FerroEHR repository starts a container that pulls
 the published quickstart images and runs `docker compose up` for you:
 
-- the FerroEHR server with a preconfigured PostgreSQL 19,
+- the FerroEHR server with a preconfigured PostgreSQL 19 and the patient index
+  FerroPIX,
 - the viewer,
 - the Swagger UI for the full REST API.
 
@@ -32,8 +33,9 @@ terminal.
 
 ## What it is, and what it is not
 
-The Codespace is a **tester sandbox** and always runs the published release
-images pinned in the standalone `docker-compose.yml`. It does not build the
+The Codespace is a **tester sandbox** and runs the images the standalone
+`docker-compose.yml` of the checkout names: on `main` the `:main` images, built
+from `main`, and no release. It does not build the
 checkout you opened it on: the `COMPOSE_FILE` environment variable inside the
 container pins every `docker compose` command to that file, so the
 repository's development override (which switches to from-source builds) does
@@ -63,12 +65,14 @@ The server does not scale to zero, so there is no cold start; it is still a
 single small machine shared by every visitor. It is a demo, never a place for
 real data.
 
-The sandbox image is pinned to the latest release tag, so it always runs a
-released FerroEHR rather than a development snapshot.
+The sandbox runs the latest release. While a major version is being prepared it
+runs that version's release candidates, each put there by hand after its
+release. `GET /ferroehr/rest/status` names the version it runs.
 
 Create, change and delete whatever you like: the nightly reset returns the
-sandbox to a small seeded corpus (a handful of demo EHRs with example
-compositions from published CKM templates), so nothing you do needs cleaning
+sandbox to a small seeded corpus ([24 demo
+EHRs](../getting-started.md#what-is-already-in-the-sandbox) with example
+compositions, most from published CKM templates), so nothing you do needs cleaning
 up and nothing you store survives the night.
 
 ## If the stack is not up
@@ -80,5 +84,5 @@ stack by hand:
 bash .devcontainer/start-stack.sh
 ```
 
-`docker compose ps` shows the three services; the server is healthy when
+`docker compose ps` shows the services; the server is healthy when
 `curl http://localhost:8080/health` answers `200`.

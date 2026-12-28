@@ -38,9 +38,11 @@ use crate::party_binding::BindingMapping;
 use crate::party_binding::derive::{Facts, container};
 use crate::party_binding::grants;
 use crate::party_binding::key_space;
+use crate::party_binding::protect::judged::Judged;
 use crate::party_binding::rows::{self, Professional, write_identifiers};
 use crate::storage::error::StorageError;
 use crate::storage::party_reverse;
+use crate::storage::version_repo::gate::Prior;
 use crate::versioning::change::Committed;
 use crate::versioning::{Kind, SigningCtx};
 
@@ -109,7 +111,7 @@ pub(crate) struct Held {
     head_lifecycle: Option<String>,
     /// What the gate read found of the versions before the commit; `None`
     /// reads them.
-    pub(crate) prior: Option<crate::storage::version_repo::gate::Prior>,
+    pub(crate) prior: Option<Prior>,
 }
 
 impl Held {
@@ -129,7 +131,7 @@ impl Held {
 
     /// What a change of a CONTRIBUTION read of the versions before it,
     /// `prior`, its statement having done none of the rest (#7253).
-    pub(crate) fn of_prior(prior: crate::storage::version_repo::gate::Prior) -> Self {
+    pub(crate) fn of_prior(prior: Prior) -> Self {
         Self {
             prior: Some(prior),
             ..Self::default()
@@ -157,29 +159,15 @@ pub(crate) async fn reindex_committed(
     facts: Option<&Facts>,
     done: Held,
 ) -> Result<(), ServiceError> {
-    grants::caller::check_content(facts)?;
-    grants::caller::subject::check(facts, &ctx.grants.namespace(), ctx.privacy)?;
+    readable(ctx, facts)?;
     if !ctx.binding.is_empty() && !done.key_space {
         key_space::gate_shared(tx).await?;
     }
     if committed.kind == Kind::PartyRelationship {
         return standalone::committed(tx, ctx, committed, facts, done).await;
     }
-    if crate::versioning::committer::person_commits() {
-        // NOTE: RM common master04 §Audit Details, PARTY_SELF names the record
-        // subject, and a demographic version has none (#5005).
-        return Err(ServiceError::not_permitted(
-            "a patient-context credential commits no demographic version: a demographic \
-             version has no record subject for PARTY_SELF to name",
-        ));
-    }
     let prior = done.prior.as_ref();
-    crate::party_binding::protect::check(tx, ctx.binding, committed, facts, prior).await?;
-    if committed.kind == Kind::Role
-        && let Some(facts) = facts
-    {
-        grants::check_role(tx, committed.vo_id.0, facts, ctx.grants).await?;
-    }
+    judge_party(tx, ctx, committed.into(), facts, prior).await?;
     let (lifecycle_state, trunk_head) = match done.head_lifecycle.clone() {
         Some(lifecycle_state) => (lifecycle_state, Some(committed.sys_version)),
         None => head_of(tx, committed.vo_id).await?,
@@ -216,11 +204,81 @@ pub(crate) async fn reindex_committed(
     if !done.reverse {
         party_reverse::replace(tx, committed.vo_id, targets, committed.time_committed).await?;
     }
-    let _changed =
-        grants::caller::writer::check_care(tx, ctx.binding, committed, facts, prior).await?;
     settle::commit(tx, ctx.binding, committed.kind, &head)
         .await
         .map_err(selector_in_use)
+}
+
+/// Refuses a party version whose content, `facts`, says something of access
+/// that cannot be read or that this CDR does not admit.
+///
+/// # Errors
+/// The `422` of [`grants::caller::check_content`] and of
+/// [`grants::caller::subject::check`].
+fn readable(ctx: &SigningCtx<'_>, facts: Option<&Facts>) -> Result<(), ServiceError> {
+    grants::caller::check_content(facts)?;
+    grants::caller::subject::check(facts, &ctx.grants.namespace(), ctx.privacy)
+}
+
+/// Judges who writes the version `judged` of a party, holding `facts` (`None`
+/// for a logical delete), whatever route brings it: the protection rules
+/// ([`crate::party_binding::protect::check`]), the grants a `ROLE` may give
+/// ([`grants::check_role`]) and the care writer's
+/// ([`grants::caller::writer::check_care`]).
+///
+/// # Errors
+/// The refusals of those rules, the `403` of a patient's own credential, and a
+/// storage failure.
+async fn judge_party(
+    tx: &mut PgConnection,
+    ctx: &SigningCtx<'_>,
+    judged: Judged,
+    facts: Option<&Facts>,
+    prior: Option<&Prior>,
+) -> Result<(), ServiceError> {
+    if crate::versioning::committer::person_commits() {
+        // NOTE: RM common master04 §Audit Details, PARTY_SELF names the record
+        // subject, and a demographic version has none (#5005).
+        return Err(ServiceError::not_permitted(
+            "a patient-context credential commits no demographic version: a demographic \
+             version has no record subject for PARTY_SELF to name",
+        ));
+    }
+    crate::party_binding::protect::check(tx, ctx.binding, judged, facts, prior).await?;
+    if judged.kind == Kind::Role
+        && let Some(facts) = facts
+    {
+        grants::check_role(tx, judged.vo_id.0, facts, ctx.grants).await?;
+    }
+    grants::caller::writer::check_care(tx, ctx.binding, judged, facts, prior).await?;
+    Ok(())
+}
+
+/// Judges the received versions `bodies` of the party `vo_id` of `kind`, which
+/// the store does not hold, as the party's own route judges the commit of each
+/// ([`judge_party`]), before an import lands them. Every version is judged and
+/// not the last alone, since any of them makes a policy party.
+///
+/// # Errors
+/// The refusals of [`reindex_committed`] that judge a version, and a storage
+/// failure.
+pub(crate) async fn judge_received(
+    conn: &mut PgConnection,
+    ctx: &SigningCtx<'_>,
+    (kind, vo_id): (Kind, VoId),
+    bodies: &[&Value],
+) -> Result<(), ServiceError> {
+    let first = Judged {
+        kind,
+        vo_id,
+        sys_version: 1,
+    };
+    for body in bodies {
+        let facts = Facts::of(kind, *body, ctx.binding);
+        readable(ctx, Some(&facts))?;
+        judge_party(conn, ctx, first, Some(&facts), Some(&Prior::default())).await?;
+    }
+    Ok(())
 }
 
 /// Rebuilds the reverse-relationship index of the party `vo_id` of `kind` from
