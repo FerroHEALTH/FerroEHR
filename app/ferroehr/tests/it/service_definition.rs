@@ -10,6 +10,7 @@ use ferroehr::error::ServiceError;
 use ferroehr::error::refusal::{Clash, Invalid, Malformed, Missing, Refusal};
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::definition::types::TemplateListFilter;
+use ferroehr::service::ehr::scope::Unscoped;
 
 use ferroehr::service::list::Page;
 
@@ -51,13 +52,15 @@ async fn archetype_upload_get_list_replace_delete() {
 
     // A source that is no archetype is refused and stores nothing.
     assert!(
-        svc.upload_archetype("not an archetype".to_owned())
+        svc.upload_archetype("not an archetype".to_owned(), &Unscoped)
             .await
             .is_err()
     );
 
     // upload → the archetype is present.
-    svc.upload_archetype(adl.clone()).await.expect("upload");
+    svc.upload_archetype(adl.clone(), &Unscoped)
+        .await
+        .expect("upload");
     assert!(crate::fixtures::archetype_stored(&db.pool(), ARCHETYPE_ID).await);
     assert_eq!(
         svc.list_archetypes_adl14(Page::default())
@@ -77,7 +80,7 @@ async fn archetype_upload_get_list_replace_delete() {
 
     // upload_archetype replaces if the id already exists (spec: "replace it").
     let replacement = format!("{adl}\n-- replaced\n");
-    svc.upload_archetype(replacement.clone())
+    svc.upload_archetype(replacement.clone(), &Unscoped)
         .await
         .expect("replace");
     assert_eq!(
@@ -118,7 +121,7 @@ async fn archetype_with_revision_history_section_uploads() {
     let (db, svc) = crate::fixtures::service().await;
     let adl = fixture(REVISION_HISTORY_ARCHETYPE_REL);
 
-    svc.upload_archetype(adl.clone())
+    svc.upload_archetype(adl.clone(), &Unscoped)
         .await
         .expect("a 1.4 archetype with a revision_history section is valid and uploads");
     assert!(crate::fixtures::archetype_stored(&db.pool(), REVISION_HISTORY_ARCHETYPE_ID).await);
@@ -137,7 +140,7 @@ async fn archetype_errors() {
 
     // Invalid ADL → 422 reporting invalid_archetype.
     let bad = svc
-        .upload_archetype("this is not an archetype".to_owned())
+        .upload_archetype("this is not an archetype".to_owned(), &Unscoped)
         .await
         .expect_err("invalid archetype rejected");
     assert!(
@@ -195,7 +198,7 @@ async fn archetype_semantic_validity_runs_the_14_engine() {
     // OBSERVATION.
     let bad = adl.replacen("COMPOSITION[at0000]", "OBSERVATION[at0000]", 1);
     let err = svc
-        .upload_archetype(bad)
+        .upload_archetype(bad, &Unscoped)
         .await
         .expect_err("VARDT-violating upload rejected");
     // The rule-code mnemonic is carried through as the validation detail.
@@ -227,7 +230,7 @@ async fn adl14_convert_to_adl2_migration_round_trip() {
     let (_db, svc) = crate::fixtures::service().await;
     let adl = fixture(ARCHETYPE_REL);
 
-    svc.upload_archetype(adl)
+    svc.upload_archetype(adl, &Unscoped)
         .await
         .expect("upload 1.4 archetype");
 

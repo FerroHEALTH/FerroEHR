@@ -19,6 +19,7 @@ use crate::error::ServiceError;
 use crate::ids::EhrId;
 use crate::service::FerroEhrService;
 use crate::service::contribution::commit_version_set;
+use crate::service::ehr::scope::Unscoped;
 use crate::service::response::ResourceMeta;
 use crate::service::version_update::WriteRequest;
 use crate::versioning::audit::change_type;
@@ -103,8 +104,16 @@ impl FerroEhrService {
             commit_audit: audit.clone(),
             additional_properties: std::collections::BTreeMap::new(),
         };
-        let (landed, _) =
-            commit_version_set(self, Some(ehr_id), None, vec![version], &audit, false).await?;
+        let (landed, _) = commit_version_set(
+            self,
+            Some(ehr_id),
+            None,
+            vec![version],
+            &audit,
+            false,
+            &Unscoped,
+        )
+        .await?;
         let written = landed
             .versions
             .first()

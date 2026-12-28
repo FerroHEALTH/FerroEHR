@@ -35,7 +35,6 @@ use sqlx::PgConnection;
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
-use super::import_check::template_of;
 use crate::cpu_pool::{self, CpuPoolError};
 use crate::error::ServiceError;
 use crate::ids::VoId;
@@ -44,6 +43,7 @@ use crate::versioning::Kind;
 use crate::versioning::import::{ImportContainer, ImportVersion};
 use crate::versioning::lifecycle::state;
 use crate::versioning::notice::{ImportNotices, Notice, NoticedVersion, Unchecked, Violation};
+use crate::versioning::stated::stated_template;
 
 /// How many compositions the imports of this server check at once: half the
 /// cores, so the other half serves the reads and writes beside them.
@@ -216,7 +216,7 @@ impl FerroEhrService {
             .filter(|(_, version)| !version.data.is_null())
             .collect();
         for (vo_id, version) in versions {
-            let template_id = template_of(&version.data);
+            let template_id = stated_template(&version.data).map(str::to_owned);
             let found = match &template_id {
                 None => None,
                 Some(id) => {

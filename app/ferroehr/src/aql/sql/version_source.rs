@@ -343,7 +343,7 @@ impl Builder<'_> {
         let voa = format!("v{sid}");
         self.q.from_as(VersionRow::Table, iden(voa.as_str()));
         self.q.and_where(hot(&voa, VersionRow::Tier));
-        self.push_scope(&voa, &source.scope)?;
+        self.push_scope(&voa, &source.scope, true)?;
         self.group_roots.push(voa.clone());
         self.group_vos.push(voa.clone());
         if let Some(e) = ehr {
@@ -440,7 +440,7 @@ impl Builder<'_> {
         if let Some((folder, _)) = &folder {
             sub.and_where(col(&voa, VersionRow::EhrId).eq(col(folder, Node::EhrId)));
         }
-        self.bind_branch_scope(&mut sub, &voa, &scope)?;
+        self.bind_branch_scope(&mut sub, &voa, &scope, true)?;
         if let Some(cond) = self.content_cond(&voa, folder, contained)? {
             sub.and_where(cond);
         }
@@ -484,7 +484,7 @@ impl Builder<'_> {
             }
             let mut head = Query::select();
             head.expr(Expr::val(1));
-            b.bind_branch_scope(&mut head, inner, &scope)?;
+            b.bind_branch_scope(&mut head, inner, &scope, true)?;
             on.push(Expr::exists(head));
             on.extend(b.content_cond(inner, folder.clone(), contained)?);
             on.extend_from_slice(siblings);

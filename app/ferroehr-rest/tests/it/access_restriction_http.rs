@@ -518,6 +518,80 @@ async fn a_restricted_ehr_reads_as_absent() {
     );
 }
 
+/// What `answer` says of the EHR `ehr`, its headers included, without the name of
+/// it and of the request.
+fn said(
+    (status, headers, body): (StatusCode, http::HeaderMap, String),
+    ehr: &str,
+) -> (StatusCode, Vec<(String, String)>, Value) {
+    let mut body: Value =
+        serde_json::from_str(&body.replace(ehr, "EHR_ID")).expect("an error body");
+    body.as_object_mut().expect("an object").remove("instance");
+    let mut kept: Vec<(String, String)> = headers
+        .iter()
+        .filter(|(name, _)| **name != header::DATE && name.as_str() != "x-request-id")
+        .map(|(name, value)| {
+            let value = value.to_str().expect("a text header");
+            (name.to_string(), value.replace(ehr, "EHR_ID"))
+        })
+        .collect();
+    kept.sort();
+    (status, kept, body)
+}
+
+/// An export of a restricted EHR and an import into it answer as those of an EHR
+/// nobody holds do, word for word and header for header (EHDS Art. 8).
+#[tokio::test]
+async fn an_extract_of_a_restricted_ehr_answers_as_one_of_an_unknown_ehr() {
+    let (_db, _pool, app) = Box::pin(app()).await;
+    let hidden = ehr(&app).await;
+    commit(&app, &hidden).await;
+    mark(&app, &hidden, None, false).await;
+    let extract = crate::smart_extract_http::extract(&[]).to_string();
+    let mut answers = Vec::new();
+    for ehr in [hidden.as_str(), UNKNOWN_EHR] {
+        let spec = json!({
+            "_type": "EXTRACT_SPEC",
+            "extract_type": { "_type": "DV_CODED_TEXT", "value": "openEHR EHR",
+                "defining_code": { "_type": "CODE_PHRASE", "code_string": "803",
+                    "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" } } },
+            "include_multimedia": false, "priority": 0, "link_depth": 0,
+            "manifest": { "_type": "EXTRACT_MANIFEST", "entities": [
+                { "_type": "EXTRACT_ENTITY_MANIFEST", "extract_id_key": ehr, "ehr_id": ehr }] }
+        })
+        .to_string();
+        let mut of_ehr = Vec::new();
+        for (method, path, body) in [
+            ("GET", format!("{EXT}/message/export/{ehr}"), None),
+            ("POST", format!("{EXT}/message/export"), Some(spec)),
+            (
+                "POST",
+                format!("{EXT}/message/import/{ehr}"),
+                Some(extract.clone()),
+            ),
+        ] {
+            let request = Request::builder()
+                .method(method)
+                .uri(&path)
+                .header(header::AUTHORIZATION, basic("clinician"))
+                .header(header::ACCEPT, "application/json")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(body.map_or_else(Body::empty, Body::from))
+                .unwrap();
+            let answer = common::send(&app, request).await;
+            assert_eq!(
+                answer.0,
+                StatusCode::NOT_FOUND,
+                "{method} {path}: {}",
+                answer.2
+            );
+            of_ehr.push(said(answer, ehr));
+        }
+        answers.push(of_ehr);
+    }
+    assert_eq!(answers[0], answers[1], "hidden and unknown read alike");
+}
+
 /// The log of a restricted EHR stays open to a reviewer (EHDS Annex II 3.3):
 /// a query scoped to the EHR answers `404`, as every read of it does, and one
 /// that names the EHR in its `WHERE` reads the entries, while a clinician is

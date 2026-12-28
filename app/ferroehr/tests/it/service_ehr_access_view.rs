@@ -13,6 +13,7 @@ use ferroehr::error::ServiceError;
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::ehr::object::EhrObject;
+use ferroehr::service::ehr::scope::Unscoped;
 use ferroehr::service::query::request::AqlQueryRequest;
 use serde_json::Value;
 
@@ -155,7 +156,7 @@ async fn a_representative_reads_the_contribution_and_the_extract_without_the_mar
         );
         assert_eq!(read.redacted, !whole, "{who}: the CONTRIBUTION is redacted");
 
-        let exported = as_caller(&caller, svc.export_ehr(ehr_id))
+        let exported = as_caller(&caller, svc.export_ehr(ehr_id, &Unscoped))
             .await
             .expect("the export runs");
         let access = exported["chapters"][0]["items"]

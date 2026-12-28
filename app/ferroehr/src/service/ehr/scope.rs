@@ -1,20 +1,53 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The SMART `composition-` scope a COMPOSITION delete is judged on (#6271).
+//! What the caller's credential covers, asked where a route learns what it does
+//! only from its body and the store.
 //!
-//! A delete names no template in its request, so its scope is judged on the
-//! template of the version it addresses, which its gate read returns beside
-//! everything else the delete is judged on, before any other pre-check (SMART
-//! on openEHR `master08-scopes.adoc` §Resource Scopes). The credential is the
-//! REST layer's, so the service asks it through [`ScopeJudge`].
+//! Those are a COMPOSITION delete (#6271), each member of a CONTRIBUTION, each
+//! container of an EHR Extract and its parties, and an archetype that replaces
+//! another.
+//!
+//! A delete and a member name no template of the version they address, which
+//! the store returns beside everything else the write is judged on, so the scope
+//! is judged there (SMART on openEHR `master08-scopes.adoc` §Resource Scopes).
+//! The credential is the REST layer's, so the service asks it through
+//! [`ScopeJudge`].
 
-/// The caller's SMART `composition-` scope for the operation it runs.
+use uuid::Uuid;
+
+use crate::error::ServiceError;
+use crate::error::refusal::Refusal;
+
+/// What a write does to the versioned object it addresses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Doing {
+    /// Commits the first version of a new object.
+    Creating,
+    /// Commits a further version of an object, or attests one it has.
+    Updating,
+    /// Deletes an object logically.
+    Deleting,
+}
+
+/// What the caller's credential covers of the request it runs.
 pub trait ScopeJudge: Sync {
-    /// Whether the scope covers a COMPOSITION of `template`; `None` is a
-    /// template the store does not name, which only a grant on every template
-    /// covers.
-    fn covers(&self, template: Option<&str>) -> bool;
+    /// Whether the scope covers `doing` on a COMPOSITION of `template`; `None`
+    /// is a template the store does not name and data of the EHR that has none,
+    /// which only a grant on every template covers.
+    fn covers(&self, doing: Doing, template: Option<&str>) -> bool;
+
+    /// Whether the credential reaches the parties of the demographic store, as
+    /// each route of that store asks it.
+    fn covers_parties(&self) -> bool;
+
+    /// The `PERSON` the login binding binds the caller to as the person
+    /// themself, whose own data an extract of their record gives them whatever
+    /// [`Self::covers_parties`] says; never a claim of the token.
+    fn own_party(&self) -> Option<Uuid>;
+
+    /// Whether the scope covers an update of a stored archetype.
+    fn covers_archetype_update(&self) -> bool;
 }
 
 /// A caller no SMART scope binds: a caller of the service outside the REST
@@ -23,7 +56,37 @@ pub trait ScopeJudge: Sync {
 pub struct Unscoped;
 
 impl ScopeJudge for Unscoped {
-    fn covers(&self, _template: Option<&str>) -> bool {
+    fn covers(&self, _doing: Doing, _template: Option<&str>) -> bool {
         true
     }
+
+    fn covers_parties(&self) -> bool {
+        true
+    }
+
+    fn own_party(&self) -> Option<Uuid> {
+        None
+    }
+
+    fn covers_archetype_update(&self) -> bool {
+        true
+    }
+}
+
+/// The refusal of a write the caller's scope does not cover, which names
+/// nothing of what it addressed.
+pub(in crate::service) fn refused() -> ServiceError {
+    ServiceError::ScopeRefused(Refusal::new(
+        (),
+        "the credential does not permit this request",
+    ))
+}
+
+/// The refusal of an import whose extract carries parties the credential may
+/// not write, which says so: the caller knows what its extract carries.
+pub(in crate::service) fn refused_parties() -> ServiceError {
+    ServiceError::ScopeRefused(Refusal::new(
+        (),
+        "the extract carries demographic parties, which the credential does not permit to write",
+    ))
 }

@@ -18,13 +18,15 @@
 mod work;
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use uuid::Uuid;
 
+use super::holders::Holders;
 use super::plan::Resolved;
 use super::read_back::ReadBackError;
 use super::receive::{Origin, identities};
+use super::shared::Look;
 use super::subscribe::Subscription;
 use super::{ChangeKind, FeedEvent, FeedSender, Refusal, standing};
 use crate::db::acquire::acquire;
@@ -145,6 +147,8 @@ pub(super) struct Claimed {
     sender: FeedSender,
     /// Its changes, in history order.
     pub(super) events: Vec<FeedEvent>,
+    /// Whose the Registry says the identifiers are it was asked about.
+    holders: Holders,
     /// When it was claimed, by the clock of the store.
     at: jiff_sqlx::Timestamp,
 }
@@ -275,6 +279,7 @@ impl FerroEhrService {
                 read_back: origin == Origin::ReadBack.code(),
                 sender: FeedSender { issuer, client_id },
                 events: events.0,
+                holders: Holders::default(),
                 at,
             },
         ))
@@ -351,13 +356,14 @@ impl FerroEhrService {
         message: &Claimed,
         registry: &Subscription,
     ) -> Result<(), ApplyError> {
-        let Some(events) = self.pmir_confirmed(registry, &message.events).await? else {
+        let Some((events, holders)) = self.pmir_confirmed(registry, &message.events).await? else {
             return Err(ApplyError::Refused(Refusal::Unanswered));
         };
         let mut concerned = identities(&message.events);
         concerned.extend(identities(&events));
         let confirmed = Claimed {
             events,
+            holders,
             ..message.clone()
         };
         self.apply_message(&confirmed, &concerned).await
@@ -437,9 +443,7 @@ impl FerroEhrService {
         if message.reads_again() {
             standing::read_again(&mut tx).await?;
         } else {
-            for event in &message.events {
-                work.event(&mut tx, event).await?;
-            }
+            work.work_in(&mut tx).await?;
         }
         let withheld = work.withheld();
         let undid = work.undid();
@@ -518,11 +522,22 @@ impl FerroEhrService {
 )]
 async fn applier(service: Arc<FerroEhrService>, replica: Uuid, registry: Subscription) {
     let listened = Arc::clone(service.pmir_listened());
+    let mut look = Look::default();
     loop {
         // NOTE: our own design (#5845), the count is taken before the queue is read, so a
         // message stored while this turn runs wakes the next wait at once.
         let seen = listened.notifications();
         loop {
+            if let Err(error) = service
+                .pmir_close_shared(&mut look, Instant::now(), &registry)
+                .await
+            {
+                tracing::warn!(
+                    error = %crate::error::ErrorChain::new(&error),
+                    "whether two patients are bound to one PERSON could not be read, or such a \
+                     PERSON not be closed; it is tried again"
+                );
+            }
             match Box::pin(service.pmir_apply_next(replica, &registry)).await {
                 Ok(Some(_)) => {}
                 Ok(None) => break,

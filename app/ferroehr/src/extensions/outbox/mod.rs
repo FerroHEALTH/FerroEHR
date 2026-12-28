@@ -77,6 +77,7 @@ use crate::ids::EhrId;
 use crate::party_binding::grants::capabilities::Capabilities;
 use crate::party_binding::grants::live::LiveGrants;
 use crate::party_binding::grants::operation::{Operation, READER};
+use crate::policy_register::observed;
 use crate::service::FerroEhrService;
 
 /// The exclusive form of the lock every outbox insert holds shared, keyed on
@@ -343,6 +344,9 @@ pub async fn read(
     }
     .fetch_all(&mut *tx)
     .await?;
+    if let Some((.., Some(policy), Some(definitions))) = rows.first() {
+        observed::observe(*policy, *definitions);
+    }
     if rows.first().is_some_and(|(pruned, ..)| from < *pruned) {
         let horizon = horizon_on(&mut tx).await?;
         tx.rollback().await?;
@@ -350,10 +354,10 @@ pub async fn read(
     }
     // NOTE: our own design (#5762), the outbox delivery, which runs outside any request.
     tx.commit().await?;
-    let withheld = rows.first().is_some_and(|(.., withheld)| *withheld);
+    let withheld = rows.first().is_some_and(|(.., withheld, _, _)| *withheld);
     let events = rows
         .into_iter()
-        .filter_map(|(_, seq, envelope, ehr_id, contribution_id, marked, _)| {
+        .filter_map(|(_, seq, envelope, ehr_id, contribution_id, marked, ..)| {
             let Json(envelope) = envelope?;
             Some(FeedEvent {
                 seq: seq?,
@@ -657,8 +661,9 @@ impl FerroEhrService {
     ///
     /// [`ServiceError::NotFound`] when no change-feed grant in force names the
     /// reader, [`ServiceError::Forbidden`] when the request's caller holds no
-    /// grant naming it, `service_overloaded` (`503`) when the access settings
-    /// cannot be read, and a database failure otherwise.
+    /// grant naming it, `access-refreshing` (`503`) when the policy it was
+    /// admitted on is behind, `service_overloaded` (`503`) when the access
+    /// settings cannot be read, and a database failure otherwise.
     pub async fn outbox_events(
         &self,
         domain: OutboxDomain,
@@ -682,6 +687,13 @@ impl FerroEhrService {
                 self.granted_reader(domain, reader, true).await?;
                 continue;
             };
+            // A page is judged, and what is left out recorded, only on the policy its own read
+            // finds in force, in the first run of a request.
+            if let Some(seen) = observed::current()
+                && !self.policy_held(seen).await?
+            {
+                return Err(ServiceError::access_refreshing());
+            }
             let Page {
                 events: page,
                 withheld,

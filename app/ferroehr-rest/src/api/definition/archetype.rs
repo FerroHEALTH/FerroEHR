@@ -34,6 +34,7 @@ use ferroehr::service::list::Page;
 
 use crate::api::refusals::NoCredential;
 use crate::api::{RequestParts, guarded_handler};
+use crate::extensions::access::pep::CredentialScope;
 use crate::overview::error::RestError;
 use crate::state::AppState;
 use crate::{negotiate, params};
@@ -139,7 +140,9 @@ guarded_handler! {
                                           existing id REPLACES it and answers `201` \
                                           too — the operation is \
                                           replace-or-create, so there is no \
-                                          conflict branch to report.",
+                                          conflict branch to report. Replacing \
+                                          needs the `u` of the caller's \
+                                          `template-*` scope beside its `c`.",
              body = String,
              headers(
                  ("Location" = String,
@@ -153,7 +156,9 @@ guarded_handler! {
             (status = 403, description = "The authenticated principal carries the \
                                           configured read-only role: this route \
                                           writes the definition store, so it is \
-                                          refused regardless of the payload.",
+                                          refused regardless of the payload. Or an \
+                                          archetype of this id is stored and the \
+                                          caller's scopes cover no update of it.",
              body = serde_json::Value),
             (status = 415, description = "The request declares a `Content-Type` \
                                           other than `text/plain`; the body cannot \
@@ -367,8 +372,12 @@ pub(crate) async fn archetype_adl14_upload(
     negotiate::require_acceptable(h, &[negotiate::WireFormat::CanonicalJson])?;
     negotiate::decode::require_text_plain(h)?;
     let adl = negotiate::decode::text_body(&parts.body)?;
-    let archetype_id = state.backend().upload_archetype(adl).await?;
-    Ok(created(&state, h, "adl1.4", &archetype_id))
+    let scope = CredentialScope::current(&state);
+    let stored = state.backend().upload_archetype(adl, &scope).await;
+    Ok(match scope.judged(stored)? {
+        Ok(archetype_id) => created(&state, h, "adl1.4", &archetype_id),
+        Err(refusal) => refusal,
+    })
 }
 
 /// The `definition_archetype_adl2_upload` operation.

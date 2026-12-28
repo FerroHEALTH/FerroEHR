@@ -43,6 +43,7 @@ use crate::party_binding::grants::derive::GrantFacts;
 use crate::party_binding::grants::operation::{CREATING_SYSTEM, Operation};
 use crate::service::FerroEhrService;
 use crate::service::ehr::access_parties::Landing;
+use crate::service::ehr::scope::ScopeJudge;
 use crate::storage::access_projection::EhrSubject;
 use crate::versioning::Kind;
 use crate::versioning::import::ImportContainer;
@@ -80,16 +81,20 @@ impl FerroEhrService {
     }
 
     /// The containers and parties of `extract`, once their import by the
-    /// request's caller as `operation` is admitted ([`Self::admit_import`]).
+    /// request's caller as `operation` is admitted ([`Self::admit_import`]) and
+    /// `scope` reaches the parties.
     ///
     /// # Errors
-    /// The parse refusals of an extract and the [`Self::admit_import`] ones.
+    /// The parse refusals of an extract, that of its parties and the
+    /// [`Self::admit_import`] ones.
     pub(super) async fn admitted(
         &self,
         extract: &openehr_rm::prelude::Extract,
         operation: Operation,
+        scope: &dyn ScopeJudge,
     ) -> Result<(Vec<ImportContainer>, Vec<ImportContainer>), ServiceError> {
         let (containers, parties) = super::import::parse_import_containers(extract)?;
+        super::import_scope::check_parties(&parties, scope)?;
         self.admit_import(&containers, &parties, operation).await?;
         self.check_imported_directive_parties(&containers, &parties)
             .await?;
@@ -284,7 +289,7 @@ impl FerroEhrService {
         let Some(namespace) = stored else {
             return Err(ServiceError::not_found(
                 Missing::Ehr,
-                format!("no EHR with id {target}"),
+                format!("EHR {target}"),
             ));
         };
         if !self.import_policy.enforced

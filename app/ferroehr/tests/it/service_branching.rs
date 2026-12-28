@@ -14,6 +14,7 @@
 //! `trunk_version [ '.' branch_number '.' branch_version ]`.
 
 use ferroehr::service::FerroEhrService;
+use ferroehr::service::ehr::scope::Unscoped;
 use ferroehr::service::query::request::AqlQueryRequest;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -46,7 +47,7 @@ fn modify_contribution(data: &Value, preceding: &str) -> Value {
 /// A whole-EHR, ALL-versions `EXTRACT_SPEC` (RM `ehr_extract` master04
 /// `EXTRACT_VERSION_SPEC.include_all_versions`) — the full-tree copy the
 /// latest-only `export_ehrs` deliberately is not.
-fn all_versions_spec(ehr: ferroehr::ids::EhrId) -> Value {
+pub(crate) fn all_versions_spec(ehr: ferroehr::ids::EhrId) -> Value {
     json!({
         "_type": "EXTRACT_SPEC",
         "version_spec": {
@@ -101,7 +102,7 @@ pub(crate) async fn foreign_extract(svc: &FerroEhrService) -> (Value, String) {
     .await
     .expect("composition v2");
 
-    let exported = svc.export_ehr(source).await.expect("export");
+    let exported = svc.export_ehr(source, &Unscoped).await.expect("export");
     let extract = exported;
     let rewritten: Value = serde_json::from_str(
         &serde_json::to_string(&extract)
@@ -123,6 +124,7 @@ pub(crate) async fn import_foreign(
     svc.import_ehr(
         Some(target),
         openehr_its::json::from_canonical_value(&extract).expect("EXTRACT deserializes"),
+        &Unscoped,
     )
     .await
     .expect("import_ehr");
@@ -406,6 +408,7 @@ async fn a_version_tree_with_branches_reexports_and_reimports_whole() {
         .export_ehr_extracts(
             openehr_its::json::from_canonical_value(&all_versions_spec(target))
                 .expect("EXTRACT_SPEC"),
+            &Unscoped,
         )
         .await
         .expect("re-export (all versions)");
@@ -420,6 +423,7 @@ async fn a_version_tree_with_branches_reexports_and_reimports_whole() {
         .import_ehr(
             Some(third),
             openehr_its::json::from_canonical_value(&exported).expect("EXTRACT"),
+            &Unscoped,
         )
         .await
         .expect("re-import of a branched, multi-system version tree");

@@ -117,7 +117,7 @@ macro_rules! version_columns {
             "v.creating_system_id, v.preceding_version_uid, ",
             "v.other_input_version_uids, v.contribution_id, v.template_id, v.signature, ",
             "v.signature_client_supplied, v.wrapped_original, v.stable_compatible, v.origins, ",
-            "v.body, h.restricted_at, h.committed_at AS head_committed_at, (h.person_withheld_until > now()) IS TRUE AS person_withheld, ",
+            "v.body, h.restricted_at, h.trunk_head_sys_version IS NOT DISTINCT FROM v.sys_version AS latest, CASE WHEN v.template_id IS NULL THEN h.template_id END AS head_template, (h.person_withheld_until > now()) IS TRUE AS person_withheld, ",
             $revisions, ", ",
             "CASE WHEN v.sys_version = h.trunk_head_sys_version THEN h.root_archetype ELSE ",
             "(SELECT COALESCE(n.data->>'archetype_node_id', ext.node_archetype_node_id(n.archetype, n.rm_version)) FROM node n WHERE n.tier = v.tier AND n.vo_id = v.vo_id ",
@@ -166,6 +166,7 @@ pub mod meta;
 pub mod placement;
 pub mod read;
 pub mod served;
+pub(crate) mod stated_template;
 pub mod tier;
 
 /// `other_input_version_uids` stores NULL when empty (`Is_merged_validity`),

@@ -38,6 +38,7 @@ use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::service::version_update::HeaderTags;
+use crate::storage::access_facts::{RefusedVersions, judges_each_version, refused_versions};
 use crate::storage::tag_repo::{NewTag, TagRow};
 use crate::versioning::change::Committed;
 use crate::versioning::object_version_id::{
@@ -78,10 +79,42 @@ impl FerroEhrService {
             crate::system_log::access_context::access_delay_enforced_on(ehr_id),
         )
         .await?;
+        // A tag of one version is served with that version, which may state another
+        // template than the latest.
+        let versions: Vec<VoId> = rows
+            .iter()
+            .filter(|row| row.target_version.is_some() && served.contains(&row.target_vo_id))
+            .map(|row| row.target_vo_id)
+            .collect();
+        let refused = self.refused_targets(ehr_id, &versions).await?;
+        let readable = |row: &TagRow| {
+            served.contains(&row.target_vo_id)
+                && row
+                    .target_version
+                    .as_deref()
+                    .is_none_or(|tail| !refused.named(row.target_vo_id, tail))
+        };
         rows.iter()
-            .filter(|row| served.contains(&row.target_vo_id))
+            .filter(|row| readable(row))
             .map(|r| Self::stored_item_tag(ehr_id, r))
             .collect::<Result<Vec<_>, _>>()
+    }
+
+    /// The versions of `targets`, objects of `ehr_id`, the running request may not
+    /// read; none, and no statement, where no rule reads the object.
+    ///
+    /// # Errors
+    /// [`ServiceError`] when the store does not answer.
+    async fn refused_targets(
+        &self,
+        ehr_id: EhrId,
+        targets: &[VoId],
+    ) -> Result<RefusedVersions, ServiceError> {
+        if targets.is_empty() || !judges_each_version(Some(ehr_id)) {
+            return Ok(RefusedVersions::default());
+        }
+        let mut conn = acquire(&self.pool).await?;
+        Ok(refused_versions(&mut conn, targets).await?)
     }
 
     /// Tags on one target object (a COMPOSITION or `EHR_STATUS`). The caller
@@ -288,12 +321,18 @@ impl FerroEhrService {
                 "versioned object {target_vo_id}"
             )));
         }
-        match target_version {
-            Some(version) => tagged_version(&self.pool, target_vo_id, version)
-                .await
-                .map(Some),
-            None => Ok(None),
+        let Some(addressed) = target_version else {
+            return Ok(None);
+        };
+        let version = tagged_version(&self.pool, target_vo_id, addressed).await?;
+        let refused = self.refused_targets(ehr_id, &[target_vo_id]).await?;
+        if tag_target_tail(Some(&version)).is_some_and(|tail| refused.named(target_vo_id, tail)) {
+            return Err(ServiceError::not_found(
+                Missing::ObjectVersion,
+                format!("tag target version {}", addressed.value()),
+            ));
         }
+        Ok(Some(version))
     }
 
     /// Delete a target collection's tags by key. The wire addresses tags by
