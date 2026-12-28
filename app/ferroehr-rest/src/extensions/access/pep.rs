@@ -22,7 +22,7 @@ use openehr_its::rest::runtime::ApiError;
 
 use ferroehr::error::ServiceError;
 use ferroehr::ids::VoId;
-use ferroehr::service::ehr::scope::ScopeJudge;
+use ferroehr::service::ehr::scope::{Doing, ScopeJudge};
 use ferroehr::system_log::categories::{AccessedContent, ContentIds};
 
 use crate::api::RequestParts;
@@ -183,20 +183,18 @@ async fn followed_template_covered(
     }
 }
 
-/// The SMART `composition-` scope of the running request's principal for
-/// `op`, which a delete's gate read is judged on (#6271); every template is
-/// covered without a principal, as [`pre_check`] is inert.
+/// The SMART `composition-` scope of the running request's principal, which the
+/// gate read of a delete (#6271) and of a CONTRIBUTION is judged on; every
+/// template is covered without a principal, as [`pre_check`] is inert.
 pub(crate) struct CompositionScope {
     principal: Option<std::sync::Arc<Principal>>,
-    op: &'static str,
 }
 
 impl CompositionScope {
-    /// The scope of the running request's principal for `op`.
-    pub(crate) fn current(op: &'static str) -> Self {
+    /// The scope of the running request's principal.
+    pub(crate) fn current() -> Self {
         Self {
             principal: current_principal(),
-            op,
         }
     }
 
@@ -224,7 +222,9 @@ impl CompositionScope {
         let principal = self.principal.as_ref()?;
         let uid = parts.path.get("uid_based_id").map(String::as_str);
         match composition_template_of(state, principal, uid).await {
-            Ok(template) => smart_composition(principal, self.op, template.as_deref()).err(),
+            Ok(template) => {
+                smart_composition(principal, alone(Doing::Deleting), template.as_deref()).err()
+            }
             Err(deny) => Some(deny),
         }
     }
@@ -232,17 +232,28 @@ impl CompositionScope {
 
 impl std::fmt::Debug for CompositionScope {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("CompositionScope")
-            .field("op", &self.op)
-            .finish_non_exhaustive()
+        f.debug_struct("CompositionScope").finish_non_exhaustive()
     }
 }
 
 impl ScopeJudge for CompositionScope {
-    fn covers(&self, template: Option<&str>) -> bool {
+    fn covers(&self, doing: Doing, template: Option<&str>) -> bool {
         self.principal
             .as_ref()
-            .is_none_or(|principal| smart_composition(principal, self.op, template).is_ok())
+            .is_none_or(|principal| smart_composition(principal, alone(doing), template).is_ok())
+    }
+}
+
+/// The operation that does `doing` to one COMPOSITION, whose row of the operation
+/// table names the permission it needs.
+///
+/// The `EHR_STATUS`, the directory and the settings of an EHR are held to the same
+/// `composition-` family, so a member of a CONTRIBUTION that is one of them is too.
+const fn alone(doing: Doing) -> &'static str {
+    match doing {
+        Doing::Creating => "composition_create",
+        Doing::Updating => "composition_update",
+        Doing::Deleting => "composition_delete",
     }
 }
 

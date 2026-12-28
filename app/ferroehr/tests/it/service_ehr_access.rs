@@ -1193,7 +1193,7 @@ async fn a_put_without_the_marking_keeps_the_stored_marking() {
     )
     .await
     .expect("the controller sets the marking");
-    put(&svc, ehr_id, &subject(), 2, &kept(guardian))
+    Box::pin(put(&svc, ehr_id, &subject(), 2, &kept(guardian)))
         .await
         .expect("the subject's PUT without the marking commits");
     assert_eq!(
@@ -1202,7 +1202,14 @@ async fn a_put_without_the_marking_keeps_the_stored_marking() {
         "a PUT without the marking carries the stored one"
     );
     forbidden(
-        &put(&svc, ehr_id, &subject(), 3, &marked(kept(guardian), "N")).await,
+        &Box::pin(put(
+            &svc,
+            ehr_id,
+            &subject(),
+            3,
+            &marked(kept(guardian), "N"),
+        ))
+        .await,
         "the subject clearing the marking through the PUT",
     );
 }

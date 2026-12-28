@@ -14,6 +14,7 @@ use std::fmt::Write as _;
 use std::path::PathBuf;
 
 use ferroehr::ids::{EhrId, VoId};
+use ferroehr::service::ehr::scope::Unscoped;
 use ferroehr::service::version_update::WriteRequest;
 use ferroehr::service::{DEFAULT_SYSTEM_ID, FerroEhrService};
 use ferroehr::versioning::committer::{CommitterIdentity, with_committer};
@@ -348,8 +349,12 @@ async fn a_contributions_stated_audit_reads_as_its_golden() {
             }
         }
     });
-    let write =
-        svc.ehr_contribution_commit(ehr, json!({ "versions": [member], "audit": audit }), true);
+    let write = svc.ehr_contribution_commit(
+        ehr,
+        json!({ "versions": [member], "audit": audit }),
+        true,
+        &Unscoped,
+    );
     let answer = with_committer(Some(professional()), Box::pin(write))
         .await
         .expect("the CONTRIBUTION")

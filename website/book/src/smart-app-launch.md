@@ -148,7 +148,8 @@ route.
 | Routes | Requirement |
 |---|---|
 | COMPOSITION and versioned-composition operations | `composition-<template>` with the operation's permission, the template read from the body or the stored version |
-| EHR, `EHR_STATUS`, whom the EHR is about, `DIRECTORY`, `CONTRIBUTION`, the item tags, the EHR extract (`/message`) | `composition-` with the operation's permission over every template: they are the EHR's data, and the draft names no family of their own |
+| EHR, `EHR_STATUS`, whom the EHR is about, `DIRECTORY`, a read of a `CONTRIBUTION`, the item tags, the EHR extract (`/message`) | `composition-` with the operation's permission over every template: they are the EHR's data, and the draft names no family of their own |
+| a commit of a `CONTRIBUTION` | `composition-*` (or `**`) with `c`, and for each member what the route that makes its change alone needs: `u` for a modification and an attestation, `d` for a deletion. For a COMPOSITION on the template of the version it follows and, for a modification, the one it writes; for an `EHR_STATUS`, a `FOLDER` and the `EHR_ACCESS` over every template. One member the scopes do not cover refuses the whole set |
 | operational templates, archetypes and artefacts | `template-<template>` with the operation's permission, the template from the `{template_id}` path parameter |
 | query execution | `aql-<query>` with `s`, the query from the `{qualified_query_name}` path parameter |
 | stored-query definitions | `aql-<query>` with the operation's permission |

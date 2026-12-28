@@ -15,12 +15,14 @@
 use axum::response::Response;
 use http::StatusCode;
 
+use ferroehr::error::ServiceError;
 use openehr_its::rest::generated::ehr::{ContributionCreateParams, ContributionGetParams};
 use openehr_its::rest::runtime::ApiError;
 use openehr_rm::prelude::Contribution;
 
 use crate::api::RequestParts;
 use crate::api::ehr::CONTRIBUTION_ROOT_TAG;
+use crate::extensions::access::pep::CompositionScope;
 use crate::negotiate;
 use crate::negotiate::WireFormat;
 use crate::overview::error::RestError;
@@ -76,10 +78,18 @@ pub(crate) async fn create(state: AppState, parts: RequestParts) -> Result<Respo
     // composite body and its post-commit re-read are skipped
     // (`Requests_and_responses` §Representation details).
     let want_repr = negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation);
-    let resp = state
+    // NOTE: our own design, master08 §Resource Scopes names no CONTRIBUTION: each member needs
+    // what the route that makes its change alone needs.
+    let scope = CompositionScope::current();
+    let resp = match state
         .backend()
-        .ehr_contribution_commit(ehr_id, body, want_repr)
-        .await?;
+        .ehr_contribution_commit(ehr_id, body, want_repr, &scope)
+        .await
+    {
+        Ok(resp) => resp,
+        Err(ServiceError::ScopeRefused(_)) => return Ok(scope.refusal()),
+        Err(e) => return Err(RestError::from(e)),
+    };
     // 201_CONTRIBUTION: ETag(contribution_uid) + Location; body per
     // Prefer, in the negotiated inner form on a Simplified `Accept`.
     let stored = Stored {

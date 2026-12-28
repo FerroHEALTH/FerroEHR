@@ -28,8 +28,8 @@ use ferroehr::db::domain::DomainPools;
 use ferroehr::error::ServiceError;
 use ferroehr::service::FerroEhrService;
 
-const FIRST: &str = "cnf.tpl.problem_list";
-const SECOND: &str = "cnf.tpl.medication_list";
+pub(crate) const FIRST: &str = "cnf.tpl.problem_list";
+pub(crate) const SECOND: &str = "cnf.tpl.medication_list";
 
 fn coded(code: &str, value: &str) -> Value {
     json!({ "_type": "DV_CODED_TEXT", "value": value,
@@ -39,7 +39,7 @@ fn coded(code: &str, value: &str) -> Value {
 }
 
 /// A FOLDER root of the archetype `concept` named `name`.
-fn folder(concept: &str, name: &str) -> Value {
+pub(crate) fn folder(concept: &str, name: &str) -> Value {
     let archetype = format!("openEHR-EHR-FOLDER.{concept}.v1");
     json!({
         "_type": "FOLDER",
@@ -67,12 +67,12 @@ fn composition(template: &str, category: (&str, &str)) -> Value {
 }
 
 /// An event COMPOSITION of `template`.
-fn event(template: &str) -> Value {
+pub(crate) fn event(template: &str) -> Value {
     composition(template, ("433", "event"))
 }
 
 /// An event COMPOSITION that names no template.
-fn untemplated() -> Value {
+pub(crate) fn untemplated() -> Value {
     let mut composition = event(FIRST);
     composition["archetype_details"]
         .as_object_mut()
@@ -93,12 +93,12 @@ fn persistent(template: &str) -> Value {
     composition(template, ("431", "persistent"))
 }
 
-fn audit(code: &str, value: &str) -> Value {
+pub(crate) fn audit(code: &str, value: &str) -> Value {
     json!({ "change_type": coded(code, value),
         "committer": { "_type": "PARTY_IDENTIFIED", "name": "Tester" } })
 }
 
-fn creation(data: &Value) -> Value {
+pub(crate) fn creation(data: &Value) -> Value {
     json!({ "_type": "ORIGINAL_VERSION", "commit_audit": audit("249", "creation"),
         "lifecycle_state": coded("532", "complete"), "data": data })
 }
@@ -119,7 +119,7 @@ fn after(
     member
 }
 
-fn modification(preceding: &str, data: &Value) -> Value {
+pub(crate) fn modification(preceding: &str, data: &Value) -> Value {
     after(
         preceding,
         ("251", "modification"),
@@ -128,7 +128,7 @@ fn modification(preceding: &str, data: &Value) -> Value {
     )
 }
 
-fn deletion(preceding: &str) -> Value {
+pub(crate) fn deletion(preceding: &str) -> Value {
     after(preceding, ("523", "deleted"), ("523", "deleted"), None)
 }
 
@@ -143,7 +143,7 @@ fn restoration(preceding: &str, data: &Value) -> Value {
 }
 
 /// The `666|attestation|` member of the version `of`.
-fn attested(of: &str) -> Value {
+pub(crate) fn attested(of: &str) -> Value {
     let mut member = after(of, ("666", "attestation"), ("532", "complete"), None);
     let mut attestation = audit("666", "attestation");
     attestation["_type"] = json!("UPDATE_ATTESTATION");
@@ -154,7 +154,7 @@ fn attested(of: &str) -> Value {
 }
 
 /// The uid of the trunk version after `uid`.
-fn next(uid: &str) -> String {
+pub(crate) fn next(uid: &str) -> String {
     let (object, tree) = uid.rsplit_once("::").expect("a version uid");
     let trunk: u32 = tree.parse().expect("a trunk version");
     format!("{object}::{}", trunk + 1)
@@ -195,7 +195,7 @@ async fn stored(db: &testkit::TestDb, kind: &str) -> (i64, i64) {
 }
 
 /// Two templates of one root archetype, whose category is `category`.
-fn opts(category: &str) -> [(&'static str, String); 2] {
+pub(crate) fn opts(category: &str) -> [(&'static str, String); 2] {
     [
         (FIRST, "3f6c1d52-8a4e-4c1b-9d7f-51b0e2a6c701"),
         (SECOND, "b1a7e9c4-2d3f-4e58-8c60-7f4d9e1b2a02"),

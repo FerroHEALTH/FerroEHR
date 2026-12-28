@@ -54,7 +54,8 @@ is FerroEHR's mapping:
 | The request | The scope it needs |
 |---|---|
 | Create, read, update or delete a COMPOSITION | `composition-<template>` with `c`, `r`, `u` or `d`, the template read from the body or the stored version. An update that names another template than the version it follows needs both |
-| The EHR itself, `EHR_STATUS`, `DIRECTORY`, `CONTRIBUTION`, item tags, an EHR extract | `composition-*` (or `**`) with the operation's permission: these are the EHR's data, and the draft gives them no family of their own |
+| The EHR itself, `EHR_STATUS`, `DIRECTORY`, a read of a `CONTRIBUTION`, item tags, an EHR extract | `composition-*` (or `**`) with the operation's permission: these are the EHR's data, and the draft gives them no family of their own |
+| Commit a `CONTRIBUTION` | `composition-*` (or `**`) with `c`, and `u` for each member that modifies or attests and `d` for each that deletes, on the template of a COMPOSITION and on `*` for the EHR's other data. One member without its scope refuses the whole set |
 | Operational templates and archetypes | `template-<template>` with the operation's permission |
 | Run a stored query | `aql-<qualified name>` with `s` |
 | Run an ad-hoc query | `aql-*` (or `**`) with `s`: an ad-hoc query has no name a narrower pattern could match |

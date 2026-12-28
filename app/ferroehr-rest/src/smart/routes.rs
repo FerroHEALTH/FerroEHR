@@ -17,6 +17,9 @@
 //! - The EHR, its `EHR_STATUS`, its `DIRECTORY` and a `CONTRIBUTION` have no
 //!   family of their own; they are the EHR's data, so each is held to the
 //!   `composition-` family with the operation's permission over every template.
+//!   Each member of a `CONTRIBUTION` needs beside it what the route that makes
+//!   its change alone needs, checked once the set is planned
+//!   (`ferroehr::service::ehr::scope`).
 //! - A COMPOSITION operation names its template only in its body or in the
 //!   stored version, so the policy-enforcement point checks it once the
 //!   template is known ([`Need::Composition`]). A tag operation is metadata of

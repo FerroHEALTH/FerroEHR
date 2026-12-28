@@ -104,12 +104,17 @@ async fn commit_contribution(
     versions: Vec<UpdateVersion<openehr_its::rest::generated::ehr::Versionable>>,
     audit: UpdateAudit,
 ) -> String {
-    svc.ehr_contribution_commit(ehr, json!({ "versions": versions, "audit": audit }), false)
-        .await
-        .expect("commit_contribution")
-        .meta
-        .expect("the commit answers its CONTRIBUTION")
-        .uid
+    svc.ehr_contribution_commit(
+        ehr,
+        json!({ "versions": versions, "audit": audit }),
+        false,
+        &Unscoped,
+    )
+    .await
+    .expect("commit_contribution")
+    .meta
+    .expect("the commit answers its CONTRIBUTION")
+    .uid
 }
 
 #[tokio::test]

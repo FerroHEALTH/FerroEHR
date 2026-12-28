@@ -505,7 +505,7 @@ pub(crate) async fn update(
 /// # Errors
 /// The parameter, precondition and commit rejections the operation declares.
 pub(crate) async fn delete(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
-    let scope = CompositionScope::current("composition_delete");
+    let scope = CompositionScope::current();
     let (ehr_id, ovid, vo_id, request) = match delete_request(&state, &parts) {
         Ok(asked) => asked,
         // NOTE: SMART on openEHR master08 §Resource Scopes, a delete refused before its gate

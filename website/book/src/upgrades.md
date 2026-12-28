@@ -154,6 +154,14 @@ How to move a running deployment to a new release, and how long a release is sup
   with a `subject_id` answers `404` to a caller who may not find that EHR with
   `GET /ehr?subject_id=`. An application that exported by subject what its user may
   read of such a record names the EHR by its `ehr_id` instead.
+- **A client that changes or deletes through a CONTRIBUTION asks for `u` and `d`.**
+  `POST /ehr/{ehr_id}/contribution` asks a token for `c` on every template, as before,
+  and now also for what each member does: `u` for a modification and an attestation, `d`
+  for a deletion, on the template of a COMPOSITION, and on `composition-*` for an
+  `EHR_STATUS`, a `FOLDER` and the `EHR_ACCESS`. A client with `composition-*.c` alone
+  gets `403` and the `insufficient_scope` challenge for such a set, and nothing of the set
+  is stored. Let your authorization server give the scopes before you upgrade. A client
+  that holds `composition-*.cud`, and one that only creates, need nothing new.
 - **Run no `pg_dump` while the server upgrades.** A dump holds a lock on every table
   until it ends. The migrations `0033` and `0034` wait for it, and commits wait behind
   them. Take the backup first, let it end, then start the new release.

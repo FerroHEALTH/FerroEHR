@@ -23,11 +23,11 @@ use openehr_base::v1_3::base_types::identification::lexical::composite_ids_equal
 use serde_json::Value;
 
 use crate::error::ServiceError;
-use crate::error::refusal::{Missing, Refusal};
+use crate::error::refusal::Missing;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::service::datetime::parse_at_time;
-use crate::service::ehr::scope::ScopeJudge;
+use crate::service::ehr::scope::{Doing, ScopeJudge, refused};
 use crate::service::response::{RawServiceResponse, ResourceMeta, ServiceResponse};
 use crate::service::version_update::{HeaderTags, WriteRequest};
 use crate::service::write::{Materials, Resolved, first_attempt};
@@ -624,11 +624,8 @@ impl FerroEhrService {
                 })?;
                 // NOTE: SMART on openEHR master08 §Resource Scopes, the scope is judged first, on
                 // the addressed version's template, where the pre-check judged it before (#6271).
-                if !scope.covers(target.addressed_template.as_deref()) {
-                    return Err(ServiceError::ScopeRefused(Refusal::new(
-                        (),
-                        "the credential does not permit this request",
-                    )));
+                if !scope.covers(Doing::Deleting, target.addressed_template.as_deref()) {
+                    return Err(refused());
                 }
                 let Some(tip) = target.placement.tip.as_ref().filter(|tip| {
                     tip.ehr_id == Some(ehr_id) && tip.kind == Kind::Composition.as_str()
