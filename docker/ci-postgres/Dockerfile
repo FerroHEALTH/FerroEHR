@@ -13,7 +13,7 @@
 # as every FerroEHR PostgreSQL loads it, and the connection ceiling the
 # parallel suite needs. The base is docker/postgres's, digest for
 # digest; ci-postgres.yml refuses a drift between the two.
-FROM postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
+FROM postgres:19.0@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
 
 LABEL org.opencontainers.image.title="FerroEHR CI PostgreSQL" \
       org.opencontainers.image.description="PostgreSQL 19 for FerroEHR's CI database jobs: non-durable, pg_stat_statements and pg_prewarm preloaded. Not for deployment." \
