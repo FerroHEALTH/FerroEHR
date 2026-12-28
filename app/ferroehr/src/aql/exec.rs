@@ -284,7 +284,7 @@ pub async fn few_beside(
     let mut lease = lease(pool).await.map_err(ExecError::from)?;
     for look in looks {
         let (sql, values) = look.estimate();
-        let plan: serde_json::Value = lease
+        let plan: Value = lease
             .run(|conn| {
                 sqlx::query_scalar_with(sqlx::AssertSqlSafe(sql), values)
                     .persistent(false)

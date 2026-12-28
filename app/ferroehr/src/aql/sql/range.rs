@@ -98,7 +98,7 @@ impl Look {
     /// one entered by the archetype reads for each of its rows (#7554).
     #[must_use]
     pub fn few(&self, expected: u64) -> Option<(String, SqlxValues)> {
-        let quarter = expected.min(LOOKED_AT).div_euclid(4);
+        let quarter = std::cmp::min(expected, LOOKED_AT).div_euclid(4);
         if quarter == 0 {
             return None;
         }
