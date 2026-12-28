@@ -468,9 +468,7 @@ pub(crate) fn history_basic_core(
     out: &mut Vec<InvariantViolation>,
 ) {
     if events_empty && !has_summary {
-        out.push(InvariantViolation::here(
-            "Invariant Events_valid failed on type HISTORY",
-        ));
+        out.push(invariant_failed("Events_valid", "HISTORY").missing());
     }
     archetype_node_id_core("HISTORY", node_id, out);
 }
@@ -483,9 +481,7 @@ pub(crate) fn composition_core(
     out: &mut Vec<InvariantViolation>,
 ) {
     if !has_archetype_details {
-        out.push(InvariantViolation::here(
-            "Invariant Is_archetype_root failed on type COMPOSITION",
-        ));
+        out.push(invariant_failed("Is_archetype_root", "COMPOSITION").missing());
     }
     archetype_node_id_core("COMPOSITION", node_id, out);
 }
@@ -499,7 +495,7 @@ pub(crate) fn entry_root_core(
     out: &mut Vec<InvariantViolation>,
 ) {
     if !has_archetype_details {
-        out.push(invariant_failed("Is_archetype_root", ty));
+        out.push(invariant_failed("Is_archetype_root", ty).missing());
     }
     archetype_node_id_core(ty, node_id, out);
 }
@@ -546,9 +542,7 @@ pub(crate) fn party_identified_core(
     out: &mut Vec<InvariantViolation>,
 ) {
     if name.is_none() && !has_identifiers && !has_external_ref {
-        out.push(InvariantViolation::here(format!(
-            "Invariant Basic_validity failed on type {ty}"
-        )));
+        out.push(invariant_failed("Basic_validity", ty).missing());
     }
     if name.is_some_and(str::is_empty) {
         out.push(InvariantViolation::here(format!(
@@ -566,9 +560,7 @@ pub(crate) fn resource_description_core(
     out: &mut Vec<InvariantViolation>,
 ) {
     if original_author_empty {
-        out.push(InvariantViolation::here(
-            "Invariant Original_author_valid failed on type RESOURCE_DESCRIPTION",
-        ));
+        out.push(invariant_failed("Original_author_valid", "RESOURCE_DESCRIPTION").missing());
     }
     if lifecycle_state.is_empty() {
         out.push(InvariantViolation::here(
@@ -576,9 +568,7 @@ pub(crate) fn resource_description_core(
         ));
     }
     if details_empty {
-        out.push(InvariantViolation::here(
-            "Invariant Details_valid failed on type RESOURCE_DESCRIPTION",
-        ));
+        out.push(invariant_failed("Details_valid", "RESOURCE_DESCRIPTION").missing());
     }
 }
 
@@ -618,9 +608,8 @@ pub(crate) fn authored_resource_core(
     if let Some(controlled) = is_controlled
         && controlled != has_revision_history
     {
-        out.push(InvariantViolation::here(
-            "Invariant Revision_history_valid failed on type AUTHORED_RESOURCE",
-        ));
+        let failed = invariant_failed("Revision_history_valid", "AUTHORED_RESOURCE");
+        out.push(if controlled { failed.missing() } else { failed });
     }
 }
 
@@ -641,9 +630,7 @@ pub(crate) fn extract_update_spec_core(
     out: &mut Vec<InvariantViolation>,
 ) {
     if !has_repeat_period && !has_trigger_events {
-        out.push(InvariantViolation::here(
-            "Invariant Overall_validity failed on type EXTRACT_UPDATE_SPEC",
-        ));
+        out.push(invariant_failed("Overall_validity", "EXTRACT_UPDATE_SPEC").missing());
     }
 }
 "#;

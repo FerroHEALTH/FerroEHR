@@ -8,34 +8,13 @@
 //! `Period_consistency` (over well-formed times only), `is_periodic`, and the
 //! inherited `Archetype_node_id_valid`. `Periodic_validity` holds by construction.
 
-use crate::v1_2::data_structures::history::event::Event;
 use crate::v1_2::data_structures::history::event_impl::offset_seconds;
 use crate::v1_2::data_structures::history::history::History;
-use crate::v1_2::data_types::quantity::date_time::dv_date_time::DvDateTime;
-use crate::v1_2::data_types::quantity::date_time::dv_duration::DvDuration;
 use openehr_base::validate::{InvariantViolation, Validate};
 
 /// Tolerance (seconds) for the periodicity modulo test — absorbs f64 rounding
 /// from the nominal-seconds conversion.
 const PERIOD_EPSILON: f64 = 1e-6;
-
-/// `Period_consistency`: every one of `times` is a whole number of `period`s
-/// from `origin`. A period or time with no magnitude decides nothing.
-pub(crate) fn period_consistent<'a>(
-    period: &DvDuration,
-    origin: &DvDateTime,
-    mut times: impl Iterator<Item = &'a DvDateTime>,
-) -> bool {
-    let Some(period_secs) = period.magnitude().filter(|secs| *secs > 0.0) else {
-        return true;
-    };
-    !times.any(|time| {
-        offset_seconds(time, origin).is_some_and(|offset| {
-            let rem = offset.rem_euclid(period_secs);
-            rem.min(period_secs - rem) > PERIOD_EPSILON
-        })
-    })
-}
 
 impl<T> History<T> {
     /// RM `HISTORY.is_periodic()`: whether this history is periodic, i.e. has
@@ -56,16 +35,22 @@ impl<T> Validate for History<T> {
             out,
         );
 
+        // Period_consistency: every event offset is a whole multiple of period.
         if let Some(period) = self.period.as_ref()
-            && !period_consistent(
-                period,
-                &self.origin,
-                self.events.iter().flatten().map(Event::time),
-            )
+            && let Some(period_secs) = period.magnitude()
+            && period_secs > 0.0
         {
-            out.push(InvariantViolation::here(
-                "Invariant Period_consistency failed on type HISTORY",
-            ));
+            let violated = self.events.iter().flatten().any(|e| {
+                offset_seconds(e.time(), &self.origin).is_some_and(|offset| {
+                    let rem = offset.rem_euclid(period_secs);
+                    rem.min(period_secs - rem) > PERIOD_EPSILON
+                })
+            });
+            if violated {
+                out.push(InvariantViolation::here(
+                    "Invariant Period_consistency failed on type HISTORY",
+                ));
+            }
         }
     }
 }
@@ -73,7 +58,9 @@ impl<T> Validate for History<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v1_2::data_structures::history::event::Event;
     use crate::v1_2::data_structures::history::point_event::PointEvent;
+    use crate::v1_2::data_types::quantity::date_time::dv_date_time::DvDateTime;
     use crate::v1_2::data_types::text::dv_text::{DvText, DvTextData};
 
     fn text(value: &str) -> DvText {

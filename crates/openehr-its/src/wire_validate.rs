@@ -22,7 +22,7 @@
 
 use serde_json::Value;
 
-use openehr_base::validate::InvariantViolation;
+use openehr_base::validate::{Fault, InvariantViolation};
 use openehr_rm::v1_2::validate::typed_dispatch::record_type_mismatch;
 
 use crate::json::JsonParseError;
@@ -50,34 +50,30 @@ pub fn validate_rm_invariants_as(ty: &str, value: &Value, out: &mut Vec<Invarian
     }
 }
 
-/// [`validate_rm_invariants_as`] under the `553|incomplete|` **presence
-/// relaxation** — the entry the relaxed commit path uses per node.
+/// [`validate_rm_invariants_as`] for a node of a draft: what is wrong in it, and
+/// not what it lacks.
 ///
 /// RM common `master06-change_control_package.adoc` §Incomplete Content
-/// (NOTE): "In the `incomplete` state, a limited form of invalidity is
-/// allowed: mandatory attributes may be absent … All other validity
-/// requirements must be satisfied. In other words, in an `incomplete` commit,
-/// data may be missing, but it may not be wrong."
-pub fn validate_rm_invariants_relaxed_as(
+/// (NOTE): "data may be missing, but it may not be wrong." The node is judged by
+/// the same validation as one of a whole document, as the node it can become
+/// ([`openehr_rm::v1_2::validate::incomplete::for_invariants`]).
+pub fn validate_rm_invariants_incomplete_as(
     ty: &str,
     value: &Value,
     out: &mut Vec<InvariantViolation>,
 ) {
-    if let Some(violation) = undeclared_key(ty, value) {
-        out.push(violation);
+    // A node that states nothing holds nothing wrong.
+    let blank = value.as_object().is_some_and(|node| {
+        node.iter()
+            .all(|(key, member)| key == "_type" || member.is_null())
+    });
+    if blank && undeclared_key(ty, value).is_none() {
         return;
     }
-    if openehr_rm::v1_2::validate::incomplete::mandatory_data_present(ty, value) {
-        if !openehr_rm::v1_2::validate::try_fast_validate(ty, value, out) {
-            validate_rm_value_typed(ty, value, out);
-        }
-        return;
-    }
-    if openehr_rm::v1_2::validate::incomplete::contradicts_rm_type(ty, value) {
-        validate_rm_value_typed(ty, value, out);
-        return;
-    }
-    openehr_rm::v1_2::validate::incomplete::judge_held_values(ty, value, out);
+    let whole = openehr_rm::v1_2::validate::incomplete::for_invariants(ty, value);
+    let mut found = Vec::new();
+    validate_rm_invariants_as(ty, &whole, &mut found);
+    out.extend(found.into_iter().filter(|v| v.fault == Fault::Wrong));
 }
 
 /// The violation for the first undeclared member of `value` under class `ty`,

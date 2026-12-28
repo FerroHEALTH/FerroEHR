@@ -1,0 +1,316 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-FileCopyrightText: openEHR Foundation
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+#![expect(clippy::expect_used, reason = "test assertions/fixtures")]
+//! A draft is judged by the validation of a whole document.
+//!
+//! RM common master06 §Incomplete Content: "mandatory attributes may be absent.
+//! Concretely, single-valued attributes may have null values and container
+//! attributes may be empty", and "data may be missing, but it may not be wrong".
+
+use openehr_base::validate::{Fault, InvariantViolation};
+use openehr_its::wire_validate::{validate_rm_invariants_as, validate_rm_invariants_incomplete_as};
+use serde_json::{Value, json};
+
+use crate::rm_validation::{collect_nodes, corpus_files};
+
+fn class_of(node: &Value) -> &str {
+    node["_type"].as_str().expect("a class")
+}
+
+/// What a draft that holds `node` is refused for.
+fn draft(node: &Value) -> Vec<InvariantViolation> {
+    let mut out = Vec::new();
+    validate_rm_invariants_incomplete_as(class_of(node), node, &mut out);
+    out
+}
+
+/// What a whole document that holds `node` is refused for.
+fn whole(node: &Value) -> Vec<InvariantViolation> {
+    let mut out = Vec::new();
+    validate_rm_invariants_as(class_of(node), node, &mut out);
+    out
+}
+
+/// `node` without each of the attributes it states, one at a time.
+fn each_lacking(node: &Value) -> impl Iterator<Item = (&String, Value)> {
+    let members = node.as_object().expect("an object");
+    let stated = members.keys().filter(|key| *key != "_type");
+    stated.map(move |key| {
+        let mut lacking = members.clone();
+        lacking.remove(key);
+        (key, Value::Object(lacking))
+    })
+}
+
+fn kg(magnitude: f64) -> Value {
+    json!({ "_type": "DV_QUANTITY", "magnitude": magnitude, "units": "kg" })
+}
+
+fn text(value: &str) -> Value {
+    json!({ "_type": "DV_TEXT", "value": value })
+}
+
+fn coded(value: &str, code: &str) -> Value {
+    json!({ "_type": "DV_CODED_TEXT", "value": value, "defining_code": {
+        "_type": "CODE_PHRASE", "code_string": code,
+        "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "local" } } })
+}
+
+fn interval(lower: &Value, upper: &Value) -> Value {
+    json!({ "_type": "DV_INTERVAL", "lower": lower, "upper": upper,
+        "lower_unbounded": false, "upper_unbounded": false,
+        "lower_included": true, "upper_included": true })
+}
+
+/// A quantity of 9 kg whose normal range is 1 to 5 kg.
+fn ranged(status: &str) -> Value {
+    let mut value = kg(9.0);
+    value["normal_range"] = interval(&kg(1.0), &kg(5.0));
+    value["normal_status"] = json!({ "_type": "CODE_PHRASE", "code_string": status,
+        "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr_normal_statuses" } });
+    value
+}
+
+/// A periodic history of one event, `minutes` past a whole period.
+fn history(minutes: &str) -> Value {
+    let at = |value: &str| json!({ "_type": "DV_DATE_TIME", "value": value });
+    json!({ "_type": "HISTORY", "name": text("h"), "archetype_node_id": "at0001",
+        "origin": at("2021-01-01T00:00:00"),
+        "period": { "_type": "DV_DURATION", "value": "PT1H" },
+        "events": [{ "_type": "POINT_EVENT", "name": text("e"), "archetype_node_id": "at0002",
+            "time": at(&format!("2021-01-01T01:{minutes}:00")),
+            "data": { "_type": "ITEM_TREE", "name": text("t"), "archetype_node_id": "at0003" } }] })
+}
+
+fn cell(name: &str, value: &Value) -> Value {
+    json!({ "_type": "ELEMENT", "name": text(name), "archetype_node_id": "at0004",
+        "value": value })
+}
+
+fn table(rows: &[&[Value]]) -> Value {
+    let row = |cells: &&[Value]| {
+        json!({ "_type": "CLUSTER", "name": text("1"), "archetype_node_id": "at0003",
+            "items": cells })
+    };
+    json!({ "_type": "ITEM_TABLE", "name": text("t"), "archetype_node_id": "at0002",
+        "rows": rows.iter().map(row).collect::<Vec<_>>() })
+}
+
+/// Whole objects, each with the invariant its values break, if any.
+fn whole_objects() -> Vec<(Value, Option<&'static str>)> {
+    let mut status = kg(5.0);
+    status["magnitude_status"] = json!("bogus");
+    let mut unbounded = interval(&kg(1.0), &kg(5.0));
+    unbounded["lower_unbounded"] = json!(true);
+    let mut both = cell("e", &kg(1.0));
+    both["null_flavour"] = coded("unknown", "253");
+    let mut nameless = cell("e", &kg(1.0));
+    nameless["archetype_node_id"] = json!("");
+    let proportion = |denominator: f64| {
+        json!({ "_type": "DV_PROPORTION", "numerator": 5.0, "denominator": denominator,
+            "type": 2 })
+    };
+    let party = |kind: &str| {
+        json!({ "_type": "PARTY_REF", "namespace": "local", "type": kind,
+            "id": { "_type": "HIER_OBJECT_ID", "value": "3fa85f64-5717-4562-b3fc-2c963f66afa6" } })
+    };
+    let simple = |lower: &Value| {
+        json!({ "_type": "REFERENCE_RANGE", "meaning": text("n"),
+            "range": interval(lower, &kg(20.0)) })
+    };
+    let one = |value: &Value| cell("x", value);
+    vec![
+        (status, Some("Magnitude_status_valid")),
+        (interval(&kg(5.0), &kg(2.0)), Some("Limits_consistent")),
+        (interval(&kg(2.0), &kg(5.0)), None),
+        (unbounded, Some("Lower_included_valid")),
+        (both, Some("Inv_null_flavour_indicated")),
+        (nameless, Some("Archetype_node_id_valid")),
+        (proportion(50.0), Some("Percent_validity")),
+        (proportion(100.0), None),
+        (history("30"), Some("Period_consistency")),
+        (history("00"), None),
+        (ranged("N"), Some("Normal_range_and_status_consistency")),
+        (ranged("H"), None),
+        (party("BOGUS"), Some("Type_validity")),
+        (party("PERSON"), None),
+        (simple(&ranged("H")), Some("Range_is_simple")),
+        (simple(&kg(1.0)), None),
+        (
+            json!({ "_type": "DV_PARSABLE", "value": "x", "formalism": "" }),
+            Some("Formalism_valid"),
+        ),
+        // DV_CODED_TEXT is a DV_TEXT, so a column of both is of one type.
+        (
+            table(&[&[one(&text("a"))], &[one(&coded("b", "at0005"))]]),
+            None,
+        ),
+        (
+            table(&[&[one(&text("a"))], &[one(&kg(1.0))]]),
+            Some("Row_regularity"),
+        ),
+        (
+            table(&[&[one(&kg(1.0))], &[cell("y", &kg(1.0))]]),
+            Some("Row_regularity"),
+        ),
+    ]
+}
+
+/// For an object that lacks nothing a draft is refused for the wrong part of
+/// what the whole document is refused for, and dropping a value adds nothing.
+#[test]
+fn a_draft_is_refused_for_the_wrong_part_and_no_more() {
+    for (node, invariant) in whole_objects() {
+        let found = whole(&node);
+        let named = |v: &InvariantViolation| v.message.split(' ').nth(1).map(str::to_owned);
+        let names: Vec<_> = found.iter().filter_map(named).collect();
+        assert_eq!(names, Vec::from_iter(invariant), "{node}");
+        let wrong: Vec<_> = found
+            .into_iter()
+            .filter(|v| v.fault == Fault::Wrong)
+            .collect();
+        assert_eq!(draft(&node), wrong, "{node}");
+        for (key, lacking) in each_lacking(&node) {
+            for v in draft(&lacking) {
+                assert!(wrong.contains(&v), "without {key}: {v:?} in {lacking}");
+            }
+        }
+    }
+}
+
+/// Every object of the corpus that is whole and right is so as a draft, and
+/// without any one of its values too.
+#[test]
+fn no_right_object_is_refused_for_what_it_lacks() {
+    let mut judged = 0usize;
+    for path in corpus_files() {
+        let read = std::fs::read_to_string(crate::common::twinned(&path));
+        let Ok(doc) = serde_json::from_str::<Value>(&read.expect("read corpus file")) else {
+            continue;
+        };
+        let mut nodes = Vec::new();
+        collect_nodes(&doc, &mut nodes);
+        for node in nodes {
+            // Only what a versioned object holds is ever a draft.
+            let held = openehr_rm::v1_2::model::class(class_of(node)).is_some_and(|class| {
+                !["change_control", "ehr_extract", "resource"]
+                    .iter()
+                    .any(|package| class.package.contains(package))
+            });
+            if !held || !whole(node).is_empty() {
+                continue;
+            }
+            assert!(draft(node).is_empty(), "{node}");
+            for (key, lacking) in each_lacking(node) {
+                let found = draft(&lacking);
+                assert!(found.is_empty(), "without {key}: {found:?} in {lacking}");
+            }
+            judged += 1;
+        }
+    }
+    assert!(judged > 1000, "the corpus was read: {judged}");
+}
+
+/// A wrong value is refused beside a missing one, whatever else is missing.
+#[test]
+fn a_wrong_value_is_wrong_beside_a_missing_one() {
+    for (node, invariant) in [
+        (
+            json!({ "_type": "DV_QUANTITY", "magnitude": 5, "magnitude_status": "bogus" }),
+            "Magnitude_status_valid",
+        ),
+        (
+            json!({ "_type": "DV_INTERVAL", "lower": kg(5.0), "upper": kg(2.0) }),
+            "Limits_consistent",
+        ),
+        (
+            json!({ "_type": "DV_INTERVAL", "lower_unbounded": true, "lower_included": true }),
+            "Lower_included_valid",
+        ),
+        (
+            json!({ "_type": "ELEMENT", "archetype_node_id": "at0001", "value": kg(1.0),
+                "null_flavour": { "_type": "DV_CODED_TEXT", "value": "unknown" } }),
+            "Inv_null_flavour_indicated",
+        ),
+        (
+            json!({ "_type": "CLUSTER", "archetype_node_id": "" }),
+            "Archetype_node_id_valid",
+        ),
+        (
+            json!({ "_type": "DV_PROPORTION", "type": 2, "denominator": 50.0 }),
+            "Percent_validity",
+        ),
+        (
+            json!({ "_type": "PARTY_REF", "namespace": "local", "type": "BOGUS" }),
+            "Type_validity",
+        ),
+        (
+            json!({ "_type": "DV_PARSABLE", "formalism": "" }),
+            "Formalism_valid",
+        ),
+    ] {
+        let found = draft(&node);
+        assert_eq!(found.len(), 1, "{node}: {found:?}");
+        assert!(
+            found.iter().all(|v| v.message.contains(invariant)),
+            "{found:?}"
+        );
+    }
+}
+
+/// An object that lacks something is not refused for it, whether or not another
+/// of its values is missing.
+#[test]
+fn what_is_missing_is_not_refused() {
+    let named = |ty: &str| json!({ "_type": ty, "name": text("n"), "archetype_node_id": "at0001" });
+    let with = |ty: &str, attribute: &str, value: Value| {
+        let mut node = named(ty);
+        node[attribute] = value;
+        node
+    };
+    for node in [
+        with("SECTION", "items", json!([])),
+        with("CLUSTER", "items", json!([])),
+        with("SECTION", "links", json!([])),
+        named("ELEMENT"),
+        named("HISTORY"),
+        named("OBSERVATION"),
+        with("ELEMENT", "value", Value::Null),
+        json!({ "_type": "PARTY_IDENTIFIED", "identifiers": [] }),
+        json!({ "_type": "DV_MULTIMEDIA", "size": 0 }),
+        json!({ "_type": "DV_QUANTITY", "magnitude": 5 }),
+        json!({ "_type": "DV_INTERVAL", "lower": kg(5.0) }),
+        json!({ "_type": "DV_INTERVAL", "lower": kg(5.0),
+            "upper": { "_type": "DV_QUANTITY", "magnitude": 2.0 } }),
+        json!({ "_type": "DV_PROPORTION", "type": 2, "numerator": 5.0 }),
+        json!({ "_type": "DV_PROPORTION", "numerator": 1.5, "denominator": 3.0 }),
+        json!({ "_type": "DV_TEXT" }),
+        json!({ "_type": "OBJECT_VERSION_ID", "value": null }),
+        json!({ "_type": "PARTY_REF", "namespace": "local" }),
+        json!({ "_type": "ITEM_TABLE", "rows": [
+            { "items": [{ "_type": "ELEMENT" }] }, { "items": [] }] }),
+    ] {
+        assert!(draft(&node).is_empty(), "{node}: {:?}", draft(&node));
+        for (key, lacking) in each_lacking(&node) {
+            let found = draft(&lacking);
+            assert!(found.is_empty(), "without {key}: {found:?} in {lacking}");
+        }
+    }
+}
+
+/// A member of the wrong kind is refused beside a missing one.
+#[test]
+fn a_wrong_kind_is_refused_in_a_draft() {
+    for node in [
+        json!({ "_type": "DV_QUANTITY", "magnitude": "many" }),
+        json!({ "_type": "ELEMENT", "archetype_node_id": "at0002", "name": kg(1.0) }),
+        json!({ "_type": "CLUSTER", "archetype_node_id": "at0001", "items": 7 }),
+        json!({ "_type": "DV_QUANTITY", "magnitude": 5, "normal_status": 5 }),
+        json!({ "_type": "ELEMENT", "value": { "value": "no class" } }),
+        json!({ "_type": "ELEMENT", "foo": null }),
+    ] {
+        assert!(!draft(&node).is_empty(), "{node}");
+    }
+}

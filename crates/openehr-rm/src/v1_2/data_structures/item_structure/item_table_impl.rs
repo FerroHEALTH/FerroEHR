@@ -16,7 +16,9 @@ use crate::v1_2::data_structures::representation::element::Element;
 use crate::v1_2::data_structures::representation::item::Item;
 use crate::v1_2::data_types::basic::data_value::DataValue;
 use crate::v1_2::data_types::text::dv_text::DvText;
+use crate::v1_2::validate::invariant_failed;
 use openehr_base::validate::{InvariantViolation, Validate};
+use std::mem::{Discriminant, discriminant};
 
 impl ItemTable {
     /// Number of rows (`row_count`).
@@ -191,60 +193,37 @@ fn cell_text(item: &Item) -> Option<&str> {
 
 impl Validate for ItemTable {
     fn validate_invariants(&self, out: &mut Vec<InvariantViolation>) {
+        let rows = self.rows.as_deref().unwrap_or_default();
         // Valid_structure: rows contain only ELEMENTs.
-        if self.rows.iter().flatten().any(|row| {
+        if rows.iter().any(|row| {
             row.items
                 .iter()
-                .any(|item| !matches!(item, Item::Element(_)))
+                .any(|item| matches!(item, Item::Cluster(_)))
         }) {
-            out.push(InvariantViolation::here(
-                "Invariant Valid_structure failed on type ITEM_TABLE",
-            ));
+            out.push(invariant_failed("Valid_structure", "ITEM_TABLE"));
         }
-        // Valid_number_of_rows (item_table.adoc §Description): every row has the
-        // same number of items.
-        if let Some(first) = self.rows.iter().flatten().next()
-            && self
-                .rows
-                .iter()
-                .flatten()
-                .any(|row| row.items.len() != first.items.len())
-        {
-            out.push(InvariantViolation::here(
-                "Invariant Valid_number_of_rows failed on type ITEM_TABLE",
-            ));
-        }
-        // Row_regularity (item_table.adoc §Description).
-        if let Some(first) = self.rows.iter().flatten().next() {
-            use crate::v1_2::data_types::text::dv_text::DvText;
-            let name_of = |name: &DvText| match name {
-                DvText::DvText(t) => t.value.clone(),
-                DvText::DvCodedText(t) => t.value.clone(),
+        if let Some((first, others)) = rows.split_first() {
+            // Valid_number_of_rows (item_table.adoc §Description): every row has the
+            // same number of items, so a shorter one lacks some.
+            let same_length = |row: &Cluster| row.items.len() == first.items.len();
+            if !others.iter().all(same_length) {
+                out.push(invariant_failed("Valid_number_of_rows", "ITEM_TABLE").missing());
+            }
+            // Row_regularity (item_table.adoc §Description).
+            let regular = |row: &Cluster| {
+                let cells = row.items.iter().zip(first.items.iter());
+                same_length(row) && cells.map(|(a, b)| (cell(a), cell(b))).all(|(a, b)| a == b)
             };
-            let signature = |row: &Cluster| {
-                row.items
-                    .iter()
-                    .map(|item| match item {
-                        Item::Element(e) => (
-                            name_of(&e.name),
-                            e.value.as_deref().map(std::mem::discriminant),
-                        ),
-                        Item::Cluster(c) => (name_of(&c.name), None),
-                    })
-                    .collect::<Vec<_>>()
-            };
-            let first_sig = signature(first);
-            if self
-                .rows
-                .iter()
-                .flatten()
-                .skip(1)
-                .any(|row| signature(row) != first_sig)
-            {
-                out.push(InvariantViolation::here(
+            if !others.iter().all(regular) {
+                let failed = InvariantViolation::here(
                     "Invariant Row_regularity failed on type ITEM_TABLE \
                      (corresponding row ELEMENTs must share names and value types)",
-                ));
+                );
+                out.push(if columns_contradict(rows) {
+                    failed
+                } else {
+                    failed.missing()
+                });
             }
         }
         crate::v1_2::validate::generated::archetype_node_id_core(
@@ -253,6 +232,37 @@ impl Validate for ItemTable {
             out,
         );
     }
+}
+
+/// The name of a cell and the type of its value; the text types are one, as
+/// are the URI types.
+fn cell(item: &Item) -> (&str, Option<Discriminant<DataValue>>) {
+    match item {
+        Item::Element(e) => (text_of(&e.name), e.value.as_deref().map(discriminant)),
+        Item::Cluster(c) => (text_of(&c.name), None),
+    }
+}
+
+/// Whether two cells of a column say two names, or hold values of two types.
+/// A cell that is not there, or has neither a value nor a null flavour yet,
+/// contradicts none.
+fn columns_contradict(rows: &[Cluster]) -> bool {
+    let width = rows.iter().map(|row| row.items.len()).max().unwrap_or(0);
+    let answered = |item: &&Item| match item {
+        Item::Element(e) => e.value.is_some() || e.null_flavour.is_some(),
+        Item::Cluster(_) => true,
+    };
+    (0..width).any(|column| {
+        let cells = || rows.iter().filter_map(move |row| row.items.get(column));
+        differ(cells().map(|item| cell(item).0))
+            || differ(cells().filter(answered).map(|item| cell(item).1))
+    })
+}
+
+/// Whether two of `held` are not equal.
+fn differ<T: PartialEq>(mut held: impl Iterator<Item = T>) -> bool {
+    let first = held.next();
+    held.any(|other| Some(other) != first)
 }
 
 #[cfg(test)]

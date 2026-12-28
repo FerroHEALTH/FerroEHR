@@ -275,12 +275,53 @@ async fn a_draft_is_refused_for_what_is_wrong_and_told_where() {
             ),
             format!("{cell}/value"),
         ),
+        (
+            with("value", {
+                let limit = |magnitude: i32| json!({ "magnitude": magnitude, "units": "kg" });
+                let mut value = kg(5);
+                value["normal_range"] = json!({ "lower": limit(9), "upper": limit(1) });
+                value
+            }),
+            format!("{cell}/value/normal_range"),
+        ),
         (unnamed, "/content[1]".to_owned()),
     ] {
         let (status, _, said) =
             write(&app, ("POST", &compositions), Some(DRAFT), None, &form).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{said}");
         assert!(said.contains(&place), "{place}: {said}");
+    }
+}
+
+/// RM common master06 §Incomplete Content: "single-valued attributes may have
+/// null values and container attributes may be empty". A field nobody filled in
+/// is missing, whether another value is missing too or not.
+#[tokio::test]
+async fn an_empty_field_is_saved_in_a_draft() {
+    let (_db, app) = common::test_router().await;
+    let ehr = create_ehr(&app).await;
+    let compositions = format!("{BASE}/ehr/{ehr}/composition");
+    let mut form = finished();
+    let empty = json!({ "_type": "ELEMENT", "archetype_node_id": "at0011",
+        "name": { "_type": "DV_TEXT", "value": "Empty" } });
+    let items = &mut form["content"][0]["data"]["events"][0]["data"]["items"];
+    items.as_array_mut().expect("a list").push(empty);
+    let mut section = root("SECTION", "openEHR-EHR-SECTION.form.v1");
+    section["items"] = json!([]);
+    let content = form["content"].as_array_mut().expect("a list");
+    content.push(section);
+    let mut without_composer = form.clone();
+    let members = without_composer.as_object_mut().expect("an object");
+    members.remove("composer");
+    for form in [form, without_composer] {
+        for (state, expected) in [
+            (DRAFT, StatusCode::CREATED),
+            (COMPLETE, StatusCode::BAD_REQUEST),
+        ] {
+            let (status, _, said) =
+                write(&app, ("POST", &compositions), Some(state), None, &form).await;
+            assert_eq!(status, expected, "{state}: {said}");
+        }
     }
 }
 

@@ -27,6 +27,7 @@ use openehr_rm::prelude::{
 use openehr_rm::v1_2::common::archetyped::archetyped::Archetyped;
 use openehr_rm::v1_2::demographic::party::Party;
 use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
+use openehr_rm::v1_2::validate::incomplete::completed;
 use serde::{Serialize, Serializer};
 use serde_json::Value;
 
@@ -471,40 +472,7 @@ pub(crate) fn lacks_values(stored: &Value) -> bool {
     else {
         return false;
     };
-    let rm_type = kind.as_str();
-    !reads(kind, content)
-        && !openehr_rm::v1_2::validate::incomplete::any_node_contradicts_rm_type(rm_type, content)
-}
-
-/// Gives every object of `data`, a version of `kind`, that names no class the
-/// one its attribute declares, as the rendering of typed RM does.
-///
-/// ITS-JSON lets such an object leave `_type` out, and the store cuts its rows
-/// by it, so a query would not find the object (our own design). An object whose
-/// attribute declares an abstract class stays as it is, for the checks to refuse.
-pub(crate) fn name_classes(kind: Kind, data: &mut Value) {
-    fn name(node: &mut Value, declared: Option<&'static str>) {
-        use openehr_rm::v1_2::model::{class, declared_concrete_type};
-        let Value::Object(members) = node else {
-            return;
-        };
-        let unnamed = members.get("_type").is_none_or(Value::is_null);
-        if let (Some(declared), true) = (declared, unnamed) {
-            members.insert("_type".to_owned(), Value::from(declared));
-        }
-        let named = members.get("_type").and_then(Value::as_str);
-        let Some(owner) = named.and_then(class).map(|class| class.name) else {
-            return;
-        };
-        for (attribute, member) in members.iter_mut() {
-            let declared = declared_concrete_type(owner, attribute);
-            match member {
-                Value::Array(items) => items.iter_mut().for_each(|item| name(item, declared)),
-                single => name(single, declared),
-            }
-        }
-    }
-    name(data, Some(kind.as_str()));
+    !reads(kind, content) && reads(kind, &completed(kind.as_str(), content))
 }
 
 /// The body a server-built write of `kind` commits from its canonical value

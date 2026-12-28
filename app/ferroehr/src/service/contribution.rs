@@ -16,6 +16,7 @@ use std::collections::HashMap;
 
 use openehr_base::prelude::HierObjectId;
 use openehr_its::rest::generated::common::{UpdateAudit, UpdateVersion};
+use openehr_rm::v1_2::validate::incomplete::name_classes;
 use uuid::Uuid;
 
 use crate::db::acquire::acquire;
@@ -32,7 +33,7 @@ use crate::system_log::recorder::WriteFacts;
 use crate::versioning::Kind;
 use crate::versioning::attestation::PendingAttest;
 use crate::versioning::audit::{AuditInput, validate_commit_audit};
-use crate::versioning::body::{Body, decode_member, decode_member_text, name_classes};
+use crate::versioning::body::{Body, decode_member, decode_member_text};
 use crate::versioning::change::{self, Change, CommittedContribution};
 use crate::versioning::contribution::{
     Action, PlannedVersion, body_target_not_found_is_bad_request, check_kind_scope, data_kind,
@@ -609,7 +610,7 @@ async fn accept_content(
     } else {
         let mut data = data.into_value().map_err(|e| e.for_member(index))?;
         if incomplete && !signed {
-            name_classes(kind, &mut data);
+            name_classes(&mut data, kind.as_str());
         }
         let typed = decode_member(kind, &data, incomplete).map_err(|e| e.for_member(index))?;
         let checked = match (container, &typed) {

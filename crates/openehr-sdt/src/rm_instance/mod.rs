@@ -27,7 +27,8 @@ use openehr_rm::v1_2::validate::{
 };
 
 use crate::flat::webtemplate::model::WebTemplate;
-use openehr_its::wire_validate::validate_rm_invariants_as;
+use openehr_base::validate::Fault;
+use openehr_its::wire_validate::{validate_rm_invariants_as, validate_rm_invariants_incomplete_as};
 use walk::{NodeFields, descend_attribute, event_data};
 
 /// A single validation violation, keyed by the RM path of the offending node
@@ -215,24 +216,24 @@ fn messages(
         .collect()
 }
 
-/// [`validate_rm_and_terminology`] for a `553|incomplete|` commit, with the
-/// mandatory-presence and cardinality lower bounds relaxed to zero.
+/// [`validate_rm_and_terminology`] for a `553|incomplete|` commit: what is wrong
+/// in it, and not what it lacks.
 ///
 /// RM common `master06-change_control_package.adoc` §Incomplete Content:
-/// "data may be missing, but it may not be wrong". The mandatory-container and
-/// `CLUSTER.items` checks do not run, and the invariant tier goes through
-/// [`openehr_its::wire_validate::validate_rm_invariants_relaxed_as`].
+/// "data may be missing, but it may not be wrong". Every object is judged as the
+/// class its attribute gives it, the limits of a range included.
 #[must_use]
 pub fn validate_rm_and_terminology_incomplete_as(
     root: &Value,
     declared: &str,
 ) -> Vec<ValidationMessage> {
-    validate_with(root, declared, LowerBounds::Relaxed)
+    let mut named = root.clone();
+    openehr_rm::v1_2::validate::incomplete::name_classes(&mut named, declared);
+    validate_with(&named, declared, LowerBounds::Relaxed)
 }
 
-/// Whether the mandatory-presence / cardinality-lower-bound layers of the
-/// RM-instance passes are enforced or relaxed to zero (RM common master06
-/// §Incomplete Content).
+/// Whether what an instance lacks is refused, or what is wrong in it alone (RM
+/// common master06 §Incomplete Content).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LowerBounds {
     /// The `532|complete|` reading: every lower bound is enforced.
@@ -298,29 +299,22 @@ pub(crate) fn rm_invariant_pass(
         match bounds {
             LowerBounds::Enforced => validate_rm_invariants_as(effective, v, &mut inv),
             LowerBounds::Relaxed => {
-                openehr_its::wire_validate::validate_rm_invariants_relaxed_as(
-                    effective, v, &mut inv,
-                );
+                validate_rm_invariants_incomplete_as(effective, v, &mut inv);
             }
         }
-        if bounds == LowerBounds::Enforced {
-            // Mandatory-container lower bounds, relaxed for `553|incomplete|` (master06
-            // §Incomplete Content).
-            check_mandatory_containers(effective, v, &mut inv);
-        }
+        check_mandatory_containers(effective, v, &mut inv);
     }
     inv.extend(check_archetyped_valid(
         node_id,
         has_archetype_details,
         details_archetype_id,
     ));
-    if bounds == LowerBounds::Enforced {
-        // `CLUSTER.items` presence relaxes with the other lower bounds.
-        inv.extend(check_cluster_items_present(obj, ty));
-    } else {
-        inv.extend(event_data(obj, ty));
-    }
+    inv.extend(check_cluster_items_present(obj, ty));
     inv.extend(check_data_structure_shapes(obj, ty));
+    if bounds == LowerBounds::Relaxed {
+        inv.extend(event_data(obj, ty));
+        inv.retain(|iv| iv.fault == Fault::Wrong);
+    }
     for iv in inv {
         let p = if iv.path.is_empty() {
             norm_path(path)
@@ -460,6 +454,74 @@ mod tests {
         let folder = json!({ "_type": "FOLDER", "folders": [{ "archetype_node_id": "at0001" }] });
         let out = validate_rm_and_terminology_incomplete_as(&folder, "FOLDER");
         assert!(out.is_empty(), "{out:?}");
+    }
+
+    /// A quantity of 2 kg in an ELEMENT whose ranges leave out the class of
+    /// their limits, which the attribute gives them (`DV_QUANTITY.normal_range`
+    /// is a `DV_INTERVAL<DV_QUANTITY>`).
+    fn ranged(lower: &Value) -> Value {
+        let range = json!({ "lower": lower, "upper": { "magnitude": 5.0, "units": "kg" },
+            "lower_unbounded": false, "upper_unbounded": false,
+            "lower_included": true, "upper_included": true });
+        json!({ "_type": "ELEMENT", "archetype_node_id": "at0001",
+            "value": { "_type": "DV_QUANTITY", "magnitude": 2.0, "units": "kg",
+                "normal_range": range,
+                "other_reference_ranges": [{ "meaning": { "value": "n" }, "range": range }] } })
+    }
+
+    /// The limits of a range are judged in a draft whether or not they name
+    /// their class.
+    #[test]
+    fn a_limit_that_names_no_class_is_judged_in_a_draft() {
+        let found = |lower: Value| {
+            validate_rm_and_terminology_incomplete_as(&ranged(&lower), "ELEMENT")
+                .into_iter()
+                .map(|m| (m.path, m.message))
+                .collect::<Vec<_>>()
+        };
+        let right = found(json!({ "magnitude": 1.0, "units": "kg" }));
+        assert!(right.is_empty(), "{right:?}");
+        let lacking = found(json!({ "magnitude": 9.0 }));
+        assert!(lacking.is_empty(), "{lacking:?}");
+        let above = found(json!({ "magnitude": 9.0, "units": "kg" }));
+        for range in ["normal_range", "other_reference_ranges[0]/range"] {
+            assert!(
+                above.iter().any(|(path, message)| {
+                    *path == format!("/value/{range}") && message.contains("Limits_consistent")
+                }),
+                "{range}: {above:?}"
+            );
+        }
+        for wrong in [
+            json!({ "magnitude": "x" }),
+            json!({ "magnitude": 1.0, "foo": 1 }),
+        ] {
+            let at = "/value/normal_range/lower";
+            let refused = found(wrong);
+            assert!(refused.iter().any(|(path, _)| path == at), "{refused:?}");
+        }
+    }
+
+    /// RM common master06 §Incomplete Content: "container attributes may be
+    /// empty", whether another value is missing or not.
+    #[test]
+    fn what_is_empty_in_a_draft_is_missing_whatever_else_is() {
+        let element = json!({ "_type": "ELEMENT", "archetype_node_id": "at0002",
+            "name": { "_type": "DV_TEXT", "value": "e" } });
+        let mut section = root_node(
+            "openEHR-EHR-SECTION.adhoc.v1",
+            "openEHR-EHR-SECTION.adhoc.v1",
+        );
+        section["items"] = json!([]);
+        for (whole, ty) in [(section, "SECTION"), (element, "ELEMENT")] {
+            let mut nameless = whole.clone();
+            nameless.as_object_mut().expect("an object").remove("name");
+            for draft in [whole, nameless] {
+                let found = validate_rm_and_terminology_incomplete_as(&draft, ty);
+                assert!(found.is_empty(), "{draft}: {found:?}");
+                assert!(!validate_rm_and_terminology(&draft, ty).is_empty());
+            }
+        }
     }
 
     // ── LOCATABLE root identity + Links_valid (RM invariant pass) ─────────────

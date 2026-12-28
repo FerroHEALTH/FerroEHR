@@ -19,12 +19,13 @@
 
 use openehr_base::prelude::UidBasedId;
 use openehr_rm::prelude::Composition;
+use openehr_rm::v1_2::validate::incomplete::name_classes;
 use serde_json::Value;
 
 use crate::error::ServiceError;
 use crate::service::version_update::WriteRequest;
 use crate::versioning::Kind;
-use crate::versioning::body::{Body, decoded, name_classes};
+use crate::versioning::body::{Body, decoded};
 
 /// The content of a direct write of a `T`.
 pub enum Content<T> {
@@ -107,7 +108,7 @@ impl<T> WriteRequest<Content<T>> {
             Content::Read(rm) => Ok(Body::from(rm)),
             Content::Lacking(mut value) => {
                 if !signed {
-                    name_classes(kind, &mut value);
+                    name_classes(&mut value, kind.as_str());
                 }
                 decoded(kind, value, incomplete)
             }

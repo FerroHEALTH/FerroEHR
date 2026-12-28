@@ -237,7 +237,7 @@ async fn exported_as_xml(svc: &FerroEhrService) -> String {
 
 /// v6.0.0-rc17 stored a draft whose `EVENT.data` names no class and one that
 /// holds a wrong value beside a missing one, which are refused now. Neither
-/// ends the XML archive of the repository.
+/// ends the XML archive of the repository, and both are loaded from it.
 #[tokio::test]
 async fn a_draft_an_earlier_candidate_stored_does_not_end_the_xml_archive() {
     let (_db, pool, svc) = crate::admin_fixture::repository().await;
@@ -253,6 +253,7 @@ async fn a_draft_an_earlier_candidate_stored_does_not_end_the_xml_archive() {
             { "_type": "ELEMENT", "archetype_node_id": "at0003",
                 "value": { "_type": "DV_QUANTITY", "magnitude": 5.0,
                     "magnitude_status": "bogus" } }] } }]);
+    let mut held = Vec::new();
     for old in [unnamed, wrong] {
         let mut draft = contribution(&composition("half filled"), None);
         draft["versions"][0]["lifecycle_state"] = crate::fixtures::lifecycle("553");
@@ -274,7 +275,15 @@ async fn a_draft_an_earlier_candidate_stored_does_not_end_the_xml_archive() {
             .await
             .expect("the stored body is replaced");
         assert_eq!(replaced.rows_affected(), 1);
+        held.push((uid, old));
     }
     let dir = exported_as_xml(&svc).await;
+    let (_target_db, _target_pool, target) = crate::admin_fixture::repository().await;
+    let reports = target.load_ehrs(dir.clone()).await.expect("load");
+    assert!(reports.is_empty(), "{reports:?}");
     let _ = std::fs::remove_dir_all(&dir);
+    for (uid, old) in held {
+        let (_, body) = stored(&target, ehr_id, vo_of(&uid)).await;
+        assert_eq!(body, old, "the draft is loaded as it was");
+    }
 }
