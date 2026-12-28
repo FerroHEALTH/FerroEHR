@@ -4,6 +4,7 @@
 database:
   existingSecret: ferroehr-db
   existingSecretKey: FERROEHR__DATABASE__URL
+  verifyExistingSecret: ferroehr-db-verify
   # One credential per storage domain (#3343): the party pool, and the party
   # backup CronJob, read a secret the clinical side never mounts; the audit
   # domain is the one a deployment most often moves
@@ -41,6 +42,10 @@ metrics:
       release: kube-prometheus-stack
   grafanaDashboard:
     enabled: true
+
+migrations:
+  job:
+    existingSecret: ferroehr-db-migrate
 
 config:
   # The chart has no default posture and refuses to render without one.

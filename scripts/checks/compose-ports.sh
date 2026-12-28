@@ -8,7 +8,8 @@
 # probes set ports of their own and never meet a clash.
 #
 # docker-compose.dev.yml and docker-compose.replicas.yml are left out: they run
-# from a checkout, and replicas moves the servers to ports of its own.
+# from a checkout, and replicas moves the servers to ports of its own. So is
+# docker-compose.production.yml, which stands alone and never beside them.
 #
 #   scripts/checks/compose-ports.sh              check the tree
 #   scripts/checks/compose-ports.sh --self-test  prove each refusal
@@ -86,7 +87,7 @@ case "${1:-}" in
     files=()
     for file in docker-compose*.yml; do
       case "$file" in
-        docker-compose.dev.yml | docker-compose.replicas.yml) ;;
+        docker-compose.dev.yml | docker-compose.replicas.yml | docker-compose.production.yml) ;;
         *) files+=("$file") ;;
       esac
     done

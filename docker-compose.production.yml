@@ -1,0 +1,309 @@
+# SPDX-FileCopyrightText: Cadasto B.V.
+# SPDX-License-Identifier: BUSL-1.1
+
+# FerroEHR for real data on one machine. This file stands ALONE: it is not laid
+# over docker-compose.yml, whose development identity provider, known passwords
+# and open CORS have no place here. Beside it stands ferroehr.production.toml,
+# the server's configuration, which is yours to fill in. The page to follow is
+# https://ferroehr.eu/docs/latest/installation/compose-production.html
+#
+#   docker compose -f docker-compose.production.yml up --wait
+#
+# A .env file beside this one names the host, and spares you the `-f`:
+#
+#   COMPOSE_FILE=docker-compose.production.yml
+#   FERROEHR_HOST=ehr.example.org
+#   FERROEHR_BIND_HOST=0.0.0.0
+#
+# THE DATABASE LOGINS. No login serves requests and can change the schema too:
+#   ferroehr_migrator   owns the schemas; held by ferroehr-migrate, which ends
+#   ferroehr_clinical   serves the clinical record; held by the server
+#   ferroehr_party      serves the identities; held by the server
+#   ferroehr_verifier   reads which migrations ran; held by the server
+# The superuser owns the database and has no way in from the network.
+#
+# THE SECRETS. ferroehr-db-secrets makes every password and the database's
+# certificate at the first start, on volumes that hold what one service needs
+# and no more. None has a default, and none stands in this file. When a volume
+# is lost, the start stops and names it.
+#
+# On main this file pulls the `:main` images; the copy attached to a release
+# names that release's (scripts/release/quickstart-files.sh).
+
+services:
+  # Makes the secrets once (docker/postgres/ferroehr-db-secrets), and ends.
+  ferroehr-db-secrets:
+    image: ${FERROEHR_POSTGRES_IMAGE:-ghcr.io/ferrohealth/ferroehr-postgres:main}
+    entrypoint: ["ferroehr-db-secrets"]
+    user: "0:0"
+    network_mode: none
+    volumes:
+      - db-passwords:/secrets/passwords
+      - db-server-urls:/secrets/server
+      - db-migrate-url:/secrets/migrate
+      - db-server-tls:/secrets/tls
+      - db-server-ca:/secrets/ca
+      # Which set of secrets the store has. The path is the database's own, so
+      # Docker gives a new volume the owner PostgreSQL needs.
+      - ferroehr-pgdata:/var/lib/postgresql:ro
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: "no"
+
+  ferroehr-postgres:
+    image: ${FERROEHR_POSTGRES_IMAGE:-ghcr.io/ferrohealth/ferroehr-postgres:main}
+    depends_on:
+      ferroehr-db-secrets:
+        condition: service_completed_successfully
+    # Docker's default of 64 MB starves PostgreSQL's parallel workers.
+    shm_size: 1gb
+    environment:
+      POSTGRES_PASSWORD_FILE: /etc/ferroehr-db-passwords/postgres
+      # The init script makes the four logins with these on a new volume, and
+      # `ferroehr-db-logins` on one that ran on a single login.
+      PG_INIT_LOGIN_PASSWORDS: /etc/ferroehr-db-passwords
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements,pg_prewarm
+      - -c
+      - pg_prewarm.autoprewarm=on
+      - -c
+      - shared_buffers=${FERROEHR_DB_SHARED_BUFFERS:-1GB}
+      - -c
+      - max_wal_size=4GB
+      - -c
+      - work_mem=16MB
+      - -c
+      - wal_compression=lz4
+      # TLS 1.3 alone, and its own pg_hba.conf: a client on the network connects
+      # over TLS with its password or not at all (PostgreSQL 19 documentation,
+      # sections 18.9 and 20.1).
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/etc/postgresql/tls/server.crt
+      - -c
+      - ssl_key_file=/etc/postgresql/tls/server.key
+      - -c
+      - ssl_min_protocol_version=TLSv1.3
+      - -c
+      - hba_file=/etc/postgresql/tls/pg_hba.conf
+    volumes:
+      # The volume of docker-compose.yml, so a store made with that file moves
+      # to this one where it stands.
+      - ferroehr-pgdata:/var/lib/postgresql
+      - db-passwords:/etc/ferroehr-db-passwords:ro
+      - db-server-tls:/etc/postgresql/tls:ro
+    networks: [database]
+    # The entrypoint starts as root to own the data directory and then becomes
+    # `postgres`.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run
+      - /var/run/postgresql
+    ulimits:
+      nofile:
+        soft: 4096
+        hard: 8192
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${FERROEHR_DB_CPUS:-4}"
+          memory: ${FERROEHR_DB_MEM:-4G}
+    # Over TCP: the image's init runs a temporary server on the socket alone.
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "ferroehr"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  # Applies the migrations as ferroehr_migrator, and ends. The server starts
+  # after it, at the first start and at every upgrade.
+  ferroehr-migrate:
+    image: ${FERROEHR_IMAGE:-ghcr.io/ferrohealth/ferroehr:main}
+    command: ["db", "migrate"]
+    depends_on:
+      ferroehr-postgres:
+        condition: service_healthy
+    environment:
+      FERROEHR__DATABASE__URL_FILE: /etc/ferroehr-db/migrator.url
+      FERROEHR__DATABASE__MIGRATIONS: apply
+      FERROEHR__USAGE_REPORT__ENABLED: "false"
+    volumes:
+      - db-migrate-url:/etc/ferroehr-db:ro
+      - db-server-ca:/etc/ferroehr-db-ca:ro
+    networks: [database]
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: "no"
+
+  ferroehr:
+    image: ${FERROEHR_IMAGE:-ghcr.io/ferrohealth/ferroehr:main}
+    depends_on:
+      ferroehr-migrate:
+        condition: service_completed_successfully
+    environment:
+      FERROEHR_CONFIG: /etc/ferroehr/ferroehr.toml
+      # The server applies no migration, and refuses a database that lacks one.
+      FERROEHR__DATABASE__MIGRATIONS: verify
+      FERROEHR__DATABASE__URL_FILE: /etc/ferroehr-db/clinical.url
+      FERROEHR__DATABASE__PARTY__URL_FILE: /etc/ferroehr-db/party.url
+      FERROEHR__DATABASE__MIGRATE_URL_FILE: /etc/ferroehr-db/verifier.url
+      # The address clients use. Its host is the id of the system in every
+      # record too, unless this or [api] system_id names another.
+      FERROEHR__SERVER__PUBLIC_BASE_URL: https://${FERROEHR_HOST:?set FERROEHR_HOST to the name clients reach this server at}
+      FERROEHR__API__SYSTEM_ID:
+      # Caddy's address below, the one proxy whose X-Forwarded-For is believed.
+      FERROEHR__SERVER__TRUSTED_PROXIES__0: ${FERROEHR_EDGE_NET:-10.231.240}.2
+      FERROEHR__SERVER__FORWARDED_HEADER: x-forwarded-for
+      FERROEHR__TELEMETRY__FORMAT: json
+      # https://ferroehr.eu/docs/latest/usage-report.html
+      FERROEHR__USAGE_REPORT__ENABLED: ${FERROEHR__USAGE_REPORT__ENABLED:-true}
+      FERROEHR__USAGE_REPORT__DEPLOYMENT: compose
+    configs:
+      - source: ferroehr-config
+        target: /etc/ferroehr/ferroehr.toml
+    volumes:
+      - db-server-urls:/etc/ferroehr-db:ro
+      - db-server-ca:/etc/ferroehr-db-ca:ro
+      # Your own secrets, each a file that a `*_file` key of the configuration
+      # names. The server's user, 65532, has to be able to read them.
+      - ./secrets:/etc/ferroehr-secrets:ro
+    networks: [database, edge]
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+    ulimits:
+      nofile:
+        soft: 8192
+        hard: 16384
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "${FERROEHR_CPUS:-4}"
+          memory: ${FERROEHR_MEM:-4G}
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/ferroehr", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # Ends TLS, and is the only service with a published port. A public name gets
+  # its certificate from an ACME CA, so the name has to resolve to this machine
+  # and ports 80 and 443 have to be reachable; localhost gets one from Caddy's
+  # own CA.
+  caddy:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    user: "65532:65532"
+    depends_on:
+      ferroehr:
+        condition: service_healthy
+    # An ordinary user may open ports 80 and 443 of this container.
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "80"
+    ports:
+      - "${FERROEHR_BIND_HOST:-127.0.0.1}:80:80"
+      - "${FERROEHR_BIND_HOST:-127.0.0.1}:443:443"
+    networks:
+      edge:
+        ipv4_address: ${FERROEHR_EDGE_NET:-10.231.240}.2
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+    volumes:
+      # The certificate and the account key survive a restart: a CA limits how
+      # often it gives a new one. The directory has mode 1777 in the image.
+      - caddy-data:/data/caddy
+    # NOT read_only: Compose refuses an inline config in a read-only service.
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "443"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+networks:
+  # The database has no way out, and nothing but the two FerroEHR services
+  # reaches it.
+  database:
+    internal: true
+  # Caddy and the server. Caddy's address is fixed, since the server believes
+  # that address alone; every other one comes from the upper half. Name another
+  # prefix in FERROEHR_EDGE_NET when your network uses this one.
+  edge:
+    ipam:
+      config:
+        - subnet: ${FERROEHR_EDGE_NET:-10.231.240}.0/28
+          ip_range: ${FERROEHR_EDGE_NET:-10.231.240}.8/29
+
+configs:
+  ferroehr-config:
+    file: ${FERROEHR_CONFIG_FILE:-./ferroehr.production.toml}
+
+  caddyfile:
+    content: |
+      {
+        admin off
+        persist_config off
+        skip_install_trust
+        # There is no access log, and Caddy's own log leaves out the lines of a
+        # failed request: they name its address, which can name a record.
+        log default {
+          exclude http.log http.handlers
+        }
+        servers {
+          protocols h1 h2
+        }
+      }
+
+      ${FERROEHR_HOST:?set FERROEHR_HOST to the name clients reach this server at} {
+        encode zstd gzip
+        header -Server
+        # A browser applies this to every port of a host, so localhost gets none.
+        @public not host localhost
+        header @public Strict-Transport-Security "max-age=31536000"
+
+        # reverse_proxy replaces the X-Forwarded-* headers a client sends with
+        # its own. The health and management surfaces have no route here.
+        @cdr path /ferroehr/* /.well-known/*
+        handle @cdr {
+          reverse_proxy ferroehr:8080
+        }
+        handle {
+          respond 404
+        }
+      }
+
+volumes:
+  ferroehr-pgdata:
+  db-passwords:
+  db-server-urls:
+  db-migrate-url:
+  db-server-tls:
+  db-server-ca:
+  caddy-data:

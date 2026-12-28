@@ -9,6 +9,8 @@
 # It is still exercised — by the secret-leak gate in validate.sh, which probes it
 # with a secret-shaped key that does not exist in the config tree at all.
 database:
+  # This overlay renders another surface, on one database login.
+  singleCredential: true
   existingSecret: ferroehr-db
   existingSecretKey: FERROEHR__DATABASE__URL
 

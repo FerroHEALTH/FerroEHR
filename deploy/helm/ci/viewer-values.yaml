@@ -8,6 +8,8 @@
 # and the chart injects `password_hash_file`, keeping it out of the ConfigMap
 # and out of the environment.
 database:
+  # This overlay renders another surface, on one database login.
+  singleCredential: true
   existingSecret: ferroehr-db
   existingSecretKey: FERROEHR__DATABASE__URL
 

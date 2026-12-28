@@ -7,6 +7,8 @@
 # The Basic-auth shape is that of bridge-values.yaml, so no new
 # credential-shaped string enters the tree.
 database:
+  # This overlay renders another surface, on one database login.
+  singleCredential: true
   existingSecret: ferroehr-db
   existingSecretKey: FERROEHR__DATABASE__URL
 

@@ -243,9 +243,16 @@ under `"verify"`. No least-privilege runtime role can do either, `ferroehr_clini
 included, so `[database] migrate_url` names the credential that can. Unset, it falls
 back to `[database] url`, which is the single-credential posture.
 
+[Docker Compose for real data](../installation/compose-production.md) and the [Helm
+chart](../installation/kubernetes.md#the-four-database-logins) come with this done: four
+logins, of which the server holds none that can change the schema.
+
 - [ ] `[database] migrate_url` (or `migrate_url_file`) is set.
 - [ ] `migrations = "verify"` if the schema is applied out of band, with
-      `ferroehr db migrate` run under the migrator DSN first.
+      `ferroehr db migrate` run under the migrator DSN first, and `migrate_url`
+      on a login of `ferroehr_verifier`.
+- [ ] `ferroehr report` names neither `shared_credential` nor
+      `migrate_on_runtime_credential` among its gaps.
 
 ## 7. Callers are bound and rate-limited
 

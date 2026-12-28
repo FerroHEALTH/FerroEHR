@@ -446,6 +446,7 @@ probes_k8s_boot() {
   # row names them too, and the refusal read here is the CDR's own.
   guard="$(helm template "$K8S_RELEASE" deploy/helm/ferroehr -n "$K8S_NS" \
              --set config.deployment.profile=sandbox \
+             --set database.singleCredential=true \
              --set database.existingSecret=ferroehr-db \
              --set ferropix.database.existingSecret=ferropix-db \
              --set ferropix.dataKey.existingSecret=ferropix-data-key \

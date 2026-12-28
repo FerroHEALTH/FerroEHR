@@ -101,20 +101,34 @@ serviceAccount:
 # https://www.postgresql.org/docs/18/pgprewarm.html); `db_buffer_blocks` on
 # the metrics endpoint shows the buffer hits and reads.
 #
-# The application connects as the UNPRIVILEGED `ferroehr_clinical` writer role: a
-# LOGIN role granted the DML privileges the runtime needs and none of the DDL
-# ones, so a compromised app process cannot alter the schema (PostgreSQL 18
-# docs, "Database Roles": https://www.postgresql.org/docs/18/user-manag.html).
-# The DSN is a SECRET, and the credential that reaches patient data: it is MOUNTED
-# from a Secret as /etc/ferroehr-secrets/db.url and reached through
+# The database has FOUR logins, each with a Secret of its own, and the render is
+# refused while one is missing (no openEHR spec governs database roles, our own
+# design; PostgreSQL 19, "Database Roles":
+# https://www.postgresql.org/docs/19/user-manag.html):
+#
+#   ferroehr_clinical   database.existingSecret         serves the clinical record
+#   ferroehr_party      database.party.existingSecret   serves the identities
+#   ferroehr_verifier   database.verifyExistingSecret   reads which migrations ran
+#   ferroehr_migrator   migrations.job.existingSecret   owns the schemas; in the
+#                                                       migration Job alone
+#
+# So the serving pod can change no schema, and one leaked DSN reaches one
+# domain. `separate-logins.sql`, attached to each release, makes the four on a
+# new database and on one that ran on a single login. A trial on one login says
+# so with `database.singleCredential: true`.
+#
+# Each DSN is a SECRET: it is MOUNTED from its Secret as /etc/ferroehr-secrets/db.url and reached through
 # `FERROEHR__DATABASE__URL_FILE`, so it never enters the pod's environment (an env value
 # is readable through /proc/<pid>/environ and inherited by every child process).
 # Never the ConfigMap. The non-secret pool bounds live in
 # config.database.{connection_budget,max_connections,min_connections,acquire_timeout}.
 # ─────────────────────────────────────────────────────────────────────────────
 database:
-  # -- Reference an existing Secret holding the app-role DSN (STRONGLY preferred
-  # for production — keeps the credential out of chart values and git). The
+  # -- Run everything on the one login of `existingSecret` or `url`, for a trial
+  # without patient data: the server then applies its migrations itself, so the
+  # login that serves requests can change the schema, and no migration Job runs.
+  singleCredential: false
+  # -- REQUIRED: an existing Secret holding the DSN of the clinical login. The
   # secret's value must be a full `postgres://ferroehr_clinical:...@host:5432/ferroehr`
   # (optionally `?sslmode=verify-full`).
   existingSecret: ""
@@ -146,8 +160,8 @@ database:
   # each domain's pool connects on `[storage.<domain>].url`, and one leaked
   # connection string then reaches one domain rather than all of them.
   #
-  # Leave a domain's block empty and it uses the DSN above, which is the
-  # schema-only posture: still separated, still boot-checked, one credential.
+  # `party` is required, unless `singleCredential` is on. `clinical` and `audit`
+  # use the DSN above when their block is empty.
   # GDPR Art. 4(5) treats the identifying data as what must be kept apart; the
   # Swiss EPDV Art. 10 Abs. 1 lit. b asks for storage "von anderen Datenbeständen
   # getrennt" and DSV Art. 4 Abs. 5 for the log to be kept "getrennt vom System,
@@ -204,7 +218,7 @@ database:
     verifyExistingSecretKey: FERROEHR__DATABASE__CLINICAL__MIGRATE_URL
 
   party:
-    # -- Reference an existing Secret holding the PARTY-role DSN
+    # -- REQUIRED: an existing Secret holding the PARTY-role DSN
     # (`postgres://ferroehr_party:...@host:5432/ferroehr`), a different
     # credential from `database.existingSecret`.
     existingSecret: ""
@@ -271,24 +285,19 @@ database:
   # per-domain credentials sit on one database; a domain relocated to another
   # database is prepared on that domain's `migrateExistingSecret`.
   #
-  # Set this whenever the pod's DSN is a domain-scoped role. The server opens
-  # it for that one boot step and closes it again: no pool is held on it and no
-  # request is served through it. Unset, it falls back to the DSN above, which
-  # is what a single-credential deployment runs.
-  #
-  # It is the same credential migrations.job.existingSecret carries. Pointing
-  # both at one Secret is the ordinary arrangement; the Job needs its own copy
-  # because it runs before the Deployment exists.
+  # The server opens it for that one boot step and closes it again: no pool is
+  # held on it and no request is served through it. By default the server only
+  # VERIFIES the schema, and `verifyExistingSecret` below is all it needs: the
+  # migrator stays in the migration Job (`migrations.job.existingSecret`).
 
   # -- Reference an existing Secret holding the DSN that PREPARES the schema
-  # (`postgres://ferroehr_migrator:...@host:5432/ferroehr`). Required when the
-  # runtime DSNs are domain-scoped roles, including under
-  # `config.database.migrations=verify`.
+  # (`postgres://ferroehr_migrator:...@host:5432/ferroehr`), for a server that
+  # applies its migrations itself (`config.database.migrations=apply`).
   migrateExistingSecret: ""
   # -- Key WITHIN migrateExistingSecret holding that DSN. Mounted as a file;
   # only its PATH reaches the pod's environment.
   migrateExistingSecretKey: FERROEHR__DATABASE__MIGRATE_URL
-  # -- Reference an existing Secret holding the DSN the SERVER checks the schema
+  # -- REQUIRED: an existing Secret holding the DSN the SERVER checks the schema
   # with under `config.database.migrations=verify`: a login of the role
   # `ferroehr_verifier`, which only reads which migrations ran, so that the serving
   # pod holds no credential that can change the schema. Used in place of
@@ -305,33 +314,25 @@ database:
 # Migrations: who runs the schema.
 #
 # Migrations are append-only DDL, so whoever applies them can rewrite the
-# schema. Two postures, and the choice is yours:
-#   (a) The server migrates itself at boot (config.database.migrations=apply, the
-#       default). Simplest, and the runtime DSN must then be a member of
-#       ferroehr_migrator — i.e. the running process holds DDL rights.
-#   (b) A separate migration step under a migrator DSN, with the server on
-#       config.database.migrations=verify and a DSN that is ferroehr_clinical ONLY. The server
-#       then issues no DDL at all and refuses to boot against a database that
-#       has not been migrated. Recommended for production.
-# Setting migrations.job.enabled runs (b) for you as a pre-install/pre-upgrade
-# hook Job that Helm waits on, so a failed migration fails the release. Point
-# its migrator DSN at a short `lock_timeout` (`?options=-c%20lock_timeout%3D5s`)
+# schema. A pre-install/pre-upgrade hook Job runs them on the migrator's DSN, and
+# Helm waits for it, so a failed migration fails the release. The server runs on
+# config.database.migrations=verify, which the chart writes: it issues no DDL and
+# refuses to boot against a database that has not been migrated. A site that runs
+# `ferroehr db migrate` in a step of its own switches the Job off. Point
+# the migrator DSN at a short `lock_timeout` (`?options=-c%20lock_timeout%3D5s`)
 # so DDL blocked behind live traffic fails fast instead of queueing (PostgreSQL
 # 18 docs, "Client Connection Defaults" § lock_timeout:
 # https://www.postgresql.org/docs/18/runtime-config-client.html).
 # ─────────────────────────────────────────────────────────────────────────────
 migrations:
-  # -- Purely informational marker rendered into NOTES for the operator.
-  runByMigratorRole: true
   job:
     # -- Run the migrations as a pre-install/pre-upgrade hook Job under the
-    # migrator DSN. Pair it with config.database.migrations=verify and an app-role-only
-    # runtime DSN for the least-privilege posture.
-    enabled: false
+    # migrator DSN. Off, something else has to run `ferroehr db migrate` before the
+    # server starts. It never runs with `database.singleCredential`.
+    enabled: true
     # -- REQUIRED when enabled: an existing Secret holding the MIGRATOR DSN
     # (`postgres://ferroehr_migrator:...@host:5432/ferroehr`). Deliberately a
-    # different credential from `database.*`, which carries the runtime app-role
-    # DSN — rendering fails if it is empty.
+    # different credential from the `database.*` ones, which the serving pod holds.
     existingSecret: ""
     # -- Key WITHIN existingSecret holding the migrator DSN. Mounted as a file;
     # only its PATH reaches the pod's environment.
@@ -652,9 +653,9 @@ config:
     # separation on its boot banner, in the log and on /management/status, and
     # GET /ferroehr/rest/status reports the profile. `production` refuses to
     # boot while a separation is missing and not named in `accepts`. These
-    # chart defaults leave several open (one DSN for every domain, an empty
-    # privacy.subject_namespaces, the open authz.rbac.ehr_access_default, database.migrations apply on the runtime
-    # credential, a plaintext listener behind the ingress), so a deployment
+    # chart defaults leave several open (an empty privacy.subject_namespaces,
+    # the open authz.rbac.ehr_access_default, one PostgreSQL server for every
+    # domain, a plaintext listener behind the ingress), so a deployment
     # holding patient data starts from values-production.yaml, or sets
     # `production` and closes or accepts each one by name, e.g.
     #   profile: production

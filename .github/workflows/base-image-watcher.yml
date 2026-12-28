@@ -219,7 +219,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          ref=$(grep -m1 -oE 'caddy:[0-9]+\.[0-9]+\.[0-9]+-alpine@sha256:[0-9a-f]{64}' docker-compose.caddy.yml)
+          ref=$(grep -hoE 'caddy:[0-9]+\.[0-9]+\.[0-9]+-alpine@sha256:[0-9a-f]{64}' \
+            docker-compose.caddy.yml docker-compose.production.yml | sort -u)
+          if [[ "$(wc -l <<<"$ref")" -ne 1 ]]; then
+            echo "::error::docker-compose.caddy.yml and docker-compose.production.yml pin different Caddy images"
+            exit 1
+          fi
           pinned_tag=${ref#*:}; pinned_tag=${pinned_tag%@*}
           pinned_digest=${ref#*@}
 
@@ -261,7 +266,7 @@ jobs:
           {
             printf 'The weekly base-image watcher found the digest-pinned Caddy behind upstream.\n\n'
             cat details.md
-            printf '\nRemedy: move the pin in `docker-compose.caddy.yml` and its row in `docs/VERSIONS.md` in one\n'
+            printf '\nRemedy: move the pin in `docker-compose.caddy.yml` and `docker-compose.production.yml` and its row in `docs/VERSIONS.md` in one\n'
             printf 'change, after reading the Caddy release notes of every version in between.\n'
           } > body.md
 
