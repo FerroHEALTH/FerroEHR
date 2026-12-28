@@ -1666,7 +1666,7 @@ bridge:
     tag: ""
     # -- Image digest (`sha256:…`); wins over `tag`. Pinned by default, so an
     # install runs the exact image this chart was validated against.
-    digest: sha256:2bb9a2f0774d98843746555436de43edb301173a5e6caa18090ea6bedda3d51e
+    digest: sha256:c9b1f19adb30368cb5fd210c20029f014add9b96271753a8f5a1a9d985bb84ff
   service:
     # -- Service port. The Service is always ClusterIP and the container always
     # listens on 8080.

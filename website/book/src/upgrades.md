@@ -381,13 +381,13 @@ construction.
 
 One `helm upgrade` replaces every pod of the release at about the same time. If
 your release runs FerroPIX with real data, take the order of
-[FerroBRIDGE's release page](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.44):
+[FerroBRIDGE's release page](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.46):
 
 | Order | Product | Version |
 |---|---|---|
 | 1 | FerroEHR | 6.0.0-rc17 or later |
 | 2 | FerroTERM | 0.8.6 |
-| 3 | FerroBRIDGE | 0.0.44 |
+| 3 | FerroBRIDGE | 0.0.46, with every earlier one stopped |
 | 4 | FerroPIX | 0.0.74, directly after FerroBRIDGE |
 
 FerroPIX 0.0.74 can answer two pseudonyms for a merged patient. FerroBRIDGE up to
@@ -395,10 +395,17 @@ FerroPIX 0.0.74 can answer two pseudonyms for a merged patient. FerroBRIDGE up t
 of an earlier version may run once 0.0.74 has started, since its first start
 rewrites the matching fields of every record.
 
+FerroBRIDGE 0.0.46 does not run beside an earlier one either: the old replica
+refuses messages about what the new one stored, and can store a letter or a
+vaccination twice. Kubernetes starts the new pod before it stops the old one, so
+stop FerroBRIDGE yourself. Your HL7 v2 senders get no answer until the new one
+is ready: check first that each of them keeps its messages and sends them again.
+
 1. Back up the databases of FerroEHR, FerroPIX and FerroBRIDGE's state store, and
    the Secrets with their keys. Let every HL7 v2 sender of FerroBRIDGE empty its
    queue.
-2. Upgrade the release with FerroPIX held at 0.0.73, and wait until every pod is
+2. Scale the FerroBRIDGE Deployment to 0 and wait until its pods are gone.
+3. Upgrade the release with FerroPIX held at 0.0.73, and wait until every pod is
    ready:
 
    ```shell
@@ -407,14 +414,19 @@ rewrites the matching fields of every record.
      --set ferropix.image.digest=sha256:40c8835cac888e6f70ae731d96a3bd8e1a69ea546377a09e4101a4f0a14a4322
    ```
 
-3. Scale the FerroPIX Deployment to 0 and wait until its pods are gone.
-4. Run the same command without the `--set` line, and scale FerroPIX back if
+4. Scale FerroBRIDGE back if Helm did not.
+5. Scale the FerroPIX Deployment to 0 and wait until its pods are gone.
+6. Run the same command without the `--set` line, and scale FerroPIX back if
    Helm did not. Then run `ferropix matching unconfirmed`, which lists the
    patients a steward has to look at.
 
-What FerroBRIDGE 0.0.44 asks of its own configuration, such as `patient_domains`
-of each HL7 v2 sender, stands on its release page. With Docker Compose the order
-is the same: stop FerroPIX, start the others, then start FerroPIX.
+What FerroBRIDGE asks of its own configuration stands on the release pages of
+[0.0.44](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.44), such as
+`patient_domains` of each HL7 v2 sender, and of
+[0.0.46](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.46), such as the
+right to delete a composition when it stores laboratory results or allergies. With
+Docker Compose the order is the same: stop FerroPIX and FerroBRIDGE, start the
+others, then start FerroPIX.
 
 ### Check your values before you deploy them
 

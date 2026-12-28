@@ -1,0 +1,5 @@
+- **The Helm chart runs FerroBRIDGE 0.0.46** in place of 0.0.44, pinned by tag and image-index digest. Three things to do when you run FerroBRIDGE from the chart (#8568):
+  - **Scale the FerroBRIDGE Deployment to 0 before `helm upgrade`,** and wait until its pods are gone. A rolling upgrade starts the new pod beside the old one, and the two must not run together. [Upgrades](https://ferroehr.eu/docs/dev/upgrades.html#upgrade-ferropix-and-ferrobridge-in-order) has the steps.
+  - **Give its client `system/composition-*.crud`** in `bridge.cdr.oauth.scope` when it stores laboratory results or allergies. Without the right to delete, a result that the laboratory takes back stays in the record.
+  - **Take a CDR timeout of more than two minutes out of `bridge.extraEnv`** (`FERROBRIDGE__CDR__ENDPOINT__TIMEOUT`), or it does not start. The chart sets none, and the default is 30 seconds.
+  - The rest stands on [its release page](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.46). Read "What to check in your records" there: an upgrade corrects nothing that is stored.

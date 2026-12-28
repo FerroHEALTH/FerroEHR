@@ -67,7 +67,7 @@ bridge:
     oauth:
       issuer: https://machines.example.org/realms/ferroehr
       clientId: ferrobridge
-      scope: system/template-*.cr system/composition-*.cru
+      scope: system/template-*.cr system/composition-*.crud
       audience: ferroehr-machines
   state:
     existingSecret: ferroehr-bridge-state

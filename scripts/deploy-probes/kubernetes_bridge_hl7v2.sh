@@ -103,7 +103,7 @@ bridge:
       issuer: $K8S_MACHINES_ISSUER
       tokenEndpoint: http://$K8S_MACHINES:8080/machines/token
       clientId: $K8S_BRIDGE_CLIENT_ID
-      scope: system/template-*.cr system/composition-*.cru
+      scope: system/template-*.cr system/composition-*.crud
       audience: $K8S_MACHINES_AUDIENCE
   state:
     existingSecret: $K8S_HL7_STATE_SECRET
