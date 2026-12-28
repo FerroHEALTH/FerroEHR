@@ -537,7 +537,7 @@ mod tests {
         // The body schemas do not declare it, so it would go unread.
         use openehr_its::rest::generated::query::{AdhocQueryExecute, Query};
         let h = headers(&[("content-type", "application/json")]);
-        let body = |text: &'static str| bytes::Bytes::from_static(text.as_bytes());
+        let body = |text: &'static str| Bytes::from_static(text.as_bytes());
         let scoped = query_body::<AdhocQueryExecute>(
             &h,
             &body(r#"{"q": "SELECT e FROM EHR e", "ehr_id": "7d44b88c"}"#),

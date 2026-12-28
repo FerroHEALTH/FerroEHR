@@ -263,7 +263,7 @@ impl VersionIdError {
 
 impl From<VersionIdError> for ServiceError {
     fn from(e: VersionIdError) -> Self {
-        ServiceError::content_invalid(crate::error::Violation::new(e.wire_message()))
+        ServiceError::content_invalid(Violation::new(e.wire_message()))
     }
 }
 
@@ -463,7 +463,7 @@ pub(crate) fn expected_from_if_match(if_match: &str) -> Result<Option<TreeId>, V
 /// (`ORIGINAL_VERSION.Other_input_version_uids_valid`).
 pub(crate) fn parse_merge_inputs(value: &serde_json::Value) -> Result<Vec<String>, ServiceError> {
     let invalid = |message: String, invariant: Option<&'static str>| {
-        let violation = crate::error::Violation::new(message).with_path("other_input_version_uids");
+        let violation = Violation::new(message).with_path("other_input_version_uids");
         ServiceError::content_invalid(match invariant {
             Some(invariant) => violation.with_invariant(invariant),
             None => violation,

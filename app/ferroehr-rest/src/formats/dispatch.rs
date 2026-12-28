@@ -622,7 +622,7 @@ mod tests {
             for value in values {
                 h.append(
                     "openehr-template-id",
-                    http::HeaderValue::from_bytes(value).unwrap(),
+                    HeaderValue::from_bytes(value).unwrap(),
                 );
             }
             header_template_id(&h)
