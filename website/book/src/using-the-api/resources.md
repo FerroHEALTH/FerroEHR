@@ -370,8 +370,9 @@ version id that is not the latest returns **409**.
 >   committed as `incomplete` may leave mandatory attributes absent and
 >   `1..*` containers empty, for compositions, folders, the `EHR_STATUS`, and
 >   demographic parties and relationships alike. An XML body
->   may not. Everything else is still checked: types, terminology codes, patterns and archetype constraints.
->   Missing content is allowed here; *wrong* content is still rejected **422**.
+>   may not. Everything else is still checked: types, terminology codes,
+>   patterns and archetype constraints. Missing content is allowed here;
+>   *wrong* content is still rejected **422**.
 
 ### Composition version history
 
