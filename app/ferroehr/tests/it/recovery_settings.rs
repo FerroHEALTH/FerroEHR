@@ -25,6 +25,7 @@ use crate::fixtures::create_ehr;
 use crate::operator_acts::{drained, recording};
 use crate::recovery_replay::{SOURCE, bundle, delivered, range, read, standings};
 use crate::service_ehr_access::{administrator, write};
+use crate::whole_repository::WholeRepository as _;
 
 /// `svc` with `ADMIN` as the role of the controller.
 fn controlled(svc: FerroEhrService) -> FerroEhrService {
@@ -56,9 +57,11 @@ async fn a_consent_withdrawn_by_a_contribution_is_found_after_an_older_state_is_
     let (_lost_db, lost_pool, lost) = repository().await;
     let ehr = create_ehr(&lost).await;
     let backup = archive_dir();
-    lost.export_ehrs(backup.clone(), ExportSpec::canonical_json(1))
+    let failed = lost
+        .export_ehrs(backup.clone(), ExportSpec::canonical_json(1))
         .await
         .expect("the backup");
+    assert!(failed.is_empty(), "{failed:?}");
 
     let (lost, handle) = recording(controlled(lost), &lost_pool).await;
     write(&lost, ehr, &administrator(), 1, &restricted())
@@ -81,10 +84,11 @@ async fn a_consent_withdrawn_by_a_contribution_is_found_after_an_older_state_is_
 
     let (_db, _pool, restored) = repository().await;
     let restored = controlled(restored);
-    restored
+    let failed = restored
         .load_ehrs(backup.clone())
         .await
         .expect("the older state is restored");
+    assert!(failed.is_empty(), "{failed:?}");
     let plan = restored
         .recovery_plan(&withdrawn, range)
         .await
