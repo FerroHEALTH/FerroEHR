@@ -319,6 +319,7 @@ ferroehr integrity verify | rebuild-nodes
 ferroehr archive ehrs | restore-ehrs | parties | restore-parties
 ferroehr ehr-access repair
 ferroehr party delete
+ferroehr recovery replay | close
 ferroehr party-binding rekey
 ferroehr pmir undone-merges | undone-merge | decide
 ferroehr access-log erase

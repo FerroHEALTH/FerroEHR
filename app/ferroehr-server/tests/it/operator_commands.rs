@@ -34,6 +34,8 @@ fn every_act_names_its_operator() {
         "ehr-access repair",
         "party delete",
         "party-binding rekey",
+        "recovery replay --since 2026-12-24T01:00:00Z --lost-at 2026-12-24T10:00:00Z",
+        "recovery close --acts ids --reason nothing-ended --since 2026-12-24T01:00:00Z --lost-at 2026-12-24T10:00:00Z",
         "pmir undone-merges",
         "pmir undone-merge 7d44b88c-4199-4bad-97dc-d78268e01398",
         "pmir decide 7d44b88c-4199-4bad-97dc-d78268e01398",
@@ -103,6 +105,10 @@ fn a_query_deletion_reads_its_name_and_version_by_the_its_rest_grammar() {
 /// person, and the process list shows every account a command line.
 #[test]
 fn an_act_takes_its_input_from_a_file_alone() {
+    let record =
+        "recovery replay --since 2026-12-24T01:00:00Z --lost-at 2026-12-24T10:00:00Z --operator s";
+    assert!(parses(&format!("{record} --record record.json")));
+    assert!(!parses(&format!("{record} {{}}")), "{record}");
     let merge = "pmir decide 7d44b88c-4199-4bad-97dc-d78268e01398";
     for act in ["access-log erase", "ehr-access repair", merge] {
         let line = format!("{act} --operator s --input decision.json");

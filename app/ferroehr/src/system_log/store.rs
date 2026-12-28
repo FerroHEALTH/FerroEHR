@@ -51,6 +51,7 @@ pub mod delivery;
 pub(crate) mod entries;
 pub mod frontier;
 mod gathered;
+mod heard;
 pub mod intake;
 mod known_tokens;
 pub(crate) mod lax;

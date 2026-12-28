@@ -62,6 +62,13 @@ pub enum OperatorCmd {
         #[command(subcommand)]
         cmd: crate::party::PartyCmd,
     },
+    /// After a restore, do again what was withdrawn between the backup and the
+    /// loss.
+    Recovery {
+        /// Which step to run.
+        #[command(subcommand)]
+        cmd: crate::recovery::RecoveryCmd,
+    },
 }
 
 impl OperatorCmd {
@@ -84,6 +91,7 @@ impl OperatorCmd {
             }
             Self::EhrAccess { cmd } => Box::pin(crate::ehr_access::run(cmd, file, sets)).await,
             Self::Party { cmd } => Box::pin(crate::party::run(cmd, file, sets)).await,
+            Self::Recovery { cmd } => Box::pin(crate::recovery::run(cmd, file, sets)).await,
         }
     }
 }
@@ -106,6 +114,11 @@ pub(crate) struct Session {
 }
 
 impl Session {
+    /// Who runs the acts.
+    pub(crate) fn identity(&self) -> &CommitterIdentity {
+        &self.identity
+    }
+
     /// Runs `work` as the operator and records it as `act`.
     ///
     /// # Errors
