@@ -480,7 +480,7 @@ fn present_but_empty_items_is_refused() {
 }
 
 /// Each part of an attestation is held to the invariants of its own class
-/// (RM `data_types` `DV_TEXT.Valid_value`, `DV_MULTIMEDIA.Media_type_valid`),
+/// (RM `data_types` `DV_TEXT.Valid_value`, `DV_MULTIMEDIA.Not_empty`),
 /// and the refusal names the part.
 #[test]
 fn an_attestation_part_that_breaks_its_class_is_refused_by_name() {
@@ -490,7 +490,7 @@ fn an_attestation_part_that_breaks_its_class_is_refused_by_name() {
         "media_type": {
             "_type": "CODE_PHRASE",
             "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "IANA_media-types" },
-            "code_string": "no/such-type"
+            "code_string": "text/plain"
         },
         "size": 3
     });
