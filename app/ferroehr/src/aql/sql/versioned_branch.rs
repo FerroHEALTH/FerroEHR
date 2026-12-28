@@ -86,7 +86,7 @@ impl Builder<'_> {
                 on.push(b.version_cond(inner, p)?);
             }
             // The node of a FOLDER in a FOLDER is the one of every version that shares it.
-            if !matches!(r.scope, VersionScope::Latest)
+            if matches!(r.scope, VersionScope::OfFolder)
                 && let ExistsAnchor::Vo(parent, types) = anchor
                 && classify_edge(types, &r.rm_type)? == EdgeKind::FolderChild
             {

@@ -28,11 +28,11 @@ impl Above<'_> {
             // NOTE: QUERY master03 §Version predicate, it selects "the versions of a versioned
             // object": what a FOLDER refers to is another one, and without a VERSION of its own it
             // is read at its latest.
-            VersionScope::All | VersionScope::Predicate(_) if self.class == "FOLDER" => {
+            VersionScope::All | VersionScope::Predicate(_) | VersionScope::OfFolder
+                if self.class == "FOLDER" =>
+            {
                 if class == "FOLDER" {
-                    // One nested by value is content of the version its parent is, which
-                    // `folder_in_folder` holds it to.
-                    VersionScope::All
+                    VersionScope::OfFolder
                 } else {
                     VersionScope::Latest
                 }

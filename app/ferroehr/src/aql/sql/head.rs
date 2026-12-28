@@ -124,7 +124,9 @@ fn head_cond(h: &str, version_alias: &str, latest: bool, gates: super::gates::Ga
 pub(super) fn node_key(voa: &str, scope: &VersionScope) -> Expr {
     match scope {
         VersionScope::Latest => col(&head_alias(voa), VoHead::TrunkHeadContentKey),
-        VersionScope::All | VersionScope::Predicate(_) => col(voa, VersionRow::ContentKey),
+        VersionScope::All | VersionScope::Predicate(_) | VersionScope::OfFolder => {
+            col(voa, VersionRow::ContentKey)
+        }
     }
 }
 
@@ -217,7 +219,8 @@ impl Builder<'_> {
                 // (QUERY master03 §Version predicate; RM common latest_version).
                 bind_head(&mut self.q, voa, true, self.gates, placement);
             }
-            VersionScope::All => {
+            // Which version `OfFolder` reads, the edge to the folder above says.
+            VersionScope::All | VersionScope::OfFolder => {
                 bind_head(&mut self.q, voa, false, self.gates, placement);
             }
             // QUERY master03 §Standard predicate: the version predicate keeps

@@ -155,17 +155,18 @@ pub(super) fn folder_child(child: &str, parent: &str) -> Expr {
 /// node `parent`, read under `scope`, with the version row of `parent` where the
 /// statement binds one.
 ///
-/// A `VERSION` above selects versions of the object of `parent` alone (QUERY
-/// master03 §Version predicate). A folder nested by value is content of that
-/// version; one referred to is another object (RM common master05), read at its
-/// latest version.
+/// A `VERSION` above `parent` selects versions of the object of `parent` alone
+/// (QUERY master03 §Version predicate). A folder nested by value is content of
+/// that version; one referred to is another object (RM common master05), read at
+/// its latest version. A `VERSION` on `child` itself says which versions of it
+/// are read.
 pub(super) fn folder_in_folder(
     child: (&str, &str),
     parent: (&str, Option<&str>),
     scope: &VersionScope,
 ) -> Expr {
     let ((node, version), (above, above_version)) = (child, parent);
-    if matches!(scope, VersionScope::Latest) {
+    if !matches!(scope, VersionScope::OfFolder) {
         return folder_child(node, above);
     }
     // Versions of one content share its nodes, so the version rows are compared too.
