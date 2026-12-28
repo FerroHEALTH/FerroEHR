@@ -77,6 +77,7 @@ pub mod policy_register;
 pub mod privacy;
 pub mod report;
 pub mod request_scope;
+mod search_token_epoch;
 pub mod served_vocabulary;
 pub mod service;
 pub mod storage;

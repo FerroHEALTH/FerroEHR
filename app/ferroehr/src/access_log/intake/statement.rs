@@ -77,8 +77,9 @@ macro_rules! intake_ctes {
             "), ",
             $tokens,
             "     tg AS MATERIALIZED ( \
-       SELECT coalesce(pg_catalog.pg_sequence_last_value( \
-                'audit.audit_search_token_epoch'::regclass), 0) AS generation FROM lk), \
+       SELECT ",
+            crate::search_token_epoch::token_epoch!(),
+            " AS generation FROM lk), \
      gcheck AS MATERIALIZED ( \
        SELECT CASE WHEN ",
             $indexed,
