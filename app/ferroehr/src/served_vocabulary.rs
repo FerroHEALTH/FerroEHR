@@ -14,7 +14,7 @@
 //! unchanged. No openEHR spec governs either set: our own design/extension.
 
 /// Every deployment gap code the server reports, in declaration order.
-pub const DEPLOYMENT_GAPS: [&str; 14] = [
+pub const DEPLOYMENT_GAPS: [&str; 15] = [
     "shared_credential",
     "shared_cluster",
     "open_subject_namespace",
