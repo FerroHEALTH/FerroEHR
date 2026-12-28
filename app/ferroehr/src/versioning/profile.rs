@@ -26,10 +26,22 @@ use crate::versioning::Kind;
 
 /// Reads `canonical` with the RELEASED (`stable` profile) generation's strict
 /// reader, returning its refusal.
+///
+/// A draft may lack mandatory values (RM common master06 §Incomplete Content),
+/// which that reader refuses of either generation, so a refused body is read
+/// again with a stand-in for each value the released classes demand: what it
+/// states alone decides.
 fn read_as_released(
     kind: Kind,
     canonical: &Value,
 ) -> Result<(), openehr_its::json::JsonParseError> {
+    use openehr_rm::v1_1::validate::incomplete::completed;
+    read_strictly(kind, canonical)
+        .or_else(|_| read_strictly(kind, &completed(kind.as_str(), canonical)))
+}
+
+/// [`read_as_released`] of a body that has to hold every mandatory value.
+fn read_strictly(kind: Kind, canonical: &Value) -> Result<(), openehr_its::json::JsonParseError> {
     /// Reads the value as `T` and discards it — only the refusal matters here.
     fn probe<T: serde::de::DeserializeOwned>(
         value: &Value,
@@ -350,6 +362,38 @@ mod tests {
             Kind::Composition,
             &development_only_composition()
         ));
+    }
+
+    /// RM common master06 §Incomplete Content: a draft that lacks a value uses
+    /// nothing of another release, and one that lacks a value and holds a class
+    /// or an attribute the released RM does not define does.
+    #[test]
+    fn a_draft_is_judged_on_what_it_states() -> Result<(), ServiceError> {
+        let lacking = |mut body: Value| {
+            let members = body.as_object_mut().expect("an object");
+            members.remove("composer");
+            members.remove("category");
+            body
+        };
+        let kind = Kind::Composition;
+        let clean = lacking(stable_clean_composition());
+        assert!(stable_compatible(SpecProfile::Development, kind, &clean));
+        let mut attribute = clean.clone();
+        attribute["not_of_the_rm"] = serde_json::json!(true);
+        let class = lacking(development_only_composition());
+        let mut both = class.clone();
+        both["content"][0]["data"]["name"] = Value::Null;
+        for refused in [&attribute, &class, &both] {
+            assert!(!stable_compatible(SpecProfile::Development, kind, refused));
+        }
+        for stamp in [Some(false), None] {
+            let uid = || "uid".to_owned();
+            gate(SpecProfile::Stable, kind, stamp, &clean, &uid)?;
+            for refused in [&attribute, &class, &both] {
+                assert!(gate(SpecProfile::Stable, kind, stamp, refused, &uid).is_err());
+            }
+        }
+        Ok(())
     }
 
     /// A logically deleted version (no node rows → `Value::Null`) carries

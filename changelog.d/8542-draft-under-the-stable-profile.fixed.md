@@ -1,0 +1,1 @@
+- A server with `spec_profile = "stable"` serves a draft that only lacks a value, and answers a query over documents that hold one. It refused both with `409`, as if the draft used another release. A draft that holds a class or an attribute RM 1.1 does not define is still refused.

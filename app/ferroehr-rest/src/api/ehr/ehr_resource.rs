@@ -20,6 +20,7 @@ use openehr_rm::prelude::{Ehr, EhrStatus};
 use ferroehr::access_eval::alongside::Use;
 use ferroehr::error::ServiceError;
 use ferroehr::ids::EhrId;
+use ferroehr::service::content::Content;
 use ferroehr::service::response::{ResourceMeta, ServiceResponse};
 use ferroehr::storage::access_projection::EhrSubject;
 
@@ -92,12 +93,12 @@ pub(crate) async fn create(state: AppState, parts: RequestParts) -> Result<Respo
     // templated) — a simplified Content-Type/Accept is rejected uniformly.
     crate::formats::dispatch::guard_non_templated(h)?;
     let _p = parts.decode(EhrCreateParams::from_request, EhrCreateParams::PARAMS)?;
-    let status = negotiate::decode::optional_rm_value::<EhrStatus>(h, &parts.body)?;
+    let status = negotiate::decode::optional_rm_content::<EhrStatus>(h, &parts.body, "EHR_STATUS")?;
     // The service returns the created EHR's own resource metadata
     // (ehr_id + creation instant) — the write path never rebuilds a
     // metadata-less envelope, so `Last-Modified` survives to the wire.
     let request = create_request(h, status, state.config().api.system_id())?;
-    let (ehr_id, meta) = Box::pin(state.backend().create_ehr_meta(request)).await?;
+    let (ehr_id, meta) = Box::pin(state.backend().create_ehr_content(request)).await?;
     Ok(ehr_write_response(&state, h, &base, ehr_id, &meta).await)
 }
 
@@ -117,9 +118,9 @@ pub(crate) async fn create_with_id(
         EhrCreateWithIdParams::PARAMS,
     )?;
     let ehr_id = parse_ehr_id(&p.ehr_id)?;
-    let status = negotiate::decode::optional_rm_value::<EhrStatus>(h, &parts.body)?;
+    let status = negotiate::decode::optional_rm_content::<EhrStatus>(h, &parts.body, "EHR_STATUS")?;
     let request = create_request(h, status, state.config().api.system_id())?;
-    let meta = Box::pin(state.backend().create_ehr_with_id_meta(ehr_id, request)).await?;
+    let meta = Box::pin(state.backend().create_ehr_with_id_content(ehr_id, request)).await?;
     Ok(ehr_write_response(&state, h, &base, ehr_id, &meta).await)
 }
 
@@ -189,9 +190,9 @@ pub(crate) async fn tags_get(state: AppState, parts: RequestParts) -> Result<Res
 /// identifier.
 fn create_request(
     headers: &http::HeaderMap,
-    status: Option<EhrStatus>,
+    status: Option<Content<EhrStatus>>,
     system_id: &str,
-) -> Result<ferroehr::service::version_update::WriteRequest<Option<EhrStatus>>, ApiError> {
+) -> Result<ferroehr::service::version_update::WriteRequest<Option<Content<EhrStatus>>>, ApiError> {
     crate::overview::committal::write_request(
         headers,
         ferroehr::versioning::committer::request_committer(system_id),

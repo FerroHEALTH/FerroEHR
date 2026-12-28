@@ -564,6 +564,9 @@ pub struct PromotedColumns<'a> {
     pub subject_id: Option<&'a str>,
     /// The subject's `external_ref.namespace`.
     pub subject_namespace: Option<&'a str>,
+    /// Whether the status states no subject, which leaves the EHR's as it
+    /// stands, with its digest.
+    pub keeps_subject: bool,
     /// `EHR_STATUS.is_queryable`; `None` leaves the EHR's as it stands.
     pub is_queryable: Option<bool>,
     /// `EHR_STATUS.is_modifiable`; `None` leaves the EHR's as it stands.
@@ -587,9 +590,12 @@ pub async fn update_promoted_columns(
     // NOTE: our own design (#5513, #6238), a changed subject, namespace or id, notifies
     // every replica's copy of the EHR's access facts, whose care relationships are its subject's.
     sqlx::query(
-        "WITH changed AS (UPDATE ehr SET subject_id = $2, subject_namespace = $3, \
+        "WITH changed AS (UPDATE ehr SET \
+         subject_id = CASE WHEN $8 THEN subject_id ELSE $2 END, \
+         subject_namespace = CASE WHEN $8 THEN subject_namespace ELSE $3 END, \
          is_queryable = COALESCE($4, is_queryable), \
-         is_modifiable = COALESCE($5, is_modifiable), subject_digest = $7 WHERE id = $1 \
+         is_modifiable = COALESCE($5, is_modifiable), \
+         subject_digest = CASE WHEN $8 THEN subject_digest ELSE $7 END WHERE id = $1 \
          RETURNING (OLD.subject_namespace, OLD.subject_id) \
                    IS DISTINCT FROM (NEW.subject_namespace, NEW.subject_id) AS moved) \
          SELECT pg_notify($6, $1::text) FROM changed WHERE moved",
@@ -601,6 +607,7 @@ pub async fn update_promoted_columns(
     .bind(columns.is_modifiable)
     .bind(crate::storage::access_projection::CHANNEL)
     .bind(columns.subject_digest)
+    .bind(columns.keeps_subject)
     .execute(tx)
     .await
     .map_err(|e| match &e {

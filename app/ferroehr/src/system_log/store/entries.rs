@@ -64,39 +64,35 @@ pub(super) fn split(
 /// The intake rows of a batch of entries: each one's uid and its row.
 pub(super) type EntryRows = (Vec<uuid::Uuid>, Vec<IntakeEntry>);
 
-impl AuditStore {
-    /// Write the entry of each of `records` into the intake on `conn`, each
-    /// with its index row; returns the entries' uids.
-    ///
-    /// # Errors
-    /// [`AuditError::AccessLog`] when an entry has no stored form, and the
-    /// projection and store errors of the index rows.
-    pub(super) async fn intake_entries(
-        &self,
-        conn: &mut PgConnection,
-        writing: &Pinned,
-        records: Vec<AuditRecord>,
-        reserved_by: Option<uuid::Uuid>,
-    ) -> Result<Vec<uuid::Uuid>, AuditError> {
-        let (uids, intake) = self.entry_rows(writing, records).await?;
-        crate::access_log::intake::take_in(
-            conn,
-            &intake,
-            reserved_by,
-            &BTreeSet::new(),
-            &crate::access_log::intake::tokens::KnownTokens::default(),
-        )
-        .await?;
-        Ok(uids)
-    }
+/// Writes `intake` on `conn`, held under `reserved_by` when it names a
+/// reservation, with every shared part and token sent as text.
+///
+/// # Errors
+/// [`AuditError::AccessLog`] when the statement fails.
+pub(super) async fn insert(
+    conn: &mut PgConnection,
+    intake: &[IntakeEntry],
+    reserved_by: Option<uuid::Uuid>,
+) -> Result<(), AuditError> {
+    crate::access_log::intake::take_in(
+        conn,
+        intake,
+        reserved_by,
+        &BTreeSet::new(),
+        &crate::access_log::intake::tokens::KnownTokens::default(),
+    )
+    .await?;
+    Ok(())
+}
 
+impl AuditStore {
     /// Write the entries `records` carry on `conn`, which holds no
     /// transaction, held under `reservation`, in one statement that commits
     /// on its own and sends only what the gathered writers do not know the
     /// store holds ([`crate::access_log::intake::GroupWriter::write_on`]).
     ///
     /// # Errors
-    /// As [`Self::intake_entries`].
+    /// As [`Self::entry_rows`], and the store's.
     #[cfg(feature = "fhir")]
     pub(super) async fn held_entries_on(
         &self,
@@ -149,7 +145,8 @@ impl AuditStore {
     /// is written under (#7552).
     ///
     /// # Errors
-    /// As [`Self::intake_entries`], less the store's, and the
+    /// [`AuditError::AccessLog`] when an entry has no stored form, the
+    /// projection errors of the index rows, and the
     /// [`crate::system_log::render::RenderPolicy::compile`] errors.
     pub(super) async fn entry_rows(
         &self,
@@ -261,13 +258,14 @@ impl AuditStore {
         let writing = self.writing.pin();
         let recorded = self.with_entries(&writing, vec![record]).await?;
         self.register_policies(&writing, &recorded).await?;
+        let (_, intake) = self.entry_rows(&writing, recorded).await?;
         let mut conn = crate::db::acquire::acquire(&self.pool).await?;
         let mut tx = conn.begin().await?;
         let tombstone = AccessLogStore::tombstone_in(&mut tx, uid, time_removed, grounds).await?;
         if tombstone.is_none() {
             return Ok(None);
         }
-        Box::pin(self.intake_entries(&mut tx, &writing, recorded, None)).await?;
+        insert(&mut tx, &intake, None).await?;
         // NOTE: our own design (#5762), the audit domain's own store, whose records are this transaction's
         // rows.
         tx.commit().await?;

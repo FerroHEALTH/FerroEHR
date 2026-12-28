@@ -25,6 +25,8 @@ use super::{
     justification_json, nonempty_opt, operation, origin_count, origins_json, outcome_smallint,
     resource_class, result_count, roles_json, token_attributes_json,
 };
+#[cfg(feature = "fhir")]
+use crate::access_log::intake::IntakeEntry;
 use crate::system_log::AuditError;
 use crate::system_log::content_digest::{self, Record};
 use crate::system_log::event::ActingMode;
@@ -659,11 +661,18 @@ impl TokenArgs {
     /// run numbered after those of the runs before it, with the tokens
     /// [`INSERT_BATCH`] adds for each of `records`, the records of all runs,
     /// that names its request: so each shared set is the one its run names.
+    /// The tokens of `entries` and of their members follow, each as a record of
+    /// its own.
     ///
     /// # Errors
     /// [`AuditError::TokenCount`] when the runs hold more records than an
     /// `integer` counts.
-    pub(crate) fn joined(runs: &[Self], records: &[AuditRecord]) -> Result<Self, AuditError> {
+    pub(crate) fn joined(
+        runs: &[Self],
+        records: &[AuditRecord],
+        entries: &[IntakeEntry],
+    ) -> Result<Self, AuditError> {
+        use crate::system_log::search::SearchToken;
         let mut args = Self::default();
         for run in runs {
             let offset = i64::from(args.count);
@@ -683,6 +692,18 @@ impl TokenArgs {
             if written.event.names_request() {
                 args.extend(record, request_tokens());
             }
+        }
+        for tokens in entries.iter().flat_map(IntakeEntry::token_sets) {
+            args.count =
+                i32::try_from(i64::from(args.count) + 1).map_err(AuditError::TokenCount)?;
+            args.extend(
+                args.count,
+                tokens.iter().map(|token| SearchToken {
+                    parameter: token.parameter,
+                    system: token.system.as_deref().map(str::to_owned),
+                    code: token.code.as_deref().map(str::to_owned),
+                }),
+            );
         }
         Ok(args)
     }
