@@ -244,6 +244,22 @@ async fn a_bound_deployment_serves_a_cohort() {
         !text.contains("Groningen"),
         "no predicate value reaches the wire: {text}"
     );
+
+    // One EHR beside a cohort contradicts it, so the request is refused in both forms.
+    let named = "7d44b88c-4199-4bad-97dc-d78268e01398";
+    let cohort = format!("{}/query/cohort", common::EXT);
+    let mut by_header = common::post_json(&cohort, &body("city", "Groningen"));
+    by_header
+        .headers_mut()
+        .insert("openehr-ehr-id", http::HeaderValue::from_static(named));
+    let by_parameter = common::post_json(
+        &format!("{cohort}?ehr_id={named}"),
+        &body("city", "Groningen"),
+    );
+    for request in [by_header, by_parameter] {
+        let (status, text) = common::send_body(&app, request).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");
+    }
     drop(db);
 }
 

@@ -478,3 +478,39 @@ fn present_but_empty_items_is_refused() {
         other => panic!("expected Unprocessable, got {other:?}"),
     }
 }
+
+/// Each part of an attestation is held to the invariants of its own class
+/// (RM `data_types` `DV_TEXT.Valid_value`, `DV_MULTIMEDIA.Media_type_valid`),
+/// and the refusal names the part.
+#[test]
+fn an_attestation_part_that_breaks_its_class_is_refused_by_name() {
+    let text = |value: &str| json!({ "_type": "DV_TEXT", "value": value });
+    let view = json!({
+        "_type": "DV_MULTIMEDIA",
+        "media_type": {
+            "_type": "CODE_PHRASE",
+            "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "IANA_media-types" },
+            "code_string": "no/such-type"
+        },
+        "size": 3
+    });
+    for (part, value) in [
+        ("reason", text("")),
+        ("description", text("")),
+        ("attested_view", view),
+    ] {
+        let mut partial = json!({ "reason": text("witness"), "is_pending": false });
+        partial
+            .as_object_mut()
+            .expect("built as an object above")
+            .insert(part.to_owned(), value);
+        match complete(&partial) {
+            Err(ServiceError::Unprocessable { violation: v, .. }) => assert!(
+                v.path()
+                    .is_some_and(|path| path.starts_with(&format!("ATTESTATION.{part}"))),
+                "{part}: {v}"
+            ),
+            other => panic!("{part}: expected Unprocessable, got {other:?}"),
+        }
+    }
+}

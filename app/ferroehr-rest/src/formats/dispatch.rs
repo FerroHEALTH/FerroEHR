@@ -45,18 +45,18 @@ use crate::state::AppState;
 /// (`Requests_and_responses.md` §openehr-template-id).
 ///
 /// HTTP header names are case-insensitive, and the deprecated
-/// `openEHR-TEMPLATE_ID` spelling is accepted as a fallback. No query parameter
+/// `openEHR-TEMPLATE_ID` spelling is accepted too. No query parameter
 /// is read: the spec defines only the header.
 ///
 /// # Errors
-/// [`ApiError::BadRequest`] for a value that is no text, and for two field lines
-/// that name different templates: a body is read by one.
+/// [`ApiError::BadRequest`] for a value that is no text, and for two field lines,
+/// of either name, that name different templates: a body is read by one.
 pub(crate) fn header_template_id(headers: &HeaderMap) -> Result<Option<String>, ApiError> {
-    let form = ["openehr-template-id", "openEHR-TEMPLATE_ID"]
+    let lines = ["openehr-template-id", "openEHR-TEMPLATE_ID"]
         .into_iter()
-        .find(|name| headers.contains_key(*name));
+        .flat_map(|name| headers.get_all(name));
     let mut named: Option<&str> = None;
-    for line in form.into_iter().flat_map(|name| headers.get_all(name)) {
+    for line in lines {
         let Ok(value) = line.to_str() else {
             return Err(ApiError::BadRequest(
                 "the `openehr-template-id` request header holds no text".to_owned(),

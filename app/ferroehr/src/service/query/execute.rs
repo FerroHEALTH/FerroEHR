@@ -120,6 +120,7 @@ impl FerroEhrService {
                     .await
             }
             Ok(Planned::AccessLog(plan)) => {
+                refuse_unread_ehr_id(&[&plan.params], request).map_err(|failure| *failure.error)?;
                 let exec_start = Instant::now();
                 let outcome =
                     Box::pin(self.execute_access_log(&plan, aql, name, request, &params)).await;
@@ -183,6 +184,7 @@ impl FerroEhrService {
         params: &Params,
     ) -> Result<QueryOutcome, Failure> {
         let ir = &plan.ir;
+        refuse_unread_ehr_id(&[&ir.params], request)?;
         refuse_scoped_parties(ir, request)?;
         let (limit, offset) = compose_paging(ir.limit, ir.offset, ir.limit_is_top, request)?;
         let bounds = apply_result_ceiling(limit, self.query_result_ceiling)?;
@@ -746,6 +748,41 @@ impl From<AqlError> for ServiceError {
     fn from(e: AqlError) -> Self {
         map_exec_error(e)
     }
+}
+
+/// Refuses an `ehr_id` among the query parameters that none of `read`, the
+/// names the query reads, holds, unless the request's scope is that one EHR.
+///
+/// ITS-REST `docs/query/Request.md` makes the members of `query_parameters` the
+/// ones "to replace placeholder(s) within the query", so this one names an EHR
+/// and narrows nothing: the query would answer from every EHR.
+///
+/// NOTE: no openEHR text says what an unread parameter answers; our own design refuses this
+/// one alone, and any other one stays unread.
+///
+/// # Errors
+/// [`Failure`] with a `400`.
+pub(super) fn refuse_unread_ehr_id(
+    read: &[&[String]],
+    request: &AqlQueryRequest,
+) -> Result<(), Failure> {
+    const NAME: &str = "ehr_id";
+    let Some(named) = request.parameters.get(NAME) else {
+        return Ok(());
+    };
+    let read = read.iter().copied().flatten().any(|name| name == NAME);
+    let scoped = || {
+        let named = named.as_str().and_then(|id| id.parse::<uuid::Uuid>().ok());
+        named.is_some_and(|id| matches!(request.ehr_ids.as_slice(), [only] if only.0 == id))
+    };
+    if read || scoped() {
+        return Ok(());
+    }
+    Err(Failure::analysis(ServiceError::precondition(
+        "`query_parameters` holds an `ehr_id` that the query does not read as `$ehr_id`; to query \
+         one EHR, send its id as the query parameter `ehr_id` or in the `openehr-ehr-id` header"
+            .to_owned(),
+    )))
 }
 
 #[cfg(test)]

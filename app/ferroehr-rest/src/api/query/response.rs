@@ -224,12 +224,14 @@ pub(super) fn ehr_id_from_request(
             ))));
         };
         match from_header {
-            Some(seen) if seen != value => return Err(conflicting_ehr_id(seen, value)),
+            Some(seen) if !seen.eq_ignore_ascii_case(value) => {
+                return Err(conflicting_ehr_id(seen, value));
+            }
             _ => from_header = Some(value),
         }
     }
     match (query_ehr_id, from_header) {
-        (Some(from_query), Some(header)) if from_query != header => {
+        (Some(from_query), Some(header)) if !from_query.eq_ignore_ascii_case(header) => {
             Err(conflicting_ehr_id(&from_query, header))
         }
         (Some(from_query), _) => Ok(Some(from_query)),

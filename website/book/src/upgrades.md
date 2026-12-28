@@ -123,12 +123,19 @@ How to move a running deployment to a new release, and how long a release is sup
   applications send:
   - an update whose body holds the `uid` of another object, on the `EHR_STATUS`, the
     directory and in a CONTRIBUTION. Send the `uid` you read, or none.
-  - a `change_type` or `lifecycle_state` with a `language`, `encoding`, `formatting`,
-    `hyperlink` or `preferred_term`, or with an empty text. Send the code and its text.
+  - a `change_type` or `lifecycle_state` with an empty text, and a `change_type` code
+    with spaces around it. Send the code and its text.
+  - an attestation whose `reason` or `description` is empty, or whose `attested_view` or
+    `items` breaks the rules of its class.
   - an empty `description` in a commit audit. Leave it out.
   - an empty `openehr-ehr-id` header, or `ehr_id` as a member of a query body. Give the
     id in the header or as the query parameter, and leave both out for a query over
-    every EHR.
+    every EHR. An `ehr_id` in `query_parameters` that the query does not read as
+    `$ehr_id` is refused as well, and so is a cohort query that names one EHR.
+  - two `openehr-template-id` headers that name different templates, the older
+    `openEHR-TEMPLATE_ID` included.
+  - a `query_type` with a version that is no version, such as `AQL::`.
+  - a URL parameter that is not percent-encoded UTF-8, or that has a value and no name.
   - an AQL comparison of a date-time with a day or an hour that does not exist, such as
     `'2026-02-30'`. It kept no row before.
 - **Take `legal_purposes` out of `[authz.party_binding.patient]`.** The key said

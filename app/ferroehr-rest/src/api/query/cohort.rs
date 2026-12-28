@@ -30,6 +30,7 @@ use ferroehr::service::query::request::AqlQueryRequest;
 use super::response::{self, QueryScope};
 use crate::api::RequestParts;
 use crate::overview::error::RestError;
+use crate::overview::params::query_param;
 use crate::state::AppState;
 
 impl response::OpenMembers for CohortExecute {
@@ -133,7 +134,11 @@ pub(super) async fn execute(
     }
     let body: CohortExecute = response::query_body(&parts.headers, &parts.body)?;
     let inner = scope.apply(AqlQueryRequest {
-        ehr_ids: Vec::new(),
+        // A cohort takes no EHR scope: the service refuses one that is stated.
+        ehr_ids: response::ehr_scope(
+            query_param(parts.query.as_deref(), "ehr_id")?,
+            &parts.headers,
+        )?,
         offset: body.offset,
         fetch: body.fetch,
         parameters: body.query_parameters.unwrap_or_default(),
