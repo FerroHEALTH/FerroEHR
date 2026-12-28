@@ -1,19 +1,21 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The Patient Identity Registry the PMIR cases ask (ITI-78, PDQm 3.2.0
-//! §2:3.78.4.3): it answers each patient as the messages written so far state them,
-//! or as a case says they stand.
+//! The Patient Identity Registry the PMIR cases ask (ITI-78, PDQm 3.2.0): it answers
+//! each patient (§2:3.78.4.3) and who has an identifier (§2:3.78.4.1) as the messages
+//! written so far state them, or as a case says they stand.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use fhir_types::r4::patient::Patient;
 use ihe_iti::pmir::server::notification::Notice;
-use serde_json::json;
+use serde_json::{Value, json};
 use stub_server::MockServer;
+use url::form_urlencoded;
 use uuid::Uuid;
-use wiremock::matchers::{method, path_regex};
+use wiremock::matchers::{method, path, path_regex};
 use wiremock::{Mock, Request, ResponseTemplate};
 
 use ferroehr::error::ServiceError;
@@ -23,6 +25,12 @@ use ferroehr::service::demographic::identity_feed::subscribe::Subscription;
 
 /// The patients by `Patient.id`; one that is not in use has no answer.
 static PATIENTS: Mutex<BTreeMap<String, Patient>> = Mutex::new(BTreeMap::new());
+
+/// What the Registry answers a search with instead, when a case says so.
+static INSTEAD: Mutex<Option<ResponseTemplate>> = Mutex::new(None);
+
+/// How many searches it was asked.
+static SEARCHES: AtomicUsize = AtomicUsize::new(0);
 
 fn patients() -> MutexGuard<'static, BTreeMap<String, Patient>> {
     PATIENTS.lock().unwrap_or_else(PoisonError::into_inner)
@@ -50,9 +58,57 @@ pub(crate) fn left_out(id: &str) {
     patients().remove(id);
 }
 
+/// The Registry answers each search with `answer`, or as it holds the patients again.
+pub(crate) fn searched(answer: Option<ResponseTemplate>) {
+    *INSTEAD.lock().unwrap_or_else(PoisonError::into_inner) = answer;
+}
+
+/// How many searches the Registry was asked since the last call.
+pub(crate) fn searches() -> usize {
+    SEARCHES.swap(0, Ordering::SeqCst)
+}
+
+/// The answer to a search by the `identifier` the form `body` names.
+fn found(body: &[u8]) -> ResponseTemplate {
+    let token = form_urlencoded::parse(body)
+        .find(|(name, _)| name == "identifier")
+        .map(|(_, token)| token.into_owned())
+        .expect("a search by identifier");
+    let (system, value) = token.split_once('|').expect("a system and a value");
+    let entries: Vec<Value> = patients()
+        .iter()
+        .filter(|(_, patient)| {
+            patient.identifier.iter().any(|identifier| {
+                let of = identifier
+                    .system
+                    .as_ref()
+                    .and_then(|uri| uri.value.as_deref());
+                let text = identifier
+                    .value
+                    .as_ref()
+                    .and_then(|text| text.value.as_deref());
+                (of, text) == (Some(system), Some(value))
+            })
+        })
+        .map(|(id, patient)| {
+            json!({ "fullUrl": format!("https://pix.example/fhir/Patient/{id}"),
+                "resource": serde_json::to_value(patient).expect("the Patient writes") })
+        })
+        .collect();
+    let mut bundle = json!({ "resourceType": "Bundle", "type": "searchset",
+        "total": entries.len() });
+    // FHIR R4 json.html, "an array can never be empty": one without a value is left out.
+    if !entries.is_empty() {
+        bundle["entry"] = Value::Array(entries);
+    }
+    ResponseTemplate::new(200)
+        .set_body_json(bundle)
+        .insert_header("content-type", "application/fhir+json")
+}
+
 /// The Registry, reached for as long as it is held.
 pub(crate) struct Registry {
-    _server: MockServer,
+    pub(crate) server: MockServer,
     pub(crate) subscription: Subscription,
 }
 
@@ -74,9 +130,18 @@ pub(crate) async fn registry() -> Registry {
         })
         .mount(&server)
         .await;
+    Mock::given(method("POST"))
+        .and(path("/fhir/Patient/_search"))
+        .respond_with(|request: &Request| {
+            SEARCHES.fetch_add(1, Ordering::SeqCst);
+            let instead = INSTEAD.lock().unwrap_or_else(PoisonError::into_inner);
+            instead.clone().unwrap_or_else(|| found(&request.body))
+        })
+        .mount(&server)
+        .await;
     Registry {
         subscription: crate::pmir_subscription::subscription(&server),
-        _server: server,
+        server,
     }
 }
 

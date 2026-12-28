@@ -389,7 +389,8 @@ async fn assert_no_predicate_tells_of(
 }
 
 /// What `items` names is not judged, so a hidden composition is named as one no
-/// store holds is: both writes are accepted, and no answer names the hidden one.
+/// store holds is: both writes are accepted, no answer names either, and both are
+/// kept.
 #[tokio::test]
 async fn a_hidden_composition_is_named_as_an_unknown_one_is() {
     let (_db, _pool, app) = Box::pin(app()).await;
@@ -405,8 +406,25 @@ async fn a_hidden_composition_is_named_as_an_unknown_one_is() {
     assert!(!told.contains(&hidden), "{told}");
     let (status, _, told) = write(&app, &ehr, Some(&second), &naming(UNKNOWN_VO)).await;
     assert_eq!(status, StatusCode::OK, "{told}");
-    assert!(!told.contains(&hidden), "{told}");
-    assert!(told.contains(UNKNOWN_VO), "{told}");
+    let mut answers = vec![told, read(&app, &ehr, "/directory").await.to_string()];
+    for q in [
+        "SELECT f FROM EHR e CONTAINS FOLDER f",
+        "SELECT f/items FROM EHR e CONTAINS FOLDER f",
+        "SELECT f/items/id/value FROM EHR e CONTAINS FOLDER f",
+    ] {
+        answers.push(Value::from(rows(&app, &ehr, q).await).to_string());
+    }
+    for answer in &answers {
+        assert!(answer.contains(&seen), "{answer}");
+        assert!(!answer.contains(&hidden), "{answer}");
+        assert!(!answer.contains(UNKNOWN_VO), "{answer}");
+    }
+
+    mark(&app, &ehr, Some(&hidden), true).await;
+    let whole = read(&app, &ehr, "/directory").await.to_string();
+    for vo in [seen.as_str(), &hidden, UNKNOWN_VO] {
+        assert!(whole.contains(vo), "all after a lift: {whole}");
+    }
 }
 
 /// The answer to the clinician's CONTRIBUTION that commits `tree` over the

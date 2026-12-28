@@ -236,6 +236,17 @@ impl DataMatch {
         self == &Self::default()
     }
 
+    /// Whether the scope names an attribute of a version: its commit time or what its
+    /// content states.
+    fn reads_content(&self) -> bool {
+        self.templates.is_some()
+            || self.archetypes.is_some()
+            || self.categories.is_some()
+            || self.origins.is_some()
+            || self.episodes.is_some()
+            || self.recorded.is_some()
+    }
+
     /// Whether `object` is covered; a fact, which only a query reads, is
     /// read by `polarity`.
     fn holds(&self, object: &Object<'_>, polarity: Polarity) -> bool {
@@ -441,6 +452,20 @@ impl Pred {
             Self::True => Some(true),
             Self::False => Some(false),
             _ => None,
+        }
+    }
+
+    /// Whether the predicate reads what a version of an object has of its own: its
+    /// commit time and the template, root archetype, origins and episodes its content
+    /// states.
+    #[must_use]
+    pub fn reads_content(&self) -> bool {
+        match self {
+            Self::True | Self::False | Self::Ehr(_) | Self::Care(_) => false,
+            Self::InEpisodes(_) | Self::Covered(_) => true,
+            Self::Not(inner) => inner.reads_content(),
+            Self::All(preds) | Self::Any(preds) => preds.iter().any(Self::reads_content),
+            Self::Data(data, _) => data.reads_content(),
         }
     }
 

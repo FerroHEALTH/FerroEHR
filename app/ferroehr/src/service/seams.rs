@@ -18,6 +18,7 @@ pub(crate) type Step = Arc<dyn Fn() -> Pin<Box<dyn Future<Output = ()> + Send>> 
 /// The seams a service runs, none by default.
 #[derive(Clone, Default)]
 pub(crate) struct Seams {
+    after_admission: Option<Step>,
     after_gate: Option<Step>,
     after_fence_copy: Option<Step>,
     before_fence_copy: Option<Step>,
@@ -28,6 +29,7 @@ pub(crate) struct Seams {
 impl std::fmt::Debug for Seams {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Seams")
+            .field("after_admission", &self.after_admission.is_some())
             .field("after_gate", &self.after_gate.is_some())
             .field("after_fence_copy", &self.after_fence_copy.is_some())
             .field("before_fence_copy", &self.before_fence_copy.is_some())
@@ -80,6 +82,27 @@ impl Seams {
 }
 
 impl FerroEhrService {
+    /// Runs the seam between a request's admission and its handler, when one
+    /// is installed.
+    pub async fn after_admission(&self) {
+        if let Some(step) = &self.seams.after_admission {
+            step().await;
+        }
+    }
+
+    /// The same service, running `step` between the admission of each request
+    /// that is decided before its handler runs and that handler: a test
+    /// changes the policy there.
+    #[must_use]
+    pub fn with_after_admission_seam<F, Fut>(mut self, step: F) -> Self
+    where
+        F: Fn() -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        self.seams.after_admission = Some(Arc::new(move || Box::pin(step())));
+        self
+    }
+
     /// The same service, running `step` between each guarded clinical write's
     /// gate read and its commit statement (#6851): a test withdraws a grant
     /// there to hold that the commit checks the access fences.

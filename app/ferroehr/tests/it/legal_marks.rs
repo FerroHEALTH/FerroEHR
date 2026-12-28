@@ -22,6 +22,7 @@
 
 use ferroehr::error::refusal::{Malformed, Missing};
 use ferroehr::service::ehr::object::EhrObject;
+use ferroehr::service::ehr::scope::Unscoped;
 use serde_json::json;
 
 use ferroehr::error::ServiceError;
@@ -194,6 +195,22 @@ async fn a_restricted_object_is_refused_on_every_read_and_write_path() {
             .expect_err("a write to a restricted object is refused");
     assert!(matches!(&write, ServiceError::Restricted(_)));
 
+    // An EHR Extract that brings the next version of it is a write too.
+    let next = crate::extract_parties::item(
+        "X_VERSIONED_EHR_STATUS",
+        status_vo.0,
+        &[crate::extract_parties::received(
+            status_vo.0,
+            2,
+            &update_body,
+        )],
+    );
+    let next = crate::extract_parties::extract_of(&[next]);
+    let import = Box::pin(svc.import_ehr_extract(ehr_id, next, &Unscoped))
+        .await
+        .expect_err("an import onto a restricted object is refused");
+    assert!(matches!(&import, ServiceError::Restricted(_)));
+
     // The stored rows are untouched: a restriction limits processing, it does
     // not remove anything.
     let versions: i64 = sqlx::query_scalar("SELECT count(*) FROM version WHERE vo_id = $1")
@@ -259,7 +276,7 @@ async fn a_whole_ehr_restriction_reaches_every_object_and_the_event_stream() {
          ehr_id scope too, unlike is_queryable"
     );
     let extract = svc
-        .export_ehr(ehr_id)
+        .export_ehr(ehr_id, &Unscoped)
         .await
         .expect_err("an Extract of a restricted EHR is refused");
     assert!(matches!(&extract, ServiceError::Restricted(_)));
@@ -381,7 +398,7 @@ async fn a_research_objection_leaves_the_population_and_the_care_record_alone() 
         .map(|r| r.body)
         .expect("the treating clinician's read is untouched");
     let extract = svc
-        .export_ehr(ehr_id)
+        .export_ehr(ehr_id, &Unscoped)
         .await
         .expect_err("an Extract of an objected EHR is refused");
     assert!(matches!(&extract, ServiceError::Restricted(_)));
@@ -402,7 +419,7 @@ async fn a_research_objection_leaves_the_population_and_the_care_record_alone() 
         .await
         .expect("record the override");
     assert_eq!(population_rows(&svc).await, 1);
-    svc.export_ehr(ehr_id)
+    svc.export_ehr(ehr_id, &Unscoped)
         .await
         .expect("an overridden objection exports again");
     assert!(feed_rows(&svc, ehr_id).await > 0);

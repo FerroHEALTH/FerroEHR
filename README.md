@@ -132,8 +132,9 @@ curl --fail-with-body -u ferroehr:ferroehr -H 'Content-Type: application/json' \
 page and runs them with the files a release attaches, on the images each push to
 `main` and each release builds.
 The API documentation is at `http://localhost:8080/ferroehr/rest/swagger-ui`
-(same credentials), and `docker compose --profile viewer up` adds the viewer
-on `http://localhost:3000`.
+(same credentials). For the viewer on `http://localhost:3000`, set the
+[key it seals its cookies with](https://ferroehr.eu/docs/dev/viewer/index.html)
+first, then run `docker compose --profile viewer up`.
 
 The quickstart asks FerroPIX, an IHE patient identity source, for the
 pseudonym an `EHR_STATUS` subject carries. To keep the subject-to-EHR

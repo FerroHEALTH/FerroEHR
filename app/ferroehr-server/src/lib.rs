@@ -37,6 +37,7 @@ use ferroehr::telemetry::build_info::BuildInfo;
 use ferroehr::usage_report::product::{self, FerroEhr};
 use ferroehr::usage_report::store::PgStore;
 use ferroehr::versioning::signature::signer::Signer;
+use ferroehr_rest::booting::Booting;
 use ferroehr_rest::config::AppConfig;
 use ferroehr_rest::extensions::access::authz::AuthzHandle;
 use ferroehr_rest::extensions::management::{LogFilter, Observability};
@@ -756,6 +757,11 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     // The support statement at boot, and a WARN at boot and daily once the
     // period has ended (CRA Art. 13(19)).
     let support_watch = tokio::spawn(ferroehr::support::watch(SupportPeriod::current()));
+    // The migrations and the steps that bring the store to this release run before the
+    // API is served, for as long as the store asks, and an orchestrator sees a live process.
+    let booting = Booting::listen(&config.server.shared)
+        .await
+        .context("listening while the server boots")?;
     let pools = pools::connect(&config, pools::Opening::Serving).await?;
     let pool = pools.clinical.clone();
     // The partitioned parents' planner statistics, which autovacuum never
@@ -998,6 +1004,10 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
         &config.audit,
         &observability.management,
     );
+    booting
+        .finish()
+        .await
+        .context("closing the listener of the boot")?;
     let serving = Box::pin(ferroehr_rest::serve_full(
         app_config,
         service,

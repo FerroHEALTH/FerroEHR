@@ -354,14 +354,20 @@ async fn an_extract_carries_the_texts_into_another_store() {
     let (_target_db, _, target) = repository().await;
     let ehr = create_ehr(&source).await;
     let (uid, _) = committed(&source, ehr, &composition("c")).await;
-    let exported = source.export_ehr(ehr).await.expect("the extract");
+    let exported = source
+        .export_ehr(ehr, &Unscoped)
+        .await
+        .expect("the extract");
     let carried = crate::fixtures::find_by_xtype(&exported, "X_VERSIONED_COMPOSITION")
         .expect("the composition")["item"]["versions"][0]
         .clone();
     assert_eq!(texts(&carried), ["aanmaak", "volledig"]);
 
     let extract = openehr_its::json::from_canonical_value(&exported).expect("a typed EXTRACT");
-    target.import_ehr(None, extract).await.expect("the import");
+    target
+        .import_ehr(None, extract, &Unscoped)
+        .await
+        .expect("the import");
     let imported = version(&target, ehr, &uid).await;
     assert_eq!(imported["_type"], "IMPORTED_VERSION");
     assert_eq!(texts(&imported["item"]), ["aanmaak", "volledig"]);

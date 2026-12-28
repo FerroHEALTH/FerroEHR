@@ -275,7 +275,9 @@ https://cdr.example.org/cdr/ferroehr/rest/openehr/v1/definition/template/adl1.4
 
 Two ways to shorten that. Strip the prefix at the proxy, so the server sees the
 path it serves (nginx `proxy_pass http://cdr:8080/;` with the trailing slash,
-Caddy `handle_path`, Traefik `StripPrefix`). Or shorten the base path:
+Caddy `handle_path`, Traefik `StripPrefix`). nginx then sends on the path it has
+decoded, so write a rule that refuses a path as a `location`, which reads the decoded
+one, and never on `$request_uri`. Or shorten the base path:
 
 ```bash
 FERROEHR__API__BASE_PATH=/ferroehr/v1
