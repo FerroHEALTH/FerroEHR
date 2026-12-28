@@ -609,7 +609,7 @@ node's canonical JSON verbatim under the `|raw` suffix:
 ```json
 {
   "vital_signs/blood_pressure/any_event:0/systolic|raw": {
-    "_type": "DV_QUANTITY", "magnitude": 120, "unit": "mm[Hg]"
+    "_type": "DV_QUANTITY", "magnitude": 120, "units": "mm[Hg]"
   }
 }
 ```
