@@ -284,6 +284,31 @@ async fn a_mapped_write_keeps_what_it_does_not_map() {
     );
 }
 
+/// RM common §ARCHETYPED: `rm_version` is the "version of the openEHR reference
+/// model used to create this object", which a template states as its
+/// `rm_release`.
+#[tokio::test]
+async fn a_new_party_states_the_release_its_template_is_built_on() {
+    let (_db, svc) = service().await;
+    let current = "openEHR-DEMOGRAPHIC-PERSON.current.v1.0.0";
+    let text = archetype(current, "PERSON", PARTS).replace("rm_release=1.1.0", "rm_release=1.2.0");
+    svc.template_adl2_upload(&text)
+        .await
+        .expect("the archetype of RM 1.2.0 uploads");
+    let name = json!({ "_type": "DV_TEXT", "value": "Jane Roe" });
+    for (template, release) in [(PERSON, "1.1.0"), (current, "1.2.0")] {
+        let body = svc
+            .mapped_party_body(None, template, &[(NAME_PATH.to_owned(), name.clone())])
+            .await
+            .expect("the body maps");
+        assert_eq!(
+            body.pointer("/archetype_details/rm_version"),
+            Some(&Value::from(release)),
+            "{template}"
+        );
+    }
+}
+
 /// Two selectors at one path, the binding key and an `externalId`, each
 /// write the identifier of their own `type` and `issuer` and leave the
 /// other's as it is.
