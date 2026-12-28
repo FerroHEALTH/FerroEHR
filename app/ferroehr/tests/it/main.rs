@@ -261,6 +261,7 @@ mod service_aql_every_class;
 mod service_aql_functions;
 mod service_aql_list_rows;
 mod service_aql_min_max_stored;
+mod service_aql_named_version;
 mod service_aql_predicate_paths;
 mod service_aql_subject_is_self;
 mod service_aql_sum_amount;

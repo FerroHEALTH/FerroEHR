@@ -23,7 +23,7 @@ use crate::fixtures::{
 };
 
 /// The rows `aql` answers over the population.
-async fn rows(svc: &FerroEhrService, aql: &str) -> Vec<Value> {
+pub(crate) async fn rows(svc: &FerroEhrService, aql: &str) -> Vec<Value> {
     svc.execute_aql(aql, None, &AqlQueryRequest::default())
         .await
         .unwrap_or_else(|e| panic!("{aql}: {e:?}"))
@@ -36,7 +36,7 @@ async fn rows(svc: &FerroEhrService, aql: &str) -> Vec<Value> {
 }
 
 /// The first cells `aql` answers over the population.
-async fn answer(svc: &FerroEhrService, aql: &str) -> BTreeSet<String> {
+pub(crate) async fn answer(svc: &FerroEhrService, aql: &str) -> BTreeSet<String> {
     rows(svc, aql)
         .await
         .iter()
@@ -49,7 +49,12 @@ async fn ehrs(svc: &FerroEhrService, from: &str) -> BTreeSet<String> {
     answer(svc, &format!("SELECT e/ehr_id/value FROM EHR e {from}")).await
 }
 
-async fn commit(svc: &FerroEhrService, ehr: EhrId, name: &str, magnitude: f64) -> String {
+pub(crate) async fn commit(
+    svc: &FerroEhrService,
+    ehr: EhrId,
+    name: &str,
+    magnitude: f64,
+) -> String {
     let c = observation_composition(name, magnitude);
     svc.create_composition(ehr, uv(&c, "249", None))
         .await
@@ -624,7 +629,7 @@ async fn the_predicate_of_a_version_stops_at_a_reference() {
 /// then "new", and a second one, "root 1" and then "root 2", that refers to the
 /// directory and nests "inner 1" and then "inner 2". Returns the EHR, the first
 /// version of the directory and both versions of the second one.
-async fn two_folder_objects(svc: &FerroEhrService) -> (EhrId, String, Vec<String>) {
+pub(crate) async fn two_folder_objects(svc: &FerroEhrService) -> (EhrId, String, Vec<String>) {
     let ehr = create_ehr(svc).await;
     let old = Box::pin(svc.create_directory(ehr, uv(&folder("old"), "249", None)))
         .await
@@ -823,7 +828,7 @@ async fn a_folder_reaches_no_version_of_another_ehr() {
 }
 
 /// A folder `name` that refers to the composition of the version `uid`.
-fn referring(name: &str, uid: &str, namespace: &str) -> Value {
+pub(crate) fn referring(name: &str, uid: &str, namespace: &str) -> Value {
     let mut folder = folder(name);
     folder["items"] = json!([{
         "_type": "OBJECT_REF",

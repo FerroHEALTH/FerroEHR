@@ -196,7 +196,11 @@ pub enum VersionScope {
     /// another scope than `LATEST_VERSION`: content of the version its parent is
     /// when it is nested by value, and the latest version of the object when its
     /// parent refers to it.
-    OfFolder,
+    OfFolder {
+        /// Whether the query names the version by its `uid`, so that every version
+        /// of an object referred to is asked and not its latest alone.
+        named: bool,
+    },
 }
 
 /// A resolved standard predicate on version metadata.
