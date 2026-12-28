@@ -181,7 +181,7 @@ impl Prepared {
         if self.r.is_first_folder
             && let Some(ehr_id) = self.r.ehr_id
         {
-            crate::storage::version_repo::commit::insert_ehr_folder_rank(tx, ehr_id, self.r.vo_id)
+            crate::storage::version_repo::folder::insert_ehr_folder_rank(tx, ehr_id, self.r.vo_id)
                 .await?;
         }
         attestation::insert_at_committal_attestations(

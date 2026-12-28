@@ -1,18 +1,21 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The versions committed to a set of EHRs in a span of time, and what a person
-//! decided on their objects (#8332).
+//! The versions committed to a set of EHRs in a span of time, what a person
+//! decided on their objects (#8332), and the mark on an EHR that waits for a
+//! decision (#8421).
 //!
 //! No openEHR spec governs the review of an undone merge: our own design.
 
 use std::collections::BTreeMap;
 
+use sqlx::types::Json;
 use sqlx::{PgConnection, PgPool, Row as _};
 use uuid::Uuid;
 
 use crate::db::acquire::acquire;
 use crate::ids::{EhrId, VoId};
+use crate::storage::ehr_repo::UndoneMerges;
 use crate::storage::error::StorageError;
 use crate::storage::stored_text::StoredText;
 
@@ -356,6 +359,59 @@ pub async fn deletions_described(
     .bind(&ids)
     .bind(described)
     .fetch_all(&mut *acquire(pool).await?)
+    .await?)
+}
+
+/// Marks on `conn` the rows of `ehrs` as waiting for a decision on the merge
+/// `merge`, undone at `since`; one that carries the mark stays as it is.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn mark(
+    conn: &mut PgConnection,
+    merge: Uuid,
+    ehrs: &[EhrId],
+    since: jiff::Timestamp,
+) -> Result<(), StorageError> {
+    let ids: Vec<Uuid> = ehrs.iter().map(|ehr| ehr.0).collect();
+    sqlx::query(
+        "UPDATE ehr SET undone_merges = COALESCE(undone_merges, '{}') || $2 \
+         WHERE id = ANY($1) AND (undone_merges IS NULL OR NOT undone_merges @> $2)",
+    )
+    .bind(ids)
+    .bind(Json(UndoneMerges::from([(merge, since)])))
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Takes the marks of `merges` off every EHR on `conn`.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn unmark(conn: &mut PgConnection, merges: &[Uuid]) -> Result<(), StorageError> {
+    let merges: Vec<String> = merges.iter().map(Uuid::to_string).collect();
+    sqlx::query(
+        "UPDATE ehr SET undone_merges = NULLIF(undone_merges - $1::text[], '{}') \
+         WHERE undone_merges IS NOT NULL AND undone_merges ?| $1::text[]",
+    )
+    .bind(merges)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// The merges any EHR is marked with, read on `conn`.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn marked(conn: &mut PgConnection) -> Result<Vec<Uuid>, StorageError> {
+    Ok(sqlx::query_scalar(
+        "SELECT DISTINCT m.id::uuid FROM ehr e \
+         CROSS JOIN LATERAL jsonb_object_keys(e.undone_merges) AS m (id) \
+         WHERE e.undone_merges IS NOT NULL",
+    )
+    .fetch_all(&mut *conn)
     .await?)
 }
 

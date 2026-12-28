@@ -25,7 +25,10 @@ B.V. keeps handling vulnerabilities and publishing fixed releases. Art.
 placed on the market, provided users of earlier versions receive it free of
 charge and with no added cost to adjust their hardware and software
 environment; every FerroEHR release is published under the same licence terms
-as the one before it, and an upgrade needs no new environment.
+as the one before it, and an upgrade within a major version needs no new environment. The 5.x line
+ended with 5.7.0 (owner decision 2026-12-27): fixes ship in the 6.0.0
+candidates and in 6.0.0, which starts on a new, empty database, so moving to it
+from 5.x is no upgrade in place.
 
 ## What was taken into account
 

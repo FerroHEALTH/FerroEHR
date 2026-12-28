@@ -67,14 +67,6 @@ x-hospital-env: &hospital-env
   FERROEHR__PRIVACY__COHORT__PREDICATES__AGE_BAND__ARCHETYPE: openEHR-DEMOGRAPHIC-PERSON.patient.v3
   FERROEHR__PRIVACY__COHORT__PREDICATES__AGE_BAND__NODE: id4
   FERROEHR__PRIVACY__COHORT__PREDICATES__AGE_BAND__KIND: birth_date
-  # The shipped patient mapping, with the Dutch purpose of a legal name beside
-  # the default ones (#8282); a section that is set replaces its default whole.
-  FERROEHR__AUTHZ__PARTY_BINDING__PATIENT__TEMPLATE_ID: openEHR-DEMOGRAPHIC-PERSON.patient.v3.0.0
-  FERROEHR__AUTHZ__PARTY_BINDING__PATIENT__IDENTIFIER: /details[id2]/items[id3]
-  FERROEHR__AUTHZ__PARTY_BINDING__PATIENT__NAME: /identities[id6]/details[id7]/items[id8]
-  FERROEHR__AUTHZ__PARTY_BINDING__PATIENT__LEGAL_PURPOSES: legal,legal name,Wettelijke naam
-  FERROEHR__AUTHZ__PARTY_BINDING__PATIENT__BIRTH_DATE: /details[id2]/items[id4]
-  FERROEHR__AUTHZ__PARTY_BINDING__PATIENT__SEX: /details[id2]/items[id5]
 services:
   # The quickstart issuer signs FerroPIX's PMIR feed token for FerroEHR's
   # \`ferroehr-system\` audience, which the \`quickstart\` issuer accepts above; any other
@@ -1189,14 +1181,22 @@ h_query_agrees() {
   assert_eq "$got" "$(sed '/^$/d' <<<"$paged")" "$what: pages of one row of $who"
 }
 
+# Reads the entries of the whole access log, across EHRs, that `condition` keeps
+# with AQL as `who`, through instance 1.
+h_whole_log() {
+  local who="$1" condition="$2" purpose="${3:-}"
+  h_call 1 "$who" POST /query/aql "$(jq -nc --arg c "$condition" \
+    '{q: ("SELECT l FROM ACCESS_LOG_ENTRY l WHERE " + $c), fetch: 1000}')" "$purpose"
+}
+
 # Asserts each noted access-log expectation: exactly one entry for its
 # request, with the result, the refusal and the emergency justification noted.
 h_check_log() {
   local row rid result reason emergency what entries
   for row in "${H_EXPECT[@]}"; do
     IFS='|' read -r rid result reason emergency what <<<"$row"
-    h_call 1 p:hans GET "$HX/admin/access-log?request_id=$rid"
-    entries="$(jq -c '[.entries[]? | {result: .outcome.result.defining_code.code_string,
+    h_whole_log p:hans "l/channel/request_id = '$rid'"
+    entries="$(jq -c '[.rows[]?[0] | {result: .outcome.result.defining_code.code_string,
       reason: (.outcome.reason.defining_code.code_string // "-"),
       emergency: ([.authorisations[]? | select(.kind.defining_code.code_string == "emergency"
         and .reason != null)] | length > 0)}]' \
@@ -1978,9 +1978,9 @@ hospital_viewer_records() {
   h_viewer_leave
   # The drain writes each entry after its response.
   sleep 3
-  h_call 1 p:hans GET "$HX/admin/access-log?ehr_id=$piet&fetch=1000"
+  h_whole_log p:hans "l/ehr_id/value = '$piet'"
   h_assert_code 200 "Hans reads the log of the opened record"
-  entries="$(jq -c --arg p "$(hv person_dirk)" '[.entries[]?
+  entries="$(jq -c --arg p "$(hv person_dirk)" '[.rows[]?[0]
     | select(((.accessor.party.external_ref.id.value // "") | ascii_downcase) == ($p | ascii_downcase))]' <<<"$H_BODY")"
   assert_eq true "$(jq 'any(.[]; .outcome.result.defining_code.code_string == "refused"
     and .outcome.reason.defining_code.code_string == "refused-no-care-relationship")' <<<"$entries")" \
@@ -2822,17 +2822,17 @@ hospital_log() {
     <<<"$mine")" "Eva's view withholds the roles of a person (EHDS Art. 9(3))"
   assert_eq 0 "$(jq '[.entries[]? | select(.link != null or .credential != null)] | length' <<<"$mine")" \
     "Eva's view carries no link and no credential"
-  h_call 1 p:hans GET "$HX/admin/access-log?ehr_id=$eva&fetch=1000"
+  h_whole_log p:hans "l/ehr_id/value = '$eva'"
   h_assert_code 200 "Hans reads the log"
   # Dr. Jansen's reads in P-HOSP-ABAC-CARE, selected by the PERSON the login
   # binding bound her to, so the entry read does not depend on who read Eva's
   # record last. She reads through the app, so her kind is the delegated one.
-  assert_contains "$(jq -c --arg p "$(hv person_anna)" '[.entries[]?
+  assert_contains "$(jq -c --arg p "$(hv person_anna)" '[.rows[]?[0]
     | select(((.accessor.party.external_ref.id.value // "") | ascii_downcase) == ($p | ascii_downcase))
     | .accessor.roles // empty][0]' <<<"$H_BODY")" "CLINICIAN" "Hans's full view carries the roles"
   h_log_of 2 "pt:eva:$eva" "$(hv ehr_gina)"
   h_assert_code 403 "Eva reads Gina's log"
-  h_call 1 p:anna GET "$HX/admin/access-log?ehr_id=$eva" "" TREAT
+  h_whole_log p:anna "l/ehr_id/value = '$eva'" TREAT
   h_assert_code 403 "Dr. Jansen reads the review"
   probe_done
 

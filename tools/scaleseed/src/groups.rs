@@ -192,7 +192,9 @@ async fn run(pool: &PgPool, target: Target, out: &Path) -> anyhow::Result<Figure
     let group = svc
         .provision_group(writer, state(&[]))
         .await
-        .context("create the Group")?;
+        .context("create the Group")?
+        .resource()
+        .context("read the Group back")?;
     let id = group.row.party;
     let mut build = Vec::with_capacity(target.members);
     let mut joined = Vec::with_capacity(target.members);
@@ -333,11 +335,14 @@ async fn provision(svc: &FerroEhrService, count: usize) -> anyhow::Result<Vec<Vo
             template_id: PERSON.to_owned(),
             namespace: NAMESPACE.to_owned(),
             values,
+            roles: None,
         };
         let created = svc
             .provision_user(KEY_ISSUER, ROLE, user)
             .await
-            .context("provision a User")?;
+            .context("provision a User")?
+            .resource()
+            .context("read the User back")?;
         members.push(created.row.party);
         if (ordinal + 1) % 1000 == 0 {
             eprintln!("scaleseed: {} Users provisioned", ordinal + 1);

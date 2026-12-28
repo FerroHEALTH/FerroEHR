@@ -182,18 +182,8 @@ impl FerroEhrService {
         request: &AqlQueryRequest,
         params: &Params,
     ) -> Result<QueryOutcome, Failure> {
-        // A demographic query reads no EHR, so an EHR scope cannot apply to it;
-        // ignoring the scope would answer rows the caller asked to exclude.
-        // No openEHR spec governs AQL over a demographic repository: our own
-        // design.
         let ir = &plan.ir;
-        if ir.domain == QueryDomain::Demographic && !request.ehr_ids.is_empty() {
-            return Err(Failure::analysis(ServiceError::precondition(
-                "a query rooted at a demographic class reads no EHR, so an `ehr_id` scope \
-                 cannot apply to it; send the query without one"
-                    .to_owned(),
-            )));
-        }
+        refuse_scoped_parties(ir, request)?;
         let (limit, offset) = compose_paging(ir.limit, ir.offset, ir.limit_is_top, request)?;
         let bounds = apply_result_ceiling(limit, self.query_result_ceiling)?;
         // Multi-EHR scoping (`ehr_ids: List<UUID>`): an absent id raises
@@ -222,7 +212,6 @@ impl FerroEhrService {
                 .await
                 .map_err(Failure::analysis)?;
             let ctx = SqlCtx {
-                system_id: self.effective_system_id(),
                 ehr_ids: request.ehr_ids.clone(),
                 ehr_scope_kind: request.ehr_scope_kind,
                 ehr_access: ehr_access.clone(),
@@ -272,6 +261,7 @@ impl FerroEhrService {
         };
         record_phase("execute", exec_start);
         bounds.refuse_past_ceiling(result.rows.len())?;
+        name_the_pinned(pinned.as_deref(), &mut result);
         read_pinned(&ehr_access, &result);
         Box::pin(self.settle_served(ir, &mut result))
             .await
@@ -282,6 +272,7 @@ impl FerroEhrService {
         let executed = substitute_params(aql, params);
         let served_rows = u64::try_from(result.rows.len()).unwrap_or(u64::MAX);
         let served_ehrs = Box::pin(self.served_ehr_list(&result, request)).await?;
+        let ehrs_unnamed = result.ehrs_unnamed;
         let served = result.served_objects.take().unwrap_or_default();
         let served_origins = result.served_origins.clone();
         let origin_count = result.origin_count;
@@ -294,7 +285,7 @@ impl FerroEhrService {
         outcome.accessed = Some(accessed);
         outcome.served_ehr_content = served_ehr_content;
         outcome.domain = ir.domain;
-        outcome.served_unnamed = served.unnamed;
+        outcome.served_unnamed = served.unnamed || ehrs_unnamed;
         care.record(&mut outcome, served.named.as_deref());
         Ok(outcome)
     }
@@ -445,6 +436,40 @@ fn names_no_ehr() -> ServiceError {
             code.code()
         ),
     )
+}
+
+/// Refuses an EHR scope on a demographic query.
+///
+/// Such a query reads no EHR, and ignoring the scope would answer rows the
+/// caller asked to exclude. No openEHR spec governs AQL over a demographic
+/// repository: our own design.
+///
+/// # Errors
+/// `precondition` (`400`) for a demographic query whose request names an EHR.
+fn refuse_scoped_parties(ir: &QueryIr, request: &AqlQueryRequest) -> Result<(), Failure> {
+    if ir.domain == QueryDomain::Demographic && !request.ehr_ids.is_empty() {
+        return Err(Failure::analysis(ServiceError::precondition(
+            "a query rooted at a demographic class reads no EHR, so an `ehr_id` scope \
+             cannot apply to it; send the query without one"
+                .to_owned(),
+        )));
+    }
+    Ok(())
+}
+
+/// Names whose rows `result` holds where a `SELECT DISTINCT` does not: the one
+/// EHR it is `pinned` to. Several are the scope of the request, whose every EHR
+/// its access record names ([`FerroEhrService::add_named_ehrs`]).
+fn name_the_pinned(pinned: Option<&[EhrId]>, result: &mut aql::exec::QueryResult) {
+    let Some(pinned) = pinned.filter(|_| result.ehrs_unnamed) else {
+        return;
+    };
+    if let [ehr] = pinned {
+        let rows = u64::try_from(result.rows.len()).unwrap_or(u64::MAX);
+        result.served_ehrs = vec![(ehr.0, rows)];
+        result.settled_ehrs = vec![ehr.0];
+    }
+    result.ehrs_unnamed = false;
 }
 
 /// Notes the pinned EHR's revision as read in the store when the statement
@@ -643,14 +668,15 @@ fn map_exec_error(e: AqlError) -> ServiceError {
     match e {
         // A data-exception the DRIVER raises here is a value of the query (a
         // literal or a bound `query_parameters` value) failing a text→type
-        // cast: 22007 / 22008 / 22P02 (PostgreSQL Appendix A, errcodes) are a
-        // 400 naming the defect class, never an opaque 500.
+        // cast (22007 / 22008 / 22P02), a number no `numeric` holds (22003) or a
+        // text with a NUL (22021; PostgreSQL Appendix A, errcodes): a 400
+        // naming the defect class, never an opaque 500.
         AqlError::Exec(ExecError::Database(db))
             if matches!(
                 db.as_database_error()
                     .and_then(sqlx::error::DatabaseError::code)
                     .as_deref(),
-                Some("22007" | "22008" | "22P02")
+                Some("22003" | "22007" | "22008" | "22021" | "22P02")
             ) =>
         {
             ServiceError::bad_request(CAST_REFUSAL, db)

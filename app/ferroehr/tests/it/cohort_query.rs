@@ -545,6 +545,32 @@ async fn a_small_cell_is_suppressed() {
     assert_eq!(wide.served_ehrs, 6);
 }
 
+/// A result that does not say how many EHRs it is about is withheld as a small one, and
+/// served once the query names them.
+#[tokio::test]
+async fn a_result_that_does_not_name_its_ehrs_is_suppressed() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&db.pool()))
+        .with_cohort(cohort_config(5));
+    Box::pin(seed_corpus(&svc)).await;
+
+    for (select, withheld) in [
+        ("c/name/value", true),
+        ("e/ehr_id/value, c/name/value", false),
+    ] {
+        let query = CohortQueryRequest {
+            aql: format!("SELECT DISTINCT {select} FROM EHR e CONTAINS COMPOSITION c"),
+            ..request(&[("postcode_area", "9")])
+        };
+        let outcome = svc
+            .execute_cohort_query(query)
+            .await
+            .expect("the cohort query runs");
+        assert_eq!(outcome.suppressed, withheld, "{select}");
+        assert_eq!(outcome.query.served_rows == 0, withheld, "{select}");
+    }
+}
+
 /// Several predicates INTERSECT, and each kind selects on its own leaf.
 #[tokio::test]
 async fn predicates_intersect() {
@@ -774,7 +800,6 @@ fn the_two_statements_never_cross_the_boundary() {
     // The clinical half: the cohort's EHR ids arrive as one array bind.
     let ehr_ids: Vec<EhrId> = (0..3).map(|_| EhrId(Uuid::now_v7())).collect();
     let ctx = SqlCtx {
-        system_id: "sys.example.com".to_owned(),
         ehr_ids: ehr_ids.clone(),
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),

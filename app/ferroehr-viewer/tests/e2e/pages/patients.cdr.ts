@@ -2,16 +2,10 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import { aql, fixture, json, post, read, type Answer } from '../answer.ts';
+import { personsApart, type Person } from '../apart.ts';
 
 /** One record as the CDR answers it: its id, creation, flags, subject id and namespace. */
 type RecordRow = [string, string, boolean, boolean, string, string];
-
-/** One invented person, as much of it as the stub reads. */
-type Person = {
-    uid: { value: string };
-    identities: { details: { items: { value: { value: string } }[] } }[];
-    details: { items: { archetype_node_id: string; value: { value?: string; id?: string; issuer?: string } }[] };
-};
 
 /** The invented records, newest first. */
 export const records = () => read<{ columns: unknown[]; rows: RecordRow[] }>('patients.json');
@@ -58,7 +52,8 @@ function people(q: string, parameters: Record<string, string>): [Person][] {
         const alone = q.replaceAll(/ AND \(.*\)/g, '');
         if (alone.includes('/items/items/')) return [];
     }
-    return persons().rows.filter(([{ identities, details }]) => {
+    const apart = personsApart(carried).map((person): [Person] => [person]);
+    return [...persons().rows, ...apart].filter(([{ identities, details }]) => {
         const name = identities[0]?.details.items[0]?.value.value ?? '';
         const born = details.items.find((item) => item.archetype_node_id === 'id4')?.value.value;
         return (

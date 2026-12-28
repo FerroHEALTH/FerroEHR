@@ -88,8 +88,18 @@ struct EhrStatus {
 
 /// `PARTY_SELF`, with its reference when it has one.
 #[derive(Deserialize)]
-struct PartySelf {
+pub(in crate::cdr) struct PartySelf {
     external_ref: Option<PartyRef>,
+}
+
+impl PartySelf {
+    /// The subject the reference names, `None` without one.
+    pub(in crate::cdr) fn subject(self) -> Option<Subject> {
+        self.external_ref.map(|reference| Subject {
+            id: reference.id.value,
+            namespace: reference.namespace,
+        })
+    }
 }
 
 /// `PARTY_REF`, its id and namespace.
@@ -315,6 +325,30 @@ impl Cdr {
             .collect())
     }
 
+    /// Whom the record `ehr_id` is about, whose status names `subject` and says by
+    /// `flags` whether it is queryable and modifiable. A `PERSON` the CDR does not
+    /// show the user leaves the record without a name and keeps it open.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Shape`] when a row is not one party, and the errors of
+    /// the calls but a `403`.
+    pub(in crate::cdr) async fn named(
+        &self,
+        credential: &Credential,
+        ehr_id: Uuid,
+        flags: (bool, bool),
+        subject: Option<Subject>,
+    ) -> Result<RecordSubject, CdrError> {
+        let read = match self.persons_of(credential, subject.iter()).await {
+            Err(error) if error.refused() == Some(StatusCode::FORBIDDEN) => {
+                tracing::warn!(read = "whom a record is about", status = ?error.refused(), "the CDR refused a read");
+                Persons::default()
+            }
+            read => read?,
+        };
+        Ok(read.about(ehr_id, flags, subject.as_ref()))
+    }
+
     /// Reads the records each of `chunks` names by the condition `clause`
     /// gives it.
     async fn listed<'a, T: 'a>(
@@ -478,9 +512,6 @@ impl Cdr {
     ) -> Result<Option<Subject>, CdrError> {
         let request = Request::new(Method::GET, format!("/ehr/{ehr_id}/ehr_status"));
         let status: EhrStatus = self.send(request, credential).await?;
-        Ok(status.subject.external_ref.map(|reference| Subject {
-            id: reference.id.value,
-            namespace: reference.namespace,
-        }))
+        Ok(status.subject.subject())
     }
 }

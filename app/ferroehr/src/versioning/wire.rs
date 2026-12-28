@@ -80,8 +80,8 @@ pub(crate) fn revision_history_item(
 /// attestations").
 ///
 /// # Errors
-/// [`ServiceError::NotFound`] when the object has no stored version or is not
-/// owned by `ehr_id`; the storage read errors of the metadata / attestation
+/// [`ServiceError::NotFound`] when `vo_id` is no object of `kind` owned by
+/// `ehr_id`; the storage read errors of the metadata / attestation
 /// queries; [`ServiceError::Unprocessable`] when a stored audit or attestation
 /// is not a canonical `AUDIT_DETAILS`; [`ServiceError::Internal`] if the built
 /// history somehow carries no commit audit to take `Last-Modified` from (every
@@ -90,20 +90,19 @@ pub(crate) async fn revision_history(
     pool: &sqlx::PgPool,
     ehr_id: EhrId,
     vo_id: VoId,
+    kind: &str,
 ) -> Result<(Value, jiff::Timestamp), ServiceError> {
     let rows = crate::storage::version_repo::meta::all_version_meta(pool, vo_id).await?;
-    let first = rows.first().ok_or_else(|| {
-        ServiceError::not_found(
-            Missing::VersionedObject,
-            format!("versioned object {vo_id}"),
-        )
-    })?;
-    if first.ehr_id != Some(ehr_id) {
-        return Err(ServiceError::not_found(
-            Missing::VersionedObject,
-            format!("versioned object {vo_id} in EHR {ehr_id}"),
-        ));
-    }
+    // An object of another EHR or kind answers as an id that names none.
+    let first = rows
+        .first()
+        .filter(|row| row.ehr_id == Some(ehr_id) && row.kind == kind)
+        .ok_or_else(|| {
+            ServiceError::not_found(
+                Missing::VersionedObject,
+                format!("versioned object {vo_id}"),
+            )
+        })?;
     // A revision history is a read of the object's change record, which
     // Art. 18(2) does not admit for a restricted object any more than the
     // content itself (`docs/law/eu/gdpr/text.html`); the version-body seam
@@ -170,15 +169,15 @@ fn stored_attestation(stored: &Value) -> Result<AuditDetails, ServiceError> {
     })
 }
 
-/// A versioned-object wire body for `vo_id` owned by `ehr_id`, carrying the
-/// concrete RM `_type` (RM ehr master04) and `time_created`, the commit time
+/// A versioned-object wire body for `vo_id`, of `kind`, owned by `ehr_id`,
+/// carrying the concrete RM `_type` (RM ehr master04) and `time_created`, the commit time
 /// of the earliest held version (RM common master06 §Versioned Objects); a
 /// latest-only clone may hold no version 1 (master06 §Copying).
 ///
 /// Returns the body and the newest held version's commit instant, the
 /// `Last-Modified` value (ITS-REST overview `Requests_and_responses.md`
-/// §"`ETag` and Last-Modified"), or `None` when the object has no stored
-/// version or is not owned by `ehr_id`.
+/// §"`ETag` and Last-Modified"), or `None` when `vo_id` is no object of `kind`
+/// owned by `ehr_id`.
 ///
 /// # Errors
 /// The storage read error of `version_repo::meta::commit_bounds`;
@@ -187,12 +186,10 @@ pub(crate) async fn versioned_object(
     pool: &sqlx::PgPool,
     vo_id: VoId,
     ehr_id: EhrId,
-    rm_type: &str,
+    kind: &str,
 ) -> Result<Option<(VersionedObject, jiff::Timestamp)>, ServiceError> {
-    let Some((_, time_created, last_modified, restricted)) =
-        crate::storage::version_repo::meta::commit_bounds(pool, vo_id)
-            .await?
-            .filter(|(owner, ..)| *owner == Some(ehr_id))
+    let Some((time_created, last_modified, restricted)) =
+        crate::storage::version_repo::meta::commit_bounds(pool, vo_id, ehr_id, kind).await?
     else {
         return Ok(None);
     };
@@ -213,23 +210,23 @@ pub(crate) async fn versioned_object(
         id: ObjectId::HierObjectId(HierObjectId::from(ehr_id.0)),
     });
     let time_created = crate::versioning::audit::dv_date_time(&time_created);
-    let container = match rm_type {
-        "VERSIONED_COMPOSITION" => VersionedObject::VersionedComposition(VersionedComposition {
+    let container = match kind {
+        "COMPOSITION" => VersionedObject::VersionedComposition(VersionedComposition {
             uid,
             owner_id,
             time_created,
         }),
-        "VERSIONED_EHR_STATUS" => VersionedObject::VersionedEhrStatus(VersionedEhrStatus {
+        "EHR_STATUS" => VersionedObject::VersionedEhrStatus(VersionedEhrStatus {
             uid,
             owner_id,
             time_created,
         }),
-        "VERSIONED_EHR_ACCESS" => VersionedObject::VersionedEhrAccess(VersionedEhrAccess {
+        "EHR_ACCESS" => VersionedObject::VersionedEhrAccess(VersionedEhrAccess {
             uid,
             owner_id,
             time_created,
         }),
-        "VERSIONED_FOLDER" => VersionedObject::VersionedFolder(VersionedFolder {
+        "FOLDER" => VersionedObject::VersionedFolder(VersionedFolder {
             uid,
             owner_id,
             time_created,

@@ -24,6 +24,8 @@ use std::sync::Arc;
 use ferroehr::error::ServiceError;
 use ferroehr::error::refusal::Invalid;
 use ferroehr::service::FerroEhrService;
+use ferroehr::service::definition::types::UnverifiedBinding;
+use ferroehr::versioning::notice::Unchecked;
 use serde_json::json;
 use stub_server::MockServer;
 use wiremock::matchers::{method, path, query_param};
@@ -154,10 +156,28 @@ async fn assert_vetdf_refusal(db: &testkit::TestDb, svc: &FerroEhrService) {
     );
 }
 
-async fn assert_accepted(db: &testkit::TestDb, svc: &FerroEhrService) {
-    svc.template_adl2_upload(&archetype_with_external_binding())
+/// Asserts that the archetype is stored, and that its answer names the binding as
+/// unverified for `reason`, or names none.
+async fn assert_accepted(db: &testkit::TestDb, svc: &FerroEhrService, reason: Option<Unchecked>) {
+    let stored = svc
+        .template_adl2_upload(&archetype_with_external_binding())
         .await
         .expect("the archetype is accepted");
+    assert_eq!(stored.id, HRID, "the answer names what is stored");
+    let unverified: Vec<UnverifiedBinding> = reason
+        .map(|reason| UnverifiedBinding {
+            key: "id1".to_owned(),
+            terminology: "SNOMED-CT".to_owned(),
+            target: "http://snomedct.info/id/271649006".to_owned(),
+            system: SNOMED_SYSTEM.to_owned(),
+            reason,
+        })
+        .into_iter()
+        .collect();
+    assert_eq!(
+        stored.unverified, unverified,
+        "the answer names what nobody verified"
+    );
     assert!(
         crate::fixtures::artefact_stored(&db.pool(), HRID).await,
         "the accepted artefact is stored"
@@ -194,7 +214,7 @@ async fn a_code_system_the_server_does_not_serve_leaves_the_binding_unverified()
     )
     .await;
     let (db, svc) = service_at(&server).await;
-    assert_accepted(&db, &svc).await;
+    assert_accepted(&db, &svc, Some(Unchecked::UnknownToServer)).await;
 }
 
 #[tokio::test]
@@ -214,7 +234,7 @@ async fn a_resolving_lookup_is_accepted() {
     )
     .await;
     let (db, svc) = service_at(&server).await;
-    assert_accepted(&db, &svc).await;
+    assert_accepted(&db, &svc, None).await;
 }
 
 #[tokio::test]
@@ -234,7 +254,7 @@ async fn a_bare_404_on_an_unserved_system_leaves_the_binding_unverified() {
     mount_lookup(&server, ResponseTemplate::new(404)).await;
     mount_system_probe(&server, 0).await;
     let (db, svc) = service_at(&server).await;
-    assert_accepted(&db, &svc).await;
+    assert_accepted(&db, &svc, Some(Unchecked::UnknownToServer)).await;
 }
 
 #[tokio::test]
@@ -244,5 +264,19 @@ async fn a_bare_404_the_probe_cannot_resolve_leaves_the_binding_unverified() {
     // the system, so nothing was verified and nothing is refused.
     mount_lookup(&server, ResponseTemplate::new(404)).await;
     let (db, svc) = service_at(&server).await;
-    assert_accepted(&db, &svc).await;
+    assert_accepted(&db, &svc, Some(Unchecked::UnknownToServer)).await;
+}
+
+/// Without a terminology server, and with one that gives no answer, the upload
+/// is stored and says that nobody verified the binding.
+#[tokio::test]
+async fn a_binding_nobody_can_ask_about_is_named_in_the_answer() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&db.pool()));
+    assert_accepted(&db, &svc, Some(Unchecked::NoTerminologyServer)).await;
+
+    let server = MockServer::start().await;
+    mount_lookup(&server, ResponseTemplate::new(500)).await;
+    let (db, svc) = service_at(&server).await;
+    assert_accepted(&db, &svc, Some(Unchecked::Unreachable)).await;
 }

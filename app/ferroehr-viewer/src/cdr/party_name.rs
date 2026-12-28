@@ -25,7 +25,7 @@ use crate::cdr::patients::NameUnknown;
 /// node id of the identity, then of the element, the same in every version
 /// of the CDR's default definitions.
 ///
-/// The patient's is the path the CDR's default configuration reads names at.
+/// The patient's is the one of the CDR's default definition.
 const FULL_NAMES: [(&str, &str, &str); 2] = [
     ("openEHR-DEMOGRAPHIC-PERSON.patient.v", "id6", "id8"),
     (
@@ -87,9 +87,9 @@ pub fn identity_name(party: &Party) -> Option<String> {
 }
 
 /// The purposes that mark a person's legal identity, in the words of RM
-/// demographic `PARTY_IDENTITY.purpose` and `PARTY.identities`, compared
-/// without case.
-const LEGAL: [&str; 2] = ["legal", "legal name"];
+/// demographic `PARTY_IDENTITY.purpose` and `PARTY.identities` and in Dutch, the
+/// viewer's other language, compared without case.
+const LEGAL: [&str; 3] = ["legal", "legal name", "wettelijke naam"];
 
 /// The name the person `party` is shown under, `None` when its identities
 /// hold no text.

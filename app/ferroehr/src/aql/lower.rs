@@ -13,16 +13,20 @@ use openehr_query::ast::{
 };
 use openehr_rm::v1_2::model;
 
+use super::above::Above;
 use super::analyze::{
     Binding, BindingKind, Bindings, analyze_path, param_name, resolve_ehr_predicate,
     resolve_node_predicate, typed_lit,
 };
+use super::brackets;
 use super::error::{AnalysisError, AqlError, AqlFeatureError};
 use super::ir::{
-    AggFunc, Bind, Coercion, Contained, ContainsTree, EhrConstraint, EhrPredicate, EhrSource, Expr,
-    LikePattern, Link, Operand, OrderKey, PathTarget, QueryDomain, QueryIr, RmSource, SelectColumn,
-    SelectValue, Source, SourceId, TypeSet, TypedLit, VersionScope, VersionSource,
+    AggFunc, Bind, Coercion, Contained, ContainsTree, EhrConstraint, EhrSource, Expr, LikePattern,
+    Link, Operand, OrderKey, PathTarget, QueryDomain, QueryIr, RmSource, SelectColumn, SelectValue,
+    Source, SourceId, TypeSet, VersionScope, VersionSource,
 };
+use super::operand::{as_text, comparison_coercion, read_as_text, retype_temporal};
+use super::sql::class::comparison;
 use super::version_path::{last_attestation, resolve_version_predicate};
 use crate::versioning::Kind;
 
@@ -89,7 +93,7 @@ pub(crate) fn lower(
 
     let (limit, offset, limit_is_top) = lower_limit(query)?;
 
-    Ok(QueryIr {
+    let ir = QueryIr {
         domain,
         sources: planner.sources,
         contains,
@@ -101,7 +105,9 @@ pub(crate) fn lower(
         limit_is_top,
         offset,
         params: Vec::new(), // filled by `plan`
-    })
+    };
+    brackets::all_applied(query, &ir)?;
+    Ok(ir)
 }
 
 /// Refuse a SELECT that mixes an aggregate with a plain projection.
@@ -200,19 +206,32 @@ impl Planner {
     fn lower_from(
         &mut self,
         expr: &ContainsExpr,
-        inherited: Option<&VersionScope>,
+        above: Option<&Above<'_>>,
     ) -> Result<ContainsTree, AqlError> {
         match expr {
-            ContainsExpr::And(a, b) => Ok(ContainsTree::And(
-                Box::new(self.lower_from(a, inherited)?),
-                Box::new(self.lower_from(b, inherited)?),
-            )),
-            ContainsExpr::Or(a, b) => Ok(ContainsTree::Or(
-                Box::new(self.lower_from(a, inherited)?),
-                Box::new(self.lower_from(b, inherited)?),
-            )),
+            ContainsExpr::And(a, b) | ContainsExpr::Or(a, b) => {
+                let beside = above.map(|above| Above {
+                    alone: false,
+                    ..above.clone()
+                });
+                let a = Box::new(self.lower_from(a, beside.as_ref())?);
+                let b = Box::new(self.lower_from(b, beside.as_ref())?);
+                Ok(match expr {
+                    ContainsExpr::And(..) => ContainsTree::And(a, b),
+                    _ => ContainsTree::Or(a, b),
+                })
+            }
             ContainsExpr::Contained { operand, contains } => {
-                let (source, child_scope) = self.lower_operand(operand, inherited)?;
+                let class = match operand {
+                    ClassExprOperand::Class { rm_type, .. } => rm_type.as_str(),
+                    ClassExprOperand::Version { .. } => "VERSION",
+                };
+                if let Some(above) = above
+                    && matches!(class, "VERSION" | "VERSIONED_OBJECT")
+                {
+                    above.holds_version(class, contains.as_ref().is_some_and(|cc| !cc.negated))?;
+                }
+                let (source, scope) = self.lower_operand(operand, above)?;
                 let contained = contains
                     .as_ref()
                     .map(|cc| -> Result<_, AqlError> {
@@ -221,7 +240,13 @@ impl Planner {
                         } else {
                             Link::Contains
                         };
-                        let tree = self.lower_from(&cc.expr, child_scope.as_ref())?;
+                        let above = Above {
+                            class,
+                            link,
+                            alone: true,
+                            scope: scope.clone(),
+                        };
+                        let tree = self.lower_from(&cc.expr, Some(&above))?;
                         Ok(Box::new(Contained { link, tree }))
                     })
                     .transpose()?;
@@ -235,8 +260,8 @@ impl Planner {
     fn lower_operand(
         &mut self,
         operand: &ClassExprOperand,
-        inherited: Option<&VersionScope>,
-    ) -> Result<(SourceId, Option<VersionScope>), AqlError> {
+        above: Option<&Above<'_>>,
+    ) -> Result<(SourceId, VersionScope), AqlError> {
         match operand {
             ClassExprOperand::Class {
                 rm_type,
@@ -244,14 +269,20 @@ impl Planner {
                 predicate,
             } => {
                 let id = self.next_id();
+                let scope = above.map_or(VersionScope::Latest, |above| above.scope_of(rm_type));
                 if rm_type == "VERSIONED_OBJECT" {
+                    if predicate.is_some() {
+                        return Err(
+                            AqlFeatureError::UnsupportedPathPredicate(rm_type.clone()).into()
+                        );
+                    }
                     // Opens no relation: like a VERSION envelope it adopts the
                     // version group of what it contains, and imposes no scope
                     // of its own (RM common master06 §VERSIONED_OBJECT).
                     self.sources.push(Source::Version(VersionSource {
                         id,
                         var: variable.clone(),
-                        scope: inherited.cloned().unwrap_or(VersionScope::Latest),
+                        scope: scope.clone(),
                     }));
                     if let Some(v) = variable {
                         self.bind(v, id, BindingKind::VersionedObject)?;
@@ -265,10 +296,10 @@ impl Planner {
                         rm_type,
                         variable.as_deref(),
                         predicate.as_ref(),
-                        inherited,
+                        scope.clone(),
                     )?;
                 }
-                Ok((id, inherited.cloned()))
+                Ok((id, scope))
             }
             ClassExprOperand::Version {
                 variable,
@@ -290,7 +321,7 @@ impl Planner {
                 if let Some(v) = variable {
                     self.bind(v, id, BindingKind::Version)?;
                 }
-                Ok((id, Some(scope)))
+                Ok((id, scope))
             }
         }
     }
@@ -337,7 +368,7 @@ impl Planner {
         rm_type: &str,
         variable: Option<&str>,
         predicate: Option<&openehr_query::ast::PathPredicate>,
-        inherited: Option<&VersionScope>,
+        scope: VersionScope,
     ) -> Result<(), AqlError> {
         let class =
             model::class(rm_type).ok_or_else(|| AnalysisError::UnknownClass(rm_type.to_owned()))?;
@@ -370,7 +401,6 @@ impl Planner {
             .map(|p| resolve_node_predicate(p, &concrete, self.bindings.profile))
             .transpose()?
             .unwrap_or_default();
-        let scope = inherited.cloned().unwrap_or(VersionScope::Latest);
         self.sources.push(Source::Rm(RmSource {
             id,
             var: variable.map(str::to_owned),
@@ -393,8 +423,7 @@ impl Planner {
         use openehr_query::ast::PathPredicate;
         match pred {
             PathPredicate::Standard(sp) => {
-                let (field, op, value) = resolve_ehr_predicate(sp)?;
-                out.predicates.push(EhrPredicate { field, op, value });
+                out.predicates.push(resolve_ehr_predicate(sp)?);
                 Ok(())
             }
             PathPredicate::Node(np) => Self::lower_ehr_node(np, out),
@@ -413,8 +442,7 @@ impl Planner {
         use openehr_query::ast::NodePredicate;
         match np {
             NodePredicate::Standard(sp) => {
-                let (field, op, value) = resolve_ehr_predicate(sp)?;
-                out.predicates.push(EhrPredicate { field, op, value });
+                out.predicates.push(resolve_ehr_predicate(sp)?);
                 Ok(())
             }
             NodePredicate::And(a, b) => {
@@ -516,7 +544,7 @@ impl Planner {
                         StatFunc::Sum => AggFunc::Sum,
                         StatFunc::Avg => AggFunc::Avg,
                     },
-                    arg: Some(target),
+                    arg: Some(as_text(target, false)),
                     distinct: false,
                 })
             }
@@ -545,10 +573,9 @@ impl Planner {
             IdentifiedExpr::Resolved(b) => Ok(Expr::Const(*b)),
             IdentifiedExpr::Exists(path) => Ok(Expr::Exists(analyze_path(path, &self.bindings)?)),
             IdentifiedExpr::Compare { lhs, op, rhs } => {
-                let lhs = self.lower_compare_operand(lhs)?;
+                let mut lhs = self.lower_compare_operand(lhs)?;
                 let mut rhs = self.lower_terminal(rhs)?;
                 let coercion = comparison_coercion(&lhs, &rhs);
-                let mut lhs = lhs;
                 if coercion == Coercion::Temporal {
                     retype_temporal(&mut lhs);
                     retype_temporal(&mut rhs);
@@ -561,7 +588,7 @@ impl Planner {
                 })
             }
             IdentifiedExpr::Like { path, operand } => Ok(Expr::Like {
-                path: analyze_path(path, &self.bindings)?,
+                path: as_text(analyze_path(path, &self.bindings)?, true),
                 pattern: match operand {
                     LikeOperand::String(s) => LikePattern::Literal(s.clone()),
                     LikeOperand::Parameter(p) => LikePattern::Param(param_name(p)),
@@ -569,7 +596,7 @@ impl Planner {
             }),
             IdentifiedExpr::Matches { path, operand } => {
                 let target = analyze_path(path, &self.bindings)?;
-                let coercion = target_coercion(&target);
+                let coercion = comparison(&target);
                 let values = match operand {
                     MatchesOperand::ValueList(items) => items
                         .iter()
@@ -629,8 +656,14 @@ impl Planner {
                 check_function_arity(func, args.len())?;
                 let args = args
                     .iter()
-                    .map(|a| self.lower_terminal(a))
-                    .collect::<Result<Vec<_>, _>>()?;
+                    .map(|a| {
+                        let arg = self.lower_terminal(a)?;
+                        Ok(match func {
+                            BuiltinFunction::String(_) => read_as_text(arg),
+                            _ => arg,
+                        })
+                    })
+                    .collect::<Result<Vec<_>, AqlError>>()?;
                 Ok((func, args))
             }
         }
@@ -757,43 +790,5 @@ fn bind_from_value_item(item: &ValueListItem) -> Result<Bind, AqlError> {
         ValueListItem::Primitive(p) => Ok(Bind::Literal(typed_lit(p))),
         ValueListItem::Parameter(p) => Ok(Bind::Param(param_name(p))),
         ValueListItem::Terminology(_) => Err(AqlFeatureError::MatchesTerminology.into()),
-    }
-}
-
-/// The coercion for a comparison: the data-leaf operand's coercion drives it
-/// (left preferred, then right); non-path/scalar pairs fall back to
-/// [`Coercion::Raw`].
-fn comparison_coercion(lhs: &Operand, rhs: &Operand) -> Coercion {
-    if let Operand::Path(t) = lhs {
-        return target_coercion(t);
-    }
-    if let Operand::Path(t) = rhs {
-        return target_coercion(t);
-    }
-    Coercion::Raw
-}
-
-fn target_coercion(t: &PathTarget) -> Coercion {
-    match t {
-        PathTarget::Data(l)
-        | PathTarget::EhrStatus(l)
-        | PathTarget::Attestations { leaf: l, .. } => l.coercion,
-        PathTarget::Version { field, .. } => field.coercion(),
-        PathTarget::Ehr { field, .. } => {
-            if *field == super::ir::EhrField::TimeCreated {
-                Coercion::Temporal
-            } else {
-                Coercion::Text
-            }
-        }
-    }
-}
-
-/// Retype a string literal operand as a temporal when the comparison context is
-/// temporal (QUERY §Built-in Types/Dates and Times: a quoted value is typed
-/// from its identified-path context, not the literal).
-fn retype_temporal(op: &mut Operand) {
-    if let Operand::Literal(TypedLit::String(s)) = op {
-        *op = Operand::Literal(TypedLit::Temporal(std::mem::take(s)));
     }
 }

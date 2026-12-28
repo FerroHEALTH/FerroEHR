@@ -10,6 +10,7 @@
 //! `Inv_null_flavour_valid` is in `validate::terminology`.
 
 use crate::v1_2::data_structures::representation::element::Element;
+use crate::v1_2::validate::invariant_failed;
 use openehr_base::validate::{InvariantViolation, Validate};
 
 /// The ELEMENT invariant core over the projected presence flags — one source
@@ -24,9 +25,8 @@ pub(crate) fn push_element_invariants(
     // Inv_null_flavour_indicated: `is_null() xor null_flavour = Void`, i.e.
     // exactly one of value / null_flavour is present.
     if has_value == has_null_flavour {
-        out.push(InvariantViolation::here(
-            "Invariant Inv_null_flavour_indicated failed on type ELEMENT",
-        ));
+        let failed = invariant_failed("Inv_null_flavour_indicated", "ELEMENT");
+        out.push(if has_value { failed } else { failed.missing() });
     }
     // Inv_null_reason_valid: a null reason only applies when value is absent.
     if has_null_reason && has_value {

@@ -34,6 +34,8 @@ use openehr_its::rest::generated::ehr::NewContribution;
 use openehr_its::rest::runtime::ApiError;
 use openehr_rm::prelude::Composition;
 
+use ferroehr::service::content::Content;
+
 use crate::negotiate;
 use crate::negotiate::WireFormat;
 use crate::overview::error::RestError;
@@ -142,35 +144,43 @@ pub(crate) async fn web_template(
 /// commit seam takes, driven by the template named in the
 /// `openehr-template-id` header (#6003). FLAT and STRUCTURED text is read once
 /// into the simplified tree, which builds typed RM, with no JSON value of the
-/// document between them (#7295).
+/// document between them (#7295). A draft that lacks what the RM demands is
+/// handed on as the canonical value the tree holds.
 pub(crate) async fn composition_from_simplified(
     state: &AppState,
     headers: &HeaderMap,
     body: &Bytes,
     structured: bool,
-) -> Result<Composition, RestError> {
+) -> Result<Content<Composition>, RestError> {
+    use openehr_sdt::flat::convert::{submitted_composition_from_tree, submitted_rm_from_tree};
+    use openehr_sdt::flat::sim::{flat::parse_flat_text, structured::parse_structured_text};
     let template_id = header_template_id(headers).ok_or_else(missing_template_id)?;
-    if structured {
-        ferroehr::telemetry::conversion::record("structured_to_rm");
-        let tree =
-            openehr_sdt::flat::sim::structured::parse_structured_text(body).map_err(|e| {
-                RestError::from(ApiError::BadRequest(format!(
-                    "invalid STRUCTURED JSON: {e}"
-                )))
-            })?;
-        let wt = web_template(state, &template_id).await?;
-        return tree
-            .inspect(warn_deprecated_suffixes)
-            .and_then(|tree| openehr_sdt::flat::convert::submitted_rm_from_tree(&tree, &wt, &now()))
-            .map_err(|e| flat_input_err(&e));
+    let (conversion, form) = if structured {
+        ("structured_to_rm", "STRUCTURED")
+    } else {
+        ("flat_to_rm", "FLAT")
+    };
+    ferroehr::telemetry::conversion::record(conversion);
+    let tree = if structured {
+        parse_structured_text(body)
+    } else {
+        parse_flat_text(body)
     }
-    ferroehr::telemetry::conversion::record("flat_to_rm");
-    let tree = openehr_sdt::flat::sim::flat::parse_flat_text(body)
-        .map_err(|e| RestError::from(ApiError::BadRequest(format!("invalid FLAT JSON: {e}"))))?;
+    .map_err(|e| RestError::from(ApiError::BadRequest(format!("invalid {form} JSON: {e}"))))?;
     let wt = web_template(state, &template_id).await?;
-    tree.inspect(warn_deprecated_suffixes)
-        .and_then(|tree| openehr_sdt::flat::convert::submitted_rm_from_tree(&tree, &wt, &now()))
-        .map_err(|e| flat_input_err(&e))
+    let tree = tree
+        .inspect(warn_deprecated_suffixes)
+        .map_err(|e| flat_input_err(&e))?;
+    let now = now();
+    match submitted_rm_from_tree(&tree, &wt, &now) {
+        Ok(built) => Ok(Content::Read(built)),
+        Err(_) if crate::overview::committal::may_lack_values(headers) => {
+            submitted_composition_from_tree(&tree, &wt, &now)
+                .map(Content::Lacking)
+                .map_err(|e| flat_input_err(&e))
+        }
+        Err(e) => Err(flat_input_err(&e)),
+    }
 }
 
 /// Logs each datum of a simplified body under the deprecated `|unit` suffix
@@ -188,13 +198,23 @@ fn warn_deprecated_suffixes(tree: &openehr_sdt::flat::sim::SimDocument) {
 
 // ── COMPOSITION: response side ─────────────────────────────────────────────
 
+/// The `406` of a stored COMPOSITION that names no template, which the RM lets
+/// one do and the paths of a Simplified Format cannot do without.
+fn names_no_template() -> RestError {
+    RestError::from(ApiError::NotAcceptable(
+        "this COMPOSITION names no template, so it has no Simplified Format; request it as \
+         application/json"
+            .to_owned(),
+    ))
+}
+
 /// The template id a stored COMPOSITION declares
 /// (`archetype_details/template_id/value`).
 fn composition_template_id(comp: &Value) -> Result<String, RestError> {
     comp.pointer("/archetype_details/template_id/value")
         .and_then(Value::as_str)
         .map(str::to_owned)
-        .ok_or_else(|| internal("composition has no archetype_details/template_id"))
+        .ok_or_else(names_no_template)
 }
 
 /// Render a canonical-JSON COMPOSITION as a FLAT
@@ -279,7 +299,7 @@ pub(crate) fn composition_typed_template_id(comp: &Composition) -> Result<&str, 
         .as_ref()
         .and_then(|ad| ad.template_id.as_ref())
         .map(|t| t.value.as_str())
-        .ok_or_else(|| internal("composition has no archetype_details/template_id"))
+        .ok_or_else(names_no_template)
 }
 
 /// A typed COMPOSITION as FLAT or STRUCTURED text flattened with `wt`, and
@@ -469,15 +489,10 @@ pub(crate) fn guard_non_templated(headers: &HeaderMap) -> Result<(), RestError> 
                 .to_owned(),
         )));
     }
-    if negotiate::resolve_accept(headers, negotiate::CANONICAL, WireFormat::CanonicalJson).is_none()
-    {
-        return Err(RestError::from(ApiError::NotAcceptable(
-            "Simplified Formats are not defined for this resource; supported response \
-             formats: application/json, application/xml"
-                .to_owned(),
-        )));
-    }
-    Ok(())
+    Ok(negotiate::require_acceptable(
+        headers,
+        negotiate::CANONICAL,
+    )?)
 }
 
 /// Whether the request body arrived in a simplified data-instance format
@@ -602,5 +617,14 @@ mod tests {
         );
         assert!(guard_non_templated(&headers(&[("content-type", "application/json")])).is_ok());
         assert!(guard_non_templated(&headers(&[("accept", "application/xml")])).is_ok());
+        for refused in ["text/csv", "application/xml; version=3"] {
+            assert_eq!(
+                guard_non_templated(&headers(&[("accept", refused)]))
+                    .unwrap_err()
+                    .status(),
+                StatusCode::NOT_ACCEPTABLE,
+                "{refused} is refused before anything is stored (Resources.md §XML Format)"
+            );
+        }
     }
 }

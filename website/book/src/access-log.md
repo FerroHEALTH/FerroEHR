@@ -105,7 +105,8 @@ terminology, and in `outcome.description` the step that refused and the
 directive or policy of that step, such as `step 2 (restriction): directive 1
 of EHR_ACCESS 5a1c…::cdr.example.org::2`. This holds for the `404` of an
 opt-out or a restriction too: the response says nothing (EHDS Art. 8), and
-the entry says why. A justified access and an emergency name their
+the entry says why, to a reviewer. The person and their representative see
+that an access was refused, to whom and when, and no reason. A justified access and an emergency name their
 justification with the reason, so the person sees them in their access log
 (EHDS Art. 9 and 11(5)). The EHDS record
 writes the versions the grounds name after the data permit at
@@ -287,18 +288,34 @@ select an action, an outcome or a kind of accessor
 whose subject restricted access answers `404` to a query scoped to it; a
 reviewer reads its log with the EHR in the `WHERE` alone.
 
-The review across EHRs is served under the extensions root,
-`/ferroehr/rest/extensions/v1`. No openEHR ITS-REST release defines this
-resource: it is part of FerroEHR's access-log proposal to openEHR, and it
-follows the ITS-REST 1.1.0 conventions, `offset` and `fetch` paging as the Query
-API's and ISO 8601 date-times.
+A reviewer reads the log across EHRs with the same class and no EHR in the
+`WHERE`, a page at a time with `offset` and `fetch`:
 
-| Method and path | Who | What |
-|---|---|---|
-| `GET /admin/access-log` | a reviewer | Records across EHRs, entries and tombstones. Filters: `ehr_id`, `party_namespace`, `party_type`, `party_id`, `issuer`, `subject`, `request_id`, `from`, `to`, `outcome`, `emergency`; `offset`, `fetch`. Answers `total`, the records the filter selects, and `counts` of the emergency and refused ones among them. |
+```sql
+SELECT l FROM ACCESS_LOG_ENTRY l
+WHERE l/time_recorded/value >= $from AND l/time_recorded/value <= $to
+  AND l/outcome/result/defining_code/code_string = 'refused'
+ORDER BY l/time_recorded/value DESC
+```
 
-The review answers `offset`, `fetch` and `entries`. A parameter it does not take, or a
-value outside its form, is a `400`.
+`EXISTS l/authorisations[kind/defining_code/code_string = 'emergency']/reason`
+keeps the accesses a stated emergency admitted. AQL counts nothing of the log, so
+an application counts the rows of its own query.
+
+A reviewer who looks for one accessor, one login or one request compares its path:
+
+| Looking for | Compare |
+|---|---|
+| the party who accessed | `l/accessor/party/external_ref/id/value`, with `l/accessor/party/external_ref/namespace` and `l/accessor/party/external_ref/type` |
+| the login | `l/accessor/credential/issuer` and `l/accessor/credential/subject` |
+| one request | `l/channel/request_id` |
+| one record | `l/ehr_id/value` |
+
+An entry that was removed, because its retention ended or a law ordered it, leaves
+a tombstone, which is no `ACCESS_LOG_ENTRY`: no query answers it. `ferroehr
+access-log export` writes the log of one EHR with its entries and its
+tombstones, in the order the log holds them. That is the only way to find a removed
+entry, so a reviewer who does not know the EHR cannot find it.
 
 **The caller's authorisation selects the view, and no query widens it.**
 
@@ -313,15 +330,14 @@ value outside its form, is a `400`.
   provider and the party), when, the action and outcome, the items and their
   categories, the purposes and the emergency mark, and leaves out the
   credential, the delegation chain, the binding outcome, the channel, the
-  query text and its digest, the security labels and `other_details`, and the
-  accessor members a
+  query text and its digest, the security labels, `other_details`, the
+  `reason` and `description` of a refusal, and the accessor members a
   [restriction](#restricting-the-subject-view-ehds-art-93) withholds. An entry about a composition held from the person under EHDS Art.
   3(3) is left out until the hold ends, as in the [subject-scoped ITI-81
   read](audit.md#while-a-composition-is-held-from-the-person). A query scoped to any
   other EHR is refused, as every read of it is.
 - The **full view**, each record in its ITS-JSON form, goes to
-  a reviewer: a caller the admin class admits (`admin_role` under RBAC), the
-  same caller `GET /admin/access-log` admits.
+  a reviewer: a caller the admin class admits (`admin_role` under RBAC).
 - Every other caller is refused with `403`. The log has its own access
   control: a clinical grant such as `patient/composition-*.r` or
   `user/composition-*.r` reaches none of it.
@@ -331,7 +347,8 @@ them out with `AND NOT (l/accessor/kind/defining_code/code_string =
 'datasubject' AND l/items/rm_type = 'ACCESS_LOG_RECORD')`. Every read of the log
 writes an access-log entry whose item names the log it read, with the query named
 by its digest, and a refused read writes one too. A
-tombstone keeps no EHR, so a removed entry is read through the review.
+tombstone keeps no EHR: a removed entry is found by [exporting the log of its
+record](#reading-the-access-log-over-its-rest) alone.
 
 ### Restricting the subject view (EHDS Art. 9(3))
 

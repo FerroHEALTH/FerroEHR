@@ -7,6 +7,7 @@
 //! code-set invariants in `validate::terminology`.
 
 use crate::v1_1::data_types::encapsulated::dv_multimedia::DvMultimedia;
+use crate::v1_1::validate::invariant_failed;
 use openehr_base::validate::{InvariantViolation, Validate};
 
 impl DvMultimedia {
@@ -39,14 +40,10 @@ impl DvMultimedia {
 impl Validate for DvMultimedia {
     fn validate_invariants(&self, out: &mut Vec<InvariantViolation>) {
         if !self.is_inline() && !self.is_external() {
-            out.push(InvariantViolation::here(
-                "Invariant Not_empty failed on type DV_MULTIMEDIA",
-            ));
+            out.push(invariant_failed("Not_empty", "DV_MULTIMEDIA").missing());
         }
         if self.integrity_check.is_some() && self.integrity_check_algorithm.is_none() {
-            out.push(InvariantViolation::here(
-                "Invariant Integrity_check_validity failed on type DV_MULTIMEDIA",
-            ));
+            out.push(invariant_failed("Integrity_check_validity", "DV_MULTIMEDIA").missing());
         }
         if self.size < 0 {
             out.push(InvariantViolation::here(

@@ -120,19 +120,6 @@ impl FerroEhrService {
         &self.access_policy
     }
 
-    /// Bring the access policy in force up to date before the request path
-    /// decides anything: a read when a policy write was notified or the
-    /// listener is down, and no database work otherwise.
-    ///
-    /// # Errors
-    /// `service_overloaded` (`503`) when the policy store does not answer.
-    pub async fn refresh_access_policy(&self) -> Result<(), ServiceError> {
-        self.access_policy
-            .refresh_if_stale()
-            .await
-            .map_err(|error| ServiceError::overloaded("the access policy could not be read", error))
-    }
-
     /// Read the newest version and install it when this replica does not hold
     /// it, whatever the listener says.
     ///
@@ -263,7 +250,7 @@ impl FerroEhrService {
         );
         let data = openehr_its::json::to_canonical_json(&policy);
         let contribution_id: Uuid = self.stamp.mint();
-        access_policy::append(
+        let row = access_policy::append(
             &mut tx,
             version,
             &NewVersion {
@@ -277,6 +264,8 @@ impl FerroEhrService {
             },
         )
         .await?;
+        // Rendered before the commit, so a version that does not render is not stored.
+        let written = PolicyVersion::stored(&row, preceding_uid(&row, newest.as_ref()).as_deref())?;
         // NOTE: PostgreSQL 18 NOTIFY (sql-notify) delivers at commit, to every listening replica.
         sqlx::query("SELECT pg_notify($1, $2)")
             .bind(CHANNEL)
@@ -298,10 +287,7 @@ impl FerroEhrService {
         // NOTE: our own design (#5879), the connection goes back before the next read, which
         // would otherwise wait for a second one while every connection is held so.
         drop(conn);
-        self.confirm_written_policy(&heads).await?;
-        let written = self.access_policy_current().await?.ok_or_else(|| {
-            ServiceError::exception("the access policy version just committed does not read")
-        })?;
+        self.confirm_written_policy(&heads).await;
         Ok(written)
     }
 }

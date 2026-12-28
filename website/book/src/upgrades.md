@@ -18,7 +18,7 @@ How to move a running deployment to a new release, and how long a release is sup
   the _previous_ schema for the window in which both versions run: additive
   changes first, destructive changes a release later.
 
-  A 5.x installation is not upgraded: see [Coming from a 5.x release](#coming-from-a-5x-release).
+  A database a version before 6 made is not upgraded: version 6 needs a new, empty one.
 - **Sweep for stale decomposition after a release that changes how content is
   decomposed.** The version body is unaffected and every read serves it
   correctly; what is stale is the decomposed index over it, which a
@@ -101,6 +101,29 @@ How to move a running deployment to a new release, and how long a release is sup
   transaction, and logs how many. A start that stops part way goes on at the next
   one. In a rolling upgrade, load no archive through an old replica once the first
   new one has started: no later start looks for those records.
+- **Take `legal_purposes` out of `[authz.party_binding.patient]`.** The key said
+  which of a person's names `GET {extensions}/ehr/{ehr_id}/subject` showed, and both
+  are gone. The books of v6.0.0-rc17 and v6.0.0-rc18 printed the whole section, so a
+  site that copied it has the key. The server then does not start and names it as an unknown field:
+  delete the line, there is nothing to put in its place. `name`, `birth_date` and
+  `sex` of the same section stay. `ferroehr config check` of the new release finds the
+  key before you switch.
+- **Two endpoints of the extensions are gone.** An application that calls `GET
+  {extensions}/ehr/{ehr_id}/subject` reads the `EHR_STATUS` and asks AQL for the
+  `PERSON` ([whom the record is
+  about](using-the-api/resources.md#whom-the-record-is-about)). One that calls `GET
+  {extensions}/admin/access-log` asks AQL for the entries
+  ([reading the access log](access-log.md#reading-the-access-log-over-its-rest)).
+- **A lift of a restriction or an objection brings its commits back into the change
+  feed.** That holds for a mark set before the upgrade too. A mark that was lifted
+  before it stays missed: a reader that read the record while such a mark stood
+  [reads the record once more](beyond-core/outbox-feed.md#when-events-are-gone). In a
+  rolling upgrade, lift no mark through an old replica.
+- **An audit record from before the upgrade is not found by its request id where it
+  did not name one.** The `AuditEvent` of a read of a party or of an administrative
+  operation now shows its request (`XrequestId`), for the records already stored too.
+  A search by `entity.identifier` with that id finds the ones written since. Every
+  search that found an older record still finds it.
 - **The chart's production overlay asks for a new Secret per cluster from
   v6.0.0-rc17 on.** The serving pod checks the schema on a login of its own, so that it
   no longer holds the migrator's. Before you upgrade with `values-production.yaml`,
@@ -125,7 +148,7 @@ How to move a running deployment to a new release, and how long a release is sup
 
 ## Compositions that lost content through FLAT
 
-FerroEHR up to 5.7.0 and the candidates up to 6.0.0-rc16 could leave content out
+The candidates up to 6.0.0-rc16 could leave content out
 of a FLAT or STRUCTURED read without saying so. A client that read such a
 document, changed something and wrote it back stored a version without that
 content. It happened to:
@@ -233,33 +256,6 @@ does not offer, a node under a name of its own, or the workflow details of an
 action. After the upgrade, a FLAT read of the composition itself gives the answer
 for all of them.
 
-## Coming from a 5.x release
-
-v6 is the first stable release, and no 5.x installation is upgraded to it: a
-v6 installation starts fresh, on a new, empty PostgreSQL 18 or 19 database, and you
-reimport your data into it.
-
-### The viewer's configuration
-
-The viewer of v6 is a new application with a configuration of its own
-([Configuration](viewer/index.md#configuration)). It refuses a file that holds a
-key it does not know, so remove `server.tls`, every other key of `[server]` but
-`trusted_proxies`, and `[telemetry]` from a 5.x file, or the viewer does not
-start.
-
-The viewer no longer ends TLS itself, asks for no client certificate and has no
-`[telemetry]` section, which the viewer of 5.7.0 had (#8108):
-
-- Put a proxy in front of the viewer that ends TLS and, where you need it, asks
-  for the client certificate, and name it in `[server] trusted_proxies`. For
-  Docker the release ships one, the Caddy overlay ([Serve the viewer over
-  HTTPS](installation/https-proxy.md)).
-- Protect the hop from the proxy to the viewer. It is plain HTTP and carries the
-  session cookie and what the pages show, so run the two on one host or on a
-  network that encrypts, such as a service mesh.
-- Set the log with `LOG_FORMAT` and `LOG_LEVEL`. Set no `OTEL_*` variable: a trace
-  would carry the path of each page, and the path of a record holds its EHR id.
-
 ## How long the version you pinned is supported
 
 Plan the upgrade cadence around this:
@@ -273,6 +269,11 @@ Plan the upgrade cadence around this:
   newest release (Art 13(10)), which every user of an earlier release may run
   under the same licence terms. Staying on an older release means running
   without the fix.
+- **The 5.x line has ended with 5.7.0.** No 5.x release follows, not even for a
+  security fault: fixes ship in the 6.0.0 candidates and in 6.0.0, which starts
+  on a new, empty database. A
+  [published advisory](https://github.com/FerroHEALTH/FerroEHR/security/advisories)
+  names what you can do on 5.x.
 - **A fix normally arrives as the next patch** on the current minor, so taking
   it does not oblige you to take new behaviour, but that is the usual case,
   not a promise. Where a fix is only correct alongside a behavioural change,
@@ -321,9 +322,6 @@ changes in a later release once all pods are on the new version. Keep
 PodDisruptionBudget so upgrades and node drains never fully interrupt the API;
 the default `terminationGracePeriodSeconds` covers the binary's shutdown drain.
 Roll back by re-pinning the prior image tag or digest.
-
-A 5.x release is not upgraded to v6: a v6 installation starts fresh and you
-reimport your data ([Coming from a 5.x release](#coming-from-a-5x-release)).
 
 A change anywhere under `config`, `config.files` or `secrets` changes the
 `checksum/config` pod annotation, so `helm upgrade` rolls the pods for a
@@ -402,7 +400,7 @@ The check that closes that gap runs the image against your rendered
 configuration:
 
 ```shell
-FERROEHR_IMAGE=ghcr.io/ferrohealth/ferroehr:6.0.0-rc17 \
+FERROEHR_IMAGE=ghcr.io/ferrohealth/ferroehr:6.0.0-rc18 \
   deploy/helm/ci/boot-check.sh my-values.yaml
 ```
 

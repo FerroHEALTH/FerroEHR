@@ -243,7 +243,8 @@ pub struct AgreementRecord {
 }
 
 /// What a record stands for without naming each: the refusals a summary record
-/// counts with the EHR ids they named, or the parties a query served unnamed.
+/// counts with the EHR ids they named, or the EHRs or parties a query served
+/// unnamed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Summary {
     /// How many refusals the record stands for.
@@ -251,11 +252,15 @@ pub struct Summary {
     /// The EHR ids the refused requests named.
     pub ehr_ids: Vec<String>,
     /// Whether the record is instead of a query that served parties it does not
-    /// name: a `SELECT DISTINCT`, or an aggregate that read more rows than
+    /// name: a `SELECT DISTINCT` that does not select their `uid`, or an aggregate that read more rows than
     /// [`MAX_NAMED_PARTIES`](crate::aql::sql::MAX_NAMED_PARTIES). The count is
     /// then the rows it answered.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub parties_unnamed: bool,
+    /// Whether the record is instead of a `SELECT DISTINCT` that served EHRs
+    /// whose `ehr_id` it does not select. The count is then the rows it answered.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ehrs_unnamed: bool,
 }
 
 /// The binding outcome of one access record, with the fields it needs.
@@ -623,6 +628,7 @@ mod tests {
             count: 12,
             ehr_ids: vec!["e1".to_owned()],
             parties_unnamed: false,
+            ehrs_unnamed: false,
         };
         assert_eq!(
             serde_json::to_value(&summary).ok(),

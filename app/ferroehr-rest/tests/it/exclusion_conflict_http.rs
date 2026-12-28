@@ -332,6 +332,146 @@ async fn only_the_controller_reads_and_writes_the_exclusions() {
     );
 }
 
+/// RM ehr `ehr.adoc`, `EHR.ehr_access` is 1..1: nobody deletes it, so a
+/// gate-keeper takes no exclusion off by a deletion, alone or beside a new
+/// version in one CONTRIBUTION, nor by a draft that drops the settings.
+#[tokio::test]
+async fn a_gate_keeper_takes_no_exclusion_off_by_a_deletion_or_a_draft() {
+    let (_db, pool, svc, app) = Box::pin(app()).await;
+    let (ehr, _) = ehr_with_composition(&app).await;
+    let (nurse, psychiatrist) = (
+        common::basic_person(&pool, "nurse").await,
+        common::basic_person(&pool, "psychiatrist").await,
+    );
+    let ehr_id = ehr.parse().expect("an EHR id");
+    common::commit_access_settings(&svc, ehr_id, settings(&[nurse], &[exclusion(psychiatrist)]))
+        .await;
+    let ehr_json = openehr_its::json::to_canonical_value(
+        &svc.ehr_read(ehr_id).await.expect("the EHR reads").body,
+    );
+    let replacing = |scheme: &Value| {
+        crate::ehr_access_gate::access_contribution_over(&ehr_json, scheme, 2, "nurse")
+    };
+    let open = settings(&[nurse], &[]);
+    let state = |code: &str, name: &str| {
+        let mut state = coded("openehr", code);
+        state["value"] = json!(name);
+        state
+    };
+    let mut deletion = replacing(&open);
+    let member = &mut deletion["versions"][0];
+    member["commit_audit"]["change_type"] = state("523", "deleted");
+    member["lifecycle_state"] = state("523", "deleted");
+    member.as_object_mut().expect("a member").remove("data");
+    let mut beside = deletion.clone();
+    let mut created = replacing(&open)["versions"][0].clone();
+    created["commit_audit"]["change_type"] = state("249", "creation");
+    created
+        .as_object_mut()
+        .expect("a member")
+        .remove("preceding_version_uid");
+    beside["versions"]
+        .as_array_mut()
+        .expect("the members")
+        .push(created);
+    let mut draft = replacing(&Value::Null);
+    draft["versions"][0]["lifecycle_state"] = state("553", "incomplete");
+
+    let path = format!("{BASE}/ehr/{ehr}/contribution");
+    for (case, user, contribution, expected) in [
+        ("a deletion", "nurse", &deletion, StatusCode::CONFLICT),
+        (
+            "the administrator's deletion",
+            "root",
+            &deletion,
+            StatusCode::CONFLICT,
+        ),
+        (
+            "a deletion beside a creation",
+            "nurse",
+            &beside,
+            StatusCode::CONFLICT,
+        ),
+        (
+            "a draft with no settings",
+            "nurse",
+            &draft,
+            StatusCode::FORBIDDEN,
+        ),
+    ] {
+        let mut contribution = contribution.clone();
+        if user == "root" {
+            contribution =
+                serde_json::from_str(&contribution.to_string().replace("\"nurse\"", "\"root\""))
+                    .expect("the contribution of root");
+        }
+        let (status, body) = send(
+            &app,
+            "POST",
+            &path,
+            user,
+            None,
+            Some(("application/json", contribution.to_string())),
+        )
+        .await;
+        assert_eq!(status, expected, "{case}: {body}");
+        assert!(
+            controller_read(&svc, ehr_id).await.contains(REASON),
+            "{case} leaves the exclusion"
+        );
+    }
+    let read = format!("{BASE}/ehr/{ehr}");
+    let (status, body) = send(&app, "GET", &read, "psychiatrist", None, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "still excluded: {body}");
+}
+
+/// An attestation signs a version for the professional who attests it (RM
+/// common master06 §Attestation), so only one who may write the settings
+/// attests an `EHR_ACCESS` version: a gate-keeper does, and neither another
+/// professional who may commit to the EHR nor one who may write the access
+/// policy. The administrator is in `ehr_access_gate`.
+#[tokio::test]
+async fn only_a_writer_of_the_settings_attests_them() {
+    let (_db, pool, svc, app) = Box::pin(app()).await;
+    let (ehr, _) = ehr_with_composition(&app).await;
+    let nurse = common::basic_person(&pool, "nurse").await;
+    let ehr_id = ehr.parse().expect("an EHR id");
+    common::commit_access_settings(&svc, ehr_id, settings(&[nurse], &[])).await;
+    let ehr_json = openehr_its::json::to_canonical_value(
+        &svc.ehr_read(ehr_id).await.expect("the EHR reads").body,
+    );
+    let path = format!("{BASE}/ehr/{ehr}/contribution");
+    for (user, expected) in [
+        ("psychiatrist", StatusCode::FORBIDDEN),
+        ("nurse", StatusCode::CREATED),
+        ("root", StatusCode::FORBIDDEN),
+    ] {
+        let (status, body) = send(
+            &app,
+            "POST",
+            &path,
+            user,
+            None,
+            Some((
+                "application/json",
+                crate::ehr_access_gate::access_attestation(&ehr_json, 2, user).to_string(),
+            )),
+        )
+        .await;
+        assert_eq!(status, expected, "{user}: {body}");
+        assert_eq!(
+            body.contains("gate-keeper"),
+            expected == StatusCode::FORBIDDEN,
+            "{user} is judged as a writer of the settings: {body}"
+        );
+    }
+    let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM vo_attestation")
+        .fetch_one(&pool)
+        .await
+        .expect("the attestations");
+    assert_eq!(kept, 1, "only the writer's attestation is kept");
+}
+
 /// A professional reads its own record as the record's person until it
 /// performs a professional `ROLE`; then the read and the query are refused
 /// `refused-conflict` under the default rule, and a conflict rule naming it

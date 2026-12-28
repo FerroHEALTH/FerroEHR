@@ -90,8 +90,7 @@ Which EHR belongs to which subject is the EHR's own
 `EHR_STATUS.subject.external_ref` (RM ehr §EHR Status), which the `ehr`
 relation promotes to its subject columns on every EHR create and `EHR_STATUS`
 update, so the cohort, the AQL demographic join and the subject lookups all
-read it there. Releases before 5.6.0 kept a third domain, `linkage`, for a
-cross-reference table; v6 creates none of it.
+read it there.
 
 The wire is unaffected. The ITS-REST Demographic API, the RM change-control
 semantics and every version identifier are exactly what they were; only where

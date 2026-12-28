@@ -1,0 +1,130 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+// The invented records AQL leaves out of every list, or whose person has no name to show, each with
+// the subject its status names and that subject's person. No specification governs the stub: our own
+// test design.
+
+import { ARCHIVED_EHR, ARCHIVED_SINCE, ARCHIVED_UNLISTED_EHR } from './archived.ts';
+
+/** One invented person, as much of it as the stub reads. */
+export type Person = {
+    uid: { value: string };
+    identities: { name: { value: string }; details: { items: { value: { value: string } }[] } }[];
+    details: { items: { archetype_node_id: string; value: { value?: string; id?: string; issuer?: string } }[] };
+};
+
+/** What the status of one record says, with the person its subject is. */
+type Apart = {
+    subject: string;
+    namespace: string;
+    queryable: boolean;
+    /** The value of the header that says what holds of the whole record. */
+    notices?: string;
+    person?: { identities: [string, string[]][]; born?: string; sex?: string };
+};
+
+/** An invented record that was joined with another patient's, and whose documents nobody has decided on. */
+export const UNDONE_EHR = 'd9b37c10-5e2a-4f64-8c1b-7a0e3f925d18';
+
+const archived: Omit<Apart, 'subject'> = {
+    namespace: 'example.mrn',
+    queryable: true,
+    notices: `archived=${ARCHIVED_SINCE}`,
+    person: { identities: [['Legal name', ['Quinn Archive']]], born: '1949-05-17', sex: 'Female' },
+};
+
+/** The records, by EHR id. */
+export const APART: Record<string, Apart> = {
+    [ARCHIVED_EHR]: { subject: 'SYN-000-7711', ...archived },
+    [ARCHIVED_UNLISTED_EHR]: { subject: 'SYN-000-7722', ...archived },
+    [UNDONE_EHR]: {
+        subject: 'SYN-000-5118',
+        namespace: 'example.mrn',
+        queryable: true,
+        notices: 'undone-merge=2026-12-14T11:05:00Z',
+        person: { identities: [['Legal name', ['Sasha Joined']]], born: '1971-08-22', sex: 'Male' },
+    },
+    // A record that is not queryable.
+    'f61a7d09-8e2b-4a3c-9d4f-1b6c0e8a5520': {
+        subject: 'SYN-000-6630',
+        namespace: 'example.mrn',
+        queryable: false,
+        person: {
+            identities: [['Legal name', ['Maximiliane-Charlotte van den Bergh-Oosterhuis de la Fontaine-Example']]],
+            born: '1948-09-30',
+            sex: 'Male',
+        },
+    },
+    // A person of several names and no legal one, and one whose name is held in parts.
+    '5b1d7e34-2c90-4a6e-8f13-c7d0a94e2615': {
+        subject: 'SYN-000-2615',
+        namespace: 'example.mrn',
+        queryable: true,
+        person: {
+            identities: [
+                ['Birth name', ['Kim Example']],
+                ['Stage name', ['Kim Sample']],
+            ],
+        },
+    },
+    '9c4f0a28-71be-4d53-b6a9-02e8d5f71b37': {
+        subject: 'SYN-000-1b37',
+        namespace: 'example.mrn',
+        queryable: true,
+        person: { identities: [['Legal name', ['Kim', 'Example']]] },
+    },
+};
+
+/** A `DV_TEXT`. */
+const text = (value: string) => ({ _type: 'DV_TEXT', value });
+
+/** An `ELEMENT` of the node `node`. */
+const element = <T extends object>(node: string, value: T) => ({
+    _type: 'ELEMENT',
+    name: text(node),
+    archetype_node_id: node,
+    value,
+});
+
+/** An `ITEM_TREE` of the node `node`. */
+const tree = <T>(node: string, items: T[]) => ({
+    _type: 'ITEM_TREE',
+    name: text('Tree'),
+    archetype_node_id: node,
+    items,
+});
+
+/** The persons of these records that carry one of the identifiers `ids`. */
+export function personsApart(ids: string[]): Person[] {
+    return Object.values(APART).flatMap(({ subject, namespace, person }, index) =>
+        person === undefined || !ids.includes(subject)
+            ? []
+            : [
+                  {
+                      _type: 'PERSON',
+                      name: text('Patient'),
+                      archetype_node_id: 'openEHR-DEMOGRAPHIC-PERSON.patient.v3',
+                      uid: {
+                          _type: 'OBJECT_VERSION_ID',
+                          value: `5e00dd00-0000-7000-8000-0000000001${String(index).padStart(2, '0')}::synthetic.cdr::1`,
+                      },
+                      identities: person.identities.map(([purpose, names]) => ({
+                          _type: 'PARTY_IDENTITY',
+                          name: text(purpose),
+                          archetype_node_id: 'id6',
+                          details: tree(
+                              'id7',
+                              // The archetype puts a name in full at `id8`; parts stand elsewhere.
+                              names.map((name) => element(names.length === 1 ? 'id8' : 'id9', text(name))),
+                          ),
+                      })),
+                      details: tree('id2', [
+                          ...(person.born ? [element('id4', { _type: 'DV_DATE', value: person.born })] : []),
+                          ...(person.sex ? [element('id5', text(person.sex))] : []),
+                          element('id36', { _type: 'DV_IDENTIFIER', issuer: namespace, id: subject }),
+                      ]),
+                  },
+              ],
+    );
+}

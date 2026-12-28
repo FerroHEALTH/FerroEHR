@@ -27,6 +27,7 @@ use ferroehr::system_log::categories::{AccessedContent, ContentIds};
 use crate::api::RequestParts;
 use crate::extensions::access::authn::{Principal, current_principal};
 use crate::overview::error::RestError;
+use crate::overview::version_id::{if_match_field, require_if_match};
 
 use crate::extensions::access::authn::gates::ScopeRefused;
 use crate::smart::routes;
@@ -62,17 +63,12 @@ async fn composition_template(parts: &RequestParts) -> Option<String> {
     if crate::formats::dispatch::is_simplified_body(h) {
         return crate::formats::dispatch::header_template_id(h);
     }
-    // The same typed decode the commit seam performs, kept for it so the body
-    // is decoded once: the template id comes off `ARCHETYPED.template_id`,
-    // never a JSON pointer a shape change could silently stop matching.
+    // The same decode the commit seam performs, a draft's included, kept for it
+    // so the body is decoded once.
     let composition = crate::api::ehr::composition::canonical(h, &parts.body)
         .await
         .ok()?;
-    let template = composition
-        .archetype_details
-        .as_ref()
-        .and_then(|a| a.template_id.as_ref())
-        .map(|id| id.value.clone());
+    let template = composition.template_id().map(str::to_owned);
     parts.composition.keep(composition);
     template
 }
@@ -115,11 +111,16 @@ fn lookup_error(
 /// The SMART gate of a COMPOSITION write, on the template its body names
 /// (master08 §Resource Scopes, `composition-<templateId>`), checked before
 /// the backend call: `Err(response)` short-circuits the dispatch with a ready
-/// 403/500. A delete's uid is checked here, and its template, the template of
+/// 403/500. An update is held to the template of the version it follows too
+/// ([`followed_template_covered`]). A delete's uid is checked here, and its template, the template of
 /// the version it deletes, on its gate read ([`CompositionScope`], #6271).
 /// Inert without an authenticated principal, which only an unauthenticated
 /// surface lacks.
-pub(crate) async fn pre_check(op: &'static str, parts: &RequestParts) -> Result<(), Response> {
+pub(crate) async fn pre_check(
+    state: &AppState,
+    op: &'static str,
+    parts: &RequestParts,
+) -> Result<(), Response> {
     let Some(row) = operation(op).filter(|row| row.composition == CompositionGate::Write) else {
         return Ok(());
     };
@@ -134,7 +135,44 @@ pub(crate) async fn pre_check(op: &'static str, parts: &RequestParts) -> Result<
             None => smart_composition(&principal, op, None),
         };
     }
-    smart_composition(&principal, op, composition_template(parts).await.as_deref())
+    let template = composition_template(parts).await;
+    smart_composition(&principal, op, template.as_deref())?;
+    if row.verb == Verb::Update {
+        followed_template_covered(state, &principal, op, (parts, template.as_deref())).await?;
+    }
+    Ok(())
+}
+
+/// The SMART gate of an update on the template of the version its `If-Match`
+/// names: the update may name another template (`named`), and its scope covers
+/// both the composition it replaces and the one it writes.
+///
+/// The update commits only on the version `If-Match` names, and a stored
+/// version keeps its template, so nothing moves between this read and the
+/// commit. A scope over every template reads nothing. A version the store
+/// does not hold, or that names no template, is left to the update's own
+/// `404` and `412`.
+async fn followed_template_covered(
+    state: &AppState,
+    principal: &Principal,
+    op: &'static str,
+    (parts, named): (&RequestParts, Option<&str>),
+) -> Result<(), Response> {
+    if smart_composition(principal, op, None).is_ok() {
+        return Ok(());
+    }
+    // The update answers a missing or malformed `If-Match` with its own 400.
+    let Ok(Some(followed)) = if_match_field(&parts.headers) else {
+        return Ok(());
+    };
+    let Ok(followed) = require_if_match(followed) else {
+        return Ok(());
+    };
+    let stored = composition_template_of(state, principal, Some(followed.value())).await?;
+    match stored.as_deref() {
+        Some(stored) if Some(stored) != named => smart_composition(principal, op, Some(stored)),
+        _ => Ok(()),
+    }
 }
 
 /// The SMART `composition-` scope of the running request's principal for

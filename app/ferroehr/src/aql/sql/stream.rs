@@ -102,7 +102,9 @@ impl StreamPlan {
             return false;
         };
         let in_predicate = matches!(ir.sources.get(ehr), Some(Source::Ehr(src))
-            if src.constraint.predicates.iter().any(|p| p.field == EhrField::EhrId && p.op == CompOp::Eq));
+            if src.constraint.predicates.iter().any(|p| p.field == EhrField::EhrId
+                && p.op == CompOp::Eq
+                && p.value.bind().is_some()));
         in_predicate
             || ir
                 .filter
@@ -461,10 +463,10 @@ impl Builder<'_> {
                 )
                 .into());
             };
-            for cond in self.ehr_conds(&e, &src.constraint)? {
+            self.ehr_alias.insert(esid, e);
+            for cond in self.ehr_conds(src.id, &src.constraint)? {
                 self.q.and_where(cond);
             }
-            self.ehr_alias.insert(esid, e);
         }
 
         let group_root = self.stream_root(plan, &root, &v, entry.as_ref())?;

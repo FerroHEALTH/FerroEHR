@@ -172,18 +172,40 @@ impl<T> WriteRequest<T> {
         }
     }
 
+    /// Whether the version may lack mandatory values, by the lifecycle state
+    /// the caller states: `553|incomplete|` and `801|abandoned|` (RM common
+    /// master06 §Incomplete Content, §Abandoned and Inactive States).
+    #[must_use]
+    pub fn may_lack_values(&self) -> bool {
+        self.lifecycle_state
+            .as_deref()
+            .is_some_and(lifecycle::state::may_lack_values)
+    }
+
     /// The same request carrying `f(data)`.
     #[must_use]
     pub fn map<U>(self, f: impl FnOnce(T) -> U) -> WriteRequest<U> {
-        WriteRequest {
-            data: f(self.data),
+        let Ok(mapped) = self.try_map(|data| Ok::<U, std::convert::Infallible>(f(data)));
+        mapped
+    }
+
+    /// The same request carrying `f(data)`.
+    ///
+    /// # Errors
+    /// The refusal of `f`.
+    pub(crate) fn try_map<U, E>(
+        self,
+        f: impl FnOnce(T) -> Result<U, E>,
+    ) -> Result<WriteRequest<U>, E> {
+        Ok(WriteRequest {
+            data: f(self.data)?,
             audit: self.audit,
             lifecycle_state: self.lifecycle_state,
             signature: self.signature,
             attestations: self.attestations,
             preceding: self.preceding,
             tags: self.tags,
-        }
+        })
     }
 }
 

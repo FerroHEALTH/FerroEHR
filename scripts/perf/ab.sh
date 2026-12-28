@@ -10,7 +10,9 @@
 # volumes, seeds the same records and drives the same fixed operation count
 # with the load test (tools/loadtest); the order of the two sides alternates
 # between runs so a runner that slows over the job penalises neither. The
-# verdict is scripts/perf/compare.sh over the medians. No openEHR spec governs
+# verdict is scripts/perf/compare.sh over the medians. After the mix each run
+# takes 60 operations of each kind alone at a fixed rate, reported beside the
+# verdict and never judged (#8471). No openEHR spec governs
 # this: our own design.
 #
 # Usage: scripts/perf/ab.sh <previous-tag> <candidate-image> <candidate-postgres-image> <out-dir>
@@ -92,20 +94,15 @@ measure() {
   fi
   echo "==> run $n: $side ($image)"
   down "$file"
-  # The quickstart from 5.7.0 binds its Basic login to a PERSON through its
-  # ferroehr-provision service (#5006); a side whose file defines it starts it.
-  local -a services=(ferroehr-postgres ferroehr)
-  if grep -qx '  ferroehr-provision:' "$file"; then
-    services+=(ferroehr-provision)
-  fi
   if ! FERROEHR_IMAGE="$image" FERROEHR_POSTGRES_IMAGE="$pg_image" \
-    docker compose -f "$file" up -d --wait --wait-timeout 300 "${services[@]}"; then
+    docker compose -f "$file" up -d --wait --wait-timeout 300 \
+    ferroehr-postgres ferroehr ferroehr-provision; then
     echo "::error::the $side stack did not become healthy" >&2
     docker compose -f "$file" logs ferroehr >&2 || true
     down "$file"
     exit 2
   fi
-  if ! "$loadtest" --base-url "$BASE_URL" --out "$out/$side/run-$n.json"; then
+  if ! "$loadtest" --base-url "$BASE_URL" --alone 60 --out "$out/$side/run-$n.json"; then
     echo "::error::the load test failed against the $side release" >&2
     docker compose -f "$file" logs --tail 200 ferroehr >&2 || true
     down "$file"

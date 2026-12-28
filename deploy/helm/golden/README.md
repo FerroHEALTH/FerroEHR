@@ -22,6 +22,9 @@ without a golden is a render nothing compares.
   § 309 controller: the access-log horizon as `retention_years: 3`; its EHDS
   priority-category map is the audit category admin register, written once the
   server runs).
+- `bridge-hl7v2.yaml` — `ci/bridge-hl7v2-values.yaml` (FerroBRIDGE with its HL7 v2
+  listener open over TLS to one sender outside the cluster, on a Service of its
+  own).
 - `server-tls.yaml` — `ci/server-tls-values.yaml` (`[server.tls]` on, with the
   viewer, FerroBRIDGE and the ServiceMonitor scrape all calling the CDR over
   https and trusting the CA from `service.tls.caExistingSecret`).

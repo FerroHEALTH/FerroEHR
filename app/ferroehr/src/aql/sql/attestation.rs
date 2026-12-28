@@ -21,6 +21,7 @@ use crate::aql::error::{AqlError, SqlError};
 use crate::aql::ir::LeafPath;
 use crate::db::iden::{VersionRow, VoAttestation};
 
+use super::class::Stored;
 use super::coerce::coerce_value;
 use super::elements::filtered;
 use super::expr::{col, derived_col, hot, iden};
@@ -47,6 +48,13 @@ impl Builder<'_> {
             .ok_or_else(|| {
                 SqlError::Unsupported("an attestation path without a bound version".to_owned())
             })?;
+        // No attribute of an ATTESTATION is a data value of any type (RM common §ATTESTATION).
+        if leaf.dated {
+            return Err(SqlError::Unsupported(
+                "a value of any type below an attestation".to_owned(),
+            )
+            .into());
+        }
         let alias = format!("x{}", self.next_ctr());
         let mut sub = Query::select();
         sub.from_as(VoAttestation::Table, iden(alias.as_str()));
@@ -77,7 +85,7 @@ impl Builder<'_> {
         };
         let walk = ItemWalk {
             sub,
-            item: coerce_value(base, mode, leaf.types.names()),
+            item: coerce_value(Stored::whole(base), mode, leaf.types.names()),
             bindings: Vec::new(),
         };
         Ok((walk, alias))

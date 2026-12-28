@@ -34,6 +34,8 @@ export type PatientRow = {
     modifiable: boolean;
     /** Since when the record is archived, whole or in part; its lists leave its archived content out. */
     archivedAt: string | null;
+    /** Since when a merge with another patient is undone while nobody has decided whose its documents are. */
+    undoneMergeSince: string | null;
 };
 
 /** One EHR of the patient list (`views::patients::Row`). */

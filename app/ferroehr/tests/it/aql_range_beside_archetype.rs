@@ -164,6 +164,7 @@ fn a_look_is_taken_where_every_match_is_read() {
     let from = format!("FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o[{NAMED}]");
     let start = "c/context/start_time/value";
     let units = MAGNITUDE.replace("/magnitude", "/units");
+    let value = MAGNITUDE.replace("/magnitude", "/value");
     let kept = "COUNT(o)";
     for (select, filter, order, looked) in [
         (kept, over.clone(), String::new(), 1),
@@ -212,6 +213,13 @@ fn a_look_is_taken_where_every_match_is_read() {
         (
             kept,
             format!("{over} AND {units} = 'kPa'"),
+            String::new(),
+            0,
+        ),
+        // A text that may be a time enters by no index, nor by a range.
+        (
+            kept,
+            format!("{value} matches {{'10:30', 'x'}}"),
             String::new(),
             0,
         ),
@@ -303,6 +311,7 @@ async fn an_entered_statement_answers_the_rows_the_unentered_one_does() {
     let (db, svc) = crate::fixtures::service().await;
     let pool = db.pool();
     let ehr = create_ehr(&svc).await;
+    let mut committed = Vec::new();
     for content in [
         // Only the other archetype's entry is above 100.
         vec![entry(NAMED, 7, None), entry(OTHER, 200, None)],
@@ -318,9 +327,11 @@ async fn an_entered_statement_answers_the_rows_the_unentered_one_does() {
     ] {
         let mut body = timed_composition("cases", &date_time("2026-03-01T10:00:00Z", false), &[]);
         body["content"] = Value::Array(content);
-        svc.create_composition(ehr, uv(&body, "249", None))
+        let case = svc
+            .create_composition(ehr, uv(&body, "249", None))
             .await
             .expect("commit a case");
+        committed.push(case.vo_id.0);
     }
 
     let named = format!("OBSERVATION o[{NAMED}]");
@@ -374,6 +385,32 @@ async fn an_entered_statement_answers_the_rows_the_unentered_one_does() {
                 assert_eq!(plain, [entries.to_string()], "{aql}");
             }
         }
+    }
+
+    // A look counts index rows whoever may read them, and the entered statement
+    // keeps every gate: a restricted composition and a template not read.
+    let mut statements = Statements::of(&format!(
+        "SELECT COUNT(o) FROM EHR e CONTAINS COMPOSITION c CONTAINS {named} \
+         WHERE {MAGNITUDE} > 100"
+    ));
+    sqlx::query("UPDATE clinical.vo_head SET restricted_at = now() WHERE vo_id = $1")
+        .bind(committed[1])
+        .execute(&pool)
+        .await
+        .expect("restrict a composition");
+    let none = ferroehr::aql::sql::composition_reads::CompositionReads::of_patterns(["unread.v1"]);
+    for (gate, entries) in [("a restriction", "4"), ("a scope", "0")] {
+        assert_eq!(
+            answers(&pool, statements.by_archetype()).await,
+            [entries],
+            "{gate}, entered by the archetype"
+        );
+        assert_eq!(
+            answers(&pool, statements.by_value()).await,
+            [entries],
+            "{gate}, entered by the value"
+        );
+        statements.ctx.composition_reads = none.clone();
     }
 }
 

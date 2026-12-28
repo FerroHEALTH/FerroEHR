@@ -17,6 +17,7 @@ use ferroehr::error::ServiceError;
 use ferroehr::service::FerroEhrService;
 use ferroehr::system_log::config::{AuditConfig, StoreConfig};
 use ferroehr::system_log::event::{AuditEvent, EventActionCode, EventOutcome, ObjectClass};
+use ferroehr::system_log::recorder::{WriteRecorder, with_recorder};
 use ferroehr::system_log::sender::{AuditHandle, start};
 use ferroehr::system_log::store::AuditStore;
 use openehr_base::containers::NonEmptyVec;
@@ -90,6 +91,35 @@ async fn an_extract_export_is_withheld_when_its_record_is_rejected() {
     let refused = closed.export_ehr(ehr).await;
     let error = refused.expect_err("the export ran, and its record was rejected");
     assert!(matches!(&error, ServiceError::Unrecorded(_)), "{error}");
+}
+
+/// The controller's commit of access settings holds its record in the commit, so
+/// one whose record is refused stores no version and is never answered as an
+/// error after it was stored.
+#[tokio::test]
+async fn a_settings_commit_whose_record_is_refused_stores_nothing() {
+    let db = testkit::db().await.expect("testkit database");
+    let pools = ferroehr::db::domain::DomainPools::from_shared(&db.pool());
+    let open = FerroEhrService::new(&pools);
+    let ehr = crate::fixtures::create_ehr(&open).await;
+    let versions = open.ehr_access_versions(ehr).await.expect("the versions");
+    let (current, _) = versions.first().expect("a current version");
+    let settings = crate::admin_existence::restricted();
+
+    let (sender, _handle) = rejecting_sender().await;
+    let closed = FerroEhrService::new(&pools).with_audit(sender);
+    with_recorder(
+        WriteRecorder::default(),
+        Box::pin(closed.commit_ehr_access_settings(ehr, current, settings.clone())),
+    )
+    .await
+    .expect_err("its record was rejected");
+    let after = open.ehr_access_versions(ehr).await.expect("the versions");
+    assert_eq!(after.len(), versions.len(), "nothing is stored");
+
+    open.commit_ehr_access_settings(ehr, current, settings)
+        .await
+        .expect("the same settings commit once a record can be written");
 }
 
 /// One stored access-log entry, from the shared example fixture.

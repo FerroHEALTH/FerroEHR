@@ -393,3 +393,46 @@ async fn a_replacement_its_writer_may_not_read_is_answered_as_stored() {
     assert_eq!(header("preference-applied"), Some("return=minimal"));
     assert_eq!(versions(&app, &ehr).await, 3, "the replacement is stored");
 }
+
+/// A gate-keeper's CONTRIBUTION whose settings no longer name them is stored
+/// and answered as stored, though they may not read it back (ITS-REST overview
+/// `Requests_and_responses.md` §HTTP status codes, `201`).
+#[tokio::test]
+async fn a_contribution_its_writer_may_not_read_is_answered_as_stored() {
+    let (_db, pool, svc, app) = Box::pin(app()).await;
+    let (ehr, vo) = new_ehr(&app).await;
+    let nurse = common::basic_person(&pool, "nurse").await;
+    let root = common::basic_person(&pool, "root").await;
+    common::commit_access_settings(
+        &svc,
+        ehr.parse().expect("an EHR id"),
+        common::access_settings("open", &[nurse]),
+    )
+    .await;
+    let set = crate::ehr_access_gate::access_contribution_over(
+        &json!({ "ehr_access": { "id": { "value": vo } } }),
+        &common::access_settings("open", &[root]),
+        2,
+        "nurse",
+    );
+    let uri = format!("{BASE}/ehr/{ehr}/contribution");
+    let request = common::req("POST", uri.clone())
+        .auth(credential("nurse"))
+        .prefer_representation()
+        .json(set.to_string())
+        .build();
+    let (status, headers, said) = common::send(&app, request).await;
+    assert_eq!(status, StatusCode::CREATED, "{said}");
+    assert_eq!(headers["preference-applied"], "return=minimal");
+    let uid = common::etag_uid(&headers);
+    assert!(
+        headers[header::LOCATION]
+            .to_str()
+            .is_ok_and(|at| at.ends_with(&format!("{uri}/{uid}"))),
+        "{headers:?}"
+    );
+    assert_eq!(versions(&app, &ehr).await, 3, "one version is stored");
+    let uri = format!("{uri}/{uid}");
+    let (status, said) = send(&app, "GET", &uri, "nurse", None, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{said}");
+}

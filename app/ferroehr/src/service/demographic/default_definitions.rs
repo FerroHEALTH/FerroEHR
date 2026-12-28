@@ -16,21 +16,22 @@
 //!
 //! A stored one stays as it is, with one exception: a text a former release
 //! shipped under the same id, on record in `deploy/definitions/former.sha256`,
-//! gives way to the one this release ships, which only adds to it. A
-//! deployment's own text is never touched. After that
-//! they are ordinary definitions, uploaded, versioned and replaced through the
+//! gives way to the one this release ships. A deployment's own text is never
+//! touched. After that they are ordinary definitions, uploaded, versioned and replaced through the
 //! definition API. No openEHR spec governs seeding definitions: our own design.
 
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
 use crate::service::definition::load::{Loaded, SourceFormat};
 
-/// The texts former releases shipped under an id whose definition has gained
-/// something since, as `sha256sum` lines of the text and its file name.
+/// The texts former releases shipped under an id whose definition has changed
+/// since, as `sha256sum` lines of the text and its file name.
 ///
-/// A text is listed only when everything valid under it is valid under the
-/// present one, so no stored party becomes invalid by the change (openEHR AM
-/// Identification §4.4.3 calls such a change non-breaking).
+/// A text is listed when everything valid under it is valid under the present
+/// one (openEHR AM Identification §4.4.3 calls such a change non-breaking), or
+/// when the present one only refuses what no reader of the party looks at, such
+/// as a second name of an access role (#8407). A party stored with that stays
+/// readable and keeps what it grants; its next version is held to the present text.
 const FORMER: &str = include_str!("../../../../../deploy/definitions/former.sha256");
 
 /// What the seed did with one default definition.
@@ -95,7 +96,7 @@ impl FerroEhrService {
         tracing::info!(
             definition = id,
             "a former release shipped the stored definition: it is replaced by the one this \
-             release ships, which only adds to it"
+             release ships"
         );
         Ok(Seeded::Replaced(file.to_owned()))
     }

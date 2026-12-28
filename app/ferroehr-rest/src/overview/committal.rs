@@ -110,6 +110,17 @@ pub(crate) fn write_request<T>(
     Ok(request)
 }
 
+/// Whether the lifecycle state the committal headers state lets the version lack
+/// mandatory values ([`WriteRequest::may_lack_values`]); headers that do not
+/// read state none, and [`write_request`] words their refusal.
+pub(crate) fn may_lack_values(headers: &HeaderMap) -> bool {
+    collect_attrs(headers).is_ok_and(|mut attrs| {
+        let mut request = WriteRequest::new(());
+        request.lifecycle_state = attrs.swap_remove("lifecycle_state.code_string");
+        request.may_lack_values()
+    })
+}
+
 /// Overlays already-collected committal attributes onto the two halves of a
 /// commit envelope.
 ///

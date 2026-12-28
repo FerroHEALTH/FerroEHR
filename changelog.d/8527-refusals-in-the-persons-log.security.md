@@ -1,0 +1,1 @@
+- **The person's view of the access log gives no reason of a refusal.** The person and their representative see that an access was refused, to whom and when, without `outcome.reason` and `outcome.description`; a reviewer reads the whole entry. A query of the person that reads or tests either path finds it absent. (GHSA-3wrg-mwff-8x6m)

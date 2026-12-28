@@ -36,6 +36,16 @@ v3.0.0 and changes nothing else, so every patient under it stays valid. The
 texts former releases shipped are in `../former.sha256`, and boot replaces
 them.
 
+v3.0.0 states in `term_bindings` what its sex codes mean in FHIR R4
+`administrative-gender` (<http://hl7.org/fhir/R4/codesystem-administrative-gender.html>),
+which the patient identity feed reads (FerroEHR#8369): `at10` is `male`
+("Male.") and `at11` is `female` ("Female."). The binding is FerroEHR's own;
+the CKM source has none. The other two have no equal and no binding: `other` is
+"Other.", which says less than "Intersex or indeterminate" (`at12`), and
+`unknown` is "Unknown.", where `at13` covers a sex that was given but
+inadequately described. A binding constrains nothing, so every patient
+under v3.0.0 stays valid.
+
 Removing a node makes data valid under the former version invalid, a
 breaking change, so the major version moves each time (AM Overview,
 Semantic Overview: "different major versions are considered different

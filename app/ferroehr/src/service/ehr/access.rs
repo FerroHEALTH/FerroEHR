@@ -154,43 +154,13 @@ impl FerroEhrService {
             &audit,
             (
                 vec![(audit.clone(), initial_ehr_access_change())],
-                Vec::new(),
-                None,
+                &crate::versioning::change::set::Listed::default(),
             ),
+            (Vec::new(), None),
             &self.signing_ctx(),
         )
         .await?;
         Ok(())
-    }
-
-    /// Commits the default `EHR_ACCESS`, with no settings, for every EHR that
-    /// holds none, each in its own transaction, and returns how many it
-    /// restored.
-    ///
-    /// `EHR.ehr_access` is 1..1 (RM ehr `ehr.adoc` invariant
-    /// `Ehr_access_valid`); an EHR is left without one only when a migration
-    /// drops settings of a scheme the server does not keep, so a boot finds
-    /// none on every other occasion.
-    ///
-    /// # Errors
-    /// The storage read errors and the commit's write errors.
-    pub async fn restore_default_ehr_access(&self) -> Result<usize, ServiceError> {
-        let missing = crate::storage::version_repo::ehr_access::ehrs_without_ehr_access(&self.pool)
-            .await
-            .map_err(ServiceError::from)?;
-        for ehr_id in &missing {
-            let mut conn = crate::db::acquire::acquire(&self.pool).await?;
-            let mut tx = sqlx::Connection::begin(&mut *conn).await?;
-            self.commit_default_ehr_access(&mut tx, *ehr_id, "EHR_ACCESS restored at boot")
-                .await?;
-            // NOTE: our own design (#5762), the boot-time restore, which runs outside any request.
-            tx.commit().await?;
-            self.invalidate_ehr_access(*ehr_id).await;
-        }
-        if !missing.is_empty() {
-            tracing::info!(restored = missing.len(), "default EHR_ACCESS restored");
-        }
-        Ok(missing.len())
     }
 
     /// Read the EHR's projected `EHR_ACCESS` settings and its subject (the
@@ -326,12 +296,14 @@ impl FerroEhrService {
     /// Writing the Settings). The controller's current exclusions and marking
     /// are carried into each `EHR_ACCESS` version of `changes` such a caller
     /// commits without them ([`crate::service::ehr::access_exclusions::carry`]).
+    /// A CONTRIBUTION that only attests a version (`666|attestation|`) holds no
+    /// change and is judged on who may write alone.
     ///
     /// # Errors
     /// [`ServiceError::Forbidden`] (`403`) for a caller who is neither an
-    /// administrator nor a gate-keeper of the current settings, or who
-    /// changes the marking or the exclusions, and the storage error of the
-    /// read.
+    /// administrator nor a gate-keeper of the current settings, who changes
+    /// the marking or the exclusions, or who writes over a deleted version,
+    /// and the storage error of the read.
     pub(in crate::service) async fn check_ehr_access_writer(
         &self,
         tx: &mut PgConnection,
@@ -342,13 +314,27 @@ impl FerroEhrService {
         if caller.administrator() {
             return Ok(());
         }
+        // NOTE: our own design, the version judged is the one replaced: no other commit
+        // lands between this read and the write.
+        crate::storage::version_repo::import::lock_containers(
+            tx,
+            changes
+                .iter()
+                .filter_map(|(_, change)| change.target_vo_id()),
+        )
+        .await?;
         let body =
             crate::storage::version_repo::ehr_access::current_ehr_access_body(tx, ehr_id).await?;
         let stored: Option<Value> = body
             .map(|body| serde_json::from_str(&body))
             .transpose()
             .map_err(|e| ServiceError::internal("read a stored EHR_ACCESS body", e))?;
-        let current = stored.as_ref().and_then(EhrAccessSettings::held_or_read);
+        // NOTE: RM ehr `ehr.adoc`, `ehr_access` is 1..1, so a deleted one hides what it ended
+        // and is held closed: only the controller commits the next version.
+        let current = match &stored {
+            Some(stored) => EhrAccessSettings::held_or_read(stored),
+            None => Some(EhrAccessSettings::HeldClosed),
+        };
         caller.may_write(current.as_ref())?;
         let marking = stored
             .as_ref()
@@ -576,7 +562,7 @@ pub(in crate::service) fn initial_ehr_access() -> EhrAccess {
 /// class, so a version that spells the stored marking with or without its
 /// optional `_type` members carries it unchanged; a value that does not read
 /// is compared as it is written.
-fn same_marking(written: Option<&Value>, stored: Option<&Value>) -> bool {
+pub(super) fn same_marking(written: Option<&Value>, stored: Option<&Value>) -> bool {
     use openehr_rm::draft::access_control::access_control::confidentiality_marking::ConfidentialityMarking;
     // NOTE: our own design, a marking that does not read is no class to compare, so it is
     // compared as written, which refuses any change to it.

@@ -258,3 +258,65 @@ async fn a_record_names_the_stored_subject_over_the_resolvers() {
         );
     }
 }
+
+/// Whether an entity of `resource` is identified by `value`.
+fn names(resource: &Value, value: &str) -> bool {
+    resource["entity"].as_array().is_some_and(|entities| {
+        entities
+            .iter()
+            .any(|entity| entity["what"]["identifier"]["value"] == value)
+    })
+}
+
+/// The request id `resource` names (BALP `entity:transaction`).
+fn request_of(resource: &Value) -> Value {
+    resource["entity"]
+        .as_array()
+        .expect("entities")
+        .iter()
+        .find(|entity| entity["type"]["code"] == "XrequestId")
+        .expect("the record names its request")["what"]["identifier"]["value"]
+        .clone()
+}
+
+/// The operation record of a restriction of one document names the document,
+/// the EHR and the patient, and shares its request with the record of the act
+/// (#8365).
+#[tokio::test]
+async fn a_restriction_of_one_document_names_its_record_in_both_records() {
+    let (_db, _pool, app, ehr) = app().await;
+    let (status, body) = common::send_body(&app, get(&format!("/ehr/{ehr}/ehr_status"))).await;
+    assert_eq!(status, StatusCode::OK, "EHR_STATUS: {body}");
+    let status_uid = serde_json::from_str::<Value>(&body).expect("status json")["uid"]["value"]
+        .as_str()
+        .expect("uid")
+        .to_owned();
+    let vo = status_uid.split("::").next().expect("an object id");
+    let (status, body) = common::send_body(
+        &app,
+        Request::post(common::full("/admin/restriction"))
+            .header(header::AUTHORIZATION, common::basic_credential(USER))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                serde_json::json!({ "ehr_id": ehr, "vo_id": vo, "ground": "gdpr-18-1-a" })
+                    .to_string(),
+            ))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "restriction: {body}");
+
+    let restricted = format!("restriction:{vo}");
+    let records = retrieved(&app, 2, |r| names(r, &restricted)).await;
+    assert_eq!(records.len(), 2, "the act and its operation: {records:?}");
+    let operation = records
+        .iter()
+        .find(|r| has_operation(r, "admin_restrict_processing"))
+        .expect("the operation's record");
+    assert!(names(operation, &ehr), "it names the EHR: {operation}");
+    assert!(
+        names(operation, SUBJECT),
+        "it names the patient: {operation}"
+    );
+    assert_eq!(request_of(&records[0]), request_of(&records[1]));
+}

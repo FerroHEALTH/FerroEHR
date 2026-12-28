@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The boot refusal of a database that carries a retired migration set: the
-//! first storage generation, or the v5 history the v6.0.0 baseline replaced.
+//! The boot refusal of a database that a version before 6 made, whose migration
+//! sets the v6.0.0 baseline replaced.
 //!
 //! No openEHR spec governs migration bookkeeping: our own design.
 
@@ -10,23 +10,12 @@ use sqlx::PgConnection;
 
 use crate::db::DbError;
 
-/// The release line a retired migration set belongs to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum RetiredRelease {
-    /// The first storage generation, which the storage rewrite replaced.
-    FirstGeneration,
-    /// The v5 sets, which the v6.0.0 baseline replaced.
-    V5,
-}
-
 /// One retired migration set: the schema it ran in, and how to recognise its
 /// bookkeeping.
 #[derive(Debug, Clone, Copy)]
 struct RetiredSet {
     /// The schema the retired set ran in.
     schema: &'static str,
-    /// The release line the set belongs to, which picks the refusal.
-    release: RetiredRelease,
     /// The description sqlx recorded for that set's version 1, when a later
     /// set reused the schema name; `None` when this build owns no set of that
     /// name and any bookkeeping in it is the signature.
@@ -38,64 +27,47 @@ struct RetiredSet {
 }
 
 /// The retired migration sets, which this build does not migrate and cannot
-/// read: a database that carries one is refused at boot with the way
-/// forward (#6139).
+/// read: a database that carries one is refused at boot (#6139).
 ///
 /// Where a schema name survives (`ext`, `audit`, `clinical`, `party`), the
 /// signature is the description of the set's migration version 1, the one
 /// row a set can never lack. For `ehr`, `demographic` and `linkage`, which
-/// this build owns no set for, any bookkeeping table is the signature. The
-/// first generation's `linkage` is listed first, so its signature picks its
-/// own refusal.
+/// this build owns no set for, any bookkeeping table is the signature.
 const RETIRED_SETS: &[RetiredSet] = &[
     RetiredSet {
         schema: "ehr",
-        release: RetiredRelease::FirstGeneration,
         first_description: None,
     },
     RetiredSet {
         schema: "demographic",
-        release: RetiredRelease::FirstGeneration,
         first_description: None,
     },
     RetiredSet {
         schema: "ext",
-        release: RetiredRelease::FirstGeneration,
         first_description: Some("openehr functions"),
     },
     RetiredSet {
-        schema: "linkage",
-        release: RetiredRelease::FirstGeneration,
-        first_description: Some("baseline"),
-    },
-    RetiredSet {
         schema: "audit",
-        release: RetiredRelease::FirstGeneration,
         first_description: Some("baseline"),
     },
     RetiredSet {
         schema: "ext",
-        release: RetiredRelease::V5,
         first_description: Some("schema and roles"),
     },
     RetiredSet {
         schema: "clinical",
-        release: RetiredRelease::V5,
         first_description: Some("schema and grants baseline"),
     },
     RetiredSet {
         schema: "party",
-        release: RetiredRelease::V5,
         first_description: Some("schema and grants baseline"),
     },
     RetiredSet {
         schema: "audit",
-        release: RetiredRelease::V5,
         first_description: Some("schema and roles"),
     },
     RetiredSet {
         schema: "linkage",
-        release: RetiredRelease::V5,
         first_description: None,
     },
 ];
@@ -103,7 +75,7 @@ const RETIRED_SETS: &[RetiredSet] = &[
 /// Refuse a database that carries a retired migration set.
 ///
 /// Left to itself the sequence would create this build's schemas beside the old
-/// ones, or apply its baseline over a v5 schema, and serve an empty or broken
+/// ones, or apply its baseline over one of them, and serve an empty or broken
 /// repository with the operator's data unreachable in the same database.
 ///
 /// The signature is [`RETIRED_SETS`]: bookkeeping in a schema this build owns
@@ -142,12 +114,7 @@ pub(super) async fn guard(conn: &mut PgConnection) -> Result<(), DbError> {
             }
         };
         if retired {
-            return Err(match set.release {
-                RetiredRelease::FirstGeneration => {
-                    DbError::FirstGenerationDatabase { schema: set.schema }
-                }
-                RetiredRelease::V5 => DbError::V5Database { schema: set.schema },
-            });
+            return Err(DbError::BeforeVersion6 { schema: set.schema });
         }
     }
     Ok(())

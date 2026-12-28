@@ -11,6 +11,7 @@
 use serde_json::{Value, json};
 
 use ferroehr::error::ServiceError;
+use ferroehr::error::refusal::Invalid;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::definition::load::{Loaded, SourceFormat};
 use ferroehr::service::demographic::default_definitions::Seeded;
@@ -18,9 +19,11 @@ use ferroehr::service::demographic::template::TemplateFit;
 use ferroehr::service::demographic::types::PartyKind;
 
 use crate::patient_index::{NATIONAL, PATIENT, identifier, patient, revise};
-use crate::policy_fixtures::{as_admin, create, granting};
+use crate::policy_fixtures::{as_admin, create, granting, of_client};
+use crate::policy_parties::{self, AGENT, body, mapped};
 
-/// Each text a former release shipped, with the release that began to.
+/// Each text a former release shipped that has no place for a death, with the
+/// release that began to.
 const FORMER: [(&str, &str); 2] = [
     (
         "v6.0.0-rc1",
@@ -31,6 +34,10 @@ const FORMER: [(&str, &str); 2] = [
         include_str!("former_definitions/patient.v3.0.0-rc10.adls"),
     ),
 ];
+
+/// The text of v6.0.0-rc17, which has a place for a death and says nothing of
+/// what its sex codes mean.
+const BEFORE_BINDINGS: &str = include_str!("former_definitions/patient.v3.0.0-rc17.adls");
 
 /// A replica over `db`, before its boot seeds the definitions.
 fn replica(db: &testkit::TestDb) -> FerroEhrService {
@@ -207,22 +214,141 @@ async fn two_servers_that_boot_together_replace_the_text_once() {
     }
 }
 
+/// Each access role and the system agent this release ships, by its id, with the
+/// text the release candidates up to v6.0.0-rc17 shipped, which states no
+/// occurrences for the name.
+fn unbounded_names() -> Vec<(&'static str, String)> {
+    ferroehr::party_binding::policy::DEFINITIONS
+        .iter()
+        .filter_map(|(file, text)| {
+            let (before, after) = text.split_once("PARTY_IDENTITY[")?;
+            let after = after.replacen(" occurrences matches {0..1}", "", 1);
+            let id = file.strip_suffix(".adls")?;
+            Some((id, format!("{before}PARTY_IDENTITY[{after}")))
+        })
+        .collect()
+}
+
+/// A second name is refused once the present text is stored. A role and an agent
+/// that hold two already stay readable, and the role keeps what it grants until
+/// its next version, which states one.
+#[tokio::test]
+async fn an_access_role_and_the_agent_take_one_name() {
+    let (db, svc) = mapped().await;
+    let former = unbounded_names();
+    assert_eq!(former.len(), 6, "the agent and five versions of a role");
+    for (id, text) in &former {
+        sqlx::query("UPDATE adl2_artefact SET adl = $2 WHERE hrid = $1")
+            .bind(id)
+            .bind(text)
+            .execute(&db.pool())
+            .await
+            .expect("the store of a former release");
+    }
+    let named_twice = |mut body: Value| {
+        let name = body["identities"][0].clone();
+        body["identities"]
+            .as_array_mut()
+            .expect("the names")
+            .push(name);
+        body
+    };
+    let one_name = body("agent", &[]);
+    let agent = named_twice(one_name.clone());
+    let (agent_vo, agent_uid) =
+        policy_parties::as_admin(policy_parties::create(&svc, PartyKind::Agent, &agent))
+            .await
+            .expect("the former text takes two names");
+    let one_role = body("system-client-role", &[(AGENT, agent_vo)]);
+    let role = named_twice(one_role.clone());
+    let (role_vo, role_uid) =
+        policy_parties::as_admin(policy_parties::create(&svc, PartyKind::Role, &role))
+            .await
+            .expect("the former text takes two names");
+    let granted = of_client(&svc, "lab-relay").await.grants().len();
+    assert!(granted > 0, "the role grants");
+
+    let seeded = svc
+        .seed_default_definitions()
+        .await
+        .expect("the next boot seeds");
+    for (id, _) in &former {
+        assert!(
+            seeded.contains(&Seeded::Replaced(format!("{id}.adls"))),
+            "{id}: {seeded:?}"
+        );
+    }
+
+    for (kind, vo, uid, two, one) in [
+        (PartyKind::Agent, agent_vo, agent_uid, agent, one_name),
+        (PartyKind::Role, role_vo, role_uid, role, one_role),
+    ] {
+        let read = as_admin(svc.party_get(kind, crate::fixtures::at(&uid), None))
+            .await
+            .map(|(read, _)| read)
+            .expect("the stored party reads")
+            .into_value_response()
+            .expect("the stored body parses")
+            .body;
+        assert_eq!(read["identities"], two["identities"], "as it was");
+        assert_eq!(of_client(&svc, "lab-relay").await.grants().len(), granted);
+        let update = |body: Value| {
+            let (svc, uid) = (&svc, &uid);
+            async move {
+                policy_parties::as_admin(policy_parties::update(svc, kind, vo, uid, &body)).await
+            }
+        };
+        let refused = update(two).await.expect_err("a second name is refused");
+        assert!(
+            matches!(
+                &refused,
+                ServiceError::Unprocessable {
+                    kind: Invalid::Content,
+                    ..
+                }
+            ),
+            "a party that breaks its template is refused as content: {refused:?}"
+        );
+        let said = refused.message();
+        assert!(
+            said.contains("/identities[") && said.contains("found 2, expected at most 1"),
+            "{refused:?}"
+        );
+        update(one).await.expect("one name is taken");
+    }
+}
+
 /// The record of the former texts holds each of them, under a definition this
 /// release carries and never the text it carries now.
 #[test]
 fn the_record_of_former_texts_is_the_texts_former_releases_shipped() {
     let record = include_str!("../../../../deploy/definitions/former.sha256");
+    let line = |text: &str, id: &str| {
+        let digest = crate::access_log_store::sha256_hex(text);
+        format!("{digest}  {id}.adls")
+    };
     let expected: Vec<String> = FORMER
         .iter()
-        .map(|(_, text)| {
-            format!(
-                "{}  {PATIENT}.adls",
-                crate::access_log_store::sha256_hex(text)
-            )
-        })
+        .map(|(_, text)| *text)
+        .chain([BEFORE_BINDINGS])
+        .map(|text| line(text, PATIENT))
+        .chain(unbounded_names().iter().map(|(id, text)| line(text, id)))
         .collect();
-    assert_eq!(record.lines().collect::<Vec<_>>(), expected);
-    assert!(!record.contains(&crate::access_log_store::sha256_hex(shipped())));
+    let sorted = |mut lines: Vec<String>| {
+        lines.sort_unstable();
+        lines
+    };
+    assert_eq!(
+        sorted(record.lines().map(str::to_owned).collect()),
+        sorted(expected)
+    );
+    let present = ferroehr::party_binding::policy::DEFINITIONS
+        .iter()
+        .map(|(_, text)| *text)
+        .chain([shipped()]);
+    for text in present {
+        assert!(!record.contains(&crate::access_log_store::sha256_hex(text)));
+    }
 }
 
 /// A death with its time, with its day alone, and with no date at all fits; a
@@ -267,4 +393,41 @@ async fn a_patient_holds_a_death_as_far_as_it_is_known() {
         !matches!(refused, Ok(TemplateFit::Complete)),
         "a date alone does not say that the patient died: {refused:?}"
     );
+}
+
+/// A store of the last release takes the text that says what the sex codes
+/// mean, and a patient committed before it stays as it is (#8369).
+#[tokio::test]
+async fn a_store_of_the_last_release_learns_what_the_sex_codes_mean() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = granting(replica(&db)).await;
+    sqlx::query("UPDATE adl2_artefact SET adl = $2 WHERE hrid = $1")
+        .bind(PATIENT)
+        .bind(BEFORE_BINDINGS)
+        .execute(&db.pool())
+        .await
+        .expect("the store of the former release");
+    let mut body = known();
+    body["details"]["items"]
+        .as_array_mut()
+        .expect("the details have items")
+        .push(element(
+            "id5",
+            &json!({ "_type": "DV_CODED_TEXT", "value": "Female",
+                "defining_code": { "_type": "CODE_PHRASE",
+                    "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "local" },
+                    "code_string": "at11" } }),
+        ));
+    let (vo, uid) = create(&svc, PartyKind::Person, &body)
+        .await
+        .expect("a patient of the former release");
+    assert_eq!(
+        seeded(&svc).await,
+        Seeded::Replaced(format!("{PATIENT}.adls"))
+    );
+    assert_eq!(
+        fit(&svc, &body).await.expect("the present text takes it"),
+        TemplateFit::Complete
+    );
+    revise(&svc, vo, &uid, &body).await;
 }

@@ -120,55 +120,58 @@ Precondition Failed** with the current version id in `ETag`.
 
 ### Whom the record is about
 
-`EHR_STATUS` names the subject by a reference and holds no name, and the
-demographic API opens every party to whoever may use it. To show whose record is
-open, FerroEHR answers it for one EHR through its own extension; no openEHR
-operation governs it:
+`EHR_STATUS` names the subject by a reference, an id in a namespace, and holds no
+name. When the reference is one of a `PERSON` of this server, AQL answers that
+`PERSON`. The reference is the `PERSON`'s own id, or an identifier the `PERSON`
+carries, whose `issuer` is the namespace:
 
-```shell
-curl -u ferroehr:ferroehr \
-  http://localhost:8080/ferroehr/rest/extensions/v1/ehr/$EHR_ID/subject
+```sql
+SELECT p FROM PERSON p WHERE p/uid/value LIKE $person
+SELECT p FROM PERSON p
+WHERE p/details/items/value/id = $subject_id
+  AND p/details/items/value/issuer = $subject_namespace
 ```
 
-```json
-{ "ehr_id": "7d44b88c-4199-4bad-97dc-d78268e01398",
-  "is_queryable": true, "is_modifiable": true,
-  "subject_id": "****1398", "subject_namespace": "demographic",
-  "name": "Ada Voorbeeld", "birth_date": "1971-03-04", "sex": "Female" }
+`$person` is the id followed by `::*`.
+
+Always compare the issuer. Hospital number 1234567 of one issuer and
+1234567 of another are two persons, and a query on the number alone shows the name of
+the wrong one. The two conditions of the query can also be met by two identifiers of one
+person, so check in the answer that one identifier holds both. If two persons are
+left, the reference tells neither: show no name.
+
+The names are in `PERSON.identities`, and the archetype of the `PERSON` says where a
+date of birth and a sex are. A person can hold several names, each with its
+purpose: show the legal one, or say that there are several.
+
+### What holds of the whole record
+
+The two answers that open a record, `GET /ehr/{ehr_id}` and `GET
+/ehr/{ehr_id}/ehr_status`, tell in the header `ferroehr-notices` what an
+application has to show on every page of it, each with since when:
+
+```http
+ferroehr-notices: archived=2026-12-20T08:30:00Z, undone-merge=2026-12-21T10:15:00Z
 ```
 
-Whoever may read the EHR's `EHR_STATUS` gets the answer, and anyone else gets
-the refusal of that read: the same role, SMART scope, access evaluator and
-restriction of processing decide. The subject id shows its last four characters
-only. `name`, `birth_date` and `sex` are read from the subject's `PERSON` at
-the paths of
-[`[authz.party_binding.patient]`](../installation/config-authz.md#the-party-mapping),
-and are left out when this server has none to show. The `PERSON` is the one
-`EHR_STATUS.subject` names by id, or the one that declares the subject as a
-record subject. `archived_at`
-says since when the EHR is [archived](../operations-admin-apis.md#archiving), and
-is absent when it is not: a query leaves archived content out, so an empty answer
-does not mean an empty record. The read is in the
-EHR's access log under the caller, and the `PERSON` it showed has a record of
-its own.
+- `archived`: the EHR is [archived](../operations-admin-apis.md#archiving), whole or
+  in part. A query leaves archived content out, so an empty answer does not mean
+  an empty record.
+- `undone-merge`: a merge of this patient with another person was undone, and
+  nobody has decided yet whose the documents written meanwhile are. Tell a
+  clinician who opens the record: "This record was joined with another patient's for
+  a while. Documents from that time may belong to someone else. Check them with
+  the patient before you rely on them."
 
-A `PERSON` of another template, such as an employee who is a patient too, gives
-its name alone, read from `PARTY.identities`, where the reference model keeps the
-names of a party. FerroEHR takes the only identity, or of several the only one
-whose purpose is one of `legal_purposes`, `legal` and `legal name` by default.
-The name is that identity's only text, or the one text that holds all the others,
-as a full name holds the given and the family name. Of several names at the path
-of the patient template the legal one is taken too. A name these rules do not
-settle is never guessed: the answer then carries `name_unknown`, `several` for
-several names and no single legal one, `parts` for a name of which only parts are
-held. No openEHR specification says which name to show; the rules are our own
-design.
+The header is absent when neither holds. Whoever may read the answer gets it, and it
+names nobody. The path, the body and the statuses are those of ITS-REST; the
+header is our own design.
 
-A person can have more than one EHR, as after a merge at the patient index.
-`other_ehrs` then lists the ids of the others that the caller may read, and is
-absent when there is none to tell: an EHR the caller may not read leaves nothing
-in the answer. `GET /ehr?subject_id=…&subject_namespace=…` still answers the one
-EHR whose `EHR_STATUS` names the reference, and names each other one in a header:
+### The other records of a person
+
+A person can have more than one EHR, as after a merge at the patient index. `GET
+/ehr?subject_id=…&subject_namespace=…` answers the one EHR whose `EHR_STATUS` names
+the reference, and names each other one the caller may read in a header:
 
 ```http
 Link: </ferroehr/rest/openehr/v1/ehr/2f0a9f0e-6f0b-4b43-8a55-3c6b1c0f7d11>; rel="related"
@@ -178,14 +181,6 @@ A `404` carries the header too, when the person has an EHR under another
 reference. FerroEHR knows that two EHRs are of one person by the `PERSON` that
 declares both references as its `record_subject`s, so a store without that
 `PERSON` names none. ITS-REST has no text on this: it is our own design.
-
-`under_review_since` is set after a merge of this patient with another person was
-undone, while nobody has decided yet whose the documents written meanwhile are.
-openEHR has no published mark for it, so this one is our own; it names nobody. Tell a
-clinician who opens the record: "This record was joined with another patient's for a
-while. Documents from that time may belong to someone else. Check them with the
-patient before you rely on them." Show it on every page of the record until the
-member is gone.
 
 ### Status version history
 
@@ -288,6 +283,14 @@ its archetype path, the code, its terminology and the terminologies the template
 names. It needs the same rights as the version itself, and it is kept with the
 version, in an [archive](../storage-admin-apis.md) too. No openEHR
 specification governs the header or the list: both are FerroEHR's own.
+
+A template can also bind a code to a value set that only a
+[terminology server](../beyond-core/terminology.md) knows. When none is configured, or it
+gives no answer, or it does not know the value set, the composition is stored and the
+answer says so in the same way, unless `terminology.on_error` is `refuse`. The list then
+names the value set in `constrained_to`, and the `reason` is `no-terminology-server`,
+`unreachable` or `unknown-to-server`. A code the server says is not in the value set is a
+**422** under either setting.
 
 In an ADL 2 template a value set marked `extensible`, `preferred` or `example`
 admits any code, so nothing is refused or reported there.
@@ -755,9 +758,9 @@ finds more.
 
 A query over the population leaves out a record that is archived, that is under
 a restriction or that is not queryable, and so does its count. Tell your users
-so, and let them open such a record by its EHR id:
-[whom the record is about](#whom-the-record-is-about) answers for an archived
-one and one that is not queryable.
+so, and let them open such a record by its EHR id: `GET /ehr/{ehr_id}/ehr_status`
+answers for an archived one, which it
+[says it is](#what-holds-of-the-whole-record), and for one that is not queryable.
 
 ## ITEM_TAG
 

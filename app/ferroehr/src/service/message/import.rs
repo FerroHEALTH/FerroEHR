@@ -199,6 +199,9 @@ impl FerroEhrService {
     /// - `precondition_violation` (`400`) — duplicate singleton containers, or
     ///   any malformed content item / `ORIGINAL_VERSION` (see the parse errors
     ///   in this module).
+    /// - `Forbidden` (`403`) — the import would change the settings of the
+    ///   EHR's `EHR_ACCESS`, or its subject while they hold exclusions or a
+    ///   marking, for a caller who may not (`access_controller`).
     /// - `Conflict` (`409`) — the EHR already holds an `EHR_STATUS`/`EHR_ACCESS`
     ///   under a different object id (an EHR holds at most one of each; RM ehr,
     ///   EHR class 1..1), or an imported `EHR_STATUS` names a subject another
@@ -230,7 +233,7 @@ impl FerroEhrService {
                 format!("no EHR with id {an_ehr_id}"),
             ));
         }
-        reject_second_singleton(&mut tx, an_ehr_id, &containers).await?;
+        super::import_singletons::reject_second_singleton(&mut tx, an_ehr_id, &containers).await?;
 
         let audit = self.audit(change_type::CREATION, "EHR Extract import");
         let signing = self.signing_ctx();
@@ -240,6 +243,16 @@ impl FerroEhrService {
 
         let touches_ehr_access = containers.iter().any(|c| c.kind == Kind::EhrAccess);
         let landed: Vec<VoId> = containers.iter().map(|c| c.vo_id).collect();
+        let kept = if touches_ehr_access {
+            self.kept_settings(&mut tx, an_ehr_id, &landed).await?
+        } else {
+            None
+        };
+        let named = if containers.iter().any(|c| c.kind == Kind::EhrStatus) {
+            Some(self.named_subject(&mut tx, an_ehr_id).await?)
+        } else {
+            None
+        };
         commit_import(
             &mut tx,
             &signing,
@@ -253,11 +266,21 @@ impl FerroEhrService {
         // An imported EHR_STATUS version can change the current status, subject
         // included (Copying Case 3 append), so the promoted `ehr` columns are
         // re-derived from it (RM ehr master04 §EHR Status / §EHR Active Status).
-        self.resync_promoted_columns(&mut tx, an_ehr_id).await?;
+        let subject = self.resync_promoted_columns(&mut tx, an_ehr_id).await?;
+        if let Some(named) = named {
+            self.check_subject_writer(&mut tx, an_ehr_id, named.as_ref(), subject.as_ref())
+                .await?;
+        }
         // An imported EHR_ACCESS version changes the EHR's access policy (RM ehr
         // master04 §EHR Access), so its settings are projected and every copy dropped.
         if touches_ehr_access {
-            crate::service::ehr::access_projection::project_current(&mut tx, an_ehr_id).await?;
+            let current =
+                crate::service::ehr::access_projection::project_current(&mut tx, an_ehr_id).await?;
+            // NOTE: draft access control, Exchange, an extract changes the exclusions and the
+            // marking an EHR holds only for the controller, the rest for who may write it.
+            if let Some(kept) = kept {
+                kept.unchanged_by(current.as_ref())?;
+            }
         }
         let notices = checking.recorded(&mut tx).await?;
         let records = self.import_record(&mut tx, an_ehr_id, &landed).await;
@@ -294,45 +317,6 @@ impl FerroEhrService {
         self.commit_act_recorded(tx, Vec::new()).await?;
         Ok(())
     }
-}
-
-/// Refuses a singleton container (`EHR_STATUS`, `EHR_ACCESS`) whose object
-/// id differs from the one the EHR already holds, read on `tx`.
-///
-/// `EHR.ehr_status` and `EHR.ehr_access` are 1..1 (RM ehr, EHR class), so a
-/// matching id is an append (master06 §Copying Case 3, handled in
-/// `commit_import`) and a different one is a second object. FOLDERs are not
-/// singletons: each first-received hierarchy joins `EHR.folders` (RM ehr
-/// master04 §Folders).
-///
-/// `tx` holds the EHR row lock. Outside EHR creation only an import adds a
-/// singleton object, and every import holds that lock to commit, so this
-/// read sees each one that finished first.
-///
-/// # Errors
-/// [`ServiceError::Conflict`] on a second singleton; a storage error if
-/// the current object cannot be read.
-async fn reject_second_singleton(
-    tx: &mut sqlx::PgConnection,
-    ehr_id: EhrId,
-    containers: &[ImportContainer],
-) -> Result<(), ServiceError> {
-    for container in containers {
-        if matches!(container.kind, Kind::EhrStatus | Kind::EhrAccess)
-            && let Some(existing) =
-                crate::storage::version_repo::meta::current_vo(tx, ehr_id, container.kind.as_str())
-                    .await?
-            && existing.vo_id != container.vo_id
-        {
-            return Err(ServiceError::conflict(format!(
-                "EHR {ehr_id} already has a {} ({}); cannot import a second one ({})",
-                container.kind.as_str(),
-                existing.vo_id,
-                container.vo_id
-            )));
-        }
-    }
-    Ok(())
 }
 
 /// Reverse of the export `X_VERSIONED_*` mapping: the versioned-object [`Kind`]
@@ -386,25 +370,6 @@ pub(super) fn source_ehr_id(extract: &Extract) -> Result<EhrId, ServiceError> {
     )]
     raw.parse()
         .map_err(|_| ServiceError::precondition(format!("source ehr_id {raw:?} is not a UUID")))
-}
-
-/// An EHR holds at most one of each singleton versioned object (`EHR_STATUS`,
-/// `EHR_ACCESS` — RM ehr, EHR class `ehr_status`/`ehr_access` 1..1); an extract
-/// carrying two distinct containers of one such kind cannot be imported. FOLDER
-/// hierarchies are unbounded (`EHR.folders`, RM ehr master04 §Folders), so an
-/// extract may carry several.
-fn reject_duplicate_singleton_containers(
-    containers: &[ImportContainer],
-) -> Result<(), ServiceError> {
-    for singleton in [Kind::EhrStatus, Kind::EhrAccess] {
-        if containers.iter().filter(|c| c.kind == singleton).count() > 1 {
-            return Err(ServiceError::precondition(format!(
-                "extract carries more than one {} versioned object; an EHR holds at most one",
-                singleton.as_str()
-            )));
-        }
-    }
-    Ok(())
 }
 
 /// Parse a received `EXTRACT` into the sets of versioned objects to import,
@@ -475,7 +440,8 @@ pub(super) fn parse_import_containers(
         }
     }
     let containers: Vec<ImportContainer> = by_container.into_values().collect();
-    reject_duplicate_singleton_containers(&containers)?;
+    super::import_singletons::reject_duplicate_singleton_containers(&containers)?;
+    super::import_singletons::reject_deleted_singletons(&containers)?;
     Ok((containers, parties.into_values().collect()))
 }
 

@@ -8,8 +8,9 @@
 # of runs on both. The verdict compares the median of each side: the candidate
 # fails when its throughput is below 90 % of the previous release's, or its
 # p95 latency is above 110 %. The p99 medians, overall and per operation, are
-# printed beside the verdict for diagnosis and decide nothing (#5087). No openEHR spec governs this: our
-# own design.
+# printed beside the verdict for diagnosis and decide nothing (#5087), as do the
+# medians of each operation run alone (#8471). No openEHR spec governs this:
+# our own design.
 #
 # Usage: scripts/perf/compare.sh <previous-dir> <candidate-dir>
 #        scripts/perf/compare.sh --self-test
@@ -54,7 +55,12 @@ side() {
               | map(. as $k | {key: $k, value: {
                   p95: ([$all[] | .by_operation[$k].p95_ms // 0] | median),
                   p99: ([$all[] | .by_operation[$k].p99_ms // 0] | median)}})
-              | from_entries)
+              | from_entries),
+        alone: ([$all[] | .alone // {} | keys[]] | unique
+                | map(. as $k | {key: $k, value: {
+                    p50: ([$all[] | .alone[$k].p50_ms // 0] | median),
+                    p95: ([$all[] | .alone[$k].p95_ms // 0] | median)}})
+                | from_entries)
       }
   ' "${files[@]}" 2>/dev/null || {
     echo "error: the reports in $dir do not parse as load test reports" >&2
@@ -94,6 +100,15 @@ compare() {
       (($p.ops + $c.ops) | keys[] as $k
         | "| \($k) | \($p.ops[$k].p95 // 0 | num) | \($c.ops[$k].p95 // 0 | num) | \($p.ops[$k].p99 // 0 | num) | \($c.ops[$k].p99 // 0 | num) |"),
       "",
+      (if ($p.alone != {}) and ($c.alone != {}) then
+        "Each operation alone after the mix, one at a time at a fixed rate; reported, never judged.",
+        "",
+        "| operation alone | previous p50 (ms) | candidate p50 (ms) | previous p95 (ms) | candidate p95 (ms) |",
+        "|---|---|---|---|---|",
+        (($p.alone + $c.alone) | keys[] as $k
+          | "| \($k) | \($p.alone[$k].p50 // 0 | num) | \($c.alone[$k].p50 // 0 | num) | \($p.alone[$k].p95 // 0 | num) | \($c.alone[$k].p95 // 0 | num) |"),
+        ""
+      else empty end),
       (if $tbad or $pbad then "VERDICT: regression" else "VERDICT: within budget" end)
   ')"
   printf '%s\n' "$out"
@@ -108,8 +123,8 @@ self_test() {
   report() {
     local dir="$1" n="$2" throughput="$3" p95="$4"
     mkdir -p "$dir"
-    printf '{"workers":8,"operations":2000,"elapsed_seconds":1,"throughput_ops_per_second":%s,"p50_ms":1,"p95_ms":%s,"p99_ms":%s,"by_operation":{"aql_contains":{"count":1,"p50_ms":1,"p95_ms":%s,"p99_ms":%s}}}\n' \
-      "$throughput" "$p95" "$((${p95%.*} * 2))" "$p95" "$((${p95%.*} * 2))" >"$dir/run-$n.json"
+    printf '{"workers":8,"operations":2000,"elapsed_seconds":1,"throughput_ops_per_second":%s,"p50_ms":1,"p95_ms":%s,"p99_ms":%s,"by_operation":{"aql_contains":{"count":1,"p50_ms":1,"p95_ms":%s,"p99_ms":%s}},"alone":{"aql_contains":{"count":1,"p50_ms":3,"p95_ms":%s,"p99_ms":9}}}\n' \
+      "$throughput" "$p95" "$((${p95%.*} * 2))" "$p95" "$((${p95%.*} * 2))" "$p95" >"$dir/run-$n.json"
   }
   # side_of DIR T1 T2 T3 P1 P2 P3
   side_of() {
@@ -135,6 +150,7 @@ self_test() {
   expect "a candidate within budget passes" 0 "VERDICT: within budget" "$tmp/prev" "$tmp/pass"
   expect "the p99 medians are reported and decide nothing" 0 "| p99 latency (ms) | 44 | 48 | 109.1 % | reported | - |" "$tmp/prev" "$tmp/pass"
   expect "each operation's p99 median is reported" 0 "| aql_contains | 22 | 24 | 44 | 48 |" "$tmp/prev" "$tmp/pass"
+  expect "each operation's lone medians are reported and decide nothing" 0 "| aql_contains | 3 | 3 | 22 | 24 |" "$tmp/prev" "$tmp/pass"
   side_of "$tmp/slow" 899 880 2000 20 20 20
   expect "throughput below 90 % is refused" 1 "| throughput (op/s) | 1000 | 899 | 89.9 % | at least 90 % | **refused** |" "$tmp/prev" "$tmp/slow"
   side_of "$tmp/late" 1000 1000 1000 24.3 24.3 1
@@ -151,7 +167,7 @@ self_test() {
   mkdir -p "$tmp/bad"
   echo '{"throughput_ops_per_second":"fast"}' >"$tmp/bad/run-1.json"
   expect "a report without numbers is refused" 2 "do not parse as load test reports" "$tmp/bad" "$tmp/prev"
-  echo "compare.sh self-test: 9 cases passed"
+  echo "compare.sh self-test: 10 cases passed"
 }
 
 case "${1:-}" in

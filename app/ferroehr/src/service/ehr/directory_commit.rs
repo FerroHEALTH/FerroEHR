@@ -5,9 +5,10 @@
 //! in one guarded statement after its access record (#6257), as a
 //! COMPOSITION write is (#6256).
 //!
-//! The gate read returns the EHR's state, the directory slot's tip and which
-//! of the FOLDER's local `items` exist; a new hierarchy's `ehr_folder` row is
-//! written by the statement itself. Spec: RM ehr `master04-ehr_package.adoc`
+//! The gate read returns the EHR's state and the directory slot's tip; a new
+//! hierarchy's `ehr_folder` row is written by the statement itself. What a
+//! FOLDER's `items` name is not judged: they reference a COMPOSITION "or other
+//! target object" (RM ehr master04 §Folders). Spec: RM ehr `master04-ehr_package.adoc`
 //! §Folders and §EHR Active Status, and the EHR class invariant
 //! `Directory_in_folders`. No openEHR spec governs how a commit is run
 //! against the database: our own design.
@@ -16,7 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
-use crate::ids::EhrId;
+use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::service::response::ServiceResponse;
 use crate::service::version_update::{HeaderTags, WriteRequest};
@@ -24,7 +25,7 @@ use crate::service::write::{Materials, Resolved, first_attempt};
 use crate::storage::version_repo::gate::{self, Ask, Gate, Shape, Target};
 use crate::storage::version_repo::guarded::{DirectorySlot, Guard};
 use crate::system_log::event::EventActionCode;
-use crate::validation::versioned::{item_ref_roots, judge_folder_item_refs, local_item_refs};
+use crate::system_log::recorder::{WriteRecorder, current};
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
 use crate::versioning::body::Body;
@@ -33,7 +34,6 @@ use crate::versioning::change::precondition::{
 };
 use crate::versioning::change::{Change, Write};
 use crate::versioning::lifecycle::state::DELETED;
-use openehr_rm::prelude::Folder;
 
 use super::composition::guard_of;
 use super::folder_refs::{Kept, UNSIGNED};
@@ -49,7 +49,7 @@ impl FerroEhrService {
     pub(in crate::service) async fn commit_new_directory(
         &self,
         ehr_id: EhrId,
-        mut request: WriteRequest<Folder>,
+        mut request: WriteRequest<Body>,
     ) -> Result<ServiceResponse, ServiceError> {
         let tags = std::mem::take(&mut request.tags);
         // 553|incomplete| relaxes the existence/cardinality lower bounds (RM
@@ -59,25 +59,22 @@ impl FerroEhrService {
             envelope,
             incomplete,
         } = self.resolve_write(&request, change_type::CREATION, "DIRECTORY creation")?;
-        let mut folder = Body::from(request.data);
+        let mut folder = request.data;
         // Validation runs before a connection is held, and its refusal surfaces
         // after the EHR's 404, in pre-check order; a valid body's large media go
         // to the blob store first.
         let validated = self
             .accept_body(Kind::Folder, &mut folder, incomplete)
             .await?;
-        let refs = local_item_refs(&folder, &self.effective_system_id());
-        let items = item_ref_roots(&refs);
-        let by_object = self.judged_by_object(ehr_id).await?;
         // A create judged again follows a concurrent one that took the slot, so
         // it can only refuse and keeps no copy of its content.
         let materials = Materials::new((folder, audit, envelope), false);
         let validated = std::sync::Mutex::new(Some(validated));
-        let (refs, items, materials, validated) = (&refs, &items, &materials, &validated);
+        let (materials, validated) = (&materials, &validated);
         let committed = self
             .commit_gated(&self.pool, tags, move || {
                 async move |conn| {
-                    let mut gate = gate::read(conn, directory_ask(ehr_id, items)).await?;
+                    let gate = gate::read(conn, directory_ask(ehr_id)).await?;
                     self.ensure_gate_policy_held().await?;
                     if gate.is_modifiable.is_none() {
                         return Err(ServiceError::not_found(
@@ -88,23 +85,13 @@ impl FerroEhrService {
                     if let Some(validated) = first_attempt(validated) {
                         validated?;
                     }
-                    let kept = if by_object {
-                        self.kept_of_folder(conn, None, items).await?
-                    } else {
-                        Kept::default()
-                    };
-                    judge_folder_item_refs(
-                        ehr_id,
-                        refs,
-                        &kept.known(std::mem::take(&mut gate.known_items)),
-                    )?;
                     ensure_modifiable(&gate, ehr_id)?;
                     // `POST /directory` manages the single directory slot = EHR.directory
                     // (= folders[1], RM ehr §EHR Class Directory_in_folders), conflicting
                     // only when a LIVE hierarchy occupies it.
-                    // NOTE: no released sentence says whether a logically DELETED directory
-                    // still occupies the slot — our choice is that it does not block a
-                    // re-create, and 409 is likewise ours.
+                    // NOTE: ITS-REST `directory_create.yaml` "Creates a new directory FOLDER" and names
+                    // no 409; that row is the overview's ("a duplicate or a conflict"). That a deleted
+                    // directory leaves the slot free is our own design.
                     if gate.targets.first().is_some_and(is_live) {
                         return Err(ServiceError::conflict(format!(
                             "EHR {ehr_id} already has a directory"
@@ -152,14 +139,14 @@ impl FerroEhrService {
     pub(in crate::service) async fn commit_directory_update(
         &self,
         ehr_id: EhrId,
-        mut request: WriteRequest<Folder>,
+        mut request: WriteRequest<Body>,
     ) -> Result<ServiceResponse, ServiceError> {
         let tags = std::mem::take(&mut request.tags);
         // Every content check runs before a connection is held, and its refusal
         // surfaces after the `If-Match` check, in pre-check order.
         let resolved = self.resolve_write(&request, change_type::MODIFICATION, "DIRECTORY update");
         let preceding = request.preceding;
-        let mut folder = Body::from(request.data);
+        let mut folder = request.data;
         let validated = match &resolved {
             Ok(parts) => Some(
                 self.accept_body(Kind::Folder, &mut folder, parts.incomplete)
@@ -167,8 +154,6 @@ impl FerroEhrService {
             ),
             Err(_) => None,
         };
-        let refs = local_item_refs(&folder, &self.effective_system_id());
-        let items = item_ref_roots(&refs);
         let by_object = self.judged_by_object(ehr_id).await?;
         let (resolved, unresolved) = resolved.map_or_else(
             |error| (None, Some(error)),
@@ -179,13 +164,14 @@ impl FerroEhrService {
         let materials = Materials::new((folder, resolved), preceding.is_none());
         let unresolved = std::sync::Mutex::new(unresolved);
         let validated = std::sync::Mutex::new(validated);
-        let (refs, items, preceding) = (&refs, &items, &preceding);
+        let preceding = &preceding;
         let (materials, unresolved, validated) = (&materials, &unresolved, &validated);
         let unsigned = &AtomicBool::new(false);
+        let recorder = &current().filter(|_| self.records_writes());
         let committed = self
             .commit_gated(&self.pool, tags, move || {
                 async move |conn| {
-                    let mut gate = gate::read(conn, directory_ask(ehr_id, items)).await?;
+                    let mut gate = gate::read(conn, directory_ask(ehr_id)).await?;
                     self.ensure_gate_policy_held().await?;
                     let (target, latest) = directory_target(&mut gate, ehr_id)?;
                     ensure_preceding(&latest, preceding.as_ref())?;
@@ -196,15 +182,10 @@ impl FerroEhrService {
                         validation?;
                     }
                     let kept = if by_object {
-                        self.kept_of_folder(conn, Some(target.vo_id), items).await?
+                        self.kept_of_folder(conn, target.vo_id).await?
                     } else {
                         Kept::default()
                     };
-                    judge_folder_item_refs(
-                        ehr_id,
-                        refs,
-                        &kept.known(std::mem::take(&mut gate.known_items)),
-                    )?;
                     // is_modifiable = False forbids content writes to the directory (RM
                     // ehr master04 §EHR Active Status), after the FOLDER's 422.
                     ensure_modifiable(&gate, ehr_id)?;
@@ -222,7 +203,9 @@ impl FerroEhrService {
                         ));
                     };
                     let (folder, not_stored) = kept.put_into(folder, &mut envelope.signature)?;
-                    unsigned.store(not_stored, Ordering::Relaxed);
+                    if not_stored {
+                        self.note_unsigned((ehr_id, target.vo_id), recorder.as_ref(), unsigned);
+                    }
                     Ok(Write::new(
                         Some(ehr_id),
                         Change::modify(target.vo_id, Kind::Folder, folder, None, None, envelope),
@@ -238,8 +221,12 @@ impl FerroEhrService {
                     .object_marked(target.restricted))
                 }
             })
-            .await?;
-        if unsigned.load(Ordering::Relaxed) {
+            .await;
+        if let Some(recorder) = recorder {
+            drop(recorder.take_deferred());
+        }
+        let committed = committed?;
+        if recorder.is_none() && unsigned.load(Ordering::Relaxed) {
             self.emit_mark_access(
                 EventActionCode::Update,
                 ehr_id,
@@ -249,6 +236,28 @@ impl FerroEhrService {
             .await?;
         }
         Ok(self.committed_response(ehr_id, &committed))
+    }
+
+    /// Notes in `noted` that the update of the directory `vo_id` leaves out its
+    /// client signature, and the first time hands the record of it to
+    /// `recorder`, so it joins the commit and a stored directory always has it.
+    fn note_unsigned(
+        &self,
+        (ehr_id, vo_id): (EhrId, VoId),
+        recorder: Option<&WriteRecorder>,
+        noted: &AtomicBool,
+    ) {
+        if !noted.swap(true, Ordering::Relaxed)
+            && let Some(recorder) = recorder
+        {
+            let action = EventActionCode::Update;
+            recorder.defer(vec![self.mark_record(
+                action,
+                ehr_id,
+                Some(vo_id),
+                UNSIGNED,
+            )]);
+        }
     }
 
     /// Logically delete the EHR's directory (a new `523|deleted|` version, RM
@@ -272,7 +281,7 @@ impl FerroEhrService {
         let committed = self
             .commit_gated(&self.pool, HeaderTags::default(), move || {
                 async move |conn| {
-                    let mut gate = gate::read(conn, directory_ask(ehr_id, &[])).await?;
+                    let mut gate = gate::read(conn, directory_ask(ehr_id)).await?;
                     self.ensure_gate_policy_held().await?;
                     let (target, latest) = directory_target(&mut gate, ehr_id)?;
                     ensure_preceding(&latest, request.preceding.as_ref())?;
@@ -313,16 +322,13 @@ impl FerroEhrService {
     }
 }
 
-/// The gate read of a directory write in `ehr_id`, reading which of `items`
-/// exist.
-fn directory_ask(ehr_id: EhrId, items: &[uuid::Uuid]) -> Ask<'_> {
+/// The gate read of a directory write in `ehr_id`.
+fn directory_ask(ehr_id: EhrId) -> Ask<'static> {
     Ask {
         ehr_id,
         targets: &[],
         shape: Shape::Directory,
-        persistent: None,
         addressed: None,
-        items,
     }
 }
 

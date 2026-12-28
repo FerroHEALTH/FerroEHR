@@ -154,7 +154,8 @@ pub struct WebTemplateNode {
     /// instance node at `path` must conform to one of them.
     #[serde(skip)]
     pub slots: Vec<WebTemplateSlot>,
-    /// Built for an RM attribute the template leaves implicit. Example-only.
+    /// Built for an RM attribute the template leaves implicit, so it narrows
+    /// nothing.
     #[serde(skip)]
     pub implicit: bool,
 
@@ -200,8 +201,8 @@ pub struct WebTemplateNode {
 
     /// Archetype constraint bindings in force on this node
     /// (`AM/docs/ADL1.4/master08-adl.adoc` §Constraint_bindings), resolvable only by
-    /// a terminology service: see
-    /// [`crate::flat::validation::collect_constraint_binding_checks`].
+    /// a terminology service: the validation of an instance records the question
+    /// each one raises.
     #[serde(skip)]
     pub constraint_bindings: Vec<WebTemplateConstraintBinding>,
 

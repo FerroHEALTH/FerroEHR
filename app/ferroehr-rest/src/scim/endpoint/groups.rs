@@ -26,12 +26,13 @@ use ferroehr::ids::VoId;
 use ferroehr::party_binding::provisioned::GroupFilter;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::group_provision::{GroupPage, ProvisionedGroup};
+use ferroehr::service::demographic::scim_written::ScimWritten;
 use http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use serde_json::Value;
 
 use crate::scim::endpoint::group_map::{self, GroupMap};
 use crate::scim::endpoint::listing::{
-    ListQuery, Listing, ReadQuery, audited, equalities, json_body, listed,
+    ListQuery, Listing, ReadQuery, audited, equalities, json_body, listed, no_body, unread,
 };
 use crate::scim::endpoint::user_map;
 use crate::scim::endpoint::{ScimCaller, ScimClient, refusal, scim_json};
@@ -85,12 +86,17 @@ pub(crate) async fn create(
     .await;
     match outcome {
         Ok(group) => {
-            let response = served(&groups, &group, StatusCode::CREATED, &Projection::default());
-            let response = groups
-                .inner
-                .listing
-                .located(response, "Groups", group.row.party);
-            audited(response, "scim_group_create", Some(group.row.party), None)
+            let (party, response) = match &group {
+                ScimWritten::Resource(group) => (
+                    group.row.party,
+                    served(&groups, group, StatusCode::CREATED, &Projection::default()),
+                ),
+                ScimWritten::Unread { party, version_uid } => {
+                    (*party, unread(StatusCode::CREATED, version_uid.as_deref()))
+                }
+            };
+            let response = groups.inner.listing.located(response, "Groups", party);
+            audited(response, "scim_group_create", Some(party), None)
         }
         Err(error) => audited(refusal(&error), "scim_group_create", None, None),
     }
@@ -204,11 +210,18 @@ pub(crate) async fn modify(
 
     match outcome {
         Ok(group) => {
-            let party = group.row.party;
-            let response = if patching {
-                with_etag(no_body(StatusCode::NO_CONTENT), &group)
-            } else {
-                served(&groups, &group, StatusCode::OK, &Projection::default())
+            let (party, response) = match &group {
+                ScimWritten::Resource(group) if patching => (
+                    group.row.party,
+                    with_etag(no_body(StatusCode::NO_CONTENT), group),
+                ),
+                ScimWritten::Resource(group) => (
+                    group.row.party,
+                    served(&groups, group, StatusCode::OK, &Projection::default()),
+                ),
+                ScimWritten::Unread { party, version_uid } => {
+                    (*party, unread(StatusCode::OK, version_uid.as_deref()))
+                }
             };
             audited(response, op, Some(party), None)
         }
@@ -228,7 +241,7 @@ async fn modified(
     client: &ScimClient,
     (id, patching, first): (&str, bool, bool),
     (headers, body): (&HeaderMap, &Value),
-) -> Result<ProvisionedGroup, ScimError> {
+) -> Result<ScimWritten<ProvisionedGroup>, ScimError> {
     let request = patching.then(|| PatchRequest::parse(body)).transpose()?;
     let group = find(groups, client, id).await?;
     if let Some(tag) = group_map::entity_tag(&group) {
@@ -394,13 +407,6 @@ fn represented(groups: &Groups, group: &ProvisionedGroup, projection: &Projectio
     let listing = &groups.inner.listing;
     let full = group_map::representation(group, &listing.base_url);
     listing.projected(full, projection, "Group")
-}
-
-/// An empty response of `status`.
-fn no_body(status: StatusCode) -> Response {
-    let mut response = Response::new(axum::body::Body::empty());
-    *response.status_mut() = status;
-    response
 }
 
 /// `response` with `group`'s entity tag.

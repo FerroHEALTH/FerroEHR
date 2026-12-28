@@ -31,7 +31,6 @@ use crate::versioning::SigningCtx;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::change::ready::{Ready, prepare_write};
 use crate::versioning::change::{Committed, Write, WriteEnvelope, commit, record_commit};
-use crate::versioning::lifecycle;
 
 /// A [`WriteRequest`]'s commit metadata, resolved against the server rules.
 #[derive(Clone)]
@@ -40,8 +39,8 @@ pub(in crate::service) struct Resolved {
     pub(in crate::service) audit: AuditInput,
     /// The lifecycle state, verbatim client signature and attestations.
     pub(in crate::service) envelope: WriteEnvelope,
-    /// `553|incomplete|`, the lifecycle state that relaxes the existence and
-    /// cardinality lower bounds (RM common master06 §Incomplete Content).
+    /// Whether the lifecycle state relaxes the existence and cardinality lower
+    /// bounds (RM common master06 §Incomplete Content).
     pub(in crate::service) incomplete: bool,
 }
 
@@ -91,7 +90,7 @@ impl FerroEhrService {
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Resolved {
             audit,
-            incomplete: request.lifecycle_state.as_deref() == Some(lifecycle::state::INCOMPLETE),
+            incomplete: request.may_lack_values(),
             envelope: WriteEnvelope {
                 lifecycle_state: request.lifecycle_state.clone(),
                 signature: request.signature.clone(),

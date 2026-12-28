@@ -22,9 +22,8 @@ use openehr_base::prelude::ObjectVersionId;
 use openehr_base::v1_3::base_types::identification::lexical::composite_ids_equal;
 use serde_json::Value;
 
-use super::validation::{duplicate_persistent, persistent_sibling, persistent_template};
+use crate::error::ServiceError;
 use crate::error::refusal::{Missing, Refusal};
-use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::service::datetime::parse_at_time;
@@ -32,10 +31,11 @@ use crate::service::ehr::scope::ScopeJudge;
 use crate::service::response::{RawServiceResponse, ResourceMeta, ServiceResponse};
 use crate::service::version_update::{HeaderTags, WriteRequest};
 use crate::service::write::{Materials, Resolved, first_attempt};
-use crate::storage::version_repo::gate::{self, Ask, Gate, Shape, Target};
+use crate::storage::version_repo::gate::{self, Ask, Gate, Shape};
 use crate::storage::version_repo::guarded::Guard;
 use crate::storage::version_repo::read::VersionAt;
 use crate::system_log::categories::ContentIds;
+use crate::validation::versioned::check_versioned_composition_first_root;
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
 use crate::versioning::body::Body;
@@ -44,11 +44,11 @@ use crate::versioning::change::{Change, Committed, Write};
 use crate::versioning::object_version_id::{TreeId, VersionIdError, components, parse_tree_id};
 use crate::versioning::read::VersionRead;
 use crate::versioning::wire::{revision_history, versioned_object};
-use openehr_rm::prelude::{Composition, VersionedObject};
+use openehr_rm::prelude::VersionedObject;
 
 impl FerroEhrService {
-    /// `create_composition`: commit the first version of a COMPOSITION in
-    /// `ehr_id` from the caller's [`WriteRequest`], returning the committed
+    /// Commits the first version of a COMPOSITION in `ehr_id` from the
+    /// caller's [`WriteRequest`], returning the committed
     /// version identity ([`Committed`] — the `ETag`/`Location`/`Last-Modified`
     /// source). The request's audit attributes, lifecycle state, verbatim
     /// signature and attestations are honoured on the persisted commit
@@ -56,15 +56,14 @@ impl FerroEhrService {
     ///
     /// # Errors
     /// [`ServiceError::NotFound`] when the EHR does not exist;
-    /// [`ServiceError::Conflict`] when the EHR is not modifiable or a live
-    /// persistent COMPOSITION for the same template already exists;
+    /// [`ServiceError::Conflict`] when the EHR is not modifiable;
     /// [`ServiceError::ValidationFailed`] when RM/terminology/template
     /// validation fails (→ 422); [`ServiceError::Database`] on a storage
     /// failure.
-    pub async fn create_composition(
+    pub(in crate::service) async fn commit_new_composition(
         &self,
         ehr_id: EhrId,
-        mut request: WriteRequest<Composition>,
+        mut request: WriteRequest<Body>,
     ) -> Result<Committed, ServiceError> {
         let tags = std::mem::take(&mut request.tags);
         let Resolved {
@@ -72,7 +71,7 @@ impl FerroEhrService {
             mut envelope,
             incomplete,
         } = self.resolve_write(&request, change_type::CREATION, "COMPOSITION creation")?;
-        let mut composition = Body::composition(request.data);
+        let mut composition = request.data;
         // Validation may consult the template store and the routed terminology
         // servers, so it runs before a connection is held; its result surfaces
         // after the EHR gates, in pre-check order. 553|incomplete| relaxes its
@@ -81,25 +80,21 @@ impl FerroEhrService {
         let validated = self
             .accept_placed(ehr_id, &mut composition, &mut envelope, incomplete)
             .await?;
-        let persistent = persistent_template(&composition);
-        let plain = validated.is_ok()
-            && persistent.is_none()
-            && envelope.attestations.is_empty()
-            && tags.is_empty();
+        let plain = validated.is_ok() && envelope.attestations.is_empty() && tags.is_empty();
         let unread = std::sync::Mutex::new(self.judged_unread(ehr_id, plain)?);
         // A create a later attempt judges again could only commit after a
         // double flip of the EHR, so it keeps no copy of its content.
         let materials = Materials::new((composition, audit, envelope), false);
         let validated = std::sync::Mutex::new(Some(validated));
-        let (persistent, materials, validated) = (&persistent, &materials, &validated);
+        let (materials, validated) = (&materials, &validated);
         let unread = &unread;
         self.commit_gated(&self.pool, tags, move || {
             async move |conn| {
                 if let Some(judged) = first_attempt(unread) {
                     return Ok(judged.create(ehr_id, materials.take()?));
                 }
-                // The EHR-existence (404), content-writability (409), restriction and
-                // persistent-sibling gates in one round trip: a COMPOSITION is EHR
+                // The EHR-existence (404), content-writability (409) and
+                // restriction gates in one round trip: a COMPOSITION is EHR
                 // content (RM ehr master04 §EHR Creation / §EHR Active Status).
                 let gate = gate::read(
                     conn,
@@ -107,9 +102,7 @@ impl FerroEhrService {
                         ehr_id,
                         targets: &[],
                         shape: Shape::Plain,
-                        persistent: persistent.as_deref().map(persistent_sibling),
                         addressed: None,
-                        items: &[],
                     },
                 )
                 .await?;
@@ -118,9 +111,6 @@ impl FerroEhrService {
                 // A later attempt follows one that passed validation.
                 if let Some(validated) = first_attempt(validated) {
                     validated?;
-                }
-                if let (true, Some(template_id)) = (gate.persistent_exists, persistent.as_deref()) {
-                    return Err(duplicate_persistent(ehr_id, template_id));
                 }
                 let (composition, audit, envelope) = materials.take()?;
                 // The committed template identity is promoted to `version.template_id`,
@@ -239,10 +229,10 @@ impl FerroEhrService {
         ehr_id: EhrId,
         vo_id: VoId,
     ) -> Result<ServiceResponse<VersionedObject>, ServiceError> {
-        // Ownership rides the container statement itself (the ehr_id filter
-        // inside `versioned_object`) — no separate ownership probe.
+        // Ownership and kind ride the container statement itself (the filters
+        // inside `versioned_object`) — no separate probe.
         let (body, last_modified) =
-            versioned_object(&self.pool, vo_id, ehr_id, "VERSIONED_COMPOSITION")
+            versioned_object(&self.pool, vo_id, ehr_id, Kind::Composition.as_str())
                 .await?
                 .ok_or_else(|| {
                     ServiceError::not_found(Missing::Composition, format!("COMPOSITION {vo_id}"))
@@ -265,7 +255,8 @@ impl FerroEhrService {
         ehr_id: EhrId,
         vo_id: VoId,
     ) -> Result<ServiceResponse, ServiceError> {
-        let (body, last_modified) = revision_history(&self.pool, ehr_id, vo_id).await?;
+        let (body, last_modified) =
+            revision_history(&self.pool, ehr_id, vo_id, Kind::Composition.as_str()).await?;
         Ok(ServiceResponse::new(
             body,
             super::meta::container_meta(ehr_id, vo_id, last_modified),
@@ -371,8 +362,8 @@ impl FerroEhrService {
         Ok(resp)
     }
 
-    /// `update_composition`: commits a new version
-    /// of `vo_id` from the caller's full `UPDATE_VERSION` envelope, returning the
+    /// Commits a new version of `vo_id` from the caller's full
+    /// `UPDATE_VERSION` envelope, returning the
     /// committed version identity.
     ///
     /// The whole write pre-check rides one in-transaction statement
@@ -390,16 +381,15 @@ impl FerroEhrService {
     /// EHR or is already deleted; [`ServiceError::VersionConflict`] on an
     /// `If-Match` mismatch (→ 412); [`ServiceError::Conflict`] when the EHR is
     /// not modifiable (→ 409); [`ServiceError::Unprocessable`] on a
-    /// template-id mismatch with the stored composition or a
     /// `VERSIONED_COMPOSITION` invariant violation;
     /// [`ServiceError::ValidationFailed`] when RM/terminology/template
     /// validation fails (→ 422); [`ServiceError::Database`] on a storage
     /// failure.
-    pub async fn update_composition(
+    pub(super) async fn commit_composition_update(
         &self,
         ehr_id: EhrId,
         vo_id: VoId,
-        mut request: WriteRequest<Composition>,
+        mut request: WriteRequest<Body>,
     ) -> Result<Committed, ServiceError> {
         let tags = std::mem::take(&mut request.tags);
         let preceding = request.preceding.clone();
@@ -409,7 +399,7 @@ impl FerroEhrService {
         // is held across it; both results surface below in pre-check order.
         let mut resolved =
             self.resolve_write(&request, change_type::MODIFICATION, "COMPOSITION update");
-        let mut composition = Body::composition(request.data);
+        let mut composition = request.data;
         // A valid body's large media go to the blob store before a connection is held.
         let validated = match &mut resolved {
             Ok(parts) => Some(
@@ -445,9 +435,7 @@ impl FerroEhrService {
                         ehr_id,
                         targets: &[vo_id],
                         shape: Shape::Update,
-                        persistent: None,
                         addressed: None,
-                        items: &[],
                     },
                 )
                 .await?;
@@ -455,11 +443,10 @@ impl FerroEhrService {
                 let pre = gate.targets.pop().ok_or_else(|| {
                     ServiceError::exception(format!("the gate read returned no row for {vo_id}"))
                 })?;
-                let Some(tip) = pre
-                    .placement
-                    .tip
-                    .as_ref()
-                    .filter(|t| t.ehr_id == Some(ehr_id))
+                let Some(tip) =
+                    pre.placement.tip.as_ref().filter(|t| {
+                        t.ehr_id == Some(ehr_id) && t.kind == Kind::Composition.as_str()
+                    })
                 else {
                     return Err(ServiceError::not_found(
                         Missing::Composition,
@@ -481,16 +468,14 @@ impl FerroEhrService {
                         "an unresolved update reached its write",
                     ));
                 };
-                ensure_updatable(&gate, (tip, &pre), template_id.as_deref(), (ehr_id, vo_id))?;
+                ensure_updatable(&gate, tip, (ehr_id, vo_id))?;
                 if let Some(validation) = first_attempt(validated) {
                     validation?;
                 }
                 // VERSIONED_COMPOSITION cross-version invariants (RM ehr
                 // `versioned_composition.adoc`), checked off the same merged read.
-                crate::validation::versioned::check_versioned_composition_first_root(
-                    pre.first_root,
-                    &composition,
-                )?;
+                check_versioned_composition_first_root((conn, vo_id), pre.first_root, &composition)
+                    .await?;
                 Ok(Write::new(
                     Some(ehr_id),
                     Change::modify(
@@ -513,7 +498,8 @@ impl FerroEhrService {
     }
 
     /// The current COMPOSITION version metadata (the latest `version_uid` a
-    /// `409`/`412` must echo), or `None` if unknown or outside this EHR.
+    /// `409`/`412` must echo), or `None` if unknown, outside this EHR or of
+    /// another kind.
     ///
     /// # Errors
     /// [`ServiceError`] if the metadata read fails.
@@ -526,7 +512,10 @@ impl FerroEhrService {
         // + commit instant (RM common master06 §Version Identification /
         // §Committal and Audits), never the document reassembly `read_current` pays.
         let Some(m) = crate::storage::version_repo::meta::current_version_meta_scoped(
-            &self.pool, vo_id, ehr_id,
+            &self.pool,
+            vo_id,
+            ehr_id,
+            Kind::Composition.as_str(),
         )
         .await?
         else {
@@ -612,9 +601,7 @@ impl FerroEhrService {
                         ehr_id,
                         targets: &[vo_id],
                         shape: Shape::Delete,
-                        persistent: None,
                         addressed: Some(tree.columns()),
-                        items: &[],
                     },
                 )
                 .await?;
@@ -630,12 +617,9 @@ impl FerroEhrService {
                         "the credential does not permit this request",
                     )));
                 }
-                let Some(tip) = target
-                    .placement
-                    .tip
-                    .as_ref()
-                    .filter(|tip| tip.ehr_id == Some(ehr_id))
-                else {
+                let Some(tip) = target.placement.tip.as_ref().filter(|tip| {
+                    tip.ehr_id == Some(ehr_id) && tip.kind == Kind::Composition.as_str()
+                }) else {
                     return Err(ServiceError::not_found(
                         Missing::Composition,
                         format!("COMPOSITION {vo_id}"),
@@ -653,16 +637,6 @@ impl FerroEhrService {
                     return Err(
                         crate::versioning::change::precondition::not_modifiable_error(ehr_id),
                     );
-                }
-                if tip.kind != Kind::Composition.as_str() {
-                    return Err(ServiceError::not_found(
-                        Missing::VersionedObject,
-                        format!(
-                            "{} {vo_id} in EHR {:?}",
-                            Kind::Composition.as_str(),
-                            Some(ehr_id)
-                        ),
-                    ));
                 }
                 let latest_uid = tip_uid(vo_id, tip);
                 // The addressed preceding_version_uid must identify THE latest
@@ -747,40 +721,16 @@ pub(super) fn guard_of(gate: &Gate, head: Option<i32>) -> Guard {
     }
 }
 
-/// Refuse an update declaring a different template than the version it
-/// supersedes, a semantic `422`.
-///
-/// The RM ehr `versioned_composition.adoc` pins `archetype_node_id` and
-/// `is_persistent` across versions but not `template_id`, so this convention
-/// is our own design.
-///
-/// # Errors
-/// [`ServiceError::Unprocessable`] on a template-id mismatch.
-fn ensure_same_template(stored: Option<&str>, incoming: Option<&str>) -> Result<(), ServiceError> {
-    match (stored, incoming) {
-        (Some(stored), Some(incoming)) if stored != incoming => Err(ServiceError::content_invalid(
-            Violation::new(format!(
-                "is {incoming} on the update, but the stored composition was committed \
-                 against template {stored} (template_id mismatch)"
-            ))
-            .with_path("COMPOSITION.archetype_details.template_id"),
-        )),
-        _ => Ok(()),
-    }
-}
-
 /// The pre-checks an update is judged on after its `If-Match`, off its gate
 /// read: a deleted tip answers `404` (RM common master06 §Logical Deletion),
-/// an EHR that is not modifiable `409` (RM ehr master04 §EHR Active Status),
-/// and a template other than the stored one `422`, in that order.
+/// then an EHR that is not modifiable `409` (RM ehr master04 §EHR Active
+/// Status).
 ///
 /// # Errors
-/// [`ServiceError::NotFound`], [`ServiceError::Conflict`] and
-/// [`ServiceError::Unprocessable`] as above.
+/// [`ServiceError::NotFound`] and [`ServiceError::Conflict`] as above.
 fn ensure_updatable(
     gate: &Gate,
-    (tip, target): (&crate::storage::version_repo::placement::TipRow, &Target),
-    template_id: Option<&str>,
+    tip: &crate::storage::version_repo::placement::TipRow,
     (ehr_id, vo_id): (EhrId, VoId),
 ) -> Result<(), ServiceError> {
     if tip.lifecycle_state == crate::versioning::lifecycle::state::DELETED {
@@ -792,5 +742,5 @@ fn ensure_updatable(
     if gate.is_modifiable == Some(false) {
         return Err(crate::versioning::change::precondition::not_modifiable_error(ehr_id));
     }
-    ensure_same_template(target.stored_template.as_deref(), template_id)
+    Ok(())
 }

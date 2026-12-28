@@ -11,9 +11,10 @@ use openehr_query::lexer::CompOp;
 use crate::aql::ir::{self, Bind, Coercion, LeafPath, Operand, PathTarget, QueryDomain, TypedLit};
 
 use super::Builder;
-use super::anchor::{RangeEntry, Ranged, leaf_step, ranged, text_leaf};
+use super::anchor::{RangeEntry, Ranged, TextLeaf, leaf_step, ranged, text_leaf};
 use super::entry::ehr_type_indexed;
 use super::grams::Arm;
+use super::instants;
 
 /// A top-level conjunct of the WHERE clause an index serves
 /// ([`Builder::anchorable`]).
@@ -174,10 +175,7 @@ impl<'a> Builder<'a> {
     where
         'a: 'q,
     {
-        match expr {
-            // NOTE: a `Raw` (mixed-type) equality with a string compares as text,
-            // the numeric branch being taken on a numeric literal alone
-            // (`Builder::value_test`), which no string operand is.
+        let (leaf, texts): (&LeafPath, Vec<&str>) = match expr {
             ir::Expr::Compare {
                 lhs,
                 op: CompOp::Eq,
@@ -196,7 +194,7 @@ impl<'a> Builder<'a> {
                         return None;
                     }
                 };
-                Some((leaf, vec![text]))
+                (leaf, vec![text])
             }
             // NOTE: AQL QUERY master03 §matches: a value list holds when the leaf
             // matches one of its items, so it reads as the equalities above.
@@ -209,10 +207,15 @@ impl<'a> Builder<'a> {
                     .iter()
                     .map(|bind| self.anchor_text(bind))
                     .collect::<Option<Vec<_>>>()?;
-                (!texts.is_empty()).then_some((leaf, texts))
+                (leaf, texts)
             }
-            _ => None,
-        }
+            _ => return None,
+        };
+        // NOTE: our own design, a text that may be a time equals stored ones no range of
+        // texts holds (`super::instants`).
+        let enters =
+            text_leaf(&leaf.fragment) != Some(TextLeaf::Value) || instants::enterable(&texts);
+        (!texts.is_empty() && enters).then_some((leaf, texts))
     }
 
     /// Whether an equality of `leaf` with one of `texts` has an anchor: the
@@ -251,7 +254,6 @@ mod tests {
     /// A population context with no access condition.
     fn population() -> SqlCtx {
         SqlCtx {
-            system_id: "anchor.test".to_owned(),
             ehr_ids: Vec::new(),
             ehr_scope_kind: crate::aql::sql::EhrScopeKind::Named,
             ehr_access: crate::access_eval::condition::AccessCondition::default(),

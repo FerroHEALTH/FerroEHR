@@ -173,10 +173,7 @@ impl FerroEhrService {
         if memberships.is_empty() {
             return Ok(false);
         }
-        let incomplete = matches!(
-            head.lifecycle_state.as_str(),
-            state::INCOMPLETE | state::ABANDONED
-        );
+        let incomplete = state::may_lack_values(&head.lifecycle_state);
         let ordinals: Vec<usize> = memberships.iter().map(|(ordinal, _)| *ordinal).collect();
         let mut party = decoded(head.kind, head.body, incomplete)?;
         party.drop_relationships(&ordinals);
@@ -221,7 +218,8 @@ impl FerroEhrService {
             None,
             None,
             &audit,
-            (changes, Vec::new(), None),
+            (changes, &change::set::Listed::default()),
+            (Vec::new(), None),
             &self.signing_ctx(),
         )
         .await?;

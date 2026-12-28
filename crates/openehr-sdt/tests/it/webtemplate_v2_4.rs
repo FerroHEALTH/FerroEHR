@@ -312,15 +312,27 @@ fn ordinal_values_carry_ordinal_integers() {
 
 #[test]
 fn history_and_item_structures_are_level_removed() {
-    // The always-collapsed wrapper types carry no node in the compacted tree.
+    // The always-collapsed wrapper types carry no node in the compacted tree
+    // (master04 §"Always Collapsed Wrapper Types").
     let wt = web_template(OBS_UPGRADE);
     let types = rm_types(&wt.tree);
-    for collapsed in ["HISTORY", "ITEM_TREE", "ITEM_STRUCTURE", "ELEMENT"] {
+    for collapsed in ["HISTORY", "ITEM_TREE", "ITEM_STRUCTURE"] {
         assert!(
             !types.contains(&collapsed.to_owned()),
             "{collapsed} should be level-removed, tree types: {types:?}"
         );
     }
+    // An ELEMENT of one value is that value. The template says nothing of the
+    // value of `ELEMENT[id79]`, so any is admitted (ADL2 master04.3 §"Any"
+    // Constraints) and its node holds the alternatives (#8416).
+    let mut elements = Vec::new();
+    collect_typed(&wt.tree, "ELEMENT", &mut elements);
+    let ids: Vec<_> = elements.iter().map(|e| e.node_id.as_deref()).collect();
+    assert_eq!(ids, [Some("id79")], "tree types: {types:?}");
+    assert!(
+        elements.iter().all(|e| e.children.len() > 1),
+        "an ELEMENT of one value should be level-removed"
+    );
 }
 
 #[test]

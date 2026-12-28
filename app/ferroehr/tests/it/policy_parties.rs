@@ -864,7 +864,7 @@ async fn a_deployments_version_and_specialisation_are_policy_parties() {
         "openEHR-DEMOGRAPHIC-ROLE.system_client.v1.1.0",
     );
     assert_ne!(version, shipped, "the definition names its id");
-    let version_id = svc
+    let versioned = svc
         .template_adl2_upload(&version)
         .await
         .expect("the deployment uploads a new version");
@@ -873,7 +873,7 @@ async fn a_deployments_version_and_specialisation_are_policy_parties() {
         "openEHR-DEMOGRAPHIC-ROLE.system_client-hospital.v1.0.0",
         Some("openEHR-DEMOGRAPHIC-ROLE.system_client.v1"),
     );
-    let specialised_id = svc
+    let specialisation = svc
         .template_adl2_upload(&specialised)
         .await
         .expect("the deployment uploads a specialisation");
@@ -883,11 +883,11 @@ async fn a_deployments_version_and_specialisation_are_policy_parties() {
         .expect("an administrator creates the AGENT");
     for (template_id, archetype) in [
         (
-            version_id.as_str(),
+            versioned.id.as_str(),
             "openEHR-DEMOGRAPHIC-ROLE.system_client.v1",
         ),
         (
-            specialised_id.as_str(),
+            specialisation.id.as_str(),
             "openEHR-DEMOGRAPHIC-ROLE.system_client-hospital.v1",
         ),
     ] {

@@ -235,10 +235,6 @@ pub async fn prepare(
         .await
         .context("seeding the default definitions")?;
     service
-        .restore_default_ehr_access()
-        .await
-        .context("restoring the default EHR_ACCESS of the EHRs without one")?;
-    service
         .point_records_at_latest()
         .await
         .context("bringing the compositions, statuses and folders to their latest version")?;
@@ -288,6 +284,10 @@ pub async fn prepare(
     else {
         return Ok(None);
     };
+    service
+        .mark_undone_merges()
+        .await
+        .context("marking the records of the undone merges that wait for a decision")?;
     let lease = Arc::new(lease);
     let renewing = Arc::clone(&lease);
     let tending = Arc::clone(service);

@@ -655,9 +655,12 @@ async fn a_professional_finds_their_own_patients_over_the_api() {
     let about = read(
         &world,
         "jansen",
-        &format!("{EXT}/ehr/{}/subject", world.ehr),
+        &format!("{BASE}/ehr/{}/ehr_status", world.ehr),
     )
     .await;
     assert_eq!(about.status, StatusCode::OK, "{}", about.body);
-    assert_eq!(about.json()["ehr_id"], json!(world.ehr));
+    assert_eq!(
+        about.json()["subject"]["external_ref"]["id"]["value"],
+        json!(world.eva)
+    );
 }

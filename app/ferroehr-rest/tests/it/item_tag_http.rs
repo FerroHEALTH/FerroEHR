@@ -10,11 +10,9 @@
 //!   with `key` required. An undeclared member, a non-string `value` and a
 //!   non-string `target_path` are each refused `400`; the release declares the
 //!   constraint and assigns no status to violating it, so the `400` is ours.
-//! * **FOLDER wrapper tags** — ITS-REST overview `Requests_and_responses.md`
-//!   §openehr-item-tag and openehr-version-item-tag names FOLDER among the
-//!   change-controlled resources the headers associate tags with, and the
-//!   release defines no dedicated `/directory/…/tags` operations, so a FOLDER
-//!   tag is set through the wrapper and read through the EHR-wide listing.
+//! * **No FOLDER tags** — ITS-REST overview `Requests_and_responses.md`
+//!   §openehr-item-tag and openehr-version-item-tag: "FOLDER has no `ITEM_TAG`
+//!   operations in this API, so these headers do not apply to it".
 //! * **Validate-first** — a wrapper-header tag that breaks an RM `ITEM_TAG`
 //!   invariant refuses the write with NOTHING committed.
 //!
@@ -74,11 +72,31 @@ async fn ehr_tags(app: &Router, ehr: &str) -> Vec<Value> {
         .clone()
 }
 
-/// `GET /ehr/{ehr_id}/directory` — used to prove a refused create committed
-/// nothing.
-async fn directory_status(app: &Router, ehr: &str) -> StatusCode {
-    let req = common::req("GET", format!("{BASE}/ehr/{ehr}/directory")).build();
-    send(app, req).await.0
+/// The version uid of the EHR's current `EHR_STATUS`.
+async fn status_uid(app: &Router, ehr: &str) -> String {
+    let req = common::req("GET", format!("{BASE}/ehr/{ehr}/ehr_status")).build();
+    let (status, h, body) = send(app, req).await;
+    assert_eq!(status, StatusCode::OK, "ehr_status read: {body}");
+    etag_uid(&h)
+}
+
+/// `PUT /ehr/{ehr_id}/ehr_status` of the content it has over the version
+/// `current`, optionally carrying an `openehr-item-tag` wrapper header.
+async fn update_status(
+    app: &Router,
+    ehr: &str,
+    current: &str,
+    item_tag: Option<&str>,
+) -> (StatusCode, HeaderMap, String) {
+    let uri = format!("{BASE}/ehr/{ehr}/ehr_status");
+    let (_s, _h, read) = send(app, common::req("GET", uri.clone()).build()).await;
+    let mut body: Value = serde_json::from_str(&read).expect("an EHR_STATUS");
+    body.as_object_mut().expect("an object").remove("uid");
+    let mut req = common::req("PUT", uri).if_match(format!("\"{current}\""));
+    if let Some(tag) = item_tag {
+        req = req.header("openehr-item-tag", tag);
+    }
+    send(app, req.json(body.to_string()).build()).await
 }
 
 /// `PUT` an `ITEM_TAG` list onto the `EHR_STATUS` container (the tag surface
@@ -101,10 +119,7 @@ async fn put_status_tags(
 
 /// The `EHR_STATUS` `VERSIONED_OBJECT` id of a freshly created EHR.
 async fn status_vo(app: &Router, ehr: &str) -> String {
-    let req = common::req("GET", format!("{BASE}/ehr/{ehr}/ehr_status")).build();
-    let (status, h, body) = send(app, req).await;
-    assert_eq!(status, StatusCode::OK, "ehr_status read: {body}");
-    let uid = etag_uid(&h);
+    let uid = status_uid(app, ehr).await;
     uid.split("::").next().expect("object id").to_owned()
 }
 
@@ -290,66 +305,31 @@ async fn the_demographic_tag_put_is_strict_in_the_same_way() {
     );
 }
 
-// ── FOLDER wrapper tags ──────────────────────────────────────────────────────
+// ── FOLDER takes no wrapper tags ─────────────────────────────────────────────
 
-/// FOLDER is one of the change-controlled resource types the wrapper-header
-/// section names, so a DIRECTORY commit may carry `openehr-item-tag`. The
-/// release defines no `/directory/…/tags` operations, so the stored tag is read
-/// back through the EHR-wide listing — the aggregate defined over "any target
-/// VERSION or `VERSIONED_OBJECT` within the EHR".
+/// "FOLDER has no `ITEM_TAG` operations in this API, so these headers do not
+/// apply to it" (`Requests_and_responses.md` §"openehr-item-tag and
+/// openehr-version-item-tag"): a directory write stores no tag from them and
+/// sends neither back.
 #[tokio::test]
-async fn a_folder_may_be_tagged_through_the_wrapper_header() {
+async fn the_wrapper_headers_do_not_apply_to_a_folder() {
     let (_pg, app) = common::test_router().await;
     let ehr = create_ehr(&app).await;
-
-    let (status, h, body) =
-        create_directory(&app, &ehr, Some(r#"key="folder-scope",value="clinical""#)).await;
+    let tag = r#"key="folder-scope",value="clinical""#;
+    let (status, h, body) = create_directory(&app, &ehr, Some(tag)).await;
     assert_eq!(status, StatusCode::CREATED, "create directory: {body}");
-    let version_uid = etag_uid(&h);
-    let container = version_uid.split("::").next().expect("object id");
+    assert!(!h.contains_key("openehr-item-tag"));
 
-    // The echo confirms the stored list (a MAY, honoured here).
-    let echo = h
-        .get("openehr-item-tag")
-        .and_then(|v| v.to_str().ok())
-        .expect("the wrapper echo");
-    assert!(
-        echo.contains(r#"key="folder-scope""#) && echo.contains(r#"value="clinical""#),
-        "the echo confirms the stored list: {echo}"
-    );
-
-    // …and the EHR-wide listing is the truth: one tag, on the VERSIONED_FOLDER.
-    let tags = ehr_tags(&app, &ehr).await;
-    assert_eq!(tags.len(), 1, "{tags:?}");
-    assert_eq!(tags[0]["key"], "folder-scope");
-    assert_eq!(tags[0]["value"], "clinical");
-    assert_eq!(
-        tags[0]["target"]["value"], container,
-        "the tag targets the VERSIONED_FOLDER container: {tags:?}"
-    );
-
-    // The UPDATE leg carries the header too — §Usage in Requests binds it to
-    // "creation or update operations (`PUT`, `POST`)" — and, being a whole-list
-    // replace, it REPLACES the container's collection.
     let req = common::req("PUT", format!("{BASE}/ehr/{ehr}/directory"))
-        .if_match(format!("\"{version_uid}\""))
-        .header("openehr-item-tag", r#"key="folder-scope",value="research""#)
+        .if_match(format!("\"{}\"", etag_uid(&h)))
+        .header("openehr-version-item-tag", tag)
         .json(folder("root").to_string())
         .build();
     let (status, h, body) = send(&app, req).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "update directory: {body}");
-    let echo = h
-        .get("openehr-item-tag")
-        .and_then(|v| v.to_str().ok())
-        .expect("the wrapper echo");
-    assert!(echo.contains(r#"value="research""#), "the echo: {echo}");
+    assert!(!h.contains_key("openehr-version-item-tag"));
     let tags = ehr_tags(&app, &ehr).await;
-    assert_eq!(
-        tags.len(),
-        1,
-        "a whole-list replace, not an append: {tags:?}"
-    );
-    assert_eq!(tags[0]["value"], "research");
+    assert!(tags.is_empty(), "no tag is stored: {tags:?}");
 }
 
 /// The DIRECTORY family serves no dedicated tag routes, and must not grow any:
@@ -400,8 +380,9 @@ async fn no_dedicated_directory_tag_routes_exist() {
 async fn an_invalid_wrapper_tag_refuses_before_the_content_commits() {
     let (_pg, app) = common::test_router().await;
     let ehr = create_ehr(&app).await;
+    let current = status_uid(&app, &ehr).await;
 
-    let (status, h, body) = create_directory(&app, &ehr, Some(r#"key=" padded ""#)).await;
+    let (status, h, body) = update_status(&app, &ehr, &current, Some(r#"key=" padded ""#)).await;
     assert_eq!(
         status,
         StatusCode::UNPROCESSABLE_ENTITY,
@@ -412,15 +393,15 @@ async fn an_invalid_wrapper_tag_refuses_before_the_content_commits() {
         "a refused write creates nothing, so it identifies nothing"
     );
     assert_eq!(
-        directory_status(&app, &ehr).await,
-        StatusCode::NOT_FOUND,
+        status_uid(&app, &ehr).await,
+        current,
         "NO version was created: the tag list is judged before the content commit"
     );
 
     // The accepting twin: the same commit with a well-formed tag succeeds.
-    let (status, _h, body) = create_directory(&app, &ehr, Some(r#"key="padded""#)).await;
-    assert_eq!(status, StatusCode::CREATED, "the valid twin: {body}");
-    assert_eq!(directory_status(&app, &ehr).await, StatusCode::OK);
+    let (status, h, body) = update_status(&app, &ehr, &current, Some(r#"key="padded""#)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "the valid twin: {body}");
+    assert_eq!(status_uid(&app, &ehr).await, etag_uid(&h));
 }
 
 /// A wrapper header whose entry carries no `key` is refused too — `key` is the
@@ -430,17 +411,25 @@ async fn an_invalid_wrapper_tag_refuses_before_the_content_commits() {
 async fn a_keyless_wrapper_entry_refuses_the_write() {
     let (_pg, app) = common::test_router().await;
     let ehr = create_ehr(&app).await;
+    let current = status_uid(&app, &ehr).await;
 
-    let (status, _h, body) = create_directory(&app, &ehr, Some(r#"value="orphan""#)).await;
+    let (status, _h, body) = update_status(&app, &ehr, &current, Some(r#"value="orphan""#)).await;
     assert_eq!(
         status,
         StatusCode::BAD_REQUEST,
         "a keyless wrapper entry must be refused, never skipped: {body}"
     );
     assert_eq!(
-        directory_status(&app, &ehr).await,
-        StatusCode::NOT_FOUND,
+        status_uid(&app, &ehr).await,
+        current,
         "NO version was created"
+    );
+
+    let (status, _h, body) = update_status(&app, &ehr, &current, None).await;
+    assert_eq!(
+        status,
+        StatusCode::NO_CONTENT,
+        "the header alone was at fault: {body}"
     );
 }
 
@@ -597,12 +586,13 @@ async fn a_duplicate_identity_pair_in_one_tag_list_is_refused() {
     assert_eq!(tags[0]["key"], "kept");
 
     let header = r#"key="alpha",value="first"; key="alpha",value="last""#;
-    let (status, _h, body) = create_directory(&app, &ehr, Some(header)).await;
+    let current = status_uid(&app, &ehr).await;
+    let (status, _h, body) = update_status(&app, &ehr, &current, Some(header)).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
     assert_eq!(
-        directory_status(&app, &ehr).await,
-        StatusCode::NOT_FOUND,
-        "the refused header commits no directory"
+        status_uid(&app, &ehr).await,
+        current,
+        "the refused header commits no version"
     );
 }
 

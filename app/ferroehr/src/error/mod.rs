@@ -491,6 +491,16 @@ impl ServiceError {
         }
     }
 
+    /// [`Self::for_member`] of the CONTRIBUTION member at `place`; the refusal
+    /// itself for a write no request lists.
+    #[must_use]
+    pub(crate) fn at_place(self, place: Option<usize>) -> Self {
+        match place {
+            Some(place) => self.for_member(place),
+            None => self,
+        }
+    }
+
     /// Attribute a per-member refusal to the `member` of a change set it is
     /// about: a CONTRIBUTION's version member, or a relationship a party write
     /// stores as a relationship of its own.
@@ -642,6 +652,21 @@ pub fn its_json_admits(data: &serde_json::Value) -> bool {
         .is_some()
         && openehr_its::json::reject_undeclared_keys(data).is_ok()
         && openehr_its::json::validate_canonical(data, SchemaRoot::EveryClass).is_ok()
+}
+
+/// Whether a stored document or VERSION is an incomplete one with no XML form.
+///
+/// Its content lacks a value its RM class demands and is otherwise valid (RM
+/// common master06 §Incomplete Content).
+#[must_use]
+#[expect(
+    clippy::disallowed_types,
+    reason = "owner-approved 2026-08-03 (#1694): service-surface signatures over stored canonical \
+              fragments and dynamic shapes"
+)]
+pub fn stored_incomplete(stored: &serde_json::Value) -> bool {
+    openehr_its::json::reject_undeclared_keys(stored).is_ok()
+        && crate::versioning::body::lacks_values(stored)
 }
 
 impl ServiceError {

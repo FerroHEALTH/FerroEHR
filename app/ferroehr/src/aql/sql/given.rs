@@ -31,8 +31,10 @@ impl Builder<'_> {
     /// the list, or `None` for any other path and for a list that holds a value
     /// that is no string.
     ///
-    /// The id's text is the canonical one, so a string in any other form equals
-    /// no EHR and is left out.
+    /// Each member names the EHR that `=` finds by it
+    /// ([`super::Builder::compare_expr`]), whatever the case of its letters
+    /// (BASE `base_types` master05 §Composite Identifiers and Case). A member
+    /// that is no id equals no EHR and is left out.
     ///
     /// # Errors
     /// [`crate::aql::error::SqlError::UnboundParameter`] for an unbound
@@ -57,7 +59,9 @@ impl Builder<'_> {
             let Value::String(Some(text)) = self.bind_value(value)? else {
                 return Ok(None);
             };
-            ids.extend(canonical(&text).map(uuid_value));
+            // NOTE: a text that is no id is a legal operand that names nothing (BASE
+            // `OBJECT_ID.value` is a String), so the failed parse is the answer.
+            ids.extend(text.parse::<Uuid>().ok().map(uuid_value));
         }
         Ok(Some(if ids.is_empty() {
             Expr::val(false)

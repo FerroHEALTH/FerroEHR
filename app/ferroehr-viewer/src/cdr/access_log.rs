@@ -45,17 +45,22 @@ const ONE: &str = "SELECT l FROM ACCESS_LOG_ENTRY l WHERE l/ehr_id/value = $ehr_
 
 /// The body of a query over the log.
 #[derive(Serialize)]
-struct Asked<'a> {
-    q: &'a str,
-    offset: u64,
-    fetch: u16,
-    query_parameters: BTreeMap<&'a str, &'a str>,
+pub(super) struct Asked<'a> {
+    /// The AQL text.
+    pub(super) q: &'a str,
+    /// The rows skipped.
+    pub(super) offset: u64,
+    /// The most rows answered.
+    pub(super) fetch: u16,
+    /// The values of the parameters the text names.
+    pub(super) query_parameters: BTreeMap<&'a str, &'a str>,
 }
 
 /// The result set of a query that selects the record alone.
 #[derive(Deserialize)]
-struct Rows<T> {
-    rows: Vec<(T,)>,
+pub(super) struct Rows<T> {
+    /// The rows.
+    pub(super) rows: Vec<(T,)>,
 }
 
 /// The records of a log, each in the text the CDR sent.

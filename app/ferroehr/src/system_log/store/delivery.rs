@@ -15,7 +15,7 @@
 //! logged at `ERROR` by its id, and kept until it is delivered on an
 //! operator's retry or an operator dismisses it; the cursor moves past it
 //! only because it is parked. Retention removes or replaces a record a sink
-//! has not delivered only a day ([`DELIVERY_GRACE_DAYS`]) after its end, and
+//! has not delivered only a day after its end, and
 //! parks it then (`migrations/audit/0003_baseline_delivery.sql`). What a sink
 //! reads next and renders is `super::outbox`. No specification governs where
 //! a record waits for its delivery: our own design.
@@ -28,14 +28,6 @@ use crate::system_log::AuditError;
 pub mod status;
 
 use status::{Progress, SinkView, progress, sink_view};
-
-/// How many days past its end retention waits for a sink to deliver a record.
-///
-/// Retention then removes or replaces it anyway and parks it for that sink.
-/// No text sets it: our own design (#6242), long enough to ride out a
-/// repository's outage of a working day.
-pub const DELIVERY_GRACE_DAYS: u32 = 1;
-
 /// A sink that delivers from the store.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Sink {

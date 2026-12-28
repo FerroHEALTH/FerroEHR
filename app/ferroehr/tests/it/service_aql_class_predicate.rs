@@ -146,8 +146,9 @@ async fn a_date_time_predicate_compares_instants() {
     assert_eq!(in_class, in_where, "el[{cond}] answers as WHERE el/{cond}");
 }
 
-/// A text leaf still compares as text, and a whole data value compares with a
-/// literal of its own kind (#5751).
+/// A text leaf compares as text, and a whole data value with a literal of its own
+/// kind alone (#5751), so a whole text with none: AQL is silent, and the answer
+/// of the earlier candidates stays (#8495).
 #[tokio::test]
 async fn text_and_whole_value_predicates_answer_as_where() {
     let (_db, svc) = crate::fixtures::service().await;

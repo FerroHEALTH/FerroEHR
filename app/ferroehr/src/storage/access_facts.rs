@@ -235,6 +235,31 @@ pub async fn of_objects(
         .collect()
 }
 
+/// The facts of the `EHR_STATUS` of `ehr_id`; `None` when the EHR holds none.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn of_ehr_status(
+    conn: &mut sqlx::PgConnection,
+    ehr_id: EhrId,
+) -> Result<Option<HeadFacts>, StorageError> {
+    macro_rules! status_sql {
+        ($($facts:ident)?) => {
+            concat!(
+                "SELECT h.vo_id, ",
+                head_facts!($($facts)?),
+                " FROM vo_head h WHERE h.ehr_id = $1 AND h.kind = 'EHR_STATUS'"
+            )
+        };
+    }
+    let row = sqlx::query(with_episodes(status_sql!(), status_sql!(episodes)))
+        .bind(ehr_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    row.map(|row| HeadFacts::read(&row, VoId(row.try_get("vo_id")?)))
+        .transpose()
+}
+
 /// The facts of every composition `ehr_id` holds, its episodes among them, in
 /// id order.
 ///

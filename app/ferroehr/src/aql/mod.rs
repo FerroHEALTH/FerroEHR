@@ -8,9 +8,12 @@
 //! `docs/specs/openehr/QUERY/docs/AQL/`; the RM typing oracle is the generated
 //! `openehr_rm::v1_2::model`.
 
+mod above;
 pub mod access_log;
 mod analyze;
+mod brackets;
 pub mod cell;
+pub mod compared;
 pub mod constraints;
 pub mod error;
 pub mod exec;
@@ -20,6 +23,7 @@ mod ir_impl;
 pub mod join;
 pub mod lineage;
 mod lower;
+mod operand;
 mod read;
 pub mod redact;
 pub mod sql;
@@ -156,11 +160,12 @@ impl Uses {
 
     fn ehr_constraint(&mut self, c: &ir::EhrConstraint) {
         for p in &c.predicates {
-            match (&p.field, &p.value) {
-                (ir::EhrField::EhrId, Bind::Param(name)) => {
+            match (&p.field, p.value.bind()) {
+                (ir::EhrField::EhrId, Some(Bind::Param(name))) => {
                     self.ehr_id.insert(name.clone());
                 }
-                _ => self.bind(&p.value),
+                (_, Some(bind)) => self.bind(bind),
+                (_, None) => {}
             }
         }
         for member in c.any_of.iter().flatten() {
@@ -169,8 +174,10 @@ impl Uses {
     }
 
     fn scope(&mut self, scope: &VersionScope) {
-        if let VersionScope::Predicate(p) = scope {
-            self.bind(&p.value);
+        if let VersionScope::Predicate(p) = scope
+            && let Some(bind) = p.value.bind()
+        {
+            self.bind(bind);
         }
     }
 
@@ -269,8 +276,8 @@ impl Uses {
         if let Some(n) = &c.name {
             self.name(n);
         }
-        for sp in &c.standard {
-            self.bind(&sp.value);
+        for bind in c.standard.iter().filter_map(|sp| sp.value.bind()) {
+            self.bind(bind);
         }
         for member in c.any_of.iter().flatten() {
             self.node_constraint(member);

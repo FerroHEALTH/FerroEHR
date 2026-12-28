@@ -260,36 +260,6 @@ pub async fn serve_full(
         .await
 }
 
-/// Serves the application on `listener` and, when one is given, the management
-/// surface on `management`, until `signal` completes, then drains both.
-///
-/// Readiness turns `503` at once, the listeners keep accepting for
-/// `server.drain_delay`, and requests in flight get `server.shutdown_timeout`;
-/// a connection still open then is dropped ([`Drained::Cut`]). The management
-/// listener stays plain HTTP.
-///
-/// # Errors
-/// [`ServeError::Auth`] on bad auth config; [`ServeError::Serve`] on unusable
-/// `[server.tls]` material or a failed listener.
-pub async fn serve_on<F>(
-    listener: TcpListener,
-    management: Option<TcpListener>,
-    config: AppConfig,
-    backend: Arc<FerroEhrService>,
-    authz: Option<Arc<AuthzHandle>>,
-    observability: Observability,
-    signal: F,
-) -> Result<Drained, ServeError>
-where
-    F: Future<Output = ()> + Send + 'static,
-{
-    let separate = management.is_some();
-    Routes::build(config, backend, authz, observability, separate)
-        .await?
-        .serve(listener, management, signal)
-        .await
-}
-
 /// The application built before any port is bound: its server section, its
 /// lifecycle, the main router and, when the management surface has a
 /// listener of its own, the management router.

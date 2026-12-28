@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { done, fixture, get, problem, put, read, versionIn, type Answer } from '../answer.ts';
+import { done, fixture, get, json, problem, put, read, versionIn, type Answer, type Reply } from '../answer.ts';
+import { APART } from '../apart.ts';
+import { records } from './patients.cdr.ts';
 
 /** An EHR's status, below the root. */
 const EHR_STATUS = /openehr\/v1\/ehr\/([0-9a-f-]+)\/ehr_status/;
@@ -27,6 +29,34 @@ export const restricted = problem({
     status: 403,
 });
 
+/** As much of the invented status as the stub changes. */
+type Status = {
+    subject: { external_ref: { id: { value: string }; namespace: string } };
+    is_queryable: boolean;
+    is_modifiable: boolean;
+};
+
+/**
+ * The status of the record `ehr`: the invented one with that record's own subject and flags, and what
+ * holds of the whole record in its header.
+ */
+function statusOf(ehr: string | undefined): Reply {
+    const status = read<Status>('ehr-status-detailed.json');
+    const reference = status.subject.external_ref;
+    const apart = ehr === undefined ? undefined : APART[ehr];
+    if (apart) {
+        reference.id.value = apart.subject;
+        reference.namespace = apart.namespace;
+        status.is_queryable = apart.queryable;
+        const headers: Record<string, string> = apart.notices ? { 'ferroehr-notices': apart.notices } : {};
+        return { ...json(status), headers };
+    }
+    const found = records().rows.find(([one]) => one === ehr);
+    if (!found) return json({ message: 'the stub CDR holds no such EHR' }, 404);
+    [, , status.is_queryable, status.is_modifiable, reference.id.value, reference.namespace] = found;
+    return json(status);
+}
+
 /** A record's status, its versions and a next version. */
 export const answers: Answer[] = [
     // Every page of a record asks for the status first, so a refusal here refuses the record.
@@ -34,7 +64,7 @@ export const answers: Answer[] = [
         if (parts[0] === RESTRICTED_EHR) return restricted;
         // The access policy of the invented CDR admits a treatment with a reason, and no emergency.
         const admitted = purpose === 'TREAT' && reason !== '';
-        return parts[0] === REFUSED_EHR && !admitted ? noCareRelationship : fixture('ehr-status-detailed.json');
+        return parts[0] === REFUSED_EHR && !admitted ? noCareRelationship : statusOf(parts[0]);
     }),
     get(/openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_status\/revision_history/, fixture('ehr-status-history.json')),
     get(/openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_status\/version\/.+/, () =>

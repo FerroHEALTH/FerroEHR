@@ -160,7 +160,6 @@ macro_rules! records {
         )
     };
 }
-pub(crate) use records;
 
 /// The access-log records in the `audit` schema.
 #[derive(Debug, Clone)]
@@ -422,8 +421,7 @@ impl AccessLogStore {
     ///
     /// An entry expires once `today` is past its `retain_until`
     /// (`docs/specifications/access-log`, semantics §Retention); one without is
-    /// kept. An indexed entry a sink has not delivered waits
-    /// [`crate::system_log::store::delivery::DELIVERY_GRACE_DAYS`] more, and its
+    /// kept. An indexed entry a sink has not delivered waits a day more, and its
     /// tombstone parks it for that sink. One call replaces its entries in one
     /// transaction, oldest end first, skipping rows another run holds; a caller
     /// repeats it until fewer than `limit` come back.

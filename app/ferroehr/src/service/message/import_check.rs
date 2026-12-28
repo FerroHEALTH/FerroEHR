@@ -225,7 +225,7 @@ impl FerroEhrService {
         {
             return Ok(CompositionOutcome::TemplateMissing);
         }
-        let incomplete = version.lifecycle_state == state::INCOMPLETE;
+        let incomplete = state::may_lack_values(&version.lifecycle_state);
         let checked = self
             .validate_composition_for_commit(Submitted::Canonical(data), incomplete, false)
             .await;
@@ -234,12 +234,9 @@ impl FerroEhrService {
             Err(ServiceError::ValidationFailed(violations)) => {
                 Ok(CompositionOutcome::Invalid(violations))
             }
-            Err(ServiceError::Unprocessable { violation, .. }) => {
-                Ok(CompositionOutcome::Invalid(vec![InvariantViolation {
-                    path: String::new(),
-                    message: violation.to_string(),
-                }]))
-            }
+            Err(ServiceError::Unprocessable { violation, .. }) => Ok(CompositionOutcome::Invalid(
+                vec![InvariantViolation::here(violation.to_string())],
+            )),
             Err(e) => Err(e),
         }
     }

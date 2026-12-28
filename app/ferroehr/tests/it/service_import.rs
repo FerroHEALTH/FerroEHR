@@ -426,6 +426,41 @@ async fn import_ehr_refuses_access_settings_that_do_not_parse() {
     .expect("settings that parse import");
 }
 
+/// An extract whose head `EHR_STATUS` or `EHR_ACCESS` version is a deletion
+/// is refused `400`: both are 1..1 (RM ehr `ehr.adoc`), so an import deletes
+/// neither.
+#[tokio::test]
+async fn import_ehr_refuses_a_deleted_mandatory_object() {
+    let (_source_db, source) = crate::fixtures::service().await;
+    let (_target_db, svc) = crate::fixtures::service().await;
+    let ehr = seed_extract_ehr(&source).await.0;
+    let exported = openehr_its::json::to_canonical_value(&export_one(&source, ehr).await);
+    for wrapper in ["X_VERSIONED_EHR_ACCESS", "X_VERSIONED_EHR_STATUS"] {
+        let mut raw = exported.clone();
+        for item in raw["chapters"][0]["items"]
+            .as_array_mut()
+            .expect("chapter items")
+        {
+            if item["item"]["_type"] == json!(wrapper) {
+                let versions = item["item"]["versions"].as_array_mut().expect("versions");
+                let head = versions.last_mut().expect("a version");
+                head["lifecycle_state"]["value"] = json!("deleted");
+                head["lifecycle_state"]["defining_code"]["code_string"] = json!("523");
+                head.as_object_mut().expect("a version").remove("data");
+            }
+        }
+        let extract = openehr_its::json::from_canonical_value(&raw).expect("EXTRACT decodes");
+        let refused = svc
+            .import_ehr(Some(ferroehr::ids::EhrId(uuid::Uuid::now_v7())), extract)
+            .await
+            .expect_err("a deleted mandatory object is refused");
+        assert!(
+            matches!(&refused, ServiceError::BadRequest(_)) && refused.message().contains("1..1"),
+            "{wrapper}: {refused:?}"
+        );
+    }
+}
+
 /// An extract whose head `EHR_ACCESS` version, the one the import puts in
 /// force, has a directive naming a party neither this CDR nor the extract
 /// holds is refused with the `422` a CONTRIBUTION writing it gets, naming the

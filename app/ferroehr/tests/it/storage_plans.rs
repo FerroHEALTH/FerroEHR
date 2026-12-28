@@ -489,6 +489,7 @@ async fn the_if_match_check_probes_the_head_row_by_primary_key() {
     )))
     .bind(seeded.vo)
     .bind(seeded.ehr)
+    .bind("COMPOSITION")
     .fetch_one(&mut *tx)
     .await
     .expect("explain the If-Match identity read");
@@ -952,7 +953,6 @@ pub(crate) fn planned(
     let ast = openehr_query::parser::parse_str(aql).expect("the AQL parses");
     let ir = ferroehr::aql::plan(&ast, params, SpecProfile::default()).expect("the AQL plans");
     let ctx = SqlCtx {
-        system_id: "plan.shapes.test".to_owned(),
         ehr_ids,
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),
@@ -1284,6 +1284,20 @@ fn dated_composition(name: &str, start: &str) -> Value {
 /// and the statistics over them.
 async fn seed_dated(svc: &FerroEhrService, pool: &PgPool, targets: &[&str]) {
     seed(svc, pool).await;
+    commit_dated(svc, targets).await;
+    pool.execute("ANALYZE")
+        .await
+        .expect("give the planner statistics over the dated compositions");
+    ferroehr::db::parent_statistics::refresh_pools(
+        &ferroehr::db::domain::DomainPools::from_shared(pool),
+    )
+    .await
+    .expect("analyze the partitioned parents");
+}
+
+/// One EHR with [`DATED_COMPOSITIONS`] compositions a minute apart, each with
+/// a link to every one of `targets`.
+async fn commit_dated(svc: &FerroEhrService, targets: &[&str]) {
     let ehr = crate::fixtures::create_ehr(svc).await;
     for minute in 0..DATED_COMPOSITIONS {
         let start = format!(
@@ -1309,14 +1323,6 @@ async fn seed_dated(svc: &FerroEhrService, pool: &PgPool, targets: &[&str]) {
             .await
             .expect("commit a dated composition");
     }
-    pool.execute("ANALYZE")
-        .await
-        .expect("give the planner statistics over the dated compositions");
-    ferroehr::db::parent_statistics::refresh_pools(
-        &ferroehr::db::domain::DomainPools::from_shared(pool),
-    )
-    .await
-    .expect("analyze the partitioned parents");
 }
 
 /// Holds the page of ten rows of `aql` over the population to the start-time
@@ -1353,6 +1359,59 @@ async fn the_newest_compositions_page_reads_the_start_time_index() {
     let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
     seed_dated(&svc, &pool, &[]).await;
     assert_page_off_the_start_time_index(&pool, NEWEST_AQL).await;
+}
+
+/// A new store's first queries plan on what it holds: once the refresh that
+/// follows its growth ran, with no other `ANALYZE`, the same page reads the
+/// start-time index and stops at its limit (#8471).
+#[tokio::test]
+async fn a_store_that_just_grew_reads_the_newest_page_off_the_start_time_index() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    crate::bulk_statistics::without_autovacuum(&pool).await;
+    // NOTE: PostgreSQL 18, §27.2, a backend reports its changed rows at the latest when it exits.
+    let writer = PgPool::connect(db.url()).await.expect("the writer's pool");
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&writer));
+    commit_dated(&svc, &[]).await;
+    drop(svc);
+    writer.close().await;
+    let reported = || async {
+        sqlx::query_scalar::<_, bool>(
+            "SELECT n_mod_since_analyze = (SELECT count(*) FROM clinical.node_hot) \
+             FROM pg_stat_all_tables WHERE schemaname = 'clinical' AND relname = 'node_hot'",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("the statistics state of the nodes reads")
+    };
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+    while !reported().await {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the changed rows reach the statistics"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+
+    let pools = ferroehr::db::domain::DomainPools::from_shared(&pool);
+    let grown = ferroehr::db::parent_statistics::refresh_grown(&pools)
+        .await
+        .expect("refresh the stores that grew");
+    for table in ["clinical.node", "clinical.node_hot"] {
+        assert!(
+            grown.analyzed.iter().any(|analyzed| analyzed == table),
+            "{table} is analyzed: {grown:?}"
+        );
+    }
+    assert_page_off_the_start_time_index(&pool, NEWEST_AQL).await;
+
+    let again = ferroehr::db::parent_statistics::refresh_grown(&pools)
+        .await
+        .expect("refresh the stores again");
+    assert!(
+        !again.analyzed.iter().any(|table| table == "clinical.node"),
+        "a parent no write moved since is left alone: {again:?}"
+    );
 }
 
 /// The same page with a list inside each composition opened into rows, or
@@ -2106,6 +2165,75 @@ pub(crate) fn assert_lookup_through(name: &str, plan: &Value, population: u32, i
         buffers < population,
         "#4437: {name} reads fewer buffers than the store holds objects ({buffers}):\n{}",
         render(&scans)
+    );
+}
+
+/// What the condition on a restricted `EHR_STATUS` costs a query that compares
+/// the subject, in a store that holds no restriction: a probe of an empty
+/// index, one page for each EHR at most, and no row.
+#[tokio::test]
+async fn the_condition_on_a_restricted_status_probes_an_empty_index() {
+    const EHRS: u32 = 20;
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
+    for index in 0..EHRS {
+        let subject = ferroehr::service::ehr_index::types::SubjectRef::person(
+            format!("0190b3a2-5a3e-7c1d-9e2f-{index:012}"),
+            "patients",
+        );
+        crate::fixtures::create_ehr_subject(&svc, &subject).await;
+    }
+    analyze_as_autovacuum(&pool).await;
+
+    let subject = "e/ehr_status/subject/external_ref/id/value";
+    // A projection reads the status itself, whose head row states its restriction.
+    let shown = aql_sql(&format!("SELECT {subject} FROM EHR e"), Vec::new());
+    let mut heads = shown.sql.split(r#""vo_head""#).skip(1);
+    assert!(
+        heads.any(|head| head.contains(r#""restricted_at" IS NULL"#)),
+        "a restricted status is left out: {}",
+        shown.sql
+    );
+    let blocks = |plan: &Value| -> u64 {
+        ["Shared Hit Blocks", "Shared Read Blocks"]
+            .iter()
+            .filter_map(|name| plan.pointer(&format!("/0/Plan/{name}")))
+            .filter_map(Value::as_u64)
+            .sum()
+    };
+    let aql = format!(
+        "SELECT e/ehr_id/value FROM EHR e WHERE {subject} = '0190b3a2-5a3e-7c1d-9e2f-000000000003'"
+    );
+    let with = aql_sql(&aql, Vec::new());
+    let start = with
+        .sql
+        .find("NOT EXISTS (SELECT FROM restriction")
+        .expect("the condition is in the statement");
+    let last = "status_head.kind = 'EHR_STATUS')";
+    let end = with.sql[start..].find(last).expect("its end") + start + last.len();
+    let mut without = aql_sql(&aql, Vec::new());
+    without.sql = format!("{}true{}", &with.sql[..start], &with.sql[end..]).into();
+    let with = explain_aql(&pool, with).await;
+    let without = explain_aql(&pool, without).await;
+    let read = scans(&with);
+    let register = on(&read, "restriction");
+    assert!(!register.is_empty(), "{aql}:\n{}", render(&read));
+    for scan in register {
+        assert_eq!(
+            scan.index.as_deref(),
+            Some("idx_restriction_in_force"),
+            "{aql}:\n{}",
+            render(&read)
+        );
+        assert!(scan.rows < f64::EPSILON, "{aql}:\n{}", render(&read));
+    }
+    let (before, after) = (blocks(&without), blocks(&with));
+    println!("{aql}: {before} blocks without the condition, {after} with it");
+    assert!(
+        after <= before + u64::from(EHRS),
+        "{aql}: {before} blocks without the condition, {after} with it:\n{}",
+        render(&read)
     );
 }
 

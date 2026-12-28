@@ -184,7 +184,12 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   no rows, so `COUNT(*)` counts the rows the `WHERE` clause keeps whatever
   other aggregates sit beside it. `MIN` and `MAX` over a date or time compare
   instants and answer the value as it is stored, so `2024-05` stays `2024-05`
-  and an offset stays the one it was written with. `COUNT(DISTINCT)` compares numbers by value
+  and an offset stays the one it was written with. On a path that may hold any
+  data value they answer the first and the last value of `ORDER BY` on that path,
+  as a number, a string or the stored date/time: over a whole `DV_QUANTITY` that
+  is its magnitude, whatever its units, so over 9000 g and 10 kg `MAX` is 9000.
+  Where a path holds more than one unit, narrow it by `value/units` first.
+  `COUNT(DISTINCT)` compares numbers by value
   (`120` and `120.0` are one value), a stored JSON `null` counts as no value,
   and `AVG` returns a decimal mean. `SUM` and `AVG` add numbers and amounts:
   over a whole data value they read the magnitude of a `DV_QUANTITY`,
@@ -197,15 +202,77 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   order by their openEHR magnitude semantics. A `DV_DURATION`'s `value` is a
   string and orders as text (`P40D` after `P30M`); the whole `DV_DURATION`
   orders by the duration it names.
-- **A whole data value** (a path ending on an `ELEMENT`'s `value`, not on its
-  `magnitude` or `value`) compares with a value of its own kind and never by
-  its JSON: a number with the magnitude of a whole `DV_QUANTITY`, `DV_COUNT`,
-  `DV_PROPORTION` or `DV_DURATION` or the value of a `DV_ORDINAL` or
-  `DV_SCALE`, an ISO 8601 date or date-time with a whole `DV_DATE` or
-  `DV_DATE_TIME`, and a time with a whole `DV_TIME`. Any other pair is
-  unknown, so neither the comparison nor its `NOT` keeps the row, and
-  `ORDER BY` sorts the values by the same keys. AQL 1.1.0 does not say how a
-  whole data value compares; this reading is FerroEHR's own.
+- **What is stored decides how it compares.** An `ELEMENT` may hold any data
+  value, so on its `value` and on `value/value` FerroEHR looks at the type of
+  the stored value, row by row:
+
+  | stored value | compares with | by |
+  |---|---|---|
+  | `DV_QUANTITY`, `DV_COUNT`, `DV_PROPORTION`, `DV_ORDINAL`, `DV_SCALE`, a whole `DV_DURATION` | a number | its magnitude or value |
+  | `DV_DATE`, `DV_DATE_TIME` | an ISO 8601 date or date-time | the instant, whatever the offset, format or precision |
+  | `DV_TIME` | an ISO 8601 time | the time with its offset applied, whatever the format or precision |
+  | the `value` of a date or time | a string that names neither | its text |
+  | the `value` of a text, a URI, a `DV_PARSABLE` or a `DV_DURATION` | a string | its text |
+  | the `value` of a `DV_BOOLEAN` | `true` or `false` | the Boolean |
+
+  The same rule holds for a literal, a parameter, another path and a function
+  such as `NOW()`, on either side, and `matches {a, b}` answers what
+  `= a OR = b` answers. Any other pair is unknown, so neither the comparison
+  nor its `NOT` keeps the row. A quoted number still equals the number of an
+  ordinal on `value/value` (`= '3'`) and `!=` tells them apart, but a path that
+  holds the text `3` is unknown to one that holds the number. A date and a time
+  are unknown to each other, under `!=` too, while `value/value != 'unknown'`
+  keeps every date. `ORDER BY` sorts dates and
+  times first, then numbers, then texts, each by its own order. AQL 1.1.0 does
+  not say how values of two types compare; this reading is FerroEHR's own. The
+  [changelog](changelog.md) of 6.0.0 lists the queries that gave other rows before,
+  each with another way to ask it.
+- **Two times with an offset compare on one timeline**: `10:45:00+02:00` is
+  `08:45:00Z` and comes before `09:00:00Z`. The openEHR Reference Model asks for
+  the offset so that times from different time zones can be compared. FerroEHR's
+  own part, on which openEHR is silent: a time without an offset is read in the
+  time zone of the database server, and a time does not wrap at midnight, so
+  `23:00-05:00` comes after `23:30Z`. A named zone gives its standard time, in
+  summer too, since a time alone names no day: on `Europe/Amsterdam`, `10:45` is
+  `10:45+01:00`. That is the smaller of the offsets the zone has on 1 January and
+  on 1 July of this year. Write the offset where it matters.
+  On a path that holds dates alone, a time is before every date.
+- **A date is an instant too**, the start of its day: `2026-06-01` is
+  `2026-06-01T00:00:00`, a partial date its first day, and a partial time zero in
+  what it leaves out, so `2026-06` is the first of June and no later than
+  `2026-06-01`. A value without an offset is read in the time zone of the database
+  server. openEHR does not say how a partial date or one without an offset
+  compares; this reading is FerroEHR's own. On a path that holds a date/time alone,
+  such as `c/context/start_time`, a string that is no ISO 8601 date/time is refused
+  with a 400.
+- **A text such as `2026` or `104500` may be a date and a time.** The stored
+  value decides: `= '2026'` finds a `DV_DATE` of 2026, a `DV_TIME` of 20:26 and
+  the text `2026`. `'2026-05'` is a month and no time: for 20:26 five hours
+  behind UTC, write `'T2026-05'`.
+- **Two whole values compare only where openEHR calls them strictly
+  comparable**: two of the same type, two `DV_QUANTITY` of the same units and
+  units system (UCUM where none is set), two `DV_PROPORTION` of the same
+  `type`. So 10 mg and 9 g, or a `DV_DATE` and a `DV_DATE_TIME`, are unknown to
+  each other. No unit is converted. A number you write has no unit, so `value > 100` looks at the
+  magnitude alone: compare `value/units` beside it. To compare without this
+  rule, compare the `magnitude` or the `value` of both.
+- **A whole text, code, identifier or Boolean is unknown to a value you
+  write**: `c/name = 'Report'`, `c/name != 'Report'` and `c/language = 'en'` keep
+  no row, nor does their `NOT`. Name the attribute: `c/name/value != 'Report'`,
+  `c/language/code_string = 'en'`. The same holds for the `value` of an `ELEMENT`
+  and for a whole duration beside a string. AQL does not say how a whole text
+  compares; this reading is FerroEHR's own. Two whole texts are unknown to each
+  other too: compare `c/name/value = o/name/value`.
+- **`LIKE`, the string functions, `ORDER BY`, `MIN` and `MAX` read the string of
+  a whole text or code**, and `LIKE` and the string functions the ISO 8601 text
+  of a date, a time or a duration, as it is stored: `c/name LIKE 'Rep*'`.
+- **`DISTINCT` and `COUNT(DISTINCT)` go by the value as it is stored**:
+  `10:00+02:00` and `08:00Z` are one instant to `=` and two values to
+  `DISTINCT`.
+- **An equality of `value/value` with a string** uses an index, for a date with
+  every text it may be stored as. A string that can be read as a time does not
+  (`10:45`, `104500`, and also `12` and `2026`), nor does a `matches` list that
+  holds one: narrow such a query by EHR or by archetype.
 - **Numbers compare exactly**: a Real literal or parameter compares as the
   decimal written, so a magnitude of 17 significant digits equals the same
   literal. A Boolean compared with a number, or a number with a Boolean, is
@@ -218,11 +285,45 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   compares instants and a whole data value compares with a value of its own
   kind, by the rules above. This holds on every step of a path, a list inside
   one node's data included.
-- **Date/time comparisons accept reduced precision** on both sides: openEHR
-  admits partial values (`2019`, `1985-06`), and the engine compares them by
-  flooring to the first instant they contain (a partial date assumes the first
-  month/day, a partial time assumes zero). A comparison value that is not an
-  ISO 8601 date/time at all is refused with a 400.
+- **A predicate compares two paths of one object**: `ELEMENT
+  el[value/magnitude > value/precision]` and `COMPOSITION
+  c[context/end_time/value > context/start_time/value]`. Both paths start at the
+  object the predicate stands on, and two paths through one list read one item
+  of it, as in `WHERE`. So do two conditions that `AND` joins:
+  `OBSERVATION o[data/events/time/value >= '2026-01' AND data/events/time/value <
+  '2026-02']` asks for one event in January. An `EHR` and a `VERSION` compare two of their own
+  attributes the same way. A path of another variable has no place in a
+  predicate: compare it in `WHERE`.
+- **Every predicate counts, or the query is refused**: a predicate stands on an
+  object of the record, on its variable (`c[name/value = 'x']/uid/value`) or on
+  a step of its path. An `EHR`, a `VERSION` and a `VERSIONED_OBJECT` take none
+  in a path, and a `VERSIONED_OBJECT` none in `FROM`: the query is refused with
+  a 400 that names the place. Compare the same path in `WHERE`, as in `WHERE
+  vo/uid/value = $uid` or `WHERE e/ehr_status/uid/value = $uid`. An `EHR` and a
+  `VERSION` also take a predicate in `FROM`, on their own attributes: `VERSION
+  v[commit_audit/change_type/value = 'creation']`, `EHR e[time_created/value >=
+  '2026-01']`. A path below `ehr_status` is compared in `WHERE`.
+- **A function compares as a literal of the value it gives**: `LENGTH(p) = 2`
+  compares numbers, `CONTAINS(p, 'x') = true` Booleans, and a date/time path
+  or an `ELEMENT` that holds a date or a time compares with `NOW()`,
+  `CURRENT_TIME()` or `SUBSTRING(p, 1, 7)` as with the same text. A text that
+  writes no number beside a number, or one other than `true` and `false` beside
+  a Boolean, is refused with a 400. A pair that does not compare, such as a magnitude with a
+  `CONCAT`, and an argument of another kind, such as `ABS` of a name, are
+  refused with a 400 that names the function. Every value may stand where a
+  function takes a text, a number as it is written.
+- **A function without a result answers `null`**, so one stored value never
+  fails the whole query: `MOD(x, 0)`, and `SUBSTRING` with a length below 0. A
+  comparison with it is unknown and keeps no row. AQL 1.1.0 does not say what
+  these answer; this is FerroEHR's own decision.
+- **`LIKE` and the string functions read a time the server recorded**
+  (`time_committed` of a version, `time_created` of an EHR) as the result set
+  writes it: `e/time_created/value LIKE '2026-0?-*'`.
+- **`SELECT DISTINCT`** changes no order: `ORDER BY` sorts the rows that are left
+  as it sorts them without `DISTINCT`, by the value and not by its text. A sort
+  key must be a selected column. Rows with the same selected values are one row,
+  which stands where the first of them would. Rows whose keys tie follow their
+  selected columns, so pages neither repeat nor skip a row.
 
 ### Entries about someone else
 
@@ -767,7 +868,8 @@ that served a single party writes the record a read of that party by its id
 does ([the access log](access-log.md)). A care relationship is
 recorded by its subject, and a query joined to an EHR by the EHR. Recording
 never changes the answer: it refuses, limits and orders nothing. A `SELECT
-DISTINCT` cannot say which parties its rows came from, and an aggregate that
+DISTINCT` that does not select the `uid/value` of its parties cannot say which
+they were, and an aggregate that
 read more than 10,000 rows does not name them; the one record of the statement [says
 so](audit.md#what-a-querys-record-does-not-name) (`parties_unnamed` in its
 `summary`).
@@ -863,6 +965,8 @@ FROM EHR e
 `LATEST_VERSION` (the default) reads the version of each object that was added
 last. That is a branch version (`…::2.1.1`) when a version received from another
 system was changed here, and the received one is then read with `ALL_VERSIONS`.
+A version is named by its id, on the trunk or a branch:
+`VERSION v[uid/value = '…::2.1.1']`.
 `ALL_VERSIONS` reads across history (including branch versions, where a version
 tree has any) so you can see how a record changed over time. A standard
 predicate on a version attribute selects the versions it holds for, with the
@@ -888,9 +992,45 @@ FROM EHR e
 ORDER BY v/commit_audit/time_committed/value DESC
 ```
 
-A `VERSION` with no class below it stands directly under the EHR or a
-`VERSIONED_OBJECT`. Inside a class, under `OR` and under `NOT CONTAINS` it is
-refused with a typed error.
+A `VERSION` stands under `OR` and `NOT CONTAINS` like any other class. This
+finds the EHRs that never held a composition, a deleted one included:
+
+```text
+SELECT e/ehr_id/value
+FROM EHR e
+    NOT CONTAINS VERSION v[ALL_VERSIONS]
+        CONTAINS COMPOSITION c
+```
+
+Without `ALL_VERSIONS` it asks of the latest versions, so an EHR whose
+compositions are all deleted is found too. What a `VERSION` contains is asked of
+one version, under `CONTAINS`, `OR` and `NOT CONTAINS` alike: with an `AND` below
+it, one version has to hold both, and `VERSION v[ALL_VERSIONS] CONTAINS
+(OBSERVATION a AND OBSERVATION b)` answers no pair from two versions or two
+compositions.
+`CONTAINS` takes the whole `AND` or `OR` that follows it, so put a `VERSION` with
+a class below it in parentheses: `EHR e CONTAINS ((VERSION v CONTAINS
+COMPOSITION c) OR FOLDER f)`. A version you may not read, a restricted one and an
+archived one count as not there, in every form. A version whose attribute is
+absent meets no predicate on it. `VERSION v NOT CONTAINS COMPOSITION c` answers
+the versions without one, a deleting version included.
+
+A `VERSION` stands under the EHR, under a `VERSIONED_OBJECT`, or, with a class
+below it, under a `FOLDER`, whose references it follows within its EHR. Any other
+class of the record holds no version, and `COMPOSITION c CONTAINS VERSION v` is
+refused with a **400** that names both. Three forms have a meaning and are not
+supported yet; they are refused with a **400** too:
+
+- `VERSION v CONTAINS VERSION w`, an imported version and the original in it;
+- `FOLDER f CONTAINS VERSION v CONTAINS OBSERVATION o`. Name the composition
+  between them: `FOLDER f CONTAINS VERSION v CONTAINS COMPOSITION c CONTAINS
+  OBSERVATION o`;
+- a `VERSIONED_OBJECT` over a `VERSION` under `NOT CONTAINS`, `AND` or `OR`.
+
+The predicate of a `VERSION` selects versions of the object below it. When that is
+a `FOLDER`, what the folder refers to is another object, and is read at its latest
+version: `VERSION v[uid/value = '…'] CONTAINS FOLDER f CONTAINS COMPOSITION c`
+answers the current compositions of that version of the folder.
 
 A `VERSIONED_OBJECT` operand between the EHR and the version names the
 versioned object itself. Its variable answers `uid/value`, the object id every
@@ -1123,9 +1263,6 @@ silently incorrect answer:
   refused; pick one.
 - **Regex node predicates.** `[{/…/}]` is archetype-definition syntax, not AQL
   value matching.
-- **Branch version addressing.** A version predicate may address trunk versions;
-  reading branch content is done by scoping `ALL_VERSIONS`, not by naming a
-  branch.
 - **Reading a variable declared under `NOT CONTAINS`.** `NOT CONTAINS` states
   that no such node exists, so a path through its variable has nothing to
   read.

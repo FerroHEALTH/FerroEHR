@@ -26,7 +26,7 @@ use super::error::{AqlError, ExecError};
 use super::ir::{LeafPath, Params, QueryIr};
 use super::sql::range::{self, Look};
 use super::sql::shape::Shapes;
-use super::sql::{CellKind, ColumnSpec, Layout, PreparedQuery, ServedClass, SqlCtx};
+use super::sql::{CellKind, ColumnSpec, Layout, PreparedQuery, SelectedId, ServedClass, SqlCtx};
 use crate::access_log::member::PartyClass;
 use crate::db::acquire::lease;
 use crate::ids::VoId;
@@ -72,6 +72,9 @@ pub struct QueryResult {
     /// The EHRs among [`Self::served_ehrs`] whose `EHR_ACCESS` carried
     /// settings when the statement ran, whose access record reads them.
     pub settled_ehrs: Vec<Uuid>,
+    /// Whether the rows came from EHRs [`Self::served_ehrs`] does not name: a
+    /// `SELECT DISTINCT` that does not select their `ehr_id`.
+    pub ehrs_unnamed: bool,
     /// The distinct origins of the version bodies the served rows came from
     /// (EHDS Annex II 3.2(e), #3212), capped at the record cap
     /// (`versioning::origins::RECORD_CAP`); empty when no row could be
@@ -97,7 +100,8 @@ pub struct QueryResult {
 pub struct ServedObjects {
     /// The version containers its rows came from, by container and class, each
     /// once, in first appearance, an aggregate's from the arrays it carries;
-    /// `None` when the statement names none (`DISTINCT`).
+    /// `None` when the statement names none (a `DISTINCT` that does not select
+    /// the `uid` of each).
     pub named: Option<Vec<(Uuid, PartyClass)>>,
     /// Whether its rows came from objects [`Self::named`] does not hold every
     /// one of, which its access record says.
@@ -114,6 +118,7 @@ impl QueryResult {
             rows,
             served_ehrs: Vec::new(),
             settled_ehrs: Vec::new(),
+            ehrs_unnamed: false,
             served_origins: Vec::new(),
             origin_count: 0,
             served_content: Vec::new(),
@@ -200,6 +205,27 @@ pub async fn execute(
         pending,
     } = scan_rows(&rows, &layout)?;
 
+    // NOTE: our own design (#8430), whom a DISTINCT served is read off the ids it selects,
+    // since a column of its own would change which rows are distinct.
+    let selected = layout
+        .selected_ids
+        .as_deref()
+        .and_then(|ids| selected_ids(&out_rows, ids));
+    let ehrs = if ir.distinct && ir.domain == crate::aql::ir::QueryDomain::Clinical {
+        ServedEhrs::selected(selected.as_ref(), &rows, ctx)
+    } else {
+        ServedEhrs {
+            served: served_ehrs(&rows, &layout.access_ehr_cols, layout.access_aggregated)?,
+            settled: settled_ehrs(
+                &rows,
+                &layout.access_ehr_cols,
+                &layout.access_settled_cols,
+                layout.access_aggregated,
+            )?,
+            unnamed: false,
+        }
+    };
+
     if !anchors.is_empty() {
         crate::versioning::profile::gate_result_bodies(pool, profile, &anchors)
             .await
@@ -217,26 +243,20 @@ pub async fn execute(
         fill_whole_object_cells(&mut out_rows, pending, &bodies, &subtrees);
     }
     // NOTE: draft access control, Reading and Writing the Settings, only the subject and the
-    // controller read the marking.
-    if ctx.access_settings.redacts() {
-        super::redact::strip_cells(ir, &mut out_rows);
-    }
+    // controller read the marking, and only the controller the exclusions.
+    super::redact::strip_cells(ir, ctx.access_settings.withheld(), &mut out_rows);
 
     Ok(QueryResult {
         columns,
         rows: out_rows,
-        served_ehrs: served_ehrs(&rows, &layout.access_ehr_cols, layout.access_aggregated)?,
-        settled_ehrs: settled_ehrs(
-            &rows,
-            &layout.access_ehr_cols,
-            &layout.access_settled_cols,
-            layout.access_aggregated,
-        )?,
+        served_ehrs: ehrs.served,
+        settled_ehrs: ehrs.settled,
+        ehrs_unnamed: ehrs.unnamed,
         served_origins: served.origins,
         origin_count: served.origin_count,
         served_content: served.content,
         constraints: super::constraints::positive_constraints(ir, params),
-        served_objects: served_objects(ir, &rows, &layout)?.map(Box::new),
+        served_objects: served_objects(ir, &rows, &layout, selected)?.map(Box::new),
     })
 }
 
@@ -279,8 +299,9 @@ pub async fn few_beside(
 }
 
 /// The version containers the rows of a demographic statement name in its
-/// version-locator columns, or an aggregate's in its container arrays, each
-/// once with its class, in first appearance; `None` for a clinical statement.
+/// version-locator columns, an aggregate's in its container arrays, or a
+/// `DISTINCT`'s in the ids it `selected`, each once with its class, in first
+/// appearance; `None` for a clinical statement.
 ///
 /// Naming what was served never decides the answer: a class or an array that
 /// does not read leaves the statement answered and says so.
@@ -292,6 +313,7 @@ fn served_objects(
     ir: &QueryIr,
     rows: &[PgRow],
     layout: &Layout,
+    selected: Option<SelectedIds>,
 ) -> Result<Option<ServedObjects>, AqlError> {
     let (versions, arrays) = (&layout.access_version_cols, &layout.access_object_cols);
     if ir.domain != crate::aql::ir::QueryDomain::Demographic {
@@ -299,8 +321,12 @@ fn served_objects(
     }
     if versions.is_empty() && arrays.is_empty() {
         return Ok(Some(ServedObjects {
-            named: None,
-            unnamed: !rows.is_empty(),
+            unnamed: selected.is_none() && !rows.is_empty(),
+            named: selected.map(|ids| {
+                ids.into_iter()
+                    .filter_map(|(id, (class, _))| Some((id, class?)))
+                    .collect()
+            }),
         }));
     }
     let mut unnamed = false;
@@ -367,6 +393,64 @@ fn class_of(kind: &str) -> PartyClass {
     // NOTE: `ck_version_kind` of the party store admits the classes `PartyClass` names and no
     // other, so the abstract class stands for none that is stored.
     PartyClass::of_name(kind).unwrap_or(PartyClass::Party)
+}
+
+/// The ids the cells of a `SELECT DISTINCT` hold, each with the class of the
+/// party it names and its served-row count, in first appearance.
+type SelectedIds = indexmap::IndexMap<Uuid, (Option<PartyClass>, u64)>;
+
+/// The ids `rows` hold in the columns `ids`, or `None` when a cell holds
+/// something else. A null cell is an absent object and names nothing.
+fn selected_ids(rows: &[Vec<Cell>], ids: &[SelectedId]) -> Option<SelectedIds> {
+    let mut selected = SelectedIds::new();
+    for row in rows {
+        for id in ids {
+            let cell = row.get(id.column)?;
+            if cell.json() == "null" {
+                continue;
+            }
+            let text = cell.as_string()?;
+            // NOTE: BASE `OBJECT_VERSION_ID`, the uid of a version opens with the id of its
+            // container. An id that does not parse leaves the record saying it is unnamed.
+            let named = text.split_once("::").map_or(text.as_str(), |(id, _)| id);
+            let (_, count) = selected
+                .entry(Uuid::parse_str(named).ok()?)
+                .or_insert((id.class, 0));
+            *count = count.saturating_add(1);
+        }
+    }
+    Some(selected)
+}
+
+/// The EHRs a statement served, as [`QueryResult`] holds them.
+struct ServedEhrs {
+    served: Vec<(Uuid, u64)>,
+    settled: Vec<Uuid>,
+    unnamed: bool,
+}
+
+impl ServedEhrs {
+    /// The EHRs of a `SELECT DISTINCT` that answered `rows`, by the ids it
+    /// `selected`.
+    ///
+    /// Its statement does not say which of them carry settings, so where a
+    /// request is judged each is read as one that may.
+    fn selected(selected: Option<&SelectedIds>, rows: &[PgRow], ctx: &SqlCtx) -> Self {
+        let served: Vec<(Uuid, u64)> = selected
+            .into_iter()
+            .flatten()
+            .map(|(ehr, (_, count))| (*ehr, *count))
+            .collect();
+        Self {
+            settled: if ctx.ehr_access.groups().is_some() {
+                served.iter().map(|(ehr, _)| *ehr).collect()
+            } else {
+                Vec::new()
+            },
+            served,
+            unnamed: selected.is_none() && !rows.is_empty(),
+        }
+    }
 }
 
 /// The EHRs the served rows came from, each with its served-row count, ordered

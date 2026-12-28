@@ -41,9 +41,8 @@ use openehr_rm::prelude::PartyRelationship;
 use crate::api::refusals::NoCredential;
 use crate::api::{RequestParts, guarded_handler};
 use crate::negotiate;
-use crate::negotiate::body::respond_rm;
 use crate::overview::error::RestError;
-use crate::overview::negotiate::resource::Tree;
+use crate::overview::negotiate::resource::{Stored, Tree};
 use crate::state::AppState;
 use ferroehr::service::response::ServiceResponse;
 
@@ -565,23 +564,19 @@ pub(crate) async fn create(state: AppState, parts: RequestParts) -> Result<Respo
     // reject a simplified Content-Type/Accept uniformly.
     crate::formats::dispatch::guard_non_templated(h)?;
     let _p = parts.decode(AgentCreateParams::from_request, AgentCreateParams::PARAMS)?;
-    let body = negotiate::decode::rm_value::<PartyRelationship>(h, &parts.body)?;
+    let body =
+        negotiate::decode::rm_content::<PartyRelationship>(h, &parts.body, "PARTY_RELATIONSHIP")?;
     let resp = state
         .backend()
-        .party_relationship_create(crate::overview::committal::write_request(
+        .party_relationship_create_content(crate::overview::committal::write_request(
             h,
             ferroehr::versioning::committer::request_committer(state.config().api.system_id()),
             body,
             None,
         )?)
         .await?;
-    Ok(write_relationship(
-        h,
-        &base,
-        StatusCode::CREATED,
-        StatusCode::CREATED,
-        &resp,
-    ))
+    let statuses = (StatusCode::CREATED, StatusCode::CREATED);
+    Ok(relationship_answer(h, &base, statuses, &resp).await)
 }
 
 /// The `party_relationship_update` operation.
@@ -594,7 +589,8 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
     // reject a simplified Content-Type/Accept uniformly.
     crate::formats::dispatch::guard_non_templated(h)?;
     let p = parts.decode(AgentUpdateParams::from_request, AgentUpdateParams::PARAMS)?;
-    let body = negotiate::decode::rm_value::<PartyRelationship>(h, &parts.body)?;
+    let body =
+        negotiate::decode::rm_content::<PartyRelationship>(h, &parts.body, "PARTY_RELATIONSHIP")?;
     let request = crate::overview::committal::write_request(
         h,
         ferroehr::versioning::committer::request_committer(state.config().api.system_id()),
@@ -604,16 +600,13 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
     let (vo_id, precondition) = super::update_target(&p.uid_based_id, &p.if_match)?;
     match state
         .backend()
-        .party_relationship_update(vo_id, precondition, request)
+        .party_relationship_update_content(vo_id, precondition, request)
         .await
     {
-        Ok(resp) => Ok(write_relationship(
-            h,
-            &base,
-            StatusCode::NO_CONTENT,
-            StatusCode::OK,
-            &resp,
-        )),
+        Ok(resp) => {
+            let statuses = (StatusCode::NO_CONTENT, StatusCode::OK);
+            Ok(relationship_answer(h, &base, statuses, &resp).await)
+        }
         Err(e) if super::is_precondition(&e) => {
             let meta = state
                 .backend()
@@ -687,33 +680,25 @@ pub(crate) async fn delete(state: AppState, parts: RequestParts) -> Result<Respo
 /// JSON/XML via the concrete `PARTY_RELATIONSHIP` type) and setting the
 /// demographic `ETag` and the `Location` of the version, the address its read
 /// answers at.
-fn write_relationship(
+async fn relationship_answer(
     h: &http::HeaderMap,
-    base: &str,
-    minimal_status: StatusCode,
-    repr_status: StatusCode,
+    base_path: &str,
+    statuses: (StatusCode, StatusCode),
     resp: &ServiceResponse,
 ) -> Response {
-    // The full `Prefer` triad (overview §Prefer): representation → the RM
-    // body; identifier → `{uid}` only, never `204`; minimal (default) → empty.
-    // One seam for all three, and for the `Preference-Applied` declaration.
-    let mut out = negotiate::prefer::write_negotiated(
-        h,
-        minimal_status,
-        repr_status,
-        resp.meta.as_ref().map(|m| m.uid.as_str()),
-        |status| respond_rm::<PartyRelationship>(h, status, &resp.body, LOCATABLE_ROOT),
-    );
-    if let Some(meta) = resp.meta.as_ref() {
+    let segment = resp.meta.as_ref().map(|meta| {
         let object = meta.uid.split("::").next().unwrap_or(&meta.uid);
-        let segment = format!("versioned_party_relationship/{object}/version");
-        negotiate::resource::set_resource_headers(
-            &mut out,
-            base,
-            Tree::Demographic,
-            Some(&segment),
-            meta,
-        );
-    }
-    out
+        format!("versioned_party_relationship/{object}/version")
+    });
+    let stored = Stored {
+        headers: h,
+        base_path,
+        tree: Tree::Demographic,
+        segment: segment.as_deref(),
+        statuses,
+        meta: resp.meta.as_ref(),
+    };
+    stored
+        .answer_rm::<PartyRelationship>(&resp.body, LOCATABLE_ROOT)
+        .await
 }

@@ -335,34 +335,14 @@ pub enum DbError {
         required: i32,
     },
 
-    /// The database was created by a release older than the storage rewrite.
+    /// The database was made by a version before 6, whose migration sets this
+    /// build does not carry.
     #[error(
-        "this database predates the storage rewrite: schema `{schema}` carries its own \
-         migration bookkeeping, which only a release before the rewrite wrote. The storage \
-         schema was rewritten and the new migration sets replace the old ones outright, so \
-         there is nothing to upgrade in place: this server will not create its schemas beside \
-         the old ones and serve an empty repository while the existing content sits \
-         unreachable in the same database. Dump anything worth keeping, recreate the \
-         database, and start this server against it"
+        "this database was made by a FerroEHR version before 6 (its schema `{schema}` carries \
+         the migration bookkeeping of one), and version 6 needs a new, empty database"
     )]
-    FirstGenerationDatabase {
-        /// The first-generation schema whose migration bookkeeping was found.
-        schema: &'static str,
-    },
-
-    /// The database was prepared by a FerroEHR v5 release, whose migration
-    /// history v6.0.0 replaced with a new baseline.
-    #[error(
-        "this database was prepared by FerroEHR v5: schema `{schema}` carries the v5 migration \
-         bookkeeping. FerroEHR v6 replaces the whole migration history with one baseline per \
-         schema, so there is nothing to upgrade in place, and this server will not apply its \
-         baseline over the v5 schema. Prepare a new, empty database for v6 and start this server \
-         against it, then move the records: dump them with the v5 server's archive export \
-         (`POST /ferroehr/rest/extensions/v1/admin/dump`) and load the archive into \
-         v6 with `ferroehr load`"
-    )]
-    V5Database {
-        /// The v5 schema whose migration bookkeeping was found.
+    BeforeVersion6 {
+        /// The schema whose migration bookkeeping was found.
         schema: &'static str,
     },
 
@@ -1726,9 +1706,10 @@ fn owned_schemas(domains: &[Domain]) -> Vec<&'static str> {
 /// sets of `domains` are applied: those of [`owned_schemas`] that exist, and
 /// any other schema name of this build that exists and holds nothing.
 ///
-/// An earlier release created every domain's schema in every database it
-/// prepared, so a relocated database may still carry the others, empty; an
-/// erasure removes them too, and never one that holds an object.
+/// The PostgreSQL image of a release creates `clinical` and `audit` in the
+/// database it prepares, so a database may carry the schema of a domain kept
+/// elsewhere, empty; an erasure removes it too, and never one that holds an
+/// object.
 async fn erasable_schemas(
     conn: &mut PgConnection,
     domains: &[Domain],

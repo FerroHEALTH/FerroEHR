@@ -159,6 +159,14 @@ macro_rules! head_episodes {
     };
 }
 
+/// The columns `ehr_repo::RecordNotices` is read from, of the `ehr` row aliased
+/// `e`.
+macro_rules! record_notices {
+    () => {
+        "e.archived_at, e.undone_merges, "
+    };
+}
+
 /// [`head_facts`] but the settings revision, for a statement that selects the
 /// revision beside them once (#5773).
 macro_rules! head_object_facts {

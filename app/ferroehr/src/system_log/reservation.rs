@@ -320,6 +320,33 @@ impl FerroEhrService {
         })
     }
 
+    /// Runs `write` with `record`, a record of the act's own, held by its
+    /// commit, so a stored write always has it and none is written after it.
+    ///
+    /// Outside a request no commit holds records, so it is written once `write`
+    /// landed.
+    ///
+    /// # Errors
+    /// The errors of `write`, whose record is then dropped, and outside a
+    /// request [`ServiceError::Unrecorded`].
+    pub(crate) async fn recorded_beside<T>(
+        &self,
+        record: AuditEvent,
+        write: impl Future<Output = Result<T, ServiceError>>,
+    ) -> Result<T, ServiceError> {
+        let Some(recorder) = super::recorder::current().filter(|_| self.records_writes()) else {
+            let written = write.await?;
+            if self.audit_enabled() {
+                Box::pin(self.record_access(record)).await?;
+            }
+            return Ok(written);
+        };
+        recorder.defer(vec![record]);
+        let written = write.await;
+        drop(recorder.take_deferred());
+        written
+    }
+
     /// Commit `tx`, the transaction of a request-scoped write in `domain`,
     /// with the write's audit records reserved: the operation record the
     /// request's recorder builds from `facts`, and `records`, the act's own

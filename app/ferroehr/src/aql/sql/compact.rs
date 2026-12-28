@@ -11,7 +11,7 @@
 
 use sea_query::{BinOper, Expr, ExprTrait as _};
 
-use crate::aql::ir::Source;
+use crate::aql::ir::{Source, TypeSet};
 use crate::db::iden::{Node, VersionRow};
 
 use super::Builder;
@@ -143,8 +143,13 @@ impl Builder<'_> {
     /// root types, or the `EHR_STATUS` root an EHR source opened. The root
     /// row's `uid` and its header's template come back from that version
     /// row (`crate::storage::compact`); `None` for a walked step, a contained
-    /// source or a `VERSION` source, whose rows are never a root.
+    /// source or a `VERSION` source, whose rows are never a root. A node of a
+    /// subquery has the version row bound beside it there
+    /// ([`Self::hold_branch_version`]).
     pub(super) fn root_version_alias(&self, alias: &str) -> Option<String> {
+        if let Some(version) = self.branch_versions.get(alias) {
+            return Some(version.clone());
+        }
         let sid = self
             .node_alias
             .iter()
@@ -158,6 +163,16 @@ impl Builder<'_> {
             }
             Source::Ehr(_) => self.ehr_status_vo.get(&sid).cloned(),
             Source::Version(_) => None,
+        }
+    }
+
+    /// Registers the version row `version` a subquery or a left binding holds for
+    /// its node `alias` of the types `types`, when each of them can be a
+    /// versioned object's root.
+    pub(super) fn hold_branch_version(&mut self, alias: &str, types: &TypeSet, version: &str) {
+        if !types.is_empty() && types.names().iter().all(|t| is_vo_root_type(t)) {
+            self.branch_versions
+                .insert(alias.to_owned(), version.to_owned());
         }
     }
 }

@@ -18,8 +18,6 @@ use axum::response::Response;
 use http::{HeaderValue, StatusCode, header};
 use serde_json::Value;
 
-use openehr_base::prelude::UidBasedId;
-
 use openehr_base::prelude::ObjectVersionId;
 use openehr_its::rest::generated::ehr::{
     CompositionCreateParams, CompositionDeleteParams, CompositionGetParams,
@@ -31,6 +29,7 @@ use openehr_rm::prelude::Composition;
 
 use ferroehr::access_eval::alongside::Use;
 use ferroehr::ids::{EhrId, VoId};
+use ferroehr::service::content::Content;
 use ferroehr::service::ehr::composition_read::{JudgedRead, VersionAhead};
 use ferroehr::service::ehr::rendered::RenderSlot;
 use ferroehr::service::response::{RawServiceResponse, ReadBody, ResourceMeta, ServiceResponse};
@@ -45,9 +44,9 @@ use crate::extensions::access::pep::CompositionScope;
 use crate::extensions::access::{admission, delay, ehr_access};
 use crate::negotiate;
 use crate::negotiate::WireFormat;
-use crate::negotiate::prefer::AppliedPreference;
 use crate::overview::error::RestError;
-use crate::overview::negotiate::resource::{Tree, set_notices};
+use crate::overview::negotiate::notices::set_notices;
+use crate::overview::negotiate::resource::{Stored, Tree};
 use crate::overview::version_id::{
     if_match_field, object_id_uuid, parse_ehr_id, parse_version_uid, require_if_match,
 };
@@ -66,29 +65,31 @@ const COMPOSITION_FORMATS: &[WireFormat] = &[
     WireFormat::Structured,
 ];
 
-/// Decode a COMPOSITION request body per its `Content-Type`: canonical JSON/XML
-/// through the RM decoder, FLAT/STRUCTURED through the Simplified-Formats
-/// adapter. A `Content-Type` outside `ContentType_LOCATABLE` (e.g. the
-/// Web Template media type, a deprecated `…schema+json`, or an unknown type) is
-/// `415` (Resources.md §Simplified Formats MUST).
+/// Decode a COMPOSITION request body, a draft that lacks a mandatory value
+/// included, per its `Content-Type`: canonical JSON/XML through the RM decoder,
+/// FLAT/STRUCTURED through the Simplified-Formats adapter. A
+/// `Content-Type` outside `ContentType_LOCATABLE` (e.g. the Web Template media
+/// type, a deprecated `…schema+json`, or an unknown type) is `415` (Resources.md
+/// §Simplified Formats MUST).
 async fn decode_composition_body(
     state: &AppState,
     parts: &RequestParts,
-) -> Result<Composition, RestError> {
+) -> Result<Content<Composition>, RestError> {
     let (h, body) = (&parts.headers, &parts.body);
     match negotiate::content_type_format(h) {
         Some(WireFormat::CanonicalJson | WireFormat::CanonicalXml) => {
-            if let Some(kept) = parts.composition.take() {
-                return Ok(kept);
+            let decoded = match parts.composition.take() {
+                Some(kept) => Ok(kept),
+                None => canonical(h, body).await,
+            };
+            if matches!(decoded, Ok(Content::Read(_))) {
+                return decoded;
             }
-            match canonical(h, body).await {
-                Ok(decoded) => Ok(decoded),
-                // NOTE: our own design (#5955), a refusal names a position in
-                // the body, so a spooled body is refused as it was sent.
-                Err(refused) => match as_sent(parts) {
-                    Some(sent) => Err(canonical(h, &sent).await.err().unwrap_or(refused)),
-                    None => Err(refused),
-                },
+            // NOTE: our own design (#5955), a refusal names a position in the body, and only
+            // typed RM takes spooled data, so a refused body and a draft are read as sent.
+            match as_sent(parts) {
+                Some(sent) => canonical(h, &sent).await,
+                None => decoded,
             }
         }
         // The simplified body builds the typed COMPOSITION directly; a refusal
@@ -115,11 +116,15 @@ async fn decode_composition_body(
 pub(crate) async fn canonical(
     headers: &http::HeaderMap,
     body: &bytes::Bytes,
-) -> Result<Composition, RestError> {
+) -> Result<Content<Composition>, RestError> {
     if body.len() >= ferroehr::cpu_pool::LARGE_BODY_BYTES {
         decoded_on_the_pool(headers.clone(), body.clone()).await
     } else {
-        Ok(negotiate::decode::rm_value::<Composition>(headers, body)?)
+        Ok(negotiate::decode::rm_content::<Composition>(
+            headers,
+            body,
+            "COMPOSITION",
+        )?)
     }
 }
 
@@ -146,10 +151,10 @@ const fn as_sent(_parts: &RequestParts) -> Option<bytes::Bytes> {
 pub(crate) async fn decoded_on_the_pool(
     headers: http::HeaderMap,
     body: bytes::Bytes,
-) -> Result<Composition, RestError> {
+) -> Result<Content<Composition>, RestError> {
     ferroehr::db::acquire::release_held();
     let decoded = ferroehr::cpu_pool::run(move || {
-        negotiate::decode::rm_value::<Composition>(&headers, &body)
+        negotiate::decode::rm_content::<Composition>(&headers, &body, "COMPOSITION")
     })
     .await
     .map_err(|e| {
@@ -184,6 +189,7 @@ pub(crate) async fn create(
         CompositionCreateParams::from_request,
         CompositionCreateParams::PARAMS,
     )?;
+    negotiate::require_acceptable(&parts.headers, COMPOSITION_FORMATS)?;
     let ehr_id = parse_ehr_id(&p.ehr_id)?;
     let body = decode_composition_body(&state, &parts).await?;
     release_body(&mut parts);
@@ -196,7 +202,7 @@ pub(crate) async fn create(
     )?;
     let tags = item_tags::pending(h)?;
     uv.tags = tags.clone();
-    let committed = Box::pin(state.backend().create_composition(ehr_id, uv)).await?;
+    let committed = Box::pin(state.backend().create_composition_content(ehr_id, uv)).await?;
     let uid = committed.version_uid();
     let meta = commit_meta(ehr_id, uid, &committed);
     let mut resp =
@@ -440,6 +446,7 @@ pub(crate) async fn update(
         CompositionUpdateParams::from_request,
         CompositionUpdateParams::PARAMS,
     )?;
+    negotiate::require_acceptable(&parts.headers, COMPOSITION_FORMATS)?;
     let ehr_id = parse_ehr_id(&p.ehr_id)?;
     let uid = parse_uid_based_id(&p.uid_based_id)?;
     let body = decode_composition_body(&state, &parts).await?;
@@ -448,20 +455,16 @@ pub(crate) async fn update(
     // A body `uid` must name the same versioned object as the path.
     // NOTE: OAS-grounded (docs text silent) with no assigned status; the
     // fitting released row is 422 (Requests_and_responses.md §HTTP status codes).
-    if let Some(body_uid) = body.uid.as_ref() {
-        // A body `uid` names its versioned object through the
-        // `OBJECT_VERSION_ID.object_id` (BASE `base_types` §Functions); a
-        // HIER_OBJECT_ID names no VERSION, so it fails the comparison.
-        let body_vo = match body_uid {
-            UidBasedId::ObjectVersionId(ovid) => object_id_uuid(ovid),
-            UidBasedId::HierObjectId(_) => None,
-        };
-        if body_vo != Some(uid.vo_id.0) {
+    if let Some(body_uid) = body.uid() {
+        // A body `uid` names its versioned object as a version of it
+        // (`OBJECT_VERSION_ID.object_id`, BASE `base_types` §Functions) or by
+        // its own `versioned_object_uid`, the form the path takes.
+        let named = parse_uid_based_id(body_uid).ok();
+        if named.is_none_or(|named| named.vo_id != uid.vo_id) {
             return Err(ApiError::Unprocessable(format!(
                 "the body COMPOSITION.uid {:?} does not identify the \
                          versioned object addressed by the request path ({})",
-                body_uid.value(),
-                uid.vo_id
+                body_uid, uid.vo_id
             ))
             .into());
         }
@@ -476,7 +479,7 @@ pub(crate) async fn update(
     uv.tags = tags.clone();
     match state
         .backend()
-        .update_composition(ehr_id, uid.vo_id, uv)
+        .update_composition_content(ehr_id, uid.vo_id, uv)
         .await
     {
         Ok(committed) => {
@@ -710,8 +713,7 @@ async fn written_composition(
 ///
 /// The version a body renders is read first, so the encode holds no
 /// connection (#5774). The write is stored, so a representation that cannot be
-/// read or rendered leaves the answer without one
-/// ([`negotiate::prefer::stored`]).
+/// read or rendered leaves the answer without one ([`Stored`]).
 async fn composition_write_response(
     state: &AppState,
     h: &http::HeaderMap,
@@ -726,57 +728,41 @@ async fn composition_write_response(
             Some(fmt @ (WireFormat::Flat | WireFormat::Structured)) => Some(fmt),
             _ => None,
         };
-    let written = if simplified.is_some()
-        || negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation)
-    {
-        Some(written_composition(state, ehr_id, &meta).await)
+    let stored = Stored {
+        headers: h,
+        base_path: base,
+        tree: Tree::Ehr,
+        segment: Some("composition"),
+        statuses: (minimal, repr),
+        meta: Some(&meta),
+    };
+    let representation = || async {
+        let read = written_composition(state, ehr_id, &meta).await?;
+        ferroehr::db::acquire::release_held();
+        let rendered = async {
+            match simplified {
+                Some(fmt) => {
+                    crate::formats::dispatch::composition_simplified_read(state, repr, read, fmt)
+                        .await
+                }
+                None => Ok(negotiate::body::respond_read::<Composition>(
+                    h,
+                    repr,
+                    (read, state.precompressed()),
+                    "composition",
+                )),
+            }
+        };
+        stage::instrument(Stage::Encode, rendered).await
+    };
+    // NOTE: a Simplified-Formats commit returns the body in the negotiated
+    // form (`Accept` decides, not `Prefer`), so the applied preference is
+    // representation (§Representation details negotiation).
+    let mut out = if simplified.is_some() {
+        stored.shown(representation).await
     } else {
-        None
+        stored.answer(representation).await
     };
-    let (h, read) = negotiate::prefer::stored(h, written);
-    ferroehr::db::acquire::release_held();
-    let canonical = |h: &http::HeaderMap, read: Option<ReadBody>| {
-        negotiate::resource::write_read_rm::<Composition>(
-            h,
-            base,
-            (minimal, repr),
-            Some("composition"),
-            &meta,
-            (
-                read.unwrap_or(ReadBody::Value(Value::Null)),
-                state.precompressed(),
-            ),
-            "composition",
-        )
-    };
-    let rendered = async {
-        let (fmt, read) = match (simplified, read) {
-            (Some(fmt), Some(read)) => (fmt, read),
-            (_, read) => return canonical(&h, read),
-        };
-        let simplified =
-            crate::formats::dispatch::composition_simplified_read(state, repr, read, fmt).await;
-        let (h, out) = negotiate::prefer::stored(&h, Some(simplified));
-        let Some(mut out) = out else {
-            return canonical(&h, None);
-        };
-        // `Location` is required on a `201` regardless of body form
-        // (RFC 7231 §6.3.2), so the simplified representations get the same
-        // version-identity headers.
-        negotiate::resource::set_resource_headers(
-            &mut out,
-            base,
-            Tree::Ehr,
-            Some("composition"),
-            &meta,
-        );
-        // NOTE: a Simplified-Formats commit returns the body in the negotiated
-        // form (`Accept` decides, not `Prefer`), so the applied preference is
-        // representation (§Representation details negotiation).
-        negotiate::prefer::set_preference_applied(&mut out, AppliedPreference::Representation);
-        out
-    };
-    let mut out = stage::instrument(Stage::Encode, rendered).await;
     set_notices(&mut out, &state.config().api.extensions_path(), &meta);
     out
 }

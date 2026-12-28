@@ -24,8 +24,9 @@
 use std::collections::BTreeSet;
 
 use openehr_query::ast::{
-    ClassExprOperand, ColumnExpr, ContainsConstraint, ContainsExpr, IdentifiedPath, ObjectPath,
-    OrderByExpr, PathPart, SelectClause, SelectExpr, SelectQuery, WhereExpr,
+    ClassExprOperand, ColumnExpr, ContainsConstraint, ContainsExpr, IdentifiedExpr, IdentifiedPath,
+    LikeOperand, ObjectPath, OrderByExpr, PathPart, SelectClause, SelectExpr, SelectQuery,
+    WhereExpr,
 };
 use openehr_query::visit::{Visit, walk_identified_path};
 
@@ -143,6 +144,15 @@ pub fn split(query: &SelectQuery) -> Result<Option<JoinPlan>, AqlError> {
         column: ColumnExpr::Path(attribute_path(&cut.ehr_var, &["ehr_id", "value"])),
         alias: None,
     });
+    // NOTE: our own design, the join reads the subject its EHR_STATUS names, so the clinical
+    // half names it, and an EHR whose EHR_STATUS the caller may not read joins to no party.
+    clinical.push_condition(WhereExpr::identified(IdentifiedExpr::Like {
+        path: attribute_path(
+            &cut.ehr_var,
+            &["ehr_status", "subject", "external_ref", "id", "value"],
+        ),
+        operand: LikeOperand::String("*".to_owned()),
+    }));
     let order = distribute_order(query, &sides, &mut halves)?;
     let [party, clinical] = halves;
     Ok(Some(JoinPlan {

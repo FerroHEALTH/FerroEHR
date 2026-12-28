@@ -869,7 +869,6 @@ async fn explain_population(pool: &PgPool, corpus: &Corpus) -> Value {
     let ir = ferroehr::aql::plan(&ast, &params, SpecProfile::default())
         .expect("the population AQL plans");
     let ctx = SqlCtx {
-        system_id: "bench.ferroehr.org".to_owned(),
         ehr_ids: Vec::new(),
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),
@@ -1335,7 +1334,6 @@ fn from_shape(aql: &str) -> &'static str {
     let ir =
         ferroehr::aql::plan(&ast, &params, SpecProfile::default()).expect("the path AQL plans");
     let ctx = SqlCtx {
-        system_id: "bench.ferroehr.org".to_owned(),
         ehr_ids: Vec::new(),
         ehr_scope_kind: ferroehr::aql::sql::EhrScopeKind::Named,
         ehr_access: ferroehr::access_eval::condition::AccessCondition::default(),

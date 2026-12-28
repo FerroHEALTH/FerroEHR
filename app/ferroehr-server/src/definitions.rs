@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! `ferroehr definitions …`: definitions stored from files before `serve`,
-//! and definitions deleted.
+//! definitions deleted, and one repaired.
 //!
 //! A deployment that maps its professionals to demographic parties needs the
 //! party templates in the definition store at boot, before any client can
@@ -75,6 +75,17 @@ pub enum DefinitionsCmd {
         /// The version, as `major.minor.patch`.
         #[arg(value_name = "VERSION")]
         version: QueryVersion,
+        /// Who runs it.
+        #[command(flatten)]
+        operator: Operator,
+    },
+    /// Derive the id and the parent of a stored ADL 2 artefact from its stored
+    /// source again, where one of them does not read. The source stays as it is.
+    /// Refused when nothing differs or the source does not read either.
+    RepairArtefact {
+        /// The id it is stored under, in any case.
+        #[arg(value_name = "ARTEFACT_ID")]
+        id: String,
         /// Who runs it.
         #[command(flatten)]
         operator: Operator,
@@ -183,6 +194,7 @@ pub async fn run(
             })
             .await
         }
+        DefinitionsCmd::RepairArtefact { id, operator } => repair(operator, id, file, sets).await,
     }
 }
 
@@ -218,5 +230,36 @@ async fn delete(
     })
     .await?;
     eprintln!("deleted {id}");
+    Ok(())
+}
+
+/// Repairs the ADL 2 artefact stored under `id`, and says on stderr what it is
+/// stored under now.
+///
+/// # Errors
+/// As [`crate::operator::run`], and a refusal of the store.
+#[expect(
+    clippy::print_stderr,
+    reason = "the subcommand says what it did (.claude/rules/reliability.md §tools)"
+)]
+async fn repair(
+    operator: &Operator,
+    id: &str,
+    file: Option<&Path>,
+    sets: &[(String, String)],
+) -> anyhow::Result<()> {
+    let act = Act {
+        operation: "definition_artefact_adl2_repair",
+        action: EventActionCode::Update,
+        object: ObjectClass::Template,
+        object_id: Some(id.to_owned()),
+    };
+    let repaired = crate::operator::run(operator, file, sets, async |session, _| {
+        Ok(session
+            .act(act, session.service.repair_artefact(id))
+            .await?)
+    })
+    .await?;
+    eprintln!("repaired {repaired}");
     Ok(())
 }

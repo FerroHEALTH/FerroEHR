@@ -265,7 +265,9 @@ impl LivePolicy {
     /// As [`Self::refresh`].
     pub async fn refresh_if_stale(&self) -> Result<(), PolicyError> {
         if self.listened.must_read() {
-            self.refresh().await?;
+            self.refresh()
+                .await
+                .inspect_err(|_| self.listened.mark_stale())?;
         }
         Ok(())
     }
@@ -311,7 +313,9 @@ impl LivePolicy {
     ) -> Result<(), PolicyError> {
         // NOTE: our own design (#6048), the pending notification is taken: `heads` is newer.
         let _notified = self.listened.must_read();
-        self.install(heads.access_policy).await?;
+        self.install(heads.access_policy)
+            .await
+            .inspect_err(|_| self.listened.mark_stale())?;
         self.confirmed.fetch_max(heads.revision, Ordering::AcqRel);
         Ok(())
     }
@@ -443,5 +447,25 @@ mod tests {
         let again = unread.after(4, Some("uid::cdr::4"), Some(&policy("P6Y")));
         assert_eq!(again.unreadable, None);
         assert_eq!(again.last_good.period, Retention::Years(6));
+    }
+
+    /// A policy that could not be read stays pending, so the refresher, which
+    /// looks only at what is pending, reads it again.
+    #[tokio::test]
+    async fn a_failed_read_leaves_the_policy_to_be_read_again() {
+        let pool = PgPool::connect_lazy("postgres://localhost/unused").expect("a lazy pool");
+        pool.close().await;
+        let live = LivePolicy::new(pool);
+        live.listened.connected().await;
+        live.refresh_if_stale().await.expect_err("a closed pool");
+        assert!(live.listened.must_read(), "a failed refresh stays pending");
+        let heads = crate::storage::policy_register::PolicyHeads {
+            registers: Vec::new(),
+            access_policy: 1,
+            revision: 1,
+        };
+        live.confirm(&heads).await.expect_err("a closed pool");
+        assert!(!live.holds(1), "nothing is confirmed");
+        assert!(live.listened.must_read(), "a failed confirm stays pending");
     }
 }

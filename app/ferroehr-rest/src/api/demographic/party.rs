@@ -26,7 +26,7 @@ use crate::api::RequestParts;
 use crate::api::item_tags;
 use crate::negotiate;
 use crate::overview::error::RestError;
-use crate::overview::negotiate::resource::Tree;
+use crate::overview::negotiate::resource::{Stored, Tree};
 use crate::state::AppState;
 use ferroehr::error::ServiceError;
 use ferroehr::ids::VoId;
@@ -57,7 +57,7 @@ pub(crate) async fn create(
         None,
     )?;
     request.tags = tags.clone();
-    let resp = state.backend().party_create(kind, request).await?;
+    let resp = state.backend().party_create_content(kind, request).await?;
     let statuses = (StatusCode::CREATED, StatusCode::CREATED);
     Ok(respond_written(&state, kind, h, &base, statuses, &tags, resp).await)
 }
@@ -67,27 +67,42 @@ pub(crate) async fn create(
 /// representation `statuses`, naming the `tags` stored with it.
 ///
 /// The party is stored, so a representation whose relationships cannot be read
-/// is left out ([`negotiate::prefer::stored`]).
+/// is left out ([`Stored`]).
 async fn respond_written(
     state: &AppState,
     kind: PartyKind,
     h: &HeaderMap,
-    base: &str,
+    base_path: &str,
     statuses: (StatusCode, StatusCode),
     tags: &HeaderTags,
-    mut resp: ServiceResponse,
+    resp: ServiceResponse,
 ) -> Response {
-    let disclosed = async {
-        let served = written_reverse_relationships(state, h, &mut resp).await?;
-        let held = written_relationships(state, h, &mut resp).await?;
-        Ok::<_, RestError>((served, held))
-    }
-    .await;
-    let (h, disclosed) = negotiate::prefer::stored(h, Some(disclosed));
-    let (served, held) = disclosed.unwrap_or_default();
-    let mut out = write_party(state, kind, &h, base, statuses, &resp);
+    let ServiceResponse { mut body, meta } = resp;
+    let stored = Stored {
+        headers: h,
+        base_path,
+        tree: Tree::Demographic,
+        segment: Some(kind.segment()),
+        statuses,
+        meta: meta.as_ref(),
+    };
+    let mut out = stored
+        .answer(|| async {
+            negotiate::prefer::at_hand(&body)?;
+            let served = written_reverse_relationships(state, h, meta.as_ref(), &mut body).await?;
+            let held = written_relationships(state, meta.as_ref(), &mut body).await?;
+            let stable =
+                state.config().spec_profile == ferroehr::config::profile::SpecProfile::Stable;
+            let mut out = if stable {
+                respond_released_party(kind, h, statuses.1, &body)
+            } else {
+                respond_party(kind, h, statuses.1, &body)
+            };
+            super::source::audit(&mut out, served, held);
+            Ok(out)
+        })
+        .await;
     item_tags::echo_written(&mut out, tags);
-    super::source::audit(&mut out, served, held);
     out
 }
 
@@ -115,7 +130,7 @@ pub(crate) async fn update(
     let (vo_id, precondition) = super::update_target(&p.uid_based_id, &p.if_match)?;
     match state
         .backend()
-        .party_update(kind, vo_id, precondition, request)
+        .party_update_content(kind, vo_id, precondition, request)
         .await
     {
         Ok(resp) => {
@@ -259,19 +274,18 @@ pub(super) async fn add_reverse_relationships(
 async fn written_reverse_relationships(
     state: &AppState,
     h: &HeaderMap,
-    resp: &mut ServiceResponse,
+    meta: Option<&ResourceMeta>,
+    body: &mut serde_json::Value,
 ) -> Result<ReverseRelationships, RestError> {
-    let representation =
-        negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation);
-    if !representation || !serves_reverse_relationships(state.config().spec_profile, h) {
+    if !serves_reverse_relationships(state.config().spec_profile, h) {
         return Ok(ReverseRelationships::default());
     }
-    let Some(meta) = resp.meta.as_ref() else {
+    let Some(meta) = meta else {
         return Ok(ReverseRelationships::default());
     };
     let vo_id = parse_uid_based_id(&meta.uid)?.vo_id;
     let at = pinned_instant(true, Some(meta));
-    add_reverse_relationships(state, vo_id, at, &mut resp.body).await
+    add_reverse_relationships(state, vo_id, at, body).await
 }
 
 /// Adds to the representation a create or update returns the standalone
@@ -282,17 +296,15 @@ async fn written_reverse_relationships(
 /// The read's own refusals.
 async fn written_relationships(
     state: &AppState,
-    h: &HeaderMap,
-    resp: &mut ServiceResponse,
+    meta: Option<&ResourceMeta>,
+    body: &mut serde_json::Value,
 ) -> Result<SourceRelationships, RestError> {
-    let representation =
-        negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation);
-    let Some(meta) = resp.meta.as_ref().filter(|_| representation) else {
+    let Some(meta) = meta else {
         return Ok(SourceRelationships::default());
     };
     let vo_id = parse_uid_based_id(&meta.uid)?.vo_id;
     let at = pinned_instant(true, Some(meta));
-    super::source::hold(state, vo_id, at, &mut resp.body).await
+    super::source::hold(state, vo_id, at, body).await
 }
 
 /// Logically deletes a party: `204` plus the deleted version's `ETag`, and no
@@ -410,43 +422,6 @@ fn respond_released_party(
         PartyKind::Person => negotiate::body::respond_rm::<person::Person>(h, ok, body, root),
         PartyKind::Role => negotiate::body::respond_rm::<role::Role>(h, ok, body, root),
     }
-}
-
-/// Builds a create/update response honouring `Prefer` and setting the
-/// demographic `ETag`/`Last-Modified` plus the `Location` of the committed
-/// version (overview §Location, §"Prefer minimal…").
-fn write_party(
-    state: &AppState,
-    kind: PartyKind,
-    h: &HeaderMap,
-    base: &str,
-    (minimal_status, repr_status): (StatusCode, StatusCode),
-    resp: &ServiceResponse,
-) -> Response {
-    let stable = state.config().spec_profile == ferroehr::config::profile::SpecProfile::Stable;
-    let mut out = negotiate::prefer::write_negotiated(
-        h,
-        minimal_status,
-        repr_status,
-        resp.meta.as_ref().map(|m| m.uid.as_str()),
-        |status| {
-            if stable {
-                respond_released_party(kind, h, status, &resp.body)
-            } else {
-                respond_party(kind, h, status, &resp.body)
-            }
-        },
-    );
-    if let Some(meta) = resp.meta.as_ref() {
-        negotiate::resource::set_resource_headers(
-            &mut out,
-            base,
-            Tree::Demographic,
-            Some(kind.segment()),
-            meta,
-        );
-    }
-    out
 }
 
 /// Serves a `200 OK` read of a party with the demographic `ETag`/`Last-Modified`

@@ -2,7 +2,7 @@
 
 Pure-Rust, openEHR-conformant clinical data repository (ITS-REST 1.1.0 + AQL 1.1). A single static binary that runs as a non-root, read-only-rootfs workload and connects to an EXTERNAL PostgreSQL 18 or 19 as an unprivileged app role, with schema preparation on its own credential. The default NetworkPolicy narrows ingress to the serving ports but admits every source until networkPolicy.ingressFrom is set, and the default-deny egress policy is off (networkPolicy.egress.enabled). The chart refuses to render until config.deployment.profile names the posture: sandbox, which must not hold real patient data, or production (start from values-production.yaml).
 
-![Version: 45.0.0-rc18](https://img.shields.io/badge/Version-45.0.0--rc18-informational?style=flat-square&logo=helm) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square&logo=helm) ![AppVersion: 6.0.0-rc17](https://img.shields.io/badge/AppVersion-6.0.0--rc17-informational?style=flat-square&logo=helm)
+![Version: 45.0.0-rc18](https://img.shields.io/badge/Version-45.0.0--rc18-informational?style=flat-square&logo=helm) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square&logo=helm) ![AppVersion: 6.0.0-rc18](https://img.shields.io/badge/AppVersion-6.0.0--rc18-informational?style=flat-square&logo=helm)
 
 FerroEHR is a pure-Rust openEHR Clinical Data Repository: ITS-REST 1.1.0 at the
 API, AQL 1.1 as the query language, PostgreSQL 18 and 19 storage, shipped as a
@@ -48,7 +48,7 @@ helm install ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
   --namespace ferroehr --create-namespace \
   --set config.deployment.profile=sandbox \
   --set database.existingSecret=ferroehr-db \
-  --set image.tag=6.0.0-rc17
+  --set image.tag=6.0.0-rc18
 ```
 
 `sandbox` is for a trial; a deployment holding patient data starts from
@@ -63,7 +63,7 @@ They are independent SemVer lines and they move independently:
 | What | Set with | This release |
 |---|---|---|
 | the **chart** (templates, defaults, this document) | `--version` | `45.0.0-rc18` |
-| the **server image** | `image.tag` | `6.0.0-rc17` |
+| the **server image** | `image.tag` | `6.0.0-rc18` |
 
 `appVersion` is the image the chart defaults to; pinning `image.tag` explicitly
 is what keeps an upgrade of one from silently moving the other.
@@ -84,7 +84,7 @@ A **SLSA build provenance attestation:** what source it was built from, and how:
 ```console
 gh attestation verify oci://ghcr.io/ferrohealth/charts/ferroehr:45.0.0-rc18 \
   -R FerroHEALTH/FerroEHR
-gh attestation verify oci://ghcr.io/ferrohealth/ferroehr:6.0.0-rc17 \
+gh attestation verify oci://ghcr.io/ferrohealth/ferroehr:6.0.0-rc18 \
   -R FerroHEALTH/FerroEHR
 ```
 
@@ -326,11 +326,20 @@ each one holds.
 | bridge.cdr.oauth.resource | string | `""` | A `resource` parameter (RFC 8707 §2), for an authorization server that selects the CDR by it. Empty sends none. |
 | bridge.cdr.oauth.scope | string | `""` | The `scope` FerroBRIDGE asks for (RFC 6749 §3.3), the SMART `system/` scopes the CDR grants it. Empty sends none. |
 | bridge.cdr.oauth.tokenEndpoint | string | `""` | The token endpoint (RFC 6749 §3.2), for an authorization server whose metadata FerroBRIDGE cannot read at `issuer`. Set, FerroBRIDGE requests its token here and reads no metadata; `issuer` still names the issuer the CDR trusts. |
-| bridge.config | object | `{}` | Further FerroBRIDGE configuration, rendered into its config.toml beside the keys the chart writes (FerroBRIDGE's configuration reference: https://ferrobridge.eu/docs/operate/configuration.html). FerroBRIDGE refuses an unknown key at boot, so a typo here is a crash loop, not a silent default. Refused at render: `cdr.endpoint`, `server.listen`, `terminology` while `terminology.enabled` is on, `mappings.directory` while `mappings.existingConfigMap` is set, `state.url`, `state.url_file`, `state.seal` and `state.numbers`, which `bridge.state` writes, and any secret-shaped key (a password, a token, `cdm.url`, `state.url`), whose `_file` sibling takes a file you mount with `extraVolumes`. With `facade.enabled` the render needs `facade.custodian` (`name`, `identifier_system`, `identifier_value`) and `identity_source` (`pseudonym_domain`, `source_domains`); its `endpoint.url` is this release's FerroPIX while `ferropix.enabled` is on, and yours to name otherwise. A mapping set turns the FHIRconnect operations on, and FerroBRIDGE then refuses to start until an `auth.issuer.<name>` table names the issuer of its callers' tokens, or `auth.enabled` is false. |
+| bridge.config | object | `{}` | Further FerroBRIDGE configuration, rendered into its config.toml beside the keys the chart writes (FerroBRIDGE's configuration reference: https://ferrobridge.eu/docs/operate/configuration.html). FerroBRIDGE refuses an unknown key at boot, so a typo here is a crash loop, not a silent default. Refused at render: `cdr.endpoint`, `server.listen`, `terminology` while `terminology.enabled` is on, `mappings.directory` while `mappings.existingConfigMap` is set, `state.url`, `state.url_file`, `state.seal` and `state.numbers`, which `bridge.state` writes, `hl7v2.enabled`, `hl7v2.listen`, `hl7v2.tls` and `hl7v2.plain`, which `bridge.hl7v2` writes, and any secret-shaped key (a password, a token, `cdm.url`, `state.url`), whose `_file` sibling takes a file you mount with `extraVolumes`. With `facade.enabled` the render needs `facade.custodian` (`name`, `identifier_system`, `identifier_value`) and `identity_source` (`pseudonym_domain`, `source_domains`); its `endpoint.url` is this release's FerroPIX while `ferropix.enabled` is on, and yours to name otherwise. A mapping set turns the FHIRconnect operations on, and FerroBRIDGE then refuses to start until an `auth.issuer.<name>` table names the issuer of its callers' tokens, or `auth.enabled` is false. |
 | bridge.enabled | bool | `false` | Deploy FerroBRIDGE alongside the CDR. Needs `bridge.cdr.oauth`, a client of an issuer in `config.auth.issuer`, `bridge.cdr.existingSecret` with its client secret, and at least one `bridge.networkPolicy.ingressFrom` peer; the render is refused without any of them. |
 | bridge.extraEnv | list | `[]` | Extra environment for FerroBRIDGE (escape hatch). |
 | bridge.extraVolumeMounts | list | `[]` | Extra volume mounts for the FerroBRIDGE container. |
 | bridge.extraVolumes | list | `[]` | Extra volumes for the FerroBRIDGE pod, such as a Secret holding a `_file` credential named in `config`. |
+| bridge.hl7v2.enabled | bool | `false` | Open the HL7 v2 listener: port 2575 of the container, the Service `<release>-bridge-hl7v2` and a NetworkPolicy rule. Needs `config.facade.enabled`, `bridge.state` and a terminology server (`terminology.enabled`, or `config.terminology`), and at least one `ingressFrom` peer; the render is refused without any of them. Which application of which facility may send, and in which domain its patients are numbered, is not a value: you add each sender at FerroBRIDGE's operator API (`config.operator.enabled`), and until then every message is refused. |
+| bridge.hl7v2.ingressFrom | list | `[]` | The networks or pods the senders connect from, raw NetworkPolicyPeer entries admitted to the HL7 v2 port and to no other. REQUIRED while `enabled`. The schema refuses an empty peer and an empty selector inside one. Name each sender as narrowly as its address allows, such as `{ipBlock: {cidr: 192.0.2.10/32}}`. |
+| bridge.hl7v2.service.annotations | object | `{}` | Extra annotations, such as those of your load balancer. |
+| bridge.hl7v2.service.externalTrafficPolicy | string | `"Local"` | `Local` keeps the address a sender connects from, which the NetworkPolicy and the sender's `source_cidrs` in FerroBRIDGE both read; only a node that runs FerroBRIDGE then answers. With `Cluster` every sender can arrive under the address of a node. Not used by `ClusterIP`. |
+| bridge.hl7v2.service.nodePort | string | `nil` | The node port, with `NodePort` or `LoadBalancer`. Empty lets the cluster choose one. |
+| bridge.hl7v2.service.port | int | `2575` | Service port. The container always listens on 2575. |
+| bridge.hl7v2.service.type | string | `"ClusterIP"` | Service type: `ClusterIP` for senders inside the cluster, `LoadBalancer` or `NodePort` for senders outside it. |
+| bridge.hl7v2.tls.existingSecret | string | `""` | Name of an EXISTING Secret with the listener's certificate chain (`tls.crt`), its private key (`tls.key`) and the CA the senders' client certificates chain to (`ca.crt`). With it every sender must present a client certificate. Empty, the listener speaks plain MLLP: anyone on the path can read and change the messages, and a sender is known by its network address alone. FerroBRIDGE reads a renewed certificate at its next start. |
+| bridge.hl7v2.tls.minVersion | string | `"1.3"` | The oldest TLS version the listener speaks: `1.3`, or `1.2` for a sender that cannot speak TLS 1.3. |
 | bridge.image.digest | string | `"sha256:2bb9a2f0774d98843746555436de43edb301173a5e6caa18090ea6bedda3d51e"` | Image digest (`sha256:…`); wins over `tag`. Pinned by default, so an install runs the exact image this chart was validated against. |
 | bridge.image.pullPolicy | string | `"IfNotPresent"` | Pull policy. |
 | bridge.image.repository | string | `"ghcr.io/ferrohealth/ferrobridge"` | FerroBRIDGE image repository. A separate product on its own release line (https://github.com/FerroHEALTH/FerroBRIDGE), BUSL-1.1 from the same Licensor as FerroEHR. |

@@ -6,9 +6,10 @@
 //! it, and one statement writing the CONTRIBUTION, every version and the
 //! outbox row, judged again when what the gate read judged moved before it
 //! ran. A set the statement does not cover (another kind, an attestation, a
-//! target whose latest version is not the one named or was created elsewhere,
-//! more members than [`SET_LIMIT`]) commits on the per-member path. No openEHR spec governs how
-//! a commit is run against the database: our own design.
+//! target whose latest version is not the one named, is deleted or was created
+//! elsewhere, more members than [`SET_LIMIT`]) commits on the per-member path.
+//! No openEHR spec governs how a commit is run against the database: our own
+//! design.
 
 use openehr_base::v1_3::base_types::identification::lexical::composite_ids_equal;
 use uuid::Uuid;
@@ -26,7 +27,7 @@ use crate::system_log::reservation::{Held, Recording};
 use crate::versioning::Kind;
 use crate::versioning::SigningCtx;
 use crate::versioning::audit::AuditInput;
-use crate::versioning::change::set::{Member, ReadySet, Set, prepare_guarded_set};
+use crate::versioning::change::set::{Listed, Member, ReadySet, Set, prepare_guarded_set};
 use crate::versioning::change::{Change, Committed, CommittedContribution};
 use crate::versioning::object_version_id::TreeId;
 use crate::versioning::restriction;
@@ -99,17 +100,18 @@ impl FerroEhrService {
     /// statement, on `first`, the gate read its planning made, and on a new
     /// one for each later attempt; or hand it back for the per-member path
     /// when a target's latest version is not one this system continues.
+    /// `listed` says where the members stand in their request.
     ///
     /// # Errors
     /// The EHR's `404` and `409`, `access-refreshing` for a moved policy, the
     /// `412` of a version superseded meanwhile, the per-member refusals, and
     /// `service_overloaded` once the attempts are spent.
-    pub(crate) async fn commit_member_set(
+    pub(in crate::service) async fn commit_member_set(
         &self,
         ehr_id: EhrId,
         (supplied_uid, audit): (Option<Uuid>, &AuditInput),
         changes: Vec<(AuditInput, Change)>,
-        mut first: Option<Gate>,
+        (mut first, listed): (Option<Gate>, &Listed),
     ) -> Result<Outcome, ServiceError> {
         let targets: Vec<VoId> = changes
             .iter()
@@ -133,9 +135,7 @@ impl FerroEhrService {
                     ehr_id,
                     targets: &targets,
                     shape: Shape::Members,
-                    persistent: None,
                     addressed: None,
-                    items: &[],
                 };
                 let gate = gate::read(&mut conn, ask).await?;
                 self.ensure_gate_policy_held().await?;
@@ -154,7 +154,8 @@ impl FerroEhrService {
                 }
                 Placed::Elsewhere => return Err(ServiceError::overloaded(MOVED, Contended)),
             };
-            let members = members(materials.take_first()?, placed, &gate)?;
+            let members =
+                members(&mut conn, materials.take_first()?, placed, (&gate, listed)).await?;
             let set = Set {
                 ehr_id,
                 supplied_uid,
@@ -167,8 +168,13 @@ impl FerroEhrService {
                     ..Guard::default()
                 },
             };
-            let ready =
-                Box::pin(prepare_guarded_set(&mut conn, set, members, &signing_ctx)).await?;
+            let ready = Box::pin(prepare_guarded_set(
+                &mut conn,
+                set,
+                (members, listed),
+                &signing_ctx,
+            ))
+            .await?;
             let mut content: Vec<ContentIds> = ready
                 .versions()
                 .filter_map(Committed::content_ids)
@@ -207,7 +213,7 @@ impl FerroEhrService {
     /// # Errors
     /// The [`ReadySet::commit`] errors, `access-refreshing` when the fences
     /// refuse the transaction, and a failed begin or commit.
-    pub(crate) async fn commit_ready_set(
+    pub(in crate::service) async fn commit_ready_set(
         &self,
         conn: &mut sqlx::PgConnection,
         ready: ReadySet<'_>,
@@ -302,20 +308,25 @@ enum Placed {
 /// `placed`, its modify invariants judged on the gate's first root.
 ///
 /// # Errors
-/// A modify's `VERSIONED_COMPOSITION` invariant refusal.
-fn members(
+/// A modify's `VERSIONED_COMPOSITION` invariant refusal, naming its member by
+/// its place in the request, and a failed read.
+async fn members(
+    conn: &mut sqlx::PgConnection,
     changes: Vec<(AuditInput, Change)>,
     placed: Vec<Option<usize>>,
-    gate: &Gate,
+    (gate, listed): (&Gate, &Listed),
 ) -> Result<Vec<Member>, ServiceError> {
     let mut members = Vec::with_capacity(changes.len());
-    for ((audit, change), at) in changes.into_iter().zip(placed) {
+    for (((audit, change), at), index) in changes.into_iter().zip(placed).zip(0..) {
         let found = at.and_then(|at| gate.targets.get(at));
-        if let (Change::Modify { body, .. }, Some(found)) = (&change, found) {
+        if let (Change::Modify { vo_id, body, .. }, Some(found)) = (&change, found) {
             crate::validation::versioned::check_versioned_composition_first_root(
+                (&mut *conn, *vo_id),
                 found.first_root.clone(),
                 body,
-            )?;
+            )
+            .await
+            .map_err(|error| error.at_place(listed.place(index)))?;
         }
         let deleted = found
             .and_then(|found| found.content.as_ref())

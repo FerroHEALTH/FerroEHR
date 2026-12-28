@@ -92,6 +92,27 @@ pub enum Unchecked {
     /// Its value set is a terminology server's, which an import does not ask:
     /// the import would hold its transaction open while the server answers.
     ServerNotAsked,
+    /// Its value set is a terminology server's, and none is configured.
+    NoTerminologyServer,
+    /// The terminology server did not answer, or answered with a fault.
+    Unreachable,
+    /// The terminology server does not know the value set or the code's
+    /// terminology; the answer does not say which.
+    UnknownToServer,
+}
+
+impl Unchecked {
+    /// The reason as one token, as the notices write it.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::OtherTerminologyName => "other-terminology-name",
+            Self::ServerNotAsked => "server-not-asked",
+            Self::NoTerminologyServer => "no-terminology-server",
+            Self::Unreachable => "unreachable",
+            Self::UnknownToServer => "unknown-to-server",
+        }
+    }
 }
 
 impl std::fmt::Debug for Notice {
@@ -132,15 +153,16 @@ impl From<UncheckedCode> for Notice {
     }
 }
 
-impl From<ConstraintBindingCheck> for Notice {
-    fn from(bound: ConstraintBindingCheck) -> Self {
+impl Notice {
+    /// The code of `bound`, whose value set nobody could ask, for `reason`.
+    pub(crate) fn unasked(bound: ConstraintBindingCheck, reason: Unchecked) -> Self {
         Self::NotChecked {
             counted: true,
             path: bound.path,
             terminology: bound.instance_terminology,
             code: bound.instance_code,
             constrained_to: vec![bound.query_uri],
-            reason: Unchecked::ServerNotAsked,
+            reason,
         }
     }
 }

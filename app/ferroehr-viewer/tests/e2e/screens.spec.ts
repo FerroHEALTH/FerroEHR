@@ -119,7 +119,7 @@ test.describe('another CDR account', () => {
 
     test('a page the role does not reach names the role it needs', async ({ page }) => {
         await signIn(page, 'synthetic-no-role');
-        const answer = await page.goto('/access-log');
+        const answer = await page.goto('/retention');
         expect(answer?.status()).toBe(403);
         await expect(page.getByRole('heading', { name: 'You do not have access to this page' })).toBeVisible();
         await expect(page.getByText('Role needed')).toBeVisible();

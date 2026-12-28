@@ -10,7 +10,7 @@
 use std::path::PathBuf;
 
 use openehr_its::opt14;
-use openehr_sdt::flat::validation::collect_constraint_binding_checks;
+use openehr_sdt::flat::validation::conformance;
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
 use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateNode};
 use serde_json::json;
@@ -97,7 +97,7 @@ fn a_bound_coded_value_raises_one_check() {
     let leaf = find_bound(&wt.tree).expect("bound leaf");
     let composition = composition_with_code(&leaf.aql_path, "278149003");
 
-    let checks = collect_constraint_binding_checks(&composition, &wt);
+    let checks = conformance(&composition, &wt).bound;
     assert_eq!(checks.len(), 1, "got {checks:?}");
     let check = &checks[0];
     assert_eq!(check.ac_code, "ac0001");
@@ -117,14 +117,14 @@ fn an_unbound_template_raises_no_check() {
     let leaf = find_bound(&bound.tree).expect("bound leaf");
     let composition = composition_with_code(&leaf.aql_path, "278149003");
     assert_eq!(
-        collect_constraint_binding_checks(&composition, &bound).len(),
+        conformance(&composition, &bound).bound.len(),
         1,
         "control: the bound template does raise a check for this composition"
     );
 
     let unbound = build(&corpus_opt());
     assert_eq!(
-        collect_constraint_binding_checks(&composition, &unbound),
+        conformance(&composition, &unbound).bound,
         Vec::<openehr_sdt::flat::validation::ConstraintBindingCheck>::new()
     );
 }
@@ -140,7 +140,7 @@ fn an_absent_coded_value_raises_no_check() {
         "name": { "_type": "DV_TEXT", "value": "minimal" }
     });
     assert_eq!(
-        collect_constraint_binding_checks(&composition, &wt),
+        conformance(&composition, &wt).bound,
         Vec::<openehr_sdt::flat::validation::ConstraintBindingCheck>::new()
     );
 }
@@ -178,7 +178,7 @@ fn the_committed_bound_corpus_templates_carry_their_bindings() {
         // And the instance walk raises exactly the membership question the
         // commit-time cases rest on.
         let composition = composition_with_code(&node.aql_path, "1000002");
-        let checks = collect_constraint_binding_checks(&composition, &wt);
+        let checks = conformance(&composition, &wt).bound;
         assert_eq!(checks.len(), 1, "{file}: got {checks:?}");
         assert_eq!(checks[0].query_uri, query_uri, "{file}");
         assert_eq!(checks[0].instance_code, "1000002", "{file}");

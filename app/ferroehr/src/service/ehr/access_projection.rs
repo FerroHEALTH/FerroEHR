@@ -211,7 +211,7 @@ impl AccessCommit {
 /// # Errors
 /// [`ServiceError`] when the stored body is not JSON, and the storage error
 /// of the write.
-async fn project_stored(tx: &mut PgConnection, access: CurrentAccess) -> Result<(), ServiceError> {
+async fn project_stored(tx: &mut PgConnection, access: &CurrentAccess) -> Result<(), ServiceError> {
     let body = access
         .body
         .as_deref()
@@ -229,18 +229,20 @@ async fn project_stored(tx: &mut PgConnection, access: CurrentAccess) -> Result<
 
 /// Replaces the rows of `ehr_id` with the projection of its current
 /// `EHR_ACCESS` version, on `tx`: the path of a write that lands versions
-/// without the commit's projection, such as an import.
+/// without the commit's projection, such as an import. Returns that version,
+/// `None` when the EHR has none.
 ///
 /// # Errors
 /// The storage errors of the read and the write.
 pub(crate) async fn project_current(
     tx: &mut PgConnection,
     ehr_id: EhrId,
-) -> Result<(), ServiceError> {
-    match ehr_access::current_ehr_access(tx, ehr_id).await? {
-        Some(access) => project_stored(tx, access).await,
-        None => Ok(()),
+) -> Result<Option<CurrentAccess>, ServiceError> {
+    let current = ehr_access::current_ehr_access(tx, ehr_id).await?;
+    if let Some(access) = &current {
+        project_stored(tx, access).await?;
     }
+    Ok(current)
 }
 
 /// Which rebuild [`FerroEhrService::rebuild_ehr_access_projection`] makes.
@@ -275,7 +277,7 @@ impl FerroEhrService {
         let current = ehr_access::every_current_with_settings(&mut tx).await?;
         let count = current.len();
         for access in current {
-            project_stored(&mut tx, access).await?;
+            project_stored(&mut tx, &access).await?;
         }
         access_projection::mark_filled(&mut tx).await?;
         // NOTE: our own design (#5762), the projection fill, which runs at boot and from the command line.
