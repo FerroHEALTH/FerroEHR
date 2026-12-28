@@ -47,7 +47,14 @@ migrations:
   job:
     existingSecret: ferroehr-db-migrate
 
+# The journal of withdrawals, on a claim of its own.
+recovery:
+  journalExistingClaim: ferroehr-journal
+  keyExistingSecret: ferroehr-journal-key
+
 config:
+  recovery:
+    keep_days: 90
   # The chart has no default posture and refuses to render without one.
   deployment:
     profile: sandbox

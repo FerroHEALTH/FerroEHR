@@ -1163,6 +1163,21 @@ config.server.tls says, so the scheme there is always http.
 {{- end }}
 
 {{/*
+Refuse a journal of withdrawals the server could not open: without the key it
+is sealed with, or without the days its lines are kept. No openEHR spec governs
+the journal: our own design (#8361).
+*/}}
+{{- define "ferroehr.recoveryRequired" -}}
+{{- if not .Values.recovery.keyExistingSecret -}}
+{{- fail "recovery.journalExistingClaim is set and recovery.keyExistingSecret is empty: name the Secret holding the key the journal is sealed with, 32 random bytes in base64 (openssl rand -base64 32)." -}}
+{{- end -}}
+{{- $recovery := .Values.config.recovery | default dict -}}
+{{- if not $recovery.keep_days -}}
+{{- fail "recovery.journalExistingClaim is set and config.recovery.keep_days is not: say how many days your oldest backup is kept, since a line of the journal goes when it is older." -}}
+{{- end -}}
+{{- end }}
+
+{{/*
 Where an in-chart client finds the CA that signed the server's own
 certificate, mounted from service.tls.caExistingSecret.
 */}}

@@ -731,6 +731,8 @@ refusal_registry_gate() {
     "_helpers.tpl|is not an issuer of config.auth.issuer|${bridge}|--set bridge.cdr.oauth.issuer=https://untrusted.example.org|config.auth.issuer;audience"
     "bridge.yaml|with an empty bridge.mappings.files|${bridge}|--set bridge.mappings.files=null|bridge.mappings.files;..data"
     "bridge.yaml|with an empty bridge.mappings.existingConfigMap|${bridge}|--set bridge.mappings.existingConfigMap=|bridge.mappings.existingConfigMap"
+    "_helpers.tpl|recovery.keyExistingSecret is empty|${base}|--set recovery.journalExistingClaim=journal --set config.recovery.keep_days=90|recovery.keyExistingSecret;openssl rand -base64 32"
+    "_helpers.tpl|config.recovery.keep_days is not|${base}|--set recovery.journalExistingClaim=journal --set recovery.keyExistingSecret=sealed|config.recovery.keep_days"
     "_helpers.tpl|service.tls.caExistingSecret is empty|${bridge}|--set config.server.tls.certificate_file=/tls.crt --set config.server.tls.key_file=/tls.key|FerroBRIDGE (bridge.enabled);service.tls.caExistingSecret;DNS SAN"
     "_helpers.tpl|service.tls.caExistingSecret is empty|${viewer}|--set config.server.tls.certificate_file=/tls.crt --set config.server.tls.key_file=/tls.key|the viewer (viewer.enabled);service.tls.caExistingSecret"
     "_helpers.tpl|service.tls.caExistingSecret is empty|${base}|--set config.server.tls.certificate_file=/tls.crt --set config.server.tls.key_file=/tls.key --set metrics.serviceMonitor.enabled=true|the ServiceMonitor scrape;service.tls.caExistingSecret"
@@ -1609,6 +1611,35 @@ server_issuer_ca_gate() {
   fi
 }
 server_issuer_ca_gate
+
+# The journal of withdrawals (#8361) is on the operator's own claim, never on the
+# database's volume, and only when one is named.
+recovery_gate() {
+  bold "── server: the journal of withdrawals ──────────────────"
+  local render wrong=0 want
+  local -a base=("$RELEASE_NAME" "$CHART_DIR" -n "$NAMESPACE" -f "${CI_DIR}/default-values.yaml" -s templates/deployment.yaml)
+  local -a journal=(--set recovery.journalExistingClaim=journal --set recovery.keyExistingSecret=sealed --set config.recovery.keep_days=90)
+  render="$(helm template "${base[@]}" 2>&1)" || wrong=1
+  if grep -qiF journal <<<"$render"; then red "  no claim named: a journal still renders"; wrong=1; fi
+  if ! render="$(helm template "${base[@]}" "${journal[@]}" 2>&1)"; then
+    red "  the chart does not render with a journal:"; sed -n 1,4p <<<"$render"; FAIL=1; return
+  fi
+  want='journal|sealed|/var/lib/ferroehr-journal|/var/lib/ferroehr-journal|/etc/ferroehr-journal-key/journal-key'
+  # shellcheck disable=SC2016 # the variables are yq's
+  render="$(yq -r '.spec.template.spec as $pod | $pod.containers[0] as $server
+    | [($pod.volumes[] | select(.name == "journal") | .persistentVolumeClaim.claimName),
+       ($pod.volumes[] | select(.name == "journal-key") | .secret.secretName),
+       ($server.volumeMounts[] | select(.name == "journal") | .mountPath),
+       ($server.env[] | select(.name == "FERROEHR__RECOVERY__JOURNAL_DIR") | .value),
+       ($server.env[] | select(.name == "FERROEHR__RECOVERY__KEY_FILE") | .value)] | join("|")' <<<"$render")"
+  [[ "$render" == "$want" ]] || { red "  the journal renders '${render}', not ${want}"; wrong=1; }
+  if [[ "$wrong" -eq 0 ]]; then
+    echo "  server: the journal is on the named claim, under the named key, and only when one is named"
+  else
+    FAIL=1
+  fi
+}
+recovery_gate
 
 # The schema gate needs kubeconform (pinned in .tool-versions). Locally its
 # absence is a note; in CI it is a FAILURE, because the check once read nothing

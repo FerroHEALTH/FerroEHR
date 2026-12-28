@@ -1248,6 +1248,24 @@ affinity: {}
 # (https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/).
 topologySpreadConstraints: []
 
+# The journal of withdrawals (`[recovery]`), outside the database: after a restore
+# the server puts what was erased, restricted or opted out of in force again.
+# Declare `config.recovery.keep_days` beside it, how long the oldest backup is kept.
+recovery:
+  # -- Name of an existing PersistentVolumeClaim the journal is written to. Its
+  # volume is on other storage than the database's, or the two are lost together.
+  # It is `ReadWriteMany`: every replica writes to it, and during a rollout the new
+  # pod beside the old one. The chart mounts it and names it as `config.recovery.journal_dir`. Empty keeps no
+  # journal.
+  journalExistingClaim: ""
+  # -- Name of an existing Secret holding the key the journal is sealed with, 32
+  # random bytes in base64 (`openssl rand -base64 32`). Keep a copy outside the
+  # cluster and outside the backups. The chart mounts it as
+  # `config.recovery.key_file`.
+  keyExistingSecret: ""
+  # -- Key within `keyExistingSecret` carrying the journal's key.
+  keyExistingSecretKey: journal-key
+
 # -- Termination grace period (audit/outbox drain has a 5s window in-binary).
 terminationGracePeriodSeconds: 30
 

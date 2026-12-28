@@ -83,10 +83,12 @@
   # mounting a claim rolls forward only if the surge pod happens to land on the
   # node holding the volume, and otherwise hangs Pending while reporting a
   # progressing update. Derived from the render rather than tabulated: any
-  # Deployment that grows a claim is covered the day it does.
+  # Deployment that grows a claim is covered the day it does. The one claim left
+  # out is the server's `journal`: every replica writes to it, so the chart asks
+  # for a ReadWriteMany claim, which any number of nodes mount (#8361).
   ( [ $workloads[]
       | select(.kind == "Deployment")
-      | select([ (.pod.volumes // [])[] | select(has("persistentVolumeClaim")) ] | length > 0)
+      | select([ (.pod.volumes // [])[] | select(has("persistentVolumeClaim") and .name != "journal") ] | length > 0)
       | select((.strategy.type // "RollingUpdate") != "Recreate")
       | "Deployment/\(.name): mounts a PersistentVolumeClaim under strategy \(.strategy.type // "RollingUpdate") — the surge pod cannot attach a ReadWriteOnce volume held by the outgoing pod on another node, so the rollout hangs; render strategy.type: Recreate (or ReadOnlyMany storage)" ] )
   +

@@ -48,8 +48,10 @@
 #                                out of the list.
 #   withdrawals_not_kept         ACCEPTED by name: after a restore nothing says what was
 #                                erased, restricted or opted out of since the backup.
-#                                Declare config.recovery with a volume on another disk,
-#                                then take the name out of the list.
+#                                Set recovery.journalExistingClaim to a claim on other
+#                                storage than the database's, recovery.keyExistingSecret
+#                                and config.recovery.keep_days, then take the name out
+#                                of the list.
 #   plaintext_listener           ACCEPTED by name: TLS terminates at the Ingress,
 #                                and the pod listener speaks plain HTTP on the pod
 #                                network. The NetworkPolicy admits only the
