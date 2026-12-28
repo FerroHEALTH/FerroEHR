@@ -112,7 +112,7 @@ the same way, as `ghcr.io/ferrohealth/<image>@sha256:<index digest>` with
 | `image-scan.yml`, the gate | the index digest `:latest` resolves to, both platforms | `trivy --vex` |
 | `image-scan.yml`, the record | the index digests of `:latest` and `:main`, both platforms | `scripts/checks/vex-coverage.sh` |
 | `scan-and-tag.yml`, `ferroehr` and `ferroehr-viewer` | the index digest the build pushed, both platforms | `trivy --vex` |
-| `scan-and-tag.yml`, `ferroehr-postgres` | the local build `ferroehr-postgres:scan-<arch>` | none: a local image has no registry digest |
+| `scan-and-tag.yml`, `ferroehr-postgres` | the index digest the build pushed, both platforms; the local build `ferroehr-postgres:scan-<arch>` in a run that pushed none | none: a rebuild clears each finding |
 | `release.yml`, the record | the index digests the release pushed, both platforms | `scripts/checks/vex-coverage.sh` |
 | `scripts/security/scan-images.sh` | the index digest `$SCAN_TAG` resolves to, both platforms, printed with each count | `trivy --vex` |
 | `scripts/security/scan-images.sh --candidate` | the local ref as built | none, as for any local image |
