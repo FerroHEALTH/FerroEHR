@@ -57,7 +57,7 @@ async fn restore(pool: &PgPool, backup: (i64, String)) {
 }
 
 pub(crate) async fn head(pool: &PgPool) -> (i64, String) {
-    sqlx::query_as("SELECT number, digest FROM clinical.withdrawal_head")
+    sqlx::query_as("SELECT number, digest FROM withdrawal_head")
         .fetch_one(pool)
         .await
         .expect("the head reads")

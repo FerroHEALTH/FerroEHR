@@ -221,6 +221,8 @@ async fn an_ended_grant_ends_again() {
     let grant = capability("data_origin", &[scope("origin", "pacs.example")]);
     let (_, role) = granted(&svc, "a-client", &[grant]).await;
     let role: VoId = crate::fixtures::object(&role);
+    let shared = pool;
+    let pool = ferroehr::db::domain::DomainPools::from_shared(&shared).party;
     let stores = [begun(&pool, &place, "party").await];
     let ended = Sealed {
         kind: "party_deleted".to_owned(),

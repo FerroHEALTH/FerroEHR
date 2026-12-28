@@ -116,6 +116,7 @@ fn the_default_is_sandbox_and_a_stock_deployment_names_its_gaps() {
             DeploymentGap::OpenEhrAccessDefault,
             DeploymentGap::MigrateOnRuntimeCredential,
             DeploymentGap::PlaintextListener,
+            DeploymentGap::WithdrawalsNotKept,
         ],
         "auditing and authentication are on by default, so neither is a gap"
     );
