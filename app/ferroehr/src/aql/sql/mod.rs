@@ -74,6 +74,7 @@ mod stored_time;
 mod stream;
 mod value;
 mod version_source;
+mod versioned_branch;
 
 use crate::access_log::member::PartyClass;
 use crate::ids::EhrId;
