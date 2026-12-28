@@ -20,7 +20,7 @@ export const importExtract = {
         checkLine: 'Nothing is written yet.',
         import: 'Import',
         importLine:
-            'One contribution, all or nothing. The CDR says here whether every composition passes its template.',
+            'One contribution, all or nothing. The CDR says here whether every composition passes its template. One that does not pass is stored as well.',
         done: 'Done',
         doneLine: 'The new record opens; the import is in the audit trail.',
     },

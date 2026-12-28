@@ -131,7 +131,27 @@ How to move a running deployment to a new release, and how long a release is sup
   version; its answer carries the `covers-nothing` header. In place of `GET
   {extensions}/ehr/{ehr_id}/ehr_access/{version_uid}`, ask `SELECT a FROM EHR e
   CONTAINS VERSION v[ALL_VERSIONS] CONTAINS EHR_ACCESS a WHERE e/ehr_id/value =
-  $ehr_id AND v/uid/value = $version_uid`.
+  $ehr_id AND v/uid/value = $version_uid`. **Look at four things in your application:**
+  - **The write needs another scope.** The `PUT` asked for `composition-*.u`, the
+    CONTRIBUTION asks for `composition-*.c`. An app with `patient/composition-*.ru` can
+    no longer withdraw a consent until its grant holds `c`. The query needs
+    `aql-*.s`.
+  - **The query does not answer a patient's own app in every case.** It names the EHR in
+    the `ehr_id` parameter of the request too, else a patient or a representative gets
+    `403`. It gives no row for an EHR that is not queryable, and none to anyone but the
+    controller while the current settings hold an exclusion the controller made. The
+    removed `GET` gave the version without the exclusion.
+  - **An earlier version by its time works in those cases, with the
+    `composition-*.r` of the removed `GET`.** Read `GET
+    {extensions}/ehr/{ehr_id}/versioned_ehr_access/revision_history`, take the
+    `time_committed` of the version, and send `GET
+    {extensions}/ehr/{ehr_id}/ehr_access?version_at_time=<time_committed>`. The answer
+    leaves the exclusions out, and its `uid` says which version it is.
+  - **The answer of the write is that of a CONTRIBUTION.** Its `ETag` names the
+    CONTRIBUTION and not the new version, and a `412` carries no `ETag` of the current
+    version. Read the next `preceding_version_uid` from `GET
+    {extensions}/ehr/{ehr_id}/ehr_access`. The body states the committer, which the `PUT`
+    filled in.
 - **No check runs before the import of an EHR Extract.** `POST
   {extensions}/message/import-check` is gone. Ask first whether the CDR holds the EHR
   (`GET /ehr/{ehr_id}`), an EHR of its subject (`GET /ehr` with `subject_id` and

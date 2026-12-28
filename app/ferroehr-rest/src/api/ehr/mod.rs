@@ -325,7 +325,7 @@ pub(super) fn ensure_served_read_version(
     }
 }
 
-/// The object a write answers `return=representation` with: the version it
+/// The `EHR_STATUS` a write answers `return=representation` with: the version it
 /// committed, the one its `ETag` names, whatever was written since.
 ///
 /// # Errors
@@ -333,13 +333,12 @@ pub(super) fn ensure_served_read_version(
 async fn written_object(
     state: &AppState,
     ehr_id: EhrId,
-    object: EhrObject,
     meta: &ResourceMeta,
 ) -> Result<Value, RestError> {
     let (vo_id, version) = version_components(&parse_version_uid(&meta.uid)?)?;
     let read = state
         .backend()
-        .ehr_object_at_version(ehr_id, object, VoId(vo_id), &version)
+        .ehr_object_at_version(ehr_id, EhrObject::Status, VoId(vo_id), &version)
         .await?;
     Ok(read.body)
 }

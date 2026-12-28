@@ -3216,7 +3216,8 @@ guarded_handler! {
                     ("covers-nothing" = String,
                      description = "OUR EXTENSION: the directives of the EHR_ACCESS \
                                     this CONTRIBUTION commits that name a category of \
-                                    data and cover no composition of the record now, \
+                                    data and covered no composition of the record \
+                                    before this CONTRIBUTION, \
                                     as `directives[0], directives[2]`; absent when \
                                     there is none."),
                     ("Link" = String,

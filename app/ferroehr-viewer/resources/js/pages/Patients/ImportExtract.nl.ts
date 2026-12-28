@@ -21,7 +21,8 @@ export const importExtract: typeof en.importExtract = {
         check: 'Controleren',
         checkLine: 'Er wordt nog niets vastgelegd.',
         import: 'Importeren',
-        importLine: 'Eén contributie, alles of niets. Het CDR zegt hier of elke compositie aan haar template voldoet.',
+        importLine:
+            'Eén contributie, alles of niets. Het CDR zegt hier of elke compositie aan haar template voldoet. Een compositie die niet voldoet, wordt ook opgeslagen.',
         done: 'Klaar',
         doneLine: 'Het nieuwe dossier opent; de import staat in het auditspoor.',
     },

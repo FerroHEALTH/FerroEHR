@@ -546,8 +546,6 @@ pub(crate) fn object_not_found(op: &str, raw: &str) -> Response {
         not_found(Missing::Composition, format!("COMPOSITION {raw}"))
     } else if op.contains("ehr_status") {
         not_found(Missing::VersionedObject, format!("EHR_STATUS {raw}"))
-    } else if reads_ehr_access(op) {
-        not_found(Missing::VersionedObject, format!("EHR_ACCESS {raw}"))
     } else if op.contains("directory") || op.contains("folder") {
         not_found(Missing::VersionedObject, format!("DIRECTORY {raw}"))
     } else {

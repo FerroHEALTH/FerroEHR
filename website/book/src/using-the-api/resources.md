@@ -236,9 +236,9 @@ and the gate-keepers read the settings; to anyone else the EHR reads as one
 without an `EHR_ACCESS` (`404`), so a restriction stays invisible. A read that
 carries the settings is `application/json` only: canonical XML has no class
 for them, so an XML `Accept` gets `406` and an XML body `415`. A new version
-is written with the `PUT` or a CONTRIBUTION. Both meet the same check: only
+is written with a CONTRIBUTION, which meets this check: only
 the administrator and the gate-keepers write the settings (`403` for anyone
-else), a stale `If-Match` or `preceding_version_uid` is `412`, and a directive
+else), a stale `preceding_version_uid` is `412`, and a directive
 that names a party the demographic service does not hold is refused with
 `422` naming the directive and the party.
 

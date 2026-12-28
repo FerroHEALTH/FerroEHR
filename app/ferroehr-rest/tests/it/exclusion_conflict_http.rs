@@ -332,6 +332,58 @@ async fn only_the_controller_reads_and_writes_the_exclusions() {
     );
 }
 
+/// While an exclusion of the controller stands, a query gives the record's
+/// person no version of the settings. They read an earlier version by the
+/// commit time their revision history names, and the current one without the
+/// exclusion (draft access control decision procedure, Reading and Writing
+/// the Settings).
+#[tokio::test]
+async fn the_person_reads_an_earlier_version_by_its_time_while_an_exclusion_stands() {
+    let (_db, pool, svc, app) = Box::pin(app()).await;
+    let nurse = common::basic_person(&pool, "nurse").await;
+    let psychiatrist = common::basic_person(&pool, "psychiatrist").await;
+    let (own, _) = ehr_of(&app, nurse).await;
+    let ehr_id = own.parse().expect("an EHR id");
+    common::commit_access_settings(&svc, ehr_id, settings(&[nurse], &[])).await;
+    let excluding = settings(&[nurse], &[exclusion(psychiatrist)]);
+    common::commit_access_settings(&svc, ehr_id, excluding).await;
+
+    let rows = crate::ehr_access_read_http::queried_versions(&app, &own, "nurse")
+        .await
+        .expect("the person may query their own record");
+    assert_eq!(rows, Vec::<Value>::new(), "a query gives no version");
+
+    let access = format!("{EXT}/ehr/{own}/ehr_access");
+    let history = format!("{EXT}/ehr/{own}/versioned_ehr_access/revision_history");
+    let (status, body) = send(&app, "GET", &history, "nurse", None, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let history: Value = serde_json::from_str(&body).expect("a REVISION_HISTORY");
+    let second = history["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .find(|item| {
+            item["version_id"]["value"]
+                .as_str()
+                .is_some_and(|uid| uid.ends_with("::2"))
+        })
+        .expect("the version before the exclusion");
+    let committed = second["audits"][0]["time_committed"]["value"]
+        .as_str()
+        .expect("a commit time");
+    let earlier = format!("{access}?version_at_time={committed}");
+    let (status, body) = send(&app, "GET", &earlier, "nurse", None, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let read: Value = serde_json::from_str(&body).expect("an EHR_ACCESS");
+    assert_eq!(read["uid"]["value"], second["version_id"]["value"]);
+    assert_eq!(read["settings"], settings(&[nurse], &[]), "{read}");
+
+    let (status, body) = send(&app, "GET", &access, "nurse", None, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("::3"), "the current version: {body}");
+    assert!(!body.contains("exclusions"), "without them: {body}");
+}
+
 /// RM ehr `ehr.adoc`, `EHR.ehr_access` is 1..1: nobody deletes it, so a
 /// gate-keeper takes no exclusion off by a deletion, alone or beside a new
 /// version in one CONTRIBUTION, nor by a draft that drops the settings.

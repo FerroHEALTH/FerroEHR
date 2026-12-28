@@ -166,8 +166,7 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
             };
             let mut resp = stored
                 .answer(|| async {
-                    let written =
-                        super::written_object(&state, ehr_id, EhrObject::Status, &meta).await?;
+                    let written = super::written_object(&state, ehr_id, &meta).await?;
                     Ok(negotiate::body::respond_rm::<EhrStatus>(
                         h,
                         ok,

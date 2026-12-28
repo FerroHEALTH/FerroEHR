@@ -9,5 +9,5 @@
   - `GET /admin/access_policy/versioned`: `GET /admin/access_policy/history`.
   - `GET /admin/access-log/seals` and `GET /admin/access-log/export`: `ferroehr access-log verify` and `ferroehr access-log export`.
   - `GET /access/categories`: `GET /admin/registers/audit-categories` for the map a deployment declares.
-  - `POST /ehr/{ehr_id}/ehr_access/coverage`: the `covers-nothing` header of `PUT /ehr/{ehr_id}/ehr_access`.
+  - `POST /ehr/{ehr_id}/ehr_access/coverage`: the `covers-nothing` header of the CONTRIBUTION that commits the settings.
 - **Three answers of those operations have no full replacement.** No route shows the category map FerroEHR ships, or which stored templates a category covers; the book lists the shipped map. Nothing counts how many compositions a data scope covers before it is written; the `covers-nothing` header names only a directive that covers none. The care relationships of a `PERSON` that does not exist are an empty list, where the removed address answered `404`.

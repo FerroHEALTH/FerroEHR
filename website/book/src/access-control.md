@@ -504,7 +504,8 @@ openEHR specification governs this; it is our own design.
 
   The CONTRIBUTION that commits the settings answers a `covers-nothing` header
   that lists each directive naming a category that
-  covers no composition now, as `directives[0]`. The write stands: the
+  covered no composition before this CONTRIBUTION, as `directives[0]`. The
+  write stands: the
   directive also covers what is recorded later. A composition the writer is not
   told of elsewhere counts as not covered: for the person, a result a
   professional has not released yet
