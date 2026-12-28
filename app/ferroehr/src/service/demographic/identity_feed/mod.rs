@@ -49,10 +49,10 @@
 //! what was decided last holds, whichever message arrives last (#8392).
 //!
 //! An identity is bound to a `PERSON` that is nobody's or its own, never to another
-//! patient's ([`owner`]): the `PERSON` names the records of its patient, so a
+//! patient's (`owner`): the `PERSON` names the records of its patient, so a
 //! shared one would open them by the other's identifier. Where one of nobody carries
 //! an identifier the message does not explain, the Registry is asked whose that is
-//! ([`holders`]). One an earlier release left to two patients is closed at the start
+//! (`holders`). One an earlier release left to two patients is closed at the start
 //! and looked for again every few minutes ([`shared`]).
 //!
 //! A feed that stood still is made up for by reading every tied patient back

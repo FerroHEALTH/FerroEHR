@@ -69,7 +69,7 @@ pub struct ImportedVersionRow<'a> {
     /// The LOCAL import act's `AUDIT_DETAILS` row.
     pub commit_audit_id: Uuid,
     /// The template a COMPOSITION states, held by this server or not (else
-    /// `None`); [`crate::storage::template_repo::name_stated_templates`] keeps
+    /// `None`); `template_repo::name_stated_templates` keeps
     /// the name first.
     pub template_id: Option<&'a str>,
     /// The `IMPORTED_VERSION` wrapper's own `VERSION.signature` (0..1) —

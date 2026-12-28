@@ -148,7 +148,7 @@ impl AccessCondition {
     }
 
     /// Whether a verdict of the condition reads what a version of an object has of
-    /// its own ([`Pred::reads_content`]).
+    /// its own.
     #[must_use]
     pub fn reads_content(&self) -> bool {
         if let Some(pinned) = self.pinned() {

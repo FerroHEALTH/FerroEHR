@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The closing of a `PERSON` two patients of the Registry are bound to, as a release
-//! before the rule of one patient ([`super::owner`]) could leave them.
+//! before the rule of one patient (`super::owner`) could leave them.
 //!
 //! Nothing in the store says whose such a `PERSON` is, so an identifier it carries may
 //! open the other patient's record. Each replica closes it to every one of them, at its
