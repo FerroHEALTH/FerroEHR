@@ -15,6 +15,8 @@ export const parties: typeof en.parties = {
     identifier: 'Identificatie',
     roles: 'Rollen',
     relationships: 'Relaties',
+    relationshipsFailed: 'De relaties konden niet worden geteld ({status}).',
+    relationshipsLine: 'Niet meegeteld: zorgrelaties, en relaties die alleen een andere partij vastlegt.',
     clearFilter: 'Filter wissen',
     kinds: {
         PERSON: 'Persoon',

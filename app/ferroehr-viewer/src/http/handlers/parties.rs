@@ -18,7 +18,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::cdr::parties::{Listed, Narrowing, PartyKind};
+use crate::cdr::parties::{Listed, Narrowing, PartyKind, object_id, parts};
 use crate::cdr::party::parties;
 use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Credential, Failure};
@@ -159,7 +159,15 @@ async fn listed(
     )?;
     let page = parties(&set)?;
     let named: BTreeSet<String> = page.iter().flat_map(beside).collect();
-    let read = cdr.parties_of(credential, &named).await?;
+    let ids: Vec<&str> = page
+        .iter()
+        .filter_map(|party| Some(object_id(parts(party).uid?.value())))
+        .collect();
+    let (read, apart) = futures::join!(
+        cdr.parties_of(credential, &named),
+        cdr.count_apart(credential, &ids),
+    );
+    let read = read?;
     Ok(Listing {
         rows: page
             .iter()
@@ -168,5 +176,6 @@ async fn listed(
         total,
         index: window.index,
         size: window.size,
+        apart: Part::of("relationship counts", apart, std::convert::identity),
     })
 }

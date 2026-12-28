@@ -1,0 +1,1 @@
+- The party list of the viewer counts the relationships the CDR stores on their own, such as the memberships of a care team, beside those a party holds itself. A care team whose members point to it showed too few. The list says what it does not count, and a refused count shows its status and no number (#8120).
