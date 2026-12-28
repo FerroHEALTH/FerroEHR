@@ -243,6 +243,11 @@ const OVERLOADED_MESSAGE: &str = "the server is temporarily overloaded; retry sh
 /// rolled back, so the request can be repeated.
 const CANCELLED_MESSAGE: &str = "the database cancelled the request's statement; retry shortly";
 
+/// The client-visible message of a withdrawal the journal cannot take: nothing of
+/// it was committed (#8361).
+const JOURNAL_MESSAGE: &str = "the journal of withdrawals cannot be written, so nothing was \
+     changed; send the request again later";
+
 /// The client-visible message of a node-codec fault — a versioned-object tree
 /// the decomposer could not take apart, or stored node rows that do not
 /// reassemble into one tree. Opaque for the same reason the driver string is:
@@ -327,6 +332,14 @@ fn verdict(e: &sqlx::Error) -> Verdict {
                         "storage bridge: integrity-constraint violation → 409 conflict"
                     );
                     Verdict::Conflict(CONFLICT_MESSAGE)
+                }
+                // `withdrawal_noted` refuses the act before anything of it is committed (#8361).
+                "FE361" => {
+                    tracing::error!(
+                        sqlstate,
+                        "storage bridge: the journal of withdrawals cannot be written → 503"
+                    );
+                    Verdict::Overloaded(JOURNAL_MESSAGE)
                 }
                 "40001" | "40P01" => {
                     tracing::warn!(

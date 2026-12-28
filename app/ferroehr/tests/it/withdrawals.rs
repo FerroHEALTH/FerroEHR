@@ -13,13 +13,13 @@ use ferroehr::withdrawals::store::{CopyError, Standing, Store};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-const KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+pub(crate) const KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 
 /// A directory that goes with the case.
-struct Place(PathBuf);
+pub(crate) struct Place(pub(crate) PathBuf);
 
 impl Place {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let place = std::env::temp_dir().join(format!("withdrawals-{}", Uuid::now_v7()));
         std::fs::create_dir_all(&place).expect("the place is made");
         Self(place)
@@ -56,7 +56,7 @@ async fn restore(pool: &PgPool, backup: (i64, String)) {
     restore_head(pool, backup).await;
 }
 
-async fn head(pool: &PgPool) -> (i64, String) {
+pub(crate) async fn head(pool: &PgPool) -> (i64, String) {
     sqlx::query_as("SELECT number, digest FROM clinical.withdrawal_head")
         .fetch_one(pool)
         .await

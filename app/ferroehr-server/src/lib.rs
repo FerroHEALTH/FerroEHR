@@ -770,6 +770,11 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     if let Some(stores) = &withdrawals {
         withdrawals::admit(stores).await?;
     }
+    let keep_days = config
+        .recovery
+        .as_ref()
+        .map_or(0, |kept| kept.keep_days.get());
+    let withdrawals = withdrawals.map(|stores| withdrawals::Watched::new(stores, keep_days));
 
     // The database's own subject-shape guard follows the declared namespaces
     // (#3241): stamped by the runtime role on every boot, read by the trigger.
@@ -907,7 +912,13 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     let upkeep = service.spawn_upkeep();
     let fence_copier = service.spawn_fence_copier();
     pmir::start(&service, &config, &mut indicators).context("starting the PMIR consumer")?;
-    let listener_sessions = policy::listen(&service, &config, config.pix.is_some()).await?;
+    let heard = withdrawals.as_ref().map_or_else(Vec::new, |watched| {
+        indicators.push(Arc::new(indicators::WithdrawalJournalHealth::new(
+            Arc::clone(watched.behind()),
+        )));
+        watched.heard().to_vec()
+    });
+    let listener_sessions = policy::listen(&service, &config, config.pix.is_some(), heard).await?;
     tracing::info!(
         budget = config.database.connection_budget,
         listener_sessions,
@@ -993,7 +1004,7 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
         authz,
         observability,
     ));
-    let drained = match withdrawals.map(withdrawals::watch) {
+    let drained = match withdrawals.map(withdrawals::Watched::spawn) {
         None => serving.await,
         Some(mut watch) => tokio::select! {
             drained = serving => {

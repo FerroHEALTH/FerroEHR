@@ -71,6 +71,8 @@ BEGIN
     VALUES (TG_ARGV[0],
             CASE WHEN TG_ARGV[1] <> '' THEN (r ->> TG_ARGV[1])::uuid END,
             CASE WHEN TG_ARGV[2] <> '' THEN (r ->> TG_ARGV[2])::uuid END);
+    -- Wakes the server that copies, once this is committed.
+    PERFORM pg_notify('ferroehr_withdrawal', '');
     RETURN NULL;
 END;
 $$;

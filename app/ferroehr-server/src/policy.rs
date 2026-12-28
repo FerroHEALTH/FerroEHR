@@ -37,7 +37,7 @@ pub async fn read(service: &FerroEhrService) -> anyhow::Result<()> {
 /// a write on any replica reaches this one; how many sessions that took.
 ///
 /// The channels are every copy this replica holds, the access fence copier's,
-/// and the ITI-93 applier's when `pmir` is set.
+/// and the ITI-93 applier's when `pmir` is set, beside those of `heard`.
 ///
 /// Waits for every session to connect, at most `[database] acquire_timeout`
 /// in all, so no first request reads every copy from the store; a session
@@ -50,6 +50,7 @@ pub async fn listen(
     service: &FerroEhrService,
     config: &FerroEhrConfig,
     pmir: bool,
+    heard: Vec<Arc<Listened>>,
 ) -> anyhow::Result<u32> {
     let mut listened: Vec<Arc<Listened>> = service
         .policy_listeners()
@@ -59,6 +60,7 @@ pub async fn listen(
     if pmir {
         listened.push(Arc::clone(service.pmir_listened()));
     }
+    listened.extend(heard);
     let listeners =
         Listeners::new(&config.database, &listened).context("reading the listener DSNs")?;
     let sessions = u32::try_from(listeners.sessions()).unwrap_or(u32::MAX);

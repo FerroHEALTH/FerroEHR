@@ -22,6 +22,9 @@ use crate::db::acquire::acquire;
 use crate::storage::error::StorageError;
 use crate::storage::stored_text::body_of;
 
+/// The channel a withdrawal notifies when it is committed.
+pub const CHANNEL: &str = "ferroehr_withdrawal";
+
 /// The most acts one transaction copies.
 const BATCH: i64 = 200;
 
@@ -37,8 +40,11 @@ pub enum CopyError {
     /// The file work was cut off.
     #[error("the work on the journal of withdrawals was cut off")]
     Cut(#[from] tokio::task::JoinError),
+    /// A journal is begun anew in an empty directory alone.
+    #[error("{0} holds a journal: move it away and keep it, then run this again")]
+    Full(std::path::PathBuf),
     /// The store and the journal are not of one history.
-    #[error("the store and its journal of withdrawals do not belong together: {0:?}")]
+    #[error("{0}")]
     Apart(Standing),
 }
 
@@ -84,11 +90,59 @@ pub enum Standing {
     },
 }
 
+impl std::fmt::Display for Standing {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Even => f.write_str("the store and its journal of withdrawals agree"),
+            Self::Restored { store, journal } => write!(
+                f,
+                "this database was restored: it ends at line {store} of the journal of \
+                 withdrawals, which goes on to line {journal}. Erasures, restrictions, opt-outs \
+                 and ended accesses of these lines are not in force here, so nothing is served. \
+                 Run `ferroehr recovery replay --journal`"
+            ),
+            Self::JournalBehind {
+                store,
+                journal,
+                until,
+            } => {
+                write!(
+                    f,
+                    "[recovery] journal_dir ends at line {journal} and this database names line \
+                     {store}: the directory is another one or an older copy. Nobody can say from \
+                     it what was withdrawn since "
+                )?;
+                match until {
+                    Some(until) => write!(f, "{until}")?,
+                    None => f.write_str("its beginning")?,
+                }
+                f.write_str(
+                    ", so nothing is served. Put the newest copy of the journal back; without \
+                     one move the directory away, keep it, and run `ferroehr recovery accept-gap`",
+                )
+            }
+            Self::Forked { number } => write!(
+                f,
+                "line {number} of [recovery] journal_dir is not the one this database wrote: two \
+                 databases use one directory, so nothing is served. Give each database a directory \
+                 of its own; when the lines of this one are lost, use an empty directory and run \
+                 `ferroehr recovery accept-gap`"
+            ),
+            Self::Owed { acts } => write!(
+                f,
+                "a replay after a restore left {acts} withdrawals that are not in force, so \
+                 nothing is served. Run `ferroehr recovery replay --journal` again, or close each \
+                 with `ferroehr recovery close --journal`"
+            ),
+        }
+    }
+}
+
 /// One store with its journal.
 #[derive(Debug, Clone)]
 pub struct Store {
-    pool: PgPool,
-    journal: Arc<Journal>,
+    pub(super) pool: PgPool,
+    pub(super) journal: Arc<Journal>,
 }
 
 /// An act that waits for its line.
@@ -108,7 +162,7 @@ impl Store {
         Self { pool, journal }
     }
 
-    async fn on_disk<T: Send + 'static>(
+    pub(super) async fn on_disk<T: Send + 'static>(
         &self,
         work: impl FnOnce(&Journal) -> Result<T, JournalError> + Send + 'static,
     ) -> Result<T, CopyError> {
@@ -146,7 +200,7 @@ impl Store {
 
     /// How the journal stands to a store whose newest line is `number` with
     /// `digest`, and in which the acts `waiting` have none.
-    async fn compared(
+    pub(super) async fn compared(
         &self,
         number: u64,
         digest: String,
@@ -156,8 +210,18 @@ impl Store {
             let newest = journal.numbers()?.last().copied().unwrap_or(0);
             if number > 0 {
                 match journal.open_part(number)? {
-                    Some((_, held)) if held == digest => {}
+                    Some((_, held)) if held == digest => {
+                        // Another key is found before a line is sealed under it.
+                        journal.sealed_part(number)?;
+                    }
                     Some(_) => return Ok(Standing::Forked { number }),
+                    // Older lines went with [`Store::forget`], so the backup is older than they.
+                    None if newest > number && journal.open_part(newest)?.is_some() => {
+                        return Ok(Standing::Restored {
+                            store: number,
+                            journal: newest,
+                        });
+                    }
                     None => {
                         let until = journal.open_part(newest)?.map(|(open, _)| open.at);
                         return Ok(Standing::JournalBehind {
@@ -217,7 +281,7 @@ impl Store {
     pub async fn copy(&self) -> Result<u64, CopyError> {
         let mut copied = 0_u64;
         loop {
-            let batch = self.copy_batch().await?;
+            let batch = self.copy_batch(false).await?;
             copied = copied.saturating_add(batch);
             if batch < BATCH.unsigned_abs() {
                 return Ok(copied);
@@ -225,7 +289,9 @@ impl Store {
         }
     }
 
-    async fn copy_batch(&self) -> Result<u64, CopyError> {
+    /// Copies the next acts that wait. A journal that is begun `anew` is empty, and
+    /// goes on from the line the store names.
+    pub(super) async fn copy_batch(&self, anew: bool) -> Result<u64, CopyError> {
         let mut conn = acquire(&self.pool).await.map_err(StorageError::from)?;
         let mut tx = sqlx::Connection::begin(&mut *conn).await?;
         let (number, mut digest): (i64, String) =
@@ -243,7 +309,7 @@ impl Store {
         let standing = self
             .compared(number, digest.clone(), ids.into_iter().collect())
             .await?;
-        if standing != Standing::Even {
+        if standing != Standing::Even && !anew {
             return Err(CopyError::Apart(standing));
         }
         let mut copied = 0_u64;
@@ -332,12 +398,11 @@ async fn replaced(tx: &mut PgConnection, act: &Waiting) -> Result<BTreeSet<u64>,
     }
     let numbers: Vec<i64> = sqlx::query_scalar(
         "SELECT number FROM withdrawal \
-          WHERE number IS NOT NULL AND seq < $1 \
-            AND (($3::uuid IS NULL AND object_id = $4) \
-              OR ($2 = 'ehr_erased' AND ehr_id = $3) \
-              OR (kind = $2 AND ehr_id = $3 AND object_id IS NOT DISTINCT FROM $4))",
+          WHERE number IS NOT NULL \
+            AND (($2::uuid IS NULL AND object_id = $3) \
+              OR ($1 = 'ehr_erased' AND ehr_id = $2) \
+              OR (kind = $1 AND ehr_id = $2 AND object_id IS NOT DISTINCT FROM $3))",
     )
-    .bind(act.seq)
     .bind(&act.kind)
     .bind(act.ehr_id)
     .bind(act.object_id)

@@ -181,6 +181,32 @@ pub async fn record_restriction(
     Ok(id)
 }
 
+/// Writes `row` into the register under its own id, or its lift when the register
+/// holds it, and refreshes the marks: how a restored store gets back a request it
+/// lost (#8361).
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn put_restriction(
+    tx: &mut PgConnection,
+    row: &RestrictionRow,
+) -> Result<(), StorageError> {
+    sqlx::query(
+        "INSERT INTO restriction (id, ehr_id, vo_id, ground, requested_at, lifted_at) \
+         VALUES ($1, $2, $3, $4, $5, $6) \
+         ON CONFLICT (id) DO UPDATE SET lifted_at = excluded.lifted_at",
+    )
+    .bind(row.id)
+    .bind(row.ehr_id)
+    .bind(row.vo_id)
+    .bind(&row.ground)
+    .bind(jiff_sqlx::Timestamp::from(row.requested_at))
+    .bind(row.lifted_at.map(jiff_sqlx::Timestamp::from))
+    .execute(&mut *tx)
+    .await?;
+    refresh_restriction_marks(tx, row.ehr_id).await
+}
+
 /// Lift every in-force restriction of `ehr_id` at the given grain and refresh
 /// the marks. Returns how many register rows were lifted.
 ///

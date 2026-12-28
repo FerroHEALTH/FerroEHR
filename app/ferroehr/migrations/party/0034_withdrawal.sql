@@ -68,6 +68,8 @@ BEGIN
                     WHEN '800' THEN 'party_inactive' WHEN '801' THEN 'party_inactive'
                     ELSE 'party_changed' END, NEW.vo_id);
     END IF;
+    -- Wakes the server that copies, once this is committed.
+    PERFORM pg_notify('ferroehr_withdrawal', '');
     RETURN NULL;
 END;
 $$;

@@ -53,7 +53,11 @@ pub enum JournalError {
     #[error("line {0} of the journal of withdrawals is there already")]
     Taken(u64),
     /// A line is not what its successor, its name or its seal says.
-    #[error("line {number} of the journal of withdrawals is damaged: {what}")]
+    #[error(
+        "line {number} of the journal of withdrawals is damaged: {what}. Put a whole copy of \
+             the journal back; without one move the directory away, keep it, and run \
+             `ferroehr recovery accept-gap`"
+    )]
     Damaged {
         /// The line.
         number: u64,
@@ -214,6 +218,18 @@ impl Journal {
         fs::metadata(root).map_err(at(root))?;
         fs::create_dir_all(&dir).map_err(at(&dir))?;
         Ok(Self { dir, store, key })
+    }
+
+    /// The store the journal is of.
+    #[must_use]
+    pub const fn store(&self) -> &'static str {
+        self.store
+    }
+
+    /// The directory of its files.
+    #[must_use]
+    pub fn dir(&self) -> &Path {
+        &self.dir
     }
 
     fn file(&self, number: u64, part: &str) -> PathBuf {
@@ -407,7 +423,7 @@ impl Journal {
     }
 
     /// The sealed part of line `number`, opened; `None` when it is gone.
-    fn sealed_part(&self, number: u64) -> Result<Option<Sealed>, JournalError> {
+    pub(super) fn sealed_part(&self, number: u64) -> Result<Option<Sealed>, JournalError> {
         let damaged = |what| JournalError::Damaged { number, what };
         let path = self.file(number, "sealed");
         let mut kept = match fs::read(&path) {
@@ -416,7 +432,8 @@ impl Journal {
         };
         let path = self.file(number, "json");
         let open = fs::read(&path).map_err(at(&path))?;
-        let opened = "its sealed part does not open under the [recovery] key_file";
+        let opened = "its sealed part does not open under the [recovery] key_file; \
+                      give the key it was written with";
         let (nonce, sealed) = kept
             .split_at_mut_checked(NONCE)
             .ok_or_else(|| damaged(opened))?;

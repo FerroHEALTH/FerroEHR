@@ -171,6 +171,7 @@ mod header_tags;
 mod import_concurrency;
 mod instances;
 mod item_tag_fixture;
+mod journal_replay;
 mod latest_head;
 mod latest_head_fan_out;
 mod latest_version;

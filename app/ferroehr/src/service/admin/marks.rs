@@ -87,6 +87,45 @@ impl FerroEhrService {
         Ok(())
     }
 
+    /// Puts back `row`, a request of the register a restored store lost, or the
+    /// lift of one it holds in force. A request on a document the store does not
+    /// hold hides nothing and is left out.
+    ///
+    /// # Errors
+    /// - `ehr_id_does_not_exist` (`404`): the EHR is unknown.
+    /// - `exception`: a database fault (rolled back).
+    pub(in crate::service) async fn put_restriction(
+        &self,
+        row: marks::RestrictionRow,
+    ) -> Result<(), ServiceError> {
+        let (ehr_id, vo_id) = (row.ehr_id, row.vo_id);
+        if let Some(vo_id) = vo_id
+            && crate::storage::version_repo::meta::vo_owner_kind(&self.pool, vo_id)
+                .await?
+                .is_none()
+        {
+            return Ok(());
+        }
+        self.check_mark_target(ehr_id, vo_id).await?;
+        let held = marks::restrictions(&self.pool, ehr_id)
+            .await
+            .map_err(ServiceError::Storage)?;
+        let in_force = held
+            .iter()
+            .any(|held| held.id == row.id && held.lifted_at.is_none());
+        // The change feed has to serve again what the lift shows.
+        if in_force && row.lifted_at.is_some() {
+            return self.lift_restriction(ehr_id, vo_id).await;
+        }
+        let mut conn = self.recorded_conn(&self.pool).await?;
+        let mut tx = conn.begin().await.map_err(ServiceError::Database)?;
+        marks::put_restriction(&mut tx, &row)
+            .await
+            .map_err(ServiceError::Storage)?;
+        let record = self.mark_record(EventActionCode::Create, ehr_id, vo_id, RESTRICTION);
+        self.commit_mark_recorded(tx, Some(record)).await
+    }
+
     /// Lift every in-force restriction of one EHR at the given grain.
     ///
     /// Lifting writes the register rather than erasing it, so the sequence

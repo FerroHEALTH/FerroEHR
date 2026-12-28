@@ -404,6 +404,44 @@ impl HealthIndicator for PolicyListenersHealth {
     }
 }
 
+/// `withdrawal_journal`: whether every withdrawal is in the journal outside the
+/// database (`[recovery]`).
+///
+/// An act that waits is in force and would be lost with the database, so the
+/// indicator reads `DEGRADED` and takes the instance out of no rotation. No
+/// openEHR spec governs this: our own design (#8361).
+#[derive(Debug)]
+pub struct WithdrawalJournalHealth {
+    behind: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl WithdrawalJournalHealth {
+    /// Constructs over what the copier of the journal last found.
+    #[must_use]
+    pub const fn new(behind: Arc<std::sync::atomic::AtomicBool>) -> Self {
+        Self { behind }
+    }
+}
+
+impl HealthIndicator for WithdrawalJournalHealth {
+    fn name(&self) -> &'static str {
+        "withdrawal_journal"
+    }
+
+    fn check(&self) -> Check<'_> {
+        Box::pin(async move {
+            if self.behind.load(std::sync::atomic::Ordering::Acquire) {
+                Outcome::degraded(
+                    "the journal of withdrawals cannot be written: a new erasure, restriction or \
+                     opt-out is refused until [recovery] journal_dir can be written",
+                )
+            } else {
+                Outcome::up()
+            }
+        })
+    }
+}
+
 /// `log_retention`: whether the controller's access policy states how long
 /// the access log keeps an entry (`ACCESS_POLICY.log_retention`).
 ///

@@ -19,6 +19,7 @@
 //! than the erasure. No specification governs a restore: our own design
 //! (#8361).
 
+pub mod journal;
 pub mod record;
 
 use serde::Serialize;

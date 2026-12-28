@@ -9,16 +9,19 @@
 //! openEHR spec governs a restore: our own design (#8361).
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::Context as _;
 use ferroehr::config::FerroEhrConfig;
-use ferroehr::db::domain::DomainPools;
+use ferroehr::db::domain::{Domain, DomainPools};
+use ferroehr::policy_register::listen::Listened;
 use ferroehr::withdrawals::journal::Journal;
-use ferroehr::withdrawals::store::{CopyError, Standing, Store};
+use ferroehr::withdrawals::store::{CHANNEL, CopyError, Standing, Store};
 use tokio::task::JoinHandle;
 
-/// How often the acts that wait are copied and the journal is looked at.
+/// How long the copier waits for a store to wake it. It looks at the journal then
+/// as well, and copies what a lost notification left.
 const EVERY: Duration = Duration::from_secs(5);
 
 /// The clinical and the party store with their journals; `None` without
@@ -59,72 +62,108 @@ pub async fn admit(stores: &[Store]) -> anyhow::Result<()> {
     for store in stores {
         store.begin().await?;
         let standing = store.standing().await?;
-        anyhow::ensure!(standing == Standing::Even, "{}", refusal(standing));
+        anyhow::ensure!(standing == Standing::Even, "{standing}");
         store.copy().await?;
     }
     Ok(())
 }
 
-/// What the server says when it does not serve a store that stands so.
-#[must_use]
-pub fn refusal(standing: Standing) -> String {
-    match standing {
-        Standing::Even => "the store and its journal of withdrawals agree".to_owned(),
-        Standing::Restored { store, journal } => format!(
-            "this database was restored: it ends at line {store} of the journal of withdrawals, \
-             which goes on to line {journal}. Erasures, restrictions, opt-outs and ended accesses \
-             of these lines are not in force here, so nothing is served"
-        ),
-        Standing::JournalBehind {
-            store,
-            journal,
-            until,
-        } => {
-            let since = until.map_or_else(|| "its beginning".to_owned(), |until| until.to_string());
-            format!(
-                "[recovery] journal_dir ends at line {journal} and this database names line \
-                 {store}: the directory is another one or an older copy. Nobody can say from it \
-                 what was withdrawn since {since}, so nothing is served"
-            )
-        }
-        Standing::Forked { number } => format!(
-            "line {number} of [recovery] journal_dir is not the one this database wrote: two \
-             databases use one directory, so nothing is served"
-        ),
-        Standing::Owed { acts } => format!(
-            "a replay after a restore left {acts} withdrawals that are not in force, so nothing is \
-             served"
-        ),
-    }
+/// How often the lines no backup needs any more are removed.
+const FORGET: Duration = Duration::from_secs(3600);
+
+/// What a running server knows of its journal.
+#[derive(Debug)]
+pub struct Watched {
+    stores: [Store; 2],
+    /// The wake of each store: a withdrawal notifies it when it is committed.
+    heard: [Arc<Listened>; 2],
+    /// Whether an act waits that the journal does not take.
+    behind: Arc<AtomicBool>,
+    keep_days: u16,
 }
 
-/// Copies what waits every [`EVERY`]. While the journal cannot be written the
-/// clinical store refuses a new withdrawal; a store found restored under the
-/// running server ends the task with what [`refusal`] says.
-#[must_use]
-pub fn watch(stores: [Store; 2]) -> JoinHandle<String> {
-    tokio::spawn(async move {
-        let mut ticks = tokio::time::interval(EVERY);
-        loop {
-            ticks.tick().await;
-            for store in &stores {
-                match look(store).await {
-                    Ok(Standing::Even) => {}
-                    Ok(apart) | Err(CopyError::Apart(apart)) => return refusal(apart),
-                    Err(error) => {
-                        tracing::error!(
-                            error = %error,
-                            "the journal of withdrawals cannot be written: what was withdrawn is \
-                             in force and would be lost with the database"
-                        );
-                        if let Err(error) = store.set_refusing(true).await {
-                            tracing::error!(error = %error, "the store does not note that");
+impl Watched {
+    /// The watch over `stores`, whose lines stay `keep_days`.
+    #[must_use]
+    pub fn new(stores: [Store; 2], keep_days: u16) -> Self {
+        Self {
+            stores,
+            heard: [Domain::Clinical, Domain::Party]
+                .map(|domain| Arc::new(Listened::new(CHANNEL, domain))),
+            behind: Arc::default(),
+            keep_days,
+        }
+    }
+
+    /// The channels the server listens on for it.
+    #[must_use]
+    pub const fn heard(&self) -> &[Arc<Listened>; 2] {
+        &self.heard
+    }
+
+    /// Whether an act waits that the journal does not take.
+    #[must_use]
+    pub const fn behind(&self) -> &Arc<AtomicBool> {
+        &self.behind
+    }
+
+    /// Copies each withdrawal as soon as it is committed. While the journal
+    /// cannot be written the clinical store refuses a new one; a store found
+    /// restored under the running server ends the task with what to do.
+    #[must_use]
+    pub fn spawn(self) -> JoinHandle<String> {
+        tokio::spawn(async move {
+            let mut forgot: Option<tokio::time::Instant> = None;
+            loop {
+                let [clinical, party] = &self.heard;
+                let seen = (clinical.notifications(), party.notifications());
+                let mut behind = false;
+                for store in &self.stores {
+                    match look(store).await {
+                        Ok(Standing::Even) => {}
+                        Ok(apart) | Err(CopyError::Apart(apart)) => return apart.to_string(),
+                        Err(error) => {
+                            behind = true;
+                            refuse(store, &error).await;
                         }
                     }
                 }
+                self.behind.store(behind, Ordering::Release);
+                if !behind && forgot.is_none_or(|at| at.elapsed() >= FORGET) {
+                    self.forget().await;
+                    forgot = Some(tokio::time::Instant::now());
+                }
+                tokio::select! {
+                    _ = clinical.notified_after(seen.0, EVERY) => {}
+                    _ = party.notified_after(seen.1, EVERY) => {}
+                }
+            }
+        })
+    }
+
+    /// Removes the lines that are older than every backup.
+    async fn forget(&self) {
+        let kept = jiff::SignedDuration::from_hours(i64::from(self.keep_days).saturating_mul(24));
+        let before = jiff::Timestamp::now() - kept;
+        for store in &self.stores {
+            if let Err(error) = store.forget(before).await {
+                tracing::warn!(error = %error, "old lines of the journal of withdrawals stay");
             }
         }
-    })
+    }
+}
+
+/// Says that the journal of `store` does not take an act, and has the store
+/// refuse the next one.
+async fn refuse(store: &Store, error: &CopyError) {
+    tracing::error!(
+        error = %error,
+        "the journal of withdrawals cannot be written: what was withdrawn is in force and would be \
+         lost with the database"
+    );
+    if let Err(error) = store.set_refusing(true).await {
+        tracing::error!(error = %error, "the store does not note that");
+    }
 }
 
 /// Copies what waits in `store` and compares it with its journal.

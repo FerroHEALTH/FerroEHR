@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 use anyhow::Context as _;
 use ferroehr::config::FerroEhrConfig;
+use ferroehr::db::domain::DomainPools;
 use ferroehr::error::ServiceError;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::ehr_index::provider::EhrIndexProvider;
@@ -111,12 +112,18 @@ pub(crate) struct Session {
     /// The service the server runs.
     pub(crate) service: FerroEhrService,
     identity: CommitterIdentity,
+    pools: DomainPools,
 }
 
 impl Session {
     /// Who runs the acts.
     pub(crate) fn identity(&self) -> &CommitterIdentity {
         &self.identity
+    }
+
+    /// The pools the service runs on.
+    pub(crate) fn pools(&self) -> &DomainPools {
+        &self.pools
     }
 
     /// Runs `work` as the operator and records it as `act`.
@@ -178,7 +185,15 @@ pub(crate) fn run<'a, T: 'a>(
                 .await
                 .context("reading the access fence key")?;
             crate::policy::read(&service).await?;
-            Box::pin(work(&Session { service, identity }, &config)).await
+            Box::pin(work(
+                &Session {
+                    service,
+                    identity,
+                    pools: pools.clone(),
+                },
+                &config,
+            ))
+            .await
         }
         .await;
         if let Some(handle) = handle {
