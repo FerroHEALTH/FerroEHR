@@ -18,6 +18,7 @@
 use openehr_query::lexer::CompOp;
 use sea_query::{Expr, ExprTrait, PostgresQueryBuilder, Query, SelectStatement};
 use sea_query_sqlx::{SqlxBinder as _, SqlxValues};
+use serde::Deserialize;
 
 use crate::aql::error::AqlError;
 use crate::aql::exec::READ_MARK;
@@ -62,6 +63,35 @@ pub struct Look {
     kept: SelectStatement,
 }
 
+/// The answer of [`Look::estimate`]: the plan of its one statement, as `EXPLAIN
+/// (FORMAT JSON)` writes it.
+#[derive(Debug, Deserialize)]
+pub struct Estimate(Vec<Explained>);
+
+/// One explained statement.
+#[derive(Debug, Deserialize)]
+struct Explained {
+    /// Its outermost plan node.
+    #[serde(rename = "Plan")]
+    plan: Planned,
+}
+
+/// A plan node.
+#[derive(Debug, Deserialize)]
+struct Planned {
+    /// The rows the planner expects of it.
+    #[serde(rename = "Plan Rows")]
+    rows: u64,
+}
+
+impl Estimate {
+    /// The rows the planner expects, or `None` for an answer without a plan.
+    #[must_use]
+    pub fn rows(&self) -> Option<u64> {
+        self.0.first().map(|explained| explained.plan.rows)
+    }
+}
+
 // The leaf and the statements hold what the query compares with, so none prints.
 impl std::fmt::Debug for Look {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -71,7 +101,7 @@ impl std::fmt::Debug for Look {
 
 impl Look {
     /// The statement whose answer, a JSON plan, holds how many rows of the
-    /// archetype the planner expects ([`Self::expected`]).
+    /// archetype the planner expects ([`Estimate`]).
     ///
     /// The planner reads that off the statistics on the archetype
     /// (`st_node_hot_archetype`), where a count would read the index entries of
@@ -80,13 +110,6 @@ impl Look {
     pub fn estimate(&self) -> (String, SqlxValues) {
         let (sql, values) = self.held.build_sqlx(PostgresQueryBuilder);
         (format!("{READ_MARK}EXPLAIN (FORMAT JSON) {sql}"), values)
-    }
-
-    /// The rows the plan [`Self::estimate`] answers expects, or `None` when it
-    /// states none.
-    #[must_use]
-    pub fn expected(plan: &serde_json::Value) -> Option<u64> {
-        plan.pointer("/0/Plan/Plan Rows")?.as_u64()
     }
 
     /// The statement that answers, in one Boolean, whether the range holds at

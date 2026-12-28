@@ -15,7 +15,7 @@
 
 use ferroehr::aql::exec::few_beside;
 use ferroehr::aql::ir::{Params, QueryIr};
-use ferroehr::aql::sql::range::{Look, build_entered, looks};
+use ferroehr::aql::sql::range::{Estimate, build_entered, looks};
 use ferroehr::aql::sql::{PreparedQuery, SqlCtx};
 use ferroehr::service::FerroEhrService;
 use sea_query_sqlx::SqlxValues;
@@ -68,12 +68,13 @@ impl Statements {
         for look in looks(&self.ir, &Params::default(), &self.ctx).expect("the looks lower to SQL")
         {
             let (sql, values) = look.estimate();
-            let plan: Value = sqlx::query_scalar_with(sqlx::AssertSqlSafe(sql), values)
-                .persistent(false)
-                .fetch_one(pool)
-                .await
-                .expect("the planner estimates the archetype");
-            let expected = Look::expected(&plan).expect("a plan states its rows");
+            let sqlx::types::Json(estimate): sqlx::types::Json<Estimate> =
+                sqlx::query_scalar_with(sqlx::AssertSqlSafe(sql), values)
+                    .persistent(false)
+                    .fetch_one(pool)
+                    .await
+                    .expect("the planner estimates the archetype");
+            let expected = estimate.rows().expect("a plan states its rows");
             run.extend(look.few(expected));
         }
         run

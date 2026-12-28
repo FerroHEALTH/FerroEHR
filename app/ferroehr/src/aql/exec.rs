@@ -24,7 +24,7 @@ use uuid::Uuid;
 use super::cell::Cell;
 use super::error::{AqlError, ExecError};
 use super::ir::{LeafPath, Params, QueryIr};
-use super::sql::range::{self, Look};
+use super::sql::range::{self, Estimate};
 use super::sql::shape::Shapes;
 use super::sql::{CellKind, ColumnSpec, Layout, PreparedQuery, SelectedId, ServedClass, SqlCtx};
 use crate::access_log::member::PartyClass;
@@ -284,7 +284,7 @@ pub async fn few_beside(
     let mut lease = lease(pool).await.map_err(ExecError::from)?;
     for look in looks {
         let (sql, values) = look.estimate();
-        let plan: Value = lease
+        let sqlx::types::Json(estimate): sqlx::types::Json<Estimate> = lease
             .run(|conn| {
                 sqlx::query_scalar_with(sqlx::AssertSqlSafe(sql), values)
                     .persistent(false)
@@ -292,7 +292,7 @@ pub async fn few_beside(
             })
             .await
             .map_err(ExecError::from)?;
-        let Some((sql, values)) = Look::expected(&plan).and_then(|rows| look.few(rows)) else {
+        let Some((sql, values)) = estimate.rows().and_then(|rows| look.few(rows)) else {
             continue;
         };
         let few: bool = lease
