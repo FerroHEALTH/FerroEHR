@@ -33,7 +33,10 @@
 //! reader is published. An erasure tombstone is served to every reader,
 //! since each recipient is told of an erasure (GDPR Art. 19). What a read left
 //! out is recorded for the reader, and once the mark is lifted or the denial
-//! ends the event is served, also when the cursor has passed it (`withheld`).
+//! ends the event is served, also when the cursor has passed it (`withheld`). A
+//! reader that reads the record itself is shown nothing a legal mark hides, so
+//! the lift of the last mark writes the hidden commits again for every reader
+//! (`lifted`).
 //!
 //! Commits can end in another order than the one they drew their `seq` in. A
 //! commit therefore holds a shared advisory lock on its domain's outbox from
@@ -55,6 +58,7 @@
 
 pub mod config;
 mod judge;
+pub(crate) mod lifted;
 pub(crate) mod registered;
 mod rows;
 mod withheld;

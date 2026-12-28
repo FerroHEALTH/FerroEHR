@@ -160,7 +160,6 @@ macro_rules! records {
         )
     };
 }
-pub(crate) use records;
 
 /// The access-log records in the `audit` schema.
 #[derive(Debug, Clone)]

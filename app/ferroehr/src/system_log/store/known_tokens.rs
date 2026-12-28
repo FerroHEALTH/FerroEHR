@@ -39,7 +39,27 @@ pub(crate) struct KnownTokens {
 #[derive(Debug, Default)]
 struct Kept {
     epoch: i64,
+    /// The sets of the records that name no request.
     sets: BTreeMap<Tokens, Arc<[i32]>>,
+    /// The sets of the records whose request the statement added.
+    requested: BTreeMap<Tokens, Arc<[i32]>>,
+}
+
+impl Kept {
+    /// The sets of the records that name their request, or of the others.
+    fn of(&mut self, requested: bool) -> &mut BTreeMap<Tokens, Arc<[i32]>> {
+        if requested {
+            &mut self.requested
+        } else {
+            &mut self.sets
+        }
+    }
+
+    /// Forgets every set.
+    fn clear(&mut self) {
+        self.sets.clear();
+        self.requested.clear();
+    }
 }
 
 impl KnownTokens {
@@ -50,17 +70,18 @@ impl KnownTokens {
     }
 
     /// The `search_tokens` each of `records` resolved to, when a write
-    /// learned it, and the epoch every one of them was learned under.
+    /// learned it, and the epoch every one of them was learned under. Each
+    /// record is its tokens and whether the statement adds its request's.
     #[cfg(feature = "fhir")]
     pub(crate) fn named<'t>(
         &self,
-        records: impl Iterator<Item = &'t Tokens>,
+        records: impl Iterator<Item = (&'t Tokens, bool)>,
     ) -> (i64, Vec<Option<Arc<[i32]>>>) {
-        let kept = self.kept();
+        let mut kept = self.kept();
         let named = records
-            .map(|tokens| {
+            .map(|(tokens, requested)| {
                 (!tokens.is_empty())
-                    .then(|| kept.sets.get(tokens).cloned())
+                    .then(|| kept.of(requested).get(tokens).cloned())
                     .flatten()
             })
             .collect();
@@ -69,32 +90,37 @@ impl KnownTokens {
 
     /// Learns the `search_tokens` a written statement answered for the
     /// records it resolved from text under `epoch`: `taught` holds each such
-    /// record's position and tokens, `resolved` each position and what it
-    /// resolved to.
-    pub(crate) fn learn(&self, taught: Vec<(i32, Tokens)>, resolved: Vec<(i32, Vec<i32>, i64)>) {
+    /// record's position, whether it names its request, and its tokens,
+    /// `resolved` each position and what it resolved to.
+    pub(crate) fn learn(
+        &self,
+        taught: Vec<(i32, bool, Tokens)>,
+        resolved: Vec<(i32, Vec<i32>, i64)>,
+    ) {
         let mut kept = self.kept();
         let mut ids_of = BTreeMap::new();
         for (record, ids, epoch) in resolved {
             if epoch != kept.epoch {
-                kept.sets.clear();
+                kept.clear();
                 kept.epoch = epoch;
             }
             ids_of.insert(record, ids);
         }
-        for (record, tokens) in taught {
+        for (record, requested, tokens) in taught {
             let Some(ids) = ids_of.remove(&record) else {
                 continue;
             };
-            if kept.sets.len() >= KEPT {
-                kept.sets.clear();
+            let sets = kept.of(requested);
+            if sets.len() >= KEPT {
+                sets.clear();
             }
-            kept.sets.insert(tokens, Arc::from(ids));
+            sets.insert(tokens, Arc::from(ids));
         }
     }
 
     /// Forgets every set, after a write naming them was refused because
     /// retention moved the token epoch.
     pub(crate) fn forget(&self) {
-        self.kept().sets.clear();
+        self.kept().clear();
     }
 }

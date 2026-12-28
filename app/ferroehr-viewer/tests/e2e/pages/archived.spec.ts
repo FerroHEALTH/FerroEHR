@@ -3,6 +3,7 @@
 
 import { expect, test } from '@playwright/test';
 
+import { UNDONE_EHR } from '../apart';
 import { ARCHIVED_EHR, ARCHIVED_UNLISTED_EHR } from '../archived';
 import { capture } from '../capture';
 
@@ -50,5 +51,15 @@ test('every reader of a record learns that it is archived', async ({ page }) => 
         await expect(page.getByText('ferroehr archive restore-ehrs')).toBeVisible();
         await expect(page.getByText(/The CDR returned no/)).toHaveCount(0);
         if (list === '') await capture(page, 'archived-record-unlisted');
+    }
+});
+
+test('every page of a record that was joined with another says so', async ({ page }) => {
+    for (const list of [...LISTS, '/status']) {
+        await page.goto(`/patients/${UNDONE_EHR}${list}`);
+        await expect(page.getByRole('heading', { level: 1, name: 'Sasha Joined' })).toBeVisible();
+        await expect(page.getByText(/^This record was joined with another patient's until /)).toBeVisible();
+        await expect(page.getByText(/^Documents from that time may belong to someone else\./)).toBeVisible();
+        if (list === '') await capture(page, 'record-undone-merge');
     }
 });

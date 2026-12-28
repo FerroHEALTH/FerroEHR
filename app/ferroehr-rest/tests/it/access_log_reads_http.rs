@@ -31,7 +31,7 @@ use http::StatusCode;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
-use crate::common::{self, BASE, EXT};
+use crate::common::{self, BASE};
 use crate::portal_representatives_http::{
     CHILD_LOGIN, PARENT, PORTAL, child, config, own_child, representation, representative, token,
 };
@@ -189,9 +189,12 @@ pub(crate) fn entries(result: &Value) -> Vec<&Value> {
         .collect()
 }
 
-/// The entries of a page of the review.
-fn reviewed(page: &Value) -> &[Value] {
-    page["entries"].as_array().map_or(&[], Vec::as_slice)
+/// The URI of the query that reads the newest entries of the whole log, across
+/// EHRs, under `condition` when one is given.
+fn whole_log(condition: Option<&str>) -> String {
+    let only = condition.map_or_default(|condition| format!(" WHERE {condition}"));
+    let aql = format!("SELECT l FROM ACCESS_LOG_ENTRY l{only} ORDER BY l/time_recorded/value DESC");
+    format!("{BASE}/query/aql?fetch=5&q={}", urlencoding::encode(&aql))
 }
 
 /// The stored entries `keep` selects, as their canonical JSON, polled until
@@ -260,13 +263,12 @@ async fn a_reviewer_reads_the_full_view() {
     assert_eq!(entries(&one).len(), 1, "{one}");
     assert_eq!(entries(&one)[0]["uid"], first["uid"], "{one}");
 
-    let review = format!("{EXT}/admin/access-log?ehr_id={}&fetch=5", fx.ehr);
-    let (status, page) = get(&fx.app, &review, &root()).await;
+    let of_ehr = format!("l/ehr_id/value = '{}'", fx.ehr);
+    let (status, page) = get(&fx.app, &whole_log(Some(&of_ehr)), &root()).await;
     assert_eq!(status, StatusCode::OK, "{page}");
-    assert_eq!(page["fetch"], json!(5));
-    assert!(!reviewed(&page).is_empty(), "{page}");
+    assert!(!entries(&page).is_empty(), "{page}");
     assert!(
-        reviewed(&page)
+        entries(&page)
             .iter()
             .all(|entry| entry["ehr_id"]["value"] == json!(fx.ehr)),
         "{page}"
@@ -276,11 +278,6 @@ async fn a_reviewer_reads_the_full_view() {
     assert_eq!(
         get(&fx.app, &unknown, &root()).await.0,
         StatusCode::NOT_FOUND
-    );
-    let malformed = format!("{EXT}/admin/access-log?fetch=0");
-    assert_eq!(
-        get(&fx.app, &malformed, &root()).await.0,
-        StatusCode::BAD_REQUEST
     );
 }
 
@@ -382,7 +379,7 @@ async fn a_representative_reads_the_represented_subjects_log() {
 }
 
 /// A professional the admin class does not admit reads no EHR's log and not
-/// the review, and the refusal names the EHR they asked for.
+/// the whole log, and the refusal names the EHR they asked for.
 #[tokio::test]
 async fn another_caller_is_refused() {
     let fx = fixture().await;
@@ -399,7 +396,7 @@ async fn another_caller_is_refused() {
         "the subject reads of the attempt in their log: {}",
         refused[0]
     );
-    let (status, body) = get(&fx.app, &format!("{EXT}/admin/access-log"), &dr).await;
+    let (status, body) = get(&fx.app, &whole_log(None), &dr).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
 }
 
@@ -419,12 +416,9 @@ async fn each_read_of_the_log_is_recorded() {
     let (status, _) = get(&fx.app, &log_of(&fx.ehr, None), &root()).await;
     assert_eq!(status, StatusCode::OK);
     stored(&fx.pool, 1, |entry| log_read_by(entry, "person")).await;
-    let (status, _) = get(&fx.app, &format!("{EXT}/admin/access-log"), &root()).await;
+    let (status, _) = get(&fx.app, &whole_log(None), &root()).await;
     assert_eq!(status, StatusCode::OK);
-    stored(&fx.pool, 1, |entry| {
-        entry["operation"]["value"] == json!("admin_list_access_log")
-    })
-    .await;
+    stored(&fx.pool, 2, |entry| log_read_by(entry, "person")).await;
 
     let (_, page) = get(&fx.app, &log_of(&fx.ehr, Some(NOT_OWN_READS)), &credential).await;
     assert!(

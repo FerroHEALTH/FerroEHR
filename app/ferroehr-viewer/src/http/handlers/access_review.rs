@@ -6,8 +6,7 @@
 //! The days, the filters and the page are the query; no patient and no
 //! accessor is ever in it. Each patient is read by the EHR id, sent in the body
 //! of a query. The CDR writes every read of the log to the log itself. No
-//! openEHR specification governs the review: our own design over the CDR's own
-//! extension.
+//! openEHR specification governs the review: our own design over AQL.
 
 use std::collections::BTreeSet;
 
@@ -157,8 +156,6 @@ async fn page(
         .collect();
     Ok(Listing {
         rows,
-        total: review.total,
-        emergency: review.counts.emergency,
-        refused: review.counts.refused,
+        more: review.more,
     })
 }

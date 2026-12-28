@@ -13,7 +13,6 @@ use openehr_its::xml::runtime::ToXml;
 use serde::de::DeserializeOwned;
 
 use ferroehr::service::response::{RawServiceResponse, ResourceMeta, ServiceResponse};
-use ferroehr::versioning::notice::ImportNotices;
 
 use super::body::{empty, respond_read, respond_rm, respond_typed};
 use super::coding::Precompressed;
@@ -80,58 +79,6 @@ const REDACTED: &str = "marking";
 pub(crate) fn set_redacted(resp: &mut Response) {
     resp.headers_mut()
         .insert(H_REDACTED, HeaderValue::from_static(REDACTED));
-}
-
-/// The response header that counts what a commit accepted without anyone
-/// checking it: `not-checked=2`. It names no path, code or value, since a
-/// header ends up in proxy logs. No openEHR spec governs it: our own design
-/// (#8189).
-pub(crate) const H_NOTICES: &str = "ferroehr-notices";
-
-/// The relation type of the link to a version's notices (RFC 8288 §2.1.2).
-const NOTICES_RELATION: &str = "https://ferroehr.eu/rel/notices";
-
-/// Set the [`H_NOTICES`] header of the commit `meta` describes, and a `Link`
-/// to the notices of each version that has any. A commit with none sets
-/// neither.
-pub(crate) fn set_notices(resp: &mut Response, extensions_path: &str, meta: &ResourceMeta) {
-    let count: usize = meta.not_checked.iter().map(|(_, count)| count).sum();
-    if count == 0 {
-        return;
-    }
-    if let Ok(value) = HeaderValue::from_str(&format!("not-checked={count}")) {
-        resp.headers_mut().insert(H_NOTICES, value);
-    }
-    for (uid, _) in &meta.not_checked {
-        let link = format!(
-            "<{extensions_path}/ehr/{}/composition/{uid}/notices>; rel=\"{NOTICES_RELATION}\"",
-            meta.ehr_id
-        );
-        if let Ok(link) = HeaderValue::from_str(&link) {
-            resp.headers_mut().append(header::LINK, link);
-        }
-    }
-}
-
-/// Set the [`H_NOTICES`] header of an import to what no template checked, each
-/// kind with something to count; none sets no header. The versions list their
-/// own notices. Our own design (#8335).
-pub(crate) fn set_import_notices(resp: &mut Response, notices: ImportNotices) {
-    let counted: Vec<String> = [
-        ("template-missing", notices.template_missing),
-        ("template-refused", notices.template_refused),
-        ("not-checked", notices.not_checked),
-    ]
-    .into_iter()
-    .filter(|(_, count)| *count > 0)
-    .map(|(kind, count)| format!("{kind}={count}"))
-    .collect();
-    if counted.is_empty() {
-        return;
-    }
-    if let Ok(value) = HeaderValue::from_str(&counted.join(", ")) {
-        resp.headers_mut().insert(H_NOTICES, value);
-    }
 }
 
 /// Set the `Last-Modified` header to `at`, an HTTP-date (RFC 9110 §8.8.2).

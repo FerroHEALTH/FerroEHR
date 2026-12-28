@@ -15,7 +15,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ferroehr::access_log::checkpoint::Checkpoints;
-use ferroehr::access_log::search::LogQuery;
 use ferroehr::db::domain::DomainPools;
 use ferroehr::system_log::event::{
     AuditEvent, EntryScope, EventActionCode, EventOutcome, ObjectClass,
@@ -223,10 +222,7 @@ async fn log_of(seeded: &Seeded, n: u32) -> Vec<AccessLogRecord> {
     seeded
         .checkpoints
         .store()
-        .search(&LogQuery {
-            ehr_id: Some(ehr(n)),
-            ..LogQuery::default()
-        })
+        .of_ehr(&ehr(n))
         .await
         .expect("the EHR's log is read")
 }

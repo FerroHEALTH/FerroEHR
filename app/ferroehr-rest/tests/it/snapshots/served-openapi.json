@@ -463,204 +463,6 @@
         }
       }
     },
-    "/ferroehr/rest/extensions/v1/admin/access-log": {
-      "get": {
-        "tags": [
-          "admin-access-log"
-        ],
-        "summary": "The records of the access log across EHRs, newest first, for review\n(`GET /admin/access-log`). **Our own extension.**",
-        "operationId": "admin_list_access_log",
-        "parameters": [
-          {
-            "name": "ehr_id",
-            "in": "query",
-            "description": "The EHR the entries are about.",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "party_namespace",
-            "in": "query",
-            "description": "The `PARTY_REF.namespace` of the accessing party.",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "party_type",
-            "in": "query",
-            "description": "The `PARTY_REF.type` of the accessing party.",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "party_id",
-            "in": "query",
-            "description": "The `PARTY_REF.id` of the accessing party.",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "issuer",
-            "in": "query",
-            "description": "The issuer of the accessor's credential.",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "subject",
-            "in": "query",
-            "description": "The subject of the accessor's credential.",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "request_id",
-            "in": "query",
-            "description": "The request the entries were written in.",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "from",
-            "in": "query",
-            "description": "The first `time_recorded` selected, an ISO 8601 date-time.",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "to",
-            "in": "query",
-            "description": "The last `time_recorded` selected, an ISO 8601 date-time.",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "outcome",
-            "in": "query",
-            "description": "A term of the `access outcome` group by its coded content, the token `terminology_id|code`, such as `openehr_access|refused`.",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "justification",
-            "in": "query",
-            "description": "`justification` or `emergency`: only the entries an access justification of that kind admitted, with the reason the accessor stated.",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "description": "Records skipped; default 0.",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
-            "name": "fetch",
-            "in": "query",
-            "description": "The most records answered, 1 to 1000; default 100.",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "`offset`, `fetch` and `entries`, each record, entry or tombstone, in its ITS-JSON form with its link; `total`, the records the filter selects, and `counts`, those of them an emergency admitted (`emergency`) and those refused (`refused`).",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "400": {
-            "description": "A parameter the route does not take, or a value outside its form.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid credential.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The caller is not in the Admin class.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "405": {
-            "description": "The admin API is disabled on this server.",
-            "headers": {
-              "Allow": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "EMPTY — mandatory on every `405` (RFC 9110 §15.5.6) and emitted here explicitly because the status comes from a matched handler; the empty field value is RFC 9110 §10.2.1's own case for a resource \"temporarily disabled by configuration\"."
-              }
-            },
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "The local audit store, which holds the access log, is off.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/ferroehr/rest/extensions/v1/admin/access_policy": {
       "get": {
         "tags": [
@@ -4794,87 +4596,6 @@
           },
           "409": {
             "description": "OUR OWN EXTENSION — no openEHR spec governs runtime specification-generation selection. The stored version body uses openEHR specification surface this deployment's active `spec_profile` does not define, so it is refused rather than served under a generation set that cannot express it — and never down-converted. Reachable only where `spec_profile = \"stable\"` is configured; the body names switching back to `development` as the remedy.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ferroehr/rest/extensions/v1/ehr/{ehr_id}/subject": {
-      "get": {
-        "tags": [
-          "EHR_STATUS"
-        ],
-        "summary": "Read whom an EHR is about (`GET /ehr/{ehr_id}/subject`).",
-        "description": "**Our own extension, no ITS-REST operation governs this** (module docs).",
-        "operationId": "ehr_subject_get",
-        "parameters": [
-          {
-            "name": "ehr_id",
-            "in": "path",
-            "description": "The EHR, by `EHR.ehr_id.value`.",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "`is_queryable` and `is_modifiable` of the current EHR_STATUS, the id of its subject masked to its last four characters with its namespace, and the `name`, `birth_date` and `sex` of the subject's `PERSON` at the `[authz.party_binding.patient]` paths, or the `name` alone from the identities of a `PERSON` of another template. `name_unknown` says why a `PERSON` that holds a name shows none: `several` names and no single legal one, or a name in `parts`. A subject this server shows no `PERSON` for carries none of the four. `archived_at` says since when the EHR is archived, whole or in part, and is absent when it is not; AQL answers none of what is archived. `other_ehrs` lists the ids of the other EHRs of the same person that the caller may read, as after a merge at the patient index, and is absent when there is none to tell. `under_review_since` says since when somebody has to decide whose documents of this record are, after a merge of its subject with another person was undone; it is our own mark, since no specification has one, and names nobody.",
-            "content": {
-              "application/json": {
-                "schema": {},
-                "example": {
-                  "ehr_id": "7d44b88c-4199-4bad-97dc-d78268e01398",
-                  "is_queryable": true,
-                  "is_modifiable": true,
-                  "subject_id": "****1398",
-                  "subject_namespace": "demographic",
-                  "name": "Ada Example",
-                  "birth_date": "1971-03-04",
-                  "sex": "Female"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "`ehr_id` is not a UUID.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid credential.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The access evaluator refuses the caller this EHR, naming its `refused-*` code, or the role, scope or ABAC layer refuses the read, as on `EHR_STATUS`.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No such EHR, or an EHR an EHDS restriction or opt-out hides from the caller.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -15743,6 +15464,12 @@
                   "type": "string"
                 },
                 "description": "One `<{base}/ehr/{ehr_id}>; rel=\"related\"` (RFC 8288) for each other EHR of the same person that the caller may read, as after a merge at the patient index. Absent when there is none to tell. Our own design: no ITS-REST text governs it."
+              },
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): what holds of the whole record, each since when. `archived=<instant>`: it is archived, whole or in part, and AQL answers none of that. `undone-merge=<instant>`: a merge of this patient with another was undone, and nobody has decided yet whose the documents written meanwhile are. Both are separated by `, `; absent when neither holds."
               }
             },
             "content": {
@@ -16070,6 +15797,12 @@
                   "type": "string"
                 },
                 "description": "The weak entity tag `W/\"<ehr_id>\"` (§\"ETag and Last-Modified\")."
+              },
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): what holds of the whole record, each since when. `archived=<instant>`: it is archived, whole or in part, and AQL answers none of that. `undone-merge=<instant>`: a merge of this patient with another was undone, and nobody has decided yet whose the documents written meanwhile are. Both are separated by `, `; absent when neither holds."
               }
             },
             "content": {
@@ -20123,6 +19856,12 @@
                   "type": "string"
                 },
                 "description": "That version's commit instant as an HTTP-date — \"derived from VERSION.commit_audit.time_committed.value\" (§\"ETag and Last-Modified\"). The bare EHR_STATUS body carries no commit audit, so the instant comes from the version metadata."
+              },
+              "ferroehr-notices": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "OUR EXTENSION (no openEHR spec governs it): what holds of the whole record, each since when. `archived=<instant>`: it is archived, whole or in part, and AQL answers none of that. `undone-merge=<instant>`: a merge of this patient with another was undone, and nobody has decided yet whose the documents written meanwhile are. Both are separated by `, `; absent when neither holds."
               }
             },
             "content": {
@@ -25031,10 +24770,6 @@
     {
       "name": "EHR_ACCESS",
       "description": "The EHR_ACCESS reads and their revision history, shaped on the EHR_STATUS reads: the access directives a CONTRIBUTION wrote, for the administrator, the record's person and the gate-keepers. OUR OWN EXTENSION: ITS-REST 1.1.0 publishes no EHR_ACCESS operation."
-    },
-    {
-      "name": "admin-access-log",
-      "description": "The review of the access log: its records across EHRs, for a reviewer. OUR OWN EXTENSION: no ITS-REST operation governs this route, and the access log is a draft openEHR package FerroEHR proposes (same admin gate + RBAC Admin class)."
     },
     {
       "name": "admin-marks",

@@ -63,7 +63,7 @@ pub struct Head {
     pub birth_date: Option<String>,
     /// The subject's sex.
     pub sex: Option<String>,
-    /// The last characters of the subject id, the part the CDR leaves unmasked.
+    /// The last characters of the subject id, the part left unmasked.
     pub subject_last: Option<String>,
     /// The subject's namespace.
     pub namespace: Option<String>,
@@ -74,6 +74,9 @@ pub struct Head {
     /// Since when the record is archived, whole or in part. The lists of an
     /// archived record leave its archived content out, whatever they show.
     pub archived_at: Option<String>,
+    /// Since when a merge of the patient with another is undone while nobody has
+    /// decided whose the documents written meanwhile are.
+    pub undone_merge_since: Option<String>,
 }
 
 impl fmt::Debug for Head {
@@ -99,6 +102,7 @@ impl From<RecordSubject> for Head {
             queryable: about.is_queryable,
             modifiable: about.is_modifiable,
             archived_at: about.archived_at,
+            undone_merge_since: about.undone_merge_since,
         }
     }
 }
@@ -223,7 +227,7 @@ pub struct Person {
     pub birth_date: Option<String>,
     /// The subject's sex.
     pub sex: Option<String>,
-    /// The last characters of the subject id, the part the CDR leaves unmasked.
+    /// The last characters of the subject id, the part left unmasked.
     pub subject_last: Option<String>,
 }
 

@@ -92,7 +92,7 @@ async function asked(request: IncomingMessage, url: URL): Promise<Asked> {
 }
 
 /** The reads that need the CDR's admin role. */
-const ADMIN_READS = new Set(['extensions/v1/admin/access-log', 'extensions/v1/admin/retention/policy']);
+const ADMIN_READS = new Set(['extensions/v1/admin/retention/policy']);
 
 /** What `who` is answered whatever it asks, or null for an account that reads the invented CDR. */
 function accountReply(who: string | null, one: Asked): Reply | null {

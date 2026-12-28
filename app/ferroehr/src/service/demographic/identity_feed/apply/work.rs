@@ -22,6 +22,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::super::body::{self, SubjectRef, named};
+use super::super::demographics::Demographics;
 use super::super::plan;
 use super::super::receive::Origin;
 use super::super::{ChangeKind, FeedEvent, Identifier, Refusal};
@@ -68,6 +69,8 @@ pub(super) struct Work<'a> {
     added: BTreeSet<(Uuid, String, String)>,
     released_types: BTreeMap<String, String>,
     withheld: Vec<Uuid>,
+    /// Whether this apply undid a merge.
+    undid: bool,
     /// For an identity this apply unmerged that had no `PERSON` when it was
     /// merged: the identities its pseudonyms may stand with.
     freed: BTreeMap<String, BTreeSet<String>>,
@@ -86,6 +89,7 @@ impl<'a> Work<'a> {
             added: BTreeSet::new(),
             released_types: BTreeMap::new(),
             withheld: Vec::new(),
+            undid: false,
             freed: BTreeMap::new(),
         }
     }
@@ -265,6 +269,11 @@ impl Work<'_> {
         std::mem::take(&mut self.withheld)
     }
 
+    /// Whether this apply undid a merge.
+    pub(super) const fn undid(&self) -> bool {
+        self.undid
+    }
+
     /// A merge of `event.id` into the identity its `replaced-by` link names:
     /// the merged `PERSON`'s record subjects move onto the survivor's, but for
     /// one the survivor declares itself, which both keep. An identity merged
@@ -427,6 +436,7 @@ impl Work<'_> {
             .bind(&self.message.message_id)
             .execute(&mut *tx)
             .await?;
+        self.undid = true;
         sqlx::query(
             "UPDATE pmir_identity SET merged_into = NULL, updated_at = now() WHERE pix_id = $1",
         )
@@ -472,6 +482,9 @@ impl Work<'_> {
         for identifier in announced {
             self.gain(tx, holder, identifier).await?;
         }
+        if let Some(stated) = &event.demographics {
+            self.fill(holder, stated).await?;
+        }
         if event.kind == ChangeKind::Delete {
             sqlx::query(
                 "UPDATE pmir_identity SET person_id = NULL, updated_at = now() WHERE pix_id = $1",
@@ -481,6 +494,24 @@ impl Work<'_> {
             .await?;
         } else {
             Self::bind(tx, &event.id, Some(holder), None).await?;
+        }
+        Ok(())
+    }
+
+    /// Writes what `stated` says of who the patient is into `holder`, where it
+    /// holds nothing.
+    async fn fill(&mut self, holder: Uuid, stated: &Demographics) -> Result<(), ApplyError> {
+        let service = self.service;
+        let Some(person) = self.person(holder).await? else {
+            return Ok(());
+        };
+        let values = service
+            .unheld(&person.template, &person.body, stated)
+            .await?;
+        if !values.is_empty() {
+            person.body = service
+                .mapped_party_body(Some(&person.body), &person.template, &values)
+                .await?;
         }
         Ok(())
     }

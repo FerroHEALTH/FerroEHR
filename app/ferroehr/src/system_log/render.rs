@@ -103,6 +103,8 @@ impl RenderPolicy {
             recording: recording(&self.retention, &categories, &self.regulatory)?,
         };
         Ok(CompiledPolicy {
+            #[cfg(feature = "fhir")]
+            recorder: crate::system_log::fhir::Recorder::of(&context),
             context,
             categories,
         })
@@ -122,6 +124,9 @@ pub struct CompiledPolicy {
     pub context: AuditContext,
     /// The compiled category map.
     pub categories: Classifier,
+    /// FerroEHR as every record of this policy names it.
+    #[cfg(feature = "fhir")]
+    pub(crate) recorder: crate::system_log::fhir::Recorder,
 }
 
 /// The policies the EHDS access record is written under: the access log
@@ -183,8 +188,15 @@ pub(crate) fn render(
     stored: StoredRecord,
     policy: &CompiledPolicy,
 ) -> Result<ihe_atna::balp::AuditEventResource, AuditError> {
-    let (event, subject) = classified(stored, &policy.categories)?;
-    crate::system_log::fhir::to_resource(&event, &policy.context, subject.as_deref())
+    let (mut event, subject) = classified(stored, &policy.categories)?;
+    let classified = event.category.take().map(|c| c.classification);
+    crate::system_log::fhir::resource(
+        &event,
+        classified,
+        &policy.context,
+        &policy.recorder,
+        subject.as_deref(),
+    )
 }
 
 /// The event of `stored` with its classification computed again through

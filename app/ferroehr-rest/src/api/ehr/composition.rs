@@ -44,7 +44,8 @@ use crate::extensions::access::{admission, delay, ehr_access};
 use crate::negotiate;
 use crate::negotiate::WireFormat;
 use crate::overview::error::RestError;
-use crate::overview::negotiate::resource::{Stored, Tree, set_notices};
+use crate::overview::negotiate::notices::set_notices;
+use crate::overview::negotiate::resource::{Stored, Tree};
 use crate::overview::version_id::{
     if_match_field, object_id_uuid, parse_ehr_id, parse_version_uid, require_if_match,
 };

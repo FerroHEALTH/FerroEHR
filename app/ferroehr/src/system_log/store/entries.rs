@@ -562,8 +562,13 @@ pub(crate) fn entry_tokens(entry: &AccessLogEntry, policy: &CompiledPolicy) -> V
     };
     // NOTE: our own design (#7213), an entry's tokens do not depend on its position.
     let read = projection.record(entry, 0).and_then(|(event, subject)| {
-        crate::system_log::fhir::search_facts(&event, &policy.context, subject.as_deref())
-            .map(|facts| (facts, event))
+        crate::system_log::fhir::search_facts(
+            &event,
+            &policy.context,
+            subject.as_deref(),
+            crate::system_log::fhir::Facts::Whole,
+        )
+        .map(|facts| (facts, event))
     });
     let (facts, event) = match read {
         Ok(read) => read,

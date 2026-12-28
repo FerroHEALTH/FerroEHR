@@ -1,16 +1,13 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! Invented patients for the cases that read whom a record is about: a
-//! `PERSON` of the shipped template or of another, and its EHR.
+//! Invented patients: a `PERSON` of the shipped template or of another.
 
 use serde_json::{Value, json};
 
-use crate::fixtures::create_ehr_for_party;
 use crate::patient_index::PATIENT;
-use crate::policy_fixtures::{create, granting};
+use crate::policy_fixtures::granting;
 use ferroehr::service::FerroEhrService;
-use ferroehr::service::demographic::types::PartyKind;
 
 fn text(value: &str) -> Value {
     json!({ "_type": "DV_TEXT", "value": value })
@@ -55,15 +52,7 @@ pub(crate) async fn service() -> (testkit::TestDb, FerroEhrService) {
     (db, svc)
 }
 
-/// An EHR whose subject is a new patient `PERSON` `body`.
-pub(crate) async fn ehr_of(svc: &FerroEhrService, body: &Value) -> ferroehr::ids::EhrId {
-    let (person, _) = create(svc, PartyKind::Person, body)
-        .await
-        .expect("the patient is created");
-    create_ehr_for_party(svc, person).await
-}
-
-/// `body` as a `PERSON` of another archetype and of no template, with each
+/// A `PERSON` of another archetype and of no template, with each
 /// identity of `identities` a purpose and the texts of its structure.
 pub(crate) fn elsewhere(identities: &[(&str, &[&str])]) -> Value {
     let archetype = "openEHR-DEMOGRAPHIC-PERSON.example_person.v1";

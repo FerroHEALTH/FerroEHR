@@ -315,7 +315,9 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   `adl2_artefact` and `stored_query`; the change-event `event_outbox` with its
   `event_outbox_reader` cursors, which the readers the `read_change_feed`
   grants name move over the outbox feed (`extensions::outbox`), and
-  `event_outbox_withheld`, what a legal mark or a denial kept from a reader; and
+  `event_outbox_withheld`, what a legal mark or a denial kept from a reader (the
+  lift of the last mark writes the commits it hid again for every reader,
+  `extensions::outbox::lifted`); and
   `blob_ref`, which records that a version references an externalized
   multimedia blob so collection is an index probe rather than a scan of `node`.
   Each replica holds the addresses `template_ref` registers in memory
@@ -459,7 +461,7 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   suspended by a whole-record or per-object hold. The subject's objection to
   research processing (Art. 21(6)) needs no register of its own: it is
   `ehr.research_objected_at` with the controller's public-interest ground
-  beside it. `retention_due` is a view, never a job: the CDR deletes no
+  beside it. `ehr.hidden_at` is since when either mark hides the record. `retention_due` is a view, never a job: the CDR deletes no
   clinical content on a timer.
 - **`ext`** — our own helper functions over openEHR values
   (`openehr_magnitude(jsonb)` for DV_ORDERED ordering semantics, the date,
@@ -862,10 +864,8 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   One EHR's log is read with AQL (#5130, #8418), which serves the subject
   view (`access_log::view`) to the patient token's launch-context EHR and a
   bound representative's represented EHR, and the full view to the caller the
-  admin class admits; `GET {ext}/admin/access-log` serves the review.
-  `access_log::search` pages the review over the trigger's search columns,
-  the coded filter `outcome` taken as a FHIR token `terminology_id|code` and
-  compared by `defining_code`, never by rubric (#5687, our own design).
+  admin class admits, who reads across EHRs with the same class and no EHR named
+  (#8419).
   The person's view leaves out the EHDS Art. 3(3) holds and withholds what
   the access policy's Art. 9(3) `log_restrictions` name (#5570), and every
   read writes its own `LogRead` entry naming the log it read. AQL reads the
@@ -2524,7 +2524,13 @@ until when it stood, whose record subjects were whose, and whether a person stil
 has to look. The review reads the versions committed to either record in that time
 from the clinical store. The decisions stand there too (`undone_merge_decision`),
 under the merge's id and no person's, so neither domain holds the link of the
-other.
+other. While a review waits, the `ehr` row of both records names the merge by its id
+with since when (`ehr.undone_merges`, #8421), so the statement that opens a record
+tells it at no cost and `ferroehr-notices` carries it. The applier writes the mark
+once the undoing stands, each look at the review writes it again where it is missing,
+the decision that closes the review takes it away, and every start marks what waits.
+A dump leaves it out, since the merge stands in the party store of the server that
+wrote it, and a mark of a merge that store does not hold is taken away (#8487).
 
 **The PMIR Patient Identity Consumer** (#5693,
 `service::demographic::identity_feed`). Under `[pix]` FerroEHR subscribes to
@@ -2566,7 +2572,11 @@ under its domain's `DV_IDENTIFIER` type, which `[[pix.identifier_domain]]`
 names or the patient `PERSON`s already carry that domain with. An announced
 identity with a pseudonym of the clinical domain (`[pixm] assigning_authority`)
 that no `PERSON` declares gets its `PERSON` made, with the pseudonym as its
-record subject (#8337). A message about a merged identity
+record subject (#8337). Who the `Patient` says the patient is, is
+dropped at receipt; `[pix] demographics` has the name, the date of birth
+and the sex, by the template's own term binding (#8369), written where the
+`PERSON` holds none (`identity_feed::demographics`). A message about a
+merged identity
 that states neither the merge nor its revert, a linked identifier of a domain
 with no `DV_IDENTIFIER` type, an ambiguous binding, a contested identifier, a
 pseudonym of another `PERSON`, a record subject or identifier with no live `PERSON` to hold it or a refused

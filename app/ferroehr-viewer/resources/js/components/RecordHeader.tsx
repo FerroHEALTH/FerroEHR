@@ -11,6 +11,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { ReasonHolds } from '@/components/ReasonHolds';
 import { RefusalAlert, failureOf } from '@/components/RefusalAlert';
 import { SubjectMask } from '@/components/SubjectMask';
+import { UndoneMergeNote } from '@/components/UndoneMergeNote';
 import { useViewerMessages } from '@/lang';
 import { archivedSince, copyEhrId, recordHref, saveExtract } from '@/lib/ehr';
 import { fill, initials } from '@/lib/format';
@@ -188,6 +189,7 @@ export function RecordHeader({
             </PageHeader>
             {tabs}
             {archived === null ? null : <ArchivedNote since={archived} />}
+            {patient.undoneMergeSince === null ? null : <UndoneMergeNote since={patient.undoneMergeSince} />}
             <ConfirmDialog
                 open={deleting}
                 onOpenChange={setDeleting}

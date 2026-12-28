@@ -167,6 +167,9 @@ const shell = {
         archivedAsk: 'Whoever runs the CDR restores it with',
         archivedEmpty: 'This record is archived. Its content is not shown.',
         archivedName: 'No name, since this record is archived',
+        undoneMerge: "This record was joined with another patient's until {since}",
+        undoneMergeLine:
+            'Documents from that time may belong to someone else. Check them with the patient before you rely on them.',
     },
     hold: {
         title: 'Hold a composition from the person',

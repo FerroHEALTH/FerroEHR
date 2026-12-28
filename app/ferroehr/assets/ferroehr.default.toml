@@ -890,16 +890,14 @@ profile = "sandbox"
 # EHR names this patient: a `DV_IDENTIFIER` directly in `details`, where the
 # `[pix]` feed writes the pseudonym of a `PERSON` it makes. Optional.
 #? record_subject = "/details[id2]/items[id36]"
-# The path of the patient's name, a `DV_TEXT` in `identities`. Optional.
+# The path of the patient's name, a `DV_TEXT` in `identities`, where `[pix]
+# demographics` writes it. Optional.
 #? name = "/identities[id6]/details[id7]/items[id8]"
-# The purposes that mark the legal one of a person's several names, the one a
-# patient is shown under: each the text of `PARTY_IDENTITY.name` or, for a
-# coded one, its `terminology::code`, compared without case. Optional.
-#? legal_purposes = ["legal", "legal name"]
-# The path of the patient's date of birth, a `DV_DATE` in `details`. Optional.
+# The path of the patient's date of birth, a `DV_DATE` in `details`, where
+# `[pix] demographics` writes it. Optional.
 #? birth_date = "/details[id2]/items[id4]"
 # The path of the patient's administrative sex, a `DV_CODED_TEXT` or `DV_TEXT`
-# in `details`. Optional.
+# in `details`, where `[pix] demographics` writes it. Optional.
 #? sex = "/details[id2]/items[id5]"
 
 # How FerroEHR reads each bound issuer's tokens when it creates a provisional
@@ -2711,6 +2709,11 @@ subject_namespaces = []
 # message keeps the identifiers it split unresolved until an operator acts on
 # it. Optional.
 #? refused_degraded_at = 1
+# Whether the feed also writes who a patient is, the name, the date of birth
+# and the administrative sex the Registry states, where the `PERSON` of a
+# patient with a pseudonym holds none. The store then names the person behind
+# the pseudonym; by default the index alone does. Optional.
+#? demographics = false
 
 # `[pix.endpoint]`, the family's outbound endpoint: the FHIR base URL of the
 # Patient Identity Registry (`url`, the `[base]` of `[base]/Subscription`, PMIR

@@ -18,7 +18,7 @@ use wiremock::matchers::{
 };
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::support::{ACCESS, AQL, RECORDS, SESSION_COOKIE, SUBJECT, Viewer, fixture};
+use crate::support::{ACCESS, AQL, RECORDS, SESSION_COOKIE, STATUS, Viewer, fixture};
 
 /// The invented EHR.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
@@ -52,15 +52,14 @@ async fn the_summary_reads_the_header_and_each_list_of_the_ehr() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     Mock::given(method("GET"))
-        .and(path(format!(
-            "/ferroehr/rest/extensions/v1/ehr/{EHR}/subject"
-        )))
+        .and(path_regex(STATUS))
         .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
         .respond_with(ResponseTemplate::new(200).set_body_raw(
-            fixture("record-subject.json").expect("a fixture"),
+            fixture("ehr-status.json").expect("a fixture"),
             "application/json",
         ))
-        .expect(1)
+        // The gate in front of the page and the header of the record.
+        .expect(2)
         .mount(&viewer.cdr)
         .await;
     Mock::given(method("POST"))
@@ -133,7 +132,7 @@ async fn a_record_the_cdr_does_not_hold_is_not_found() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     Mock::given(method("GET"))
-        .and(path_regex(SUBJECT))
+        .and(path_regex(STATUS))
         .respond_with(ResponseTemplate::new(404))
         .with_priority(1)
         .mount(&viewer.cdr)
@@ -374,7 +373,7 @@ async fn a_list_of_an_ehr_the_cdr_does_not_hold_is_not_found() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     Mock::given(method("GET"))
-        .and(path_regex(SUBJECT))
+        .and(path_regex(STATUS))
         .respond_with(ResponseTemplate::new(404))
         .with_priority(1)
         .mount(&viewer.cdr)
@@ -468,18 +467,16 @@ async fn a_vital_sign_the_record_holds_no_reading_of_is_left_out() {
         .equals("summary.vitals.value.5.vital", "consciousness");
 }
 
-/// Refuses each query over the population, as the CDR does the demographic ones
-/// to a user without the ADMIN role.
+/// Refuses the query of the records over the population. The CDR answers a
+/// `PERSON` to whoever may use its Demographic API, a clinician too.
 async fn refuse_the_list(viewer: &Viewer) {
-    for list in [RECORDS, "SELECT p FROM PERSON p"] {
-        Mock::given(method("POST"))
-            .and(path(AQL))
-            .and(body_string_contains(list))
-            .respond_with(ResponseTemplate::new(403))
-            .with_priority(1)
-            .mount(&viewer.cdr)
-            .await;
-    }
+    Mock::given(method("POST"))
+        .and(path(AQL))
+        .and(body_string_contains(RECORDS))
+        .respond_with(ResponseTemplate::new(403))
+        .with_priority(1)
+        .mount(&viewer.cdr)
+        .await;
 }
 
 /// A clinician is no administrator: every page of a record they may read names
@@ -519,19 +516,24 @@ async fn a_clinician_sees_whose_record_is_open() {
     }
 }
 
+/// The invented status, its subject `id` of `namespace`.
+fn status_of(id: &str, namespace: &str) -> String {
+    fixture("ehr-status.json")
+        .expect("a fixture")
+        .replace("SYN-000-4821", id)
+        .replace("example.mrn", namespace)
+}
+
 /// The page draws the words for a subject without a name; the reference its
 /// status holds goes with them.
 #[tokio::test]
 async fn a_subject_without_a_name_keeps_its_reference() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
-    let subject = format!(
-        r#"{{"ehr_id":"{EHR}","is_queryable":true,"is_modifiable":true,
-        "subject_id":"****3368","subject_namespace":"example.pseudonym"}}"#
-    );
+    let status = status_of("SYN-000-3368", "example.pseudonym");
     Mock::given(method("GET"))
-        .and(path_regex(SUBJECT))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(subject, "application/json"))
+        .and(path_regex(STATUS))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(status, "application/json"))
         .with_priority(1)
         .mount(&viewer.cdr)
         .await;
@@ -549,21 +551,57 @@ async fn a_subject_without_a_name_keeps_its_reference() {
         .equals("record.value.subjectLast", "3368");
 }
 
-/// A person whose name the CDR holds and cannot tell keeps the CDR's reason.
+/// A person whose name is held and cannot be told keeps the reason: two
+/// identities and no legal one, or a name in parts and no whole.
 #[tokio::test]
 async fn a_name_that_cannot_be_told_keeps_its_reason() {
-    for reason in ["several", "parts"] {
+    let person = |identities: &str| {
+        format!(
+            r#"{{"q":"","columns":[],"rows":[[{{"_type":"PERSON",
+            "name":{{"_type":"DV_TEXT","value":"Patient"}},
+            "archetype_node_id":"openEHR-DEMOGRAPHIC-PERSON.patient.v3",
+            "uid":{{"_type":"OBJECT_VERSION_ID","value":"5e00dd00-0000-7000-8000-000000000001::synthetic.cdr::1"}},
+            "identities":[{identities}],
+            "details":{{"_type":"ITEM_TREE","name":{{"_type":"DV_TEXT","value":"Details"}},"archetype_node_id":"id2",
+              "items":[{{"_type":"ELEMENT","name":{{"_type":"DV_TEXT","value":"Record subject"}},"archetype_node_id":"id36",
+                "value":{{"_type":"DV_IDENTIFIER","issuer":"example.mrn","id":"SYN-000-4821"}}}}]}}}}]]}}"#
+        )
+    };
+    let identity = |purpose: &str, node: &str, texts: &[&str]| {
+        let items: Vec<String> = texts
+            .iter()
+            .map(|text| {
+                format!(
+                    r#"{{"_type":"ELEMENT","name":{{"_type":"DV_TEXT","value":"Name"}},"archetype_node_id":"{node}",
+                    "value":{{"_type":"DV_TEXT","value":"{text}"}}}}"#
+                )
+            })
+            .collect();
+        format!(
+            r#"{{"_type":"PARTY_IDENTITY","name":{{"_type":"DV_TEXT","value":"{purpose}"}},"archetype_node_id":"id6",
+            "details":{{"_type":"ITEM_TREE","name":{{"_type":"DV_TEXT","value":"Structure"}},"archetype_node_id":"id7",
+            "items":[{}]}}}}"#,
+            items.join(",")
+        )
+    };
+    for (reason, identities) in [
+        (
+            "several",
+            format!(
+                "{},{}",
+                identity("Birth name", "id8", &["Jordan Example"]),
+                identity("Stage name", "id8", &["Jordan Sample"])
+            ),
+        ),
+        (
+            "parts",
+            identity("Legal name", "id9", &["Jordan", "Sample"]),
+        ),
+    ] {
         let viewer = Viewer::start().await.expect("the viewer starts");
         let (session, _) = viewer.sign_in().await.expect("the user signs in");
-        let subject = format!(
-            r#"{{"ehr_id":"{EHR}","is_queryable":true,"is_modifiable":true,
-            "subject_id":"****3368","subject_namespace":"example.mrn","name_unknown":"{reason}"}}"#
-        );
-        Mock::given(method("GET"))
-            .and(path_regex(SUBJECT))
-            .respond_with(ResponseTemplate::new(200).set_body_raw(subject, "application/json"))
-            .with_priority(1)
-            .mount(&viewer.cdr)
+        viewer
+            .serve_queried(&["SELECT p FROM PERSON p"], person(&identities))
             .await;
         viewer.serve_record().await.expect("the record's reads");
         let page = viewer
@@ -578,23 +616,60 @@ async fn a_name_that_cannot_be_told_keeps_its_reason() {
     }
 }
 
+/// A user the CDR shows no `PERSON` to opens the record under its reference.
+#[tokio::test]
+async fn a_record_stays_open_without_the_person() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("POST"))
+        .and(path(AQL))
+        .and(body_string_contains("SELECT p FROM PERSON p"))
+        .respond_with(ResponseTemplate::new(403))
+        .with_priority(1)
+        .mount(&viewer.cdr)
+        .await;
+    viewer.serve_record().await.expect("the record's reads");
+    let page = viewer
+        .app
+        .get(format!("/patients/{EHR}"))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("record.state", "read")
+        .equals("record.value.name", Option::<String>::None)
+        .equals("record.value.subjectLast", "4821")
+        .equals("record.value.archivedAt", Option::<String>::None)
+        .equals("record.value.undoneMergeSince", Option::<String>::None);
+}
+
 /// Since when the CDR says the invented record is archived.
 const ARCHIVED: &str = "2026-12-20T08:30:00Z";
 
-/// Serves the record as an archived one, to a user the CDR refuses the patient
-/// list, and opens its page `page`.
+/// Since when the CDR says a merge of its patient is undone and waits.
+const UNDONE: &str = "2026-12-21T10:15:00Z";
+
+/// Serves the record as an archived one whose documents are partly another
+/// patient's, to a user the CDR refuses the patient list, and opens its page
+/// `page`.
 async fn open_archived(page: &str) -> TestResponse {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     refuse_the_list(&viewer).await;
-    let subject = format!(
-        r#"{{"ehr_id":"{EHR}","is_queryable":true,"is_modifiable":true,"archived_at":"{ARCHIVED}"}}"#
-    );
+    let told = format!("archived={ARCHIVED}, undone-merge={UNDONE}");
     Mock::given(method("GET"))
-        .and(path_regex(SUBJECT))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(subject, "application/json"))
+        .and(path_regex(STATUS))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("ferroehr-notices", told.as_str())
+                .set_body_raw(
+                    fixture("ehr-status.json").expect("a fixture"),
+                    "application/json",
+                ),
+        )
         .with_priority(1)
-        .expect(1)
+        // The gate in front of the page, or the status page's own read, and the header.
+        .expect(2)
         .mount(&viewer.cdr)
         .await;
     viewer.serve_record().await.expect("the record's reads");
@@ -606,9 +681,10 @@ async fn open_archived(page: &str) -> TestResponse {
 }
 
 /// AQL answers nothing of archived content, so a clinician must not take an
-/// archived record for an empty one (#8224).
+/// archived record for an empty one (#8224), nor another patient's documents for
+/// this one's (#8421).
 #[tokio::test]
-async fn an_archived_record_says_so_on_every_page() {
+async fn what_holds_of_the_whole_record_is_said_on_every_page() {
     for page in [
         "",
         "/problems",
@@ -622,7 +698,8 @@ async fn an_archived_record_says_so_on_every_page() {
         answer
             .assert_inertia()
             .equals("record.state", "read")
-            .equals("record.value.archivedAt", ARCHIVED);
+            .equals("record.value.archivedAt", ARCHIVED)
+            .equals("record.value.undoneMergeSince", UNDONE);
     }
 }
 
@@ -632,6 +709,12 @@ async fn an_archived_record_says_so_on_every_page() {
 async fn a_record_the_cdr_does_not_name_opens_its_administration() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    Mock::given(method("GET"))
+        .and(path_regex(STATUS))
+        .respond_with(ResponseTemplate::new(403))
+        .with_priority(1)
+        .mount(&viewer.cdr)
+        .await;
     Mock::given(method("GET"))
         .and(path("/ferroehr/rest/extensions/v1/admin/restriction"))
         .and(query_param("ehr_id", EHR))

@@ -13,11 +13,7 @@ export const accessReview: typeof en.accessReview = {
         'Een beheerder vergelijkt het log op de server met het nieuwste ondertekende controlepunt, en ondertekent er een nieuw:',
     eraseLine:
         'Eist een wet dat een regel verdwijnt voordat zijn bewaartermijn eindigt, dan wist een beheerder hem daar:',
-    accesses: 'Raadplegingen',
-    emergency: 'Spoed',
-    emergencyLine: 'Toegelaten door een noodgeval',
     refused: 'Geweigerd',
-    refusedLine: 'Het CDR gaf geen gegevens',
     days: 'Dagen',
     time: 'Tijd',
     patient: 'Patiënt',
