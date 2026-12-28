@@ -39,6 +39,7 @@ use ferroehr::ids::EhrId;
 use crate::api::refusals::NoCredential;
 use crate::api::{RequestParts, guarded_handler};
 use crate::extensions::access::ehr_access;
+use crate::extensions::access::pep::CredentialScope;
 use crate::negotiate;
 use crate::overview::error::RestError;
 use crate::params;
@@ -72,7 +73,11 @@ guarded_handler! {
                                           of the EHR, latest versions only \
                                           (`extract_version_spec.adoc`: \"By \
                                           default, only latest versions are \
-                                          included\").",
+                                          included\"). A party the content refers \
+                                          to is in a demographics chapter, and is \
+                                          an item with `is_masked` true for a \
+                                          caller who may not read the DEMOGRAPHIC \
+                                          API.",
              body = serde_json::Value),
             (status = 400, description = "`ehr_id` is not a well-formed UUID. \
                                           Refused before \
@@ -136,7 +141,9 @@ guarded_handler! {
                                           `extract_id_key`, and one demographics \
                                           chapter for the parties the content \
                                           references (RM `ehr_extract` `master04` \
-                                          §The Manifest).",
+                                          §The Manifest). A caller who may not read \
+                                          the DEMOGRAPHIC API gets an item with \
+                                          `is_masked` true for each of them.",
              body = serde_json::Value),
             (status = 400, description = "The body is not a well-formed \
                                           `EXTRACT_SPEC`, an entity names neither \
@@ -233,7 +240,9 @@ guarded_handler! {
             (status = 403, description = "The authenticated principal carries the \
                                           configured read-only role: an import \
                                           writes, so it is refused before the body \
-                                          is read.",
+                                          is read. Or the extract carries parties \
+                                          and the caller may not write the \
+                                          DEMOGRAPHIC API, or one of them there.",
              body = serde_json::Value),
             (status = 409, description = "An EHR with the target id already \
                                           exists, or the imported \
@@ -294,15 +303,30 @@ guarded_handler! {
             (status = 403, description = "The authenticated principal carries the \
                                           configured read-only role: an import \
                                           writes, so it is refused before the body \
-                                          is read.",
+                                          is read. Or the caller's scopes do not \
+                                          cover what the extract does to the EHR \
+                                          (`c` for a new object, `u` for a version \
+                                          of one it holds, `d` for a deletion), or \
+                                          it carries parties and the caller may \
+                                          not write the DEMOGRAPHIC API, or one of \
+                                          them there. Or a commit of one of the \
+                                          versions into the EHR would be refused: \
+                                          the settings of the EHR or a rule of \
+                                          the access policy refuse the caller, or \
+                                          the EHR or the object is under a \
+                                          restriction of processing.",
              body = serde_json::Value),
-            (status = 404, description = "No EHR with this id.",
+            (status = 404, description = "No EHR with this id, or none the caller may \
+                                          know of, or the extract brings a version \
+                                          of an object the caller may not see.",
              body = serde_json::Value),
             (status = 409, description = "The EHR already holds an \
                                           `EHR_STATUS`/`EHR_ACCESS` under a \
                                           different object id, or the imported \
                                           status names a subject another EHR \
-                                          holds.",
+                                          holds, or the EHR is not modifiable and \
+                                          the extract writes content without an \
+                                          `EHR_STATUS` that makes it so.",
              body = serde_json::Value),
             (status = 415, description = "The request `Content-Type` is neither \
                                           `application/json` nor `application/xml`.",
@@ -325,7 +349,8 @@ pub(crate) async fn export_ehrs(
 ) -> Result<Response, RestError> {
     let h = &parts.headers;
     let ehr_id = super::path_ehr_id(&parts)?;
-    let extract = state.backend().export_ehr(ehr_id).await?;
+    let scope = CredentialScope::current(&state);
+    let extract = state.backend().export_ehr(ehr_id, &scope).await?;
     let mut resp = negotiate::body::respond(h, StatusCode::OK, &extract);
     mark_redacted(&state, &mut resp, &extract, &[ehr_id]).await?;
     Ok(resp)
@@ -344,7 +369,8 @@ pub(crate) async fn export_ehr_extracts(
     {
         return Ok(*refusal);
     }
-    let extract = state.backend().export_ehr_extracts(spec).await?;
+    let scope = CredentialScope::current(&state);
+    let extract = state.backend().export_ehr_extracts(spec, &scope).await?;
     let mut resp = negotiate::body::respond(h, StatusCode::OK, &extract);
     mark_redacted(&state, &mut resp, &extract, &ehr_ids).await?;
     Ok(resp)
@@ -395,7 +421,12 @@ pub(crate) async fn import_ehr(
     let h = &parts.headers;
     let requested = query_ehr_id(&parts)?;
     let extract = read_extract(&parts)?;
-    let created = state.backend().import_ehr(requested, extract).await?;
+    let scope = CredentialScope::current(&state);
+    let imported = state.backend().import_ehr(requested, extract, &scope).await;
+    let created = match scope.judged(imported)? {
+        Ok(created) => created,
+        Err(refusal) => return Ok(refusal),
+    };
     let mut resp =
         negotiate::prefer::identifier_response(h, StatusCode::CREATED, &created.ehr_id.to_string());
     negotiate::notices::set_import_notices(&mut resp, created.notices);
@@ -409,7 +440,12 @@ pub(crate) async fn import_ehr_extract(
 ) -> Result<Response, RestError> {
     let ehr_id = super::path_ehr_id(&parts)?;
     let extract = read_extract(&parts)?;
-    let notices = state.backend().import_ehr_extract(ehr_id, extract).await?;
+    let scope = CredentialScope::current(&state);
+    let import = state.backend().import_ehr_extract(ehr_id, extract, &scope);
+    let notices = match scope.judged(import.await)? {
+        Ok(notices) => notices,
+        Err(refusal) => return Ok(refusal),
+    };
     let mut resp = negotiate::body::empty(StatusCode::NO_CONTENT);
     negotiate::notices::set_import_notices(&mut resp, notices);
     Ok(resp)

@@ -9,6 +9,7 @@
 
 use ferroehr::service::demographic::identity_feed::config::PixConfig;
 use ferroehr::service::demographic::identity_feed::subscribe::{SubscribeOutcome, Subscription};
+use ferrohealth_config::units::Duration;
 use ferrohealth_smart::config::endpoint::EndpointSection;
 use ihe_iti::pmir::subscription::SubscriptionStatus;
 use serde_json::json;
@@ -20,9 +21,15 @@ use wiremock::{Mock, ResponseTemplate};
 const FEED: &str = "https://cdr.example/pmir/feed";
 
 pub(crate) fn subscription(registry: &MockServer) -> Subscription {
+    subscription_within(registry, EndpointSection::default().timeout)
+}
+
+/// The subscriber that waits `timeout` for an answer of `registry`.
+pub(crate) fn subscription_within(registry: &MockServer, timeout: Duration) -> Subscription {
     let config = PixConfig {
         endpoint: EndpointSection {
             url: ferrohealth_secret::secret_url::SecretUrl::new(format!("{}/fhir", registry.uri())),
+            timeout,
             ..EndpointSection::default()
         },
         feed_issuer: crate::policy_fixtures::ISSUER.to_owned(),

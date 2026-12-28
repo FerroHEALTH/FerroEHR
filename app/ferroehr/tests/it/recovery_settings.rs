@@ -4,7 +4,7 @@
 //! The replay after a restore finds a consent that was withdrawn after the
 //! backup, however it was recorded: by the CONTRIBUTION that wrote the access
 //! settings, and by the operation of our own the release candidates before
-//! 6.0.0-rc19 had for it (#8361, #8418). No specification governs a restore:
+//! 6.0.0-rc20 had for it (#8361, #8418). No specification governs a restore:
 //! our own design.
 
 use ferroehr::party_binding::BindingMapping;

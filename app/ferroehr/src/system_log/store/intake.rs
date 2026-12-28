@@ -151,7 +151,7 @@ impl AuditStore {
                 super::batch::insert(conn, run, run_ends, policy, tokens, reserved_by, known).await;
             let written = match written {
                 Err(refused) if named && unknown_token(&refused) => {
-                    tracing::warn!(error = %refused, "retention moved the search token epoch; the write runs again with its tokens");
+                    tracing::warn!(error = %refused, "the search token epoch moved, by retention or a restored store; the write runs again with its tokens");
                     self.known_tokens.forget();
                     let tokens = Self::batch_tokens(under, run, None).await?;
                     super::batch::insert(conn, run, run_ends, policy, tokens, reserved_by, None)

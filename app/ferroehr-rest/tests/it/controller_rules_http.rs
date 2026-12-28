@@ -25,7 +25,7 @@ const ROLES: &str = "urn:example:roles";
 /// The HL7 v3 `ActCode` sensitivity code system.
 const ACT_CODE: &str = "2.16.840.1.113883.5.25";
 /// The template of the IPS composition the tests commit.
-const IPS: &str = "International Patient Summary";
+pub(crate) const IPS: &str = "International Patient Summary";
 
 /// A coded value of `terminology`.
 fn coded(terminology: &str, code: &str) -> Value {
@@ -36,7 +36,7 @@ fn coded(terminology: &str, code: &str) -> Value {
 }
 
 /// A term of the access control groups.
-fn term(code: &str) -> Value {
+pub(crate) fn term(code: &str) -> Value {
     coded(TERMINOLOGY_ID_ACCESS, code)
 }
 
@@ -49,7 +49,7 @@ fn provision(code: &str) -> Value {
 }
 
 /// A rule of `effect` with `extra` members.
-fn rule(effect: &str, extra: &Value) -> Value {
+pub(crate) fn rule(effect: &str, extra: &Value) -> Value {
     let mut r = json!({ "_type": "ACCESS_DIRECTIVE",
         "name": { "_type": "DV_TEXT", "value": "Rule" }, "archetype_node_id": "id15",
         "kind": term("controller_rule"), "effect": provision(effect), "emergency_override": false });
@@ -60,12 +60,12 @@ fn rule(effect: &str, extra: &Value) -> Value {
 }
 
 /// An actor scope naming the role `role` of [`ROLES`].
-fn role(role: &str) -> Value {
+pub(crate) fn role(role: &str) -> Value {
     json!({ "_type": "ACCESS_ACTOR_SCOPE", "role": coded(ROLES, role) })
 }
 
 /// Writes the controller's first policy with `members` as the administrator.
-async fn put_policy(app: &Router, members: &Value) {
+pub(crate) async fn put_policy(app: &Router, members: &Value) {
     let archetype = "openEHR-EHR-ACCESS_POLICY.controller.v1";
     let mut policy = json!({
         "_type": "ACCESS_POLICY",
@@ -96,7 +96,7 @@ async fn put_policy(app: &Router, members: &Value) {
 }
 
 /// The Basic user `user` performs a `ROLE` named the role `code` of [`ROLES`].
-async fn performs(svc: &FerroEhrService, pool: &sqlx::PgPool, user: &str, code: &str) {
+pub(crate) async fn performs(svc: &FerroEhrService, pool: &sqlx::PgPool, user: &str, code: &str) {
     let person = common::bound_person(pool, common::BASIC_LOGIN, user)
         .await
         .expect("the user's PERSON");

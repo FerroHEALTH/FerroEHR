@@ -19,6 +19,7 @@ mod access_log;
 pub(crate) mod build;
 mod care_by_contribution;
 mod care_relationship;
+mod confirm_admitted;
 mod confirm_after;
 mod contribution_confirm_after;
 mod definition_confirm_after;

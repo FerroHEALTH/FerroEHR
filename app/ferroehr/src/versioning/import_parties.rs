@@ -1,0 +1,75 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! The parties of an EHR Extract: who may land them, judged as their own routes
+//! judge a commit, and their import into the demographic repository.
+//!
+//! Landing them there is RM `ehr_extract` `master09-semantics.adoc` §Creation
+//! Semantics; no openEHR spec governs who writes a party: our own design.
+
+#![expect(
+    clippy::disallowed_types,
+    reason = "owner-approved 2026-08-03 (#1694 family 2): the received party body is stored \
+              verbatim (RM common master06 §Copying)"
+)]
+
+use serde_json::Value;
+use sqlx::PgConnection;
+
+use crate::error::ServiceError;
+use crate::party_binding::store::judge_received;
+use crate::versioning::SigningCtx;
+use crate::versioning::audit::AuditInput;
+use crate::versioning::import::{ImportContainer, commit_import_scoped, container_state};
+
+/// Land demographics-chapter parties into the demographic repository under their
+/// own (ehr-less) import CONTRIBUTION (master09 §Creation Semantics — demographic
+/// content is not EHR-owned). A party whose version container already exists
+/// locally is SKIPPED — parties are shared continuants across extracts. Any
+/// other is judged as its own route judges it ([`judge_received`]), and one
+/// refused party refuses them all.
+///
+/// # Errors
+/// The refusals of [`judge_received`]; the conflicts and storage errors of
+/// [`crate::versioning::import::commit_import`], restricted to the containers
+/// that do not already exist locally.
+pub(crate) async fn commit_demographic_import(
+    tx: &mut PgConnection,
+    ctx: &SigningCtx<'_>,
+    privacy: &crate::privacy::PrivacyPolicy,
+    import_audit: &AuditInput,
+    containers: Vec<ImportContainer>,
+) -> Result<(), ServiceError> {
+    if containers.is_empty() {
+        return Ok(());
+    }
+    let mut fresh = Vec::with_capacity(containers.len());
+    for container in containers {
+        let state = container_state(tx, container.vo_id).await?;
+        if state.kind.is_none() {
+            fresh.push(container);
+        }
+    }
+    if fresh.is_empty() {
+        return Ok(());
+    }
+    commit_import_scoped(tx, ctx, privacy, None, import_audit, fresh, true).await?;
+    Ok(())
+}
+
+/// Judges the new party `party` by the rules of its own route.
+///
+/// # Errors
+/// The refusals of [`judge_received`], and a storage failure.
+pub(super) async fn judge_party(
+    conn: &mut PgConnection,
+    ctx: &SigningCtx<'_>,
+    party: &ImportContainer,
+) -> Result<(), ServiceError> {
+    let bodies: Vec<&Value> = party
+        .versions
+        .iter()
+        .map(|version| &*version.data)
+        .collect();
+    judge_received(conn, ctx, (party.kind, party.vo_id), &bodies).await
+}

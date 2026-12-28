@@ -96,7 +96,8 @@ of the access control groups of the draft openEHR access terminology `openehr_ac
   person always reads their own record. An EHR Extract export by manifest
   (`POST /message/export`) passes the access evaluator for every EHR the
   manifest names before it reads any content, so one EHR the caller may not
-  reach refuses the whole export.
+  reach refuses the whole export. A `subject_id` in the manifest finds what
+  `GET /ehr?subject_id=` finds for that caller, and answers `404` otherwise.
 - **Who writes the settings:** while the current settings name no
   gate-keeper, the record's person writes their own settings, as a
   mentally competent adult is their own gate-keeper (BASE Architecture
@@ -232,16 +233,27 @@ below say when each step applies.
   covers: objects, templates, root archetypes, categories (through the
   [category map](audit.md)), sensitivities, origins and commit time. One
   level of `exceptions` of the opposite effect narrows it.
-- **A composition is judged as its latest version is.** An update may name
-  another template than the version before it, and a rule on a template then
-  follows the latest one, for the earlier versions too. Name both templates
-  in a rule when you move records to a new version of a template, or name the
-  root archetype, which no update changes. An update is judged on the version
-  it replaces and on the one it writes.
 - **A fact that cannot be read never opens data.** A `time_validity` bound
   with no offset, or a commit with no recorded origin, is read as covered by
   a deny and not by a permit, and so is a purpose the request does not
   declare, against a directive of the person.
+- **Each version is judged by what it states itself.** An object can hold versions
+  of several templates, archetypes, origins or episodes of care, and an update may name
+  another template than the version before it. An earlier version is served when a
+  rule admits both it and the latest version, so a rule that permits by template has
+  to name both, or the root archetype, which no update changes. An update is judged
+  on the version it replaces and on the one it writes. The versions of a deleted
+  object are judged by the content it held last, and its deletion too, so a caller
+  narrowed to an episode still sees the deletions of that episode. A rule on commit
+  time reads the time of that version, and for a deletion the time of what it
+  deleted. A draft that states no template yet is judged
+  by the last one stated before it, and no rule on a template covers a composition
+  that never stated one.
+- **What a `FOLDER` refers to and the caller may not read is left out of it.** Where a
+  rule admits some objects of an EHR and refuses others, a `local` reference to an
+  object this server does not hold is left out too, so an answer does not tell whether
+  an object is there. The caller's update of the folder keeps both, so such a caller
+  cannot take a reference out that they do not see.
 - **A purpose is declared.** The caller states the purpose, and the access
   policy's `purpose_required` refuses a request without one at step 4. A
   controller rule's `purposes` therefore match only a purpose the request
@@ -774,7 +786,8 @@ their representative need no role either: a caller the party binding binds
 to the `PERSON` they are, and a
 caller acting for the person pass the Clinical class, and the access
 evaluator decides from who they are (EHDS Art. 3 and 4(2)), confining them
-to their own records. A token's own reading of the patient never counts
+to their own records. Neither writes a template, an archetype or a stored
+query, whatever scope the token carries: every user shares those. A token's own reading of the patient never counts
 without that binding. The read-only role still refuses their writes.
 Any other `user/` or `patient/` token belongs to a professional and still needs
 a role.

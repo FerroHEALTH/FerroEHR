@@ -96,12 +96,11 @@ pub(crate) async fn attest(
         tx,
         vo_id,
         expected.tree.columns(),
+        expected.creating_system(),
         kind.as_str(),
     )
     .await?;
-    let Some(target) =
-        target.filter(|t| t.ehr_id == ehr_id && expected.is_of(&t.creating_system_id))
-    else {
+    let Some(target) = target.filter(|t| t.ehr_id == ehr_id) else {
         return Err(ServiceError::not_found(
             Missing::ObjectVersion,
             format!("{} version {vo_id}::{}", kind.as_str(), expected.tree),

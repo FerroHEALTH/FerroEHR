@@ -59,6 +59,9 @@ const DAY: &str = "2026-11-21";
 const PAGE: &str = "SELECT e/ehr_id/value FROM EHR e";
 /// A population query over the caseload's compositions.
 const POPULATION: &str = "SELECT COUNT(c/uid/value) FROM EHR e CONTAINS COMPOSITION c";
+/// A population query over every version of the caseload's compositions.
+const EVERY_VERSION: &str = "SELECT COUNT(c/uid/value) FROM EHR e \
+     CONTAINS VERSION v[all_versions] CONTAINS COMPOSITION c";
 
 /// The relations whose sequential scans the queries are held to.
 const SCANNED: &str = "SELECT relname, seq_scan FROM pg_stat_user_tables \
@@ -267,11 +270,33 @@ fn projected(team: uuid::Uuid) -> Care {
     })
 }
 
-/// The evaluator of a professional of `team` under a policy that requires a
-/// care relationship.
-fn access(team: uuid::Uuid) -> Arc<RequestAccess> {
-    let policy =
-        crate::access_eval_examples::policy(&json!({ "care_relationship_required": true }));
+/// The policy that requires a care relationship.
+fn requiring_care() -> Value {
+    json!({ "care_relationship_required": true })
+}
+
+/// [`requiring_care`] with a rule that refuses the compositions of a template none
+/// of the seed is of, so each version is judged by what it states.
+fn refusing_a_template() -> Value {
+    use openehr_rm::draft::access_control::terminology::TERMINOLOGY_ID_CONSENT_PROVISION_TYPE;
+    let coded = |terminology: &str, code: &str| {
+        json!({ "_type": "DV_CODED_TEXT", "value": code,
+            "defining_code": { "_type": "CODE_PHRASE",
+                "terminology_id": { "_type": "TERMINOLOGY_ID", "value": terminology },
+                "code_string": code } })
+    };
+    json!({ "care_relationship_required": true,
+        "rules": [{ "_type": "ACCESS_DIRECTIVE",
+            "name": { "_type": "DV_TEXT", "value": "rule" }, "archetype_node_id": "at0001",
+            "kind": coded("openehr_access", "controller_rule"),
+            "effect": coded(TERMINOLOGY_ID_CONSENT_PROVISION_TYPE, "deny"),
+            "emergency_override": false,
+            "data": [{ "templates": ["Invented.Absent.v1"] }] }] })
+}
+
+/// The evaluator of a professional of `team` under `policy`.
+fn access(team: uuid::Uuid, policy: &Value) -> Arc<RequestAccess> {
+    let policy = crate::access_eval_examples::policy(policy);
     Arc::new(RequestAccess::new(
         Caller {
             kind: CallerKind::Professional,
@@ -301,15 +326,25 @@ fn access(team: uuid::Uuid) -> Arc<RequestAccess> {
     ))
 }
 
-/// The rows `aql` answers a professional of `team`, at most `fetch`, its
-/// care read from the projection.
+/// [`query_under`] the policy that requires a care relationship.
 async fn query(
     svc: &FerroEhrService,
-    (team, left): (uuid::Uuid, &Cared),
+    caller: (uuid::Uuid, &Cared),
     aql: &str,
     fetch: Option<i64>,
 ) -> Vec<Value> {
-    let access = access(team);
+    query_under(svc, caller, &requiring_care(), (aql, fetch)).await
+}
+
+/// The rows `aql` answers a professional of `team` under `policy`, at most `fetch`,
+/// its care read from the projection.
+async fn query_under(
+    svc: &FerroEhrService,
+    (team, left): (uuid::Uuid, &Cared),
+    policy: &Value,
+    (aql, fetch): (&str, Option<i64>),
+) -> Vec<Value> {
+    let access = access(team, policy);
     let run = async {
         let classes = svc.ehr_access_classes().await.expect("the classes read");
         let request = AqlQueryRequest {
@@ -508,6 +543,17 @@ async fn the_caseload_plans_hold_at_practice_scale() {
             Some(patients * COMPOSITIONS),
             "the population query counts the caseload's compositions"
         );
+
+        let policy = refusing_a_template();
+        let run = query_under(&svc, (team, left), &policy, (EVERY_VERSION, None));
+        let (scans, rows, took) = scans_of(&pool, run).await;
+        eprintln!("every version under a rule over {patients} patients: {took:.2} ms");
+        assert_shape("every version under a rule", patients, &scans);
+        assert_eq!(
+            rows.first().and_then(|row| row[0].as_i64()),
+            Some(patients * COMPOSITIONS),
+            "the query counts every version of the caseload's compositions"
+        );
     }
     scoped_to_an_episode(&pool).await;
     for (team, patients) in SCALES {
@@ -595,7 +641,7 @@ async fn a_bounded_query_still_fails_on_a_class_its_condition_does_not_know() {
     let pool = db.pool();
     let ehr = create_ehr(&svc).await;
     let team = id("ward");
-    let access = access(team);
+    let access = access(team, &requiring_care());
     let classes = svc.ehr_access_classes().await.expect("the classes read");
     let condition = Box::pin(with_request_access(Arc::clone(&access), async {
         access.condition(&classes, projected(team))

@@ -12,6 +12,7 @@
 //! its original, no matter how many systems it may be copied through"; RM ehr
 //! master04 §EHR Identifier Allocation for the receiving EHR's own id.
 
+use ferroehr::service::ehr::scope::Unscoped;
 use std::collections::BTreeSet;
 
 use serde_json::{Value, json};
@@ -74,6 +75,7 @@ fn all_versions(ehr: EhrId) -> Value {
 async fn export_all(node: &FerroEhrService, ehr: EhrId) -> Value {
     node.export_ehr_extracts(
         openehr_its::json::from_canonical_value(&all_versions(ehr)).expect("EXTRACT_SPEC"),
+        &Unscoped,
     )
     .await
     .expect("export every version")
@@ -163,7 +165,7 @@ async fn a_moved_ehr_keeps_every_object_version_id_and_creating_system_id() {
     let extract = openehr_its::json::from_canonical_value(&on_a)
         .expect("the export deserializes into the typed RM model");
     let landed = node_b
-        .import_ehr(Some(local), extract)
+        .import_ehr(Some(local), extract, &Unscoped)
         .await
         .expect("import on B");
     assert_eq!(

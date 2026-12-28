@@ -17,7 +17,7 @@
 //! the [`ImportContainer`] sets and choosing clone against append. The
 //! `IMPORTED_VERSION` replay lives in the change-control engine
 //! ([`crate::versioning::import::commit_import`] /
-//! [`crate::versioning::import::commit_demographic_import`]), which records the
+//! [`crate::versioning::import_parties::commit_demographic_import`]), which records the
 //! local act of committal at `249|creation|` while preserving each wrapped
 //! original's identity, `commit_audit`, lifecycle, data, signature and
 //! attestations verbatim (master06 §Copying: "the `ORIGINAL_VERSION` instance is
@@ -67,20 +67,21 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
+use crate::db::acquire::acquire;
 use crate::error::ServiceError;
-use crate::error::refusal::Missing;
 use crate::ids::{EhrId, VoId};
 use crate::party_binding::grants::operation::Operation;
 use crate::service::FerroEhrService;
 use crate::service::ehr::access_settings::check_written_settings;
+use crate::service::ehr::scope::ScopeJudge;
 use crate::service::message::Imported;
+use crate::service::message::import_containers::push_version;
 use crate::storage::ehr_repo;
 use crate::versioning::Kind;
 use crate::versioning::audit::{change_type, change_type_code};
 use crate::versioning::coded::{CHANGE_TYPE, Coded, LIFECYCLE_STATE};
-use crate::versioning::import::{
-    ImportContainer, ImportVersion, commit_demographic_import, commit_import,
-};
+use crate::versioning::import::{ImportContainer, ImportVersion, commit_import};
+use crate::versioning::import_parties::commit_demographic_import;
 use crate::versioning::lifecycle;
 use crate::versioning::lifecycle::lifecycle_state_code;
 use crate::versioning::notice::ImportNotices;
@@ -115,13 +116,20 @@ impl FerroEhrService {
     /// - `Conflict` (`409`) — the imported `EHR_STATUS` names a subject another
     ///   EHR in this repository already holds (one EHR per subject — RM ehr
     ///   master04 §EHR Status).
+    /// - [`ServiceError::ScopeRefused`] (`403`) — the extract carries parties and
+    ///   `scope` does not reach the demographic store.
+    /// - The refusal of a party the store does not hold, as its own route
+    ///   answers it (`commit_demographic_import`).
     /// - `exception` — a database/replay fault mid-transaction (rolled back).
     pub async fn import_ehr(
         &self,
         an_ehr_id: Option<EhrId>,
         an_extract: Extract,
+        scope: &dyn ScopeJudge,
     ) -> Result<Imported, ServiceError> {
-        let (containers, parties) = self.admitted(&an_extract, Operation::ImportEhr).await?;
+        let (containers, parties) = self
+            .admitted(&an_extract, Operation::ImportEhr, scope)
+            .await?;
         self.check_imported_episodes(&containers, &parties, None)
             .await?;
         super::import_policy::require_ehr_status(&containers)?;
@@ -191,7 +199,9 @@ impl FerroEhrService {
     ///
     /// The import transaction locks the EHR row before it checks the singleton
     /// containers and holds it to commit, so a concurrent import into the same
-    /// EHR waits and is then judged against what this one landed. The row lock
+    /// EHR waits and is then judged against what this one landed. An import that
+    /// carries parties is judged before they land too, so a refusal leaves none
+    /// behind. The row lock
     /// comes before the per-object locks, the order the CONTRIBUTION path takes
     /// them in.
     ///
@@ -207,40 +217,48 @@ impl FerroEhrService {
     ///   under a different object id (an EHR holds at most one of each; RM ehr,
     ///   EHR class 1..1), or an imported `EHR_STATUS` names a subject another
     ///   EHR already holds (one EHR per subject — RM ehr master04 §EHR Status).
+    /// - [`ServiceError::ScopeRefused`] (`403`) — `scope` does not cover what a
+    ///   container does to the EHR, or the extract carries parties and it does not
+    ///   reach the demographic store.
+    /// - The refusal a commit of one of the versions into the EHR would meet
+    ///   (`import_commit_rules::judge_into`).
+    /// - The refusal of a party the store does not hold, as its own route
+    ///   answers it (`commit_demographic_import`).
     /// - `exception` — a database/replay fault mid-transaction (rolled back).
     pub async fn import_ehr_extract(
         &self,
         an_ehr_id: EhrId,
         an_extract: Extract,
+        scope: &dyn ScopeJudge,
     ) -> Result<ImportNotices, ServiceError> {
         self.admit_import_target(an_ehr_id).await?;
         let (containers, parties) = self
-            .admitted(&an_extract, Operation::ImportEhrExtract)
+            .admitted(&an_extract, Operation::ImportEhrExtract, scope)
             .await?;
         self.check_imported_episodes(&containers, &parties, Some(an_ehr_id))
             .await?;
         let checking = self.check_beside(&containers).await?;
 
-        let mut conn = self.recorded_conn(&self.pool).await?;
-        let mut tx = conn.begin().await.map_err(ServiceError::from)?;
-        // Exclusive, because the import re-derives the promoted `ehr` columns
-        // before it commits; the flag the read returns is not an import gate.
-        let locked = ehr_repo::ehr_is_modifiable_locked(&mut tx, an_ehr_id, true)
-            .await
-            .map_err(ServiceError::from)?;
-        if locked.is_none() {
-            return Err(ServiceError::not_found(
-                Missing::Ehr,
-                format!("no EHR with id {an_ehr_id}"),
-            ));
-        }
-        super::import_singletons::reject_second_singleton(&mut tx, an_ehr_id, &containers).await?;
-
         let audit = self.audit(change_type::CREATION, "EHR Extract import");
         let signing = self.signing_ctx();
-        self.import_parties(&signing, &audit, parties)
-            .await
-            .map_err(ServiceError::flattened)?;
+        if !parties.is_empty() {
+            // NOTE: our own design (#5879), the parties commit on their own, so the import is
+            // judged once before them and gives its connection back, and again as it lands.
+            let mut conn = acquire(&self.pool).await?;
+            let mut tx = sqlx::Connection::begin(&mut *conn)
+                .await
+                .map_err(ServiceError::from)?;
+            super::import_commit_rules::judge_into(&mut tx, an_ehr_id, &containers, scope).await?;
+            tx.rollback().await.map_err(ServiceError::from)?;
+            drop(conn);
+            self.import_parties(&signing, &audit, parties)
+                .await
+                .map_err(ServiceError::flattened)?;
+        }
+
+        let mut conn = self.recorded_conn(&self.pool).await?;
+        let mut tx = conn.begin().await.map_err(ServiceError::from)?;
+        super::import_commit_rules::judge_into(&mut tx, an_ehr_id, &containers, scope).await?;
 
         let touches_ehr_access = containers.iter().any(|c| c.kind == Kind::EhrAccess);
         let landed: Vec<VoId> = containers.iter().map(|c| c.vo_id).collect();
@@ -286,6 +304,8 @@ impl FerroEhrService {
         let notices = checking.recorded(&mut tx).await?;
         let records = self.import_record(&mut tx, an_ehr_id, &landed).await;
         self.commit_act_recorded(tx, records).await?;
+        // NOTE: our own design (#5879), the connection goes back before the next read, as above.
+        drop(conn);
         if touches_ehr_access {
             self.invalidate_ehr_access(an_ehr_id).await;
         }
@@ -519,7 +539,8 @@ fn at_position(position: &str, err: ServiceError) -> ServiceError {
 /// demographic containers, keyed by cloned `vo_id`.
 ///
 /// # Errors
-/// [`ServiceError::precondition`] when a version's data is not a PARTY subtype, and
+/// [`ServiceError::precondition`] when a version's data is not a PARTY subtype,
+/// when one `vo_id` arrives under two kinds, and
 /// the [`parse_imported_version`] rejections, each naming the version's
 /// extract position.
 fn collect_party_versions(
@@ -532,14 +553,14 @@ fn collect_party_versions(
             .pointer("/data/_type")
             .and_then(Value::as_str)
             .unwrap_or_default();
-        let Some(kind) = Kind::from_type(party_type).filter(|k| k.is_demographic()) else {
+        let Some(kind) = Kind::from_type(party_type).filter(|k| k.is_party()) else {
             return Err(ServiceError::precondition(format!(
                 "{position}: X_VERSIONED_PARTY version data must be a PARTY subtype, \
                  got {party_type:?}"
             )));
         };
         let (vo_id, version) = parse_imported_version(ov).map_err(|e| at_position(&position, e))?;
-        push_version(parties, vo_id, kind, version);
+        push_version(parties, (vo_id, kind), version)?;
     }
     Ok(())
 }
@@ -568,41 +589,9 @@ fn collect_content_versions(
         {
             check_written_settings(settings).map_err(|e| at_position(&position, e))?;
         }
-        if let Some(existing) = by_container.get(&vo_id)
-            && existing.kind != kind
-        {
-            return Err(ServiceError::precondition(format!(
-                "versioned object {vo_id} appears as both {} and {}",
-                existing.kind.as_str(),
-                kind.as_str()
-            )));
-        }
-        push_version(by_container, vo_id, kind, version);
+        push_version(by_container, (vo_id, kind), version)?;
     }
     Ok(())
-}
-
-/// Appends one version to its container, creating the container on first
-/// receipt.
-fn push_version(
-    containers: &mut BTreeMap<VoId, ImportContainer>,
-    vo_id: VoId,
-    kind: Kind,
-    version: ImportVersion,
-) {
-    match containers.get_mut(&vo_id) {
-        Some(existing) => existing.versions.push(version),
-        None => {
-            containers.insert(
-                vo_id,
-                ImportContainer {
-                    vo_id,
-                    kind,
-                    versions: vec![version],
-                },
-            );
-        }
-    }
 }
 
 /// Holds the `text` a received version states beside a code of `coded` to the

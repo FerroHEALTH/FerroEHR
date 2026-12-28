@@ -77,8 +77,12 @@ pub struct AttestTargetRow {
     pub imported: bool,
 }
 
-/// Look up the target version of a `666|attestation|` item by its tree id and
-/// kind text. `None` when no such version exists.
+/// Look up the target version of a `666|attestation|` item by its tree id, the
+/// `system` that created it and its kind text. `None` when no such version exists.
+///
+/// Two systems may each hold a branch version of one number (RM common master06
+/// §Distributed Versioning), so the tree id alone names one version on the trunk
+/// only; without a `system` any of them is read.
 ///
 /// # Errors
 /// Returns [`StorageError::Database`] on a driver failure.
@@ -86,6 +90,7 @@ pub async fn attestation_target(
     tx: &mut PgConnection,
     vo_id: VoId,
     tree: (i32, i32, i32),
+    system: Option<&str>,
     kind: &str,
 ) -> Result<Option<AttestTargetRow>, StorageError> {
     // Attesting an archived version appends a row that references it, so the
@@ -105,13 +110,15 @@ pub async fn attestation_target(
          SELECT ehr_id, sys_version, creating_system_id, \
          (wrapped_original IS NOT NULL) AS imported FROM version \
          WHERE vo_id = $1 AND trunk_version = $2 AND branch_number = $3 \
-         AND branch_version = $4 AND kind = $5",
+         AND branch_version = $4 AND kind = $5 \
+         AND ($6::text IS NULL OR lower(creating_system_id) = lower($6))",
     )
     .bind(vo_id)
     .bind(t)
     .bind(b)
     .bind(v)
     .bind(kind)
+    .bind(system)
     .fetch_optional(&mut *tx)
     .await?;
     row.map(|row| -> Result<AttestTargetRow, StorageError> {

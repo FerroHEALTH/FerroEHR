@@ -21,6 +21,7 @@ use openehr_rm::prelude::Contribution;
 
 use crate::api::RequestParts;
 use crate::api::ehr::CONTRIBUTION_ROOT_TAG;
+use crate::extensions::access::pep::CredentialScope;
 use crate::negotiate;
 use crate::negotiate::WireFormat;
 use crate::overview::error::RestError;
@@ -76,10 +77,16 @@ pub(crate) async fn create(state: AppState, parts: RequestParts) -> Result<Respo
     // composite body and its post-commit re-read are skipped
     // (`Requests_and_responses` §Representation details).
     let want_repr = negotiate::prefer::prefers(h, negotiate::prefer::Preference::Representation);
-    let resp = state
+    // NOTE: our own design, master08 §Resource Scopes names no CONTRIBUTION: each member needs
+    // what the route that makes its change alone needs.
+    let scope = CredentialScope::current(&state);
+    let commit = state
         .backend()
-        .ehr_contribution_commit(ehr_id, body, want_repr)
-        .await?;
+        .ehr_contribution_commit(ehr_id, body, want_repr, &scope);
+    let resp = match scope.judged(commit.await)? {
+        Ok(resp) => resp,
+        Err(refusal) => return Ok(refusal),
+    };
     // 201_CONTRIBUTION: ETag(contribution_uid) + Location; body per
     // Prefer, in the negotiated inner form on a Simplified `Accept`.
     let stored = Stored {

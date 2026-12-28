@@ -12,6 +12,7 @@ use ferroehr::ids::{EhrId, VoId};
 use ferroehr::party_binding::policy_mark::TERMINOLOGY;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::types::PartyKind;
+use ferroehr::service::ehr::scope::Unscoped;
 use ferroehr::versioning::episode::EpisodeKey;
 use serde_json::{Value, json};
 
@@ -360,10 +361,13 @@ async fn an_import_and_an_archive_load_keep_the_placement() {
         .expect("the parties load");
     assert!(reports.is_empty(), "every party loads: {reports:?}");
     std::fs::remove_dir_all(&parties).expect("remove the archive");
-    let exported = source.export_ehr(ehr_id).await.expect("the extract");
+    let exported = source
+        .export_ehr(ehr_id, &Unscoped)
+        .await
+        .expect("the extract");
     let extract = openehr_its::json::from_canonical_value(&exported).expect("the typed extract");
     imported
-        .import_ehr(None, extract)
+        .import_ehr(None, extract, &Unscoped)
         .await
         .expect("the import");
     assert_eq!(head(&imported_db, vo).await, expected);
@@ -395,7 +399,10 @@ async fn an_import_of_a_placed_persistent_composition_is_refused() {
         )
         .await
         .expect("an unplaced persistent commit");
-    let mut extract = source.export_ehr(ehr_id).await.expect("the extract");
+    let mut extract = source
+        .export_ehr(ehr_id, &Unscoped)
+        .await
+        .expect("the extract");
     let items = extract["chapters"][0]["items"]
         .as_array_mut()
         .expect("the chapter items");
@@ -411,7 +418,7 @@ async fn an_import_of_a_placed_persistent_composition_is_refused() {
 
     let (_target_db, target) = crate::fixtures::service().await;
     let refused = target
-        .import_ehr(None, extract)
+        .import_ehr(None, extract, &Unscoped)
         .await
         .expect_err("a placed persistent composition");
     assert!(unprocessable(&refused), "{refused:?}");

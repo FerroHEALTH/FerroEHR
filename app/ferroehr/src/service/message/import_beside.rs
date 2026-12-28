@@ -43,6 +43,7 @@ use crate::versioning::Kind;
 use crate::versioning::import::{ImportContainer, ImportVersion};
 use crate::versioning::lifecycle::state;
 use crate::versioning::notice::{ImportNotices, Notice, NoticedVersion, Unchecked, Violation};
+use crate::versioning::stated::stated_template;
 
 /// How many compositions the imports of this server check at once: half the
 /// cores, so the other half serves the reads and writes beside them.
@@ -215,7 +216,7 @@ impl FerroEhrService {
             .filter(|(_, version)| !version.data.is_null())
             .collect();
         for (vo_id, version) in versions {
-            let template_id = template_of(&version.data);
+            let template_id = stated_template(&version.data).map(str::to_owned);
             let found = match &template_id {
                 None => None,
                 Some(id) => {
@@ -286,13 +287,6 @@ fn noticed(vo_id: VoId, version: &ImportVersion, notices: Vec<Notice>) -> Notice
         tree: version.tree,
         notices,
     }
-}
-
-/// The template a composition's `data` names.
-fn template_of(data: &Value) -> Option<String> {
-    data.pointer("/archetype_details/template_id/value")
-        .and_then(Value::as_str)
-        .map(str::to_owned)
 }
 
 #[cfg(test)]

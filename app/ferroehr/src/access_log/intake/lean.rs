@@ -66,8 +66,9 @@ macro_rules! lean_ctes {
        SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtext('audit.audit_search_token'), 0) \
         WHERE EXISTS (SELECT FROM u WHERE u.tokens IS NOT NULL)), \
      tg AS MATERIALIZED ( \
-       SELECT coalesce(pg_catalog.pg_sequence_last_value( \
-                'audit.audit_search_token_epoch'::regclass), 0) AS generation FROM lk), \
+       SELECT ",
+            crate::search_token_epoch::token_epoch!(),
+            " AS generation FROM lk), \
      gcheck AS MATERIALIZED ( \
        SELECT CASE WHEN EXISTS (SELECT FROM u WHERE u.tokens IS NOT NULL) \
                     AND (SELECT tg.generation FROM tg) IS DISTINCT FROM $8::bigint \
