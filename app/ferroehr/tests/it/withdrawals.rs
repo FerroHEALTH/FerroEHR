@@ -47,7 +47,7 @@ async fn erase(pool: &PgPool) -> Result<Uuid, sqlx::Error> {
 
 /// Puts the store back to where line `number` with `digest` was its newest, as
 /// a restore of a backup of that moment does.
-async fn restore(pool: &PgPool, backup: (i64, String)) {
+pub(crate) async fn restore(pool: &PgPool, backup: (i64, String)) {
     sqlx::query("DELETE FROM clinical.withdrawal WHERE number IS NULL OR number > $1")
         .bind(backup.0)
         .execute(pool)

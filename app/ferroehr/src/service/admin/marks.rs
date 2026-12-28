@@ -110,19 +110,26 @@ impl FerroEhrService {
         let held = marks::restrictions(&self.pool, ehr_id)
             .await
             .map_err(ServiceError::Storage)?;
-        let in_force = held
+        let mut in_force = held
             .iter()
-            .any(|held| held.id == row.id && held.lifted_at.is_none());
-        // The change feed has to serve again what the lift shows.
-        if in_force && row.lifted_at.is_some() {
+            .filter(|held| held.vo_id == vo_id && held.lifted_at.is_none())
+            .map(|held| held.id);
+        // The change feed has to serve again what the lift shows. A request beside it
+        // was made for itself and stays in force.
+        if row.lifted_at.is_some() && in_force.next() == Some(row.id) && in_force.next().is_none() {
             return self.lift_restriction(ehr_id, vo_id).await;
         }
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await.map_err(ServiceError::Database)?;
+        let action = if row.lifted_at.is_some() {
+            EventActionCode::Delete
+        } else {
+            EventActionCode::Create
+        };
         marks::put_restriction(&mut tx, &row)
             .await
             .map_err(ServiceError::Storage)?;
-        let record = self.mark_record(EventActionCode::Create, ehr_id, vo_id, RESTRICTION);
+        let record = self.mark_record(action, ehr_id, vo_id, RESTRICTION);
         self.commit_mark_recorded(tx, Some(record)).await
     }
 

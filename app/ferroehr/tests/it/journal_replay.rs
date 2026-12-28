@@ -13,6 +13,8 @@ use ferroehr::service::FerroEhrService;
 use ferroehr::service::admin::existence::Existence;
 use ferroehr::service::admin::recovery::journal::JournalPlan;
 use ferroehr::service::admin::recovery::{Reason, Standing};
+use ferroehr::service::demographic::types::PartyKind;
+use ferroehr::service::version_update::WriteRequest;
 use ferroehr::withdrawals::journal::{Act, Journal, Sealed, State};
 use ferroehr::withdrawals::store::Store;
 use jiff::Timestamp;
@@ -20,9 +22,9 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::admin_fixture::repository;
-use crate::fixtures::create_ehr;
+use crate::fixtures::{composition, create_ehr, if_match, uv};
 use crate::pmir_operator::operator;
-use crate::policy_fixtures::{ADMIN, capability, granted, granting, scope};
+use crate::policy_fixtures::{ADMIN, as_admin, capability, create, granted, granting, role, scope};
 use crate::withdrawals::{KEY, Place, head};
 
 const OTHER_KEY: &str = "//////////////////////////////////////////8=";
@@ -361,4 +363,404 @@ async fn old_lines_go_and_the_newest_stays() {
     assert_eq!(left, BTreeSet::from([newest]));
     let standing = store.standing().await.expect("compares");
     assert_eq!(standing, ferroehr::withdrawals::store::Standing::Even);
+}
+
+/// The register of restrictions of `ehr`: each ground and whether it is lifted.
+async fn register(svc: &FerroEhrService, ehr: EhrId) -> Vec<(String, bool)> {
+    let rows = svc.restriction_register(ehr).await.expect("reads");
+    let mut register: Vec<(String, bool)> = rows
+        .into_iter()
+        .map(|row| (row.ground, row.lifted_at.is_some()))
+        .collect();
+    register.sort();
+    register
+}
+
+/// The act that restricted `object` of `ehr`, or all of it, under the id
+/// `request` of the register.
+fn restriction(
+    ehr: EhrId,
+    request: Uuid,
+    (object, lifted_at): (Option<Uuid>, Option<Timestamp>),
+) -> Sealed {
+    let state = State::Restriction {
+        object,
+        ground: "gdpr-18-1-a".to_owned(),
+        requested_at: Timestamp::now(),
+        lifted_at,
+    };
+    let mut restriction = act("restriction", ehr, Some(state));
+    restriction.object_id = Some(request);
+    restriction
+}
+
+/// GDPR Art. 18(3): the lift is of the one request it was about. A request made
+/// since the restore stays in force.
+#[tokio::test]
+async fn a_lift_is_done_again_and_a_newer_restriction_stands() {
+    let (_db, pool, svc) = repository().await;
+    let place = Place::new();
+    let (lifted, again) = (create_ehr(&svc).await, create_ehr(&svc).await);
+    let mut acts = Vec::new();
+    for ehr in [lifted, again] {
+        svc.restrict_processing(ehr, None, "gdpr-18-1-a", None)
+            .await
+            .expect("the backup holds the restriction");
+        let held = svc.restriction_register(ehr).await.expect("reads");
+        let request = held.first().expect("a request").id;
+        acts.push(restriction(ehr, request, (None, Some(Timestamp::now()))));
+    }
+    let stores = [begun(&pool, &place, "clinical").await];
+    lost(&pool, &journal(&place, "clinical"), acts).await;
+    svc.restrict_processing(again, None, "gdpr-18-1-b", None)
+        .await
+        .expect("the patient asks once more on the restored server");
+
+    assert_eq!(
+        standings(&replayed(&svc, &stores).await),
+        [Standing::Done; 2]
+    );
+    let first = ("gdpr-18-1-a".to_owned(), true);
+    assert_eq!(register(&svc, lifted).await, std::slice::from_ref(&first));
+    let newer = ("gdpr-18-1-b".to_owned(), false);
+    assert_eq!(register(&svc, again).await, [first, newer]);
+    let marked: Vec<Uuid> =
+        sqlx::query_scalar("SELECT id FROM ehr WHERE restricted_at IS NOT NULL")
+            .fetch_all(&pool)
+            .await
+            .expect("the marks read");
+    assert_eq!(marked, [again.0]);
+}
+
+#[tokio::test]
+async fn one_restricted_document_is_restricted_again_and_no_other() {
+    let (_db, pool, svc) = repository().await;
+    let place = Place::new();
+    let ehr = create_ehr(&svc).await;
+    let mut documents = Vec::new();
+    for name in ["one", "other"] {
+        let written = svc
+            .create_composition(ehr, uv(&composition(name), "249", None))
+            .await
+            .expect("the backup holds the document");
+        documents.push(written.vo_id.0);
+    }
+    let stores = [begun(&pool, &place, "clinical").await];
+    let asked = restriction(ehr, Uuid::now_v7(), (Some(documents[0]), None));
+    lost(&pool, &journal(&place, "clinical"), vec![asked]).await;
+    assert_eq!(standings(&replayed(&svc, &stores).await), [Standing::Done]);
+    let restricted: Vec<Uuid> =
+        sqlx::query_scalar("SELECT vo_id FROM vo_head WHERE restricted_at IS NOT NULL")
+            .fetch_all(&pool)
+            .await
+            .expect("the marks read");
+    assert_eq!(restricted, documents[..1]);
+}
+
+/// RM ehr master04 §EHR Status: `is_modifiable` closes the contents of the EHR.
+/// The access settings are none of them, so a later opt-out is done as well.
+#[tokio::test]
+async fn an_ehr_that_was_closed_is_closed_again_and_takes_its_opt_out() {
+    let (_db, pool, svc) = repository().await;
+    let place = Place::new();
+    let ehr = create_ehr(&svc).await;
+    let stores = [begun(&pool, &place, "clinical").await];
+    let closed = State::EhrFlags {
+        is_queryable: true,
+        is_modifiable: false,
+    };
+    let opted_out = access(Some(crate::admin_existence::restricted()));
+    let acts = vec![
+        act("ehr_flags", ehr, Some(closed)),
+        act("access_settings", ehr, Some(opted_out)),
+    ];
+    lost(&pool, &journal(&place, "clinical"), acts).await;
+    assert_eq!(
+        standings(&replayed(&svc, &stores).await),
+        [Standing::Done; 2]
+    );
+    svc.create_composition(ehr, uv(&composition("late"), "249", None))
+        .await
+        .expect_err("a closed EHR takes no document");
+    let held = settings(&svc, ehr).await;
+    assert_eq!(held, crate::admin_existence::restricted());
+}
+
+/// The act of the newest line in `place`.
+fn newest(place: &Place, store: &'static str) -> Sealed {
+    let lines = journal(place, store).read(1).expect("the journal reads");
+    let line = lines.into_iter().next_back().expect("a line");
+    line.sealed.expect("the newest line has its content")
+}
+
+/// The content of the version `sealed` holds.
+fn body(sealed: &Sealed) -> serde_json::Value {
+    let Some(State::Version {
+        content: Some(text),
+        ..
+    }) = &sealed.state
+    else {
+        panic!("no content");
+    };
+    serde_json::from_str(text).expect("canonical JSON")
+}
+
+/// A change that took a capability from a role ends that access again. The line
+/// is one the server wrote.
+#[tokio::test]
+async fn a_changed_role_is_changed_again() {
+    let (_db, shared, svc) = repository().await;
+    let svc = granting(svc).await;
+    let place = Place::new();
+    let (kept, ended) = (
+        capability("data_origin", &[scope("origin", "pacs.example")]),
+        capability("data_origin", &[scope("origin", "lab.example")]),
+    );
+    let both = [kept.clone(), ended];
+    let (agent, uid) = granted(&svc, "a-client", &both).await;
+    let pool = ferroehr::db::domain::DomainPools::from_shared(&shared).party;
+    let stores = [begun(&pool, &place, "party").await];
+    let narrowed = changed(&svc, (PartyKind::Role, &uid), &role(agent, &[kept]), "532").await;
+    stores[0].copy().await.expect("copied");
+    let line = newest(&place, "party");
+    assert_eq!(line.kind, "party_changed");
+    changed(
+        &svc,
+        (PartyKind::Role, &narrowed),
+        &role(agent, &both),
+        "532",
+    )
+    .await;
+    stores[0].copy().await.expect("the backup holds both");
+
+    lost(&pool, &journal(&place, "party"), vec![line.clone()]).await;
+    assert_eq!(standings(&replayed(&svc, &stores).await), [Standing::Done]);
+    let held = body(&newest(&place, "party"));
+    assert_eq!(held["capabilities"], body(&line)["capabilities"]);
+    let held = held.to_string();
+    assert!(
+        held.contains("pacs.example") && !held.contains("lab.example"),
+        "the role holds what the change left"
+    );
+}
+
+/// Commits `body` over the version `uid` of a party in the lifecycle state
+/// `state`, and returns the uid it got.
+async fn changed(
+    svc: &FerroEhrService,
+    (kind, uid): (PartyKind, &str),
+    body: &serde_json::Value,
+    state: &str,
+) -> String {
+    let mut write = WriteRequest::new(crate::typed_body::typed(body));
+    write.lifecycle_state = Some(state.to_owned());
+    write.preceding = Some(uid.parse().expect("an OBJECT_VERSION_ID"));
+    let party = crate::fixtures::object(uid);
+    let written =
+        as_admin(async { Box::pin(svc.party_update(kind, party, if_match(uid), write)).await })
+            .await
+            .expect("the party changes");
+    written.meta.expect("a version").uid
+}
+
+/// RM common master06 §Version Lifecycle: a person who left is inactive again.
+/// Their name is not in the journal, so what the backup says of them stays.
+#[tokio::test]
+async fn a_person_who_was_set_inactive_is_inactive_again() {
+    let (_db, shared, svc) = repository().await;
+    let svc = granting(svc).await;
+    let place = Place::new();
+    let doctor = crate::access_eval_examples::person("Dr Nobody", &[]);
+    let (person, uid) = create(&svc, PartyKind::Person, &doctor)
+        .await
+        .expect("the person commits");
+    let pool = ferroehr::db::domain::DomainPools::from_shared(&shared).party;
+    let stores = [begun(&pool, &place, "party").await];
+    let left = changed(&svc, (PartyKind::Person, &uid), &doctor, "800").await;
+    stores[0].copy().await.expect("copied");
+    let line = newest(&place, "party");
+    let Some(State::Version { content: None, .. }) = &line.state else {
+        panic!("a person's content is never read for the journal");
+    };
+    changed(&svc, (PartyKind::Person, &left), &doctor, "532").await;
+
+    lost(&pool, &journal(&place, "party"), vec![line]).await;
+    assert_eq!(standings(&replayed(&svc, &stores).await), [Standing::Done]);
+    let (state, body): (String, String) = sqlx::query_as(
+        "SELECT v.lifecycle_state, v.body::text FROM party.vo_head h JOIN party.version v \
+           ON v.vo_id = h.vo_id AND v.sys_version = h.trunk_head_sys_version WHERE h.vo_id = $1",
+    )
+    .bind(person.0)
+    .fetch_one(&pool)
+    .await
+    .expect("the person reads");
+    assert_eq!(state, "800");
+    assert!(
+        body.contains("Dr Nobody"),
+        "the name is as the backup has it"
+    );
+}
+
+/// The machine stops after the first act was done and before the store noted
+/// it. The server does not serve, and the second run ends what the first began.
+#[tokio::test]
+async fn a_replay_that_was_cut_off_goes_on_where_it_stopped() {
+    let (_db, pool, svc) = repository().await;
+    let place = Place::new();
+    let (erased, objects) = (create_ehr(&svc).await, create_ehr(&svc).await);
+    let stores = [begun(&pool, &place, "clinical").await];
+    let acts = vec![
+        act("ehr_erased", erased, None),
+        act(
+            "research_objection",
+            objects,
+            Some(objection(Some(Timestamp::now()))),
+        ),
+    ];
+    lost(&pool, &journal(&place, "clinical"), acts).await;
+    let pending = stores[0].pending().await.expect("reads");
+    stores[0].take_over(&pending).await.expect("taken over");
+    svc.admin_ehr_delete(erased).await.expect("the first act");
+
+    let owed = ferroehr::withdrawals::store::Standing::Owed { acts: 2 };
+    assert_eq!(stores[0].standing().await.expect("compares"), owed);
+    let plan = replayed(&svc, &stores).await;
+    assert_eq!(standings(&plan), [Standing::NotInStore, Standing::Done]);
+    let objected = svc.research_objection(objects).await.expect("reads");
+    assert!(objected.objected_at.is_some());
+    let even = ferroehr::withdrawals::store::Standing::Even;
+    assert_eq!(stores[0].standing().await.expect("compares"), even);
+}
+
+/// The journal was lost and begun anew, and then the database is lost too: the
+/// backup of before is older than the first line, and what the new journal
+/// holds is done again.
+#[tokio::test]
+async fn a_backup_from_before_the_new_journal_is_replayed_from_it() {
+    let (_db, pool, svc) = repository().await;
+    let (place, anew) = (Place::new(), Place::new());
+    let ehr = create_ehr(&svc).await;
+    begun(&pool, &place, "clinical").await;
+    let backup = head(&pool).await;
+    svc.set_research_objection(ehr, true, None)
+        .await
+        .expect("objected");
+    let store = Store::new(pool.clone(), Arc::new(journal(&anew, "clinical")));
+    store.begin_anew().await.expect("begun anew");
+    crate::withdrawals::restore(&pool, backup).await;
+    sqlx::query("UPDATE ehr SET research_objected_at = NULL WHERE id = $1")
+        .bind(ehr.0)
+        .execute(&pool)
+        .await
+        .expect("the backup holds no objection");
+    sqlx::query("DELETE FROM withdrawal WHERE number IS NULL")
+        .execute(&pool)
+        .await
+        .expect("and no note of one");
+
+    let stores = [store];
+    let plan = svc.journal_plan(&stores).await.expect("the plan");
+    assert_eq!(standings(&plan), [Standing::ToDo]);
+    let digest = plan.digest().expect("a digest");
+    let by = operator();
+    let applied = svc
+        .apply_journal(&by, &stores, &digest, plan.has_gap())
+        .await
+        .expect("applied");
+    assert_eq!(standings(&applied), [Standing::Done]);
+    let objected = svc.research_objection(ehr).await.expect("reads");
+    assert!(objected.objected_at.is_some());
+}
+
+/// A full disk keeps no stolen account open.
+#[tokio::test]
+async fn an_access_ends_while_the_journal_cannot_be_written() {
+    let (_db, shared, svc) = repository().await;
+    let svc = granting(svc).await;
+    let place = Place::new();
+    let grant = capability("data_origin", &[scope("origin", "pacs.example")]);
+    let (_, uid) = granted(&svc, "a-client", &[grant]).await;
+    let pool = ferroehr::db::domain::DomainPools::from_shared(&shared).party;
+    let store = begun(&pool, &place, "party").await;
+    store.set_refusing(true).await.expect("noted");
+    crate::policy_fixtures::delete(&svc, PartyKind::Role, &uid).await;
+    store.copy().await.expect("copied when it can be");
+    assert_eq!(newest(&place, "party").kind, "party_deleted");
+}
+
+/// What the server logs, as an operator reads it.
+#[derive(Clone, Default)]
+struct Logged(Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for Logged {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().expect("the log").write(bytes)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// GDPR Art. 5(1)(f): the log is read by more people than the journal's key.
+/// The store refuses one of the acts, whose error names the row.
+#[tokio::test]
+async fn no_log_line_of_a_replay_names_a_record_a_person_or_a_ground() {
+    let (_db, shared, svc) = repository().await;
+    let svc = granting(svc).await;
+    let place = Place::new();
+    let (erased, refused) = (create_ehr(&svc).await, create_ehr(&svc).await);
+    let doctor = crate::access_eval_examples::person("Dr Nobody", &[]);
+    let (person, _) = create(&svc, PartyKind::Person, &doctor)
+        .await
+        .expect("the person commits");
+    let party = ferroehr::db::domain::DomainPools::from_shared(&shared).party;
+    let stores = [
+        begun(&shared, &place, "clinical").await,
+        begun(&party, &place, "party").await,
+    ];
+    let mut unknown = restriction(refused, Uuid::now_v7(), (None, None));
+    if let Some(State::Restriction { ground, .. }) = &mut unknown.state {
+        "no-such-ground".clone_into(ground);
+    }
+    let acts = vec![act("ehr_erased", erased, None), unknown];
+    lost(&shared, &journal(&place, "clinical"), acts).await;
+    let left = Sealed {
+        kind: "party_inactive".to_owned(),
+        ehr_id: None,
+        object_id: Some(person.0),
+        state: Some(State::Version {
+            class: "PERSON".to_owned(),
+            lifecycle_state: "800".to_owned(),
+            content: None,
+        }),
+    };
+    lost(&party, &journal(&place, "party"), vec![left]).await;
+
+    let logged = Logged::default();
+    let writer = logged.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::DEBUG)
+        .with_ansi(false)
+        .with_writer(move || writer.clone())
+        .finish();
+    let watching = tracing::subscriber::set_default(subscriber);
+    let plan = replayed(&svc, &stores).await;
+    drop(watching);
+
+    let done = [Standing::Done, Standing::Failed, Standing::Done];
+    assert_eq!(standings(&plan), done);
+    let logged = logged.0.lock().expect("the log").clone();
+    let logged = String::from_utf8(logged).expect("text");
+    assert!(logged.contains("an act was not done again"), "{logged}");
+    for hidden in [
+        erased.to_string(),
+        refused.to_string(),
+        person.to_string(),
+        "Dr Nobody".to_owned(),
+        "no-such-ground".to_owned(),
+    ] {
+        let told = logged.lines().find(|line| line.contains(&hidden));
+        assert_eq!(told, None, "a log line names it");
+    }
 }
