@@ -113,8 +113,11 @@ Details that decide behaviour:
 - **The bulk delete's parameter is optional, and its absence means
   everything.** `DELETE {base}/admin/ehr/all` with no `ehr_id` deletes every
   EHR on the server. To delete a subset, pass `?ehr_id=<uuid>`, repeatable
-  (`?ehr_id=a&ehr_id=b`) or comma-separated (`?ehr_id=a,b`); blank entries are
-  dropped. An id that names no EHR deletes nothing and is not an error, so the
+  (`?ehr_id=a&ehr_id=b`) or comma-separated (`?ehr_id=a,b`); a blank entry,
+  a malformed id or a parameter of another name is refused and nothing is
+  deleted. A client that fills the URL template with an empty list sends no
+  parameter at all, and that still means everything, since the server cannot
+  tell the two apart: check that your list holds an id before you send it. An id that names no EHR deletes nothing and is not an error, so the
   bulk route has no `404`.
 - **Deleting a template never orphans clinical data.** While any stored composition was committed against the
   template, the delete is refused and the message says how many committed
