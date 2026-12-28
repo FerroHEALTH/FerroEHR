@@ -104,12 +104,17 @@ async fn commit_contribution(
     versions: Vec<UpdateVersion<openehr_its::rest::generated::ehr::Versionable>>,
     audit: UpdateAudit,
 ) -> String {
-    svc.ehr_contribution_commit(ehr, json!({ "versions": versions, "audit": audit }), false)
-        .await
-        .expect("commit_contribution")
-        .meta
-        .expect("the commit answers its CONTRIBUTION")
-        .uid
+    svc.ehr_contribution_commit(
+        ehr,
+        json!({ "versions": versions, "audit": audit }),
+        false,
+        &Unscoped,
+    )
+    .await
+    .expect("commit_contribution")
+    .meta
+    .expect("the commit answers its CONTRIBUTION")
+    .uid
 }
 
 #[tokio::test]
@@ -915,7 +920,7 @@ async fn assert_directory_signed(
     ehr: ferroehr::ids::EhrId,
     meta: &ferroehr::service::response::ResourceMeta,
 ) {
-    let extract = svc.export_ehr(ehr).await.expect("export");
+    let extract = svc.export_ehr(ehr, &Unscoped).await.expect("export");
     let entry =
         crate::fixtures::find_by_xtype(&extract, "X_VERSIONED_FOLDER").expect("the directory");
     let ov = entry["item"]["versions"]

@@ -35,12 +35,15 @@ macro_rules! judged_select {
         concat!(
             "SELECT ",
             $head,
-            "h.ehr_id AS access_ehr_id, h.template_id AS access_template, ",
-            "h.committed_at AS access_recorded, ",
-            "CASE WHEN r.sys_version = h.trunk_head_sys_version THEN r.origins ELSE ",
-            "(SELECT t.origins FROM version t WHERE t.tier = h.tier AND t.vo_id = h.vo_id ",
-            "AND t.sys_version = h.trunk_head_sys_version) END AS access_origins, ",
-            "h.root_archetype AS access_archetype, ",
+            "h.ehr_id AS access_ehr_id, ",
+            head_content!(),
+            or_last_stated!(
+                "CASE WHEN r.sys_version = h.trunk_head_sys_version THEN r.origins ELSE \
+                 (SELECT t.origins FROM version t WHERE t.tier = h.tier AND t.vo_id = h.vo_id \
+                 AND t.sys_version = h.trunk_head_sys_version) END",
+                "c.origins"
+            ),
+            " AS access_origins, ",
             "h.head_sys_version AS held_head, r.content_digest AS held_digest, ",
             "r.* FROM vo_head h LEFT JOIN LATERAL (",
             version_beside_head!($tail),

@@ -540,7 +540,7 @@ async fn withdrawn_before_a_recorded_write(pools: &DomainPools) {
     let authz = AuthzHandle::build(&authz, &config.api.base_path).map(Arc::new);
     let app = common::build_full(config, Arc::clone(&svc), authz, Observability::default()).await;
     let person = scopes::bound(&pools.party, "bob").await;
-    scopes::grant_role(&pools.party, person, "ADMIN").await;
+    scopes::grant_role(&pools.party, person, "USER").await;
     let granted = scopes::grant(&pools.party, person).await;
     let store = |app: Router, name: &'static str| async move {
         common::send_body(

@@ -267,6 +267,31 @@ async fn an_undoing_missed_while_the_feed_stood_still_separates_the_records() {
     assert_eq!(trc(&fed.svc, NATIONAL, "NAT-B").await, [fed.b.ehr]);
 }
 
+/// A patient without a `PERSON` was merged into B, and the undoing was missed: the
+/// reading back takes the two apart, and B's record stays B's.
+#[tokio::test]
+async fn an_undoing_read_back_gives_a_patient_without_a_person_no_record() {
+    let fed = fed().await;
+    let c = Uuid::now_v7().to_string();
+    let merge = [
+        Notice::Merged(Box::new(crate::pmir_refusals::merged(&c, &fed.b.pix))),
+        Notice::Updated(Box::new(national(&fed.b.pix, &["NAT-B", "NAT-C"]))),
+    ];
+    receive(&fed.svc, "merge", &merge).await;
+    applied(&fed.svc).await;
+    assert_eq!(trc(&fed.svc, NATIONAL, "NAT-C").await, [fed.b.ehr]);
+    shows(&fed.registry, &fed.a.pix, &["NAT-A"], None).await;
+    shows(&fed.registry, &fed.b.pix, &["NAT-B"], None).await;
+    shows(&fed.registry, &c, &["NAT-C"], None).await;
+    let _active = fed.stopped_and_active().await;
+    read_all(&fed.svc, &fed.subscription).await;
+    while let Some(turn) = fed.apply().await {
+        assert!(matches!(turn, Applied::Applied(_)), "{turn:?}");
+    }
+    assert_eq!(trc(&fed.svc, NATIONAL, "NAT-C").await, Vec::new());
+    assert_eq!(trc(&fed.svc, NATIONAL, "NAT-B").await, [fed.b.ehr]);
+}
+
 #[tokio::test]
 async fn a_patient_who_is_as_the_store_has_them_changes_nothing() {
     let fed = fed().await;

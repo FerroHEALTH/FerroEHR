@@ -41,6 +41,11 @@ const MACHINES: &str = "https://outbox.machines.example";
 /// `former` is a registered reader no grant names. The outbox is written
 /// while a reader is granted, as the binary writes it.
 async fn app() -> (testkit::TestDb, PgPool, Router) {
+    app_with(true).await
+}
+
+/// [`app`], with the admin group served when `admin` holds.
+async fn app_with(admin: bool) -> (testkit::TestDb, PgPool, Router) {
     let (db, pool) = common::migrated_pool().await;
     let party = ferroehr::db::domain_pool_from(&pool, ferroehr::db::domain::Domain::Party);
     for outbox in [&pool, &party] {
@@ -63,7 +68,7 @@ async fn app() -> (testkit::TestDb, PgPool, Router) {
     .await;
     // NOTE: the Basic user's PERSON is committed before any reader is
     // granted, so its commits write no outbox row.
-    let mut config = common::api_config(true);
+    let mut config = common::api_config(admin);
     common::with_basic_users(&mut config, &svc, &pool, &[("root", &[])]).await;
     for (client, reader) in [("bridge", READER), ("other", "other")] {
         let reads = capability("read_change_feed", &[scope("reader", reader)]);
@@ -389,6 +394,35 @@ async fn a_read_that_serves_no_event_writes_no_access_record() {
         vec![(Some("bridge".to_owned()), "R".to_owned())],
         "the read that served an event is one access record"
     );
+}
+
+/// A policy change of another replica decides the next read of the feed on a
+/// replica that hears no notification, with the admin group on or off: the
+/// events served before are served no more to a reader the new policy refuses.
+#[tokio::test]
+async fn a_policy_change_elsewhere_decides_the_next_read_of_the_feed() {
+    for admin in [true, false] {
+        let (_db, pool, app) = app_with(admin).await;
+        create_ehrs(&app, 1).await;
+        let before: Vec<i64> = page(&app, "").await.iter().map(seq).collect();
+        assert_eq!(before.len(), 1, "served before, admin {admin}");
+        assert_eq!(
+            page(&app, "").await.iter().map(seq).collect::<Vec<_>>(),
+            before,
+            "served again on copies in force, admin {admin}"
+        );
+
+        // The reader declares no purpose of use, which the new policy requires.
+        let elsewhere =
+            FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
+        common::commit_justified_policy(&elsewhere, &[], &json!({ "purpose_required": true }))
+            .await;
+        let after: Vec<i64> = page(&app, "").await.iter().map(seq).collect();
+        assert!(
+            before.iter().all(|event| !after.contains(event)),
+            "admin {admin}: {after:?}"
+        );
+    }
 }
 
 /// The empty reads the statement budget is counted over.

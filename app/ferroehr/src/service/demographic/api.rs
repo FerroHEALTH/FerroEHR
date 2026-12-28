@@ -157,7 +157,7 @@ impl FerroEhrService {
         request: WriteRequest<Content<Party>>,
     ) -> Result<ServiceResponse, ServiceError> {
         let request = request.into_body(support::kind_of(kind))?;
-        self.commit_party_update((kind, vo_id), precondition, request)
+        Box::pin(self.commit_party_update((kind, vo_id), precondition, request))
             .await
             .map_err(ServiceError::flattened)
     }

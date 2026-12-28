@@ -66,6 +66,7 @@ pub mod read_ahead;
 pub mod rendered;
 pub mod scope;
 pub(crate) mod service;
+mod stated_templates;
 pub(in crate::service) mod status;
 pub mod subject;
 pub mod tags;

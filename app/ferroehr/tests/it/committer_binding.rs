@@ -13,6 +13,7 @@
 //! deviates from the ITS-REST merge rule (`Requests_and_responses.md`
 //! §openehr-version and openehr-audit-details), reported in #5019.
 
+use ferroehr::service::ehr::scope::Unscoped;
 use std::sync::Arc;
 
 use ferrohealth_secret::secret_url::SecretUrl;
@@ -454,7 +455,7 @@ async fn an_import_needs_a_grant_and_refuses_a_local_login_from_an_untrusted_sys
     Box::pin(source.create_composition(ehr, stated))
         .await
         .expect("the source commits");
-    let exported = source.export_ehr(ehr).await.expect("export");
+    let exported = source.export_ehr(ehr, &Unscoped).await.expect("export");
     let extract: openehr_rm::prelude::Extract =
         openehr_its::json::from_canonical_value(&exported).expect("an EXTRACT");
 
@@ -478,7 +479,7 @@ async fn an_import_needs_a_grant_and_refuses_a_local_login_from_an_untrusted_sys
         vec!["USER".to_owned(), "IMPORTER".to_owned()],
         with_committer(
             Some(clinician.clone()),
-            Box::pin(strict.import_ehr(None, extract.clone())),
+            Box::pin(strict.import_ehr(None, extract.clone(), &Unscoped)),
         ),
     )
     .await
@@ -500,7 +501,7 @@ async fn an_import_needs_a_grant_and_refuses_a_local_login_from_an_untrusted_sys
         "importer",
         with_committer(
             Some(clinician.clone()),
-            Box::pin(strict.import_ehr(None, extract.clone())),
+            Box::pin(strict.import_ehr(None, extract.clone(), &Unscoped)),
         ),
     )
     .await
@@ -537,7 +538,7 @@ async fn an_import_needs_a_grant_and_refuses_a_local_login_from_an_untrusted_sys
         "extract-importer",
         with_committer(
             Some(clinician.clone()),
-            Box::pin(strict.import_ehr(None, extract.clone())),
+            Box::pin(strict.import_ehr(None, extract.clone(), &Unscoped)),
         ),
     )
     .await
@@ -560,7 +561,10 @@ async fn an_import_needs_a_grant_and_refuses_a_local_login_from_an_untrusted_sys
     as_client(
         &strict,
         "migrator",
-        with_committer(Some(clinician), Box::pin(strict.import_ehr(None, extract))),
+        with_committer(
+            Some(clinician),
+            Box::pin(strict.import_ehr(None, extract, &Unscoped)),
+        ),
     )
     .await
     .expect("a vouched-for system's import lands");

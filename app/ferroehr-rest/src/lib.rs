@@ -38,6 +38,7 @@
 #![doc(test(attr(deny(warnings))))]
 pub mod api;
 mod binding_changes;
+pub mod booting;
 pub mod config;
 pub mod extensions;
 pub mod formats;

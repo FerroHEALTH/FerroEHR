@@ -118,6 +118,14 @@ impl Expected {
         Ok((vo_id, Self { tree, uid }))
     }
 
+    /// The creating system the caller named; `None` for a version this server read
+    /// itself.
+    pub(crate) fn creating_system(&self) -> Option<&str> {
+        self.uid
+            .as_ref()
+            .map(ObjectVersionId::creating_system_id_str)
+    }
+
     /// Whether a version `creating_system_id` created can be the one named,
     /// compared without regard to case (BASE `base_types` master05 §"Composite
     /// Identifiers and Case").
