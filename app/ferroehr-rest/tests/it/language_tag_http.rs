@@ -56,8 +56,9 @@ async fn a_language_tag_is_accepted_in_any_case_and_served_as_sent() {
 async fn a_language_outside_the_code_set_is_422() {
     let (_db, app) = common::test_router().await;
     let ehr = create_ehr(&app).await;
-    let create =
-        req("POST", format!("{BASE}/ehr/{ehr}/composition")).json(written_in("zz-ZZ").to_string());
+    let create = req("POST", format!("{BASE}/ehr/{ehr}/composition"))
+        .prefer_representation()
+        .json(written_in("zz-ZZ").to_string());
     let (status, _, said) = send(&app, create.build()).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{said}");
     assert!(said.contains("Language_valid"), "{said}");
