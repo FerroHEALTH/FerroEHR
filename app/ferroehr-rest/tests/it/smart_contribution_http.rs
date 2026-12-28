@@ -37,6 +37,8 @@ pub(crate) struct World {
     pub(crate) second: String,
     /// The version of the directory.
     pub(crate) directory: String,
+    /// Whether the bearers are bound to a professional's `PERSON`.
+    bound: bool,
     _audit: ferroehr::system_log::sender::AuditHandle,
 }
 
@@ -44,7 +46,7 @@ impl World {
     pub(crate) async fn new() -> Self {
         let issuer = issuer().await;
         let trusting = config(&issuer.uri(), false);
-        Self::over(issuer, common::migrated_pool().await, trusting).await
+        Self::over(issuer, common::migrated_pool().await, trusting, false).await
     }
 
     /// [`Self::new`], its bearers bound to a professional's `PERSON`, who alone
@@ -55,14 +57,16 @@ impl World {
         common::bind_issuer(&mut binding, &issuer.uri());
         let (db, pool) = common::migrated_pool().await;
         common::bind_subjects(&pool, &[(issuer.uri().as_str(), "alice")]).await;
-        Self::over(issuer, (db, pool), binding).await
+        Self::over(issuer, (db, pool), binding, true).await
     }
 
-    /// A world over the store `db`, its server configured by `config`.
+    /// A world over the store `db`, its server configured by `config`, which
+    /// binds its bearers when `bound`.
     async fn over(
         issuer: MockServer,
         (db, pool): (testkit::TestDb, sqlx::PgPool),
         config: ferroehr_rest::config::AppConfig,
+        bound: bool,
     ) -> Self {
         let (sender, handle) =
             ferroehr::system_log::sender::start(common::local_audit(), None, pool.clone())
@@ -87,6 +91,7 @@ impl World {
             first: String::new(),
             second: String::new(),
             directory: String::new(),
+            bound,
             _audit: handle,
         };
         world.ehr = world.made("ehr", None).await;
@@ -105,12 +110,25 @@ impl World {
         token(&self.issuer.uri(), scope, &json!({}))
     }
 
+    /// `content` as the bearer may state it: a bound professional names nobody
+    /// else as the composer or the committer, so the placeholder that names the
+    /// caller, which the server fills, stands for each (RM `COMPOSITION.composer`,
+    /// `AUDIT_DETAILS.committer`).
+    pub(crate) fn stated(&self, mut content: Value) -> Value {
+        if self.bound {
+            let caller = json!({ "_type": "PARTY_IDENTIFIED", "identifiers": [
+                { "_type": "DV_IDENTIFIER", "issuer": self.issuer.uri(), "id": "alice" }] });
+            name_caller(&mut content, &caller);
+        }
+        content
+    }
+
     /// Posts `body` to `path` with every scope, and returns the uid it made.
     pub(crate) async fn made(&self, path: &str, body: Option<Value>) -> String {
         let mut request =
             req("POST", format!("{BASE}/{path}")).auth(self.bearer("user/composition-*.cruds"));
         if let Some(body) = body {
-            request = request.json(body.to_string());
+            request = request.json(self.stated(body).to_string());
         }
         let (status, headers, said) = send(&self.app, request.build()).await;
         assert_eq!(status, StatusCode::CREATED, "{path}: {said}");
@@ -126,8 +144,8 @@ impl World {
         scope: &str,
         members: &[Value],
     ) -> (StatusCode, bool, String) {
-        let set = json!({ "_type": "CONTRIBUTION", "versions": members,
-            "audit": audit("249", "creation") });
+        let set = self.stated(json!({ "_type": "CONTRIBUTION", "versions": members,
+            "audit": audit("249", "creation") }));
         let request = req("POST", format!("{BASE}/ehr/{ehr}/contribution"))
             .auth(self.bearer(scope))
             .json(set.to_string())
@@ -198,6 +216,27 @@ impl World {
     async fn assert_committed(&self, scope: &str, members: &[Value], what: &str) {
         let (status, _, said) = self.commit_into(&self.ehr, scope, members).await;
         assert_eq!(status, StatusCode::CREATED, "{what}: {said}");
+    }
+}
+
+/// Puts `caller` for every composer and committer in `content`.
+fn name_caller(content: &mut Value, caller: &Value) {
+    match content {
+        Value::Object(attributes) => {
+            for (name, value) in attributes {
+                if name == "composer" || name == "committer" {
+                    value.clone_from(caller);
+                } else {
+                    name_caller(value, caller);
+                }
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                name_caller(item, caller);
+            }
+        }
+        _ => {}
     }
 }
 

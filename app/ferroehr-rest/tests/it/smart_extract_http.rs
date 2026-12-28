@@ -470,10 +470,15 @@ async fn a_scope_is_judged_on_the_branch_of_the_system_that_is_named() {
     )
     .auth(world.bearer(&format!("user/composition-{SECOND}.cruds")))
     .header(header::IF_MATCH, format!("\"{there}\""))
-    .json(event(SECOND).to_string())
+    .json(world.stated(event(SECOND)).to_string())
     .build();
-    let (status, _, said) = send(&world.app, update).await;
+    let (status, headers, said) = send(&world.app, update).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{said}");
+    assert!(
+        common::header(&headers, header::WWW_AUTHENTICATE)
+            .is_some_and(|value| value.contains(r#"error="insufficient_scope""#)),
+        "the scope's refusal: {said}"
+    );
 }
 
 /// An upload that replaces a stored ADL 1.4 archetype needs the update of the
