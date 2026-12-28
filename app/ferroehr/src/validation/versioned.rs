@@ -13,24 +13,15 @@ use crate::validation::category::code;
 
 /// `VERSIONED_COMPOSITION` cross-version invariants, enforced against the
 /// first stored version that states the value (RM ehr
-/// `versioned_composition.adoc`):
+/// `versioned_composition.adoc`), and they fix nothing else, such as the template:
 ///
-/// - `Archetype_node_id_valid`: every version's `data.archetype_node_id`
-///   equals the first stated — a versioned composition cannot switch
-///   archetype;
-/// - `Persistent_validity`: every version's `is_persistent` equals the
-///   first stated — the persistence category (`431|persistent|`) is fixed for
-///   the container's life.
+/// - `Archetype_node_id_valid`: one `data.archetype_node_id` in every version;
+/// - `Persistent_validity`: `is_persistent` alike in every version.
 ///
 /// Both hold `for_all v in all_versions`, and a draft may lack either value (RM
 /// common master06 §Incomplete Content), so a later version that states it binds
-/// the ones after it.
-///
-/// The caller has judged the version the update names to be the latest of an
-/// object of its own EHR, so a refusal shows nothing of another's.
-///
-/// NOTE: RM ehr `versioned_composition.adoc` fixes `archetype_node_id` and `is_persistent` alone,
-/// so an update may name another template, a later version of its own among them.
+/// the ones after it. The caller has judged the version the update names to be
+/// the latest of an object of its own EHR, so a refusal shows nothing of another's.
 ///
 /// # Errors
 /// [`ServiceError::Unprocessable`] naming the violated invariant (→ 422);
