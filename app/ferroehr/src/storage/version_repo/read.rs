@@ -284,6 +284,16 @@ pub(super) fn stored_version_raw(vo_id: VoId, row: PgRow) -> Result<StoredVersio
     Ok(stored)
 }
 
+/// The code and the text stated beside it that a `coded_column!` `column` of
+/// `row` holds. A code is digits, so the first space ends it.
+pub(super) fn coded(row: &PgRow, column: &str) -> Result<(String, Option<String>), StorageError> {
+    let code: String = row.try_get(column)?;
+    Ok(match code.split_once(' ') {
+        Some((code, text)) => (code.to_owned(), Some(text.to_owned())),
+        None => (code, None),
+    })
+}
+
 /// The shared `version`⋈`audit` field mapping of [`stored_version`] /
 /// [`stored_version_raw`] — everything except the body representation, which
 /// the two builders extract each their own way.
@@ -322,6 +332,8 @@ fn stored_version_fields(
     };
     let attestations_at_committal = attestation_list("attestations_at_committal")?;
     let attestations_after_committal = attestation_list("attestations_after_committal")?;
+    let (lifecycle_state, lifecycle_state_text) = coded(row, "lifecycle_state")?;
+    let (audit_change_type, audit_change_type_text) = coded(row, "change_type")?;
     Ok(StoredVersion {
         vo_id,
         kind: row.try_get("kind")?,
@@ -332,13 +344,13 @@ fn stored_version_fields(
         branch_version: row.try_get("branch_version")?,
         preceding_version_uid: row.try_get("preceding_version_uid")?,
         other_input_version_uids,
-        lifecycle_state: row.try_get("lifecycle_state")?,
-        lifecycle_state_text: row.try_get("lifecycle_state_text")?,
+        lifecycle_state,
+        lifecycle_state_text,
         creating_system_id: row.try_get("creating_system_id")?,
         contribution_id: row.try_get("contribution_id")?,
         audit_system_id: row.try_get("system_id")?,
-        audit_change_type: row.try_get("change_type")?,
-        audit_change_type_text: row.try_get("change_type_text")?,
+        audit_change_type,
+        audit_change_type_text,
         audit_description: row.try_get("description")?,
         audit_committer: row.try_get("committer")?,
         audit_attestation: row.try_get("attestation")?,

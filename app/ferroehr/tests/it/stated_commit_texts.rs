@@ -456,7 +456,12 @@ async fn files(pool: &PgPool, schema: &str) -> Vec<Option<i64>> {
 async fn a_store_from_before_the_migration_reads_as_it_did() {
     let (_db, pool, svc) = repository().await;
     let ehr = create_ehr(&svc).await;
-    let (uid, _) = committed(&svc, ehr, &composition("old")).await;
+    // A candidate signed the rubric it served, so its version states no other text.
+    let old = svc
+        .create_composition(ehr, uv(&composition("old"), "249", None))
+        .await
+        .expect("a version of the candidate")
+        .body;
     for (schema, migration) in [
         (
             "clinical",
@@ -475,7 +480,7 @@ async fn a_store_from_before_the_migration_reads_as_it_did() {
 
     let svc = FerroEhrService::new(&crate::fixtures::shared_pools(&pool));
     assert_eq!(
-        texts(&version(&svc, ehr, &uid).await),
+        texts(&version(&svc, ehr, uid(&old)).await),
         ["creation", "complete"]
     );
     let (uid, _) = committed(&svc, ehr, &composition("new")).await;
