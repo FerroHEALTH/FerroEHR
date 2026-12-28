@@ -276,7 +276,7 @@ macro_rules! ehr_summary_select {
         "SELECT ", $head, record_notices!(), "e.system_id, e.time_created, e.restricted_at IS NOT NULL AS restricted, ",
         access_revision!("e.id"),
         ", s.vo_id AS status_vo, s.restricted_at IS NOT NULL AS status_restricted, a.vo_id AS access_vo, \
-                COALESCE(f.folders, ARRAY[]::uuid[]) AS folders, f.folders_changed_at \
+                f.folders, f.folders_changed_at \
          FROM ehr e \
          LEFT JOIN vo_head s ON s.ehr_id = e.id AND s.kind = 'EHR_STATUS' \
                             AND s.trunk_head_sys_version IS NOT NULL \
@@ -339,7 +339,9 @@ pub async fn ehr_summary_read(
             .to_jiff(),
         status_vo: row.try_get("status_vo")?,
         access_vo: row.try_get("access_vo")?,
-        folders: row.try_get("folders")?,
+        folders: row
+            .try_get::<Option<Vec<Uuid>>, _>("folders")?
+            .unwrap_or_default(),
         folders_changed_at: row
             .try_get::<Option<jiff_sqlx::Timestamp>, _>("folders_changed_at")?
             .map(jiff_sqlx::Timestamp::to_jiff),
