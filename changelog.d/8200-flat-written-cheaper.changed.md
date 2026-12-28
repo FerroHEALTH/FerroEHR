@@ -1,0 +1,1 @@
+- Writing a COMPOSITION as FLAT or STRUCTURED takes less processor time: what the walk reached is kept in a sorted list, where a hash of each class name was computed for every object (#8200).
