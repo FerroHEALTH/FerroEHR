@@ -32,7 +32,7 @@ impl Builder<'_> {
     /// that is no string.
     ///
     /// Each member names the EHR that `=` finds by it
-    /// ([`super::predicate::ehr_id_compare`]), whatever the case of its letters
+    /// ([`super::Builder::compare_expr`]), whatever the case of its letters
     /// (BASE `base_types` master05 §Composite Identifiers and Case). A member
     /// that is no id equals no EHR and is left out.
     ///

@@ -8,6 +8,7 @@
 //! `docs/specs/openehr/QUERY/docs/AQL/`; the RM typing oracle is the generated
 //! `openehr_rm::v1_2::model`.
 
+mod above;
 pub mod access_log;
 mod analyze;
 mod brackets;
