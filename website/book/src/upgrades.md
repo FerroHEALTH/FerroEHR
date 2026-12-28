@@ -222,7 +222,8 @@ How to move a running deployment to a new release, and how long a release is sup
   - **The settings of the EHR and the rules of your access policy** judge each version, by
     the template, archetype, origin and episode it states itself. The `403` names the
     refusal as it does for a commit. A version of an object the caller may not see answers
-    `404`.
+    `404`. An extract of parties alone is judged by the EHR, so it gets `403` where
+    the EHR admits the caller for some templates only.
 
   This can stop a client that brings a second extract into an EHR it cloned before:
 
