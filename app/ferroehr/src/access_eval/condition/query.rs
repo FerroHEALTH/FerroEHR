@@ -146,4 +146,20 @@ impl AccessCondition {
     pub fn groups(&self) -> Option<&ConditionGroups> {
         self.groups.as_deref()
     }
+
+    /// Whether a verdict of the condition reads what a version of an object has of
+    /// its own ([`Pred::reads_content`]).
+    #[must_use]
+    pub fn reads_content(&self) -> bool {
+        if let Some(pinned) = self.pinned() {
+            return pinned.admitted.reads_content();
+        }
+        self.groups().is_some_and(|condition| {
+            std::iter::once(&condition.closed)
+                .chain(condition.groups.iter().map(|(_, pair)| pair))
+                .chain(condition.default.as_ref())
+                .flat_map(|pair| [&pair.cared, &pair.uncared])
+                .any(|verdict| verdict.admitted().reads_content())
+        })
+    }
 }

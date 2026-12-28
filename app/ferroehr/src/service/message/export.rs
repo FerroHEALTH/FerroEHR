@@ -493,18 +493,17 @@ impl FerroEhrService {
 
         let mut versions = Vec::with_capacity(selected.len());
         for sv in &selected {
-            let read = crate::versioning::read::read(
+            // NOTE: our own design, a version whose own content the caller may not read is
+            // left out, which the two version counts tell.
+            let Some(read) = crate::versioning::read::read(
                 &self.pool,
                 self.spec_profile,
                 VersionAt::Ordinal(vo_id, *sv),
             )
             .await?
-            .ok_or_else(|| {
-                ServiceError::not_found(
-                    Missing::ObjectVersion,
-                    format!("version {vo_id}::{sv} for extract"),
-                )
-            })?;
+            else {
+                continue;
+            };
             served.push(read.content.clone());
             let mut version = original_version(&read, self.signer())?;
             if !sel.include_multimedia {

@@ -232,8 +232,8 @@ pub async fn commit_bounds(
 /// The stored `template_id` of one version of an object — the
 /// latest version when `tree` is `None`, else the addressed `VERSION_TREE_ID`.
 ///
-/// Outer `None`: no such version; inner `None`: the version carries no template
-/// (non-COMPOSITION).
+/// A draft that states none has the last one stated before it. Outer `None`: no
+/// such version; inner `None`: a logical delete, or no template was ever stated.
 ///
 /// # Errors
 /// Returns [`StorageError::Database`] on a driver failure.
@@ -242,12 +242,24 @@ pub async fn template_id_of(
     vo_id: VoId,
     tree: Option<(i32, i32, i32)>,
 ) -> Result<Option<Option<String>>, StorageError> {
-    const BY_TREE_SQL: &str = "SELECT template_id FROM version WHERE vo_id = $1 \
-                               AND trunk_version = $2 AND branch_number = $3 \
-                               AND branch_version = $4";
-    const CURRENT_SQL: &str = "SELECT version.template_id FROM version \
-                               JOIN vo_head h ON h.vo_id = version.vo_id AND h.trunk_head_sys_version = version.sys_version \
-                               WHERE version.vo_id = $1";
+    macro_rules! template_sql {
+        ($tail:literal) => {
+            concat!(
+                "SELECT CASE WHEN c.body IS NOT NULL THEN ",
+                stated_template!(),
+                " END FROM version c ",
+                $tail
+            )
+        };
+    }
+    const BY_TREE_SQL: &str = template_sql!(
+        "WHERE c.vo_id = $1 AND c.trunk_version = $2 AND c.branch_number = $3 \
+         AND c.branch_version = $4"
+    );
+    const CURRENT_SQL: &str = template_sql!(
+        "JOIN vo_head h ON h.vo_id = c.vo_id AND h.trunk_head_sys_version = c.sys_version \
+         WHERE c.vo_id = $1"
+    );
     if let Some((trunk, branch, branch_version)) = tree {
         return Ok(sqlx::query_scalar(BY_TREE_SQL)
             .bind(vo_id)

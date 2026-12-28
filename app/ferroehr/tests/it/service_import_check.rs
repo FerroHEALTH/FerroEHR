@@ -27,7 +27,9 @@ use crate::fixtures::{composition, create_ehr, status_for_subject};
 use crate::typed_body::typed;
 
 /// A source EHR holding one composition, and its whole-EHR export.
-async fn exported_with_a_composition(source: &FerroEhrService) -> (ferroehr::ids::EhrId, Value) {
+pub(crate) async fn exported_with_a_composition(
+    source: &FerroEhrService,
+) -> (ferroehr::ids::EhrId, Value) {
     let ehr = create_ehr(source).await;
     Box::pin(source.create_composition(
         ehr,
@@ -40,12 +42,12 @@ async fn exported_with_a_composition(source: &FerroEhrService) -> (ferroehr::ids
 }
 
 /// `exported` as the typed `EXTRACT` the import reads.
-fn extract_of(exported: &Value) -> Extract {
+pub(crate) fn extract_of(exported: &Value) -> Extract {
     openehr_its::json::from_canonical_value(exported).expect("an EXTRACT")
 }
 
 /// `exported` with every composition version's data changed by `change`.
-fn with_compositions(exported: &Value, change: impl Fn(&mut Value)) -> Value {
+pub(crate) fn with_compositions(exported: &Value, change: impl Fn(&mut Value)) -> Value {
     let mut changed = exported.clone();
     for chapter in changed["chapters"].as_array_mut().expect("chapters") {
         let Some(items) = chapter["items"].as_array_mut() else {

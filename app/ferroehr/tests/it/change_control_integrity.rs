@@ -252,6 +252,7 @@ async fn an_imported_version_naming_rows_not_stored_is_refused() {
             other_input_version_uids: &[],
             contribution_id: Uuid::now_v7(),
             commit_audit_id: Uuid::now_v7(),
+            template_id: None,
             signature: None,
             wrapped_original: &wrapped,
             body: None,

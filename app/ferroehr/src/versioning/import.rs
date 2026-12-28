@@ -37,7 +37,7 @@
               verification"
 )]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 use sqlx::PgConnection;
@@ -52,6 +52,7 @@ use crate::storage::render::Decomposed;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::latest::{Place, made_in_order};
 use crate::versioning::object_version_id::{TreeId, object_version_id};
+use crate::versioning::stated::{keep_names, named_by};
 use crate::versioning::{Kind, SigningCtx};
 
 /// A lineage key: the trunk (`("", 0, 0)`) or one specific branch of one system
@@ -553,8 +554,8 @@ async fn import_one_version(
     // The content, decomposed once: the node rows to write AND — through
     // `reassemble` — the exact bytes a later read will serve.
     let version_uid = object_version_id(cursor.vo_id, &version.creating_system_id, version.tree);
-    // NOTE: an imported row carries no `template_id`, so the root's header is
-    // slimmed against none.
+    // NOTE: our own design, a copied root keeps its whole header in its row, as every
+    // earlier import wrote it, and the version names the template beside it.
     let root = RootIdentity {
         version_uid: &version_uid,
         template_id: None,
@@ -617,6 +618,7 @@ async fn import_one_version(
             other_input_version_uids: &version.other_input_version_uids,
             contribution_id: act.contribution_id,
             commit_audit_id: act.contribution_commit_audit_id,
+            template_id: named_by(cursor.kind, &version.data),
             signature: signature.as_deref(),
             wrapped_original: &wrapped_original,
             body: (!served.is_null()).then_some(&served),
@@ -692,6 +694,14 @@ async fn commit_import_scoped(
         containers.iter().map(|container| container.vo_id),
     )
     .await?;
+    let stated: BTreeSet<&str> = containers
+        .iter()
+        .flat_map(|container| {
+            let versions = container.versions.iter();
+            versions.filter_map(|version| named_by(container.kind, &version.data))
+        })
+        .collect();
+    keep_names(tx, &stated).await?;
     // The DATABASE transaction timestamp anchors the whole import's temporal
     // chain, never the app clock: under skew an app-clock base could close an
     // open lineage before that row's lower bound. This ONE audit row is the

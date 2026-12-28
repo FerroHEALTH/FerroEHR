@@ -33,6 +33,7 @@ use crate::versioning::Kind;
 use crate::versioning::import::{ImportContainer, ImportVersion};
 use crate::versioning::lifecycle::state;
 use crate::versioning::notice::ImportNotices;
+use crate::versioning::stated::stated_template;
 use openehr_base::validate::InvariantViolation;
 use openehr_rm::v1_2::ehr_extract::common::extract::Extract;
 
@@ -196,7 +197,7 @@ impl FerroEhrService {
                     "{}::{}::{}",
                     container.vo_id, version.creating_system_id, version.tree
                 );
-                let template_id = template_of(&version.data);
+                let template_id = stated_template(&version.data).map(str::to_owned);
                 let outcome = self
                     .composition_outcome(&version.data, template_id.as_deref(), version)
                     .await?;
@@ -240,13 +241,6 @@ impl FerroEhrService {
             Err(e) => Err(e),
         }
     }
-}
-
-/// The template a composition's `data` names.
-pub(super) fn template_of(data: &Value) -> Option<String> {
-    data.pointer("/archetype_details/template_id/value")
-        .and_then(Value::as_str)
-        .map(str::to_owned)
 }
 
 /// The subject the head `EHR_STATUS` version of `containers` names, as its

@@ -219,6 +219,8 @@ pub enum VoHead {
     /// `episodes` — the keys of the episodes of care the latest version is placed
     /// in; `NULL` when it is placed in none (#6413).
     Episodes,
+    /// `lifecycle_state` — the lifecycle state of the latest version.
+    LifecycleState,
     /// `restricted_at` — when restriction of processing was recorded for this
     /// object; `NULL` = unrestricted.
     RestrictedAt,

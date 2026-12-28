@@ -6,7 +6,9 @@
 //!
 //! `FOLDER.items` names versioned objects by reference (RM common
 //! `folder.adoc`), so a reference to an object the access decision withholds
-//! would name it. A read leaves such a reference out. The caller then writes
+//! would name it. A read leaves such a reference out, and beside it each
+//! `local` one that names no object of this store, so that the two read alike
+//! and an answer does not tell whether an object is here. The caller then writes
 //! a tree without it, so the commit puts each one back where the stored tree
 //! holds it: in the folder of the same `uid`, else of the same name and
 //! `archetype_node_id` under the same parent, else in the nearest ancestor
@@ -31,7 +33,7 @@ use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
-use crate::storage::access_facts::hidden_objects;
+use crate::storage::access_facts::{Unread, unread_objects};
 use crate::storage::version_repo::folder::current_body;
 use crate::system_log::access_context::access_delay_enforced_on;
 use crate::system_log::event::{AuditEvent, EventActionCode};
@@ -51,8 +53,8 @@ pub(in crate::service) const UNSIGNED: &str = "directory-signature-not-stored";
 pub(in crate::service) struct Kept {
     /// The stored tree, `None` for one that holds no hidden reference.
     stored: Option<Value>,
-    /// The objects the stored tree names that the caller may not read.
-    hidden: BTreeSet<VoId>,
+    /// The objects the stored tree names that the caller does not read.
+    unread: Unread,
 }
 
 impl Kept {
@@ -73,7 +75,7 @@ impl Kept {
         };
         let incomplete = matches!(body, Body::Canonical(_));
         let mut tree = body.into_canonical();
-        let unsigned = put_back(stored, &mut tree, &self.hidden) && signature.take().is_some();
+        let unsigned = put_back(stored, &mut tree, &self.unread) && signature.take().is_some();
         let body = crate::versioning::body::decoded(Kind::Folder, tree, incomplete)?;
         Ok((body, unsigned))
     }
@@ -99,7 +101,7 @@ impl FerroEhrService {
     }
 
     /// Leaves out of `folder`, a `FOLDER` of `ehr_id`, every reference to an
-    /// object the running request may not read; whether there was one.
+    /// object the running request may not read, or to none; whether there was one.
     ///
     /// # Errors
     /// As [`Self::judged_by_object`], and the read of the objects.
@@ -116,8 +118,8 @@ impl FerroEhrService {
             return Ok(false);
         }
         let mut conn = acquire(&self.pool).await?;
-        let hidden = hidden_objects(&mut conn, &named).await?;
-        Ok(leave_out(folder, &hidden))
+        let unread = unread_objects(&mut conn, &named).await?;
+        Ok(leave_out(folder, &unread))
     }
 
     /// [`Self::leave_hidden_out`] of `version`, a resolved `VERSION` of
@@ -199,9 +201,18 @@ impl FerroEhrService {
         for ehr_id in ehrs {
             self.ehr_verdict(&access, ehr_id).await?;
         }
-        let hidden = hidden_objects(&mut *acquire(&self.pool).await?, &named).await?;
+        let mut unread = unread_objects(&mut *acquire(&self.pool).await?, &named).await?;
+        // A cell does not say whose EHR it is of, so one that is judged by the object
+        // decides for all the answer serves.
+        let mut by_object = result.ehrs_unnamed;
+        for (ehr, _) in &result.served_ehrs {
+            by_object = by_object || self.judged_by_object(EhrId(*ehr)).await?;
+        }
+        if !by_object {
+            unread.unknown.clear();
+        }
         for (row, column, mut tree) in trees {
-            if leave_out(&mut tree, &hidden)
+            if leave_out(&mut tree, &unread)
                 && let Some(cell) = result
                     .rows
                     .get_mut(row)
@@ -214,7 +225,8 @@ impl FerroEhrService {
     }
 
     /// What a write of the stored `FOLDER` `vo_id` keeps, judged on the
-    /// write's own connection.
+    /// write's own connection, for a caller whose access is decided per object
+    /// ([`Self::judged_by_object`]).
     ///
     /// # Errors
     /// The read of the stored tree or of the objects it names.
@@ -232,10 +244,10 @@ impl FerroEhrService {
         if asked.is_empty() {
             return Ok(Kept::default());
         }
-        let hidden = hidden_objects(conn, &asked).await?;
+        let unread = unread_objects(conn, &asked).await?;
         Ok(Kept {
-            stored: stored.filter(|_| !hidden.is_empty()),
-            hidden,
+            stored: stored.filter(|_| unread != Unread::default()),
+            unread,
         })
     }
 }
@@ -298,14 +310,14 @@ fn collect(folder: &Value, found: &mut BTreeSet<VoId>) {
     }
 }
 
-/// Removes every reference to an object of `hidden` from the tree `folder`,
-/// and answers whether it held one. A folder left with no reference carries
+/// Removes every reference `unread` covers from the tree `folder`, and answers
+/// whether it held one. A folder left with no reference carries
 /// no `items`, as one that never had any.
-fn leave_out(folder: &mut Value, hidden: &BTreeSet<VoId>) -> bool {
+fn leave_out(folder: &mut Value, unread: &Unread) -> bool {
     let mut left_out = false;
     if let Some(items) = folder.get_mut("items").and_then(Value::as_array_mut) {
         let before = items.len();
-        items.retain(|item| !target(item).is_some_and(|id| hidden.contains(&id)));
+        items.retain(|item| !unread_by(item, unread));
         left_out = items.len() != before;
         if left_out
             && items.is_empty()
@@ -316,26 +328,21 @@ fn leave_out(folder: &mut Value, hidden: &BTreeSet<VoId>) -> bool {
     }
     if let Some(subs) = folder.get_mut("folders").and_then(Value::as_array_mut) {
         for sub in subs {
-            left_out |= leave_out(sub, hidden);
+            left_out |= leave_out(sub, unread);
         }
     }
     left_out
 }
 
-/// Puts every reference to an object of `hidden` the tree `stored` holds back
-/// into the tree `sent`, and answers whether there was one.
-fn put_back(stored: &Value, sent: &mut Value, hidden: &BTreeSet<VoId>) -> bool {
-    put_folder_back(stored, &[], sent, hidden)
+/// Puts every reference `unread` covers that the tree `stored` holds back into
+/// the tree `sent`, and answers whether there was one.
+fn put_back(stored: &Value, sent: &mut Value, unread: &Unread) -> bool {
+    put_folder_back(stored, &[], sent, unread)
 }
 
 /// Puts the hidden references of the stored `folder` back into the folder of
 /// `tree` at `place`, then those of its sub-folders; whether there was one.
-fn put_folder_back(
-    folder: &Value,
-    place: &[usize],
-    tree: &mut Value,
-    hidden: &BTreeSet<VoId>,
-) -> bool {
+fn put_folder_back(folder: &Value, place: &[usize], tree: &mut Value, unread: &Unread) -> bool {
     let mut put = false;
     let mut at = 0;
     for item in items(folder) {
@@ -345,7 +352,7 @@ fn put_folder_back(
         };
         if let Some(found) = present(tree) {
             at = found.saturating_add(1);
-        } else if target(item).is_some_and(|id| hidden.contains(&id)) {
+        } else if unread_by(item, unread) {
             insert(tree, place, at, item.clone());
             put = true;
             at = at.saturating_add(1);
@@ -354,7 +361,7 @@ fn put_folder_back(
     for sub in folders(folder) {
         let matched = match_of(sub, place, tree);
         let place = matched.as_deref().unwrap_or(place);
-        put |= put_folder_back(sub, place, tree, hidden);
+        put |= put_folder_back(sub, place, tree, unread);
     }
     put
 }
@@ -451,6 +458,16 @@ fn uid(folder: &Value) -> Option<&str> {
     folder.pointer("/uid/value").and_then(Value::as_str)
 }
 
+/// Whether `item`, an `OBJECT_REF`, names an object of `unread`: a hidden one in
+/// whatever namespace, and an unknown one as `local`, since a reference into
+/// another namespace names nothing this store would hold (BASE base types
+/// `object_ref.adoc`).
+fn unread_by(item: &Value, unread: &Unread) -> bool {
+    let local = item.get("namespace").and_then(Value::as_str) == Some("local");
+    target(item)
+        .is_some_and(|id| unread.hidden.contains(&id) || local && unread.unknown.contains(&id))
+}
+
 /// The versioned object whose uid `item`, an `OBJECT_REF`, holds, whatever
 /// namespace it names: the uid alone gives a hidden object away. `None` for a
 /// reference with no uid.
@@ -505,8 +522,11 @@ mod tests {
         )
     }
 
-    fn hidden() -> BTreeSet<VoId> {
-        [2, 4, 6, 8, 10].map(vo).into()
+    fn hidden() -> Unread {
+        Unread {
+            hidden: [2, 4, 6, 8, 10].map(vo).into(),
+            unknown: BTreeSet::new(),
+        }
     }
 
     /// `stored` as a caller reads it.
@@ -607,6 +627,23 @@ mod tests {
         let sent = folder("root", &[], &[with_uid(folder("a", &[], &[]), "f-2")]);
         let tree = written(&stored, &sent);
         assert_eq!(items(&tree), [item(2)], "it goes to the parent");
+    }
+
+    /// A hidden object and one the store does not hold are left out and put back
+    /// alike; a reference into another namespace stays.
+    #[test]
+    fn an_unknown_local_object_reads_as_a_hidden_one() {
+        let unread = Unread {
+            hidden: [2].map(vo).into(),
+            unknown: [4, 6].map(vo).into(),
+        };
+        let mut stored = folder("root", &[2, 4, 6, 1], &[]);
+        stored["items"][2]["namespace"] = json!("elsewhere.example");
+        let mut read = stored.clone();
+        assert!(leave_out(&mut read, &unread));
+        assert_eq!(named(&read), [1, 6].map(vo));
+        assert!(put_back(&stored, &mut read, &unread));
+        assert_eq!(read, stored);
     }
 
     #[test]

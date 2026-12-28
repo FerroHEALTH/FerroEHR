@@ -147,6 +147,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "usage_report_window",
             "version",
             "version_notice",
+            "version_without_template",
             "vo_attestation",
             "vo_head",
         ]

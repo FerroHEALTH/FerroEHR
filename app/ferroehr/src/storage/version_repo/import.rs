@@ -29,8 +29,7 @@ use crate::storage::version_repo::optional_json_array;
 use crate::versioning::latest::{Stored, added_last};
 use crate::versioning::object_version_id::TreeId;
 
-/// One `version` row to insert — the import analogue of the local commit row,
-/// carrying no `template_id`.
+/// One `version` row to insert — the import analogue of the local commit row.
 ///
 /// Its `committed_at` is the `time_committed` of the audit it names, the local
 /// act of committal (master06 §Copying), so every version of one import has one.
@@ -69,6 +68,10 @@ pub struct ImportedVersionRow<'a> {
     pub contribution_id: Uuid,
     /// The LOCAL import act's `AUDIT_DETAILS` row.
     pub commit_audit_id: Uuid,
+    /// The template a COMPOSITION states, held by this server or not (else
+    /// `None`); [`crate::storage::template_repo::name_stated_templates`] keeps
+    /// the name first.
+    pub template_id: Option<&'a str>,
     /// The `IMPORTED_VERSION` wrapper's own `VERSION.signature` (0..1) —
     /// server-generated over the wrapper when signing is on, else `None`.
     pub signature: Option<&'a str>,
@@ -81,7 +84,7 @@ pub struct ImportedVersionRow<'a> {
 }
 
 /// Insert one imported `version` row at the time of its commit audit
-/// (master06 §Copying). Stores `template_id = NULL`.
+/// (master06 §Copying).
 ///
 /// # Errors
 /// Returns [`StorageError::DanglingReference`] when the row's CONTRIBUTION or
@@ -111,7 +114,7 @@ pub async fn insert_imported_vo_version(
           other_input_version_uids, contribution_id, commit_audit_id, template_id, signature, \
           signature_client_supplied, wrapped_original, body, origins, lifecycle_state_text) \
          SELECT $1, $2, $3, $4, $5, $6, $7, a.time_committed, \
-                $8, $9, $10, $11, $12, a.id, NULL, $14, false, $15, $16, $17, $18 \
+                $8, $9, $10, $11, $12, a.id, $19, $14, false, $15, $16, $17, $18 \
            FROM commit_audit_facts a \
           WHERE a.id = $13 AND EXISTS (SELECT 1 FROM contribution WHERE id = $12)",
         )
@@ -141,6 +144,7 @@ pub async fn insert_imported_vo_version(
             .map(|set| serde_json::json!(set)),
     )
     .bind(row.lifecycle_state_text)
+    .bind(row.template_id)
     .execute(&mut *tx)
     .await?;
     if written.rows_affected() == 0 {
@@ -153,11 +157,9 @@ pub async fn insert_imported_vo_version(
 
 /// One `version` row to re-persist **verbatim** during an archive load.
 ///
-/// The stored columns (`template_id`, `creating_system_id`) are preserved
-/// exactly as dumped (the dump/load round-trip; no openEHR spec governs the
-/// archive), and its `committed_at` is the `time_committed` of the audit it
-/// names, loaded before it. Unlike [`ImportedVersionRow`] it keeps
-/// `template_id`.
+/// The stored columns are preserved exactly as dumped (the dump/load
+/// round-trip; no openEHR spec governs the archive), and its `committed_at` is
+/// the `time_committed` of the audit it names, loaded before it.
 #[derive(Debug)]
 pub struct VerbatimVersionRow<'a> {
     /// The versioned object's id.
@@ -187,7 +189,8 @@ pub struct VerbatimVersionRow<'a> {
     pub contribution_id: Uuid,
     /// This version's own `AUDIT_DETAILS` row.
     pub commit_audit_id: Uuid,
-    /// The OPT `template_id` a COMPOSITION was committed against (else `None`).
+    /// The OPT `template_id` a COMPOSITION was committed against, or states where
+    /// the archive leaves the column empty (else `None`).
     pub template_id: Option<&'a str>,
     /// `VERSION.signature` (0..1), opaque radix-64.
     pub signature: Option<&'a str>,
@@ -486,7 +489,13 @@ pub async fn sync_heads(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), St
              trunk_head_sys_version, trunk_head_content_key, lifecycle_state, template_id, \
              root_archetype, episodes, committed_at) \
          SELECT a.vo_id, t.kind, t.ehr_id, t.tier, a.head_sys_version, t.sys_version, \
-                t.content_key, t.lifecycle_state, t.template_id, \
+                t.content_key, t.lifecycle_state, \
+                CASE WHEN t.template_id IS NULL AND t.kind = 'COMPOSITION' \
+                      AND t.lifecycle_state <> '523' THEN ( \
+                    SELECT p.template_id FROM version p WHERE p.vo_id = a.vo_id \
+                      AND p.sys_version < t.sys_version AND p.template_id IS NOT NULL \
+                    ORDER BY p.sys_version DESC LIMIT 1 \
+                ) ELSE t.template_id END, \
                 (SELECT COALESCE(n.data ->> 'archetype_node_id', \
                                  ext.node_archetype_node_id(n.archetype, n.rm_version)) \
                  FROM node n WHERE n.tier = t.tier AND n.vo_id = a.vo_id \

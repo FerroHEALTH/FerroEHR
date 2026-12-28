@@ -59,6 +59,7 @@ pub(crate) mod profile;
 pub(crate) mod read;
 pub(crate) mod restriction;
 pub mod signature;
+pub(crate) mod stated;
 pub(crate) mod system;
 pub mod tree;
 pub(crate) mod wire;

@@ -46,7 +46,7 @@ fn modify_contribution(data: &Value, preceding: &str) -> Value {
 /// A whole-EHR, ALL-versions `EXTRACT_SPEC` (RM `ehr_extract` master04
 /// `EXTRACT_VERSION_SPEC.include_all_versions`) — the full-tree copy the
 /// latest-only `export_ehrs` deliberately is not.
-fn all_versions_spec(ehr: ferroehr::ids::EhrId) -> Value {
+pub(crate) fn all_versions_spec(ehr: ferroehr::ids::EhrId) -> Value {
     json!({
         "_type": "EXTRACT_SPEC",
         "version_spec": {

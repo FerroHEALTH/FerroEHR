@@ -32,6 +32,7 @@
 mod aql_named_statements;
 mod aql_render_differential;
 mod attested_care_http;
+mod booting;
 mod canonical_json_literals;
 mod cold_start_burst;
 mod cold_start_pools;
@@ -186,6 +187,7 @@ mod server_tls_ml_dsa;
 mod service_query;
 mod smart_delete_http;
 mod smart_http;
+mod smart_imported_http;
 mod smart_metadata_file;
 mod smart_query_scopes_http;
 mod spec_profile_http;

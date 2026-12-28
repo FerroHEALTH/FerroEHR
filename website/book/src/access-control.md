@@ -232,16 +232,27 @@ below say when each step applies.
   covers: objects, templates, root archetypes, categories (through the
   [category map](audit.md)), sensitivities, origins and commit time. One
   level of `exceptions` of the opposite effect narrows it.
-- **A composition is judged as its latest version is.** An update may name
-  another template than the version before it, and a rule on a template then
-  follows the latest one, for the earlier versions too. Name both templates
-  in a rule when you move records to a new version of a template, or name the
-  root archetype, which no update changes. An update is judged on the version
-  it replaces and on the one it writes.
 - **A fact that cannot be read never opens data.** A `time_validity` bound
   with no offset, or a commit with no recorded origin, is read as covered by
   a deny and not by a permit, and so is a purpose the request does not
   declare, against a directive of the person.
+- **Each version is judged by what it states itself.** An object can hold versions
+  of several templates, archetypes, origins or episodes of care, and an update may name
+  another template than the version before it. An earlier version is served when a
+  rule admits both it and the latest version, so a rule that permits by template has
+  to name both, or the root archetype, which no update changes. An update is judged
+  on the version it replaces and on the one it writes. The versions of a deleted
+  object are judged by the content it held last, and its deletion too, so a caller
+  narrowed to an episode still sees the deletions of that episode. A rule on commit
+  time reads the time of that version, and for a deletion the time of what it
+  deleted. A draft that states no template yet is judged
+  by the last one stated before it, and no rule on a template covers a composition
+  that never stated one.
+- **What a `FOLDER` refers to and the caller may not read is left out of it.** Where a
+  rule admits some objects of an EHR and refuses others, a `local` reference to an
+  object this server does not hold is left out too, so an answer does not tell whether
+  an object is there. The caller's update of the folder keeps both, so such a caller
+  cannot take a reference out that they do not see.
 - **A purpose is declared.** The caller states the purpose, and the access
   policy's `purpose_required` refuses a request without one at step 4. A
   controller rule's `purposes` therefore match only a purpose the request

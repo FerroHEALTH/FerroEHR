@@ -36,8 +36,9 @@
 //! `version`, `node`, `ehr_folder` (the `EHR.folders` membership rows — RM
 //! ehr master04 §Folders), `item_tag`, and any archive markers. Global
 //! DEFINITION artefacts (templates via `version.template_id`, `stored_query`)
-//! and demographic parties are not carried; a `COMPOSITION` referencing an
-//! absent template fails its FK on load and is reported per EHR.
+//! and demographic parties are not carried; a `COMPOSITION` committed against an
+//! absent template is refused on load and reported per EHR, and one the archived
+//! system had imported loads under the name it states.
 //!
 //! Load re-persists each EHR verbatim (preserved ids and times) through the same
 //! codec, so a read after load reassembles byte-equal canonical JSON, and it
@@ -1509,6 +1510,9 @@ async fn load_versions(
             crate::versioning::episode::placed(&v.body)?;
         }
     }
+    if ehr_id.is_some() {
+        named_templates::keep_templates(tx, &versions).await?;
+    }
     let rows: Vec<version_repo::import::VerbatimVersionRow<'_>> = versions
         .iter()
         .map(|v| version_repo::import::VerbatimVersionRow {
@@ -1525,7 +1529,7 @@ async fn load_versions(
             lifecycle_state_text: v.lifecycle_state_text.as_deref(),
             contribution_id: v.contribution_id,
             commit_audit_id: v.commit_audit_id,
-            template_id: v.template_id.as_deref(),
+            template_id: named_templates::named_template(v),
             signature: v.signature.as_deref(),
             signature_client_supplied: v.signature_client_supplied,
             creating_system_id: &v.creating_system_id,
@@ -1575,6 +1579,7 @@ mod blobs;
 mod demographic_load;
 mod export;
 mod heads;
+mod named_templates;
 mod one_at_a_time;
 mod references;
 #[cfg(test)]

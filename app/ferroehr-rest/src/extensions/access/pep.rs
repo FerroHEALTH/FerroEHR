@@ -21,6 +21,7 @@ use crate::api::operation::{CompositionGate, Operation, Verb, operation};
 use openehr_its::rest::runtime::ApiError;
 
 use ferroehr::error::ServiceError;
+use ferroehr::ids::VoId;
 use ferroehr::service::ehr::scope::ScopeJudge;
 use ferroehr::system_log::categories::{AccessedContent, ContentIds};
 
@@ -149,9 +150,9 @@ pub(crate) async fn pre_check(
 ///
 /// The update commits only on the version `If-Match` names, and a stored
 /// version keeps its template, so nothing moves between this read and the
-/// commit. A scope over every template reads nothing. A version the store
-/// does not hold, or that names no template, is left to the update's own
-/// `404` and `412`.
+/// commit. A scope over every template reads nothing, and only such a scope
+/// covers a version of no known template, as on a read and a delete. A
+/// version the store does not hold is left to the update's own `404` and `412`.
 async fn followed_template_covered(
     state: &AppState,
     principal: &Principal,
@@ -168,9 +169,16 @@ async fn followed_template_covered(
     let Ok(followed) = require_if_match(followed) else {
         return Ok(());
     };
-    let stored = composition_template_of(state, principal, Some(followed.value())).await?;
-    match stored.as_deref() {
-        Some(stored) if Some(stored) != named => smart_composition(principal, op, Some(stored)),
+    let (vo_id, version) = addressed(principal, followed.value())?;
+    let stored = state
+        .backend()
+        .stored_template(vo_id, version.as_deref())
+        .await
+        .map_err(|e| lookup_error(principal, "resolve the composition template", &e))?;
+    match stored {
+        Some(stored) if stored.as_deref() != named => {
+            smart_composition(principal, op, stored.as_deref())
+        }
         _ => Ok(()),
     }
 }
@@ -341,6 +349,16 @@ fn scope_refusal(principal: &Principal) -> Response {
     resp
 }
 
+/// The object `uid` names, and its version when it names one.
+fn addressed(principal: &Principal, uid: &str) -> Result<(VoId, Option<String>), Response> {
+    let decoded = parse_uid_based_id(uid)
+        .map_err(|e| forbidden(principal, &format!("unaddressable resource id: {e}")))?;
+    let version = decoded
+        .version
+        .map(|ovid| ovid.version_tree_id().value().to_owned());
+    Ok((decoded.vo_id, version))
+}
+
 /// Returns the template of the COMPOSITION version `uid` names, read from the
 /// store, or `None` when the request names no version.
 async fn composition_template_of(
@@ -351,14 +369,10 @@ async fn composition_template_of(
     let Some(uid) = uid else {
         return Ok(None);
     };
-    let decoded = parse_uid_based_id(uid)
-        .map_err(|e| forbidden(principal, &format!("unaddressable resource id: {e}")))?;
-    let version = decoded
-        .version
-        .map(|ovid| ovid.version_tree_id().value().to_owned());
+    let (vo_id, version) = addressed(principal, uid)?;
     state
         .backend()
-        .template_of_version(decoded.vo_id, version.as_deref())
+        .template_of_version(vo_id, version.as_deref())
         .await
         .map_err(|e| lookup_error(principal, "resolve the composition template", &e))
 }

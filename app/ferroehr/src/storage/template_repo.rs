@@ -3,12 +3,17 @@
 
 //! Row I/O for `template_store`, the OPT 1.4 operational templates keyed by
 //! their wire `template_id`, and for `template_ref`, the registry of every
-//! template address a committed version may name.
+//! template address a stored version names.
+//!
+//! The registry holds the provisioned addresses, which a commit may name, and
+//! those a copied composition states that this server does not hold.
 //!
 //! Identity is case-insensitive while storage is case-preserving (BASE
 //! `master05-identification_package.adoc` §Composite Identifiers and Case), so
 //! every lookup compares `lower(template_id) = lower($1)`. No openEHR spec
 //! governs the SQL: our own design.
+
+use std::collections::BTreeSet;
 
 use sqlx::{PgConnection, PgPool, Row as _};
 
@@ -164,14 +169,16 @@ pub async fn template_exists(pool: &PgPool, template_id: &str) -> Result<bool, S
     Ok(row.try_get("present")?)
 }
 
-/// Whether `template_id` is registered in `template_ref`, compared
-/// case-insensitively: an address a committed version may name.
+/// Whether `template_id` is provisioned in `template_ref`, compared
+/// case-insensitively: an address a committed version may name, which one only a
+/// copied composition states is not.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn template_ref_exists(pool: &PgPool, template_id: &str) -> Result<bool, StorageError> {
     Ok(sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM template_ref WHERE lower(template_id) = lower($1))",
+        "SELECT EXISTS(SELECT 1 FROM template_ref \
+         WHERE lower(template_id) = lower($1) AND provisioned)",
     )
     .bind(template_id)
     .fetch_one(&mut *acquire(pool).await?)
@@ -197,22 +204,23 @@ pub async fn list_templates(pool: &PgPool) -> Result<Vec<TemplateRow>, StorageEr
 /// commits, and every replica's registered-template copy listens on (#5775).
 pub const CHANNEL: &str = "ferroehr_template_ref";
 
-/// Every registered template address, lower-cased.
+/// Every provisioned template address, lower-cased.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-pub async fn registered_template_ids(
-    pool: &PgPool,
-) -> Result<std::collections::BTreeSet<String>, StorageError> {
-    let ids: Vec<String> = sqlx::query_scalar("SELECT lower(template_id) FROM template_ref")
-        .fetch_all(&mut *acquire(pool).await?)
-        .await?;
+pub async fn registered_template_ids(pool: &PgPool) -> Result<BTreeSet<String>, StorageError> {
+    let ids: Vec<String> =
+        sqlx::query_scalar("SELECT lower(template_id) FROM template_ref WHERE provisioned")
+            .fetch_all(&mut *acquire(pool).await?)
+            .await?;
     Ok(ids.into_iter().collect())
 }
 
 /// Register `template_id` in `template_ref`, the target of the
-/// `version.template_id` foreign key; an address already registered by
-/// either template dialect stays as it is.
+/// `version.template_id` foreign key.
+///
+/// An address already registered by either template dialect stays as it is, and
+/// one a copied composition stated is provisioned from now on.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -223,13 +231,88 @@ pub async fn register_template_ref(
     // NOTE: PostgreSQL 18 NOTIFY (sql-notify) delivers at commit, to every listening replica.
     sqlx::query(
         "WITH r AS (INSERT INTO template_ref (template_id) VALUES ($1) \
-         ON CONFLICT DO NOTHING RETURNING 1) SELECT pg_notify($2, '') FROM r",
+         ON CONFLICT (template_id) DO UPDATE SET provisioned = true \
+         WHERE NOT template_ref.provisioned RETURNING 1) SELECT pg_notify($2, '') FROM r",
     )
     .bind(template_id)
     .bind(CHANNEL)
     .execute(tx)
     .await?;
     Ok(())
+}
+
+/// The longest template name a copied composition may state, in bytes: an index
+/// entry holds at most about a third of a page, 2704 bytes (`PostgreSQL` 18,
+/// "B-Tree Indexes"), and the column is indexed.
+pub(crate) const MAX_STATED_BYTES: usize = 2048;
+
+/// Keeps `names`, which copied compositions state, in `template_ref`, so
+/// `version.template_id` can name them; one this server provisions stays
+/// provisioned, and any other is not taken for a template of this server.
+///
+/// The names go in by their order, so two imports never wait for each other.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(crate) async fn name_stated_templates(
+    tx: &mut PgConnection,
+    names: &BTreeSet<&str>,
+) -> Result<(), StorageError> {
+    if names.is_empty() {
+        return Ok(());
+    }
+    sqlx::query(
+        "INSERT INTO template_ref (template_id, provisioned) \
+         SELECT s.name, false FROM unnest($1::text[]) WITH ORDINALITY AS s(name, place) \
+         ORDER BY s.place ON CONFLICT DO NOTHING",
+    )
+    .bind(names.iter().copied().collect::<Vec<&str>>())
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
+/// Marks as provisioned every name of `template_ref` a definition of this server
+/// provides.
+///
+/// A replica of an earlier release registers an uploaded template without the mark,
+/// and leaves the name of one a copied composition stated as it is.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(crate) async fn provision_held_templates(conn: &mut PgConnection) -> Result<(), StorageError> {
+    sqlx::query(
+        "UPDATE template_ref r SET provisioned = true WHERE NOT r.provisioned \
+         AND (EXISTS (SELECT 1 FROM template_store t \
+                      WHERE lower(t.template_id) = lower(r.template_id)) \
+              OR EXISTS (SELECT 1 FROM adl2_artefact a WHERE lower(a.hrid) = lower(r.template_id) \
+                         AND a.kind IN ('template', 'operational_template')))",
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// The first of `names` that `template_ref` does not hold as provisioned.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(crate) async fn first_unprovisioned(
+    tx: &mut PgConnection,
+    names: &BTreeSet<&str>,
+) -> Result<Option<String>, StorageError> {
+    if names.is_empty() {
+        return Ok(None);
+    }
+    Ok(sqlx::query_scalar(
+        "SELECT s.name FROM unnest($1::text[]) AS s(name) \
+         WHERE NOT EXISTS (SELECT 1 FROM template_ref r \
+                           WHERE r.template_id = s.name AND r.provisioned) \
+         ORDER BY s.name LIMIT 1",
+    )
+    .bind(names.iter().copied().collect::<Vec<&str>>())
+    .fetch_optional(tx)
+    .await?)
 }
 
 /// Deregister `template_id` from `template_ref` unless an OPT 1.4 template or

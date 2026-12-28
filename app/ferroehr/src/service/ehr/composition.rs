@@ -549,6 +549,20 @@ impl FerroEhrService {
         vo_id: VoId,
         version: Option<&str>,
     ) -> Result<Option<String>, ServiceError> {
+        Ok(self.stored_template(vo_id, version).await?.flatten())
+    }
+
+    /// The template [`Self::template_of_version`] reads: the outer `None` for a
+    /// version the store does not hold, the inner one for a logical delete and for a
+    /// version that states no template after none that does.
+    ///
+    /// # Errors
+    /// As [`Self::template_of_version`].
+    pub async fn stored_template(
+        &self,
+        vo_id: VoId,
+        version: Option<&str>,
+    ) -> Result<Option<Option<String>>, ServiceError> {
         // One scalar read of the promoted `version.template_id` column —
         // this resolver runs per authorization check, so it must never pay a
         // node reassembly.
@@ -558,8 +572,7 @@ impl FerroEhrService {
             vo_id,
             tree.map(TreeId::columns),
         )
-        .await?
-        .flatten())
+        .await?)
     }
 
     /// `delete_composition`: commits a

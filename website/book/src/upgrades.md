@@ -141,6 +141,21 @@ How to move a running deployment to a new release, and how long a release is sup
   operation now shows its request (`XrequestId`), for the records already stored too.
   A search by `entity.identifier` with that id finds the ones written since. Every
   search that found an older record still finds it.
+- **Every start names the template of the compositions whose rows name none.** The
+  import of an earlier candidate leaves that name out. The clinical migration `0034`
+  makes a list of such compositions, which the database keeps from then on. It holds
+  commits back for a moment. The migration `0035` puts the stored ones on the list:
+  it reads the versions once, and commits and reads go on beside it. A start then
+  fills the listed compositions before it serves a request, 200 in one transaction,
+  and logs how many versions it filled. A start that stops part way is gone on with
+  by the next one. In a rolling upgrade, an old replica's import is listed too:
+  restart one replica once the last old one has stopped, and it is filled.
+- **Run no `pg_dump` while the server upgrades.** A dump holds a lock on every table
+  until it ends. The migrations `0033` and `0034` wait for it, and commits wait behind
+  them. Take the backup first, let it end, then start the new release.
+- **A long first start needs no longer startup probe.** `/health/liveness` answers
+  `200` from the start of the boot, and `/health/readiness` answers `503` until the
+  migrations and the steps above are done.
 - **The chart's production overlay asks for a new Secret per cluster from
   v6.0.0-rc17 on.** The serving pod checks the schema on a login of its own, so that it
   no longer holds the migrator's. Before you upgrade with `values-production.yaml`,
