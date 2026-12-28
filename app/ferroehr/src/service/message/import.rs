@@ -74,7 +74,6 @@ use crate::party_binding::grants::operation::Operation;
 use crate::service::FerroEhrService;
 use crate::service::ehr::access_settings::check_written_settings;
 use crate::service::message::import_check::Imported;
-use crate::service::message::received::Received;
 use crate::storage::ehr_repo;
 use crate::versioning::Kind;
 use crate::versioning::audit::{change_type, change_type_code};
@@ -119,9 +118,8 @@ impl FerroEhrService {
     pub async fn import_ehr(
         &self,
         an_ehr_id: Option<EhrId>,
-        an_extract: impl Into<Received>,
+        an_extract: Extract,
     ) -> Result<Imported, ServiceError> {
-        let an_extract = an_extract.into();
         let (containers, parties) = self.admitted(&an_extract, Operation::ImportEhr).await?;
         self.check_imported_episodes(&containers, &parties, None)
             .await?;
@@ -129,7 +127,7 @@ impl FerroEhrService {
 
         let ehr_id = match an_ehr_id {
             Some(id) => id,
-            None => source_ehr_id(an_extract.extract())?,
+            None => source_ehr_id(&an_extract)?,
         };
         let checking = self.check_beside(&containers).await?;
 
@@ -212,9 +210,8 @@ impl FerroEhrService {
     pub async fn import_ehr_extract(
         &self,
         an_ehr_id: EhrId,
-        an_extract: impl Into<Received>,
+        an_extract: Extract,
     ) -> Result<ImportNotices, ServiceError> {
-        let an_extract = an_extract.into();
         self.admit_import_target(an_ehr_id).await?;
         let (containers, parties) = self
             .admitted(&an_extract, Operation::ImportEhrExtract)
@@ -386,10 +383,9 @@ pub(super) fn source_ehr_id(extract: &Extract) -> Result<EhrId, ServiceError> {
 /// An import lands in one EHR, so an extract carrying the chapters of more
 /// than one entity (`master04-common_package.adoc` §The Manifest) is refused.
 pub(super) fn parse_import_containers(
-    received: &Received,
+    extract: &Extract,
 ) -> Result<(Vec<ImportContainer>, Vec<ImportContainer>), ServiceError> {
-    let entity_chapters = received
-        .extract()
+    let entity_chapters = extract
         .chapters
         .iter()
         .flatten()
@@ -400,12 +396,12 @@ pub(super) fn parse_import_containers(
             "an import lands in one EHR; the extract carries {entity_chapters} entity chapters"
         )));
     }
+    let value = openehr_its::json::to_canonical_value(extract);
     let empty: Vec<Value> = Vec::new();
     let mut by_container: BTreeMap<VoId, ImportContainer> = BTreeMap::new();
     let mut parties: BTreeMap<VoId, ImportContainer> = BTreeMap::new();
 
-    for (chapter_index, chapter) in received
-        .canonical()
+    for (chapter_index, chapter) in value
         .get("chapters")
         .and_then(Value::as_array)
         .unwrap_or(&empty)

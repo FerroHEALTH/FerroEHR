@@ -248,42 +248,6 @@ async fn an_exported_extract_imports_unchanged() {
     assert_eq!(status, StatusCode::OK, "the imported EHR is readable");
 }
 
-/// RM common master06 §Incomplete Content: an extract that holds a draft is
-/// imported as any other (#8559), and one that states a member twice is refused.
-#[tokio::test]
-async fn an_exported_extract_with_a_draft_imports_unchanged() {
-    let (_source_pg, source) = common::test_router().await;
-    let ehr_id = create_ehr(&source).await;
-    let at = common::full(&format!("/ehr/{ehr_id}/ehr_status"));
-    let (_, headers, status) = common::send(&source, common::req("GET", &at).build()).await;
-    let mut draft: Value = serde_json::from_str(&status).expect("the status");
-    let members = draft.as_object_mut().expect("an object");
-    members.remove("subject");
-    members.remove("uid");
-    let put = common::req("PUT", &at)
-        .header("openehr-version", "lifecycle_state.code_string=\"553\"")
-        .if_match(format!("\"{}\"", common::etag_uid(&headers)))
-        .json(draft.to_string())
-        .build();
-    let (status, body) = send_body(&source, put).await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "the draft: {body}");
-    let (_, exported) = send_body(&source, get(&format!("/message/export/{ehr_id}"))).await;
-
-    let (_target_pg, target) = common::test_router().await;
-    let twice = exported.replacen('{', "{\"chapters\":[],", 1);
-    for (extract, answer) in [
-        (twice, StatusCode::BAD_REQUEST),
-        (exported, StatusCode::CREATED),
-    ] {
-        let import = post("/message/import", "application/json", extract);
-        let (status, body) = send_body(&target, import).await;
-        assert_eq!(status, answer, "{body}");
-    }
-    let (status, read) = common::send_json(&target, common::req("GET", &at).build()).await;
-    assert_eq!(status, StatusCode::OK, "{read}");
-    assert!(read.get("subject").is_none(), "nothing is made up: {read}");
-}
-
 /// The dry run of an import answers `200` with what the import would find and
 /// stores nothing: the exported EHR is still absent from the target (#7791).
 #[tokio::test]

@@ -11,7 +11,6 @@
 //!   parse a received `EXTRACT` and dispatch clone against append; the
 //!   `IMPORTED_VERSION` replay is [`crate::versioning`] (RM common master06
 //!   §Copying).
-//! - `received` — the `EXTRACT` an import takes, whose drafts may lack values.
 //!
 //! `import` reaches [`crate::versioning`]'s `commit_import` /
 //! `commit_demographic_import`, and `export` reaches its `original_version` /
@@ -32,7 +31,6 @@ mod import_beside;
 pub mod import_check;
 pub mod import_policy;
 mod import_singletons;
-pub mod received;
 
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};

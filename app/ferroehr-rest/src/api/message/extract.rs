@@ -38,7 +38,6 @@ use openehr_rm::v1_2::ehr_extract::common::extract_spec::ExtractSpec;
 
 use ferroehr::ids::EhrId;
 use ferroehr::service::message::import_check::CompositionOutcome;
-use ferroehr::service::message::received::Received;
 
 use crate::api::refusals::NoCredential;
 use crate::api::{RequestParts, guarded_handler};
@@ -523,19 +522,12 @@ pub(crate) async fn check_import(
 }
 
 /// Decode the request body as a canonical `EXTRACT` (JSON or XML, per the
-/// shared RM body negotiation). A canonical-JSON one may hold drafts that lack
-/// mandatory values ([`Received::with_drafts`]).
-fn read_extract(parts: &RequestParts) -> Result<Received, RestError> {
-    let (headers, body) = (&parts.headers, &parts.body);
-    Ok(negotiate::decode::rm_value::<Extract>(headers, body)
-        .map(Received::from)
-        .or_else(|refused| {
-            negotiate::decode::json_value(headers, body)
-                .and_then(|value| negotiate::decode::refuse_repeated_names(body).map(|()| value))
-                .ok()
-                .and_then(|value| Received::with_drafts(value).ok())
-                .ok_or(refused)
-        })?)
+/// shared RM body negotiation).
+fn read_extract(parts: &RequestParts) -> Result<Extract, RestError> {
+    Ok(negotiate::decode::rm_value::<Extract>(
+        &parts.headers,
+        &parts.body,
+    )?)
 }
 
 /// The OPTIONAL `ehr_id` query parameter of `import_ehr`.

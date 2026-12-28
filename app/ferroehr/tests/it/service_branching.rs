@@ -122,8 +122,7 @@ pub(crate) async fn import_foreign(
     let target = ferroehr::ids::EhrId(Uuid::now_v7());
     svc.import_ehr(
         Some(target),
-        openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&extract)
-            .expect("EXTRACT deserializes"),
+        openehr_its::json::from_canonical_value(&extract).expect("EXTRACT deserializes"),
     )
     .await
     .expect("import_ehr");
@@ -420,8 +419,7 @@ async fn a_version_tree_with_branches_reexports_and_reimports_whole() {
     third_svc
         .import_ehr(
             Some(third),
-            openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&exported)
-                .expect("EXTRACT"),
+            openehr_its::json::from_canonical_value(&exported).expect("EXTRACT"),
         )
         .await
         .expect("re-import of a branched, multi-system version tree");

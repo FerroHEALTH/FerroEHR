@@ -43,8 +43,6 @@ use crate::party_binding::grants::derive::GrantFacts;
 use crate::party_binding::grants::operation::{CREATING_SYSTEM, Operation};
 use crate::service::FerroEhrService;
 use crate::service::ehr::access_parties::Landing;
-use crate::service::ehr::status::SubjectColumns;
-use crate::service::message::received::Received;
 use crate::storage::access_projection::EhrSubject;
 use crate::versioning::Kind;
 use crate::versioning::import::ImportContainer;
@@ -88,7 +86,7 @@ impl FerroEhrService {
     /// The parse refusals of an extract and the [`Self::admit_import`] ones.
     pub(super) async fn admitted(
         &self,
-        extract: &Received,
+        extract: &openehr_rm::prelude::Extract,
         operation: Operation,
     ) -> Result<(Vec<ImportContainer>, Vec<ImportContainer>), ServiceError> {
         let (containers, parties) = super::import::parse_import_containers(extract)?;
@@ -132,8 +130,8 @@ impl FerroEhrService {
     /// episode that no care relationship of the EHR's subject names, in the
     /// demographic store or the extract's demographics chapter (draft access
     /// control package, Episodes of Care: declared episodes). The subject is
-    /// the one the import puts in force ([`imported_subject`]), else the target
-    /// EHR's; nothing is read when no version is placed.
+    /// the one the import's head `EHR_STATUS` names, else the target EHR's;
+    /// nothing is read when no version is placed.
     ///
     /// # Errors
     /// `422` naming the element for a malformed placement or an undeclared
@@ -153,16 +151,28 @@ impl FerroEhrService {
         if placed.is_empty() {
             return Ok(());
         }
-        let imported = imported_subject(containers).and_then(|(id, namespace)| {
-            // NOTE: RM EHR Extract IM §Creation Semantics, a `local` reference names a
-            // party of the extract's demographics chapter, held under its own container.
-            let namespace = if namespace == LOCAL {
-                self.grants.namespace().to_string()
-            } else {
-                namespace
-            };
-            EhrSubject::stored(Some(namespace), Some(id))
-        });
+        let imported = containers
+            .iter()
+            .filter(|c| c.kind == Kind::EhrStatus)
+            .filter_map(ImportContainer::head)
+            .find_map(|head| {
+                let at = |pointer: &str| {
+                    head.data
+                        .pointer(pointer)
+                        .and_then(Value::as_str)
+                        .map(str::to_owned)
+                };
+                // NOTE: RM EHR Extract IM §Creation Semantics, a `local` reference names a
+                // party of the extract's demographics chapter, held under its own container.
+                let namespace = at("/subject/external_ref/namespace").map(|ns| {
+                    if ns == LOCAL {
+                        self.grants.namespace().to_string()
+                    } else {
+                        ns
+                    }
+                });
+                EhrSubject::stored(namespace, at("/subject/external_ref/id/value"))
+            });
         let subject = match (imported, target) {
             (Some(subject), _) => Some(subject),
             (None, Some(ehr_id)) => {
@@ -395,20 +405,6 @@ fn imported_subjects(containers: &[ImportContainer]) -> BTreeSet<Option<String>>
                 .map(str::to_owned)
         })
         .collect()
-}
-
-/// The subject the `EHR_STATUS` among `containers` puts in force, as its
-/// `(id, namespace)`: that of the newest version that states one, since a draft
-/// that states none leaves the one before it
-/// ([`SubjectColumns`]). `None` for an anonymous record.
-pub(super) fn imported_subject(containers: &[ImportContainer]) -> Option<(String, String)> {
-    containers
-        .iter()
-        .filter(|container| container.kind == Kind::EhrStatus)
-        .flat_map(ImportContainer::newest_first)
-        .map(|version| SubjectColumns::of_canonical(&version.data))
-        .find(|status| status.states_subject)?
-        .subject
 }
 
 /// The namespace an EHR Extract writes the references to its demographics
