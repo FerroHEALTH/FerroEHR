@@ -687,11 +687,8 @@ fn a_page_that_states_no_value_writes_its_limit() {
         ] {
             ctx.limit = Some(limit);
             let page = prepared(&shapes, &ir, &Params::default(), &ctx);
-            assert!(
-                page.sql.contains(&format!(" LIMIT {limit}")),
-                "{}",
-                page.sql
-            );
+            let written = page.sql.rsplit(" LIMIT ").next().unwrap_or_default();
+            assert!(written.starts_with(&limit.to_string()), "{}", page.sql);
             assert_eq!(shapes.bound(), bound, "{aql}, limit {limit}");
         }
     }
