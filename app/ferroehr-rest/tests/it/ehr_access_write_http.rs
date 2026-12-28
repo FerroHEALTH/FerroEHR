@@ -315,3 +315,41 @@ async fn a_contribution_its_writer_may_not_read_is_answered_as_stored() {
     let (status, said) = send(&app, "GET", &uri, "nurse", None, None).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{said}");
 }
+
+/// The answer of a commit of the settings names the CONTRIBUTION in `ETag` and
+/// `Location`, and its body follows `Prefer` (ITS-REST overview
+/// `Requests_and_responses.md` §Representation details,
+/// `responses/201_CONTRIBUTION.yaml`).
+#[tokio::test]
+async fn the_answer_of_a_commit_follows_the_preference() {
+    let (_db, pool, _svc, app) = Box::pin(app()).await;
+    let (ehr, vo) = new_ehr(&app).await;
+    let root = common::basic_person(&pool, "root").await;
+    let access = ehr_access(&common::access_settings("open", &[root]));
+    let committer = crate::ehr_access_gate::committer("root");
+    let uri = format!("{BASE}/ehr/{ehr}/contribution");
+    for (preceding, prefer) in (1..).zip([
+        "return=minimal",
+        "return=identifier",
+        "return=representation",
+    ]) {
+        let set = contribution_of(&access, &version(&vo, preceding), &committer);
+        let request = common::req("POST", uri.clone())
+            .auth(credential("root"))
+            .header("Prefer", prefer)
+            .json(set.to_string())
+            .build();
+        let (status, headers, said) = common::send(&app, request).await;
+        assert_eq!(status, StatusCode::CREATED, "{prefer}: {said}");
+        assert_eq!(headers["preference-applied"], prefer);
+        let uid = common::etag_uid(&headers);
+        assert!(
+            headers[header::LOCATION]
+                .to_str()
+                .is_ok_and(|at| at.ends_with(&format!("{uri}/{uid}"))),
+            "{prefer}: {headers:?}"
+        );
+        assert_eq!(said.is_empty(), prefer == "return=minimal", "{said}");
+        assert!(said.is_empty() || said.contains(&uid), "{prefer}: {said}");
+    }
+}

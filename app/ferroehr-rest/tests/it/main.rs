@@ -189,6 +189,7 @@ mod smart_http;
 mod smart_metadata_file;
 mod smart_query_scopes_http;
 mod spec_profile_http;
+mod stale_if_match_http;
 mod statement_budget;
 mod stored_answer_http;
 mod stored_before_a_rule_http;
