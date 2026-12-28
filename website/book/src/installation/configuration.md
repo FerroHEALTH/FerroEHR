@@ -184,6 +184,12 @@ generations do not define is **refused with a typed error naming the active
 profile**: an AQL `FROM` class or a path attribute RM 1.1.0 does not declare
 is rejected at planning time rather than answered as though it existed.
 
+A **write** under `stable` is held to the same generations. A document that uses
+a class or an attribute RM 1.1.0 does not define, such as
+`EVALUATION.time_asserted`, is refused with `422 Unprocessable Entity`, by a
+direct write and in a CONTRIBUTION. The error names the profile, what is not
+defined and where it stands, and nothing is stored.
+
 Released surface the development line later dropped **stays accepted** under
 `stable`, which is the half most implementations get wrong. A demographic
 party carrying the RM 1.1.0 `PARTY.reverse_relationships` attribute is read
@@ -192,10 +198,10 @@ because RM 1.2.0 removed it. The attribute is derived data the server
 recomputes from `relationships`, so the copy you send is validated and then
 dropped rather than stored.
 
-Reading a stored object is bounded the same way. Every commit records whether
-the released generations can express the body it accepted, and under `stable`
-a stored version they cannot is **refused with `409 Conflict`** naming the
-active profile, the version, and the remedy; never served under a generation
+Reading a stored object is bounded the same way. Every commit under
+`development` records whether the released generations can express the body it
+accepted, and under `stable` a stored version they cannot is **refused with
+`409 Conflict`** naming the active profile, the version, and the remedy; never served under a generation
 set that does not define it, and never rewritten to fit one. Under
 `development` the same object reads normally. This is FerroEHR's own
 extension: no openEHR specification governs runtime version selection, so the
@@ -243,11 +249,11 @@ rather than migrating into it later. Silently rewriting stored clinical
 content to fit an older generation would be data loss disguised as a setting,
 so no tool does it.
 
-Objects committed before this stamp existed, and objects written by the
-verbatim-replay paths (EHR-Extract import, archive load), carry no recorded
-answer; they are assessed at read instead, which costs one extra parse per
-read of such an object and only under `stable`. Nothing is written back: a
-read stays a read.
+Objects of a store that a release candidate of 6.0.0 made, up to rc18, and
+objects written by the verbatim-replay paths (EHR-Extract import, archive load),
+carry no recorded answer; they are assessed at read instead, which costs one
+extra parse per read of such an object and only under `stable`. Nothing is
+written back: a read stays a read.
 
 > [!NOTE]
 > No openEHR specification governs runtime version selection; this key is

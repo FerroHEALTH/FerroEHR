@@ -12,17 +12,19 @@
 //! generation stays acceptable to a later development generation and never the
 //! reverse.
 //!
-//! A commit under the development generations therefore also asks the released
-//! generation's reader whether it could read the same body and stores the answer
-//! (`version.stable_compatible`). A deployment configured to the `stable`
-//! profile refuses to serve a version that answer marks inexpressible, rather
-//! than serving a body it does not implement or rewriting one it must not.
+//! Every commit therefore asks whether the released generation could read its
+//! body ([`stamp`]). The `development` profile stores the answer
+//! (`version.stable_compatible`); the `stable` profile refuses the write when
+//! the answer is no. A read under `stable` refuses a version that answer marks
+//! inexpressible, rather than serving a body it does not implement or rewriting
+//! one it must not.
 
 use serde_json::Value;
 
 use crate::config::profile::SpecProfile;
-use crate::error::ServiceError;
+use crate::error::{ServiceError, Violation};
 use crate::versioning::Kind;
+use crate::versioning::body::Body;
 
 /// Reads `canonical` with the RELEASED (`stable` profile) generation's strict
 /// reader, returning its refusal.
@@ -68,20 +70,49 @@ fn read_strictly(kind: Kind, canonical: &Value) -> Result<(), openehr_its::json:
     }
 }
 
-/// Whether a version body about to be committed is expressible in the RELEASED
-/// generation set — the value stored in `version.stable_compatible`.
+/// The value a commit of `body` stores in `version.stable_compatible`: whether
+/// the RELEASED generation set can express it.
 ///
-/// A version with no content (a logical delete stores no node rows — RM common
-/// `master06-change_control_package.adoc` §Logical Deletion) carries nothing a
-/// generation could fail to express, so it stamps `true`.
-pub(crate) fn stable_compatible(profile: SpecProfile, kind: Kind, canonical: &Value) -> bool {
-    // Under the `stable` profile the ingress boundary already accepted the body
-    // against the released generations, so the stamp holds by construction and
-    // no second parse runs.
-    if profile == SpecProfile::Stable || canonical.is_null() {
-        return true;
+/// Every version written here passes this function, whichever door it came by,
+/// so this is where the `stable` profile refuses what its generations do not
+/// define. A typed body is asked over its typed value and is read by the
+/// released reader only for the text of a refusal.
+///
+/// # Errors
+/// Under `stable`, the refusal of [`refuse_write`].
+pub(crate) fn stamp(profile: SpecProfile, kind: Kind, body: &Body) -> Result<bool, ServiceError> {
+    let expressible = match body.canonical() {
+        Some(canonical) => canonical.is_null() || read_as_released(kind, canonical).is_ok(),
+        None => body.expressible_in_released().unwrap_or(false),
+    };
+    if expressible || profile != SpecProfile::Stable {
+        return Ok(expressible);
     }
-    read_as_released(kind, canonical).is_ok()
+    read_as_released(kind, &body.clone().into_canonical())
+        .map(|()| true)
+        .map_err(|refusal| refuse_write(profile, kind, refusal))
+}
+
+/// Refuses a write whose content the active profile's generations do not
+/// define, naming what it is and where it stands.
+///
+/// NOTE: ITS-REST `responses/422.yaml`, the content "could be converted to a resource, but there are
+/// semantic validation errors". No openEHR spec governs runtime generation selection: our own design.
+fn refuse_write(
+    profile: SpecProfile,
+    kind: Kind,
+    refusal: openehr_its::json::JsonParseError,
+) -> ServiceError {
+    ServiceError::content_invalid(
+        Violation::new(format!(
+            "the {kind} holds what the active spec_profile `{profile}` (RM {generation}) does not \
+             define: {refusal}",
+            kind = kind.as_str(),
+            generation = profile.rm().spec_version(),
+        ))
+        .with_decode_failure(&refusal)
+        .with_source(refusal),
+    )
 }
 
 /// Refuses to serve a stored version the active profile's generations cannot
@@ -262,6 +293,16 @@ pub(crate) async fn gate_result_bodies(
 mod tests {
     use super::*;
 
+    /// The stamp a commit of the canonical `body` stores under `development`.
+    fn stable_compatible(body: &Value) -> bool {
+        stamp(
+            SpecProfile::Development,
+            Kind::Composition,
+            &Body::Canonical(body.clone()),
+        )
+        .expect("the development profile refuses nothing")
+    }
+
     /// A COMPOSITION carrying the given `content` list.
     fn composition(content: &Value) -> Value {
         serde_json::json!({
@@ -329,11 +370,7 @@ mod tests {
         if let Err(e) = read_as_released(Kind::Composition, &body) {
             panic!("the released reader must accept the SECTION body: {e}");
         }
-        assert!(stable_compatible(
-            SpecProfile::Development,
-            Kind::Composition,
-            &body
-        ));
+        assert!(stable_compatible(&body));
     }
 
     /// A body only the development generation expresses stamps `false`.
@@ -345,23 +382,33 @@ mod tests {
         {
             panic!("the development reader must accept the CLUSTER body: {e}");
         }
-        assert!(!stable_compatible(
-            SpecProfile::Development,
-            Kind::Composition,
-            &body
-        ));
+        assert!(!stable_compatible(&body));
     }
 
-    /// Under the `stable` profile the stamp holds by construction — the
-    /// ingress boundary already read the body against the released
-    /// generations, so no second parse decides it.
+    /// The `stable` profile refuses a write its generations do not define, in
+    /// either form a commit carries it, and says what that is; what they define
+    /// it stamps `true`.
     #[test]
-    fn stable_profile_stamps_true_without_reparsing() {
-        assert!(stable_compatible(
-            SpecProfile::Stable,
-            Kind::Composition,
-            &development_only_composition()
-        ));
+    fn stable_profile_refuses_the_write_of_a_development_only_body() -> Result<(), ServiceError> {
+        let typed = |body: &Value| {
+            crate::versioning::body::decode_member(Kind::Composition, body, false)
+                .map(|read| read.expect("a complete body has a typed form"))
+        };
+        let (clean, later) = (stable_clean_composition(), development_only_composition());
+        for body in [Body::Canonical(clean.clone()), typed(&clean)?] {
+            assert!(stamp(SpecProfile::Stable, Kind::Composition, &body)?);
+        }
+        for body in [Body::Canonical(later.clone()), typed(&later)?] {
+            let refused = stamp(SpecProfile::Stable, Kind::Composition, &body);
+            let Err(ServiceError::Unprocessable { violation, .. }) = refused else {
+                panic!("expected the 422-class refusal, got {refused:?}");
+            };
+            let said = violation.to_string();
+            for named in ["`stable`", "RM 1.1.0", "data"] {
+                assert!(said.contains(named), "{named}: {said}");
+            }
+        }
+        Ok(())
     }
 
     /// RM common master06 §Incomplete Content: a draft that lacks a value uses
@@ -377,14 +424,14 @@ mod tests {
         };
         let kind = Kind::Composition;
         let clean = lacking(stable_clean_composition());
-        assert!(stable_compatible(SpecProfile::Development, kind, &clean));
+        assert!(stable_compatible(&clean));
         let mut attribute = clean.clone();
         attribute["not_of_the_rm"] = serde_json::json!(true);
         let class = lacking(development_only_composition());
         let mut both = class.clone();
         both["content"][0]["data"]["name"] = Value::Null;
         for refused in [&attribute, &class, &both] {
-            assert!(!stable_compatible(SpecProfile::Development, kind, refused));
+            assert!(!stable_compatible(refused));
         }
         for stamp in [Some(false), None] {
             let uid = || "uid".to_owned();
@@ -401,11 +448,7 @@ mod tests {
     /// Deletion).
     #[test]
     fn a_deleted_version_is_stable_compatible_and_never_gated() -> Result<(), ServiceError> {
-        assert!(stable_compatible(
-            SpecProfile::Development,
-            Kind::Composition,
-            &Value::Null
-        ));
+        assert!(stable_compatible(&Value::Null));
         gate(
             SpecProfile::Stable,
             Kind::Composition,

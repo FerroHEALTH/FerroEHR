@@ -581,7 +581,7 @@ struct ResolvedWrite {
     rendered: Option<Rendered>,
     /// Whether the RELEASED generation set can express this body — the
     /// commit-time `version.stable_compatible` stamp
-    /// ([`crate::versioning::profile::stable_compatible`]).
+    /// ([`crate::versioning::profile::stamp`]).
     stable_compatible: bool,
     /// The distinct origins of the body, derived at commit
     /// ([`crate::versioning::origins`]); empty on a logical delete.
