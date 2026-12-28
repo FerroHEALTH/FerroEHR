@@ -28,13 +28,13 @@ use crate::ids::EhrId;
 use crate::party_binding::grants::operation::Operation;
 use crate::service::FerroEhrService;
 use crate::service::ehr::validation::Submitted;
+use crate::service::message::received::Received;
 use crate::storage::ehr_repo;
 use crate::versioning::Kind;
 use crate::versioning::import::{ImportContainer, ImportVersion};
 use crate::versioning::lifecycle::state;
 use crate::versioning::notice::ImportNotices;
 use openehr_base::validate::InvariantViolation;
-use openehr_rm::v1_2::ehr_extract::common::extract::Extract;
 
 /// What an import of a whole EHR stored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,8 +95,9 @@ impl FerroEhrService {
     pub async fn check_import(
         &self,
         an_ehr_id: Option<EhrId>,
-        an_extract: Extract,
+        an_extract: impl Into<Received>,
     ) -> Result<ImportCheck, ServiceError> {
+        let an_extract = an_extract.into();
         let containers = match super::import::parse_import_containers(&an_extract) {
             Ok((containers, _)) => containers,
             Err(refusal) => {
@@ -109,7 +110,7 @@ impl FerroEhrService {
         };
         let ehr_id = match an_ehr_id {
             Some(id) => Some(id),
-            None => super::import::source_ehr_id(&an_extract).ok(),
+            None => super::import::source_ehr_id(an_extract.extract()).ok(),
         };
         let refusal = self.import_refusal(an_ehr_id, &an_extract).await?;
         let compositions = self.composition_checks(&containers).await?;
@@ -132,7 +133,7 @@ impl FerroEhrService {
     async fn import_refusal(
         &self,
         an_ehr_id: Option<EhrId>,
-        an_extract: &Extract,
+        an_extract: &Received,
     ) -> Result<Option<ServiceError>, ServiceError> {
         let found = self.import_admission(an_ehr_id, an_extract).await;
         match found {
@@ -153,7 +154,7 @@ impl FerroEhrService {
     async fn import_admission(
         &self,
         an_ehr_id: Option<EhrId>,
-        an_extract: &Extract,
+        an_extract: &Received,
     ) -> Result<(), ServiceError> {
         let (containers, parties) = self.admitted(an_extract, Operation::ImportEhr).await?;
         self.check_imported_episodes(&containers, &parties, None)
@@ -161,14 +162,14 @@ impl FerroEhrService {
         super::import_policy::require_ehr_status(&containers)?;
         let ehr_id = match an_ehr_id {
             Some(id) => id,
-            None => super::import::source_ehr_id(an_extract)?,
+            None => super::import::source_ehr_id(an_extract.extract())?,
         };
         let mut conn = crate::db::acquire::acquire(&self.pool).await?;
         if ehr_repo::ehr_exists(&mut *conn, ehr_id).await? {
             return Err(super::import_policy::duplicate_target(ehr_id));
         }
-        if let Some((subject_id, namespace)) = imported_subject(&containers)
-            && ehr_repo::ehr_id_by_subject(&mut *conn, subject_id, namespace)
+        if let Some((subject_id, namespace)) = super::import_policy::imported_subject(&containers)
+            && ehr_repo::ehr_id_by_subject(&mut *conn, &subject_id, &namespace)
                 .await?
                 .is_some()
         {
@@ -247,16 +248,4 @@ pub(super) fn template_of(data: &Value) -> Option<String> {
     data.pointer("/archetype_details/template_id/value")
         .and_then(Value::as_str)
         .map(str::to_owned)
-}
-
-/// The subject the head `EHR_STATUS` version of `containers` names, as its
-/// `(id, namespace)`.
-fn imported_subject(containers: &[ImportContainer]) -> Option<(&str, &str)> {
-    let status = containers.iter().find(|c| c.kind == Kind::EhrStatus)?;
-    let head = status.versions.last()?;
-    let reference = head.data.pointer("/subject/external_ref")?;
-    Some((
-        reference.pointer("/id/value")?.as_str()?,
-        reference.get("namespace")?.as_str()?,
-    ))
 }

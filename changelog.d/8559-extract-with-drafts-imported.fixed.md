@@ -1,0 +1,1 @@
+- An EHR Extract in canonical JSON whose drafts lack mandatory values is imported, and each draft is stored as it was received. It was refused. When the newest `EHR_STATUS` is a draft that does not name its subject, the import takes the subject from the version before it.

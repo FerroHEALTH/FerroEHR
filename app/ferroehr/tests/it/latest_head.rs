@@ -232,7 +232,8 @@ async fn settings_written_on_a_branch_stay_in_force_after_a_refill_and_an_import
     raw["chapters"][0]["items"] = Value::Array(received);
     svc.import_ehr_extract(
         ehr,
-        openehr_its::json::from_canonical_value(&raw).expect("EXTRACT deserializes"),
+        openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&raw)
+            .expect("EXTRACT deserializes"),
     )
     .await
     .expect("the import lands");

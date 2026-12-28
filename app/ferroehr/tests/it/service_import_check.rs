@@ -18,8 +18,11 @@ use openehr_rm::v1_2::ehr_extract::common::extract::Extract;
 use ferroehr::error::ServiceError;
 use ferroehr::error::refusal::Clash;
 use ferroehr::service::FerroEhrService;
+use ferroehr::service::content::Content;
+use ferroehr::service::ehr::object::EhrObject;
 use ferroehr::service::ehr_index::provider::EhrIndexProvider;
 use ferroehr::service::message::import_check::{CompositionOutcome, ImportCheck};
+use ferroehr::service::message::received::Received;
 use ferroehr::service::version_update::WriteRequest;
 use ferroehr::versioning::notice::ImportNotices;
 
@@ -300,4 +303,82 @@ async fn an_import_says_what_no_template_checked() {
             .is_some_and(|violations| !violations.is_empty()),
         "the version names what a commit would refuse: {listed}"
     );
+}
+
+/// RM common master06 §Incomplete Content and §Copying: an extract whose last
+/// `EHR_STATUS` is a draft that states no subject is imported as it stands, and
+/// the EHR holds the subject the version before it states (#8559). The check
+/// finds the clash with an EHR that holds that subject already.
+#[tokio::test]
+async fn a_last_status_without_a_subject_leaves_the_subject_before_it() {
+    const SUBJECT: &str = "invented-subject-8559";
+    let (_source_db, source) = crate::fixtures::service().await;
+    let status = status_for_subject(SUBJECT);
+    let first = WriteRequest::new(Some(typed(&status)));
+    let (ehr, _) = Box::pin(source.create_ehr_meta(first))
+        .await
+        .expect("the source EHR");
+    let mut draft = status;
+    draft.as_object_mut().expect("an object").remove("subject");
+    let mut request = WriteRequest::new(Content::Lacking(draft));
+    request.lifecycle_state = Some("553".to_owned());
+    Box::pin(source.replace_ehr_status_content(ehr, request))
+        .await
+        .expect("the draft is stored");
+    let exported = source.export_ehr(ehr).await.expect("the export");
+    let received = Received::with_drafts(exported).expect("an extract that holds a draft");
+
+    let (_target_db, target) = crate::fixtures::service().await;
+    let imported = target
+        .import_ehr(None, received.clone())
+        .await
+        .expect("the import");
+    assert_eq!(imported.ehr_id, ehr);
+    // The extract carries the subject under "local" (EHR Extract master09).
+    let found = target.ehr_id_for_subject(SUBJECT, "local").await;
+    assert_eq!(found.expect("the lookup"), Some(ehr));
+    let stored = target
+        .ehr_object(ehr, EhrObject::Status, None)
+        .await
+        .expect("the status")
+        .body;
+    assert!(stored.get("subject").is_none(), "nothing is made up");
+
+    let other = Some(ferroehr::ids::EhrId(uuid::Uuid::now_v7()));
+    let check = target
+        .check_import(other, received)
+        .await
+        .expect("the check runs");
+    assert!(
+        matches!(&check.refusal, Some(ServiceError::Conflict(r)) if r.kind == Clash::EhrForSubject),
+        "{check:?}"
+    );
+}
+
+/// What a draft states wrong is refused, and so is what a complete version
+/// lacks: only a draft may lack a value.
+#[tokio::test]
+async fn an_extract_lacks_values_in_its_drafts_alone() {
+    let (_source_db, source) = crate::fixtures::service().await;
+    let (_, exported) = exported_with_a_composition(&source).await;
+    let lacking = with_compositions(&exported, |data| {
+        data.as_object_mut().expect("an object").remove("composer");
+    });
+    let draft = |extract: &Value| {
+        let mut extract = extract.clone();
+        let chapters = extract["chapters"].as_array_mut().expect("chapters");
+        for item in chapters
+            .iter_mut()
+            .flat_map(|chapter| chapter["items"].as_array_mut().expect("items"))
+            .filter(|it| it["item"]["_type"] == json!("X_VERSIONED_COMPOSITION"))
+        {
+            item["item"]["versions"][0]["lifecycle_state"] = crate::fixtures::lifecycle("553");
+        }
+        extract
+    };
+    let wrong = with_compositions(&lacking, |data| data["not_of_the_rm"] = json!(true));
+    Received::with_drafts(draft(&lacking)).expect("a draft lacks its composer");
+    for refused in [lacking, draft(&wrong)] {
+        assert!(Received::with_drafts(refused).is_err());
+    }
 }

@@ -285,7 +285,8 @@ async fn extract_spec_flags_are_honoured() {
     let err = svc
         .import_ehr(
             Some(ferroehr::ids::EhrId(uuid::Uuid::now_v7())),
-            openehr_its::json::from_canonical_value(&extract).expect("extract"),
+            openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&extract)
+                .expect("extract"),
         )
         .await
         .expect_err("masked item carrying content must be rejected");

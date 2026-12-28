@@ -189,7 +189,8 @@ async fn an_import_takes_the_ehr_row_lock_before_its_object_locks() {
             .expect("folder vo uid"),
     )
     .expect("folder vo uuid");
-    let extract = openehr_its::json::from_canonical_value(&extract).expect("folder EXTRACT");
+    let extract = openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&extract)
+        .expect("folder EXTRACT");
 
     let ehr = crate::fixtures::create_ehr(&target).await;
     let mut blocker = pool.begin().await.expect("blocker transaction");

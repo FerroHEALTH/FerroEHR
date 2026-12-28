@@ -188,14 +188,19 @@ impl ImportContainer {
     /// The version the import puts in force: the one made last
     /// ([`crate::versioning::latest`]). `None` when it lands none.
     pub(crate) fn head(&self) -> Option<&ImportVersion> {
+        self.newest_first().first().copied()
+    }
+
+    /// The versions, the one made last first ([`crate::versioning::latest`]).
+    pub(crate) fn newest_first(&self) -> Vec<&ImportVersion> {
         let mut versions: Vec<&ImportVersion> = self.versions.iter().collect();
         versions.sort_by_key(|v| (v.lineage(), v.tree.columns()));
         let places: Vec<Place> = versions.iter().map(|v| v.place()).collect();
-        made_in_order(&places)
-            .into_iter()
-            .zip(versions)
-            .max_by_key(|(made, _)| *made)
-            .map(|(_, version)| version)
+        let mut made: Vec<_> = made_in_order(&places).into_iter().zip(versions).collect();
+        // Of two made at one time the later in the tree comes first.
+        made.reverse();
+        made.sort_by_key(|(made, _)| std::cmp::Reverse(*made));
+        made.into_iter().map(|(_, version)| version).collect()
     }
 }
 

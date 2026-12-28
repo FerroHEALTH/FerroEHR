@@ -112,7 +112,8 @@ impl Received {
         self.svc
             .import_ehr_extract(
                 self.ehr,
-                openehr_its::json::from_canonical_value(&next).expect("EXTRACT deserializes"),
+                openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&next)
+                    .expect("EXTRACT deserializes"),
             )
             .await
             .expect("the next trunk version lands");
@@ -282,7 +283,8 @@ async fn an_extract_of_the_latest_version_carries_its_branch_and_its_fork() {
     other
         .import_ehr(
             Some(copy),
-            openehr_its::json::from_canonical_value(&extract).expect("EXTRACT deserializes"),
+            openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&extract)
+                .expect("EXTRACT deserializes"),
         )
         .await
         .expect("the copy closure holds");

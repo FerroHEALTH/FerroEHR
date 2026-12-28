@@ -1288,7 +1288,8 @@ async fn an_imported_version_round_trips_through_the_archive() {
     let ehr = seed_full_ehr(&source).await;
     let extract = {
         let exported = source.export_ehr(ehr).await.expect("export_ehrs");
-        openehr_its::json::from_canonical_value(&exported).expect("EXTRACT")
+        openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&exported)
+            .expect("EXTRACT")
     };
     middle.import_ehr(None, extract).await.expect("import_ehr");
 
@@ -1354,7 +1355,9 @@ async fn an_imported_version_committed_at_no_instant_is_refused() {
     let (_dst_db, dst_pool, target) = repository().await;
     let ehr = seed_full_ehr(&source).await;
     let exported = source.export_ehr(ehr).await.expect("export_ehrs");
-    let extract = openehr_its::json::from_canonical_value(&exported).expect("EXTRACT");
+    let extract =
+        openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&exported)
+            .expect("EXTRACT");
     middle.import_ehr(None, extract).await.expect("import_ehr");
     let dir = archive_dir();
     let reports = middle

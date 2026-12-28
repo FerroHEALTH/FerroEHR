@@ -8,10 +8,14 @@
 
 use ferroehr::db::domain::DomainPools;
 use ferroehr::error::ServiceError;
+use ferroehr::error::refusal::Clash;
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::party_binding::policy_mark::TERMINOLOGY;
 use ferroehr::service::FerroEhrService;
+use ferroehr::service::content::Content;
 use ferroehr::service::demographic::types::PartyKind;
+use ferroehr::service::message::received::Received;
+use ferroehr::service::version_update::WriteRequest;
 use ferroehr::versioning::episode::EpisodeKey;
 use serde_json::{Value, json};
 
@@ -361,12 +365,35 @@ async fn an_import_and_an_archive_load_keep_the_placement() {
     assert!(reports.is_empty(), "every party loads: {reports:?}");
     std::fs::remove_dir_all(&parties).expect("remove the archive");
     let exported = source.export_ehr(ehr_id).await.expect("the extract");
-    let extract = openehr_its::json::from_canonical_value(&exported).expect("the typed extract");
+    let extract =
+        openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&exported)
+            .expect("the typed extract");
     imported
         .import_ehr(None, extract)
         .await
         .expect("the import");
     assert_eq!(head(&imported_db, vo).await, expected);
+
+    // A draft status that states no subject leaves the one before it (#8559), so
+    // the episode is still the patient's: what stops this import is the EHR the
+    // first one landed.
+    let mut draft = crate::fixtures::status_for_subject("nobody");
+    draft.as_object_mut().expect("an object").remove("subject");
+    let mut request = WriteRequest::new(Content::Lacking(draft));
+    request.lifecycle_state = Some("553".to_owned());
+    Box::pin(source.replace_ehr_status_content(ehr_id, request))
+        .await
+        .expect("the draft is stored");
+    let exported = source.export_ehr(ehr_id).await.expect("the extract");
+    let received = Received::with_drafts(exported).expect("an extract that holds a draft");
+    let check = imported
+        .check_import(None, received)
+        .await
+        .expect("the check runs");
+    assert!(
+        matches!(&check.refusal, Some(ServiceError::Conflict(r)) if r.kind == Clash::DuplicateEhrId),
+        "{check:?}"
+    );
 
     let (loaded_db, _pool, loaded) = crate::admin_fixture::repository().await;
     let dir = crate::admin_fixture::archive_dir();
@@ -407,7 +434,8 @@ async fn an_import_of_a_placed_persistent_composition_is_refused() {
         .as_array_mut()
         .expect("the cluster items")
         .push(episode("H", "C-17"));
-    let extract = openehr_its::json::from_canonical_value(&extract).expect("the typed extract");
+    let extract = openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&extract)
+        .expect("the typed extract");
 
     let (_target_db, target) = crate::fixtures::service().await;
     let refused = target
