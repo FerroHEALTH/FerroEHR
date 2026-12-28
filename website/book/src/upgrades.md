@@ -162,8 +162,26 @@ How to move a running deployment to a new release, and how long a release is sup
   gets `403` and the `insufficient_scope` challenge for such a set, and nothing of the set
   is stored. Let your authorization server give the scopes before you upgrade. A client
   that holds `composition-*.cud`, and one that only creates, need nothing new.
-  FerroBRIDGE needs nothing new either: it sends no CONTRIBUTION, no extract and no
-  archetype.
+- **A person who sets who may see their record needs `u`.** Their settings
+  (`EHR_ACCESS`) are a modification in a CONTRIBUTION, so the token of their app needs
+  `patient/composition-*.u` beside `c`. Add it where your authorization server lists the
+  scopes of a patient and of their app; the FerroSMART files of the quickstart have it.
+  The `u` opens nothing a professional inserted: a person still changes only what they
+  inserted themself.
+- **What the other products of the family need.** None of them sends an extract or an
+  ADL 1.4 archetype.
+
+  | Product and lane | What it sends | Scopes on `composition-*` |
+  |---|---|---|
+  | FerroBRIDGE: results and visits over HL7 v2 | creations, modifications and deletions in a CONTRIBUTION | `crud`, as its book says |
+  | FerroBRIDGE: documents over HL7 v2 | creations and modifications | `cru`, as its book says |
+  | FerroBRIDGE: patients and vaccinations over HL7 v2 | creations | `cr`, as its book says |
+  | FerroBRIDGE: FHIR in | creations, and modifications for an update | `cr`, and `u` for an update, as its book says |
+  | FerroBRIDGE: moving a composition after an undone merge | a creation, a deletion, and a modification of the copy when the original changed meanwhile | **`crud`**: add `u` to the `crd` its book names |
+  | FerroBRIDGE: consent (`[facade.consent]`) | a modification of the settings, with the token exchanged for the person who asks | **`cru`** on the token of that person: `patient/` for the patient, `user/` for a gate-keeper |
+  | FerroTASK | a CONTRIBUTION of creations alone | nothing new |
+  | FerroFED | the caller's CONTRIBUTION, with the caller's own scopes | nothing for FerroFED; the caller needs `u` and `d` as at FerroEHR itself |
+  | FerroPIX | nothing on these routes | nothing new |
 - **An import into an EHR asks for what it does there.** `POST /message/import/{ehr_id}`
   asks a token for `c` on every template, as before, and now for `u` where the extract
   adds a version to an object the EHR holds and for `d` where that version is a
@@ -173,7 +191,17 @@ How to move a running deployment to a new release, and how long a release is sup
   the `access_demographic` grant of a client or the `[auth] product_scope`. An import of
   an extract that carries parties answers `403` without it. An export goes on without it,
   and gives a content item with `is_masked` true in place of each party. Give a client
-  that moves whole records between systems the grant before you upgrade.
+  that moves whole records between systems the grant before you upgrade. A person who
+  exports their own record gets their own `PERSON` whole, and the others masked.
+- **An import writes no party its caller could not write.** A party that this server
+  does not hold yet is judged as on its own route. These are an administrator's: a party
+  with a login key, a professional `ROLE`, a care team, an `AGENT` with a client
+  identifier and a `ROLE` that grants an operation. A `PERSON` that names the records it
+  is the subject of (`record_subject`) needs the `write_care_relationship` grant. One
+  refused party refuses the whole import, and the dry run says so. Before you move
+  records with such parties, let an administrator load the parties first: an import skips
+  a party the server holds. An export masks an `AGENT` with a client identifier and a
+  `ROLE` that grants for everybody but an administrator.
 - **An upload that replaces an ADL 1.4 archetype asks for `u`.** A token with
   `template-*.c` stores a new archetype and gets `403` for one whose id is stored
   already. A script that loads its archetypes again at each start needs `template-*.cu`.

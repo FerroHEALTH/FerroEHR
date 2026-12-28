@@ -57,7 +57,7 @@ is FerroEHR's mapping:
 | The EHR itself, `EHR_STATUS`, `DIRECTORY`, a read of a `CONTRIBUTION`, item tags, an EHR extract | `composition-*` (or `**`) with the operation's permission: these are the EHR's data, and the draft gives them no family of their own |
 | Commit a `CONTRIBUTION` | `composition-*` (or `**`) with `c`, and `u` for each member that modifies or attests and `d` for each that deletes, on the template of a COMPOSITION and on `*` for the EHR's other data. One member without its scope refuses the whole set |
 | Import an EHR extract into an EHR | As a `CONTRIBUTION`: `composition-*` with `c`, and `u` or `d` for what it adds to an object the EHR holds |
-| The parties an extract carries | What the DEMOGRAPHIC API needs. Without it an import is refused and an export masks them |
+| The parties an extract carries | What the DEMOGRAPHIC API needs. Without it an import is refused and an export masks them, but for a person's own `PERSON` in their own record |
 | Operational templates and archetypes | `template-<template>` with the operation's permission. To replace a stored ADL 1.4 archetype, `u` beside `c` |
 | Run a stored query | `aql-<qualified name>` with `s` |
 | Run an ad-hoc query | `aql-*` (or `**`) with `s`: an ad-hoc query has no name a narrower pattern could match |
@@ -152,6 +152,9 @@ with `ehrId` naming their EHR in the token.
   Art. 5](../access-control.md#information-a-person-inserts-ehds-art-5)).
   With only `.r` scopes, as here, the commit is refused by the scope check
   first.
+- To set who may see their record, the patient commits a new version of its
+  `EHR_ACCESS`. That needs `patient/composition-*.cu` in a CONTRIBUTION and
+  `patient/composition-*.u` with `PUT /ehr/{ehr_id}/ehr_access`.
 
 ### A clinician's app
 
