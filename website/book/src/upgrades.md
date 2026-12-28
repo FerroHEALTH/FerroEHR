@@ -246,6 +246,11 @@ Plan the upgrade cadence around this:
   newest release (Art 13(10)), which every user of an earlier release may run
   under the same licence terms. Staying on an older release means running
   without the fix.
+- **The 5.x line has ended with 5.7.0.** No 5.x release follows, not even for a
+  security fault: fixes ship in the 6.0.0 candidates and in 6.0.0, which starts
+  on a new, empty database. A
+  [published advisory](https://github.com/FerroHEALTH/FerroEHR/security/advisories)
+  names what you can do on 5.x.
 - **A fix normally arrives as the next patch** on the current minor, so taking
   it does not oblige you to take new behaviour, but that is the usual case,
   not a promise. Where a fix is only correct alongside a behavioural change,
@@ -372,7 +377,7 @@ The check that closes that gap runs the image against your rendered
 configuration:
 
 ```shell
-FERROEHR_IMAGE=ghcr.io/ferrohealth/ferroehr:6.0.0-rc17 \
+FERROEHR_IMAGE=ghcr.io/ferrohealth/ferroehr:6.0.0-rc18 \
   deploy/helm/ci/boot-check.sh my-values.yaml
 ```
 

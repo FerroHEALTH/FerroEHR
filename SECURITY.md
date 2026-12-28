@@ -30,12 +30,21 @@ Cadasto B.V. commits to keep publishing security fixes for at least five years
 after each release (Art 13(8)) and ships them only in the newest release
 (Art 13(10)).
 
+**The 5.x line has ended.** 5.7.0 is the newest stable release, and no 5.x
+release follows it, not even for a security fault. Fixes, security fixes
+included, ship in the 6.0.0 release candidates and in 6.0.0, the next stable
+release. A candidate is a test build and no supported release, so until 6.0.0
+is published no stable release holds a fix that was made after 5.7.0. 6.0.0
+starts on a new, empty database: an installation of 5.x is not upgraded in
+place. Where a fault reaches 5.x, its published advisory says so and names
+what you can do there.
+
 The five years are a commitment for the product as a whole. Art 13(8) sets five years as the minimum where a product is
 expected to be in use for longer, and a clinical data repository is. Art 13(10)
 lets the manufacturer deliver security updates only in the version last placed
 on the market, provided users of earlier versions receive it free of charge
 with no added cost to adjust their environment, which is how every FerroEHR
-upgrade is delivered. The end month of the commitment for a release (month
+upgrade within a major version is delivered. The end month of the commitment for a release (month
 and year, Art 13(19) and Annex II point 7) is printed in its release notes:
 it is the date until which Cadasto B.V. keeps shipping fixed releases, and the
 release itself is supported only while it is the newest. Vulnerabilities are
