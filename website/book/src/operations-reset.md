@@ -116,7 +116,7 @@ The chart deploys no database, so the two halves are separate operations.
    them.
 
 3. Install the chart again with only the values every deployment must supply
-   (the posture, the DSN Secret and an authentication mechanism), and none of
+   (the posture, the Secrets of the database logins and an authentication mechanism), and none of
    your other overrides:
 
    ```console
@@ -126,8 +126,9 @@ The chart deploys no database, so the two halves are separate operations.
      -f minimal-values.yaml
    ```
 
-   The schema is applied at boot (`config.database.migrations: apply`, the chart
-   default), or by the migration Job when you enabled it.
+   The migration Job applies the schema, or the server at its start when
+   `database.singleCredential` is on. A recreated database needs its
+   [four logins](installation/kubernetes.md#the-four-database-logins) first.
 
 The Kubernetes deployment probes run these three steps against a real
 cluster: the release is removed and the DSN Secret survives, the database is

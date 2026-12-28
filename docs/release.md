@@ -93,8 +93,9 @@ FerroEHR images at `:main` and carries the configuration `main` reads, and
 from the change under test. A release never edits the file: the `github-release`
 job stages the files a reader of the book downloads with
 `scripts/release/quickstart-files.sh`: `docker-compose.yml`, the overlays the book
-stacks on it, the `Caddyfile` and `quickstart-examples.tar.gz`, each with a
-`.sha256sum`. It writes the tag's version in place of `:main` in each
+stacks on it, the `Caddyfile` and `quickstart-examples.tar.gz`, and for real data
+`docker-compose.production.yml`, `ferroehr.production.toml` and
+`separate-logins.sql`, each with a `.sha256sum`. It writes the tag's version in place of `:main` in each
 (`scripts/release/quickstart-compose.sh`), and refuses a file in which a FerroEHR
 image still names `:main` or another version. The plan job stages the same set in
 a scratch directory first, so a tag whose quickstart cannot be pinned is refused
@@ -103,7 +104,11 @@ before anything is published.
 `docker/smoke-test.sh` runs the commands the README and the book mark with a
 `<!-- smoke:<name> -->` line, with that staged set, in an empty directory, on the
 default ports. A release whose smoke test fails gets no image tag and is not
-published.
+published. `docker/production-test.sh` does the same on a pull request for the
+[installation for real data](../website/book/src/installation/compose-production.md): it moves
+a store of 6.0.0-rc16 to the four database logins, restores it from its dumps, gives it new
+secrets after a lost volume, starts a new one, and moves the databases of 6.0.0-rc17 and
+6.0.0-rc18.
 
 The default demographic definitions under `deploy/definitions/` ride every
 release as well, one asset per `.adls` file with a `.sha256sum` beside it

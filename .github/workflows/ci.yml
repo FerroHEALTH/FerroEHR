@@ -776,6 +776,16 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/checks/compose-ports.sh
 
+      # ---- compose-production ------------------------------------------
+      # docker-compose.production.yml stands alone, so its images, limits and
+      # hardening are held to those of the quickstart (#8373).
+      - name: compose-production / The guard refuses each difference it claims to
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/compose-production.sh --self-test
+      - name: compose-production / The two Compose forms run the same database, server and Caddy
+        if: ${{ !cancelled() }}
+        run: bash scripts/checks/compose-production.sh
+
       # ---- ferropix-pins -----------------------------------------------
       # FerroPIX pin guard (#4392): the quickstart, the Helm chart and the hosted
       # sandbox pin one FerroPIX release by digest, and the sandbox's
@@ -2588,12 +2598,23 @@ jobs:
   # machine away and restores with the commands of the page, on the images of
   # the tree. A change of what the quickstart follows, of a page's commands or
   # of a migration runs it.
+  # The installation for real data (#8373) has a run of its own beside it:
+  # docker/production-test.sh moves the stores of the candidates to the four
+  # database logins, and starts a new one, by its page.
   restore-by-the-book:
-    name: restore by the book
+    name: ${{ matrix.name }}
     needs: [changes, ui-e2e-binary]
     if: github.event_name == 'pull_request' && needs.changes.outputs.quickstart == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: restore by the book
+            script: docker/restore-test.sh
+          - name: production by the book
+            script: docker/production-test.sh
     permissions:
       contents: read
     steps:
@@ -2620,11 +2641,12 @@ jobs:
           file: docker/postgres/Dockerfile
           load: true
           tags: ferroehr-postgres:smoke
-      - name: Back up, throw away and restore by the book
+      - name: Follow the page
         env:
           FERROEHR_IMAGE: ferroehr:smoke
           FERROEHR_POSTGRES_IMAGE: ferroehr-postgres:smoke
-        run: bash docker/restore-test.sh
+          SCRIPT: ${{ matrix.script }}
+        run: bash "$SCRIPT"
 
   # The viewer binary of the tree, which the hospital scenario packages to
   # launch its app from a record (#7779); the image build adds the bundle.

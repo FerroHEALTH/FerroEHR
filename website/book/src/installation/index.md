@@ -4,7 +4,7 @@ FerroEHR is one self-contained binary that connects to a PostgreSQL 18 or 19
 database. There is no application server to install and no language runtime to
 provision: the binary links a pure-Rust TLS stack and needs no OpenSSL and no
 JVM, so all you choose is how to run it and where the database lives. This
-section covers the three paths; every key is in the
+section covers each path; every key is in the
 [configuration reference](configuration.md).
 
 - **[Try it in Codespaces](codespaces.md):** one click boots the published
@@ -15,6 +15,8 @@ section covers the three paths; every key is in the
   preconfigured PostgreSQL 19, for development and evaluation. One downloadable
   file that pulls the published images and needs no configuration. Optional
   viewer, OIDC, and observability overlays.
+- **[Docker Compose for real data](compose-production.md):** one machine with the
+  server, its database and a proxy that ends TLS, on database logins of their own.
 - **[Kubernetes & Helm](kubernetes.md):** the production path, a hardened
   non-root workload that connects to an externally managed PostgreSQL 18 or 19. Its
   companion, [Cluster hardening](kubernetes-hardening.md), covers what the

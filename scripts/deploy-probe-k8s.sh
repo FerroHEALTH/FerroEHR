@@ -225,11 +225,16 @@ k8s_record_host_users() {
     "this run's pods do not set hostUsers: false (they carry '${host_users:-unset}', overrides: ${PROBE_K8S_VALUES:-none}), so they share the node's user namespace and the separation the chart default makes was not observed"
 }
 
-# The owner role the image's init script creates holds ferroehr_migrator and
-# owns the database, so it is the credential that prepares a cluster.
-k8s_prod_owner_dsn() {
-  local cluster="$1"
-  k8s_prod_dsn "${PG_INIT_USER:-ferroehr}" "${PG_INIT_PASSWORD:-ferroehr}" "$cluster"
+# The four logins on the clinical cluster, whose store the login of the image's
+# init script made: ferroehr-db-logins reads a password file per login.
+k8s_prod_separate() {
+  docker compose -p "$(k8s_prod_project clinical)" exec -T -e PASSWORD="$K8S_PROD_PASSWORD" \
+    -e PG_INIT_LOGIN_PASSWORDS=/tmp/logins ferroehr-postgres bash -ec '
+      mkdir -p "$PG_INIT_LOGIN_PASSWORDS"
+      for login in migrator clinical party verifier; do
+        printf %s "$PASSWORD" > "$PG_INIT_LOGIN_PASSWORDS/ferroehr_$login"
+      done
+      ferroehr-db-logins' >"$PROBE_TMP/prod-logins.log" 2>&1
 }
 
 # Three clusters, each initialised on its own, so three system identifiers.
@@ -279,28 +284,35 @@ k8s_prod_secret() {
     | kp apply -f - >/dev/null
 }
 
-# k8s_prod_secrets <separate|shared>: the credentials the overlay names,
+# k8s_prod_secrets <separate|shared|separated>: the credentials the overlay names,
 # a runtime login per domain, the login the server verifies each cluster with,
-# the clinical cluster's migrator, and the migrator
-# of each other domain's cluster. `separate` puts each domain on its own
-# cluster; `shared` puts all three on the clinical cluster, each still on its
-# own login role.
+# the clinical cluster's migrator, and the migrator of each other domain's
+# cluster: the login the image's init script makes, which owns the database.
+# `separate` puts each domain on its own cluster; `shared` puts all three on the
+# clinical cluster, each still on its own login role; `separated` does the same on the logins ferroehr-db-logins
+# makes.
 k8s_prod_secrets() {
-  local layout="$1" domain cluster
+  local layout="$1" domain cluster login verifier=probe_verifier
+  local migrator="${PG_INIT_USER:-ferroehr}" migrator_password="${PG_INIT_PASSWORD:-ferroehr}"
+  if [[ "$layout" == separated ]]; then
+    verifier=ferroehr_verifier migrator=ferroehr_migrator migrator_password="$K8S_PROD_PASSWORD"
+  fi
   for domain in "${K8S_PROD_DOMAINS[@]}"; do
     cluster="$domain"
-    [[ "$layout" == shared ]] && cluster=clinical
+    [[ "$layout" == separate ]] || cluster=clinical
+    login="$(k8s_prod_login "$domain")"
+    [[ "$layout" == separated ]] && login="$(k8s_prod_group "$domain")"
     k8s_prod_secret "probe-db-${domain}" \
-      "$(k8s_prod_dsn "$(k8s_prod_login "$domain")" "$K8S_PROD_PASSWORD" "$cluster")" || return 1
+      "$(k8s_prod_dsn "$login" "$K8S_PROD_PASSWORD" "$cluster")" || return 1
     [[ "$domain" == clinical ]] && continue
-    k8s_prod_secret "probe-db-${domain}-migrate" "$(k8s_prod_owner_dsn "$cluster")" || return 1
+    k8s_prod_secret "probe-db-${domain}-migrate" "$(k8s_prod_dsn "$migrator" "$migrator_password" "$cluster")" || return 1
   done
-  k8s_prod_secret probe-db-migrate "$(k8s_prod_owner_dsn clinical)" || return 1
+  k8s_prod_secret probe-db-migrate "$(k8s_prod_dsn "$migrator" "$migrator_password" clinical)" || return 1
   for domain in "${K8S_PROD_DOMAINS[@]}"; do
     cluster="$domain"
-    [[ "$layout" == shared ]] && cluster=clinical
+    [[ "$layout" == separate ]] || cluster=clinical
     k8s_prod_secret "probe-db-${domain}-verify" \
-      "$(k8s_prod_dsn probe_verifier "$K8S_PROD_PASSWORD" "$cluster")" || return 1
+      "$(k8s_prod_dsn "$verifier" "$K8S_PROD_PASSWORD" "$cluster")" || return 1
   done
 }
 
@@ -384,7 +396,7 @@ k8s_prod_teardown() {
 probes_k8s_production() {
   bold "the production overlay against three database clusters"
   if ! k8s_prod_db_up; then
-    uncovered "P-K8S-PROD-BOOT and P-K8S-PROD-SHARED" \
+    uncovered "P-K8S-PROD-BOOT, P-K8S-PROD-SHARED and P-K8S-PROD-LOGINS" \
       "the three compose PostgreSQL clusters never became ready, a harness problem rather than a finding"
     return 0
   fi
@@ -393,12 +405,12 @@ probes_k8s_production() {
     k8s_prod_psql "$domain" "SELECT system_identifier FROM pg_control_system()"
   done | sort -u | grep -c .)"
   if [[ "$ids" -ne "${#K8S_PROD_DOMAINS[@]}" ]] || ! k8s_prod_roles; then
-    uncovered "P-K8S-PROD-BOOT and P-K8S-PROD-SHARED" \
+    uncovered "P-K8S-PROD-BOOT, P-K8S-PROD-SHARED and P-K8S-PROD-LOGINS" \
       "the harness could not stand up three clusters with three system identifiers and the domain login roles (identifiers seen: ${ids})"
     return 0
   fi
   if ! k8s_prod_tls; then
-    uncovered "P-K8S-PROD-TLS, P-K8S-PROD-BOOT and P-K8S-PROD-SHARED" \
+    uncovered "P-K8S-PROD-TLS, P-K8S-PROD-BOOT, P-K8S-PROD-SHARED and P-K8S-PROD-LOGINS" \
       "the harness could not certify the three clusters for the address pods reach them at, a harness problem rather than a finding"
     return 0
   fi
@@ -518,6 +530,48 @@ probes_k8s_production() {
     "the domains still connect on three login roles; only the cluster is shared"
   if kp rollout status "deploy/$K8S_PROD_RELEASE" --timeout=30s >/dev/null 2>&1; then
     probe_fail "the restarted Deployment never becomes ready" "the rollout completed"
+  fi
+  probe_done
+
+  # The form the chart's defaults ask for, on a store that ran on one login: the
+  # tool of the database image hands the schemas to the migrator and drops the
+  # old login, and the four Secrets then name the four logins.
+  probe "P-K8S-PROD-LOGINS" "working" "chart" "#8373" \
+    "a store that one login made moves to the four logins, and the release serves it on one cluster with the serving logins unable to change a schema or reach the other domain"
+  if ! k8s_prod_separate; then
+    probe_fail "ferroehr-db-logins on the clinical cluster" "$(tail -3 "$PROBE_TMP/prod-logins.log")"
+    probe_done
+    return 0
+  fi
+  k8s_prod_secrets separated
+  if ! helm upgrade "${helm_args[@]}" --set usageReport.enabled=false --set ferropix.usageReport.enabled=false \
+    --set 'config.deployment.accepts={plaintext_listener,merges_not_followed,shared_cluster}' \
+    --timeout 6m >"$PROBE_TMP/prod-helm-logins.log" 2>&1; then
+    probe_fail "the upgrade's migration Job ran as ferroehr_migrator" "$(tail -4 "$PROBE_TMP/prod-helm-logins.log")"
+  elif ! kp rollout status "deploy/$K8S_PROD_RELEASE" --timeout=240s >/dev/null 2>&1; then
+    probe_fail "a rolled-out Deployment on the four logins" "$(k8s_prod_newest_log | tail -6)"
+  else
+    assert_eq "shared_cluster plaintext_listener" \
+      "$(kp exec "deploy/$K8S_PROD_RELEASE" -c ferroehr -- /usr/local/bin/ferroehr report --output - 2>/dev/null \
+        | jq -r '.deployment.gaps | join(" ")' 2>/dev/null)" \
+      "neither shared_credential nor migrate_on_runtime_credential is open"
+    local login statement said
+    while IFS='|' read -r login statement; do
+      said="$(docker compose -p "$(k8s_prod_project clinical)" exec -T ferroehr-postgres \
+        psql -U "$login" -d "${PG_INIT_DB:-ferroehr}" -tAc "$statement" 2>&1 </dev/null)"
+      case "$said" in
+        *"must be owner of"* | *"permission denied"*) ;;
+        *) probe_fail "PostgreSQL refuses $login: $statement" "$said" ;;
+      esac
+    done <<'SQL'
+ferroehr_clinical|ALTER TABLE clinical.ehr ADD COLUMN probe integer
+ferroehr_clinical|ALTER TABLE audit.audit_search_set DISABLE TRIGGER ALL
+ferroehr_clinical|SELECT count(*) FROM party.vo_head
+ferroehr_party|ALTER TABLE party.vo_head ADD COLUMN probe integer
+ferroehr_party|SELECT count(*) FROM clinical.ehr
+ferroehr_verifier|SELECT count(*) FROM clinical.ehr
+ferroehr_verifier|DELETE FROM clinical._sqlx_migrations
+SQL
   fi
   probe_done
 }

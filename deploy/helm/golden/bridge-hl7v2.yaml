@@ -8,7 +8,7 @@ metadata:
     kubernetes.io/description: >-
       Ingress for FerroBRIDGE: only its HTTP port, and only from the bridge.networkPolicy.ingressFrom peers, and its HL7 v2 port, only from the bridge.hl7v2.ingressFrom peers. Egress admits this release's CDR, its FerroTERM, the bridge.networkPolicy.extraEgress rules and DNS.
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr-bridge
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -95,7 +95,7 @@ metadata:
     kubernetes.io/description: >-
       Ingress for the CDR: only the API port (and the management port when enabled), but from EVERY source — this policy narrows ports, NOT sources (networkPolicy.ingressAllowAll=true). Set networkPolicy.ingressFrom for a PHI workload.
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -132,7 +132,7 @@ metadata:
     kubernetes.io/description: >-
       Ingress for FerroTERM: only its HTTP port, and only from the CDR's pods, FerroBRIDGE's pods. Egress admits DNS only.
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr-terminology
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -192,7 +192,7 @@ metadata:
     kubernetes.io/description: >-
       Keeps the CDR available during voluntary disruption (node drains, cluster upgrades). AlwaysAllow lets a drain evict already-unhealthy pods rather than waiting for them to recover.
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -213,7 +213,7 @@ kind: ServiceAccount
 metadata:
   name: ferroehr-bridge
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr-bridge
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -228,7 +228,7 @@ kind: ServiceAccount
 metadata:
   name: ferroehr
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -243,7 +243,7 @@ kind: ServiceAccount
 metadata:
   name: ferroehr-terminology
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr-terminology
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -272,7 +272,7 @@ kind: Secret
 metadata:
   name: ferroehr-env
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -292,7 +292,7 @@ metadata:
     kubernetes.io/description: >-
       FerroBRIDGE's config.toml. It names FerroBRIDGE's OAuth client for the CDR and the path of its client secret, a file mounted from bridge.cdr.existingSecret, and carries no secret value itself.
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr-bridge
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -390,7 +390,7 @@ kind: ConfigMap
 metadata:
   name: ferroehr
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -448,6 +448,7 @@ data:
     
     [database]
       connection_budget = 30
+      migrations = "apply"
     
     [deployment]
       profile = "sandbox"
@@ -499,7 +500,7 @@ metadata:
     kubernetes.io/description: >-
       Synthetic, licence-free FHIR code systems and value sets under the reserved example.test domain, and HL7's value set of the care roles (CC0 1.0), mounted read-only as FerroTERM's code-system directory. Replace it with terminology.codeSystems.existingConfigMap to serve your own.
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr-terminology
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -645,7 +646,7 @@ metadata:
     kubernetes.io/description: >-
       In-cluster address for FerroBRIDGE. ClusterIP only, with no Ingress: a caller FerroBRIDGE admits acts on the CDR with its credential, so its NetworkPolicy decides who reaches it.
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr-bridge
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -672,7 +673,7 @@ metadata:
       a client certificate from every sender. It takes a message only from a sender added
       at FerroBRIDGE's operator API (POST /operator/sources).
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr-bridge
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -696,7 +697,7 @@ kind: Service
 metadata:
   name: ferroehr
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -726,7 +727,7 @@ metadata:
     kubernetes.io/description: >-
       In-cluster address for FerroTERM. Reached by the CDR alone — no Ingress is rendered for it, because a published FHIR terminology endpoint serves $expand and $lookup to every client that can reach it.
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr-terminology
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -752,7 +753,7 @@ metadata:
     kubernetes.io/description: >-
       FerroBRIDGE, the FHIR and openEHR bridge. It reaches this release's CDR over ITS-REST under a client credentials token of bridge.cdr.oauth.issuer, and FerroTERM when that runs.
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr-bridge
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -923,7 +924,7 @@ metadata:
     kubernetes.io/description: >-
       The FerroEHR CDR itself: a stateless openEHR ITS-REST API server against an EXTERNAL PostgreSQL 18 or 19. It stores nothing locally, so a pod is disposable; readiness reports the database and its schema, liveness does not.
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"
@@ -948,7 +949,7 @@ spec:
         # secret values. Hashing the ConfigMap template alone missed the last two,
         # so a rotated passphrase or an edited mounted file propagated into the
         # volume while every pod kept running on the value it read at startup.
-        checksum/config: c160e4cc5113472e5620b795af1ab5cb8732bb7e8bcc1165ff0185d547a2eac2
+        checksum/config: 1314928c27c5b617835486a0822f6a98e82c1a9defec4b71df023b863c190c4e
       labels:
         app.kubernetes.io/name: ferroehr
         app.kubernetes.io/instance: ferroehr
@@ -1123,7 +1124,7 @@ metadata:
     kubernetes.io/description: >-
       FerroTERM, the FHIR terminology server the CDR resolves bindings against. It serves a read-only index and the shaped code-system directory; it holds no clinical data and reaches nothing outbound.
   labels:
-    helm.sh/chart: ferroehr-45.0.0-rc18
+    helm.sh/chart: ferroehr-45.0.0-rc19
     app.kubernetes.io/name: ferroehr-terminology
     app.kubernetes.io/instance: ferroehr
     app.kubernetes.io/version: "6.0.0-rc18"

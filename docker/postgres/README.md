@@ -52,6 +52,23 @@ The server's own bootstrap then finds this in place: its
 what the script already made, and it migrates the schema **content** into the
 four sets.
 
+## The four logins of an installation for real data
+
+With `PG_INIT_LOGIN_PASSWORDS` naming a directory of password files, one per login, the init
+script makes none of the above and calls **`ferroehr-db-logins`**. It runs
+`separate-logins.sql`, which makes `ferroehr_migrator` (owns the schemas),
+`ferroehr_clinical`, `ferroehr_party` and `ferroehr_verifier` as logins, and sets their
+passwords from the files. The superuser owns the database. On a store that ran on a single
+login, `docker compose exec ferroehr-postgres ferroehr-db-logins` hands the schemas over and
+drops the old login, in one transaction. It refuses, with nothing changed, a store on which
+the new logins could not do their work.
+
+**`ferroehr-db-secrets`** makes those files, the connection URLs of the server and the
+database's certificate, once. `docker-compose.production.yml` runs it before the database.
+The set has an id, which `ferroehr-db-logins` writes to `ferroehr-db-secrets` on the data
+volume. A start that finds a store without its set stops and names what is missing;
+`ferroehr-db-secrets --renew` makes a new set.
+
 ## Init-scripts only — NO baked migration state (policy)
 
 The image ships **roles, schemas, and extensions only**. It never bakes the
@@ -75,6 +92,7 @@ only).
 | `PG_INIT_USER` | `ferroehr` | app login role created by the init script |
 | `PG_INIT_PASSWORD` | `ferroehr` | app role password (**dev default — override in production**) |
 | `PG_INIT_DB` | `ferroehr` | app database created by the init script |
+| `PG_INIT_LOGIN_PASSWORDS` | *(unset)* | directory of the password files of the four logins; `PG_INIT_USER` and `PG_INIT_PASSWORD` are then not used |
 
 These `PG_INIT_*` vars configure this DB container; they are intentionally
 outside the server's reserved `FERROEHR_` namespace (the server rejects unknown
