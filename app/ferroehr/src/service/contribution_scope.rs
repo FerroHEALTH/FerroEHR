@@ -9,12 +9,13 @@
 //! CONTRIBUTION: our own design. RM common `master06-change_control_package.adoc`
 //! §Contributions has a set commit whole or not at all.
 
+use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::service::ehr::scope::{Doing, ScopeJudge, refused};
 use crate::storage::version_repo::gate::Gate;
-use crate::storage::version_repo::meta::template_id_of;
+use crate::storage::version_repo::meta::{Which, template_id_of};
 use crate::versioning::Kind;
 use crate::versioning::change::Change;
 use crate::versioning::contribution::{Action, PlannedVersion};
@@ -122,7 +123,8 @@ async fn addressed_template(
     {
         return Ok(Some(template));
     }
-    Ok(template_id_of(&cx.pool, vo_id, Some(tree.columns()))
+    let which = Which::At(tree.columns(), None);
+    Ok(template_id_of(&mut *acquire(&cx.pool).await?, vo_id, which)
         .await?
         .flatten())
 }

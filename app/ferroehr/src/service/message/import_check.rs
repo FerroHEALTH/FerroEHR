@@ -27,6 +27,7 @@ use crate::error::ServiceError;
 use crate::ids::EhrId;
 use crate::party_binding::grants::operation::Operation;
 use crate::service::FerroEhrService;
+use crate::service::ehr::scope::ScopeJudge;
 use crate::service::ehr::validation::Submitted;
 use crate::storage::ehr_repo;
 use crate::versioning::Kind;
@@ -97,6 +98,7 @@ impl FerroEhrService {
         &self,
         an_ehr_id: Option<EhrId>,
         an_extract: Extract,
+        scope: &dyn ScopeJudge,
     ) -> Result<ImportCheck, ServiceError> {
         let containers = match super::import::parse_import_containers(&an_extract) {
             Ok((containers, _)) => containers,
@@ -112,7 +114,7 @@ impl FerroEhrService {
             Some(id) => Some(id),
             None => super::import::source_ehr_id(&an_extract).ok(),
         };
-        let refusal = self.import_refusal(an_ehr_id, &an_extract).await?;
+        let refusal = self.import_refusal(an_ehr_id, &an_extract, scope).await?;
         let compositions = self.composition_checks(&containers).await?;
         Ok(ImportCheck {
             ehr_id,
@@ -125,7 +127,7 @@ impl FerroEhrService {
     ///
     /// Only a finding on the extract is reported: a malformed extract, a clash
     /// with what this CDR holds, an invalid status. A caller the import grants
-    /// do not admit is refused as the import refuses it, so the dry run tells
+    /// or `scope` do not admit is refused as the import refuses it, so the dry run tells
     /// nothing about this CDR to a caller who may not import.
     ///
     /// # Errors
@@ -134,8 +136,9 @@ impl FerroEhrService {
         &self,
         an_ehr_id: Option<EhrId>,
         an_extract: &Extract,
+        scope: &dyn ScopeJudge,
     ) -> Result<Option<ServiceError>, ServiceError> {
-        let found = self.import_admission(an_ehr_id, an_extract).await;
+        let found = self.import_admission(an_ehr_id, an_extract, scope).await;
         match found {
             Ok(()) => Ok(None),
             Err(
@@ -155,8 +158,11 @@ impl FerroEhrService {
         &self,
         an_ehr_id: Option<EhrId>,
         an_extract: &Extract,
+        scope: &dyn ScopeJudge,
     ) -> Result<(), ServiceError> {
-        let (containers, parties) = self.admitted(an_extract, Operation::ImportEhr).await?;
+        let (containers, parties) = self
+            .admitted(an_extract, Operation::ImportEhr, scope)
+            .await?;
         self.check_imported_episodes(&containers, &parties, None)
             .await?;
         super::import_policy::require_ehr_status(&containers)?;

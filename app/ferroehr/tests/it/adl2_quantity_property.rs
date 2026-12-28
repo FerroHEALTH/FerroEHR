@@ -10,6 +10,7 @@
 //! (`AM/docs/AOM2/master04.3-constraint_model-second_order.adoc` §Tuple Constraints),
 //! so VCARM refuses it (`AM/docs/AOM2/master04.5-constraint_model-class_definitions.adoc`).
 
+use ferroehr::service::ehr::scope::Unscoped;
 use std::path::PathBuf;
 
 use ferroehr::error::ServiceError;
@@ -68,7 +69,10 @@ async fn an_adl2_quantity_property_is_refused_with_the_adl14_route() {
     // The route the refusal names: the ADL 1.4 twin uploads and converts to
     // ADL 2 without the property.
     let id = svc
-        .upload_archetype(pack_file("openEHR-EHR-OBSERVATION.height.v1.adl"))
+        .upload_archetype(
+            pack_file("openEHR-EHR-OBSERVATION.height.v1.adl"),
+            &Unscoped,
+        )
         .await
         .expect("the ADL 1.4 source uploads");
     let conversion = svc

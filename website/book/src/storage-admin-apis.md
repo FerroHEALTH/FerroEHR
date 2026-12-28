@@ -376,6 +376,11 @@ Unlike the admin routes, these are **not** admin-gated; see
   criteria, an unsupported commit-time interval). This route is classified as
   a **read**: it selects over held versions and commits nothing, exactly like
   the ad-hoc AQL `POST`.
+- Both exports put the parties the content references in the demographics chapter
+  for a caller who may read the DEMOGRAPHIC API. Any other caller gets a content
+  item with `is_masked` true and the `uid` of the party in its place, whether this
+  server holds the party or not. RM EHR Extract has that attribute for content left
+  out "due to insufficient access rights of requestor".
 - `POST {ext}/message/import` with an `EXTRACT` body: clone a whole EHR. The
   body is the `EXTRACT` an export answers, unchanged; an extract carrying
   more than one entity chapter is **400**, since a clone lands in one EHR. Add
@@ -390,7 +395,9 @@ Unlike the admin routes, these are **not** admin-gated; see
   if the EHR does not exist; **403** if the EHR holds a marking or exclusions
   of the controller, the extract changes them or the subject and the caller
   does not hold `admin_role`, or if the extract changes any other `EHR_ACCESS`
-  setting and the caller may not write the settings; **409** if the EHR already holds an `EHR_STATUS`
+  setting and the caller may not write the settings, or if the token's scopes do not
+  cover [what the extract does to the EHR](smart-app-launch.md#what-each-route-requires);
+  **409** if the EHR already holds an `EHR_STATUS`
   or `EHR_ACCESS` under a different object id, or the imported status names
   another EHR's subject; **422** if a version in the extract is semantically
   invalid (template, RM-invariant or terminology validation).
@@ -405,6 +412,9 @@ Unlike the admin routes, these are **not** admin-gated; see
   check is where a template this CDR does not hold shows. A caller the import
   would refuse is refused here too (**403**), and the route is a read for the
   read-only role.
+
+An extract that carries parties is imported, and checked, for a caller who may write
+the DEMOGRAPHIC API alone; any other gets a **403**.
 
 All five accept either `application/json` or `application/xml` bodies; any
 other `Content-Type` is **415**.

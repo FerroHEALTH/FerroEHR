@@ -40,7 +40,7 @@ use ferroehr::versioning::object_version_id::{UidAddress, parse_uid_based_id};
 
 use crate::api::RequestParts;
 use crate::api::item_tags;
-use crate::extensions::access::pep::CompositionScope;
+use crate::extensions::access::pep::CredentialScope;
 use crate::extensions::access::{admission, delay, ehr_access};
 use crate::negotiate;
 use crate::negotiate::WireFormat;
@@ -505,12 +505,12 @@ pub(crate) async fn update(
 /// # Errors
 /// The parameter, precondition and commit rejections the operation declares.
 pub(crate) async fn delete(state: AppState, parts: RequestParts) -> Result<Response, RestError> {
-    let scope = CompositionScope::current();
+    let scope = CredentialScope::current(&state);
     let (ehr_id, ovid, vo_id, request) = match delete_request(&state, &parts) {
         Ok(asked) => asked,
         // NOTE: SMART on openEHR master08 §Resource Scopes, a delete refused before its gate
         // read answers the scope's 403 first, as when the pre-check read the template (#6271).
-        Err(error) => return scope.refused_unread(&state, &parts).await.ok_or(error),
+        Err(error) => return scope.refused_unread(&parts).await.ok_or(error),
     };
     match state
         .backend()
@@ -535,7 +535,9 @@ pub(crate) async fn delete(state: AppState, parts: RequestParts) -> Result<Respo
             e @ (ferroehr::error::ServiceError::Conflict(_)
             | ferroehr::error::ServiceError::VersionConflict(_)),
         ) => Ok(with_latest(&state, (ehr_id, vo_id), e).await),
-        Err(ferroehr::error::ServiceError::ScopeRefused(_)) => Ok(scope.refusal()),
+        Err(ferroehr::error::ServiceError::ScopeRefused(refused)) => {
+            Ok(scope.refusal(&refused.message))
+        }
         Err(e) => Err(RestError::from(e)),
     }
 }

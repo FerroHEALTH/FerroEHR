@@ -22,6 +22,7 @@ use openehr_base::prelude::ObjectVersionId;
 use openehr_base::v1_3::base_types::identification::lexical::composite_ids_equal;
 use serde_json::Value;
 
+use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
 use crate::ids::{EhrId, VoId};
@@ -33,6 +34,7 @@ use crate::service::version_update::{HeaderTags, WriteRequest};
 use crate::service::write::{Materials, Resolved, first_attempt};
 use crate::storage::version_repo::gate::{self, Ask, Gate, Shape};
 use crate::storage::version_repo::guarded::Guard;
+use crate::storage::version_repo::meta::{Which, template_id_of};
 use crate::storage::version_repo::read::VersionAt;
 use crate::system_log::categories::ContentIds;
 use crate::validation::versioned::check_versioned_composition_first_root;
@@ -566,13 +568,11 @@ impl FerroEhrService {
         // One scalar read of the promoted `version.template_id` column —
         // this resolver runs per authorization check, so it must never pay a
         // node reassembly.
-        let tree = version.map(parse_tree_id).transpose()?;
-        Ok(crate::storage::version_repo::meta::template_id_of(
-            &self.pool,
-            vo_id,
-            tree.map(TreeId::columns),
-        )
-        .await?)
+        let which = match version {
+            Some(version) => Which::At(parse_tree_id(version)?.columns(), None),
+            None => Which::Latest,
+        };
+        Ok(template_id_of(&mut *acquire(&self.pool).await?, vo_id, which).await?)
     }
 
     /// `delete_composition`: commits a

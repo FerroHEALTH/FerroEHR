@@ -33,6 +33,8 @@ use crate::error::ServiceError;
 use crate::error::refusal::Missing;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
+use crate::service::ehr::scope::ScopeJudge;
+use crate::service::message::export_parties::{collect_party_ids, masked};
 use crate::service::message::export_versions::latest_with_its_line;
 use crate::storage::ehr_repo;
 use crate::storage::extract_repo;
@@ -117,12 +119,17 @@ impl FerroEhrService {
     /// whose one entity chapter is keyed by the EHR id.
     ///
     /// A completed export is audited for non-repudiation (an outbound Extract
-    /// communication → `EventActionCode::Read`).
+    /// communication → `EventActionCode::Read`). A caller whose `scope` does not
+    /// reach the demographic store gets each referenced party masked.
     ///
     /// # Errors
     /// - `ehr_id_does_not_exist` — no EHR with `an_ehr_id`.
     /// - `exception` — a database/codec fault while building the extract.
-    pub async fn export_ehr(&self, an_ehr_id: EhrId) -> Result<Value, ServiceError> {
+    pub async fn export_ehr(
+        &self,
+        an_ehr_id: EhrId,
+        scope: &dyn ScopeJudge,
+    ) -> Result<Value, ServiceError> {
         if !self.extract_ehr_exists(an_ehr_id).await? {
             return Err(ServiceError::not_found(
                 Missing::Ehr,
@@ -131,7 +138,7 @@ impl FerroEhrService {
         }
         self.admit_export(an_ehr_id).await?;
         let mut served = Vec::new();
-        let extract = self.export_whole_ehr(an_ehr_id, &mut served).await?;
+        let extract = self.export_whole_ehr(an_ehr_id, &mut served, scope).await?;
         let content = Some(served_content(served, false));
         let recorded = self.emit_extract_audit(an_ehr_id, EventActionCode::Read, content);
         recorded.await?;
@@ -146,7 +153,8 @@ impl FerroEhrService {
     /// entity "will be allocated a separate chapter in the resulting Extract";
     /// `master09-semantics.adoc` §Creation Semantics builds the content. One
     /// completed-export audit event is emitted per distinct exported EHR
-    /// (outbound → `EventActionCode::Read`; non-repudiation).
+    /// (outbound → `EventActionCode::Read`; non-repudiation). The parties are
+    /// masked as [`Self::export_ehr`] masks them.
     ///
     /// # Errors
     /// - `precondition_violation` (`400`) — an unsupported
@@ -163,6 +171,7 @@ impl FerroEhrService {
     pub async fn export_ehr_extracts(
         &self,
         extract_spec: ExtractSpec,
+        scope: &dyn ScopeJudge,
     ) -> Result<Value, ServiceError> {
         let sel = version_selection(&extract_spec)?;
         super::extract_type::validate_extract_type(&extract_spec)?;
@@ -200,7 +209,9 @@ impl FerroEhrService {
                 items,
             });
         }
-        let extract = self.assemble_extract(entities, sel, spec_value).await?;
+        let extract = self
+            .assemble_extract(entities, (sel, scope), spec_value)
+            .await?;
         for (ehr_id, served) in exported_ehrs {
             let content = Some(served_content(served, sel.include_revision_history));
             let recorded = self.emit_extract_audit(ehr_id, EventActionCode::Read, content);
@@ -564,21 +575,26 @@ impl FerroEhrService {
     /// referenced from the exported content via a `PARTY_REF` with namespace
     /// `demographic` becomes an `X_VERSIONED_PARTY` content item
     /// (`is_primary = false`) — `master09-semantics.adoc` §Creation Semantics
-    /// ("Create a demographics `EXTRACT_CHAPTER` and write the `PARTYs` in";
-    /// "obtain the target of the reference from the relevant service, and copy
-    /// it to the … demographics … chapter"). Parties not held locally cannot be
+    /// ("Create a demographics `EXTRACT_CHAPTER` and write the `PARTYs` in").
+    /// Parties not held locally cannot be
     /// written in and are skipped. Collected from the ORIGINAL references,
     /// *before* the content refs are rewritten to `"local"`
     /// (`master09-semantics.adoc` orders reference resolution ahead of the
     /// namespace rewrite).
+    ///
+    /// A requestor whose `scope` does not reach that store gets a [`masked`] item
+    /// for each reference, held here or not, so none learns which parties exist.
     async fn demographic_chapter_items(
         &self,
         content_items: &[Value],
-        sel: VersionSelection,
+        (sel, scope): (VersionSelection, &dyn ScopeJudge),
     ) -> Result<Vec<Value>, ServiceError> {
         let mut party_ids = Vec::new();
         for item in content_items {
             collect_party_ids(item, &mut party_ids);
+        }
+        if !scope.covers_parties() {
+            return Ok(party_ids.into_iter().map(masked).collect());
         }
         // One statement resolves every referenced party, one more counts their
         // stored versions — never a round-trip pair per party.
@@ -646,14 +662,16 @@ impl FerroEhrService {
     async fn assemble_extract(
         &self,
         mut entities: Vec<EntityChapter>,
-        sel: VersionSelection,
+        (sel, scope): (VersionSelection, &dyn ScopeJudge),
         specification: Value,
     ) -> Result<Value, ServiceError> {
         let referenced: Vec<Value> = entities
             .iter()
             .flat_map(|entity| entity.items.iter().cloned())
             .collect();
-        let mut demographics = self.demographic_chapter_items(&referenced, sel).await?;
+        let mut demographics = self
+            .demographic_chapter_items(&referenced, (sel, scope))
+            .await?;
         rewrite_content_refs(&mut demographics);
         let mut chapters = Vec::with_capacity(entities.len() + 1);
         for entity in &mut entities {
@@ -733,6 +751,7 @@ impl FerroEhrService {
         &self,
         ehr_id: EhrId,
         served: &mut Vec<ContentIds>,
+        scope: &dyn ScopeJudge,
     ) -> Result<Value, ServiceError> {
         let sel = VersionSelection::latest_only();
         let vos = self.ehr_versioned_objects(ehr_id).await?;
@@ -747,7 +766,7 @@ impl FerroEhrService {
             extract_id_key: ehr_id.to_string(),
             items,
         };
-        self.assemble_extract(vec![entity], sel, Self::whole_ehr_spec(ehr_id))
+        self.assemble_extract(vec![entity], (sel, scope), Self::whole_ehr_spec(ehr_id))
             .await
     }
 }
@@ -881,32 +900,6 @@ fn link_target_uuids(items: &[Value]) -> Vec<VoId> {
         collect_link_targets(item, &mut out);
     }
     out
-}
-
-/// Walks one built content item, appending every distinct versioned-object
-/// UUID a `PARTY_REF` in the `demographic` namespace names.
-fn collect_party_ids(value: &Value, out: &mut Vec<VoId>) {
-    match value {
-        Value::Object(map) => {
-            if map.get("_type").and_then(Value::as_str) == Some("PARTY_REF")
-                && map.get("namespace").and_then(Value::as_str) == Some("demographic")
-                && let Some(raw) = value.pointer("/id/value").and_then(Value::as_str)
-                && let Ok(uuid) = raw.parse::<Uuid>()
-                && !out.contains(&VoId(uuid))
-            {
-                out.push(VoId(uuid));
-            }
-            for v in map.values() {
-                collect_party_ids(v, out);
-            }
-        }
-        Value::Array(list) => {
-            for v in list {
-                collect_party_ids(v, out);
-            }
-        }
-        _ => {}
-    }
 }
 
 /// Walks one built content item, appending every distinct versioned-object

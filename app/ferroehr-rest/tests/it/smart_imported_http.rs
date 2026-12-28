@@ -6,6 +6,7 @@
 //! states, though this server does not hold that template.
 
 use axum::body::Body;
+use ferroehr::service::ehr::scope::Unscoped;
 use http::{Method, Request, StatusCode, header};
 use serde_json::{Value, json};
 
@@ -70,10 +71,10 @@ async fn import(target: &FerroEhrService, stated: Option<&str>) -> (EhrId, Strin
         .await
         .expect("the source commits")
         .version_uid();
-    let mut extract = source.export_ehr(ehr).await.expect("the export");
+    let mut extract = source.export_ehr(ehr, &Unscoped).await.expect("the export");
     restate(&mut extract, stated);
     let extract = openehr_its::json::from_canonical_value(&extract).expect("an EXTRACT");
-    Box::pin(target.import_ehr(None, extract))
+    Box::pin(target.import_ehr(None, extract, &Unscoped))
         .await
         .expect("the import");
     (ehr, uid)

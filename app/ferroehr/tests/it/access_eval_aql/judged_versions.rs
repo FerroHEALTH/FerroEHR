@@ -7,6 +7,7 @@
 //! Deletion); the rules are the draft access control's.
 
 use ferroehr::aql::sql::composition_reads::CompositionReads;
+use ferroehr::service::ehr::scope::Unscoped;
 
 use super::imported_template::{ABSENT, import, on_template};
 use super::*;
@@ -32,7 +33,7 @@ async fn delete(world: &World, index: usize, id: &str) {
             world.ehrs[index].0,
             &uid.parse().expect("a version uid"),
             crate::fixtures::deleting(None),
-            &ferroehr::service::ehr::scope::Unscoped,
+            &Unscoped,
         )
         .await
         .expect("the delete");
@@ -97,7 +98,7 @@ async fn queried_by(world: &World, access: Arc<RequestAccess>, aql: &str, id: &s
 
 /// Whether the export of EHR `index` for a professional names the composition `id`.
 async fn exported(world: &World, index: usize, id: &str) -> bool {
-    let run = world.svc.export_ehr(world.ehrs[index].0);
+    let run = world.svc.export_ehr(world.ehrs[index].0, &Unscoped);
     let extract = Box::pin(with_request_access(judged(world, index).await, run))
         .await
         .expect("the export");
@@ -535,7 +536,7 @@ async fn only_the_first_is_withheld(world: &World, index: usize, id: &str) {
     let spec =
         openehr_its::json::from_canonical_value(&crate::service_branching::all_versions_spec(ehr))
             .expect("an EXTRACT_SPEC");
-    let run = world.svc.export_ehr_extracts(spec);
+    let run = world.svc.export_ehr_extracts(spec, &Unscoped);
     let extract = Box::pin(with_request_access(judged(world, index).await, run))
         .await
         .expect("the export")
@@ -921,7 +922,7 @@ async fn the_feed_withholds_the_events_of_a_deleted_composition() {
         ehr,
         &created.version_uid().parse().expect("a version uid"),
         crate::fixtures::deleting(None),
-        &ferroehr::service::ehr::scope::Unscoped,
+        &Unscoped,
     )
     .await
     .expect("the delete");

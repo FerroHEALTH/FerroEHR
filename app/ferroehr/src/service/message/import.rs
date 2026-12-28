@@ -73,6 +73,7 @@ use crate::ids::{EhrId, VoId};
 use crate::party_binding::grants::operation::Operation;
 use crate::service::FerroEhrService;
 use crate::service::ehr::access_settings::check_written_settings;
+use crate::service::ehr::scope::ScopeJudge;
 use crate::service::message::import_check::Imported;
 use crate::storage::ehr_repo;
 use crate::versioning::Kind;
@@ -115,13 +116,18 @@ impl FerroEhrService {
     /// - `Conflict` (`409`) — the imported `EHR_STATUS` names a subject another
     ///   EHR in this repository already holds (one EHR per subject — RM ehr
     ///   master04 §EHR Status).
+    /// - [`ServiceError::ScopeRefused`] (`403`) — the extract carries parties and
+    ///   `scope` does not reach the demographic store.
     /// - `exception` — a database/replay fault mid-transaction (rolled back).
     pub async fn import_ehr(
         &self,
         an_ehr_id: Option<EhrId>,
         an_extract: Extract,
+        scope: &dyn ScopeJudge,
     ) -> Result<Imported, ServiceError> {
-        let (containers, parties) = self.admitted(&an_extract, Operation::ImportEhr).await?;
+        let (containers, parties) = self
+            .admitted(&an_extract, Operation::ImportEhr, scope)
+            .await?;
         self.check_imported_episodes(&containers, &parties, None)
             .await?;
         super::import_policy::require_ehr_status(&containers)?;
@@ -207,15 +213,19 @@ impl FerroEhrService {
     ///   under a different object id (an EHR holds at most one of each; RM ehr,
     ///   EHR class 1..1), or an imported `EHR_STATUS` names a subject another
     ///   EHR already holds (one EHR per subject — RM ehr master04 §EHR Status).
+    /// - [`ServiceError::ScopeRefused`] (`403`) — `scope` does not cover what a
+    ///   container does to the EHR, or the extract carries parties and it does not
+    ///   reach the demographic store.
     /// - `exception` — a database/replay fault mid-transaction (rolled back).
     pub async fn import_ehr_extract(
         &self,
         an_ehr_id: EhrId,
         an_extract: Extract,
+        scope: &dyn ScopeJudge,
     ) -> Result<ImportNotices, ServiceError> {
         self.admit_import_target(an_ehr_id).await?;
         let (containers, parties) = self
-            .admitted(&an_extract, Operation::ImportEhrExtract)
+            .admitted(&an_extract, Operation::ImportEhrExtract, scope)
             .await?;
         self.check_imported_episodes(&containers, &parties, Some(an_ehr_id))
             .await?;
@@ -234,6 +244,7 @@ impl FerroEhrService {
                 format!("no EHR with id {an_ehr_id}"),
             ));
         }
+        super::import_scope::check_containers(&mut tx, an_ehr_id, &containers, scope).await?;
         super::import_singletons::reject_second_singleton(&mut tx, an_ehr_id, &containers).await?;
 
         let audit = self.audit(change_type::CREATION, "EHR Extract import");

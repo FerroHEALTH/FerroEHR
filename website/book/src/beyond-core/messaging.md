@@ -46,6 +46,10 @@ Not every selector the Reference Model allows is supported: search criteria and
 some commit-time intervals are refused explicitly rather than silently ignored,
 so an export never quietly returns a different set than you asked for.
 
+**Parties.** The extract carries the parties its content refers to only for a caller
+who may read the DEMOGRAPHIC API. For any other caller it names each of them in an
+item with `is_masked` true, so the receiver sees that something was left out.
+
 ## Importing and cloning across systems
 
 Import is the inverse, and it is where openEHR's distributed version identity

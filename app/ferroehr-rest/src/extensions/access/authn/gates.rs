@@ -13,6 +13,7 @@ use axum::extract::{MatchedPath, OriginalUri, Request};
 use axum::response::{IntoResponse, Response};
 use ferroehr::party_binding::grants::capabilities::Capabilities;
 use ferroehr::party_binding::grants::operation::Operation;
+use ferrohealth_smart::guard::Requirement;
 use http::header;
 use openehr_its::rest::runtime::ApiError;
 
@@ -140,6 +141,14 @@ pub(super) fn smart_refusal(
     );
     resp.extensions_mut().insert(Arc::new(principal.clone()));
     Some(resp)
+}
+
+/// Whether the running request of `principal` reaches the parties of the
+/// demographic store, as [`smart_refusal`] admits it to the DEMOGRAPHIC API: a
+/// client the CDR grants `access_demographic`, or a caller who meets `product`.
+pub(crate) fn reaches_parties(product: &Requirement, principal: &Principal) -> bool {
+    super::grants::client_holds(&Capabilities::current(), Operation::AccessDemographic)
+        || crate::smart::routes::check(product, principal).is_ok()
 }
 
 /// Whether `principal` is the patient themself on a credential naming the

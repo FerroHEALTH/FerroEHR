@@ -11,6 +11,7 @@
 //! (`org.openehr.rm.common.imported_version.adoc`). Who may import or export
 //! is governed by no openEHR spec: our own design.
 
+use ferroehr::service::ehr::scope::Unscoped;
 use serde_json::{Value, json};
 
 use crate::fixtures::{composition, create_ehr, create_ehr_subject};
@@ -83,7 +84,7 @@ async fn composition_extract(
     }))
     .expect("an EXTRACT_SPEC");
     let exported = source
-        .export_ehr_extracts(spec)
+        .export_ehr_extracts(spec, &Unscoped)
         .await
         .expect("the composition export");
     openehr_its::json::from_canonical_value(&exported).expect("an EXTRACT")
@@ -132,7 +133,10 @@ async fn a_migration_agent_imports_and_exports_only_its_granted_namespaces() {
     let legacy = create_ehr_subject(&source, &subject("pt-1")).await;
     let first = commit(&source, legacy, "before the cut").await;
     let whole: Extract = openehr_its::json::from_canonical_value(
-        &source.export_ehr(legacy).await.expect("the export"),
+        &source
+            .export_ehr(legacy, &Unscoped)
+            .await
+            .expect("the export"),
     )
     .expect("an EXTRACT");
     let whole = from_legacy(&whole);
@@ -150,7 +154,13 @@ async fn a_migration_agent_imports_and_exports_only_its_granted_namespaces() {
     .await;
     let exporter = granted(&target, "exporter", &[grant("export_ehr_extract", LEGACY)]).await;
     for caller in [&nobody, &elsewhere, &exporter] {
-        forbidden(run(Some(caller), target.import_ehr(None, whole.clone())).await);
+        forbidden(
+            run(
+                Some(caller),
+                target.import_ehr(None, whole.clone(), &Unscoped),
+            )
+            .await,
+        );
     }
 
     // The migration imports the EHR, as its own ACTOR.
@@ -167,7 +177,7 @@ async fn a_migration_agent_imports_and_exports_only_its_granted_namespaces() {
         .identity
         .agent
         .expect("the client names its AGENT");
-    let imported = run(Some(&migration), target.import_ehr(None, whole))
+    let imported = run(Some(&migration), target.import_ehr(None, whole, &Unscoped))
         .await
         .expect("the granted migration imports the EHR");
     let ovid = format!(
@@ -192,21 +202,24 @@ async fn a_migration_agent_imports_and_exports_only_its_granted_namespaces() {
     forbidden(
         run(
             Some(&first_only),
-            target.import_ehr_extract(into, appended.clone()),
+            target.import_ehr_extract(into, appended.clone(), &Unscoped),
         )
         .await,
     );
-    run(Some(&migration), target.import_ehr_extract(into, appended))
-        .await
-        .expect("the granted migration appends the extract");
+    run(
+        Some(&migration),
+        target.import_ehr_extract(into, appended, &Unscoped),
+    )
+    .await
+    .expect("the granted migration appends the extract");
 
     // Only an export grant of the namespace exports, for a system caller.
-    forbidden(run(Some(&migration), target.export_ehr(into)).await);
-    forbidden(run(Some(&elsewhere), target.export_ehr(into)).await);
-    run(Some(&exporter), target.export_ehr(into))
+    forbidden(run(Some(&migration), target.export_ehr(into, &Unscoped)).await);
+    forbidden(run(Some(&elsewhere), target.export_ehr(into, &Unscoped)).await);
+    run(Some(&exporter), target.export_ehr(into, &Unscoped))
         .await
         .expect("the granted exporter exports");
-    run(None, target.export_ehr(into))
+    run(None, target.export_ehr(into, &Unscoped))
         .await
         .expect("an export by no system caller is not a grant's to decide");
 }
@@ -236,7 +249,10 @@ async fn the_no_subject_namespace_code_alone_reaches_an_ehr_with_no_subject_name
     let anonymous = create_ehr(&source).await;
     commit(&source, anonymous, "before the cut").await;
     let whole: Extract = openehr_its::json::from_canonical_value(
-        &source.export_ehr(anonymous).await.expect("the export"),
+        &source
+            .export_ehr(anonymous, &Unscoped)
+            .await
+            .expect("the export"),
     )
     .expect("an EXTRACT");
     let later = commit(&source, anonymous, "after the cut").await;
@@ -252,35 +268,44 @@ async fn the_no_subject_namespace_code_alone_reaches_an_ehr_with_no_subject_name
     let anonymous_only = granted(&target, "anonymous", &operations.map(unnamed)).await;
 
     // A grant naming real namespaces reaches none of the three operations.
-    forbidden(run(Some(&named_only), target.import_ehr(None, whole.clone())).await);
+    forbidden(
+        run(
+            Some(&named_only),
+            target.import_ehr(None, whole.clone(), &Unscoped),
+        )
+        .await,
+    );
     let into = create_ehr(&target).await;
     forbidden(
         run(
             Some(&named_only),
-            target.import_ehr_extract(into, appended.clone()),
+            target.import_ehr_extract(into, appended.clone(), &Unscoped),
         )
         .await,
     );
-    forbidden(run(Some(&named_only), target.export_ehr(into)).await);
+    forbidden(run(Some(&named_only), target.export_ehr(into, &Unscoped)).await);
 
     // The coded no_subject_namespace reaches each of them.
-    run(Some(&anonymous_only), target.import_ehr(None, whole))
-        .await
-        .expect("the import of an EHR with no subject namespace");
     run(
         Some(&anonymous_only),
-        target.import_ehr_extract(into, appended),
+        target.import_ehr(None, whole, &Unscoped),
+    )
+    .await
+    .expect("the import of an EHR with no subject namespace");
+    run(
+        Some(&anonymous_only),
+        target.import_ehr_extract(into, appended, &Unscoped),
     )
     .await
     .expect("the extract import into an EHR with no subject namespace");
-    run(Some(&anonymous_only), target.export_ehr(into))
+    run(Some(&anonymous_only), target.export_ehr(into, &Unscoped))
         .await
         .expect("the export of an EHR with no subject namespace");
 
     // And no EHR whose subject names a namespace.
     let legacy = create_ehr_subject(&target, &subject("pt-3")).await;
-    forbidden(run(Some(&anonymous_only), target.export_ehr(legacy)).await);
-    run(Some(&named_only), target.export_ehr(legacy))
+    forbidden(run(Some(&anonymous_only), target.export_ehr(legacy, &Unscoped)).await);
+    run(Some(&named_only), target.export_ehr(legacy, &Unscoped))
         .await
         .expect("the named grant exports its namespace");
 }
@@ -312,7 +337,7 @@ async fn only_the_coded_value_of_the_operation_terminology_reaches_an_unnamed_su
     )
     .await;
     let into = create_ehr(&target).await;
-    forbidden(run(Some(&lookalike), target.export_ehr(into)).await);
+    forbidden(run(Some(&lookalike), target.export_ehr(into, &Unscoped)).await);
 }
 
 /// A role is no grant: a caller whose token names an importer role, with no
@@ -325,7 +350,10 @@ async fn a_role_imports_nothing_without_a_grant() {
     let legacy = create_ehr_subject(&source, &subject("pt-1")).await;
     commit(&source, legacy, "a note").await;
     let whole: Extract = openehr_its::json::from_canonical_value(
-        &source.export_ehr(legacy).await.expect("the export"),
+        &source
+            .export_ehr(legacy, &Unscoped)
+            .await
+            .expect("the export"),
     )
     .expect("an EXTRACT");
     let person = system(&target, "nobody").await.identity;
@@ -339,7 +367,7 @@ async fn a_role_imports_nothing_without_a_grant() {
             vec!["IMPORTER".to_owned()],
             ferroehr::versioning::committer::with_committer(
                 Some(person),
-                Box::pin(target.import_ehr(None, whole)),
+                Box::pin(target.import_ehr(None, whole, &Unscoped)),
             ),
         )
         .await,
@@ -356,7 +384,10 @@ async fn a_caller_who_may_not_import_learns_nothing_from_a_check() {
     let legacy = create_ehr_subject(&source, &subject("pt-1")).await;
     commit(&source, legacy, "a note").await;
     let whole: Extract = openehr_its::json::from_canonical_value(
-        &source.export_ehr(legacy).await.expect("the export"),
+        &source
+            .export_ehr(legacy, &Unscoped)
+            .await
+            .expect("the export"),
     )
     .expect("an EXTRACT");
     let person = system(&target, "nobody").await.identity;
@@ -370,7 +401,7 @@ async fn a_caller_who_may_not_import_learns_nothing_from_a_check() {
             vec!["IMPORTER".to_owned()],
             ferroehr::versioning::committer::with_committer(
                 Some(person),
-                Box::pin(target.check_import(None, whole)),
+                Box::pin(target.check_import(None, whole, &Unscoped)),
             ),
         )
         .await,

@@ -1,0 +1,4 @@
+- **An EHR Extract and an archetype upload need the scope of what they do.** Each route asked for less than the routes that do the same alone.
+  - `POST /message/import/{ehr_id}` needs `u` for a version it adds to an object the EHR holds and `d` for a deletion, on the templates a member of a `CONTRIBUTION` needs them for. One version without its scope refuses the whole import with `403`.
+  - The parties of an extract need what the DEMOGRAPHIC API needs: the `access_demographic` grant of a client or the product scope. An import that carries parties is refused without it. An export gives a content item with `is_masked` true in place of each party.
+  - An upload that replaces a stored ADL 1.4 archetype needs `template-*.u` beside `c`.

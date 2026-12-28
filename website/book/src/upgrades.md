@@ -162,6 +162,21 @@ How to move a running deployment to a new release, and how long a release is sup
   gets `403` and the `insufficient_scope` challenge for such a set, and nothing of the set
   is stored. Let your authorization server give the scopes before you upgrade. A client
   that holds `composition-*.cud`, and one that only creates, need nothing new.
+  FerroBRIDGE needs nothing new either: it sends no CONTRIBUTION, no extract and no
+  archetype.
+- **An import into an EHR asks for what it does there.** `POST /message/import/{ehr_id}`
+  asks a token for `c` on every template, as before, and now for `u` where the extract
+  adds a version to an object the EHR holds and for `d` where that version is a
+  deletion, as a CONTRIBUTION does. A token that lacks one gets `403`, and nothing of
+  the extract is stored. A clone into a new EHR asks for `c` alone.
+- **The parties of an extract ask for the permission of the DEMOGRAPHIC API.** That is
+  the `access_demographic` grant of a client or the `[auth] product_scope`. An import of
+  an extract that carries parties answers `403` without it. An export goes on without it,
+  and gives a content item with `is_masked` true in place of each party. Give a client
+  that moves whole records between systems the grant before you upgrade.
+- **An upload that replaces an ADL 1.4 archetype asks for `u`.** A token with
+  `template-*.c` stores a new archetype and gets `403` for one whose id is stored
+  already. A script that loads its archetypes again at each start needs `template-*.cu`.
 - **Run no `pg_dump` while the server upgrades.** A dump holds a lock on every table
   until it ends. The migrations `0033` and `0034` wait for it, and commits wait behind
   them. Take the backup first, let it end, then start the new release.

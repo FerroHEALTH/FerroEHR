@@ -19,7 +19,11 @@
 //!   `composition-` family with the operation's permission over every template.
 //!   Each member of a `CONTRIBUTION` needs beside it what the route that makes
 //!   its change alone needs, checked once the set is planned
-//!   (`ferroehr::service::ehr::scope`).
+//!   (`ferroehr::service::ehr::scope`). So does each container of an extract that
+//!   is imported into an EHR, once the store tells whether it holds the object.
+//!   The parties of an extract need what the DEMOGRAPHIC API needs: an import
+//!   without it is refused, and an export masks them. An upload that replaces a
+//!   stored ADL 1.4 archetype needs an update of the `template-` family.
 //! - A COMPOSITION operation names its template only in its body or in the
 //!   stored version, so the policy-enforcement point checks it once the
 //!   template is known ([`Need::Composition`]). A tag operation is metadata of

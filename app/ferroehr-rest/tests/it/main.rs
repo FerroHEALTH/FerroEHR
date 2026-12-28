@@ -188,6 +188,7 @@ mod server_tls_ml_dsa;
 mod service_query;
 mod smart_contribution_http;
 mod smart_delete_http;
+mod smart_extract_http;
 mod smart_http;
 mod smart_imported_http;
 mod smart_metadata_file;

@@ -22,6 +22,7 @@
 
 use ferroehr::error::refusal::{Malformed, Missing};
 use ferroehr::service::ehr::object::EhrObject;
+use ferroehr::service::ehr::scope::Unscoped;
 use serde_json::json;
 
 use ferroehr::error::ServiceError;
@@ -259,7 +260,7 @@ async fn a_whole_ehr_restriction_reaches_every_object_and_the_event_stream() {
          ehr_id scope too, unlike is_queryable"
     );
     let extract = svc
-        .export_ehr(ehr_id)
+        .export_ehr(ehr_id, &Unscoped)
         .await
         .expect_err("an Extract of a restricted EHR is refused");
     assert!(matches!(&extract, ServiceError::Restricted(_)));
@@ -381,7 +382,7 @@ async fn a_research_objection_leaves_the_population_and_the_care_record_alone() 
         .map(|r| r.body)
         .expect("the treating clinician's read is untouched");
     let extract = svc
-        .export_ehr(ehr_id)
+        .export_ehr(ehr_id, &Unscoped)
         .await
         .expect_err("an Extract of an objected EHR is refused");
     assert!(matches!(&extract, ServiceError::Restricted(_)));
@@ -402,7 +403,7 @@ async fn a_research_objection_leaves_the_population_and_the_care_record_alone() 
         .await
         .expect("record the override");
     assert_eq!(population_rows(&svc).await, 1);
-    svc.export_ehr(ehr_id)
+    svc.export_ehr(ehr_id, &Unscoped)
         .await
         .expect("an overridden objection exports again");
     assert!(feed_rows(&svc, ehr_id).await > 0);

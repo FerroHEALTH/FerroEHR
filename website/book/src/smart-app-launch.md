@@ -148,9 +148,11 @@ route.
 | Routes | Requirement |
 |---|---|
 | COMPOSITION and versioned-composition operations | `composition-<template>` with the operation's permission, the template read from the body or the stored version |
-| EHR, `EHR_STATUS`, whom the EHR is about, `DIRECTORY`, a read of a `CONTRIBUTION`, the item tags, the EHR extract (`/message`) | `composition-` with the operation's permission over every template: they are the EHR's data, and the draft names no family of their own |
+| EHR, `EHR_STATUS`, whom the EHR is about, `DIRECTORY`, a read of a `CONTRIBUTION`, the item tags, an export and an import of an EHR extract (`/message`) | `composition-` with the operation's permission over every template: they are the EHR's data, and the draft names no family of their own |
 | a commit of a `CONTRIBUTION` | `composition-*` (or `**`) with `c`, and for each member what the route that makes its change alone needs: `u` for a modification and an attestation, `d` for a deletion. For a COMPOSITION on the template of the version it follows and, for a modification, the one it writes; for an `EHR_STATUS`, a `FOLDER` and the `EHR_ACCESS` over every template. One member the scopes do not cover refuses the whole set |
-| operational templates, archetypes and artefacts | `template-<template>` with the operation's permission, the template from the `{template_id}` path parameter |
+| an import of an extract into an EHR (`POST /message/import/{ehr_id}`) | `composition-*` (or `**`) with `c`, and for each version it adds to an object the EHR holds `u`, or `d` for a deletion, on the templates a member of a `CONTRIBUTION` needs them for. An `EHR_STATUS` and an `EHR_ACCESS` are always changed. One version the scopes do not cover refuses the whole import |
+| the parties of an extract | beside the requirement of the route, that of the DEMOGRAPHIC API. An import that carries parties is refused without it, and an export gives a masked item (`is_masked`) in place of each party |
+| operational templates, archetypes and artefacts | `template-<template>` with the operation's permission, the template from the `{template_id}` path parameter. An upload that replaces a stored ADL 1.4 archetype needs `u` beside `c` |
 | query execution | `aql-<query>` with `s`, the query from the `{qualified_query_name}` path parameter |
 | stored-query definitions | `aql-<query>` with the operation's permission |
 | the DEMOGRAPHIC API | a client the CDR grants `access_demographic`, or the `[auth] product_scope`: no SMART on openEHR scope covers demographic data |

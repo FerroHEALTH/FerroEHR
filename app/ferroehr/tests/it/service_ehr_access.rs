@@ -19,6 +19,7 @@ use ferroehr::party_binding::policy_mark::TERMINOLOGY;
 use ferroehr::service::ehr::access_projection::Rebuild;
 use ferroehr::service::ehr::access_settings::EhrAccessSettings;
 use ferroehr::service::ehr::object::EhrObject;
+use ferroehr::service::ehr::scope::Unscoped;
 use ferroehr::service::query::request::AqlQueryRequest;
 use ferroehr::service::version_update::WriteRequest;
 use ferroehr::service::{DEFAULT_SYSTEM_ID, FerroEhrService};
@@ -423,7 +424,7 @@ async fn aql_rows(svc: &FerroEhrService, ehr_id: EhrId, caller: &Caller) -> usiz
 
 /// Whether an EHR Extract exported for `caller` carries the `EHR_ACCESS`.
 async fn extract_carries(svc: &FerroEhrService, ehr_id: EhrId, caller: &Caller) -> bool {
-    let exported = as_caller(caller, svc.export_ehr(ehr_id))
+    let exported = as_caller(caller, svc.export_ehr(ehr_id, &Unscoped))
         .await
         .expect("the export runs");
     exported.to_string().contains("X_VERSIONED_EHR_ACCESS")
@@ -808,7 +809,7 @@ async fn next_extract(
     (wrapper, trunk): (&str, u32),
     edit: impl FnOnce(&mut Value),
 ) -> Extract {
-    let mut extract = svc.export_ehr(ehr_id).await.expect("the export");
+    let mut extract = svc.export_ehr(ehr_id, &Unscoped).await.expect("the export");
     let items = extract["chapters"][0]["items"]
         .as_array_mut()
         .expect("chapter items");
@@ -841,7 +842,7 @@ async fn an_extract_changes_the_controllers_settings_for_the_controller_alone() 
     let (_db, svc, ehr_id, guardian) = setup().await;
     let import = async |caller: Caller, trunk: u32, settings: &Value| {
         let extract = next_access_extract(&svc, ehr_id, trunk, settings).await;
-        as_caller(&caller, svc.import_ehr_extract(ehr_id, extract)).await
+        as_caller(&caller, svc.import_ehr_extract(ehr_id, extract, &Unscoped)).await
     };
     let open = kept(guardian);
     let held = marked(excluding(open.clone(), guardian), "R");
@@ -983,7 +984,8 @@ async fn only_the_controller_changes_the_subject_of_an_ehr_that_holds_its_settin
                     crate::fixtures::status_for_subject(OTHER_SUBJECT)["subject"].clone();
             })
             .await;
-            let imported = as_caller(&caller, svc.import_ehr_extract(ehr_id, extract)).await;
+            let imported =
+                as_caller(&caller, svc.import_ehr_extract(ehr_id, extract, &Unscoped)).await;
             assert!(
                 matches!(&imported, Err(ServiceError::Forbidden(_))),
                 "an extract of another subject: {imported:?}"

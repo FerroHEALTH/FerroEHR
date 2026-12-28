@@ -10,6 +10,7 @@
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::admin::types::ExportSpec;
+use ferroehr::service::ehr::scope::Unscoped;
 use ferroehr::service::query::request::AqlQueryRequest;
 use ferroehr::storage::template_repo::register_template_ref;
 use serde_json::{Value, json};
@@ -87,7 +88,7 @@ async fn an_import_names_a_template_this_server_does_not_hold() {
     let (_source_db, source) = crate::fixtures::service().await;
     let (ehr, exported) = Box::pin(exported_with_a_composition(&source)).await;
     let (db, svc) = crate::fixtures::service().await;
-    Box::pin(svc.import_ehr(None, extract_of(&stating(&exported, ABSENT))))
+    Box::pin(svc.import_ehr(None, extract_of(&stating(&exported, ABSENT)), &Unscoped))
         .await
         .expect("the import");
 
@@ -124,7 +125,7 @@ async fn a_version_without_a_template_is_listed_until_a_start_has_read_it() {
             details.remove("template_id");
         }
     });
-    Box::pin(svc.import_ehr(None, extract_of(&unstated)))
+    Box::pin(svc.import_ehr(None, extract_of(&unstated), &Unscoped))
         .await
         .expect("the import");
     let (vo_id, version, _) = named(&db.pool(), ehr).await;
@@ -197,7 +198,7 @@ async fn a_load_names_the_template_of_an_imported_composition() {
     let (_source_db, source) = crate::fixtures::service().await;
     let (ehr, exported) = Box::pin(exported_with_a_composition(&source)).await;
     let (middle_db, middle) = crate::fixtures::service().await;
-    Box::pin(middle.import_ehr(None, extract_of(&stating(&exported, ABSENT))))
+    Box::pin(middle.import_ehr(None, extract_of(&stating(&exported, ABSENT)), &Unscoped))
         .await
         .expect("the import");
 

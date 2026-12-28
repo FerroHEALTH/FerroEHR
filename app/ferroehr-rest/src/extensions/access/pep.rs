@@ -30,7 +30,7 @@ use crate::extensions::access::authn::{Principal, current_principal};
 use crate::overview::error::RestError;
 use crate::overview::version_id::{if_match_field, require_if_match};
 
-use crate::extensions::access::authn::gates::ScopeRefused;
+use crate::extensions::access::authn::gates::{ScopeRefused, reaches_parties};
 use crate::smart::routes;
 use crate::state::AppState;
 use ferroehr::aql::sql::composition_reads::CompositionReads;
@@ -114,7 +114,7 @@ fn lookup_error(
 /// the backend call: `Err(response)` short-circuits the dispatch with a ready
 /// 403/500. An update is held to the template of the version it follows too
 /// ([`followed_template_covered`]). A delete's uid is checked here, and its template, the template of
-/// the version it deletes, on its gate read ([`CompositionScope`], #6271).
+/// the version it deletes, on its gate read ([`CredentialScope`], #6271).
 /// Inert without an authenticated principal, which only an unauthenticated
 /// surface lacks.
 pub(crate) async fn pre_check(
@@ -130,9 +130,7 @@ pub(crate) async fn pre_check(
     };
     if row.verb == Verb::Delete {
         return match parts.path.get("uid_based_id") {
-            Some(uid) => parse_uid_based_id(uid)
-                .map(drop)
-                .map_err(|e| forbidden(&principal, &format!("unaddressable resource id: {e}"))),
+            Some(uid) => addressed(&principal, uid).map(drop),
             None => smart_composition(&principal, op, None),
         };
     }
@@ -183,30 +181,46 @@ async fn followed_template_covered(
     }
 }
 
-/// The SMART `composition-` scope of the running request's principal, which the
-/// gate read of a delete (#6271) and of a CONTRIBUTION is judged on; every
-/// template is covered without a principal, as [`pre_check`] is inert.
-pub(crate) struct CompositionScope {
+/// What the credential of the running request's principal covers, asked by a
+/// request whose body and stored version tell what it does ([`ScopeJudge`]);
+/// everything is covered without a principal, as [`pre_check`] is inert.
+pub(crate) struct CredentialScope<'a> {
     principal: Option<std::sync::Arc<Principal>>,
+    state: &'a AppState,
 }
 
-impl CompositionScope {
-    /// The scope of the running request's principal.
-    pub(crate) fn current() -> Self {
+impl<'a> CredentialScope<'a> {
+    /// The credential of the running request's principal, on the server `state`.
+    pub(crate) fn current(state: &'a AppState) -> Self {
         Self {
             principal: current_principal(),
+            state,
         }
     }
 
-    /// The `403` a template the scope does not cover answers, as
+    /// What the service answered a request it judged on this credential: its
+    /// value, or the [`Self::refusal`] of what the credential does not cover.
+    ///
+    /// # Errors
+    /// Every other refusal of the service.
+    pub(crate) fn judged<T>(
+        &self,
+        answered: Result<T, ServiceError>,
+    ) -> Result<Result<T, Response>, RestError> {
+        match answered {
+            Ok(value) => Ok(Ok(value)),
+            Err(ServiceError::ScopeRefused(refused)) => Ok(Err(self.refusal(&refused.message))),
+            Err(other) => Err(RestError::from(other)),
+        }
+    }
+
+    /// The `403` of what the credential does not cover, saying `told`, as
     /// [`pre_check`] answers it.
-    pub(crate) fn refusal(&self) -> Response {
+    pub(crate) fn refusal(&self, told: &str) -> Response {
         match &self.principal {
-            Some(principal) => scope_refusal(principal),
-            None => RestError::from(ApiError::Forbidden(
-                "access denied: the credential does not permit this request".to_owned(),
-            ))
-            .into_response(),
+            Some(principal) => scope_refusal(principal, told),
+            None => RestError::from(ApiError::Forbidden(format!("access denied: {told}")))
+                .into_response(),
         }
     }
 
@@ -214,14 +228,10 @@ impl CompositionScope {
     /// judged the scope, for a delete refused before it reaches that read:
     /// the scope judged on the template the store holds for its uid, so a
     /// malformed request answers as before (#6271).
-    pub(crate) async fn refused_unread(
-        &self,
-        state: &AppState,
-        parts: &RequestParts,
-    ) -> Option<Response> {
+    pub(crate) async fn refused_unread(&self, parts: &RequestParts) -> Option<Response> {
         let principal = self.principal.as_ref()?;
         let uid = parts.path.get("uid_based_id").map(String::as_str);
-        match composition_template_of(state, principal, uid).await {
+        match composition_template_of(self.state, principal, uid).await {
             Ok(template) => {
                 smart_composition(principal, alone(Doing::Deleting), template.as_deref()).err()
             }
@@ -230,17 +240,38 @@ impl CompositionScope {
     }
 }
 
-impl std::fmt::Debug for CompositionScope {
+impl std::fmt::Debug for CredentialScope<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("CompositionScope").finish_non_exhaustive()
+        f.debug_struct("CredentialScope").finish_non_exhaustive()
     }
 }
 
-impl ScopeJudge for CompositionScope {
+impl ScopeJudge for CredentialScope<'_> {
     fn covers(&self, doing: Doing, template: Option<&str>) -> bool {
         self.principal
             .as_ref()
             .is_none_or(|principal| smart_composition(principal, alone(doing), template).is_ok())
+    }
+
+    fn covers_parties(&self) -> bool {
+        let auth = &self.state.config().auth.shared;
+        let product = routes::product_requirement(ferroehr::config::auth::product_scope(auth));
+        self.principal
+            .as_ref()
+            .is_none_or(|principal| reaches_parties(&product, principal))
+    }
+
+    fn covers_archetype_update(&self) -> bool {
+        // NOTE: our own design, master08 §Resource Scopes names no archetype family: an archetype
+        // is held to the `template-` family over every template, as its upload is.
+        let update = Requirement::OpenEhr {
+            family: ResourceFamily::Template,
+            permission: Permission::Update,
+            resource: None,
+        };
+        self.principal
+            .as_ref()
+            .is_none_or(|principal| routes::check(&update, principal).is_ok())
     }
 }
 
@@ -306,7 +337,7 @@ fn smart_composition(
     };
     routes::check(&requirement, principal).map_err(|reason| {
         tracing::debug!(reason, "a SMART on openEHR requirement was not met");
-        scope_refusal(principal)
+        scope_refusal(principal, "the credential does not permit this request")
     })
 }
 
@@ -353,9 +384,9 @@ fn reads_of(principal: &Principal) -> CompositionReads {
     CompositionReads::of_patterns(counted)
 }
 
-/// The `403` of a `composition-` requirement `principal` does not meet.
-fn scope_refusal(principal: &Principal) -> Response {
-    let mut resp = forbidden(principal, "the credential does not permit this request");
+/// The `403` of a requirement `principal` does not meet, saying `told`.
+fn scope_refusal(principal: &Principal, told: &str) -> Response {
+    let mut resp = forbidden(principal, told);
     resp.extensions_mut().insert(ScopeRefused);
     resp
 }

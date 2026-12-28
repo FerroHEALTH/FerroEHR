@@ -31,7 +31,7 @@ use ferroehr::service::FerroEhrService;
 pub(crate) const FIRST: &str = "cnf.tpl.problem_list";
 pub(crate) const SECOND: &str = "cnf.tpl.medication_list";
 
-fn coded(code: &str, value: &str) -> Value {
+pub(crate) fn coded(code: &str, value: &str) -> Value {
     json!({ "_type": "DV_CODED_TEXT", "value": value,
         "defining_code": { "_type": "CODE_PHRASE",
             "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },

@@ -8,6 +8,7 @@
 
 use super::*;
 use crate::service_import_check::{exported_with_a_composition, extract_of, with_compositions};
+use ferroehr::service::ehr::scope::Unscoped;
 
 /// A template no server of these tests holds.
 pub(super) const ABSENT: &str = "Invented.Absent.v1";
@@ -21,7 +22,7 @@ pub(super) async fn import(world: &mut World, template: &str) -> (usize, String)
         data["archetype_details"]["template_id"] =
             json!({ "_type": "TEMPLATE_ID", "value": template });
     });
-    Box::pin(world.svc.import_ehr(None, extract_of(&stating)))
+    Box::pin(world.svc.import_ehr(None, extract_of(&stating), &Unscoped))
         .await
         .expect("the import");
     let id: uuid::Uuid = sqlx::query_scalar(

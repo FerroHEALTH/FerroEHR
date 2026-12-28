@@ -25,26 +25,26 @@ use crate::common::{self, BASE, etag_uid, req, send};
 use crate::smart_http::{config, issuer, token};
 
 /// Creates on every template, and nothing else.
-const CREATE: &str = "user/composition-*.c";
+pub(crate) const CREATE: &str = "user/composition-*.c";
 
 /// An audited server with one EHR that holds a COMPOSITION of each template and a
 /// directory.
-struct World {
-    db: testkit::TestDb,
-    app: Router,
+pub(crate) struct World {
+    pub(crate) db: testkit::TestDb,
+    pub(crate) app: Router,
     issuer: MockServer,
-    ehr: String,
+    pub(crate) ehr: String,
     /// The version of the COMPOSITION of [`FIRST`].
-    first: String,
+    pub(crate) first: String,
     /// The version of the COMPOSITION of [`SECOND`].
-    second: String,
+    pub(crate) second: String,
     /// The version of the directory.
-    directory: String,
+    pub(crate) directory: String,
     _audit: ferroehr::system_log::sender::AuditHandle,
 }
 
 impl World {
-    async fn new() -> Self {
+    pub(crate) async fn new() -> Self {
         let issuer = issuer().await;
         let (db, pool) = common::migrated_pool().await;
         let (sender, handle) =
@@ -84,12 +84,12 @@ impl World {
     }
 
     /// The bearer of `scope`.
-    fn bearer(&self, scope: &str) -> String {
+    pub(crate) fn bearer(&self, scope: &str) -> String {
         token(&self.issuer.uri(), scope, &json!({}))
     }
 
     /// Posts `body` to `path` with every scope, and returns the uid it made.
-    async fn made(&self, path: &str, body: Option<Value>) -> String {
+    pub(crate) async fn made(&self, path: &str, body: Option<Value>) -> String {
         let mut request =
             req("POST", format!("{BASE}/{path}")).auth(self.bearer("user/composition-*.cruds"));
         if let Some(body) = body {
@@ -103,7 +103,7 @@ impl World {
     /// Commits `members` in one CONTRIBUTION into the EHR `ehr` under `scope`: the
     /// status, whether the answer carries the challenge of a scope refusal, and
     /// what it says.
-    async fn commit_into(
+    pub(crate) async fn commit_into(
         &self,
         ehr: &str,
         scope: &str,
@@ -122,7 +122,7 @@ impl World {
     }
 
     /// Every version, CONTRIBUTION and attestation the store holds.
-    async fn held(&self) -> (i64, i64, i64) {
+    pub(crate) async fn held(&self) -> (i64, i64, i64) {
         sqlx::query_as(
             "SELECT (SELECT count(*) FROM clinical.version), \
                     (SELECT count(*) FROM clinical.contribution), \
@@ -134,7 +134,7 @@ impl World {
     }
 
     /// The latest version of the EHR's one object of `kind`.
-    async fn version_of(&self, kind: &str) -> String {
+    pub(crate) async fn version_of(&self, kind: &str) -> String {
         sqlx::query_scalar(
             "SELECT v.vo_id || '::' || v.creating_system_id || '::' || v.trunk_version \
              FROM clinical.version v JOIN clinical.vo_head h \
