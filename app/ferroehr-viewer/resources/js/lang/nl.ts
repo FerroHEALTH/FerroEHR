@@ -50,8 +50,16 @@ const shell: ShellWords = {
         about: 'Over',
     },
     managementOff: {
-        title: 'Dit deel van het CDR staat uit',
-        line: 'Het CDR houdt zijn beheeradressen dicht tot de configuratie ze opent. Zet deze regels in ferroehr.toml en herstart het CDR om te zien wat hier ontbreekt:',
+        title: 'Staat uit in het CDR: {parts}',
+        parts: {
+            status: 'de volledige status',
+            health: 'de details van elke controle',
+            info: 'de build',
+            metrics: 'de metingen',
+            loggers: 'de logniveaus',
+            env: 'de identiteit',
+        } as Record<string, string>,
+        line: 'Het CDR houdt zijn beheeradressen dicht tot de configuratie ze opent. Zet deze regels in ferroehr.toml en herstart het CDR om dit hier te zien:',
         elsewhere:
             'Biedt het CDR ze op een eigen adres aan? Zet dat adres dan in de configuratie van de viewer, als management_base_url onder [cdr].',
     },
@@ -164,8 +172,10 @@ const shell: ShellWords = {
         deleteRole: 'Vraagt de admin-API en de ADMIN-rol van het CDR. De verwijdering staat in het auditspoor.',
         export: 'Exporteren als EHR Extract',
         archived: 'Dit dossier is gearchiveerd sinds {since}',
-        archivedLine: 'De gearchiveerde inhoud staat in geen enkele lijst, dus een lijst kan leeg of onvolledig zijn.',
         archivedAsk: 'Wie het CDR beheert, zet het terug met',
+        archivedBadge: 'Gearchiveerd',
+        archivedLine:
+            'De gearchiveerde inhoud staat in geen enkele lijst en zoekvraag, dus een lijst kan leeg of onvolledig zijn. Een wijziging van het dossier haalt een deel ervan terug.',
         archivedEmpty: 'Dit dossier is gearchiveerd. De inhoud wordt niet getoond.',
         archivedName: 'Geen naam, want dit dossier is gearchiveerd',
         undoneMerge: 'Dit dossier was tot {since} samengevoegd met dat van een andere patiënt',

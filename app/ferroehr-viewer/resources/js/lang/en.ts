@@ -51,8 +51,16 @@ const shell = {
         about: 'About',
     },
     managementOff: {
-        title: 'This part of the CDR is switched off',
-        line: 'The CDR leaves its management endpoints closed until its configuration opens them. To see what is missing here, add these lines to ferroehr.toml and restart the CDR:',
+        title: 'Switched off in the CDR: {parts}',
+        parts: {
+            status: 'the full status',
+            health: 'the detail of each check',
+            info: 'the build',
+            metrics: 'the metrics',
+            loggers: 'the log levels',
+            env: 'the identity',
+        } as Record<string, string>,
+        line: 'The CDR leaves its management endpoints closed until its configuration opens them. To see this here, add these lines to ferroehr.toml and restart the CDR:',
         elsewhere:
             "If the CDR serves them at an address of their own, name that address in the viewer's configuration, as management_base_url under [cdr].",
     },
@@ -163,8 +171,10 @@ const shell = {
         deleteRole: "Needs the CDR's admin API and ADMIN role. The deletion is recorded in the audit trail.",
         export: 'Export as EHR Extract',
         archived: 'This record is archived since {since}',
-        archivedLine: 'Its archived content is not shown in any list, so a list can be empty or incomplete.',
         archivedAsk: 'Whoever runs the CDR restores it with',
+        archivedBadge: 'Archived',
+        archivedLine:
+            'Its archived content is in no list and no query, so a list can be empty or incomplete. A change to the record brings part of it back.',
         archivedEmpty: 'This record is archived. Its content is not shown.',
         archivedName: 'No name, since this record is archived',
         undoneMerge: "This record was joined with another patient's until {since}",

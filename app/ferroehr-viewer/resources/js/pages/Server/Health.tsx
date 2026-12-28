@@ -93,7 +93,7 @@ export default function Health({ off, live, readiness, checked }: Readonly<Props
                     >
                         {readiness.state === 'read' ? (
                             <StatusBadge tone={stateTone[readiness.value.state]}>
-                                {readiness.value.state === 'down' ? t.notReady : t.ready}
+                                {server.readinessStates[readiness.value.state] ?? readiness.value.state}
                             </StatusBadge>
                         ) : (
                             <span className="text-muted-foreground text-sm">-</span>
@@ -105,7 +105,6 @@ export default function Health({ off, live, readiness, checked }: Readonly<Props
                             : '-'}
                     </Figure>
                 </div>
-                <ManagementOff endpoints={off} />
                 {readiness.state === 'failed' ? (
                     readiness.failure.kind === 'off' ? null : (
                         <FailureNote failure={readiness.failure} />
@@ -147,6 +146,7 @@ export default function Health({ off, live, readiness, checked }: Readonly<Props
                         </CardContent>
                     </Card>
                 )}
+                <ManagementOff endpoints={off} />
             </div>
         </>
     );

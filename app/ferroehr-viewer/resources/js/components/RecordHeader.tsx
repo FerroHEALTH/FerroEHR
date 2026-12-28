@@ -178,12 +178,18 @@ export function RecordHeader({
                     </p>
                 ) : null}
                 <div className="flex flex-wrap items-center gap-2">
-                    <StatusBadge tone={patient.queryable ? 'ok' : 'warn'}>
-                        {patient.queryable ? t.queryable : t.notQueryable}
-                    </StatusBadge>
-                    <StatusBadge tone={patient.modifiable ? 'ok' : 'warn'}>
-                        {patient.modifiable ? t.modifiable : t.notModifiable}
-                    </StatusBadge>
+                    {archived === null ? null : <StatusBadge tone="neutral">{t.archivedBadge}</StatusBadge>}
+                    {/* No query finds archived content and a write moves it, so neither flag is a green one then. */}
+                    {archived !== null && patient.queryable ? null : (
+                        <StatusBadge tone={patient.queryable ? 'ok' : 'warn'}>
+                            {patient.queryable ? t.queryable : t.notQueryable}
+                        </StatusBadge>
+                    )}
+                    {archived !== null && patient.modifiable ? null : (
+                        <StatusBadge tone={patient.modifiable ? 'ok' : 'warn'}>
+                            {patient.modifiable ? t.modifiable : t.notModifiable}
+                        </StatusBadge>
+                    )}
                     <LoggedNote className="sm:ml-auto">{t.logged}</LoggedNote>
                 </div>
             </PageHeader>

@@ -36,6 +36,8 @@ export const server: typeof en.server = {
     profiles: { sandbox: 'Sandbox', production: 'Productie' } as Record<string, string>,
     readiness: 'Gereedheid',
     states: { up: 'In bedrijf', degraded: 'Verminderd', down: 'Uit' } as Record<string, string>,
+    /** The readiness of the CDR as a whole, one word for one state on every page. */
+    readinessStates: { up: 'Gereed', degraded: 'Gereed, verminderd', down: 'Niet gereed' } as Record<string, string>,
     phases: { booting: 'Start op', serving: 'Bedient', draining: 'Rondt af' } as Record<string, string>,
     restApi: 'REST API',
     components: 'Onderdelen',

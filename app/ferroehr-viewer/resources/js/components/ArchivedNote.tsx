@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import { Alert, AlertDescription, AlertTitle, useFormat } from '@ferrohealth/ui';
+import { ArchiveIcon } from 'lucide-react';
 
 import { useViewerMessages } from '@/lang';
 import { archivedSince } from '@/lib/ehr';
@@ -16,7 +17,8 @@ export function ArchivedNote({ since }: Readonly<{ since: string }>) {
     const t = useViewerMessages().record;
     const { moment } = useFormat();
     return (
-        <Alert variant="destructive">
+        <Alert>
+            <ArchiveIcon aria-hidden="true" />
             <AlertTitle>{fill(t.archived, { since: moment(since) })}</AlertTitle>
             <AlertDescription>
                 <p>
