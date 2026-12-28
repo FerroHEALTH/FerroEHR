@@ -10,7 +10,9 @@
 use http::{StatusCode, header};
 use serde_json::{Value, json};
 
-use crate::commit_set_rules_http::{FIRST, SECOND, coded, event, folder, next};
+use crate::commit_set_rules_http::{
+    FIRST, SECOND, attested, coded, event, folder, modification, next,
+};
 use crate::common::{self, BASE, EXT, req, send};
 use crate::demographic_http::person_body;
 use crate::smart_contribution_http::{CREATE, World};
@@ -433,6 +435,45 @@ async fn an_export_masks_the_parties_the_caller_may_not_read() {
         let (status, _, said) = sent(&world, &path, CREATE, body).await;
         assert_eq!(status, StatusCode::OK, "a masked extract is read: {said}");
     }
+}
+
+/// Two systems may each hold a branch version of one number (RM common master06
+/// §Distributed Versioning), and a scope is judged on the one that is named.
+#[tokio::test]
+async fn a_scope_is_judged_on_the_branch_of_the_system_that_is_named() {
+    let world = World::new().await;
+    let every = "user/composition-*.cu";
+    let source = unheld();
+    let copy = [composition(&source, Some(&event(FIRST)))];
+    assert_imported(&world, every, &copy, "a copy").await;
+    let (status, _, said) = world
+        .commit_into(&world.ehr, every, &[modification(&source, &event(SECOND))])
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "the change made here: {said}");
+    let system = world.first.split("::").nth(1).expect("this system");
+    let here = format!("{}::{system}::1.1.1", object(&source));
+    let there = format!("{}::b.example::1.1.1", object(&source));
+    let beside = [composition(&there, Some(&event(FIRST)))];
+    assert_imported(&world, every, &beside, "the change made elsewhere").await;
+
+    let grant = |template: &str| format!("{CREATE} user/composition-{template}.ud");
+    let member = [attested(&here)];
+    let (status, challenged, said) = world.commit_into(&world.ehr, &grant(FIRST), &member).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{said}");
+    assert!(challenged, "{said}");
+    let (status, _, said) = world.commit_into(&world.ehr, &grant(SECOND), &member).await;
+    assert_eq!(status, StatusCode::CREATED, "{said}");
+
+    let update = req(
+        "PUT",
+        format!("{BASE}/ehr/{}/composition/{}", world.ehr, object(&there)),
+    )
+    .auth(world.bearer(&format!("user/composition-{SECOND}.cruds")))
+    .header(header::IF_MATCH, format!("\"{there}\""))
+    .json(event(SECOND).to_string())
+    .build();
+    let (status, _, said) = send(&world.app, update).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{said}");
 }
 
 /// An upload that replaces a stored ADL 1.4 archetype needs the update of the

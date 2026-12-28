@@ -21,7 +21,6 @@ use crate::api::operation::{CompositionGate, Operation, Verb, operation};
 use openehr_its::rest::runtime::ApiError;
 
 use ferroehr::error::ServiceError;
-use ferroehr::ids::VoId;
 use ferroehr::service::ehr::scope::{Doing, ScopeJudge};
 use ferroehr::system_log::categories::{AccessedContent, ContentIds};
 
@@ -34,7 +33,7 @@ use crate::extensions::access::authn::gates::{ScopeRefused, reaches_parties};
 use crate::smart::routes;
 use crate::state::AppState;
 use ferroehr::aql::sql::composition_reads::CompositionReads;
-use ferroehr::versioning::object_version_id::parse_uid_based_id;
+use ferroehr::versioning::object_version_id::{UidAddress, parse_uid_based_id};
 use ferrohealth_smart::guard::Requirement;
 use ferrohealth_smart::openehr;
 use ferrohealth_smart::openehr::smart_scopes::{
@@ -167,10 +166,10 @@ async fn followed_template_covered(
     let Ok(followed) = require_if_match(followed) else {
         return Ok(());
     };
-    let (vo_id, version) = addressed(principal, followed.value())?;
+    addressed(principal, followed.value())?;
     let stored = state
         .backend()
-        .stored_template(vo_id, version.as_deref())
+        .stored_template(&followed)
         .await
         .map_err(|e| lookup_error(principal, "resolve the composition template", &e))?;
     match stored {
@@ -392,13 +391,9 @@ fn scope_refusal(principal: &Principal, told: &str) -> Response {
 }
 
 /// The object `uid` names, and its version when it names one.
-fn addressed(principal: &Principal, uid: &str) -> Result<(VoId, Option<String>), Response> {
-    let decoded = parse_uid_based_id(uid)
-        .map_err(|e| forbidden(principal, &format!("unaddressable resource id: {e}")))?;
-    let version = decoded
-        .version
-        .map(|ovid| ovid.version_tree_id().value().to_owned());
-    Ok((decoded.vo_id, version))
+fn addressed(principal: &Principal, uid: &str) -> Result<UidAddress, Response> {
+    parse_uid_based_id(uid)
+        .map_err(|e| forbidden(principal, &format!("unaddressable resource id: {e}")))
 }
 
 /// Returns the template of the COMPOSITION version `uid` names, read from the
@@ -411,12 +406,13 @@ async fn composition_template_of(
     let Some(uid) = uid else {
         return Ok(None);
     };
-    let (vo_id, version) = addressed(principal, uid)?;
-    state
-        .backend()
-        .template_of_version(vo_id, version.as_deref())
-        .await
-        .map_err(|e| lookup_error(principal, "resolve the composition template", &e))
+    let named = addressed(principal, uid)?;
+    let backend = state.backend();
+    let stored = match &named.version {
+        Some(version) => backend.stored_template(version).await.map(Option::flatten),
+        None => backend.template_of_version(named.vo_id, None).await,
+    };
+    stored.map_err(|e| lookup_error(principal, "resolve the composition template", &e))
 }
 
 #[cfg(test)]

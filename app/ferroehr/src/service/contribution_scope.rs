@@ -18,8 +18,8 @@ use crate::storage::version_repo::gate::Gate;
 use crate::storage::version_repo::meta::{Which, template_id_of};
 use crate::versioning::Kind;
 use crate::versioning::change::Change;
+use crate::versioning::change::precondition::Expected;
 use crate::versioning::contribution::{Action, PlannedVersion};
-use crate::versioning::object_version_id::TreeId;
 
 /// Refuses the set `plan` when `scope` does not cover what one of its members
 /// does to the object it addresses, as `gate` found it in the EHR `ehr_id`.
@@ -48,8 +48,7 @@ pub(super) async fn check_addressed(
             }
             return Err(refused());
         };
-        let addressed = (*vo_id, named.tree);
-        let template = Box::pin(addressed_template(cx, (ehr_id, gate), addressed)).await?;
+        let template = Box::pin(addressed_template(cx, (ehr_id, gate), (*vo_id, named))).await?;
         if !template.is_some_and(|template| scope.covers(doing, Some(&template))) {
             return Err(refused());
         }
@@ -96,15 +95,16 @@ fn doing(member: &PlannedVersion) -> Doing {
     }
 }
 
-/// The template of the version `tree` of the COMPOSITION `vo_id`, `None` when
-/// the EHR holds no such COMPOSITION or no template of it is known.
+/// The template of the version `named` of the COMPOSITION `vo_id`, by all three
+/// parts of its identifier; `None` when the EHR holds no such COMPOSITION or no
+/// template of it is known.
 ///
 /// The gate read holds that of the latest version; another version, and one
 /// that states none, is read as the COMPOSITION update reads it.
 async fn addressed_template(
     cx: &FerroEhrService,
     (ehr_id, gate): (EhrId, &Gate),
-    (vo_id, tree): (VoId, TreeId),
+    (vo_id, named): (VoId, &Expected),
 ) -> Result<Option<String>, ServiceError> {
     let Some(found) = gate.targets.iter().find(|found| found.vo_id == vo_id) else {
         return Ok(None);
@@ -118,12 +118,13 @@ async fn addressed_template(
         return Ok(None);
     };
     let latest = (tip.trunk_version, tip.branch_number, tip.branch_version);
-    if latest == tree.columns()
+    if latest == named.tree.columns()
+        && named.is_of(&tip.creating_system_id)
         && let Some(template) = found.content.as_ref().and_then(|c| c.template_id.clone())
     {
         return Ok(Some(template));
     }
-    let which = Which::At(tree.columns(), None);
+    let which = Which::At(named.tree.columns(), named.creating_system());
     Ok(template_id_of(&mut *acquire(&cx.pool).await?, vo_id, which)
         .await?
         .flatten())

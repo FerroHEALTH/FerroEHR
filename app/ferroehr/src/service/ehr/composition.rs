@@ -551,27 +551,34 @@ impl FerroEhrService {
         vo_id: VoId,
         version: Option<&str>,
     ) -> Result<Option<String>, ServiceError> {
-        Ok(self.stored_template(vo_id, version).await?.flatten())
-    }
-
-    /// The template [`Self::template_of_version`] reads: the outer `None` for a
-    /// version the store does not hold, the inner one for a logical delete and for a
-    /// version that states no template after none that does.
-    ///
-    /// # Errors
-    /// As [`Self::template_of_version`].
-    pub async fn stored_template(
-        &self,
-        vo_id: VoId,
-        version: Option<&str>,
-    ) -> Result<Option<Option<String>>, ServiceError> {
-        // One scalar read of the promoted `version.template_id` column —
-        // this resolver runs per authorization check, so it must never pay a
-        // node reassembly.
+        // One scalar read of the promoted `version.template_id` column: this resolver runs
+        // per authorization check, so it must never pay a node reassembly.
         let which = match version {
             Some(version) => Which::At(parse_tree_id(version)?.columns(), None),
             None => Which::Latest,
         };
+        Ok(
+            template_id_of(&mut *acquire(&self.pool).await?, vo_id, which)
+                .await?
+                .flatten(),
+        )
+    }
+
+    /// The template of the version `named` by all three parts of its identifier: the
+    /// outer `None` for a version the store does not hold, the inner one for a
+    /// logical delete and for a version that states no template after none that does.
+    ///
+    /// Two systems may each hold a branch version of one number (RM common master06
+    /// §Distributed Versioning), so the tree id alone would name either.
+    ///
+    /// # Errors
+    /// [`ServiceError`] for an identifier no version here can have, or a failing read.
+    pub async fn stored_template(
+        &self,
+        named: &ObjectVersionId,
+    ) -> Result<Option<Option<String>>, ServiceError> {
+        let (vo_id, tree) = components(named)?;
+        let which = Which::At(tree.columns(), Some(named.creating_system_id_str()));
         Ok(template_id_of(&mut *acquire(&self.pool).await?, vo_id, which).await?)
     }
 
