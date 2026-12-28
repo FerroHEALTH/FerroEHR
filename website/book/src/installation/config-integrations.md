@@ -217,11 +217,12 @@ An answered pseudonym the `[privacy]` subject rule refuses is refused too.
 **FerroEHR does no identity work in either mode.** It matches no patients,
 merges none and links no identifier domains; the identity source does. It asks
 only for the cross-reference ITI-83 answers. PDQm
-([ITI-78](https://profiles.ihe.net/ITI/PDQm/ITI-78.html)) is not used: its
+([ITI-78](https://profiles.ihe.net/ITI/PDQm/ITI-78.html)) is not used here: its
 search answers with the demographic `Patient`, which FerroEHR would only
 discard, so asking for it breaks data minimisation
 ([GDPR Art. 5(1)(c)](https://eur-lex.europa.eu/eli/reg/2016/679/oj)), and its
-`$match` is patient matching.
+`$match` is patient matching. The feed of [`[pix]`](#pix) searches by one identifier
+in one case, to learn whose it is, and keeps the `Patient.id` alone.
 
 ## `[pix]`
 
@@ -344,15 +345,26 @@ nobody's or their own, never to another patient's:
   gave it up, and does not make that `PERSON` theirs. While its patient still has the
   identifier at the Registry, the message is refused as `contested`. The log and the
   list do not say which patient that is: look the identifier up at the Registry.
+- An identifier announced for a patient who has a `PERSON`, while the `PERSON` of somebody
+  the feed has not tied yet carries it, is refused as `contested`. From receipt on it
+  no longer opens the record it was on.
 - A `PERSON` the feed has not tied to anybody is taken for the patient whose identifier it
-  carries. It is refused as `ambiguous`, and closed to every identifier, when it may as
-  well be another patient's: it carries a second identifier of the same domain that the
-  message does not give this patient, or one that the message gives somebody else. Commit
-  a version of the `PERSON` with its own patient's identifiers alone, and retry the
-  message.
-- One case the store cannot see: a `PERSON` whose only identifier the Registry gave to
-  somebody else before the feed first named its patient. It is taken for the new holder's.
-  Before you switch the feed on, compare such `PERSON`s with the Registry.
+  carries. When it carries another identifier too, which the message does not give this
+  patient, FerroEHR asks the Registry whose that one is (`POST [base]/Patient/_search`,
+  one request for each such identifier, at most 16 for a `PERSON`):
+
+  | The Registry gives it to | What happens |
+  |---|---|
+  | nobody, or this patient | it is an old or a local number: the `PERSON` is theirs, and the number leaves it |
+  | another patient | the message is refused as `ambiguous`, and the `PERSON` stays closed to every identifier. Commit a version of it with its own patient's identifiers alone, and retry the message |
+  | no answer | the message waits, and those after it |
+
+  From receipt until the message is applied the `PERSON` is closed to every identifier,
+  which takes moments while the Registry answers, and as long as an outage of it lasts.
+- One case neither side can see: a `PERSON` the feed has not tied yet, on which the
+  Registry gives one identifier to somebody else by now and none to its own patient. It is
+  taken for the new holder's. If the Registry may not know a patient by an identifier on
+  their `PERSON`, put that right before you switch the feed on.
 - A pseudonym announced for a patient whose `PERSON` declares another one of the domain,
   which neither the message nor a merge explains, is refused as `pseudonym-held`.
 - A merge into a patient without a `PERSON` leaves the merged patient's own with them,
@@ -362,10 +374,10 @@ nobody's or their own, never to another patient's:
   holds the record of a second patient merged into the same survivor, and so is that of
   a survivor who has no `PERSON` for such a record: undo that merge first.
 - Two patients on one `PERSON`, as a candidate up to 6.0.0-rc18 could leave them, are never
-  told apart by the server. **Each start closes such a `PERSON` to every identifier it
-  carries, the right one too.** It stores a refused message for each, `shared-person-<id>`
-  with the reason `ambiguous`, which `ferroehr pmir list` shows with the Registry's
-  `Patient.id`s. The `pmir_refused_messages` indicator then reads `DEGRADED`. A contact
+  told apart by the server. **Each instance closes such a `PERSON` to every identifier it
+  carries, the right one too,** when it starts and every five minutes after. It stores
+  a refused message for each, `shared-person-<id>` with the reason `ambiguous`, which
+  `ferroehr pmir list` shows with the Registry's `Patient.id`s. The `pmir_refused_messages` indicator then reads `DEGRADED`. A contact
   point and an agreement of `attested_care` find no record by these identifiers until you
   have put the `PERSON` right. The record is still reached by its EHR id and through care
   relationships.
@@ -413,8 +425,8 @@ To put one right, once the last replica of the earlier release has stopped:
 5. A message that a later one superseded cannot be retried. Settle it with
    `ferroehr pmir settle <id> --decision lift-splits --reason <text> --operator <name>`.
    **Do this only when the `PERSON` carries its own patient's identifiers alone.** Lifted
-   earlier, the wrong identifier opens the record again. The next start closes it only
-   while two patients are still tied to it.
+   earlier, the wrong identifier opens the record again. It is closed within five
+   minutes only while two patients are still tied to it.
 6. Run the first statement again, which now finds no row for the `PERSON`, and look both
    identifiers up.
 7. See what was opened meanwhile. The revision history of the `PERSON`
@@ -474,9 +486,9 @@ is whole. Records are served all the while.
   read-back --operator <name>` after either, and FerroEHR reads everybody back.
 
 Give the credential of `[pix.endpoint]` the right to read patients
-(`system/Patient.rs`) beside the one to subscribe, and serve ITI-78 at the same
-base address: without it no merge is applied. Set `[pdqm] deprecated` to
-`inactive`, the default, in FerroPIX: with `omit` it answers `404` for a merged
+(`system/Patient.rs`: retrieve and search) beside the one to subscribe, and serve
+ITI-78 at the same base address: without it no merge is applied. Set
+`[pdqm] deprecated` to `inactive`, the default, in FerroPIX: with `omit` it answers `404` for a merged
 patient. While reading back, no answer proves neither a merge nor a removal, so
 FerroEHR changes nothing for such a patient, and one message refused as
 `unanswered` names them all. Look them up at the Registry; a retry of that message

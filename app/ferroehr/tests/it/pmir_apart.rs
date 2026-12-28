@@ -371,6 +371,7 @@ async fn a_person_nobody_was_tied_to_is_not_taken_when_it_may_be_another_patient
             })
             .collect();
         receive(&svc, "first", &notices).await;
+        decided(&[states(&b, &["NAT-B"])]);
         assert_eq!(
             opens(&svc, "NAT-X").await,
             Vec::<EhrId>::new(),
@@ -391,8 +392,8 @@ async fn a_person_nobody_was_tied_to_is_not_taken_when_it_may_be_another_patient
     }
 }
 
-/// The two numbers are of two domains: that one message gives them to two patients
-/// says that the `PERSON` is not both.
+/// The two numbers are of two domains, and the Registry gives them to two patients: the
+/// `PERSON` is not both.
 #[tokio::test]
 async fn a_person_with_numbers_of_two_announced_patients_is_taken_for_neither() {
     let db = testkit::db().await.expect("testkit database");

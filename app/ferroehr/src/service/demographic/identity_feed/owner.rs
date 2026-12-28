@@ -12,14 +12,16 @@
 //! specification governs these rules: our own design (PMIR 1.6.0
 //! §2:3.93.4.1.3).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::body::SubjectRef;
+use super::holders::Holders;
 use super::plan::{self, Identity, Resolved, Row, StandingMerge};
 use super::{ChangeKind, FeedEvent, Identifier, Refusal};
+use crate::party_binding::grants::caller::patient::CarriedRow;
 use crate::storage::error::StorageError;
 
 /// The patients the identities bound to the `PERSON` `$1` stand for, two at the
@@ -74,47 +76,50 @@ pub(super) struct Announced<'a> {
     pub(super) pseudonyms: &'a [Identifier],
     /// Every change of the message.
     pub(super) events: &'a [FeedEvent],
+    /// Whose the Registry says the identifiers are it was asked about.
+    pub(super) holders: &'a Holders,
 }
 
 impl<'a> Announced<'a> {
     /// The identity `event` is about, as `events` announce it.
-    pub(super) fn by(event: &'a FeedEvent, events: &'a [FeedEvent]) -> Self {
+    pub(super) fn by(event: &'a FeedEvent, events: &'a [FeedEvent], holders: &'a Holders) -> Self {
         Self {
             pix: &event.id,
             identifiers: &event.identifiers,
             pseudonyms: &event.pseudonyms,
             events,
+            holders,
         }
     }
 
-    /// The identity that stands for `pix` once the merges of the message are made.
-    fn survivor(&self, pix: &'a str) -> &'a str {
-        let mut stands = pix;
-        for _ in self.events {
-            let Some(next) = self
-                .events
-                .iter()
-                .find(|event| event.kind == ChangeKind::Merge && event.id == stands)
-                .and_then(|event| event.replaced_by.as_deref())
-            else {
-                break;
-            };
-            stands = next;
-        }
-        stands
+    /// Every identifier the message gives the patient this identity is of: its own,
+    /// and those of an identity it merges with this one.
+    fn of_patient(&self) -> Vec<Identifier> {
+        let own = stands_for(self.events, self.pix);
+        self.events
+            .iter()
+            .filter(|event| stands_for(self.events, &event.id) == own)
+            .flat_map(|event| &event.identifiers)
+            .chain(self.identifiers)
+            .cloned()
+            .collect()
     }
+}
 
-    /// Whether the message announces the identifier of `row` for another patient.
-    fn of_another(&self, row: &Row) -> bool {
-        let own = self.survivor(self.pix);
-        self.events.iter().any(|event| {
-            self.survivor(&event.id) != own
-                && event
-                    .identifiers
-                    .iter()
-                    .any(|other| other.system == row.issuer && other.value == row.value)
-        })
+/// The identity that stands for `pix` once the merges of `events` are made.
+pub(super) fn stands_for<'a>(events: &'a [FeedEvent], pix: &'a str) -> &'a str {
+    let mut stands = pix;
+    for _ in events {
+        let Some(next) = events
+            .iter()
+            .find(|event| event.kind == ChangeKind::Merge && event.id == stands)
+            .and_then(|event| event.replaced_by.as_deref())
+        else {
+            break;
+        };
+        stands = next;
     }
+    stands
 }
 
 /// The `PERSON`s that carry an identifier of an identity bound to none.
@@ -138,25 +143,26 @@ async fn carrying(
     announced: Announced<'_>,
     exclude: Option<Uuid>,
 ) -> Result<Carrying, StorageError> {
-    let mut holders: BTreeMap<Uuid, BTreeSet<(String, String)>> = BTreeMap::new();
-    for identifier in announced.identifiers {
-        for row in plan::carried(conn, identifier).await? {
-            if Some(row.holder) != exclude {
-                holders
-                    .entry(row.holder)
-                    .or_default()
-                    .insert((row.issuer, row.value));
-            }
-        }
-    }
+    let own = stands_for(announced.events, announced.pix);
     let mut carrying = Carrying::default();
-    for (holder, matched) in holders {
+    for holder in carriers(conn, announced.identifiers).await? {
+        if Some(holder) == exclude {
+            continue;
+        }
         match patient(conn, holder).await {
             Ok(Some(of)) if of != announced.pix => {}
-            Ok(None) if in_doubt(conn, announced, holder, &matched).await? => {
-                carrying.doubted.push(holder);
+            Ok(Some(_)) => carrying.theirs.push(holder),
+            Ok(None) => {
+                let rows = left(conn, announced, holder).await?;
+                if rows
+                    .iter()
+                    .any(|row| announced.holders.may_be_anothers(row, own))
+                {
+                    carrying.doubted.push(holder);
+                } else {
+                    carrying.theirs.push(holder);
+                }
             }
-            Ok(_) => carrying.theirs.push(holder),
             Err(Resolved::Refused(_)) => carrying.shared = true,
             Err(Resolved::Storage(error)) => return Err(error),
         }
@@ -164,28 +170,79 @@ async fn carrying(
     Ok(carrying)
 }
 
-/// Whether `person`, which is nobody's and carries the identifiers `matched` of
-/// `announced`, may be another patient's: it carries a second one of such a domain
-/// that is not announced with them, or one the message announces for somebody else.
-/// One that declares a pseudonym announced with them is theirs.
-async fn in_doubt(
+/// The `PERSON`s that carry one of `identifiers`.
+async fn carriers(
+    conn: &mut PgConnection,
+    identifiers: &[Identifier],
+) -> Result<BTreeSet<Uuid>, StorageError> {
+    let mut holders = BTreeSet::new();
+    for identifier in identifiers {
+        let rows = plan::carried(conn, identifier).await?;
+        holders.extend(rows.into_iter().map(|row| row.holder));
+    }
+    Ok(holders)
+}
+
+/// The identifiers of `person`, which is nobody's, that the message does not give the
+/// patient `announced` is of; none when it declares a pseudonym announced with them,
+/// which says whose it is.
+async fn left(
     conn: &mut PgConnection,
     announced: Announced<'_>,
     person: Uuid,
-    matched: &BTreeSet<(String, String)>,
-) -> Result<bool, StorageError> {
+) -> Result<Vec<Row>, StorageError> {
     for pseudonym in announced.pseudonyms {
         if plan::declarers(conn, pseudonym).await?.contains(&person) {
-            return Ok(false);
+            return Ok(Vec::new());
         }
     }
-    Ok(plan::unannounced(conn, person, announced.identifiers)
-        .await?
-        .iter()
-        .filter(|row| !matched.contains(&(row.issuer.clone(), row.value.clone())))
-        .any(|row| {
-            matched.iter().any(|(issuer, _)| *issuer == row.issuer) || announced.of_another(row)
-        }))
+    plan::unannounced(conn, person, &announced.of_patient()).await
+}
+
+/// The identifiers the message does not explain, for each `PERSON` of nobody that
+/// carries one of `announced` and another besides.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn unexplained(
+    conn: &mut PgConnection,
+    announced: Announced<'_>,
+) -> Result<Vec<Vec<Row>>, StorageError> {
+    let mut unexplained = Vec::new();
+    for person in carriers(conn, announced.identifiers).await? {
+        if plan::identity_of(conn, person).await?.is_none() {
+            let rows = left(conn, announced, person).await?;
+            if !rows.is_empty() {
+                unexplained.push(rows);
+            }
+        }
+    }
+    Ok(unexplained)
+}
+
+/// The identifiers of `announced` that a `PERSON` of nobody carries and not `own`, the
+/// `PERSON` of the patient they are announced for.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn astray(
+    conn: &mut PgConnection,
+    announced: &[Identifier],
+    own: Uuid,
+) -> Result<Vec<CarriedRow>, StorageError> {
+    let mut astray = Vec::new();
+    for identifier in announced {
+        let rows = plan::carried(conn, identifier).await?;
+        if rows.iter().any(|row| row.holder == own) {
+            continue;
+        }
+        for row in rows {
+            if plan::identity_of(conn, row.holder).await?.is_none() {
+                astray.push(row);
+            }
+        }
+    }
+    Ok(astray)
 }
 
 /// The `PERSON`s of nobody that carry an identifier of `announced`, an identity

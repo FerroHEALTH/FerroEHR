@@ -150,11 +150,7 @@ impl Work<'_> {
     }
 
     /// Applies one change of the message.
-    pub(super) async fn event(
-        &mut self,
-        tx: &mut PgConnection,
-        event: &FeedEvent,
-    ) -> Result<(), ApplyError> {
+    async fn event(&mut self, tx: &mut PgConnection, event: &FeedEvent) -> Result<(), ApplyError> {
         if event.id.is_empty() {
             return Err(ApplyError::Refused(Refusal::Ambiguous));
         }
@@ -303,9 +299,11 @@ impl Work<'_> {
             self.unmerge(tx, &event.id).await?;
             survivor_known = plan::identity(tx, &survivor).await?;
         }
-        let events = &{ self.message }.events;
-        let identified =
-            owner::resolve(tx, Announced::by(event, events), known.as_ref(), None).await?;
+        let Claimed {
+            events, holders, ..
+        } = self.message;
+        let merging = Announced::by(event, events, holders);
+        let identified = owner::resolve(tx, merging, known.as_ref(), None).await?;
         let announced = self.announcement(&survivor).cloned();
         let surviving = Announced {
             pix: &survivor,
@@ -316,6 +314,7 @@ impl Work<'_> {
                 .as_ref()
                 .map_or_default(|event| event.pseudonyms.as_slice()),
             events,
+            holders,
         };
         let survivor_person =
             owner::resolve(tx, surviving, survivor_known.as_ref(), identified).await?;
@@ -414,7 +413,7 @@ impl Work<'_> {
         };
         self.admit(pseudonyms)?;
         let holder = if bound || pseudonyms.is_empty() {
-            let announced = Announced::by(event, &self.message.events);
+            let announced = Announced::by(event, &self.message.events, &self.message.holders);
             owner::resolve(tx, announced, known.as_ref(), None).await?
         } else {
             Some(self.holder(tx, event, None).await?)

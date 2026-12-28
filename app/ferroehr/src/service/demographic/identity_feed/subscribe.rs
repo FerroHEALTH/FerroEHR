@@ -26,7 +26,8 @@ use ferrohealth_smart::config::ServerTls;
 use ihe_atna::user::OnBehalfOf;
 use ihe_iti::pdqm::PdqmClient;
 use ihe_iti::pdqm::error::PdqmError;
-use ihe_iti::pdqm::matches::Retrieved;
+use ihe_iti::pdqm::matches::{Retrieved, SearchResult};
+use ihe_iti::pdqm::query::PatientQuery;
 use ihe_iti::pmir::PmirSubscriber;
 use ihe_iti::pmir::subscription::{
     Criteria, Current, Subscribed, SubscriptionRequest, SubscriptionStatus, Switch,
@@ -151,6 +152,31 @@ impl Subscription {
                 self.timeout,
             )
             .await
+    }
+
+    /// The patients the Registry gives the identifier `value` of `issuer` (ITI-78, PDQm
+    /// 3.2.0 §2:3.78.4.1); `None` when it knows no such domain (Case 4).
+    pub(super) async fn patients_with(
+        &self,
+        issuer: &str,
+        value: &str,
+    ) -> Result<Option<SearchResult>, PdqmError> {
+        // NOTE: FHIR R4 datatypes.html#Identifier, a `system` is a URI, so the Registry has no
+        // identifier of an issuer that is none.
+        let Ok(query) =
+            PatientQuery::default().identifier(Some(issuer), &SecretString::from(value.to_owned()))
+        else {
+            return Ok(None);
+        };
+        match self
+            .patients
+            .search(&query, &OnBehalfOf::System, self.timeout)
+            .await
+        {
+            Ok(found) => Ok(Some(found)),
+            Err(PdqmError::DomainNotRecognized) => Ok(None),
+            Err(error) => Err(error),
+        }
     }
 
     /// The subscription at the stored `location` as the Registry holds it, and the

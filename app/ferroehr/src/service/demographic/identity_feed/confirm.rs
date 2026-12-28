@@ -13,6 +13,9 @@
 //! its place. A message may name the patient who gets an identifier and not the one
 //! who had it, so that one is asked for too.
 //!
+//! What it says of the other identifiers of a `PERSON` nobody is tied to
+//! ([`super::holders`]) comes with the answer.
+//!
 //! The Registry is asked after every earlier message is settled and before the
 //! apply takes its lock, so no message waits to be received meanwhile. An answer
 //! older than another apply about the same identities is not used. While the
@@ -23,6 +26,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use sqlx::PgConnection;
 
+use super::holders::Holders;
 use super::plan::Identity;
 use super::read_back::ReadBackError;
 use super::receive::Answer;
@@ -105,9 +109,9 @@ impl Present {
 }
 
 impl FerroEhrService {
-    /// The changes to work in for a message that states `told`: those that move
-    /// nothing or still hold at `registry`, and the present state in place of every
-    /// other; `None` when the Registry has no answer that settles one.
+    /// The changes to work in for a message that states `told` (`pmir_present`), with
+    /// whose the other identifiers are of a `PERSON` they would tie somebody to; `None`
+    /// when the Registry has no answer that settles one.
     ///
     /// # Errors
     /// A [`ReadBackError`] when the Registry or the store does not answer.
@@ -115,10 +119,29 @@ impl FerroEhrService {
         &self,
         registry: &Subscription,
         told: &[FeedEvent],
-    ) -> Result<Option<Vec<FeedEvent>>, ReadBackError> {
+    ) -> Result<Option<(Vec<FeedEvent>, Holders)>, ReadBackError> {
         let mut conn = acquire(&self.demographic_pool)
             .await
             .map_err(ServiceError::from)?;
+        let Some(events) = self.pmir_present(&mut conn, registry, told).await? else {
+            return Ok(None);
+        };
+        let holders = self.pmir_holders(&mut conn, registry, &events).await?;
+        Ok(holders.map(|holders| (events, holders)))
+    }
+
+    /// The changes of `told` that move nothing or still hold at `registry`, and the
+    /// present state in place of every other; `None` when the Registry has no answer
+    /// that settles one.
+    ///
+    /// # Errors
+    /// A [`ReadBackError`] when the Registry or the store does not answer.
+    async fn pmir_present(
+        &self,
+        conn: &mut PgConnection,
+        registry: &Subscription,
+        told: &[FeedEvent],
+    ) -> Result<Option<Vec<FeedEvent>>, ReadBackError> {
         let mut present = Present::default();
         for event in told {
             if event.kind == ChangeKind::Unanswered
@@ -127,10 +150,8 @@ impl FerroEhrService {
             {
                 continue;
             }
-            let known = plan::identity(&mut conn, &event.id)
-                .await?
-                .unwrap_or_default();
-            if !plan::moves(&mut conn, &known, event).await? {
+            let known = plan::identity(conn, &event.id).await?.unwrap_or_default();
+            if !plan::moves(conn, &known, event).await? {
                 continue;
             }
             let now = match self.read_patient(registry, &event.id).await? {
@@ -140,9 +161,7 @@ impl FerroEhrService {
             };
             if !overtakes(&now, event) {
                 if event.kind != ChangeKind::Merge {
-                    let stated = self
-                        .unnamed(&mut conn, registry, &known, event, told)
-                        .await?;
+                    let stated = self.unnamed(conn, registry, &known, event, told).await?;
                     present.take(stated);
                 }
                 continue;
@@ -150,8 +169,8 @@ impl FerroEhrService {
             if event.kind == ChangeKind::Merge {
                 present.survivors.extend(event.replaced_by.clone());
             }
-            if plan::moves(&mut conn, &known, &now).await? {
-                let Some(states) = self.concerned(&mut conn, registry, &known, now).await? else {
+            if plan::moves(conn, &known, &now).await? {
+                let Some(states) = self.concerned(conn, registry, &known, now).await? else {
                     return Ok(None);
                 };
                 present.take(states);

@@ -279,7 +279,7 @@ How to move a running deployment to a new release, and how long a release is sup
   quickstart](installation/compose-production.md#move-a-store-of-the-quickstart)).
 - **With the patient identity feed (`[pix]`), look for two patients on one `PERSON` before
   you upgrade.** A candidate up to 6.0.0-rc18 could tie a patient without a `PERSON` to another
-  patient's, whose record their identifier then opened. The first start of this release
+  patient's, whose record their identifier then opened. This release
   closes such a `PERSON` to every identifier it carries, **the right one too**: from then
   on a contact point and an agreement of `attested_care` find no record by either
   patient's identifier, and the `pmir_refused_messages` indicator reads `DEGRADED`, until you have put
@@ -290,18 +290,29 @@ How to move a running deployment to a new release, and how long a release is sup
      reads. No row means nobody is tied so now. For each row, tell those who find the
      patient by a number how they reach the record meanwhile.
   2. Upgrade. Once the last replica of the earlier release has stopped, run the statement
-     again, because one still running can tie a patient. A `PERSON` it tied after the
-     start is closed by the next start, so restart a replica when there is a new row.
+     again, because one still running can tie a patient. A `PERSON` it tied is closed
+     within five minutes.
   3. For each row take the steps there. They also say how to see who opened the record.
 
-  The statement does not find a
-  patient the Registry has deleted since, nor a record a merge took along that is undone
+  The statement does not find a patient the
+  Registry has deleted since, nor a record a merge took along that is undone
   by now. For those look at each undone merge:
 
   ```sql
   SELECT merged_pix, survivor_pix, merged_person, survivor_person
     FROM party.pmir_merge WHERE reverted_by IS NOT NULL;
   ```
+- **With `[pix]`, FerroEHR now searches at the Registry.** The first message about a patient
+  finds their `PERSON` by an identifier. When that `PERSON` carries another identifier the
+  Registry does not give them, FerroEHR asks whose it is before it ties the two. An old
+  number nobody has changes nothing for you. One of another patient refuses the message
+  as `ambiguous` and closes the `PERSON` to every identifier, the right one too, until
+  you have corrected it.
+  - Before the upgrade, check that the client of `[pix.endpoint]` may search patients
+    (`system/Patient.rs`) and that the Registry answers `POST [base]/Patient/_search`.
+    Without an answer, the first message that needs one waits, and every one after it.
+  - From the receipt of such a message until it is applied, the `PERSON` is found by no
+    identifier. That takes moments, or as long as the Registry does not answer.
 - **Pin the image.** Deploy an immutable tag or, better, a `@sha256` digest,
   never `latest`; roll back by re-pinning the prior digest, since the schema's
   backward compatibility makes that safe.

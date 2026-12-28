@@ -18,15 +18,32 @@ use super::super::ApplyError;
 use super::Work;
 
 impl Work<'_> {
+    /// Works in every change of the message: what it undoes first, and whom it deletes
+    /// last, so the `PERSON` of a deleted patient is nobody's to none of the others.
+    ///
+    /// # Errors
+    /// Those of [`Self::unmerge`] and [`Self::event`].
+    pub(in super::super) async fn work_in(
+        &mut self,
+        tx: &mut PgConnection,
+    ) -> Result<(), ApplyError> {
+        self.undoings(tx).await?;
+        let events = &{ self.message }.events;
+        let (deleted, others): (Vec<&FeedEvent>, Vec<&FeedEvent>) = events
+            .iter()
+            .partition(|event| event.kind == ChangeKind::Delete);
+        for event in others.into_iter().chain(deleted) {
+            self.event(tx, event).await?;
+        }
+        Ok(())
+    }
+
     /// Undoes every merge the message states undone, before any of its patients is
     /// announced.
     ///
     /// # Errors
     /// Those of [`Self::unmerge`].
-    pub(in super::super) async fn undoings(
-        &mut self,
-        tx: &mut PgConnection,
-    ) -> Result<(), ApplyError> {
+    async fn undoings(&mut self, tx: &mut PgConnection) -> Result<(), ApplyError> {
         let events = &{ self.message }.events;
         for event in events {
             let undoes = event.stands_alone()

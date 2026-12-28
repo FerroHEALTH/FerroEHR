@@ -25,6 +25,7 @@ use uuid::Uuid;
 
 use super::apply::APPLY_LOCK;
 use super::demographics::Demographics;
+use super::holders::Holders;
 use super::owner::{self, Announced};
 use super::plan::{self, Identity};
 use super::read_back::RECEIPT_LOCK;
@@ -230,6 +231,18 @@ struct Split {
     value: String,
 }
 
+impl Split {
+    /// The identifier `value` of `namespace` that `holder` carries.
+    const fn identifier(holder: Uuid, namespace: String, value: String) -> Self {
+        Self {
+            holder,
+            kind: "identifier",
+            namespace,
+            value,
+        }
+    }
+}
+
 impl FerroEhrService {
     /// What this service keeps of a `Patient` the Registry states.
     pub(super) fn pmir_kept(&self) -> Kept<'_> {
@@ -388,6 +401,7 @@ impl FerroEhrService {
         events: &[FeedEvent],
     ) -> Result<Vec<Split>, ServiceError> {
         let mut splits = Vec::new();
+        let unasked = Holders::default();
         let changes = events
             .iter()
             .filter(|event| event.kind != ChangeKind::Unanswered);
@@ -427,22 +441,29 @@ impl FerroEhrService {
                 Self::split_lent(tx, event, &merge, &mut splits).await?;
                 Self::split_left(tx, event, &merge, &mut splits).await?;
             }
-            if matches!(event.kind, ChangeKind::Merge) || merged_into.is_some() {
+            if merged_into.is_some() {
                 continue;
             }
-            for (person, one_patient) in Self::bound(tx, event, known.as_ref(), events).await? {
+            if let Some(own) = known.as_ref().and_then(|identity| identity.person) {
+                let astray = owner::astray(tx, &event.identifiers, own).await?;
+                splits.extend(
+                    astray
+                        .into_iter()
+                        .map(|row| Split::identifier(row.holder, row.issuer, row.value)),
+                );
+            }
+            let announced = Announced::by(event, events, &unasked);
+            for (person, one_patient) in Self::bound(tx, announced, known.as_ref()).await? {
+                if one_patient && event.kind == ChangeKind::Merge {
+                    continue;
+                }
                 let announced: &[Identifier] = match event.kind {
                     _ if !one_patient => &[],
                     ChangeKind::Delete => &[],
                     _ => &event.identifiers,
                 };
                 for row in plan::unannounced(tx, person, announced).await? {
-                    splits.push(Split {
-                        holder: person,
-                        kind: "identifier",
-                        namespace: row.issuer,
-                        value: row.value,
-                    });
+                    splits.push(Split::identifier(person, row.issuer, row.value));
                 }
             }
         }
@@ -471,12 +492,10 @@ impl FerroEhrService {
             _ => &[],
         };
         let rows = plan::unannounced(tx, lent.person, announced).await?;
-        splits.extend(rows.into_iter().map(|row| Split {
-            holder: lent.person,
-            kind: "identifier",
-            namespace: row.issuer,
-            value: row.value,
-        }));
+        splits.extend(
+            rows.into_iter()
+                .map(|row| Split::identifier(lent.person, row.issuer, row.value)),
+        );
         splits.extend(lent.brought.into_iter().map(|(namespace, value)| Split {
             holder: lent.person,
             kind: "subject",
@@ -502,12 +521,7 @@ impl FerroEhrService {
                 splits.extend(
                     rows.into_iter()
                         .filter(|row| Some(row.holder) != merge.merged_person)
-                        .map(|row| Split {
-                            holder: row.holder,
-                            kind: "identifier",
-                            namespace: row.issuer,
-                            value: row.value,
-                        }),
+                        .map(|row| Split::identifier(row.holder, row.issuer, row.value)),
                 );
             }
         }
@@ -524,19 +538,17 @@ impl FerroEhrService {
         Ok(())
     }
 
-    /// The `PERSON`s the receipt splits identifiers off for the identity `event`, of
-    /// `events`, is about, each with whether it is of that patient: its binding, or
-    /// the one that carries one of its identifiers. One of two patients loses every
-    /// identifier until an operator has unbound the other, and so does one that may
-    /// as well be another patient's, so none opens the wrong record. An identity
-    /// whose `PERSON` is not known splits nothing here.
+    /// The `PERSON`s the receipt splits identifiers off for the identity `announced`,
+    /// each with whether it is of that patient: its binding, or the one that carries one
+    /// of its identifiers. One of two patients loses every identifier until an operator
+    /// has unbound the other. So does one of nobody that carries an identifier the
+    /// message does not explain, until the Registry has said whose that is at the apply.
+    /// An identity whose `PERSON` is not known splits nothing here.
     async fn bound(
         tx: &mut PgConnection,
-        event: &FeedEvent,
+        announced: Announced<'_>,
         known: Option<&Identity>,
-        events: &[FeedEvent],
     ) -> Result<Vec<(Uuid, bool)>, ServiceError> {
-        let announced = Announced::by(event, events);
         match owner::resolve(tx, announced, known, None).await {
             Ok(person) => Ok(person.map(|person| (person, true)).into_iter().collect()),
             Err(plan::Resolved::Storage(error)) => Err(error.into()),

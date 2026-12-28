@@ -50,8 +50,10 @@
 //!
 //! An identity is bound to a `PERSON` that is nobody's or its own, never to another
 //! patient's ([`owner`]): the `PERSON` names the records of its patient, so a
-//! shared one would open them by the other's identifier. One an earlier release
-//! left to two patients is closed at the start ([`shared`]).
+//! shared one would open them by the other's identifier. Where one of nobody carries
+//! an identifier the message does not explain, the Registry is asked whose that is
+//! ([`holders`]). One an earlier release left to two patients is closed at the start
+//! and looked for again every few minutes ([`shared`]).
 //!
 //! A feed that stood still is made up for by reading every tied patient back
 //! ([`read_back`], ITI-78): a state that differs is stored as a message and
@@ -68,6 +70,7 @@ pub mod health;
 pub mod operator;
 pub mod read_back;
 pub mod receive;
+pub mod shared;
 pub mod standing;
 pub mod subscribe;
 pub mod undone;
@@ -75,9 +78,9 @@ pub mod undone;
 mod body;
 mod confirm;
 pub(in crate::service) mod demographics;
+mod holders;
 mod owner;
 mod plan;
-mod shared;
 
 use std::fmt;
 
@@ -223,7 +226,8 @@ pub enum Refusal {
     #[error("a message about a merged identity states neither its merge nor its revert")]
     MergedStateMissing,
     /// More than one `PERSON` carries the identifiers of one identity, or
-    /// identities of more than one patient are bound to one `PERSON`.
+    /// identities of more than one patient are bound to one `PERSON`, or the one
+    /// found carries an identifier of another patient.
     #[error("one identity has more than one PERSON, or one PERSON more than one patient")]
     Ambiguous,
     /// An identifier the announcement adds is held by a `PERSON` whose

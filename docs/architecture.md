@@ -2615,8 +2615,10 @@ beside it. The `pmir_messages_refused` gauge
 and the `pmir_refused_messages` indicator (`DEGRADED` from `[pix]
 refused_degraded_at` on, never withdrawing readiness) count the refused
 messages. An identity is bound to the one `PERSON` that
-carries one of its announced identifiers. A redelivery is stored once. **Our
-own design:** all of it (PMIR §2:3.93.4.1.3 leaves the Consumer's handling to
+carries one of its announced identifiers and is of no other patient
+(`identity_feed::owner`); whose the other identifiers of one tied to nobody are,
+the Registry is asked first (`identity_feed::holders`, ITI-78). A redelivery is
+stored once. **Our own design:** all of it (PMIR §2:3.93.4.1.3 leaves the Consumer's handling to
 its capabilities), including acknowledging once stored rather than once
 applied, which reads §2:3.93.4.2.1's "fully processed" as durably accepted
 with its effect on resolution in force.

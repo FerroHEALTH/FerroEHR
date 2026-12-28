@@ -5,18 +5,22 @@
 //! before the rule of one patient ([`super::owner`]) could leave them.
 //!
 //! Nothing in the store says whose such a `PERSON` is, so an identifier it carries may
-//! open the other patient's record. Each start closes it to every one of them until an
-//! operator has decided. It does so with a message that is stored as refused and never
-//! waits to be applied, so a replica of the earlier release beside this one has
-//! nothing to work in, and honors the splits as those of any message. The operator
-//! lists, retries and settles it as every other one ([`super::operator`]): a retry
-//! reads the patients still bound at the Registry.
+//! open the other patient's record. Each replica closes it to every one of them, at its
+//! start and every few minutes after, until an operator has decided: a replica of the
+//! earlier release beside it can tie a pair or change the identifiers of one meanwhile.
+//! It does so with a message that is stored as refused and never waits to be applied,
+//! so that replica has nothing to work in, and honors the splits as those of any
+//! message. The operator lists, retries and settles it as every other one
+//! ([`super::operator`]): a retry reads the patients still bound at the Registry.
 //!
-//! The `PERSON`s are looked for without a lock. Each is closed in a transaction of its
-//! own, so a receipt waits for a few statements about one `PERSON` and never for the
-//! search, and a start that stops half-way goes on at the next. No specification
-//! governs it: our own design (PMIR 1.6.0 §2:3.93.4.1.3).
+//! The `PERSON`s are looked for without a lock, and one that is closed takes none. Each
+//! other is closed in a transaction of its own, so a receipt waits for a few statements
+//! about one `PERSON` and never for the search, and a look that stops half-way goes on
+//! at the next. No specification governs it: our own design (PMIR 1.6.0 §2:3.93.4.1.3).
 
+use std::time::{Duration, Instant};
+
+use sqlx::PgConnection;
 use uuid::Uuid;
 
 use super::apply::APPLY_LOCK;
@@ -28,6 +32,18 @@ use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
 use crate::storage::error::StorageError;
+
+/// How long after a look the next one is due: each reads the index of the identities by
+/// their `PERSON` once.
+const EVERY: Duration = Duration::from_secs(300);
+
+/// How long after a look that failed.
+const AGAIN: Duration = Duration::from_secs(10);
+
+/// When a replica looks next for a `PERSON` of two patients; at once for one that
+/// starts.
+#[derive(Debug, Default)]
+pub struct Look(Option<Instant>);
 
 /// The `PERSON`s bound to identities of more than one patient. One with a single
 /// identity has one patient, so only the others are followed.
@@ -61,6 +77,15 @@ const OPEN: &str = "SELECT EXISTS (SELECT 1 FROM binding_patient_identifier b \
          AND s.namespace = b.issuer AND s.value = b.value \
          AND m.state IN ('refused', 'settled') AND m.reason = $2))";
 
+/// Whether an identifier `person` carries is kept split by no closing of it.
+async fn is_open(conn: &mut PgConnection, person: Uuid) -> Result<bool, StorageError> {
+    Ok(sqlx::query_scalar(OPEN)
+        .bind(person)
+        .bind(Refusal::Ambiguous.code())
+        .fetch_one(&mut *conn)
+        .await?)
+}
+
 /// The change that has a retry read the patient `pix` at the Registry.
 fn asked(pix: &str) -> FeedEvent {
     FeedEvent {
@@ -84,26 +109,40 @@ impl FerroEhrService {
     }
 
     /// Closes each `PERSON` two patients of `registry` are bound to, to every
-    /// identifier it carries; how many this call closed. One that is closed already
-    /// stays as it is.
+    /// identifier it carries, when `look` is due at `now`; how many this call closed.
+    /// One that is closed already stays as it is.
     ///
     /// # Errors
     /// [`ServiceError`] when the store does not answer; what was closed before stays
     /// closed.
-    pub async fn pmir_close_shared(&self, registry: &Subscription) -> Result<usize, ServiceError> {
+    pub async fn pmir_close_shared(
+        &self,
+        look: &mut Look,
+        now: Instant,
+        registry: &Subscription,
+    ) -> Result<usize, ServiceError> {
+        if look.0.is_some_and(|due| now < due) {
+            return Ok(0);
+        }
+        look.0 = now.checked_add(AGAIN);
         let persons = self.pmir_shared_persons().await?;
         let mut closed: usize = 0;
         for person in &persons {
-            if self.close_shared(*person, registry).await? {
+            let mut conn = acquire(&self.demographic_pool).await?;
+            let open = is_open(&mut conn, *person).await?;
+            drop(conn);
+            if open && self.close_shared(*person, registry).await? {
                 closed = closed.saturating_add(1);
             }
         }
-        if !persons.is_empty() {
+        look.0 = now.checked_add(EVERY);
+        if closed > 0 {
             tracing::error!(
                 persons = persons.len(),
                 closed,
-                "two patients of the Patient Identity Registry are bound to one PERSON: no \
-                 identifier opens its records until an operator has unbound the one it is not of"
+                "two patients of the Patient Identity Registry are bound to one PERSON: it \
+                 is closed to every identifier it carries until an operator has unbound the one it \
+                 is not of"
             );
         }
         Ok(closed)
@@ -133,13 +172,7 @@ impl FerroEhrService {
             .filter(|(_, patient)| *patient)
             .map(|(pix, _)| asked(pix))
             .collect();
-        let open: bool = sqlx::query_scalar(OPEN)
-            .bind(person)
-            .bind(Refusal::Ambiguous.code())
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(StorageError::from)?;
-        if events.len() < 2 || !open {
+        if events.len() < 2 || !is_open(&mut tx, person).await? {
             return Ok(false);
         }
         let message_id = format!("shared-person-{}", Uuid::now_v7());

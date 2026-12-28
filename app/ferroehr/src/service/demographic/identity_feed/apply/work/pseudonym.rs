@@ -213,7 +213,7 @@ impl Work<'_> {
             (Some(person), None) => return Ok(person),
             (None, _) => {}
         }
-        let announced = Announced::by(event, &self.message.events);
+        let announced = Announced::by(event, &self.message.events, &self.message.holders);
         if let Some(found) = owner::resolve(tx, announced, None, exclude).await?
             && matches!(
                 self.whose(tx, found, &event.id, merged).await?,

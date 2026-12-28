@@ -7,18 +7,27 @@
 //! one is unbound. PMIR 1.6.0 §2:3.93.4.1.3 leaves the Consumer's handling to its
 //! capabilities: the rules are our own design.
 
+use std::time::{Duration, Instant};
+
 use uuid::Uuid;
 
+use crate::ehr_index_ihe::CLINICAL;
+use crate::fixtures::create_ehr_subject;
+use crate::patient_index::{NATIONAL, identifier, patient, revise};
 use crate::pmir_apart::{merges, opens, states, unknown};
 use crate::pmir_no_holder::applied;
 use crate::pmir_operator::{list, retry, settle};
 use crate::pmir_refusals::{apply, consumer, patient_with_ehr, receive, refused};
 use crate::pmir_registry::{decided, registry};
+use crate::policy_fixtures::create;
 use ferroehr::error::ServiceError;
 use ferroehr::ids::EhrId;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::identity_feed::Refusal;
 use ferroehr::service::demographic::identity_feed::operator::Decision;
+use ferroehr::service::demographic::identity_feed::shared::Look;
+use ferroehr::service::demographic::types::PartyKind;
+use ferroehr::service::ehr_index::types::SubjectRef;
 
 /// The `PERSON`s that identities of different patients are bound to, each with the
 /// Registry's ids of those identities: the statement the book gives an operator.
@@ -73,7 +82,7 @@ async fn unbind(db: &testkit::TestDb, other: &str) {
 /// How many `PERSON`s a start of `svc` closes.
 async fn start(svc: &FerroEhrService) -> usize {
     let registry = registry().await;
-    svc.pmir_close_shared(&registry.subscription)
+    svc.pmir_close_shared(&mut Look::default(), Instant::now(), &registry.subscription)
         .await
         .expect("the start closes them")
 }
@@ -283,4 +292,48 @@ async fn splits_lifted_too_early_are_made_again_by_the_next_start() {
     assert_eq!(opens(&svc, "NAT-A").await, [ehr], "the wrong record");
     assert_eq!(start(&svc).await, 1);
     assert_eq!(both(&svc).await, [vec![], vec![]]);
+}
+
+/// A replica of the earlier release writes the other patient's number into a `PERSON`
+/// that is closed to its own. No start follows: the same replica looks again after five
+/// minutes and closes that number too.
+#[tokio::test]
+async fn a_number_written_after_the_start_is_closed_by_the_next_look() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let pseudonym = Uuid::now_v7().to_string();
+    let with = |nat: &str| {
+        patient(
+            "B",
+            &[identifier(NATIONAL, nat, "NI")],
+            &[identifier(CLINICAL, &pseudonym, "PI")],
+        )
+    };
+    let (person, uid) = create(&svc, PartyKind::Person, &with("NAT-B"))
+        .await
+        .expect("the patient commits");
+    let ehr = create_ehr_subject(&svc, &SubjectRef::person(&pseudonym, CLINICAL)).await;
+    let (a, b) = (unknown(), unknown());
+    let known = [states(&b, &["NAT-B"]), states(&a, &[])];
+    receive(&svc, "known", &known).await;
+    applied(&svc).await;
+    share(&db, &b, &a).await;
+
+    let registry = registry().await;
+    let (mut look, started) = (Look::default(), Instant::now());
+    let mut closes = async |after: u64| {
+        let now = started + Duration::from_secs(after);
+        svc.pmir_close_shared(&mut look, now, &registry.subscription)
+            .await
+            .expect("the replica looks")
+    };
+    assert_eq!(closes(0).await, 1);
+    assert_eq!(both(&svc).await, [vec![], vec![]]);
+
+    revise(&svc, person, &uid, &with("NAT-A")).await;
+    assert_eq!(opens(&svc, "NAT-A").await, [ehr], "the wrong record");
+    assert_eq!(closes(299).await, 0, "the next look is not due");
+    assert_eq!(closes(300).await, 1);
+    assert_eq!(both(&svc).await, [vec![], vec![]]);
+    assert_eq!(closes(600).await, 0, "it is closed already");
 }
