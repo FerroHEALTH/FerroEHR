@@ -80,6 +80,11 @@ pub struct DueRecord {
     pub objects_due: u64,
     /// The objects a per-object hold exempts.
     pub objects_held: u64,
+    /// The EHDS priority category the period is keyed on, as the register
+    /// names it.
+    pub category: Option<String>,
+    /// The registered origin the period is keyed on.
+    pub origin: Option<String>,
 }
 
 impl DueRecord {
@@ -94,6 +99,8 @@ impl DueRecord {
             source: due.source,
             objects_due: due.objects_due,
             objects_held: due.objects_held,
+            category: due.category.map(category),
+            origin: due.origin,
         }
     }
 }

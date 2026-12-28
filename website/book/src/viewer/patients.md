@@ -886,7 +886,9 @@ access reached and its outcome, marked **Justified** or **Emergency** when it
 stood on an access justification or emergency access. Narrow the list by
 **Action**, **Outcome**, **Accessor** and **Ground** in your browser, so no
 name reaches an address. The person's own reads of their log are left out
-until you switch on **Include the person's own reads**. An entry whose
+until you switch on **Include the person's own reads**; the line under the list
+says how many of the accesses it shows, and an empty list says whether the
+filters or the person's own reads are the reason. An entry whose
 retention ended shows as removed, with the date. **Open** shows one entry:
 what happened, with the purpose, the ground, the operation, the client and
 the request id, and the items it reached with their template and version.
