@@ -11,7 +11,7 @@
 //! saw, and its answer leaves only once the copies hold them. A write judges
 //! its gate read's revisions before it writes, and a run that committed a
 //! write is never run again (#6256). A party statement, whose schema holds no
-//! policy, reads them through `clinical_door.policy_revisions()` where the two
+//! policy, reads them from the view `clinical_door.policy_revisions` where the two
 //! domains share a database (#6320). No openEHR spec governs the copies: our
 //! own design.
 
@@ -44,7 +44,7 @@ pub struct Seen {
 tokio::task_local! {
     static SEEN: Cell<Seen>;
     /// Set while a request's statements run on the party pool of a service
-    /// whose party roles may run `clinical_door.policy_revisions()` (#6320).
+    /// whose party roles may read `clinical_door.policy_revisions` (#6320).
     static DOOR: ();
 }
 
@@ -62,8 +62,8 @@ pub async fn scope<F: Future>(fut: F) -> (F::Output, Seen) {
 /// `open`.
 ///
 /// Each statement that confirms a request's policy copies then reads the
-/// policy and definition revisions through `clinical_door.policy_revisions()`:
-/// the two domains share a database and the party roles may run it (#6320).
+/// policy and definition revisions from `clinical_door.policy_revisions`:
+/// the two domains share a database and the party roles may read it (#6320).
 pub async fn through_clinical_door<F: Future>(open: bool, fut: F) -> F::Output {
     if open {
         DOOR.scope((), fut).await

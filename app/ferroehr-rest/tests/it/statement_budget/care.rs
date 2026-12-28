@@ -76,7 +76,8 @@ const EPISODE_CASELOAD: Ceiling = CASELOAD;
 // NOTE: owner decision of 2026-12-21 (#7757), the WAL counts a leaf split as its leaf insert.
 const COMMIT: Ceiling = Ceiling {
     round_trips: 23,
-    nested: 7,
+    // The policy revisions come from a view, which nests no statement (#8562).
+    nested: 5,
     notifies: 0,
     // NOTE: owner decision 2026-12-26 (#8440): the index over runs of characters, measured + 16.
     wal: 7576,
