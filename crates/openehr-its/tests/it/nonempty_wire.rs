@@ -437,6 +437,17 @@ fn a_present_but_empty_optional_nonempty_list_refuses_at_parse() {
 #[test]
 fn an_empty_list_without_an_invariant_is_read_as_its_release_has_it() {
     use openehr_rm::{v1_1, v1_2};
+    type NewHistory = v1_2::data_structures::history::history::History<
+        v1_2::data_structures::item_structure::item_structure::ItemStructure,
+    >;
+    type OldHistory = v1_1::data_structures::history::history::History<
+        v1_1::data_structures::item_structure::item_structure::ItemStructure,
+    >;
+    type NewFolder = v1_2::common::directory::folder::Folder;
+    type OldFolder = v1_1::common::directory::folder::Folder;
+    type OldPerson = v1_1::demographic::person::Person;
+    type Reader = fn(&Value) -> Result<Value, String>;
+
     let named = |rm_type: &str| {
         json!({ "_type": rm_type, "archetype_node_id": "at0001",
             "name": { "_type": "DV_TEXT", "value": "named" } })
@@ -455,16 +466,6 @@ fn an_empty_list_without_an_invariant_is_read_as_its_release_has_it() {
     history["origin"] = json!({ "_type": "DV_DATE_TIME", "value": "2026-07-29T10:11:12Z" });
     let person = person();
 
-    type NewHistory = v1_2::data_structures::history::history::History<
-        v1_2::data_structures::item_structure::item_structure::ItemStructure,
-    >;
-    type OldHistory = v1_1::data_structures::history::history::History<
-        v1_1::data_structures::item_structure::item_structure::ItemStructure,
-    >;
-    type NewFolder = v1_2::common::directory::folder::Folder;
-    type OldFolder = v1_1::common::directory::folder::Folder;
-    type OldPerson = v1_1::demographic::person::Person;
-    type Reader = fn(&Value) -> Result<Value, String>;
     let cases: [(&str, Value, &Value, Reader, Reader); 4] = [
         (
             "folders",
