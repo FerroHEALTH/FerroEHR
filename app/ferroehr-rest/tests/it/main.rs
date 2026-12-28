@@ -32,6 +32,7 @@
 mod aql_named_statements;
 mod aql_render_differential;
 mod attested_care_http;
+mod attested_versions_http;
 mod booting;
 mod canonical_json_literals;
 mod cold_start_burst;
