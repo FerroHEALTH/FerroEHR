@@ -44,6 +44,90 @@ fn each_lacking(node: &Value) -> impl Iterator<Item = (&String, Value)> {
     })
 }
 
+/// The place of every value `node` states, at any depth, in document order.
+fn places(node: &Value) -> Vec<String> {
+    fn below(node: &Value, at: &str, out: &mut Vec<String>) {
+        let mut visit = |key: &str, member: &Value| {
+            let place = format!("{at}/{key}");
+            out.push(place.clone());
+            below(member, &place, out);
+        };
+        match node {
+            Value::Object(members) => members
+                .iter()
+                .filter(|(key, _)| *key != "_type")
+                .for_each(|(key, member)| visit(key, member)),
+            Value::Array(items) => items
+                .iter()
+                .enumerate()
+                .for_each(|(i, item)| visit(&i.to_string(), item)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    below(node, "", &mut out);
+    out
+}
+
+/// `node` without the values at `places`, which are in document order.
+fn without(node: &Value, places: &[&String]) -> Value {
+    let mut lacking = node.clone();
+    // The last goes first, so that no index before it moves.
+    for place in places.iter().rev() {
+        let (holder, key) = place.rsplit_once('/').expect("a pointer");
+        match lacking.pointer_mut(holder) {
+            Some(Value::Object(members)) => {
+                members.remove(key);
+            }
+            Some(Value::Array(items)) => {
+                items.remove(key.parse().expect("an index"));
+            }
+            _ => {}
+        }
+    }
+    lacking
+}
+
+/// Asserts that `node` without any one or two of its values is refused for
+/// nothing but `wrong`; with `sampled`, for that many drawn by a fixed seed.
+fn dropping_adds_nothing(node: &Value, wrong: &[InvariantViolation], sampled: Option<usize>) {
+    let places = places(node);
+    let judge = |dropped: &[&String]| {
+        for v in draft(&without(node, dropped)) {
+            assert!(wrong.contains(&v), "without {dropped:?}: {v:?}, of {node}");
+        }
+    };
+    let Some(sampled) = sampled else {
+        for (i, first) in places.iter().enumerate() {
+            judge(&[first]);
+            for second in places.iter().skip(i + 1) {
+                judge(&[first, second]);
+            }
+        }
+        return;
+    };
+    let mut seed = 0x9E37_79B9_7F4A_7C15_u64;
+    let mut draw = || {
+        // xorshift64: the same places on every run.
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        let bound = u64::try_from(places.len()).expect("a length");
+        usize::try_from(seed.checked_rem(bound).unwrap_or(0)).expect("an index")
+    };
+    for _ in 0..sampled {
+        let (a, b) = (draw(), draw());
+        let dropped: Vec<&String> = places
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i == a || *i == b)
+            .map(|(_, place)| place)
+            .collect();
+        judge(&dropped);
+        judge(dropped.get(..1).unwrap_or_default());
+    }
+}
+
 fn kg(magnitude: f64) -> Value {
     json!({ "_type": "DV_QUANTITY", "magnitude": magnitude, "units": "kg" })
 }
@@ -71,13 +155,13 @@ fn interval(lower: &Value, upper: &Value) -> Value {
         "lower_included": true, "upper_included": true })
 }
 
-/// A quantity of 9 kg whose normal range is 1 to 5 kg.
-fn ranged(status: &str) -> Value {
-    let range = interval(&kg(1.0), &kg(5.0));
+/// A quantity of so many kg, whose normal range is 4 to 5 kg.
+fn ranged(magnitude: f64, status: &str) -> Value {
+    let range = interval(&kg(4.0), &kg(5.0));
     let status = json!({ "_type": "CODE_PHRASE", "code_string": status,
         "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr_normal_statuses" } });
     with(
-        with(kg(9.0), "normal_range", range),
+        with(kg(magnitude), "normal_range", range),
         "normal_status",
         status,
     )
@@ -139,11 +223,16 @@ fn whole_objects() -> Vec<(Value, Option<&'static str>)> {
         (proportion(100.0), None),
         (history("30"), Some("Period_consistency")),
         (history("00"), None),
-        (ranged("N"), Some("Normal_range_and_status_consistency")),
-        (ranged("H"), None),
+        (
+            ranged(9.0, "N"),
+            Some("Normal_range_and_status_consistency"),
+        ),
+        (ranged(9.0, "H"), None),
+        (ranged(3.0, "L"), None),
+        (ranged(4.5, "N"), None),
         (party("BOGUS"), Some("Type_validity")),
         (party("PERSON"), None),
-        (simple(&ranged("H")), Some("Range_is_simple")),
+        (simple(&ranged(9.0, "H")), Some("Range_is_simple")),
         (simple(&kg(1.0)), None),
         (
             json!({ "_type": "DV_PARSABLE", "value": "x", "formalism": "" }),
@@ -152,6 +241,14 @@ fn whole_objects() -> Vec<(Value, Option<&'static str>)> {
         // DV_CODED_TEXT is a DV_TEXT, so a column of both is of one type.
         (
             table(&[&[one(&text("a"))], &[one(&coded("b", "at0005"))]]),
+            None,
+        ),
+        // Two columns, of two types.
+        (
+            table(&[
+                &[cell("a", &text("t")), cell("b", &kg(1.0))],
+                &[cell("a", &text("u")), cell("b", &kg(2.0))],
+            ]),
             None,
         ),
         (
@@ -166,7 +263,8 @@ fn whole_objects() -> Vec<(Value, Option<&'static str>)> {
 }
 
 /// For an object that lacks nothing a draft is refused for the wrong part of
-/// what the whole document is refused for, and dropping a value adds nothing.
+/// what the whole document is refused for, and dropping any one or two of its
+/// values, at any depth, adds nothing.
 #[test]
 fn a_draft_is_refused_for_the_wrong_part_and_no_more() {
     for (node, invariant) in whole_objects() {
@@ -179,16 +277,12 @@ fn a_draft_is_refused_for_the_wrong_part_and_no_more() {
             .filter(|v| v.fault == Fault::Wrong)
             .collect();
         assert_eq!(draft(&node), wrong, "{node}");
-        for (key, lacking) in each_lacking(&node) {
-            for v in draft(&lacking) {
-                assert!(wrong.contains(&v), "without {key}: {v:?} in {lacking}");
-            }
-        }
+        dropping_adds_nothing(&node, &wrong, None);
     }
 }
 
 /// Every object of the corpus that is whole and right is so as a draft, and
-/// without any one of its values too.
+/// without any one of its values, or two at any depth, too.
 #[test]
 fn no_right_object_is_refused_for_what_it_lacks() {
     let mut judged = 0usize;
@@ -214,6 +308,7 @@ fn no_right_object_is_refused_for_what_it_lacks() {
                 let found = draft(&lacking);
                 assert!(found.is_empty(), "without {key}: {found:?} in {lacking}");
             }
+            dropping_adds_nothing(node, &[], Some(4));
             judged += 1;
         }
     }
@@ -314,5 +409,31 @@ fn a_wrong_kind_is_refused_in_a_draft() {
         json!({ "_type": "ELEMENT", "foo": null }),
     ] {
         assert!(!draft(&node).is_empty(), "{node}");
+    }
+}
+
+/// LOCATABLE `Archetyped_valid`: a node with a term code has no
+/// `archetype_details`, so nothing that is missing makes a COMPOSITION with one
+/// an archetype root.
+#[test]
+fn a_composition_with_a_term_code_is_wrong_in_a_draft() {
+    for (node_id, refused) in [("at0000", true), ("openEHR-EHR-COMPOSITION.form.v1", false)] {
+        let form = json!({ "_type": "COMPOSITION", "archetype_node_id": node_id });
+        let found = draft(&form);
+        let rootless = |v: &InvariantViolation| v.message.contains("Is_archetype_root");
+        assert_eq!(found.iter().any(rootless), refused, "{node_id}: {found:?}");
+    }
+}
+
+/// Rows that each lack a cell are regular once they are filled in.
+#[test]
+fn rows_that_lack_cells_are_not_refused() {
+    let (a, b) = (cell("a", &text("t")), cell("b", &kg(1.0)));
+    for rows in [
+        table(&[&[a.clone(), b.clone()], std::slice::from_ref(&b)]),
+        table(&[std::slice::from_ref(&a), std::slice::from_ref(&b)]),
+    ] {
+        assert!(!whole(&rows).is_empty(), "a complete {rows} is refused");
+        assert!(draft(&rows).is_empty(), "{:?}", draft(&rows));
     }
 }

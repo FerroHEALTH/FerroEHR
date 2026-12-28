@@ -294,3 +294,19 @@ fn the_party_rule_in_the_rm_walk_finds_what_the_pass_finds() {
         "{read} bodies, {found} findings"
     );
 }
+
+/// The class of the limits of an interval no attribute binds is what a draft
+/// v6.0.0-rc17 stored may lack: it has no XML form, and is no damage.
+#[test]
+fn a_draft_whose_limits_name_no_class_lacks_values() {
+    let draft = |limit: Value| {
+        json!({ "_type": "COMPOSITION", "content": [{ "_type": "EVALUATION", "data": {
+            "_type": "ITEM_TREE", "items": [{ "_type": "ELEMENT",
+                "value": { "_type": "DV_INTERVAL", "lower": limit } }] } }] })
+    };
+    assert!(lacks_values(&draft(
+        json!({ "magnitude": 1.0, "units": "kg" })
+    )));
+    let wrong = json!({ "_type": "DV_QUANTITY", "magnitude": "x" });
+    assert!(!lacks_values(&draft(wrong)), "a wrong kind is damage");
+}

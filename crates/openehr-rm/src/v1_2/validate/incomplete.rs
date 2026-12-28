@@ -99,10 +99,9 @@ pub fn for_invariants(ty: &str, value: &Value) -> Value {
         }
         // `Normal_range_and_status_consistency`.
         ty if is_a(ty, "DV_ORDERED") => {
-            let limit = |side| !states(value, side) || comparable(value.pointer(side));
+            let range = value.get("normal_range");
             let judged = states_all(class(ty), value)
-                && limit("/normal_range/lower")
-                && limit("/normal_range/upper")
+                && range.is_some_and(|range| bounds(range, "lower") && bounds(range, "upper"))
                 && states(value, "/normal_status/code_string");
             leave_out_unless(judged, node, "normal_status");
         }
@@ -121,7 +120,7 @@ pub fn for_invariants(ty: &str, value: &Value) -> Value {
                 }
             }
         }
-        // `Row_regularity`.
+        // `Row_regularity`, in which a name identifies the column.
         "ITEM_TABLE" => name_cells(node, value),
         _ => {}
     }
@@ -139,6 +138,16 @@ fn leave_out_unless(judged: bool, node: &mut Map<String, Value>, attribute: &str
 /// Whether `node` states a value at `pointer`; a `null` states nothing.
 fn states(node: &Value, pointer: &str) -> bool {
     node.pointer(pointer).is_some_and(|value| !value.is_null())
+}
+
+/// Whether `range` states all that decides whether a value lies on the right side
+/// of its limit `side`.
+fn bounds(range: &Value, side: &str) -> bool {
+    let unbounded = range.get(format!("{side}_unbounded"));
+    unbounded == Some(&Value::Bool(true))
+        || unbounded.is_some_and(Value::is_boolean)
+            && states(range, &format!("/{side}_included"))
+            && comparable(range.get(side))
 }
 
 /// Whether a `DV_ORDERED` states what a comparison reads of it.
@@ -160,32 +169,17 @@ fn states_all(spec: Option<&RmClass>, node: &Value) -> bool {
     })
 }
 
-/// Gives every cell of the completed `table` that states no name the first name
-/// `stated` holds in its column, which is the one it must have.
+/// Gives every cell of the completed `table` that states no name one of its own,
+/// so that it is of no column of another row.
 fn name_cells(table: &mut Map<String, Value>, stated: &Value) {
-    let said = |row: usize, column: usize| {
-        let row = stated.get("rows")?.get(row)?;
-        let name = row.get("items")?.get(column)?.pointer("/name/value")?;
-        Some(name).filter(|name| !name.is_null())
-    };
-    let Some(Value::Array(rows)) = table.get_mut("rows") else {
-        return;
-    };
-    let height = rows.len();
-    let mut columns: Vec<Option<&Value>> = Vec::new();
-    for (r, row) in rows.iter_mut().enumerate() {
-        let Some(Value::Array(cells)) = row.get_mut("items") else {
-            continue;
-        };
-        for (c, cell) in cells.iter_mut().enumerate() {
-            if columns.len() == c {
-                columns.push((0..height).find_map(|r| said(r, c)));
-            }
-            if said(r, c).is_none()
-                && let Some(Some(name)) = columns.get(c)
-                && let Some(slot) = cell.pointer_mut("/name/value")
+    let rows = table.get_mut("rows").and_then(Value::as_array_mut);
+    for (r, row) in rows.into_iter().flatten().enumerate() {
+        let cells = row.get_mut("items").and_then(Value::as_array_mut);
+        for (c, cell) in cells.into_iter().flatten().enumerate() {
+            if !states(stated, &format!("/rows/{r}/items/{c}/name/value"))
+                && let Some(name) = cell.pointer_mut("/name/value")
             {
-                *slot = (*name).clone();
+                *name = json!(format!("-{r}.{c}"));
             }
         }
     }
@@ -211,10 +205,13 @@ fn fill(ty: &str, value: &Value, lists: bool) -> Value {
                 let items = items.iter().take(kept);
                 Value::Array(items.map(|item| fill_member(attr, item, lists)).collect())
             }
-            // The class of `EVENT.data` is a missing one too where the walk of a
-            // draft does not refuse it (`openehr-sdt`, `event_data`).
-            (Some(attr), Value::Object(data))
-                if attr.is_mandatory && attr.formal.is_some() && !data.contains_key("_type") =>
+            // The class of what a generic parameter types is a missing value of the
+            // whole. In a node that is judged only that of `EVENT.data` is, which the
+            // walk of a draft refuses (`openehr-sdt`, `event_data`).
+            (Some(attr), Value::Object(member))
+                if attr.formal.is_some()
+                    && (attr.is_mandatory || lists)
+                    && !member.contains_key("_type") =>
             {
                 continue;
             }
@@ -370,7 +367,8 @@ mod tests {
             { "items": [{ "_type": "ELEMENT" }] },
             { "items": [{ "_type": "ELEMENT", "name": { "value": "x" } }] }] });
         let judged = for_invariants("ITEM_TABLE", &table);
-        let name = |row: &str| judged.pointer(row).and_then(Value::as_str);
-        assert_eq!(name("/rows/0/items/0/name/value"), Some("x"));
+        let name = |row: usize| judged.pointer(&format!("/rows/{row}/items/0/name/value"));
+        assert_eq!(name(1), Some(&json!("x")));
+        assert_ne!(name(0), name(1), "an unnamed cell is of no column yet");
     }
 }

@@ -6,3 +6,4 @@
 - The archetype and the persistence of a composition are held to the first version that states them. When the first version was a draft without them, later versions could change both.
 - A draft may leave a field empty in an object that is complete otherwise: an `ELEMENT` without `value` and `null_flavour`, or an empty list such as `SECTION.items`. It was refused with `422`, by a CONTRIBUTION too, and accepted only when the same object lacked another value.
 - The limits of a `normal_range` or an `other_reference_ranges` entry that name no `_type` are judged in a draft as in a complete version. A CONTRIBUTION stored a draft whose lower limit was above its upper, and refused some right ones.
+- A draft `COMPOSITION` whose `archetype_node_id` is a term code such as `at0000` is refused with `422`: no value that is still to come makes it an archetype root.

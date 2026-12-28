@@ -508,7 +508,10 @@ pub(crate) fn composition_core(
     out: &mut Vec<InvariantViolation>,
 ) {
     if !has_archetype_details {
-        out.push(invariant_failed("Is_archetype_root", "COMPOSITION").missing());
+        let failed = invariant_failed("Is_archetype_root", "COMPOSITION");
+        // LOCATABLE `Archetyped_valid`: a node with a term code is no root.
+        let interior = super::super::paths::archetype_node_id_is_term_code(node_id);
+        out.push(if interior { failed } else { failed.missing() });
     }
     archetype_node_id_core("COMPOSITION", node_id, out);
 }

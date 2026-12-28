@@ -18,6 +18,7 @@ use crate::v1_2::data_types::basic::data_value::DataValue;
 use crate::v1_2::data_types::text::dv_text::DvText;
 use crate::v1_2::validate::invariant_failed;
 use openehr_base::validate::{InvariantViolation, Validate};
+use std::collections::{BTreeMap, BTreeSet};
 use std::mem::{Discriminant, discriminant};
 
 impl ItemTable {
@@ -243,26 +244,30 @@ fn cell(item: &Item) -> (&str, Option<Discriminant<DataValue>>) {
     }
 }
 
-/// Whether two cells of a column say two names, or hold values of two types.
-/// A cell that is not there, or has neither a value nor a null flavour yet,
-/// contradicts none.
+/// Whether two rows hold values of two types in one column.
+///
+/// The names of the columns identify them, so a row that lacks a cell, or a cell
+/// that has neither a value nor a null flavour yet, contradicts none. A name
+/// one row holds twice identifies no column.
 fn columns_contradict(rows: &[Cluster]) -> bool {
-    let width = rows.iter().map(|row| row.items.len()).max().unwrap_or(0);
-    let answered = |item: &&Item| match item {
-        Item::Element(e) => e.value.is_some() || e.null_flavour.is_some(),
-        Item::Cluster(_) => true,
-    };
-    (0..width).any(|column| {
-        let cells = || rows.iter().filter_map(move |row| row.items.get(column));
-        differ(cells().map(|item| cell(item).0))
-            || differ(cells().filter(answered).map(|item| cell(item).1))
-    })
-}
-
-/// Whether two of `held` are not equal.
-fn differ<T: PartialEq>(mut held: impl Iterator<Item = T>) -> bool {
-    let first = held.next();
-    held.any(|other| Some(other) != first)
+    let mut columns = BTreeMap::new();
+    let mut unidentified = BTreeSet::new();
+    let mut contradicted = BTreeSet::new();
+    for row in rows {
+        let mut held = BTreeSet::new();
+        for item in row.items.iter() {
+            let (name, value) = cell(item);
+            if !held.insert(name) {
+                unidentified.insert(name);
+            }
+            if matches!(item, Item::Element(e) if e.value.is_some() || e.null_flavour.is_some())
+                && *columns.entry(name).or_insert(value) != value
+            {
+                contradicted.insert(name);
+            }
+        }
+    }
+    !contradicted.is_subset(&unidentified)
 }
 
 #[cfg(test)]
