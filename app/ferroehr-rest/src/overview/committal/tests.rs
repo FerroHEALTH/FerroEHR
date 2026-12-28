@@ -392,6 +392,24 @@ fn the_deprecated_form_keeps_what_the_current_one_does_not_give() {
     assert_eq!(committer["external_ref"]["type"], "PERSON");
 }
 
+/// A text belongs to the code it was stated with, so an older form's text does
+/// not stand beside the code a current form gives (RM `data_types`
+/// `DV_CODED_TEXT`).
+#[test]
+fn an_older_forms_text_goes_with_its_code() {
+    let request = merged(&headers(&[
+        (H_DEP_CHANGE_TYPE, r#"code_string="249",value="aanmaak""#),
+        (H_AUDIT_DETAILS, r#"change_type.code_string="250""#),
+        (H_DEP_LIFECYCLE, r#"code_string="532",value="volledig""#),
+        (H_VERSION, r#"lifecycle_state.code_string="553""#),
+    ]));
+    let change_type = &audit_of(&request).change_type;
+    assert_eq!(change_type.defining_code.code_string, "250");
+    assert_eq!(change_type.value, "amendment");
+    assert_eq!(request.lifecycle_state.as_deref(), Some("553"));
+    assert_eq!(request.lifecycle_text.as_deref(), Some("incomplete"));
+}
+
 /// The text beside a code is read as it is stated, in any language, and a code
 /// alone carries openEHR's rubric.
 #[test]

@@ -1072,8 +1072,18 @@ A `VERSION` variable answers these paths:
 Any other path on a `VERSION` variable is refused with a typed error.
 
 The `value` of a lifecycle state or a change type is the text its committer
-stated, such as "aanmaak", and the English rubric when it stated none. To find
-every creation whatever its language, compare the `code_string`.
+stated, such as "aanmaak", and the English rubric when it stated none. A
+condition on the `value` compares that text alone. `change_type/value =
+'creation'` misses a creation stated as "aanmaak" or "Creation", and
+`lifecycle_state/value != 'deleted'` lets a deletion stated as "verwijderd"
+through. Compare the code, in stored queries as well: `249` is a creation and
+`523` a deletion.
+
+```sql
+SELECT v/uid/value
+FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c
+WHERE v/lifecycle_state/defining_code/code_string != '523'
+```
 
 ### Attestations and the review worklist
 

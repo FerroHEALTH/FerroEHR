@@ -54,8 +54,8 @@ impl Coded {
     ///
     /// # Errors
     /// [`ServiceError::Unprocessable`] for a code of another terminology, one that
-    /// carries mappings, one whose text names another code of the group, and the
-    /// refusal of [`Self::member`].
+    /// carries mappings, one whose text cannot stand beside it
+    /// ([`Self::contradiction`]), and the refusal of [`Self::member`].
     pub(crate) fn code(self, stated: &DvCodedText) -> Result<&str, ServiceError> {
         let terminology = stated.defining_code.terminology_id.name();
         if terminology != OPENEHR {
@@ -75,13 +75,22 @@ impl Coded {
         }
     }
 
-    /// Why `text` cannot stand beside `code`: it is the rubric openEHR gives
-    /// another code of the group, in any language and case, and not one of `code`.
+    /// Why `text` cannot stand beside `code`: it holds a control character, or it
+    /// is the rubric openEHR gives another code of the group, in any language and
+    /// case, and not one of `code`.
     pub(crate) fn contradiction(self, code: &str, text: &str) -> Option<String> {
         // The rubric as openEHR writes it is what almost every caller sends.
         let written = |language: &&str| openehr().rubric(self.group, code, language) == Some(text);
         if LANGUAGES.iter().any(written) {
             return None;
+        }
+        // NOTE: RM `data_types` DV_TEXT holds "legal characters" and does not list them. No
+        // rubric has a control character, PostgreSQL stores no NUL, and XML 1.0 §2.2 writes
+        // few of the others: our own design.
+        if text.chars().any(char::is_control) {
+            return Some(format!(
+                "states the code {code:?} with a text that holds a control character"
+            ));
         }
         let text = text.to_lowercase();
         let named = |code: &str| {
@@ -198,6 +207,16 @@ mod tests {
             assert!(refused(coded, &stated), "{code} {text}");
             let why = coded.contradiction(code, text).expect("a contradiction");
             assert!(why.contains(code) && why.contains(other), "{why}");
+        }
+    }
+
+    #[test]
+    fn a_text_with_a_control_character_is_refused() {
+        for (coded, code) in [(CHANGE_TYPE, "249"), (LIFECYCLE_STATE, "532")] {
+            for text in ["aan\0maak", "aan\u{1}maak", "aan\tmaak", "aanmaak\n"] {
+                let stated = openehr_coded_text(code, text.to_owned());
+                assert!(refused(coded, &stated), "{code} {text:?}");
+            }
         }
     }
 

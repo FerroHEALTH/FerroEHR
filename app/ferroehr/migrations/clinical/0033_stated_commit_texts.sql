@@ -14,7 +14,40 @@
 -- default: no row is rewritten, and a version committed before this migration
 -- reads as it did, with the English rubric.
 --
+-- A transaction can have read the versions and ask for the audits next, or hold
+-- the audits and ask for the versions, so no order of the two locks alone is safe
+-- beside every write. The audits are locked first, with nothing else held. Each
+-- of the five locks that follow is waited for 150 ms, together less than the one
+-- second of PostgreSQL's deadlock_timeout; then the audits are given back and the
+-- round starts again (PostgreSQL 18, §13.3.4 Deadlocks). A lock_timeout the
+-- operator set bounds the first wait and ends the migration, which can be started
+-- again.
+--
 -- Runs with search_path = clinical, ext, public.
+
+DO $$
+DECLARE
+    stated text := current_setting('lock_timeout');
+    audits_held boolean;
+BEGIN
+    LOOP
+        audits_held := false;
+        BEGIN
+            LOCK TABLE commit_audit_facts IN ACCESS EXCLUSIVE MODE;
+            audits_held := true;
+            PERFORM set_config('lock_timeout', '150ms', true);
+            LOCK TABLE version, commit_audit IN ACCESS EXCLUSIVE MODE;
+            PERFORM set_config('lock_timeout', stated, true);
+            EXIT;
+        EXCEPTION WHEN lock_not_available THEN
+            IF NOT audits_held THEN
+                RAISE;
+            END IF;
+        END;
+        PERFORM pg_sleep(0.1);
+    END LOOP;
+END;
+$$;
 
 ALTER TABLE commit_audit_facts ADD COLUMN change_type_text text;
 COMMENT ON COLUMN commit_audit_facts.change_type_text IS 'AUDIT_DETAILS.change_type.value as the committer stated it, where it is not the English rubric of the code; NULL = that rubric (RM data_types, DV_CODED_TEXT).';

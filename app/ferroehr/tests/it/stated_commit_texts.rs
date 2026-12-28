@@ -10,6 +10,7 @@
 //! is none of them, so the code alone does not give the text back.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use ferroehr::db::acquire::acquire;
 use ferroehr::ids::{EhrId, VoId};
@@ -482,6 +483,48 @@ async fn a_store_from_before_the_migration_reads_as_it_did() {
         texts(&version(&svc, ehr, &uid).await),
         ["aanmaak", "volledig"]
     );
+}
+
+/// A transaction that read the versions and asks for the audits next is served
+/// while the migration waits for it: neither ends in a deadlock.
+#[tokio::test]
+async fn the_migration_gives_way_to_a_running_transaction() {
+    let (_db, pool, _svc) = repository().await;
+    before_the_migration(&pool, "clinical").await;
+    let mut conn = acquire(&pool).await.expect("a connection");
+    let mut running = conn.begin().await.expect("a transaction");
+    sqlx::query("SELECT count(*) FROM clinical.version")
+        .execute(&mut *running)
+        .await
+        .expect("the versions read");
+
+    let migrating = pool.clone();
+    let migration = tokio::spawn(ferroehr::db::acquire::request_scope(async move {
+        let file = include_str!("../../migrations/clinical/0033_stated_commit_texts.sql");
+        in_schema(&migrating, "clinical", file).await;
+    }));
+    let waits = async {
+        while !sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (SELECT FROM pg_locks WHERE NOT granted \
+             AND relation = 'clinical.version'::regclass)",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("the locks")
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(30), waits)
+        .await
+        .expect("the migration waits for the versions");
+
+    sqlx::query("SELECT count(*) FROM clinical.commit_audit_facts")
+        .execute(&mut *running)
+        .await
+        .expect("the audits read");
+    running.commit().await.expect("the commit");
+    migration.await.expect("the migration ends");
 }
 
 /// An ordinary commit, under openEHR's own rubrics, stores neither text.

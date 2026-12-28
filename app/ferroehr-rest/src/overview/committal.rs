@@ -307,8 +307,9 @@ fn merged_committal(
 ///
 /// The forms merge attribute by attribute, the dotted 1.0.3 names first, then
 /// the bare deprecated name, then the current ones, so the current form wins
-/// where two forms give one attribute. Within one form an attribute is given
-/// once.
+/// where two forms give one attribute. A code drops the text an older form
+/// stated, which is the text of the older code (RM `data_types`,
+/// `DV_CODED_TEXT`). Within one form an attribute is given once.
 ///
 /// `openEHR-VERSION` needs no line of its own: it lowercases onto the current
 /// name and is read there.
@@ -336,6 +337,14 @@ fn collect_attrs(headers: &HeaderMap) -> Result<Attributes, ApiError> {
         for (header, target, takes) in form {
             for raw in header_values(headers, header)? {
                 read_line(&raw, (header, *target, takes), &mut stated)?;
+            }
+        }
+        for (code, text) in [
+            ("change_type.code_string", "change_type.value"),
+            ("lifecycle_state.code_string", "lifecycle_state.value"),
+        ] {
+            if stated.contains_key(code) {
+                attrs.shift_remove(text);
             }
         }
         attrs.extend(stated);

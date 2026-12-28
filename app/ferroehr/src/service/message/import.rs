@@ -77,7 +77,7 @@ use crate::service::message::import_check::Imported;
 use crate::storage::ehr_repo;
 use crate::versioning::Kind;
 use crate::versioning::audit::{change_type, change_type_code};
-use crate::versioning::coded::LIFECYCLE_STATE;
+use crate::versioning::coded::{CHANGE_TYPE, Coded, LIFECYCLE_STATE};
 use crate::versioning::import::{
     ImportContainer, ImportVersion, commit_demographic_import, commit_import,
 };
@@ -605,6 +605,24 @@ fn push_version(
     }
 }
 
+/// Holds the `text` a received version states beside a code of `coded` to the
+/// characters a commit may state there.
+///
+/// NOTE: RM common master06 §Copying keeps a received version as it is, so a text that
+/// openEHR gives another code is taken over; one with a control character cannot be stored.
+///
+/// # Errors
+/// [`ServiceError::precondition`] naming the attribute.
+fn storable_text(coded: Coded, text: &str) -> Result<(), ServiceError> {
+    if text.chars().any(char::is_control) {
+        return Err(ServiceError::precondition(format!(
+            "imported {}.value holds a control character",
+            coded.path
+        )));
+    }
+    Ok(())
+}
+
 /// The wrapped original's `VERSION.commit_audit` (1..1), validated and returned
 /// as the canonical fragment to store verbatim — including its concrete class:
 /// a version committed elsewhere with an `ATTESTATION` commit audit keeps that
@@ -641,6 +659,7 @@ fn parse_wrapped_commit_audit(ov: &Value) -> Result<Value, ServiceError> {
             "imported commit_audit.change_type {change_token:?} is not an audit_change_type code"
         )));
     }
+    storable_text(CHANGE_TYPE, &change_type.value)?;
     #[expect(
         clippy::map_err_ignore,
         reason = "the mapped error already echoes the rejected token; the \
@@ -734,6 +753,7 @@ fn parse_imported_version(ov: &Value) -> Result<(VoId, ImportVersion), ServiceEr
             "imported lifecycle_state {lifecycle_token:?} is not a version_lifecycle_state code"
         ))
     })?;
+    storable_text(LIFECYCLE_STATE, lifecycle_text.unwrap_or_default())?;
 
     // data: Void (absent/null) exactly for a 523|deleted| version (master06
     // §Logical Deletion).
