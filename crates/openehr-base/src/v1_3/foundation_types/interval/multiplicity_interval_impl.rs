@@ -85,8 +85,8 @@ impl Validate for MultiplicityInterval {
                 "Invariant Lower_bounded failed on type MULTIPLICITY_INTERVAL",
             ));
         }
-        // Lower_valid: the lower bound is a count, so never negative.
-        if !self.lower_unbounded && self.lower.is_some_and(|l| l < 0) {
+        // Lower_valid: the lower bound is a count, "always set and never negative".
+        if !self.lower_unbounded && self.lower.is_none_or(|l| l < 0) {
             out.push(InvariantViolation::here(
                 "Invariant Lower_valid failed on type MULTIPLICITY_INTERVAL",
             ));
