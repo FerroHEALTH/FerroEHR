@@ -111,6 +111,11 @@ jobs:
             echo "::error::the sandbox serves FerroEHR $version, and this repository has no tag $ref to seed it from." >&2
             exit 1
           fi
+          # NOTE: our own design (#8552), the seed of v6.0.0-rc18 names a committer that rc18
+          # refuses, so that one release is seeded from this workflow's own commit.
+          if [[ "$version" == 6.0.0-rc18 ]]; then
+            ref="$GITHUB_SHA"
+          fi
           echo "the sandbox serves FerroEHR $version; seeding with the scripts of $ref"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "ref=$ref" >> "$GITHUB_OUTPUT"

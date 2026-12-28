@@ -838,14 +838,16 @@ echo "==> $world_parties world parties, $world_versions further party versions, 
 
 # The care relationships, each a contribution of one version whose source is the
 # PERSON of its subject; a `next` body commits a second version, which renews
-# one or ends it.
+# one or ends it. The committer is the seeding login's own PERSON: the
+# server refuses one that states more than it writes itself.
 care_version() {
   local label="$1" change="$2" preceding="$3" code
-  jq --argjson change "$change" --arg preceding "$preceding" --arg by "${AUTH%%:*}" '
+  jq --argjson change "$change" --arg preceding "$preceding" --arg by "$(jq -er '.["__ID:seed-admin__"]' "$TOKENS")" '
     def term($code; $rubric): { _type: "DV_CODED_TEXT", value: $rubric, defining_code:
       { _type: "CODE_PHRASE", terminology_id: { _type: "TERMINOLOGY_ID", value: "openehr" }, code_string: $code } };
     { change_type: term($change.code; $change.rubric),
-      committer: { _type: "PARTY_IDENTIFIED", name: $by } } as $audit
+      committer: { _type: "PARTY_IDENTIFIED", external_ref: { _type: "PARTY_REF", namespace: "demographic",
+        type: "PERSON", id: { _type: "HIER_OBJECT_ID", value: $by } } } } as $audit
     | { audit: $audit, versions: [{ commit_audit: $audit, lifecycle_state: term("532"; "complete"), data: . }
         + (if $preceding == "" then {} else
             { preceding_version_uid: { _type: "OBJECT_VERSION_ID", value: $preceding } } end)] }
