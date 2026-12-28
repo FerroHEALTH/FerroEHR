@@ -407,8 +407,6 @@ struct NextVersion {
     preceding_uid: String,
     /// The preceding version's lifecycle state (the transition "from" state).
     preceding_lifecycle: String,
-    /// The preceding version's place in the version tree.
-    preceding_tree: TreeId,
     /// The preceding tip's identity and content key ([`Preceding`]), boxed
     /// so the placement's future stays small.
     preceding: Box<Preceding>,
@@ -460,6 +458,7 @@ async fn next_version(
             tx,
             vo_id,
             expected.map(|expected| expected.tree.columns()),
+            expected.and_then(Expected::creating_system),
         )
         .await?
     };
@@ -470,11 +469,12 @@ async fn next_version(
         // The object may exist with the expectation naming no stored version —
         // distinguish "no such object" (404) from "wrong version" (409): the
         // latest version is the lineage tip with no expectation.
-        let current = crate::storage::version_repo::placement::next_placement(tx, vo_id, None)
-            .await?
-            .tip
-            .map(preceding_tip)
-            .transpose()?;
+        let current =
+            crate::storage::version_repo::placement::next_placement(tx, vo_id, None, None)
+                .await?
+                .tip
+                .map(preceding_tip)
+                .transpose()?;
         return match (expected, current) {
             (Some(expected), Some(current)) => Err(ServiceError::version_conflict(format!(
                 "expected version {}, which does not exist (current is {})",
@@ -542,7 +542,6 @@ async fn next_version(
             content_key: tip.content_key,
         }),
         preceding_lifecycle: tip.lifecycle_state,
-        preceding_tree: tip.tree,
         now,
     })
 }
