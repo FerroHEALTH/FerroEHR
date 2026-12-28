@@ -79,9 +79,10 @@ releases are additive supersets, everything valid under `stable` is valid under
 `development`; the reverse is not guaranteed, so the profile also acts as an
 **acceptance boundary** in both directions:
 
-- Surface the selected generation does **not** define is refused: an AQL `FROM`
-  class or a path attribute RM 1.1.0 does not declare is rejected at planning
-  time, with the active profile named in the error.
+- Surface the selected generation does **not** define is refused: a document that
+  uses it is not stored, and an AQL `FROM` class or a path attribute RM 1.1.0
+  does not declare is rejected at planning time. The error names the active
+  profile.
 - Released surface the development line later dropped **stays accepted** under
   `stable`: the request is read by that generation's own reader at ingress, and
   the one attribute the newer generation removed is validated and then dropped
@@ -171,28 +172,28 @@ versioned object into one row per structural node, in a single unified table:
   exactly what the API serves, which makes both querying and debugging
   straightforward.
 
-## Versioning: one table, one interval per version
+## Versioning: an append-only table and one head row
 
 Versioning uses a single **version table** rather than separate "current" and
-"history" tables. Each version is a row carrying the validity interval during
-which it was the version of record; the current one is the row whose interval is
-still open. Branches are modelled explicitly, so an imported or branched version
-coexists in time with the trunk without ambiguity.
+"history" tables. A version is one row, written once and never closed. It
+carries the time of its commit and no validity interval: a version was in force
+from its own commit until that of the next one, so the times alone answer what
+the record held at any instant. Branches are modelled explicitly, so an imported
+or branched version stands beside the trunk without ambiguity.
 
-Non-overlap is a property of how writes are performed, not a constraint the
-database re-checks per row: a partial unique index admits at most one open row
-per lineage, and every write closes the outgoing row and inserts its successor in
-the same transaction at the same instant, so the intervals meet exactly.
-PostgreSQL's exclusion constraints would enforce the same property directly, but
-they serialize concurrent inserts on the write path, so this design does not use
-them.
+What is current is kept apart, in one **head row** per versioned object that
+names its latest version, on the trunk or a branch. A commit inserts the new
+version and moves the head in the same transaction. The keys of the version
+table admit one version at each place in the tree, so of two writers that aim at
+the same place one is refused there and judged again. The
+[storage architecture](storage.md#versioning-an-append-only-table-and-one-mutable-head-row)
+page shows the tables.
 
-Because history is just rows in the same table, FerroEHR serves both
-`LATEST_VERSION` and `ALL_VERSIONS` (the record as it is now, or across its
-entire history) from one place. Time-ordered UUIDv7 keys keep inserts
-index-friendly, and every write emits a contribution and an audit row in the
-*same* transaction, so the change-control trail is never out of step with the
-data.
+FerroEHR therefore serves both `LATEST_VERSION` and `ALL_VERSIONS` (the record
+as it is now, or across its entire history) from one place. Time-ordered UUIDv7 keys
+keep inserts index-friendly, and every write emits a contribution and an audit
+row in the *same* transaction, so the change-control trail is never out of step
+with the data.
 
 There is also a **cold tier**: an administrator can archive EHRs and demographic
 parties into the cold partitions of the tables that hold them, shrinking the

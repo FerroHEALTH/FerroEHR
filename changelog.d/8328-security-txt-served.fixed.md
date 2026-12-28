@@ -1,0 +1,1 @@
+- The website serves `https://ferroehr.eu/.well-known/security.txt`, the file `SECURITY.md` and the book send a reporter of a vulnerability to. It answered `404`.
