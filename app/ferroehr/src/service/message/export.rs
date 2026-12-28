@@ -134,7 +134,7 @@ impl FerroEhrService {
         if !self.extract_ehr_exists(an_ehr_id).await? {
             return Err(ServiceError::not_found(
                 Missing::Ehr,
-                format!("no EHR with id {an_ehr_id}"),
+                format!("EHR {an_ehr_id}"),
             ));
         }
         self.admit_export(an_ehr_id).await?;
@@ -1016,7 +1016,7 @@ async fn resolve_entity_ehr(
         return Ok(id);
     }
     Err(match ehr_id {
-        Some(_) => ServiceError::not_found(Missing::Ehr, format!("no EHR with id {id}")),
+        Some(_) => ServiceError::not_found(Missing::Ehr, format!("EHR {id}")),
         None => ServiceError::not_found(Missing::Ehr, "no EHR names the requested subject_id"),
     })
 }

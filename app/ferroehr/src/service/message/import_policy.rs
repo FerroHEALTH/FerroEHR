@@ -289,7 +289,7 @@ impl FerroEhrService {
         let Some(namespace) = stored else {
             return Err(ServiceError::not_found(
                 Missing::Ehr,
-                format!("no EHR with id {target}"),
+                format!("EHR {target}"),
             ));
         };
         if !self.import_policy.enforced

@@ -247,7 +247,7 @@ impl FerroEhrService {
         let Some(modifiable) = locked else {
             return Err(ServiceError::not_found(
                 Missing::Ehr,
-                format!("no EHR with id {an_ehr_id}"),
+                format!("EHR {an_ehr_id}"),
             ));
         };
         super::import_scope::check_containers(&mut tx, an_ehr_id, &containers, scope).await?;
