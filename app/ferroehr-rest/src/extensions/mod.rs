@@ -41,6 +41,6 @@ pub mod pmir;
 // manifest (`OPTIONS /`) and `/status` all quote [`provenance::ITS_REST`], so
 // the openEHR pins are stated once and cannot drift between endpoints. No
 // openEHR spec governs an endpoint reporting the server's own spec/build
-// provenance — our own operational surface. The ITS-REST identity is the
-// released `Release-1.1.0`, the same tree the codegen consumes
-// (`crates/openehr-its/vendor/rest-oas/PROVENANCE.md`).
+// provenance — our own operational surface. The ITS-REST identity is
+// `1.1.0`, the newest release: the vendored tree is the development master after
+// it (`crates/openehr-its/vendor/rest-oas/PROVENANCE.md`).

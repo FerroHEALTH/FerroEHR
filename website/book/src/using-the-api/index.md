@@ -1,7 +1,7 @@
 # Using the API
 
-FerroEHR exposes the openEHR **REST API** (ITS-REST Release-1.1.0, the version
-the server reports and is conformance-tested against): a resource-based HTTP
+FerroEHR exposes the openEHR **REST API** (ITS-REST: the development master after
+Release-1.1.0, the release the server reports): a resource-based HTTP
 interface for creating EHRs, committing and retrieving versioned clinical
 documents, managing folders and contributions, and running queries. This part is
 the practical reference for client developers: the resources and their
