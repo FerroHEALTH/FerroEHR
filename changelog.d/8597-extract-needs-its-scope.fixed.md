@@ -3,4 +3,4 @@
   - The parties of an extract need what the DEMOGRAPHIC API needs: the `access_demographic` grant of a client or the product scope. An import that carries parties is refused without it. An export gives a content item with `is_masked` true in place of each party.
   - A person who exports their own record gets their own `PERSON` and the others masked.
   - An upload that replaces a stored ADL 1.4 archetype needs `template-*.u` beside `c`.
-  - Where two systems each hold a branch version of one number, the template of either could decide the scope of an update and of a member of a `CONTRIBUTION`. The one that is named decides now.
+  - Where two systems each hold a branch version of one number, the template of either could decide the scope of an update and of a member of a `CONTRIBUTION`. The one that is named decides now, and an attestation is added to that one: it could be refused with `400` as naming no stored version.
