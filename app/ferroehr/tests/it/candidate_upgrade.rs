@@ -20,6 +20,10 @@ const RC16: i64 = 23;
 /// Without its door the store is the one a dump of the candidate restores.
 const ADDED_SINCE: &[&[&str]] = &[
     &[
+        "DROP FUNCTION clinical.withdrawal_noted() CASCADE",
+        "DROP TABLE clinical.withdrawal, clinical.withdrawal_head",
+    ],
+    &[
         "DROP VIEW clinical.commit_audit",
         "ALTER TABLE clinical.commit_audit_facts DROP COLUMN change_type_text",
         "ALTER TABLE clinical.version DROP COLUMN lifecycle_state_text",

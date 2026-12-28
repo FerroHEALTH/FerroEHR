@@ -1,0 +1,103 @@
+-- SPDX-FileCopyrightText: Cadasto B.V.
+-- SPDX-License-Identifier: BUSL-1.1
+
+-- clinical: what was withdrawn, for the journal outside this database (#8361).
+--
+-- A restore brings back what was withdrawn after its backup. GDPR Art. 5(2),
+-- 17, 18 and 21 and Regulation (EU) 2025/327 Art. 8 and 10 do not end with a
+-- restore, and Art. 32(1)(c) asks that access to the data comes back whole.
+-- A trigger notes each such act in its own transaction, whatever route it came
+-- by, and the server copies the notes to the journal ([recovery] journal_dir).
+-- A note holds ids alone.
+--
+-- No openEHR spec governs a restore: our own design.
+--
+-- Runs with search_path = clinical, ext, public.
+
+CREATE TABLE withdrawal (
+    -- The order the acts are copied in.
+    seq       bigint GENERATED ALWAYS AS IDENTITY,
+    -- What names the act here and in the journal.
+    id        uuid NOT NULL DEFAULT gen_random_uuid(),
+    made_at   timestamptz NOT NULL DEFAULT clock_timestamp(),
+    kind      text NOT NULL,
+    ehr_id    uuid,
+    object_id uuid,
+    -- The line of the journal that holds it; NULL while it waits.
+    number    bigint,
+    -- After a restore: the act came from the journal and is not in force yet.
+    owed      boolean NOT NULL DEFAULT false,
+    -- Why a person closed it without doing it again.
+    closed    text,
+    CONSTRAINT pk_withdrawal PRIMARY KEY (seq),
+    CONSTRAINT uq_withdrawal_id UNIQUE (id),
+    CONSTRAINT uq_withdrawal_number UNIQUE (number),
+    CONSTRAINT ck_withdrawal_kind CHECK (kind IN ('start', 'ehr_erased', 'restriction', 'research_objection', 'ehr_flags',
+                    'access_settings', 'access_policy')),
+    CONSTRAINT ck_withdrawal_owed CHECK (NOT owed OR (number IS NOT NULL AND closed IS NULL))
+);
+CREATE INDEX ix_withdrawal_waiting ON withdrawal (seq) WHERE number IS NULL;
+CREATE INDEX ix_withdrawal_owed ON withdrawal (seq) WHERE owed;
+CREATE INDEX ix_withdrawal_object ON withdrawal (object_id);
+CREATE INDEX ix_withdrawal_ehr ON withdrawal (ehr_id);
+COMMENT ON TABLE withdrawal IS 'Each act that took something away from a use or a user, by ids alone, until no backup is older than it: what the journal outside the database is written from and what a restored store still owes. Our own design (#8361).';
+
+-- Where this store stands in its journal.
+CREATE TABLE withdrawal_head (
+    singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+    -- The newest line and the digest of its file; 0 before the first.
+    number    bigint NOT NULL DEFAULT 0,
+    digest    text NOT NULL DEFAULT '',
+    -- The journal cannot be written, as the server that copies found it.
+    refusing  boolean NOT NULL DEFAULT false
+);
+INSERT INTO withdrawal_head (singleton) VALUES (true);
+COMMENT ON TABLE withdrawal_head IS 'The newest line of the journal this store knows, whose row lock keeps the lines of every server process in one order, and whether the journal can be written. Our own design (#8361).';
+
+-- Notes the act. While the journal cannot be written it refuses it, before
+-- anything of it is committed, so nobody is told it was done.
+CREATE FUNCTION withdrawal_noted() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path = clinical, pg_catalog
+    AS $$
+DECLARE
+    r jsonb := to_jsonb(NEW);
+BEGIN
+    IF (SELECT h.refusing FROM withdrawal_head h) THEN
+        RAISE EXCEPTION 'the journal of withdrawals cannot be written, so nothing was changed'
+            USING ERRCODE = 'FE361';
+    END IF;
+    INSERT INTO withdrawal (kind, ehr_id, object_id)
+    VALUES (TG_ARGV[0],
+            CASE WHEN TG_ARGV[1] <> '' THEN (r ->> TG_ARGV[1])::uuid END,
+            CASE WHEN TG_ARGV[2] <> '' THEN (r ->> TG_ARGV[2])::uuid END);
+    RETURN NULL;
+END;
+$$;
+COMMENT ON FUNCTION withdrawal_noted() IS 'Notes an act in withdrawal: its kind and the columns that hold the EHR and the object; refuses it while the journal cannot be written. Our own design (#8361).';
+
+CREATE TRIGGER ehr_deletion_withdrawn AFTER INSERT OR UPDATE ON ehr_deletion
+    FOR EACH ROW EXECUTE FUNCTION withdrawal_noted('ehr_erased', 'ehr_id', '');
+CREATE TRIGGER restriction_withdrawn AFTER INSERT OR UPDATE ON restriction
+    FOR EACH ROW EXECUTE FUNCTION withdrawal_noted('restriction', 'ehr_id', 'id');
+CREATE TRIGGER ehr_objection_withdrawn
+    AFTER UPDATE OF research_objected_at, research_objection_ground ON ehr
+    FOR EACH ROW WHEN (OLD.research_objected_at IS DISTINCT FROM NEW.research_objected_at
+        OR OLD.research_objection_ground IS DISTINCT FROM NEW.research_objection_ground)
+    EXECUTE FUNCTION withdrawal_noted('research_objection', 'id', '');
+-- RM ehr master04 §EHR Status: is_queryable takes an EHR out of population
+-- queries, is_modifiable closes its contents.
+CREATE TRIGGER ehr_flags_withdrawn AFTER UPDATE OF is_queryable, is_modifiable ON ehr
+    FOR EACH ROW WHEN (OLD.is_queryable <> NEW.is_queryable
+        OR OLD.is_modifiable <> NEW.is_modifiable)
+    EXECUTE FUNCTION withdrawal_noted('ehr_flags', 'id', '');
+-- The first version comes with its EHR and withdraws nothing. An object that is
+-- brought back from the archive fires it as well, which notes the settings in
+-- force once more.
+CREATE TRIGGER version_access_withdrawn AFTER INSERT ON version
+    FOR EACH ROW WHEN (NEW.kind = 'EHR_ACCESS' AND NEW.sys_version > 1 AND NEW.tier = 'hot')
+    EXECUTE FUNCTION withdrawal_noted('access_settings', 'ehr_id', 'vo_id');
+CREATE TRIGGER policy_register_withdrawn AFTER INSERT OR UPDATE ON policy_register
+    FOR EACH ROW EXECUTE FUNCTION withdrawal_noted('access_policy', '', '');
+CREATE TRIGGER access_policy_version_withdrawn AFTER INSERT ON access_policy_version
+    FOR EACH ROW EXECUTE FUNCTION withdrawal_noted('access_policy', '', '');

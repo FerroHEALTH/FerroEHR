@@ -149,6 +149,8 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "version_notice",
             "vo_attestation",
             "vo_head",
+            "withdrawal",
+            "withdrawal_head",
         ]
     );
     assert_eq!(
@@ -199,6 +201,8 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "version",
             "vo_attestation",
             "vo_head",
+            "withdrawal",
+            "withdrawal_head",
         ]
     );
 

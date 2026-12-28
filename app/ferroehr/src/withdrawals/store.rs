@@ -1,0 +1,412 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! One store and its journal: the acts that wait are copied out, and the two
+//! are compared.
+//!
+//! The row lock of `withdrawal_head` gives the lines of every server process
+//! one order. A line is written only after the line the store names is seen in
+//! the directory, so a process that has another directory writes nothing. A
+//! crash between the file and the commit leaves a line whose act still waits,
+//! and the next copy takes it over. No openEHR spec governs it: our own design
+//! (#8361).
+
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+use sqlx::{PgConnection, PgPool, Row as _};
+use uuid::Uuid;
+
+use super::journal::{Act, Journal, JournalError, Open, Sealed};
+use crate::db::acquire::acquire;
+use crate::storage::error::StorageError;
+use crate::storage::stored_text::body_of;
+
+/// The most acts one transaction copies.
+const BATCH: i64 = 200;
+
+/// Why a store and its journal were not brought together.
+#[derive(Debug, thiserror::Error)]
+pub enum CopyError {
+    /// A statement failed.
+    #[error("the store of the withdrawals failed")]
+    Store(#[from] StorageError),
+    /// The journal cannot be used.
+    #[error(transparent)]
+    Journal(#[from] JournalError),
+    /// The file work was cut off.
+    #[error("the work on the journal of withdrawals was cut off")]
+    Cut(#[from] tokio::task::JoinError),
+    /// The store and the journal are not of one history.
+    #[error("the store and its journal of withdrawals do not belong together: {0:?}")]
+    Apart(Standing),
+}
+
+impl From<sqlx::Error> for CopyError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Store(error.into())
+    }
+}
+
+/// How a store stands to its journal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Standing {
+    /// The newest line of the journal is the one the store names, or of an act
+    /// that still waits in the store.
+    Even,
+    /// The journal goes on after the store: the database was restored.
+    Restored {
+        /// The newest line the store knows.
+        store: u64,
+        /// The newest line of the journal.
+        journal: u64,
+    },
+    /// The store knows a line the journal does not hold: the journal is an
+    /// older copy, or another directory.
+    JournalBehind {
+        /// The newest line the store knows.
+        store: u64,
+        /// The newest line of the journal; 0 for an empty one.
+        journal: u64,
+        /// When the newest act the journal holds was done.
+        until: Option<jiff::Timestamp>,
+    },
+    /// Another line stands at the number the store names: two databases wrote
+    /// into one directory.
+    Forked {
+        /// The line.
+        number: u64,
+    },
+    /// A replay was begun and has not put everything in force again.
+    Owed {
+        /// The acts that are left.
+        acts: u64,
+    },
+}
+
+/// One store with its journal.
+#[derive(Debug, Clone)]
+pub struct Store {
+    pool: PgPool,
+    journal: Arc<Journal>,
+}
+
+/// An act that waits for its line.
+struct Waiting {
+    seq: i64,
+    kind: String,
+    ehr_id: Option<Uuid>,
+    object_id: Option<Uuid>,
+    id: Uuid,
+    at: jiff::Timestamp,
+}
+
+impl Store {
+    /// The store behind `pool` with `journal`.
+    #[must_use]
+    pub const fn new(pool: PgPool, journal: Arc<Journal>) -> Self {
+        Self { pool, journal }
+    }
+
+    async fn on_disk<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Journal) -> Result<T, JournalError> + Send + 'static,
+    ) -> Result<T, CopyError> {
+        let journal = Arc::clone(&self.journal);
+        Ok(tokio::task::spawn_blocking(move || work(&journal)).await??)
+    }
+
+    /// Compares the store with its journal, and changes neither.
+    ///
+    /// # Errors
+    /// The store or the directory does not answer, or a line is damaged.
+    pub async fn standing(&self) -> Result<Standing, CopyError> {
+        let mut conn = acquire(&self.pool).await.map_err(StorageError::from)?;
+        let row = sqlx::query(
+            "SELECT h.number, h.digest, \
+                    (SELECT count(*) FROM withdrawal WHERE owed) AS owed, \
+                    ARRAY(SELECT id FROM withdrawal WHERE number IS NULL) AS waiting \
+               FROM withdrawal_head h",
+        )
+        .fetch_one(&mut *conn)
+        .await?;
+        drop(conn);
+        let owed = row.try_get::<i64, _>("owed")?.unsigned_abs();
+        if owed > 0 {
+            return Ok(Standing::Owed { acts: owed });
+        }
+        let waiting: Vec<Uuid> = row.try_get("waiting")?;
+        self.compared(
+            row.try_get::<i64, _>("number")?.unsigned_abs(),
+            row.try_get("digest")?,
+            waiting.into_iter().collect(),
+        )
+        .await
+    }
+
+    /// How the journal stands to a store whose newest line is `number` with
+    /// `digest`, and in which the acts `waiting` have none.
+    async fn compared(
+        &self,
+        number: u64,
+        digest: String,
+        waiting: BTreeSet<Uuid>,
+    ) -> Result<Standing, CopyError> {
+        self.on_disk(move |journal| {
+            let newest = journal.numbers()?.last().copied().unwrap_or(0);
+            if number > 0 {
+                match journal.open_part(number)? {
+                    Some((_, held)) if held == digest => {}
+                    Some(_) => return Ok(Standing::Forked { number }),
+                    None => {
+                        let until = journal.open_part(newest)?.map(|(open, _)| open.at);
+                        return Ok(Standing::JournalBehind {
+                            store: number,
+                            journal: newest,
+                            until,
+                        });
+                    }
+                }
+            }
+            for ahead in number.saturating_add(1)..=newest {
+                let known = journal
+                    .open_part(ahead)?
+                    .is_some_and(|(open, _)| waiting.contains(&open.id));
+                if !known {
+                    return Ok(Standing::Restored {
+                        store: number,
+                        journal: newest,
+                    });
+                }
+            }
+            Ok(Standing::Even)
+        })
+        .await
+    }
+
+    /// Notes in the store that its journal began, so that the journal holds a
+    /// line from the first start on and another, empty directory is told apart.
+    ///
+    /// # Errors
+    /// The statement fails.
+    pub async fn begin(&self) -> Result<(), CopyError> {
+        let mut conn = acquire(&self.pool).await.map_err(StorageError::from)?;
+        let mut tx = sqlx::Connection::begin(&mut *conn).await?;
+        // The row lock keeps two starting processes from noting it twice.
+        sqlx::query("SELECT number FROM withdrawal_head FOR UPDATE")
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query(
+            "INSERT INTO withdrawal (kind) SELECT 'start' \
+              WHERE NOT EXISTS (SELECT 1 FROM withdrawal WHERE kind = 'start') \
+                AND (SELECT number FROM withdrawal_head) = 0",
+        )
+        .execute(&mut *tx)
+        .await?;
+        // NOTE: our own design (#8361), the start of a journal is no request's act.
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Copies every act that waits to the journal, in the order they were
+    /// done, and returns how many.
+    ///
+    /// # Errors
+    /// The store or the journal fails, or the two are not of one history. What
+    /// was not copied waits.
+    pub async fn copy(&self) -> Result<u64, CopyError> {
+        let mut copied = 0_u64;
+        loop {
+            let batch = self.copy_batch().await?;
+            copied = copied.saturating_add(batch);
+            if batch < BATCH.unsigned_abs() {
+                return Ok(copied);
+            }
+        }
+    }
+
+    async fn copy_batch(&self) -> Result<u64, CopyError> {
+        let mut conn = acquire(&self.pool).await.map_err(StorageError::from)?;
+        let mut tx = sqlx::Connection::begin(&mut *conn).await?;
+        let (number, mut digest): (i64, String) =
+            sqlx::query_as("SELECT number, digest FROM withdrawal_head FOR UPDATE")
+                .fetch_one(&mut *tx)
+                .await?;
+        let waiting = waiting(&mut tx).await?;
+        if waiting.is_empty() {
+            return Ok(0);
+        }
+        let ids = sqlx::query_scalar("SELECT id FROM withdrawal WHERE number IS NULL")
+            .fetch_all(&mut *tx)
+            .await?;
+        let mut number = number.unsigned_abs();
+        let standing = self
+            .compared(number, digest.clone(), ids.into_iter().collect())
+            .await?;
+        if standing != Standing::Even {
+            return Err(CopyError::Apart(standing));
+        }
+        let mut copied = 0_u64;
+        for act in waiting {
+            number = number.saturating_add(1);
+            let line = Act {
+                id: act.id,
+                at: act.at,
+                replaces: replaced(&mut tx, &act).await?,
+                sealed: Sealed {
+                    state: state_of(&mut tx, &act).await?,
+                    kind: act.kind,
+                    ehr_id: act.ehr_id,
+                    object_id: act.object_id,
+                },
+            };
+            digest = self
+                .on_disk(move |journal| match journal.open_part(number)? {
+                    // A crash left the line of this very act.
+                    Some((Open { id, .. }, held)) if id == line.id => {
+                        journal.replace(number, &line.replaces)?;
+                        Ok(held)
+                    }
+                    _ => journal.append(number, &digest, &line),
+                })
+                .await?;
+            sqlx::query("UPDATE withdrawal SET number = $2 WHERE seq = $1")
+                .bind(act.seq)
+                .bind(i64::try_from(number).unwrap_or(i64::MAX))
+                .execute(&mut *tx)
+                .await?;
+            copied = copied.saturating_add(1);
+        }
+        sqlx::query("UPDATE withdrawal_head SET number = $1, digest = $2, refusing = false")
+            .bind(i64::try_from(number).unwrap_or(i64::MAX))
+            .bind(&digest)
+            .execute(&mut *tx)
+            .await?;
+        // NOTE: our own design (#8361), the numbers of acts that are recorded already.
+        tx.commit().await?;
+        Ok(copied)
+    }
+
+    /// Says in the store whether the journal can be written: while `refusing`,
+    /// the clinical store refuses a withdrawal before it is committed.
+    ///
+    /// # Errors
+    /// The statement fails.
+    pub async fn set_refusing(&self, refusing: bool) -> Result<(), CopyError> {
+        sqlx::query("UPDATE withdrawal_head SET refusing = $1 WHERE refusing <> $1")
+            .bind(refusing)
+            .execute(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)
+            .await?;
+        Ok(())
+    }
+}
+
+/// The next acts that wait, oldest first.
+async fn waiting(tx: &mut PgConnection) -> Result<Vec<Waiting>, sqlx::Error> {
+    let rows = sqlx::query(
+        "SELECT seq, id, made_at, kind, ehr_id, object_id FROM withdrawal \
+          WHERE number IS NULL ORDER BY seq LIMIT $1",
+    )
+    .bind(BATCH)
+    .fetch_all(tx)
+    .await?;
+    rows.iter()
+        .map(|row| {
+            Ok(Waiting {
+                seq: row.try_get("seq")?,
+                id: row.try_get("id")?,
+                at: row.try_get::<jiff_sqlx::Timestamp, _>("made_at")?.to_jiff(),
+                kind: row.try_get("kind")?,
+                ehr_id: row.try_get("ehr_id")?,
+                object_id: row.try_get("object_id")?,
+            })
+        })
+        .collect()
+}
+
+/// The lines `act` takes the place of: every one of its party, every one of an
+/// erased EHR, else those of its kind on the same object.
+async fn replaced(tx: &mut PgConnection, act: &Waiting) -> Result<BTreeSet<u64>, sqlx::Error> {
+    if act.ehr_id.is_none() && act.object_id.is_none() {
+        return Ok(BTreeSet::new());
+    }
+    let numbers: Vec<i64> = sqlx::query_scalar(
+        "SELECT number FROM withdrawal \
+          WHERE number IS NOT NULL AND seq < $1 \
+            AND (($3::uuid IS NULL AND object_id = $4) \
+              OR ($2 = 'ehr_erased' AND ehr_id = $3) \
+              OR (kind = $2 AND ehr_id = $3 AND object_id IS NOT DISTINCT FROM $4))",
+    )
+    .bind(act.seq)
+    .bind(&act.kind)
+    .bind(act.ehr_id)
+    .bind(act.object_id)
+    .fetch_all(tx)
+    .await?;
+    Ok(numbers.into_iter().map(i64::unsigned_abs).collect())
+}
+
+/// What is in force now where `act` was done; `None` where its ids say all of
+/// it, and where the record is gone.
+///
+/// It is the state at the copy and not at the act: an object that comes back
+/// from the archive is noted too, and what was changed since has a later line.
+async fn state_of(tx: &mut PgConnection, act: &Waiting) -> Result<Option<Value>, StorageError> {
+    let document = match act.kind.as_str() {
+        "restriction" => {
+            "SELECT jsonb_build_object('vo_id', vo_id, 'ground', ground, \
+                    'requested_at', requested_at, 'lifted_at', lifted_at) \
+               FROM restriction WHERE id = $2 AND ehr_id = $1"
+        }
+        "research_objection" => {
+            "SELECT jsonb_build_object('objected_at', research_objected_at, \
+                    'ground', research_objection_ground) \
+               FROM ehr WHERE id = $1 AND $2::uuid IS NULL"
+        }
+        "ehr_flags" => {
+            "SELECT jsonb_build_object('is_queryable', is_queryable, \
+                    'is_modifiable', is_modifiable) \
+               FROM ehr WHERE id = $1 AND $2::uuid IS NULL"
+        }
+        "access_settings" | "party_changed" | "party_inactive" => {
+            return version_state(tx, act.object_id).await;
+        }
+        _ => return Ok(None),
+    };
+    Ok(sqlx::query_scalar(document)
+        .bind(act.ehr_id)
+        .bind(act.object_id)
+        .fetch_optional(tx)
+        .await?)
+}
+
+/// The kind and lifecycle state of the latest version of `object`, with its
+/// content where an access hangs on it. A PERSON's content, which holds a
+/// name, is never read.
+async fn version_state(
+    tx: &mut PgConnection,
+    object: Option<Uuid>,
+) -> Result<Option<Value>, StorageError> {
+    let row = sqlx::query(
+        "SELECT v.kind, v.lifecycle_state, \
+                CASE WHEN v.kind IN ('EHR_ACCESS', 'ROLE', 'GROUP', 'PARTY_RELATIONSHIP') \
+                     THEN v.body END AS body \
+           FROM vo_head h \
+           JOIN version v ON v.vo_id = h.vo_id AND v.sys_version = h.trunk_head_sys_version \
+          WHERE h.vo_id = $1",
+    )
+    .bind(object)
+    .fetch_optional(tx)
+    .await?;
+    let Some(row) = row else { return Ok(None) };
+    let content: Option<Value> = body_of(&row, "body")?
+        .map(|body| serde_json::from_str(&body))
+        .transpose()
+        .map_err(|e| StorageError::Database(sqlx::Error::Decode(Box::new(e))))?;
+    Ok(Some(json!({
+        "kind": row.try_get::<String, _>("kind")?,
+        "lifecycle_state": row.try_get::<String, _>("lifecycle_state")?,
+        "content": content,
+    })))
+}
