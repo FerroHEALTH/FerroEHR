@@ -24,8 +24,10 @@ use sqlx::PgConnection;
 
 use crate::access_eval::scope::{Item, Object};
 use crate::error::ServiceError;
+use crate::error::refusal::Missing;
 use crate::ids::{EhrId, VoId};
-use crate::storage::ehr_repo::restriction_and_revision;
+use crate::service::ehr::scope::ScopeJudge;
+use crate::storage::ehr_repo::{ehr_is_modifiable_locked, restriction_and_revision};
 use crate::storage::marks::restricted_among;
 use crate::storage::version_repo::meta::object_owners;
 use crate::storage::version_repo::placement::tx_now;
@@ -36,6 +38,36 @@ use crate::versioning::import::{ImportContainer, ImportVersion};
 use crate::versioning::origins::origins;
 use crate::versioning::restriction::{Known, WriteGate, ensure_not_restricted_tx};
 use crate::versioning::stated::named_by;
+
+/// Judges an import of `containers` into the EHR `ehr_id` on `tx`, which holds the
+/// EHR row lock from here on: the EHR exists, `scope` covers what the import does
+/// to it, a commit of the same would land, and no second singleton arrives.
+///
+/// # Errors
+/// `404` for no such EHR, and the refusals of `import_scope::check_containers`,
+/// `check_writes` and
+/// `import_singletons::reject_second_singleton`.
+pub(super) async fn judge_into(
+    tx: &mut PgConnection,
+    ehr_id: EhrId,
+    containers: &[ImportContainer],
+    scope: &dyn ScopeJudge,
+) -> Result<(), ServiceError> {
+    // Exclusive, because the import re-derives the promoted `ehr` columns
+    // before it commits.
+    let locked = ehr_is_modifiable_locked(tx, ehr_id, true)
+        .await
+        .map_err(ServiceError::from)?;
+    let Some(modifiable) = locked else {
+        return Err(ServiceError::not_found(
+            Missing::Ehr,
+            format!("EHR {ehr_id}"),
+        ));
+    };
+    super::import_scope::check_containers(tx, ehr_id, containers, scope).await?;
+    check_writes(tx, ehr_id, modifiable, containers).await?;
+    super::import_singletons::reject_second_singleton(tx, ehr_id, containers).await
+}
 
 /// Refuses an import of `containers` into the EHR `ehr_id` that a commit of one
 /// of them would be refused, before anything of the extract is stored.
@@ -56,7 +88,7 @@ use crate::versioning::stated::named_by;
 /// - [`ServiceError::NotFound`] (`404`) and [`ServiceError::Forbidden`] (`403`) of
 ///   the access evaluator, as `ensure_not_restricted_tx` and
 ///   `WriteGate::admit_written` answer them.
-pub(super) async fn check_writes(
+async fn check_writes(
     tx: &mut PgConnection,
     ehr_id: EhrId,
     modifiable: bool,
