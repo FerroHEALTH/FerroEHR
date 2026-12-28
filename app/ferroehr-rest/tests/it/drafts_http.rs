@@ -399,8 +399,8 @@ async fn a_half_filled_ehr_status_is_saved_and_finished_later() {
     assert_eq!(status, StatusCode::NO_CONTENT, "finished: {said}");
 
     let named = format!("{BASE}/ehr/3fa85f64-5717-4562-b3fc-2c963f66afa6");
-    let creates = format!("{BASE}/ehr");
-    for to in [("PUT", named.as_str()), ("POST", creates.as_str())] {
+    let any = format!("{BASE}/ehr");
+    for to in [("PUT", named.as_str()), ("POST", any.as_str())] {
         for (state, body) in [
             (None, &draft),
             (Some(COMPLETE), &draft),
