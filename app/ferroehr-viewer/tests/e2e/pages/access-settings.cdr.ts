@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { aql, fixture, get, json, post, read, type Answer } from '../answer.ts';
+import { aql, fixture, get, json, read, type Answer } from '../answer.ts';
 
 /** An EHR's access settings, below the root. */
 const EHR_ACCESS = /extensions\/v1\/ehr\/[0-9a-f-]+\/ehr_access/;
@@ -54,7 +54,7 @@ const controllers = {
     },
 };
 
-/** A record's access settings, their versions and a next version. */
+/** A record's access settings and their versions; `new-contribution.cdr.ts` answers their commit. */
 export const answers: Answer[] = [
     get(EHR_ACCESS, json(controllers)),
     get(/extensions\/v1\/ehr\/[0-9a-f-]+\/versioned_ehr_access\/revision_history/, fixture('ehr-access-history.json')),
@@ -63,5 +63,4 @@ export const answers: Answer[] = [
         (q) => q.includes('v/lifecycle_state') && q.includes('CONTAINS EHR_ACCESS a'),
         json({ q: '', rows: [['5b1e7c40-3d2a-4f68-9e15-7a2c8d4b6f90::example.cdr::2', '532', controllers]] }),
     ),
-    post(/openehr\/v1\/ehr\/[0-9a-f-]+\/contribution$/, json({}, 201)),
 ];
