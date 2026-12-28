@@ -1178,9 +1178,10 @@ After a restore, do again what was withdrawn between the backup and the loss
 Usage: ferroehr recovery [OPTIONS] <COMMAND>
 
 Commands:
-  replay  Print as JSON what was withdrawn between the backup and the loss and how each act stands on this database. It changes nothing without `--apply`. With it, it exits 0 only when nothing is left
-  close   Close acts the plan leaves to a person. The audit trail keeps who closed them and why. One id that no open act of the plan has closes none
-  help    Print this message or the help of the given subcommand(s)
+  replay      Print as JSON what was withdrawn between the backup and the loss and how each act stands on this database. It changes nothing without `--apply`. With it, it exits 0 only when nothing is left
+  close       Close acts the plan leaves to a person. The audit trail keeps who closed them and why. One id that no open act of the plan has closes none
+  accept-gap  Begin the journal anew after it was lost, damaged or replaced by an older copy: the empty directory gets a line for every act this database still holds. The audit trail keeps who accepted that nothing says what the old journal held beside them
+  help        Print this message or the help of the given subcommand(s)
 
 Options:
       --config <PATH>
@@ -1198,11 +1199,14 @@ Options:
 ```text
 Print as JSON what was withdrawn between the backup and the loss and how each act stands on this database. It changes nothing without `--apply`. With it, it exits 0 only when nothing is left
 
-Usage: ferroehr recovery replay [OPTIONS] --since <INSTANT> --lost-at <INSTANT> --operator <NAME>
+Usage: ferroehr recovery replay [OPTIONS] --operator <NAME>
 
 Options:
       --config <PATH>
           The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --journal
+          Read the journal of `[recovery] journal_dir` in place of a list. It holds everything, so no instant is asked for
 
       --record <FILE>
           The file with the audit repository's answers, one FHIR R4 `Bundle` after another; `-` reads standard input
@@ -1224,6 +1228,9 @@ Options:
       --apply <DIGEST>
           Do what the plan with this `digest` says. When the plan is another one by now, nothing is done
 
+      --accept-gap
+          Accept that the journal cannot say what was withdrawn between `silent_from` and `silent_until` of the plan
+
       --operator <NAME>
           The operator the audit record names, beside the operating-system account that ran the command
 
@@ -1236,7 +1243,7 @@ Options:
 ```text
 Close acts the plan leaves to a person. The audit trail keeps who closed them and why. One id that no open act of the plan has closes none
 
-Usage: ferroehr recovery close [OPTIONS] --acts <FILE> --reason <REASON> --since <INSTANT> --lost-at <INSTANT> --operator <NAME>
+Usage: ferroehr recovery close [OPTIONS] --acts <FILE> --reason <REASON> --operator <NAME>
 
 Options:
       --acts <FILE>
@@ -1257,6 +1264,9 @@ Options:
       --set <KEY=VALUE>
           One configuration key set over the file and the environment, as `key=value`; repeatable
 
+      --journal
+          Read the journal of `[recovery] journal_dir` in place of a list. It holds everything, so no instant is asked for
+
       --record <FILE>
           The file with the audit repository's answers, one FHIR R4 `Bundle` after another; `-` reads standard input
           
@@ -1276,6 +1286,27 @@ Options:
 
   -h, --help
           Print help (see a summary with '-h')
+```
+
+## `ferroehr recovery accept-gap`
+
+```text
+Begin the journal anew after it was lost, damaged or replaced by an older copy: the empty directory gets a line for every act this database still holds. The audit trail keeps who accepted that nothing says what the old journal held beside them
+
+Usage: ferroehr recovery accept-gap [OPTIONS] --operator <NAME>
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
 ```
 
 ## `ferroehr party-binding`
