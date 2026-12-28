@@ -344,10 +344,9 @@ async fn conflicting_parameter_and_header_are_bad_request() {
     }
 }
 
-/// An `ehr_id` the query does not read narrows nothing (ITS-REST
+/// An `ehr_id` the query does not read replaces nothing in it (ITS-REST
 /// `docs/query/Request.md`: `query_parameters` are the ones "to replace
-/// placeholder(s) within the query"), so it is refused, never answered from
-/// every EHR. One the query reads, or that repeats the scope, is served.
+/// placeholder(s) within the query"), so it is refused. One the query reads, or that repeats the scope, is served.
 #[tokio::test]
 async fn an_ehr_id_the_query_does_not_read_is_bad_request() {
     let w = world().await;

@@ -129,8 +129,7 @@ How to move a running deployment to a new release, and how long a release is sup
     `items` breaks the rules of its class.
   - an empty `description` in a commit audit. Leave it out.
   - an empty `openehr-ehr-id` header, or `ehr_id` as a member of a query body. Give the
-    id in the header or as the query parameter, and leave both out for a query over
-    every EHR. An `ehr_id` in `query_parameters` that the query does not read as
+    id in the header or as the query parameter. An `ehr_id` in `query_parameters` that the query does not read as
     `$ehr_id` is refused as well, and so is a cohort query that names one EHR.
   - two `openehr-template-id` headers that name different templates, the older
     `openEHR-TEMPLATE_ID` included.

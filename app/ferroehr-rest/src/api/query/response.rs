@@ -137,7 +137,7 @@ paged_query_members!(openehr_its::rest::generated::query::Query, []);
 /// does ([`openehr_its::json::reject_undeclared_keys`]).
 ///
 /// An `ehr_id` member is refused too: the body schemas leave their objects open,
-/// so it would go unread and the query would answer from every EHR.
+/// so it would go unread.
 ///
 /// # Errors
 /// The decode's refusals, a `400` for an `ehr_id` member, and a `400` for an
@@ -198,8 +198,7 @@ pub(super) const H_EHR_ID: &str = "openehr-ehr-id";
 /// … as a query parameter `ehr_id` or alternatively as a request header"
 /// (`Request.md` §About the `ehr_id` parameter).
 ///
-/// A header without an EHR identifier is refused: read as absent, it would answer
-/// from every EHR. No released text says what a request with both forms means, so
+/// A header without an EHR identifier is refused. No released text says what a request with both forms means, so
 /// the handling is our own: one form, or both naming the same EHR, is the
 /// scope; both naming different EHRs is a `400`, since the request is
 /// self-contradictory and no released rule picks a winner
@@ -519,7 +518,7 @@ mod tests {
     #[test]
     fn an_ehr_id_header_without_an_identifier_is_refused() {
         // Request.md §Common Headers and Query Parameters: the value is "an EHR
-        // identifier", so a header without one never widens the query to every EHR.
+        // identifier".
         for raw in [&b""[..], b"  ", b"\xff\xfe", b"7d44b88c\xff"] {
             let mut h = HeaderMap::new();
             h.insert(H_EHR_ID, HeaderValue::from_bytes(raw).unwrap());

@@ -754,8 +754,8 @@ impl From<AqlError> for ServiceError {
 /// names the query reads, holds, unless the request's scope is that one EHR.
 ///
 /// ITS-REST `docs/query/Request.md` makes the members of `query_parameters` the
-/// ones "to replace placeholder(s) within the query", so this one names an EHR
-/// and narrows nothing: the query would answer from every EHR.
+/// ones "to replace placeholder(s) within the query", so this one replaces
+/// nothing the query holds.
 ///
 /// NOTE: no openEHR text says what an unread parameter answers; our own design refuses this
 /// one alone, and any other one stays unread.
