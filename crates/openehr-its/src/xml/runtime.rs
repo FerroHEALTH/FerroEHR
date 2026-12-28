@@ -800,6 +800,8 @@ pub struct XmlReader<'a> {
     /// Whether a sender's document is read, so what its types cannot hold is refused
     /// ([`openehr_base::omission`]); a stored one is read without it.
     from_sender: bool,
+    /// Whether an attribute no reference-model type declares is refused.
+    declared_attributes: bool,
 }
 
 /// The deepest element nesting a document may reach.
@@ -827,6 +829,7 @@ impl<'a> XmlReader<'a> {
             depth: 0,
             between_children: false,
             from_sender: openehr_base::omission::sender_is_read(),
+            declared_attributes: false,
         }
     }
 
@@ -949,6 +952,9 @@ impl<'a> XmlReader<'a> {
                             "carries xsi:nil, which no element of the schemas admits".to_owned(),
                         ));
                     }
+                    if self.declared_attributes {
+                        self.refuse_undeclared_attribute(&start)?;
+                    }
                     return Ok(XmlEvent::Start(start));
                 }
                 Event::End(_) => {
@@ -1039,10 +1045,12 @@ impl<'a> XmlReader<'a> {
 /// (`schemas/xml/PROVENANCE.md` §"Two lineages").
 ///
 /// # Errors
-/// Propagates parse errors.
+/// Propagates parse errors, and refuses an attribute no reference-model type
+/// declares in a sender's document.
 pub fn from_xml<T: FromXml>(xml: &str) -> Result<T, XmlError> {
     crate::conversion::record::<T>("from_xml");
     let mut reader = XmlReader::new(xml);
+    reader.declared_attributes = reader.from_sender;
     let root = root_start(&mut reader)?;
     T::from_xml(&mut reader, &root)
 }
