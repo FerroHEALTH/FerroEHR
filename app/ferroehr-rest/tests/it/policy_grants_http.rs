@@ -531,10 +531,13 @@ async fn a_client_granted_access_demographic_imports_no_policy_party() {
         "name": text("EHR Status"), "subject": { "_type": "PARTY_SELF" },
         "is_queryable": true, "is_modifiable": true
     });
+    // Without it the clone commits the default settings, which needs a commit grant.
+    let settings = crate::ehr_access_write_http::ehr_access(&common::access_settings("open", &[]));
     let import = async |party: &Value| {
         let one = |class: &str, data: &Value| item(class, &[received(&unheld(), 9, Some(data))]);
         let body = extract(&[
             one("X_VERSIONED_EHR_STATUS", &status),
+            one("X_VERSIONED_EHR_ACCESS", &settings),
             one("X_VERSIONED_PARTY", party),
         ]);
         let path = format!(

@@ -115,7 +115,12 @@ async fn assert_a_write_needs(stated: Option<&str>, short: &str, enough: &str) {
             .body(body)
             .expect("a request")
     };
-    let ips = || Body::from(common::ips_canonical_composition().to_string());
+    let mut unnamed = common::ips_canonical_composition();
+    unnamed
+        .as_object_mut()
+        .expect("a COMPOSITION")
+        .remove("uid");
+    let ips = || Body::from(unnamed.to_string());
 
     let (status, _, body) = common::send(&app, write(Method::PUT, object, short, ips())).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");

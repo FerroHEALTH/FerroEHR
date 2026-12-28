@@ -297,7 +297,12 @@ async fn a_persons_extract_of_their_own_record_holds_their_own_person_alone() {
     crate::representation_http::stored(&svc, &family).await;
     let source = Arc::new(crate::representation_http::Recorded::of(&family));
     let app = crate::representation_http::router(Arc::clone(&svc), source).await;
-    let credential = crate::representation_http::representative(&family.ehr);
+    // The product scope would open the DEMOGRAPHIC API, and with it the parties.
+    let credential = token(
+        "rep-login",
+        &json!({ "fhirUser": "RelatedPerson/rep-login", "patient": family.ehr,
+            "ehrId": family.ehr, "scope": "user/composition-*.r" }),
+    );
     let items = export(&app, &credential).await;
     assert!(
         masked(&items, &person) && masked(&items, &other),

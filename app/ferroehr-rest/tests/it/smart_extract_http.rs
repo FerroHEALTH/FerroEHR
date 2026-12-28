@@ -441,7 +441,7 @@ async fn an_export_masks_the_parties_the_caller_may_not_read() {
 /// §Distributed Versioning), and a scope is judged on the one that is named.
 #[tokio::test]
 async fn a_scope_is_judged_on_the_branch_of_the_system_that_is_named() {
-    let world = World::new().await;
+    let world = World::attesting().await;
     let every = "user/composition-*.cu";
     let source = unheld();
     let copy = [composition(&source, Some(&event(FIRST)))];

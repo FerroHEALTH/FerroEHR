@@ -14,9 +14,6 @@ use http::{StatusCode, header};
 use serde_json::{Value, json};
 use stub_server::MockServer;
 
-use ferroehr::db::domain::DomainPools;
-use ferroehr::service::FerroEhrService;
-
 use crate::commit_set_rules_http::{
     FIRST, SECOND, attested, audit, creation, deletion, event, folder, modification, next, opts,
     untemplated,
@@ -46,13 +43,33 @@ pub(crate) struct World {
 impl World {
     pub(crate) async fn new() -> Self {
         let issuer = issuer().await;
+        let trusting = config(&issuer.uri(), false);
+        Self::over(issuer, common::migrated_pool().await, trusting).await
+    }
+
+    /// [`Self::new`], its bearers bound to a professional's `PERSON`, who alone
+    /// attests (RM common master04 §Attestation).
+    pub(crate) async fn attesting() -> Self {
+        let issuer = issuer().await;
+        let mut binding = config(&issuer.uri(), false);
+        common::bind_issuer(&mut binding, &issuer.uri());
         let (db, pool) = common::migrated_pool().await;
+        common::bind_subjects(&pool, &[(issuer.uri().as_str(), "alice")]).await;
+        Self::over(issuer, (db, pool), binding).await
+    }
+
+    /// A world over the store `db`, its server configured by `config`.
+    async fn over(
+        issuer: MockServer,
+        (db, pool): (testkit::TestDb, sqlx::PgPool),
+        config: ferroehr_rest::config::AppConfig,
+    ) -> Self {
         let (sender, handle) =
             ferroehr::system_log::sender::start(common::local_audit(), None, pool.clone())
                 .await
                 .expect("the audit sender");
         let svc = Arc::new(
-            FerroEhrService::new(&DomainPools::from_shared(&pool))
+            common::binding_service(&pool)
                 .with_audit(sender)
                 .with_audit_store(ferroehr::system_log::store::AuditStore::new(pool.clone())),
         );
@@ -61,7 +78,7 @@ impl World {
                 .await
                 .expect("the template uploads");
         }
-        let app = common::router_with(config(&issuer.uri(), false), svc).await;
+        let app = common::router_with(config, svc).await;
         let mut world = Self {
             db,
             app,
@@ -188,7 +205,7 @@ impl World {
 /// alone and between members it covers, and each refusal is in the access log.
 #[tokio::test]
 async fn a_grant_to_create_changes_deletes_and_attests_nothing() {
-    let world = World::new().await;
+    let world = World::attesting().await;
     let members = [
         (
             "a COMPOSITION changed",
@@ -243,7 +260,7 @@ async fn a_grant_to_create_and_update_deletes_nothing() {
 /// none that is changed into another, and none of the EHR's data without one.
 #[tokio::test]
 async fn a_grant_for_one_template_covers_no_member_of_another() {
-    let world = World::new().await;
+    let world = World::attesting().await;
     let scope = format!("{CREATE} user/composition-{FIRST}.ud");
     let members = [
         (
@@ -321,7 +338,7 @@ async fn a_refusal_tells_nothing_of_what_exists() {
 /// by member alike.
 #[tokio::test]
 async fn a_set_the_scopes_cover_commits() {
-    let world = World::new().await;
+    let world = World::attesting().await;
     let created = [
         creation(&event(FIRST)),
         creation(&event(SECOND)),

@@ -144,6 +144,7 @@ async fn post(
 ) -> (StatusCode, HeaderMap, String) {
     let mut request = common::req("POST", common::full(path))
         .auth(credential)
+        .header("Prefer", "return=representation")
         .accept("application/json");
     if let Some(ehr) = scope {
         request = request.header("openehr-ehr-id", ehr);
