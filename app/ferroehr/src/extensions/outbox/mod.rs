@@ -688,7 +688,7 @@ impl FerroEhrService {
                 continue;
             };
             // A page is judged, and what is left out recorded, only on the policy its own read
-            // finds in force.
+            // finds in force, in the first run of a request.
             if let Some(seen) = observed::current()
                 && !self.policy_held(seen).await?
             {

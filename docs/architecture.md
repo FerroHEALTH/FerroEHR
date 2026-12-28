@@ -1180,7 +1180,8 @@ which is what makes an optional stage safe to disable:
    verdict depends on the data is published only when every object its
    contribution wrote is admitted (`extensions::outbox::judge`, #5587). The
    read of the outbox rows selects the policy and definition revisions beside
-   them, and no event is judged on a copy behind those. The
+   them, and in the first run no event is judged on a copy behind those; a
+   second run is judged on the policy confirmed as it begins. The
    judgement of a contribution as a whole is our own design; no
    specification governs it.
    The commit of an `EHR_ACCESS` version also
