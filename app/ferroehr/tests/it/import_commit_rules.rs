@@ -195,7 +195,7 @@ async fn an_import_onto_an_object_of_another_ehr_tells_nothing_of_its_versions()
             matches!(refused, ServiceError::Conflict(_)),
             "{tree}: {refused:?}"
         );
-        answers.push(refused.message().to_owned());
+        answers.push(refused.message().clone());
     }
     answers.dedup();
     assert_eq!(answers.len(), 1, "one answer: {answers:?}");
