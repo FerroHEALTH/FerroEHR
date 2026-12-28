@@ -67,7 +67,11 @@ async fn back_to_the_candidate(pool: &PgPool) {
         Some(ADDED_SINCE.len()),
         "each migration after the candidate's has its line in ADDED_SINCE"
     );
-    assert_eq!(applied(pool).await.last(), Some(&RC16));
+    assert_eq!(
+        applied(pool).await.last(),
+        Some(&RC16),
+        "the ledger ends with the candidate's last"
+    );
 }
 
 #[tokio::test]

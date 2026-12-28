@@ -449,8 +449,8 @@ async fn import_ehr_refuses_a_deleted_mandatory_object() {
                 head.as_object_mut().expect("a version").remove("data");
             }
         }
-        let extract = openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&raw)
-            .expect("EXTRACT decodes");
+        let extract =
+            openehr_its::json::from_canonical_value::<Extract>(&raw).expect("EXTRACT decodes");
         let refused = svc
             .import_ehr(Some(ferroehr::ids::EhrId(uuid::Uuid::now_v7())), extract)
             .await
@@ -1373,8 +1373,7 @@ async fn import_refuses_a_branch_version_without_its_branch_predecessor() {
     let ehr_id = target
         .import_ehr(
             None,
-            openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&exported)
-                .expect("EXTRACT decodes"),
+            openehr_its::json::from_canonical_value::<Extract>(&exported).expect("EXTRACT decodes"),
         )
         .await
         .expect("first receipt lands the trunk")
@@ -1412,8 +1411,7 @@ async fn import_accepts_a_branch_version_whose_closure_is_already_stored() {
     let ehr_id = target
         .import_ehr(
             None,
-            openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&exported)
-                .expect("EXTRACT decodes"),
+            openehr_its::json::from_canonical_value::<Extract>(&exported).expect("EXTRACT decodes"),
         )
         .await
         .expect("first receipt lands the trunk")
@@ -1455,8 +1453,7 @@ async fn import_advances_an_open_branch_lineage_and_rejects_a_stale_branch_versi
     let ehr_id = target
         .import_ehr(
             None,
-            openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&exported)
-                .expect("EXTRACT decodes"),
+            openehr_its::json::from_canonical_value::<Extract>(&exported).expect("EXTRACT decodes"),
         )
         .await
         .expect("first receipt lands the trunk")
@@ -1750,7 +1747,7 @@ async fn an_import_checks_the_settings_it_puts_in_force() {
             let second = after(format!("{line}::2"), trunk.clone());
             *versions = vec![first.clone(), branched, second];
         }
-        openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&raw)
+        openehr_its::json::from_canonical_value::<Extract>(&raw)
             .expect("EXTRACT with three versions")
     };
     let (earlier, later) = ("2026-02-01T10:00:00Z", "2026-03-01T10:00:00Z");
