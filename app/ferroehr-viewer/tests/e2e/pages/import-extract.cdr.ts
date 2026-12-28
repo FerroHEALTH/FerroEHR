@@ -1,18 +1,16 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import { fixture, json, post, type Answer } from '../answer.ts';
+import { fixture, get, json, post, type Answer } from '../answer.ts';
 
 /**
- * The check of an EHR Extract and its import. A file naming the invented template
- * `Invented.Absent.v1` is answered with a missing template and an invalid composition,
- * and one naming `NO_EXTRACT` is refused before anything in it is looked at.
+ * The import of `extract.json`: the CDR does not hold its EHR, and its answer to the import says
+ * that one composition did not pass its template. The template lists are the overview's.
  */
 export const answers: Answer[] = [
-    post('extensions/v1/message/import-check', ({ body }) =>
-        body.includes('NO_EXTRACT')
-            ? json({ ehr_id: null, refusal: { status: 400, message: 'an invented refusal' }, compositions: [] })
-            : fixture(body.includes('Invented.Absent.v1') ? 'extract-check-missing.json' : 'extract-checked.json'),
-    ),
-    post('extensions/v1/message/import', fixture('extract-imported.json', 201)),
+    get('openehr/v1/ehr/3e8b1f60-7c24-4d95-a1b3-6f0d2c5e9a47', json({ message: 'the CDR holds no such EHR' }, 404)),
+    post('extensions/v1/message/import', {
+        ...fixture('extract-imported.json', 201),
+        headers: { 'ferroehr-notices': 'template-refused=1' },
+    }),
 ];

@@ -31,7 +31,7 @@ use crate::cdr::{Cdr, CdrError, Credential, decode};
 
 /// The header in which the CDR says what holds of the whole record, its own
 /// extension.
-const NOTICES: &str = "ferroehr-notices";
+pub(super) const NOTICES: &str = "ferroehr-notices";
 
 /// As much of an `EHR_STATUS` as the head of a record shows.
 #[derive(Deserialize)]

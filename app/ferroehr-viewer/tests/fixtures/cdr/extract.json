@@ -1,0 +1,607 @@
+{
+  "_type": "EXTRACT",
+  "name": {
+    "_type": "DV_TEXT",
+    "value": "EHR Extract"
+  },
+  "archetype_node_id": "EXTRACT",
+  "system_id": {
+    "_type": "HIER_OBJECT_ID",
+    "value": "invented.example"
+  },
+  "time_created": {
+    "_type": "DV_DATE_TIME",
+    "value": "2026-07-29T00:00:00Z"
+  },
+  "sequence_nr": 1,
+  "specification": {
+    "_type": "EXTRACT_SPEC",
+    "version_spec": {
+      "_type": "EXTRACT_VERSION_SPEC",
+      "include_all_versions": false,
+      "include_revision_history": false,
+      "include_data": true
+    },
+    "manifest": {
+      "_type": "EXTRACT_MANIFEST",
+      "entities": [
+        {
+          "_type": "EXTRACT_ENTITY_MANIFEST",
+          "extract_id_key": "3e8b1f60-7c24-4d95-a1b3-6f0d2c5e9a47",
+          "ehr_id": "3e8b1f60-7c24-4d95-a1b3-6f0d2c5e9a47",
+          "other_ids": [],
+          "item_list": []
+        }
+      ]
+    },
+    "extract_type": {
+      "_type": "DV_CODED_TEXT",
+      "value": "openehr-ehr",
+      "defining_code": {
+        "_type": "CODE_PHRASE",
+        "terminology_id": {
+          "_type": "TERMINOLOGY_ID",
+          "value": "openehr"
+        },
+        "code_string": "openehr-ehr"
+      }
+    },
+    "include_multimedia": true,
+    "priority": 0,
+    "link_depth": 0,
+    "criteria": []
+  },
+  "chapters": [
+    {
+      "_type": "EXTRACT_CHAPTER",
+      "name": {
+        "_type": "DV_TEXT",
+        "value": "openEHR content"
+      },
+      "archetype_node_id": "EXTRACT_CHAPTER",
+      "items": [
+        {
+          "_type": "OPENEHR_CONTENT_ITEM",
+          "name": {
+            "_type": "DV_TEXT",
+            "value": "EHR_STATUS"
+          },
+          "archetype_node_id": "OPENEHR_CONTENT_ITEM",
+          "is_primary": true,
+          "item": {
+            "_type": "X_VERSIONED_EHR_STATUS",
+            "uid": {
+              "_type": "HIER_OBJECT_ID",
+              "value": "1b7d0f2e-5a63-4c88-9f11-2c4e6a90d331"
+            },
+            "owner_id": {
+              "_type": "OBJECT_REF",
+              "namespace": "local",
+              "type": "EHR",
+              "id": {
+                "_type": "HIER_OBJECT_ID",
+                "value": "3e8b1f60-7c24-4d95-a1b3-6f0d2c5e9a47"
+              }
+            },
+            "time_created": {
+              "_type": "DV_DATE_TIME",
+              "value": "2026-07-28T09:00:00Z"
+            },
+            "total_version_count": 1,
+            "extract_version_count": 1,
+            "versions": [
+              {
+                "_type": "ORIGINAL_VERSION",
+                "uid": {
+                  "_type": "OBJECT_VERSION_ID",
+                  "value": "1b7d0f2e-5a63-4c88-9f11-2c4e6a90d331::invented.example::1"
+                },
+                "lifecycle_state": {
+                  "_type": "DV_CODED_TEXT",
+                  "value": "complete",
+                  "defining_code": {
+                    "_type": "CODE_PHRASE",
+                    "terminology_id": {
+                      "_type": "TERMINOLOGY_ID",
+                      "value": "openehr"
+                    },
+                    "code_string": "532"
+                  }
+                },
+                "contribution": {
+                  "_type": "OBJECT_REF",
+                  "namespace": "local",
+                  "type": "CONTRIBUTION",
+                  "id": {
+                    "_type": "HIER_OBJECT_ID",
+                    "value": "2f6b41d8-0e37-4b95-a0c2-7d918e35b4a2"
+                  }
+                },
+                "commit_audit": {
+                  "_type": "AUDIT_DETAILS",
+                  "system_id": "invented.example",
+                  "time_committed": {
+                    "_type": "DV_DATE_TIME",
+                    "value": "2026-07-28T09:00:00Z"
+                  },
+                  "change_type": {
+                    "_type": "DV_CODED_TEXT",
+                    "value": "creation",
+                    "defining_code": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "openehr"
+                      },
+                      "code_string": "249"
+                    }
+                  },
+                  "description": {
+                    "_type": "DV_TEXT",
+                    "value": "EHR Extract source commit"
+                  },
+                  "committer": {
+                    "_type": "PARTY_IDENTIFIED",
+                    "name": "Invented source"
+                  }
+                },
+                "data": {
+                  "_type": "EHR_STATUS",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "EHR Status"
+                  },
+                  "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",
+                  "uid": {
+                    "_type": "OBJECT_VERSION_ID",
+                    "value": "1b7d0f2e-5a63-4c88-9f11-2c4e6a90d331::invented.example::1"
+                  },
+                  "subject": {
+                    "_type": "PARTY_SELF"
+                  },
+                  "is_modifiable": true,
+                  "is_queryable": true
+                }
+              }
+            ]
+          }
+        },
+        {
+          "_type": "OPENEHR_CONTENT_ITEM",
+          "name": {
+            "_type": "DV_TEXT",
+            "value": "COMPOSITION"
+          },
+          "archetype_node_id": "OPENEHR_CONTENT_ITEM",
+          "is_primary": true,
+          "item": {
+            "_type": "X_VERSIONED_COMPOSITION",
+            "uid": {
+              "_type": "HIER_OBJECT_ID",
+              "value": "0f5c2a8e-3d41-4b7a-9e62-1c8d4f0a7b31"
+            },
+            "owner_id": {
+              "_type": "OBJECT_REF",
+              "namespace": "local",
+              "type": "EHR",
+              "id": {
+                "_type": "HIER_OBJECT_ID",
+                "value": "3e8b1f60-7c24-4d95-a1b3-6f0d2c5e9a47"
+              }
+            },
+            "time_created": {
+              "_type": "DV_DATE_TIME",
+              "value": "2026-07-21T08:00:00Z"
+            },
+            "total_version_count": 1,
+            "extract_version_count": 1,
+            "versions": [
+              {
+                "_type": "ORIGINAL_VERSION",
+                "uid": {
+                  "_type": "OBJECT_VERSION_ID",
+                  "value": "0f5c2a8e-3d41-4b7a-9e62-1c8d4f0a7b31::invented.example::1"
+                },
+                "lifecycle_state": {
+                  "_type": "DV_CODED_TEXT",
+                  "value": "complete",
+                  "defining_code": {
+                    "_type": "CODE_PHRASE",
+                    "terminology_id": {
+                      "_type": "TERMINOLOGY_ID",
+                      "value": "openehr"
+                    },
+                    "code_string": "532"
+                  }
+                },
+                "contribution": {
+                  "_type": "OBJECT_REF",
+                  "namespace": "local",
+                  "type": "CONTRIBUTION",
+                  "id": {
+                    "_type": "HIER_OBJECT_ID",
+                    "value": "1a63f9d2-4e85-4c07-9b31-6d28a0f45e73"
+                  }
+                },
+                "commit_audit": {
+                  "_type": "AUDIT_DETAILS",
+                  "system_id": "invented.example",
+                  "time_committed": {
+                    "_type": "DV_DATE_TIME",
+                    "value": "2026-07-21T08:00:00Z"
+                  },
+                  "change_type": {
+                    "_type": "DV_CODED_TEXT",
+                    "value": "creation",
+                    "defining_code": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "openehr"
+                      },
+                      "code_string": "249"
+                    }
+                  },
+                  "description": {
+                    "_type": "DV_TEXT",
+                    "value": "EHR Extract source commit"
+                  },
+                  "committer": {
+                    "_type": "PARTY_IDENTIFIED",
+                    "name": "Invented source"
+                  }
+                },
+                "data": {
+                  "_type": "COMPOSITION",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "Invented vital signs"
+                  },
+                  "archetype_node_id": "openEHR-EHR-COMPOSITION.minimal.v1",
+                  "archetype_details": {
+                    "_type": "ARCHETYPED",
+                    "archetype_id": {
+                      "_type": "ARCHETYPE_ID",
+                      "value": "openEHR-EHR-COMPOSITION.minimal.v1"
+                    },
+                    "rm_version": "1.1.0",
+                    "template_id": {
+                      "_type": "TEMPLATE_ID",
+                      "value": "Example vital signs.v1"
+                    }
+                  },
+                  "uid": {
+                    "_type": "OBJECT_VERSION_ID",
+                    "value": "0f5c2a8e-3d41-4b7a-9e62-1c8d4f0a7b31::invented.example::1"
+                  },
+                  "language": {
+                    "_type": "CODE_PHRASE",
+                    "terminology_id": {
+                      "_type": "TERMINOLOGY_ID",
+                      "value": "ISO_639-1"
+                    },
+                    "code_string": "en"
+                  },
+                  "territory": {
+                    "_type": "CODE_PHRASE",
+                    "terminology_id": {
+                      "_type": "TERMINOLOGY_ID",
+                      "value": "ISO_3166-1"
+                    },
+                    "code_string": "UY"
+                  },
+                  "category": {
+                    "_type": "DV_CODED_TEXT",
+                    "value": "persistent",
+                    "defining_code": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "openehr"
+                      },
+                      "code_string": "431"
+                    }
+                  },
+                  "composer": {
+                    "_type": "PARTY_IDENTIFIED",
+                    "name": "Invented source"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "_type": "OPENEHR_CONTENT_ITEM",
+          "name": {
+            "_type": "DV_TEXT",
+            "value": "COMPOSITION"
+          },
+          "archetype_node_id": "OPENEHR_CONTENT_ITEM",
+          "is_primary": true,
+          "item": {
+            "_type": "X_VERSIONED_COMPOSITION",
+            "uid": {
+              "_type": "HIER_OBJECT_ID",
+              "value": "5b9e1d47-8a2c-4f36-b0d5-7e3a9c6f2148"
+            },
+            "owner_id": {
+              "_type": "OBJECT_REF",
+              "namespace": "local",
+              "type": "EHR",
+              "id": {
+                "_type": "HIER_OBJECT_ID",
+                "value": "3e8b1f60-7c24-4d95-a1b3-6f0d2c5e9a47"
+              }
+            },
+            "time_created": {
+              "_type": "DV_DATE_TIME",
+              "value": "2026-07-21T08:00:00Z"
+            },
+            "total_version_count": 1,
+            "extract_version_count": 1,
+            "versions": [
+              {
+                "_type": "ORIGINAL_VERSION",
+                "uid": {
+                  "_type": "OBJECT_VERSION_ID",
+                  "value": "5b9e1d47-8a2c-4f36-b0d5-7e3a9c6f2148::invented.example::1"
+                },
+                "lifecycle_state": {
+                  "_type": "DV_CODED_TEXT",
+                  "value": "complete",
+                  "defining_code": {
+                    "_type": "CODE_PHRASE",
+                    "terminology_id": {
+                      "_type": "TERMINOLOGY_ID",
+                      "value": "openehr"
+                    },
+                    "code_string": "532"
+                  }
+                },
+                "contribution": {
+                  "_type": "OBJECT_REF",
+                  "namespace": "local",
+                  "type": "CONTRIBUTION",
+                  "id": {
+                    "_type": "HIER_OBJECT_ID",
+                    "value": "1a63f9d2-4e85-4c07-9b31-6d28a0f45e73"
+                  }
+                },
+                "commit_audit": {
+                  "_type": "AUDIT_DETAILS",
+                  "system_id": "invented.example",
+                  "time_committed": {
+                    "_type": "DV_DATE_TIME",
+                    "value": "2026-07-21T08:00:00Z"
+                  },
+                  "change_type": {
+                    "_type": "DV_CODED_TEXT",
+                    "value": "creation",
+                    "defining_code": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "openehr"
+                      },
+                      "code_string": "249"
+                    }
+                  },
+                  "description": {
+                    "_type": "DV_TEXT",
+                    "value": "EHR Extract source commit"
+                  },
+                  "committer": {
+                    "_type": "PARTY_IDENTIFIED",
+                    "name": "Invented source"
+                  }
+                },
+                "data": {
+                  "_type": "COMPOSITION",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "Invented report"
+                  },
+                  "archetype_node_id": "openEHR-EHR-COMPOSITION.minimal.v1",
+                  "archetype_details": {
+                    "_type": "ARCHETYPED",
+                    "archetype_id": {
+                      "_type": "ARCHETYPE_ID",
+                      "value": "openEHR-EHR-COMPOSITION.minimal.v1"
+                    },
+                    "rm_version": "1.1.0",
+                    "template_id": {
+                      "_type": "TEMPLATE_ID",
+                      "value": "Example laboratory report.v2"
+                    }
+                  },
+                  "uid": {
+                    "_type": "OBJECT_VERSION_ID",
+                    "value": "5b9e1d47-8a2c-4f36-b0d5-7e3a9c6f2148::invented.example::1"
+                  },
+                  "language": {
+                    "_type": "CODE_PHRASE",
+                    "terminology_id": {
+                      "_type": "TERMINOLOGY_ID",
+                      "value": "ISO_639-1"
+                    },
+                    "code_string": "en"
+                  },
+                  "territory": {
+                    "_type": "CODE_PHRASE",
+                    "terminology_id": {
+                      "_type": "TERMINOLOGY_ID",
+                      "value": "ISO_3166-1"
+                    },
+                    "code_string": "UY"
+                  },
+                  "category": {
+                    "_type": "DV_CODED_TEXT",
+                    "value": "persistent",
+                    "defining_code": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "openehr"
+                      },
+                      "code_string": "431"
+                    }
+                  },
+                  "composer": {
+                    "_type": "PARTY_IDENTIFIED",
+                    "name": "Invented source"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "_type": "OPENEHR_CONTENT_ITEM",
+          "name": {
+            "_type": "DV_TEXT",
+            "value": "COMPOSITION"
+          },
+          "archetype_node_id": "OPENEHR_CONTENT_ITEM",
+          "is_primary": true,
+          "item": {
+            "_type": "X_VERSIONED_COMPOSITION",
+            "uid": {
+              "_type": "HIER_OBJECT_ID",
+              "value": "c3a7f04b-2e95-4d18-8b6c-9f1e5a2d7c60"
+            },
+            "owner_id": {
+              "_type": "OBJECT_REF",
+              "namespace": "local",
+              "type": "EHR",
+              "id": {
+                "_type": "HIER_OBJECT_ID",
+                "value": "3e8b1f60-7c24-4d95-a1b3-6f0d2c5e9a47"
+              }
+            },
+            "time_created": {
+              "_type": "DV_DATE_TIME",
+              "value": "2026-07-21T08:00:00Z"
+            },
+            "total_version_count": 1,
+            "extract_version_count": 1,
+            "versions": [
+              {
+                "_type": "ORIGINAL_VERSION",
+                "uid": {
+                  "_type": "OBJECT_VERSION_ID",
+                  "value": "c3a7f04b-2e95-4d18-8b6c-9f1e5a2d7c60::invented.example::1"
+                },
+                "lifecycle_state": {
+                  "_type": "DV_CODED_TEXT",
+                  "value": "complete",
+                  "defining_code": {
+                    "_type": "CODE_PHRASE",
+                    "terminology_id": {
+                      "_type": "TERMINOLOGY_ID",
+                      "value": "openehr"
+                    },
+                    "code_string": "532"
+                  }
+                },
+                "contribution": {
+                  "_type": "OBJECT_REF",
+                  "namespace": "local",
+                  "type": "CONTRIBUTION",
+                  "id": {
+                    "_type": "HIER_OBJECT_ID",
+                    "value": "1a63f9d2-4e85-4c07-9b31-6d28a0f45e73"
+                  }
+                },
+                "commit_audit": {
+                  "_type": "AUDIT_DETAILS",
+                  "system_id": "invented.example",
+                  "time_committed": {
+                    "_type": "DV_DATE_TIME",
+                    "value": "2026-07-21T08:00:00Z"
+                  },
+                  "change_type": {
+                    "_type": "DV_CODED_TEXT",
+                    "value": "creation",
+                    "defining_code": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "openehr"
+                      },
+                      "code_string": "249"
+                    }
+                  },
+                  "description": {
+                    "_type": "DV_TEXT",
+                    "value": "EHR Extract source commit"
+                  },
+                  "committer": {
+                    "_type": "PARTY_IDENTIFIED",
+                    "name": "Invented source"
+                  }
+                },
+                "data": {
+                  "_type": "COMPOSITION",
+                  "name": {
+                    "_type": "DV_TEXT",
+                    "value": "Invented vital signs"
+                  },
+                  "archetype_node_id": "openEHR-EHR-COMPOSITION.minimal.v1",
+                  "archetype_details": {
+                    "_type": "ARCHETYPED",
+                    "archetype_id": {
+                      "_type": "ARCHETYPE_ID",
+                      "value": "openEHR-EHR-COMPOSITION.minimal.v1"
+                    },
+                    "rm_version": "1.1.0",
+                    "template_id": {
+                      "_type": "TEMPLATE_ID",
+                      "value": "Example vital signs.v1"
+                    }
+                  },
+                  "uid": {
+                    "_type": "OBJECT_VERSION_ID",
+                    "value": "c3a7f04b-2e95-4d18-8b6c-9f1e5a2d7c60::invented.example::1"
+                  },
+                  "language": {
+                    "_type": "CODE_PHRASE",
+                    "terminology_id": {
+                      "_type": "TERMINOLOGY_ID",
+                      "value": "ISO_639-1"
+                    },
+                    "code_string": "en"
+                  },
+                  "territory": {
+                    "_type": "CODE_PHRASE",
+                    "terminology_id": {
+                      "_type": "TERMINOLOGY_ID",
+                      "value": "ISO_3166-1"
+                    },
+                    "code_string": "UY"
+                  },
+                  "category": {
+                    "_type": "DV_CODED_TEXT",
+                    "value": "persistent",
+                    "defining_code": {
+                      "_type": "CODE_PHRASE",
+                      "terminology_id": {
+                        "_type": "TERMINOLOGY_ID",
+                        "value": "openehr"
+                      },
+                      "code_string": "431"
+                    }
+                  },
+                  "composer": {
+                    "_type": "PARTY_IDENTIFIED",
+                    "name": "Invented source"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

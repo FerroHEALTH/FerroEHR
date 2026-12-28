@@ -33,13 +33,11 @@ import { useViewerMessages } from '@/lang';
 import { counted, fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
 
-/** What the CDR's dry run of the import found (`views::import::Check`). */
+/** What the viewer found of the extract before its import (`views::import::Check`). */
 type Check = {
     compositions: number;
-    refusal: 'malformed' | 'held' | 'refused' | null;
+    refusal: 'malformed' | 'held' | null;
     missingTemplates: string[];
-    invalid: number;
-    unvalidated: number;
 };
 
 /** One row of the check table: what was checked, how it ended, and what the page says of it. */
@@ -48,15 +46,12 @@ type Row = { id: string; check: string; end: 'passed' | 'failed' | 'unchecked'; 
 /** The tone each end of a check takes. */
 const tones: Record<Row['end'], Tone> = { passed: 'ok', failed: 'bad', unchecked: 'neutral' };
 
-/**
- * Whether the CDR refused the extract and named no composition in it, as it does with a file it cannot
- * read. It looks the subject up last, so a clash with a record it holds comes after the compositions.
- */
-const unread = ({ refusal, compositions }: Check) => refusal !== null && refusal !== 'held' && compositions === 0;
+/** Whether the file is no extract of a whole EHR, so nothing in it was looked at. */
+const unread = ({ refusal }: Check) => refusal === 'malformed';
 
 /**
- * An EHR Extract import: one file, JSON or XML, which the CDR first checks without writing and
- * then loads as a whole new EHR.
+ * An EHR Extract import: one file, JSON or XML, which is first checked without writing and
+ * then loaded as a whole new EHR.
  */
 export default function ImportExtract({ check }: Readonly<{ check?: Check }>) {
     const t = useViewerMessages().importExtract;
@@ -70,7 +65,7 @@ export default function ImportExtract({ check }: Readonly<{ check?: Check }>) {
     const current = check !== undefined && checkedFile !== null && checkedFile === form.data.extract;
 
     const checked = (found: Check): Row[] => {
-        const { refusal, missingTemplates, invalid, unvalidated } = found;
+        const { refusal, missingTemplates } = found;
         const pass = { end: 'passed', said: t.checked.pass } as const;
         const unchecked = { end: 'unchecked', said: t.checked.unchecked } as const;
         const fail = (said: string) => ({ end: 'failed', said }) as const;
@@ -78,11 +73,7 @@ export default function ImportExtract({ check }: Readonly<{ check?: Check }>) {
             {
                 id: 'parses',
                 check: t.checked.parses,
-                ...(refusal === 'malformed'
-                    ? fail(t.checked.fail)
-                    : refusal === 'refused'
-                      ? fail(t.checked.refused)
-                      : pass),
+                ...(unread(found) ? fail(t.checked.fail) : pass),
             },
             {
                 id: 'held',
@@ -97,17 +88,6 @@ export default function ImportExtract({ check }: Readonly<{ check?: Check }>) {
                     : unread(found)
                       ? unchecked
                       : pass),
-            },
-            {
-                id: 'valid',
-                check: t.checked.valid,
-                ...(invalid > 0
-                    ? fail(fill(t.checked.invalid, { count: number(invalid) }))
-                    : unvalidated > 0
-                      ? { ...unchecked, said: fill(t.checked.unvalidated, { count: number(unvalidated) }) }
-                      : unread(found)
-                        ? unchecked
-                        : pass),
             },
         ];
     };

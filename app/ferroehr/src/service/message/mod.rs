@@ -26,9 +26,8 @@ mod export;
 mod export_objects;
 mod export_versions;
 mod extract_type;
-mod import;
+pub mod import;
 mod import_beside;
-pub mod import_check;
 pub mod import_policy;
 mod import_singletons;
 

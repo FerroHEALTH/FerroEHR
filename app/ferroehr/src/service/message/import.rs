@@ -73,7 +73,6 @@ use crate::ids::{EhrId, VoId};
 use crate::party_binding::grants::operation::Operation;
 use crate::service::FerroEhrService;
 use crate::service::ehr::access_settings::check_written_settings;
-use crate::service::message::import_check::Imported;
 use crate::storage::ehr_repo;
 use crate::versioning::Kind;
 use crate::versioning::audit::{change_type, change_type_code};
@@ -90,6 +89,15 @@ use openehr_base::prelude::ObjectRef;
 use openehr_rm::v1_2::common::generic::audit_details::AuditDetails;
 use openehr_rm::v1_2::ehr_extract::common::extract::Extract;
 use openehr_rm::v1_2::ehr_extract::common::extract_chapter::ExtractChapter;
+
+/// What an import of a whole EHR stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Imported {
+    /// The EHR the clone landed under.
+    pub ehr_id: EhrId,
+    /// The count of what no template checked.
+    pub notices: ImportNotices,
+}
 
 impl FerroEhrService {
     /// `import_ehr(an_ehr_id[0..1], an_extract)` — clone a whole EHR into an
@@ -338,7 +346,7 @@ fn kind_from_x_versioned(xtype: &str) -> Option<Kind> {
 /// the `ehr_id` of the manifest entity the extract's entity chapter is keyed
 /// by, or of the manifest's one entity when the content sits in a plain
 /// chapter (master06 §Copying Case 1; `extract_entity_chapter.adoc`).
-pub(super) fn source_ehr_id(extract: &Extract) -> Result<EhrId, ServiceError> {
+fn source_ehr_id(extract: &Extract) -> Result<EhrId, ServiceError> {
     let entities = extract
         .specification
         .as_ref()

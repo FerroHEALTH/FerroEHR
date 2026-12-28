@@ -115,6 +115,21 @@ How to move a running deployment to a new release, and how long a release is sup
   {extensions}/ehr/{ehr_id}/ehr_access/{version_uid}`, ask `SELECT a FROM EHR e
   CONTAINS VERSION v[ALL_VERSIONS] CONTAINS EHR_ACCESS a WHERE e/ehr_id/value =
   $ehr_id AND v/uid/value = $version_uid`.
+- **No check runs before the import of an EHR Extract.** `POST
+  {extensions}/message/import-check` is gone. Ask first whether the CDR holds the EHR
+  (`GET /ehr/{ehr_id}`), an EHR of its subject (`GET /ehr` with `subject_id` and
+  `subject_namespace`) and the templates the compositions name (`GET
+  /definition/template/adl1.4` and `/adl2`). **Three things an application no longer
+  learns before the import:**
+  - whether each composition passes its template, and what is wrong with one that does
+    not. The import stores it all the same. Its `ferroehr-notices` header counts these
+    versions, and [each version lists its own
+    findings](beyond-core/messaging.md#importing-and-cloning-across-systems).
+  - whether a code of a value set that only your terminology server knows is a right
+    one. The import does not ask that server, so nobody judges such a code any more: it
+    is counted as `not-checked`.
+  - whether the import would be refused for another reason. It says so when it runs, and
+    then stores nothing.
 - **Two endpoints of the extensions are gone.** An application that calls `GET
   {extensions}/ehr/{ehr_id}/subject` reads the `EHR_STATUS` and asks AQL for the
   `PERSON` ([whom the record is

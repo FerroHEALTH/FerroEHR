@@ -35,7 +35,6 @@ use sqlx::PgConnection;
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
-use super::import_check::template_of;
 use crate::cpu_pool::{self, CpuPoolError};
 use crate::error::ServiceError;
 use crate::ids::VoId;
@@ -287,6 +286,13 @@ fn noticed(vo_id: VoId, version: &ImportVersion, notices: Vec<Notice>) -> Notice
         tree: version.tree,
         notices,
     }
+}
+
+/// The template a composition's `data` names.
+fn template_of(data: &Value) -> Option<String> {
+    data.pointer("/archetype_details/template_id/value")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
 }
 
 #[cfg(test)]

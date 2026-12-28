@@ -95,20 +95,22 @@ refusal with the CDR's status. The new record opens once the CDR made it.
 `EXTRACT`, in JSON or XML. A file that opens with neither JSON nor XML is
 refused before the CDR is asked.
 
-**Check** sends the file to the CDR's `POST {extensions}/message/import-check`,
-which writes nothing, and draws what it found: whether the file parses as an
-EHR Extract, whether the CDR already holds the EHR or its subject, whether
-every template the compositions name is uploaded, and whether every
-composition version passes its template. A failed check names the missing
-templates and counts the versions that fail, never their content. A check the
-CDR did not make, as for a file it cannot read or a version whose template is
-missing, says *Not checked*. The CDR stores
-imported compositions as they are, so the import waits until every check
-passes: upload a missing template, then check again. A different file needs
-its own check.
+**Check** writes nothing. The viewer reads the file and draws what it found:
+whether the file is an EHR Extract of a whole EHR, whether the CDR already holds
+the EHR (`GET /ehr/{ehr_id}`) or a record of its subject (AQL), and whether every
+template the compositions name is uploaded (`GET /definition/template/adl1.4` and
+`/adl2`). It names the missing templates and never the content of the file. For a
+file it cannot read, the other checks say *Not checked*. The import waits until
+every check passes: upload a missing template, then check again. A different file
+needs its own check.
 
 **Import** sends the checked file to `POST {extensions}/message/import`,
-which makes a new EHR from it, and opens the new record.
+which makes a new EHR from it, and opens the new record. Only now does the CDR
+check each composition against its template. It stores one that does not pass as
+well, and the viewer then says that some compositions did not pass a template or
+hold codes nobody checked. The CDR may hold an EHR of the subject that the check
+did not find, such as one that is not queryable: it then refuses the import and
+stores nothing.
 
 ![The Import EHR Extract page with a file chosen](img/import-extract.png)
 
@@ -118,7 +120,7 @@ which makes a new EHR from it, and opens the new record.
 
 [The same page in the dark theme](img/import-check-dark.png)
 
-![A check before an import that failed: 2 of 4 checks passed, a template is missing, and the import button is disabled](img/import-check-failed.png)
+![A check before an import that failed: 2 of 3 checks passed, a template is missing, and the import button is disabled](img/import-check-failed.png)
 
 [The same page in the dark theme](img/import-check-failed-dark.png)
 

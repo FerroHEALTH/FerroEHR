@@ -109,14 +109,12 @@ pub(crate) struct RbacGate {
 /// Matched by method and path suffix, so the base path is irrelevant:
 ///
 /// - `POST /message/export`: a query by an `EXTRACT_SPEC` (RM `ehr_extract`).
-/// - `POST /message/import-check`: the dry run of an import, which commits nothing.
 /// - `POST /query/cohort`: AQL over a population the demographic domain selects.
 /// - `POST /fhir/r4/AuditEvent/_search`: the audit search, its parameters in the body.
 ///
 /// No openEHR spec governs role semantics: our own design.
 const EXTENSION_READ_ROUTES: &[(&str, &str)] = &[
     ("POST", "/message/export"),
-    ("POST", "/message/import-check"),
     ("POST", "/query/cohort"),
     ("POST", "/fhir/r4/AuditEvent/_search"),
 ];

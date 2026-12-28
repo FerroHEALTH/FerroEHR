@@ -72,16 +72,16 @@ Each original version in the extract is committed wrapped in an
 `IMPORTED_VERSION`, so the record shows both the original authorship and the
 fact of import: version identity is preserved, not regenerated.
 
-**Checking an extract first.** An import replays each original version as it
+**Before you import.** An import replays each original version as it
 was committed (RM common, change control, "The Copy Operation"), so it stores a
 composition whose template this CDR does not hold, or that its template refuses.
-`POST {ext}/message/import-check` runs
-the import as far as its admission and validates every composition against its
-template, writing nothing: it answers whether the import would be refused and
-how each composition fares.
+Upload the templates first: compare the `template_id`s the extract names with `GET
+/definition/template/adl1.4` and `GET /definition/template/adl2`. `GET /ehr/{ehr_id}`
+says whether the CDR holds the EHR already, and `GET /ehr` with `subject_id` and
+`subject_namespace` whether it holds one of the subject.
 
-**What an import says of them.** The import runs the check too and refuses
-nothing for it. Its answer counts what it found, and leaves the header out when
+**What an import says of them.** The import checks each composition against its
+template and refuses nothing for it. Its answer counts what it found, and leaves the header out when
 there is nothing:
 
 ```
@@ -96,8 +96,7 @@ ferroehr-notices: template-missing=2, template-refused=1, not-checked=1
 
 **The import asks no terminology server.** It stores everything in one transaction, and
 a slow server would hold that open. So a code of a value set that only the server knows
-gets the reason `server-not-asked`. `import-check` writes nothing and does ask, so run it
-first when you want those codes judged.
+gets the reason `server-not-asked`.
 
 The check runs beside the import and uses at most half the processor cores, for all
 imports together. The answer waits until it is done.

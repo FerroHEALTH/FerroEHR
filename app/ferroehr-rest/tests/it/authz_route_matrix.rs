@@ -249,7 +249,6 @@ const CLINICAL_READ: &[(&str, &str)] = &[
     ),
     ("GET", "/message/export/{ehr_id}"),
     ("POST", "/message/export"),
-    ("POST", "/message/import-check"),
     // The EHR_ACCESS reads (#5517), an extension spelled at its full path: a
     // clinical read of the EHR, which the access evaluator then judges.
     (

@@ -252,7 +252,6 @@ static OPERATIONS: &[Operation] = operations! {
     "management_status" => Execute, None, ApplicationActivity, None;
     "message_export_ehr_extracts" => Read, None, ApplicationActivity, None;
     "message_export_ehrs" => Read, None, ApplicationActivity, None;
-    "message_import_check" => Read, None, Ehr, None;
     "message_import_ehr" => Create, None, Ehr, None;
     "message_import_ehr_extract" => Update, None, Ehr, None;
     "options" => Execute, Clinical, ApplicationActivity, None;
