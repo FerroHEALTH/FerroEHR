@@ -149,7 +149,10 @@ docker compose exec -T ferroehr-postgres pg_dump --username=postgres --dbname=fe
 ```
 
 Save the patient index after it, with its own means. On a clean machine, with the files of
-[Install](#install) as they were and the dumps beside them:
+[Install](#install) as they were and the dumps beside them. The last command
+starts the server, which writes to your audit repository under the same name as before, so
+ask that repository for [what was withdrawn](../database-operations.md#what-was-withdrawn-is-back)
+first:
 
 <!-- smoke:production-restore -->
 ```shell

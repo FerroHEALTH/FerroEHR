@@ -57,6 +57,7 @@ pub mod existence;
 pub mod integrity;
 pub mod marks;
 pub mod policy_register;
+pub mod recovery;
 pub mod types;
 
 /// Whether a `version.kind` string names a demographic PARTY root (the five

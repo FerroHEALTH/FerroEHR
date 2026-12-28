@@ -71,6 +71,7 @@ pub mod pmir;
 pub mod policy;
 mod pools;
 pub mod process;
+pub mod recovery;
 mod usage_report_cmd;
 
 /// How long the audit chainer and forwarders get to stop on shutdown; what

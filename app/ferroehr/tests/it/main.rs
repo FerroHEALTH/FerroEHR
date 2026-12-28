@@ -239,6 +239,8 @@ mod privacy_rules;
 mod privacy_verbatim_replay;
 mod pseudonymisation_boundary;
 mod record_subject;
+#[cfg(feature = "fhir")]
+mod recovery_replay;
 mod registered_templates;
 mod relationship_commit_contention;
 mod relationship_commit_parity;
