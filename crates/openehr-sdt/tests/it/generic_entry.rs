@@ -1,7 +1,11 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-#![expect(clippy::panic, reason = "test assertions/diagnostics/fixtures")]
+#![expect(
+    clippy::indexing_slicing,
+    clippy::panic,
+    reason = "test assertions/diagnostics/fixtures"
+)]
 //! A template over a `GENERIC_ENTRY` in the web template, FLAT and STRUCTURED.
 //!
 //! RM integration `master02-integration_package.adoc` §Overview: the class is

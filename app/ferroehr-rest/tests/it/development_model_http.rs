@@ -297,6 +297,39 @@ async fn aql_reads_filters_and_orders_by_the_time_asserted() {
     );
 }
 
+/// RM ehr `action.adoc` (SPECRM-100): an unknown time is the last known moment
+/// with a `magnitude_status` of `<`, which is kept and can be asked for.
+#[tokio::test]
+async fn an_action_at_an_unknown_time_stays_one() {
+    let (_db, app) = common::test_router().await;
+    let ehr = create_ehr(&app).await;
+    let mut body = asserted_freely(&at("2026-12-01"));
+    let entry = &mut body["content"][0];
+    entry["_type"] = json!("ACTION");
+    entry["archetype_node_id"] = json!("openEHR-EHR-ACTION.minimal.v1");
+    let members = entry.as_object_mut().expect("an entry");
+    members.remove("time_asserted");
+    let data = members.remove("data").expect("the data");
+    members.insert("description".to_owned(), data);
+    members.insert(
+        "ism_transition".to_owned(),
+        json!({ "_type": "ISM_TRANSITION", "current_state": { "_type": "DV_CODED_TEXT",
+            "value": "completed", "defining_code": phrase("openehr", "532") } }),
+    );
+    let known = at("2026-12-01T10:00:00Z");
+    let mut unknown = known.clone();
+    unknown["magnitude_status"] = json!("<");
+    for time in [&known, &unknown] {
+        body["content"][0]["time"] = time.clone();
+        let uid = committed(&app, &ehr, &body).await;
+        let stored = read_json(&app, &ehr, &uid).await;
+        assert_eq!(&stored["content"][0]["time"], time);
+    }
+    let aql = "SELECT a/time FROM EHR e CONTAINS COMPOSITION c CONTAINS ACTION a \
+               WHERE a/time/magnitude_status = '<'";
+    assert_eq!(rows(&app, aql).await, json!([[unknown]]));
+}
+
 /// RM integration: the `data` of a `GENERIC_ENTRY` is an `ITEM`, so a `CLUSTER` or an
 /// `ELEMENT` and none of the item structures RM 1.1.0 had there.
 #[tokio::test]
