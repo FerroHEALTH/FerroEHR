@@ -926,8 +926,8 @@ The journal holds the kind of each act and the ids, and for access settings, rol
 and relationships what they say. All of that is sealed under the key. It holds no clinical
 content and no name of a person. Of a choice that was changed only the newest is kept.
 
-**An act is answered when it is in force, and copied to the journal right after that. When
-the database's disk is lost in that moment, that act is lost from both.** While the journal
+**An act is answered when it is in force, and copied to the journal within a second. When
+the database's disk is lost in that second, that act is lost from both.** While the journal
 cannot be written it is behind: the health indicator `withdrawal_journal` reads `DEGRADED`,
 and the log repeats `the journal of withdrawals cannot be written` with the path every five
 seconds. A new erasure, restriction or opt-out is then answered `503` and nothing is changed;

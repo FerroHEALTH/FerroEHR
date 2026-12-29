@@ -124,8 +124,8 @@ How to move a running deployment to a new release, and how long a release is sup
   [journal of withdrawals](database-operations.md#with-a-journal-of-withdrawals) on another
   disk, or add `withdrawals_not_kept` to `deployment.accepts` to run as before. `ferroehr
   config check` of the new release reads the table before you switch. The clinical migration
-  `0036` and the party migration `0034` add two empty tables and some triggers each, and
-  rewrite no row. They hold back commits for a moment, and reads go on.
+  `0036` and the party migration `0034` add empty tables, some triggers and a column with a
+  constant, drop an index of the party store that nothing reads, and rewrite no row. They hold back commits for a moment, and reads go on.
 
   The journal begins at the first start with `[recovery]`. For a backup from before that
   moment it says from when to when it knows nothing, so make a new backup right after it.

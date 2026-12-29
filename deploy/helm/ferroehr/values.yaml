@@ -1254,10 +1254,14 @@ topologySpreadConstraints: []
 recovery:
   # -- Name of an existing PersistentVolumeClaim the journal is written to. Its
   # volume is on other storage than the database's, or the two are lost together.
-  # It is `ReadWriteMany`: every replica writes to it, and during a rollout the new
-  # pod beside the old one. The chart mounts it and names it as `config.recovery.journal_dir`. Empty keeps no
+  # The chart mounts it and names it as `config.recovery.journal_dir`. Empty keeps no
   # journal.
   journalExistingClaim: ""
+  # -- Whether many nodes can write to that volume at once (access mode
+  # `ReadWriteMany`). Every replica writes to it, and during a rolling update the new pod
+  # beside the old one, so without it the chart renders one replica under
+  # `strategy.type: Recreate` alone.
+  journalShared: false
   # -- Name of an existing Secret holding the key the journal is sealed with, 32
   # random bytes in base64 (`openssl rand -base64 32`). Keep a copy outside the
   # cluster and outside the backups. The chart mounts it as

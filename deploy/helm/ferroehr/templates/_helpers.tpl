@@ -1164,7 +1164,9 @@ config.server.tls says, so the scheme there is always http.
 
 {{/*
 Refuse a journal of withdrawals the server could not open: without the key it
-is sealed with, or without the days its lines are kept. No openEHR spec governs
+is sealed with, without the days its lines are kept, or on a volume that two
+pods cannot mount while the values ask for two. The chart cannot read the access
+mode of a claim, so the site states that the volume is shared. No openEHR spec governs
 the journal: our own design (#8361).
 */}}
 {{- define "ferroehr.recoveryRequired" -}}
@@ -1174,6 +1176,9 @@ the journal: our own design (#8361).
 {{- $recovery := .Values.config.recovery | default dict -}}
 {{- if not $recovery.keep_days -}}
 {{- fail "recovery.journalExistingClaim is set and config.recovery.keep_days is not: say how many days your oldest backup is kept, since a line of the journal goes when it is older." -}}
+{{- end -}}
+{{- if and (not .Values.recovery.journalShared) (or .Values.autoscaling.enabled (gt (int .Values.replicaCount) 1) (ne (.Values.strategy.type | default "RollingUpdate") "Recreate")) -}}
+{{- fail "recovery.journalExistingClaim is mounted by more than one pod, of several replicas or during a rolling update. When its volume can be, its access mode is ReadWriteMany: say so with recovery.journalShared=true. Else run one pod at a time: replicaCount=1, autoscaling.enabled=false, strategy.type=Recreate and strategy.rollingUpdate=null." -}}
 {{- end -}}
 {{- end }}
 

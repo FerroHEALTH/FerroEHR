@@ -1586,10 +1586,7 @@ metadata:
     app.kubernetes.io/part-of: ferroehr
 spec:
   strategy:
-    rollingUpdate:
-      maxSurge: 1
-      maxUnavailable: 0
-    type: RollingUpdate
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: ferroehr

@@ -503,7 +503,8 @@ each one holds.
 | probes.startup.initialDelaySeconds | int | `5` | Startup probe: delay before the first check. |
 | probes.startup.periodSeconds | int | `5` | Startup probe: seconds between checks. |
 | probes.startup.timeoutSeconds | int | `3` | Startup probe: per-check timeout. |
-| recovery.journalExistingClaim | string | `""` | Name of an existing PersistentVolumeClaim the journal is written to. Its volume is on other storage than the database's, or the two are lost together. It is `ReadWriteMany`: every replica writes to it, and during a rollout the new pod beside the old one. The chart mounts it and names it as `config.recovery.journal_dir`. Empty keeps no journal. |
+| recovery.journalExistingClaim | string | `""` | Name of an existing PersistentVolumeClaim the journal is written to. Its volume is on other storage than the database's, or the two are lost together. The chart mounts it and names it as `config.recovery.journal_dir`. Empty keeps no journal. |
+| recovery.journalShared | bool | `false` | Whether many nodes can write to that volume at once (access mode `ReadWriteMany`). Every replica writes to it, and during a rolling update the new pod beside the old one, so without it the chart renders one replica under `strategy.type: Recreate` alone. |
 | recovery.keyExistingSecret | string | `""` | Name of an existing Secret holding the key the journal is sealed with, 32 random bytes in base64 (`openssl rand -base64 32`). Keep a copy outside the cluster and outside the backups. The chart mounts it as `config.recovery.key_file`. |
 | recovery.keyExistingSecretKey | string | `"journal-key"` | Key within `keyExistingSecret` carrying the journal's key. |
 | replicaCount | int | `2` | Number of replicas (ignored when autoscaling.enabled is true). |

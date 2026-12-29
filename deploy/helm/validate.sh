@@ -733,6 +733,7 @@ refusal_registry_gate() {
     "bridge.yaml|with an empty bridge.mappings.existingConfigMap|${bridge}|--set bridge.mappings.existingConfigMap=|bridge.mappings.existingConfigMap"
     "_helpers.tpl|recovery.keyExistingSecret is empty|${base}|--set recovery.journalExistingClaim=journal --set config.recovery.keep_days=90|recovery.keyExistingSecret;openssl rand -base64 32"
     "_helpers.tpl|config.recovery.keep_days is not|${base}|--set recovery.journalExistingClaim=journal --set recovery.keyExistingSecret=sealed|config.recovery.keep_days"
+    "_helpers.tpl|is mounted by more than one pod|${base}|--set recovery.journalExistingClaim=journal --set recovery.keyExistingSecret=sealed --set config.recovery.keep_days=90|recovery.journalShared=true;replicaCount=1;autoscaling.enabled=false;strategy.type=Recreate"
     "_helpers.tpl|service.tls.caExistingSecret is empty|${bridge}|--set config.server.tls.certificate_file=/tls.crt --set config.server.tls.key_file=/tls.key|FerroBRIDGE (bridge.enabled);service.tls.caExistingSecret;DNS SAN"
     "_helpers.tpl|service.tls.caExistingSecret is empty|${viewer}|--set config.server.tls.certificate_file=/tls.crt --set config.server.tls.key_file=/tls.key|the viewer (viewer.enabled);service.tls.caExistingSecret"
     "_helpers.tpl|service.tls.caExistingSecret is empty|${base}|--set config.server.tls.certificate_file=/tls.crt --set config.server.tls.key_file=/tls.key --set metrics.serviceMonitor.enabled=true|the ServiceMonitor scrape;service.tls.caExistingSecret"
@@ -1619,9 +1620,18 @@ recovery_gate() {
   local render wrong=0 want
   local -a base=("$RELEASE_NAME" "$CHART_DIR" -n "$NAMESPACE" -f "${CI_DIR}/default-values.yaml" -s templates/deployment.yaml)
   local -a journal=(--set recovery.journalExistingClaim=journal --set recovery.keyExistingSecret=sealed --set config.recovery.keep_days=90)
+  local -a one=(--set replicaCount=1 --set strategy.type=Recreate --set strategy.rollingUpdate=null)
   render="$(helm template "${base[@]}" 2>&1)" || wrong=1
   if grep -qiF journal <<<"$render"; then red "  no claim named: a journal still renders"; wrong=1; fi
-  if ! render="$(helm template "${base[@]}" "${journal[@]}" 2>&1)"; then
+  # Two pods at once mount the claim in each of these, so each is refused alone.
+  for want in replicaCount=2 autoscaling.enabled=true strategy.type=RollingUpdate; do
+    if helm template "${base[@]}" "${journal[@]}" "${one[@]}" --set "$want" >/dev/null 2>&1; then
+      red "  ${want}: renders with a journal nobody said is shared"; wrong=1
+    fi
+  done
+  helm template "${base[@]}" "${journal[@]}" --set recovery.journalShared=true >/dev/null 2>&1 \
+    || { red "  a shared journal does not render under a rolling update"; wrong=1; }
+  if ! render="$(helm template "${base[@]}" "${journal[@]}" "${one[@]}" 2>&1)"; then
     red "  the chart does not render with a journal:"; sed -n 1,4p <<<"$render"; FAIL=1; return
   fi
   want='journal|sealed|/var/lib/ferroehr-journal|/var/lib/ferroehr-journal|/etc/ferroehr-journal-key/journal-key'

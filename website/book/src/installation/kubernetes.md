@@ -478,9 +478,12 @@ and issues no DDL doing it.
 
 The [journal](../database-operations.md#with-a-journal-of-withdrawals) is what puts erasures,
 restrictions, opt-outs and ended accesses in force again after a restore. It is a volume of
-its own, on other storage than the database's: a `PersistentVolumeClaim` you make, with the
-access mode `ReadWriteMany`, since every replica writes to it. Its file system has to support
-hard links.
+its own, on other storage than the database's: a `PersistentVolumeClaim` you make. Its
+file system has to support hard links. Every replica writes to it, so its access mode is
+`ReadWriteMany`, and `journalShared: true` says so. The chart cannot check a claim and refuses
+a journal without that word. On a volume that one node mounts, run one pod at a time instead:
+`replicaCount: 1`, `strategy.type: Recreate` and `strategy.rollingUpdate: null`, which takes
+the service down for each update.
 
 ```shell
 (umask 077; openssl rand -base64 32 > journal-key)
@@ -493,6 +496,7 @@ your values. `keep_days` is how long you keep your oldest backup:
 ```yaml
 recovery:
   journalExistingClaim: ferroehr-journal
+  journalShared: true
   keyExistingSecret: ferroehr-journal-key
 config:
   recovery:

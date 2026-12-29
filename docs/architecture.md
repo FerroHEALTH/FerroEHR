@@ -902,10 +902,14 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   domains share one `ext` and a relocated domain carries its own copy.
 - **The journal of withdrawals (`ferroehr::withdrawals`, `[recovery]`, #8361).** A
   restore brings back what was withdrawn since the backup, so each such act is
-  also kept outside the database. Triggers note it by its ids in `withdrawal` of
-  the clinical or the party store, in the act's own transaction and whatever
-  route it came by, and notify; other statements and other commits cost nothing.
-  The copier (`ferroehr-server::withdrawals`) writes a numbered line per note to
+  also kept outside the database. The act is noted by
+  its ids in its own transaction and runs no statement more: the row of an erased
+  EHR in `ehr_deletion` is its note, the statement that commits a party's version
+  writes one in `withdrawal_note` (`storage::withdrawal_note`), and the trigger that
+  announces changed access settings notes them. Rarer acts have a trigger of their
+  own. Other commits cost nothing and nothing is notified. The copier
+  (`ferroehr-server::withdrawals`) asks each store once a second, takes the notes up
+  in `withdrawal`, and writes a numbered line per note to
   `journal_dir`, each naming the digest of the one before, its content sealed
   with AES-256-GCM under `key_file`. No request waits for it. `withdrawal_head`
   names the store's newest line: a journal that goes on after it means a restored
@@ -915,7 +919,7 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   function a request uses, the newest line of an object alone, and what the store
   holds since goes first. A newer line removes the content of the older ones, so
   the journal holds no history of a person's choices, and lines go after
-  `keep_days`. While the journal cannot be written the clinical trigger refuses
+  `keep_days`. While the journal cannot be written the clinical store refuses
   the act (`FE361`, `503`); the party store never refuses to end an access. No
   openEHR spec governs a restore: our own design.
 - **One checkout per pool per request.** Every REST request runs inside
