@@ -161,12 +161,17 @@ fn element((name, magnitude): (&str, i64)) -> Value {
     })
 }
 
-/// Gives each event of `record` the elements `held`, and leaves the example one
-/// entry.
-fn set_elements(record: &mut Value, held: &[(&str, i64)]) {
+/// Leaves the example `record` the first of its entries.
+fn keep_one_entry(record: &mut Value) {
     if let Some(entries) = record["content"].as_array_mut() {
         entries.truncate(1);
     }
+}
+
+/// Gives each event of `record` the elements `held`, and leaves the example one
+/// entry.
+fn set_elements(record: &mut Value, held: &[(&str, i64)]) {
+    keep_one_entry(record);
     let events = record
         .pointer_mut("/content/0/data/events")
         .and_then(Value::as_array_mut)
@@ -390,9 +395,9 @@ fn a_follow_up_without_a_node_is_no_instance_of_its_sibling() {
             let path = path
                 .parse::<RmPath>()
                 .unwrap_or_else(|e| panic!("{path}: {e}"));
-            Navigator::new(wt)
-                .instances(&with_named_events(wt, names), &path)
-                .len()
+            let mut record = with_named_events(wt, names);
+            keep_one_entry(&mut record);
+            Navigator::new(wt).instances(&record, &path).len()
         };
         assert_eq!(count(&[first]), 1, "{predicate}");
         assert_eq!(count(&["Follow up", first]), 1, "{predicate}");
