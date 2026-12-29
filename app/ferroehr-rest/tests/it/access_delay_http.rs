@@ -454,53 +454,52 @@ async fn a_professional_holds_a_composition_within_the_limit() {
     assert_eq!(bases, ["professional", "category"], "newest hold first");
 }
 
+/// Moves the latest version of `vo` and its holds `hours` into the past.
+async fn aged(pool: &PgPool, vo: &str, hours: i32) {
+    for statement in [
+        "UPDATE clinical.version SET committed_at = committed_at - make_interval(hours => $2) \
+         WHERE vo_id = $1::uuid",
+        "UPDATE clinical.access_delay SET withheld_at = withheld_at - make_interval(hours => $2), \
+         withheld_until = withheld_until - make_interval(hours => $2) WHERE vo_id = $1::uuid",
+        "UPDATE clinical.vo_head SET person_withheld_until = \
+         person_withheld_until - make_interval(hours => $2) WHERE vo_id = $1::uuid",
+    ] {
+        sqlx::query(statement)
+            .bind(vo)
+            .bind(hours)
+            .execute(pool)
+            .await
+            .expect("age the composition");
+    }
+}
+
+/// When the last hold of `vo` ends.
+async fn last_end(pool: &PgPool, vo: &str) -> jiff::Timestamp {
+    let end: jiff_sqlx::Timestamp = sqlx::query_scalar(
+        "SELECT max(withheld_until) FROM clinical.access_delay WHERE vo_id = $1::uuid",
+    )
+    .bind(vo)
+    .fetch_one(pool)
+    .await
+    .expect("the holds");
+    end.to_jiff()
+}
+
 /// However often a composition is held, it is held no longer than the register's limit
-/// after the first hold of its latest version, and each hold states its reason; a new
-/// version is new data to explain, which a professional may hold for a period of its own.
+/// after the first hold of its version, and the person then reads it.
 #[tokio::test]
 async fn a_repeated_hold_ends_with_the_first() {
     let (_db, pool, _svc, app) = app(true).await;
     let (ehr, vo) = record(&app, &pool).await;
-    let hold = |until: Option<jiff::Timestamp>| {
-        let until = until.map(|until| until.to_string());
-        json!({ "ehr_id": ehr, "vo_id": vo, "until": until, "note": "to discuss" })
-    };
-    let aged = |hours: i32| {
-        sqlx::query(
-            "UPDATE clinical.access_delay SET withheld_at = withheld_at - make_interval(hours => $2), \
-             withheld_until = withheld_until - make_interval(hours => $2) WHERE vo_id = $1::uuid",
-        )
-        .bind(vo.clone())
-        .bind(hours)
-        .execute(&pool)
-    };
-    // The composition was committed and held 40 hours ago.
-    sqlx::query(
-        "UPDATE clinical.version SET committed_at = committed_at - interval '40 hours' \
-         WHERE vo_id = $1::uuid",
-    )
-    .bind(&vo)
-    .execute(&pool)
-    .await
-    .expect("age the version");
-    aged(40).await.expect("age the hold");
-    let first: jiff_sqlx::Timestamp = sqlx::query_scalar(
-        "SELECT withheld_until FROM clinical.access_delay WHERE vo_id = $1::uuid",
-    )
-    .bind(&vo)
-    .fetch_one(&pool)
-    .await
-    .expect("the first hold");
-    let first = first.to_jiff();
+    let person = patient(&ehr);
+    aged(&pool, &vo, 40).await;
+    let first = last_end(&pool, &vo).await;
 
-    for reason in [Value::Null, json!(""), json!("  ")] {
-        let mut body = hold(None);
-        body["note"] = reason;
-        let (status, answer) = admin(&app, "access-delay", &body).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "no reason: {answer}");
-    }
     let past = first + jiff::SignedDuration::from_hours(1);
-    let (status, answer) = admin(&app, "access-delay", &hold(Some(past))).await;
+    let hold = json!({ "ehr_id": ehr, "vo_id": vo, "note": "to discuss" });
+    let mut later = hold.clone();
+    later["until"] = json!(past.to_string());
+    let (status, answer) = admin(&app, "access-delay", &later).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "past the first: {answer}");
     let release = json!({ "ehr_id": ehr, "vo_id": vo });
     for released in [false, true] {
@@ -508,53 +507,31 @@ async fn a_repeated_hold_ends_with_the_first() {
             let (status, answer) = admin(&app, "access-delay/release", &release).await;
             assert_eq!(status, StatusCode::NO_CONTENT, "{answer}");
         }
-        let (status, answer) = admin(&app, "access-delay", &hold(None)).await;
+        let (status, answer) = admin(&app, "access-delay", &hold).await;
         assert_eq!(status, StatusCode::NO_CONTENT, "{answer}");
-        let last: jiff_sqlx::Timestamp = sqlx::query_scalar(
-            "SELECT max(withheld_until) FROM clinical.access_delay WHERE vo_id = $1::uuid",
-        )
-        .bind(&vo)
-        .fetch_one(&pool)
-        .await
-        .expect("the holds");
-        let later = last.to_jiff().duration_since(first);
+        let later = last_end(&pool, &vo).await.duration_since(first);
         assert!(
             later < jiff::SignedDuration::from_secs(1),
             "released between: {released}, {later:?} later"
         );
+        assert_eq!(read(&app, &ehr, &vo, &person).await, StatusCode::NOT_FOUND);
     }
 
-    // The limit passes: the person reads it, and it is held no more.
-    aged(40).await.expect("age the holds");
-    let person = patient(&ehr);
-    assert_eq!(read(&app, &ehr, &vo, &person).await, StatusCode::NOT_FOUND);
-    sqlx::query(
-        "UPDATE clinical.vo_head SET person_withheld_until = (SELECT max(withheld_until) \
-         FROM clinical.access_delay WHERE vo_id = $1::uuid) WHERE vo_id = $1::uuid",
-    )
-    .bind(&vo)
-    .execute(&pool)
-    .await
-    .expect("the mark follows the holds");
-    sqlx::query(
-        "UPDATE clinical.version SET committed_at = committed_at - interval '40 hours' \
-         WHERE vo_id = $1::uuid",
-    )
-    .bind(&vo)
-    .execute(&pool)
-    .await
-    .expect("age the version");
+    aged(&pool, &vo, 40).await;
     assert_eq!(read(&app, &ehr, &vo, &person).await, StatusCode::OK);
-    let (status, answer) = admin(&app, "access-delay", &hold(None)).await;
-    assert_eq!(
-        status,
-        StatusCode::BAD_REQUEST,
-        "the limit passed: {answer}"
-    );
+    let (status, answer) = admin(&app, "access-delay", &hold).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "it passed: {answer}");
     assert_eq!(read(&app, &ehr, &vo, &person).await, StatusCode::OK);
+}
 
-    // An amendment is a new version, with a period of its own.
-    let uri = format!("{BASE}/ehr/{ehr}/composition/{vo}");
+/// An amendment is new data to explain, so a professional may hold it for a period of
+/// its own once the first version's has passed.
+#[tokio::test]
+async fn an_amendment_has_a_period_of_its_own() {
+    let (_db, pool, _svc, app) = app(true).await;
+    let (ehr, vo) = record(&app, &pool).await;
+    let person = patient(&ehr);
+    aged(&pool, &vo, 80).await;
     let latest: String = sqlx::query_scalar(
         "SELECT vo_id::text || '::' || creating_system_id || '::1' FROM clinical.version \
          WHERE vo_id = $1::uuid",
@@ -565,16 +542,36 @@ async fn a_repeated_hold_ends_with_the_first() {
     .expect("the latest version");
     let mut body = common::ips_canonical_composition();
     body.as_object_mut().expect("a composition").remove("uid");
-    let request = common::req("PUT", uri)
+    let request = common::req("PUT", format!("{BASE}/ehr/{ehr}/composition/{vo}"))
         .auth(&professional())
         .if_match(format!("\"{latest}\""))
         .json(body.to_string())
         .build();
     let (status, answer) = common::send_body(&app, request).await;
     assert!(status.is_success(), "{status}: {answer}");
-    let (status, answer) = admin(&app, "access-delay", &hold(None)).await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "a new version: {answer}");
+    assert_eq!(read(&app, &ehr, &vo, &person).await, StatusCode::OK);
+
+    let hold = json!({ "ehr_id": ehr, "vo_id": vo, "note": "to discuss" });
+    let (status, answer) = admin(&app, "access-delay", &hold).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{answer}");
     assert_eq!(read(&app, &ehr, &vo, &person).await, StatusCode::NOT_FOUND);
+}
+
+/// A hold that states no reason is refused, and nothing is held.
+#[tokio::test]
+async fn a_hold_states_its_reason() {
+    let (_db, pool, _svc, app) = app(true).await;
+    let (ehr, vo) = record(&app, &pool).await;
+    let ids = json!({ "ehr_id": ehr, "vo_id": vo });
+    let (status, answer) = admin(&app, "access-delay/release", &ids).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{answer}");
+    for reason in [Value::Null, json!(""), json!("  ")] {
+        let mut body = ids.clone();
+        body["note"] = reason;
+        let (status, answer) = admin(&app, "access-delay", &body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}: {answer}");
+    }
+    assert_eq!(read(&app, &ehr, &vo, &patient(&ehr)).await, StatusCode::OK);
 }
 
 /// The treating professional releases a held composition from a clinical
