@@ -437,3 +437,69 @@ fn elements_of_one_path_are_counted_together() {
         [ValidationKind::Occurrences]
     );
 }
+
+/// Each object is asked for under its own occurrences (AOM 1.4 `master04`
+/// §occurrences), so one instance does not stand for two mandatory ones.
+#[test]
+fn two_mandatory_elements_of_one_path_are_both_asked_for() {
+    let wt = elements(&[
+        (&["A", "B"], bounds(1, Some(1))),
+        (&["C", "D"], bounds(1, Some(1))),
+    ]);
+    assert_eq!(found(&wt, &[("A", 1), ("C", 2)]), []);
+    assert_eq!(found(&wt, &[("A", 1)]), [ValidationKind::Occurrences]);
+    assert_eq!(found(&wt, &[]), [ValidationKind::Required]);
+}
+
+/// Two events of one path that both fold away, the first with `first` and the
+/// second with `second` mandatory elements of one path, each event of the record
+/// holding `held`.
+fn found_in_twins(first: usize, second: usize, held: &[(&str, i64)]) -> Vec<ValidationKind> {
+    let wt = repeated(|events| {
+        let mut twins = [baseline(events).clone(), baseline(events).clone()];
+        let name = name_of(&twins[0].attributes);
+        let texts: [&[&str]; 2] = [&["Lying", "Seated"], &["Standing", "Walking"]];
+        for ((event, own), count) in twins.iter_mut().zip(texts).zip([first, second]) {
+            rename(event, &name, own);
+            items(event).children = [["A", "B"], ["C", "D"]]
+                .iter()
+                .take(count)
+                .map(|texts| {
+                    CObject::CComplexObject(count_element(&name, texts, bounds(1, Some(1))))
+                })
+                .collect();
+        }
+        events.children = twins.map(CObject::CComplexObject).into();
+    });
+    let mut record = with_named_events(&wt, &["Seated", "Walking"]);
+    set_elements(&mut record, held);
+    kinds(&record, &wt)
+}
+
+/// The occurrences of an object are those in one container, so what one event may
+/// hold says nothing of the other.
+#[test]
+fn elements_of_one_path_are_counted_in_each_of_two_events_of_one_path() {
+    assert_eq!(found_in_twins(2, 2, &[("A", 1), ("C", 2)]), []);
+    assert_eq!(
+        found_in_twins(2, 2, &[("A", 1)]),
+        [ValidationKind::Occurrences; 2]
+    );
+    assert_eq!(
+        found_in_twins(2, 2, &[("A", 1), ("C", 2), ("D", 3)]),
+        [ValidationKind::Occurrences; 2]
+    );
+}
+
+/// No path tells the two events apart, so each is held to the looser of the two.
+#[test]
+fn an_event_is_held_to_no_more_than_its_twin_of_one_path_allows() {
+    for (first, second) in [(2, 1), (1, 2)] {
+        assert_eq!(found_in_twins(first, second, &[("A", 1)]), []);
+        assert_eq!(found_in_twins(first, second, &[("A", 1), ("C", 2)]), []);
+        assert_eq!(
+            found_in_twins(first, second, &[("A", 1), ("C", 2), ("D", 3)]),
+            [ValidationKind::Occurrences; 2]
+        );
+    }
+}

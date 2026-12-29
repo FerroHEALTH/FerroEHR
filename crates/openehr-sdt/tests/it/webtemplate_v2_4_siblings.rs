@@ -172,10 +172,15 @@ terminology
 }
 
 fn web_template() -> WebTemplate {
+    built(COMPOSITION, &template())
+}
+
+/// The Web Template of `template` over the COMPOSITION archetype `composition`.
+fn built(composition: &str, template: &str) -> WebTemplate {
     let mut repo = ArchetypeRepository::default();
     repo.insert(parse_artefact(SECTION, Dialect::Adl2).expect("the section parses"));
-    repo.insert(parse_artefact(COMPOSITION, Dialect::Adl2).expect("the composition parses"));
-    let template = parse_artefact(&template(), Dialect::Adl2).expect("the template parses");
+    repo.insert(parse_artefact(composition, Dialect::Adl2).expect("the composition parses"));
+    let template = parse_artefact(template, Dialect::Adl2).expect("the template parses");
     let opt = create_opt(&template, &repo).expect("the operational template builds");
     build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
         .expect("the web template builds")
@@ -268,4 +273,53 @@ fn a_composition_holding_both_named_siblings_validates() {
         !occurrence_errors(&twice, &wt).is_empty(),
         "a second medication summary exceeds its occurrences"
     );
+}
+
+/// Nodes that redefine a node of at most one are alternatives, of which "only one
+/// can be applied at runtime" (AOM2 `master04.5` §VSONCO), so either overlay fills
+/// a slot of one, though each is mandatory and no name tells them apart.
+#[test]
+fn either_of_two_overlays_fills_a_slot_of_one() {
+    let slot = COMPOSITION.replacen(
+        "SECTION[at0002] occurrences matches {0..*}",
+        "SECTION[at0002] occurrences matches {1..1}",
+        1,
+    );
+    assert_ne!(slot, COMPOSITION, "the slot takes one");
+    let fixed = |name: &str| {
+        format!(
+            " matches {{
+        name matches {{
+            DV_TEXT matches {{
+                value matches {{\"{name}\"}}
+            }}
+        }}
+    }}"
+        )
+    };
+    let mut unnamed = template().replace(" occurrences matches {0..1}", "");
+    for name in ["Medication summary", "Immunisations"] {
+        let part = fixed(name);
+        assert!(unnamed.contains(&part), "the overlay fixes {name}");
+        unnamed = unnamed.replacen(&part, "", 1);
+    }
+    let wt = built(&slot, &unnamed);
+    let mut paths = Vec::new();
+    sections(&wt.tree, &mut paths);
+    assert_eq!(
+        paths, ["/content[openEHR-EHR-SECTION.adhoc.v1]"; 2],
+        "one path for both"
+    );
+    let counted = |content: &[Value]| {
+        validate_archetype_conformance(&composition(content), &wt)
+            .into_iter()
+            .map(|m| m.kind)
+            .filter(|kind| matches!(kind, ValidationKind::Required | ValidationKind::Occurrences))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(counted(&[section("Medication summary")]), []);
+    assert_eq!(counted(&[section("Immunisations")]), []);
+    let mut other = section("Another");
+    other["archetype_node_id"] = json!("openEHR-EHR-SECTION.other.v1");
+    assert_eq!(counted(&[other]), [ValidationKind::Required], "neither");
 }
