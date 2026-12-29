@@ -12,7 +12,8 @@ use openehr_term::code_identity::same_code;
 use crate::flat::validation::is_locatable;
 
 use super::constraint::{
-    WebTemplateClosedAttribute, WebTemplateExistence, WebTemplateSlot, WebTemplateStructuralStub,
+    WebTemplateClosedAttribute, WebTemplateExistence, WebTemplateSharedId, WebTemplateSlot,
+    WebTemplateStructuralStub,
 };
 use super::model::{
     WebTemplateCardinality, WebTemplateInput, WebTemplateInputType, WebTemplateNode,
@@ -372,6 +373,7 @@ pub(super) fn compact(mut node: WebTemplateNode, depth: usize) -> Option<WebTemp
         card_all: std::mem::take(&mut node.card_all),
         slots: std::mem::take(&mut node.slots),
         closed_attributes: std::mem::take(&mut node.closed_attributes),
+        shared_ids: std::mem::take(&mut node.shared_ids),
         structural_stubs: std::mem::take(&mut node.structural_stubs),
     };
     node.children = get_compacted(children, &mut hoisted);
@@ -380,6 +382,7 @@ pub(super) fn compact(mut node: WebTemplateNode, depth: usize) -> Option<WebTemp
     node.card_all = hoisted.card_all;
     node.slots = hoisted.slots;
     node.closed_attributes = hoisted.closed_attributes;
+    node.shared_ids = hoisted.shared_ids;
     node.structural_stubs = hoisted.structural_stubs;
     // Recurse into the (post-hoist) children.
     let children = std::mem::take(&mut node.children);
@@ -398,6 +401,7 @@ struct Hoisted {
     card_all: Vec<WebTemplateCardinality>,
     slots: Vec<WebTemplateSlot>,
     closed_attributes: Vec<WebTemplateClosedAttribute>,
+    shared_ids: Vec<WebTemplateSharedId>,
     structural_stubs: Vec<WebTemplateStructuralStub>,
 }
 
@@ -424,6 +428,7 @@ fn get_compacted(children: Vec<WebTemplateNode>, parent: &mut Hoisted) -> Vec<We
             parent
                 .closed_attributes
                 .append(&mut std::mem::take(&mut child.closed_attributes));
+            parent.shared_ids.append(&mut child.shared_ids);
             parent
                 .structural_stubs
                 .append(&mut std::mem::take(&mut child.structural_stubs));

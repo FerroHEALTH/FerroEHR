@@ -52,6 +52,20 @@ How to move a running deployment to a new release, and how long a release is sup
   be absent. FLAT and STRUCTURED input works as before: the server makes the event. A
   stored version stays readable and exportable, an import keeps what it received, and a
   new version of it has to meet the template (#8677).
+- **An order that names no medicine can be stored.** A commit asks for a template's
+  mandatory nodes only where the container that holds them is there. Where the template
+  lets the container be absent (existence `0..1`), as most do for `ITEM_TREE.items` and
+  `INSTRUCTION.activities`, a composition without it was refused with `422` and is stored
+  from now on. An order with only its narrative is one case. An order whose description
+  has no items at all is another, also where the template makes the medicine mandatory; a
+  description that holds another item and no medicine is still refused. If you relied on
+  the refusal, check it in the application that sends the orders. A template whose
+  existence for the container is `1..1` has the server refuse it (#8687).
+- **A second node under another name counts.** Where a template allows a node at most once
+  and no sibling shares its node id, two of it are refused with `422` whatever their
+  names, and the content of each is checked. A second one under another name was stored
+  unchecked before. Stored versions stay readable, and a new version of one has to meet
+  the template (#8688).
 - **The viewer of v6.0.0-rc16 takes no `[cdr] timeout` of 30 seconds or more.** An
   earlier viewer had 30 seconds as its own default, so a file may name
   `timeout = "30s"`. Lower it or take the line out, or the viewer does not

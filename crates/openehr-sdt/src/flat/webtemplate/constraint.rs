@@ -114,6 +114,33 @@ pub struct WebTemplateClosedAttribute {
     pub slots: Vec<WebTemplateArchetypeSlot>,
 }
 
+/// One of several objects a container attribute constrains under one
+/// `archetype_node_id`.
+///
+/// Each keeps its own occurrences (AOM 1.4
+/// `master04-constraint_model_package.adoc` §occurrences), also one the Web
+/// Template has no node for.
+#[derive(Debug, Clone)]
+pub(crate) struct WebTemplateSharedId {
+    /// The absolute archetype path of the object, with its name where the
+    /// template fixes one.
+    pub(crate) path: String,
+    /// The least and most instances of it a container may hold, `-1` for no
+    /// upper limit.
+    pub(crate) occurrences: (i32, i32),
+}
+
+/// The objects of one container that share their id, of `objects`, each with its
+/// id.
+pub(super) fn shared_ids(objects: Vec<(String, WebTemplateSharedId)>) -> Vec<WebTemplateSharedId> {
+    let ids: Vec<String> = objects.iter().map(|(id, _)| id.clone()).collect();
+    objects
+        .into_iter()
+        .filter(|(id, _)| !id.is_empty() && ids.iter().filter(|other| *other == id).count() > 1)
+        .map(|(_, object)| object)
+        .collect()
+}
+
 /// The language whose slot semantics decide a [`WebTemplateArchetypeSlot`]:
 /// the one of the operational template it was read from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

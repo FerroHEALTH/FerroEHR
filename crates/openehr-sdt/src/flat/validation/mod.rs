@@ -27,6 +27,7 @@ mod name_type;
 pub(crate) mod node_ids;
 pub(crate) mod plan;
 mod presence;
+mod siblings;
 pub(crate) mod subtype;
 pub mod unchecked;
 mod unique;
@@ -99,6 +100,10 @@ pub fn conformance_incomplete(composition: &Value, wt: &WebTemplate) -> Conforma
 
 /// Validate only the archetype-conformance pass against a resolved
 /// [`WebTemplate`].
+///
+/// A mandatory node is asked for where its container is there. An empty list in
+/// `composition` is; [`validate_archetype_conformance_typed`] reads one as
+/// absent, as canonical XML does, which cannot write it.
 #[must_use]
 pub fn validate_archetype_conformance(
     composition: &Value,
@@ -392,15 +397,6 @@ fn find_node_by_segments<'a>(
     Some(node)
 }
 
-/// Name-based routing for same-archetype-id sibling constraints.
-///
-/// Maps each `(attribute, archetype_node_id)` the template repeats across
-/// sibling paths to the `name/value` constraints its name-qualified siblings
-/// carry (RM common `master03-archetyped_package.adoc` §"The `LOCATABLE`
-/// class"; AOM 1.4 `master04-constraint_model_package.adoc` §`node_id`). The
-/// unqualified sibling admits every same-id instance except those names.
-pub(crate) type SiblingNameIndex = std::collections::HashMap<(String, String), Vec<String>>;
-
 #[derive(Default)]
 struct Validator {
     out: Vec<ValidationMessage>,
@@ -622,6 +618,9 @@ impl Validator {
                 continue;
             };
             for container in frame.containers(compiled, instance, closed.prefix) {
+                if !container.is_present(&closed.attribute) {
+                    continue;
+                }
                 let slot_counts = self.match_closed_children(*container, ca, closed);
                 self.check_slot_occurrences(ca, &closed.attribute, &slot_counts);
             }
@@ -802,6 +801,9 @@ impl Validator {
 
     /// Resolve a group of children sharing an aql path against the instance:
     /// occurrence-check it, then recurse into each matched instance.
+    ///
+    /// NOTE: AOM 1.4 `master04-constraint_model_package.adoc` §existence says "whether the
+    /// container object will be there (at all)", so an absent one is asked for no member.
     #[expect(
         clippy::indexing_slicing,
         reason = "`group.first` and `group.others` are indices into `wt_parent.children` recorded by `NodeWalk::build` over that same child vector, so every index here is in bounds by construction"
@@ -815,6 +817,9 @@ impl Validator {
         compiled: &Compiled,
     ) {
         for container_members in frame.members(compiled, parent, group.source) {
+            if !container_members.is_present() {
+                continue;
+            }
             let matched = group.identity.select(container_members);
             if let Some(bounds) = group.occurrences {
                 let path = || wt_parent.children[group.first].aql_path.as_str();

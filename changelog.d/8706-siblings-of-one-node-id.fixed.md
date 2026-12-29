@@ -1,0 +1,1 @@
+- Two kinds of template with siblings of one node id no longer refuse a composition they allow with "too many occurrences". In the first, one sibling has no content in the template. In the second, the template gives the names as a list, so no path tells the siblings apart; what stands there is held to what they allow together.

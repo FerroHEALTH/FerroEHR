@@ -30,8 +30,8 @@ use openehr_its::opt14::types::{
 };
 
 use super::constraint::{
-    SlotAssertion, SlotSemantics, WebTemplateArchetypeSlot, WebTemplateClosedAttribute,
-    WebTemplateCodeList, WebTemplateConstraintBinding, WebTemplateExistence,
+    self, SlotAssertion, SlotSemantics, WebTemplateArchetypeSlot, WebTemplateClosedAttribute,
+    WebTemplateCodeList, WebTemplateConstraintBinding, WebTemplateExistence, WebTemplateSharedId,
     WebTemplateStructuralStub,
 };
 use super::existence::{existence_constraints, prohibited_attributes};
@@ -564,6 +564,7 @@ fn build_children(
     if recurse_attrs {
         node.existence = existence_constraints(co, &node.aql_path);
         node.closed_attributes = closed_attributes(co, &node.aql_path);
+        node.shared_ids = shared_ids(co, &node.aql_path);
         node.prohibited_attributes = prohibited_attributes(co);
         node.structural_stubs = structural_stubs(ctx, co, scope, &node.aql_path);
     }
@@ -842,6 +843,33 @@ fn closed_attributes(co: &CObject, node_path: &str) -> Vec<WebTemplateClosedAttr
     inputs::attributes(co)
         .iter()
         .filter_map(|attr| closed_attribute(attr, node_path))
+        .collect()
+}
+
+/// The objects of `co` that share their container and their id with another.
+fn shared_ids(co: &CObject, node_path: &str) -> Vec<WebTemplateSharedId> {
+    let object = |attribute: &str, child: &CObject| {
+        let id = object_archetype_node_id(child);
+        let (least, most) = occurrences(object_occurrences(child));
+        let name = name_constraint(child);
+        let shared = WebTemplateSharedId {
+            path: build_path(node_path, Some(attribute), &id, name.as_deref()),
+            occurrences: (least.unwrap_or(0).max(0), most),
+        };
+        (id, shared)
+    };
+    inputs::attributes(co)
+        .iter()
+        .filter_map(|attribute| match attribute {
+            openehr_its::opt14::types::CAttribute::CMultipleAttribute(a) => Some(a),
+            openehr_its::opt14::types::CAttribute::CSingleAttribute(_) => None,
+        })
+        .flat_map(|a| {
+            let objects = a.children.iter().filter(|child| {
+                !matches!(child, CObject::ArchetypeSlot(_) | CObject::ConstraintRef(_))
+            });
+            constraint::shared_ids(objects.map(|c| object(&a.rm_attribute_name, c)).collect())
+        })
         .collect()
 }
 
