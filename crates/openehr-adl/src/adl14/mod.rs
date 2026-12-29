@@ -12,6 +12,7 @@
 //! `ADL1.4/masterAppB-extended_metadata.adoc` §Standardised Items and
 //! `AOM2/master01-preface.adoc` §Release 2.3 to 2.4.
 
+pub(crate) mod as_adl2;
 pub(crate) mod authored_flat;
 mod code_shift;
 pub mod convert;
@@ -23,7 +24,7 @@ mod metadata;
 mod multiplicity;
 pub mod opt;
 pub(crate) mod quantity_property;
-pub(crate) mod slots;
+mod slots;
 pub mod specialised_codes;
 pub(crate) mod term_constraint;
 mod walk;

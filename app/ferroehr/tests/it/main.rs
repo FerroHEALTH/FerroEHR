@@ -65,6 +65,7 @@ mod adl14_specialised_conversion;
 mod adl2_content_commit;
 mod adl2_delete;
 mod adl2_fixture;
+mod adl2_mandatory_node;
 mod adl2_quantity_property;
 mod adl2_resolution;
 mod adl2_vetdf;

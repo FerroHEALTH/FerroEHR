@@ -115,7 +115,9 @@ fn cases() -> Vec<Case> {
 }
 
 /// The SM `UPDATE_VERSION` envelope for a creation commit of `data`.
-fn creation<R: crate::fixtures::Envelope<openehr_rm::prelude::Composition>>(data: &Value) -> R {
+pub(crate) fn creation<R: crate::fixtures::Envelope<openehr_rm::prelude::Composition>>(
+    data: &Value,
+) -> R {
     R::from_version({
         UpdateVersion {
             preceding_version_uid: None,
@@ -140,7 +142,7 @@ fn creation<R: crate::fixtures::Envelope<openehr_rm::prelude::Composition>>(data
     })
 }
 
-async fn new_ehr(svc: &FerroEhrService) -> EhrId {
+pub(crate) async fn new_ehr(svc: &FerroEhrService) -> EhrId {
     let ehr_id = crate::fixtures::create_ehr(svc).await.to_string();
     EhrId(ehr_id.parse::<uuid::Uuid>().expect("ehr uuid"))
 }
