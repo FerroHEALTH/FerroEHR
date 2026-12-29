@@ -43,6 +43,15 @@ How to move a running deployment to a new release, and how long a release is sup
   the commit time of its audit, which a query on `commit_audit/time_committed`
   reads. A replica of the earlier release that imports an EHR extract or loads
   an archive after they ran stores times that can differ from the audit's.
+- **A commit is held to the occurrences of a single event.** Where a template allows an
+  event at most once, a composition with two of it is refused with `422`, where it was
+  stored before. A second event under another name counts too, unless the template tells
+  events of one node id apart by name. Where the template makes the event mandatory, a
+  history that holds other events and not that one is refused in the same way. A history
+  with a `summary` and no `events` is accepted as before, where the template lets `events`
+  be absent. FLAT and STRUCTURED input works as before: the server makes the event. A
+  stored version stays readable and exportable, an import keeps what it received, and a
+  new version of it has to meet the template (#8677).
 - **The viewer of v6.0.0-rc16 takes no `[cdr] timeout` of 30 seconds or more.** An
   earlier viewer had 30 seconds as its own default, so a file may name
   `timeout = "30s"`. Lower it or take the line out, or the viewer does not
@@ -98,6 +107,18 @@ How to move a running deployment to a new release, and how long a release is sup
   The times grow with the number of versions, and your disks and data differ.
   Restore a backup into a copy of the database, start the new release against
   the copy, time it, and choose a quiet moment by what you find.
+- **Look once for lost images if you keep them in an object store.** Up to v6.0.0-rc19
+  the erasure of an EHR or a party could delete an image that a commit for another
+  patient was reusing at the same moment. That document was stored without its image,
+  and nobody was told. You can be hit if `[record.multimedia]` was on, you erased a
+  record, and the same image is in more than one record. Run
+  `ferroehr db sweep-blobs` once after the upgrade: it counts them, `--list` names them in
+  a file, and the book says [what to do](beyond-core/s3-multimedia.md#find-versions-whose-blob-is-gone).
+  From the release after v6.0.0-rc19 on, such a commit is refused with `503` and stored
+  when it is sent again. The clinical migration `0040` and the party migration `0037`
+  bring one small table each. In a rolling upgrade, erase no EHR and delete no party until the
+  last old replica has stopped, and stop every scheduled `sweep-blobs --apply` until it
+  runs the new image: an old one still deletes without looking.
 - **The server reports ITS-REST `1.2.0` after v6.0.0-rc19.** `OPTIONS /`, the
   status, the OpenAPI document and `_schema_version` of a query's result said
   `1.1.0`. It is the development text, which openEHR has not released; no request
@@ -240,7 +261,7 @@ How to move a running deployment to a new release, and how long a release is sup
   delete the line, there is nothing to put in its place. `name`, `birth_date` and
   `sex` of the same section stay. `ferroehr config check` of the new release finds the
   key before you switch.
-- **The access settings are written with a CONTRIBUTION from v6.0.0-rc20 on.** In place of `PUT
+- **The access settings are written with a CONTRIBUTION from v6.0.0-rc21 on.** In place of `PUT
   {extensions}/ehr/{ehr_id}/ehr_access`, send `POST /ehr/{ehr_id}/contribution`
   with one `EHR_ACCESS` version whose `preceding_version_uid` is the current
   version; its answer carries the `covers-nothing` header. In place of `GET
@@ -268,7 +289,7 @@ How to move a running deployment to a new release, and how long a release is sup
     version. Read the next `preceding_version_uid` from `GET
     {extensions}/ehr/{ehr_id}/ehr_access`. The body states the committer, which the `PUT`
     filled in.
-- **No check runs before the import of an EHR Extract from v6.0.0-rc20 on.** `POST
+- **No check runs before the import of an EHR Extract from v6.0.0-rc21 on.** `POST
   {extensions}/message/import-check` is gone. Ask first whether the CDR holds the EHR
   (`GET /ehr/{ehr_id}`), an EHR of its subject (`GET /ehr` with `subject_id` and
   `subject_namespace`) and the templates the compositions name (`GET

@@ -22,6 +22,7 @@
 //! our own design.
 
 use ferrohealth_smart::kind::CallerKind;
+use ferrohealth_smart::openehr::smart_scopes::{Compartment, SmartScope};
 use ferrohealth_smart::party::{Marker, Outcome, PartyRef};
 use ferrohealth_smart::resource::Caller;
 
@@ -115,6 +116,13 @@ pub(crate) fn own_person(caller: &Caller) -> Option<&PartyRef> {
     }
 }
 
+/// The `PERSON` `caller` signs in as for a record rather than as a
+/// professional: the person themself ([`own_person`]) or a representative
+/// ([`representative_person`]); `None` for any other caller.
+pub(in crate::extensions::access::authn) fn record_person(caller: &Caller) -> Option<&PartyRef> {
+    own_person(caller).or_else(|| representative_person(caller))
+}
+
 /// The caller of the login of `caller`, a token read as the patient's own,
 /// as an untyped user of the same issuer, client, scopes and claims, which
 /// the shared binding looks up under the issuer's `[auth.issuer.<name>.party]` table.
@@ -199,11 +207,37 @@ pub(in crate::extensions::access::authn) fn roles(
     caller: &Caller,
     honoured: impl FnOnce() -> Vec<String>,
 ) -> Vec<String> {
-    if own_person(caller).is_some() || representative_person(caller).is_some() {
+    if record_person(caller).is_some() {
         Vec::new()
     } else {
         honoured()
     }
+}
+
+/// The scopes `caller` holds of `granted`, the texts of its `hold_scopes`
+/// grants, each a space-separated list: every one, or for the person themself
+/// and a representative the `patient/` resource scopes alone.
+///
+/// A `patient/` scope says what the two need, "access is restricted to data
+/// within that patient's EHR" (SMART on openEHR `master08` §Resource Scopes),
+/// so no other scope counts for them (EHDS Art. 3 and Art. 4(2)). No openEHR
+/// spec governs this: our own design (#8555).
+pub(in crate::extensions::access::authn) fn scopes(
+    caller: &Caller,
+    granted: Vec<String>,
+) -> Vec<String> {
+    if record_person(caller).is_none() {
+        return granted;
+    }
+    granted
+        .iter()
+        .flat_map(|text| text.split_whitespace())
+        .filter(|token| {
+            matches!(SmartScope::parse(token), SmartScope::Resource(scope)
+                if scope.compartment == Compartment::Patient)
+        })
+        .map(str::to_owned)
+        .collect()
 }
 
 #[cfg(test)]
@@ -298,6 +332,30 @@ mod tests {
                 "{markers:?}"
             );
         }
+    }
+
+    /// The person themself and a representative hold the `patient/` scopes of
+    /// their grants and no other; a professional holds every one.
+    #[test]
+    fn a_record_person_holds_the_patient_scopes_alone() {
+        let granted = || {
+            vec![
+                "user/aql-*.s __ferroehr.platform".to_owned(),
+                "patient/composition-*.r".to_owned(),
+                "system/aql-*.s".to_owned(),
+                "user/template-*.cruds patient/aql-*.s".to_owned(),
+            ]
+        };
+        for markers in [Markers::default(), REP] {
+            let bound =
+                caller(CallerKind::User).with_party(wrong("PERSON", markers, Marker::Professional));
+            assert_eq!(
+                scopes(&bound, granted()),
+                ["patient/composition-*.r", "patient/aql-*.s"],
+                "{markers:?}"
+            );
+        }
+        assert_eq!(scopes(&caller(CallerKind::User), granted()), granted());
     }
 
     #[test]

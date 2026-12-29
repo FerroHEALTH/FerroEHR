@@ -24,6 +24,7 @@ use ferroehr::config::authz::AuthzConfig;
 use ferroehr::policy_register::listen::Listeners;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::admin::access_policy::PolicyPrecondition;
+use ferroehr::service::message::import_policy::ImportPolicy;
 use ferroehr::system_log::store::AuditStore;
 use ferroehr_rest::extensions::access::authz::AuthzHandle;
 use ferroehr_rest::extensions::management::Observability;
@@ -39,6 +40,15 @@ use crate::portal_representatives_http::{
 /// The role every portal token carries, so the clinical class admits it.
 pub(crate) const PATIENT_ROLE: &str = "PATIENT";
 
+/// The Basic user bound to the parent's `PERSON`.
+pub(crate) const BASIC_PARENT: &str = "basic-parent";
+/// The Basic user bound to the child's own `PERSON`.
+pub(crate) const BASIC_CHILD: &str = "basic-child";
+/// The Basic user bound to the key [`STAFF`], whose `PERSON` a test commits.
+pub(crate) const BASIC_STAFF: &str = "basic-staff";
+/// The key of the `PERSON` of [`BASIC_STAFF`] under the portal.
+pub(crate) const STAFF: &str = "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a";
+
 /// The assembled server and what a test reads beside it.
 pub(crate) struct Fixture {
     _db: testkit::TestDb,
@@ -52,13 +62,23 @@ pub(crate) struct Fixture {
     pub(crate) elsewhere: String,
     /// The parent's `PERSON`, who represents the child.
     pub(crate) parent: ferroehr::ids::VoId,
+    /// The child's own `PERSON`.
+    pub(crate) child: ferroehr::ids::VoId,
 }
 
 /// The server over a fresh database: the patient portal trusted with its
 /// roles, the professional `dr` and the administrator `root`, the RBAC gate
 /// on, and the audit drain writing the access log; `root` has read the
-/// child's EHR once, so its log holds a professional's access.
+/// child's EHR once, so its log holds a professional's access. The Basic
+/// users [`BASIC_PARENT`] and [`BASIC_CHILD`] bind the parent's and the
+/// child's own `PERSON`, which hold no grant, and [`BASIC_STAFF`] binds none
+/// yet.
 pub(crate) async fn fixture() -> Fixture {
+    fixture_gated(true).await
+}
+
+/// [`fixture`], with the RBAC gate on when `rbac`.
+pub(crate) async fn fixture_gated(rbac: bool) -> Fixture {
     let (db, pool) = common::migrated_pool().await;
     let (sender, drain) =
         ferroehr::system_log::sender::start(common::local_audit(), None, pool.clone())
@@ -68,7 +88,9 @@ pub(crate) async fn fixture() -> Fixture {
         common::binding_service(&pool)
             .with_audit(sender)
             .with_audit_store(AuditStore::new(pool.clone()))
-            .with_binding_mapping(crate::party_binding_http::mapping()),
+            .with_binding_mapping(crate::party_binding_http::mapping())
+            // As the server always runs: an import needs a grant.
+            .with_import_policy(ImportPolicy::new([])),
     );
     let (subject, ehr) = own_child(&svc).await;
     let (_, elsewhere) = child(&svc).await;
@@ -88,8 +110,15 @@ pub(crate) async fn fixture() -> Fixture {
         &[("dr", &["USER"]), ("root", &["ADMIN"])],
     )
     .await;
+    for (user, key) in [
+        (BASIC_PARENT, PARENT),
+        (BASIC_CHILD, CHILD_LOGIN),
+        (BASIC_STAFF, STAFF),
+    ] {
+        common::portal_basic_user(&mut config, user, (PORTAL, key));
+    }
     let mut authz = AuthzConfig::default();
-    authz.rbac.enabled = true;
+    authz.rbac.enabled = rbac;
     let handle = AuthzHandle::build(&authz, &config.api.base_path).map(Arc::new);
     let app = common::build_full(config, Arc::clone(&svc), handle, Observability::default()).await;
     let fixture = Fixture {
@@ -101,6 +130,7 @@ pub(crate) async fn fixture() -> Fixture {
         ehr,
         elsewhere,
         parent,
+        child: subject,
     };
     let (status, body) = get(
         &fixture.app,

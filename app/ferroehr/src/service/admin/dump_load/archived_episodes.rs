@@ -16,8 +16,7 @@ use uuid::Uuid;
 use super::archived_access::for_archived_ehr;
 use super::heads::heads;
 use super::{
-    ArchiveReader, DemographicRecord, EhrRecord, Manifest, archive_refusal,
-    resolve_demographic_documents, resolve_version_documents,
+    ArchiveReader, DemographicRecord, EhrRecord, Manifest, archive_refusal, resolve_versions,
 };
 use crate::error::ServiceError;
 use crate::ids::EhrId;
@@ -88,7 +87,7 @@ fn placed_ehrs(
                 .versions
                 .retain(|v| v.kind == Kind::Composition.as_str());
             if format == ExportFormat::OpenehrCanonicalXml
-                && resolve_version_documents(archive, &mut record).is_err()
+                && resolve_versions(archive, &mut record.versions).is_err()
             {
                 continue;
             }
@@ -134,7 +133,7 @@ fn archived_episodes(
                 continue;
             }
             if format == ExportFormat::OpenehrCanonicalXml
-                && resolve_demographic_documents(archive, &mut record).is_err()
+                && resolve_versions(archive, &mut record.versions).is_err()
             {
                 continue;
             }

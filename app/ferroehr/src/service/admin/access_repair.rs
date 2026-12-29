@@ -51,11 +51,11 @@ use crate::versioning::read::VersionRead;
 use openehr_rm::draft::access_control::terminology::Confidentiality;
 
 /// The name the access record gives the act.
-const ACT: &str = "ehr-access-repair";
+pub(in crate::service) const ACT: &str = "ehr-access-repair";
 
-/// The name the access record gives a commit of the settings, and the
-/// controller's read of them.
-const SETTINGS: &str = "ehr-access";
+/// The name the access record gives the controller's commit and read of the
+/// settings.
+pub(in crate::service) const SETTINGS: &str = "ehr-access";
 
 impl FerroEhrService {
     /// Replace the `EHR_ACCESS` settings of an EHR held closed by settings that
@@ -320,7 +320,7 @@ impl FerroEhrService {
         }
         self.validate_for_commit(Kind::EhrAccess, &access, false)
             .await?;
-        self.externalize(&mut access).await?;
+        self.externalize(Kind::EhrAccess, &mut access).await?;
         let access = crate::versioning::body::decoded(Kind::EhrAccess, access, false)?;
         let audit = self.audit(change_type::MODIFICATION, description);
         let committed = self
