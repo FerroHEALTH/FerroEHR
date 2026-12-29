@@ -296,12 +296,12 @@ fn db_erase_parses_as_a_dry_run_or_with_a_confirmation() -> Result<(), clap::Err
 fn db_sweep_blobs_lists_unless_told_to_apply() -> Result<(), clap::Error> {
     let listed = Cli::try_parse_from(["ferroehr", "db", "sweep-blobs"])?;
     assert!(
-        format!("{listed:?}").contains("SweepBlobs { apply: false }"),
+        format!("{listed:?}").contains("SweepBlobs { apply: false, list: None }"),
         "no --apply deletes nothing: {listed:?}"
     );
     let applied = Cli::try_parse_from(["ferroehr", "db", "sweep-blobs", "--apply"])?;
     assert!(
-        format!("{applied:?}").contains("SweepBlobs { apply: true }"),
+        format!("{applied:?}").contains("SweepBlobs { apply: true, list: None }"),
         "--apply deletes: {applied:?}"
     );
     assert!(
@@ -320,7 +320,10 @@ async fn sweep_blobs_failure(toml: &str) -> String {
     let file = assert_fs::NamedTempFile::new("ferroehr.toml").expect("a temp config path");
     file.write_str(toml).expect("write the config");
     let failure = ferroehr_server::db_cmd::run(
-        &ferroehr_server::db_cmd::DbCmd::SweepBlobs { apply: false },
+        &ferroehr_server::db_cmd::DbCmd::SweepBlobs {
+            apply: false,
+            list: None,
+        },
         Some(file.path()),
         &[(
             String::from("database.url"),

@@ -189,6 +189,7 @@ mod licence_stamp;
 mod manufacturer;
 mod membership_relationships;
 mod multimedia_cloud;
+mod multimedia_collected;
 mod multimedia_s3;
 mod node_compact;
 mod node_header;
