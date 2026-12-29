@@ -14,7 +14,7 @@
 //! unchanged. No openEHR spec governs either set: our own design/extension.
 
 /// Every deployment gap code the server reports, in declaration order.
-pub const DEPLOYMENT_GAPS: [&str; 14] = [
+pub const DEPLOYMENT_GAPS: [&str; 15] = [
     "shared_credential",
     "shared_cluster",
     "open_subject_namespace",
@@ -29,6 +29,7 @@ pub const DEPLOYMENT_GAPS: [&str; 14] = [
     "plaintext_object_store",
     "unverified_database",
     "merges_not_followed",
+    "withdrawals_not_kept",
 ];
 
 /// Every API family served as its own OpenAPI document, as

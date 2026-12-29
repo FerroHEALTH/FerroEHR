@@ -133,6 +133,9 @@ async fn receive(State(feed): State<Feed>, request: Request) -> Response {
     let Ok(bytes) = to_bytes(body, LIMIT).await else {
         return refused(StatusCode::PAYLOAD_TOO_LARGE);
     };
+    if crate::nul::refuse_in_body(&parts.headers, &bytes).is_err() {
+        return refused(StatusCode::BAD_REQUEST);
+    }
     let media = parts
         .headers
         .get(header::CONTENT_TYPE)

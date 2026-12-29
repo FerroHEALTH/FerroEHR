@@ -197,6 +197,9 @@ pub(super) enum Beside {
     Party {
         /// Whether the revisions are read through the clinical door.
         door: bool,
+        /// Whether the version leaves a note for the journal of withdrawals
+        /// (`withdrawal_note::cte`).
+        withdraws: bool,
     },
 }
 

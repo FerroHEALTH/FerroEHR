@@ -73,8 +73,8 @@ in deployment.accepts (which is then stated on every boot and on /management/sta
 The gaps are `shared_credential`, `shared_cluster`, `open_subject_namespace`,
 `audit_off`, `no_category_map`, `open_ehr_access_default`,
 `migrate_on_runtime_credential`, `auth_off`, `rbac_off`, `plaintext_listener`,
-`plaintext_audit_feed`, `plaintext_object_store`, `unverified_database` and
-`merges_not_followed`. `shared_cluster` is read from
+`plaintext_audit_feed`, `plaintext_object_store`, `unverified_database`,
+`merges_not_followed` and `withdrawals_not_kept`. `shared_cluster` is read from
 `pg_control_system().system_identifier` on each pool, the audit pool included,
 rather than from the DSN text, so two names for one cluster do not pass it.
 
@@ -104,6 +104,11 @@ where the repository or the store is reached on a trusted segment.
 (`record.subject_index = "pixm"`) and has no `[pix]` table. After a merge there, a
 lookup finds the survivor's EHR alone. Subscribe with
 [`[pix]`](../installation/config-integrations.md#pix) before real patients.
+
+`withdrawals_not_kept` opens when there is no `[recovery]` table. After a restore nobody
+can then say what was erased, restricted or opted out of since the backup. Keep the
+[journal of withdrawals](../database-operations.md#with-a-journal-of-withdrawals) on another
+disk before real patients.
 
 `unverified_database` opens when a database URL to a host on the network
 names an `sslmode` short of `verify-full`, `require` included, since it
