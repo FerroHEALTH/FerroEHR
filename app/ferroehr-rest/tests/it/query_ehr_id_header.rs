@@ -344,23 +344,97 @@ async fn conflicting_parameter_and_header_are_bad_request() {
     }
 }
 
+/// An `ehr_id` the query does not read replaces nothing in it (ITS-REST
+/// `docs/query/Request.md`: `query_parameters` are the ones "to replace
+/// placeholder(s) within the query"), so it is refused. One the query reads, or that repeats the scope, is served.
 #[tokio::test]
-async fn an_empty_header_value_does_not_conflict() {
-    // RFC 9110 §5.5 permits empty field values; an empty `openehr-ehr-id`
-    // carries no EHR identifier, so the query parameter still scopes.
+async fn an_ehr_id_the_query_does_not_read_is_bad_request() {
     let w = world().await;
-    let (status, body) = send_body(
-        &w.app,
-        execute(
+    let a = &w.ehr_a;
+    let unread =
+        serde_json::json!({ "q": POPULATION_AQL, "query_parameters": { "ehr_id": a } }).to_string();
+    store_query(&w.app).await;
+    let stored = serde_json::json!({ "query_parameters": { "ehr_id": a } }).to_string();
+    let dollar = serde_json::json!({ "q": POPULATION_AQL, "query_parameters": { "$ehr_id": a } })
+        .to_string();
+    let stored_dollar = serde_json::json!({ "query_parameters": { "$ehr_id": a } }).to_string();
+    let object = urlencoding::encode(&serde_json::json!({ "ehr_id": a }).to_string()).into_owned();
+    let adhoc = format!("{BASE}/query/aql");
+    let named = format!("{BASE}/query/{STORED_NAME}");
+    for (method, uri, header, body) in [
+        ("POST", adhoc.clone(), None, Some(unread.as_str())),
+        (
+            "POST",
+            adhoc.clone(),
+            Some(w.ehr_b.as_str()),
+            Some(unread.as_str()),
+        ),
+        ("GET", format!("{adhoc}?q={}&$ehr_id={a}", q()), None, None),
+        (
             "GET",
-            format!("{BASE}/query/aql?q={}&ehr_id={}", q(), w.ehr_a),
-            Some(""),
+            format!("{adhoc}?q={}&query_parameters={object}", q()),
+            None,
             None,
         ),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(uids(&body), vec![w.uid_a.clone()]);
+        ("POST", adhoc.clone(), None, Some(dollar.as_str())),
+        ("POST", named.clone(), None, Some(stored.as_str())),
+        ("POST", named.clone(), None, Some(stored_dollar.as_str())),
+        ("GET", format!("{named}?$ehr_id={a}"), None, None),
+    ] {
+        let (status, out) = send_body(&w.app, execute(method, uri.clone(), header, body)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{method} {uri}: {out}");
+    }
+
+    let reads = |parameters: Value| {
+        serde_json::json!({
+            "q": "SELECT c/uid/value FROM EHR e[ehr_id/value=$ehr_id] CONTAINS COMPOSITION c",
+            "query_parameters": parameters
+        })
+        .to_string()
+    };
+    let read = reads(serde_json::json!({ "ehr_id": a }));
+    let read_dollar = reads(serde_json::json!({ "$ehr_id": a }));
+    for (header, body) in [
+        (None, read.as_str()),
+        (None, read_dollar.as_str()),
+        (Some(a.as_str()), unread.as_str()),
+        (Some(a.as_str()), dollar.as_str()),
+    ] {
+        let (status, out) =
+            send_body(&w.app, execute("POST", adhoc.clone(), header, Some(body))).await;
+        assert_eq!(status, StatusCode::OK, "{out}");
+        assert_eq!(uids(&out), vec![w.uid_a.clone()]);
+    }
+    let twice = reads(serde_json::json!({ "ehr_id": a, "$ehr_id": a }));
+    let (status, out) = send_body(&w.app, execute("POST", adhoc, None, Some(&twice))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{out}");
+}
+
+/// An `openehr-ehr-id` is "an EHR identifier taken from `EHR.ehr_id.value`"
+/// (ITS-REST `docs/query/Request.md`), and an empty one is none: refused, alone
+/// and beside the parameter, on every execution operation.
+#[tokio::test]
+async fn an_empty_header_value_is_bad_request() {
+    let w = world().await;
+    let version = store_query(&w.app).await;
+    let adhoc = serde_json::json!({ "q": POPULATION_AQL }).to_string();
+    let stored = format!("{BASE}/query/{STORED_NAME}");
+    for (method, uri, body) in [
+        (
+            "GET",
+            format!("{BASE}/query/aql?q={}&ehr_id={}", q(), w.ehr_a),
+            None,
+        ),
+        ("GET", format!("{BASE}/query/aql?q={}", q()), None),
+        ("POST", format!("{BASE}/query/aql"), Some(adhoc.as_str())),
+        ("GET", stored.clone(), None),
+        ("POST", stored.clone(), Some("{}")),
+        ("GET", format!("{stored}/{version}"), None),
+        ("POST", format!("{stored}/{version}"), Some("{}")),
+    ] {
+        let (status, out) = send_body(&w.app, execute(method, uri.clone(), Some(""), body)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{method} {uri}: {out}");
+    }
 }
 
 /// A well-formed `ehr_id` that names no EHR is a `404` whichever form carries

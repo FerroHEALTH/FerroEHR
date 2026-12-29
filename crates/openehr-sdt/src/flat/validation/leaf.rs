@@ -15,6 +15,7 @@
 use std::collections::BTreeSet;
 
 use openehr_base::v1_3::base_types::definitions::definitions_impl::LOCAL_TERMINOLOGY_ID;
+use openehr_term::code_identity::same_code;
 use serde_json::Value;
 
 use super::unchecked::{Standing, same_terminology, standing};
@@ -121,7 +122,7 @@ fn check_code_lists<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt: &We
         }
         if terminology_matches(cl.terminology.as_deref(), term)
             && !cl.codes.is_empty()
-            && !cl.codes.iter().any(|c| c == code)
+            && !cl.codes.iter().any(|c| same_code(term, c, code))
         {
             v.push(
                 &wt.aql_path,
@@ -210,7 +211,7 @@ fn check_ordinal<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt: &WebTe
     let same_symbol: Vec<&WebTemplateCodedValue> = input
         .list
         .iter()
-        .filter(|cv| cv.value == code)
+        .filter(|cv| same_code(terminology, &cv.value, code))
         .filter(|cv| {
             let listed = cv.terminology.as_deref().or(input.terminology.as_deref());
             terminology_matches(listed, terminology)
@@ -334,7 +335,10 @@ pub(super) fn check_code_membership(
     }
     if !input.list.is_empty()
         && terminology_matches(input.terminology.as_deref(), terminology)
-        && !input.list.iter().any(|cv| cv.value == code)
+        && !input
+            .list
+            .iter()
+            .any(|cv| same_code(terminology, &cv.value, code))
     {
         v.push(
             path,

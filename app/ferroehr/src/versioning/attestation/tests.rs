@@ -378,27 +378,29 @@ fn flat_terminology_code_change_type_is_refused() {
 }
 
 /// The native route reaches the SAME invariants as the body route: a coded
-/// `reason` outside the openEHR `attestation reason` group is refused
-/// (`ATTESTATION.Reason_valid`).
+/// `reason` outside the openEHR `attestation reason` group, or of another
+/// terminology with a code of that group, is refused (`ATTESTATION.Reason_valid`).
 #[test]
 fn native_partial_refuses_out_of_group_coded_reason() {
-    let update = update_attestation(&json!({
-        "reason": {
-            "_type": "DV_CODED_TEXT", "value": "signed",
-            "defining_code": {
-                "_type": "CODE_PHRASE",
-                "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
-                "code_string": "249"
+    for (terminology, code) in [("openehr", "249"), ("SNOMED-CT", "240")] {
+        let update = update_attestation(&json!({
+            "reason": {
+                "_type": "DV_CODED_TEXT", "value": "signed",
+                "defining_code": {
+                    "_type": "CODE_PHRASE",
+                    "terminology_id": { "_type": "TERMINOLOGY_ID", "value": terminology },
+                    "code_string": code
+                }
+            },
+            "is_pending": false
+        }));
+        match AttestationInput::from_update(&update) {
+            Err(ServiceError::Unprocessable { violation: v, .. }) => {
+                assert_eq!(v.path(), Some("ATTESTATION.reason.defining_code"));
+                assert_eq!(v.invariant(), Some("ATTESTATION.Reason_valid"));
             }
-        },
-        "is_pending": false
-    }));
-    match AttestationInput::from_update(&update) {
-        Err(ServiceError::Unprocessable { violation: v, .. }) => {
-            assert_eq!(v.path(), Some("ATTESTATION.reason.defining_code"));
-            assert_eq!(v.invariant(), Some("ATTESTATION.Reason_valid"));
+            other => panic!("{terminology}: expected Unprocessable, got {other:?}"),
         }
-        other => panic!("expected Unprocessable, got {other:?}"),
     }
 }
 
@@ -476,5 +478,49 @@ fn present_but_empty_items_is_refused() {
             assert_eq!(v.invariant(), Some("ATTESTATION.Items_valid"));
         }
         other => panic!("expected Unprocessable, got {other:?}"),
+    }
+}
+
+/// Each part of an attestation is held to the invariants of its own class
+/// (RM `data_types` `DV_TEXT.Valid_value`, `DV_MULTIMEDIA.Not_empty` and
+/// `.Media_type_valid`, `DV_EHR_URI.Scheme_valid`), and the refusal names the part.
+#[test]
+fn an_attestation_part_that_breaks_its_class_is_refused_by_name() {
+    let text = |value: &str| json!({ "_type": "DV_TEXT", "value": value });
+    let view = json!({
+        "_type": "DV_MULTIMEDIA",
+        "media_type": {
+            "_type": "CODE_PHRASE",
+            "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "IANA_media-types" },
+            "code_string": "text/plain"
+        },
+        "size": 3
+    });
+    let mut of_no_media_type = view.clone();
+    of_no_media_type["media_type"]["code_string"] = json!("no/such-type");
+    of_no_media_type["data"] = json!("YWJj");
+    for (part, value) in [
+        ("reason", text("")),
+        ("description", text("")),
+        ("attested_view", view),
+        ("attested_view", of_no_media_type),
+        (
+            "items",
+            json!([{ "_type": "DV_EHR_URI", "value": "https://example.org/x" }]),
+        ),
+    ] {
+        let mut partial = json!({ "reason": text("witness"), "is_pending": false });
+        partial
+            .as_object_mut()
+            .expect("built as an object above")
+            .insert(part.to_owned(), value);
+        match complete(&partial) {
+            Err(ServiceError::Unprocessable { violation: v, .. }) => assert!(
+                v.path()
+                    .is_some_and(|path| path.starts_with(&format!("ATTESTATION.{part}"))),
+                "{part}: {v}"
+            ),
+            other => panic!("{part}: expected Unprocessable, got {other:?}"),
+        }
     }
 }

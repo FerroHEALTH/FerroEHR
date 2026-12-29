@@ -153,7 +153,10 @@ impl FerroEhrService {
             None,
             &audit,
             (
-                vec![(audit.clone(), initial_ehr_access_change())],
+                vec![(
+                    audit.clone(),
+                    initial_ehr_access_change(self.spec_profile.rm()),
+                )],
                 &crate::versioning::change::set::Listed::default(),
             ),
             (Vec::new(), None),
@@ -518,11 +521,11 @@ struct HeldClosed;
 /// unconditional `Is_archetype_root` invariant as `EHR_STATUS`
 /// (RM ehr `ehr_access.adoc`), so `Archetyped_valid` (RM common
 /// `locatable.adoc`) requires the `ARCHETYPED` block on the root.
-pub(in crate::service) fn initial_ehr_access_change() -> Change {
+pub(in crate::service) fn initial_ehr_access_change(rm: openehr_rm::Generation) -> Change {
     Change::Create {
         allocated: None,
         kind: Kind::EhrAccess,
-        body: initial_ehr_access().into(),
+        body: initial_ehr_access(rm).into(),
         template_id: None,
         signature: None,
         lifecycle_state: None,
@@ -535,7 +538,7 @@ pub(in crate::service) fn initial_ehr_access_change() -> Change {
 
 /// The server-created first `EHR_ACCESS` body of an EHR (see
 /// [`initial_ehr_access_change`]).
-pub(in crate::service) fn initial_ehr_access() -> EhrAccess {
+pub(in crate::service) fn initial_ehr_access(rm: openehr_rm::Generation) -> EhrAccess {
     const ARCHETYPE: &str = "openEHR-EHR-EHR_ACCESS.generic.v1";
     EhrAccess {
         name: DvText::DvText(DvTextData {
@@ -550,7 +553,7 @@ pub(in crate::service) fn initial_ehr_access() -> EhrAccess {
         uid: None,
         links: None,
         archetype_details: Some(Box::new(crate::service::ehr::service::archetyped(
-            ARCHETYPE,
+            ARCHETYPE, rm,
         ))),
         feeder_audit: None,
         // `EHR_ACCESS.settings` (0..1) — see the doc comment above: with no

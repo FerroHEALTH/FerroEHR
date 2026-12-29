@@ -15,7 +15,7 @@ export const query: typeof en.query = {
     notBuilt: 'Bouwen opent alleen AQL die het zelf schreef.',
     changedByHand: 'De AQL is aangepast, dus Bouwen heeft er geen formulier meer voor.',
     placeholder: 'SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c',
-    valid: 'Geldige AQL 1.1.',
+    valid: 'Geldige AQL 1.2.',
     empty: 'Schrijf een query om die te controleren.',
     checking: 'Controleren…',
     parametersNamed: { one: 'Eén parameter: {names}.', other: '{count} parameters: {names}.' },

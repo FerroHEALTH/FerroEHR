@@ -1132,27 +1132,25 @@ async fn demographic_contribution_get_carries_etag_and_last_modified() {
     );
 }
 
-/// An ACTOR carrying `languages: []` is a body the ITS-JSON schema refuses
-/// (`ITS-JSON/components/RM/Release-1.1.0/Demographic/{AGENT,GROUP,
-/// ORGANISATION,PERSON}.json`: `languages` has `minItems: 1`; ITS-REST
-/// `overview/Resources.md` §JSON Format), so the create is `400` for every
-/// ACTOR kind, while a populated list commits.
+/// `ACTOR.languages` is a list of `0..*` with no invariant in RM 1.2.0 (RM
+/// demographic `actor.adoc`), so an empty one is taken for every ACTOR kind and
+/// written as no member (ITS-REST `overview/Resources.md` §JSON Format: an empty
+/// list "SHOULD be absent"), as a populated list is kept.
 #[tokio::test]
-async fn an_actor_with_an_empty_languages_array_is_400() {
+async fn an_actor_with_an_empty_languages_array_is_stored_without_one() {
     let (_pg, app) = common::app(common::api_config(false)).await;
     for rm_type in ["AGENT", "GROUP", "ORGANISATION", "PERSON"] {
         let seg = rm_type.to_lowercase();
         let mut body = actor_body(rm_type);
         body["languages"] = json!([]);
         let req = common::req("POST", format!("{BASE}/demographic/{seg}"))
+            .prefer_representation()
             .json(body.to_string())
             .build();
         let (status, _h, text) = send(&app, req).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{rm_type}: {text}");
-        assert!(
-            text.contains("languages"),
-            "{rm_type}: names the member: {text}"
-        );
+        assert_eq!(status, StatusCode::CREATED, "{rm_type}: {text}");
+        let stored: Value = serde_json::from_str(&text).expect("the party");
+        assert!(stored.get("languages").is_none(), "{rm_type}: {text}");
 
         body["languages"] = json!([{ "_type": "DV_TEXT", "value": "en" }]);
         create(&app, &seg, &body).await;

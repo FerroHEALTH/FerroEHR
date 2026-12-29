@@ -557,3 +557,21 @@ fn an_untagged_audit_description_is_refused() {
     let tagged = wire_audit(&json!({ "description": { "_type": "DV_TEXT", "value": "tagged" } }));
     assert!(audit_base(&tagged).description.is_some());
 }
+
+/// A description and a reason that a sender may not state are read back where an
+/// earlier release stored them.
+#[test]
+fn a_stored_audit_reads_though_a_sender_may_not_state_it() {
+    let empty = json!({ "_type": "DV_TEXT", "value": "" });
+    let stored = StoredAudit {
+        system_id: "server.sys".to_owned(),
+        change_type: change_type::ATTESTATION.to_owned(),
+        change_type_text: None,
+        description: Some(empty.clone()),
+        committer: json!({ "_type": "PARTY_IDENTIFIED", "name": "Dr Jones" }),
+        attestation: Some(json!({ "reason": empty, "is_pending": false })),
+    };
+    let read = stored.decode().expect("a stored audit reads");
+    assert!(matches!(&read.description, Some(DvText::DvText(text)) if text.value.is_empty()));
+    assert!(read.attestation.is_some());
+}
