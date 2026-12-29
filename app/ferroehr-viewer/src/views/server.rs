@@ -112,7 +112,7 @@ mod tests {
             gaps: vec![String::from("audit_off"), String::from("future_gap")],
             accepted: vec![String::from("shared_cluster")],
         });
-        assert_eq!(rows.len(), 15);
+        assert_eq!(rows.len(), 16);
         let first: Vec<(&str, Standing)> = rows
             .iter()
             .take(4)
