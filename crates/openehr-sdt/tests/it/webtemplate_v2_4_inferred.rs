@@ -22,9 +22,7 @@ use openehr_sdt::flat::convert::{
     composition_to_structured,
 };
 use openehr_sdt::flat::error::FlatError;
-use openehr_sdt::flat::validation::{
-    validate_archetype_conformance, validate_archetype_conformance_typed,
-};
+use openehr_sdt::flat::validation::validate_archetype_conformance;
 use openehr_sdt::flat::webtemplate::builder_v2_4::build_web_template_v2_4;
 use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateNode};
 use openehr_sdt::rm_instance::ValidationKind;
@@ -264,16 +262,12 @@ fn a_record_without_a_mandatory_filler_is_read_and_a_new_version_is_held_to_it()
         "archetype_node_id": "openEHR-EHR-EVALUATION.other.v1"
     }]);
     assert_eq!(missing(&stored), 1, "a new version needs its section");
-    // The typed model, which a commit is read into, has no empty list: it reads
-    // one as absent. A bare JSON value keeps it as a container that is there.
+    // An empty list of a JSON value is a container that is there. A commit is read
+    // into the typed model, which takes no empty `content` at all
+    // (`COMPOSITION.Content_valid`).
     stored["content"] = json!([]);
     assert_eq!(missing(&stored), 1, "an empty list of a JSON value");
-    let typed = from_canonical_value::<Composition>(&stored).expect("the record is typed");
-    let found = validate_archetype_conformance_typed(&typed, &wt);
-    assert!(
-        found.iter().all(|m| m.kind != ValidationKind::Required),
-        "{found:?}"
-    );
+    assert!(from_canonical_value::<Composition>(&stored).is_err());
     stored["content"] = json!([{
         "_type": "SECTION",
         "name": { "_type": "DV_TEXT", "value": "at0002.1" },

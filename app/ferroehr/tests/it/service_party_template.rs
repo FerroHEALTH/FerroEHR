@@ -105,7 +105,7 @@ fn person_template_xml() -> String {
 }
 
 /// A synthetic ADL 2 archetype rooted at `root`, whose `attribute` holds
-/// `holder`; the terminology defines the `id1` to `id4` codes the holders use.
+/// `holder`; the terminology defines the `id1` to `id6` codes the holders use.
 fn adl2_archetype(hrid: &str, root: &str, attribute: &str, holder: &str) -> String {
     format!(
         "archetype (adl_version=2.0.6; rm_release=1.1.0)
@@ -138,18 +138,25 @@ terminology
             [\"id2\"] = <text = <\"Holder\"> description = <\"The holder.\">>
             [\"id3\"] = <text = <\"Items\"> description = <\"The items.\">>
             [\"id4\"] = <text = <\"Label\"> description = <\"The mandatory label.\">>
+            [\"id6\"] = <text = <\"Note\"> description = <\"An optional note.\">>
         >
     >
 "
     )
 }
 
-/// The mandatory `id4` label inside an `ITEM_TREE[id3]`.
+/// The mandatory `id4` label beside an optional `id6` note, inside an
+/// `ITEM_TREE[id3]`.
 const LABEL_TREE: &str = "ITEM_TREE[id3] matches {
                 items matches {
                     ELEMENT[id4] occurrences matches {1} matches {
                         value matches {
                             DV_TEXT[id5]
+                        }
+                    }
+                    ELEMENT[id6] occurrences matches {0..1} matches {
+                        value matches {
+                            DV_TEXT[id7]
                         }
                     }
                 }
@@ -291,19 +298,19 @@ fn person_wrong(rm_version: &str) -> Value {
     body
 }
 
-/// An `ITEM_TREE[id3]` holding the `id4` label `value`, or no label.
+/// An `ITEM_TREE[id3]` holding an `id6` note and the `id4` label `value`, or no
+/// label. The note keeps `items` there, so that the label is asked for.
 fn label_tree(label: Option<Value>) -> Value {
-    let items: Vec<Value> = label
-        .into_iter()
-        .map(|value| {
-            json!({
-                "_type": "ELEMENT",
-                "name": text("Label"),
-                "archetype_node_id": "id4",
-                "value": value
-            })
+    let element = |name: &str, id: &str, value: Value| {
+        json!({
+            "_type": "ELEMENT",
+            "name": text(name),
+            "archetype_node_id": id,
+            "value": value
         })
-        .collect();
+    };
+    let mut items = vec![element("Note", "id6", text("Synthetic"))];
+    items.extend(label.map(|value| element("Label", "id4", value)));
     json!({
         "_type": "ITEM_TREE",
         "name": text("Items"),

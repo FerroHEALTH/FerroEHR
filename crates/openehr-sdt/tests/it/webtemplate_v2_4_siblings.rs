@@ -280,12 +280,20 @@ fn a_composition_holding_both_named_siblings_validates() {
 /// a slot of one, though each is mandatory and no name tells them apart.
 #[test]
 fn either_of_two_overlays_fills_a_slot_of_one() {
-    let slot = COMPOSITION.replacen(
-        "SECTION[at0002] occurrences matches {0..*}",
-        "SECTION[at0002] occurrences matches {1..1}",
-        1,
-    );
-    assert_ne!(slot, COMPOSITION, "the slot takes one");
+    let mut slot = COMPOSITION.to_owned();
+    for (stated, wanted) in [
+        (
+            "content matches {",
+            "content cardinality matches {0..*; unordered} matches {",
+        ),
+        (
+            "SECTION[at0002] occurrences matches {0..*}",
+            "SECTION[at0002] occurrences matches {1..1}",
+        ),
+    ] {
+        assert!(slot.contains(stated), "{stated}");
+        slot = slot.replacen(stated, wanted, 1);
+    }
     let fixed = |name: &str| {
         format!(
             " matches {{

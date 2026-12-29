@@ -155,8 +155,12 @@ fn element((name, magnitude): (&str, i64)) -> Value {
     })
 }
 
-/// Gives each event of `record` the elements `held`.
+/// Gives each event of `record` the elements `held`, and leaves the example one
+/// entry.
 fn set_elements(record: &mut Value, held: &[(&str, i64)]) {
+    if let Some(entries) = record["content"].as_array_mut() {
+        entries.truncate(1);
+    }
     let events = record
         .pointer_mut("/content/0/data/events")
         .and_then(Value::as_array_mut)
