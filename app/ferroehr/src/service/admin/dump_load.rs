@@ -97,6 +97,7 @@ use crate::system_log::event::EventActionCode;
 use crate::versioning::Kind;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::object_version_id::{TreeId, object_version_id};
+use crate::versioning::profile::released_composition;
 use crate::versioning::wire::{OriginalVersionParts, build_original_version, contribution_ref};
 
 /// Lifecycle-state code of a logically-deleted version (RM common master06
@@ -819,17 +820,21 @@ fn original_version_envelope(
     Ok(ov)
 }
 
+/// The `ORIGINAL_VERSION` of a COMPOSITION only the released RM generation defines.
+type ReleasedVersion = openehr_rm::v1_1::common::change_control::original_version::OriginalVersion<
+    openehr_rm::v1_1::composition::composition::Composition,
+>;
+
 /// Serialize an `ORIGINAL_VERSION` envelope as a canonical-XML document under
-/// the published `<version>` root, typed on the versioned object's payload
-/// class `T`.
+/// the published `<version>` root, typed as the `ORIGINAL_VERSION` class `T`.
 ///
 /// # Errors
 /// [`ServiceError::Internal`] when the envelope does not read back as a typed
-/// `ORIGINAL_VERSION<T>`, or the XML writer fails.
+/// `T`, or the XML writer fails.
 fn version_document_of<T: DeserializeOwned + ToXml>(
     envelope: &Value,
 ) -> Result<String, ServiceError> {
-    let typed: OriginalVersion<T> = openehr_its::json::from_canonical_value(envelope)
+    let typed: T = openehr_its::json::from_canonical_value(envelope)
         .map_err(|e| ServiceError::internal("typing the ORIGINAL_VERSION", e))?;
     openehr_its::xml::runtime::to_xml_declared(
         &typed,
@@ -851,16 +856,20 @@ fn version_document_of<T: DeserializeOwned + ToXml>(
 /// [`ServiceError::Internal`] on an unknown kind or a codec failure.
 fn version_document(kind: &str, envelope: &Value) -> Result<String, ServiceError> {
     match kind {
-        "COMPOSITION" => version_document_of::<Composition>(envelope),
-        "EHR_STATUS" => version_document_of::<EhrStatus>(envelope),
-        "EHR_ACCESS" => version_document_of::<EhrAccess>(envelope),
-        "FOLDER" => version_document_of::<Folder>(envelope),
-        "PERSON" => version_document_of::<Person>(envelope),
-        "ORGANISATION" => version_document_of::<Organisation>(envelope),
-        "GROUP" => version_document_of::<Group>(envelope),
-        "AGENT" => version_document_of::<Agent>(envelope),
-        "ROLE" => version_document_of::<Role>(envelope),
-        "PARTY_RELATIONSHIP" => version_document_of::<PartyRelationship>(envelope),
+        "COMPOSITION" => version_document_of::<OriginalVersion<Composition>>(envelope)
+            // NOTE: RM integration, SPECRM-18, a stored COMPOSITION may be one of RM 1.1.0 alone.
+            .or_else(|refused| {
+                version_document_of::<ReleasedVersion>(envelope).map_err(|_released| refused)
+            }),
+        "EHR_STATUS" => version_document_of::<OriginalVersion<EhrStatus>>(envelope),
+        "EHR_ACCESS" => version_document_of::<OriginalVersion<EhrAccess>>(envelope),
+        "FOLDER" => version_document_of::<OriginalVersion<Folder>>(envelope),
+        "PERSON" => version_document_of::<OriginalVersion<Person>>(envelope),
+        "ORGANISATION" => version_document_of::<OriginalVersion<Organisation>>(envelope),
+        "GROUP" => version_document_of::<OriginalVersion<Group>>(envelope),
+        "AGENT" => version_document_of::<OriginalVersion<Agent>>(envelope),
+        "ROLE" => version_document_of::<OriginalVersion<Role>>(envelope),
+        "PARTY_RELATIONSHIP" => version_document_of::<OriginalVersion<PartyRelationship>>(envelope),
         other => Err(ServiceError::exception(format!(
             "no canonical-XML payload type for versioned-object kind {other}"
         ))),
@@ -899,7 +908,13 @@ fn version_payload_of<T: FromXml + Serialize>(xml: &str) -> Result<Value, Versio
 /// [`VersionPayloadError`].
 fn version_payload(kind: &str, xml: &str) -> Result<Value, VersionPayloadError> {
     match kind {
-        "COMPOSITION" => version_payload_of::<Composition>(xml),
+        "COMPOSITION" => version_payload_of::<Composition>(xml).or_else(|refused| {
+            let Ok(released) = openehr_its::xml::runtime::from_xml::<ReleasedVersion>(xml) else {
+                return Err(refused);
+            };
+            let data = released.data.ok_or(VersionPayloadError::NoData)?;
+            Ok(openehr_its::json::to_canonical_value(&data))
+        }),
         "EHR_STATUS" => version_payload_of::<EhrStatus>(xml),
         "EHR_ACCESS" => version_payload_of::<EhrAccess>(xml),
         "FOLDER" => version_payload_of::<Folder>(xml),
@@ -971,8 +986,10 @@ fn externalize_versions(
         // NOTE: ITS-REST overview, XML Format: a document conforms to the published XSDs, which a
         // draft typed RM does not read cannot, so it stays inline in its record.
         if crate::versioning::lifecycle::state::may_lack_values(&v.lifecycle_state)
-            && !Kind::from_type(&v.kind)
-                .is_some_and(|kind| crate::versioning::body::reads(kind, &v.body))
+            && !Kind::from_type(&v.kind).is_some_and(|kind| {
+                crate::versioning::body::reads(kind, &v.body)
+                    || (kind == Kind::Composition && released_composition(&v.body).is_ok())
+            })
         {
             continue;
         }

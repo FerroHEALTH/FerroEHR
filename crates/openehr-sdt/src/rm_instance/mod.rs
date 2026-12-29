@@ -198,6 +198,26 @@ pub fn validate_rm_and_terminology_typed_visiting<
     ))
 }
 
+/// [`validate_rm_and_terminology_typed`] over a resource of the released RM
+/// generation, judged by the invariants and code slots of that generation.
+#[must_use]
+pub fn validate_rm_and_terminology_released<T: openehr_rm::v1_1::validate::tree::Walk + ?Sized>(
+    root: &T,
+) -> Vec<ValidationMessage> {
+    use openehr_rm::v1_1::validate::tree::{TreeKind, validate_tree};
+    validate_tree(root)
+        .into_iter()
+        .map(|v| ValidationMessage {
+            path: v.path,
+            message: v.message,
+            kind: match v.kind {
+                TreeKind::Invariant => ValidationKind::Invariant,
+                TreeKind::Terminology => ValidationKind::Terminology,
+            },
+        })
+        .collect()
+}
+
 /// The typed passes' violations as validation messages.
 fn messages(
     violations: Vec<openehr_rm::v1_2::validate::tree::TreeViolation>,

@@ -29,16 +29,17 @@ use futures::StreamExt;
 use openehr_base::validate::InvariantViolation;
 use openehr_sdt::flat::validation;
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
-use openehr_sdt::rm_instance;
 use serde_json::Value;
 use sqlx::PgConnection;
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
+use crate::config::profile::SpecProfile;
 use crate::cpu_pool::{self, CpuPoolError};
 use crate::error::ServiceError;
 use crate::ids::VoId;
 use crate::service::FerroEhrService;
+use crate::service::ehr::validation::canonical_composition_messages;
 use crate::versioning::Kind;
 use crate::versioning::import::{ImportContainer, ImportVersion};
 use crate::versioning::lifecycle::state;
@@ -72,6 +73,8 @@ struct Job {
     data: Arc<Value>,
     /// Whether it is `553|incomplete|`, whose lower bounds are relaxed.
     incomplete: bool,
+    /// The specification generations this server runs.
+    profile: SpecProfile,
     /// The template it names, `None` when it names none.
     template: Option<(String, Arc<WebTemplate>)>,
     /// Why no terminology server is asked for a code of a bound value set.
@@ -81,11 +84,7 @@ struct Job {
 impl Job {
     /// The version with what the check of a commit finds in it.
     fn checked(mut self) -> NoticedVersion {
-        let mut found = if self.incomplete {
-            rm_instance::validate_rm_and_terminology_incomplete_as(&self.data, "COMPOSITION")
-        } else {
-            rm_instance::validate_rm_and_terminology(&self.data, "COMPOSITION")
-        };
+        let mut found = canonical_composition_messages(self.profile, &self.data, self.incomplete);
         let mut notices = Vec::new();
         if let Some((_, template)) = &self.template {
             let conformance = if self.incomplete {
@@ -257,6 +256,7 @@ impl FerroEhrService {
                 version: noticed(vo_id, version, Vec::new()),
                 data: Arc::clone(&version.data),
                 incomplete: state::may_lack_values(&version.lifecycle_state),
+                profile: self.spec_profile,
                 template,
                 unasked,
             });

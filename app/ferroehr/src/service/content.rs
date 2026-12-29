@@ -34,6 +34,9 @@ pub enum Content<T> {
     /// The canonical value of a draft the strict reader refuses. A write in a
     /// lifecycle state that demands every value is refused for it.
     Lacking(Value),
+    /// The canonical value of a document that only the released RM generation
+    /// defines, read strictly by its classes under the `stable` profile.
+    Released(Value),
 }
 
 /// Names the form alone: the content is clinical.
@@ -42,6 +45,7 @@ impl<T> std::fmt::Debug for Content<T> {
         f.write_str(match self {
             Content::Read(_) => "Read(..)",
             Content::Lacking(_) => "Lacking(..)",
+            Content::Released(_) => "Released(..)",
         })
     }
 }
@@ -53,6 +57,7 @@ impl<T> Content<T> {
         match self {
             Content::Read(rm) => Content::Read(f(rm)),
             Content::Lacking(value) => Content::Lacking(value),
+            Content::Released(value) => Content::Released(value),
         }
     }
 }
@@ -67,7 +72,7 @@ impl Content<Composition> {
                 .as_ref()
                 .and_then(|details| details.template_id.as_ref())
                 .map(|id| id.value.as_str()),
-            Content::Lacking(value) => value
+            Content::Lacking(value) | Content::Released(value) => value
                 .pointer("/archetype_details/template_id/value")
                 .and_then(Value::as_str),
         }
@@ -78,7 +83,9 @@ impl Content<Composition> {
     pub fn uid(&self) -> Option<&str> {
         match self {
             Content::Read(rm) => rm.uid.as_ref().map(UidBasedId::value),
-            Content::Lacking(value) => value.pointer("/uid/value").and_then(Value::as_str),
+            Content::Lacking(value) | Content::Released(value) => {
+                value.pointer("/uid/value").and_then(Value::as_str)
+            }
         }
     }
 }
@@ -112,6 +119,7 @@ impl<T> WriteRequest<Content<T>> {
                 }
                 decoded(kind, value, incomplete)
             }
+            Content::Released(value) => Ok(Body::Canonical(value)),
         })
     }
 }

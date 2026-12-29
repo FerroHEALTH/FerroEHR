@@ -115,6 +115,8 @@ jobs:
         with:
           path: _site
           name: ${{ steps.name.outputs.artifact }}
+          # .well-known/security.txt (RFC 9116); the action leaves out dot files.
+          include-hidden-files: true
 
   # ── Deploy (main push or manual dispatch) ────────────────────────────────
   deploy:

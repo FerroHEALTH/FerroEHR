@@ -81,29 +81,23 @@ fn rm_party<Stable, Current>(
     profile: ferroehr::config::profile::SpecProfile,
 ) -> Result<Content<Current>, ApiError>
 where
-    Stable: serde::de::DeserializeOwned + serde::Serialize,
+    Stable: openehr_its::xml::runtime::FromXml + serde::de::DeserializeOwned + serde::Serialize,
     Current: openehr_its::xml::runtime::FromXml + serde::de::DeserializeOwned,
 {
-    let stable_json = profile == ferroehr::config::profile::SpecProfile::Stable
-        && matches!(
-            negotiate::content_type_format(h),
-            Some(negotiate::WireFormat::CanonicalJson)
-        );
-    if !stable_json {
+    if profile != ferroehr::config::profile::SpecProfile::Stable {
         return negotiate::decode::rm_content::<Current>(h, body, rm_type);
     }
-    let json = std::str::from_utf8(body)
-        .map_err(|e| ApiError::BadRequest(format!("body is not UTF-8: {e}")))?;
-    let _sender = openehr_base::omission::from_sender();
-    let released: Stable = match openehr_its::json::from_canonical_json(json) {
-        Ok(released) => released,
-        Err(e) => {
+    let read =
+        negotiate::decode::rm_content_of_profile::<Current, Stable>(h, body, rm_type, profile);
+    let mut value = match read {
+        Ok(Content::Released(value)) => value,
+        Err(refused) => {
             return released_draft(h, body, rm_type)
                 .map(Content::Lacking)
-                .ok_or_else(|| negotiate::decode::canonical_json_refusal(json, &e));
+                .ok_or(refused);
         }
+        read => return read,
     };
-    let mut value = openehr_its::json::to_canonical_value(&released);
     if let serde_json::Value::Object(map) = &mut value {
         map.remove("reverse_relationships");
     }

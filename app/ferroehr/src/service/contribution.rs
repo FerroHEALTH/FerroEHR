@@ -618,7 +618,8 @@ async fn accept_content(
         if incomplete && !signed {
             name_classes(&mut data, kind.as_str());
         }
-        let typed = decode_member(kind, &data, incomplete).map_err(|e| e.for_member(index))?;
+        let typed = decode_member(kind, &data, incomplete, cx.spec_profile)
+            .map_err(|e| e.for_member(index))?;
         let checked = match (container, &typed) {
             (container, Some(typed)) => check_typed(cx, kind, container, typed).await,
             (Some(container), None) if kind.is_party() => cx

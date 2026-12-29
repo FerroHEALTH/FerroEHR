@@ -35,7 +35,7 @@ fn composition(name: &str, content: &Value) -> Value {
 }
 
 /// A COMPOSITION whose content both generation sets express.
-fn stable_clean_composition() -> Value {
+pub(crate) fn stable_clean_composition() -> Value {
     composition(
         "released surface",
         &json!([ {
@@ -48,7 +48,7 @@ fn stable_clean_composition() -> Value {
 
 /// A COMPOSITION whose content only the DEVELOPMENT generation set expresses
 /// (see the module docs: `GENERIC_ENTRY.data` as a `CLUSTER`).
-fn development_only_composition() -> Value {
+pub(crate) fn development_only_composition() -> Value {
     composition(
         "development surface",
         &json!([ {
@@ -80,13 +80,13 @@ async fn stamp(pool: &sqlx::PgPool, vo_id: VoId) -> Option<bool> {
 }
 
 /// A `stable`-profile service over the same database.
-fn stable_service(pool: &sqlx::PgPool) -> FerroEhrService {
+pub(crate) fn stable_service(pool: &sqlx::PgPool) -> FerroEhrService {
     FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(pool))
         .with_spec_profile(SpecProfile::Stable)
 }
 
 /// Commit one COMPOSITION into a fresh EHR under the DEVELOPMENT profile.
-async fn commit(svc: &FerroEhrService, body: &Value) -> (EhrId, VoId) {
+pub(crate) async fn commit(svc: &FerroEhrService, body: &Value) -> (EhrId, VoId) {
     let ehr_id = crate::fixtures::create_ehr(svc).await;
     let committed = svc
         .create_composition(ehr_id, uv(body, "249", None))

@@ -28,6 +28,7 @@ use openehr_its::rest::runtime::ApiError;
 use openehr_rm::prelude::Composition;
 
 use ferroehr::access_eval::alongside::Use;
+use ferroehr::config::profile::SpecProfile;
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::content::Content;
 use ferroehr::service::ehr::composition_read::{JudgedRead, VersionAhead};
@@ -65,6 +66,9 @@ const COMPOSITION_FORMATS: &[WireFormat] = &[
     WireFormat::Structured,
 ];
 
+/// The COMPOSITION of the released RM generation.
+type ReleasedComposition = openehr_rm::v1_1::composition::composition::Composition;
+
 /// Decode a COMPOSITION request body, a draft that lacks a mandatory value
 /// included, per its `Content-Type`: canonical JSON/XML through the RM decoder,
 /// FLAT/STRUCTURED through the Simplified-Formats adapter. A
@@ -76,11 +80,12 @@ async fn decode_composition_body(
     parts: &RequestParts,
 ) -> Result<Content<Composition>, RestError> {
     let (h, body) = (&parts.headers, &parts.body);
+    let profile = state.config().spec_profile;
     match negotiate::content_type_format(h) {
         Some(WireFormat::CanonicalJson | WireFormat::CanonicalXml) => {
             let decoded = match parts.composition.take() {
                 Some(kept) => Ok(kept),
-                None => canonical(h, body).await,
+                None => canonical(h, body, profile).await,
             };
             if matches!(decoded, Ok(Content::Read(_))) {
                 return decoded;
@@ -88,7 +93,7 @@ async fn decode_composition_body(
             // NOTE: our own design (#5955), a refusal names a position in the body, and only
             // typed RM takes spooled data, so a refused body and a draft are read as sent.
             match as_sent(parts) {
-                Some(sent) => canonical(h, &sent).await,
+                Some(sent) => canonical(h, &sent, profile).await,
                 None => decoded,
             }
         }
@@ -116,15 +121,15 @@ async fn decode_composition_body(
 pub(crate) async fn canonical(
     headers: &http::HeaderMap,
     body: &bytes::Bytes,
+    profile: SpecProfile,
 ) -> Result<Content<Composition>, RestError> {
     if body.len() >= ferroehr::cpu_pool::LARGE_BODY_BYTES {
-        decoded_on_the_pool(headers.clone(), body.clone()).await
+        decoded_on_the_pool(headers.clone(), body.clone(), profile).await
     } else {
-        Ok(negotiate::decode::rm_content::<Composition>(
-            headers,
-            body,
-            "COMPOSITION",
-        )?)
+        Ok(negotiate::decode::rm_content_of_profile::<
+            Composition,
+            ReleasedComposition,
+        >(headers, body, "COMPOSITION", profile)?)
     }
 }
 
@@ -151,10 +156,16 @@ const fn as_sent(_parts: &RequestParts) -> Option<bytes::Bytes> {
 pub(crate) async fn decoded_on_the_pool(
     headers: http::HeaderMap,
     body: bytes::Bytes,
+    profile: SpecProfile,
 ) -> Result<Content<Composition>, RestError> {
     ferroehr::db::acquire::release_held();
     let decoded = ferroehr::cpu_pool::run(move || {
-        negotiate::decode::rm_content::<Composition>(&headers, &body, "COMPOSITION")
+        negotiate::decode::rm_content_of_profile::<Composition, ReleasedComposition>(
+            &headers,
+            &body,
+            "COMPOSITION",
+            profile,
+        )
     })
     .await
     .map_err(|e| {

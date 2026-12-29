@@ -34,6 +34,7 @@ use openehr_its::rest::generated::ehr::NewContribution;
 use openehr_its::rest::runtime::ApiError;
 use openehr_rm::prelude::Composition;
 
+use ferroehr::config::profile::SpecProfile;
 use ferroehr::service::content::Content;
 
 use crate::negotiate;
@@ -178,6 +179,18 @@ pub(crate) async fn composition_from_simplified(
             submitted_composition_from_tree(&tree, &wt, &now)
                 .map(Content::Lacking)
                 .map_err(|e| flat_input_err(&e))
+        }
+        Err(e) if state.config().spec_profile == SpecProfile::Stable => {
+            submitted_composition_from_tree(&tree, &wt, &now)
+                .ok()
+                .and_then(|value| {
+                    openehr_its::json::from_canonical_value::<
+                        openehr_rm::v1_1::composition::composition::Composition,
+                    >(&value)
+                    .ok()
+                })
+                .map(|rm| Content::Released(openehr_its::json::to_canonical_value(&rm)))
+                .ok_or_else(|| flat_input_err(&e))
         }
         Err(e) => Err(flat_input_err(&e)),
     }

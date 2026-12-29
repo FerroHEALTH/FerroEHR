@@ -26,12 +26,15 @@ use openehr_base::validate::InvariantViolation;
 use serde_json::Value;
 
 use super::kind_rules::{validate_ehr_status, validate_folder};
+use crate::config::profile::SpecProfile;
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
 use crate::telemetry::stage::{self, Stage};
 use crate::versioning::Kind;
 use crate::versioning::notice::Notice;
+use crate::versioning::profile::{only_released, read_as_released};
 use openehr_rm::prelude::Composition;
+use openehr_sdt::rm_instance::{ValidationKind, ValidationMessage};
 
 /// The instance size, in JSON nodes, above which the COMPOSITION validation
 /// passes hand their worker off before running.
@@ -164,11 +167,8 @@ impl FerroEhrService {
                 })
             }
             Submitted::Typed(typed) => rm_instance::validate_rm_and_terminology_typed(typed),
-            Submitted::Canonical(value) if incomplete => {
-                rm_instance::validate_rm_and_terminology_incomplete_as(value, "COMPOSITION")
-            }
             Submitted::Canonical(value) => {
-                rm_instance::validate_rm_and_terminology(value, "COMPOSITION")
+                canonical_composition_messages(self.spec_profile, value, incomplete)
             }
         });
         crate::privacy::PrivacyPolicy::refuse(parties)?;
@@ -298,6 +298,56 @@ impl FerroEhrService {
                 .map(|()| Vec::new()),
         }
     }
+}
+
+/// Runs the template-independent passes over the canonical value of a
+/// COMPOSITION, by the classes of the release `profile` runs.
+///
+/// Content that only the released generation defines is judged by its classes
+/// under `stable`; under `development` it is a violation that names the release.
+/// What an import kept of the later one is a violation under `stable`.
+pub(in crate::service) fn canonical_composition_messages(
+    profile: SpecProfile,
+    value: &Value,
+    incomplete: bool,
+) -> Vec<ValidationMessage> {
+    use openehr_sdt::rm_instance;
+    let mut messages = if incomplete {
+        rm_instance::validate_rm_and_terminology_incomplete_as(value, "COMPOSITION")
+    } else {
+        rm_instance::validate_rm_and_terminology(value, "COMPOSITION")
+    };
+    let of_the_release = |message| ValidationMessage {
+        path: "/".to_owned(),
+        message,
+        kind: ValidationKind::WrongType,
+    };
+    let released = if messages.is_empty() {
+        None
+    } else {
+        only_released(value, incomplete)
+    };
+    match (released, profile) {
+        (Some(rm), SpecProfile::Stable) => {
+            return rm_instance::validate_rm_and_terminology_released(&rm);
+        }
+        (Some(_), SpecProfile::Development) => {
+            messages.push(of_the_release(
+                profile.refuses_release(SpecProfile::Stable.rm()),
+            ));
+        }
+        (None, SpecProfile::Stable) if messages.is_empty() => {
+            if let Err(later) = read_as_released(Kind::Composition, value) {
+                messages.push(of_the_release(format!(
+                    "the active spec_profile `{}` (RM {}) does not define this content: {later}",
+                    profile.as_str(),
+                    profile.rm().spec_version()
+                )));
+            }
+        }
+        (None, _) => {}
+    }
+    messages
 }
 
 /// Runs the template-independent RM invariant and openEHR terminology passes

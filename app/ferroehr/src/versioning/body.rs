@@ -32,9 +32,11 @@ use serde::{Serialize, Serializer};
 use serde_json::Value;
 
 use super::Kind;
-use crate::error::ServiceError;
+use crate::config::profile::SpecProfile;
+use crate::error::{ServiceError, Violation};
 use crate::storage::render::index::Rendered;
 use crate::telemetry::stage::{self, Stage};
+use crate::versioning::profile::{only_released, released_composition};
 use crate::versioning::stated::stated_template;
 
 /// The content of a create or a modify. It has no `Debug`: it is clinical
@@ -360,29 +362,52 @@ impl Body {
 /// The strict canonical-JSON door over a raw commit member's `data`: its
 /// typed RM, which the member is validated over.
 ///
-/// The generated envelope leaves a CONTRIBUTION member's `data` raw (the
-/// `NewContribution<Value>` instantiation keeps the bytes the signature
-/// covers), so the payload runs the same typed door every direct commit route
-/// passes through: content that cannot be converted to
+/// The generated envelope leaves a CONTRIBUTION member's `data` raw (its
+/// signature covers those bytes), so the payload runs the typed door of every
+/// direct commit route: content that cannot be converted to
 /// its RM resource is the 400 row (ITS-REST overview `Requests_and_responses.md`
 /// §HTTP status codes). A `553|incomplete|` commit skips it, the generated
 /// types making mandatory attributes structural where RM common master06
 /// §Incomplete Content lifts those bounds.
 ///
+/// Content only RM 1.1.0 defines is read under `stable` and refused with that
+/// release named under `development` ([`crate::versioning::profile`]).
+///
 /// # Errors
-/// [`ServiceError::BadRequest`] when the strict reader refuses the payload.
+/// [`ServiceError::BadRequest`] or [`ServiceError::Unprocessable`] when the
+/// strict reader refuses the payload ([`ServiceError::canonical_decode`]).
 pub(crate) fn decode_member(
     kind: Kind,
     data: &Value,
     incomplete: bool,
+    profile: SpecProfile,
 ) -> Result<Option<Body>, ServiceError> {
     if incomplete {
         return Ok(None);
     }
     let _sender = openehr_base::omission::from_sender();
-    read_member(kind, data)
-        .map(Some)
-        .map_err(|e| ServiceError::canonical_decode(data, e))
+    let refused = match read_member(kind, data) {
+        Ok(body) => return Ok(Some(body)),
+        Err(refused) if kind != Kind::Composition => {
+            return Err(ServiceError::canonical_decode(data, refused));
+        }
+        Err(refused) => refused,
+    };
+    match (released_composition(data), profile) {
+        (Ok(rm), SpecProfile::Stable) => Ok(Some(Body::Canonical(
+            openehr_its::json::to_canonical_value(&rm),
+        ))),
+        (Err(released), SpecProfile::Stable) => Err(ServiceError::canonical_decode(data, released)),
+        (Err(_), SpecProfile::Development) => Err(ServiceError::canonical_decode(data, refused)),
+        (Ok(_), SpecProfile::Development) => Err(ServiceError::content_invalid(
+            Violation::new(format!(
+                "content does not satisfy the RM: {refused}; {}",
+                profile.refuses_release(SpecProfile::Stable.rm())
+            ))
+            .with_decode_failure(&refused)
+            .with_source(refused),
+        )),
+    }
 }
 
 /// [`decode_member`] over a member's canonical-JSON text, with no JSON value
@@ -471,7 +496,11 @@ pub(crate) fn lacks_values(stored: &Value) -> bool {
     else {
         return false;
     };
-    !reads(kind, content) && reads(kind, &completed(kind.as_str(), content))
+    !reads(kind, content)
+        && (reads(kind, &completed(kind.as_str(), content))
+            || (kind == Kind::Composition
+                && released_composition(content).is_err()
+                && only_released(content, true).is_some()))
 }
 
 /// The body a server-built write of `kind` commits from its canonical value
