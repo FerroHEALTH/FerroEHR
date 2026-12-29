@@ -185,23 +185,6 @@ pub async fn existence(
     .await?)
 }
 
-/// Those of `ehr_ids` that were erased here and are not in the store, with when.
-///
-/// # Errors
-/// [`StorageError::Database`] on a driver failure.
-pub async fn erased_ehrs(
-    conn: &mut PgConnection,
-    ehr_ids: &[EhrId],
-) -> Result<BTreeMap<Uuid, jiff::Timestamp>, StorageError> {
-    erased(
-        conn,
-        "SELECT d.ehr_id, d.deleted_at FROM ehr_deletion d WHERE d.ehr_id = ANY($1) \
-         AND NOT EXISTS (SELECT 1 FROM ehr e WHERE e.id = d.ehr_id)",
-        ehr_ids.iter().map(|id| id.0).collect(),
-    )
-    .await
-}
-
 /// Those of `vo_ids`, parties and relationships, that were erased here and are not in
 /// the store, with when.
 ///
@@ -211,23 +194,13 @@ pub async fn erased_parties(
     conn: &mut PgConnection,
     vo_ids: &[VoId],
 ) -> Result<BTreeMap<Uuid, jiff::Timestamp>, StorageError> {
-    erased(
-        conn,
+    let rows: Vec<(Uuid, jiff_sqlx::Timestamp)> = sqlx::query_as(
         "SELECT d.vo_id, d.deleted_at FROM party_deletion d WHERE d.vo_id = ANY($1) \
          AND NOT EXISTS (SELECT 1 FROM vo_head h WHERE h.vo_id = d.vo_id)",
-        vo_ids.iter().map(|id| id.0).collect(),
     )
-    .await
-}
-
-/// The rows of `sql` for `ids`: an id and when it was erased.
-async fn erased(
-    conn: &mut PgConnection,
-    sql: &'static str,
-    ids: Vec<Uuid>,
-) -> Result<BTreeMap<Uuid, jiff::Timestamp>, StorageError> {
-    let rows: Vec<(Uuid, jiff_sqlx::Timestamp)> =
-        sqlx::query_as(sql).bind(ids).fetch_all(conn).await?;
+    .bind(vo_ids)
+    .fetch_all(conn)
+    .await?;
     Ok(rows
         .into_iter()
         .map(|(id, at)| (id, at.to_jiff()))
@@ -246,6 +219,24 @@ pub async fn erased_id(conn: &mut PgConnection, ehr_id: EhrId) -> Result<bool, S
          AND e.time_created < d.deleted_at))",
     )
     .bind(ehr_id)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Whether the store holds the party or the relationship `vo_id`, and when it was erased
+/// here, if it was.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn party_existence(
+    conn: &mut PgConnection,
+    vo_id: VoId,
+) -> Result<(bool, Option<jiff_sqlx::Timestamp>), StorageError> {
+    Ok(sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM version WHERE vo_id = $1 AND ehr_id IS NULL), \
+                (SELECT d.deleted_at FROM party_deletion d WHERE d.vo_id = $1)",
+    )
+    .bind(vo_id)
     .fetch_one(conn)
     .await?)
 }

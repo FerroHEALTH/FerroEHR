@@ -83,7 +83,9 @@ use crate::error::ServiceError;
 use crate::error::refusal::{ArchiveDefect, Clash, Malformed, Refusal};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
-use crate::service::admin::dump_load::prepared_load::{BROUGHT_BACK, Loaded, PreparedLoad};
+use crate::service::admin::dump_load::prepared_load::{
+    BROUGHT_BACK, Loaded, PreparedLoad, Standing,
+};
 use crate::service::admin::dump_load::waves::Wave;
 use crate::service::admin::types::{
     CompressionFormat, DumpLoadFailReport, ExportFormat, ExportSpec,
@@ -1189,8 +1191,8 @@ impl FerroEhrService {
     /// where the record is skipped rather than loaded.
     ///
     /// A loaded one is reported too when it names a party that nobody holds;
-    /// `archived` are the parties of the archive. One that is `brought_back` was
-    /// erased here, which its access record says.
+    /// `archived` are the parties of the archive. One erased here is brought back, which
+    /// its access record says.
     ///
     /// A record is skipped — reported, never fatal, so the rest of the archive
     /// still loads — when its EHR id is already taken ("import EHRs with
@@ -1201,11 +1203,11 @@ impl FerroEhrService {
     /// and its transaction is rolled back).
     ///
     /// # Errors
-    /// The storage errors of the existence check and the load itself.
+    /// The storage errors of the load itself.
     async fn load_ehr_record(
         &self,
         archive: &mut ArchiveReader,
-        (mut record, brought_back): (EhrRecord, bool),
+        (mut record, standing): (EhrRecord, Standing),
         format: ExportFormat,
         archived: &BTreeSet<Uuid>,
     ) -> Result<Option<DumpLoadFailReport>, ServiceError> {
@@ -1218,7 +1220,7 @@ impl FerroEhrService {
                 error: Some(error),
             }))
         };
-        if crate::storage::ehr_repo::ehr_exists(&mut *acquire(&self.pool).await?, ehr_id).await? {
+        if standing == Standing::Held {
             return report("an EHR with this id already exists".to_owned());
         }
         // `openehr_canonical_xml`: pull each version's payload out of its
@@ -1239,6 +1241,7 @@ impl FerroEhrService {
             &record.audits,
             &record.attestations,
         );
+        let brought_back = matches!(standing, Standing::Erased(_));
         match self.load_one_ehr(record, brought_back).await {
             Ok(()) => {
                 self.missing_parties(("EHR", ehr_id.0), &named, archived)

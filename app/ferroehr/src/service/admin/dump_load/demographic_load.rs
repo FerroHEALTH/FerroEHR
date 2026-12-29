@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 
 use uuid::Uuid;
 
-use super::prepared_load::BROUGHT_BACK;
+use super::prepared_load::{BROUGHT_BACK, Standing};
 use super::{
     ArchiveReader, DemographicCommons, DemographicRecord, load_versions, references, refusals,
     resolve_demographic_documents,
@@ -23,17 +23,15 @@ use crate::service::admin::types::{DumpLoadFailReport, ExportFormat};
 use crate::storage::dump_repo;
 use crate::storage::dump_repo::write::StoredAudit;
 use crate::storage::{erasure, withdrawal_note};
-use crate::system_log::event::{
-    AccessDomain, AuditEvent, EventActionCode, EventOutcome, ObjectClass,
-};
+use crate::system_log::event::EventOutcome;
 
 impl FerroEhrService {
     /// Loads one archived demographic record, returning the per-entity failure
     /// report where the record is skipped rather than loaded.
     ///
     /// A loaded one is reported too when it names a party that nobody holds;
-    /// `archived` are the parties of the archive. One that is `brought_back` was
-    /// erased here, which its access record says.
+    /// `archived` are the parties of the archive. One erased here is brought back, which
+    /// its access record says.
     ///
     /// A duplicate container id, an unreadable canonical-XML payload and a
     /// care relationship the access policy's bounds refuse are per-entity
@@ -44,7 +42,7 @@ impl FerroEhrService {
     pub(super) async fn load_demographic_record(
         &self,
         archive: &mut ArchiveReader,
-        (mut record, brought_back): (DemographicRecord, bool),
+        (mut record, standing): (DemographicRecord, Standing),
         format: ExportFormat,
         archived: &BTreeSet<Uuid>,
     ) -> Result<Option<DumpLoadFailReport>, ServiceError> {
@@ -57,9 +55,7 @@ impl FerroEhrService {
                 error: Some(error),
             }))
         };
-        if dump_repo::read::demographic_container_exists(&self.demographic_pool, record.vo_id)
-            .await?
-        {
+        if standing == Standing::Held {
             let error = "a demographic container with this id already exists";
             return report(&record.kind, error.to_owned());
         }
@@ -78,6 +74,7 @@ impl FerroEhrService {
             &record.audits,
             &record.attestations,
         );
+        let brought_back = matches!(standing, Standing::Erased(_));
         match self.load_one_demographic(record, brought_back).await {
             Ok(()) => {
                 self.missing_parties((&kind, record_id.0), &named, archived)
@@ -131,13 +128,7 @@ impl FerroEhrService {
         reindex_loaded(&mut tx, &self.binding, &policy, &record.kind, record.vo_id).await?;
         let mut records = Vec::new();
         if brought_back {
-            let (action, class) = (EventActionCode::Create, ObjectClass::Demographic);
-            let mut event = AuditEvent::new(action, class, EventOutcome::Success);
-            event.domain = AccessDomain::Demographic;
-            event.object_id = Some(format!("{BROUGHT_BACK}:{}", record.vo_id));
-            event.result_count = Some(1);
-            self.stamp_committer(&mut event);
-            records.push(event);
+            records.push(self.party_record(BROUGHT_BACK, record.vo_id, EventOutcome::Success));
         }
         self.commit_act_recorded(tx, records).await?;
         Ok(())

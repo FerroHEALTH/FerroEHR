@@ -60,6 +60,28 @@ pub struct Loaded {
     pub brought_back: BTreeSet<Uuid>,
 }
 
+/// How a record of the archive stands here when its turn comes. One that is not here
+/// cannot be erased any more, so what was read then holds until it is stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Standing {
+    /// The store holds it.
+    Held,
+    /// It was erased here at this time and is not here.
+    Erased(jiff::Timestamp),
+    /// The store knows nothing of it.
+    Unknown,
+}
+
+impl From<(bool, Option<jiff_sqlx::Timestamp>)> for Standing {
+    fn from(read: (bool, Option<jiff_sqlx::Timestamp>)) -> Self {
+        match read {
+            (true, _) => Self::Held,
+            (false, Some(at)) => Self::Erased(at.to_jiff()),
+            (false, None) => Self::Unknown,
+        }
+    }
+}
+
 /// The register name the access record of a load that brings an erased record back
 /// carries.
 pub(super) const BROUGHT_BACK: &str = "erased-record-loaded";

@@ -372,9 +372,16 @@ impl FerroEhrService {
         if parties.is_empty() {
             return Ok(());
         }
+        let named: Vec<VoId> = parties.iter().map(|party| party.vo_id).collect();
         let mut conn = self.recorded_conn(&self.demographic_pool).await?;
         let mut tx = conn.begin().await?;
-        commit_demographic_import(&mut tx, signing, &self.privacy, audit, parties).await?;
+        let landed =
+            commit_demographic_import(&mut tx, signing, &self.privacy, audit, parties).await;
+        if let Err(refused) = landed {
+            drop(tx);
+            drop(conn);
+            return Err(self.party_refused(&named, refused).await);
+        }
         self.commit_act_recorded(tx, Vec::new()).await?;
         Ok(())
     }
