@@ -53,13 +53,30 @@ How to move a running deployment to a new release, and how long a release is sup
   cannot answer in 30 seconds ends with its error page, where it had 60, and
   the limit is no setting any more: the viewer refuses a file that names
   `[server] request_timeout`.
-- **A migration runs without a time limit.** The server applies its migrations
-  over a connection of its own when it starts. That connection has neither the
-  `[database] statement_timeout` nor a `lock_timeout`, so a long migration is
-  not cut off halfway, and one that waits behind a long transaction waits as
-  long as that transaction lasts. Set `lock_timeout` on the migrator role if
-  you need the wait bounded. Each migration file is one transaction, which
-  keeps its locks to its end.
+- **A migration runs without a time limit, and steps back from a lock it cannot have.**
+  The server applies its migrations over a connection of its own when it starts, without
+  the `[database] statement_timeout`, so a long migration is not cut off halfway. Each
+  migration file is one transaction, which keeps its locks to its end.
+  - **It waits for a lock.** When a transaction of another session holds a table that a
+    file alters, the file waits two seconds for the lock and steps back, so that the reads
+    and writes behind it go on. It tries again once that transaction has ended. The log
+    names the table, and the process id, the application and the age of that transaction;
+    the age needs `pg_read_all_stats` on the migrator role.
+  - **It gives up after five minutes**, counted for each file from its first refusal. The
+    start ends with exit status `75`. Nothing of that file is applied, and the files before
+    it stay. End the transaction or wait for it, and start again.
+  - **It holds a lock.** A file that rewrites a table or builds an index keeps others
+    waiting until it is done, minutes on a large store. Every 30 seconds the log says which
+    file runs, for how long, and on which tables reads or writes wait.
+
+  Who serves meanwhile depends on your installation. Where servers of the earlier release
+  still run, they go on. Do not restart one: once a file is applied, an earlier release
+  refuses to start on that store, so go forward and not back. With one server that applies
+  its own migrations, as in the quickstart Compose file, nobody is served until they are
+  done, and after a `75` Compose starts it again until the transaction has ended.
+
+  A `lock_timeout` you set on the migrator role or its DSN takes the place of the two
+  seconds, and `0` there waits without a limit.
 - **Plan for the migrations of v6.0.0-rc16.** Its first start builds four
   indexes on the commit audits (clinical migration `0020`), three of them over
   every audit in the store. Until the migration ends, every commit to an EHR
@@ -300,8 +317,12 @@ How to move a running deployment to a new release, and how long a release is sup
   `template-*.c` stores a new archetype and gets `403` for one whose id is stored
   already. A script that loads its archetypes again at each start needs `template-*.cu`.
 - **Run no `pg_dump` while the server upgrades.** A dump holds a lock on every table
-  until it ends. The migrations `0033` and `0034` wait for it, and commits wait behind
-  them. Take the backup first, let it end, then start the new release.
+  until it ends, so a migration that alters one does not get its lock, and after five
+  minutes the start ends with `75`. The clinical migrations `0020` and `0028` and the
+  party migration `0030` first build an index, which a dump lets through and commits wait
+  for, and are refused at their last step: the build is lost and is done again after the
+  dump. Take the backup first and let it end. Pause the chart's backup CronJobs
+  (`backup.enabled`) or upgrade outside their hours, then start the new release.
 - **A long first start needs no longer startup probe.** `/health/liveness` answers
   `200` from the start of the boot, and `/health/readiness` answers `503` until the
   migrations and the steps above are done.
@@ -635,7 +656,7 @@ name and an OID has to wait when that OID is not registered in time.
 
    ```shell
    helm upgrade ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
-     --version 45.0.0-rc20 -n ferroehr -f my-values.yaml \
+     --version 45.0.0-rc20 -n ferroehr -f my-values.yaml --timeout 15m \
      --set bridge.replicaCount=1 \
      --set ferropix.image.digest=sha256:40c8835cac888e6f70ae731d96a3bd8e1a69ea546377a09e4101a4f0a14a4322
    ```

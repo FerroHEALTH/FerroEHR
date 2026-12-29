@@ -459,7 +459,7 @@ each one holds.
 | metrics.serviceMonitor.labels | object | `{}` | Extra labels, for the `serviceMonitorSelector` your Prometheus matches on. |
 | metrics.serviceMonitor.namespace | string | `""` | Namespace for the ServiceMonitor; empty = the release namespace. |
 | metrics.serviceMonitor.scrapeTimeout | string | `"10s"` | Per-scrape timeout. Must be shorter than the interval. |
-| migrations.job.activeDeadlineSeconds | int | `600` | Hard ceiling on the migration step; a migration blocked behind live traffic must fail the release rather than hang it. |
+| migrations.job.activeDeadlineSeconds | int | `600` | Hard ceiling on the migration step, all its retries included. It holds the five minutes a migration waits for a lock and leaves as long for the work; raise it for a large store, and `helm upgrade --timeout` above it. |
 | migrations.job.backoffLimit | int | `3` | Retries before the Job (and therefore the release) is declared failed. |
 | migrations.job.enabled | bool | `true` | Run the migrations as a pre-install/pre-upgrade hook Job under the migrator DSN. Off, something else has to run `ferroehr db migrate` before the server starts. It never runs with `database.singleCredential`. |
 | migrations.job.existingSecret | string | `""` | REQUIRED when enabled: an existing Secret holding the MIGRATOR DSN (`postgres://ferroehr_migrator:...@host:5432/ferroehr`). Deliberately a different credential from the `database.*` ones, which the serving pod holds. |

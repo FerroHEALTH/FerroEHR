@@ -1339,7 +1339,8 @@ bridge_seal_generation_gate
 # carries `before-hook-creation` alone, and with serviceAccount.create=false the
 # Job runs under the operator's named account and no hook account renders.
 # (2) Under the production overlay every relocated domain's migrator reaches the
-# Job, which is what prepares that cluster.
+# Job, which is what prepares that cluster. (3) A migration that gave up on a
+# lock (exit 75) fails the Job at once, under a deadline longer than its wait.
 migration_job_gate() {
   bold "── migration Job: its account and the databases it prepares ─"
   local values="${CHART_DIR}/values-production.yaml,${CI_DIR}/production-values.yaml" rendered missing=0 domain
@@ -1362,6 +1363,10 @@ migration_job_gate() {
     || { red "  the serving pod mounts a migrator's Secret: ${shared}"; missing=1; }
   [[ "$(yq -r 'select(.kind == "Job") | .spec.template.spec.volumes[] | select(.name == "migrator-secret") | .projected.sources | length' <<<"$rendered")" -eq 3 ]] \
     || { red "  the Job's migrator volume does not project three Secrets (the shared migrator and two domain migrators)"; missing=1; }
+  [[ "$(yq -o=json -I=0 'select(.kind == "Job") | .spec.podFailurePolicy.rules[] | select(.action == "FailJob") | .onExitCodes' <<<"$rendered")" == '{"containerName":"migrate","operator":"In","values":[75]}' ]] \
+    || { red "  exit 75 does not fail the Job: a second pod waits as long for the same lock and is cut off without a reason"; missing=1; }
+  [[ "$(yq -r 'select(.kind == "Job") | .spec.activeDeadlineSeconds' <<<"$rendered")" -gt 330 ]] \
+    || { red "  activeDeadlineSeconds ends the Job before a blocked migration can say why"; missing=1; }
   # With every domain in one database the Job needs one login, and gets no other.
   [[ "$(helm template "$RELEASE_NAME" "$CHART_DIR" -n "$NAMESPACE" -f "${CI_DIR}/default-values.yaml" \
     | yq -o=json -I=0 'select(.kind == "Job")' \
@@ -1375,7 +1380,7 @@ migration_job_gate() {
   [[ "$(yq -r 'select(.kind == "Job") | .spec.template.spec.serviceAccountName' <<<"$rendered")" == "operator-account" ]] \
     || { red "  with serviceAccount.create=false the Job does not run under serviceAccount.name"; missing=1; }
   if [[ "$missing" -eq 0 ]]; then
-    echo "  the hook account survives a failed hook, an operator account is used when named, and the Job holds all four migrators"
+    echo "  the hook account survives a failed hook, an operator account is used when named, the Job holds all four migrators, and exit 75 fails it at once"
   else
     FAIL=1
   fi

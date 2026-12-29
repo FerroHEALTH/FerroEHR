@@ -39,6 +39,7 @@ failure written to stderr with its whole cause:
 | `0` | The command did what it was asked. |
 | `1` | The command failed for any other reason: a database it cannot reach, a probe that reads unhealthy, a server that cannot serve. |
 | `2` | clap could not parse the command line. |
+| `75` | A schema migration could not have its lock within five minutes, because a transaction of another session holds the table (`EX_TEMPFAIL`). Nothing of it is applied. End that transaction, or start again later. |
 | `78` | The binary refuses its configuration (`EX_CONFIG` of `sysexits(3)`): an unknown or invalid key, a semantic rule the configuration breaks, an `[auth]` table with no mechanism, or a SCIM mapping it cannot serve. |
 
 An orchestrator can tell a configuration to fix from a failure to retry by the

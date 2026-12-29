@@ -73,15 +73,25 @@ spec:
          KEP-3329 (keps/sig-apps/3329-retriable-and-non-retriable-failures)
          marks this stable in v1.31, below the kubeVersion floor.
 
-         Deliberately no `onExitCodes` rule: `db migrate` exits non-zero for a
-         wrong DSN and for a database that is merely not up yet, and those want
-         opposite answers. Retrying the second is the whole point of
-         `backoffLimit`, and the first is bounded by `activeDeadlineSeconds`. */}}
+         Exit 75 is a migration that asked five minutes for a lock another
+         transaction holds. A second pod would ask as long again and be cut off
+         by `activeDeadlineSeconds`, whose DeadlineExceeded hides the reason, so
+         the Job fails at once and its condition names the exit code.
+
+         No rule for exit 1: `db migrate` ends with it for a wrong DSN and for a
+         database that is merely not up yet, and those want opposite answers.
+         Retrying the second is the whole point of `backoffLimit`, and the first
+         is bounded by `activeDeadlineSeconds`. */}}
   podFailurePolicy:
     rules:
       - action: Ignore
         onPodConditions:
           - type: DisruptionTarget
+      - action: FailJob
+        onExitCodes:
+          containerName: migrate
+          operator: In
+          values: [75]
   template:
     metadata:
       labels:
