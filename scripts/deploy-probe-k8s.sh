@@ -432,7 +432,7 @@ probes_k8s_production() {
   probe_done
 
   probe "P-K8S-PROD-BOOT" "working" "server" "#3692" \
-    "the chart's migration Job prepares three clusters on their own migrators, and values-production.yaml then boots under production with migrate = verify, its only gap plaintext_listener, accepted by name (the probe runs the in-instance index, so no merge of a patient index is missed)"
+    "the chart's migration Job prepares three clusters on their own migrators, and values-production.yaml then boots under production with migrate = verify, its only gaps plaintext_listener and withdrawals_not_kept, accepted by name (the probe runs the in-instance index, so no merge of a patient index is missed)"
   local -a helm_args=()
   local line
   while IFS= read -r line; do helm_args+=("$line"); done < <(k8s_prod_helm_args)
@@ -458,10 +458,10 @@ probes_k8s_production() {
       accepted="$(jq -r '.deployment.accepted | join(" ")' <<<"$report" 2>/dev/null)"
       assert_eq "production" "$(jq -r '.deployment.profile' <<<"$report" 2>/dev/null)" \
         "ferroehr report inside the running pod, over its live pools"
-      assert_eq "plaintext_listener" "$gaps" \
+      assert_eq "plaintext_listener withdrawals_not_kept" "$gaps" \
         "the measured gaps over three clusters: shared_cluster must not be among them"
-      assert_eq "plaintext_listener" "$accepted" \
-        "of the gaps the overlay accepts by name, exactly this one is open here"
+      assert_eq "plaintext_listener withdrawals_not_kept" "$accepted" \
+        "of the gaps the overlay accepts by name, exactly these two are open here"
     fi
   fi
   probe_done
@@ -554,7 +554,7 @@ probes_k8s_production() {
   elif ! kp rollout status "deploy/$K8S_PROD_RELEASE" --timeout=240s >/dev/null 2>&1; then
     probe_fail "a rolled-out Deployment on the four logins" "$(k8s_prod_newest_log | tail -6)"
   else
-    assert_eq "shared_cluster plaintext_listener" \
+    assert_eq "shared_cluster plaintext_listener withdrawals_not_kept" \
       "$(kp exec "deploy/$K8S_PROD_RELEASE" -c ferroehr -- /usr/local/bin/ferroehr report --output - 2>/dev/null \
         | jq -r '.deployment.gaps | join(" ")' 2>/dev/null)" \
       "neither shared_credential nor migrate_on_runtime_credential is open"
