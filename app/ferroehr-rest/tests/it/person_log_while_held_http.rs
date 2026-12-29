@@ -14,7 +14,7 @@
 use http::StatusCode;
 use serde_json::{Value, json};
 
-use crate::access_evaluator_http::{directive, naming};
+use crate::access_evaluator_http::{directive, naming, refusal};
 use crate::access_log_reads_http::{BASIC_CHILD, BASIC_PARENT, Fixture, entries, get, root};
 use crate::basic_person_records_http::{
     delay_register, inserted, log, object, only, prepared, summary,
@@ -111,6 +111,17 @@ async fn changes(fx: &Fixture, user: &str) -> Vec<Value> {
         matches!(action, Some("create" | "update" | "delete"))
     };
     entries(&page).into_iter().filter(change).cloned().collect()
+}
+
+/// The entries of the log of the record, as `user` reads it, of an access not granted.
+async fn ungranted(fx: &Fixture, user: &str) -> Vec<Value> {
+    let page = log(fx, &common::basic_credential(user), None).await;
+    let refused = |entry: &&Value| entry["outcome"]["result"]["value"] != json!("granted");
+    entries(&page)
+        .into_iter()
+        .filter(refused)
+        .cloned()
+        .collect()
 }
 
 /// The entry of a CONTRIBUTION of two documents reads the same before one of them is
@@ -260,6 +271,50 @@ async fn an_act_on_a_held_composition_waits_with_it() {
         assert!(naming_it(&fx, user, &vo).await.is_empty(), "{user}");
         assert_eq!(changes(&fx, user).await, *quiet, "{user}: held again");
     }
+}
+
+/// A release the access evaluator refuses is recorded by the composition, so the
+/// controller finds it by the id and the person does not read it while the hold lasts.
+#[tokio::test]
+async fn a_refused_release_is_recorded_by_the_composition() {
+    let fx = prepared().await;
+    delay_register(&fx, 0, BY_HAND).await;
+    let uid = inserted(&fx, &fx.ehr).await;
+    let vo = object(&uid).to_owned();
+    let professional = common::bound_person(&fx.pool, common::BASIC_LOGIN, "dr")
+        .await
+        .expect("the PERSON of the professional");
+    let consent = json!({ "applies_to": naming(professional) });
+    let settings = common::directive_settings(&[directive("consent", "deny", &consent)]);
+    let (status, body) = set_access(&fx, BASIC_CHILD, &fx.ehr, &settings).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    mark(&fx, &vo, true).await;
+    let mut quiet = Vec::new();
+    for user in READERS {
+        quiet.push(ungranted(&fx, user).await);
+    }
+
+    let release = format!(
+        "{EXT}/ehr/{}/versioned_composition/{vo}/access-delay/release",
+        fx.ehr
+    );
+    let empty = ("application/json", String::new());
+    let (status, body) = sent(&fx, ("POST", &release), "dr", None, empty).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(refusal(&body).0, json!("refused-consent-denied"), "{body}");
+
+    // The commit, the hold and the refused release.
+    let acts = controllers(&fx, &vo, 3).await;
+    let refused = |entry: &&Value| entry["outcome"]["result"]["value"] != json!("granted");
+    assert_eq!(acts.iter().filter(refused).count(), 1, "{acts:?}");
+    for (user, quiet) in READERS.into_iter().zip(&quiet) {
+        assert!(naming_it(&fx, user, &vo).await.is_empty(), "{user}");
+        assert_eq!(ungranted(&fx, user).await, *quiet, "{user}");
+    }
+
+    mark(&fx, &vo, false).await;
+    let shown = naming_it(&fx, BASIC_CHILD, &vo).await;
+    assert_eq!(shown.iter().filter(refused).count(), 1, "{shown:?}");
 }
 
 /// The person is answered alike for a held composition and for one that does not exist,

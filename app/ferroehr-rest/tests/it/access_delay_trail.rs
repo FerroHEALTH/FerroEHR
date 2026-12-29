@@ -411,16 +411,21 @@ async fn the_record_of_a_contribution_with_an_open_document_never_changes() {
     let ehr = ehr(&app).await;
     let uri = format!("{BASE}/ehr/{ehr}/contribution");
     let set = two_compositions(common::binding_service(&pool).basic_issuer(), "dr");
-    let json = Some(("application/json", set.to_string()));
-    let (status, body) = send(&app, "POST", &uri, json).await;
+    let request = common::req("POST", uri)
+        .auth(&common::basic_credential("dr"))
+        .json(set.to_string())
+        .build();
+    let (status, headers, body) = common::send(&app, request).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
-    let (id, members): (String, Vec<String>) = sqlx::query_as(
-        "SELECT contribution_id::text, array_agg(vo_id::text) FROM clinical.version \
-         GROUP BY contribution_id HAVING count(*) = 2",
+    let id = common::etag_uid(&headers);
+    let members: Vec<String> = sqlx::query_scalar(
+        "SELECT vo_id::text FROM clinical.version WHERE contribution_id = $1::uuid",
     )
-    .fetch_one(&pool)
+    .bind(&id)
+    .fetch_all(&pool)
     .await
-    .expect("the CONTRIBUTION of the commit");
+    .expect("the versions of the CONTRIBUTION");
+    assert_eq!(members.len(), 2, "{members:?}");
     stored(&pool, &id).await;
     assert_eq!(about(&app, "portal", &id).await, Vec::<String>::new());
 
@@ -550,11 +555,8 @@ async fn the_record_of_a_query_shows_the_person_no_summary_of_its_answer() {
     for told in summary {
         assert!(!held[0].contains(told), "{told}: {}", held[0]);
     }
-    let commit = trail(&app, "portal").await;
-    let commit = commit
-        .iter()
-        .map(Value::to_string)
-        .find(|record| record.contains(&vo));
+    let commit = about(&app, "portal", "composition_create").await;
+    let commit = commit.iter().find(|record| record.contains(&vo));
     let commit = commit.expect("the record of the document");
     assert!(
         commit.contains("\"ehds-category\""),
