@@ -354,6 +354,12 @@ How to move a running deployment to a new release, and how long a release is sup
 - **An upload that replaces an ADL 1.4 archetype asks for `u`.** A token with
   `template-*.c` stores a new archetype and gets `403` for one whose id is stored
   already. A script that loads its archetypes again at each start needs `template-*.cu`.
+- **Run `ferroehr db sweep-blobs --apply` once after the upgrade where you offload
+  multimedia and undid a merge of two patients.** The upgrade erases what a deleted EHR
+  left of a document that had been moved into it, in the record the document came from.
+  It takes the references to its images and cannot reach the bucket: the
+  [sweep](beyond-core/s3-multimedia.md#blobs-nothing-references) deletes the images no
+  version references.
 - **Run no `pg_dump` while the server upgrades.** A dump holds a lock on every table
   until it ends, so a migration that alters one does not get its lock, and after five
   minutes the start ends with `75`. The clinical migrations `0020` and `0028` and the

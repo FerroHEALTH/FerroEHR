@@ -48,18 +48,26 @@ BEGIN
         UNION ALL
         SELECT t.contribution_id FROM vo_attestation t
          WHERE t.vo_id = OLD.vo_id AND t.sys_version <= last_moved) o;
-    -- The audit of a CONTRIBUTION that also holds something else is about that too.
+    -- An audit that also stands for something else stays as it is: that of a
+    -- CONTRIBUTION with another content, and the one an import has for all its versions,
+    -- which the signatures of the others cover.
     SELECT array_agg(DISTINCT o.id) INTO audits FROM (
-        SELECT v.commit_audit_id AS id FROM version v
+        SELECT v.commit_audit_id AS id, v.contribution_id AS contribution FROM version v
          WHERE v.vo_id = OLD.vo_id AND (v.sys_version <= last_moved OR v.sys_version = deletion)
         UNION ALL
-        SELECT c.commit_audit_id FROM contribution c
-         WHERE c.id = ANY (contributions)
-           AND NOT EXISTS (SELECT FROM version v WHERE v.contribution_id = c.id
-                              AND NOT (v.vo_id = OLD.vo_id
-                                       AND (v.sys_version <= last_moved OR v.sys_version = deletion)))
-           AND NOT EXISTS (SELECT FROM vo_attestation t WHERE t.contribution_id = c.id
-                              AND NOT (t.vo_id = OLD.vo_id AND t.sys_version <= last_moved))) o;
+        SELECT c.commit_audit_id, c.id FROM contribution c WHERE c.id = ANY (contributions)) o
+     WHERE NOT EXISTS (SELECT FROM version v
+                        WHERE v.contribution_id = o.contribution AND v.commit_audit_id = o.id
+                          AND NOT (v.vo_id = OLD.vo_id
+                                   AND (v.sys_version <= last_moved OR v.sys_version = deletion)))
+       AND NOT EXISTS (SELECT FROM contribution c
+                        WHERE c.commit_audit_id = o.id
+                          AND (EXISTS (SELECT FROM version v WHERE v.contribution_id = c.id
+                                          AND NOT (v.vo_id = OLD.vo_id AND (v.sys_version <= last_moved
+                                                                            OR v.sys_version = deletion)))
+                               OR EXISTS (SELECT FROM vo_attestation t WHERE t.contribution_id = c.id
+                                             AND NOT (t.vo_id = OLD.vo_id
+                                                      AND t.sys_version <= last_moved))));
 
     DELETE FROM vo_attestation t WHERE t.vo_id = OLD.vo_id AND t.sys_version <= last_moved;
     DELETE FROM blob_ref b WHERE b.vo_id = OLD.vo_id AND b.sys_version <= last_moved;

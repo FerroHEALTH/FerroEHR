@@ -92,7 +92,9 @@ surviving version still references are removed from the object store.
 **A document that was moved into the EHR** after an undone merge of two patients is
 erased where it came from too. The other record keeps the place of each version as a
 deleted one, and its audit says when the content was erased. It names neither the
-erased record nor who wrote the document when a sender stated that.
+erased record nor who wrote the document when a sender stated that. Where the document
+came with others in one import, the audit is that of the whole import and stays as it
+is: the deletion that follows the versions says that the content was erased.
 
 **A committer that a sender stated** is erased with the commit. FerroEHR 6.0.0-rc19
 and earlier candidates kept it in a table that many commits share, which no erasure
