@@ -8,7 +8,8 @@
 
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
-use ferroehr::service::demographic::identity_feed::{Applied, Refusal};
+use ferroehr::service::demographic::identity_feed::Refusal;
+use ferroehr::service::demographic::identity_feed::apply::Applied;
 use ferroehr::service::demographic::types::PartyKind;
 use ferroehr::versioning::committer::with_committer;
 use ihe_iti::pmir::server::notification::Notice;
