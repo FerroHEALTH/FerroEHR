@@ -19,6 +19,7 @@
 //! than the erasure. No specification governs a restore: our own design
 //! (#8361).
 
+pub mod journal;
 pub mod record;
 
 use serde::Serialize;
@@ -70,7 +71,7 @@ pub struct Range {
 }
 
 /// How one withdrawal stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Standing {
     /// Applying the plan does it.
@@ -101,6 +102,8 @@ pub enum Reason {
     NothingEnded,
     /// The act was not one of this server.
     NotOurs,
+    /// A person does it by hand before anybody is let in.
+    ByHandNext,
 }
 
 impl Reason {
@@ -112,6 +115,7 @@ impl Reason {
             Self::ChangedSince => "changed-since",
             Self::NothingEnded => "nothing-ended",
             Self::NotOurs => "not-ours",
+            Self::ByHandNext => "by-hand-next",
         }
     }
 }

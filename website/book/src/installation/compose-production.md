@@ -95,6 +95,11 @@ the gap `shared_cluster`. To give the identities and the audit trail a server of
 own, set `url_file` in `[database.party]` and `[database.audit]`, and take the gap out of
 `accepts` ([Database roles](../database-operations.md#turning-the-schema-split-into-a-role-split)).
 
+Nothing outside this database says what was erased, restricted or opted out of since a
+backup. That is the gap `withdrawals_not_kept`. Before real patients, keep the
+[journal of withdrawals](../database-operations.md#with-a-journal-of-withdrawals) on another
+disk, and take the gap out of `accepts`.
+
 ## Move a store of the quickstart
 
 A store that ran on `docker-compose.yml` moves where it stands, and keeps its data.

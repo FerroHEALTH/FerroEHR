@@ -204,7 +204,7 @@ pub(crate) async fn provider_team(
 
 /// An `AGENT` of the deployment's own archetype carrying the client
 /// identifier `client_id` of [`ISSUER`].
-fn agent(client_id: &str) -> Value {
+pub(crate) fn agent(client_id: &str) -> Value {
     let archetype = "openEHR-DEMOGRAPHIC-AGENT.connected_system.v1";
     json!({
         "_type": "AGENT", "archetype_node_id": archetype,

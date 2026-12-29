@@ -140,6 +140,32 @@ impl FerroEhrService {
         Ok(())
     }
 
+    /// Puts back `row`, a hold a restored store lost, or the release of one it has in
+    /// force, also where the register is off by now.
+    ///
+    /// # Errors
+    /// As [`Self::release_person_access`] for the ids and the faults.
+    pub(in crate::service) async fn put_person_hold(
+        &self,
+        row: &access_delay::AccessDelayRow,
+    ) -> Result<(), ServiceError> {
+        self.check_mark_target(row.ehr_id, Some(row.vo_id)).await?;
+        let mut conn = self.recorded_conn(&self.pool).await?;
+        let mut tx = conn.begin().await.map_err(ServiceError::Database)?;
+        access_delay::put(&mut tx, row)
+            .await
+            .map_err(ServiceError::Storage)?;
+        let action = if row.released_at.is_some() {
+            EventActionCode::Delete
+        } else {
+            EventActionCode::Create
+        };
+        let mut record = self.mark_record(action, row.ehr_id, Some(row.vo_id), REGISTER);
+        crate::system_log::stamp_origin(&mut record);
+        self.commit_act_recorded(tx, vec![record]).await?;
+        Ok(())
+    }
+
     /// The access-delay register of one EHR, newest hold first.
     ///
     /// # Errors

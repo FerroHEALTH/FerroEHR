@@ -744,6 +744,9 @@ data:
         mode = "pgp"
         verify_on_read = "strict"
     
+    [recovery]
+      keep_days = 90
+    
     [server]
       max_concurrent_requests = 256
       public_base_url = "https://ferroehr.example.com"
@@ -1583,10 +1586,7 @@ metadata:
     app.kubernetes.io/part-of: ferroehr
 spec:
   strategy:
-    rollingUpdate:
-      maxSurge: 1
-      maxUnavailable: 0
-    type: RollingUpdate
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: ferroehr
@@ -1599,7 +1599,7 @@ spec:
         # secret values. Hashing the ConfigMap template alone missed the last two,
         # so a rotated passphrase or an edited mounted file propagated into the
         # volume while every pod kept running on the value it read at startup.
-        checksum/config: e1358cc21834a3d7d6bf516dd64f26a7f0b75bffa7ef55afe3f3c343f550a958
+        checksum/config: eeed4ca527cff46a696800d3811d12d50d0dd154040bc8cbcecef69d4198ba6c
         prometheus.io/scrape: "true"
         prometheus.io/port: "9100"
         prometheus.io/path: "/management/prometheus"
@@ -1660,6 +1660,11 @@ spec:
             # none, so the mounted ferroehr.toml is named here.
             - name: FERROEHR_CONFIG
               value: /etc/ferroehr/ferroehr.toml
+            # The journal of withdrawals, on a volume that is not the database's.
+            - name: FERROEHR__RECOVERY__JOURNAL_DIR
+              value: /var/lib/ferroehr-journal
+            - name: FERROEHR__RECOVERY__KEY_FILE
+              value: /etc/ferroehr-journal-key/journal-key
             - name: FERROEHR__DATABASE__URL_FILE
               value: "/etc/ferroehr-secrets/db.url"
             - name: FERROEHR__DATABASE__PARTY__URL_FILE
@@ -1732,6 +1737,11 @@ spec:
             # (https://kubernetes.io/docs/concepts/storage/volumes/#using-subpath).
             - name: secrets
               mountPath: /etc/ferroehr-secrets
+              readOnly: true
+            - name: journal
+              mountPath: /var/lib/ferroehr-journal
+            - name: journal-key
+              mountPath: /etc/ferroehr-journal-key
               readOnly: true
       volumes:
         - name: tmp
@@ -1812,6 +1822,16 @@ spec:
                       path: terminology.server.oauth.client_secret
                     - key: ehr_index.oauth.client_secret
                       path: ehr_index.oauth.client_secret
+        - name: journal
+          persistentVolumeClaim:
+            claimName: ferroehr-journal
+        - name: journal-key
+          secret:
+            secretName: ferroehr-journal-key
+            defaultMode: 0440
+            items:
+              - key: journal-key
+                path: journal-key
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
@@ -2462,6 +2482,11 @@ spec:
       - action: Ignore
         onPodConditions:
           - type: DisruptionTarget
+      - action: FailJob
+        onExitCodes:
+          containerName: migrate
+          operator: In
+          values: [75]
   template:
     metadata:
       labels:
