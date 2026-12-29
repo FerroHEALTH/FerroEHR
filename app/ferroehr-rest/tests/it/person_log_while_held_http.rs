@@ -154,8 +154,10 @@ async fn a_contribution_of_which_a_representative_reads_nothing_has_no_entry_for
     let uri = format!("{BASE}/ehr/{}/contribution/{id}", fx.ehr);
     let (status, body) = asked(&fx, &uri, BASIC_PARENT).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
-    assert!(naming_it(&fx, BASIC_PARENT, &id).await.is_empty());
-    assert!(!naming_it(&fx, BASIC_CHILD, &id).await.is_empty());
+    let parent = naming_it(&fx, BASIC_PARENT, &id).await;
+    assert!(parent.is_empty(), "{parent:?}");
+    let child = naming_it(&fx, BASIC_CHILD, &id).await;
+    assert!(!child.is_empty(), "the child reads the kept one");
 }
 
 /// Each act of a professional on a held composition names it in the log, a change of
