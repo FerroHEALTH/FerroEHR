@@ -692,11 +692,16 @@ async fn an_empty_read_under_unmoved_grants_writes_no_registry() {
     }
     let registry_writes = statements_like(&pool, "%INSERT INTO event_outbox_reader%").await
         + statements_like(&pool, "%UPDATE event_outbox_reader%").await;
-    let mut set_up = 0;
-    for statement in SESSION_SET_UP {
-        set_up += statements_like(&pool, statement).await;
-    }
-    let ran = statements_like(&pool, "%").await - set_up;
+    // One read of the counts: a connection opened between two would be in the second alone.
+    let ran: i64 = sqlx::query_scalar(
+        "SELECT coalesce(sum(calls), 0)::bigint FROM pg_stat_statements \
+         WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database()) \
+         AND toplevel AND query NOT LIKE '%pg_stat_statements%' AND query NOT LIKE ALL($1)",
+    )
+    .bind(SESSION_SET_UP.as_slice())
+    .fetch_one(&pool)
+    .await
+    .expect("pg_stat_statements reads");
     let listed: Vec<(i64, String)> = sqlx::query_as(
         "SELECT calls, left(query, 120) FROM pg_stat_statements \
          WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database()) \
