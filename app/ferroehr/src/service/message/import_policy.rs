@@ -33,6 +33,7 @@
 use std::collections::BTreeSet;
 
 use serde_json::Value;
+use sqlx::PgConnection;
 
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
@@ -45,6 +46,7 @@ use crate::service::FerroEhrService;
 use crate::service::ehr::access_parties::Landing;
 use crate::service::ehr::scope::ScopeJudge;
 use crate::storage::access_projection::EhrSubject;
+use crate::storage::erasure;
 use crate::versioning::Kind;
 use crate::versioning::import::ImportContainer;
 
@@ -445,5 +447,42 @@ pub(super) fn duplicate_target(ehr_id: EhrId) -> ServiceError {
     ServiceError::Conflict(Refusal::new(
         Clash::DuplicateEhrId,
         format!("EHR {ehr_id} already exists; import_ehr requires an empty target"),
+    ))
+}
+
+/// Refuses an import into the id of an EHR this store holds or erased: an erased EHR
+/// (GDPR Art. 17) does not come back with an extract. No openEHR spec governs a
+/// physical deletion: our own design.
+///
+/// # Errors
+/// `conflict` (`409`), and a failure of the store.
+pub(super) async fn free_target(
+    conn: &mut PgConnection,
+    ehr_id: EhrId,
+) -> Result<(), ServiceError> {
+    match erasure::existence(conn, &[ehr_id]).await?.first() {
+        Some((_, true, ..)) => Err(duplicate_target(ehr_id)),
+        Some((_, false, Some(_), _)) => Err(erased_target(ehr_id)),
+        _ => Ok(()),
+    }
+}
+
+/// Refuses the import whose transaction just inserted the row of `ehr_id`, when the EHR
+/// of that id was erased, also by a deletion the insert waited for.
+///
+/// # Errors
+/// `conflict` (`409`), and a failure of the store.
+pub(super) async fn never_erased(tx: &mut PgConnection, ehr_id: EhrId) -> Result<(), ServiceError> {
+    match erasure::existence(tx, &[ehr_id]).await?.first() {
+        Some((_, _, Some(_), _)) => Err(erased_target(ehr_id)),
+        _ => Ok(()),
+    }
+}
+
+/// The `409` of an import into the id of an EHR that was erased.
+fn erased_target(ehr_id: EhrId) -> ServiceError {
+    ServiceError::conflict(format!(
+        "EHR {ehr_id} was erased from this repository, and an import does not bring it back; \
+         name another ehr_id to import the extract as a new EHR"
     ))
 }

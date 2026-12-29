@@ -155,7 +155,7 @@ impl FerroEhrService {
 
     /// The checks `import_ehr` runs before its transaction, then those it meets
     /// inside one: each new party is one the caller may write, the target id is
-    /// free and no EHR holds the subject.
+    /// free and of no erased EHR, and no EHR holds the subject.
     async fn import_admission(
         &self,
         an_ehr_id: Option<EhrId>,
@@ -180,9 +180,7 @@ impl FerroEhrService {
                 .map_err(ServiceError::flattened)?;
         }
         let mut conn = crate::db::acquire::acquire(&self.pool).await?;
-        if ehr_repo::ehr_exists(&mut *conn, ehr_id).await? {
-            return Err(super::import_policy::duplicate_target(ehr_id));
-        }
+        super::import_policy::free_target(&mut conn, ehr_id).await?;
         if let Some((subject_id, namespace)) = imported_subject(&containers)
             && ehr_repo::ehr_id_by_subject(&mut *conn, subject_id, namespace)
                 .await?

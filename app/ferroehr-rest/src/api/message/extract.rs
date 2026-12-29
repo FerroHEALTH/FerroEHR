@@ -250,7 +250,7 @@ guarded_handler! {
                                           DEMOGRAPHIC API, or one of them there.",
              body = serde_json::Value),
             (status = 409, description = "An EHR with the target id already \
-                                          exists, or the imported \
+                                          exists or was erased here, or the imported \
                                           `EHR_STATUS` names a subject another EHR \
                                           already holds (one EHR per subject, RM \
                                           ehr `master04` §EHR Status).",

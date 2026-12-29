@@ -392,7 +392,10 @@ Unlike the admin routes, these are **not** admin-gated; see
   `{"uid": "<ehr_id>"}`, so a caller that supplied no id still learns what was
   created. The extract must carry an `EHR_STATUS` (**400**), and the target
   must not already exist: **409**, which also covers an imported `EHR_STATUS`
-  naming a subject another EHR already holds.
+  naming a subject another EHR already holds. The id of an EHR that was physically
+  deleted here is refused with **409** as well, whether the extract or `ehr_id` names
+  it, so an extract does not bring an erased record back; under another `ehr_id` it is
+  imported as a new EHR.
 - `POST {ext}/message/import/{ehr_id}` with an `EXTRACT` body: add the
   extract's content to an **existing** EHR as new versions. **204**. **404**
   if the EHR does not exist; **403** if the EHR holds a marking or exclusions

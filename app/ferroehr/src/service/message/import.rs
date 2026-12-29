@@ -114,6 +114,7 @@ impl FerroEhrService {
     ///   `ORIGINAL_VERSION` is malformed (see the parse errors in this module).
     /// - `ehr_create_fail_duplicate_id` — an EHR with the target id already
     ///   exists (`import_ehr` requires an empty target).
+    /// - `Conflict` (`409`) — the EHR of the target id was erased here.
     /// - `Conflict` (`409`) — the imported `EHR_STATUS` names a subject another
     ///   EHR in this repository already holds (one EHR per subject — RM ehr
     ///   master04 §EHR Status).
@@ -144,9 +145,13 @@ impl FerroEhrService {
 
         let audit = self.audit(change_type::CREATION, "EHR Extract import");
         let signing = self.signing_ctx();
-        self.import_parties(&signing, &audit, parties)
-            .await
-            .map_err(ServiceError::flattened)?;
+        if !parties.is_empty() {
+            // The parties commit on their own, so a refusal by the id leaves none behind.
+            super::import_policy::free_target(&mut *acquire(&self.pool).await?, ehr_id).await?;
+            self.import_parties(&signing, &audit, parties)
+                .await
+                .map_err(ServiceError::flattened)?;
+        }
 
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await.map_err(ServiceError::from)?;
@@ -160,6 +165,7 @@ impl FerroEhrService {
         if !ehr_repo::insert_bare_ehr(&mut tx, ehr_id, &self.effective_system_id()).await? {
             return Err(super::import_policy::duplicate_target(ehr_id));
         }
+        super::import_policy::never_erased(&mut tx, ehr_id).await?;
         let touches_ehr_access = containers.iter().any(|c| c.kind == Kind::EhrAccess);
         let landed: Vec<VoId> = containers.iter().map(|c| c.vo_id).collect();
         commit_import(&mut tx, &signing, &self.privacy, ehr_id, &audit, containers)
