@@ -10,7 +10,7 @@ use std::path::Path;
 
 use uuid::Uuid;
 
-use super::prepared_load::{BROUGHT_BACK, Loaded, left_out};
+use super::prepared_load::{Loaded, left_out};
 use super::{
     ArchiveReader, DemographicCommons, DemographicRecord, EhrRecord, Manifest, OnProgress,
     archive_refusal,
@@ -60,17 +60,13 @@ impl FerroEhrService {
                     done.erased.push(left_out("EHR", ehr_id.0, *at));
                 } else {
                     done.brought_back.extend(erased_at.map(|_| ehr_id.0));
+                    let record = (record, erased_at.is_some());
                     let report = self
                         .load_ehr_record(archive, record, wave.format, wave.parties)
                         .await?;
                     if report.as_ref().is_none_or(|report| report.dump_status) {
                         self.emit_extract_audit(ehr_id, EventActionCode::Create, None)
                             .await?;
-                        if erased_at.is_some() {
-                            let action = EventActionCode::Create;
-                            self.emit_mark_access(action, ehr_id, None, BROUGHT_BACK)
-                                .await?;
-                        }
                         loaded.push(ehr_id);
                     }
                     done.reports.extend(report);

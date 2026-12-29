@@ -99,3 +99,36 @@ async fn a_load_leaves_out_what_was_erased_here_until_the_operator_names_it() {
     assert_eq!(recorded, 3, "each has an access record that says so");
     std::fs::remove_dir_all(&dir).expect("the archive is removed");
 }
+
+/// An EHR comes back with the access record that says so, or not at all.
+#[tokio::test]
+async fn an_erased_ehr_does_not_come_back_without_its_access_record() {
+    let (_db, pool, svc) = repository().await;
+    let (svc, trail) = recording(svc, &pool).await;
+    let ehr = seed_full_ehr(&svc).await;
+    let dir = archive_dir();
+    let dumped = svc.export_ehrs(dir.clone(), ExportSpec::canonical_json(1));
+    dumped.await.expect("dumped");
+    svc.admin_ehr_delete(ehr).await.expect("erased");
+    for statement in [
+        "CREATE FUNCTION audit.refused() RETURNS trigger LANGUAGE plpgsql AS \
+         'BEGIN RAISE EXCEPTION ''no room for the record''; END'",
+        "CREATE TRIGGER refused BEFORE INSERT ON audit.audit_event FOR EACH ROW \
+         WHEN (NEW::text LIKE '%erased-record-loaded%') EXECUTE FUNCTION audit.refused()",
+    ] {
+        sqlx::query(statement)
+            .execute(&pool)
+            .await
+            .expect(statement);
+    }
+    let loaded = svc.load_bringing_back(&dir, &[ehr.0]).await;
+    let back: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM clinical.ehr WHERE id = $1)")
+        .bind(ehr.0)
+        .fetch_one(&pool)
+        .await
+        .expect("the EHR");
+    loaded.expect_err("the load stops");
+    assert!(!back, "the EHR is not back");
+    drained(svc, trail).await;
+    std::fs::remove_dir_all(&dir).expect("the archive is removed");
+}

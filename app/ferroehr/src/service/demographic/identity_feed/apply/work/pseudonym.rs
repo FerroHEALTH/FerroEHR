@@ -180,7 +180,8 @@ impl Work<'_> {
     /// The `PERSON` of the identity `event` announces with a pseudonym, which is
     /// bound to none: the one that declares a pseudonym of it, the one that
     /// carries an identifier of it, or else one made for it; `None` for one whose
-    /// `PERSON` was erased, which gets none made (GDPR Art. 17, #8686).
+    /// `PERSON` was erased, or into whom such a one is merged, which gets none made
+    /// (GDPR Art. 17, #8686).
     ///
     /// `merging` is the identity being merged into it, with its `PERSON`, whose
     /// pseudonyms and identifiers the survivor announces already.
@@ -224,10 +225,20 @@ impl Work<'_> {
             self.unclaimed(found, event, &[]).await?;
             return Ok(Some(found));
         }
-        if plan::identity(tx, &event.id)
-            .await?
-            .is_some_and(|known| known.erased)
-        {
+        let merges = self.message.events.iter().filter(|merge| {
+            merge.kind == ChangeKind::Merge && merge.replaced_by.as_ref() == Some(&event.id)
+        });
+        let same: Vec<&str> = std::iter::once(event.id.as_str())
+            .chain(merged)
+            .chain(merges.map(|merge| merge.id.as_str()))
+            .collect();
+        if plan::erased(tx, &same).await? {
+            tracing::info!(
+                "an ITI-93 message announces a patient whose PERSON was erased here; none is made"
+            );
+            crate::telemetry::metrics::metrics()
+                .pmir_persons_not_made
+                .add(1, &[]);
             return Ok(None);
         }
         self.make(tx, event).await.map(Some)

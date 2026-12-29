@@ -83,7 +83,7 @@ use crate::error::ServiceError;
 use crate::error::refusal::{ArchiveDefect, Clash, Malformed, Refusal};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
-use crate::service::admin::dump_load::prepared_load::{Loaded, PreparedLoad};
+use crate::service::admin::dump_load::prepared_load::{BROUGHT_BACK, Loaded, PreparedLoad};
 use crate::service::admin::dump_load::waves::Wave;
 use crate::service::admin::types::{
     CompressionFormat, DumpLoadFailReport, ExportFormat, ExportSpec,
@@ -95,6 +95,7 @@ use crate::storage::dump_repo::{
 };
 use crate::storage::error::StorageError;
 use crate::storage::{node_write, version_repo};
+use crate::system_log::event::EventActionCode;
 use crate::versioning::Kind;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::object_version_id::{TreeId, object_version_id};
@@ -1189,7 +1190,8 @@ impl FerroEhrService {
     /// where the record is skipped rather than loaded.
     ///
     /// A loaded one is reported too when it names a party that nobody holds;
-    /// `archived` are the parties of the archive.
+    /// `archived` are the parties of the archive. One that is `brought_back` was
+    /// erased here, which its access record says.
     ///
     /// A record is skipped — reported, never fatal, so the rest of the archive
     /// still loads — when its EHR id is already taken ("import EHRs with
@@ -1204,7 +1206,7 @@ impl FerroEhrService {
     async fn load_ehr_record(
         &self,
         archive: &mut ArchiveReader,
-        mut record: EhrRecord,
+        (mut record, brought_back): (EhrRecord, bool),
         format: ExportFormat,
         archived: &BTreeSet<Uuid>,
     ) -> Result<Option<DumpLoadFailReport>, ServiceError> {
@@ -1238,7 +1240,7 @@ impl FerroEhrService {
             &record.audits,
             &record.attestations,
         );
-        match self.load_one_ehr(record).await {
+        match self.load_one_ehr(record, brought_back).await {
             Ok(()) => {
                 self.missing_parties(("EHR", ehr_id.0), &named, archived)
                     .await
@@ -1292,7 +1294,11 @@ impl FerroEhrService {
     /// versions of one lineage two CONTRIBUTIONs committed at one instant is
     /// [`ServiceError::Unprocessable`]; a storage failure is
     /// [`ServiceError::Storage`].
-    async fn load_one_ehr(&self, record: EhrRecord) -> Result<(), ServiceError> {
+    async fn load_one_ehr(
+        &self,
+        record: EhrRecord,
+        brought_back: bool,
+    ) -> Result<(), ServiceError> {
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await?;
         let ehr_id = record.ehr.id;
@@ -1366,7 +1372,13 @@ impl FerroEhrService {
         dump_repo::write::restore_archives(&mut tx, &record.archives).await?;
         version_repo::tier::mark_ehr(&mut tx, ehr_id).await?;
         crate::service::ehr::access_projection::project_current(&mut tx, ehr_id).await?;
-        self.commit_act_recorded(tx, Vec::new()).await?;
+        let mut records = Vec::new();
+        if brought_back {
+            let mut event = self.mark_record(EventActionCode::Create, ehr_id, None, BROUGHT_BACK);
+            crate::system_log::stamp_origin(&mut event);
+            records.push(event);
+        }
+        self.commit_act_recorded(tx, records).await?;
         self.invalidate_ehr_access(ehr_id).await;
         Ok(())
     }

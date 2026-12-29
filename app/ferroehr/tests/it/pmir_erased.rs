@@ -8,7 +8,7 @@
 
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
-use ferroehr::service::demographic::identity_feed::Refusal;
+use ferroehr::service::demographic::identity_feed::{Applied, Refusal};
 use ferroehr::service::demographic::types::PartyKind;
 use ferroehr::versioning::committer::with_committer;
 use ihe_iti::pmir::server::notification::Notice;
@@ -18,7 +18,7 @@ use crate::fixtures::object;
 use crate::patient_index::{NATIONAL, identifier, patient};
 use crate::pmir_no_holder::{announced, applied, receive_merge, receive_revert};
 use crate::pmir_person::{Patient, declared, states, versions};
-use crate::pmir_refusals::{apply, consumer, national, receive, refused, trc};
+use crate::pmir_refusals::{apply, consumer, merged, national, receive, refused, trc};
 use crate::policy_fixtures::create;
 
 /// Erases the one PERSON the store holds.
@@ -62,7 +62,8 @@ async fn an_erased_patient_is_not_made_again() {
     applied(&svc).await;
     assert_eq!(declared(&db).await, [vec![known.pseudonym.clone()]]);
     let bound: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM party.pmir_identity WHERE pix_id = $1 AND person_id IS NOT NULL",
+        "SELECT count(*) FROM party.pmir_identity \
+         WHERE pix_id = $1 AND person_id IS NOT NULL AND erased_at IS NULL",
     )
     .bind(&known.pix)
     .fetch_one(&db.pool())
@@ -159,4 +160,79 @@ async fn an_undone_merge_into_an_erased_person_does_not_stop_the_feed() {
     )
     .await;
     applied(&svc).await;
+}
+
+/// Tries the message `id` again, which applies.
+async fn retried(svc: &FerroEhrService, id: &str) {
+    let operator = Some(crate::pmir_operator::operator());
+    Box::pin(with_committer(operator, svc.pmir_retry(id)))
+        .await
+        .expect("retried");
+    applied(svc).await;
+}
+
+/// A refused message disputes an identifier of the erased person: the patient it is about
+/// is another, who gets their PERSON.
+#[tokio::test]
+async fn a_patient_who_disputes_an_identifier_with_the_erased_gets_their_person() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = crate::pmir_person::consumer(&db).await;
+    let (gone, other) = (
+        Patient::registered(&svc).await,
+        Patient::registered(&svc).await,
+    );
+    let first = [states(&gone.pix, &["NAT-A"], &[&gone.pseudonym])];
+    receive(&svc, "first", &first).await;
+    applied(&svc).await;
+    let disputed = [states(&other.pix, &["NAT-A"], &[&other.pseudonym])];
+    receive(&svc, "disputed", &disputed).await;
+    let turn = apply(&svc).await;
+    assert!(matches!(turn, Some(Applied::Refused(..))), "{turn:?}");
+    erase_the_one(&db, &svc).await;
+    retried(&svc, "disputed").await;
+    receive(&svc, "again", &disputed).await;
+    applied(&svc).await;
+    assert_eq!(declared(&db).await, [vec![other.pseudonym.clone()]]);
+}
+
+/// A refused message gives another identity the record subject of the erased person: it is
+/// the same patient, and nobody is made for them.
+#[tokio::test]
+async fn another_identity_with_the_record_of_the_erased_makes_nobody() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = crate::pmir_person::consumer(&db).await;
+    let gone = Patient::registered(&svc).await;
+    let first = [states(&gone.pix, &["NAT-A"], &[&gone.pseudonym])];
+    receive(&svc, "first", &first).await;
+    applied(&svc).await;
+    let double = [states("double", &["NAT-B"], &[&gone.pseudonym])];
+    receive(&svc, "held", &double).await;
+    let turn = apply(&svc).await;
+    assert!(matches!(turn, Some(Applied::Refused(..))), "{turn:?}");
+    erase_the_one(&db, &svc).await;
+    retried(&svc, "held").await;
+    receive(&svc, "again", &double).await;
+    applied(&svc).await;
+    assert_eq!(versions(&db).await, 0, "no PERSON");
+}
+
+/// The Registry merges the erased patient into a new identity, which carries their record
+/// subject: neither the merge nor a message after it makes the PERSON again.
+#[tokio::test]
+async fn a_merge_into_a_new_identity_makes_no_erased_person() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = crate::pmir_person::consumer(&db).await;
+    let gone = Patient::registered(&svc).await;
+    let first = [states(&gone.pix, &["NAT-A"], &[&gone.pseudonym])];
+    receive(&svc, "first", &first).await;
+    applied(&svc).await;
+    erase_the_one(&db, &svc).await;
+    let survivor = || states("survivor", &["NAT-A"], &[&gone.pseudonym]);
+    let merge = Notice::Merged(Box::new(merged(&gone.pix, "survivor")));
+    receive(&svc, "merge", &[merge, survivor()]).await;
+    applied(&svc).await;
+    assert_eq!(versions(&db).await, 0, "the merge makes no PERSON");
+    receive(&svc, "update", &[survivor()]).await;
+    applied(&svc).await;
+    assert_eq!(versions(&db).await, 0, "the update makes no PERSON");
 }
