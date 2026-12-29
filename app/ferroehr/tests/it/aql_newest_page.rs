@@ -54,9 +54,19 @@ async fn more(pool: &PgPool, vo: &str, series: &str, copies: u32) {
     grow(pool, ("node", copies), &of, &node).await;
 }
 
-/// The buffers the page of ten sorted `direction` touches under `mode`, and what
-/// it read.
-async fn buffers(pool: &PgPool, direction: &str, mode: &str) -> (f64, String) {
+/// The rows the planner expects below the `LIMIT` that ends the walk of the start
+/// times in `plan`; `None` where no `LIMIT` stands over that index.
+fn page_of(plan: &Value) -> Option<f64> {
+    let below = plan["Plans"].as_array()?;
+    if plan["Node Type"] == "Limit" && plan.to_string().contains("idx_node_hot_composition_start") {
+        return below.first()?["Plan Rows"].as_f64();
+    }
+    below.iter().find_map(page_of)
+}
+
+/// The buffers the page of ten sorted `direction` touches under `mode`, what it
+/// read, and the rows the planner expects to choose the ten from.
+async fn buffers(pool: &PgPool, direction: &str, mode: &str) -> (f64, String, f64) {
     let aql = format!("{PAGE} ORDER BY c/context/start_time/value {direction}");
     let prepared = aql_sql_with(&aql, &Params::default(), Vec::new(), Some(10));
     let mut tx = explain_tx(pool).await;
@@ -75,10 +85,12 @@ async fn buffers(pool: &PgPool, direction: &str, mode: &str) -> (f64, String) {
     tx.rollback().await.expect("roll the explain back");
     let root = &plan[0]["Plan"];
     assert_eq!(root["Actual Rows"].as_f64(), Some(10.0), "a full page");
+    let expected = page_of(root).expect("a limit over the walk of the start times");
     let touched = |member: &str| root[member].as_f64().unwrap_or_default();
     (
         touched("Shared Hit Blocks") + touched("Shared Read Blocks"),
         render(&scans(&plan)),
+        expected,
     )
 }
 
@@ -116,8 +128,14 @@ async fn a_newest_page_costs_the_same_in_a_larger_store() {
         let mut before = small.iter();
         for direction in directions {
             for mode in modes {
-                let (few, _) = before.next().expect("the small store's page");
-                let (touched, read) = buffers(&pool, direction, mode).await;
+                let (few, ..) = before.next().expect("the small store's page");
+                let (touched, read, expected) = buffers(&pool, direction, mode).await;
+                // A page the planner takes for the whole answer is sorted, not walked.
+                assert!(
+                    expected >= 100.0,
+                    "{direction}, {mode}, statistics {statistics}: {expected} rows expected of \
+                     {LARGE} compositions:\n{read}"
+                );
                 assert!(
                     touched <= few + DEEPER,
                     "{direction}, {mode}, statistics {statistics}: {touched} buffers over \
