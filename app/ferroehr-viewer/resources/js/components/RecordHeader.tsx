@@ -7,6 +7,7 @@ import { useState, type ReactNode } from 'react';
 
 import { ArchivedNote } from '@/components/ArchivedNote';
 import { FailureNote } from '@/components/FailureNote';
+import { OtherRecordsNote } from '@/components/OtherRecordsNote';
 import { PageHeader } from '@/components/PageHeader';
 import { ReasonHolds } from '@/components/ReasonHolds';
 import { RefusalAlert, failureOf } from '@/components/RefusalAlert';
@@ -106,6 +107,7 @@ export function RecordHeader({
     const [processing, setProcessing] = useState(false);
     const [exportFailure, setExportFailure] = useState<Failure | null>(null);
     const archived = record === null ? null : archivedSince(record);
+    const othersUntold = record?.state === 'read' && record.value.othersUntold;
     const save = () => {
         setExportFailure(null);
         void saveExtract(ehrId).then(setExportFailure);
@@ -129,7 +131,9 @@ export function RecordHeader({
                     isActive: active === tab.key,
                 }))}
             />
-            <p className="text-muted-foreground text-xs">{t.readable}</p>
+            <p className="text-muted-foreground text-xs">
+                {othersUntold ? `${t.readable} ${t.othersUntold}` : t.readable}
+            </p>
         </>
     );
     if (record === null) {
@@ -178,16 +182,23 @@ export function RecordHeader({
                     </p>
                 ) : null}
                 <div className="flex flex-wrap items-center gap-2">
-                    <StatusBadge tone={patient.queryable ? 'ok' : 'warn'}>
-                        {patient.queryable ? t.queryable : t.notQueryable}
-                    </StatusBadge>
-                    <StatusBadge tone={patient.modifiable ? 'ok' : 'warn'}>
-                        {patient.modifiable ? t.modifiable : t.notModifiable}
-                    </StatusBadge>
+                    {archived === null ? null : <StatusBadge tone="neutral">{t.archivedBadge}</StatusBadge>}
+                    {/* No query finds archived content and a write moves it, so neither flag is a green one then. */}
+                    {archived !== null && patient.queryable ? null : (
+                        <StatusBadge tone={patient.queryable ? 'ok' : 'warn'}>
+                            {patient.queryable ? t.queryable : t.notQueryable}
+                        </StatusBadge>
+                    )}
+                    {archived !== null && patient.modifiable ? null : (
+                        <StatusBadge tone={patient.modifiable ? 'ok' : 'warn'}>
+                            {patient.modifiable ? t.modifiable : t.notModifiable}
+                        </StatusBadge>
+                    )}
                     <LoggedNote className="sm:ml-auto">{t.logged}</LoggedNote>
                 </div>
             </PageHeader>
             {tabs}
+            <OtherRecordsNote others={patient.others} />
             {archived === null ? null : <ArchivedNote since={archived} />}
             {patient.undoneMergeSince === null ? null : <UndoneMergeNote since={patient.undoneMergeSince} />}
             <ConfirmDialog

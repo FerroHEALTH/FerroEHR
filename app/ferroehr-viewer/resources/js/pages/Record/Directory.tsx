@@ -344,7 +344,12 @@ export default function RecordDirectory(props: Readonly<Props>) {
                     now={now}
                     primary={
                         view && !older ? (
-                            <Link href={`${base}/edit`} className={buttonVariants()}>
+                            <Link
+                                href={`${base}/edit`}
+                                className={buttonVariants({
+                                    variant: archivedSince(record) === null ? 'default' : 'outline',
+                                })}
+                            >
                                 {t.edit}
                             </Link>
                         ) : undefined

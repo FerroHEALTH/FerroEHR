@@ -21,14 +21,13 @@ import {
     SheetFooter,
     SheetHeader,
     SheetTitle,
-    StatusBadge,
-    type Tone,
 } from '@ferrohealth/ui';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { ChevronLeft } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
 import { CareRoleField, type OfferedRoles } from '@/components/CareRoleField';
+import { CareStanding, Episode, type CareEpisode, type CareState } from '@/components/CareStanding';
 import { FailureNote } from '@/components/FailureNote';
 import { PeriodFields } from '@/components/PeriodFields';
 import { RecordHeader } from '@/components/RecordHeader';
@@ -56,7 +55,9 @@ type CareDetail = {
     fromDay: string | null;
     untilDay: string | null;
     path: 'direct' | 'team';
-    state: 'live' | 'planned' | 'ended';
+    state: CareState;
+    accessUntil: string | null;
+    episode: CareEpisode | null;
 };
 
 /** The page's props (`handlers::care_one::show`). */
@@ -65,12 +66,11 @@ type Props = {
     uid: string;
     record: Part<PatientRow> | null;
     relationship: Part<CareDetail>;
+    /** Whether it ended and may still give access, since the access policy was not read. */
+    unsure: boolean;
     revisions: Part<Revision[]>;
     now: string;
 };
-
-/** The tone each state of a relationship takes. */
-const tones: Record<CareDetail['state'], Tone> = { live: 'ok', planned: 'info', ended: 'neutral' };
 
 /** The stored care role as the picker takes one, `null` for a role without a code. */
 function storedRole({ role, terminology }: CareDetail): CareRole | null {
@@ -174,7 +174,15 @@ function ChangeForm({
  * One care relationship of a record: its facts and versions, the sheet that changes its role or
  * period, and the confirmations that end it now or remove one written in error.
  */
-export default function RecordCareRelationship({ ehrId, uid, record, relationship, revisions, now }: Readonly<Props>) {
+export default function RecordCareRelationship({
+    ehrId,
+    uid,
+    record,
+    relationship,
+    unsure,
+    revisions,
+    now,
+}: Readonly<Props>) {
     const messages = useViewerMessages();
     const t = messages.careRelationship;
     const care = messages.care;
@@ -249,12 +257,20 @@ export default function RecordCareRelationship({ ehrId, uid, record, relationshi
                 t.none
             ),
         },
-        { id: 'period', label: care.period, value: fill(care.span, { from: day(one.from), until: day(one.until) }) },
+        ...(one.episode ? [{ id: 'episode', label: care.episode, value: <Episode of={one.episode} /> }] : []),
+        {
+            id: 'period',
+            label: care.period,
+            value:
+                one.state === 'unreadable'
+                    ? care.periodUnread
+                    : fill(care.span, { from: day(one.from), until: day(one.until) }),
+        },
         { id: 'path', label: care.path, value: care.paths[one.path] ?? '' },
         {
             id: 'state',
             label: care.state,
-            value: <StatusBadge tone={tones[one.state]}>{care.states[one.state] ?? ''}</StatusBadge>,
+            value: <CareStanding state={one.state} accessUntil={one.accessUntil} />,
         },
     ];
     return (
@@ -293,6 +309,7 @@ export default function RecordCareRelationship({ ehrId, uid, record, relationshi
                         </CardHeader>
                         <CardContent className="flex flex-col gap-4">
                             <DefinitionList items={facts(relationship.value)} />
+                            {unsure ? <p className="text-sm">{care.unsure}</p> : null}
                             <div className="flex items-center justify-between gap-3 border-t pt-4">
                                 <p className="text-muted-foreground text-sm">{t.removeLine}</p>
                                 <Button

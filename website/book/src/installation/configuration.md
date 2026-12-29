@@ -183,6 +183,14 @@ generations do not define is **refused with a typed error naming the active
 profile**: an AQL `FROM` class or a path attribute RM 1.1.0 does not declare
 is rejected at planning time rather than answered as though it existed.
 
+A **write** under `stable` is held to the same generations. A document that uses a
+class or an attribute RM 1.1.0 does not define, such as `EVALUATION.time_asserted`, is
+refused with `422 Unprocessable Entity`, by a direct write and in a CONTRIBUTION. The
+error names the profile, what is not defined and where it stands, and nothing is
+stored. The lifecycle states `800` (inactive) and `801` (abandoned) are the exception:
+RM 1.1.0 names neither, and `stable` still takes them. An EHR-Extract import and an
+archive load store what they receive, and a read refuses it.
+
 Released surface the development line later dropped **stays accepted** under
 `stable`, which is the half most implementations get wrong. A demographic
 party carrying the RM 1.1.0 `PARTY.reverse_relationships` attribute is read
@@ -191,10 +199,18 @@ because RM 1.2.0 removed it. The attribute is derived data the server
 recomputes from `relationships`, so the copy you send is validated and then
 dropped rather than stored.
 
-Reading a stored object is bounded the same way. Every commit records whether
-the released generations can express the body it accepted, and under `stable`
-a stored version they cannot is **refused with `409 Conflict`** naming the
-active profile, the version, and the remedy; never served under a generation
+`GENERIC_ENTRY.data` is the one attribute whose type the two releases give
+differently: `ITEM_TREE` in RM 1.1.0, `ITEM` (a `CLUSTER` or an `ELEMENT`) in RM
+1.2.0. Each profile writes the form of its own release and refuses the other with
+`422`, naming the release that defines it. The server never turns one into the
+other. An EHR-Extract import keeps every version as it was received, so a
+COMPOSITION of the other release is stored unchanged, and the import counts it
+among its notices as one a commit would have refused.
+
+Reading a stored object is bounded the same way. Every commit under
+`development` records whether the released generations can express the body it
+accepted, and under `stable` a stored version they cannot is **refused with
+`409 Conflict`** naming the active profile, the version, and the remedy; never served under a generation
 set that does not define it, and never rewritten to fit one. Under
 `development` the same object reads normally. This is FerroEHR's own
 extension: no openEHR specification governs runtime version selection, so the
@@ -234,7 +250,7 @@ they are not symmetric:
 
 | Direction | Supported? | Why |
 |---|---|---|
-| `stable` → `development` | **Always safe** | openEHR minor releases are additive by the Foundation's own release strategy, so every object stored under the released generations is valid under the development ones. |
+| `stable` → `development` | **Safe** | openEHR minor releases are additive by the Foundation's own release strategy, so an object stored under the released generations is valid under the development ones. The one exception is a `GENERIC_ENTRY`, whose `data` RM 1.2.0 gives another type: a stored one is still read as it was written, and a new version of it takes the RM 1.2.0 form. A template that constrains that `data` to an `ITEM_TREE` admits no such version: delete the document, or write it under another template. |
 | `development` → `stable` | **Only for data that never used a development-only construct** | There is no down-conversion. An object that did use one becomes unreadable (`409`, not a silently degraded body) until you switch back. |
 
 If you need to stay on released specifications, choose `stable` on day one
@@ -242,11 +258,11 @@ rather than migrating into it later. Silently rewriting stored clinical
 content to fit an older generation would be data loss disguised as a setting,
 so no tool does it.
 
-Objects committed before this stamp existed, and objects written by the
-verbatim-replay paths (EHR-Extract import, archive load), carry no recorded
-answer; they are assessed at read instead, which costs one extra parse per
-read of such an object and only under `stable`. Nothing is written back: a
-read stays a read.
+Objects of a store that a release candidate of 6.0.0 made, up to rc19, and
+objects written by the verbatim-replay paths (EHR-Extract import, archive load),
+carry no answer the server trusts; they are assessed at read instead, which costs one
+extra parse per read of such an object and only under `stable`. Nothing is
+written back: a read stays a read.
 
 > [!NOTE]
 > No openEHR specification governs runtime version selection; this key is

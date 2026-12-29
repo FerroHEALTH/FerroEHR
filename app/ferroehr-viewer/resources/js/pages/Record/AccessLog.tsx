@@ -171,6 +171,7 @@ export default function RecordAccessLog({ ehrId, record, log, now }: Readonly<Pr
             (grounds.length === 0 || row.ground !== null)
         );
     });
+    const none = narrowed ? t.noneMatch : all.length > 0 ? t.noneButOwn : t.none;
     const options = (values: { value: string; label: string }[]) => {
         const seen = new Map<string, { value: string; label: string; count: number }>();
         for (const { value, label } of values) {
@@ -184,8 +185,13 @@ export default function RecordAccessLog({ ehrId, record, log, now }: Readonly<Pr
             ? dayRange(part.from, part.to)
             : (t.periodWords[part.days === null ? 'all' : String(part.days)] ?? '');
     const count = (part: LogWindow) => {
-        if (part.offset === 0 && !part.capped)
-            return `${counted(locale, rows.length, t.count, number(rows.length))}, ${period(part)}`;
+        if (part.offset === 0 && !part.capped) {
+            const listed =
+                rows.length < all.length
+                    ? fill(t.countOf, { count: number(rows.length), total: number(all.length) })
+                    : counted(locale, rows.length, t.count, number(rows.length));
+            return `${listed}, ${period(part)}`;
+        }
         const place = { first: number(part.offset + 1), last: number(part.offset + all.length), period: period(part) };
         return `${fill(part.capped ? t.partOf : t.lastPart, place)} ${t.filtersPart}`;
     };
@@ -376,7 +382,7 @@ export default function RecordAccessLog({ ehrId, record, log, now }: Readonly<Pr
                             }
                             empty={
                                 <p className="text-muted-foreground text-sm">
-                                    {fill(t.none, { period: period(log.value) })}
+                                    {fill(none, { period: period(log.value) })}
                                 </p>
                             }
                         />

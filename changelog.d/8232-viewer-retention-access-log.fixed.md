@@ -1,0 +1,1 @@
+- The retention page of the viewer names the priority category and the origin a due period is keyed on, so a period for imaging no longer reads as one for every composition. The access log of a record says that no access matches the filters, or that only the person's own reads exist, where it said that there was no access (#8232).

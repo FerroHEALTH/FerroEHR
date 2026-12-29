@@ -830,7 +830,7 @@ async fn next_extract(
     edit(&mut next["data"]);
     next.as_object_mut().expect("a version").remove("signature");
     *versions = vec![next];
-    openehr_its::json::from_canonical_value(&extract).expect("the EXTRACT")
+    openehr_its::json::from_canonical_value::<Extract>(&extract).expect("the EXTRACT")
 }
 
 /// An imported extract changes the exclusions and the marking of an EHR that

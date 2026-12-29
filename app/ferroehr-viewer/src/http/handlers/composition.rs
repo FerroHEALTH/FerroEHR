@@ -16,15 +16,17 @@ use axum::extract::{Path, Query};
 use http::StatusCode;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
+use openehr_rm::v1_2::common::generic::revision_history::RevisionHistory;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::cdr::composition::{Format, Held, VersionUid};
 use crate::cdr::compositions::{Listed, Narrowing};
 use crate::cdr::query::Scope;
-use crate::cdr::{Cdr, CdrError, Failure};
+use crate::cdr::{Cdr, CdrError, Credential, Failure};
 use crate::http::handlers::record::header;
-use crate::views::composition::{Shown, revisions};
+use crate::http::handlers::template::unread;
+use crate::views::composition::{Branch, Shown, revisions};
 use crate::views::compositions::Row;
 use crate::views::part::Part;
 use crate::views::user::Signed;
@@ -32,6 +34,7 @@ use crate::views::user::Signed;
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
 pub fn routes(route: &mut Router) {
     route.get("/patients/{ehr_id}/compositions/{uid}", show);
+    route.get("/patients/{ehr_id}/compositions/{uid}/latest", latest);
     route.get("/patients/{ehr_id}/compositions/{uid}/versions", versions);
     route.get("/patients/{ehr_id}/compositions/{uid}/document", document);
 }
@@ -87,6 +90,12 @@ pub async fn show(
         ),
     );
     let record = header(head)?;
+    let left_out = match (&version, &history) {
+        (Ok(newest), Ok(history)) => {
+            left_out(&cdr, &credential, ehr_id, (&uid, newest), history).await
+        }
+        _ => Vec::new(),
+    };
     let composition = shown(&uid, version)?;
     let revisions = Part::of("revision history", history, |history| revisions(&history));
     let nearby = Part::of("nearby compositions", nearby.and_then(Listed::of), |rows| {
@@ -99,18 +108,68 @@ pub async fn show(
             record => record,
             composition => composition,
             revisions => revisions,
+            leftOut => left_out,
             nearby => nearby,
             now => jiff::Timestamp::now().to_string(),
         },
     ))
 }
 
-/// The version a revision page compares.
-#[derive(Debug, Default, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct VersionQuery {
-    /// The trunk number of the version; the path's own when absent.
-    version: Option<u32>,
+/// The last version of each branch of a composition that its newest version,
+/// `shown`, does not come from: a change made here that a version received
+/// later lacks. Empty for an older version, which its page calls one, and for a
+/// composition without a branch, which costs no read.
+async fn left_out(
+    cdr: &Cdr,
+    credential: &Credential,
+    ehr_id: Uuid,
+    (uid, shown): (&VersionUid, &Held),
+    history: &RevisionHistory,
+) -> Vec<Branch> {
+    let known: Vec<VersionUid> = history
+        .items
+        .iter()
+        .filter_map(|item| item.version_id.value().parse().ok())
+        .collect();
+    if known.last() != Some(uid) {
+        return Vec::new();
+    }
+    // NOTE: RM 1.2.0 common, REVISION_HISTORY.items: in most-recent-last order.
+    cdr.branches_left_out(credential, ehr_id, (uid, shown), known)
+        .await
+        .iter()
+        .map(Branch::of)
+        .collect()
+}
+
+/// `GET /patients/{ehr_id}/compositions/{uid}/latest`: opens the newest version
+/// of a composition known by its versioned object alone, as a legal mark names
+/// one the record's lists leave out.
+///
+/// # Errors
+/// Fails with a `404` when the CDR holds no such EHR or composition, a `403`
+/// when the user may not read it, and a `502` for any other failure of the CDR.
+pub async fn latest(
+    cdr: Inject<Cdr>,
+    Signed(credential): Signed,
+    Path((ehr_id, object)): Path<(Uuid, Uuid)>,
+) -> laravel::Result<Redirect> {
+    let history = match cdr.revision_history(&credential, ehr_id, object).await {
+        Ok(history) => history,
+        Err(error) => match error.refused() {
+            Some(StatusCode::NOT_FOUND) => laravel::abort!(404),
+            Some(StatusCode::FORBIDDEN) => laravel::abort!(403),
+            _ => return unread("versions of a composition", &error),
+        },
+    };
+    // NOTE: RM 1.2.0 common, REVISION_HISTORY.items: in most-recent-last order.
+    let Some(newest) = history.items.last() else {
+        laravel::abort!(404);
+    };
+    let uid = version_uid(newest.version_id.value())?;
+    Ok(Redirect::to(format!(
+        "/patients/{ehr_id}/compositions/{uid}"
+    )))
 }
 
 /// `GET /patients/{ehr_id}/compositions/{uid}/versions`: the revision
@@ -123,35 +182,29 @@ pub async fn versions(
     cdr: Inject<Cdr>,
     Signed(credential): Signed,
     Path((ehr_id, uid)): Path<(Uuid, String)>,
-    Query(query): Query<VersionQuery>,
 ) -> laravel::Result<Page> {
     let uid = version_uid(&uid)?;
-    let picked = match query.version {
-        Some(number) if number > 0 => uid.with_number(number),
-        _ => uid.clone(),
-    };
-    let before = picked
-        .number()
-        .filter(|number| *number > 1)
-        .map(|number| picked.with_number(number - 1));
-    let (head, history, version, previous) = futures::join!(
+    let (head, history, version) = futures::join!(
         cdr.record(&credential, ehr_id),
         cdr.revision_history(&credential, ehr_id, uid.object()),
-        cdr.composition_version(&credential, ehr_id, &picked),
-        async {
-            match &before {
-                Some(before) => Some(cdr.composition_version(&credential, ehr_id, before).await),
-                None => None,
-            }
-        },
+        cdr.composition_version(&credential, ehr_id, &uid),
     );
     let record = header(head)?;
-    let shown_version = shown(&picked, version)?;
-    let previous = match (&before, previous) {
-        (Some(before), Some(read)) => Some(Part::of("preceding version", read, |version| {
-            Shown::of(before, &version)
-        })),
-        _ => None,
+    // NOTE: RM 1.2.0 common, ORIGINAL_VERSION.preceding_version_uid: the version before one that
+    // was changed here can be of another system, so its id is read and never counted down.
+    let before = version.as_ref().ok().and_then(|held| {
+        let before = held.original.preceding_version_uid.as_ref()?;
+        before.value().parse::<VersionUid>().ok()
+    });
+    let shown_version = shown(&uid, version)?;
+    let previous = match before {
+        Some(before) => {
+            let read = cdr.composition_version(&credential, ehr_id, &before).await;
+            Some(Part::of("preceding version", read, |version| {
+                Shown::of(&before, &version)
+            }))
+        }
+        None => None,
     };
     let revisions = Part::of("revision history", history, |history| revisions(&history));
     Ok(inertia::render(

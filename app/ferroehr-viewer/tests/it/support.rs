@@ -14,6 +14,7 @@ use app::cdr::drafts::DRAFTS;
 use app::cdr::filed::{
     ALLERGIES, ALLERGY_SECTIONS, MEDICATION, MEDICATION_SECTIONS, PROBLEM_SECTIONS, PROBLEMS,
 };
+use app::cdr::left_out::BRANCHED;
 use app::cdr::record::{RECENT, RESULTS, STEPS, VITALS, Vital};
 use app::config::{Config, Server, SignInSection, Site};
 use app::launch::{LaunchApp, LaunchSection};
@@ -593,6 +594,7 @@ impl Viewer {
         for (aql, name) in [
             (RECENT, "record-recent.json"),
             (DRAFTS, "record-no-sections.json"),
+            (BRANCHED, "record-no-sections.json"),
             (PROBLEMS, "record-problems.json"),
             (MEDICATION, "record-medication.json"),
             (ALLERGIES, "record-allergies.json"),
@@ -641,6 +643,7 @@ impl Viewer {
         parts: &[&str],
         records: impl Into<String>,
     ) -> Result<(), Box<dyn Error>> {
+        self.serve_no_other().await;
         self.serve_queried(&[&[RECORDS], parts].concat(), records)
             .await;
         self.serve_queried(
@@ -651,9 +654,23 @@ impl Viewer {
         Ok(())
     }
 
+    /// Answers that no other record is about a person, after the other mounts.
+    async fn serve_no_other(&self) {
+        Mock::given(method("POST"))
+            .and(path(AQL))
+            .and(body_string_contains(RECORDS))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_raw(r#"{"rows":[]}"#, "application/json"),
+            )
+            .with_priority(9)
+            .mount(&self.cdr)
+            .await;
+    }
+
     /// Mounts the invented persons, of whom the status of every EHR names the first
     /// as its subject.
     pub(crate) async fn serve_subject(&self) -> Result<(), Box<dyn Error>> {
+        self.serve_no_other().await;
         Mock::given(method("POST"))
             .and(path(AQL))
             .and(header("authorization", format!("Bearer {ACCESS}").as_str()))

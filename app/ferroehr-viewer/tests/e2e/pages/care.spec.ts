@@ -11,8 +11,14 @@ test('the care relationships of a record', async ({ page }) => {
     await expect(page.getByRole('cell', { name: 'Ward 4 nursing team' })).toBeVisible();
     await expect(page.getByRole('cell', { name: 'Consultant' })).toHaveCount(0);
     await capture(page, 'record-care');
+    // The states are judged on the day the invented relationships are dated around.
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/care?at=2026-12-18');
     await page.getByRole('switch', { name: 'Ended ones too' }).click();
-    await expect(page.getByText('Ended', { exact: true })).toBeVisible();
+    await expect(page.getByText('Ended', { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    // It ended on 10 December, and the policy's fourteen days still give access.
+    await expect(page.getByText(/^Access until .*24/).filter({ visible: true })).toHaveCount(1);
+    await expect(page.getByText('No valid period').filter({ visible: true })).toHaveCount(1);
+    await expect(page.getByText('example.episodes / E-2026-118').filter({ visible: true })).toBeVisible();
     await capture(page, 'record-care-ended');
 });
 

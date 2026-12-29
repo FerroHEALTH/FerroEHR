@@ -247,9 +247,8 @@ possibly data migration".
   at read, never silently down-converted. The mechanism is a **commit-time
   stamp read at serve time**: every accepted commit records in
   `version.stable_compatible` whether the RELEASED generation's own reader
-  can express the body (`true` by construction under `stable`; the extra
-  in-memory parse runs only under `development`), and the one seam every
-  stored version body leaves storage through
+  can express the body (`stable` refuses the write with a `422` when it
+  cannot), and the one seam every stored version body leaves storage through
   (`ferroehr::versioning::read::version_read`) refuses a `false`-stamped
   version under the `stable` profile with a `409` naming the profile, the
   version and the remedy. A `NULL` stamp — a row committed before the column

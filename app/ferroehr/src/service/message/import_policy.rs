@@ -89,7 +89,7 @@ impl FerroEhrService {
     /// [`Self::admit_import`] ones.
     pub(super) async fn admitted(
         &self,
-        extract: &openehr_rm::prelude::Extract,
+        extract: &super::received::Received,
         operation: Operation,
         scope: &dyn ScopeJudge,
     ) -> Result<(Vec<ImportContainer>, Vec<ImportContainer>), ServiceError> {

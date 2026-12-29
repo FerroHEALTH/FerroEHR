@@ -70,7 +70,7 @@ type Subject =
     | { state: 'unlisted' }
     | { state: 'unread' };
 
-/** One EHR whose period has run (`views::retention::DueRecord`). */
+/** One period of an EHR that has run (`views::retention::DueRecord`). */
 type DueRecord = {
     ehrId: string;
     subject: Subject;
@@ -79,6 +79,8 @@ type DueRecord = {
     source: string;
     objectsDue: number;
     objectsHeld: number;
+    category: string | null;
+    origin: string | null;
 };
 
 /** The page's props (`views::retention::Retention`). */
@@ -178,8 +180,6 @@ export default function RetentionPage({ retention }: Readonly<{ retention: Reten
     const appliesTo = (rule: Pick<Rule, 'kind' | 'category' | 'origin'>) =>
         [t.kinds[rule.kind] ?? rule.kind, rule.category, rule.origin].filter(Boolean).join(' · ');
 
-    const kindOf = (row: DueRecord) => appliesTo({ kind: row.kind, category: null, origin: null });
-
     // A phone writes a value under the patient with its name in sight, since a date or a count alone says nothing there.
     // The table names it for a screen reader itself.
     const named = (label: string, value: string) => (
@@ -216,7 +216,7 @@ export default function RetentionPage({ retention }: Readonly<{ retention: Reten
                   {
                       id: 'due',
                       label: t.dueTitle,
-                      value: due.value.more ? `${number(due.value.rows.length)}+` : number(due.value.rows.length),
+                      value: `${number(new Set(due.value.rows.map((row) => row.ehrId)).size)}${due.value.more ? '+' : ''}`,
                       line: t.dueLine,
                   },
               ]
@@ -276,7 +276,7 @@ export default function RetentionPage({ retention }: Readonly<{ retention: Reten
                                                     { label: t.ground, value: rule.source },
                                                 ]}
                                             >
-                                                <span className="wrap-break-word">
+                                                <span className="wrap-break-word max-sm:wrap-anywhere">
                                                     <KeyText text={appliesTo(rule)} />
                                                 </span>
                                             </TableCell>
@@ -323,11 +323,11 @@ export default function RetentionPage({ retention }: Readonly<{ retention: Reten
                                 </TableHeader>
                                 <TableBody>
                                     {due.value.rows.map((row) => (
-                                        <TableRow key={`${row.ehrId}-${row.kind}`}>
+                                        <TableRow key={`${row.ehrId}-${row.kind}-${row.category}-${row.origin}`}>
                                             <TableCell
                                                 under={[
                                                     { label: t.dueSince, value: named(t.dueSince, date(row.dueAt)) },
-                                                    { label: t.appliesTo, value: kindOf(row) },
+                                                    { label: t.appliesTo, value: appliesTo(row) },
                                                     {
                                                         label: t.objectsDue,
                                                         value: named(t.objectsDue, number(row.objectsDue)),
@@ -344,7 +344,7 @@ export default function RetentionPage({ retention }: Readonly<{ retention: Reten
                                                 {date(row.dueAt)}
                                             </TableCell>
                                             <TableCell phone="under" oneLine>
-                                                {kindOf(row)}
+                                                {appliesTo(row)}
                                             </TableCell>
                                             <TableCell phone="under" oneLine className="text-right tabular-nums">
                                                 {number(row.objectsDue)}

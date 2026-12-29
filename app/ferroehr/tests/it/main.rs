@@ -266,6 +266,7 @@ mod service_access_contribution;
 mod service_admin;
 mod service_aql;
 mod service_aql_attestation;
+mod service_aql_bounded_value;
 mod service_aql_class_predicate;
 mod service_aql_committer;
 mod service_aql_demographic;

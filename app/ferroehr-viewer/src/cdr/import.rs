@@ -18,6 +18,8 @@ use std::collections::BTreeSet;
 use http::header::HeaderValue;
 use http::{Method, StatusCode};
 use openehr_its::rest::client::Request;
+use openehr_its::xml::runtime::{ToXml as _, XmlAny, XmlAnyNode, XmlWriter, from_xml};
+use openehr_rm::prelude::Composition;
 use openehr_rm::v1_2::ehr_extract::common::extract::Extract;
 use openehr_rm::v1_2::ehr_extract::common::extract_chapter::ExtractChapter;
 use openehr_rm::v1_2::ehr_extract::common::extract_item::ExtractItem;
@@ -31,6 +33,9 @@ use crate::cdr::dashboard::Adl;
 use crate::cdr::patients::Subject;
 use crate::cdr::record_subject::NOTICES;
 use crate::cdr::{Cdr, CdrError, Credential};
+
+/// A COMPOSITION of RM 1.1.0.
+type Released = openehr_rm::v1_1::composition::composition::Composition;
 
 /// How many records that share a subject id the check reads: one namespace
 /// has one EHR per subject, so more are other issuers' ids.
@@ -91,12 +96,9 @@ impl Contents {
     #[must_use]
     pub fn read(content: &[u8], format: ExtractFormat) -> Option<Self> {
         let text = std::str::from_utf8(content).ok()?;
-        let extract: Extract = match format {
-            ExtractFormat::Json => openehr_its::json::from_canonical_json(text).ok()?,
-            ExtractFormat::Xml => openehr_its::xml::runtime::from_xml(text).ok()?,
-        };
+        let (extract, released) = readable(text, format)?;
         let ehr_id = source_ehr(&extract)?;
-        let (mut status, mut compositions, mut templates) = (None, 0_usize, BTreeSet::new());
+        let (mut status, mut compositions, mut templates) = (None, 0_usize, released);
         for item in items(&extract) {
             match item.item.as_deref() {
                 Some(XVersionedObject::XVersionedEhrStatus(object)) => {
@@ -122,6 +124,108 @@ impl Contents {
             templates,
         })
     }
+}
+
+/// The `EXTRACT` of `text`, and the templates its COMPOSITIONs name that RM
+/// 1.1.0 alone defines.
+///
+/// The CDR imports such a COMPOSITION too, and the typed extract cannot hold it:
+/// RM 1.2.0 retyped `GENERIC_ENTRY.data` (RM integration, SPECRM-18). It is left
+/// out of the extract here, and its version stays and is counted.
+fn readable(text: &str, format: ExtractFormat) -> Option<(Extract, BTreeSet<String>)> {
+    let mut templates = BTreeSet::new();
+    let whole = match format {
+        ExtractFormat::Json => openehr_its::json::from_canonical_json(text).ok(),
+        ExtractFormat::Xml => from_xml(text).ok(),
+    };
+    if let Some(extract) = whole {
+        return Some((extract, templates));
+    }
+    let extract = match format {
+        ExtractFormat::Json => {
+            let mut document = serde_json::from_str(text).ok()?;
+            leave_out(&mut document, &mut templates);
+            openehr_its::json::from_canonical_value(&document).ok()?
+        }
+        ExtractFormat::Xml => {
+            let mut document = from_xml(text).ok()?;
+            leave_out_xml(&mut document, &mut templates);
+            from_xml(&written(&document)?).ok()?
+        }
+    };
+    Some((extract, templates))
+}
+
+/// The template `composition` names.
+fn template_of(composition: Released) -> Option<String> {
+    Some(composition.archetype_details?.template_id?.value)
+}
+
+/// Takes the `data` that RM 1.1.0 alone defines out of each composition version
+/// in `held`, and keeps the template it names.
+#[expect(
+    clippy::disallowed_types,
+    reason = "owner-approved 2026-08-03 (#1694 family 3): no typed EXTRACT holds content of two \
+              RM releases"
+)]
+fn leave_out(held: &mut serde_json::Value, templates: &mut BTreeSet<String>) {
+    use openehr_its::json::from_canonical_value;
+    use serde_json::Value;
+    if held.get("_type").and_then(Value::as_str) == Some("X_VERSIONED_COMPOSITION") {
+        let versions = held.get_mut("versions").and_then(Value::as_array_mut);
+        for version in versions.into_iter().flatten() {
+            let released = version
+                .get("data")
+                .filter(|data| from_canonical_value::<Composition>(data).is_err())
+                .and_then(|data| from_canonical_value::<Released>(data).ok());
+            if let (Some(released), Some(version)) = (released, version.as_object_mut()) {
+                version.remove("data");
+                templates.extend(template_of(released));
+            }
+        }
+        return;
+    }
+    match held {
+        Value::Array(items) => items.iter_mut().for_each(|item| leave_out(item, templates)),
+        Value::Object(members) => {
+            for member in members.values_mut() {
+                leave_out(member, templates);
+            }
+        }
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
+    }
+}
+
+/// [`leave_out`] for the XML of an extract.
+fn leave_out_xml(held: &mut XmlAny, templates: &mut BTreeSet<String>) {
+    let versioned = held.xsi_type() == Some("X_VERSIONED_COMPOSITION");
+    for node in held.content_mut() {
+        let XmlAnyNode::Element(name, child) = node else {
+            continue;
+        };
+        if !versioned {
+            leave_out_xml(child, templates);
+        } else if name == "versions" {
+            child.content_mut().retain(|part| {
+                let released = match part {
+                    XmlAnyNode::Element(name, data) if name == "data" => written(data)
+                        .filter(|data| from_xml::<Composition>(data).is_err())
+                        .and_then(|data| from_xml::<Released>(&data).ok()),
+                    _ => None,
+                };
+                let stays = released.is_none();
+                templates.extend(released.and_then(template_of));
+                stays
+            });
+        }
+    }
+}
+
+/// The element `held` as a document of its own.
+fn written(held: &XmlAny) -> Option<String> {
+    let mut writer = XmlWriter::new();
+    held.write_xml(&mut writer, "held", None).ok()?;
+    writer.into_string().ok()
 }
 
 /// The items of `extract` that hold an openEHR versioned object.
@@ -327,6 +431,35 @@ mod tests {
         let read = Contents::read(xml.as_bytes(), ExtractFormat::Xml).expect("it reads");
         assert_eq!(read.compositions, 3);
         assert_eq!(read.templates.len(), 2);
+    }
+
+    /// An entry in the form of RM 1.1.0, which the CDR imports, is no reason to
+    /// call the file unreadable: its version and its template count.
+    #[test]
+    fn an_extract_with_content_of_rm_1_1_reads_in_both_formats() {
+        let tree = r#""content":[{"_type":"GENERIC_ENTRY","name":{"_type":"DV_TEXT","value":"entry"},"archetype_node_id":"openEHR-EHR-GENERIC_ENTRY.msg.v1","data":{"_type":"CLASS","name":{"_type":"DV_TEXT","value":"tree"},"archetype_node_id":"at0000","items":[{"_type":"ELEMENT","name":{"_type":"DV_TEXT","value":"leaf"},"archetype_node_id":"at0001","value":{"_type":"DV_TEXT","value":"synthetic"}}]}}],"_type":"COMPOSITION""#;
+        let holding = |class: &str| {
+            let entry = tree.replace("CLASS", class);
+            let (before, after) = EXTRACT
+                .split_once("\"_type\": \"COMPOSITION\"")
+                .expect("a composition");
+            format!("{before}{entry}{after}")
+        };
+        let later: Extract =
+            openehr_its::json::from_canonical_json(&holding("CLUSTER")).expect("RM 1.2.0 reads it");
+        let xml = openehr_its::xml::runtime::to_xml(&later, "extract", Namespace::V2)
+            .expect("it is written");
+        assert!(xml.contains("xsi:type=\"CLUSTER\""), "{xml}");
+        let xml = xml.replace("xsi:type=\"CLUSTER\"", "xsi:type=\"ITEM_TREE\"");
+        for (text, format) in [
+            (holding("ITEM_TREE"), ExtractFormat::Json),
+            (xml, ExtractFormat::Xml),
+        ] {
+            assert!(readable(&text, format).is_some_and(|(_, left)| left.len() == 1));
+            let read = Contents::read(text.as_bytes(), format).expect("it reads");
+            assert_eq!(read.compositions, 3, "{format:?}");
+            assert_eq!(read.templates.len(), 2, "{format:?}");
+        }
     }
 
     #[test]
