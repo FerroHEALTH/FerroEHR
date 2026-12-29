@@ -66,8 +66,8 @@ pub(crate) async fn beside<F, S>(
         made.expect("the first one is held");
     }
     let mut holder = acquire(pool).await.expect("a connection");
-    let hold = sqlx::query("SELECT pg_advisory_lock($1)").bind(HOLD);
-    hold.execute(&mut *holder).await.expect("the hold");
+    let lock = sqlx::query("SELECT pg_advisory_lock($1)").bind(HOLD);
+    lock.execute(&mut *holder).await.expect("the hold");
     let after = async {
         assert!(wait(pool, 1).await, "the first one is held");
         second.await
