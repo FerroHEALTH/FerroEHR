@@ -142,10 +142,10 @@ async fn erased_beside_a_commit(of_relationship: bool) {
 
 #[tokio::test]
 async fn a_version_of_a_person_under_way_goes_with_the_person() {
-    erased_beside_a_commit(false).await;
+    Box::pin(erased_beside_a_commit(false)).await;
 }
 
 #[tokio::test]
 async fn a_version_of_a_relationship_under_way_goes_with_the_person() {
-    erased_beside_a_commit(true).await;
+    Box::pin(erased_beside_a_commit(true)).await;
 }
