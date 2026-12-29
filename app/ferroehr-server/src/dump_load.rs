@@ -197,6 +197,16 @@ pub async fn load(
         done.erased.len()
     );
     anyhow::ensure!(failed == 0, "{failed} entities did not load");
+    let unmatched = args
+        .bring_back
+        .iter()
+        .filter(|id| !done.brought_back.contains(id));
+    let unmatched: Vec<String> = unmatched.map(ToString::to_string).collect();
+    anyhow::ensure!(
+        unmatched.is_empty(),
+        "--bring-back names what the archive does not hold or what was not erased here: {}",
+        unmatched.join(", ")
+    );
     Ok(())
 }
 

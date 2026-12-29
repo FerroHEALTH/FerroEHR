@@ -56,6 +56,8 @@ pub struct Loaded {
     pub reports: Vec<DumpLoadFailReport>,
     /// One report for each entity left out because it was erased here (GDPR Art. 17).
     pub erased: Vec<DumpLoadFailReport>,
+    /// The erased records the operator named and the archive held.
+    pub brought_back: BTreeSet<Uuid>,
 }
 
 /// The register name the access record of a load that brings an erased record back

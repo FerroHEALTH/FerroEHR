@@ -78,6 +78,7 @@ async fn a_load_leaves_out_what_was_erased_here_until_the_operator_names_it() {
     let loaded = svc.load_bringing_back(&dir, &left_out).await;
     let loaded = loaded.expect("the load");
     assert!(loaded.erased.is_empty(), "{:?}", loaded.erased);
+    assert_eq!(loaded.brought_back, BTreeSet::from(left_out));
     assert!(named(&loaded.reports).is_disjoint(&ids), "{loaded:?}");
     let back: i64 = sqlx::query_scalar(
         "SELECT (SELECT count(*) FROM clinical.ehr WHERE id = ANY($1)) \
