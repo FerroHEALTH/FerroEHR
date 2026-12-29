@@ -136,6 +136,30 @@ async fn a_deprovisioning_holds_on_every_replica() {
     );
 }
 
+/// The login of an erased PERSON resolves to nobody on every replica at its next
+/// lookup, and no stamp holds the key (#8686).
+#[tokio::test]
+async fn an_erased_person_logs_in_nowhere() {
+    let (db, first, second) = replicas().await;
+    let value = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f";
+    let (vo, _) = professional(&first, value).await;
+    for replica in [&first, &second] {
+        assert_eq!(parties(&lookup(replica, value).await), [person_ref(vo)]);
+    }
+    first.physical_party_delete(vo).await.expect("erased");
+    for replica in [&second, &first] {
+        assert!(parties(&lookup(replica, value).await).is_empty());
+    }
+    let named: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM party.binding_stamp WHERE change::text LIKE '%' || $1 || '%')",
+    )
+    .bind(value)
+    .fetch_one(&db.pool())
+    .await
+    .expect("the stamps read");
+    assert!(!named, "a stamp holds the key");
+}
+
 /// A write drops on every replica only the lookups its change set reaches:
 /// a held lookup of another key reads no party-store statement after it, and
 /// the key it changed is read once and then held (#6403).
@@ -401,11 +425,16 @@ async fn only_a_change_of_the_side_table_stamps_once_per_transaction() {
             "UPDATE party.binding_key_space SET state = 'active' WHERE issuer = 'urn:probe'",
         ],
     ];
+    let number: i32 =
+        sqlx::query_scalar("SELECT party.binding_key_number('urn:probe', 'guid', 'probe-1')")
+            .fetch_one(&pool)
+            .await
+            .expect("the number of the key");
     let named = [
-        (r#"{"k": ["urn:probe", "guid", "probe-1"]}"#, 2),
-        (r#"{"p": "#, 2),
-        (r#"{"p": "#, 2),
-        (r#"["*"]"#, 1),
+        (format!(r#"{{"k": {number}}}"#), 2),
+        (r#"{"p": "#.to_owned(), 2),
+        (r#"{"p": "#.to_owned(), 2),
+        (r#"["*"]"#.to_owned(), 1),
     ];
     for (statements, (named, stamps)) in changed.into_iter().zip(named) {
         let before = snapshot().await;
@@ -426,7 +455,7 @@ async fn only_a_change_of_the_side_table_stamps_once_per_transaction() {
             "{statements:?} stamps each change once, all with its transaction id"
         );
         let stamped = stamped.expect("the stamps name the change set");
-        assert!(stamped.contains(named), "{statements:?}: {stamped}");
+        assert!(stamped.contains(&named), "{statements:?}: {stamped}");
         assert_eq!(
             heard_now(&mut heard).await,
             Vec::<String>::new(),

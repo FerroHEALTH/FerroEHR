@@ -28,7 +28,9 @@ use crate::error::ServiceError;
 use crate::error::refusal::{Clash, Missing, Refusal};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
+use crate::service::demographic::identity_feed::apply::APPLY_LOCK;
 use crate::storage::error::StorageError;
+use crate::storage::version_repo::commit::advisory_lock;
 use crate::storage::{erasure, template_repo, version_repo};
 use crate::system_log::event::EventActionCode;
 
@@ -372,7 +374,13 @@ impl FerroEhrService {
         let mut conn = self.recorded_conn(&self.demographic_pool).await?;
         let mut tx = conn.begin().await?;
 
-        erasure::lock_objects(&mut tx, &[party_id]).await?;
+        // The locks a commit takes, in its order: that of an applied message of the
+        // identity feed, that of each object, and the heads.
+        sqlx::query("SELECT pg_advisory_xact_lock($1)")
+            .bind(APPLY_LOCK)
+            .execute(&mut *tx)
+            .await?;
+        advisory_lock(&mut tx, party_id).await?;
         // The target must be a demographic PARTY (ehr-less; any version exists),
         // in either storage tier — an archived party is still deletable.
         let kind = version_repo::tier::demographic_kind(&mut tx, party_id).await?;
@@ -387,7 +395,11 @@ impl FerroEhrService {
         // Every PARTY_RELATIONSHIP VO referencing the party as source/target, in
         // ANY version, goes with it.
         let mut vo_ids = erasure::relationships_naming(&mut tx, party_id).await?;
-        erasure::lock_objects(&mut tx, &vo_ids).await?;
+        vo_ids.sort_unstable();
+        for relationship in &vo_ids {
+            advisory_lock(&mut tx, *relationship).await?;
+        }
+        erasure::hold_party_commits(&mut tx).await?;
         vo_ids.push(party_id);
 
         // Capture the CONTRIBUTION + audit ids these VOs reference before the
@@ -427,6 +439,11 @@ impl FerroEhrService {
         erasure::delete_object_index_rows(&mut tx, &vo_ids)
             .await
             .map_err(held_back)?;
+        // Before the binding rows go, which say whose an identifier was.
+        sqlx::query("SELECT pmir_forget($1)")
+            .bind(&vo_ids)
+            .execute(&mut *tx)
+            .await?;
         crate::party_binding::store::erase(&mut tx, &vo_ids).await?;
 
         self.write_party_erase_tombstone(&mut tx, party_id, kind.as_deref(), &vo_ids)

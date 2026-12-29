@@ -33,6 +33,9 @@ pub(super) struct Identity {
     pub(super) person: Option<Uuid>,
     /// The identity it is merged into.
     pub(super) merged_into: Option<String>,
+    /// Whether the `PERSON` it was bound to was erased, after which the feed makes
+    /// none for it (#8686).
+    pub(super) erased: bool,
 }
 
 /// The identity `pix_id`, read on `conn`; `None` when the feed never named
@@ -44,14 +47,16 @@ pub(super) async fn identity(
     conn: &mut PgConnection,
     pix_id: &str,
 ) -> Result<Option<Identity>, StorageError> {
-    let row: Option<(Option<Uuid>, Option<String>)> =
-        sqlx::query_as("SELECT person_id, merged_into FROM pmir_identity WHERE pix_id = $1")
-            .bind(pix_id)
-            .fetch_optional(&mut *conn)
-            .await?;
-    Ok(row.map(|(person, merged_into)| Identity {
+    let row: Option<(Option<Uuid>, Option<String>, bool)> = sqlx::query_as(
+        "SELECT person_id, merged_into, erased_at IS NOT NULL FROM pmir_identity WHERE pix_id = $1",
+    )
+    .bind(pix_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(row.map(|(person, merged_into, erased)| Identity {
         person,
         merged_into,
+        erased,
     }))
 }
 

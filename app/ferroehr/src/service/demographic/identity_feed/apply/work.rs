@@ -416,11 +416,12 @@ impl Work<'_> {
             let announced = Announced::by(event, &self.message.events, &self.message.holders);
             owner::resolve(tx, announced, known.as_ref(), None).await?
         } else {
-            Some(self.holder(tx, event, None).await?)
+            self.holder(tx, event, None).await?
         };
         let Some(holder) = holder else {
             if event.kind != ChangeKind::Delete {
                 self.withdraw(tx, event).await?;
+                self.disown(tx, event).await?;
             }
             Self::bind(tx, &event.id, None, None).await?;
             return Ok(());

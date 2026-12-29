@@ -174,12 +174,13 @@ impl Work<'_> {
             return Ok(None);
         };
         self.admit(&event.pseudonyms)?;
-        self.holder(tx, &event, Some(merging)).await.map(Some)
+        self.holder(tx, &event, Some(merging)).await
     }
 
     /// The `PERSON` of the identity `event` announces with a pseudonym, which is
     /// bound to none: the one that declares a pseudonym of it, the one that
-    /// carries an identifier of it, or else one made for it.
+    /// carries an identifier of it, or else one made for it; `None` for one whose
+    /// `PERSON` was erased, which gets none made (GDPR Art. 17, #8686).
     ///
     /// `merging` is the identity being merged into it, with its `PERSON`, whose
     /// pseudonyms and identifiers the survivor announces already.
@@ -193,7 +194,7 @@ impl Work<'_> {
         tx: &mut PgConnection,
         event: &FeedEvent,
         merging: Option<(&str, Option<Uuid>)>,
-    ) -> Result<Uuid, ApplyError> {
+    ) -> Result<Option<Uuid>, ApplyError> {
         let (merged, exclude) = merging.map_or((None, None), |(pix, person)| (Some(pix), person));
         let mut own = BTreeSet::new();
         for pseudonym in &event.pseudonyms {
@@ -210,7 +211,7 @@ impl Work<'_> {
         let mut own = own.into_iter();
         match (own.next(), own.next()) {
             (Some(_), Some(_)) => return Err(ApplyError::Refused(Refusal::Ambiguous)),
-            (Some(person), None) => return Ok(person),
+            (Some(person), None) => return Ok(Some(person)),
             (None, _) => {}
         }
         let announced = Announced::by(event, &self.message.events, &self.message.holders);
@@ -221,9 +222,46 @@ impl Work<'_> {
             )
         {
             self.unclaimed(found, event, &[]).await?;
-            return Ok(found);
+            return Ok(Some(found));
         }
-        self.make(tx, event).await
+        if plan::identity(tx, &event.id)
+            .await?
+            .is_some_and(|known| known.erased)
+        {
+            return Ok(None);
+        }
+        self.make(tx, event).await.map(Some)
+    }
+
+    /// Takes the pseudonyms `event` announces for an identity without a `PERSON` off
+    /// the survivors this apply unmerged it from, whose they are not.
+    pub(super) async fn disown(
+        &mut self,
+        tx: &mut PgConnection,
+        event: &FeedEvent,
+    ) -> Result<(), ApplyError> {
+        for pseudonym in &event.pseudonyms {
+            let subject = [reference(pseudonym)];
+            for declarer in self.declarers(tx, pseudonym).await? {
+                if self.whose(tx, declarer, &event.id, None).await? == Whose::Survivors {
+                    self.take_off(declarer, &subject).await?;
+                    self.forget(tx, &event.id, &subject).await?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Takes the record subjects `subjects` off the `PERSON` `from`, for nobody.
+    pub(super) async fn take_off(
+        &mut self,
+        from: Uuid,
+        subjects: &[SubjectRef],
+    ) -> Result<(), ApplyError> {
+        if let Some(person) = self.person(from).await? {
+            body::take_record_subjects(&mut person.body, subjects);
+        }
+        Ok(())
     }
 
     /// Holds that `found`, the `PERSON` of the patient `event` announces, declares

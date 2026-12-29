@@ -47,16 +47,18 @@ pub async fn lock_ehrs(tx: &mut PgConnection, ehr_ids: &[EhrId]) -> Result<(), S
     Ok(())
 }
 
-/// Locks the head rows of `vo_ids` until the erasure ends, in one order.
+/// Lets every commit of a party that is under way end, and holds the later ones off
+/// until the erasure ends.
 ///
-/// Every commit of a version holds the head row of its object until it ends, so one
-/// under way ends first and the statements after this one see what it wrote.
+/// A commit writes the head of its object, so it holds `vo_head` until it ends, and
+/// one that waits here takes its snapshot after the erasure (PostgreSQL,
+/// "Table-Level Locks", and "Read Committed Isolation Level"): it finds no head to
+/// follow and writes nothing. A commit pays nothing for it (#8691).
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-pub async fn lock_objects(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), StorageError> {
-    sqlx::query("SELECT 1 FROM vo_head WHERE vo_id = ANY($1) ORDER BY vo_id FOR UPDATE")
-        .bind(vo_ids)
+pub async fn hold_party_commits(tx: &mut PgConnection) -> Result<(), StorageError> {
+    sqlx::query("LOCK TABLE vo_head IN SHARE ROW EXCLUSIVE MODE")
         .execute(tx)
         .await?;
     Ok(())

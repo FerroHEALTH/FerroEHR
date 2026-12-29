@@ -226,6 +226,7 @@ mod pmir_apart;
 mod pmir_chain;
 mod pmir_consumer;
 mod pmir_demographics;
+mod pmir_erased;
 mod pmir_holders;
 mod pmir_late;
 mod pmir_no_holder;
