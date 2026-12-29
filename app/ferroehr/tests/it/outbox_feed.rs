@@ -10,6 +10,8 @@
 
 use std::time::Duration;
 
+use ferroehr::db::acquire::acquire;
+use ferroehr::db::domain::{Domain, DomainPools};
 use ferroehr::extensions::outbox::{
     Acknowledged, After, Events, Horizon, OutboxDomain, Reconciled, acknowledge, horizon, prune,
     read, reconcile,
@@ -45,7 +47,7 @@ async fn registry(pool: &PgPool) -> Vec<(String, i64, bool)> {
 
 /// Five EHR creations, one outbox row each, aged well past the window.
 async fn seed_aged_rows(pool: &PgPool) -> Vec<i64> {
-    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(pool));
+    let svc = FerroEhrService::new(&DomainPools::from_shared(pool));
     for _ in 0..5 {
         crate::fixtures::create_ehr(&svc).await;
     }
@@ -180,7 +182,7 @@ async fn a_row_inside_the_window_stays_whatever_the_cursor() {
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
     reconcile(&pool, &names(&[READER])).await.expect("register");
-    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
+    let svc = FerroEhrService::new(&DomainPools::from_shared(&pool));
     crate::fixtures::create_ehr(&svc).await;
     let fresh = seqs(&pool).await;
     acknowledge(&pool, READER, fresh[0])
@@ -282,7 +284,7 @@ async fn a_read_waits_for_a_commit_that_drew_a_lower_seq() {
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
     reconcile(&pool, &names(&[READER])).await.expect("register");
-    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
+    let svc = FerroEhrService::new(&DomainPools::from_shared(&pool));
     let ehr = crate::fixtures::create_ehr(&svc).await;
     let contribution: uuid::Uuid =
         sqlx::query_scalar("SELECT contribution_id FROM clinical.event_outbox")
@@ -384,10 +386,9 @@ async fn the_change_feed_grants_name_the_readers_and_who_reads_them() {
 
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
-    let svc = crate::policy_fixtures::granting(FerroEhrService::new(
-        &ferroehr::db::domain::DomainPools::from_shared(&pool),
-    ))
-    .await;
+    let svc =
+        crate::policy_fixtures::granting(FerroEhrService::new(&DomainPools::from_shared(&pool)))
+            .await;
     crate::fixtures::create_ehr(&svc).await;
     let ungranted = svc
         .outbox_events(OutboxDomain::Clinical, READER, After::Cursor, 10)
@@ -456,11 +457,13 @@ async fn the_change_feed_grants_name_the_readers_and_who_reads_them() {
 /// A service whose change feed is granted to [`READER`], read outside any
 /// request, with five aged EHR creations in its outbox.
 async fn granted_with_aged_rows(pool: &PgPool) -> (FerroEhrService, Vec<i64>) {
+    granted_over(&DomainPools::from_shared(pool), pool).await
+}
+
+/// [`granted_with_aged_rows`] of a service over `pools`.
+async fn granted_over(pools: &DomainPools, pool: &PgPool) -> (FerroEhrService, Vec<i64>) {
     use crate::policy_fixtures::{capability, granted, scope};
-    let svc = crate::policy_fixtures::granting(FerroEhrService::new(
-        &ferroehr::db::domain::DomainPools::from_shared(pool),
-    ))
-    .await;
+    let svc = crate::policy_fixtures::granting(FerroEhrService::new(pools)).await;
     granted(
         &svc,
         "omop-etl",
@@ -650,6 +653,26 @@ const EMPTY_READS: i64 = 10;
 /// two writes, `COMMIT`) is not among them.
 const EMPTY_READ_STATEMENTS: i64 = 10;
 
+/// Opens connections of `pool` until it holds a few that rest. A connection goes
+/// back to its pool beside the call that used it, so the next call can come first
+/// and open another, whose session set-up a count would hold.
+async fn at_rest(pool: &PgPool) {
+    const RESTING: usize = 3;
+    let mut held = Vec::new();
+    for _ in 0..RESTING {
+        held.push(acquire(pool).await.expect("a connection"));
+    }
+    drop(held);
+    let resting = async {
+        while pool.num_idle() < RESTING {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(30), resting)
+        .await
+        .expect("the connections are back");
+}
+
 /// A read with nothing new, under grants that did not move since the
 /// registry was reconciled, writes no registry and stays within
 /// [`EMPTY_READ_STATEMENTS`] (#7478).
@@ -657,7 +680,8 @@ const EMPTY_READ_STATEMENTS: i64 = 10;
 async fn an_empty_read_under_unmoved_grants_writes_no_registry() {
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
-    let (svc, seeded) = granted_with_aged_rows(&pool).await;
+    let pools = DomainPools::from_shared(&pool);
+    let (svc, seeded) = granted_over(&pools, &pool).await;
     svc.outbox_acknowledge(OutboxDomain::Clinical, READER, seeded[4])
         .await
         .expect("acknowledge every row");
@@ -665,6 +689,9 @@ async fn an_empty_read_under_unmoved_grants_writes_no_registry() {
         .execute(&pool)
         .await
         .expect("pg_stat_statements: the server loads it (shared_preload_libraries)");
+    for domain in [Domain::Clinical, Domain::Party] {
+        at_rest(pools.get(domain)).await;
+    }
     let evicted = testkit::statements::statement_window(&pool)
         .await
         .expect("the statement counts reset");
