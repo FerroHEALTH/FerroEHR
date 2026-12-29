@@ -354,6 +354,12 @@ A party that FerroEHR 6.0.0-rc19 or an earlier candidate erased is known when a 
 was kept or the notice of its erasure is still in the change feed. For any other one,
 look into the access log before you load an older dump.
 
+An EHR that comes back with `--bring-back` takes an EHR Extract as any other, when it was
+created before its erasure. One created later takes none: `POST {ext}/message/import/{ehr_id}`
+answers **409**. That is so for an EHR that was erased here, imported at another server after
+that, and loaded from an archive of that server, and for one that an earlier release
+candidate brought back by an import.
+
 An entry with `"dump_status": true` is a remark on a record that did load. Its
 `error` says what to look at:
 
