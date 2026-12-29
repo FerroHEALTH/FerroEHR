@@ -435,6 +435,24 @@ impl std::fmt::Debug for Authenticator {
     }
 }
 
+/// Whether a claim of a credential holds the character `U+0000` ([`crate::nul`]), in its name or at any depth
+/// of its value: a committer is named from them.
+fn nul_in_claims(claims: &serde_json::Map<String, serde_json::Value>) -> bool {
+    claims
+        .iter()
+        .any(|(name, value)| name.contains('\0') || nul_in_value(value))
+}
+
+/// Whether a text of `value` holds the character `U+0000`.
+fn nul_in_value(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::String(text) => text.contains('\0'),
+        serde_json::Value::Array(items) => items.iter().any(nul_in_value),
+        serde_json::Value::Object(members) => nul_in_claims(members),
+        _ => false,
+    }
+}
+
 impl Authenticator {
     /// Returns the token verdicts of the bearer issuers, for the `cache`
     /// gauges, when `[auth]` trusts any.
@@ -498,9 +516,9 @@ impl Authenticator {
             .map_err(|denied| AuthError::from_denied(&denied))?;
         if access
             .caller()
-            .is_some_and(|caller| crate::nul::in_claims(caller.claims()))
+            .is_some_and(|caller| nul_in_claims(caller.claims()))
         {
-            return Err(AuthError::InvalidToken(None));
+            return Err(AuthError::InvalidToken(Some(Reason::Malformed)));
         }
         Ok(access)
     }

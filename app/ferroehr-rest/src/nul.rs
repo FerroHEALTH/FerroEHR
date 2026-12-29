@@ -71,24 +71,6 @@ pub(crate) fn refuse_in_body(headers: &HeaderMap, body: &[u8]) -> Result<(), Box
     Ok(())
 }
 
-/// Whether a claim of a credential holds the character, in its name or at any depth
-/// of its value: a committer is named from them.
-pub(crate) fn in_claims(claims: &serde_json::Map<String, serde_json::Value>) -> bool {
-    claims
-        .iter()
-        .any(|(name, value)| name.contains('\0') || in_value(value))
-}
-
-/// Whether a text of `value` holds the character.
-fn in_value(value: &serde_json::Value) -> bool {
-    match value {
-        serde_json::Value::String(text) => text.contains('\0'),
-        serde_json::Value::Array(items) => items.iter().any(in_value),
-        serde_json::Value::Object(members) => in_claims(members),
-        _ => false,
-    }
-}
-
 /// Whether the JSON text `body` escapes the character. A body that is no UTF-8 is
 /// left to its reader, which refuses it.
 pub(crate) fn escaped_in(body: &[u8]) -> bool {
