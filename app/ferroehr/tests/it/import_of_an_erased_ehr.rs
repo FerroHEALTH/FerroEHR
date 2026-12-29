@@ -23,6 +23,7 @@ use crate::extract_parties::{anyone, extract, extract_of, party, stored};
 use crate::fixtures::seed_extract_ehr;
 use crate::journal_replay::{begun, newest};
 use crate::operator_acts::{drained, recording};
+use crate::whole_repository::WholeRepository as _;
 use crate::withdrawals::Place;
 
 fn received(extract: &Value) -> Extract {
