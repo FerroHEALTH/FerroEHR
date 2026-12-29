@@ -566,9 +566,8 @@ read showed a record that holds only the follow-up under the path of the baselin
 What was stored was right, and canonical JSON and XML showed it.
 
 A client that read such a record as FLAT or STRUCTURED, changed something and wrote
-it back stored the follow-up as "Baseline". The version before still has the right
-name. Up to 6.0.0-rc16 a record with both events could also lose the follow-up that
-way. The same goes for a cluster in the place of the event.
+it back sent the follow-up as "Baseline". The version before still has the right
+name.
 
 After 6.0.0-rc19 the read of such a record is answered with **406**, as the one
 of a record with a third event name beside these two is. A client reads canonical
@@ -577,8 +576,7 @@ JSON or XML for it.
 **Find the versions.** Take the `archetype_node_id` the two events share, from the
 template, and run this on the release you run now or after the upgrade. It answers
 version ids and the names of the events. Page with `fetch` and `offset` until a page
-comes back short, and save the pages as `events.json`. For a cluster, put `CLUSTER`
-in the place of `EVENT`.
+comes back short, and save the pages as `events.json`.
 
 ```sql
 SELECT e/ehr_id/value, v/uid/value, n/name/value
