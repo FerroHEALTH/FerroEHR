@@ -111,7 +111,9 @@ async fn a_version_is_refused_while_its_photo_is_noted_however_old_the_note_is()
         let refused = name(&mut conn, other, &store.uri_for(&key))
             .await
             .expect_err("nobody knows whether the photo is there");
-        let code = refused.as_database_error().and_then(|e| e.code());
+        let code = refused
+            .as_database_error()
+            .and_then(sqlx::error::DatabaseError::code);
         assert_eq!(code.as_deref(), Some("FE703"), "{minutes} minutes");
 
         ehr_with_photo(&svc, size).await;
