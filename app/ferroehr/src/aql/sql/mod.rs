@@ -89,7 +89,7 @@ use std::sync::Arc;
 use sea_query::{Query, SelectStatement};
 use sea_query_sqlx::SqlxValues;
 
-use super::error::{AqlError, SqlError};
+use super::error::AqlError;
 use super::ir::{Coercion, Params, QueryDomain, QueryIr};
 use super::lineage::ArchetypeLineage;
 
@@ -638,7 +638,7 @@ impl<'a> Builder<'a> {
 /// # Errors
 ///
 /// [`crate::aql::error::AqlFeatureError`] for a read of a variable that binds
-/// no row (`NOT CONTAINS`), and [`SqlError`] for a planner-accepted construct
+/// no row (`NOT CONTAINS`), and [`SqlError`](super::error::SqlError) for a planner-accepted construct
 /// the SQL generator does not render.
 pub fn build(ir: &QueryIr, params: &Params, ctx: &SqlCtx) -> Result<PreparedQuery, AqlError> {
     let ir = stored_time::exact(ir, params);
@@ -687,18 +687,7 @@ impl Builder<'_> {
     fn lower(mut b: Self) -> Result<PreparedQuery, AqlError> {
         let (ir, ctx) = (b.ir, b.ctx);
         from::refuse_negated_reads(ir)?;
-        // NOTE: our own design (#5699), the service reads care before a statement is built, so an
-        // unread care is refused loudly rather than withholding every cared row.
-        if ctx.ehr_access.reads_care()
-            && ctx.ehr_access.groups().is_some_and(|groups| {
-                groups.cared == crate::access_eval::condition::care::Care::Unresolved
-            })
-        {
-            return Err(SqlError::Unsupported(
-                "an access condition whose care the service has not read".to_owned(),
-            )
-            .into());
-        }
+        care::refuse_unread(&ctx.ehr_access)?;
         // A query aimed at named EHRs, or pinned to one by its own text, reads
         // only those EHRs' versions, which the spine enters through the
         // `ehr_id` index, so it streams whatever its clauses (#5076).
