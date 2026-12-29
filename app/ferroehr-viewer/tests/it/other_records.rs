@@ -95,17 +95,15 @@ async fn serve_pseudonym(viewer: &Viewer, answer: ResponseTemplate) {
         .respond_with(ResponseTemplate::new(200).set_body_raw(status, "application/json"))
         .mount(&viewer.cdr)
         .await;
+    let plain = r#"{ "_type": "DV_TEXT", "value": "Record subject" }"#;
     let coded = r#"{"_type":"DV_CODED_TEXT","value":"Record subject","defining_code":{"_type":"CODE_PHRASE","terminology_id":{"_type":"TERMINOLOGY_ID","value":"openehr_access"},"code_string":"record_subject"}}"#;
-    let mut persons: serde_json::Value =
-        serde_json::from_str(&fixture("patient-persons.json").expect("a fixture"))
-            .expect("the persons");
-    let held = persons
-        .pointer_mut("/rows/0/0/details/items/2")
-        .expect("the record subject");
-    held["name"] = serde_json::from_str(coded).expect("a coded name");
-    held["value"]["id"] = PSEUDONYM.into();
+    let persons = fixture("patient-persons.json").expect("a fixture");
+    assert!(persons.contains(plain), "the element is named");
+    let persons = persons
+        .replace(plain, coded)
+        .replace("SYN-000-4821", PSEUDONYM);
     viewer
-        .serve_queried(&["SELECT p FROM PERSON p"], persons.to_string())
+        .serve_queried(&["SELECT p FROM PERSON p"], persons)
         .await;
     Mock::given(method("GET"))
         .and(path("/ferroehr/rest/openehr/v1/ehr"))
