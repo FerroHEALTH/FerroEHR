@@ -53,13 +53,15 @@ How to move a running deployment to a new release, and how long a release is sup
   cannot answer in 30 seconds ends with its error page, where it had 60, and
   the limit is no setting any more: the viewer refuses a file that names
   `[server] request_timeout`.
-- **A migration runs without a time limit.** The server applies its migrations
-  over a connection of its own when it starts. That connection has neither the
-  `[database] statement_timeout` nor a `lock_timeout`, so a long migration is
-  not cut off halfway, and one that waits behind a long transaction waits as
-  long as that transaction lasts. Set `lock_timeout` on the migrator role if
-  you need the wait bounded. Each migration file is one transaction, which
-  keeps its locks to its end.
+- **A migration runs without a time limit.** The server applies its migrations over a
+  connection of its own when it starts. That connection has neither the
+  `[database] statement_timeout` nor a `lock_timeout`, so a long migration is not cut off halfway,
+  and one that waits behind a long transaction waits as long as that transaction
+  lasts. While it waits, every read and write of the same table that comes after it
+  waits behind it, on every replica. End long queries, dumps and reports before you
+  upgrade, or set `lock_timeout` on the migrator role: the start then fails, nothing
+  of that file is applied, and you start again. Each migration file is one
+  transaction, which keeps its locks to its end.
 - **Plan for the migrations of v6.0.0-rc16.** Its first start builds four
   indexes on the commit audits (clinical migration `0020`), three of them over
   every audit in the store. Until the migration ends, every commit to an EHR
@@ -158,10 +160,11 @@ How to move a running deployment to a new release, and how long a release is sup
   before the first new one starts.** An old replica marks each version it writes as
   released content without looking, and the new release trusts a mark made after the
   upgrade. The clinical migration `0037` says which marks were made before it. It
-  locks the version table for a moment and rewrites no row, but waits for the
-  transactions that run. Under `stable`, a version stored before the upgrade is
-  judged each time it is read, which costs one more parse. Under `development`, the
-  default, a rolling upgrade is safe and nothing changes.
+  locks the version table for a moment and rewrites no row, but it waits for the
+  transactions that run, and reads and writes wait behind it for as long. Under
+  `stable`, a version stored before the upgrade is judged each time it is read, which
+  costs one more parse. Under `development`, the default, a rolling upgrade is safe
+  and nothing changes.
 - **Take `legal_purposes` out of `[authz.party_binding.patient]`.** The key said
   which of a person's names `GET {extensions}/ehr/{ehr_id}/subject` showed, and both
   are gone. The books of v6.0.0-rc17 and v6.0.0-rc18 printed the whole section, so a

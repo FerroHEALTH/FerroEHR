@@ -430,6 +430,41 @@ async fn a_document_of_the_released_generation_is_moved_by_stable_alone() {
     assert_eq!(body["content"], sent["content"]);
 }
 
+/// `stable` writes no document of RM 1.2.0, so the list bars it there too, and an
+/// order of two that holds one moves neither.
+#[tokio::test]
+async fn an_order_with_a_later_document_moves_nothing_under_stable() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let both = announced(&svc).await;
+    let [a, b] = &both;
+    merge(&svc, &both).await;
+    let of_both = write(&svc, b.ehr, "of A").await;
+    let later = crate::service_spec_profile::development_only_composition();
+    let later = svc
+        .create_composition(b.ehr, uv(&later, "249", None))
+        .await
+        .expect("development writes it")
+        .version_uid();
+    undo(&svc, &both).await;
+
+    let stable = svc.with_spec_profile(ferroehr::config::profile::SpecProfile::Stable);
+    let open = review(&stable).await;
+    let barred = |uid: &str| {
+        let listed = open.documents.iter().find(|d| d.object_id == document(uid));
+        serde_json::to_value(&listed.expect("it is listed").not_movable).expect("it is JSON")
+    };
+    assert_eq!(barred(&later)["because"], "of-another-release");
+    assert_eq!(barred(&of_both), serde_json::Value::Null);
+    let order = [document(&of_both), document(&later)];
+    let refused = relocate(&stable, &open, &order, false).await;
+    assert!(
+        matches!(refused, Err(ServiceError::Conflict(_))),
+        "{refused:?}"
+    );
+    assert!(audits(&db, a.ehr).await.is_empty(), "nothing is copied");
+}
+
 /// A move that stopped after its copy is finished by the same decision, and makes
 /// no second copy.
 #[tokio::test]

@@ -184,11 +184,12 @@ generations do not define is **refused with a typed error naming the active
 profile**: an AQL `FROM` class or a path attribute RM 1.1.0 does not declare
 is rejected at planning time rather than answered as though it existed.
 
-A **write** under `stable` is held to the same generations. A document that uses
-a class or an attribute RM 1.1.0 does not define, such as
-`EVALUATION.time_asserted`, is refused with `422 Unprocessable Entity`, by a
-direct write and in a CONTRIBUTION. The error names the profile, what is not
-defined and where it stands, and nothing is stored. An EHR-Extract import and an
+A **write** under `stable` is held to the same generations. A document that uses a
+class or an attribute RM 1.1.0 does not define, such as `EVALUATION.time_asserted`, is
+refused with `422 Unprocessable Entity`, by a direct write and in a CONTRIBUTION. The
+error names the profile, what is not defined and where it stands, and nothing is
+stored. The lifecycle states `800` (inactive) and `801` (abandoned) are the exception:
+RM 1.1.0 names neither, and `stable` still takes them. An EHR-Extract import and an
 archive load store what they receive, and a read refuses it.
 
 Released surface the development line later dropped **stays accepted** under
@@ -250,7 +251,7 @@ they are not symmetric:
 
 | Direction | Supported? | Why |
 |---|---|---|
-| `stable` → `development` | **Safe** | openEHR minor releases are additive by the Foundation's own release strategy, so an object stored under the released generations is valid under the development ones. The one exception is a `GENERIC_ENTRY`, whose `data` RM 1.2.0 gives another type: a stored one is still read as it was written, and a new version of it takes the RM 1.2.0 form. |
+| `stable` → `development` | **Safe** | openEHR minor releases are additive by the Foundation's own release strategy, so an object stored under the released generations is valid under the development ones. The one exception is a `GENERIC_ENTRY`, whose `data` RM 1.2.0 gives another type: a stored one is still read as it was written, and a new version of it takes the RM 1.2.0 form. A template that constrains that `data` to an `ITEM_TREE` admits no such version: delete the document, or write it under another template. |
 | `development` → `stable` | **Only for data that never used a development-only construct** | There is no down-conversion. An object that did use one becomes unreadable (`409`, not a silently degraded body) until you switch back. |
 
 If you need to stay on released specifications, choose `stable` on day one

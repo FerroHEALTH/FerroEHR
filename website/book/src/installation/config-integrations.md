@@ -559,9 +559,10 @@ access log names:
   record, and leave the document with that reason.
 - A document whose content only another release of the Reference Model defines is not
   moved (`of-another-release`): a `GENERIC_ENTRY` written under
-  `spec_profile = "stable"`, once the server runs with `development`. Write what it
-  says into the other patient's record, leave the document with that reason and
-  delete it.
+  `spec_profile = "stable"`, once the server runs with `development`, or a document of
+  RM 1.2.0 once it runs with `stable`. A move that stopped after its copy is finished under either.
+  Write what it says into the other patient's record, leave the document with that
+  reason and delete it.
 - `what_to_do` says in words what a person can do about a document that cannot be
   moved, or about a move that stopped half way.
 
