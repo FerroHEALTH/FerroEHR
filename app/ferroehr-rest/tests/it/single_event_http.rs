@@ -99,7 +99,7 @@ async fn commit(
     form: &str,
     wt: &WebTemplate,
     body: &Value,
-) -> (u16, String) {
+) -> (StatusCode, String) {
     let request = req("POST", format!("{BASE}/ehr/{ehr}/composition"))
         .prefer_representation()
         .header(header::CONTENT_TYPE, form)
@@ -110,7 +110,7 @@ async fn commit(
         .body(body.to_string())
         .build();
     let (status, _h, text) = send(app, request).await;
-    (status.as_u16(), text)
+    (status, text)
 }
 
 /// `flat` without the keys whose last segment is `time`.
@@ -137,42 +137,68 @@ async fn a_commit_is_held_to_the_occurrences_of_a_single_event() {
     let structured = composition_to_structured(&one, &wt).expect("it structures");
     let structured_none = composition_to_structured(&none, &wt).expect("it structures");
     let rows = [
-        ("canonical, one event", CANONICAL, one, 201),
-        ("canonical, no event", CANONICAL, none, 422),
+        ("canonical, one event", CANONICAL, one, StatusCode::CREATED),
+        (
+            "canonical, no event",
+            CANONICAL,
+            none,
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
         (
             "canonical, a summary and no event",
             CANONICAL,
             with_a_summary(&wt),
-            422,
+            StatusCode::UNPROCESSABLE_ENTITY,
         ),
-        ("canonical, two events", CANONICAL, two, 422),
-        ("FLAT, the event's content", FLAT, json!(flat), 201),
-        ("FLAT, no time stated", FLAT, without_times(&flat), 201),
-        ("FLAT, nothing of the event", FLAT, json!(flat_none), 422),
+        (
+            "canonical, two events",
+            CANONICAL,
+            two,
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+        (
+            "FLAT, the event's content",
+            FLAT,
+            json!(flat),
+            StatusCode::CREATED,
+        ),
+        (
+            "FLAT, no time stated",
+            FLAT,
+            without_times(&flat),
+            StatusCode::CREATED,
+        ),
+        (
+            "FLAT, nothing of the event",
+            FLAT,
+            json!(flat_none),
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
         (
             "STRUCTURED, the event's content",
             STRUCTURED,
             json!(structured),
-            201,
+            StatusCode::CREATED,
         ),
         (
             "STRUCTURED, nothing of the event",
             STRUCTURED,
             json!(structured_none),
-            422,
+            StatusCode::UNPROCESSABLE_ENTITY,
         ),
     ];
     let mut wrong = Vec::new();
     for (what, form, body, expected) in rows {
         let (status, text) = commit(&app, &ehr, form, &wt, &body).await;
         println!("{what}: {status}");
-        let named = expected != 422 || text.contains("/events[at0002]");
+        let named =
+            expected != StatusCode::UNPROCESSABLE_ENTITY || text.contains("/events[at0002]");
         if status != expected || !named {
             wrong.push(format!(
                 "{what}: expected {expected}, answered {status}: {text}"
             ));
         }
-        if status == 201 && form != CANONICAL {
+        if status == StatusCode::CREATED && form != CANONICAL {
             let mut read = stored(&app, &ehr, &text, form).await;
             println!("  stored events: {}", events_of(&mut read).len());
         }
@@ -210,7 +236,7 @@ async fn a_version_stored_with_no_or_two_events_is_read_exported_and_corrected()
     let ehr = prepared(&source_app).await;
     let whole = with_events(&wt, 1);
     let (status, text) = commit(&source_app, &ehr, CANONICAL, &wt, &whole).await;
-    assert_eq!(status, 201, "{text}");
+    assert_eq!(status, StatusCode::CREATED, "{text}");
     let id = ferroehr::ids::EhrId(ehr.parse().expect("an EHR id"));
     let exported = source.export_ehr(id, &Unscoped).await.expect("it exports");
 
