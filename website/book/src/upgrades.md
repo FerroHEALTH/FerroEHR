@@ -122,6 +122,9 @@ How to move a running deployment to a new release, and how long a release is sup
   Move all replicas together. One of v6.0.0-rc18 keeps the code alone and serves
   the English word for a new commit too. With signing on it refuses to read a
   signed version that carries another text, since the signature covers that text.
+- **A bulk delete names its EHRs, or none.** `DELETE {base}/admin/ehr/all` answers `400`
+  to a blank entry in `ehr_id`, a trailing comma included, and to any other query
+  parameter. Leave `ehr_id` out to delete every EHR.
 - **Take `legal_purposes` out of `[authz.party_binding.patient]`.** The key said
   which of a person's names `GET {extensions}/ehr/{ehr_id}/subject` showed, and both
   are gone. The books of v6.0.0-rc17 and v6.0.0-rc18 printed the whole section, so a

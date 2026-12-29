@@ -57,7 +57,7 @@ pub(super) async fn resolve_delete(
         at.preplaced,
     )
     .await?;
-    person::refuse_altering_others(tx, kind, vo_id, next.preceding_tree).await?;
+    person::refuse_altering_others(tx, kind, vo_id, &next.preceding).await?;
     system::admit_delete(kind)?;
     external::admit_delete(tx, kind, vo_id).await?;
     lifecycle::refuse_already_deleted(kind, vo_id, &next.preceding_lifecycle)?;
@@ -408,11 +408,11 @@ pub(super) async fn resolve_modify(
     if let committer::composer::Settled::UnlessUnchanged(stated) =
         committer::composer::settle(kind, &mut content.body)?
     {
-        committer::composer::confirm_unchanged(tx, vo_id, next.preceding_tree, &stated).await?;
+        committer::composer::confirm_unchanged(tx, vo_id, &next.preceding, &stated).await?;
     }
     system::admit_content(kind, &content.body)?;
     external::admit_content(kind, &content.body, content.template_id.as_deref())?;
-    person::refuse_altering_others(tx, kind, vo_id, next.preceding_tree).await?;
+    person::refuse_altering_others(tx, kind, vo_id, &next.preceding).await?;
     // the transition from the preceding version's state must be legal
     // (master06 §Version Lifecycle state machine).
     validate_transition(Some(&next.preceding_lifecycle), &lifecycle.0)?;

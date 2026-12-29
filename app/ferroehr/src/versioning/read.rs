@@ -409,8 +409,9 @@ pub(crate) async fn read_currents(
 
 /// Read a SET of specific versions in ONE statement (the
 /// resolved-CONTRIBUTION batch), each passing the same `spec_profile` gate a
-/// point read passes; keyed by `(vo_id, tree)`, with absent versions simply
-/// missing from the map.
+/// point read passes; keyed by the three parts of its uid (RM common master06
+/// §Distributed Versioning: two systems may each hold a branch version of one
+/// number), with absent versions simply missing from the map.
 ///
 /// # Errors
 /// The storage read error of `version_repo::read::read_versions_by_tree`, or
@@ -419,7 +420,7 @@ pub(crate) async fn read_versions(
     pool: &sqlx::PgPool,
     profile: crate::config::profile::SpecProfile,
     refs: &[(VoId, TreeId)],
-) -> Result<std::collections::HashMap<(VoId, TreeId), VersionRead>, ServiceError> {
+) -> Result<std::collections::HashMap<(VoId, TreeId, String), VersionRead>, ServiceError> {
     let columns: Vec<(VoId, (i32, i32, i32))> = refs
         .iter()
         .map(|(id, tree)| (*id, tree.columns()))
@@ -430,6 +431,7 @@ pub(crate) async fn read_versions(
         let key = (
             s.vo_id,
             TreeId::from_columns(s.trunk_version, s.branch_number, s.branch_version),
+            s.creating_system_id.clone(),
         );
         out.insert(key, version_read(profile, s)?);
     }
