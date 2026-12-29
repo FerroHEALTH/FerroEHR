@@ -24,7 +24,7 @@ use openehr_rm::v1_2::paths::{PathSegment, Predicate, RmPath};
 use serde_json::Value;
 
 use crate::flat::rmpath::{
-    self, NameFallback, claimed_names, fallback_allowed, name_fallback_from_segments,
+    self, NameFallback, claimed_names, fallback_most, name_fallback_from_segments,
 };
 use crate::flat::webtemplate::model::WebTemplate;
 
@@ -203,7 +203,7 @@ impl Navigator {
             for object in &node.shared_ids {
                 register(&object.path, &mut tails);
             }
-            closed.extend(&node.closed_attributes);
+            closed.extend(node.closed_attributes.iter().map(|c| (c, &node.shared_ids)));
             stack.extend(node.children.iter().chain(&node.alternatives));
         }
         let claimed = tails
@@ -218,11 +218,11 @@ impl Navigator {
                 (parent, table)
             })
             .collect();
-        for closed in closed {
+        for (closed, shared) in closed {
             let mut parent = rmpath::parse(&closed.path);
             parent.pop();
             if let Some(table) = fallbacks.get_mut(&render(&parent)) {
-                rmpath::beside_slots(table, [closed]);
+                rmpath::beside_slots(table, std::slice::from_ref(closed), shared);
             }
         }
         Self {
@@ -291,16 +291,19 @@ impl Navigator {
         let mut identity = segment.clone();
         identity.predicate.position = None;
         let key = render(&instance.template_path().segments);
-        let allow = self
+        let most = self
             .fallbacks
             .get(&key)
-            .is_some_and(|table| fallback_allowed(table, &identity));
+            .map_or(0, |table| fallback_most(table, &identity));
         let children = children(instance.value(), &identity.attribute);
         let mut chosen = self.select(&children, &identity.predicate);
-        if chosen.is_empty() && allow && identity.predicate.name_value.is_some() {
+        if chosen.is_empty() && most > 0 && identity.predicate.name_value.is_some() {
             let mut id_only = identity.predicate.clone();
             id_only.name_value = None;
             chosen = self.select(&children, &id_only);
+            if chosen.len() > most {
+                chosen.clear();
+            }
         }
         if reading == Reading::TemplateNode {
             let claimed = self.claimed.get(&key).into_iter().flatten();

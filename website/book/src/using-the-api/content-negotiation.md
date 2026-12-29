@@ -188,6 +188,11 @@ or a value that its Web Template has no path for: the cluster someone put in an
 open archetype slot is the usual one, and the workflow details of an action are
 another. A FLAT or STRUCTURED read of such a composition is answered with
 **406 Not Acceptable**, and the problem names the RM path of each such content.
+So is the read of an entry or a cluster with a name of its own, where the
+template names one of that archetype and has an open slot for it beside: nothing
+in the composition says which of the two it is. Where the template demands the
+named one, and the composition holds no more of that archetype than it demands,
+it is that one, and the read serves it under the template's path.
 Canonical JSON and XML hold the whole composition. [Upgrades](../upgrades.md#find-the-compositions-a-flat-read-will-refuse)
 says how to find such compositions beforehand.
 

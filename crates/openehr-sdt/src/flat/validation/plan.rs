@@ -201,7 +201,11 @@ impl NodeWalk {
             .chain(shared.iter().map(|(path, ..)| path.as_slice()))
             .collect();
         let mut name_fallback = rmpath::name_fallback_from_segments(paths.iter().copied());
-        rmpath::beside_slots(&mut name_fallback, &node.closed_attributes);
+        rmpath::beside_slots(
+            &mut name_fallback,
+            &node.closed_attributes,
+            &node.shared_ids,
+        );
 
         let rel = |p: &str| p.strip_prefix(aql).map_or_default(rmpath::parse);
         let existence: Vec<_> = node.existence.iter().map(|e| rel(&e.path)).collect();

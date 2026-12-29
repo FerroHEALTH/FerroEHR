@@ -318,7 +318,7 @@ fn name_fallback(node: &WebTemplateNode) -> Cow<'_, rmpath::NameFallback> {
             .map(|c| c.aql_path.as_str())
             .chain(node.shared_ids.iter().map(|object| object.path.as_str())),
     );
-    rmpath::beside_slots(&mut table, &node.closed_attributes);
+    rmpath::beside_slots(&mut table, &node.closed_attributes, &node.shared_ids);
     Cow::Owned(table)
 }
 

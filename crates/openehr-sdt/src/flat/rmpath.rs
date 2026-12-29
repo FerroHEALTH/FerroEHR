@@ -14,7 +14,7 @@
 )]
 
 use crate::flat::instance::{Instance, select_children};
-use crate::flat::webtemplate::constraint::WebTemplateClosedAttribute;
+use crate::flat::webtemplate::constraint::{WebTemplateClosedAttribute, WebTemplateSharedId};
 use openehr_rm::v1_2::paths::{PathSegment, RmPath};
 
 /// Parse a relative RM path (`/attr[pred]/attr2/…`) into its segments; a parse
@@ -69,18 +69,21 @@ pub(crate) fn navigate<'a, I: Instance<'a>>(roots: &[I], segs: &[PathSegment]) -
 /// One template-path step with a conditional name fallback.
 ///
 /// NOTE: an instance may redefine `LOCATABLE.name` (RM common), so the id-only
-/// fallback applies when the name is redundant among the siblings
-/// (`allow_name_fallback`).
+/// fallback applies when the name is redundant among the siblings, to at most
+/// `most` instances ([`fallback_most`]).
 pub(crate) fn select_children_matched<'a, I: Instance<'a>>(
     container: I,
     seg: &PathSegment,
-    allow_name_fallback: bool,
+    most: usize,
 ) -> Vec<I> {
     let strict = select_children(container, seg);
-    if strict.is_empty() && allow_name_fallback && seg.predicate.name_value.is_some() {
+    if strict.is_empty() && most > 0 && seg.predicate.name_value.is_some() {
         let mut id_only = seg.clone();
         id_only.predicate.name_value = None;
-        return select_children(container, &id_only);
+        let renamed = select_children(container, &id_only);
+        if renamed.len() <= most {
+            return renamed;
+        }
     }
     strict
 }
@@ -108,14 +111,23 @@ pub(crate) fn select_children_excluding_names<'a, I: Instance<'a>>(
 /// Per-parent decision table for the id-only name fallback of
 /// [`select_children_matched`].
 ///
-/// `Some(name)` for an identity every template path under the parent spells
-/// identically, where dropping the name conjunct is sound; `None` for a
-/// discriminating identity. An absent identity takes no fallback.
+/// An absent identity takes no fallback.
 ///
 /// The table is keyed by attribute, then by `archetype_node_id`, so a lookup
 /// borrows the segment's strings.
 pub(crate) type NameFallback =
-    std::collections::HashMap<String, std::collections::HashMap<String, Option<String>>>;
+    std::collections::HashMap<String, std::collections::HashMap<String, Spelled>>;
+
+/// How the template paths under one parent spell an identity.
+#[derive(Debug, Clone)]
+pub(crate) struct Spelled {
+    /// The name every path gives it, where dropping the name conjunct is sound;
+    /// `None` for a discriminating identity.
+    name: Option<String>,
+    /// The most instances under other names that are still its own
+    /// (`WebTemplateClosedAttribute::under_any_name`).
+    most: usize,
+}
 
 /// Build the [`NameFallback`] table from every predicate-bearing segment of a
 /// parent's template paths (each already parsed relative to that parent).
@@ -135,11 +147,12 @@ pub(crate) fn name_fallback_from_segments<'a>(
                 .entry(id.clone())
             {
                 std::collections::hash_map::Entry::Vacant(v) => {
-                    v.insert(name);
+                    let most = usize::MAX;
+                    v.insert(Spelled { name, most });
                 }
                 std::collections::hash_map::Entry::Occupied(mut o) => {
-                    if *o.get() != name {
-                        o.insert(None);
+                    if o.get().name != name {
+                        o.get_mut().name = None;
                     }
                 }
             }
@@ -158,12 +171,13 @@ pub(crate) fn name_fallback_from_paths<'a>(
     name_fallback_from_segments(parsed.iter().map(Vec::as_slice))
 }
 
-/// Leaves no name fallback to an identity of `closed` that an open slot beside
-/// it takes too: an instance under another name may fill the slot (AOM 1.4
-/// `c_attribute.adoc`), and nothing in it says which.
-pub(crate) fn beside_slots<'a>(
+/// Bounds the name fallback of each identity of `closed` that an open slot beside
+/// it takes too (`WebTemplateClosedAttribute::under_any_name`): nothing in an
+/// instance under another name says that it fills the slot.
+pub(crate) fn beside_slots(
     table: &mut NameFallback,
-    closed: impl IntoIterator<Item = &'a WebTemplateClosedAttribute>,
+    closed: &[WebTemplateClosedAttribute],
+    shared: &[WebTemplateSharedId],
 ) {
     for closed in closed {
         let attribute = closed.path.rsplit('/').next().unwrap_or_default();
@@ -171,25 +185,24 @@ pub(crate) fn beside_slots<'a>(
             continue;
         };
         for id in &closed.allowed_ids {
-            if closed.slot_takes(id)
-                && let Some(name) = ids.get_mut(id)
-            {
-                *name = None;
+            if let Some(spelled) = ids.get_mut(id) {
+                spelled.most = spelled.most.min(closed.under_any_name(id, shared));
             }
         }
     }
 }
 
-/// Whether `seg`'s name conjunct is redundant under `table` — the condition
-/// [`NameFallback`] documents.
-pub(crate) fn fallback_allowed(table: &NameFallback, seg: &PathSegment) -> bool {
+/// The most instances `seg` takes under other names: none where its name conjunct
+/// is not redundant under `table`, the condition [`Spelled`] documents.
+pub(crate) fn fallback_most(table: &NameFallback, seg: &PathSegment) -> usize {
     let Some(id) = &seg.predicate.archetype_node_id else {
-        return false;
+        return 0;
     };
     table
         .get(seg.attribute.as_str())
         .and_then(|ids| ids.get(id.as_str()))
-        .is_some_and(|uniform| uniform.as_ref() == seg.predicate.name_value.as_ref())
+        .filter(|spelled| spelled.name == seg.predicate.name_value)
+        .map_or(0, |spelled| spelled.most)
 }
 
 /// Per step of each child's relative path, the names its same-identity
@@ -255,10 +268,10 @@ pub(crate) fn navigate_matched<'a, I: Instance<'a>>(
 ) -> Vec<I> {
     let mut current: Vec<I> = roots.to_vec();
     for (i, seg) in segs.iter().enumerate() {
-        let allow = fallback_allowed(table, seg);
+        let most = fallback_most(table, seg);
         let names = claimed.get(i).map_or_default(Vec::as_slice);
         let select = |node: I| match names {
-            [] => select_children_matched(node, seg, allow),
+            [] => select_children_matched(node, seg, most),
             names => select_children_excluding_names(node, seg, names),
         };
         current = match current.as_slice() {
@@ -338,13 +351,13 @@ mod tests {
             ]
         });
         let segs = parse("/content[openEHR-EHR-EVALUATION.a.v1,'Template Name']/data[at0001]");
-        let step = select_children_matched(&rm, &segs[0], true);
+        let step = select_children_matched(&rm, &segs[0], usize::MAX);
         assert_eq!(step.len(), 1);
         assert_eq!(step[0]["name"]["value"], "Runtime Name");
         // Fallback disallowed (same-id siblings distinguished by name): strict
         // only, nothing matches.
         assert_eq!(
-            select_children_matched(&rm, &segs[0], false),
+            select_children_matched(&rm, &segs[0], 0),
             Vec::<&Value>::new()
         );
     }
@@ -362,7 +375,7 @@ mod tests {
             ]
         });
         let segs = parse("/content[openEHR-EHR-OBSERVATION.x.v1,'Second']");
-        let found = select_children_matched(&rm, &segs[0], true);
+        let found = select_children_matched(&rm, &segs[0], usize::MAX);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0]["tag"], 2);
     }
