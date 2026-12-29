@@ -336,9 +336,10 @@ fn either_of_two_overlays_fills_a_slot_of_one() {
     assert_eq!(counted(&[other]), [ValidationKind::Required], "neither");
 }
 
-/// The slot an overlay redefines stays open beside it (OPT2
-/// `master03-opt_raw.adoc` §Flattening removes the closed ones only), so a section
-/// under another name is the named one only as far as the template demands it.
+/// The slot stays open beside an overlay that redefines it and may occur more than
+/// once (ADL2 `master09.05-spec_object_redef.adoc` §Single and Multiple
+/// Specialisation), so a section under another name is the named one only as far as
+/// the template demands it.
 #[test]
 fn a_renamed_section_beside_the_slot_is_the_named_one_only_where_demanded() {
     let one = |occurrences: &str| {
@@ -355,14 +356,17 @@ fn a_renamed_section_beside_the_slot_is_the_named_one_only_where_demanded() {
             .replace(second, "")
             .replace(first, &first.replace("0..1", occurrences))
             .replace(&overlay("t_immunisations", "Immunisations"), "");
-        built(COMPOSITION, &text)
+        let stated = "content matches {";
+        assert!(COMPOSITION.contains(stated), "the slot's attribute");
+        let wanted = "content cardinality matches {0..*; unordered} matches {";
+        built(&COMPOSITION.replacen(stated, wanted, 1), &text)
     };
     for (occurrences, names, held) in [
-        ("0..1", &["Medication summary"][..], 1),
-        ("0..1", &["Another"], 0),
-        ("0..1", &["Medication summary", "Another"], 1),
-        ("1..1", &["Another"], 1),
-        ("1..1", &["Another", "A third"], 0),
+        ("0..2", &["Medication summary"][..], 1),
+        ("0..2", &["Another"], 0),
+        ("0..2", &["Medication summary", "Another"], 1),
+        ("1..2", &["Another"], 1),
+        ("1..2", &["Another", "A third"], 0),
     ] {
         let what = format!("{occurrences}, {names:?}");
         let wt = one(occurrences);
