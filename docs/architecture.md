@@ -1050,7 +1050,10 @@ A time of day has no such range: a stored one may carry any offset (RM
 `data_types` master07 §General Approach), so its text may start with any hour.
 The anchor of a text that may be a time, `2026` and `12` included, therefore also
 reads the `DV_TIME` values of the node, from an index that holds them alone
-(`idx_node_hot_value_time`), and holds them to the instant (#8510). In a
+(`idx_node_hot_value_time`), and holds them to the instant (#8510). Those are the
+times of every EHR and archetype, so it does that only in a statement nothing
+else narrows: no EHR, no archetype, no condition on another source and no other
+anchor. In a
 demographic query that reads the latest version, an equality of a party's
 `relationships/target/id/value` with a text that names a party enters
 through the open rows of `party_relationship_target`, which hold the party
