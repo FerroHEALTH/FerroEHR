@@ -61,6 +61,9 @@ pub enum CommitAudit {
     /// `change_type_text` — the text stated beside that code, where it is not
     /// openEHR's rubric.
     ChangeTypeText,
+    /// `change_type_stated` — the whole `DV_CODED_TEXT` stated, where it says more
+    /// than that code and a text, as JSONB.
+    ChangeTypeStated,
     /// `description` — the canonical `DV_TEXT` fragment of
     /// `AUDIT_DETAILS.description` (0..1), as JSONB.
     Description,
@@ -128,6 +131,9 @@ pub enum VersionRow {
     /// `lifecycle_state_text` — the text stated beside that code, where it is
     /// not openEHR's rubric.
     LifecycleStateText,
+    /// `lifecycle_state_stated` — the whole `DV_CODED_TEXT` stated, where it says
+    /// more than that code and a text, as JSONB.
+    LifecycleStateStated,
     /// `creating_system_id` — the immutable middle segment of this version's
     /// `OBJECT_VERSION_ID`, reconstructed from storage and never live config.
     CreatingSystemId,
@@ -365,11 +371,15 @@ mod tests {
         ),
         (
             "commit_audit",
-            include_str!("../../migrations/clinical/0033_stated_commit_texts.sql"),
+            include_str!("../../migrations/clinical/0039_stated_commit_attributes.sql"),
         ),
         (
             "version",
             include_str!("../../migrations/clinical/0033_stated_commit_texts.sql"),
+        ),
+        (
+            "version",
+            include_str!("../../migrations/clinical/0039_stated_commit_attributes.sql"),
         ),
         (
             "vo_attestation",
@@ -530,6 +540,7 @@ mod tests {
                     CommitAudit::SystemId.to_string(),
                     CommitAudit::ChangeType.to_string(),
                     CommitAudit::ChangeTypeText.to_string(),
+                    CommitAudit::ChangeTypeStated.to_string(),
                     CommitAudit::Description.to_string(),
                     CommitAudit::Committer.to_string(),
                     CommitAudit::Attestation.to_string(),
@@ -548,6 +559,7 @@ mod tests {
                     VersionRow::BranchVersion.to_string(),
                     VersionRow::LifecycleState.to_string(),
                     VersionRow::LifecycleStateText.to_string(),
+                    VersionRow::LifecycleStateStated.to_string(),
                     VersionRow::CreatingSystemId.to_string(),
                     VersionRow::Origins.to_string(),
                     VersionRow::ContributionId.to_string(),

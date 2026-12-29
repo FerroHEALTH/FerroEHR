@@ -33,6 +33,7 @@ use crate::error::refusal::Missing;
 use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
 use crate::storage::version_repo::meta::VersionMeta;
+use crate::storage::version_repo::stated::Stated;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::coded::LIFECYCLE_STATE;
 use crate::versioning::integrity;
@@ -330,7 +331,7 @@ pub(crate) fn original_version(read: &VersionRead, signer: &Signer) -> Result<Va
         other_input_version_uids: &read.other_input_version_uids,
         contribution: contribution_ref(read.contribution_id),
         commit_audit: read.audit.decode()?.canonical(&read.time_committed),
-        lifecycle_state: (&read.lifecycle_state, read.lifecycle_state_text.as_deref()),
+        lifecycle_state: (&read.lifecycle_state, read.lifecycle_state_text.as_ref()),
         data: &read.canonical,
         attestations: &read.attestations_at_committal,
         signature: read.signature.as_deref(),
@@ -407,7 +408,7 @@ fn build_wrapped_original(
         other_input_version_uids: &read.other_input_version_uids,
         contribution: wrapped.contribution.clone(),
         commit_audit: wrapped.commit_audit.clone(),
-        lifecycle_state: (&read.lifecycle_state, read.lifecycle_state_text.as_deref()),
+        lifecycle_state: (&read.lifecycle_state, read.lifecycle_state_text.as_ref()),
         data: &read.canonical,
         attestations: &read.attestations_at_committal,
         signature: wrapped.signature.as_deref(),
@@ -593,7 +594,7 @@ pub(crate) struct OriginalVersionParts<'a, C = Value, A = Value> {
     pub(crate) commit_audit: A,
     /// The numeric `version_lifecycle_state` code, and the text stated beside it
     /// where it is not openEHR's rubric.
-    pub(crate) lifecycle_state: (&'a str, Option<&'a str>),
+    pub(crate) lifecycle_state: (&'a str, Option<&'a Stated>),
     /// The canonical content, or [`Value::Null`] for a deleted version.
     pub(crate) data: &'a Value,
     /// `ORIGINAL_VERSION.attestations` (0..1) as they stood at the act of

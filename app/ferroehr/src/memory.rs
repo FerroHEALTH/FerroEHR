@@ -161,6 +161,18 @@ impl Weigh for String {
     }
 }
 
+impl Weigh for crate::storage::version_repo::stated::Stated {
+    fn heap(&self) -> usize {
+        // The whole statement is weighed by its canonical text, which says each of
+        // its strings once.
+        self.text.heap().saturating_add(
+            self.whole
+                .as_deref()
+                .map_or(0, |whole| openehr_its::json::to_canonical_json(whole).len()),
+        )
+    }
+}
+
 impl<T: Weigh> Weigh for Option<T> {
     fn heap(&self) -> usize {
         self.as_ref().map_or(0, Weigh::heap)

@@ -44,19 +44,29 @@ macro_rules! audit_of_version {
     () => {
         concat!(
             "CROSS JOIN LATERAL (SELECT a.system_id, a.change_type, a.description, ",
-            "a.committer, a.attestation, a.time_committed, a.change_type_text FROM commit_audit a ",
+            "a.committer, a.attestation, a.time_committed, a.change_type_text, ",
+            "a.change_type_stated FROM commit_audit a ",
             "WHERE a.id = v.commit_audit_id LIMIT 1) a "
         )
     };
 }
 
 /// The coded column `$column` with the text its `_text` column holds behind one
-/// space, as `read::coded` reads it: a row without a text sends the code
-/// alone, and not a second column. No openEHR spec governs the SQL: our own
-/// design.
+/// space, and the whole statement its `_stated` column holds behind a unit
+/// separator, as `stated::Stated::of_coded` reads them: a row without either
+/// sends the code alone, and not a second column. No openEHR spec governs the
+/// SQL: our own design.
 macro_rules! coded_column {
     ($column:literal) => {
-        concat!("concat_ws(' ', ", $column, ", ", $column, "_text)")
+        concat!(
+            "concat_ws(' ', ",
+            $column,
+            ", ",
+            $column,
+            "_text) || coalesce(E'\\x1f' || ",
+            $column,
+            "_stated::text, '')"
+        )
     };
 }
 
@@ -174,6 +184,7 @@ pub mod meta;
 pub mod placement;
 pub mod read;
 pub mod served;
+pub mod stated;
 pub(crate) mod stated_template;
 pub mod tier;
 

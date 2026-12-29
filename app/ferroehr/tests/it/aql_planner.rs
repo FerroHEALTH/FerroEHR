@@ -2323,11 +2323,12 @@ fn version_coded_field_subpaths() {
          v[commit_audit/change_type/defining_code/terminology_id/value='openehr'] \
          CONTAINS COMPOSITION c",
     );
-    // The terminology id is a bound constant on both sides — no column joins
-    // the comparison at all.
+    // The terminology id is the stated one, else the constant, whatever the code is.
     assert!(
-        !term.contains(r#""change_type""#) && term.contains("= CAST"),
-        "terminology form is a constant comparison"
+        !term.contains(r#""change_type""#)
+            && term.contains(r#""change_type_stated" #>> '{defining_code,terminology_id,value}'"#)
+            && term.contains("= CAST"),
+        "terminology form compares the stated id: {term}"
     );
 
     // The bare coded object has no defined scalar comparison form.
