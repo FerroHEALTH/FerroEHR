@@ -199,7 +199,7 @@ impl Store {
                 .execute(&mut *tx)
                 .await?;
         }
-        // NOTE: our own design (#8361), which lines the store knows; each act is recorded
+        // NOTE: our own design (#5762), which lines the store knows; each act is recorded
         // where it is done again.
         tx.commit().await?;
         Ok(())
@@ -290,7 +290,7 @@ impl Store {
             .bind(START)
             .execute(&mut *tx)
             .await?;
-        // NOTE: our own design (#8361), a journal that begins is no request's act.
+        // NOTE: our own design (#5762), a journal that begins is no request's act.
         tx.commit().await?;
         drop(conn);
         let first = self.copy_batch(true).await?;

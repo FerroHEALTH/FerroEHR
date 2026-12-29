@@ -41,6 +41,8 @@ const REPLAY: &str = "admin_journal_replay";
 const CLOSE: &str = "admin_journal_close";
 /// The operation that accepts what the journal cannot say.
 const ACCEPT: &str = "admin_journal_accept_gap";
+/// Said of a line that lacks what its kind needs.
+const UNSAID: &str = "the line of the journal does not say what has to be in force";
 
 /// One act of the journal and how it stands.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -407,7 +409,9 @@ impl FerroEhrService {
                 }),
             ) => {
                 let row = marks::RestrictionRow {
-                    id: sealed.object_id.ok_or_else(unsaid)?,
+                    id: sealed
+                        .object_id
+                        .ok_or_else(|| ServiceError::exception(UNSAID))?,
                     ehr_id: ehr,
                     vo_id: object.map(VoId),
                     ground: ground.clone(),
@@ -448,10 +452,10 @@ impl FerroEhrService {
                 self.put_ehr_access_settings(ehr, settings).await
             }
             (None, state) => {
-                let party = object.ok_or_else(unsaid)?;
+                let party = object.ok_or_else(|| ServiceError::exception(UNSAID))?;
                 self.do_party_act(party, &sealed.kind, state.as_ref()).await
             }
-            _ => Err(unsaid()),
+            _ => Err(ServiceError::exception(UNSAID)),
         }
     }
 
@@ -464,13 +468,15 @@ impl FerroEhrService {
     ) -> Result<(), ServiceError> {
         let held = meta::current_version_meta_by_kind(&self.pool, ehr, "EHR_STATUS")
             .await?
-            .ok_or_else(unsaid)?;
+            .ok_or_else(|| ServiceError::exception(UNSAID))?;
         let at = VersionAt::Current(held.vo_id);
         let read = crate::versioning::read::read(&self.pool, self.spec_profile, at)
             .await?
-            .ok_or_else(unsaid)?;
+            .ok_or_else(|| ServiceError::exception(UNSAID))?;
         let mut status = read.canonical;
-        let flags = status.as_object_mut().ok_or_else(unsaid)?;
+        let flags = status
+            .as_object_mut()
+            .ok_or_else(|| ServiceError::exception(UNSAID))?;
         flags.insert("is_queryable".to_owned(), Value::Bool(is_queryable));
         flags.insert("is_modifiable".to_owned(), Value::Bool(is_modifiable));
         self.replace_ehr_status_content(ehr, WriteRequest::new(content(status)))
@@ -492,7 +498,7 @@ impl FerroEhrService {
         }
         let held = meta::current_demographic_meta(&self.demographic_pool, party)
             .await?
-            .ok_or_else(unsaid)?;
+            .ok_or_else(|| ServiceError::exception(UNSAID))?;
         let party_kind = match held.kind.as_str() {
             "AGENT" => Some(PartyKind::Agent),
             "GROUP" => Some(PartyKind::Group),
@@ -522,7 +528,7 @@ impl FerroEhrService {
             ..
         }) = left
         else {
-            return Err(unsaid());
+            return Err(ServiceError::exception(UNSAID));
         };
         let body = if let Some(text) = kept {
             stored(text)?
@@ -530,7 +536,7 @@ impl FerroEhrService {
             let at = VersionAt::Current(party);
             crate::versioning::read::read(&self.demographic_pool, self.spec_profile, at)
                 .await?
-                .ok_or_else(unsaid)?
+                .ok_or_else(|| ServiceError::exception(UNSAID))?
                 .canonical
         };
         if let Some(kind) = party_kind {
@@ -552,9 +558,4 @@ impl FerroEhrService {
 fn stored(text: &str) -> Result<Value, ServiceError> {
     serde_json::from_str(text)
         .map_err(|error| ServiceError::internal("reading a line of the journal", error))
-}
-
-/// The line does not say what has to be in force.
-fn unsaid() -> ServiceError {
-    ServiceError::exception("the line of the journal does not say what has to be in force")
 }

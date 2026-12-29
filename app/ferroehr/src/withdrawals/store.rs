@@ -288,7 +288,7 @@ impl Store {
         )
         .execute(&mut *tx)
         .await?;
-        // NOTE: our own design (#8361), the start of a journal is no request's act.
+        // NOTE: our own design (#5762), the start of a journal is no request's act.
         tx.commit().await?;
         Ok(())
     }
@@ -401,7 +401,7 @@ impl Store {
             .bind(&digest)
             .execute(&mut *tx)
             .await?;
-        // NOTE: our own design (#8361), the numbers of acts that are recorded already.
+        // NOTE: our own design (#5762), the numbers of acts that are recorded already.
         tx.commit().await?;
         Ok(copied)
     }
