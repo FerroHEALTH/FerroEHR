@@ -175,6 +175,7 @@ mod gate_plans;
 mod header_tags;
 mod import_commit_rules;
 mod import_concurrency;
+mod import_of_an_erased_ehr;
 mod imported_template;
 mod instances;
 mod item_tag_fixture;
