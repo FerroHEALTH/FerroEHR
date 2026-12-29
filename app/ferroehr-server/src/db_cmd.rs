@@ -356,7 +356,7 @@ mod tests {
     /// A scheduled sweep's output is a log, so it counts and names no record; the
     /// list names it, in a file that did not exist.
     #[test]
-    fn a_sweep_names_a_record_in_its_list_and_nowhere_else() -> std::io::Result<()> {
+    fn a_sweep_names_a_record_in_its_list_and_nowhere_else() {
         let gone = MissingBlob {
             ehr_id: Some(uuid::Uuid::now_v7()),
             version_uid: "8849182c-82ad-4088-a07f-48ead4180515::cdr.example.com::1".to_owned(),
@@ -370,7 +370,7 @@ mod tests {
             elsewhere: 2,
             ..SweepReport::default()
         };
-        let ehr = gone.ehr_id.map(|id| id.to_string()).unwrap_or_default();
+        let ehr = gone.ehr_id.map_or_default(|id| id.to_string());
         let said = remarks(&report, "media").join("\n");
         assert!(said.starts_with("1 place(s)"), "{said}");
         assert!(said.contains("2 blob(s) that versions name are in another bucket"));
@@ -379,14 +379,14 @@ mod tests {
         }
 
         let place = std::env::temp_dir().join(format!("sweep-list-{}", uuid::Uuid::now_v7()));
-        write_missing(&mut new_private_file(&place)?, &report.missing)?;
+        let mut list = new_private_file(&place).expect("a new file");
+        write_missing(&mut list, &report.missing).expect("the list");
         assert!(new_private_file(&place).is_err(), "no file is overwritten");
-        let listed = std::fs::read_to_string(&place)?;
-        std::fs::remove_file(&place)?;
+        let listed = std::fs::read_to_string(&place).expect("the list reads");
+        std::fs::remove_file(&place).expect("the list goes");
         assert!(
             listed.contains(&ehr) && listed.contains(&gone.version_uid),
             "{listed}"
         );
-        Ok(())
     }
 }

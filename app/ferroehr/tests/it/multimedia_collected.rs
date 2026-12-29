@@ -83,7 +83,7 @@ async fn notes(pool: &PgPool, domain: &str) -> Vec<(String, String)> {
 }
 
 /// Makes the status of `ehr` name `uri` on `conn`, as a commit does.
-async fn name(conn: &mut sqlx::PgConnection, ehr: Uuid, uri: &str) -> Result<(), sqlx::Error> {
+async fn name(conn: &mut sqlx::PgConnection, ehr: EhrId, uri: &str) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO clinical.blob_ref (vo_id, sys_version, uri) \
          SELECT vo_id, sys_version, $2 FROM clinical.version \
