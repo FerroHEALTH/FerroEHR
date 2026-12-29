@@ -16,13 +16,19 @@ use openehr_its::opt14::types::{
     ArchetypeSlot, CAttribute, CComplexObject, CInteger, CMultipleAttribute, CObject, CPrimitive,
     CPrimitiveObject, CSingleAttribute, Intervalofinteger,
 };
+use openehr_rm::v1_2::paths::RmPath;
+use openehr_sdt::flat::convert::composition_to_flat;
+use openehr_sdt::flat::error::FlatError;
+use openehr_sdt::flat::navigate::Navigator;
 use openehr_sdt::flat::validation::validate_archetype_conformance;
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
 use openehr_sdt::rm_instance::ValidationKind;
 use serde_json::{Value, json};
 
-use super::allowed_instances::{REPEATED, assert_rows, baseline, repeated, with_named_events};
+use super::allowed_instances::{
+    REPEATED, assert_rows, baseline, repeated, unnamed_baseline, with_named_events,
+};
 
 /// The interval `lower..upper`, `None` for no upper limit.
 fn bounds(lower: i32, upper: Option<i32>) -> Intervalofinteger {
@@ -313,12 +319,7 @@ fn a_renamed_second_entry_fills_the_slot_beside_the_named_one() {
 /// name is no instance of its sibling for that.
 #[test]
 fn a_follow_up_without_content_is_not_counted_as_the_baseline() {
-    let wt = repeated(|events| {
-        let Some(CObject::CComplexObject(follow_up)) = events.children.last_mut() else {
-            panic!("the fixture constrains a follow-up");
-        };
-        items(follow_up).children.clear();
-    });
+    let wt = beside_an_empty_follow_up(|_| ());
     assert_rows(
         "a baseline 0..1 beside follow-ups 0..* of no stated content",
         &wt,
@@ -328,6 +329,71 @@ fn a_follow_up_without_content_is_not_counted_as_the_baseline() {
             (&["Baseline", "Baseline"], &[ValidationKind::Occurrences]),
         ],
     );
+}
+
+/// [`repeated`] with a baseline changed by `edit` and a follow-up of no stated
+/// content, which the Web Template has no node for.
+fn beside_an_empty_follow_up(edit: impl FnOnce(&mut CMultipleAttribute)) -> WebTemplate {
+    repeated(|events| {
+        let Some(CObject::CComplexObject(follow_up)) = events.children.last_mut() else {
+            panic!("the fixture constrains a follow-up");
+        };
+        items(follow_up).children.clear();
+        edit(events);
+    })
+}
+
+/// The name tells siblings of one node id apart (BASE `master11-paths.adoc`
+/// §"Using a Name-based Predicate"), so what stands under the name of a sibling
+/// without a node has no FLAT path, and the read is refused.
+#[test]
+fn a_follow_up_without_a_node_is_not_written_as_its_sibling() {
+    let named = beside_an_empty_follow_up(|_| ());
+    let unnamed = beside_an_empty_follow_up(unnamed_baseline);
+    for (what, wt, first) in [
+        ("a named baseline", &named, "Baseline"),
+        ("an unnamed event", &unnamed, "At rest"),
+    ] {
+        let read = |names: &[&str]| composition_to_flat(&with_named_events(wt, names), wt);
+        assert!(read(&[first]).is_ok(), "{what} is read");
+        for names in [&["Follow up"][..], &[first, "Follow up"]] {
+            let flat = read(names);
+            assert!(
+                matches!(flat, Err(FlatError::ContentWithoutPath { .. })),
+                "{what}, {names:?}: {flat:?}"
+            );
+        }
+    }
+}
+
+/// The instances of a template node leave out what its sibling's name claims, the
+/// sibling having a node or not.
+#[test]
+fn a_follow_up_without_a_node_is_no_instance_of_its_sibling() {
+    let named = beside_an_empty_follow_up(|_| ());
+    let unnamed = beside_an_empty_follow_up(unnamed_baseline);
+    for (wt, first, predicate) in [
+        (&named, "Baseline", "at0002,'Baseline'"),
+        (&unnamed, "At rest", "at0002"),
+    ] {
+        let record = with_named_events(wt, &["Follow up", first]);
+        let id = record
+            .pointer("/content/0/archetype_node_id")
+            .and_then(Value::as_str)
+            .unwrap_or_else(|| panic!("the example holds an entry"));
+        let count = |names: &[&str]| {
+            let path = format!("/content[{id}]/data[at0001]/events[{predicate}]");
+            let path = path
+                .parse::<RmPath>()
+                .unwrap_or_else(|e| panic!("{path}: {e}"));
+            Navigator::new(wt)
+                .instances(&with_named_events(wt, names), &path)
+                .len()
+        };
+        assert_eq!(count(&[first]), 1, "{predicate}");
+        assert_eq!(count(&["Follow up", first]), 1, "{predicate}");
+        assert_eq!(count(&["Follow up"]), 0, "{predicate}");
+    }
 }
 
 #[test]
