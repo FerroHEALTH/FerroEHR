@@ -406,7 +406,8 @@ async fn an_import_brings_no_erased_party_back() {
     let ehr = crate::fixtures::create_ehr(&svc).await;
     let before = stored(&db).await;
 
-    let checked = Box::pin(svc.check_import(None, extract(&parties), &Unscoped))
+    let clone = Some(EhrId(Uuid::now_v7()));
+    let checked = Box::pin(svc.check_import(clone, extract(&parties), &Unscoped))
         .await
         .expect("the dry run answers");
     let clone = imported(&svc, &parties).await;
