@@ -391,13 +391,20 @@ async fn a_generic_entry_holds_a_cluster_or_an_element() {
     let mut view = generic_entry(None);
     view["content"] = json!([{ "_type": "VIEW_SECTION", "archetype_node_id": "at0009",
         "name": { "_type": "DV_TEXT", "value": "a class RM 1.2.0 does not have" } }]);
-    for (refused, rule) in [
-        (generic_entry(Some(tree)), "ITEM_TREE"),
-        (entry_like, "unknown field `subject` on `GENERIC_ENTRY`"),
-        (view, "VIEW_SECTION"),
+    // The class RM 1.1.0 took is well-formed by the published ITS-JSON schema, and the RM
+    // refuses it; an unknown member or class is no canonical JSON.
+    let (invalid, malformed) = (StatusCode::UNPROCESSABLE_ENTITY, StatusCode::BAD_REQUEST);
+    for (refused, answer, rule) in [
+        (generic_entry(Some(tree)), invalid, "ITEM_TREE"),
+        (
+            entry_like,
+            malformed,
+            "unknown field `subject` on `GENERIC_ENTRY`",
+        ),
+        (view, malformed, "VIEW_SECTION"),
     ] {
         let (status, _, said) = commit(&app, &ehr, JSON, refused.to_string()).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{said}");
+        assert_eq!(status, answer, "{rule}: {said}");
         assert!(said.contains(rule), "{rule}: {said}");
     }
 }

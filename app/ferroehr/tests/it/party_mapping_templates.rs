@@ -365,33 +365,6 @@ async fn identifiers_at_one_path_are_told_apart_by_type_and_issuer() {
     assert_eq!(written(&body), [key, renamed, other], "{body}");
 }
 
-/// An OPT 1.4 of a `PERSON`, `FerroEHR mapped person`.
-fn person_opt14() -> String {
-    let library = crate::validation_opt14_writer::library();
-    let mut root =
-        crate::validation_opt14_writer::archetype_use("openEHR-DEMOGRAPHIC-PERSON.person.v0");
-    // NOTE: RM demographic PERSON.identities and CONTACT.addresses are 1..1.
-    for path in ["/identities", "/contacts[at0003]/addresses"] {
-        root.narrowings
-            .push(openehr_its::opt14_writer::Narrowing::Existence {
-                path: path.to_owned(),
-                existence: openehr_its::opt14::types::Intervalofinteger {
-                    lower_included: Some(true),
-                    upper_included: Some(true),
-                    lower_unbounded: false,
-                    upper_unbounded: false,
-                    lower: Some(1),
-                    upper: Some(1),
-                },
-            });
-    }
-    openehr_its::opt14_writer::write(
-        &crate::validation_opt14_writer::definition("FerroEHR mapped person", root, &library),
-        &library,
-    )
-    .expect("the template builds")
-}
-
 /// An OPT 1.4 names no RM release, so a party of one, and the parties of the
 /// operator's first grant, state the release of the server's profile.
 #[tokio::test]
@@ -404,11 +377,13 @@ async fn a_new_party_of_no_stated_release_states_the_profiles() {
     ] {
         let (db, svc) = crate::fixtures::service().await;
         let svc = svc.with_spec_profile(profile);
-        svc.template_adl14_upload(&person_opt14())
-            .await
-            .expect("uploads");
+        svc.template_adl14_upload(include_str!(
+            "../../../../corpus/fixtures/opt/valid/person.v2.opt"
+        ))
+        .await
+        .expect("uploads");
         let body = svc
-            .mapped_party_body(None, "FerroEHR mapped person", &[])
+            .mapped_party_body(None, "Person.v2", &[])
             .await
             .expect("the body maps");
         let stated = body.pointer("/archetype_details/rm_version");
@@ -435,9 +410,30 @@ async fn a_new_party_of_no_stated_release_states_the_profiles() {
 #[tokio::test]
 async fn a_template_the_mapping_names_is_not_deleted() {
     let (db, svc) = crate::fixtures::service().await;
-    svc.template_adl14_upload(&person_opt14())
-        .await
-        .expect("uploads");
+    let library = crate::validation_opt14_writer::library();
+    let mut root =
+        crate::validation_opt14_writer::archetype_use("openEHR-DEMOGRAPHIC-PERSON.person.v0");
+    // NOTE: RM demographic PERSON.identities and CONTACT.addresses are 1..1.
+    for path in ["/identities", "/contacts[at0003]/addresses"] {
+        root.narrowings
+            .push(openehr_its::opt14_writer::Narrowing::Existence {
+                path: path.to_owned(),
+                existence: openehr_its::opt14::types::Intervalofinteger {
+                    lower_included: Some(true),
+                    upper_included: Some(true),
+                    lower_unbounded: false,
+                    upper_unbounded: false,
+                    lower: Some(1),
+                    upper: Some(1),
+                },
+            });
+    }
+    let opt = openehr_its::opt14_writer::write(
+        &crate::validation_opt14_writer::definition("FerroEHR mapped person", root, &library),
+        &library,
+    )
+    .expect("the template builds");
+    svc.template_adl14_upload(&opt).await.expect("uploads");
     let key = ferroehr::party_binding::IdentifierSelector::new(KEY_PATH, "guid").expect("compiles");
     let mapped = svc.with_binding_mapping(
         ferroehr::party_binding::BindingMapping::default()

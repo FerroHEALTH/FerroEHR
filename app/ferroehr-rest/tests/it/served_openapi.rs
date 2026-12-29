@@ -1437,7 +1437,8 @@ async fn the_document_declares_its_own_identity() {
 
     let external = doc["externalDocs"]["url"].as_str().unwrap_or_default();
     assert!(
-        external.contains("specifications.openehr.org") && external.contains("ITS-REST/latest"),
+        external.contains("specifications.openehr.org")
+            && external.contains("ITS-REST/development"),
         "externalDocs must point at the implemented ITS-REST spec; has: {external}"
     );
 
