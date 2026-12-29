@@ -384,10 +384,12 @@ one an app serves the person's own trail from, leaves out every
 record that names a held composition, that of an act on it included: a
 restriction, a retention hold or a decision after an undone merge of a document
 the person does not see yet would tell them that it exists. Such a record appears
-when the hold ends. The record of a contribution that holds such a composition waits
-with it. While the register is on, the records this read serves carry no count of what
-an access answered, and those of a query or an export no categories, origins or
-retention period. The person's own [access log](access-log.md) follows the same
+when the hold ends. The record of a contribution waits while every document in it is
+held. A read of the register of holds is an act on the register and is served to the
+controller alone. While the register is on, the records this read serves carry no count
+of what an access answered, and those of a query, an export or a contribution no
+categories, origins or retention period. A holder of the `read_subject_audit` grant
+reads what the person reads; the administrator reads every record in full. The person's own [access log](access-log.md) follows the same
 rule. Every other sink and stream is a feed to
 the controller's own systems and carries those records and events while the
 hold is in force:

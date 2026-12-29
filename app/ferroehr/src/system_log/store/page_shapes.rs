@@ -269,7 +269,7 @@ fn shape_key(
     let mut key = String::with_capacity(32);
     let _ = write!(
         key,
-        "{}{}{}{}{}",
+        "{}{}{}{}{}{}",
         match kind {
             Kind::Page => 'P',
             Kind::Trail => 'T',
@@ -278,6 +278,7 @@ fn shape_key(
         u8::from(filter.from.is_some()),
         u8::from(filter.until.is_some()),
         u8::from(filter.until_inclusive),
+        u8::from(filter.holds_read_left_out),
         match carried {
             CarriedRead::Nothing => 'n',
             CarriedRead::Policy => 'p',

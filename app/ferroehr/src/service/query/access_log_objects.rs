@@ -89,13 +89,15 @@ impl Readable {
 impl FerroEhrService {
     /// What of the objects `entries` name, of the records `ehrs`, the running
     /// request may read, in one statement per kind of thing whatever the
-    /// number of entries.
+    /// number of entries. A CONTRIBUTION is read when one of its objects is, and
+    /// none that is `held` from the person (EHDS Art. 3(3)) is.
     ///
     /// # Errors
     /// As [`Self::ehr_verdict`], and the storage faults of the reads.
     pub(super) async fn readable_of_log(
         &self,
         ehrs: &[EhrId],
+        held: impl Fn(VoId) -> bool + Send,
         entries: impl Iterator<Item = &AccessLogEntry> + Send,
     ) -> Result<Readable, ServiceError> {
         let mut objects = BTreeSet::new();
@@ -146,7 +148,8 @@ impl FerroEhrService {
         // A version is read when what it states and what the latest one states both admit it.
         let mut members: BTreeMap<(Uuid, VoId), bool> = BTreeMap::new();
         for (id, facts) in of_contributions(&mut conn, &contributions).await? {
-            *members.entry((id, facts.vo_id)).or_insert(true) &= reads(&facts);
+            *members.entry((id, facts.vo_id)).or_insert(true) &=
+                reads(&facts) && !held(facts.vo_id);
         }
         readable.contributions = members
             .into_iter()

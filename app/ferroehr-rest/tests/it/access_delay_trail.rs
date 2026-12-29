@@ -32,6 +32,8 @@ use http::{Request, StatusCode, header};
 use serde_json::Value;
 use sqlx::PgPool;
 
+use crate::basic_person_records_http::summary;
+use crate::commit_set_rules_http::{audit, creation};
 use crate::common;
 use crate::common::{BASE, EXT};
 
@@ -370,8 +372,8 @@ async fn an_act_on_a_held_composition_is_not_told_to_the_person() {
     );
 }
 
-/// The record of a CONTRIBUTION is in the person's trail once each document in
-/// it is theirs to read (EHDS Art. 3(3)).
+/// The record of a CONTRIBUTION is in the person's trail once a document in it is
+/// theirs to read (EHDS Art. 3(3)).
 #[tokio::test]
 async fn the_record_of_a_contribution_waits_for_the_documents_in_it() {
     let (_db, pool, app) = Box::pin(app()).await;
@@ -399,6 +401,110 @@ async fn the_record_of_a_contribution_waits_for_the_documents_in_it() {
     assert_eq!(status, StatusCode::NO_CONTENT, "release: {body}");
     let person = recorded(&app, "portal", &contribution).await;
     assert_eq!(person, controller, "after it, with the original times");
+}
+
+/// The record of a CONTRIBUTION with one held document and one the person reads is in
+/// their trail in the same words while the hold lasts and after it, without the
+/// categories of the two.
+#[tokio::test]
+async fn the_record_of_a_contribution_with_an_open_document_never_changes() {
+    let (_db, pool, app) = Box::pin(app()).await;
+    let ehr = ehr(&app).await;
+    let member = creation(&summary(None));
+    let set = serde_json::json!({ "_type": "CONTRIBUTION", "versions": [member, member],
+        "audit": audit("249", "creation") });
+    let uri = format!("{BASE}/ehr/{ehr}/contribution");
+    let json = Some(("application/json", set.to_string()));
+    let (status, body) = send(&app, "POST", &uri, json).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let (id, members): (String, Vec<String>) = sqlx::query_as(
+        "SELECT contribution_id::text, array_agg(vo_id::text) FROM clinical.version \
+         GROUP BY contribution_id HAVING count(*) = 2",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("the CONTRIBUTION of the commit");
+    stored(&pool, &id).await;
+    assert_eq!(about(&app, "portal", &id).await, Vec::<String>::new());
+
+    let mut shown = Vec::new();
+    for vo in &members {
+        let release = format!("{EXT}/ehr/{ehr}/versioned_composition/{vo}/access-delay/release");
+        let (status, body) = send(&app, "POST", &release, None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "release: {body}");
+        shown.push(about(&app, "portal", &id).await);
+    }
+    assert_eq!(shown[0].len(), 1, "with one held: {shown:?}");
+    assert_eq!(shown[0], shown[1], "with none held");
+    assert!(!shown[0][0].contains("\"ehds-category\""), "{shown:?}");
+}
+
+/// A refused release, a change of the tags and a read of the register of holds are in
+/// the controller's trail, which names the composition, and not in the person's while
+/// it is held; released and held again, nothing of the first hold is.
+#[tokio::test]
+async fn no_act_during_a_hold_is_told_to_the_person() {
+    let (_db, pool, app) = Box::pin(app()).await;
+    let ehr = ehr(&app).await;
+    let vo = commit(&app, &pool, &ehr).await;
+    let release = format!("{EXT}/ehr/{ehr}/versioned_composition/{vo}/access-delay/release");
+    let request = Request::post(&release)
+        .header(header::AUTHORIZATION, common::basic_credential("portal"))
+        .body(Body::empty())
+        .unwrap();
+    let (status, body) = common::send_body(&app, request).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    let tags = serde_json::json!([{ "key": "follow-up", "value": "ward 3" }]).to_string();
+    let uri = format!("{BASE}/ehr/{ehr}/composition/{vo}/tags");
+    let (status, body) = send(&app, "PUT", &uri, Some(("application/json", tags))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let request = Request::get(format!("{EXT}/admin/access-delay?ehr_id={ehr}"))
+        .header(header::AUTHORIZATION, common::basic_credential("root"))
+        .body(Body::empty())
+        .unwrap();
+    let (status, body) = common::send_body(&app, request).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    stored(&pool, "access-delay:ehr-wide").await;
+
+    let release_op = "composition_access_delay_update";
+    let told = [release_op, "composition_tags_update", "access-delay"];
+    for act in told {
+        let controller = about(&app, "root", act).await;
+        assert!(!controller.is_empty(), "the controller reads {act}");
+        assert_eq!(about(&app, "portal", act).await, Vec::<String>::new());
+    }
+    for act in [release_op, "composition_tags_update"] {
+        for record in about(&app, "root", act).await {
+            assert!(record.contains(&vo), "{act} names it: {record}");
+        }
+    }
+
+    let (status, body) = send(&app, "POST", &release, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "release: {body}");
+    let register = "access-delay:ehr-wide";
+    assert_eq!(about(&app, "portal", register).await, Vec::<String>::new());
+    let named = format!("access-delay:{vo}");
+    assert!(!about(&app, "portal", &named).await.is_empty(), "released");
+    let hold = serde_json::json!({ "ehr_id": ehr, "vo_id": vo, "note": "to discuss" });
+    act(&app, &pool, "access-delay", &hold, &named).await;
+    for act in told {
+        assert_eq!(
+            about(&app, "portal", act).await,
+            Vec::<String>::new(),
+            "{act}"
+        );
+    }
+    assert_eq!(about(&app, "portal", &vo).await, Vec::<String>::new());
+}
+
+/// The records that say `text` in the trail as `user` reads it, each as text.
+async fn about(app: &Router, user: &str, text: &str) -> Vec<String> {
+    trail(app, user)
+        .await
+        .iter()
+        .map(Value::to_string)
+        .filter(|record| record.contains(text))
+        .collect()
 }
 
 /// Where the delay may hold, the person's trail shows a query without its count
@@ -457,10 +563,5 @@ async fn the_record_of_a_query_shows_the_person_no_summary_of_its_answer() {
 /// The records of queries of a clinician in the trail as `user` reads it, each as
 /// text.
 async fn queries(app: &Router, user: &str) -> Vec<String> {
-    trail(app, user)
-        .await
-        .iter()
-        .map(Value::to_string)
-        .filter(|record| record.contains("\"query_execute_adhoc_query"))
-        .collect()
+    about(app, user, "\"query_execute_adhoc_query").await
 }

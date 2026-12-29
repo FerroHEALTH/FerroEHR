@@ -153,7 +153,14 @@ impl FerroEhrService {
             }
             if reader == LogReader::Representative {
                 let readable = self
-                    .readable_of_log(&ehrs, entries.iter().filter_map(entry_of))
+                    .readable_of_log(
+                        &ehrs,
+                        |vo_id| {
+                            let held = holds.as_ref();
+                            held.is_some_and(|holds| holds.withholds(&vo_id.to_string(), now))
+                        },
+                        entries.iter().filter_map(entry_of),
+                    )
                     .await
                     .map_err(Failure::analysis)?;
                 entries.retain(|row| entry_of(row).is_some_and(|entry| readable.shows(entry)));

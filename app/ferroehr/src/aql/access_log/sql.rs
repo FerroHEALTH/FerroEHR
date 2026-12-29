@@ -26,7 +26,7 @@ use super::elements::{self, Opened};
 use super::part::Part;
 use super::path::{Leaf, LogPath};
 use super::{LogCondition, LogPlan, LogQueryError, LogValue, feature};
-use crate::access_log::view::{LogReader, Restrictions};
+use crate::access_log::view::{HOLDS_READ, LogReader, Restrictions};
 use crate::aql::error::AqlError;
 use crate::aql::ir::{ParamValue, Params};
 use crate::aql::sql::expr::aql_like_to_sql;
@@ -278,6 +278,11 @@ impl Builder<'_> {
             .and_where(column("record_type").eq("ACCESS_LOG_ENTRY"));
         if let Some(about) = about {
             select.and_where(about);
+        }
+        if self.reader != LogReader::Reviewer {
+            select.and_where(Expr::cust(format!(
+                "{RECORD}.resource_id IS DISTINCT FROM '{HOLDS_READ}'"
+            )));
         }
         let opened = self.open(
             &mut select,

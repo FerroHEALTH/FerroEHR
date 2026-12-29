@@ -39,6 +39,13 @@ pub(crate) fn search_condition(
             Expr::col(Alias::new("recorded_at")).lt(bound)
         });
     }
+    #[cfg(feature = "fhir")]
+    if filter.holds_read_left_out {
+        cond = cond.add(Expr::cust(format!(
+            "resource_id IS DISTINCT FROM '{}'",
+            crate::access_log::view::HOLDS_READ
+        )));
+    }
     for (index, criterion) in filter.criteria.iter().enumerate() {
         let condition = match resolved.get(index).and_then(Option::as_ref) {
             Some(found) => token_condition(found),

@@ -606,7 +606,6 @@ pub(crate) async fn tags_get(state: AppState, parts: RequestParts) -> Result<Res
     let ehr_id = parse_ehr_id(&p.ehr_id)?;
     let object = AuditObject {
         ehr_id: Some(ehr_id.to_string()),
-        uid: Some(p.uid_based_id.clone()),
         ..AuditObject::default()
     };
     let tags = state

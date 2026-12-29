@@ -39,7 +39,7 @@ pub(crate) fn object(uid: &str) -> &str {
 
 /// The fixture with the IPS template stored and [`PATIENT`] held by both
 /// logins.
-async fn prepared() -> Fixture {
+pub(crate) async fn prepared() -> Fixture {
     let fx = fixture().await;
     let opt = ("application/xml", common::ips_opt_xml());
     let uri = format!("{BASE}/definition/template/adl1.4");
@@ -52,7 +52,7 @@ async fn prepared() -> Fixture {
 }
 
 /// The IPS composition without its uid, composed by `composer` when given.
-fn summary(composer: Option<Value>) -> Value {
+pub(crate) fn summary(composer: Option<Value>) -> Value {
     let mut body = common::ips_canonical_composition();
     let members = body.as_object_mut().expect("a composition");
     members.remove("uid");
@@ -90,14 +90,14 @@ async fn committed(fx: &Fixture, user: &str, ehr: &str, body: &Value) -> (Status
 }
 
 /// The uid of the IPS composition the administrator commits to `ehr`.
-async fn inserted(fx: &Fixture, ehr: &str) -> String {
+pub(crate) async fn inserted(fx: &Fixture, ehr: &str) -> String {
     let (status, uid) = committed(fx, "root", ehr, &summary(None)).await;
     assert_eq!(status, StatusCode::CREATED, "{uid}");
     uid
 }
 
 /// A data scope of the composition `vo` alone.
-fn only(vo: &str) -> Value {
+pub(crate) fn only(vo: &str) -> Value {
     json!([{ "objects": [{ "_type": "OBJECT_REF", "namespace": "local",
         "type": "VERSIONED_COMPOSITION",
         "id": { "_type": "HIER_OBJECT_ID", "value": vo } }] }])
@@ -135,7 +135,7 @@ async fn contribution_read(fx: &Fixture, uid: &str) -> String {
 }
 
 /// The log of the child's EHR as `credential` reads it.
-async fn log(fx: &Fixture, credential: &str, condition: Option<&str>) -> Value {
+pub(crate) async fn log(fx: &Fixture, credential: &str, condition: Option<&str>) -> Value {
     let (status, page) = get(&fx.app, &log_of(&fx.ehr, condition), credential).await;
     assert_eq!(status, StatusCode::OK, "{page}");
     page
@@ -629,10 +629,15 @@ async fn a_delayed_composition_is_shown_to_neither() {
 /// Turns the delay of the person's access on for patient summaries.
 async fn turn_the_delay_on(fx: &Fixture) {
     let policy = r#"{"enabled": true, "categories": ["Patient-Summaries"], "max_delay": "72h"}"#;
+    delay_register(fx, 0, policy).await;
+}
+
+/// Writes `policy` as the version after `version` of the access-delay register.
+pub(crate) async fn delay_register(fx: &Fixture, version: i64, policy: &str) {
     fx.svc
-        .put_policy_register(Register::AccessDelay, 0, policy)
+        .put_policy_register(Register::AccessDelay, version, policy)
         .await
-        .expect("turn the access delay on");
+        .expect("write the access-delay register");
     fx.svc
         .mirror_category_map()
         .await
@@ -650,7 +655,7 @@ fn counts(entry: &Value) -> bool {
     entry["query"].get("rows").is_some() || entry["outcome"].get("delivered").is_some()
 }
 
-/// The entry of a CONTRIBUTION is in the log of both once each document in it is
+/// The entry of a CONTRIBUTION is in the log of both once a document in it is
 /// theirs to read. Where the delay may hold, an entry that names its objects shows
 /// their categories, and one that does not shows no count and no category, whether
 /// or not a document is held (EHDS Art. 3(3) and 9(2)).

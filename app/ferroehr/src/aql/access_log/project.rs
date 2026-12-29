@@ -25,7 +25,7 @@ use serde::ser::{
 
 use super::elements::Place;
 use super::path::LogPath;
-use crate::access_log::view::{LogReader, Restrictions, subject_removals};
+use crate::access_log::view::{LogReader, Restrictions, names_objects, subject_removals};
 use crate::aql::cell::Cell;
 use emit::{Emit, emitted};
 
@@ -51,7 +51,7 @@ impl Shown {
             (AccessLogRecord::AccessLogEntry(entry), reader) => Self::Subject(
                 restrictions.members(&entry.accessor.kind).collect(),
                 reader,
-                reader.names_objects(entry),
+                names_objects(entry),
             ),
             (AccessLogRecord::AccessLogTombstone(_), _) => Self::Nothing,
         }

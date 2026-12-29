@@ -791,6 +791,10 @@ pub struct AuditSearchFilter {
     pub until_inclusive: bool,
     /// The criteria, each of which a record must match.
     pub criteria: Vec<AuditCriterion>,
+    /// Whether the reads of the register of holds from the person (EHDS Art. 3(3))
+    /// are left out, as the person's own trail leaves them out.
+    #[cfg(feature = "fhir")]
+    pub holds_read_left_out: bool,
     /// Whether each document is served without what sums up the objects of its
     /// access, as a person reads it whose access the deployment may delay (EHDS
     /// Art. 3(3)).

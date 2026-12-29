@@ -361,12 +361,13 @@ entry, so a reviewer who does not know the EHR cannot find it.
   [restriction](#restricting-the-subject-view-ehds-art-93) withholds. An entry about a composition held from the person under EHDS Art.
   3(3) is left out until the hold ends, as in the [subject-scoped ITI-81
   read](audit.md#while-a-composition-is-held-from-the-person), and so is the entry of
-  a contribution that holds one. While [the access-delay
+  a contribution once every document in it is held. A read of the register of holds is an
+  act on the register and stands in the reviewer's view alone. While [the access-delay
   register](access-control.md#delayed-access-by-the-person-ehds-art-33) is on, an entry
-  that names its document or contribution shows the categories of it. An entry that
-  covers several documents without naming them, such as a query or an export, shows
-  who accessed, when and for which purpose, and no categories, origins or retention
-  date. No entry then shows how many rows or objects an access answered, whether or
+  that names its document shows the categories of it. An entry that covers several
+  documents, such as that of a query, an export or a contribution, shows who accessed,
+  when and for which purpose, and no categories, origins or retention date; that of a
+  contribution names it, and a read of the contribution answers the documents in it. No entry then shows how many rows or objects an access answered, whether or
   not a composition is held at the time. A query scoped to any
   other EHR is refused, as every read of it is.
 - A **representative** reads the subject view under the directives of the record,

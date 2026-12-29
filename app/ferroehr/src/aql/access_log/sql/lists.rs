@@ -9,7 +9,7 @@ use sea_query::{Alias, Expr, ExprTrait as _, Query, SelectStatement};
 
 use super::elements::{self, Opened};
 use super::{Builder, Reach, column, element, truth, unopened};
-use crate::access_log::view::LogReader;
+use crate::access_log::view::OBJECT_CLASSES;
 use crate::aql::access_log::LogCondition;
 use crate::aql::access_log::part::Part;
 use crate::aql::access_log::path::{LogList, LogPath};
@@ -68,7 +68,7 @@ impl Builder<'_> {
             };
             let steps: Vec<&str> = list.steps.iter().map(String::as_str).collect();
             let kept = if self.reader.opens_by_entry(&steps) {
-                let named = names_objects(self.reader);
+                let named = names_objects();
                 Some(kept.map_or(named.clone(), |kept| kept.and(named)))
             } else {
                 kept
@@ -152,10 +152,9 @@ fn one_row() -> SelectStatement {
 }
 
 /// Whether the entry a row reads names its objects, as
-/// [`LogReader::names_objects`] says of it.
-fn names_objects(reader: LogReader) -> Expr {
-    let classes: Vec<String> = reader
-        .object_classes()
+/// [`view::names_objects`](crate::access_log::view::names_objects) says of it.
+fn names_objects() -> Expr {
+    let classes: Vec<String> = OBJECT_CLASSES
         .iter()
         .map(|class| format!("@.object.type == \"{class}\""))
         .collect();

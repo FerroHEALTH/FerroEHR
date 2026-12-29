@@ -68,11 +68,23 @@ const QUERY_COUNT: [&str; 1] = ["rows"];
 /// objects the access delivered.
 const OUTCOME_COUNT: [&str; 1] = ["delivered"];
 /// The members of an item left out where the entry does not name its objects
-/// ([`LogReader::names_objects`]): a summary of all of them.
+/// ([`names_objects`]): a summary of all of them.
 const ITEM_SUMMARY: [&str; 2] = ["categories", "origins"];
 /// The members of the retention left out with [`ITEM_SUMMARY`]: the period is the
 /// longest its categories and origins call for.
 const RETENTION_SUMMARY: [&str; 1] = ["retain_until"];
+
+/// The classes of an item's object by which an entry names its objects
+/// ([`names_objects`]).
+pub(crate) const OBJECT_CLASSES: [&str; 2] = ["COMPOSITION", "FOLDER"];
+
+/// The object a read of the register of an EHR's holds from the person is recorded
+/// under: an act on the register, which reaches no health data.
+///
+/// Neither the person nor a representative is shown it, whether or not a document is
+/// held at the time (EHDS Art. 3(3) and 9(1), `docs/law/eu/ehds/text.html`). No
+/// openEHR spec governs it: our own design.
+pub(crate) const HOLDS_READ: &str = "access-delay:ehr-wide";
 
 /// The refusal of a caller who is neither the person nor a reviewer.
 pub const LOG_REFUSED: &str = "the access log is read by its subject, their representative, or a \
@@ -154,7 +166,7 @@ pub fn view_of(
     match (record, reader) {
         (_, LogReader::Reviewer) => serde_json::to_value(record).map(Some),
         (AccessLogRecord::AccessLogEntry(entry), _) => {
-            let named = reader.names_objects(entry);
+            let named = names_objects(entry);
             let left_out = |at: &[&str]| reader.left_out(at, named);
             let mut view = subject_view(entry, restrictions)?;
             remove(&mut view, left_out(&[]));
@@ -213,7 +225,7 @@ impl LogReader {
 
     /// The members left out for this reader of the value at `at`, beside those of
     /// the subject view ([`subject_removals`]), in an entry that names its objects
-    /// when `named` ([`Self::names_objects`]).
+    /// when `named` ([`names_objects`]).
     ///
     /// EHDS Art. 9(2) asks for who accessed, when and which data
     /// (`docs/law/eu/ehds/text.html`), and Art. 9(1) for an emergency access
@@ -233,33 +245,20 @@ impl LogReader {
             _ => &[],
         }
     }
+}
 
-    /// Whether each item of `entry` names its objects, so that its categories and
-    /// origins are theirs: a version, a COMPOSITION or a FOLDER, and for the
-    /// person a CONTRIBUTION, whose entry is left out while one of its members is
-    /// held. Those of a query, an extract or the record sum up what it held.
-    #[must_use]
-    pub fn names_objects(self, entry: &AccessLogEntry) -> bool {
-        let classes = self.object_classes();
-        let items = entry.items.as_deref().unwrap_or_default();
-        items.iter().all(|item| {
-            item.version_id.is_some()
-                || matches!(&item.object, Some(ObjectRef::ObjectRef(object))
-                    if classes.contains(&object.r#type.as_str()))
-        })
-    }
-
-    /// The classes of an item's object by which it names its objects
-    /// ([`Self::names_objects`]).
-    #[must_use]
-    pub const fn object_classes(self) -> &'static [&'static str] {
-        match self {
-            Self::Representative => &["COMPOSITION", "FOLDER"],
-            Self::Reviewer | Self::Person | Self::DelayedPerson => {
-                &["COMPOSITION", "FOLDER", "CONTRIBUTION"]
-            }
-        }
-    }
+/// Whether each item of `entry` names its objects, so that its categories and
+/// origins are theirs: a version, a COMPOSITION or a FOLDER.
+///
+/// Those of a query, an extract, a CONTRIBUTION or the record sum up what it held.
+#[must_use]
+pub fn names_objects(entry: &AccessLogEntry) -> bool {
+    let items = entry.items.as_deref().unwrap_or_default();
+    items.iter().all(|item| {
+        item.version_id.is_some()
+            || matches!(&item.object, Some(ObjectRef::ObjectRef(object))
+                if OBJECT_CLASSES.contains(&object.r#type.as_str()))
+    })
 }
 
 /// Whether the subject view under `restrictions` may leave out what the
@@ -581,7 +580,7 @@ mod tests {
         };
         for (class, named) in [
             ("COMPOSITION", true),
-            ("CONTRIBUTION", true),
+            ("CONTRIBUTION", false),
             ("EHR", false),
             ("EXTRACT", false),
         ] {

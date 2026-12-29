@@ -1,0 +1,339 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! What a person and their representative read in the access log while a
+//! composition is held from the person (EHDS Regulation (EU) 2025/327
+//! Art. 3(3) with Art. 9, `docs/law/eu/ehds/text.html`).
+//!
+//! A record that is about a held composition waits until the hold ends, one that
+//! is about another document reads the same before, during and after the hold,
+//! and the controller reads every record at all times. Driven through the
+//! assembled router over a real `PostgreSQL` 18. No openEHR spec governs the
+//! access log: our own design.
+
+use http::StatusCode;
+use serde_json::{Value, json};
+
+use crate::access_evaluator_http::{directive, naming};
+use crate::access_log_reads_http::{BASIC_CHILD, BASIC_PARENT, Fixture, entries, get, root};
+use crate::basic_person_records_http::{
+    delay_register, inserted, log, object, only, prepared, summary,
+};
+use crate::basic_person_scopes_http::{asked, sent, set_access};
+use crate::commit_set_rules_http::{audit, creation};
+use crate::common::{self, BASE, EXT};
+
+/// The register on, with nothing held at creation.
+const BY_HAND: &str = r#"{"enabled": true, "categories": [], "max_delay": "72h"}"#;
+/// The two who read the log for the person.
+const READERS: [&str; 2] = [BASIC_CHILD, BASIC_PARENT];
+
+/// Commits two compositions in one CONTRIBUTION as the administrator: its id and
+/// the object id of each.
+async fn two_in_one(fx: &Fixture) -> (String, [String; 2]) {
+    let member = creation(&summary(None));
+    let set = json!({ "_type": "CONTRIBUTION", "versions": [member, member],
+        "audit": audit("249", "creation") });
+    let request = common::req("POST", format!("{BASE}/ehr/{}/contribution", fx.ehr))
+        .auth(&root())
+        .accept("application/json")
+        .json(set.to_string())
+        .build();
+    let (status, headers, body) = common::send(&fx.app, request).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let id = common::etag_uid(&headers);
+    let uri = format!("{BASE}/ehr/{}/contribution/{id}", fx.ehr);
+    let (status, body) = get(&fx.app, &uri, &root()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let members: Vec<String> = body["versions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|version| version["id"]["value"].as_str())
+        .map(|uid| object(uid).to_owned())
+        .collect();
+    (id, members.try_into().expect("two members"))
+}
+
+/// The administrator holds `vo` from the person, or releases it.
+async fn mark(fx: &Fixture, vo: &str, held: bool) {
+    let act = if held { "" } else { "/release" };
+    let uri = format!("{EXT}/admin/access-delay{act}");
+    let mut body = json!({ "ehr_id": fx.ehr, "vo_id": vo });
+    if held {
+        body["note"] = json!("to discuss at the visit");
+    }
+    let body = ("application/json", body.to_string());
+    let (status, answer) = sent(fx, ("POST", &uri), "root", None, body).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{uri}: {answer}");
+}
+
+/// The entries of the log of the record, as `user` reads it, that name `id`.
+async fn naming_it(fx: &Fixture, user: &str, id: &str) -> Vec<Value> {
+    let page = log(fx, &common::basic_credential(user), None).await;
+    entries(&page)
+        .into_iter()
+        .filter(|entry| entry.to_string().to_lowercase().contains(id))
+        .cloned()
+        .collect()
+}
+
+/// The entries of the log of the record, as `user` reads it, that record a change.
+async fn changes(fx: &Fixture, user: &str) -> Vec<Value> {
+    let page = log(fx, &common::basic_credential(user), None).await;
+    let change = |entry: &&Value| {
+        let action = entry["action"]["value"].as_str();
+        matches!(action, Some("create" | "update" | "delete"))
+    };
+    entries(&page).into_iter().filter(change).cloned().collect()
+}
+
+/// The entry of a CONTRIBUTION of two documents reads the same before one of them is
+/// held, while it is and after it, for as long as the CONTRIBUTION itself is theirs to
+/// read; with both held, neither the CONTRIBUTION nor its entry is shown.
+#[tokio::test]
+async fn the_entry_of_a_contribution_with_an_open_document_never_changes() {
+    let fx = prepared().await;
+    delay_register(&fx, 0, BY_HAND).await;
+    let (id, [open, held]) = two_in_one(&fx).await;
+    let uri = format!("{BASE}/ehr/{}/contribution/{id}", fx.ehr);
+    for user in READERS {
+        let (status, body) = asked(&fx, &uri, user).await;
+        assert_eq!(status, StatusCode::OK, "{user}: {body}");
+    }
+    let mut before = Vec::new();
+    for user in READERS {
+        let shown = naming_it(&fx, user, &id).await;
+        // The commit, the read of the administrator, and one of each of the two.
+        assert_eq!(shown.len(), 4, "{user}: {shown:?}");
+        for entry in &shown {
+            assert!(entry["items"][0].get("categories").is_none(), "{entry}");
+            assert!(entry["items"][0].get("origins").is_none(), "{entry}");
+            assert!(entry["outcome"].get("delivered").is_none(), "{entry}");
+        }
+        before.push(shown);
+    }
+
+    mark(&fx, &held, true).await;
+    for (user, before) in READERS.into_iter().zip(&before) {
+        assert_eq!(naming_it(&fx, user, &id).await, *before, "{user}: one held");
+        assert!(naming_it(&fx, user, &held).await.is_empty(), "{user}");
+    }
+
+    mark(&fx, &open, true).await;
+    for user in READERS {
+        assert!(naming_it(&fx, user, &id).await.is_empty(), "{user}: both");
+        let (status, body) = asked(&fx, &uri, user).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{user}: {body}");
+        assert!(
+            naming_it(&fx, user, &id).await.is_empty(),
+            "{user}: no record of their own request names it"
+        );
+    }
+
+    mark(&fx, &open, false).await;
+    mark(&fx, &held, false).await;
+    for (user, before) in READERS.into_iter().zip(&before) {
+        assert_eq!(naming_it(&fx, user, &id).await, *before, "{user}: after");
+    }
+}
+
+/// A CONTRIBUTION whose one document the child keeps from the parent and whose other is
+/// held from both is read by the parent in no part, and its entry is not shown to them.
+#[tokio::test]
+async fn a_contribution_of_which_a_representative_reads_nothing_has_no_entry_for_them() {
+    let fx = prepared().await;
+    delay_register(&fx, 0, BY_HAND).await;
+    let (id, [kept, held]) = two_in_one(&fx).await;
+    let restriction = json!({ "applies_to": naming(fx.parent.0), "data": only(&kept) });
+    let settings = common::directive_settings(&[directive("restriction", "deny", &restriction)]);
+    let (status, body) = set_access(&fx, BASIC_CHILD, &fx.ehr, &settings).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    mark(&fx, &held, true).await;
+
+    let uri = format!("{BASE}/ehr/{}/contribution/{id}", fx.ehr);
+    let (status, body) = asked(&fx, &uri, BASIC_PARENT).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert!(naming_it(&fx, BASIC_PARENT, &id).await.is_empty());
+    assert!(!naming_it(&fx, BASIC_CHILD, &id).await.is_empty());
+}
+
+/// Each act of a professional on a held composition names it in the log, a change of
+/// its tags and a failed update among them, so it waits with the composition; a
+/// second hold leaves out what the first one did.
+#[tokio::test]
+async fn an_act_on_a_held_composition_waits_with_it() {
+    let fx = prepared().await;
+    delay_register(&fx, 0, BY_HAND).await;
+    let uid = inserted(&fx, &fx.ehr).await;
+    let vo = object(&uid).to_owned();
+    mark(&fx, &vo, true).await;
+    let mut quiet = Vec::new();
+    for user in READERS {
+        quiet.push(changes(&fx, user).await);
+    }
+
+    let target = format!("{BASE}/ehr/{}/composition/{vo}", fx.ehr);
+    let encoded = format!(
+        "{BASE}/ehr/{}/composition/{}/tags",
+        fx.ehr,
+        urlencoding::encode(&uid)
+    );
+    let tags = json!([{ "key": "follow-up", "value": "ward 3" }]).to_string();
+    for uri in [format!("{target}/tags"), encoded] {
+        let body = ("application/json", tags.clone());
+        let (status, answer) = sent(&fx, ("PUT", &uri), "root", None, body).await;
+        assert_eq!(status, StatusCode::OK, "{uri}: {answer}");
+    }
+    let upper = format!(
+        "{BASE}/ehr/{}/composition/{}/tags",
+        fx.ehr,
+        vo.to_uppercase()
+    );
+    let (status, body) = asked(&fx, &upper, "root").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let request = common::req("DELETE", format!("{target}/tags/follow-up"))
+        .auth(&root())
+        .build();
+    let (status, answer) = common::send_body(&fx.app, request).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{answer}");
+    let request = common::req("PUT", target.clone())
+        .auth(&root())
+        .if_match(format!("\"{}7\"", uid.trim_end_matches('1')))
+        .json(summary(None).to_string())
+        .build();
+    let (status, answer) = common::send_body(&fx.app, request).await;
+    assert_eq!(status, StatusCode::PRECONDITION_FAILED, "{answer}");
+
+    let acts = naming_it(&fx, "root", &vo).await;
+    let failed = |entry: &&Value| entry["outcome"]["result"]["value"] != json!("granted");
+    assert_eq!(acts.iter().filter(failed).count(), 1, "{acts:?}");
+    // The commit, the hold, three changes of the tags and their read, and the update that
+    // failed.
+    assert!(acts.len() >= 7, "{acts:?}");
+    for (user, quiet) in READERS.into_iter().zip(&quiet) {
+        assert!(naming_it(&fx, user, &vo).await.is_empty(), "{user}");
+        assert_eq!(changes(&fx, user).await, *quiet, "{user}");
+    }
+
+    let release = format!(
+        "{EXT}/ehr/{}/versioned_composition/{vo}/access-delay/release",
+        fx.ehr
+    );
+    let empty = ("application/json", String::new());
+    let (status, answer) = sent(&fx, ("POST", &release), "root", None, empty).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{answer}");
+    for user in READERS {
+        let shown = naming_it(&fx, user, &vo).await;
+        assert!(shown.len() > acts.len(), "{user}: {shown:?}");
+    }
+    mark(&fx, &vo, true).await;
+    for (user, quiet) in READERS.into_iter().zip(&quiet) {
+        assert!(naming_it(&fx, user, &vo).await.is_empty(), "{user}");
+        assert_eq!(changes(&fx, user).await, *quiet, "{user}: held again");
+    }
+}
+
+/// The person is answered alike for a held composition and for one that does not exist,
+/// and the records of the two requests name neither.
+#[tokio::test]
+async fn a_request_of_the_person_that_failed_names_no_document() {
+    let fx = prepared().await;
+    delay_register(&fx, 0, BY_HAND).await;
+    let uid = inserted(&fx, &fx.ehr).await;
+    let held = object(&uid).to_owned();
+    mark(&fx, &held, true).await;
+    let never = uuid::Uuid::now_v7().to_string();
+    for user in READERS {
+        let mut shown = Vec::new();
+        for id in [&held, &never] {
+            let uri = format!("{BASE}/ehr/{}/composition/{id}", fx.ehr);
+            let (status, body) = asked(&fx, &uri, user).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{user}: {body}");
+            assert!(naming_it(&fx, user, id).await.is_empty(), "{user}: {id}");
+            let page = log(&fx, &common::basic_credential(user), None).await;
+            let failed = |entry: &&Value| entry["outcome"]["result"]["value"] != json!("granted");
+            shown.push(entries(&page).into_iter().filter(failed).count());
+        }
+        if user == BASIC_CHILD {
+            assert_eq!(shown, [1, 2], "one record of each request");
+        } else {
+            assert_eq!(shown, [0, 0], "a representative reads no failed access");
+        }
+    }
+}
+
+/// A read of the register of holds is an act on the register, which the controller
+/// reads in the log and the person does not, whether or not a document is held.
+#[tokio::test]
+async fn a_read_of_the_register_of_holds_is_the_controllers_to_read() {
+    let fx = prepared().await;
+    delay_register(&fx, 0, BY_HAND).await;
+    let uid = inserted(&fx, &fx.ehr).await;
+    let register = format!("{EXT}/admin/access-delay?ehr_id={}", fx.ehr);
+    let read = "access-delay:ehr-wide";
+    for held in [false, true] {
+        if held {
+            mark(&fx, object(&uid), true).await;
+        }
+        let (status, body) = asked(&fx, &register, "root").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let expected = if held { 2 } else { 1 };
+        assert_eq!(naming_it(&fx, "root", read).await.len(), expected);
+        for user in READERS {
+            assert!(naming_it(&fx, user, read).await.is_empty(), "{user}");
+        }
+    }
+}
+
+/// With the register turned off the person reads the document that was held, and the
+/// entries about it with it.
+#[tokio::test]
+async fn the_entries_follow_the_document_when_the_register_is_turned_off() {
+    let fx = prepared().await;
+    delay_register(&fx, 0, BY_HAND).await;
+    let uid = inserted(&fx, &fx.ehr).await;
+    let vo = object(&uid).to_owned();
+    mark(&fx, &vo, true).await;
+    let uri = format!("{BASE}/ehr/{}/composition/{vo}", fx.ehr);
+    for user in READERS {
+        let (status, body) = asked(&fx, &uri, user).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{user}: {body}");
+        assert!(naming_it(&fx, user, &vo).await.is_empty(), "{user}");
+    }
+    delay_register(&fx, 1, r#"{"enabled": false}"#).await;
+    for user in READERS {
+        let (status, body) = asked(&fx, &uri, user).await;
+        assert_eq!(status, StatusCode::OK, "{user}: {body}");
+        assert!(!naming_it(&fx, user, &vo).await.is_empty(), "{user}");
+    }
+}
+
+/// The entry of an export reads the same while a composition is held and after it,
+/// with no count and no category.
+#[tokio::test]
+async fn the_entry_of_an_export_never_changes() {
+    let fx = prepared().await;
+    delay_register(&fx, 0, BY_HAND).await;
+    let uid = inserted(&fx, &fx.ehr).await;
+    let export = format!("{EXT}/message/export/{}", fx.ehr);
+    let (status, body) = asked(&fx, &export, "root").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let exports = |page: &Value| -> Vec<Value> {
+        let extract = |entry: &&Value| entry["items"][0]["rm_type"] == json!("EXTRACT");
+        entries(page).into_iter().filter(extract).cloned().collect()
+    };
+    let whole = exports(&log(&fx, &root(), None).await);
+    assert_eq!(whole.len(), 1, "{whole:?}");
+    for user in READERS {
+        let credential = common::basic_credential(user);
+        let before = exports(&log(&fx, &credential, None).await);
+        assert_eq!(before.len(), 1, "{user}: {before:?}");
+        assert!(before[0]["items"][0].get("categories").is_none());
+        assert!(before[0]["outcome"].get("delivered").is_none());
+        mark(&fx, object(&uid), true).await;
+        assert_eq!(exports(&log(&fx, &credential, None).await), before);
+        mark(&fx, object(&uid), false).await;
+        assert_eq!(exports(&log(&fx, &credential, None).await), before);
+    }
+}

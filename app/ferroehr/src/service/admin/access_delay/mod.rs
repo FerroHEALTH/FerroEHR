@@ -250,6 +250,7 @@ impl FerroEhrService {
         // NOTE: EHDS Art. 3(3), decided by the register and never by a hold, whose begin and end a
         // change of what the person is shown would tell.
         let filter = &crate::system_log::store::AuditSearchFilter {
+            holds_read_left_out: true,
             summaries_left_out: self.access_delay_enabled(),
             ..filter.clone()
         };
@@ -261,13 +262,18 @@ impl FerroEhrService {
     }
 
     /// The register of the holds on the EHRs `ehrs`, replayed oldest first,
-    /// or `None` when none of them is in force at `now`, so nothing is
-    /// withheld from the person's trail.
+    /// or `None` when none of them is in force at `now` or the access-delay
+    /// register is off, so nothing is withheld from the person's trail.
     pub(crate) async fn person_holds(
         &self,
         ehrs: &[String],
         now: jiff::Timestamp,
     ) -> Result<Option<ehds_logging::withheld::Holds>, ServiceError> {
+        // NOTE: EHDS Art. 3(1), with the register off the person reads every document, so its
+        // records are theirs to read too.
+        if !self.access_delay_enabled() {
+            return Ok(None);
+        }
         // NOTE: an audit record names its EHR as text, and one that is no UUID names no EHR
         // of this store, so it is absent from the register, never an error.
         let ids: Vec<uuid::Uuid> = ehrs
@@ -297,8 +303,8 @@ impl FerroEhrService {
                 }
             }
         }
-        // NOTE: EHDS Art. 3(3), a CONTRIBUTION is held while one of its documents is. The rows name
-        // it for a hold in force alone, so the release of one document frees none of another.
+        // NOTE: EHDS Art. 3(3), a CONTRIBUTION is held while all of its documents are, as in a read
+        // of it. The rows name it for a hold in force alone.
         for (row, contributions) in &rows {
             for contribution in contributions {
                 holds.hold(contribution.to_string(), row.withheld_until);
