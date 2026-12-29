@@ -15,7 +15,8 @@
 //! reason and the text that names what decided it: EHDS Art. 9(2) names who,
 //! when and which data, and no reason. An entry about data
 //! held from the person under Art. 3(3) is left out of the subject view until
-//! the hold ends. Where the controller's `ACCESS_POLICY` declares an Art.
+//! the hold ends, and a representative is shown no ground, since the grounds name
+//! the directives of the record. Where the controller's `ACCESS_POLICY` declares an Art.
 //! 9(3) restriction, the subject view of an entry whose accessor is of a kind
 //! it names withholds the accessor attributes it names (#5570); the full entry
 //! is unchanged. No openEHR spec governs the access log: our own design.
