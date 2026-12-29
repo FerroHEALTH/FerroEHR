@@ -21,6 +21,7 @@ use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
 use openehr_rm::v1_2::data_types::text::dv_text::DvText;
 use openehr_term::codes::VersionLifecycleState;
 use serde::Serialize;
+use serde_json::json;
 use wiremock::matchers::{header, method, path, path_regex};
 use wiremock::{Mock, ResponseTemplate};
 
@@ -119,7 +120,7 @@ async fn commits_answer(viewer: &Viewer, status: u16) {
         .and(path(contributions()))
         .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
         .and(header("content-type", "application/json"))
-        .and(header("prefer", "return=minimal"))
+        .and(header("prefer", "return=representation"))
         .respond_with(ResponseTemplate::new(status))
         .mount(&viewer.cdr)
         .await;
@@ -448,6 +449,70 @@ async fn a_refused_commit_carries_its_status() {
         commits_answer(&viewer, status).await;
         let answer = commit(&viewer, &session, &posted(vec![creation("37.5")])).await;
         answer.assert_invalid_messages(&[("cdr", code)]);
+    }
+}
+
+/// Refuses every commit with `status` and the problem `problem`.
+async fn commits_refused(viewer: &Viewer, status: u16, problem: String) {
+    let answer = ResponseTemplate::new(status).set_body_raw(problem, "application/problem+json");
+    Mock::given(method("POST"))
+        .and(path(contributions()))
+        .and(header("prefer", "return=representation"))
+        .respond_with(answer)
+        .mount(&viewer.cdr)
+        .await;
+}
+
+/// The CDR writes the place of a refused version before its message and
+/// before each path. The page names that change: at the value its template does
+/// not allow, or by the names of the refused nodes.
+#[tokio::test]
+async fn a_refused_commit_names_its_change() {
+    let invalid = |path: &str| {
+        let problem = json!({
+            "type": "https://ferroehr.eu/docs/latest/using-the-api/problems.html#validation-failed",
+            "title": "The content fails validation",
+            "status": 422,
+            "detail": "the content fails validation at 1 path(s)",
+            "errors": [{ "path": path, "detail": "not a value of the template" }],
+        });
+        (422, problem.to_string())
+    };
+    let unread = json!({
+        "type": "about:blank", "title": "Bad Request", "status": 400,
+        "detail": "versions[1]: missing field `lower_unbounded`",
+    });
+    let height = untouched(&stored())
+        .into_iter()
+        .find_map(|(key, text)| (text == "[ft_i]").then_some(key))
+        .expect("the height's unit");
+    for ((status, problem), changes, field, code) in [
+        (
+            invalid("versions[1]//content[2]/data"),
+            vec![status(), amendment()],
+            format!("changes.1.values.{height}"),
+            "unlisted",
+        ),
+        (
+            invalid("versions[0]//no_such_attribute"),
+            vec![creation("37.5"), status()],
+            String::from("changes.0.refused"),
+            "unplaced",
+        ),
+        (
+            (400, unread.to_string()),
+            vec![creation("37.5"), status()],
+            String::from("changes.1.refused"),
+            "unplaced",
+        ),
+    ] {
+        let viewer = Viewer::start().await.expect("the viewer starts");
+        let (session, _) = viewer.sign_in().await.expect("the user signs in");
+        serve(&viewer).await;
+        commits_refused(&viewer, status, problem).await;
+        commit(&viewer, &session, &posted(changes))
+            .await
+            .assert_invalid_messages(&[(field.as_str(), code)]);
     }
 }
 

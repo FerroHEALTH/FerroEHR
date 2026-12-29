@@ -19,6 +19,7 @@ use crate::cdr::party_write::{Field, PART_OF};
 use crate::views::lifecycle::States;
 use crate::views::part::Part;
 use crate::views::parties::last_of;
+use crate::views::party_refused::RefusedPart;
 
 /// What the form shows of a stored party.
 #[derive(Clone, PartialEq, Eq, Serialize)]
@@ -44,6 +45,8 @@ pub struct Draft {
     pub part_of_name: Option<String>,
     /// The parts the party holds in a shape the form cannot carry.
     pub fixed: Vec<Field>,
+    /// The coded values its template does not allow, once the template is read.
+    pub refused: Vec<RefusedPart>,
     /// The version the form edits, the one a save replaces.
     pub version: String,
     /// The number of the version a save commits.
@@ -102,6 +105,7 @@ impl Draft {
             part_of: part_of.map(|id| object_id(id).to_owned()),
             part_of_name: None,
             fixed: fixed(&held),
+            refused: Vec::new(),
             next: version
                 .rsplit("::")
                 .next()

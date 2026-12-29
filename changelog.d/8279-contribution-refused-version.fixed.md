@@ -1,0 +1,1 @@
+- The viewer says which of several changes the CDR refused, where it showed the status alone. A change that keeps a stored value its template does not allow has that value named at its field; any other names the nodes the refusal is about.

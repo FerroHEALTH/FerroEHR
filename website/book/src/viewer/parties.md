@@ -135,6 +135,15 @@ A new name for a patient or a healthcare professional is written as the full
 name. The given and the family name stay when the new name still holds their
 words, and are removed when it does not.
 
+A stored version can hold a code its template does not allow, and the CDR then
+refuses every save of the party. When the CDR serves the template the party
+names, the form lists each such value with the codes the template allows and,
+where the party may go without it, a choice to leave it out. The stored value
+stays until you choose. Another code replaces the whole value, a mapping of the
+old code included. A save the CDR refuses names each part it refused, by the
+names of the nodes that hold it, with what the CDR says is wrong there; an
+identifier is named without those words.
+
 ![Editing a group: the form holds what the party holds, and saves it as the next version](img/party-edit.png)
 
 [The same page in the dark theme](img/party-edit-dark.png)

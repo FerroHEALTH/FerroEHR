@@ -43,6 +43,10 @@ export const newContribution: typeof en.newContribution = {
     namespaceTo: 'Naamruimte van de patiënt: {value}',
     subjectNew: 'Een nieuw persoonsnummer',
     stale: 'Er is intussen een nieuwere versie van een van deze opgeslagen. Er is niets vastgelegd en je wijzigingen blijven staan: haal die wijziging weg en zet haar opnieuw klaar.',
+    // A contribution the CDR refused for one of its changes.
+    oneRefused: 'Het CDR heeft een van de wijzigingen geweigerd en dus geen enkele vastgelegd.',
+    refused: 'Het CDR weigert deze wijziging: het template of het referentiemodel staat haar niet toe.',
+    refusedAt: 'Het CDR weigert deze wijziging. Wat niet mag staat bij: {where}.',
     errors: {
         description: 'Vermeld waarom het dossier wijzigt.',
         descriptionLength: 'Houd de omschrijving onder 500 tekens.',

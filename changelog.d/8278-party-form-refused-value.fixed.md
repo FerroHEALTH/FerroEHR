@@ -1,0 +1,1 @@
+- A party whose stored version holds a code its template does not allow can be changed in the viewer again. The form names the value and offers the codes the template lists, or none where the party may go without it, and changes nothing the person did not choose. A save the CDR refuses names each part it refused and what is wrong there, where it showed the status alone.
