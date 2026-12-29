@@ -754,6 +754,7 @@ fn original_version_envelope(
                 .transpose()?,
             server_description: false,
             committer: crate::versioning::audit::party_proxy(&audit.committer)?,
+            server_committer: false,
             attestation: audit
                 .attestation
                 .as_ref()

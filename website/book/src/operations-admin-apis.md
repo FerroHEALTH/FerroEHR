@@ -89,6 +89,18 @@ transaction, so a consumer that derived anything from the EHR is told to
 delete it (GDPR Art. 19). The externalized multimedia blobs no
 surviving version still references are removed from the object store.
 
+**A committer that a sender stated** is erased with the commit. FerroEHR 6.0.0-rc19
+and earlier candidates kept it in a table that many commits share, which no erasure
+reaches, when the server did not know the caller: an integration engine or a Basic
+account that names a patient or a relative. If you have such a sender, look after an
+erasure for names that no commit uses any more, and delete those rows while the
+servers are stopped:
+
+```sql
+SELECT s.id, s.committer FROM clinical.commit_audit_shared s
+WHERE NOT EXISTS (SELECT FROM clinical.commit_audit_facts f WHERE f.shared = s.id);
+```
+
 **A party delete announces itself the same way.** `ferroehr party delete`
 deletes a party physically. The released Admin API defines deletion for EHRs
 only, so the command is our own design. It writes one

@@ -94,7 +94,6 @@ const NOT_OF_A_PERSON: &[(&str, &str)] = &[
     ("binding_key_space", "an issuer"),
     ("binding_lease", "a server process"),
     ("binding_state", "whether the binding was filled"),
-    ("commit_audit_shared", "what names no record subject"),
     ("event_outbox_horizon", "a position"),
     ("event_outbox_reader", "a position"),
     ("party_pending_step", "a step of an upgrade"),
@@ -107,6 +106,10 @@ const NOT_OF_A_PERSON: &[(&str, &str)] = &[
 
 /// The party tables that name an erased PERSON.
 pub(crate) const KEPT_OF_A_PERSON: &[(&str, &str)] = &[
+    (
+        "commit_audit_shared",
+        "a professional who wrote in a record stays its author (GDPR Art. 17(3))",
+    ),
     (
         "binding_stamp",
         "tells the other replicas that the party changed",

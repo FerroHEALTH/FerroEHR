@@ -381,6 +381,7 @@ fn a_stored_attestation_commit_audit_round_trips() {
         change_type_text: None,
         description: None,
         server_description: false,
+        server_committer: false,
         committer: party_proxy(&committer()).expect("a canonical committer"),
         attestation: Some(Box::new(
             AttestationParts::decode(&fragment).expect("a valid stored fragment"),

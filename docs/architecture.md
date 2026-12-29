@@ -304,9 +304,10 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
 - **The commit audit** is stored as its facts (`commit_audit_facts`) beside a
   shared part (`commit_audit_shared`) and read whole through the
   `commit_audit` view (#6395). The shared part holds what no record subject
-  can be named by, once per distinct content: the system id, the committer of
-  a caller outside a patient context, and a description the server wrote. A
-  person's committer and a description the client wrote stay on the audit's
+  can be named by, once per distinct content: the system id, the committer
+  the server wrote for a caller outside a patient context, and a description
+  the server wrote. A person's committer, a committer the client stated for a
+  caller the server does not know (#8692) and a description the client wrote stay on the audit's
   own row, so an EHR erasure that deletes the row leaves none of them behind
   (GDPR Art. 17). Each replica keeps the ids of the parts it has seen, so a
   commit binds the id; a commit whose part it has not seen inserts it in the

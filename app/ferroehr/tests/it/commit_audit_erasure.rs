@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! An erased EHR leaves no commit audit naming its subject (#6395, GDPR
-//! Art. 17): what can name the subject, a person's committer and a
-//! client's description, is stored on the audit's own row, which the
+//! Art. 17): what can name the subject, a person's committer, a committer a
+//! client states (#8692) and a client's description, is stored on the audit's own row, which the
 //! erasure deletes, and the shared parts that stay name no subject.
 
 use ferroehr::service::ehr_index::types::SubjectRef;
@@ -58,7 +58,31 @@ async fn an_erased_ehr_leaves_no_audit_naming_its_subject() {
     with_committer(Some(person()), Box::pin(write))
         .await
         .expect("the person's commit");
-    assert_eq!(naming(&db.pool()).await, 2, "both audits name the subject");
+    // An integration engine states whom it writes for, and the server knows it not.
+    for stated in [
+        json!({ "_type": "PARTY_IDENTIFIED", "name": SUBJECT }),
+        json!({
+            "_type": "PARTY_RELATED",
+            "name": format!("Mother of {SUBJECT}"),
+            "relationship": {
+                "_type": "DV_CODED_TEXT",
+                "value": "mother",
+                "defining_code": {
+                    "_type": "CODE_PHRASE",
+                    "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
+                    "code_string": "10"
+                }
+            }
+        }),
+    ] {
+        let written = version(&composition("sent"), "249", None, &stated, None);
+        let write = svc.create_composition(ehr, written);
+        with_committer(Some(professional()), Box::pin(write))
+            .await
+            .expect("the engine's commit");
+    }
+    let named = naming(&db.pool()).await;
+    assert_eq!(named, 4, "each of the four audits names the subject");
 
     svc.admin_ehr_delete(ehr).await.expect("the erasure");
     assert_eq!(
