@@ -68,6 +68,27 @@ const PLACE: &str = "place";
 /// of them alone ([`first_reads`]).
 pub const ROWS_READ: &str = "rows_read";
 
+/// Which rows a page of a statement is read from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageRead {
+    /// Every row the query matches.
+    Whole,
+    /// The first of them while they fill it ([`first_reads`]).
+    FirstRows,
+}
+
+impl PageRead {
+    /// That of `ir`, whose statement folds its rows where it hides columns from them: a
+    /// `DISTINCT` shows `visible` ones for no other reason.
+    pub(super) fn of(ir: &QueryIr, visible: Option<&[Cow<'static, str>]>) -> Self {
+        if ir.distinct && visible.is_some() {
+            Self::FirstRows
+        } else {
+            Self::Whole
+        }
+    }
+}
+
 /// The rows a page of one row reads first.
 const FIRST_READ: i64 = 10;
 
@@ -77,11 +98,13 @@ const NEXT_READ: i64 = 16;
 /// The most rows a statement reads of what may be more: past them the whole is read.
 const MOST_READ: i64 = 32_768;
 
-/// How many distinct rows to read before the objects among them are compared, one
-/// attempt after the other, for a page of `ir` that no order asks for: it is full once
-/// it has enough objects that differ, wherever they stand (QUERY master03 §LIMIT,
-/// "deterministic behavior requires that the `ORDER BY` clause is also used"). Empty
-/// where the whole has to be read. No openEHR spec governs the numbers: our own design.
+/// How many distinct rows each attempt at a page reads, before their objects are
+/// compared.
+///
+/// A page of `ir` that no order asks for is full once it has enough objects that
+/// differ, wherever they stand (QUERY master03 §LIMIT, "deterministic behavior requires
+/// that the `ORDER BY` clause is also used"). Empty where the whole has to be read. No
+/// openEHR spec governs the numbers: our own design.
 pub fn first_reads(ir: &QueryIr, ctx: &SqlCtx) -> impl Iterator<Item = i64> + use<> {
     let page = ctx
         .limit
@@ -93,9 +116,10 @@ pub fn first_reads(ir: &QueryIr, ctx: &SqlCtx) -> impl Iterator<Item = i64> + us
     .take_while(|most| *most <= MOST_READ)
 }
 
-/// The statement of [`super::build_executed`] for an `ir` that compares whole objects
-/// ([`super::Layout::reads_first`]), which reads the first `most` of its distinct rows alone
-/// and says how many there were ([`ROWS_READ`]).
+/// The statement that reads the first `most` distinct rows of `ir` alone.
+///
+/// It says how many there were ([`ROWS_READ`]). `ir` compares whole objects
+/// ([`PageRead::FirstRows`]).
 ///
 /// # Errors
 /// As [`super::build`].

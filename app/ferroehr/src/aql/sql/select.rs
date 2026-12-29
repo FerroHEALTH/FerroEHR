@@ -315,6 +315,7 @@ impl Builder<'_> {
 
     /// Binds, once per row, every structure step the SELECT paths descend
     /// through (QUERY master03 §SELECT).
+    /// Which of them bind after the page is planned first ([`Self::plan_deferral`]).
     ///
     /// Each step is bound as a FROM variable with [`Builder::left_bind`], and
     /// paths that share a step prefix share its binding, so two leaves under one
@@ -328,6 +329,7 @@ impl Builder<'_> {
     /// # Errors
     /// [`AqlError`] from resolving a path's source node or a step predicate.
     pub(super) fn bind_select_paths(&mut self) -> Result<(), AqlError> {
+        self.plan_deferral();
         let mut leaves: Vec<(bool, LeafPath)> = Vec::new();
         let mut collect = |t: &PathTarget| leaves.extend(bindable_leaf(t));
         // Aggregate arguments add no binding: an aggregate reads every data

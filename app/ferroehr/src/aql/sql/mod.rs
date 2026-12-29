@@ -325,8 +325,8 @@ pub struct Layout {
     /// clinical query a request judges whose served versions are not read
     /// after it, a read that selects them itself.
     pub revisions: bool,
-    /// Whether its first rows may answer a page ([`distinct::first_reads`]).
-    pub reads_first: bool,
+    /// Which of its rows a page of the statement is read from.
+    pub page_read: distinct::PageRead,
 }
 
 /// The alias prefix of the hidden per-row EHR columns the access log reads.
@@ -718,15 +718,13 @@ impl Builder<'_> {
             b.apply_ehr_scope();
             b.apply_population_gate();
         }
-        b.plan_deferral();
         b.bind_select_paths()?;
         let columns = b.build_select()?;
         let (access_ehr_cols, access_settled_cols) = b.build_access_ehr_columns(ir);
         let access_version_cols = b.build_access_version_columns(ir);
         let access_class_cols = b.build_access_class_columns(ir, access_version_cols.len());
         let selected_ids = b.build_selected_ids(ir);
-        let beside = b.versions_beside_objects(&columns);
-        let locators = served::locators(&access_version_cols, &columns, &beside);
+        let (locators, beside) = b.locators(&access_version_cols, &columns);
         // NOTE: our own design (#6320, #6839), a statement that selects its served facts reads
         // the revisions beside them, so no row of the query proper carries them.
         let revisions = clinical && ctx.ehr_access.groups().is_some() && locators.is_empty();
@@ -760,7 +758,6 @@ impl Builder<'_> {
             .into_iter()
             .chain(named.ctes)
             .collect();
-        let reads_first = folded.is_some();
         let (held, visible) = (visible.is_some(), visible.or(folded));
         let served = served_facts.then_some(served::Served {
             locators: &locators,
@@ -790,7 +787,7 @@ impl Builder<'_> {
                 selected_ids,
                 served_facts,
                 revisions,
-                reads_first,
+                page_read: distinct::PageRead::of(ir, visible.as_deref()),
             }),
         })
     }

@@ -129,7 +129,7 @@ pub(super) fn folded(place: &str) -> String {
 /// The columns that name the versions a row served: the hidden version locators
 /// `version_cols`, those of each whole object, then those of the values beside one
 /// (`beside`), which a `DISTINCT` folds.
-pub(super) fn locators(
+fn locators(
     version_cols: &[(String, String)],
     columns: &[ColumnSpec],
     beside: &[(String, String)],
@@ -151,6 +151,19 @@ pub(super) fn locators(
                 .map(|(vo, sv)| Locator::All(folded(vo), folded(sv))),
         )
         .collect()
+}
+
+impl Builder<'_> {
+    /// [`locators`] of the statement, and the columns of the values beside a whole object
+    /// among them ([`Self::versions_beside_objects`]).
+    pub(super) fn locators(
+        &mut self,
+        version_cols: &[(String, String)],
+        columns: &[ColumnSpec],
+    ) -> (Vec<Locator>, Vec<(String, String)>) {
+        let beside = self.versions_beside_objects(columns);
+        (locators(version_cols, columns, &beside), beside)
+    }
 }
 
 /// One row per distinct version the locator pairs of `q` name, with what

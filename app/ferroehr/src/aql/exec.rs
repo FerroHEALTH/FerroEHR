@@ -26,7 +26,7 @@ use uuid::Uuid;
 use super::cell::Cell;
 use super::error::{AqlError, ExecError};
 use super::ir::{Params, QueryIr};
-use super::sql::distinct::{ROWS_READ, build_first, first_reads};
+use super::sql::distinct::{PageRead, ROWS_READ, build_first, first_reads};
 use super::sql::shape::Shapes;
 use super::sql::{CellKind, ColumnSpec, Layout, PreparedQuery, SelectedId, ServedClass, SqlCtx};
 use crate::access_log::member::PartyClass;
@@ -289,7 +289,7 @@ async fn first_page(
     params: &Params,
     ctx: &SqlCtx,
 ) -> Result<Option<(Arc<Layout>, Vec<PgRow>)>, AqlError> {
-    if !layout.reads_first {
+    if layout.page_read == PageRead::Whole {
         return Ok(None);
     }
     for most in first_reads(ir, ctx) {
