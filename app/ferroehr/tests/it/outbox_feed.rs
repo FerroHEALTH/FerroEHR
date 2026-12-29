@@ -652,6 +652,17 @@ const EMPTY_READS: i64 = 10;
 /// two writes, `COMMIT`) is not among them.
 const EMPTY_READ_STATEMENTS: i64 = 10;
 
+/// The statements a new connection runs before its first query, each by its name.
+/// They are the pool's work and no part of a read: the pool opens a connection when
+/// another call has not given its own back yet, which a loaded machine makes likely.
+const SESSION_SET_UP: [&str; 5] = [
+    "SET search_path TO %",
+    "SET client_connection_check_interval = %",
+    "SET statement_timeout = %",
+    "SET idle_in_transaction_session_timeout = %",
+    "SET jit = %",
+];
+
 /// A read with nothing new, under grants that did not move since the
 /// registry was reconciled, writes no registry and stays within
 /// [`EMPTY_READ_STATEMENTS`] (#7478).
@@ -681,10 +692,10 @@ async fn an_empty_read_under_unmoved_grants_writes_no_registry() {
     }
     let registry_writes = statements_like(&pool, "%INSERT INTO event_outbox_reader%").await
         + statements_like(&pool, "%UPDATE event_outbox_reader%").await;
-    // The set-up of a session is the pool's work, which opens a connection when another
-    // call has not given its own back yet (#5899).
-    let set_up =
-        statements_like(&pool, "SET %").await - statements_like(&pool, "SET TRANSACTION%").await;
+    let mut set_up = 0;
+    for statement in SESSION_SET_UP {
+        set_up += statements_like(&pool, statement).await;
+    }
     let ran = statements_like(&pool, "%").await - set_up;
     let listed: Vec<(i64, String)> = sqlx::query_as(
         "SELECT calls, left(query, 120) FROM pg_stat_statements \
