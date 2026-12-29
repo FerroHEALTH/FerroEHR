@@ -7,8 +7,8 @@
 //! integration, SPECRM-18), so a COMPOSITION of RM 1.1.0 may have no form in the
 //! current classes. [`ReleasedComposition`] reads it, and it is carried as its
 //! canonical value. Every door asks here: what the released generation reads
-//! ([`ReleasedComposition`]), whether it alone does ([`only_released`]), and which
-//! class an object that names none has ([`name_classes`]).
+//! ([`ReleasedComposition`]), whether it alone does (`only_released`), and which
+//! class an object that names none has (`name_classes`).
 
 use openehr_its::xml::runtime::{FromXml, StartTag, XmlError, XmlReader};
 use openehr_rm::v1_1::composition::composition::Composition;
