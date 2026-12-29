@@ -492,7 +492,7 @@ impl Check<'_, '_> {
                 given
                     .property
                     .as_ref()
-                    .is_some_and(|given| same_code(given, property)),
+                    .is_some_and(|given| same_phrase(given, property)),
                 "property",
                 || {
                     given
@@ -581,7 +581,7 @@ impl Check<'_, '_> {
                 && given.iter().all(|entry| {
                     archetype.iter().any(|a| {
                         a.value() == entry.value()
-                            && same_code(a.symbol().code(), entry.symbol().code())
+                            && same_phrase(a.symbol().code(), entry.symbol().code())
                     })
                 }),
             what,
@@ -804,8 +804,10 @@ macro_rules! lexical_value {
 
 lexical_value!(Iso8601Date, Iso8601DateTime, Iso8601Time, Iso8601Duration);
 
-fn same_code(a: &CodePhrase, b: &CodePhrase) -> bool {
-    a.terminology_id.value == b.terminology_id.value && a.code_string == b.code_string
+fn same_phrase(a: &CodePhrase, b: &CodePhrase) -> bool {
+    let terminology = a.terminology_id.value.as_str();
+    terminology == b.terminology_id.value
+        && same_code(Some(terminology), &a.code_string, &b.code_string)
 }
 
 fn code_text(code: &CodePhrase) -> String {
