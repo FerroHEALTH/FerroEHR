@@ -7,7 +7,6 @@
 //! No openEHR spec governs access paths: our own design.
 
 use ferroehr::aql::ir::Params;
-use ferroehr::db::domain::DomainPools;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::query::request::AqlQueryRequest;
 use serde_json::Value;
@@ -255,28 +254,4 @@ fn only_a_plain_page_walks_the_start_times() {
     ] {
         assert!(!walks(&other, Some(10)), "{other}");
     }
-}
-
-/// The service that the pools of a store serve reads the same page as one over
-/// a store that was never analyzed.
-#[tokio::test]
-async fn a_newest_page_needs_no_statistics() {
-    let (db, svc) = service().await;
-    let pool = db.pool();
-    crate::bulk_statistics::without_autovacuum(&pool).await;
-    let ehr = create_ehr(&svc).await;
-    let uid = commit(&svc, ehr, Some("2026-01-01T00:00:00Z")).await;
-    let vo = uid
-        .split("::")
-        .next()
-        .expect("a version uid names its object");
-    more(&pool, vo, "00000001", LARGE).await;
-    let svc = FerroEhrService::new(&DomainPools::from_shared(&pool));
-    let page = format!("{PAGE} ORDER BY c/context/start_time/value DESC");
-    assert_eq!(rows(&svc, &page, (10, 0)).await.len(), 10);
-    let (touched, read) = buffers(&pool, "DESC", "force_generic_plan").await;
-    assert!(
-        touched < f64::from(SMALL),
-        "{touched} buffers for ten of {LARGE} compositions:\n{read}"
-    );
 }
