@@ -26,7 +26,7 @@ use super::elements::{self, Opened};
 use super::part::Part;
 use super::path::{Leaf, LogPath};
 use super::{LogCondition, LogPlan, LogQueryError, LogValue, feature};
-use crate::access_log::view::{LogReader, Restrictions};
+use crate::access_log::view::{HOLDS_READ, LogReader, Restrictions};
 use crate::aql::error::AqlError;
 use crate::aql::ir::{ParamValue, Params};
 use crate::aql::sql::expr::aql_like_to_sql;
@@ -288,6 +288,12 @@ impl Builder<'_> {
         if let Some(filter) = &plan.filter {
             select.and_where(self.clause(filter, &opened, "w")?);
         }
+        if self.reader != LogReader::Reviewer {
+            select.and_where(Expr::cust_with_values(
+                "r.resource_id IS DISTINCT FROM $1",
+                [HOLDS_READ],
+            ));
+        }
         let mut read: Vec<Expr> = plan.order.iter().map(|(path, _)| self.key(path)).collect();
         if read.is_empty() {
             read.push(column("time_recorded"));
@@ -321,7 +327,9 @@ impl Builder<'_> {
     /// Where `path` is read for this reader.
     fn reach(&self, path: &LogPath) -> Reach {
         let names = path.names();
-        if self.reader.is_denied(&names, self.restrictions) {
+        // NOTE: our own design, a member left out of some entries is left out of every condition,
+        // which cannot tell the entries apart without reading it.
+        if self.reader.denies(&names, self.restrictions, false) {
             return Reach::Withheld;
         }
         // A column holds the value whatever a predicate on the way to it says.

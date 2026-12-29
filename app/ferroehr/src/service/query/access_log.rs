@@ -9,7 +9,8 @@
 //! representative read the entries of the EHR they are confined to and those
 //! that name their `PERSON`, which a person without an EHR reads alone, in the
 //! subject view, without those about data held from them under EHDS Art. 3(3)
-//! (`docs/law/eu/ehds/text.html`), and a representative without those about
+//! (`docs/law/eu/ehds/text.html`) and, where the deployment may hold data so, without
+//! what sums up the objects of an access; and a representative without those about
 //! what they may not read (`super::access_log_objects`); any other caller is refused. The log's
 //! access control is its own, so no clinical grant reaches it (the draft's
 //! recording rule 8). No openEHR spec governs AQL over the access log: our own
@@ -100,7 +101,9 @@ impl FerroEhrService {
         let standing = self
             .known_standing(&request.log_standing, request.log_alone)
             .await?;
-        let (reader, OwnLog { ehrs, person, .. }) = reader_of(&standing, &request.ehr_ids)?;
+        let delayed = self.access_delay_enabled();
+        let (reader, OwnLog { ehrs, person, .. }) =
+            reader_of(&standing, &request.ehr_ids, delayed)?;
         let log = self.access_log_store().map_err(Failure::analysis)?;
         if reader == LogReader::Reviewer {
             self.check_ehr_ids(&ehrs).await?;
@@ -149,8 +152,9 @@ impl FerroEhrService {
                     .retain(|row| entry_of(row).is_some_and(|entry| !withheld(entry, holds, now)));
             }
             if reader == LogReader::Representative {
+                let own = (ehrs.as_slice(), holds.as_ref(), now);
                 let readable = self
-                    .readable_of_log(&ehrs, entries.iter().filter_map(entry_of))
+                    .readable_of_log(own, entries.iter().filter_map(entry_of))
                     .await
                     .map_err(Failure::analysis)?;
                 entries.retain(|row| entry_of(row).is_some_and(|entry| readable.shows(entry)));
@@ -260,19 +264,27 @@ impl FerroEhrService {
 
 /// The reader `standing` makes the caller, and whose log they read: for a
 /// reviewer the EHRs `scope` names, with none every entry, and for the person
-/// their own, or of it the EHRs named.
+/// their own, or of it the EHRs named. The deployment may delay the person's access
+/// when `delayed`.
 ///
 /// # Errors
 /// A `403` for a refused caller and for a person of whom neither an EHR nor a
 /// `PERSON` is known, and a `404` for the person scoping an EHR other than
 /// their own.
-fn reader_of(standing: &LogStanding, scope: &[EhrId]) -> Result<(LogReader, OwnLog), Failure> {
+fn reader_of(
+    standing: &LogStanding,
+    scope: &[EhrId],
+    delayed: bool,
+) -> Result<(LogReader, OwnLog), Failure> {
     let named = || OwnLog {
         ehrs: scope.to_vec(),
         ..OwnLog::default()
     };
     let reader = match standing {
         LogStanding::Person(own) if own.represented => LogReader::Representative,
+        // NOTE: EHDS Art. 3(3), decided by the register and never by a hold, whose begin and end a
+        // change of what the person is shown would tell.
+        _ if delayed => LogReader::DelayedPerson,
         _ => LogReader::Person,
     };
     match standing {

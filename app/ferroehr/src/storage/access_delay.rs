@@ -219,23 +219,47 @@ pub async fn register(pool: &PgPool, ehr_id: EhrId) -> Result<Vec<AccessDelayRow
     rows.iter().map(row_of).collect()
 }
 
-/// Every hold of the EHRs `ehr_ids`, oldest hold first, so a replay of them
-/// in order ends in the state each object is in now.
+/// Every hold of the EHRs `ehr_ids`, oldest hold first.
+///
+/// A replay of them in order ends in the state each object is in now. Each is
+/// answered, while it is in force at `now`, with the CONTRIBUTIONs that committed or attested a
+/// version of its object and of no object the person may read, which are the ones a read of the
+/// CONTRIBUTION answers the person as absent.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn holds_of(
     pool: &PgPool,
     ehr_ids: &[Uuid],
-) -> Result<Vec<AccessDelayRow>, StorageError> {
+    now: jiff::Timestamp,
+) -> Result<Vec<(AccessDelayRow, Vec<Uuid>)>, StorageError> {
     let rows = sqlx::query(
-        "SELECT id, ehr_id, vo_id, basis, withheld_at, withheld_until, released_at, note \
-         FROM access_delay WHERE ehr_id = ANY($1) ORDER BY withheld_at, id",
+        "SELECT d.id, d.ehr_id, d.vo_id, d.basis, d.withheld_at, d.withheld_until, \
+                d.released_at, d.note, \
+                CASE WHEN d.released_at IS NULL AND d.withheld_until > $2 THEN ARRAY( \
+                    SELECT c.id FROM ( \
+                        SELECT v.contribution_id AS id FROM version v WHERE v.vo_id = d.vo_id \
+                        UNION \
+                        SELECT a.contribution_id FROM vo_attestation a \
+                         WHERE a.vo_id = d.vo_id) c \
+                     WHERE NOT EXISTS ( \
+                        SELECT 1 FROM ( \
+                            SELECT m.vo_id FROM version m WHERE m.contribution_id = c.id \
+                            UNION ALL \
+                            SELECT t.vo_id FROM vo_attestation t \
+                             WHERE t.contribution_id = c.id) o \
+                          JOIN vo_head h ON h.vo_id = o.vo_id \
+                         WHERE (h.person_withheld_until > $2) IS NOT TRUE)) \
+                ELSE '{}'::uuid[] END AS contributions \
+         FROM access_delay d WHERE d.ehr_id = ANY($1) ORDER BY d.withheld_at, d.id",
     )
     .bind(ehr_ids)
+    .bind(jiff_sqlx::Timestamp::from(now))
     .fetch_all(&mut *acquire(pool).await?)
     .await?;
-    rows.iter().map(row_of).collect()
+    rows.iter()
+        .map(|row| Ok((row_of(row)?, row.try_get("contributions")?)))
+        .collect()
 }
 
 /// One register row as the two reads above select it.
