@@ -20,9 +20,10 @@ use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, CdrError, Credential};
 
 /// The name of each composition version committed since `$from`, by its
-/// version id.
+/// version id, the superseded ones and those on a branch among them.
+// NOTE: AQL 1.1, "Version predicate": `VERSION v` alone is the latest version of each object.
 pub const NAMES_SINCE: &str = "SELECT v/uid/value, c/name/value \
-     FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c \
+     FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c \
      WHERE e/ehr_id/value = $ehr_id AND v/commit_audit/time_committed/value >= $from";
 
 /// Each version committed since `$from`, newest first, by the contribution

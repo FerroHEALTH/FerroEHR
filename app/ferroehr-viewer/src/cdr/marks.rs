@@ -70,6 +70,8 @@ pub struct Delay {
     /// `category` when the category map placed it, `professional` when a
     /// health professional did.
     pub basis: String,
+    /// When the hold began.
+    pub withheld_at: String,
     /// When the hold ends by itself.
     pub withheld_until: String,
     /// When a professional released it.
@@ -299,6 +301,9 @@ impl Cdr {
         .map(drop)
     }
 }
+
+/// The most compositions [`COMPOSITIONS`] answers.
+pub const MOST_NAMED: usize = 200;
 
 /// The record's compositions, newest first, each by its version id, name and
 /// start: what a mark covers is named from them, and the dialogs pick one.

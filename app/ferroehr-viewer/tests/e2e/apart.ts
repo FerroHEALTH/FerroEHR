@@ -21,11 +21,27 @@ type Apart = {
     queryable: boolean;
     /** The value of the header that says what holds of the whole record. */
     notices?: string;
-    person?: { identities: [string, string[]][]; born?: string; sex?: string };
+    person?: {
+        identities: [string, string[]][];
+        born?: string;
+        sex?: string;
+        /** A subject id of another record the person also has, as after a merge. */
+        also?: string;
+    };
+    /** When the EHR was created, of a record AQL answers by its subject. */
+    created?: string;
+    /** The other record of the person, which the look-up by a pseudonym names. */
+    related?: string;
 };
 
 /** An invented record that was joined with another patient's, and whose documents nobody has decided on. */
 export const UNDONE_EHR = 'd9b37c10-5e2a-4f64-8c1b-7a0e3f925d18';
+
+/** Two invented records of one patient, as after a merge in the patient index. The first holds a change its newest version lacks. */
+export const TWIN_EHRS = ['6a0f3c81-92d4-4e7b-b5c6-1d8e2f9a3301', 'b7e4d215-0c6a-4983-a1f2-5e3b9c8d3302'] as const;
+
+/** An invented record whose subject is a pseudonym, and the archived one its patient also has. */
+export const PSEUDONYM_EHR = '3f8e6d05-47b1-4c29-9e7a-d2c5b6a83303';
 
 const archived: Omit<Apart, 'subject'> = {
     namespace: 'example.mrn',
@@ -44,6 +60,32 @@ export const APART: Record<string, Apart> = {
         queryable: true,
         notices: 'undone-merge=2026-12-14T11:05:00Z',
         person: { identities: [['Legal name', ['Sasha Joined']]], born: '1971-08-22', sex: 'Male' },
+    },
+    [TWIN_EHRS[0]]: {
+        subject: 'SYN-000-3301',
+        namespace: 'example.mrn',
+        queryable: true,
+        created: '2026-11-03T10:15:00Z',
+        person: {
+            identities: [['Legal name', ['Robin Twofold-van der Voorbeeldstraten']]],
+            born: '1964-02-11',
+            sex: 'Female',
+            also: 'SYN-000-3302',
+        },
+    },
+    // The person above is this one's subject too, so it names none of its own.
+    [TWIN_EHRS[1]]: {
+        subject: 'SYN-000-3302',
+        namespace: 'example.mrn',
+        queryable: true,
+        created: '2024-05-21T08:40:00Z',
+    },
+    [PSEUDONYM_EHR]: {
+        subject: 'c5a1f0de-6b27-4d38-8a94-0e7b1c2d3303',
+        namespace: 'urn:oid:2.999.7.1',
+        queryable: true,
+        related: ARCHIVED_UNLISTED_EHR,
+        person: { identities: [['Legal name', ['Alex Pseudonym']]], born: '1990-06-05', sex: 'Male' },
     },
     // A record that is not queryable.
     'f61a7d09-8e2b-4a3c-9d4f-1b6c0e8a5520': {
@@ -80,12 +122,23 @@ export const APART: Record<string, Apart> = {
 const text = (value: string) => ({ _type: 'DV_TEXT', value });
 
 /** An `ELEMENT` of the node `node`. */
-const element = <T extends object>(node: string, value: T) => ({
+const element = <T extends object>(node: string, value: T, name: object = text(node)) => ({
     _type: 'ELEMENT',
-    name: text(node),
+    name,
     archetype_node_id: node,
     value,
 });
+
+/** The name of an element that declares its identifier as the subject of a record. */
+const recordSubject = {
+    _type: 'DV_CODED_TEXT',
+    value: 'Record subject',
+    defining_code: {
+        _type: 'CODE_PHRASE',
+        terminology_id: { _type: 'TERMINOLOGY_ID', value: 'openehr_access' },
+        code_string: 'record_subject',
+    },
+};
 
 /** An `ITEM_TREE` of the node `node`. */
 const tree = <T>(node: string, items: T[]) => ({
@@ -98,7 +151,7 @@ const tree = <T>(node: string, items: T[]) => ({
 /** The persons of these records that carry one of the identifiers `ids`. */
 export function personsApart(ids: string[]): Person[] {
     return Object.values(APART).flatMap(({ subject, namespace, person }, index) =>
-        person === undefined || !ids.includes(subject)
+        person === undefined || !ids.some((id) => id === subject || id === person.also)
             ? []
             : [
                   {
@@ -122,7 +175,16 @@ export function personsApart(ids: string[]): Person[] {
                       details: tree('id2', [
                           ...(person.born ? [element('id4', { _type: 'DV_DATE', value: person.born })] : []),
                           ...(person.sex ? [element('id5', text(person.sex))] : []),
-                          element('id36', { _type: 'DV_IDENTIFIER', issuer: namespace, id: subject }),
+                          element('id36', { _type: 'DV_IDENTIFIER', issuer: namespace, id: subject }, recordSubject),
+                          ...(person.also
+                              ? [
+                                    element(
+                                        'id36',
+                                        { _type: 'DV_IDENTIFIER', issuer: namespace, id: person.also },
+                                        recordSubject,
+                                    ),
+                                ]
+                              : []),
                       ]),
                   },
               ],

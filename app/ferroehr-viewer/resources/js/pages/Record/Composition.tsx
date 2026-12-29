@@ -23,6 +23,7 @@ import { useState } from 'react';
 import { ContentView, lineItems } from '@/components/ContentView';
 import { DraftNote } from '@/components/DraftNote';
 import { FailureNote } from '@/components/FailureNote';
+import { LeftOutNote } from '@/components/LeftOutNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
 import { useCommitter } from '@/lib/committer';
@@ -33,7 +34,7 @@ import { useRecorded } from '@/lib/use-recorded';
 import { readComposition, type Reading } from '@/lib/rm';
 import { useReach } from '@/lib/reach';
 import type { FrameProps } from '@/types/global';
-import type { Commit, CompositionRow, Failure, Part, PatientRow, Revision, ShownVersion } from '@/types/view';
+import type { Branch, Commit, CompositionRow, Failure, Part, PatientRow, Revision, ShownVersion } from '@/types/view';
 
 /** The formats the Document tab reads (`cdr::composition::Format`). */
 const formats = ['json', 'xml', 'flat', 'structured'] as const;
@@ -160,6 +161,7 @@ export default function RecordComposition({
     record,
     composition,
     revisions,
+    leftOut,
     nearby,
     now,
 }: Readonly<{
@@ -167,6 +169,8 @@ export default function RecordComposition({
     record: Part<PatientRow>;
     composition: Part<ShownVersion>;
     revisions: Part<Revision[]>;
+    /** The last version of each branch the newest version does not come from (`views::composition::Branch`). */
+    leftOut: Branch[];
     nearby: Part<CompositionRow[]>;
     now: string;
 }>) {
@@ -178,12 +182,14 @@ export default function RecordComposition({
     const how = useReadingWords();
     const shown = composition.state === 'read' ? composition.value : null;
     const reading = shown?.document ? readComposition(shown.document, how) : null;
-    const latest = revisions.state === 'read' ? revisions.value[0]?.number : undefined;
+    const latest = revisions.state === 'read' ? revisions.value[0] : undefined;
     const line = [
         reading?.facts.template ? fill(t.templateLine, { template: reading.facts.template }) : null,
         reading?.facts.category,
         reading?.facts.start ? written(reading.facts.start) : null,
-        shown?.number && latest ? fill(t.versionOf, { number: shown.number, latest }) : null,
+        shown?.tree && latest?.tree
+            ? fill(shown.tree === latest.tree ? t.newest : t.older, { number: shown.tree, latest: latest.tree })
+            : null,
     ].filter(Boolean);
     const said = (words: string, commit: Commit) =>
         fill(words, { time: moment(commit.committed), by: committerOf(commit) });
@@ -220,6 +226,7 @@ export default function RecordComposition({
                                     )}
                                 </CardHeader>
                                 <CardContent className="flex flex-col gap-4">
+                                    <LeftOutNote ehrId={ehrId} rows={[{ branches: leftOut }]} />
                                     <div className="flex flex-wrap gap-2">
                                         <Link
                                             href={`${compositionHref(ehrId, composition.value.uid)}/versions`}
@@ -229,7 +236,7 @@ export default function RecordComposition({
                                         </Link>
                                         {composition.value.document &&
                                         !barredTemplates.includes(reading?.facts.template ?? '') &&
-                                        (latest === undefined || shown?.number === latest) ? (
+                                        (latest === undefined || shown?.uid === latest.uid) ? (
                                             <Link
                                                 href={`${compositionHref(ehrId, composition.value.uid)}/edit`}
                                                 className={buttonVariants({ size: 'sm' })}

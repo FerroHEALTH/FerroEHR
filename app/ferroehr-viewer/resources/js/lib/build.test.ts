@@ -157,6 +157,22 @@ const cases: Record<string, Spec> = {
 };
 
 describe('compose', () => {
+    it('finds each bound for which a condition may hold, with its number beside it', () => {
+        const clause = (op: Condition['op'], key = 'systolic', value = '300') =>
+            compose(built, { ...spec, shape: 'count', conditions: [{ key, op, value, unit: 'kg' }] })
+                .aql.split('\n  AND ')
+                .at(-1);
+        const at = 'o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value';
+        const above = `${at}/magnitude_status matches {'>', '>='}`;
+        const below = `${at}/magnitude_status matches {'<', '<='}`;
+        expect(clause('<=')).toBe(`(${at}/magnitude <= $v1 OR ${below})`);
+        expect(clause('=')).toBe(
+            `(${at}/magnitude = $v1 OR (${above} AND ${at}/magnitude < $v1) OR (${below} AND ${at}/magnitude > $v1))`,
+        );
+        expect(clause('!=')).toBe(`(${at}/magnitude != $v1 OR ${at}/magnitude_status matches {'<', '<=', '>', '>='})`);
+        expect(clause('=', 'status', 'final')).not.toContain('magnitude_status');
+    });
+
     it.each(Object.entries(cases))('%s', (name, asked) => {
         expect(compose(built, asked).aql).toBe(written[name]);
     });

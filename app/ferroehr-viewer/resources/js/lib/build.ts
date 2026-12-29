@@ -95,6 +95,36 @@ function isNumeric(point: BuildPoint): boolean {
     return point.compared === 'magnitude' || point.rmType === 'DV_ORDINAL';
 }
 
+/** The RM types whose value can be a bound, such as "< 5" (RM 1.2.0 `DV_QUANTIFIED.magnitude_status`). */
+const BOUNDED = new Set(['DV_QUANTITY', 'DV_COUNT', 'DV_DATE', 'DV_DATE_TIME']);
+
+/** Whether a value of `point` can be a bound. */
+export function canBeBound(point: BuildPoint): boolean {
+    return BOUNDED.has(point.rmType);
+}
+
+/**
+ * The test of the value at `value` by `op` against `limit`, with each bound for which it may hold: "> 300"
+ * may be at least 350, and may be at most 350.
+ *
+ * NOTE: RM 1.2.0 DV_QUANTIFIED compares magnitudes alone (`less_than`), and QUERY 1.1 names no bound, so
+ * this is our own design: a bound that may meet a condition is found, since a silent no can hide a patient.
+ * "~" states no range, so its number decides.
+ */
+function mayHold(value: string, compared: string, op: Operator, limit: string): string {
+    const status = `${value}/magnitude_status`;
+    const plain = `${value}/${compared} ${op} ${limit}`;
+    const above = `${status} matches {'>', '>='}`;
+    const below = `${status} matches {'<', '<='}`;
+    if (op === '>' || op === '>=') return `(${plain} OR ${above})`;
+    if (op === '<' || op === '<=') return `(${plain} OR ${below})`;
+    if (op === '!=') return `(${plain} OR ${status} matches {'<', '<=', '>', '>='})`;
+    return (
+        `(${plain} OR (${above} AND ${value}/${compared} < ${limit})` +
+        ` OR (${below} AND ${value}/${compared} > ${limit}))`
+    );
+}
+
 /** What a condition on `point` still lacks before it can be asked, or null. */
 export function lacks(condition: Condition, point: BuildPoint | undefined): 'value' | 'number' | 'unit' | null {
     if (!point || condition.value.trim() === '') return 'value';
@@ -217,7 +247,7 @@ export function compose(built: Built, spec: Spec): Composed {
         const written = [`${value}/${point.compared} AS ${name}`];
         // NOTE: RM 1.2.0 DV_QUANTIFIED.magnitude_status, DV_QUANTITY.units and INTERVAL_EVENT.math_function:
         // "< 5" is no 5, a magnitude is one of its unit, and a mean over a day is no reading.
-        if (point.compared === 'magnitude') written.push(`${value}/magnitude_status AS ${name}${BOUND}`);
+        if (canBeBound(point)) written.push(`${value}/magnitude_status AS ${name}${BOUND}`);
         if (point.rmType === 'DV_QUANTITY') written.push(`${value}/units AS ${name}${UNIT}`);
         if (point.event) written.push(`${from(point)}/${point.event}/math_function/value AS ${name}${FUNCTION}`);
         return written;
@@ -248,7 +278,11 @@ export function compose(built: Built, spec: Spec): Composed {
         // NOTE: RM 1.2.0 DV_CODED_TEXT.defining_code: the text of a code is in the language of the record, so a
         // point whose codes are known is compared by its code.
         const compared = point.choices.length > 0 ? 'defining_code/code_string' : point.compared;
-        const tests = [`${value}/${compared} ${condition.op} $${name}`];
+        const tests = [
+            canBeBound(point)
+                ? mayHold(value, compared, condition.op, `$${name}`)
+                : `${value}/${compared} ${condition.op} $${name}`,
+        ];
         if (needsUnit(point)) {
             parameters[`${name}_unit`] = condition.unit.trim();
             tests.push(`${value}/units = $${name}_unit`);

@@ -23,6 +23,7 @@ import { CutNote } from '@/components/CutNote';
 import { DraftNote } from '@/components/DraftNote';
 import { EmptyList } from '@/components/ArchivedNote';
 import { FailureNote } from '@/components/FailureNote';
+import { ListLacks } from '@/components/LeftOutNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RecordedTime } from '@/components/RecordedTime';
 import { useViewerMessages } from '@/lang';
@@ -37,7 +38,7 @@ import { placeOf } from '@/lib/recorded';
 import { useRecorded } from '@/lib/use-recorded';
 import { useChartPeriod } from '@/lib/use-chart-period';
 import type { FrameProps } from '@/types/global';
-import type { About, Draft, Part, PatientRow, Summarised } from '@/types/view';
+import type { About, Draft, Lacking, Part, PatientRow, Summarised } from '@/types/view';
 
 /** A laboratory result for one analyte (`views::record::Analyte`). */
 type Analyte = {
@@ -72,6 +73,7 @@ type Analyte = {
 type Props = {
     ehrId: string;
     record: Part<PatientRow>;
+    leftOut: Part<Lacking>;
     results: Part<Analyte[]>;
     cut: boolean;
     now: string;
@@ -286,7 +288,7 @@ function AnalyteResults({ ehrId, series }: Readonly<{ ehrId: string; series: Ser
  * for the one picked its results over time against its reference range and as a table. Each
  * result opens the composition that holds it.
  */
-export default function RecordResults({ ehrId, record, cut, results, now }: Readonly<Props>) {
+export default function RecordResults({ ehrId, record, leftOut, cut, results, now }: Readonly<Props>) {
     const t = useViewerMessages().results;
     const { day } = useRecorded();
     const write = magnitudeWriter(useLocale());
@@ -298,6 +300,7 @@ export default function RecordResults({ ehrId, record, cut, results, now }: Read
             <Head title={t.title} />
             <div className="flex flex-col gap-6">
                 <RecordHeader ehrId={ehrId} record={record} active="results" now={now} />
+                <ListLacks ehrId={ehrId} leftOut={leftOut} />
                 {results.state === 'failed' ? (
                     <FailureNote failure={results.failure} />
                 ) : all.length === 0 || !shown ? (
