@@ -40,3 +40,20 @@ impl std::fmt::Debug for Rekey {
 pub fn rekey<F: Future>(change: Rekey, fut: F) -> impl Future<Output = F::Output> {
     REKEY.scope(change, fut)
 }
+
+task_local! {
+    /// The party whose journaled version the running replay writes.
+    static RESTORING: Uuid;
+}
+
+/// Runs `fut` as the replay of a journaled version of `party` after a restore: a
+/// commit inside it may change and leave out the identifiers of that one party,
+/// as the lost server did after it had judged the change (#8361).
+pub(crate) fn restoring<F: Future>(party: Uuid, fut: F) -> impl Future<Output = F::Output> {
+    RESTORING.scope(party, fut)
+}
+
+/// Whether the running commit is the replay of a journaled version of `party`.
+pub(super) fn restores(party: Uuid) -> bool {
+    RESTORING.try_with(|held| *held == party).unwrap_or(false)
+}

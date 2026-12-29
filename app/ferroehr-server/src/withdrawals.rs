@@ -17,6 +17,7 @@ use ferroehr::config::FerroEhrConfig;
 use ferroehr::db::domain::DomainPools;
 use ferroehr::telemetry::indicators::WithdrawalJournalHealth;
 use ferroehr::withdrawals::journal::Journal;
+use ferroehr::withdrawals::restore::stop;
 use ferroehr::withdrawals::store::{CopyError, Standing, Store};
 use ferrohealth_health::registry::HealthIndicator;
 use tokio::task::JoinHandle;
@@ -59,25 +60,62 @@ pub async fn stores(
     ]))
 }
 
-/// Begins the journal of each store, refuses one that was restored, and returns
-/// the watch over them; `None` without `[recovery]`.
+/// The stores of an installation that may be served or worked on: the journal of an
+/// empty one begins here, and one that was restored, or of which nobody can tell, is
+/// refused. `None` without `[recovery]`.
 ///
 /// # Errors
 /// Those of [`stores`], and a store that does not stand even with its journal.
-pub async fn admitted(
+pub async fn even(
     config: &FerroEhrConfig,
     pools: &DomainPools,
-) -> anyhow::Result<Option<Watched>> {
-    let (Some(recovery), Some(stores)) = (&config.recovery, stores(config, pools).await?) else {
+) -> anyhow::Result<Option<[Store; 2]>> {
+    let Some(stores) = stores(config, pools).await? else {
         return Ok(None);
     };
     for store in &stores {
         store.begin().await?;
         let standing = store.standing().await?;
         anyhow::ensure!(standing == Standing::Even, "{}", store.told(standing));
+    }
+    Ok(Some(stores))
+}
+
+/// The watch over the stores of a server that starts ([`even`]); `None` without
+/// `[recovery]`, where the stores are told that no journal is kept.
+///
+/// # Errors
+/// Those of [`even`], and a journal that does not take what waits.
+pub async fn admitted(
+    config: &FerroEhrConfig,
+    pools: &DomainPools,
+) -> anyhow::Result<Option<Watched>> {
+    let (Some(recovery), Some(stores)) = (&config.recovery, even(config, pools).await?) else {
+        stop(&pools.clinical, true).await?;
+        stop(&pools.party, false).await?;
+        return Ok(None);
+    };
+    for store in &stores {
         store.copy().await?;
+        let until = store.verify().await?;
+        tracing::info!(
+            store = store.name(),
+            until = until.map(tracing::field::display),
+            "the journal of withdrawals and the store agree; when both came back from copies of \
+             one night, nothing here says what was withdrawn since"
+        );
     }
     Ok(Some(Watched::new(stores, recovery.keep_days.get())))
+}
+
+/// Copies what an operator's command withdrew, which no server may be there to do.
+/// What the journal does not take waits for the next start.
+pub(crate) async fn copied(stores: &[Store; 2]) {
+    for store in stores {
+        if let Err(error) = store.copy().await {
+            tracing::error!(error = %error, "the last withdrawals wait for the next start");
+        }
+    }
 }
 
 /// The health of the journal of `watched`.
@@ -106,11 +144,7 @@ where
         served = serving => {
             watch.abort();
             // What was done in the last second is copied before the server ends.
-            for store in &stores {
-                if let Err(error) = store.copy().await {
-                    tracing::error!(error = %error, "the last withdrawals wait for the next start");
-                }
-            }
+            copied(&stores).await;
             served.map_err(Into::into)
         }
         apart = &mut watch => {
@@ -121,6 +155,10 @@ where
 
 /// How often the lines no backup needs any more are removed.
 const FORGET: Duration = Duration::from_secs(3600);
+
+/// How often every line is read, so that a damaged one is found while the other
+/// copies of the journal are still there.
+const VERIFIED: Duration = Duration::from_secs(24 * 3600);
 
 /// What a running server knows of its journal.
 #[derive(Debug)]
@@ -147,6 +185,8 @@ impl Watched {
     fn spawn(self) -> JoinHandle<String> {
         tokio::spawn(async move {
             let mut forgot: Option<tokio::time::Instant> = None;
+            let mut verified = tokio::time::Instant::now();
+            let mut damaged = false;
             loop {
                 let mut behind = false;
                 for store in &self.stores {
@@ -159,7 +199,11 @@ impl Watched {
                         }
                     }
                 }
-                self.behind.store(behind, Ordering::Release);
+                if !behind && verified.elapsed() >= VERIFIED {
+                    damaged = !self.verified().await;
+                    verified = tokio::time::Instant::now();
+                }
+                self.behind.store(behind || damaged, Ordering::Release);
                 if !behind && forgot.is_none_or(|at| at.elapsed() >= FORGET) {
                     self.forget().await;
                     forgot = Some(tokio::time::Instant::now());
@@ -172,6 +216,18 @@ impl Watched {
                 }
             }
         })
+    }
+
+    /// Whether every line of each journal still reads.
+    async fn verified(&self) -> bool {
+        let mut whole = true;
+        for store in &self.stores {
+            if let Err(error) = store.verify().await {
+                whole = false;
+                tracing::error!(error = %error, "the journal of withdrawals does not read");
+            }
+        }
+        whole
     }
 
     /// Whether an act waits in a store; also when a store does not answer, which

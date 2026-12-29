@@ -61,10 +61,12 @@ fn failure(error: anyhow::Error) -> Failure {
 }
 
 /// Whether `cause` is a refusal of the configuration: the loader's, the
-/// semantic validation's, the `[auth]` rules' or the SCIM endpoint's check.
+/// semantic validation's, the `[auth]` rules', the SCIM endpoint's check or the
+/// deployment profile's.
 fn refuses_configuration(cause: &(dyn Error + 'static)) -> bool {
     cause.is::<ferroehr::config::loader::ConfigErrors>()
         || cause.is::<ferroehr::config::loader::ConfigError>()
         || cause.is::<ferroehr::config::auth::AuthConfigError>()
         || cause.is::<ferroehr_rest::scim::endpoint::EndpointError>()
+        || cause.is::<crate::config_check::DeploymentRefused>()
 }

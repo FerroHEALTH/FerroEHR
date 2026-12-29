@@ -65,3 +65,15 @@ fn the_auth_section_s_block_passes_without_a_warning() {
     assert!(ok, "{text}");
     assert!(!text.contains("warning:"), "{text}");
 }
+
+/// What refuses the start for its configuration alone refuses the check before an
+/// upgrade, so nobody finds it after the migrations (our own design, #8361).
+#[test]
+fn a_production_profile_with_an_open_gap_does_not_pass_the_check() {
+    let (ok, text) = config_check(
+        "[deployment]\nprofile = \"production\"\n\n[database]\nurl = \"postgres://h1:5432/p1\"\n",
+    );
+    assert!(!ok, "{text}");
+    assert!(text.contains("withdrawals_not_kept"), "{text}");
+    assert!(!text.contains("configuration OK"), "{text}");
+}

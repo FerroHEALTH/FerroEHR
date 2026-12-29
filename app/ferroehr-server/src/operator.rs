@@ -139,14 +139,37 @@ impl Session {
     }
 }
 
+/// Runs `work` on the configured service as `operator` ([`run_restored`]), on a
+/// database that was not restored since its journal of withdrawals was written, and
+/// copies to that journal what `work` withdrew.
+///
+/// # Errors
+/// Those of [`run_restored`], and a store that does not stand even with its journal.
+pub(crate) fn run<'a, T: 'a>(
+    operator: &'a Operator,
+    file: Option<&'a Path>,
+    sets: &'a [(String, String)],
+    work: impl AsyncFnOnce(&Session, &FerroEhrConfig) -> anyhow::Result<T> + 'a,
+) -> Pin<Box<dyn Future<Output = anyhow::Result<T>> + 'a>> {
+    run_restored(operator, file, sets, async move |session, config| {
+        let stores = crate::withdrawals::even(config, session.pools()).await?;
+        let done = work(session, config).await;
+        if let Some(stores) = &stores {
+            crate::withdrawals::copied(stores).await;
+        }
+        done
+    })
+}
+
 /// Opens the configured service, runs `work` on it as `operator`, and hands
-/// the audit trail what is still to be written before it returns.
+/// the audit trail what is still to be written before it returns. The database may
+/// be a restored one: for the commands that put it right.
 ///
 /// # Errors
 /// An empty operator, a configuration that does not load or validate, a
 /// database, key or audit trail that cannot be opened, or the failure of
 /// `work`.
-pub(crate) fn run<'a, T: 'a>(
+pub(crate) fn run_restored<'a, T: 'a>(
     operator: &'a Operator,
     file: Option<&'a Path>,
     sets: &'a [(String, String)],
@@ -164,6 +187,7 @@ pub(crate) fn run<'a, T: 'a>(
         let ehr_index =
             EhrIndexProvider::from_config(config.record.subject_index, config.pixm.as_ref())
                 .context("building the [pixm] identity source")?;
+        crate::config_check::refuse_declared(&config)?;
         let pools = crate::pools::connect(&config, crate::pools::Opening::OneShot).await?;
         let deployment = crate::evaluate_deployment(&config, &pools).await?;
         let access_log =

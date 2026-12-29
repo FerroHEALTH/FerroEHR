@@ -443,7 +443,7 @@ async fn a_contribution_its_writer_may_not_read_is_answered_as_stored() {
 async fn settings_the_journal_cannot_take_are_answered_503() {
     let (_db, pool, _svc, app) = Box::pin(app()).await;
     let (ehr, vo) = new_ehr(&app).await;
-    sqlx::query("UPDATE clinical.withdrawal_head SET refusing = true")
+    sqlx::query("UPDATE clinical.withdrawal_head SET kept = true, refusing = true")
         .execute(&pool)
         .await
         .expect("the store notes it");

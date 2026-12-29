@@ -15,7 +15,7 @@ use crate::common::{self, BASE, EXT, create_ehr, send_body};
 /// Says in the store whether the journal can be written, as the server that
 /// copies does.
 async fn refusing(pool: &PgPool, refusing: bool) {
-    sqlx::query("UPDATE clinical.withdrawal_head SET refusing = $1")
+    sqlx::query("UPDATE clinical.withdrawal_head SET kept = true, refusing = $1")
         .bind(refusing)
         .execute(pool)
         .await

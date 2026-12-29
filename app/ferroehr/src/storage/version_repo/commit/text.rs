@@ -104,12 +104,7 @@ pub(super) fn noted<T>(
     [plain, noting]: &'static [T; 2],
     version: &FoldedVersion<'_>,
 ) -> &'static T {
-    if withdrawal_note::withdraws(
-        version.ehr_id,
-        version.kind,
-        version.sys_version,
-        version.lifecycle_state,
-    ) {
+    if withdrawal_note::withdraws(version.ehr_id, version.sys_version, version.keeps_access) {
         noting
     } else {
         plain

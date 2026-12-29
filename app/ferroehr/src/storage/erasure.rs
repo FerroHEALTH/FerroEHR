@@ -75,9 +75,11 @@ macro_rules! delete_ehrs {
               w AS (DELETE FROM event_outbox_withheld w USING e WHERE w.ehr_id = e.id), \
               u AS (DELETE FROM undone_merge_decision u USING e WHERE u.ehr_id = e.id), \
               x AS (DELETE FROM ehr x USING e WHERE x.id = e.id RETURNING x.id), \
-              d AS (INSERT INTO ehr_deletion (ehr_id, request_id) SELECT id, $2::text FROM x \
+              d AS (INSERT INTO ehr_deletion (ehr_id, request_id, journaled) \
+                 SELECT x.id, $2::text, NOT h.kept FROM x CROSS JOIN withdrawal_head h \
                  ON CONFLICT (ehr_id) DO UPDATE SET deleted_at = now(), \
-                 request_id = EXCLUDED.request_id, journaled = false) \
+                 request_id = EXCLUDED.request_id, journaled = EXCLUDED.journaled, \
+                 journal_id = EXCLUDED.journal_id) \
          SELECT x.id, h.refusing FROM x CROSS JOIN withdrawal_head h"
     };
 }

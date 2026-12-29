@@ -48,10 +48,17 @@ CREATE TABLE withdrawal_head (
     number    bigint NOT NULL DEFAULT 0,
     digest    text NOT NULL DEFAULT '',
     -- The journal cannot be written, as the server that copies found it.
-    refusing  boolean NOT NULL DEFAULT false
+    refusing  boolean NOT NULL DEFAULT false,
+    -- Whether a journal is kept. While none is, an act leaves no note, so none
+    -- stays for ever (GDPR Art. 5(1)(e)).
+    kept      boolean NOT NULL DEFAULT false,
+    -- When a journal that was kept no longer was; nobody can say what was
+    -- withdrawn from then on.
+    stopped_at timestamptz,
+    CONSTRAINT ck_withdrawal_head_stopped CHECK (stopped_at IS NULL OR NOT kept)
 );
 INSERT INTO withdrawal_head (singleton) VALUES (true);
-COMMENT ON TABLE withdrawal_head IS 'The newest line of the journal this store knows, whose row lock keeps the lines of every server process in one order, and whether the journal can be written. Our own design (#8361).';
+COMMENT ON TABLE withdrawal_head IS 'The newest line of the journal this store knows, whose row lock keeps the lines of every server process in one order, whether one is kept, and whether it can be written. Our own design (#8361).';
 
 -- What waits to be taken up in withdrawal: a row for each act, written by the
 -- statement that does it, so an act runs no statement more. The server that
@@ -76,7 +83,8 @@ CREATE FUNCTION withdrawal_noted() RETURNS trigger
     SET search_path = party, pg_catalog
     AS $$
 BEGIN
-    INSERT INTO withdrawal_note (object_id) SELECT vo_id FROM gone;
+    INSERT INTO withdrawal_note (object_id) SELECT vo_id FROM gone
+     WHERE (SELECT h.kept FROM withdrawal_head h);
     RETURN NULL;
 END;
 $$;

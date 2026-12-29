@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use uuid::Uuid;
 
 use super::journal::{Journal, Line, Sealed};
-use super::store::{CopyError, Standing, Store};
+use super::store::{CopyError, Standing, Store, known};
 use crate::db::acquire::acquire;
 use crate::storage::error::StorageError;
 
@@ -38,6 +38,9 @@ pub struct Pending {
     /// The journal begins after the store ends: nobody can say from it what was
     /// withdrawn before this instant.
     pub silent_until: Option<jiff::Timestamp>,
+    /// When the act of the newest line was done: of anything later the journal says
+    /// nothing.
+    pub until: Option<jiff::Timestamp>,
     /// The newest act on each object, oldest first.
     pub acts: Vec<Owed>,
     /// The lines past the store's newest.
@@ -84,23 +87,16 @@ impl Store {
     /// another one, and a failure of the store.
     pub async fn pending(&self) -> Result<Pending, CopyError> {
         let mut conn = acquire(&self.pool).await.map_err(StorageError::from)?;
-        let (number, digest, owed, waiting): (i64, String, Vec<i64>, Vec<Uuid>) = sqlx::query_as(
-            "SELECT number, digest, \
-                    ARRAY(SELECT number FROM withdrawal WHERE owed), \
-                    ARRAY(SELECT id FROM withdrawal WHERE number IS NULL) \
-               FROM withdrawal_head",
-        )
-        .fetch_one(&mut *conn)
-        .await?;
-        drop(conn);
-        let number = number.unsigned_abs();
-        let owed: BTreeSet<u64> = owed.into_iter().map(i64::unsigned_abs).collect();
-        let waiting: BTreeSet<Uuid> = waiting.into_iter().collect();
-        let restored = match self.compared(number, digest, waiting.clone()).await? {
+        let mut tx = sqlx::Connection::begin(&mut *conn).await?;
+        let known = known(&mut tx).await?;
+        let restored = match self.compared(&known).await? {
             Standing::Even => false,
             Standing::Restored { .. } => true,
             apart => return Err(CopyError::Apart(apart)),
         };
+        drop(tx);
+        drop(conn);
+        let (number, owed, waiting) = (known.number, known.owed, known.waiting);
         self.on_disk(move |journal| {
             let first = journal.numbers()?.first().copied().unwrap_or(1);
             let from = owed.first().copied().unwrap_or(number).min(number);
@@ -126,11 +122,13 @@ impl Store {
                 })
                 .collect();
             let begins = lines.first().map(|line| line.open.at);
+            let until = lines.last().map(|line| line.open.at);
             Ok(Pending {
                 store: number,
                 journal: lines.last().map_or(number, |line| line.open.number),
                 silent_until: begins
                     .filter(|_| restored && (number == 0 || first > number.saturating_add(1))),
+                until,
                 acts,
                 ahead: lines
                     .into_iter()
@@ -193,11 +191,14 @@ impl Store {
             .execute(&mut *tx)
             .await?;
         if let Some(newest) = pending.ahead.last() {
-            sqlx::query("UPDATE withdrawal_head SET number = $1, digest = $2, refusing = false")
-                .bind(signed(newest.open.number))
-                .bind(&newest.digest)
-                .execute(&mut *tx)
-                .await?;
+            sqlx::query(
+                "UPDATE withdrawal_head SET number = $1, digest = $2, refusing = false, \
+                 kept = true, stopped_at = NULL",
+            )
+            .bind(signed(newest.open.number))
+            .bind(&newest.digest)
+            .execute(&mut *tx)
+            .await?;
         }
         // NOTE: our own design (#5762), which lines the store knows; each act is recorded
         // where it is done again.
@@ -259,8 +260,49 @@ impl Store {
         Ok(settled.rows_affected() > 0)
     }
 
-    /// Begins the journal anew in an empty directory, after the old one was
-    /// lost or damaged: every act the store still holds is written again, from
+    /// The acts the store owes, off its own table: it needs no journal that reads.
+    /// Each is its name, its kind, and the EHR and the object it was about.
+    ///
+    /// # Errors
+    /// The statement fails.
+    pub async fn owing(
+        &self,
+    ) -> Result<Vec<(Uuid, String, Option<Uuid>, Option<Uuid>)>, CopyError> {
+        let owed = "SELECT id, kind, ehr_id, object_id FROM withdrawal WHERE owed ORDER BY number";
+        Ok(sqlx::query_as(owed)
+            .fetch_all(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)
+            .await?)
+    }
+
+    /// Reads every line of the journal and opens each, and returns when the newest
+    /// act was done.
+    ///
+    /// # Errors
+    /// [`CopyError::Journal`] names the first line that does not hold.
+    pub async fn verify(&self) -> Result<Option<jiff::Timestamp>, CopyError> {
+        self.on_disk(|journal| {
+            let first = journal.numbers()?.first().copied().unwrap_or(1);
+            Ok(journal.read(first)?.last().map(|line| line.open.at))
+        })
+        .await
+    }
+
+    /// From when on the journal of this store says nothing, as far as `standing`
+    /// tells, when a journal may be begun anew there.
+    ///
+    /// # Errors
+    /// [`CopyError::Apart`] when the store stands even, was restored or owes an act.
+    pub fn silent_from(standing: Standing) -> Result<Option<jiff::Timestamp>, CopyError> {
+        match standing {
+            Standing::JournalBehind { until, .. } => Ok(until),
+            Standing::Stopped { since } => Ok(since),
+            Standing::NotBegun => Ok(None),
+            apart => Err(CopyError::Apart(apart)),
+        }
+    }
+
+    /// Begins the journal in an empty directory, where none was kept or after the old
+    /// one was lost or damaged: every act the store still holds is written again, from
     /// the number after the store's newest line on.
     ///
     /// A backup of before is then older than the first line, so its replay
@@ -271,16 +313,13 @@ impl Store {
     /// act; [`CopyError::Full`] when the directory holds a line; a failure of
     /// the store or the directory.
     pub async fn begin_anew(&self) -> Result<u64, CopyError> {
-        let standing = self.standing().await?;
-        if !matches!(standing, Standing::JournalBehind { .. }) {
-            return Err(CopyError::Apart(standing));
-        }
+        Self::silent_from(self.standing().await?)?;
         if !self.on_disk(Journal::numbers).await?.is_empty() {
             return Err(CopyError::Full(self.dir().to_owned()));
         }
         let mut conn = acquire(&self.pool).await.map_err(StorageError::from)?;
         let mut tx = sqlx::Connection::begin(&mut *conn).await?;
-        sqlx::query("SELECT number FROM withdrawal_head FOR UPDATE")
+        sqlx::query("UPDATE withdrawal_head SET kept = true, stopped_at = NULL")
             .execute(&mut *tx)
             .await?;
         sqlx::query("UPDATE withdrawal SET number = NULL WHERE number IS NOT NULL")
@@ -297,17 +336,30 @@ impl Store {
         Ok(first.saturating_add(self.copy().await?))
     }
 
-    /// Removes the lines done before `before` and the notes of them. The line
-    /// the store names stays, and so does everything from the first younger one
-    /// on.
+    /// Removes the lines done before `before` and the notes of them, up to the
+    /// first younger one. The line the store names stays, so when it is too old an
+    /// empty one is written after it first.
     ///
     /// # Errors
     /// The store or the directory fails.
     pub async fn forget(&self, before: jiff::Timestamp) -> Result<(), CopyError> {
-        let newest: i64 = sqlx::query_scalar("SELECT number FROM withdrawal_head")
-            .fetch_one(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)
+        let mut newest = self.newest().await?;
+        let held = self
+            .on_disk(move |journal| {
+                Ok(match journal.open_part(newest)? {
+                    Some((open, _)) if open.at < before => journal.sealed_part(newest)?,
+                    _ => None,
+                })
+            })
             .await?;
-        let newest = newest.unsigned_abs();
+        if held.is_some_and(|sealed| sealed.kind != START) {
+            sqlx::query("INSERT INTO withdrawal (kind) VALUES ($1)")
+                .bind(START)
+                .execute(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)
+                .await?;
+            self.copy().await?;
+            newest = self.newest().await?;
+        }
         let first = self
             .on_disk(move |journal| {
                 for number in journal.numbers()?.range(..newest) {
@@ -328,4 +380,45 @@ impl Store {
             .await?;
         Ok(())
     }
+
+    /// The newest line the store knows.
+    async fn newest(&self) -> Result<u64, CopyError> {
+        let newest: i64 = sqlx::query_scalar("SELECT number FROM withdrawal_head")
+            .fetch_one(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)
+            .await?;
+        Ok(newest.unsigned_abs())
+    }
+}
+
+/// Notes in the store behind `pool` that no journal is kept: no act is refused for
+/// one, none leaves a note, and those that were left go (GDPR Art. 5(1)(e)). A store
+/// whose journal had begun keeps from when nobody can say what was withdrawn.
+///
+/// # Errors
+/// A statement fails.
+pub async fn stop(pool: &sqlx::PgPool, clinical: bool) -> Result<(), StorageError> {
+    let mut conn = acquire(pool).await?;
+    let mut tx = sqlx::Connection::begin(&mut *conn).await?;
+    let stopped: Option<bool> = sqlx::query_scalar(
+        "UPDATE withdrawal_head SET kept = false, refusing = false, \
+                stopped_at = CASE WHEN number > 0 THEN now() END \
+          WHERE kept RETURNING kept",
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    if stopped.is_none() {
+        return Ok(());
+    }
+    let notes = if clinical {
+        "UPDATE ehr_deletion SET journaled = true WHERE NOT journaled"
+    } else {
+        "DELETE FROM withdrawal_note"
+    };
+    // What a replay still owes stays: it is not in force.
+    for statement in [notes, "DELETE FROM withdrawal WHERE NOT owed"] {
+        sqlx::query(statement).execute(&mut *tx).await?;
+    }
+    // NOTE: our own design (#5762), a journal that ends is no request's act.
+    tx.commit().await?;
+    Ok(())
 }

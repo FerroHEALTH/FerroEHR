@@ -84,7 +84,10 @@ pub(crate) async fn head(pool: &PgPool) -> (i64, String) {
 /// A store whose journal began in `place`.
 async fn begun(pool: &PgPool, place: &Path) -> Store {
     let store = Store::new(pool.clone(), journal(place));
-    store.begin().await.expect("the journal begins");
+    store.begin().await.expect("a start");
+    if standing(&store).await == Standing::NotBegun {
+        store.begin_anew().await.expect("the journal begins");
+    }
     store.copy().await.expect("the first line is copied");
     store
 }

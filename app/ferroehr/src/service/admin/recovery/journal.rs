@@ -11,6 +11,8 @@
 //! on where it stopped. No specification governs a restore: our own design
 //! (#8361).
 
+use std::collections::BTreeMap;
+
 use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;
@@ -19,6 +21,7 @@ use super::{Reason, Standing};
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
+use crate::party_binding::protect::rekey::restoring;
 use crate::service::FerroEhrService;
 use crate::service::content::Content;
 use crate::service::demographic::precondition::Precondition;
@@ -33,7 +36,7 @@ use crate::versioning::committer::CommitterIdentity;
 use crate::versioning::lifecycle::state;
 use crate::withdrawals::journal::State;
 use crate::withdrawals::restore::{Owed, Pending};
-use crate::withdrawals::store::{CopyError, Store};
+use crate::withdrawals::store::{CopyError, NOT_KEPT, Store};
 
 /// The operation that does an act of the journal again.
 const REPLAY: &str = "admin_journal_replay";
@@ -72,6 +75,10 @@ pub struct StorePlan {
     pub ends_at_line: u64,
     /// The newest line of the journal.
     pub journal_ends_at_line: u64,
+    /// When the act of that line was done. Of anything later the journal says
+    /// nothing, as when it came back from a copy of its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub journal_until: Option<String>,
     /// The last commit the store holds from before [`Self::silent_until`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub silent_from: Option<String>,
@@ -80,6 +87,28 @@ pub struct StorePlan {
     pub silent_until: Option<String>,
     /// The newest act on each object, oldest first.
     pub acts: Vec<JournalLine>,
+}
+
+/// One store of [`JournalPlan::counted`].
+#[derive(Debug, Serialize)]
+pub struct StoreCount<'a> {
+    /// The store.
+    pub store: &'static str,
+    /// The newest line the store knows.
+    pub ends_at_line: u64,
+    /// The newest line of the journal.
+    pub journal_ends_at_line: u64,
+    /// When the act of that line was done.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub journal_until: Option<&'a str>,
+    /// [`StorePlan::silent_from`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub silent_from: Option<&'a str>,
+    /// [`StorePlan::silent_until`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub silent_until: Option<&'a str>,
+    /// How many acts of each kind stand how.
+    pub acts: BTreeMap<&'a str, BTreeMap<Standing, u64>>,
 }
 
 /// What a replay of the journals would do, or what it did.
@@ -99,6 +128,35 @@ impl JournalPlan {
         let text = serde_json::to_string(self)
             .map_err(|error| ServiceError::internal("writing the plan", error))?;
         Ok(crate::digest::sha256_hex(&text))
+    }
+
+    /// The plan without an id: how many acts of each kind stand how, in each store,
+    /// for a place more people read than the operator.
+    #[must_use]
+    pub fn counted(&self) -> Vec<StoreCount<'_>> {
+        self.stores
+            .iter()
+            .map(|plan| {
+                let mut acts: BTreeMap<&str, BTreeMap<Standing, u64>> = BTreeMap::new();
+                for line in &plan.acts {
+                    let count = acts
+                        .entry(&line.act)
+                        .or_default()
+                        .entry(line.standing)
+                        .or_default();
+                    *count = count.saturating_add(1);
+                }
+                StoreCount {
+                    store: plan.store,
+                    ends_at_line: plan.ends_at_line,
+                    journal_ends_at_line: plan.journal_ends_at_line,
+                    journal_until: plan.journal_until.as_deref(),
+                    silent_from: plan.silent_from.as_deref(),
+                    silent_until: plan.silent_until.as_deref(),
+                    acts,
+                }
+            })
+            .collect()
     }
 
     /// How many acts are not in force.
@@ -185,6 +243,7 @@ impl FerroEhrService {
                 store: store.name(),
                 ends_at_line: pending.store,
                 journal_ends_at_line: pending.journal,
+                journal_until: pending.until.map(|at| at.to_string()),
                 silent_from: silent_from.map(|at| at.to_string()),
                 silent_until: pending.silent_until.map(|at| at.to_string()),
                 acts,
@@ -317,9 +376,10 @@ impl FerroEhrService {
         Ok(named.len())
     }
 
-    /// Begins the journal of `store` anew in its empty directory, as
-    /// `operator`, who accepts that nothing says what the lost one held.
-    /// Returns how many lines it begins with.
+    /// Begins the journal of `store` in its empty directory, as `operator`, who
+    /// accepts that nothing says what was withdrawn from `silent_from` until now.
+    /// That is recorded before anything is done. Returns how many lines it begins
+    /// with.
     ///
     /// # Errors
     /// `conflict` (`409`): the store stands even or was restored, or the
@@ -329,20 +389,21 @@ impl FerroEhrService {
         operator: &CommitterIdentity,
         store: &Store,
     ) -> Result<u64, ServiceError> {
-        let lines = store.begin_anew().await.map_err(failed(store))?;
-        let now = jiff::Timestamp::now().to_string();
-        self.accepted_gap(operator, store.name(), &now).await?;
-        Ok(lines)
+        let standing = store.standing().await.map_err(failed(store))?;
+        let from = Store::silent_from(standing).map_err(failed(store))?;
+        let from = from.map_or_else(|| "unknown".to_owned(), |from| from.to_string());
+        let gap = format!("{from}/{}", jiff::Timestamp::now());
+        self.accepted_gap(operator, store.name(), &gap).await?;
+        store.begin_anew().await.map_err(failed(store))
     }
 
     async fn accepted_gap(
         &self,
         operator: &CommitterIdentity,
         store: &str,
-        until: &str,
+        gap: &str,
     ) -> Result<(), ServiceError> {
-        self.note(operator, ACCEPT, format!("{store}:{until}"))
-            .await
+        self.note(operator, ACCEPT, format!("{store}:{gap}")).await
     }
 
     /// How `store` stands to `act`. What was asked for since goes before it.
@@ -386,11 +447,14 @@ impl FerroEhrService {
                 Standing::AlreadyDone
             });
         }
-        let deleted = sealed.kind == "party_deleted" && held.lifecycle_state == state::DELETED;
-        Ok(if deleted || held.time_committed >= act.at {
-            Standing::AlreadyDone
-        } else {
-            Standing::ToDo
+        let deleted = held.lifecycle_state == state::DELETED;
+        Ok(match sealed.kind.as_str() {
+            _ if held.time_committed >= act.at => Standing::AlreadyDone,
+            "party_deleted" if deleted => Standing::AlreadyDone,
+            // It was brought back after the backup. Nobody has an access too many, and
+            // its names are in no line of the journal.
+            _ if deleted => Standing::ByHand,
+            _ => Standing::ToDo,
         })
     }
 
@@ -433,13 +497,14 @@ impl FerroEhrService {
             }
             (
                 Some(ehr),
-                Some(State::EhrFlags {
+                Some(State::EhrStatus {
                     is_queryable,
                     is_modifiable,
+                    subject,
                 }),
             ) => {
                 let flags = (*is_queryable, *is_modifiable);
-                self.put_ehr_flags(ehr, flags).await
+                self.put_ehr_status(ehr, flags, subject.as_deref()).await
             }
             (Some(ehr), Some(State::Version { content, .. })) => {
                 let settings = match content {
@@ -459,12 +524,13 @@ impl FerroEhrService {
         }
     }
 
-    /// Writes the restored `EHR_STATUS` of `ehr` again with the flags the
-    /// journal holds; what else it says stays as the backup has it.
-    async fn put_ehr_flags(
+    /// Writes the restored `EHR_STATUS` of `ehr` again with the flags and the
+    /// subject the journal holds; what else it says stays as the backup has it.
+    async fn put_ehr_status(
         &self,
         ehr: EhrId,
         (is_queryable, is_modifiable): (bool, bool),
+        subject: Option<&str>,
     ) -> Result<(), ServiceError> {
         let held = meta::current_version_meta_by_kind(&self.pool, ehr, "EHR_STATUS")
             .await?
@@ -479,14 +545,16 @@ impl FerroEhrService {
             .ok_or_else(|| ServiceError::exception(UNSAID))?;
         flags.insert("is_queryable".to_owned(), Value::Bool(is_queryable));
         flags.insert("is_modifiable".to_owned(), Value::Bool(is_modifiable));
+        if let Some(subject) = subject {
+            flags.insert("subject".to_owned(), stored(subject)?);
+        }
         self.replace_ehr_status_content(ehr, WriteRequest::new(content(status)))
             .await?;
         Ok(())
     }
 
-    /// Erases, deletes or writes `party` as the act of `kind` left it. A
-    /// person's content is not in the journal, so what the backup holds stays
-    /// and its lifecycle state alone is written.
+    /// Erases, deletes or writes `party` as the act of `kind` left it. Its names and
+    /// contacts are not in the journal, so those of the backup stay.
     async fn do_party_act(
         &self,
         party: VoId,
@@ -530,20 +598,30 @@ impl FerroEhrService {
         else {
             return Err(ServiceError::exception(UNSAID));
         };
-        let body = if let Some(text) = kept {
-            stored(text)?
-        } else {
-            let at = VersionAt::Current(party);
-            crate::versioning::read::read(&self.demographic_pool, self.spec_profile, at)
-                .await?
-                .ok_or_else(|| ServiceError::exception(UNSAID))?
-                .canonical
-        };
+        let mut body = stored(
+            kept.as_deref()
+                .ok_or_else(|| ServiceError::exception(UNSAID))?,
+        )?;
+        let held = crate::versioning::read::read(
+            &self.demographic_pool,
+            self.spec_profile,
+            VersionAt::Current(party),
+        )
+        .await?
+        .ok_or_else(|| ServiceError::exception(UNSAID))?
+        .canonical;
+        if let Some(attributes) = body.as_object_mut() {
+            for name in NOT_KEPT {
+                if let Some(value) = held.get(name) {
+                    attributes.insert(name.to_owned(), value.clone());
+                }
+            }
+        }
         if let Some(kind) = party_kind {
             let mut request = WriteRequest::new(content(body));
             request.lifecycle_state = Some(lifecycle_state.clone());
-            self.party_update_content(kind, party, whatever_is_held, request)
-                .await?;
+            let writing = self.party_update_content(kind, party, whatever_is_held, request);
+            restoring(party.0, writing).await?;
         } else {
             let mut request = WriteRequest::new(content(body));
             request.lifecycle_state = Some(lifecycle_state.clone());

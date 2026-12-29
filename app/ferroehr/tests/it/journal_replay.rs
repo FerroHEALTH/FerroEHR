@@ -29,14 +29,18 @@ use crate::withdrawals::{KEY, Place, head};
 
 const OTHER_KEY: &str = "//////////////////////////////////////////8=";
 
-fn journal(place: &Place, store: &'static str) -> Journal {
+pub(crate) fn journal(place: &Place, store: &'static str) -> Journal {
     Journal::open(&place.0, store, KEY).expect("the journal opens")
 }
 
 /// The store of `name` whose journal began in `place`.
-async fn begun(pool: &PgPool, place: &Place, name: &'static str) -> Store {
+pub(crate) async fn begun(pool: &PgPool, place: &Place, name: &'static str) -> Store {
     let store = Store::new(pool.clone(), Arc::new(journal(place, name)));
-    store.begin().await.expect("the journal begins");
+    store.begin().await.expect("a start");
+    let standing = store.standing().await.expect("compares");
+    if standing == ferroehr::withdrawals::store::Standing::NotBegun {
+        store.begin_anew().await.expect("the journal begins");
+    }
     store.copy().await.expect("copied");
     store
 }
@@ -52,7 +56,7 @@ fn act(kind: &str, ehr: EhrId, state: Option<State>) -> Sealed {
 }
 
 /// Writes `acts` after the newest line `store` knows, as the lost server did.
-async fn lost(pool: &PgPool, journal: &Journal, acts: Vec<Sealed>) {
+pub(crate) async fn lost(pool: &PgPool, journal: &Journal, acts: Vec<Sealed>) {
     let (mut number, mut previous) = head(pool).await;
     for sealed in acts {
         number += 1;
@@ -68,14 +72,14 @@ async fn lost(pool: &PgPool, journal: &Journal, acts: Vec<Sealed>) {
     }
 }
 
-fn standings(plan: &JournalPlan) -> Vec<Standing> {
+pub(crate) fn standings(plan: &JournalPlan) -> Vec<Standing> {
     plan.stores
         .iter()
         .flat_map(|store| store.acts.iter().map(|line| line.standing))
         .collect()
 }
 
-async fn replayed(svc: &FerroEhrService, stores: &[Store]) -> JournalPlan {
+pub(crate) async fn replayed(svc: &FerroEhrService, stores: &[Store]) -> JournalPlan {
     let plan = svc.journal_plan(stores).await.expect("the plan");
     let digest = plan.digest().expect("a digest");
     ferroehr::system_log::access_context::with_roles(
@@ -135,9 +139,10 @@ async fn what_was_withdrawn_after_the_backup_is_in_force_again_once() {
         }),
     );
     restriction.object_id = Some(Uuid::now_v7());
-    let flags = State::EhrFlags {
+    let flags = State::EhrStatus {
         is_queryable: false,
         is_modifiable: true,
+        subject: None,
     };
     let opted_out = access(Some(crate::admin_existence::restricted()));
     let acts = vec![
@@ -145,7 +150,7 @@ async fn what_was_withdrawn_after_the_backup_is_in_force_again_once() {
         restriction,
         act("research_objection", objects, Some(objection(Some(asked)))),
         act("access_settings", opts_out, Some(opted_out)),
-        act("ehr_flags", closed, Some(flags)),
+        act("ehr_status", closed, Some(flags)),
     ];
     lost(&pool, &journal(&place, "clinical"), acts).await;
 
@@ -346,9 +351,10 @@ async fn a_lost_journal_begins_anew_with_what_the_store_holds() {
         .expect_err("a journal that stands even is never begun anew");
 }
 
-/// Older lines go when no backup needs them, and the newest one stays.
+/// Older lines go when no backup needs them. The newest one stays, so an empty line
+/// takes that place and the last act goes with the others, once.
 #[tokio::test]
-async fn old_lines_go_and_the_newest_stays() {
+async fn old_lines_go_and_an_empty_one_stays() {
     let (_db, pool, svc) = repository().await;
     let place = Place::new();
     let ehr = create_ehr(&svc).await;
@@ -357,10 +363,13 @@ async fn old_lines_go_and_the_newest_stays() {
         .await
         .expect("objected");
     store.copy().await.expect("copied");
-    let newest = head(&pool).await.0.unsigned_abs();
-    store.forget(Timestamp::MAX).await.expect("forgotten");
-    let left = journal(&place, "clinical").numbers().expect("reads");
-    assert_eq!(left, BTreeSet::from([newest]));
+    let last = head(&pool).await.0.unsigned_abs();
+    for _ in 0..2 {
+        store.forget(Timestamp::MAX).await.expect("forgotten");
+        let left = journal(&place, "clinical").numbers().expect("reads");
+        assert_eq!(left, BTreeSet::from([last + 1]));
+    }
+    assert_eq!(newest(&place, "clinical").kind, "start");
     let standing = store.standing().await.expect("compares");
     assert_eq!(standing, ferroehr::withdrawals::store::Standing::Even);
 }
@@ -465,13 +474,14 @@ async fn an_ehr_that_was_closed_is_closed_again_and_takes_its_opt_out() {
     let place = Place::new();
     let ehr = create_ehr(&svc).await;
     let stores = [begun(&pool, &place, "clinical").await];
-    let closed = State::EhrFlags {
+    let closed = State::EhrStatus {
         is_queryable: true,
         is_modifiable: false,
+        subject: None,
     };
     let opted_out = access(Some(crate::admin_existence::restricted()));
     let acts = vec![
-        act("ehr_flags", ehr, Some(closed)),
+        act("ehr_status", ehr, Some(closed)),
         act("access_settings", ehr, Some(opted_out)),
     ];
     lost(&pool, &journal(&place, "clinical"), acts).await;
@@ -487,7 +497,7 @@ async fn an_ehr_that_was_closed_is_closed_again_and_takes_its_opt_out() {
 }
 
 /// The act of the newest line in `place`.
-fn newest(place: &Place, store: &'static str) -> Sealed {
+pub(crate) fn newest(place: &Place, store: &'static str) -> Sealed {
     let lines = journal(place, store).read(1).expect("the journal reads");
     let line = lines.into_iter().next_back().expect("a line");
     line.sealed.expect("the newest line has its content")
@@ -546,7 +556,7 @@ async fn a_changed_role_is_changed_again() {
 
 /// Commits `body` over the version `uid` of a party in the lifecycle state
 /// `state`, and returns the uid it got.
-async fn changed(
+pub(crate) async fn changed(
     svc: &FerroEhrService,
     (kind, uid): (PartyKind, &str),
     body: &serde_json::Value,
@@ -579,9 +589,10 @@ async fn a_person_who_was_set_inactive_is_inactive_again() {
     let left = changed(&svc, (PartyKind::Person, &uid), &doctor, "800").await;
     stores[0].copy().await.expect("copied");
     let line = newest(&place, "party");
-    let Some(State::Version { content: None, .. }) = &line.state else {
-        panic!("a person's content is never read for the journal");
-    };
+    assert!(
+        !body(&line).to_string().contains("Dr Nobody"),
+        "no name is in the journal"
+    );
     changed(&svc, (PartyKind::Person, &left), &doctor, "532").await;
 
     lost(&pool, &journal(&place, "party"), vec![line]).await;
@@ -725,6 +736,11 @@ async fn no_log_line_of_a_replay_names_a_record_a_person_or_a_ground() {
     }
     let acts = vec![act("ehr_erased", erased, None), unknown];
     lost(&shared, &journal(&place, "clinical"), acts).await;
+    let mut unnamed = doctor.clone();
+    unnamed
+        .as_object_mut()
+        .expect("an object")
+        .remove("identities");
     let left = Sealed {
         kind: "party_inactive".to_owned(),
         ehr_id: None,
@@ -732,7 +748,7 @@ async fn no_log_line_of_a_replay_names_a_record_a_person_or_a_ground() {
         state: Some(State::Version {
             class: "PERSON".to_owned(),
             lifecycle_state: "800".to_owned(),
-            content: None,
+            content: Some(unnamed.to_string()),
         }),
     };
     lost(&party, &journal(&place, "party"), vec![left]).await;

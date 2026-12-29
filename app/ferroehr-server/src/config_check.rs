@@ -7,7 +7,9 @@
 
 use std::path::Path;
 
+use ferroehr::config::FerroEhrConfig;
 use ferroehr::config::binding::BindingPosture;
+use ferroehr::config::deployment::{DatabaseFacts, DeploymentPosture};
 use ferroehr_rest::config::AppConfig;
 
 /// `ferroehr config check`: loads and validates the configuration, then prints
@@ -37,6 +39,25 @@ pub(crate) fn run(config: Option<&Path>, set: &[(String, String)]) -> anyhow::Re
     if let Some(warning) = BindingPosture::of(&cfg).personless_warning() {
         eprintln!("warning: {warning}");
     }
+    refuse_declared(&cfg)?;
     eprintln!("configuration OK");
     Ok(())
 }
+
+/// Refuses a deployment for what its configuration alone says, before a database is
+/// reached and a migration applied that the release before would not start on.
+///
+/// # Errors
+/// The refusal, listing each open gap with its finding and remedy.
+pub(crate) fn refuse_declared(config: &FerroEhrConfig) -> anyhow::Result<()> {
+    let posture = DeploymentPosture::evaluate(config, &DatabaseFacts::default());
+    if posture.permits_boot() {
+        return Ok(());
+    }
+    Err(DeploymentRefused(posture.refusal_message()).into())
+}
+
+/// The refusal of a deployment, which lists each open gap.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub(crate) struct DeploymentRefused(String);

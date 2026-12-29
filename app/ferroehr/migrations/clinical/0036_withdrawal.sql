@@ -33,7 +33,7 @@ CREATE TABLE withdrawal (
     closed    text,
     CONSTRAINT pk_withdrawal PRIMARY KEY (seq),
     CONSTRAINT uq_withdrawal_id UNIQUE (id),
-    CONSTRAINT ck_withdrawal_kind CHECK (kind IN ('start', 'ehr_erased', 'restriction', 'research_objection', 'ehr_flags',
+    CONSTRAINT ck_withdrawal_kind CHECK (kind IN ('start', 'ehr_erased', 'restriction', 'research_objection', 'ehr_status',
                     'access_settings', 'access_policy')),
     CONSTRAINT ck_withdrawal_owed CHECK (NOT owed OR (number IS NOT NULL AND closed IS NULL))
 );
@@ -52,10 +52,17 @@ CREATE TABLE withdrawal_head (
     number    bigint NOT NULL DEFAULT 0,
     digest    text NOT NULL DEFAULT '',
     -- The journal cannot be written, as the server that copies found it.
-    refusing  boolean NOT NULL DEFAULT false
+    refusing  boolean NOT NULL DEFAULT false,
+    -- Whether a journal is kept. While none is, an act leaves no note, so none
+    -- stays for ever (GDPR Art. 5(1)(e)).
+    kept      boolean NOT NULL DEFAULT false,
+    -- When a journal that was kept no longer was; nobody can say what was
+    -- withdrawn from then on.
+    stopped_at timestamptz,
+    CONSTRAINT ck_withdrawal_head_stopped CHECK (stopped_at IS NULL OR NOT kept)
 );
 INSERT INTO withdrawal_head (singleton) VALUES (true);
-COMMENT ON TABLE withdrawal_head IS 'The newest line of the journal this store knows, whose row lock keeps the lines of every server process in one order, and whether the journal can be written. Our own design (#8361).';
+COMMENT ON TABLE withdrawal_head IS 'The newest line of the journal this store knows, whose row lock keeps the lines of every server process in one order, whether one is kept, and whether it can be written. Our own design (#8361).';
 
 -- Notes the act. While the journal cannot be written it refuses it, before
 -- anything of it is committed, so nobody is told it was done.
@@ -70,8 +77,8 @@ BEGIN
     SELECT TG_ARGV[0],
            CASE WHEN TG_ARGV[1] <> '' THEN (r ->> TG_ARGV[1])::uuid END,
            CASE WHEN TG_ARGV[2] <> '' THEN (r ->> TG_ARGV[2])::uuid END
-      FROM withdrawal_head h WHERE NOT h.refusing;
-    IF NOT FOUND THEN
+      FROM withdrawal_head h WHERE h.kept AND NOT h.refusing;
+    IF NOT FOUND AND (SELECT h.kept FROM withdrawal_head h) THEN
         RAISE EXCEPTION 'the journal of withdrawals cannot be written, so nothing was changed'
             USING ERRCODE = 'FE361';
     END IF;
@@ -90,11 +97,15 @@ CREATE TRIGGER ehr_objection_withdrawn
         OR OLD.research_objection_ground IS DISTINCT FROM NEW.research_objection_ground)
     EXECUTE FUNCTION withdrawal_noted('research_objection', 'id', '');
 -- RM ehr master04 §EHR Status: is_queryable takes an EHR out of population
--- queries, is_modifiable closes its contents.
-CREATE TRIGGER ehr_flags_withdrawn AFTER UPDATE OF is_queryable, is_modifiable ON ehr
+-- queries, is_modifiable closes its contents, and the subject says whose record
+-- it is, so a corrected one ends the access of who it named before.
+CREATE TRIGGER ehr_status_withdrawn
+    AFTER UPDATE OF is_queryable, is_modifiable, subject_id, subject_namespace ON ehr
     FOR EACH ROW WHEN (OLD.is_queryable <> NEW.is_queryable
-        OR OLD.is_modifiable <> NEW.is_modifiable)
-    EXECUTE FUNCTION withdrawal_noted('ehr_flags', 'id', '');
+        OR OLD.is_modifiable <> NEW.is_modifiable
+        OR (OLD.subject_id, OLD.subject_namespace)
+           IS DISTINCT FROM (NEW.subject_id, NEW.subject_namespace))
+    EXECUTE FUNCTION withdrawal_noted('ehr_status', 'id', '');
 CREATE TRIGGER policy_register_withdrawn AFTER INSERT OR UPDATE ON policy_register
     FOR EACH ROW EXECUTE FUNCTION withdrawal_noted('access_policy', '', '');
 CREATE TRIGGER access_policy_version_withdrawn AFTER INSERT ON access_policy_version
@@ -106,6 +117,12 @@ CREATE TRIGGER access_policy_version_withdrawn AFTER INSERT ON access_policy_ver
 -- constant default rewrites no row (PostgreSQL ALTER TABLE, ADD COLUMN).
 ALTER TABLE ehr_deletion ADD COLUMN journaled boolean NOT NULL DEFAULT true;
 ALTER TABLE ehr_deletion ALTER COLUMN journaled SET DEFAULT false;
+-- What names the act in the journal: random, and in the backup too, so a restored
+-- store names it the same and nobody can compute it from the EHR's id. A row of
+-- before has none.
+ALTER TABLE ehr_deletion ADD COLUMN journal_id uuid;
+ALTER TABLE ehr_deletion ALTER COLUMN journal_id SET DEFAULT gen_random_uuid();
+COMMENT ON COLUMN ehr_deletion.journal_id IS 'The random name of the erasure in the journal outside the database (#8361).';
 COMMENT ON COLUMN ehr_deletion.journaled IS 'Whether the erasure is taken up in withdrawal, from which the journal outside the database is written (#8361).';
 
 -- A change to an EHR's settings row notifies every replica at commit, as before,
@@ -130,7 +147,7 @@ BEGIN
             AND (OLD.vo_id, OLD.sys_version) IS DISTINCT FROM (NEW.vo_id, NEW.sys_version);
     END IF;
     WITH act AS MATERIALIZED (
-        SELECT h.refusing, changed AND (TG_OP <> 'DELETE' OR EXISTS (
+        SELECT h.refusing, h.kept AND changed AND (TG_OP <> 'DELETE' OR EXISTS (
                    SELECT FROM vo_head v
                     WHERE v.vo_id = r.vo_id AND v.head_sys_version > r.sys_version)) AS withdraws
           FROM withdrawal_head h),

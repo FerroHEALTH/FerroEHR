@@ -112,12 +112,15 @@ pub enum State {
         /// The ground it was overridden on.
         ground: Option<String>,
     },
-    /// The flags of the `EHR_STATUS` (RM ehr master04 §EHR Status).
-    EhrFlags {
+    /// What the `EHR_STATUS` says of who may use the EHR (RM ehr master04 §EHR
+    /// Status).
+    EhrStatus {
         /// `is_queryable`.
         is_queryable: bool,
         /// `is_modifiable`.
         is_modifiable: bool,
+        /// The canonical text of its `subject`, a `PARTY_SELF`, which holds no name.
+        subject: Option<String>,
     },
     /// The latest version of an object an access hangs on.
     Version {
@@ -125,8 +128,8 @@ pub enum State {
         class: String,
         /// Its `version_lifecycle_state` code.
         lifecycle_state: String,
-        /// Its canonical JSON text; `None` for a deletion and for a party that
-        /// holds a person's name.
+        /// Its canonical JSON text, of a party without its names and contacts; `None`
+        /// for a deletion.
         content: Option<String>,
     },
 }
@@ -312,10 +315,12 @@ impl Journal {
     ) -> Result<(), JournalError> {
         let draft = self.dir.join(format!(".{}", Uuid::now_v7()));
         let written = (|| {
-            let mut file = OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&draft)?;
+            let mut options = OpenOptions::new();
+            options.write(true).create_new(true);
+            // The server alone reads its journal.
+            #[cfg(unix)]
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+            let mut file = options.open(&draft)?;
             file.write_all(bytes)?;
             file.sync_all()?;
             // A link refuses a name that is there, where a rename takes it over.

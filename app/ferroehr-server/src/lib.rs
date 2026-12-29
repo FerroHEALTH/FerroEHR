@@ -762,6 +762,7 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     let booting = Booting::listen(&config.server.shared)
         .await
         .context("listening while the server boots")?;
+    config_check::refuse_declared(&config)?;
     let pools = pools::connect(&config, pools::Opening::Serving).await?;
     let pool = pools.clinical.clone();
     // The partitioned parents' planner statistics, which autovacuum never

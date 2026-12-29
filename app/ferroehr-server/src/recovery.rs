@@ -11,10 +11,12 @@ use std::path::{Path, PathBuf};
 use anyhow::Context as _;
 use clap::{Subcommand, ValueEnum};
 use ferroehr::config::FerroEhrConfig;
-use ferroehr::service::admin::recovery::journal::JournalPlan;
+use ferroehr::service::admin::recovery::journal::StoreCount;
 use ferroehr::service::admin::recovery::record::Withdrawn;
 use ferroehr::service::admin::recovery::{Plan, Range, Reason};
+use ferroehr::service::operator::Act;
 use ferroehr::system_log::access_context::with_roles;
+use ferroehr::system_log::event::{EventActionCode, ObjectClass};
 use ferroehr::withdrawals::store::{Standing, Store};
 
 use crate::operator::{Operator, Session, ids, text};
@@ -74,6 +76,11 @@ pub enum RecoveryCmd {
         /// `silent_from` and `silent_until` of the plan.
         #[arg(long, requires_all = ["journal", "apply"])]
         accept_gap: bool,
+        /// Write the acts of the journal with their ids to this new file, which you
+        /// alone can read; `-` prints them. Without it the acts are counted: an id
+        /// says whose record was erased or restricted.
+        #[arg(long, value_name = "FILE", requires = "journal")]
+        plan: Option<PathBuf>,
         /// Who runs it.
         #[command(flatten)]
         operator: Operator,
@@ -95,11 +102,25 @@ pub enum RecoveryCmd {
         #[command(flatten)]
         operator: Operator,
     },
-    /// Begin the journal anew after it was lost, damaged or replaced by an older
-    /// copy: the empty directory gets a line for every act this database still
-    /// holds. The audit trail keeps who accepted that nothing says what the old
-    /// journal held beside them.
+    /// Write the acts of the journal that are owed and not done to a new file, which
+    /// you alone can read, off the database: also when the journal is damaged.
+    Owed {
+        /// The file; `-` prints them.
+        #[arg(long, value_name = "FILE")]
+        plan: PathBuf,
+        /// Who runs it.
+        #[command(flatten)]
+        operator: Operator,
+    },
+    /// Say from when to when nothing says what was withdrawn, for a database that
+    /// kept no journal yet or whose journal was lost, damaged, replaced by an older
+    /// copy or switched off. With `--apply` you accept that by name, the audit trail
+    /// keeps it, and the journal begins in the empty directory with every act this
+    /// database still holds.
     AcceptGap {
+        /// Accept it and begin the journal.
+        #[arg(long)]
+        apply: bool,
         /// Who runs it.
         #[command(flatten)]
         operator: Operator,
@@ -117,6 +138,8 @@ pub enum Why {
     NothingEnded,
     /// The act was not one of this server.
     NotOurs,
+    /// You do it by hand before you let anybody in.
+    ByHandNext,
 }
 
 impl From<Why> for Reason {
@@ -126,6 +149,7 @@ impl From<Why> for Reason {
             Why::ChangedSince => Self::ChangedSince,
             Why::NothingEnded => Self::NothingEnded,
             Why::NotOurs => Self::NotOurs,
+            Why::ByHandNext => Self::ByHandNext,
         }
     }
 }
@@ -180,8 +204,11 @@ pub async fn run(
     file: Option<&Path>,
     sets: &[(String, String)],
 ) -> anyhow::Result<()> {
-    let (asked, apply, accept_gap, operator) = match cmd {
-        RecoveryCmd::AcceptGap { operator } => return accept_gap(operator, file, sets).await,
+    let (asked, apply, (accept_gap, listed), operator) = match cmd {
+        RecoveryCmd::AcceptGap { apply, operator } => {
+            return begin_journal(*apply, operator, file, sets).await;
+        }
+        RecoveryCmd::Owed { plan, operator } => return owed(plan, operator, file, sets).await,
         RecoveryCmd::Close {
             acts,
             reason,
@@ -189,16 +216,17 @@ pub async fn run(
             operator,
         } if asked.journal => {
             let named: Vec<uuid::Uuid> = ids(&text(acts).await?)?;
-            let closed = crate::operator::run(operator, file, sets, async |session, config| {
-                let stores = journals(config, session).await?;
-                let by = session.identity();
-                let closing =
-                    session
-                        .service
-                        .close_journal_acts(by, &stores, &named, (*reason).into());
-                Ok(closing.await?)
-            })
-            .await?;
+            let closed =
+                crate::operator::run_restored(operator, file, sets, async |session, config| {
+                    let stores = journals(config, session).await?;
+                    let by = session.identity();
+                    let closing =
+                        session
+                            .service
+                            .close_journal_acts(by, &stores, &named, (*reason).into());
+                    Ok(closing.await?)
+                })
+                .await?;
             eprintln!("closed {closed} acts");
             return Ok(());
         }
@@ -210,19 +238,20 @@ pub async fn run(
         } => {
             let named: Vec<String> = ids(&text(acts).await?)?;
             let told = text(&asked.record).await?;
-            let closed = crate::operator::run(operator, file, sets, async |session, config| {
-                let source = config.audit_section();
-                let range = asked.range()?;
-                let withdrawn = Withdrawn::read(&told, source.source_id(), range.lost_at)?;
-                let closing = session.service.close_withdrawals(
-                    session.identity(),
-                    (&withdrawn, range),
-                    &named,
-                    (*reason).into(),
-                );
-                Ok(closing.await?)
-            })
-            .await?;
+            let closed =
+                crate::operator::run_restored(operator, file, sets, async |session, config| {
+                    let source = config.audit_section();
+                    let range = asked.range()?;
+                    let withdrawn = Withdrawn::read(&told, source.source_id(), range.lost_at)?;
+                    let closing = session.service.close_withdrawals(
+                        session.identity(),
+                        (&withdrawn, range),
+                        &named,
+                        (*reason).into(),
+                    );
+                    Ok(closing.await?)
+                })
+                .await?;
             eprintln!("closed {closed} acts");
             return Ok(());
         }
@@ -230,14 +259,16 @@ pub async fn run(
             asked,
             apply,
             accept_gap,
+            plan,
             operator,
-        } => (asked, apply, *accept_gap, operator),
+        } => (asked, apply, (*accept_gap, plan.as_deref()), operator),
     };
     if asked.journal {
-        return replay_journal(apply.as_deref(), accept_gap, operator, file, sets).await;
+        let how = (apply.as_deref(), accept_gap, listed);
+        return replay_journal(how, operator, file, sets).await;
     }
     let told = text(&asked.record).await?;
-    let plan = crate::operator::run(operator, file, sets, async |session, config| {
+    let plan = crate::operator::run_restored(operator, file, sets, async |session, config| {
         let range = asked.range()?;
         let withdrawn = Withdrawn::read(&told, config.audit_section().source_id(), range.lost_at)?;
         let plan = match apply {
@@ -281,7 +312,40 @@ async fn journals(config: &FerroEhrConfig, session: &Session) -> anyhow::Result<
         .context("no journal is kept: [recovery] is not set")
 }
 
-/// Prints what the restored stores owe to their journals and, with the digest
+/// The reading of a journal's acts, which name whose record was erased, restricted
+/// or kept from a use, as the audit trail keeps it: how many and no id.
+fn reading(operation: &'static str, about: String) -> Act {
+    Act {
+        operation,
+        action: EventActionCode::Read,
+        object: ObjectClass::ApplicationActivity,
+        object_id: Some(about),
+    }
+}
+
+/// Writes `text`, which holds ids, to the new file `to` that its owner alone reads,
+/// or prints it for `-`.
+#[expect(
+    clippy::print_stdout,
+    reason = "the subcommand's PURPOSE is console output (.claude/rules/reliability.md §tools)"
+)]
+fn listed(to: &Path, text: &str) -> anyhow::Result<()> {
+    use std::io::Write as _;
+    if to == Path::new("-") {
+        println!("{text}");
+        return Ok(());
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options
+        .open(to)
+        .and_then(|mut file| writeln!(file, "{text}"))
+        .with_context(|| format!("writing {}", to.display()))
+}
+
+/// Prints how much the restored stores owe to their journals and, with the digest
 /// of that plan, does it.
 #[expect(
     clippy::print_stdout,
@@ -289,17 +353,26 @@ async fn journals(config: &FerroEhrConfig, session: &Session) -> anyhow::Result<
     reason = "the subcommand's PURPOSE is console output (.claude/rules/reliability.md §tools)"
 )]
 async fn replay_journal(
-    apply: Option<&str>,
-    accept_gap: bool,
+    (apply, accept_gap, to): (Option<&str>, bool, Option<&Path>),
     operator: &Operator,
     file: Option<&Path>,
     sets: &[(String, String)],
 ) -> anyhow::Result<()> {
-    let plan: JournalPlan = crate::operator::run(operator, file, sets, async |session, config| {
+    #[derive(serde::Serialize)]
+    struct Counted<'a> {
+        stores: Vec<StoreCount<'a>>,
+    }
+    let plan = crate::operator::run_restored(operator, file, sets, async |session, config| {
         let stores = journals(config, session).await?;
         let service = &session.service;
         let plan = match apply {
-            None => service.journal_plan(&stores).await?,
+            None => {
+                let about = format!("journal:{}", if to.is_some() { "acts" } else { "counts" });
+                let planning = service.journal_plan(&stores);
+                session
+                    .act(reading("admin_journal_plan", about), planning)
+                    .await?
+            }
             Some(digest) => {
                 // A grant is a policy party, which an administrator alone ends.
                 let roles = vec![config.authz.rbac.admin_role.clone()];
@@ -308,7 +381,13 @@ async fn replay_journal(
                 with_roles(roles, Box::pin(applying)).await?
             }
         };
-        println!("{}", named(plan.digest()?, &plan)?);
+        if let Some(to) = to {
+            listed(to, &named(plan.digest()?, &plan)?)?;
+        }
+        if to != Some(Path::new("-")) {
+            let stores = plan.counted();
+            println!("{}", named(plan.digest()?, &Counted { stores })?);
+        }
         Ok(plan)
     })
     .await?;
@@ -319,39 +398,91 @@ async fn replay_journal(
     let left = plan.left();
     anyhow::ensure!(
         left == 0,
-        "the server does not serve yet: {left} acts are left. Do each by hand and close it with \
-         `ferroehr recovery close --journal --acts FILE --reason REASON --operator NAME`, or run \
-         this again without --apply for a new plan"
+        "the server does not serve yet: {left} acts are left. Write them to a file with `ferroehr \
+         recovery owed --plan FILE --operator NAME`, do each by hand and close it with `ferroehr \
+         recovery close --journal --acts FILE --reason REASON --operator NAME`, or run this again \
+         without --apply for a new plan"
     );
-    eprintln!("everything the journal holds is in force: the server can start");
+    for store in &plan.stores {
+        let until = store.journal_until.as_deref().unwrap_or("its beginning");
+        eprintln!(
+            "{}: everything the journal holds is in force. It ends at {until}: when the server ran \
+             after that, the journal is an older copy and lacks what was withdrawn since",
+            store.store
+        );
+    }
+    eprintln!("the server can start");
     Ok(())
 }
 
-/// Begins the journal of each store anew that has lost its own.
-#[expect(
-    clippy::print_stderr,
-    reason = "the subcommand's PURPOSE is console output (.claude/rules/reliability.md §tools)"
-)]
-async fn accept_gap(
+/// Writes the acts the stores owe to `to`, off the stores alone.
+async fn owed(
+    to: &Path,
     operator: &Operator,
     file: Option<&Path>,
     sets: &[(String, String)],
 ) -> anyhow::Result<()> {
-    crate::operator::run(operator, file, sets, async |session, config| {
+    crate::operator::run_restored(operator, file, sets, async |session, config| {
+        let mut lines = Vec::new();
         for store in journals(config, session).await? {
-            if store.standing().await? == Standing::Even {
+            for (id, kind, ehr_id, object_id) in store.owing().await? {
+                let named =
+                    |id: Option<uuid::Uuid>| id.map_or_else(String::new, |id| id.to_string());
+                let (ehr, object) = (named(ehr_id), named(object_id));
+                lines.push(format!("{id}\t{}\t{kind}\t{ehr}\t{object}", store.name()));
+            }
+        }
+        let about = format!("journal:{}", lines.len());
+        let read = async { Ok::<_, ferroehr::error::ServiceError>(()) };
+        session
+            .act(reading("admin_journal_owed", about), read)
+            .await?;
+        listed(to, &lines.join("\n"))
+    })
+    .await
+}
+
+/// Says what no journal can say of each store and, to `apply`, begins its journal.
+#[expect(
+    clippy::print_stderr,
+    reason = "the subcommand's PURPOSE is console output (.claude/rules/reliability.md §tools)"
+)]
+async fn begin_journal(
+    apply: bool,
+    operator: &Operator,
+    file: Option<&Path>,
+    sets: &[(String, String)],
+) -> anyhow::Result<()> {
+    crate::operator::run_restored(operator, file, sets, async |session, config| {
+        for store in journals(config, session).await? {
+            store.begin().await?;
+            let standing = store.standing().await?;
+            if standing == Standing::Even {
                 eprintln!("{}: the journal is whole and stays", store.name());
                 continue;
             }
-            let service = &session.service;
-            let beginning = service.begin_journal_anew(session.identity(), &store);
-            let lines = beginning.await?;
+            let from = Store::silent_from(standing).map_err(|_e| {
+                anyhow::anyhow!("no gap is accepted here: {}", store.told(standing))
+            })?;
+            let from = from.map_or_else(|| "its beginning".to_owned(), |from| from.to_string());
             eprintln!(
-                "{}: the journal begins anew with {lines} lines. When this database was restored, \
-                 what was withdrawn after its backup is in none of them: ask the audit repository \
-                 before you start the server",
+                "{}: nothing says what was withdrawn from {from} until now. When this database was \
+                 restored, what was withdrawn after its backup is not in force: ask the audit \
+                 repository before you start the server",
                 store.name()
             );
+            if apply {
+                let beginning = session
+                    .service
+                    .begin_journal_anew(session.identity(), &store);
+                let lines = beginning.await?;
+                eprintln!(
+                    "{}: accepted; the journal begins with {lines} lines",
+                    store.name()
+                );
+            } else {
+                eprintln!("nothing is changed: run this again with --apply to accept that");
+            }
         }
         Ok(())
     })
