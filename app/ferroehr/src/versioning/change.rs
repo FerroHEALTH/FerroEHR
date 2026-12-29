@@ -201,9 +201,8 @@ impl Committed {
 /// stores (`AUDIT_DETAILS.Change_type_valid`, RM common master04 §Audit
 /// Details), so the series survives terminology display-text changes.
 pub(crate) fn meter_committed(committed: &Committed) {
-    let grown = &crate::db::parent_statistics::COMMITTED;
+    crate::db::parent_statistics::COMMITTED.count_of(committed.kind);
     if committed.kind == Kind::Composition {
-        grown.count_composition();
         crate::telemetry::metrics::metrics()
             .compositions_committed
             .add(
@@ -213,8 +212,6 @@ pub(crate) fn meter_committed(committed: &Committed) {
                     committed.change_type.clone(),
                 )],
             );
-    } else {
-        grown.count();
     }
 }
 

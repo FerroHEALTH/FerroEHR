@@ -50,6 +50,7 @@ use tokio::sync::Notify;
 use crate::db::DbError;
 use crate::db::acquire::acquire;
 use crate::db::domain::{Domain, DomainPools};
+use crate::versioning::Kind;
 
 /// The stores whose partitioned parents the AQL and storage statements join.
 pub const STORES: [Domain; 2] = [Domain::Clinical, Domain::Party];
@@ -107,6 +108,16 @@ impl Growth {
     pub fn count_composition(&self) {
         self.reach(&self.compositions);
         self.count();
+    }
+
+    /// Counts one committed version of `kind`: a composition for both counts, any other
+    /// for the versions alone.
+    pub(crate) fn count_of(&self, kind: Kind) {
+        if kind == Kind::Composition {
+            self.count_composition();
+        } else {
+            self.count();
+        }
     }
 
     /// The compositions committed.

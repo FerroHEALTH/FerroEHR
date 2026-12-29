@@ -13,7 +13,8 @@
 //! … JOIN LATERAL (<its EHR>) … ORDER BY "n1"."context_start" … LIMIT …`.
 //!
 //! The head, the version and the EHR stand behind an `OFFSET 0` fence and name the
-//! item before them, so PostgreSQL joins them in this order alone. As one flat join
+//! item before them in their own `WHERE` (the join itself says `true`), so PostgreSQL
+//! joins them in this order alone. As one flat join
 //! it chose the order by its estimate of the joined heads and versions, and under
 //! statistics older than the store it read every version for a page of ten. The
 //! roots stand beside the `LIMIT` with no fence: PostgreSQL plans a fenced item of
@@ -89,11 +90,6 @@ pub(super) struct Walk {
     pub(super) version: String,
 }
 
-/// The condition of an item whose own `WHERE` names the item before it.
-fn joined() -> Expr {
-    Expr::cust("true")
-}
-
 impl Builder<'_> {
     /// Emits the walk of the roots `source`, a `COMPOSITION`, as the node alias
     /// `root`, and the head and version rows `v` of each.
@@ -122,7 +118,7 @@ impl Builder<'_> {
             .and_where(Expr::col(VoHead::TrunkHeadContentKey).eq(col(&root, Node::SysVersion)))
             .offset(0);
         self.q
-            .join_lateral(JoinType::Join, head, iden(&h), joined());
+            .join_lateral(JoinType::Join, head, iden(&h), Expr::cust("true"));
 
         let mut version = Query::select();
         version
@@ -133,7 +129,7 @@ impl Builder<'_> {
             .and_where(Expr::col(VersionRow::SysVersion).eq(col(&h, VoHead::TrunkHeadSysVersion)))
             .offset(0);
         self.q
-            .join_lateral(JoinType::Join, version, iden(v), joined())
+            .join_lateral(JoinType::Join, version, iden(v), Expr::cust("true"))
             .and_where(col(v, VersionRow::Kind).is_in(type_literals(&source.rm_type)?));
         self.joined_heads.insert(h);
         self.newest = Some(Walk {
@@ -150,6 +146,7 @@ impl Builder<'_> {
             .from(Ehr::Table)
             .and_where(Expr::col(Ehr::Id).eq(col(v, VersionRow::EhrId)))
             .offset(0);
-        self.q.join_lateral(JoinType::Join, ehr, iden(e), joined());
+        self.q
+            .join_lateral(JoinType::Join, ehr, iden(e), Expr::cust("true"));
     }
 }
