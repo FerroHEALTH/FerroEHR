@@ -11,23 +11,29 @@
 //! router over a real `PostgreSQL` 18. No openEHR spec governs who reads an
 //! access log or tags what: our own design.
 
+use ferroehr::ids::VoId;
 use ferroehr::policy_register::Register;
+use ferroehr::service::demographic::types::PartyKind;
 use http::StatusCode;
 use serde_json::{Value, json};
 
 use crate::access_evaluator_http::{directive, naming};
 use crate::access_log_reads_http::{
-    BASIC_CHILD, BASIC_PARENT, Fixture, entries, fixture, get, log_of, root, stored,
-    token_with_role,
+    BASIC_CHILD, BASIC_PARENT, BASIC_STAFF, Fixture, STAFF, entries, fixture, get, log_of, root,
+    stored, token_with_role,
 };
 use crate::basic_person_scopes_http::{
     NOT_SUBJECT, PATIENT, READ, UNRECORDED, asked, assert_refused, hold, sent, set_access,
 };
 use crate::common::{self, BASE, EXT, FHIR};
-use crate::portal_representatives_http::{PARENT, child, interval, record, representation};
+use crate::hospital::world::coded_in;
+use crate::party_binding_http::{person, uid, vo, write};
+use crate::portal_representatives_http::{
+    PARENT, PORTAL, child, ehr_naming, interval, record, representation,
+};
 
 /// The object id of the version `uid`.
-fn object(uid: &str) -> &str {
+pub(crate) fn object(uid: &str) -> &str {
     uid.split("::").next().expect("an object id")
 }
 
@@ -141,12 +147,12 @@ fn ungranted(entry: &Value) -> bool {
 }
 
 /// A record of which the child keeps one composition from the parent.
-struct Kept {
-    fx: Fixture,
+pub(crate) struct Kept {
+    pub(crate) fx: Fixture,
     /// The composition both read.
-    open: String,
+    pub(crate) open: String,
     /// The one the child keeps from the parent.
-    own: String,
+    pub(crate) own: String,
     /// The CONTRIBUTION of each.
     contributions: [String; 2],
     /// The child's `EHR_ACCESS` object.
@@ -155,7 +161,7 @@ struct Kept {
 
 /// The child restricts one of two compositions a professional wrote and read,
 /// and the parent then asks for both and for one that never was.
-async fn kept() -> Kept {
+pub(crate) async fn kept() -> Kept {
     let fx = prepared().await;
     let open = inserted(&fx, &fx.ehr).await;
     let own = inserted(&fx, &fx.ehr).await;
@@ -171,7 +177,7 @@ async fn kept() -> Kept {
     let id = ferroehr::ids::EhrId(fx.ehr.parse().expect("an EHR id"));
     let versions = fx.svc.ehr_access_versions(id).await.expect("the versions");
     let (settings, _) = versions.first().expect("a version");
-    let settings = object(&settings.to_string()).to_owned();
+    let settings = object(settings).to_owned();
 
     let read = |uid: &str| format!("{BASE}/ehr/{}/composition/{}", fx.ehr, object(uid));
     let never = uuid::Uuid::now_v7().to_string();
@@ -185,6 +191,9 @@ async fn kept() -> Kept {
     }
     let (status, body) = asked(&fx, &read(&own), BASIC_CHILD).await;
     assert_eq!(status, StatusCode::OK, "the child reads it: {body}");
+    let both = listed(&fx, "root").await;
+    assert_eq!(both.len(), 2, "the administrator queries both: {both:?}");
+    stored(&fx.pool, 1, |entry| entry["query"]["rows"] == json!(2)).await;
     stored(&fx.pool, 1, |entry| {
         ungranted(entry) && entry["accessor"]["kind"]["value"] == json!("representative")
     })
@@ -219,6 +228,7 @@ async fn the_directives_of_a_record_hold_in_its_log() {
         }
         for entry in entries(&page) {
             assert!(entry.get("authorisations").is_none(), "{entry}");
+            assert!(entry["query"].get("rows").is_none(), "{entry}");
             assert!(
                 !ungranted(entry) || entry.get("items").is_some(),
                 "an access that was not granted names what it asked for: {entry}"
@@ -238,6 +248,8 @@ async fn the_directives_of_a_record_hold_in_its_log() {
             assert!(text.contains(shown), "{shown} is shown: {page}");
         }
         assert!(entries(&page).into_iter().any(ungranted), "{page}");
+        let counted = |entry: &Value| entry["query"]["rows"] == json!(2);
+        assert!(entries(&page).into_iter().any(counted), "{page}");
     }
 }
 
@@ -253,6 +265,7 @@ async fn no_query_of_the_log_tells_of_what_is_left_out() {
         format!("l/items/version_id/value = '{}'", kept.own),
         "l/action/value = 'read' AND EXISTS l/authorisations/kind".to_owned(),
         "l/outcome/result/value = 'refused'".to_owned(),
+        "l/query/rows = 2".to_owned(),
     ] {
         let page = log(fx, &parent, Some(&condition)).await;
         assert!(entries(&page).is_empty(), "{condition}: {page}");
@@ -474,7 +487,7 @@ async fn a_delegation_of_a_part_holds_in_every_read() {
     assert_eq!(status, StatusCode::OK, "{body}");
     let answer = asked(&fx, &read(&rest), BASIC_PARENT).await;
     assert_refused(&answer, "refused-consent-denied", "the rest");
-    assert_eq!(listed(&fx, BASIC_PARENT).await, [part.clone()]);
+    assert_eq!(listed(&fx, BASIC_PARENT).await, std::slice::from_ref(&part));
     let mut both = vec![part.clone(), rest.clone()];
     both.sort_unstable();
     assert_eq!(listed(&fx, BASIC_CHILD).await, both);
@@ -512,6 +525,81 @@ async fn a_parent_of_two_children_reaches_the_one_a_request_names() {
             assert_eq!(page["rows"], json!([[named]]), "{uri} {header:?}");
         }
     }
+}
+
+/// A person with two records, as after a merge at the patient index, and who
+/// represents them reach both, each request the one it names, and a directive
+/// of the one holds in that one.
+#[tokio::test]
+async fn a_person_with_two_records_reaches_the_one_a_request_names() {
+    let fx = prepared().await;
+    let (two, first, second) = two_records(&fx).await;
+    hold(&fx, two, PATIENT, None).await;
+    record(&fx.svc, &representation(fx.parent, two, "254", None)).await;
+    let held = [inserted(&fx, &first).await, inserted(&fx, &second).await];
+    let aql = urlencoding::encode("SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c");
+    for user in [BASIC_STAFF, BASIC_PARENT] {
+        let credential = common::basic_credential(user);
+        for (ehr, its, other) in [(&first, &held[0], &held[1]), (&second, &held[1], &held[0])] {
+            let uri = format!("{BASE}/query/aql?ehr_id={ehr}&q={aql}");
+            let (status, page) = get(&fx.app, &uri, &credential).await;
+            assert_eq!(status, StatusCode::OK, "{user}: {page}");
+            assert_eq!(page["rows"], json!([[its]]), "{user}: {ehr}");
+            let uri = format!("{BASE}/ehr/{ehr}/composition/{other}");
+            let (status, body) = asked(&fx, &uri, user).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{user}: {body}");
+            let (status, page) = get(&fx.app, &log_of(ehr, None), &credential).await;
+            assert_eq!(status, StatusCode::OK, "{user}: {page}");
+            let page = page.to_string();
+            assert!(page.contains(object(its)), "{user}: {page}");
+            assert!(!page.contains(object(other)), "{user}: {page}");
+        }
+        let elsewhere = format!("{BASE}/ehr/{}", fx.elsewhere);
+        let (status, body) = asked(&fx, &elsewhere, user).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{user}: {body}");
+    }
+
+    let restriction = json!({ "applies_to": naming(fx.parent.0), "data": only(object(&held[1])) });
+    let settings = common::directive_settings(&[directive("restriction", "deny", &restriction)]);
+    let (status, body) = set_access(&fx, BASIC_STAFF, &second, &settings).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let parent = common::basic_credential(BASIC_PARENT);
+    for (ehr, uid, expected) in [
+        (&first, &held[0], StatusCode::OK),
+        (&second, &held[1], StatusCode::NOT_FOUND),
+    ] {
+        let uri = format!("{BASE}/ehr/{ehr}/composition/{uid}");
+        let (status, body) = asked(&fx, &uri, BASIC_PARENT).await;
+        assert_eq!(status, expected, "{ehr}: {body}");
+        let (status, page) = get(&fx.app, &log_of(ehr, None), &parent).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        let shown = page.to_string().contains(object(uid));
+        assert_eq!(shown, expected == StatusCode::OK, "{ehr}: {page}");
+    }
+}
+
+/// The `PERSON` of [`BASIC_STAFF`], who declares a second record subject, and the
+/// EHR of each.
+async fn two_records(fx: &Fixture) -> (VoId, String, String) {
+    let mut body = person(PORTAL, STAFF);
+    let declared = json!({ "_type": "ELEMENT", "archetype_node_id": "at0036",
+        "name": coded_in("openehr_access", "record_subject"),
+        "value": { "_type": "DV_IDENTIFIER", "issuer": common::TEST_SUBJECTS,
+            "id": "second-record", "type": "PI" } });
+    let details = body["details"]["items"].as_array_mut();
+    details.expect("the details").push(declared);
+    let request = write(&body, "532", None);
+    let created = Box::pin(fx.svc.party_create(PartyKind::Person, request)).await;
+    let two = vo(&uid(&created.expect("the PERSON commits")));
+    let first = ehr_naming(&fx.svc, two).await;
+    let request = common::req("POST", format!("{BASE}/ehr"))
+        .auth(&root())
+        .accept("application/json")
+        .json(common::subject_status("second-record"))
+        .build();
+    let (status, headers, text) = common::send(&fx.app, request).await;
+    assert_eq!(status, StatusCode::CREATED, "{text}");
+    (two, first, common::etag_uid(&headers))
 }
 
 /// A composition held from the person (EHDS Art. 3(3)) is held from both, in

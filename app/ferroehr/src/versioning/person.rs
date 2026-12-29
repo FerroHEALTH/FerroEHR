@@ -108,8 +108,8 @@ fn marks_the_person(committer: Option<&str>) -> bool {
 ///
 /// An `ITEM_TAG` is information related to its target (EHDS Art. 5,
 /// `docs/law/eu/ehds/text.html`) and names no author (RM common
-/// `UML/classes/org.openehr.rm.common.item_tag.adoc`), so a person's would read as
-/// a professional's. No openEHR spec governs who may tag what: our own design.
+/// `UML/classes/org.openehr.rm.common.item_tag.adoc`), so a person's beside it would
+/// not be "clearly distinguishable", and a `PUT` replaces the whole list. No openEHR spec governs who may tag what: our own design.
 ///
 /// # Errors
 /// [`ServiceError::Restricted`] (`403`) when a person or their representative

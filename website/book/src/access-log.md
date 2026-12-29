@@ -366,9 +366,14 @@ entry, so a reviewer who does not know the EHR cannot find it.
   as they read the record itself. The log leaves out, in every query and on every
   page: an entry that names an object or a contribution the directives keep from
   them, or one the store no longer holds; an entry about the `EHR_ACCESS`; and an
-  access that was not granted and names no object. No entry shows its
-  `authorisations` to them, since those name the directives. The person's own log
-  holds all of it.
+  access that was not granted and names no object. No entry shows them its
+  `authorisations`, the number of rows a query answered, or the categories and
+  origins of an item that names no single object, such as a query's: each could
+  tell that the record holds more than they may read. They do read who accessed
+  what, when and for which purpose, an emergency access included (EHDS Art. 9(1)
+  and (2)). The stated reason is in the person's own log, which holds all of it.
+  The server reads the log for them from the newest entry asked for until the page
+  is full, so a page deep in the log costs more than the first.
 - The **full view**, each record in its ITS-JSON form, goes to
   a reviewer: a caller the admin class admits (`admin_role` under RBAC).
 - Every other caller is refused with `403`. The log has its own access

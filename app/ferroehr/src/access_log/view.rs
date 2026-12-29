@@ -15,8 +15,8 @@
 //! reason and the text that names what decided it: EHDS Art. 9(2) names who,
 //! when and which data, and no reason. An entry about data
 //! held from the person under Art. 3(3) is left out of the subject view until
-//! the hold ends, and a representative is shown no ground, since the grounds name
-//! the directives of the record. Where the controller's `ACCESS_POLICY` declares an Art.
+//! the hold ends, and a representative is not shown what could tell of data the
+//! person keeps from them ([`LogReader::left_out`]). Where the controller's `ACCESS_POLICY` declares an Art.
 //! 9(3) restriction, the subject view of an entry whose accessor is of a kind
 //! it names withholds the accessor attributes it names (#5570); the full entry
 //! is unchanged. No openEHR spec governs the access log: our own design.
@@ -55,10 +55,16 @@ const OUTCOME_WITHHELD: [&str; 2] = ["reason", "description"];
 const QUERY_WITHHELD: [&str; 2] = ["text", "text_digest"];
 /// The members of each item's `ACCESS_ORIGIN` the subject view leaves out.
 const ORIGIN_WITHHELD: [&str; 1] = ["endpoint"];
-/// The members of the entry a representative is not shown beside those: a ground
-/// names the `EHR_ACCESS` version and the directive an access rested on, which are
-/// the person's own choices.
-const REPRESENTATIVE_WITHHELD: [&str; 1] = ["authorisations"];
+/// The members of the entry a representative is not shown beside those: the grounds,
+/// one for each directive that admitted an access or was lifted for it, with the
+/// accessor's words on why. The purposes tell of an emergency without them.
+const GROUNDS: [&str; 1] = ["authorisations"];
+/// The members of the query a representative is not shown beside those: how many
+/// rows it answered, what they may not read among them.
+const QUERY_COUNT: [&str; 1] = ["rows"];
+/// The members of an item a representative is not shown where the item names more
+/// than one object they read ([`names_one_object`]): a summary of all of it.
+const ITEM_SUMMARY: [&str; 2] = ["categories", "origins"];
 
 /// The refusal of a caller who is neither the person nor a reviewer.
 pub const LOG_REFUSED: &str = "the access log is read by its subject, their representative, or a \
@@ -125,8 +131,8 @@ impl LogStanding {
 /// `record` as `reader` reads it, `None` when it is not served to them.
 ///
 /// A reviewer reads the full ITS-JSON record, the person the subject view of an entry
-/// under `restrictions`, and their representative that view without the grounds; a
-/// tombstone is served to the reviewer alone.
+/// under `restrictions`, and their representative that view without what
+/// [`LogReader::left_out`] names; a tombstone is served to the reviewer alone.
 ///
 /// # Errors
 /// The serialisation error when the record has no JSON form.
@@ -141,8 +147,16 @@ pub fn view_of(
             subject_view(entry, restrictions).map(Some)
         }
         (AccessLogRecord::AccessLogEntry(entry), LogReader::Representative) => {
+            let left_out = |at: &[&str]| reader.left_out(at, names_one_object(entry));
             let mut view = subject_view(entry, restrictions)?;
-            remove(&mut view, &REPRESENTATIVE_WITHHELD);
+            remove(&mut view, left_out(&[]));
+            if let Some(query) = view.get_mut("query") {
+                remove(query, left_out(&["query"]));
+            }
+            let items = view.get_mut("items").and_then(Value::as_array_mut);
+            for item in items.into_iter().flatten() {
+                remove(item, left_out(&["items"]));
+            }
             Ok(Some(view))
         }
         (AccessLogRecord::AccessLogTombstone(_), _) => Ok(None),
@@ -154,25 +168,48 @@ impl LogReader {
     /// the attribute path `path` of an entry reaches ([`subject_withholds`]).
     #[must_use]
     pub fn is_denied(self, path: &[&str], restrictions: &Restrictions) -> bool {
-        let of_grounds = path
-            .first()
-            .is_some_and(|member| REPRESENTATIVE_WITHHELD.contains(member));
-        match self {
-            Self::Reviewer => false,
-            Self::Person => subject_withholds(path, restrictions),
-            Self::Representative => of_grounds || subject_withholds(path, restrictions),
-        }
+        // NOTE: our own design, a member left out of some entries is left out of every condition,
+        // which cannot tell the entries apart without reading it.
+        let left_out = (0..path.len()).any(|depth| {
+            let (at, below) = path.split_at(depth);
+            below
+                .first()
+                .is_some_and(|member| self.left_out(at, false).contains(member))
+        });
+        self != Self::Reviewer && (left_out || subject_withholds(path, restrictions))
     }
 
-    /// The members of the entry left out for this reader beside those of the
-    /// subject view ([`subject_removals`]).
+    /// The members left out for this reader of the value at `at`, beside those of
+    /// the subject view ([`subject_removals`]), in an entry whose items each name
+    /// one object when `one_object`.
+    ///
+    /// EHDS Art. 9(2) asks for who accessed, when and which data
+    /// (`docs/law/eu/ehds/text.html`), and Art. 9(1) for an emergency access
+    /// too: each stays. What goes could tell a representative of data the
+    /// directives of the record keep from them, and it goes from every record
+    /// alike, since one left out for some would tell which.
     #[must_use]
-    pub const fn left_out(self) -> &'static [&'static str] {
-        match self {
-            Self::Reviewer | Self::Person => &[],
-            Self::Representative => &REPRESENTATIVE_WITHHELD,
+    pub fn left_out(self, at: &[&str], one_object: bool) -> &'static [&'static str] {
+        match (self, at) {
+            (Self::Representative, []) => &GROUNDS,
+            (Self::Representative, ["query"]) => &QUERY_COUNT,
+            (Self::Representative, ["items"]) if !one_object => &ITEM_SUMMARY,
+            _ => &[],
         }
     }
+}
+
+/// Whether each item of `entry` names one version, COMPOSITION or FOLDER, whose
+/// categories and origins are then its own; those of a query, an extract, a
+/// CONTRIBUTION or the record sum up every object it holds.
+#[must_use]
+pub fn names_one_object(entry: &AccessLogEntry) -> bool {
+    let items = entry.items.as_deref().unwrap_or_default();
+    items.iter().all(|item| {
+        item.version_id.is_some()
+            || matches!(&item.object, Some(ObjectRef::ObjectRef(object))
+                if matches!(object.r#type.as_str(), "COMPOSITION" | "FOLDER"))
+    })
 }
 
 /// Whether the subject view under `restrictions` may leave out what the
@@ -414,6 +451,61 @@ mod tests {
             );
         }
     }
+
+    /// A representative is not shown what could tell of data kept from them, and is
+    /// shown who accessed what, when and for which purpose.
+    #[test]
+    fn a_representative_reads_no_summary_of_what_an_access_held() {
+        let view = |entry: &Value| {
+            let entry = serde_json::from_value(entry.clone()).expect("the entry reads");
+            let record = AccessLogRecord::AccessLogEntry(entry);
+            view_of(&record, LogReader::Representative, &Restrictions::default())
+                .expect("a JSON form")
+                .expect("an entry is served")
+        };
+        let mut one = serde_json::to_value(entry()).expect("a JSON form");
+        one["items"][0]["categories"] = serde_json::json!([one["action"].clone()]);
+        one["query"] = serde_json::json!({ "_type": "ACCESS_QUERY", "rows": 2 });
+        let shown = view(&one);
+        for member in ["accessor", "time_recorded", "items", "purposes"] {
+            assert!(shown.get(member).is_some(), "{member}: {shown}");
+        }
+        assert!(shown.get("authorisations").is_none(), "{shown}");
+        assert!(shown["query"].get("rows").is_none(), "{shown}");
+        for member in ["categories", "origins"] {
+            assert!(shown["items"][0].get(member).is_some(), "{member}: {shown}");
+        }
+        let item = crate::access_log::entry::read_item("EHR", EHR, true);
+        let mut whole = one.clone();
+        for (member, value) in serde_json::to_value(item)
+            .expect("JSON")
+            .as_object()
+            .expect("an item")
+        {
+            whole["items"][0][member] = value.clone();
+        }
+        whole["items"][0]
+            .as_object_mut()
+            .expect("an item")
+            .remove("version_id");
+        let shown = view(&whole);
+        for member in ["categories", "origins"] {
+            assert!(shown["items"][0].get(member).is_none(), "{member}: {shown}");
+        }
+        for path in [
+            &["authorisations", "reason"][..],
+            &["query", "rows"],
+            &["items", "categories", "value"],
+            &["items", "origins", "system_id", "value"],
+        ] {
+            let none = Restrictions::default();
+            assert!(LogReader::Representative.is_denied(path, &none), "{path:?}");
+            assert!(!LogReader::Person.is_denied(path, &none), "{path:?}");
+        }
+    }
+
+    /// The EHR an item of the record itself names.
+    const EHR: &str = "7d44b88c-4199-4bad-97dc-d78268e01398";
 
     #[test]
     fn a_refusal_is_told_without_its_reason() {

@@ -22,8 +22,10 @@ use jiff::Timestamp;
 
 use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
 use openehr_its::rest::stored_query::QualifiedQueryName;
+use openehr_rm::draft::access_log::access_log::access_log_entry::AccessLogEntry;
 use openehr_rm::draft::access_log::access_log::access_log_record::AccessLogRecord;
 
+use crate::access_log::store::AccessLogStore;
 use crate::access_log::view::{
     LOG_REFUSED, LogReader, LogStanding, OwnLog, Restrictions, withheld,
 };
@@ -46,6 +48,31 @@ use crate::service::query::request::{AqlQueryRequest, LogRead, QueryOutcome};
 use super::budget::{apply_result_ceiling, compose_paging};
 use super::execute::Failure;
 use super::result_set::{result_set_json, substitute_params};
+
+/// A record of the log, and the place of the element its row reads of each list the
+/// statement opened.
+type LogRow = (AccessLogRecord, Vec<Option<i64>>);
+
+/// The fewest records the first window reads of a page that is cut from what its
+/// reader is shown.
+const FIRST_WINDOW: i64 = 100;
+
+/// How many times the records of a window the next one reads, so that a page reads
+/// the log in few statements, and few records past those it needs.
+const WINDOW_GROWTH: i64 = 4;
+
+/// The records the first window reads for a page that ends at the entry `end`.
+fn first_window(end: i64) -> i64 {
+    end.saturating_mul(2).max(FIRST_WINDOW)
+}
+
+/// The entry of a record, `None` for a tombstone.
+const fn entry_of((record, _): &LogRow) -> Option<&AccessLogEntry> {
+    match record {
+        AccessLogRecord::AccessLogEntry(entry) => Some(entry),
+        AccessLogRecord::AccessLogTombstone(_) => None,
+    }
+}
 
 impl FerroEhrService {
     /// Run the access-log query `plan`, written as `aql`, for the caller
@@ -90,58 +117,55 @@ impl FerroEhrService {
         } else {
             None
         };
-        // NOTE: EHDS Art. 3(3) and 4(2), while a hold is in force and for a representative every entry
-        // the query selects is read, so the page is cut from what the reader is shown.
+        let restrictions = Restrictions::of(self.access_policy().in_force().policy.as_deref());
+        let lists = elements::selected(plan, reader, &restrictions);
+        // NOTE: EHDS Art. 3(3) and 4(2), while a hold is in force and for a representative the page
+        // is cut from what the reader is shown.
         let cut_later = holds.is_some() || reader == LogReader::Representative;
-        let window = if cut_later {
-            (None, None)
+        let page_end = limit.map(|limit| limit.saturating_add(offset.unwrap_or(0)));
+        let mut window = if cut_later {
+            (page_end.map(first_window), None)
         } else {
             (limit, offset)
         };
-        let restrictions = Restrictions::of(self.access_policy().in_force().policy.as_deref());
-        let scope = LogScope {
-            reader,
-            restrictions: &restrictions,
-            ehrs: &ehrs,
-            person,
-            limit: window.0,
-            offset: window.1,
+        let mut entries = loop {
+            let scope = LogScope {
+                reader,
+                restrictions: &restrictions,
+                ehrs: &ehrs,
+                person,
+                limit: window.0,
+                offset: window.1,
+            };
+            let (mut entries, read) = self
+                .log_entries(&log, (aql, plan, params), &scope, lists.len())
+                .await?;
+            if !cut_later {
+                bounds.refuse_past_ceiling(read)?;
+                break entries;
+            }
+            if let Some(holds) = &holds {
+                entries
+                    .retain(|row| entry_of(row).is_some_and(|entry| !withheld(entry, holds, now)));
+            }
+            if reader == LogReader::Representative {
+                let readable = self
+                    .readable_of_log(&ehrs, entries.iter().filter_map(entry_of))
+                    .await
+                    .map_err(Failure::analysis)?;
+                entries.retain(|row| entry_of(row).is_some_and(|entry| readable.shows(entry)));
+            }
+            let shown = i64::try_from(entries.len()).unwrap_or(i64::MAX);
+            match (window.0, page_end) {
+                // Each window begins at the first entry, so the page is cut from one reading.
+                (Some(asked), Some(end))
+                    if i64::try_from(read).is_ok_and(|read| read >= asked) && shown < end =>
+                {
+                    window.0 = Some(asked.saturating_mul(WINDOW_GROWTH));
+                }
+                _ => break entries,
+            }
         };
-        let (sql, values) = shaped_statement(aql, plan, params, &scope).map_err(Failure::plan)?;
-        let lists = elements::selected(plan, reader, &restrictions);
-        let places: Vec<String> = (0..lists.len()).map(elements::place_column).collect();
-        let run = log.select(sql, values, &places);
-        let records = self
-            .within_budget(run)
-            .await?
-            .map_err(|error| Failure::analysis(ServiceError::internal(LOG_STORE, error)))?;
-        if !cut_later {
-            bounds.refuse_past_ceiling(records.len())?;
-        }
-        let mut entries: Vec<(AccessLogRecord, Vec<Option<i64>>)> = records
-            .into_iter()
-            .filter(|(record, _)| matches!(record, AccessLogRecord::AccessLogEntry(_)))
-            .collect();
-        if let Some(holds) = &holds {
-            entries.retain(|(record, _)| match record {
-                AccessLogRecord::AccessLogEntry(entry) => !withheld(entry, holds, now),
-                AccessLogRecord::AccessLogTombstone(_) => false,
-            });
-        }
-        if reader == LogReader::Representative {
-            let named = entries.iter().filter_map(|(record, _)| match record {
-                AccessLogRecord::AccessLogEntry(entry) => Some(entry),
-                AccessLogRecord::AccessLogTombstone(_) => None,
-            });
-            let readable = self
-                .readable_of_log(&ehrs, named)
-                .await
-                .map_err(Failure::analysis)?;
-            entries.retain(|(record, _)| match record {
-                AccessLogRecord::AccessLogEntry(entry) => readable.shows(entry),
-                AccessLogRecord::AccessLogTombstone(_) => false,
-            });
-        }
         if cut_later {
             let skip = offset.and_then(|o| usize::try_from(o).ok()).unwrap_or(0);
             let take = limit
@@ -170,6 +194,31 @@ impl FerroEhrService {
         outcome.served_rows = served_rows;
         outcome.log_read = Some(log_read);
         Ok(outcome)
+    }
+
+    /// The entries the statement of the `query` (its text, its plan and its values)
+    /// selects for `scope`, each with the places of the elements its row reads of
+    /// the `lists` lists the statement opened, and how many records it read.
+    ///
+    /// # Errors
+    /// The refusals of the statement, the timeout of the query budget and the store's
+    /// failure.
+    async fn log_entries(
+        &self,
+        log: &AccessLogStore,
+        (aql, plan, params): (&str, &LogPlan, &Params),
+        scope: &LogScope<'_>,
+        lists: usize,
+    ) -> Result<(Vec<LogRow>, usize), Failure> {
+        let (sql, values) = shaped_statement(aql, plan, params, scope).map_err(Failure::plan)?;
+        let places: Vec<String> = (0..lists).map(elements::place_column).collect();
+        let records = self
+            .within_budget(log.select(sql, values, &places))
+            .await?
+            .map_err(|error| Failure::analysis(ServiceError::internal(LOG_STORE, error)))?;
+        let read = records.len();
+        let entries = records.into_iter().filter(|row| entry_of(row).is_some());
+        Ok((entries.collect(), read))
     }
 
     /// `standing` with the EHRs of a person known by their `PERSON` alone:
@@ -288,11 +337,10 @@ fn row(
 }
 
 /// The EHR every entry of `entries` is about, when they are all about one.
-fn one_ehr(entries: &[(AccessLogRecord, Vec<Option<i64>>)]) -> Option<String> {
-    let mut ehrs = entries.iter().map(|(record, _)| match record {
-        AccessLogRecord::AccessLogEntry(entry) => entry.ehr_id.as_ref().map(HierObjectId::value),
-        AccessLogRecord::AccessLogTombstone(_) => None,
-    });
+fn one_ehr(entries: &[LogRow]) -> Option<String> {
+    let mut ehrs = entries
+        .iter()
+        .map(|row| entry_of(row)?.ehr_id.as_ref().map(HierObjectId::value));
     let first = ehrs.next()??;
     ehrs.all(|ehr| ehr == Some(first)).then(|| first.to_owned())
 }

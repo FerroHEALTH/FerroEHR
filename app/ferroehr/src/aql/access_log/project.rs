@@ -25,7 +25,7 @@ use serde::ser::{
 
 use super::elements::Place;
 use super::path::LogPath;
-use crate::access_log::view::{LogReader, Restrictions, subject_removals};
+use crate::access_log::view::{LogReader, Restrictions, names_one_object, subject_removals};
 use crate::aql::cell::Cell;
 use emit::{Emit, emitted};
 
@@ -35,9 +35,9 @@ pub enum Shown {
     /// The whole record, to a reviewer.
     Whole,
     /// The subject view of an entry, its accessor without the members the
-    /// restrictions name for its kind and the entry without the members its
-    /// reader is not shown ([`LogReader::left_out`]).
-    Subject(Vec<&'static str>, &'static [&'static str]),
+    /// restrictions name for its kind, for the reader, and whether its items each
+    /// name one object ([`LogReader::left_out`]).
+    Subject(Vec<&'static str>, LogReader, bool),
     /// Nothing: a tombstone, which the person is never served.
     Nothing,
 }
@@ -50,7 +50,8 @@ impl Shown {
             (_, LogReader::Reviewer) => Self::Whole,
             (AccessLogRecord::AccessLogEntry(entry), reader) => Self::Subject(
                 restrictions.members(&entry.accessor.kind).collect(),
-                reader.left_out(),
+                reader,
+                names_one_object(entry),
             ),
             (AccessLogRecord::AccessLogTombstone(_), _) => Self::Nothing,
         }
@@ -152,12 +153,10 @@ impl Reach<'_> {
     /// subject view removes them; empty for the whole record.
     fn removals(&self) -> Vec<&str> {
         match self.shown {
-            Shown::Subject(restricted, left_out) => {
+            Shown::Subject(restricted, reader, one_object) => {
                 let at: Vec<&str> = self.at.iter().map(AsRef::as_ref).collect();
                 let mut removals = subject_removals(&at, restricted);
-                if at.is_empty() {
-                    removals.extend_from_slice(left_out);
-                }
+                removals.extend_from_slice(reader.left_out(&at, *one_object));
                 removals
             }
             Shown::Whole | Shown::Nothing => Vec::new(),
