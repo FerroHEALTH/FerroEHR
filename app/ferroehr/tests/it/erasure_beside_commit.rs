@@ -175,22 +175,22 @@ async fn erased_beside_a_commit(what: Written, erasure_first: bool) {
 
 #[tokio::test]
 async fn a_version_of_a_person_under_way_goes_with_the_person() {
-    erased_beside_a_commit(Written::Person, false).await;
-    erased_beside_a_commit(Written::PersonAlone, false).await;
+    Box::pin(erased_beside_a_commit(Written::Person, false)).await;
+    Box::pin(erased_beside_a_commit(Written::PersonAlone, false)).await;
 }
 
 #[tokio::test]
 async fn a_version_of_a_relationship_under_way_goes_with_the_person() {
-    erased_beside_a_commit(Written::Relationship, false).await;
+    Box::pin(erased_beside_a_commit(Written::Relationship, false)).await;
 }
 
 #[tokio::test]
 async fn a_version_that_comes_during_the_erasure_brings_no_person_back() {
-    erased_beside_a_commit(Written::Person, true).await;
-    erased_beside_a_commit(Written::PersonAlone, true).await;
+    Box::pin(erased_beside_a_commit(Written::Person, true)).await;
+    Box::pin(erased_beside_a_commit(Written::PersonAlone, true)).await;
 }
 
 #[tokio::test]
 async fn a_version_that_comes_during_the_erasure_brings_no_relationship_back() {
-    erased_beside_a_commit(Written::Relationship, true).await;
+    Box::pin(erased_beside_a_commit(Written::Relationship, true)).await;
 }
