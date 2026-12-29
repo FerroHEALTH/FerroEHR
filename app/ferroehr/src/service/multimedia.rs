@@ -9,7 +9,8 @@
 //!
 //! The upload runs first and the commit after it, so no pooled connection and
 //! no transaction waits on the blob store. A commit that fails after its upload
-//! leaves an unreferenced blob, which costs storage and never correctness; the
+//! leaves an unreferenced blob, which costs storage and never correctness. A blob
+//! an erasure deletes between the two refuses the commit (#8703). The
 //! commit transaction refuses a body that still holds a value to externalize,
 //! so a write path that skips this fails loudly instead of uploading under a
 //! lock.
@@ -21,15 +22,50 @@
 )]
 
 use serde_json::Value;
-#[cfg(feature = "multimedia")]
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::error::ServiceError;
+#[cfg(feature = "multimedia")]
+use crate::extensions::multimedia::sweep;
 use crate::service::FerroEhrService;
+use crate::storage::blob_ref;
+#[cfg(feature = "multimedia")]
+use crate::storage::blob_ref::Outcome;
+use crate::versioning::Kind;
 use crate::versioning::body::Body;
 use crate::versioning::change::Change;
 
 impl FerroEhrService {
+    /// Removes, in both domains, the notes on deleted blobs that are older than a day
+    /// (GDPR Art. 5(1)(e)), and answers how many (#8703).
+    ///
+    /// # Errors
+    /// [`ServiceError::Storage`] when a domain cannot be written.
+    pub async fn expire_collected_blobs(&self) -> Result<u64, ServiceError> {
+        let clinical = blob_ref::expire(&self.pool).await?;
+        Ok(clinical + blob_ref::expire(&self.demographic_pool).await?)
+    }
+
+    /// Goes on with the collections of blobs nobody finished ([`sweep::unfinished`]), and
+    /// answers how many blobs went; none without an object store.
+    ///
+    /// # Errors
+    /// [`SweepError`](sweep::SweepError) when a domain or the store fails.
+    #[cfg(feature = "multimedia")]
+    pub async fn finish_collections(&self) -> Result<usize, sweep::SweepError> {
+        let Some(engine) = &self.multimedia else {
+            return Ok(0);
+        };
+        sweep::unfinished(engine.store(), (&self.pool, &self.demographic_pool)).await
+    }
+
+    /// Runs [`Self::expire_collected_blobs`], and goes on with the unfinished collections,
+    /// at once and then every `every`, whether or not this server still externalizes.
+    pub fn spawn_collected_blobs(self: &Arc<Self>, every: Duration) {
+        tokio::spawn(collected_blobs(Arc::clone(self), every));
+    }
+
     /// A reader that spools the large multimedia data of a canonical JSON
     /// COMPOSITION body of `content_length` bytes as it streams in, for the
     /// commit's externalization to take (#5955); `None` without a multimedia
@@ -50,7 +86,11 @@ impl FerroEhrService {
     /// [`ServiceError`] when an inline value is malformed or an upload fails;
     /// the write is then refused and nothing is committed.
     #[cfg(feature = "multimedia")]
-    pub(crate) async fn externalize(&self, body: &mut Value) -> Result<(), ServiceError> {
+    pub(crate) async fn externalize(
+        &self,
+        kind: Kind,
+        body: &mut Value,
+    ) -> Result<(), ServiceError> {
         let Some(engine) = &self.multimedia else {
             return Ok(());
         };
@@ -69,8 +109,9 @@ impl FerroEhrService {
         })
         .await?;
         *body = owned;
-        upload(
+        self.upload(
             engine,
+            kind,
             planned.map_err(|e| ServiceError::internal("externalize multimedia", e))?,
         )
         .await
@@ -87,7 +128,11 @@ impl FerroEhrService {
         clippy::unused_async_trait_impl,
         reason = "signature parity with the multimedia twin, which awaits"
     )]
-    pub(crate) async fn externalize(&self, _body: &mut Value) -> Result<(), ServiceError> {
+    pub(crate) async fn externalize(
+        &self,
+        _kind: Kind,
+        _body: &mut Value,
+    ) -> Result<(), ServiceError> {
         Ok(())
     }
 
@@ -97,9 +142,10 @@ impl FerroEhrService {
     /// # Errors
     /// The [`Self::externalize`] failure.
     pub(crate) async fn externalize_change(&self, change: &mut Change) -> Result<(), ServiceError> {
+        let kind = change.kind();
         match change {
             Change::Create { body, .. } | Change::Modify { body, .. } => {
-                self.externalize_body(body).await
+                self.externalize_body(kind, body).await
             }
             Change::Delete { .. } => Ok(()),
         }
@@ -110,10 +156,14 @@ impl FerroEhrService {
     ///
     /// # Errors
     /// The offload's failure.
-    pub(crate) async fn externalize_body(&self, body: &mut Body) -> Result<(), ServiceError> {
+    pub(crate) async fn externalize_body(
+        &self,
+        kind: Kind,
+        body: &mut Body,
+    ) -> Result<(), ServiceError> {
         match body {
-            Body::Canonical(canonical) => self.externalize(canonical).await,
-            typed => self.externalize_typed(typed).await,
+            Body::Canonical(canonical) => self.externalize(kind, canonical).await,
+            typed => self.externalize_typed(kind, typed).await,
         }
     }
 
@@ -124,7 +174,7 @@ impl FerroEhrService {
     /// # Errors
     /// [`ServiceError`] when an inline value is malformed or an upload fails.
     #[cfg(feature = "multimedia")]
-    async fn externalize_typed(&self, body: &mut Body) -> Result<(), ServiceError> {
+    async fn externalize_typed(&self, kind: Kind, body: &mut Body) -> Result<(), ServiceError> {
         let Some(engine) = &self.multimedia else {
             return Ok(());
         };
@@ -148,14 +198,48 @@ impl FerroEhrService {
         *body = owned;
         match planned {
             Some(planned) => {
-                upload(
+                self.upload(
                     engine,
+                    kind,
                     planned.map_err(|e| ServiceError::internal("externalize multimedia", e))?,
                 )
                 .await
             }
             None => Ok(()),
         }
+    }
+
+    /// Uploads the blobs `planned` names, which versions of `kind` will, and lifts
+    /// the note on each that an erasure had deleted (#8703).
+    ///
+    /// # Errors
+    /// [`ServiceError`] when an upload fails or the notes cannot be read.
+    #[cfg(feature = "multimedia")]
+    async fn upload(
+        &self,
+        engine: &ferroehr_ext::multimedia::MultimediaEngine,
+        kind: Kind,
+        planned: ferroehr_ext::multimedia::Planned,
+    ) -> Result<(), ServiceError> {
+        if planned.is_empty() {
+            return Ok(());
+        }
+        let pool = if kind.is_demographic() {
+            &self.demographic_pool
+        } else {
+            &self.pool
+        };
+        let uris: Vec<String> = planned
+            .keys()
+            .map(|key| engine.store().uri_for(&key))
+            .collect();
+        let collected = blob_ref::collected(pool, &uris).await?;
+        // NOTE: our own design (#5774), an upload waits on the blob store, so the request gives
+        // back the connections it keeps.
+        crate::db::acquire::awaiting(engine.write(planned))
+            .await
+            .map_err(|e| ServiceError::internal("externalize multimedia", e))?;
+        Ok(blob_ref::settle(pool, Outcome::Kept, &collected).await?)
     }
 
     /// The slim twin: externalization is compiled out.
@@ -168,7 +252,7 @@ impl FerroEhrService {
         clippy::unused_async_trait_impl,
         reason = "signature parity with the multimedia twin, which awaits"
     )]
-    async fn externalize_typed(&self, _body: &mut Body) -> Result<(), ServiceError> {
+    async fn externalize_typed(&self, _kind: Kind, _body: &mut Body) -> Result<(), ServiceError> {
         Ok(())
     }
 }
@@ -189,22 +273,6 @@ async fn on_the_pool<T: Send + 'static>(
     crate::cpu_pool::run(plan)
         .await
         .map_err(|e| ServiceError::internal("plan the multimedia offload", e))
-}
-
-/// Uploads the blobs `planned` names.
-///
-/// # Errors
-/// [`ServiceError`] when an upload fails.
-#[cfg(feature = "multimedia")]
-async fn upload(
-    engine: &ferroehr_ext::multimedia::MultimediaEngine,
-    planned: ferroehr_ext::multimedia::Planned,
-) -> Result<(), ServiceError> {
-    // NOTE: our own design (#5774), an upload waits on the blob store, so the request gives
-    // back the connections it keeps unless the offload is done at once (no value to upload).
-    crate::db::acquire::awaiting(engine.write(planned))
-        .await
-        .map_err(|e| ServiceError::internal("externalize multimedia", e))
 }
 
 impl FerroEhrService {
@@ -260,6 +328,33 @@ impl FerroEhrService {
     )]
     pub async fn expand_multimedia(&self, body: Value) -> Result<Value, ServiceError> {
         Ok(body)
+    }
+}
+
+/// The detached loop behind [`FerroEhrService::spawn_collected_blobs`].
+#[expect(
+    clippy::infinite_loop,
+    reason = "a detached background task with no shutdown channel; it ends when the \
+              runtime drops it, and `-> !` cannot be spawned on stable"
+)]
+async fn collected_blobs(service: Arc<FerroEhrService>, every: Duration) {
+    let mut ticks = tokio::time::interval(every);
+    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        ticks.tick().await;
+        if let Err(error) = service.expire_collected_blobs().await {
+            tracing::warn!(
+                error = %crate::error::ErrorChain::new(&error),
+                "removing the notes on deleted images failed; retried next tick"
+            );
+        }
+        #[cfg(feature = "multimedia")]
+        if let Err(error) = service.finish_collections().await {
+            tracing::warn!(
+                error = %crate::error::ErrorChain::new(&error),
+                "images of erased records are still in the object store; retried next tick"
+            );
+        }
     }
 }
 

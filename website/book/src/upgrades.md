@@ -107,6 +107,28 @@ How to move a running deployment to a new release, and how long a release is sup
   The times grow with the number of versions, and your disks and data differ.
   Restore a backup into a copy of the database, start the new release against
   the copy, time it, and choose a quiet moment by what you find.
+- **Look once for lost images if you keep them in an object store.** Up to v6.0.0-rc19
+  the erasure of an EHR or a party could delete an image that a commit for another
+  patient was reusing at the same moment. That document was stored without its image,
+  and nobody was told. You can be hit if `[record.multimedia]` was on, you erased a
+  record, and the same image is in more than one record. Run
+  `ferroehr db sweep-blobs` once after the upgrade: it counts them, `--list` names them in
+  a file, and the book says [what to do](beyond-core/s3-multimedia.md#find-versions-whose-blob-is-gone).
+  From the release after v6.0.0-rc19 on, such a commit is refused with `503` and stored
+  when it is sent again. The clinical migration `0040` and the party migration `0037`
+  bring one small table each. In a rolling upgrade, erase no EHR and delete no party until the
+  last old replica has stopped, and stop every scheduled `sweep-blobs --apply` until it
+  runs the new image: an old one still deletes without looking.
+- **The change feed's outbox loses an index after v6.0.0-rc19.** The clinical migration
+  `0041` and the party migration `0038` drop the index on the commit time, which takes a
+  moment once the commits under way have ended. In a rolling upgrade a replica on
+  v6.0.0-rc19 or earlier then reads the whole outbox each time it looks for events past
+  their retention, by default once an hour, and each time a legal mark is lifted there.
+  Where the feed keeps many events, the look for old ones can run into the
+  `statement_timeout`: it then removes nothing, logs a warning and tries again the next
+  hour. A replica on the new release removes the same events meanwhile. Nothing is lost
+  and no commit waits. Lift marks on a replica of the new release: on an old one the lift
+  can run into the same limit, it then fails, and the mark stays.
 - **The server reports ITS-REST `1.2.0` after v6.0.0-rc19.** `OPTIONS /`, the
   status, the OpenAPI document and `_schema_version` of a query's result said
   `1.1.0`. It is the development text, which openEHR has not released; no request

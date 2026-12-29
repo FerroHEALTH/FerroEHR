@@ -19,6 +19,12 @@ const RC16: i64 = 23;
 ///
 /// Without its door the store is the one a dump of the candidate restores.
 const ADDED_SINCE: &[&[&str]] = &[
+    &["CREATE INDEX idx_event_outbox_committed ON clinical.event_outbox (committed_at)"],
+    &[
+        "DROP TRIGGER blob_ref_holds ON clinical.blob_ref",
+        "DROP FUNCTION clinical.blob_ref_holds(), clinical.collect_blobs(text[])",
+        "DROP TABLE clinical.blob_collected",
+    ],
     &[
         "DROP VIEW clinical.commit_audit",
         "DROP FUNCTION clinical.commit_audit_change_type(uuid)",

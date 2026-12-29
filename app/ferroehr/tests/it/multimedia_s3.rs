@@ -158,7 +158,7 @@ async fn probe_object_write(endpoint: &str, bucket: &str) {
 // ── fixtures ───────────────────────────────────────────────────────────────
 
 /// A canonical `DV_MULTIMEDIA` node with `n` bytes of inline data.
-fn multimedia(n: usize) -> Value {
+pub(crate) fn multimedia(n: usize) -> Value {
     let payload = vec![0x42u8; n];
     json!({
         "_type": "DV_MULTIMEDIA",
@@ -243,7 +243,7 @@ fn party_blob_key(person: &Value) -> BlobKey {
     reason = "the helper takes an owned Value so call sites can pass a json! \
               literal directly"
 )]
-fn status_with_media(media: Value) -> openehr_rm::prelude::EhrStatus {
+pub(crate) fn status_with_media(media: Value) -> openehr_rm::prelude::EhrStatus {
     openehr_its::json::from_canonical_value(&status_with_media_value(&media))
         .expect("the fixture EHR_STATUS decodes")
 }
@@ -621,6 +621,147 @@ async fn a_blob_committed_beside_the_erasure_is_collected() {
     assert!(left.is_empty(), "{} left in the object store", left.len());
 }
 
+/// Whether a session comes to wait for a lock of `kind` before a minute is over.
+pub(crate) async fn waits(pool: &sqlx::PgPool, kind: &str) -> bool {
+    for _ in 0..1_200 {
+        let waiting: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM pg_locks l JOIN pg_stat_activity a USING (pid) \
+             WHERE a.datname = current_database() AND NOT l.granted AND l.locktype = $1)",
+        )
+        .bind(kind)
+        .fetch_one(pool)
+        .await
+        .expect("the locks");
+        if waiting {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    false
+}
+
+/// What deletes the image a commit under way has found in the object store.
+#[derive(Clone, Copy)]
+enum Deleter {
+    /// The erasure of the EHR that has it.
+    Ehr,
+    /// The physical deletion of the PERSON that has it.
+    Party,
+    /// The sweep, which finds it named by nobody.
+    Sweep,
+}
+
+/// A photo that is in the object store already: the commit for another patient uploads
+/// nothing, `deleter` ends before that commit does, and the commit is refused with
+/// nothing stored. Sent again it is stored, with its photo.
+async fn a_photo_deleted_beside_a_commit(deleter: Deleter) {
+    use ferroehr::extensions::multimedia::sweep::Sweep;
+
+    let db = testkit::db().await.expect("testkit database");
+    let sw = Seaweed::start().await;
+    let pool = db.pool();
+    let pools = ferroehr::db::domain::DomainPools::from_shared(&pool);
+    let svc = FerroEhrService::new(&pools).with_multimedia(sw.engine());
+    let photo = multimedia(1400);
+    let key = BlobKey::of(&[0x42u8; 1400]);
+    let owner = match deleter {
+        Deleter::Ehr => {
+            let status = Some(status_with_media(photo.clone()));
+            let made = Box::pin(svc.create_ehr_meta(WriteRequest::new(status))).await;
+            made.expect("an EHR with the photo").0.0
+        }
+        Deleter::Party => {
+            let made = make_person_with_media(&svc, "Owner", &photo).await;
+            Uuid::parse_str(&made).expect("its id")
+        }
+        Deleter::Sweep => {
+            let bytes = [Ok(Bytes::from(vec![0x42u8; 1400]))];
+            let store = sw.engine().store().clone();
+            let written = store.write_if_absent(&key, 1400, bytes).await;
+            written.expect("a photo nobody names");
+            Uuid::nil()
+        }
+    };
+    let other = crate::fixtures::create_ehr(&svc).await;
+    let status = status_with_media_value(&photo);
+    let first: String = sqlx::query_scalar(
+        "SELECT vo_id::text || '::' || creating_system_id || '::' || trunk_version \
+         FROM clinical.version WHERE ehr_id = $1 AND kind = 'EHR_STATUS'",
+    )
+    .bind(other)
+    .fetch_one(&pool)
+    .await
+    .expect("its status");
+    let send = || {
+        Box::pin(svc.replace_ehr_status(other, crate::fixtures::uv(&status, "251", Some(&first))))
+    };
+
+    // The commit is past its upload and stands at the row of its EHR.
+    let mut conn = ferroehr::db::acquire::acquire(&pool)
+        .await
+        .expect("a connection");
+    let mut held = sqlx::Connection::begin(&mut *conn)
+        .await
+        .expect("a transaction");
+    sqlx::query("SELECT 1 FROM clinical.ehr WHERE id = $1 FOR UPDATE")
+        .bind(other)
+        .execute(&mut *held)
+        .await
+        .expect("the hold");
+    let deletion = async {
+        assert!(waits(&pool, "transactionid").await, "the commit is held");
+        match deleter {
+            Deleter::Ehr => svc
+                .admin_ehr_delete(ferroehr::ids::EhrId(owner))
+                .await
+                .expect("erased"),
+            Deleter::Party => {
+                let done = svc.physical_party_delete(VoId(owner)).await;
+                done.expect("deleted");
+            }
+            Deleter::Sweep => {
+                let sweep = Sweep::new(sw.engine().store().clone(), &pools, Duration::ZERO);
+                let swept = sweep.run().await.expect("the sweep").deleted;
+                assert_eq!(swept, 1, "nobody names the photo");
+            }
+        }
+        let there = sw.engine().store().exists(&key).await;
+        assert!(!there.expect("the store"), "nobody names it, so it goes");
+        held.rollback().await.expect("released");
+    };
+    let (refused, ()) = tokio::join!(send(), deletion);
+    // As the REST layer answers it: 503 with a Retry-After.
+    let refused = refused
+        .expect_err("a commit whose photo is gone is refused")
+        .classified();
+    let ferroehr::error::ServiceError::Overloaded(said) = &refused else {
+        panic!("it is to be sent again: {refused:?}");
+    };
+    assert!(said.message.contains("send the request again"), "{said:?}");
+
+    send().await.expect("sent again it is stored");
+    let stored = svc.ehr_object(other, EhrObject::Status, None).await;
+    let body = stored.map(|r| r.body).expect("the status");
+    assert_eq!(blob_key(&body), key, "the version names the photo");
+    let bytes = stored_bytes(sw.engine().store(), &key).await;
+    assert_eq!(1400, bytes.len(), "the photo is there");
+}
+
+#[tokio::test]
+async fn a_photo_an_erasure_deletes_beside_a_commit_refuses_it_until_it_is_sent_again() {
+    Box::pin(a_photo_deleted_beside_a_commit(Deleter::Ehr)).await;
+}
+
+#[tokio::test]
+async fn a_photo_a_party_deletion_deletes_beside_a_commit_refuses_it_until_it_is_sent_again() {
+    Box::pin(a_photo_deleted_beside_a_commit(Deleter::Party)).await;
+}
+
+#[tokio::test]
+async fn a_photo_the_sweep_deletes_beside_a_commit_refuses_it_until_it_is_sent_again() {
+    Box::pin(a_photo_deleted_beside_a_commit(Deleter::Sweep)).await;
+}
+
 /// #5957: the sweep deletes a blob no version references once it is older than
 /// the grace period, and keeps every blob `blob_ref` names in either domain and
 /// every blob still inside the grace period, which is what a commit in flight
@@ -708,6 +849,50 @@ async fn the_sweep_deletes_an_orphan_past_the_grace_and_nothing_a_version_refere
     assert_eq!(1100, stored_bytes(&store, &party).await.len());
     let again = sweep.run().await.expect("a second sweep");
     assert_eq!((2, 2, 0), (again.listed, again.referenced, again.deleted));
+}
+
+/// #8703: an image that is gone from the object store is found by the sweep, which names
+/// the version and the place, and changes nothing. The same image sent again brings it back.
+#[tokio::test]
+async fn the_sweep_names_the_versions_whose_image_is_gone() {
+    use ferroehr::extensions::multimedia::sweep::Sweep;
+
+    let db = testkit::db().await.expect("testkit database");
+    let sw = Seaweed::start().await;
+    let pools = ferroehr::db::domain::DomainPools::from_shared(&db.pool());
+    let svc = FerroEhrService::new(&pools).with_multimedia(sw.engine());
+    let store = sw.engine().store().clone();
+    let photo = || WriteRequest::new(Some(status_with_media(multimedia(1600))));
+    let (ehr, _) = Box::pin(svc.create_ehr_meta(photo()))
+        .await
+        .expect("an EHR");
+    let person = make_person_with_media(&svc, "Pictured", &multimedia(1700)).await;
+    let sweep = Sweep::new(store.clone(), &pools, Duration::from_hours(1));
+    let whole = sweep.plan().await.expect("the sweep");
+    assert_eq!(whole.missing, [], "both images are there");
+
+    let (of_ehr, of_person) = (BlobKey::of(&[0x42u8; 1600]), BlobKey::of(&[0x42u8; 1700]));
+    for key in [&of_ehr, &of_person] {
+        store.delete(key).await.expect("the image is lost");
+    }
+    let found = sweep.run().await.expect("the sweep").missing;
+    let [clinical, party] = found.as_slice() else {
+        panic!("one version in each domain: {found:?}");
+    };
+    assert_eq!((clinical.ehr_id, clinical.key), (Some(ehr.0), of_ehr));
+    assert!(clinical.version_uid.ends_with("::1"), "{clinical:?}");
+    assert!(
+        clinical.path.starts_with("/other_details/items[") && clinical.path.ends_with("]/value"),
+        "{clinical:?}"
+    );
+    assert_eq!((party.ehr_id, party.key), (None, of_person));
+    assert!(party.version_uid.starts_with(&person), "{party:?}");
+
+    Box::pin(svc.create_ehr_meta(photo()))
+        .await
+        .expect("sent again");
+    let left = sweep.plan().await.expect("the sweep").missing;
+    assert_eq!(left.len(), 1, "the first one has its image again: {left:?}");
 }
 
 /// #5957: a write of bytes the store already holds renews a blob older than

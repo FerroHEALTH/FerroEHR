@@ -67,7 +67,12 @@ impl FerroEhrService {
                     }
                     let record = (record, standing);
                     let report = self
-                        .load_ehr_record(archive, record, wave.format, wave.parties)
+                        .load_ehr_record(
+                            (&mut *archive, wave.dir, &wave.manifest.blobs),
+                            record,
+                            wave.format,
+                            wave.parties,
+                        )
                         .await?;
                     if report.as_ref().is_none_or(|report| report.dump_status) {
                         self.emit_extract_audit(ehr_id, EventActionCode::Create, None)
@@ -128,7 +133,12 @@ impl FerroEhrService {
                     }
                     let record = (record, standing);
                     let report = self
-                        .load_demographic_record(archive, record, wave.format, wave.parties)
+                        .load_demographic_record(
+                            (&mut *archive, dir, &wave.manifest.blobs),
+                            record,
+                            wave.format,
+                            wave.parties,
+                        )
                         .await?;
                     done.reports.extend(report);
                 }

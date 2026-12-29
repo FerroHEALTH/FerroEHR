@@ -220,6 +220,8 @@ Delete every multimedia blob no stored version references and that is older than
 
 Without `--apply` it deletes nothing and prints what it would delete. It can run while servers serve: a blob younger than the grace period is always kept.
 
+It also counts the places in stored versions that name a blob the store does not hold, and changes nothing about them. With `--list` it writes them to a file and exits 3 when there is one.
+
 Usage: ferroehr db sweep-blobs [OPTIONS]
 
 Options:
@@ -228,6 +230,9 @@ Options:
 
       --config <PATH>
           The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --list <FILE>
+          Write each stored version whose blob is gone, with its EHR and the place in the document, to this new file. It names records: keep it as you keep them
 
       --set <KEY=VALUE>
           One configuration key set over the file and the environment, as `key=value`; repeatable

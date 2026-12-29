@@ -253,6 +253,11 @@ const CANCELLED_MESSAGE: &str = "the database cancelled the request's statement;
 pub(crate) const JOURNAL_MESSAGE: &str = "the journal of withdrawals cannot be written, so nothing was \
      changed; send the request again later";
 
+/// The client-visible message of a commit whose image an erasure deleted beside it:
+/// nothing of it was stored, and the content sent again is uploaded again (#8703).
+const COLLECTED_MESSAGE: &str = "an image of this content was deleted from the object store while \
+     the content was committed, so nothing was stored; send the request again with the image in it";
+
 /// The client-visible message of a node-codec fault — a versioned-object tree
 /// the decomposer could not take apart, or stored node rows that do not
 /// reassemble into one tree. Opaque for the same reason the driver string is:
@@ -345,6 +350,14 @@ fn verdict(e: &sqlx::Error) -> Verdict {
                         "storage bridge: the journal of withdrawals cannot be written → 503"
                     );
                     Verdict::Overloaded(JOURNAL_MESSAGE)
+                }
+                // `blob_ref_holds` refuses a version whose image was collected (#8703).
+                "FE703" => {
+                    tracing::warn!(
+                        sqlstate,
+                        "storage bridge: an image was deleted beside the commit naming it → 503"
+                    );
+                    Verdict::Overloaded(COLLECTED_MESSAGE)
                 }
                 // `head_follows_a_version` refuses a version of a party erased beside it (#8691).
                 "40001" | "40P01" | "FE691" => {

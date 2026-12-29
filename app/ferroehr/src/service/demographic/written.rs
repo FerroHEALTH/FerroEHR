@@ -137,12 +137,12 @@ impl FerroEhrService {
     /// The offload's [`ServiceError`].
     pub(super) async fn demographic_stored(
         &self,
+        (kind, offload): (Kind, bool),
         mut body: Body,
-        offload: bool,
     ) -> Result<(Body, Option<Body>), ServiceError> {
         let served = (!support::commit_rewrites_body(self)).then(|| body.clone());
         if offload {
-            self.externalize_body(&mut body).await?;
+            self.externalize_body(kind, &mut body).await?;
         }
         Ok((body, served))
     }

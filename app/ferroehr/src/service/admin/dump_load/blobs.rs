@@ -22,11 +22,14 @@ use super::{
     ArchiveReader, ArchiveWriter, BLOB_PREFIX, archive_refusal, file_not_writable, sevenz_fault,
     zip_fault,
 };
+use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::VoId;
 use crate::service::FerroEhrService;
-use crate::storage::dump_repo;
+use crate::storage::blob_ref::Outcome;
 use crate::storage::dump_repo::VersionRecord;
+use crate::storage::render::named_blobs;
+use crate::storage::{blob_ref, dump_repo};
 
 /// How many bytes of an archived blob go to the store per write.
 const IMPORT_CHUNK: usize = 1024 * 1024;
@@ -213,16 +216,57 @@ impl FerroEhrService {
 
     /// Deletes those of the archived `blobs` that no stored version names, which are
     /// of the records left out.
-    pub(super) async fn drop_unused_blobs(&self, blobs: &[String]) {
+    ///
+    /// # Errors
+    /// The storage errors of writing them as wanted.
+    pub(super) async fn drop_unused_blobs(&self, blobs: &[String]) -> Result<(), ServiceError> {
         let Some(engine) = &self.multimedia else {
-            return;
+            return Ok(());
         };
-        let uris = blobs
+        let uris: Vec<String> = blobs
             .iter()
             .filter_map(|name| name.parse().ok())
             .map(|key: BlobKey| engine.store().uri_for(&key))
             .collect();
+        let mut conn = acquire(&self.pool).await?;
+        let mut tx = sqlx::Connection::begin(&mut *conn).await?;
+        let uris = self.want_blobs(&mut tx, &uris).await?;
+        tx.commit().await?;
+        drop(conn);
         self.gc_unreferenced_blobs(uris).await;
+        Ok(())
+    }
+
+    /// Puts the archived blobs the bodies of `versions` name back into the store, just
+    /// before the transaction that stores them.
+    ///
+    /// The import at the start of the load may be hours old by then, and a sweep or an
+    /// erasure can have deleted one since (#8703).
+    ///
+    /// # Errors
+    /// As [`Self::import_blobs`], and [`ServiceError`] when a body does not render.
+    pub(super) async fn import_blobs_named(
+        &self,
+        archive: &mut ArchiveReader,
+        dir: &Path,
+        blobs: &[String],
+        versions: &[VersionRecord],
+    ) -> Result<(), ServiceError> {
+        let Some(engine) = self.multimedia.as_ref().filter(|_| !blobs.is_empty()) else {
+            return Ok(());
+        };
+        let mut named = BTreeSet::new();
+        for version in versions.iter().filter(|v| !v.body.is_null()) {
+            named.extend(
+                named_blobs(&version.body)?
+                    .iter()
+                    .filter_map(|uri| engine.store().key_from_uri(uri))
+                    .map(|key| key.to_string()),
+            );
+        }
+        named.retain(|name| blobs.contains(name));
+        let named: Vec<String> = named.into_iter().collect();
+        self.import_blobs(archive, dir, &named).await
     }
 
     /// Writes each archived blob (`blobs/<key>`) back into the store on load,
@@ -250,11 +294,25 @@ impl FerroEhrService {
                  externalization is not enabled on this server",
             ));
         };
+        let uris: Vec<String> = blobs
+            .iter()
+            .filter_map(|name| name.parse().ok())
+            .map(|key: BlobKey| engine.store().uri_for(&key))
+            .collect();
+        let pools = [&self.pool, &self.demographic_pool];
+        let mut collected = Vec::new();
+        for pool in pools {
+            collected.push(blob_ref::collected(pool, &uris).await?);
+        }
         for name in blobs {
             let entry = format!("{BLOB_PREFIX}{name}");
             let key: BlobKey = name
                 .parse()
                 .map_err(|e: NotABlobKey| archive_refusal(dir, &entry, e))?;
+            let there = engine.store().is_fresh(&key).await;
+            if there.map_err(|e| ServiceError::internal("look for a multimedia blob", e))? {
+                continue;
+            }
             let bytes = Bytes::from(archive.read(&entry)?);
             let size = u64::try_from(bytes.len()).map_err(|e| archive_refusal(dir, &entry, e))?;
             let chunks = (0..bytes.len()).step_by(IMPORT_CHUNK).map(|start: usize| {
@@ -267,6 +325,9 @@ impl FerroEhrService {
                 }
                 Err(e) => return Err(ServiceError::internal("import a multimedia blob", e)),
             }
+        }
+        for (pool, notes) in pools.into_iter().zip(&collected) {
+            blob_ref::settle(pool, Outcome::Kept, notes).await?;
         }
         Ok(())
     }
