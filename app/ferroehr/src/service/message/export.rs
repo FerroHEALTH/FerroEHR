@@ -44,6 +44,7 @@ use crate::system_log::categories::{AccessedContent, ContentIds, ResourceKind};
 use crate::system_log::event::EventActionCode;
 use crate::versioning::read::read_currents;
 use crate::versioning::wire::{original_version, revision_history, versioned_object};
+use openehr_rm::v1_2::data_types::encapsulated::dv_parsable::DvParsable;
 use openehr_rm::v1_2::ehr_extract::common::extract_spec::ExtractSpec;
 
 /// The extract-local reference namespace (`master09-semantics.adoc` §Creation
@@ -161,8 +162,8 @@ impl FerroEhrService {
     /// - `precondition_violation` (`400`) — an unsupported
     ///   `EXTRACT_VERSION_SPEC.commit_time_interval`, `include_data = false`
     ///   without `include_revision_history`, an `extract_type` outside the
-    ///   openEHR extract-content-type group, `EXTRACT_SPEC.criteria` (AQL
-    ///   selection — not supported this stage), a malformed
+    ///   openEHR extract-content-type group, an empty `item_list` or `criteria`, a
+    ///   criterion that is no AQL, a malformed
     ///   `item_list`/`ehr_id` value, or an entity naming neither `ehr_id` nor
     ///   `subject_id`.
     /// - `ehr_id_does_not_exist` — an entity's EHR/subject resolves to no EHR.
@@ -176,8 +177,8 @@ impl FerroEhrService {
     ) -> Result<Value, ServiceError> {
         let sel = version_selection(&extract_spec)?;
         super::extract_type::validate_extract_type(&extract_spec)?;
+        super::extract_type::refuse_empty_selection(&extract_spec)?;
         let link_depth = extract_spec.link_depth;
-        let criteria_present = !extract_spec.criteria.as_ref().is_none_or(Vec::is_empty);
         let spec_value = openehr_its::json::to_canonical_value(&extract_spec);
 
         let mut entities = Vec::with_capacity(extract_spec.manifest.entities.len());
@@ -191,7 +192,7 @@ impl FerroEhrService {
             self.admit_export(ehr_id).await?;
 
             let vo_kinds = self
-                .entity_primary_set(ehr_id, entity, criteria_present, &extract_spec)
+                .entity_primary_set(ehr_id, entity, extract_spec.criteria.as_deref())
                 .await?;
 
             let mut included: Vec<VoId> = vo_kinds.iter().map(|(vo, _)| *vo).collect();
@@ -318,22 +319,16 @@ impl FerroEhrService {
         &self,
         ehr_id: EhrId,
         entity: &openehr_rm::v1_2::ehr_extract::common::extract_entity_manifest::ExtractEntityManifest,
-        criteria_present: bool,
-        extract_spec: &ExtractSpec,
+        criteria: Option<&[DvParsable]>,
     ) -> Result<Vec<(VoId, String)>, ServiceError> {
-        if entity.item_list.as_ref().is_none_or(Vec::is_empty) {
-            if criteria_present {
-                return self
-                    .criteria_primary_set(
-                        ehr_id,
-                        extract_spec.criteria.as_deref().unwrap_or_default(),
-                    )
-                    .await;
-            }
-            return self.ehr_versioned_objects(ehr_id).await;
-        }
-        let mut resolved = Vec::with_capacity(entity.item_list.as_ref().map_or(0, Vec::len));
-        for obj_ref in entity.item_list.iter().flatten() {
+        let Some(items) = &entity.item_list else {
+            return match criteria {
+                Some(criteria) => self.criteria_primary_set(ehr_id, criteria).await,
+                None => self.ehr_versioned_objects(ehr_id).await,
+            };
+        };
+        let mut resolved = Vec::with_capacity(items.len());
+        for obj_ref in items {
             let value = openehr_its::json::to_canonical_value(obj_ref);
             let raw = value
                 .pointer("/id/value")
@@ -382,7 +377,7 @@ impl FerroEhrService {
     async fn criteria_primary_set(
         &self,
         ehr_id: EhrId,
-        criteria: &[openehr_rm::v1_2::data_types::encapsulated::dv_parsable::DvParsable],
+        criteria: &[DvParsable],
     ) -> Result<Vec<(VoId, String)>, ServiceError> {
         let mut out: Vec<(VoId, String)> = Vec::new();
         for (idx, criterion) in criteria.iter().enumerate() {
@@ -738,7 +733,6 @@ impl FerroEhrService {
                     "extract_id_key": ehr_id.to_string(),
                     "ehr_id": ehr_id.to_string(),
                     "other_ids": [],
-                    "item_list": [],
                 } ],
             },
             "extract_type": {
@@ -753,7 +747,6 @@ impl FerroEhrService {
             "include_multimedia": true,
             "priority": 0,
             "link_depth": 0,
-            "criteria": [],
         })
     }
 

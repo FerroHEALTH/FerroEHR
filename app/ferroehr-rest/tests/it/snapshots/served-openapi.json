@@ -4529,7 +4529,7 @@
             }
           },
           "400": {
-            "description": "The body is not a well-formed `EXTRACT_SPEC`, an entity names neither `ehr_id` nor `subject_id`, a `subject_id` more than one EHR names, each in a namespace of its own, an `extract_type` outside the extract-content-type codes RM ehr_extract `master04-common_package.adoc` names (`openehr-ehr`, `openehr-demographic`, `openehr-synchronisation`, `openehr-generic`, `generic-emr`, plus the catch-all `other`), or a selection this service does not support (`criteria`, an unsupported `commit_time_interval`).",
+            "description": "The body is not a well-formed `EXTRACT_SPEC`, an entity names neither `ehr_id` nor `subject_id`, a `subject_id` more than one EHR names, each in a namespace of its own, an `extract_type` outside the extract-content-type codes RM ehr_extract `master04-common_package.adoc` names (`openehr-ehr`, `openehr-demographic`, `openehr-synchronisation`, `openehr-generic`, `generic-emr`, plus the catch-all `other`), an empty `item_list` or `criteria`, a criterion that is no AQL, or an unsupported `commit_time_interval`.",
             "content": {
               "application/problem+json": {
                 "schema": {
