@@ -28,7 +28,7 @@ use crate::ids::EhrId;
 use crate::party_binding::grants::operation::Operation;
 use crate::service::FerroEhrService;
 use crate::service::ehr::scope::ScopeJudge;
-use crate::service::ehr::validation::Submitted;
+use crate::service::ehr::validation::{Submitted, later_than_profile};
 use crate::service::message::received::Received;
 use crate::storage::ehr_repo;
 use crate::versioning::Kind;
@@ -246,7 +246,10 @@ impl FerroEhrService {
             .validate_composition_for_commit(Submitted::Canonical(data), incomplete, false)
             .await;
         match checked {
-            Ok(_unchecked) => Ok(CompositionOutcome::Valid),
+            Ok(_unchecked) => Ok(later_than_profile(self.spec_profile, data)
+                .map_or(CompositionOutcome::Valid, |later| {
+                    CompositionOutcome::Invalid(vec![later])
+                })),
             Err(ServiceError::ValidationFailed(violations)) => {
                 Ok(CompositionOutcome::Invalid(violations))
             }

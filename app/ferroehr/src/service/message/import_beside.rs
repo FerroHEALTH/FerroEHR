@@ -39,7 +39,7 @@ use crate::cpu_pool::{self, CpuPoolError};
 use crate::error::ServiceError;
 use crate::ids::VoId;
 use crate::service::FerroEhrService;
-use crate::service::ehr::validation::canonical_composition_messages;
+use crate::service::ehr::validation::{canonical_composition_messages, later_than_profile};
 use crate::versioning::Kind;
 use crate::versioning::import::{ImportContainer, ImportVersion};
 use crate::versioning::lifecycle::state;
@@ -97,14 +97,18 @@ impl Job {
             let bound = conformance.bound.into_iter();
             notices.extend(bound.map(|check| Notice::unasked(check, self.unasked)));
         }
-        if !found.is_empty() {
+        let mut violations: Vec<Violation> = found
+            .into_iter()
+            .map(|one| Violation::from(InvariantViolation::at(one.path, one.message)))
+            .collect();
+        if violations.is_empty() {
+            violations.extend(later_than_profile(self.profile, &self.data).map(Violation::from));
+        }
+        if !violations.is_empty() {
             notices.push(Notice::TemplateRefused {
                 counted: true,
                 template_id: self.template.map(|(id, _)| id),
-                violations: found
-                    .into_iter()
-                    .map(|one| Violation::from(InvariantViolation::at(one.path, one.message)))
-                    .collect(),
+                violations,
             });
         }
         self.version.notices = notices;

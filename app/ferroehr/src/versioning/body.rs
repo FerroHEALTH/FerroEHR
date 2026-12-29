@@ -36,7 +36,7 @@ use crate::config::profile::SpecProfile;
 use crate::error::{ServiceError, Violation};
 use crate::storage::render::index::Rendered;
 use crate::telemetry::stage::{self, Stage};
-use crate::versioning::profile::{only_released, released_composition};
+use crate::versioning::profile::{ReleasedComposition, only_released};
 use crate::versioning::stated::stated_template;
 
 /// The content of a create or a modify. It has no `Debug`: it is clinical
@@ -393,7 +393,7 @@ pub(crate) fn decode_member(
         }
         Err(refused) => refused,
     };
-    match (released_composition(data), profile) {
+    match (data.read::<ReleasedComposition>(), profile) {
         (Ok(rm), SpecProfile::Stable) => Ok(Some(Body::Canonical(
             openehr_its::json::to_canonical_value(&rm),
         ))),
@@ -499,7 +499,7 @@ pub(crate) fn lacks_values(stored: &Value) -> bool {
     !reads(kind, content)
         && (reads(kind, &completed(kind.as_str(), content))
             || (kind == Kind::Composition
-                && released_composition(content).is_err()
+                && content.read::<ReleasedComposition>().is_err()
                 && only_released(content, true).is_some()))
 }
 

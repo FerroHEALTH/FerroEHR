@@ -97,7 +97,7 @@ use crate::system_log::event::EventActionCode;
 use crate::versioning::Kind;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::object_version_id::{TreeId, object_version_id};
-use crate::versioning::profile::released_composition;
+use crate::versioning::profile::ReleasedComposition;
 use crate::versioning::wire::{OriginalVersionParts, build_original_version, contribution_ref};
 
 /// Lifecycle-state code of a logically-deleted version (RM common master06
@@ -822,7 +822,7 @@ fn original_version_envelope(
 
 /// The `ORIGINAL_VERSION` of a COMPOSITION only the released RM generation defines.
 type ReleasedVersion = openehr_rm::v1_1::common::change_control::original_version::OriginalVersion<
-    openehr_rm::v1_1::composition::composition::Composition,
+    ReleasedComposition,
 >;
 
 /// Serialize an `ORIGINAL_VERSION` envelope as a canonical-XML document under
@@ -988,7 +988,9 @@ fn externalize_versions(
         if crate::versioning::lifecycle::state::may_lack_values(&v.lifecycle_state)
             && !Kind::from_type(&v.kind).is_some_and(|kind| {
                 crate::versioning::body::reads(kind, &v.body)
-                    || (kind == Kind::Composition && released_composition(&v.body).is_ok())
+                    || (kind == Kind::Composition
+                        && openehr_its::json::from_canonical_value::<ReleasedComposition>(&v.body)
+                            .is_ok())
             })
         {
             continue;

@@ -12,7 +12,7 @@
 //! generation stays acceptable to a later development generation and never the
 //! reverse. RM 1.2.0 breaks that once: SPECRM-18 retyped `GENERIC_ENTRY.data`
 //! from `ITEM_TREE` to `ITEM` (RM integration, amendment record). Such a
-//! COMPOSITION has no form in the current classes, so [`released_composition`]
+//! COMPOSITION has no form in the current classes, so [`ReleasedComposition`]
 //! reads it and it is carried as its canonical value.
 //!
 //! Every commit therefore asks whether the released generation could read its
@@ -29,36 +29,23 @@ use crate::error::{ServiceError, Violation};
 use crate::versioning::Kind;
 use crate::versioning::body::Body;
 
-/// The COMPOSITION `data` as the released RM generation reads it.
-///
-/// # Errors
-/// The refusal of that generation's strict reader.
-pub(crate) fn released_composition(
-    data: &Value,
-) -> Result<
-    openehr_rm::v1_1::composition::composition::Composition,
-    openehr_its::json::JsonParseError,
-> {
-    openehr_its::json::from_canonical_value(data)
-}
+/// The COMPOSITION of the released RM generation.
+pub(crate) type ReleasedComposition = openehr_rm::v1_1::composition::composition::Composition;
 
 /// The COMPOSITION `data` as the released RM generation reads it, when the
 /// current one does not: each value a draft lacks has a stand-in there.
-pub(crate) fn only_released(
-    data: &Value,
-    incomplete: bool,
-) -> Option<openehr_rm::v1_1::composition::composition::Composition> {
+pub(crate) fn only_released(data: &Value, incomplete: bool) -> Option<ReleasedComposition> {
     use openehr_rm::{v1_1, v1_2};
     let kind = Kind::Composition;
     if !incomplete {
         // NOTE: the absence is the answer: what the released reader refuses is no content of it.
-        return released_composition(data)
+        return openehr_its::json::from_canonical_value::<ReleasedComposition>(data)
             .ok()
             .filter(|_| !crate::versioning::body::reads(kind, data));
     }
     let current = v1_2::validate::incomplete::completed(kind.as_str(), data);
     let released = v1_1::validate::incomplete::completed(kind.as_str(), data);
-    released_composition(&released)
+    openehr_its::json::from_canonical_value::<ReleasedComposition>(&released)
         .ok()
         .filter(|_| !crate::versioning::body::reads(kind, &current))
 }
@@ -88,9 +75,7 @@ fn read_strictly(kind: Kind, canonical: &Value) -> Result<(), openehr_its::json:
         openehr_its::json::from_canonical_value::<T>(value).map(drop)
     }
     match kind {
-        Kind::Composition => {
-            probe::<openehr_rm::v1_1::composition::composition::Composition>(canonical)
-        }
+        Kind::Composition => probe::<ReleasedComposition>(canonical),
         Kind::EhrStatus => probe::<openehr_rm::v1_1::ehr::ehr_status::EhrStatus>(canonical),
         Kind::EhrAccess => probe::<openehr_rm::v1_1::ehr::ehr_access::EhrAccess>(canonical),
         Kind::Folder => probe::<openehr_rm::v1_1::common::directory::folder::Folder>(canonical),

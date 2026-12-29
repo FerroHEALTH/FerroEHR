@@ -305,7 +305,6 @@ impl FerroEhrService {
 ///
 /// Content that only the released generation defines is judged by its classes
 /// under `stable`; under `development` it is a violation that names the release.
-/// What an import kept of the later one is a violation under `stable`.
 pub(in crate::service) fn canonical_composition_messages(
     profile: SpecProfile,
     value: &Value,
@@ -317,11 +316,6 @@ pub(in crate::service) fn canonical_composition_messages(
     } else {
         rm_instance::validate_rm_and_terminology(value, "COMPOSITION")
     };
-    let of_the_release = |message| ValidationMessage {
-        path: "/".to_owned(),
-        message,
-        kind: ValidationKind::WrongType,
-    };
     let released = if messages.is_empty() {
         None
     } else {
@@ -329,25 +323,41 @@ pub(in crate::service) fn canonical_composition_messages(
     };
     match (released, profile) {
         (Some(rm), SpecProfile::Stable) => {
-            return rm_instance::validate_rm_and_terminology_released(&rm);
+            let mut judged = rm_instance::validate_rm_and_terminology_released(&rm, incomplete);
+            // A code no one stated is a stand-in's.
+            judged.retain(|m| {
+                let at = m.path.replace('[', "/").replace(']', "");
+                m.kind != ValidationKind::Terminology || value.pointer(&at).is_some()
+            });
+            return judged;
         }
         (Some(_), SpecProfile::Development) => {
-            messages.push(of_the_release(
-                profile.refuses_release(SpecProfile::Stable.rm()),
-            ));
-        }
-        (None, SpecProfile::Stable) if messages.is_empty() => {
-            if let Err(later) = read_as_released(Kind::Composition, value) {
-                messages.push(of_the_release(format!(
-                    "the active spec_profile `{}` (RM {}) does not define this content: {later}",
-                    profile.as_str(),
-                    profile.rm().spec_version()
-                )));
-            }
+            messages.push(ValidationMessage {
+                path: "/".to_owned(),
+                message: profile.refuses_release(SpecProfile::Stable.rm()),
+                kind: ValidationKind::WrongType,
+            });
         }
         (None, _) => {}
     }
     messages
+}
+
+/// What a commit under `profile` would refuse a received COMPOSITION for, which
+/// its RM release does not define; a commit itself asks as it stamps the version.
+pub(in crate::service) fn later_than_profile(
+    profile: SpecProfile,
+    value: &Value,
+) -> Option<InvariantViolation> {
+    if profile != SpecProfile::Stable {
+        return None;
+    }
+    let later = read_as_released(Kind::Composition, value).err()?;
+    Some(InvariantViolation::here(format!(
+        "the active spec_profile `{}` (RM {}) does not define this content: {later}",
+        profile.as_str(),
+        profile.rm().spec_version()
+    )))
 }
 
 /// Runs the template-independent RM invariant and openEHR terminology passes
