@@ -396,10 +396,15 @@ async fn a_new_party_of_no_stated_release_states_the_profiles() {
             issuer: "https://as.example".to_owned(),
             client_id: "provisioning".to_owned(),
             operation: Operation::ScimProvision,
-            elements: vec![GrantElement::Text {
-                code: "binding_issuer".to_owned(),
-                text: "urn:example:login".to_owned(),
-            }],
+            elements: [
+                ("binding_issuer", "urn:example:login"),
+                ("token_scope", "ferroehr/scim"),
+            ]
+            .map(|(code, text)| GrantElement::Text {
+                code: code.to_owned(),
+                text: text.to_owned(),
+            })
+            .into(),
         })
         .await
         .expect("the grant commits");
