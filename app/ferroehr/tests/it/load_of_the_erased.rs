@@ -91,7 +91,7 @@ async fn a_load_leaves_out_what_was_erased_here_until_the_operator_names_it() {
     assert_eq!(back, 3, "each one named is back");
     drained(svc, trail).await;
     let recorded: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM audit.audit_event WHERE resource_id LIKE 'erased-record-loaded:%'",
+        "SELECT count(*) FROM audit.access_trail WHERE resource_id LIKE 'erased-record-loaded:%'",
     )
     .fetch_one(&pool)
     .await
