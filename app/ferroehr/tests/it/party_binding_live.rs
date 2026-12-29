@@ -148,7 +148,10 @@ async fn an_erased_person_logs_in_nowhere() {
     }
     first.physical_party_delete(vo).await.expect("erased");
     for replica in [&second, &first] {
-        assert!(parties(&lookup(replica, value).await).is_empty());
+        assert_eq!(
+            parties(&lookup(replica, value).await),
+            Vec::<PartyRef>::new()
+        );
     }
     let named: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT FROM party.binding_stamp WHERE change::text LIKE '%' || $1 || '%')",

@@ -6,7 +6,7 @@
 //! the two erased is worked in, and the messages after it too. PMIR 1.6.0
 //! §2:3.93.4.1.3 leaves it to the Consumer: our own design.
 
-use ferroehr::ids::VoId;
+use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::identity_feed::Refusal;
 use ferroehr::service::demographic::types::PartyKind;
@@ -104,7 +104,7 @@ async fn a_refused_message_says_nothing_of_an_erased_person() {
     .expect("retried");
     applied(&svc).await;
     assert_eq!(trc(&svc, NATIONAL, "NAT-B").await, [b.ehr]);
-    assert!(trc(&svc, NATIONAL, "NAT-A").await.is_empty());
+    assert_eq!(trc(&svc, NATIONAL, "NAT-A").await, Vec::<EhrId>::new());
 }
 
 /// The merged person was erased: the undoing takes their record off the survivor.
@@ -121,7 +121,7 @@ async fn an_undone_merge_of_an_erased_person_takes_their_record_off_the_survivor
     receive_revert(&svc, &a, &b).await;
     applied(&svc).await;
     assert_eq!(trc(&svc, NATIONAL, "NAT-B").await, [b.ehr]);
-    assert!(trc(&svc, NATIONAL, "NAT-A").await.is_empty());
+    assert_eq!(trc(&svc, NATIONAL, "NAT-A").await, Vec::<EhrId>::new());
     let left: String = sqlx::query_scalar("SELECT subjects::text FROM party.pmir_merge")
         .fetch_one(&db.pool())
         .await
@@ -151,7 +151,7 @@ async fn an_undone_merge_into_an_erased_person_does_not_stop_the_feed() {
         .expect("erased");
     receive_revert(&svc, &a, &b).await;
     applied(&svc).await;
-    assert!(trc(&svc, NATIONAL, "NAT-B").await.is_empty());
+    assert_eq!(trc(&svc, NATIONAL, "NAT-B").await, Vec::<EhrId>::new());
     receive(
         &svc,
         "after",
