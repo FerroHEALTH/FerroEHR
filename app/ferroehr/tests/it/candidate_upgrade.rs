@@ -21,7 +21,8 @@ const RC16: i64 = 23;
 const ADDED_SINCE: &[&[&str]] = &[
     &[
         "DROP VIEW clinical.commit_audit",
-        "ALTER TABLE clinical.commit_audit_facts DROP COLUMN change_type_stated",
+        "DROP FUNCTION clinical.commit_audit_change_type(uuid)",
+        "DROP TABLE clinical.commit_audit_stated",
         "ALTER TABLE clinical.version DROP COLUMN lifecycle_state_stated",
         "CREATE VIEW clinical.commit_audit AS SELECT f.id FROM clinical.commit_audit_facts f",
     ],

@@ -15,14 +15,18 @@ use ferroehr::ids::EhrId;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::admin::types::ExportSpec;
 use ferroehr::service::ehr::scope::Unscoped;
+use ferroehr::service::version_update::WriteRequest;
 use ferroehr::versioning::signature::config::{Mode, SigningConfig, VerifyOnRead};
 use ferroehr::versioning::signature::signer::Signer;
+use openehr_its::rest::generated::common::UpdateAudit;
+use openehr_rm::prelude::Composition;
 use serde_json::{Value, json};
+use sqlx::PgPool;
 
 use crate::admin_fixture::{archive_dir, repository};
 use crate::fixtures::{
     attestation_by, change_type, commit_audit, composition, create_ehr, first_version_uid, object,
-    vo_of,
+    uv, vo_of,
 };
 use crate::whole_repository::WholeRepository as _;
 
@@ -137,11 +141,90 @@ async fn the_language_beside_a_published_rubric_is_kept() {
     let ehr = create_ehr(&svc).await;
     let mut english = change_type("532", "complete");
     english["language"] = whole("532", "complete")["language"].clone();
+    let mut creation = change_type("249", "creation");
+    creation["language"] = english["language"].clone();
     let mut body = stated();
     body["versions"][0]["lifecycle_state"] = english.clone();
+    body["versions"][0]["commit_audit"]["change_type"] = creation.clone();
     let (uid, _) = committed(&svc, ehr, body).await;
     let read = version(&svc, ehr, &uid).await;
     assert_eq!(read["lifecycle_state"], english);
+    assert_eq!(read["commit_audit"]["change_type"], creation);
+}
+
+/// A write of one version outside a CONTRIBUTION request, with its change type
+/// [`whole`].
+fn direct() -> WriteRequest<Composition> {
+    let mut write: WriteRequest<_> = uv(&composition("c"), "249", None);
+    let stated = openehr_its::json::from_canonical_value(&whole("249", "aanmaak"));
+    let mut audit = write.audit.take().expect("the fixture states an audit");
+    if let UpdateAudit::UpdateAudit(audit) = &mut audit {
+        audit.change_type = stated.expect("a DV_CODED_TEXT");
+    }
+    write.audit = Some(audit);
+    write
+}
+
+/// How many rows `table` holds.
+async fn rows(pool: &PgPool, table: &str) -> i64 {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) FROM {table}")))
+        .fetch_one(pool)
+        .await
+        .expect("the count")
+}
+
+/// What an audit states is erased with it (GDPR Art. 17), in either domain.
+#[tokio::test]
+async fn an_erasure_takes_them_along() {
+    let (_db, pool, svc) = repository().await;
+    let ehr = create_ehr(&svc).await;
+    let kept = create_ehr(&svc).await;
+    for ehr in [ehr, kept] {
+        let written = svc
+            .create_composition(ehr, direct())
+            .await
+            .expect("the composition");
+        let read = version(&svc, ehr, &written.version_uid()).await;
+        assert_eq!(
+            read["commit_audit"]["change_type"],
+            whole("249", "aanmaak"),
+            "a direct write"
+        );
+    }
+    committed(&svc, ehr, stated()).await;
+    assert_eq!(rows(&pool, "clinical.commit_audit_stated").await, 4);
+    svc.admin_ehr_delete(ehr).await.expect("the erasure");
+    assert_eq!(rows(&pool, "clinical.commit_audit_stated").await, 1);
+
+    let mut body = stated();
+    body["versions"][0]["data"] = crate::service_demographic::person("Synthetic");
+    let answered = svc
+        .demographic_contribution_create(body)
+        .await
+        .expect("the CONTRIBUTION commits")
+        .body;
+    assert_eq!(rows(&pool, "party.commit_audit_stated").await, 2);
+    svc.physical_party_delete(object(first_version_uid(&answered)))
+        .await
+        .expect("the erasure");
+    assert_eq!(rows(&pool, "party.commit_audit_stated").await, 0);
+}
+
+/// A version and what its audit states are committed together or not at all.
+#[tokio::test]
+async fn a_version_is_not_stored_without_them() {
+    let (_db, pool, svc) = repository().await;
+    let ehr = create_ehr(&svc).await;
+    let before = rows(&pool, "clinical.version").await;
+    sqlx::query("ALTER TABLE clinical.commit_audit_stated ADD CHECK (false)")
+        .execute(&pool)
+        .await
+        .expect("a table that takes no row");
+    let alone = svc.create_composition(ehr, direct()).await;
+    assert!(alone.is_err(), "a direct write");
+    let set = Box::pin(svc.create_ehr_contribution(ehr, stated())).await;
+    assert!(set.is_err(), "a CONTRIBUTION");
+    assert_eq!(rows(&pool, "clinical.version").await, before);
 }
 
 /// A language outside the openEHR code set is refused (RM `data_types`

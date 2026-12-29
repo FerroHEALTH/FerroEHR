@@ -16,11 +16,12 @@ use crate::fixtures::composition;
 /// The subject id the EHR names, and the text that would leak it.
 const SUBJECT: &str = "subject-6395-erasure";
 
-/// The commit audit rows of either table whose text holds [`SUBJECT`].
+/// The commit audit rows of any of its tables whose text holds [`SUBJECT`].
 async fn naming(pool: &sqlx::PgPool) -> i64 {
     sqlx::query_scalar(
         "SELECT (SELECT count(*) FROM commit_audit_facts f WHERE f::text LIKE '%' || $1 || '%') \
-              + (SELECT count(*) FROM commit_audit_shared s WHERE s::text LIKE '%' || $1 || '%')",
+              + (SELECT count(*) FROM commit_audit_shared s WHERE s::text LIKE '%' || $1 || '%') \
+              + (SELECT count(*) FROM commit_audit_stated w WHERE w::text LIKE '%' || $1 || '%')",
     )
     .bind(SUBJECT)
     .fetch_one(pool)

@@ -31,14 +31,14 @@ macro_rules! insert_audits {
         concat!(
             "WITH t AS ( \
              SELECT * FROM unnest($1::uuid[], $2::text[], $3::text[], $4::text[], $5::jsonb[], \
-             $6::jsonb[], $7::jsonb[], $8::text[], $9::text[], $10::jsonb[]) \
+             $6::jsonb[], $7::jsonb[], $8::text[], $9::text[]) \
              AS t(id, time_committed, system_id, change_type, description, committer, attestation, \
-             part, change_type_text, change_type_stated)), ",
+             part, change_type_text)), ",
             $shared,
             " INSERT INTO commit_audit_facts (id, time_committed, shared, change_type, description, \
-             committer, attestation, change_type_text, change_type_stated) \
+             committer, attestation, change_type_text) \
              SELECT t.id, t.time_committed::timestamptz, s.id, t.change_type, t.description, \
-             t.committer, t.attestation, t.change_type_text, t.change_type_stated \
+             t.committer, t.attestation, t.change_type_text \
              FROM t ",
             $join,
             " s ON s.digest = sha256(convert_to(t.part, 'UTF8'))"
@@ -87,6 +87,13 @@ const STORE_PARTS: &str = "INSERT INTO commit_audit_shared (digest, system_id) \
      FROM unnest($1::text[], $2::text[]) AS p(part, system_id) \
      ORDER BY 1 ON CONFLICT (digest) DO NOTHING";
 
+/// What audits state beside the code and text of their change type, kept before the
+/// audits are: one that is stored already stays as it is.
+const KEEP_STATED: &str = "INSERT INTO commit_audit_stated (id, change_type) \
+     SELECT t.id, t.change_type FROM unnest($1::uuid[], $2::jsonb[]) AS t(id, change_type) \
+     WHERE NOT EXISTS (SELECT 1 FROM commit_audit_facts a WHERE a.id = t.id) \
+     ON CONFLICT (id) DO NOTHING";
+
 /// What a commit-audit insert does with an id already stored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StoredAudit {
@@ -99,10 +106,12 @@ pub enum StoredAudit {
 }
 
 /// Insert a record's commit audits in one `unnest` statement, `stored`
-/// deciding what an id already stored does.
+/// deciding what an id already stored does, after what they state beside their
+/// change types where one does.
 ///
 /// # Errors
 /// [`StorageError::InvalidRows`] for an audit whose commit time is no instant;
+/// [`StorageError::BodyDecode`] for one whose change type is no `DV_CODED_TEXT`;
 /// [`StorageError::Database`] on a driver failure, a refused duplicate id
 /// included.
 pub async fn insert_audits(
@@ -137,14 +146,16 @@ pub async fn insert_audits(
     let times: Vec<&str> = audits.iter().map(|a| a.time_committed.as_str()).collect();
     let systems: Vec<&str> = audits.iter().map(|a| a.system_id.as_str()).collect();
     let changes: Vec<&str> = audits.iter().map(|a| a.change_type.as_str()).collect();
-    let change_texts: Vec<Option<&str>> = audits
-        .iter()
-        .map(|a| a.change_type_text.as_deref())
-        .collect();
-    let change_stated: Vec<Option<&Value>> = audits
-        .iter()
-        .map(|a| a.change_type_stated.as_ref())
-        .collect();
+    let mut change_texts: Vec<Option<String>> = Vec::with_capacity(audits.len());
+    let (mut of_audits, mut change_stated) = (Vec::new(), Vec::new());
+    for audit in audits {
+        let stated = audit.stated()?;
+        change_texts.push(stated.and_then(|stated| stated.audit_text().map(str::to_owned)));
+        if let Some(whole) = &audit.change_type_stated {
+            of_audits.push(audit.id);
+            change_stated.push(whole);
+        }
+    }
     let descriptions: Vec<Option<&Value>> = audits.iter().map(|a| a.description.as_ref()).collect();
     let committers: Vec<&Value> = audits.iter().map(|a| &a.committer).collect();
     let attestations: Vec<Option<&Value>> = audits.iter().map(|a| a.attestation.as_ref()).collect();
@@ -159,6 +170,13 @@ pub async fn insert_audits(
             .execute(&mut *tx)
             .await?;
     }
+    if !of_audits.is_empty() {
+        sqlx::query(KEEP_STATED)
+            .bind(of_audits)
+            .bind(change_stated)
+            .execute(&mut *tx)
+            .await?;
+    }
     sqlx::query(sql)
         .bind(ids)
         .bind(times)
@@ -169,7 +187,6 @@ pub async fn insert_audits(
         .bind(attestations)
         .bind(parts)
         .bind(change_texts)
-        .bind(change_stated)
         .execute(tx)
         .await?;
     Ok(())

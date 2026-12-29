@@ -421,8 +421,9 @@ async fn before_the_migration(pool: &PgPool, schema: &str) {
         schema,
         &format!(
             "DROP VIEW commit_audit; \
-             ALTER TABLE commit_audit_facts DROP COLUMN change_type_text, \
-               DROP COLUMN change_type_stated; \
+             DROP FUNCTION commit_audit_change_type(uuid); \
+             DROP TABLE commit_audit_stated; \
+             ALTER TABLE commit_audit_facts DROP COLUMN change_type_text; \
              ALTER TABLE version DROP COLUMN lifecycle_state_text, \
                DROP COLUMN lifecycle_state_stated; \
              CREATE VIEW commit_audit AS {view};"
@@ -561,7 +562,7 @@ async fn the_rubric_itself_is_not_stored() {
         "SELECT count(*) FROM version WHERE lifecycle_state_text IS NOT NULL",
         "SELECT count(*) FROM commit_audit_facts WHERE change_type_text IS NOT NULL",
         "SELECT count(*) FROM version WHERE lifecycle_state_stated IS NOT NULL",
-        "SELECT count(*) FROM commit_audit_facts WHERE change_type_stated IS NOT NULL",
+        "SELECT count(*) FROM commit_audit_stated",
     ] {
         let held: i64 = sqlx::query_scalar(held)
             .fetch_one(&pool)

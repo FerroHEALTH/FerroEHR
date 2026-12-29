@@ -314,10 +314,13 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   it is not openEHR's English rubric of the code, and is `NULL` otherwise. A
   read serves it as committed, in the language it was written in (RM
   `data_types`, `DV_CODED_TEXT`), and gives the rubric where it is `NULL`.
-  `change_type_stated` and `lifecycle_state_stated` beside them hold the whole
-  `DV_CODED_TEXT` as `jsonb`, and only where it states more than a code and a text:
-  `mappings`, `formatting`, `hyperlink`, `language`, `encoding`, the code's
-  `preferred_term`, or a release of the terminology. A read then serves that.
+  The whole `DV_CODED_TEXT` is kept as `jsonb` only where it states more than a code
+  and a text: `mappings`, `formatting`, `hyperlink`, `language`, `encoding`, the
+  code's `preferred_term`, or a release of the terminology. A read then serves that.
+  A version keeps it in `lifecycle_state_stated`, an audit in a row of
+  `commit_audit_stated`, written in the audit's transaction and erased with it. Such
+  an audit always has a `change_type_text`, and the `commit_audit` view looks for the
+  row only where that is set, so no other audit costs a byte or a probe.
 - **The supporting relations** — `ehr`, `contribution` and `commit_audit`;
   `ehr_folder` and `item_tag`, which stand outside change control; the
   definition stores `template_ref`, `template_store`, `archetype_store`,

@@ -29,7 +29,7 @@ use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
 use crate::storage::sql_text::{SqlText, Token};
 use crate::storage::stored_text::bind_body;
-use crate::storage::version_repo::stated::Stated;
+use crate::storage::version_repo::stated::{self, Stated};
 
 pub(super) mod text;
 
@@ -49,7 +49,8 @@ pub struct AuditRow<'a> {
     pub shared: SharedPart<'a>,
     /// The numeric `audit_change_type` group code.
     pub change_type: &'a str,
-    /// The text stated beside the code, where it is not openEHR's rubric.
+    /// What is stated beside the code: its text on the audit's own row, the whole
+    /// of it by [`stated::keep`] in the caller's transaction.
     pub change_type_text: Option<&'a Stated>,
     /// The canonical `DV_TEXT` JSON text of a description the shared part
     /// does not hold.
@@ -79,7 +80,7 @@ pub(super) fn bind_audit<'q>(
         .bind(&audit.description)
         .bind(&audit.committer)
         .bind(&audit.attestation)
-        .bind(Stated::columns(audit.change_type_text))
+        .bind(audit.change_type_text.and_then(Stated::audit_text))
 }
 
 /// Takes the per-vo transaction advisory lock that serializes concurrent
@@ -277,14 +278,14 @@ fn folded_statement(shape: Shape, placement: Placement, plan: &SharedPlan) -> St
     }
     sql.push(
         " a AS ( INSERT INTO commit_audit_facts (shared, change_type, description, committer, \
-         attestation, change_type_text, change_type_stated",
+         attestation, change_type_text",
     );
     if version {
         sql.push(", time_committed");
     }
     sql.push(") VALUES (");
     shared_value(&mut sql, plan.audit(0), 1);
-    sql.push(", $2, $3::jsonb, $4::jsonb, $5, ($6::text[])[1], ($6::text[])[2]::jsonb");
+    sql.push(", $2, $3::jsonb, $4::jsonb, $5, $6");
     if version {
         sql.push(", $23::timestamptz");
     }
@@ -580,6 +581,7 @@ pub async fn commit_folded(
             .to_jiff(),
         subject_moved: status && row.try_get::<i64, _>("notified")? > 0,
     };
+    stated::keep(tx, rows.commit_audit_id, audit.change_type_text).await?;
     if let Some((vo_id, sys_version, uris)) = blobs {
         crate::storage::blob_ref::record_uris(tx, vo_id, sys_version, uris).await?;
     }

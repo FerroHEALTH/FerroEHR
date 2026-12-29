@@ -321,6 +321,14 @@ impl AuditInput {
         )
     }
 
+    /// Whether the change type states more than a code and a text, which is
+    /// written after the audit's own row.
+    pub(crate) fn states_whole(&self) -> bool {
+        self.change_type_text
+            .as_ref()
+            .is_some_and(|stated| stated.whole.is_some())
+    }
+
     /// The storage row this audit persists as, the jsonb members encoded
     /// once here: the system id, a server-written description and the
     /// committer of a caller outside a patient context go to the shared part,

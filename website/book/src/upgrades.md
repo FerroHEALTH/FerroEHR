@@ -114,7 +114,7 @@ How to move a running deployment to a new release, and how long a release is sup
   `openehr(3.1.0)`, is kept too: a query on `.../defining_code/terminology_id/value`
   answers it, where it always answered `openehr`. For the versions already stored they are gone.
   The clinical migration `0037` and the party migration `0034` add an empty column to the
-  versions and to the commit audits each, and rewrite no row. Move all replicas together:
+  versions and an empty table beside the commit audits each, and rewrite no row. Move all replicas together:
   an older one serves such a version without the attributes, and with signing on it cannot
   verify it.
 - **The text beside a change type and a lifecycle state is kept from the release
