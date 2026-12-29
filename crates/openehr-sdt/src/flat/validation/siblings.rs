@@ -10,7 +10,7 @@
 //! counts only between siblings of one id (BASE `master11-paths.adoc` §"Using a
 //! Name-based Predicate").
 
-use openehr_rm::v1_2::paths::{PathSegment, Predicate};
+use openehr_rm::v1_2::paths::PathSegment;
 
 use super::compiled::Selector;
 use crate::flat::rmpath;
@@ -99,13 +99,8 @@ impl Siblings<'_> {
             Some(claimed) => Selector::with_fallback(seg, false, claimed),
             None if self.slot_takes(before, seg) => Selector::with_fallback(seg, true, Vec::new()),
             None => {
-                let own = PathSegment {
-                    attribute: seg.attribute.clone(),
-                    predicate: Predicate {
-                        name_value: None,
-                        ..seg.predicate.clone()
-                    },
-                };
+                let mut own = seg.clone();
+                own.predicate.name_value = None;
                 Selector::with_fallback(&own, false, Vec::new())
             }
         }

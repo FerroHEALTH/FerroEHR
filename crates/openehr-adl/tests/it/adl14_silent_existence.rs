@@ -26,7 +26,8 @@ use openehr_am::v2_4::aom2::archetype::archetype::Archetype;
 use openehr_am::v2_4::aom2::archetype::authored_archetype::AuthoredArchetype;
 use openehr_am::v2_4::aom2::constraint_model::c_complex_object::CComplexObject;
 use openehr_am::v2_4::aom2::constraint_model::c_object::CObject;
-use openehr_its::opt14::types::{Archetype as Published, CAttribute, CObject as PublishedObject};
+use openehr_its::opt14::types;
+use openehr_its::opt14::types::CAttribute;
 use openehr_rm::v1_2::model;
 
 /// One attribute an archetype constrains.
@@ -84,7 +85,7 @@ fn published(attributes: &[CAttribute], path: &str, out: &mut BTreeMap<String, i
         let here = format!("{path}/{name}");
         out.insert(here.clone(), existence.lower.unwrap_or(0));
         for (index, child) in children.iter().enumerate() {
-            if let PublishedObject::CComplexObject(node) = child {
+            if let types::CObject::CComplexObject(node) = child {
                 published(&node.attributes, &format!("{here}[{index}]"), out);
             }
         }
@@ -125,7 +126,7 @@ fn a_silent_existence_is_the_reference_models_in_every_published_archetype() {
         let Ok(archetype) = parse_artefact(&read(&adl), Dialect::Adl14) else {
             continue;
         };
-        let Ok(twin) = openehr_its::xml::runtime::from_xml::<Published>(&read(&xml)) else {
+        let Ok(twin) = openehr_its::xml::runtime::from_xml::<types::Archetype>(&read(&xml)) else {
             continue;
         };
         archetypes += 1;
