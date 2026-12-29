@@ -1,53 +1,22 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! What a write states and a version would be served without is refused, and
-//! nothing is written: a body `uid` of another versioned object (ITS-REST
-//! `composition_update`: "it must match the `uid_based_id` in the URL"; BASE
-//! `OBJECT_VERSION_ID.object_id`), and an attribute of a commit audit that no
-//! version keeps or that breaks its class (RM `data_types` `DV_TEXT`).
+//! The `uid` in the body of an update, and the parts of a commit audit that break
+//! their class. A COMPOSITION and a party take only the `uid` of the object the
+//! write addresses (ITS-REST `composition_update`, `person_update`: it "must match
+//! the `uid_based_id` in the URL"); no operation says it of an `EHR_STATUS` or a
+//! FOLDER, whose `uid` the server sets. What is refused writes nothing.
 
 use axum::Router;
 use http::StatusCode;
 use serde_json::{Value, json};
 
+use crate::commit_set_rules_http::{attested, audit, creation, folder, modification, next};
 use crate::common::{self, BASE, etag_uid, send, send_body};
+use crate::demographic_http::person_body;
 
 /// Another versioned object than any the cases write.
 const OTHER: &str = "8849182c-82ad-4088-a07f-48ead4180515";
-
-fn folder() -> Value {
-    json!({
-        "_type": "FOLDER",
-        "name": { "_type": "DV_TEXT", "value": "root" },
-        "archetype_node_id": "openEHR-EHR-FOLDER.generic.v1",
-        "archetype_details": {
-            "_type": "ARCHETYPED",
-            "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-FOLDER.generic.v1" },
-            "rm_version": "1.1.0"
-        }
-    })
-}
-
-fn openehr_text(code: &str, value: &str) -> Value {
-    json!({
-        "_type": "DV_CODED_TEXT",
-        "value": value,
-        "defining_code": {
-            "_type": "CODE_PHRASE",
-            "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
-            "code_string": code
-        }
-    })
-}
-
-/// An audit of a modification.
-fn audit() -> Value {
-    json!({
-        "change_type": openehr_text("251", "modification"),
-        "committer": { "_type": "PARTY_IDENTIFIED", "name": "Dr Example" }
-    })
-}
 
 /// The latest `EHR_STATUS` of `ehr` and the uid of its version.
 async fn status_of(app: &Router, ehr: &str) -> (Value, String) {
@@ -58,91 +27,131 @@ async fn status_of(app: &Router, ehr: &str) -> (Value, String) {
     (body, etag_uid(&headers))
 }
 
-/// Writes `body` at `path` three times: naming another object by its own id and
-/// by a version of it, which is refused, and naming the version it follows.
-async fn assert_only_its_own_uid(app: &Router, path: &str, mut body: Value, latest: &str) {
+/// `latest` as a version of [`OTHER`].
+fn of_other(latest: &str) -> String {
     let own = latest.split("::").next().expect("an object id");
-    for (class, uid, expected) in [
-        (
-            "HIER_OBJECT_ID",
-            OTHER.to_owned(),
-            StatusCode::UNPROCESSABLE_ENTITY,
-        ),
-        (
-            "OBJECT_VERSION_ID",
-            latest.replace(own, OTHER),
-            StatusCode::UNPROCESSABLE_ENTITY,
-        ),
-        (
-            "OBJECT_VERSION_ID",
-            latest.to_owned(),
-            StatusCode::NO_CONTENT,
-        ),
+    latest.replace(own, OTHER)
+}
+
+/// Writes `body` at `path` with the `uid` of another object, by its own id and by a
+/// version of it: the new version carries the `uid` of the object written.
+async fn assert_uid_is_set(app: &Router, path: &str, mut body: Value, mut latest: String) {
+    for (class, uid) in [
+        ("HIER_OBJECT_ID", OTHER.to_owned()),
+        ("OBJECT_VERSION_ID", of_other(&latest)),
     ] {
         body["uid"] = json!({ "_type": class, "value": uid });
         let request = common::req("PUT", path)
             .if_match(format!("\"{latest}\""))
             .json(body.to_string())
             .build();
-        let (status, said) = send_body(app, request).await;
-        assert_eq!(status, expected, "{path} {uid}: {said}");
+        let (status, headers, said) = send(app, request).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{path} {uid}: {said}");
+        latest = next(&latest);
+        assert_eq!(etag_uid(&headers), latest, "{path} {uid}");
+        let (status, said) = send_body(app, common::get(path)).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {said}");
+        let read: Value = serde_json::from_str(&said).expect("a JSON body");
+        assert_eq!(read["uid"]["value"], json!(latest), "{path} {uid}");
     }
 }
 
 #[tokio::test]
-async fn an_update_takes_only_the_uid_of_its_own_object() {
+async fn an_update_of_a_status_or_a_directory_sets_its_uid() {
     let (_db, app) = common::app(common::api_config(false)).await;
     let ehr = common::create_ehr(&app).await;
 
     let (body, latest) = status_of(&app, &ehr).await;
     let path = format!("{BASE}/ehr/{ehr}/ehr_status");
-    assert_only_its_own_uid(&app, &path, body, &latest).await;
+    assert_uid_is_set(&app, &path, body, latest).await;
 
     let path = format!("{BASE}/ehr/{ehr}/directory");
+    let root = folder("generic", "root");
     let request = common::req("POST", path.clone())
-        .json(folder().to_string())
+        .json(root.to_string())
         .build();
     let (status, headers, said) = send(&app, request).await;
     assert_eq!(status, StatusCode::CREATED, "{said}");
-    assert_only_its_own_uid(&app, &path, folder(), &etag_uid(&headers)).await;
+    assert_uid_is_set(&app, &path, root, etag_uid(&headers)).await;
 }
 
-/// One modification of the `EHR_STATUS` in a CONTRIBUTION, sound in itself.
-/// Each case then breaks one thing.
+/// A PERSON is held to its own `uid` by a `PUT` and as a member of a CONTRIBUTION,
+/// alone and beside another.
 #[tokio::test]
-async fn a_contribution_that_would_lose_what_it_states_is_refused() {
+async fn an_update_of_a_party_takes_only_the_uid_of_its_own_object() {
+    let (_db, app) = common::app(common::api_config(false)).await;
+    let request = common::req("POST", format!("{BASE}/demographic/person"))
+        .json(person_body().to_string())
+        .build();
+    let (status, headers, said) = send(&app, request).await;
+    assert_eq!(status, StatusCode::CREATED, "{said}");
+    let mut latest = etag_uid(&headers);
+    let object = latest.split("::").next().expect("an object id").to_owned();
+    let path = format!("{BASE}/demographic/person/{object}");
+
+    for way in 0..3 {
+        for (uid, taken) in [(of_other(&latest), false), (latest.clone(), true)] {
+            let mut body = person_body();
+            body["uid"] = json!({ "_type": "OBJECT_VERSION_ID", "value": uid });
+            let changed = modification(&latest, &body);
+            let members = match way {
+                1 => json!([changed]),
+                _ => json!([changed, creation(&person_body())]),
+            };
+            let (request, done) = if way == 0 {
+                let request = common::req("PUT", path.clone())
+                    .if_match(format!("\"{latest}\""))
+                    .json(body.to_string());
+                (request, StatusCode::NO_CONTENT)
+            } else {
+                let set = json!({ "_type": "CONTRIBUTION", "versions": members,
+                    "audit": audit("251", "modification") });
+                let request = common::req("POST", format!("{BASE}/demographic/contribution"))
+                    .json(set.to_string());
+                (request, StatusCode::CREATED)
+            };
+            let expected = if taken {
+                done
+            } else {
+                StatusCode::UNPROCESSABLE_ENTITY
+            };
+            let (status, said) = send_body(&app, request.build()).await;
+            assert_eq!(status, expected, "way {way}, {uid}: {said}");
+            if taken {
+                latest = next(&latest);
+            }
+            let (_, headers, _) = send(&app, common::get(&path)).await;
+            assert_eq!(etag_uid(&headers), latest, "way {way}, {uid}");
+        }
+    }
+}
+
+/// One modification of the `EHR_STATUS` and one attestation of it, each in a
+/// CONTRIBUTION sound in itself. Each case then breaks one thing.
+#[tokio::test]
+async fn a_commit_audit_that_breaks_its_class_is_refused() {
     let (_db, app) = common::app(common::api_config(false)).await;
     let ehr = common::create_ehr(&app).await;
     let (body, latest) = status_of(&app, &ehr).await;
-    let own = latest.split("::").next().expect("an object id");
-    let sound = json!({
-        "audit": audit(),
-        "versions": [{
-            "commit_audit": audit(),
-            "preceding_version_uid": { "_type": "OBJECT_VERSION_ID", "value": latest },
-            "lifecycle_state": openehr_text("532", "complete"),
-            "data": body
-        }]
-    });
-    let dutch = json!({
-        "_type": "CODE_PHRASE",
-        "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_639-1" },
-        "code_string": "nl"
-    });
-    let empty = json!({ "_type": "DV_TEXT", "value": "" });
-    let foreign = json!(latest.replace(own, OTHER));
+    let set = |member: Value, code: &str, value: &str| json!({ "_type": "CONTRIBUTION", "versions": [member], "audit": audit(code, value) });
+    let modified = set(modification(&latest, &body), "251", "modification");
+    let witnessed = set(attested(&latest), "666", "attestation");
     let commit = |body: &Value| {
         common::req("POST", format!("{BASE}/ehr/{ehr}/contribution"))
             .json(body.to_string())
             .build()
     };
-    for (member, attribute, value) in [
-        ("/versions/0/data/uid", "value", &foreign),
-        ("/audit/change_type", "language", &dutch),
-        ("/versions/0/commit_audit/change_type", "language", &dutch),
-        ("/versions/0/lifecycle_state", "language", &dutch),
-        ("/audit", "description", &empty),
-        ("/versions/0/commit_audit", "description", &empty),
+    let empty = json!({ "_type": "DV_TEXT", "value": "" });
+    let link = json!([{ "_type": "DV_EHR_URI", "value": "https://example.org/x" }]);
+    let code = "/versions/0/commit_audit/change_type/defining_code";
+    let attestation = "/versions/0/attestations/0";
+    for (sound, member, attribute, value) in [
+        (&modified, "/audit", "description", &empty),
+        (&modified, "/versions/0/commit_audit", "description", &empty),
+        (&modified, code, "code_string", &json!(" 251 ")),
+        (&witnessed, attestation, "reason", &empty),
+        (&witnessed, attestation, "description", &empty),
+        (&witnessed, attestation, "items", &link),
     ] {
         let mut broken = sound.clone();
         broken.pointer_mut(member).expect("the member")[attribute] = value.clone();
@@ -155,7 +164,9 @@ async fn a_contribution_that_would_lose_what_it_states_is_refused() {
     }
     assert_eq!(status_of(&app, &ehr).await.1, latest, "nothing was written");
 
-    let (status, said) = send_body(&app, commit(&sound)).await;
-    assert_eq!(status, StatusCode::CREATED, "{said}");
-    assert_ne!(status_of(&app, &ehr).await.1, latest, "the sound one is");
+    for sound in [&witnessed, &modified] {
+        let (status, said) = send_body(&app, commit(sound)).await;
+        assert_eq!(status, StatusCode::CREATED, "{said}");
+    }
+    assert_eq!(status_of(&app, &ehr).await.1, next(&latest));
 }

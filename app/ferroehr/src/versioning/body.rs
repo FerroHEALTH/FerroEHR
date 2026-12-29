@@ -216,18 +216,13 @@ impl Body {
         }
     }
 
-    /// The root `uid` the body states.
-    pub(crate) fn uid(&self) -> Option<&str> {
-        let stated = match self {
-            Body::Party(party) => each_party!(party.as_ref(), p => p.uid.as_ref()),
-            Body::Canonical(view) => return view.pointer("/uid/value").and_then(Value::as_str),
-            Body::Composition(rm) => rm.uid.as_ref(),
-            Body::EhrStatus(rm) => rm.uid.as_ref(),
-            Body::EhrAccess(rm) => rm.uid.as_ref(),
-            Body::Folder(rm) => rm.uid.as_ref(),
-            Body::PartyRelationship(rm) => rm.uid.as_ref(),
-        };
-        stated.map(UidBasedId::value)
+    /// The root `uid` a COMPOSITION body states.
+    pub(crate) fn composition_uid(&self) -> Option<&str> {
+        match self {
+            Body::Composition(rm) => rm.uid.as_ref().map(UidBasedId::value),
+            Body::Canonical(view) => view.pointer("/uid/value").and_then(Value::as_str),
+            _ => None,
+        }
     }
 
     /// The code string of a COMPOSITION's `category`.

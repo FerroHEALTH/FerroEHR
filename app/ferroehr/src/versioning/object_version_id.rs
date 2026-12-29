@@ -35,17 +35,18 @@ use uuid::Uuid;
 use crate::error::{ErrorChain, ServiceError, Violation};
 use crate::ids::VoId;
 
-/// Refuses the root `uid` of an update's body of class `rm_type` when it names
-/// another versioned object than `vo_id`, the one the write addresses, by its own
-/// id or by a version of it.
+/// Refuses the root `uid` of an update's COMPOSITION or party, of class `rm_type`,
+/// when it names another versioned object than `vo_id`, the one the write
+/// addresses, by its own id or by a version of it.
 ///
-/// The commit stamps the identity of the new version, so another object's would
-/// be overwritten without a word: ITS-REST `composition_update` has the `uid`
-/// "match the `uid_based_id` in the URL", and a version's `uid` opens with the id
-/// of its container (BASE `OBJECT_VERSION_ID.object_id`).
+/// ITS-REST `composition_update`, `agent_update`, `group_update`,
+/// `organisation_update`, `person_update` and `role_update`: a `uid` in the body
+/// "must match the `uid_based_id` in the URL". A version's `uid` opens with the id
+/// of its container (BASE `OBJECT_VERSION_ID.object_id`). No operation says it of an
+/// `EHR_STATUS` or a FOLDER, whose `uid` the commit replaces.
 ///
-/// NOTE: no openEHR text states the rule for the other classes or its status: our own
-/// design holds each to it, with the `422` of ITS-REST overview §HTTP status codes.
+/// NOTE: no openEHR text gives the status, or the rule for a member of a CONTRIBUTION:
+/// our own design, the `422` of ITS-REST overview §HTTP status codes on every route.
 ///
 /// # Errors
 /// [`ServiceError::Unprocessable`] naming both ids.

@@ -121,12 +121,13 @@ How to move a running deployment to a new release, and how long a release is sup
 - **Some writes and queries that were taken are refused after v6.0.0-rc18.** Nothing stored
   changes: every version reads, exports and imports as before. Check what your
   applications send:
-  - an update whose body holds the `uid` of another object, on the `EHR_STATUS`, the
-    directory and in a CONTRIBUTION. Send the `uid` you read, or none.
+  - a member of a CONTRIBUTION that updates a COMPOSITION and holds the `uid` of another
+    one. Send the `uid` you read, or none.
   - a `change_type` or `lifecycle_state` with an empty text, and a `change_type` code
     with spaces around it. Send the code and its text.
-  - an attestation whose `reason` or `description` is empty, or whose `attested_view` or
-    `items` breaks the rules of its class.
+  - an attestation whose `reason` or `description` is empty, whose coded `reason` is not
+    of the openEHR terminology, or whose `attested_view` or `items` breaks the rules of
+    its class.
   - an empty `description` in a commit audit. Leave it out.
   - an empty `openehr-ehr-id` header, or `ehr_id` as a member of a query body. Give the
     id in the header or as the query parameter. An `ehr_id` in `query_parameters` that the query does not read as

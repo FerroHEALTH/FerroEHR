@@ -378,7 +378,10 @@ pub(super) async fn resolve_modify(
     mut content: Content,
 ) -> Result<ResolvedWrite, ServiceError> {
     let kind = content.kind;
-    if let Some(uid) = content.body.uid() {
+    // A party is held to it by its own rules, which read its relationships after.
+    if kind == Kind::Composition
+        && let Some(uid) = content.body.composition_uid()
+    {
         uid_names_object(kind.as_str(), uid, vo_id)?;
     }
     let stated = (

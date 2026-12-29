@@ -54,8 +54,8 @@ impl Coded {
     ///
     /// # Errors
     /// [`ServiceError::Unprocessable`] for a code of another terminology, one that
-    /// carries mappings, one whose text is empty or cannot stand beside it ([`Self::contradiction`]), and the refusal
-    /// of [`Self::member`].
+    /// carries mappings, one whose text is empty or cannot stand beside it
+    /// ([`Self::contradiction`]), and the refusal of [`Self::member`].
     pub(crate) fn code(self, stated: &DvCodedText) -> Result<&str, ServiceError> {
         let terminology = stated.defining_code.terminology_id.name();
         if terminology != OPENEHR {

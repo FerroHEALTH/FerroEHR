@@ -42,7 +42,9 @@ use crate::error::refusal::Missing;
 use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
 use crate::versioning::Kind;
-use crate::versioning::audit::{change_type, check_committer, dv_date_time, refuse_invalid};
+use crate::versioning::audit::{
+    OPENEHR, change_type, check_committer, dv_date_time, refuse_invalid,
+};
 use crate::versioning::change::Committed;
 use crate::versioning::change::precondition::Expected;
 use crate::versioning::coded::CHANGE_TYPE;
@@ -512,15 +514,29 @@ fn reason_code_valid(code: &str) -> Result<(), ServiceError> {
     ))
 }
 
-/// [`reason_code_valid`] for an already-typed `reason`; a plain `DV_TEXT`
-/// carries no `defining_code` and so cannot break the invariant.
+/// [`reason_code_valid`] for a `reason` a caller sends, whose code is then of the
+/// openEHR terminology as well; a plain `DV_TEXT` carries no `defining_code` and
+/// so cannot break the invariant.
 ///
 /// # Errors
-/// [`ServiceError::Unprocessable`] when the coded reason is out of group.
+/// [`ServiceError::Unprocessable`] when the coded reason is of another
+/// terminology or out of group.
 fn reason_valid(reason: &DvText) -> Result<(), ServiceError> {
     match reason {
         DvText::DvText(_) => Ok(()),
-        DvText::DvCodedText(coded) => reason_code_valid(&coded.defining_code.code_string),
+        DvText::DvCodedText(coded) => {
+            let terminology = coded.defining_code.terminology_id.name();
+            if terminology != OPENEHR {
+                return Err(ServiceError::content_invalid(
+                    Violation::new(format!(
+                        "is coded from {terminology:?}, and only the {OPENEHR} terminology codes it"
+                    ))
+                    .with_path("ATTESTATION.reason.defining_code")
+                    .with_invariant("ATTESTATION.Reason_valid"),
+                ));
+            }
+            reason_code_valid(&coded.defining_code.code_string)
+        }
     }
 }
 
