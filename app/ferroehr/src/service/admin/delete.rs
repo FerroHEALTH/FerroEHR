@@ -314,7 +314,7 @@ impl FerroEhrService {
     ///
     /// Our own extension — no openEHR spec governs multimedia offload.
     #[cfg(feature = "multimedia")]
-    async fn gc_unreferenced_blobs(&self, candidates: Vec<String>) {
+    pub(super) async fn gc_unreferenced_blobs(&self, candidates: Vec<String>) {
         let Some(engine) = &self.multimedia else {
             return;
         };
@@ -354,7 +354,7 @@ impl FerroEhrService {
         clippy::unused_async,
         reason = "the multimedia twin awaits; callers await unconditionally"
     )]
-    async fn gc_unreferenced_blobs(&self, _candidates: Vec<String>) {}
+    pub(super) async fn gc_unreferenced_blobs(&self, _candidates: Vec<String>) {}
 
     /// Physically delete a
     /// PARTY "along with related Party relationships", in one transaction —

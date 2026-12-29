@@ -317,7 +317,7 @@ standalone demographic container that already exists, under its own kind
 (`PERSON`, `ORGANISATION`, `GROUP`, `AGENT`, `ROLE`, or `PARTY_RELATIONSHIP`) as
 the `entity_type`. A single unreadable `versions/*.xml` entry belongs to one EHR,
 so that EHR is reported and skipped whole while the rest loads. The command prints
-the reports as a JSON array and exits non-zero when an entity did not load; an
+the reports as a JSON array and exits non-zero when an entity did not load for another reason than its erasure here; an
 empty array means that everything loaded:
 
 ```json
@@ -326,6 +326,32 @@ empty array means that everything loaded:
     "dump_status": false,
     "error": "an EHR with this id already exists" } ]
 ```
+
+**What was erased here stays erased.** A dump made before an erasure still holds the
+erased record. The load leaves out every EHR, party and relationship that was
+physically deleted from this repository, with its images. It lists each one in the
+reports with the date, says at the end how many there were, and does not count them
+as failures. To load one on purpose, name it. The access log then says that an erased
+record was loaded:
+
+```bash
+ferroehr load /srv/ferroehr/dump-2026-12-23 --operator j.doe \
+  --bring-back 7d44b88c-4199-4bad-97dc-d78268e01398
+```
+
+Repeat `--bring-back` for each id. A party and each of its relationships have an id of
+their own.
+
+> [!WARNING]
+> The server knows by its id what was erased **here**. It cannot know that a dump of
+> another repository holds a person who was erased here under another id, or one who
+> was erased only there. A dump also keeps what you erase later, so delete the dumps
+> you no longer need, and ask what was erased at the source before you load one
+> (GDPR Art. 17).
+
+A party that FerroEHR 6.0.0-rc19 or an earlier candidate erased is known when a journal of withdrawals
+was kept or the notice of its erasure is still in the change feed. For any other one,
+look into the access log before you load an older dump.
 
 An entry with `"dump_status": true` is a remark on a record that did load. Its
 `error` says what to look at:

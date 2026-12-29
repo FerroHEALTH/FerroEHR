@@ -75,7 +75,7 @@ const NOT_OF_AN_EHR: &[(&str, &str)] = &[
 ];
 
 /// The clinical tables that name an erased EHR, by its id alone.
-const KEPT_OF_AN_EHR: &[(&str, &str)] = &[
+pub(crate) const KEPT_OF_AN_EHR: &[(&str, &str)] = &[
     ("ehr_deletion", "that and when it was erased"),
     ("event_outbox", "the notice to each reader (GDPR Art. 19)"),
     (
@@ -116,6 +116,7 @@ pub(crate) const KEPT_OF_A_PERSON: &[(&str, &str)] = &[
         "tells the other replicas that the party changed",
     ),
     ("event_outbox", "the notice to each reader (GDPR Art. 19)"),
+    ("party_deletion", "that and when it was erased"),
     (
         "withdrawal",
         "the journal repeats the erasure after a restore",

@@ -694,6 +694,9 @@ Options:
       --config <PATH>
           The TOML configuration file; unset, the product's `_CONFIG` variable names it
 
+      --bring-back <ID>
+          Load this EHR, party or relationship though it was erased here; repeat it for each one. An erased record that is not named is left out
+
       --operator <NAME>
           The operator the audit record names, beside the operating-system account that ran the command
 

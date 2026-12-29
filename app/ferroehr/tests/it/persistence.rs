@@ -191,6 +191,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "event_outbox_reader",
             "item_tag",
             "node",
+            "party_deletion",
             "party_pending_step",
             "party_relationship_target",
             "pmir_feed",

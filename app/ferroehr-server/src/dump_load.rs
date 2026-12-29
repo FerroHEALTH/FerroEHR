@@ -52,6 +52,10 @@ pub struct LoadArgs {
     /// format are read from the archive.
     #[arg(value_name = "DIRECTORY")]
     pub location: PathBuf,
+    /// Load this EHR, party or relationship though it was erased here; repeat it for
+    /// each one. An erased record that is not named is left out.
+    #[arg(long, value_name = "ID")]
+    pub bring_back: Vec<uuid::Uuid>,
     /// Who runs it.
     #[command(flatten)]
     pub operator: Operator,
@@ -171,21 +175,26 @@ pub async fn load(
         let told = progress();
         let service = &session.service;
         let work = Box::pin(service.as_one_act(async {
-            let prepared = FerroEhrService::prepare_load(location)?;
+            let prepared = FerroEhrService::prepare_load(location)?
+                .bringing_back(args.bring_back.iter().copied());
             service.run_load(prepared, &told).await
         }));
         session.act(act, work).await.context("the load")
     })
     .await?;
-    println!("{}", serde_json::to_string_pretty(&done.reports)?);
+    let all: Vec<_> = done.reports.iter().chain(&done.erased).collect();
+    println!("{}", serde_json::to_string_pretty(&all)?);
     let failed = done
         .reports
         .iter()
         .filter(|report| !report.dump_status)
         .count();
     eprintln!(
-        "read {} EHRs and {} parties from {location}; {failed} did not load",
-        done.progress.ehrs, done.progress.parties
+        "read {} EHRs and {} parties from {location}; {failed} did not load, {} left out \
+         because they were erased here",
+        done.progress.ehrs,
+        done.progress.parties,
+        done.erased.len()
     );
     anyhow::ensure!(failed == 0, "{failed} entities did not load");
     Ok(())

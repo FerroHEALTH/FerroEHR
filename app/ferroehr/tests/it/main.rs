@@ -185,6 +185,7 @@ mod latest_version;
 mod legal_marks;
 mod licence_id30_vectors;
 mod licence_stamp;
+mod load_of_the_erased;
 mod manufacturer;
 mod membership_relationships;
 mod multimedia_cloud;

@@ -211,6 +211,20 @@ impl FerroEhrService {
         Ok(dump_repo::read::version_blob_uris(pool, &vo_ids, &sys_versions).await?)
     }
 
+    /// Deletes those of the archived `blobs` that no stored version names, which are
+    /// of the records left out.
+    pub(super) async fn drop_unused_blobs(&self, blobs: &[String]) {
+        let Some(engine) = &self.multimedia else {
+            return;
+        };
+        let uris = blobs
+            .iter()
+            .filter_map(|name| name.parse().ok())
+            .map(|key: BlobKey| engine.store().uri_for(&key))
+            .collect();
+        self.gc_unreferenced_blobs(uris).await;
+    }
+
     /// Writes each archived blob (`blobs/<key>`) back into the store on load,
     /// each proven against its key as it goes (idempotent, content-addressed).
     /// A no-op when the archive carries no blobs.

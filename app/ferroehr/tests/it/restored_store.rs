@@ -111,7 +111,10 @@ async fn an_erased_record_that_was_loaded_again_is_erased_no_more() {
         let newest = crate::journal_replay::newest(&place, store.name());
         assert_eq!(newest.state, State::Erased);
     }
-    let loaded = svc.load_ehrs(archive).await.expect("loaded");
+    let loaded = svc
+        .load_bringing_back(&archive, &[ehr.0, person.0])
+        .await
+        .expect("loaded");
     for (store, object) in stores.iter().zip([ehr.0, person.0]) {
         store.copy().await.expect("copied");
         let newest = crate::journal_replay::newest(&place, store.name());
