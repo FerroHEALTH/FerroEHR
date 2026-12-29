@@ -29,7 +29,7 @@ use crate::aql::cell::Cell;
 use crate::system_log::retention::LogRetention;
 
 /// The paths the cells are compared on.
-const PATHS: [&str; 28] = [
+const PATHS: [&str; 30] = [
     "l",
     "l/uid",
     "l/uid/value",

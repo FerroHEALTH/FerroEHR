@@ -642,7 +642,7 @@ async fn turn_the_delay_on(fx: &Fixture) {
 /// The entries of `page` that record a query over the record.
 fn queries(page: &Value) -> Vec<Value> {
     let query = |entry: &&Value| entry["action"]["value"] == json!("query");
-    entries(page).iter().filter(query).cloned().collect()
+    entries(page).into_iter().filter(query).cloned().collect()
 }
 
 /// Whether `entry` shows how much its access answered.
@@ -683,7 +683,7 @@ async fn an_entry_of_several_documents_is_shown_the_same_whatever_is_held() {
         assert!(!text.contains(&second), "{user}: {text}");
         assert!(!text.contains(object(&held)), "{user}: {text}");
         assert!(text.contains(&first), "{user}: {text}");
-        assert!(!entries(&page).iter().any(counts), "{user}: {text}");
+        assert!(!entries(&page).into_iter().any(counts), "{user}: {text}");
         let [query] = queries(&page).try_into().expect("the one query");
         assert!(query["items"][0].get("categories").is_none(), "{query}");
         shown.push(query);
@@ -715,7 +715,7 @@ async fn an_entry_of_several_documents_is_shown_the_same_whatever_is_held() {
         let page = log(&fx, &common::basic_credential(user), None).await;
         assert!(page.to_string().contains(&second), "{user}: {page}");
         assert!(queries(&page).contains(&query), "{user}: {page}");
-        assert!(!entries(&page).iter().any(counts), "{user}: {page}");
+        assert!(!entries(&page).into_iter().any(counts), "{user}: {page}");
     }
 }
 
