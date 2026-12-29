@@ -322,6 +322,12 @@ fn resolve_attribute(
                 multi = true;
             }
             resolved.extend(expand_type(a.declared_type));
+            // NOTE: RM integration, SPECRM-18 retyped GENERIC_ENTRY.data, and a store may hold both types.
+            if let Some(released) = openehr_rm::v1_1::model::attribute(ty, attr)
+                && released.declared_type != a.declared_type
+            {
+                resolved.extend(expand_type(released.declared_type));
+            }
         }
     }
     if !any {

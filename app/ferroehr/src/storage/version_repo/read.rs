@@ -402,7 +402,7 @@ pub struct ProfileGateCandidate {
     /// The `version.kind` discriminator text.
     pub kind: String,
     /// The stored stamp: `Some(false)` (the released generations cannot express
-    /// the body) or `None` (nothing stamped the row).
+    /// the body) or `None` (nobody asked).
     pub stable_compatible: Option<bool>,
     /// The version's immutable `creating_system_id`.
     pub creating_system_id: String,
@@ -440,16 +440,19 @@ pub async fn read_profile_gate_candidates(
     }
     let vo_ids: Vec<Uuid> = versions.iter().map(|(vo_id, _)| vo_id.0).collect();
     let sys_versions: Vec<i32> = versions.iter().map(|(_, sv)| *sv).collect();
-    let rows = sqlx::query(
-        "SELECT v.vo_id, v.sys_version, v.kind, v.stable_compatible, v.creating_system_id, \
-                v.trunk_version, v.branch_number, v.branch_version, \
-                r.num AS root_num, r.num_cap AS root_num_cap \
+    let rows = sqlx::query(concat!(
+        "SELECT v.vo_id, v.sys_version, v.kind, ",
+        stable_stamp!(),
+        " AS stable_compatible, v.creating_system_id, \
+         v.trunk_version, v.branch_number, v.branch_version, \
+         r.num AS root_num, r.num_cap AS root_num_cap \
          FROM unnest($1::uuid[], $2::int[]) AS a(vo_id, sys_version) \
          JOIN version v ON v.vo_id = a.vo_id AND v.sys_version = a.sys_version \
          LEFT JOIN node r ON r.vo_id = v.vo_id AND r.sys_version = v.content_key AND r.num = 0 \
-         WHERE v.stable_compatible IS NOT TRUE \
-         ORDER BY v.vo_id, v.sys_version",
-    )
+         WHERE ",
+        stable_stamp!(),
+        " IS NOT TRUE ORDER BY v.vo_id, v.sys_version",
+    ))
     .bind(&vo_ids)
     .bind(&sys_versions)
     .fetch_all(&mut *acquire(pool).await?)

@@ -5,7 +5,10 @@
 
 use std::convert::Infallible;
 
+use serde_json::{Value, json};
+
 use super::export::Segments;
+use super::{ReleasedVersion, version_document_of, version_payload};
 
 /// The number of records in each segment that records of `sizes` bytes make
 /// under `limit`, in order, each segment a JSON array under its own name.
@@ -63,4 +66,59 @@ fn everything_fits_in_one_segment() {
 #[test]
 fn no_records_no_segments() {
     assert_eq!(segments(&[], 100), Vec::<usize>::new());
+}
+
+/// The XML of a version of RM 1.1.0 whose COMPOSITION holds `content`.
+fn released_document(content: &Value) -> String {
+    let text = |value: &str| json!({ "_type": "DV_TEXT", "value": value });
+    let code = |terminology: &str, code: &str| {
+        json!({ "_type": "CODE_PHRASE", "code_string": code,
+            "terminology_id": { "_type": "TERMINOLOGY_ID", "value": terminology } })
+    };
+    let coded = |value: &str, of: &str| json!({ "_type": "DV_CODED_TEXT", "value": value, "defining_code": code("openehr", of) });
+    let author = json!({ "_type": "PARTY_IDENTIFIED", "name": "conformance tester" });
+    let envelope = json!({
+        "_type": "ORIGINAL_VERSION",
+        "uid": { "_type": "OBJECT_VERSION_ID",
+            "value": "8849182c-82ad-4088-a07f-48ead4180515::cdr.example::1" },
+        "contribution": { "_type": "OBJECT_REF", "namespace": "local", "type": "CONTRIBUTION",
+            "id": { "_type": "HIER_OBJECT_ID", "value": "0b1a6a3e-5d0c-4a53-9d53-2b1b0d6a8f11" } },
+        "commit_audit": { "_type": "AUDIT_DETAILS", "system_id": "cdr.example",
+            "committer": author, "change_type": coded("creation", "249"),
+            "time_committed": { "_type": "DV_DATE_TIME", "value": "2026-12-01T09:00:00Z" } },
+        "lifecycle_state": coded("complete", "532"),
+        "data": { "_type": "COMPOSITION", "name": text("archived"),
+            "archetype_node_id": "openEHR-EHR-COMPOSITION.encounter.v1",
+            "language": code("ISO_639-1", "en"), "territory": code("ISO_3166-1", "NL"),
+            "category": coded("event", "433"), "composer": author, "content": [content] }
+    });
+    version_document_of::<ReleasedVersion>(&envelope).expect("the document")
+}
+
+/// An archive may hold what RM 1.1.0 defines, and no `CITATION`, which only the
+/// BMM file of that release names.
+#[test]
+fn an_archived_document_holds_what_the_text_of_its_release_defines() {
+    let node = |class: &str, id: &str| {
+        json!({ "_type": class, "name": { "_type": "DV_TEXT", "value": "node" },
+            "archetype_node_id": id })
+    };
+    let mut leaf = node("ELEMENT", "at0002");
+    leaf["value"] = json!({ "_type": "DV_TEXT", "value": "synthetic" });
+    let mut entry = node("GENERIC_ENTRY", "openEHR-EHR-GENERIC_ENTRY.msg.v1");
+    entry["data"] = node("ITEM_TREE", "at0001");
+    entry["data"]["items"] = json!([leaf]);
+    let reference = json!({ "_type": "LOCATABLE_REF", "namespace": "local", "type": "COMPOSITION",
+        "id": { "_type": "HIER_OBJECT_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515" } });
+    let mut citation = node("CITATION", "at0003");
+    citation["source_ref"] = reference.clone();
+    citation["source_parent_ref"] = reference;
+    citation["resolved"] = leaf;
+
+    let read = version_payload("COMPOSITION", &released_document(&entry));
+    let read = read.expect("the released form is loaded");
+    assert_eq!(read["content"][0]["data"]["_type"], "ITEM_TREE");
+    let document = released_document(&citation);
+    assert!(document.contains("CITATION"), "{document}");
+    assert!(version_payload("COMPOSITION", &document).is_err());
 }

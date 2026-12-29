@@ -55,12 +55,18 @@ pub const RM_VERSION: &str = "1.2.0";
 pub struct BuildOptions<'a> {
     /// The value written into every `archetype_details.rm_version`.
     pub rm_version: &'a str,
+    /// Whether the tree stands for a document of RM 1.1.0, whose
+    /// `GENERIC_ENTRY.data` is an `ITEM_TREE`. RM 1.2.0 takes an `ITEM` there (RM
+    /// integration, SPECRM-18), so the tree holds a `CLUSTER` in its place, which
+    /// [`crate::flat::convert::submitted_released_from_tree`] names back.
+    pub released_entries: bool,
 }
 
 impl Default for BuildOptions<'_> {
     fn default() -> Self {
         Self {
             rm_version: RM_VERSION,
+            released_entries: false,
         }
     }
 }
@@ -467,6 +473,8 @@ struct BuildCtx<'a> {
     slots_fingerprint: std::cell::OnceCell<u64>,
     /// The value written into every `archetype_details.rm_version`.
     rm_version: &'a str,
+    /// [`BuildOptions::released_entries`].
+    released_entries: bool,
     /// Whether `ctx/instruction_narrative` supplies `INSTRUCTION.narrative` (master06).
     narrative_in_ctx: bool,
     /// Whether `ctx/action_ism_transition_current_state` supplies the ISM state (master06).
@@ -483,6 +491,7 @@ impl<'a> BuildCtx<'a> {
             slots: std::cell::OnceCell::new(),
             slots_fingerprint: std::cell::OnceCell::new(),
             rm_version: options.rm_version,
+            released_entries: options.released_entries,
             narrative_in_ctx: false,
             state_in_ctx: false,
             refs: RefDefaults::default(),
@@ -1465,6 +1474,13 @@ fn place_single_attribute(
     }
     if !cur.is_set(&seg.attribute) {
         let parent = cur.rm_type();
+        let mut constrained = p.type_at(i);
+        if p.ctx.released_entries
+            && (parent, seg.attribute.as_str()) == ("GENERIC_ENTRY", "data")
+            && constrained.is_none_or(|narrowed| narrowed == "ITEM_TREE")
+        {
+            constrained = Some("CLUSTER");
+        }
         cur.put(
             &seg.attribute,
             o(new_struct(
@@ -1473,7 +1489,7 @@ fn place_single_attribute(
                 p.rel.get(i + 1),
                 p.name_at(i),
                 None,
-                p.type_at(i),
+                constrained,
             )?),
         )?;
     }

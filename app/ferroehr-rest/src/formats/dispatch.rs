@@ -34,7 +34,9 @@ use openehr_its::rest::generated::ehr::NewContribution;
 use openehr_its::rest::runtime::ApiError;
 use openehr_rm::prelude::Composition;
 
+use ferroehr::config::profile::SpecProfile;
 use ferroehr::service::content::Content;
+use ferroehr::versioning::released::ReleasedComposition;
 
 use crate::negotiate;
 use crate::negotiate::WireFormat;
@@ -168,7 +170,7 @@ pub(crate) async fn composition_from_simplified(
     body: &Bytes,
     structured: bool,
 ) -> Result<Content<Composition>, RestError> {
-    use openehr_sdt::flat::convert::{submitted_composition_from_tree, submitted_rm_from_tree};
+    use openehr_sdt::flat::convert::{submitted_released_from_tree, submitted_rm_from_tree};
     use openehr_sdt::flat::sim::{flat::parse_flat_text, structured::parse_structured_text};
     let template_id = header_template_id(headers)?.ok_or_else(missing_template_id)?;
     let (conversion, form) = if structured {
@@ -188,15 +190,44 @@ pub(crate) async fn composition_from_simplified(
         .inspect(warn_deprecated_suffixes)
         .map_err(|e| flat_input_err(&e))?;
     let now = now();
+    let profile = state.config().spec_profile;
     match submitted_rm_from_tree(&tree, &wt, &now) {
         Ok(built) => Ok(Content::Read(built)),
         Err(_) if crate::overview::committal::may_lack_values(headers) => {
-            submitted_composition_from_tree(&tree, &wt, &now)
+            canonical_from_tree(&tree, &wt, &now, profile)
                 .map(Content::Lacking)
                 .map_err(|e| flat_input_err(&e))
         }
+        Err(e) if profile == SpecProfile::Stable => submitted_released_from_tree(&tree, &wt, &now)
+            .ok()
+            .and_then(|value| {
+                openehr_its::json::from_canonical_value::<ReleasedComposition>(&value).ok()
+            })
+            .map(|rm| Content::Released(openehr_its::json::to_canonical_value(&rm)))
+            .ok_or_else(|| flat_input_err(&e)),
         Err(e) => Err(flat_input_err(&e)),
     }
+}
+
+/// The canonical COMPOSITION a simplified `tree` stands for, which may lack what the
+/// RM demands: in the form of the current release or, under `stable`, of RM 1.1.0
+/// where a template constrains what only that release defines.
+///
+/// # Errors
+/// The refusal of the current release's build.
+fn canonical_from_tree(
+    tree: &openehr_sdt::flat::sim::SimDocument,
+    wt: &openehr_sdt::flat::webtemplate::model::WebTemplate,
+    now: &str,
+    profile: SpecProfile,
+) -> Result<Value, openehr_sdt::flat::error::FlatError> {
+    use openehr_sdt::flat::convert::{
+        submitted_composition_from_tree, submitted_released_from_tree,
+    };
+    submitted_composition_from_tree(tree, wt, now).or_else(|refused| match profile {
+        SpecProfile::Stable => submitted_released_from_tree(tree, wt, now).or(Err(refused)),
+        SpecProfile::Development => Err(refused),
+    })
 }
 
 /// Logs each datum of a simplified body under the deprecated `|unit` suffix
@@ -401,26 +432,25 @@ pub(crate) async fn contribution_from_simplified(
         let Some(data) = version.data.as_mut() else {
             continue;
         };
-        let comp = match format {
+        let tree = match format {
             WireFormat::Flat => {
                 let map = data.as_object().ok_or_else(|| {
                     RestError::from(ApiError::Unprocessable(
                         "a FLAT CONTRIBUTION versions[].data must be a JSON object".to_owned(),
                     ))
                 })?;
-                openehr_sdt::flat::convert::submitted_composition_from_flat(map, &wt, &now)
+                openehr_sdt::flat::sim::flat::parse_flat(map)
             }
-            WireFormat::Structured => {
-                openehr_sdt::flat::convert::submitted_composition_from_structured(data, &wt, &now)
-            }
+            WireFormat::Structured => openehr_sdt::flat::sim::structured::parse_structured(&*data),
             _ => {
                 return Err(internal(
                     "non-simplified format routed to CONTRIBUTION converter",
                 ));
             }
-        }
-        .map_err(|e| flat_input_err(&e))?;
-        *data = comp;
+        };
+        *data = tree
+            .and_then(|tree| canonical_from_tree(&tree, &wt, &now, state.config().spec_profile))
+            .map_err(|e| flat_input_err(&e))?;
     }
     serde_json::to_value(&envelope).map_err(|e| {
         internal(format!(
