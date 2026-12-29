@@ -79,7 +79,47 @@ pub fn submitted_composition_from_tree(
     wt: &WebTemplate,
     now: &str,
 ) -> Result<Value, FlatError> {
-    Ok(typed::render(&*submitted_tree(tree, wt, now)?))
+    let options = BuildOptions::for_template(wt);
+    Ok(typed::render(&*submitted_tree(tree, wt, now, &options)?))
+}
+
+/// [`submitted_composition_from_tree`] for a document of RM 1.1.0, which types
+/// `GENERIC_ENTRY.data` as an `ITEM_TREE` (RM integration, SPECRM-18).
+///
+/// The value is not checked against that release; its strict reader does.
+///
+/// # Errors
+/// As [`submitted_composition_from_flat`].
+pub fn submitted_released_from_tree(
+    tree: &crate::flat::sim::SimDocument,
+    wt: &WebTemplate,
+    now: &str,
+) -> Result<Value, FlatError> {
+    let mut options = BuildOptions::for_template(wt);
+    options.released_entries = true;
+    let mut built = typed::render(&*submitted_tree(tree, wt, now, &options)?);
+    name_released_entries(&mut built);
+    Ok(built)
+}
+
+/// Names the `CLUSTER` each `GENERIC_ENTRY` of `value` holds the `ITEM_TREE` it
+/// stands for ([`BuildOptions::released_entries`]).
+fn name_released_entries(value: &mut Value) {
+    match value {
+        Value::Object(members) => {
+            if members.get("_type").and_then(Value::as_str) == Some("GENERIC_ENTRY")
+                && let Some(class) = members
+                    .get_mut("data")
+                    .and_then(|data| data.get_mut("_type"))
+                && class == "CLUSTER"
+            {
+                *class = Value::from("ITEM_TREE");
+            }
+            members.values_mut().for_each(name_released_entries);
+        }
+        Value::Array(items) => items.iter_mut().for_each(name_released_entries),
+        _ => {}
+    }
 }
 
 /// FLAT document → typed COMPOSITION for a submitted body.
@@ -104,7 +144,12 @@ pub fn submitted_rm_from_tree(
     wt: &WebTemplate,
     now: &str,
 ) -> Result<Composition, FlatError> {
-    Ok(access::finish(submitted_tree(tree, wt, now)?)?)
+    Ok(access::finish(submitted_tree(
+        tree,
+        wt,
+        now,
+        &BuildOptions::for_template(wt),
+    )?)?)
 }
 
 /// The tree a submitted body builds, the master04 §Validation input checks
@@ -117,8 +162,9 @@ fn submitted_tree(
     tree: &crate::flat::sim::SimDocument,
     wt: &WebTemplate,
     now: &str,
+    options: &BuildOptions<'_>,
 ) -> Result<typed::Obj, FlatError> {
-    match build::composition_tree(tree, wt, now, &BuildOptions::for_template(wt)) {
+    match build::composition_tree(tree, wt, now, options) {
         Ok(built) => {
             require_input_valid(tree, wt)?;
             Ok(built)

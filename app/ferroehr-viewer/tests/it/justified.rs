@@ -17,7 +17,7 @@ use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::lines::Lines;
-use crate::support::{SESSION_COOKIE, Viewer, carried, fixture, refusal};
+use crate::support::{RECORDS, SESSION_COOKIE, Viewer, carried, fixture, refusal};
 
 /// The record the user opens.
 const EHR: &str = "7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821";
@@ -111,8 +111,8 @@ async fn open(viewer: &Viewer, session: &str, at: &str) -> TestResponse {
 }
 
 /// Each request the CDR got since `from`: its path, its purpose, its reason.
-/// The query of whom the record is about reads the demographic store and names
-/// no EHR, so its path says that it asks for a person.
+/// The queries of whom the record is about and of the person's other records name
+/// no EHR, so their path says that they ask for a person.
 async fn sent(viewer: &Viewer, from: usize) -> Vec<(String, Option<String>, Option<String>)> {
     let requests = viewer
         .cdr
@@ -130,7 +130,8 @@ async fn sent(viewer: &Viewer, from: usize) -> Vec<(String, Option<String>, Opti
                     .and_then(|value| value.to_str().ok())
                     .map(str::to_owned)
             };
-            let of_person = String::from_utf8_lossy(&request.body).contains("FROM PERSON p");
+            let body = String::from_utf8_lossy(&request.body);
+            let of_person = body.contains("FROM PERSON p") || body.contains(RECORDS);
             (
                 format!(
                     "{}{}",

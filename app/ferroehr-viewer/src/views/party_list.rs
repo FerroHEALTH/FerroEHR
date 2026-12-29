@@ -194,6 +194,9 @@ pub struct Listing {
     pub index: u32,
     /// The page size.
     pub size: u16,
+    /// How many relationships are stored on their own with a party of the page
+    /// at either end, by its id, care relationships left out.
+    pub apart: Part<BTreeMap<String, usize>>,
 }
 
 /// The party list page.

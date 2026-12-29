@@ -12,8 +12,6 @@ export const serverHealth = {
     silent: 'The CDR does not answer',
     refuses: 'The CDR answers {status}',
     unreadable: 'The answer cannot be read',
-    ready: 'Ready',
-    notReady: 'Not ready',
     passing: (up: number, degraded: number, of: number) =>
         up === of
             ? `All ${String(of)} checks pass`

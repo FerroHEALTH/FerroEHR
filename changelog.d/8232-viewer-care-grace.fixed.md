@@ -1,0 +1,1 @@
+- A care relationship past its end that still gives access, because the access policy adds a grace, says until when in the viewer, and the list of a day keeps it. A relationship narrowed to an episode of care names the episode, one stored as out of use no longer reads as live, and a start or end that is a month or a year is judged as the CDR judges it (#8232).

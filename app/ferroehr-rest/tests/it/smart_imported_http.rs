@@ -73,7 +73,8 @@ async fn import(target: &FerroEhrService, stated: Option<&str>) -> (EhrId, Strin
         .version_uid();
     let mut extract = source.export_ehr(ehr, &Unscoped).await.expect("the export");
     restate(&mut extract, stated);
-    let extract = openehr_its::json::from_canonical_value(&extract).expect("an EXTRACT");
+    let extract = openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&extract)
+        .expect("an EXTRACT");
     Box::pin(target.import_ehr(None, extract, &Unscoped))
         .await
         .expect("the import");

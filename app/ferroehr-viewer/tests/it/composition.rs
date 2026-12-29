@@ -7,6 +7,7 @@
 //! names (ITS-REST 1.1.0 EHR API).
 
 use laravel::testing::MakesHttpRequests as _;
+use openehr_rm::v1_2::common::generic::revision_history::RevisionHistory;
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
@@ -62,6 +63,47 @@ async fn serve_version(viewer: &Viewer, number: u32) {
         .expect(1)
         .mount(&viewer.cdr)
         .await;
+}
+
+/// A legal mark knows a composition by its versioned object alone, and the
+/// lists of an archived record do not name it, so its newest version is opened.
+#[tokio::test]
+async fn a_composition_known_by_its_object_opens_at_its_newest_version() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_beside(&viewer).await;
+    viewer
+        .app
+        .get(format!("/patients/{EHR}/compositions/{OBJECT}/latest"))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_redirect_to(format!(
+            "/patients/{EHR}/compositions/{OBJECT}::example.cdr::2"
+        ));
+}
+
+/// The CDR's answer on the object is the page's: none held, or not for this
+/// user.
+#[tokio::test]
+async fn an_object_the_cdr_does_not_open_says_why() {
+    for (answered, shown) in [(404, 404), (403, 403), (500, 502)] {
+        let viewer = Viewer::start().await.expect("the viewer starts");
+        let (session, _) = viewer.sign_in().await.expect("the user signs in");
+        Mock::given(method("GET"))
+            .and(path(format!(
+                "/ferroehr/rest/openehr/v1/ehr/{EHR}/versioned_composition/{OBJECT}/revision_history"
+            )))
+            .respond_with(ResponseTemplate::new(answered))
+            .mount(&viewer.cdr)
+            .await;
+        viewer.serve_record().await.expect("the record's reads");
+        viewer
+            .app
+            .get(format!("/patients/{EHR}/compositions/{OBJECT}/latest"))
+            .cookie(SESSION_COOKIE, &session)
+            .await
+            .assert_status(shown);
+    }
 }
 
 #[tokio::test]
@@ -170,15 +212,17 @@ async fn the_versions_page_reads_the_version_picked_and_the_one_before() {
     let page = viewer
         .app
         .get(format!(
-            "/patients/{EHR}/compositions/{OBJECT}::example.cdr::1/versions?version=2"
+            "/patients/{EHR}/compositions/{OBJECT}::example.cdr::2/versions"
         ))
         .cookie(SESSION_COOKIE, &session)
         .await;
     page.assert_ok();
     page.assert_inertia()
         .component("Record/Versions")
-        .equals("uid", format!("{OBJECT}::example.cdr::1"))
+        .equals("uid", format!("{OBJECT}::example.cdr::2"))
         .equals("version.value.number", 2)
+        .equals("revisions.value.0.before", "1")
+        .equals("revisions.value.1.before", Option::<String>::None)
         .equals("previous.value.number", 1)
         .equals("previous.value.commit.change", "creation")
         .has_count("revisions.value", 2);
@@ -267,6 +311,112 @@ async fn serve_imported(viewer: &Viewer, number: u32) {
         )
         .mount(&viewer.cdr)
         .await;
+}
+
+/// Answers the revision history of the invented composition with the versions
+/// `ids`, each `{system}::{tree}`, the oldest first.
+async fn serve_history(viewer: &Viewer, ids: &[&str]) {
+    let one = fixture("revision-history.json").expect("a fixture");
+    let mut history: RevisionHistory = serde_json::from_str(&one).expect("a history");
+    let first = history.items.first().cloned().expect("a revision");
+    history.items = ids
+        .iter()
+        .map(|id| {
+            let mut item = first.clone();
+            item.version_id = format!("{OBJECT}::{id}").parse().expect("a version id");
+            item
+        })
+        .collect::<Vec<_>>()
+        .try_into()
+        .expect("at least one");
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/ferroehr/rest/openehr/v1/ehr/{EHR}/versioned_composition/{OBJECT}/revision_history"
+        )))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&history))
+        .with_priority(1)
+        .mount(&viewer.cdr)
+        .await;
+}
+
+/// Mounts the invented version 2 under the id `{system}::{tree}`, made from
+/// the version `before`.
+async fn serve_as(viewer: &Viewer, id: &str, before: &str) {
+    let held = fixture("composition-version-2.json")
+        .expect("a fixture")
+        .replace("example.cdr::1", before)
+        .replace("example.cdr::2", id);
+    Mock::given(method("GET"))
+        .and(path(version_path(2).replace("example.cdr::2", id)))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(held, "application/json"))
+        .mount(&viewer.cdr)
+        .await;
+}
+
+/// A received composition that is changed here gets a branch (BASE 1.2.0,
+/// `VERSION_TREE_ID`), whose first version follows the received one.
+#[tokio::test]
+async fn a_version_on_a_branch_has_the_received_one_before_it() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let received = format!("{SENDER}::1");
+    serve_history(
+        &viewer,
+        &[&received, "example.cdr::1.1.1", "example.cdr::1.1.2"],
+    )
+    .await;
+    serve_beside(&viewer).await;
+    serve_imported(&viewer, 1).await;
+    serve_as(&viewer, "example.cdr::1.1.1", &received).await;
+    let page = viewer
+        .app
+        .get(format!(
+            "/patients/{EHR}/compositions/{OBJECT}::example.cdr::1.1.1/versions"
+        ))
+        .cookie(SESSION_COOKIE, &session)
+        .await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("version.value.tree", "1.1.1")
+        .equals("previous.value.uid", format!("{OBJECT}::{received}"))
+        .equals("revisions.value.0.tree", "1.1.2")
+        .equals("revisions.value.0.before", "1.1.1")
+        .equals("revisions.value.1.before", "1")
+        .equals("revisions.value.2.before", Option::<String>::None);
+}
+
+/// A version received later lacks the change made here, until a version names
+/// that change as the one before it.
+#[tokio::test]
+async fn a_composition_says_which_change_its_newest_version_lacks() {
+    let received = format!("{SENDER}::1");
+    let later = format!("{SENDER}::2");
+    for (before, left_out) in [(received.as_str(), 1), ("example.cdr::1.1.2", 0)] {
+        let viewer = Viewer::start().await.expect("the viewer starts");
+        let (session, _) = viewer.sign_in().await.expect("the user signs in");
+        let history = [
+            &received,
+            "example.cdr::1.1.1",
+            "example.cdr::1.1.2",
+            &later,
+        ];
+        serve_history(&viewer, &history).await;
+        serve_beside(&viewer).await;
+        serve_as(&viewer, &later, before).await;
+        let page = viewer
+            .app
+            .get(format!("/patients/{EHR}/compositions/{OBJECT}::{later}"))
+            .cookie(SESSION_COOKIE, &session)
+            .await;
+        page.assert_ok();
+        let shown = page.assert_inertia();
+        shown.has_count("leftOut", left_out);
+        if left_out == 1 {
+            shown
+                .equals("leftOut.0.tree", "1.1.2")
+                .equals("leftOut.0.uid", format!("{OBJECT}::example.cdr::1.1.2"));
+        }
+    }
 }
 
 // RM 1.2.0 common, IMPORTED_VERSION: its commit audit is its own, distinct from that of its item.
@@ -360,5 +510,55 @@ async fn the_edit_form_and_a_contribution_open_a_received_version() {
             .equals(&format!("{version}.value.uid"), uid.as_str())
             .equals(&format!("{version}.value.name"), "Vital signs")
             .equals(&format!("{version}.value.lifecycle"), "532");
+    }
+}
+
+/// Each list of a record reads the newest version of a composition, so it says
+/// which change made here that version lacks, and says nothing once a version
+/// follows the change.
+#[tokio::test]
+async fn the_lists_of_a_record_say_which_change_a_newest_version_lacks() {
+    let later = format!("{SENDER}::2");
+    let newest = |uid: &str| format!(r#"{{"rows":[["{OBJECT}::{uid}","Vital signs"]]}}"#);
+    let branched = format!(
+        r#"{{"rows":[["{OBJECT}::example.cdr::1.1.2"],["{OBJECT}::example.cdr::1.1.1"]]}}"#
+    );
+    for (uid, before, left_out) in [
+        (later.as_str(), format!("{SENDER}::1"), 1),
+        (later.as_str(), "example.cdr::1.1.2".to_owned(), 0),
+        ("example.cdr::1.1.2", "example.cdr::1.1.1".to_owned(), 0),
+    ] {
+        let viewer = Viewer::start().await.expect("the viewer starts");
+        let (session, _) = viewer.sign_in().await.expect("the user signs in");
+        viewer
+            .serve_queried(&["LIKE '*::*::*.*'"], branched.as_str())
+            .await;
+        viewer
+            .serve_queried(
+                &["SELECT v/uid/value, c/name/value", "$object0"],
+                newest(uid),
+            )
+            .await;
+        serve_as(&viewer, uid, &before).await;
+        serve_beside(&viewer).await;
+        for page in ["", "/problems", "/medication", "/results", "/compositions"] {
+            let answer = viewer
+                .app
+                .get(format!("/patients/{EHR}{page}"))
+                .cookie(SESSION_COOKIE, &session)
+                .await;
+            answer.assert_ok();
+            let shown = answer.assert_inertia();
+            shown
+                .equals("leftOut.state", "read")
+                .equals("leftOut.value.more", false)
+                .has_count("leftOut.value.rows", left_out);
+            if left_out == 1 {
+                shown
+                    .equals("leftOut.value.rows.0.name", "Vital signs")
+                    .has_count("leftOut.value.rows.0.branches", 1)
+                    .equals("leftOut.value.rows.0.branches.0.tree", "1.1.2");
+            }
+        }
     }
 }

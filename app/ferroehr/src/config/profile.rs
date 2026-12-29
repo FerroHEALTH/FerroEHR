@@ -37,6 +37,18 @@ pub enum SpecProfile {
 }
 
 impl SpecProfile {
+    /// Why content of `released` alone is refused, for the refusal's text: the
+    /// release that defines it and the one this profile runs.
+    #[must_use]
+    pub fn refuses_release(self, released: openehr_rm::Generation) -> String {
+        format!(
+            "RM {} defines this content, and the active spec_profile `{}` (RM {}) does not",
+            released.spec_version(),
+            self.as_str(),
+            self.rm().spec_version()
+        )
+    }
+
     /// Returns the RM generation this profile selects.
     #[must_use]
     pub const fn rm(self) -> openehr_rm::Generation {

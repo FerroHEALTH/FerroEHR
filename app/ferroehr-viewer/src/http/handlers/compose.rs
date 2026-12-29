@@ -349,7 +349,7 @@ impl Edited {
     pub(super) fn of(uid: &VersionUid, version: &OriginalVersion<Composition>) -> Self {
         Self {
             uid: uid.to_string(),
-            number: uid.number(),
+            number: uid.number().filter(|_| uid.on_branch().is_none()),
             name: version
                 .data
                 .as_ref()
