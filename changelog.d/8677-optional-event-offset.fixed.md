@@ -1,1 +1,1 @@
-- An event that its template makes optional may be left out where the template also fixes the event's `offset`. Before, an Apgar score taken at one minute and without the later ones was refused with "mandatory node is missing" at the `offset` of each event left out.
+- An optional event may be left out where the template also fixes the event's `offset`. Before, such a template (a perinatal summary with an Apgar score at one, five and ten minutes) refused a score without one of its times: "mandatory node is missing" at the `offset` of the event left out.

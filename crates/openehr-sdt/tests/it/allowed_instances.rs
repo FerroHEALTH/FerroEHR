@@ -238,29 +238,30 @@ fn a_baseline_and_its_follow_ups_pass_through_flat() {
     }
 }
 
-/// The Apgar score of a newborn, whose five timed events are each `0..1` and fix
-/// their `EVENT.offset`.
-const APGAR: &str = include_str!("../fixtures/better/Apgar_1.opt");
+/// A summary with the Apgar score of a newborn, whose events at one, five and ten
+/// minutes are each `0..1`, fix their `EVENT.offset` and fold away.
+const PERINATAL: &str = include_str!("../fixtures/better/MED - Perinatal history Summary.opt");
 
 /// Every attribute of an event is asked of an event that is there (AOM 1.4
 /// `master04` §existence), so a score taken once owes no later one.
 #[test]
 fn an_apgar_score_at_one_minute_owes_none_of_the_later_ones() {
-    let opt = opt14::from_xml(APGAR).unwrap_or_else(|e| panic!("parse: {e}"));
+    let opt = opt14::from_xml(PERINATAL).unwrap_or_else(|e| panic!("parse: {e}"));
     let wt = build_web_template(&opt).unwrap_or_else(|e| panic!("build: {e}"));
     let mut record = example_composition(&wt, DetailLevel::Complete)
         .unwrap_or_else(|e| panic!("the example builds: {e}"));
     assert_eq!(validate_archetype_conformance(&record, &wt), []);
     let events = record
-        .get_mut("content")
+        .pointer_mut("/content/0/items")
         .and_then(Value::as_array_mut)
-        .and_then(|content| {
-            content
+        .and_then(|entries| {
+            entries
                 .iter_mut()
-                .find_map(|entry| entry.pointer_mut("/data/events"))
+                .find(|entry| carries(entry, "openEHR-EHR-OBSERVATION.apgar.v1"))
         })
+        .and_then(|score| score.pointer_mut("/data/events"))
         .and_then(Value::as_array_mut)
-        .unwrap_or_else(|| panic!("the example holds events"));
+        .unwrap_or_else(|| panic!("the example holds an Apgar score"));
     assert!(events.len() > 1, "{} events", events.len());
     events.retain(|event| carries(event, "at0003"));
     assert_eq!(events.len(), 1, "the score at one minute");
