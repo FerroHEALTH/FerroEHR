@@ -225,12 +225,12 @@ impl Work<'_> {
             self.unclaimed(found, event, &[]).await?;
             return Ok(Some(found));
         }
-        let merges = self.message.events.iter().filter(|merge| {
-            merge.kind == ChangeKind::Merge && merge.replaced_by.as_ref() == Some(&event.id)
+        let into_them = self.message.events.iter().filter(|change| {
+            change.kind == ChangeKind::Merge && change.replaced_by.as_ref() == Some(&event.id)
         });
         let same: Vec<&str> = std::iter::once(event.id.as_str())
             .chain(merged)
-            .chain(merges.map(|merge| merge.id.as_str()))
+            .chain(into_them.map(|change| change.id.as_str()))
             .collect();
         if plan::erased(tx, &same).await? {
             tracing::info!(
