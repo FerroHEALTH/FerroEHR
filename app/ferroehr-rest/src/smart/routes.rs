@@ -282,11 +282,6 @@ impl SmartRoutes {
             // any authenticated caller reads it with no grant.
             return Requirement::Caller;
         }
-        if under("/access/caller") {
-            // NOTE: our own design (#8238), the route tells a caller about themself alone, so
-            // any authenticated caller reads it with no grant.
-            return Requirement::Caller;
-        }
         if under("/ehr") && relative.ends_with("/access-delay/release") {
             // NOTE: EHDS Art. 3(3), releasing a held composition changes what the person
             // reads of it, so it needs the `u` grant of a composition update.

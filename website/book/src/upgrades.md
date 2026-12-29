@@ -224,9 +224,10 @@ How to move a running deployment to a new release, and how long a release is sup
     `aql-*.s`.
   - **The query does not answer a patient's own app in every case.** It names the EHR in
     the `ehr_id` parameter of the request too, else a patient or a representative gets
-    `403`. It gives no row for an EHR that is not queryable, and none to anyone but the
-    controller while the current settings hold an exclusion the controller made. The
-    removed `GET` gave the version without the exclusion.
+    `403`. Without that parameter it gives no row for an EHR that is not queryable, to
+    anyone. With it or without it, it gives no row to anyone but the controller while the
+    current settings hold an exclusion the controller made. The removed `GET` gave the
+    version without the exclusion.
   - **An earlier version by its time works in those cases, with the
     `composition-*.r` of the removed `GET`.** Read `GET
     {extensions}/ehr/{ehr_id}/versioned_ehr_access/revision_history`, take the
