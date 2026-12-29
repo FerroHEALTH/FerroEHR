@@ -658,18 +658,26 @@ async fn version_state(
     .fetch_optional(tx)
     .await?;
     let Some(row) = row else { return Ok(None) };
+    let class: String = row.try_get("kind")?;
     let content = body_of(&row, "body")?
-        .map(|text| Part::of(&text)?.without(&NOT_KEPT))
+        .map(|text| Part::of(&text)?.without(left_out(&class)))
         .transpose()?;
     Ok(Some(State::Version {
-        class: row.try_get("kind")?,
+        class,
         lifecycle_state: row.try_get("lifecycle_state")?,
         content,
     }))
 }
 
-/// The attributes of a party the journal leaves out.
-pub(crate) const NOT_KEPT: [&str; 2] = ["identities", "contacts"];
+/// The attributes of an object of `class` the journal leaves out. The `name` of a
+/// `PERSON` should say what kind of party it is, and often is the person's name; that
+/// of a relationship is its kind, on which an access can hang.
+pub(crate) fn left_out(class: &str) -> &'static [&'static str] {
+    match class {
+        "PERSON" => &["name", "identities", "contacts"],
+        _ => &["identities", "contacts"],
+    }
+}
 
 /// The attributes of a stored canonical object, each as its text.
 struct Part(std::collections::BTreeMap<String, Box<serde_json::value::RawValue>>);

@@ -369,7 +369,11 @@ async fn old_lines_go_and_an_empty_one_stays() {
         let left = journal(&place, "clinical").numbers().expect("reads");
         assert_eq!(left, BTreeSet::from([last + 1]));
     }
-    assert_eq!(newest(&place, "clinical").kind, "start");
+    let lines = journal(&place, "clinical")
+        .read(last + 1)
+        .expect("it reads");
+    let kind = lines[0].sealed.as_ref().map(|sealed| sealed.kind.as_str());
+    assert_eq!(kind, Some("start"));
     let standing = store.standing().await.expect("compares");
     assert_eq!(standing, ferroehr::withdrawals::store::Standing::Even);
 }
@@ -740,7 +744,7 @@ async fn no_log_line_of_a_replay_names_a_record_a_person_or_a_ground() {
     unnamed
         .as_object_mut()
         .expect("an object")
-        .remove("identities");
+        .retain(|name, _| !["name", "identities"].contains(&name.as_str()));
     let left = Sealed {
         kind: "party_inactive".to_owned(),
         ehr_id: None,

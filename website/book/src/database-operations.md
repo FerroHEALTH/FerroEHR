@@ -939,7 +939,8 @@ its own.
 The journal holds the kind of each act and the ids. For access settings and for the party of
 an ended access (a person, an organisation, a system, a role, a group or a relationship) it
 holds what they say, with the identifiers a login or a client is bound by and the other
-details of the party, and without its `identities` and `contacts`: no name and no address.
+details of the party, and without its `identities` and `contacts`, and without the `name` of a person: no name and no
+address.
 Of an `EHR_STATUS` it holds the two flags and the subject. All of that is sealed under the
 key. Without the key the files say how many acts there were, when, and which of them are about
 one object. It holds no clinical content, and of a choice that was changed only the newest.

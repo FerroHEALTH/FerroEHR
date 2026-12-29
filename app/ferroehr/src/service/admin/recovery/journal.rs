@@ -36,7 +36,7 @@ use crate::versioning::committer::CommitterIdentity;
 use crate::versioning::lifecycle::state;
 use crate::withdrawals::journal::State;
 use crate::withdrawals::restore::{Owed, Pending};
-use crate::withdrawals::store::{CopyError, NOT_KEPT, Store};
+use crate::withdrawals::store::{CopyError, Store, left_out};
 
 /// The operation that does an act of the journal again.
 const REPLAY: &str = "admin_journal_replay";
@@ -564,10 +564,11 @@ impl FerroEhrService {
         if kind == "party_erased" {
             return self.physical_party_delete(party).await;
         }
-        let held = meta::current_demographic_meta(&self.demographic_pool, party)
+        let class = meta::current_demographic_meta(&self.demographic_pool, party)
             .await?
-            .ok_or_else(|| ServiceError::exception(UNSAID))?;
-        let party_kind = match held.kind.as_str() {
+            .ok_or_else(|| ServiceError::exception(UNSAID))?
+            .kind;
+        let party_kind = match class.as_str() {
             "AGENT" => Some(PartyKind::Agent),
             "GROUP" => Some(PartyKind::Group),
             "ORGANISATION" => Some(PartyKind::Organisation),
@@ -611,9 +612,9 @@ impl FerroEhrService {
         .ok_or_else(|| ServiceError::exception(UNSAID))?
         .canonical;
         if let Some(attributes) = body.as_object_mut() {
-            for name in NOT_KEPT {
-                if let Some(value) = held.get(name) {
-                    attributes.insert(name.to_owned(), value.clone());
+            for name in left_out(&class) {
+                if let Some(value) = held.get(*name) {
+                    attributes.insert((*name).to_owned(), value.clone());
                 }
             }
         }

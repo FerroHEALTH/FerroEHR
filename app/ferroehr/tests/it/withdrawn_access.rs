@@ -123,8 +123,11 @@ async fn each_way_a_party_loses_an_access_is_a_line() {
         ),
     ];
     let role_steps = [(
-        "no capability",
-        role(holder, &[]),
+        "another capability",
+        role(
+            holder,
+            &[capability("data_origin", &[scope("origin", "lab.example")])],
+        ),
         COMPLETE,
         Some("party_changed"),
     )];
