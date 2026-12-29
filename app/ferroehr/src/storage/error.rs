@@ -250,7 +250,7 @@ const CANCELLED_MESSAGE: &str = "the database cancelled the request's statement;
 
 /// The client-visible message of a withdrawal the journal cannot take: nothing of
 /// it was committed (#8361).
-const JOURNAL_MESSAGE: &str = "the journal of withdrawals cannot be written, so nothing was \
+pub(crate) const JOURNAL_MESSAGE: &str = "the journal of withdrawals cannot be written, so nothing was \
      changed; send the request again later";
 
 /// The client-visible message of a node-codec fault — a versioned-object tree
