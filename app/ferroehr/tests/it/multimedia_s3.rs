@@ -695,11 +695,14 @@ async fn a_photo_deleted_beside_a_commit(deleter: Deleter) {
         held.rollback().await.expect("released");
     };
     let (refused, ()) = tokio::join!(send(), deletion);
-    let refused = refused.expect_err("a commit whose photo is gone is refused");
-    assert!(
-        matches!(refused, ferroehr::error::ServiceError::Overloaded(_)),
-        "it is to be sent again: {refused:?}"
-    );
+    // As the REST layer answers it: 503 with a Retry-After.
+    let refused = refused
+        .expect_err("a commit whose photo is gone is refused")
+        .classified();
+    let ferroehr::error::ServiceError::Overloaded(said) = &refused else {
+        panic!("it is to be sent again: {refused:?}");
+    };
+    assert!(said.message.contains("send the request again"), "{said:?}");
 
     send().await.expect("sent again it is stored");
     let stored = svc.ehr_object(other, EhrObject::Status, None).await;
