@@ -47,3 +47,26 @@ test('several changes are committed as one contribution', async ({ page }) => {
     await page.getByRole('button', { name: 'Commit 3 changes' }).click();
     await expect(page.getByText('The CDR committed every change as one contribution.')).toBeVisible();
 });
+
+test('a refused contribution names the change it was refused for and keeps the others', async ({ page }) => {
+    await page.goto('/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821/contributions/new');
+    await page.getByRole('button', { name: 'Stage a change' }).click();
+    await page.getByRole('menuitem', { name: 'EHR status' }).click();
+    await page.getByRole('switch', { name: 'Queryable' }).click();
+    await page.getByRole('button', { name: 'Stage this change' }).click();
+    await page.getByRole('button', { name: 'Stage a change' }).click();
+    await page.getByRole('menuitem', { name: 'New version of a composition' }).click();
+    await page.getByRole('combobox', { name: 'Composition' }).click();
+    await page
+        .getByRole('option', { name: /^Vital signs/ })
+        .first()
+        .click();
+    await page.getByRole('textbox', { name: /^Temperature/ }).fill('998');
+    await page.getByRole('button', { name: 'Stage this change' }).click();
+    await page.getByRole('textbox', { name: 'Description' }).fill('Corrected reading.');
+    await page.getByRole('button', { name: 'Commit 2 changes' }).click();
+    await expect(page.getByText('The CDR refused one of the changes, so it committed none of them.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Commit 2 changes' })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: /^Temperature/ })).toHaveValue('998');
+    await capture(page, 'record-contribution-refused');
+});
