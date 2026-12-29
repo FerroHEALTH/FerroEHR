@@ -1367,10 +1367,16 @@ async fn a_wiped_party_schema_is_rebuilt_over_the_door_it_left() {
 /// as they were, grants included.
 #[tokio::test]
 async fn a_store_restored_without_its_doors_is_refused_and_opened_again() {
-    const DOORS: &str = "SELECT string_agg(pg_get_functiondef(p.oid) || ' ' || p.proacl::text \
-         || ' ' || n.nspacl::text || ' ' || obj_description(p.oid, 'pg_proc'), E'\\n' ORDER BY p.oid::regprocedure::text) \
+    const DOORS: &str = "SELECT string_agg(o.made, E'\\n' ORDER BY o.name) FROM ( \
+         SELECT p.oid::regprocedure::text AS name, pg_get_functiondef(p.oid) || ' ' || p.proacl::text \
+                || ' ' || n.nspacl::text || ' ' || obj_description(p.oid, 'pg_proc') AS made \
          FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace \
-         WHERE n.nspname IN ('clinical_door', 'party_door')";
+         WHERE n.nspname IN ('clinical_door', 'party_door') \
+         UNION ALL \
+         SELECT c.oid::regclass::text, pg_get_viewdef(c.oid) || ' ' || c.relacl::text \
+                || ' ' || c.reloptions::text || ' ' || obj_description(c.oid, 'pg_class') \
+         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+         WHERE n.nspname IN ('clinical_door', 'party_door')) o";
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
     let gate = || async {
@@ -1386,12 +1392,13 @@ async fn a_store_restored_without_its_doors_is_refused_and_opened_again() {
         .await
         .expect("the doors the migrations made");
     assert_eq!(made.matches("SECURITY DEFINER").count(), 3, "{made}");
+    assert_eq!(made.matches("security_invoker=false").count(), 1, "{made}");
 
     for (schema, functions) in [
         ("party_door", "party_door.party_revisions(pg_snapshot)"),
         (
             "clinical_door",
-            "clinical_door.policy_revisions(), \
+            "clinical_door.policy_revisions, clinical_door.policy_revisions(), \
              clinical_door.raise_fences(bytea[], bigint[], xid8[], bigint, bigint)",
         ),
     ] {
@@ -1411,7 +1418,7 @@ async fn a_store_restored_without_its_doors_is_refused_and_opened_again() {
         // migrations that open the doors again.
         sqlx::query(match schema {
             "party_door" => "DELETE FROM party._sqlx_migrations WHERE version = 27",
-            _ => "DELETE FROM clinical._sqlx_migrations WHERE version = 25",
+            _ => "DELETE FROM clinical._sqlx_migrations WHERE version IN (25, 36)",
         })
         .execute(&pool)
         .await

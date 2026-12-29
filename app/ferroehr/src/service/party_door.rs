@@ -8,8 +8,8 @@
 //! open one door into it, `party_door.party_revisions(held)`, which the clinical
 //! roles may run, so a read confirms its party copies in its own clinical
 //! statement (`party_binding::request::ride`), and the clinical migrations
-//! open the other, `clinical_door.policy_revisions()`, which the party roles
-//! may run, so a party read confirms its policy copies in its own party
+//! open the other, `clinical_door.policy_revisions`, which the party roles
+//! may read, so a party read confirms its policy copies in its own party
 //! statement (`policy_register::observed::through_clinical_door`). Where the
 //! party domain lives in a database of its own, neither reaches the other,
 //! and a request reads the revisions in a statement of its own on the other
@@ -58,15 +58,15 @@ impl FerroEhrService {
 }
 
 /// The database a pool serves, and on the party pool whether its role may
-/// run the clinical door.
+/// read through the clinical door.
 const CLINICAL_DOOR_SQL: &str = "SELECT s.system_identifier::text, current_database()::text, \
-     COALESCE(has_function_privilege(to_regprocedure('clinical_door.policy_revisions()'), \
-     'EXECUTE'), false) FROM pg_control_system() s";
+     COALESCE(has_table_privilege(to_regclass('clinical_door.policy_revisions'), \
+     'SELECT'), false) FROM pg_control_system() s";
 
 impl FerroEhrService {
     /// Whether this service's party statements can read the policy and
     /// definition revisions: the party and clinical pools serve one database,
-    /// and the party role may run `clinical_door.policy_revisions()`. Read
+    /// and the party role may read `clinical_door.policy_revisions`. Read
     /// once; a failed read is not kept.
     ///
     /// # Errors
