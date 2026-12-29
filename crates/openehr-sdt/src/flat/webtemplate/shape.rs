@@ -433,6 +433,9 @@ fn get_compacted(children: Vec<WebTemplateNode>, parent: &mut Hoisted) -> Vec<We
                 path: child.aql_path.clone(),
                 rm_type: child.rm_type.clone(),
                 name: child.name.clone(),
+                occurrences: SINGLE_COMPACTABLE
+                    .contains(&child.rm_type.as_str())
+                    .then(|| (child.min.unwrap_or(0).max(0), child.max)),
             });
             out.extend(get_compacted(child.children, parent));
         } else {
