@@ -284,7 +284,7 @@ TOML
 
 boot_one() {
   local values="$1"
-  local label; label="$(basename "$values" .yaml)"
+  local label; label="$(basename "${values%%,*}" .yaml)"
   bold "── ${label} ──────────────────────────────────────────────"
 
   local work; work="$(mktemp -d)"
@@ -490,11 +490,15 @@ else
   # declared not-a-deployment above with a reason. Nothing is skipped silently.
   # The chart's own overlays (values-*.yaml beside values.yaml) ship to users,
   # so they are deployments too.
+  # The production one leaves a choice to the site, so it is booted with the choice of
+  # ci/production-values.yaml on top, which alone is no deployment.
   for f in "$CI_DIR"/*-values.yaml "$CHART_DIR"/values-*.yaml; do
+    [[ "$f" != "$CI_DIR/production-values.yaml" ]] || continue
     skip=0
     for excluded in "${NOT_A_DEPLOYMENT[@]}"; do
       [[ "$(basename "$f")" == "$excluded" ]] && skip=1
     done
+    [[ "$f" != "$CHART_DIR/values-production.yaml" ]] || f="$f,$CI_DIR/production-values.yaml"
     [[ "$skip" -eq 1 ]] || TARGETS+=("$f")
   done
   echo "not booted (declared not a deployment): ${NOT_A_DEPLOYMENT[*]}"
@@ -506,7 +510,7 @@ posture_self_test || { red "the production posture selection is broken; no overl
 
 FAILED=()
 for values in "${TARGETS[@]}"; do
-  boot_one "$values" || FAILED+=("$(basename "$values")")
+  boot_one "$values" || FAILED+=("$(basename "${values%%,*}")")
 done
 
 echo
