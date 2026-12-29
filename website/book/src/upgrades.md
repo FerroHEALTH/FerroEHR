@@ -654,14 +654,14 @@ construction.
 ### Upgrade FerroPIX and FerroBRIDGE in order
 
 One `helm upgrade` replaces every pod of the release at about the same time. If
-your release runs FerroPIX with real data, take the order of
-[FerroBRIDGE's release page](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.47):
+your release runs FerroBRIDGE or FerroPIX with real data, take the order of
+[FerroBRIDGE's release page](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.48):
 
 | Order | Product | Version |
 |---|---|---|
-| 1 | FerroEHR | 6.0.0-rc17 or later |
+| 1 | FerroEHR | 6.0.0-rc19 or later, with every FerroBRIDGE stopped |
 | 2 | FerroTERM | 0.8.6 |
-| 3 | FerroBRIDGE | 0.0.47, with every earlier one stopped |
+| 3 | FerroBRIDGE | 0.0.48, with every earlier one stopped |
 | 4 | FerroPIX | 0.0.74, directly after FerroBRIDGE |
 
 FerroPIX 0.0.74 can answer two pseudonyms for a merged patient. FerroBRIDGE up to
@@ -669,28 +669,55 @@ FerroPIX 0.0.74 can answer two pseudonyms for a merged patient. FerroBRIDGE up t
 of an earlier version may run once 0.0.74 has started, since its first start
 rewrites the matching fields of every record.
 
-FerroBRIDGE 0.0.47 does not run beside an earlier one either: the old replica
-cannot read what the new one keeps of a visit or a laboratory result. Kubernetes
-starts the new pod before it stops the old one, so stop FerroBRIDGE yourself. Your
-HL7 v2 senders get no answer until the new one is ready: check first that each of
-them keeps its messages and sends them again.
+FerroBRIDGE 0.0.48 does not run beside an earlier one either: the old replica
+cannot read what the new one keeps of an allergy or a laboratory result, and does
+not find a report the new one stored. Kubernetes starts the new pod before it stops
+the old one, so stop FerroBRIDGE yourself. Your HL7 v2 senders get no answer until
+the new one is ready: check first that each of them keeps its messages and sends
+them again.
 
-The first start of 0.0.47 migrates the state store, which takes longer on a large
+FerroBRIDGE 0.0.46 and 0.0.47 answer `503` to every request about a FHIR `Patient` beside
+FerroEHR 6.0.0-rc19 or later, where `annex-x` is in `[mappings] shipped` and
+`[cdr] demographic` is on. 0.0.48 does not, so upgrade the two together.
+
+The first start of 0.0.48 migrates the state store, which takes longer on a large
 one. The chart's startup probe allows an hour. If you give Helm `--wait`, give it a
-`--timeout` as long. 0.0.46 does not start on a migrated store, so you need the
-backup of step 2 to go back.
+`--timeout` as long. An earlier release does not start on a migrated store, so you
+need the backup of step 2 to go back.
 
-Before you begin, while the old FerroBRIDGE still runs, do what
-[its upgrade page](https://ferrobridge.eu/docs/operate/upgrades.html#stop-every-older-replica-0047)
-lists for the days before. A sender whose patient numbers name an authority by a
-name and an OID has to wait when that OID is not registered in time.
+**In the days before, while the old FerroBRIDGE still runs,** do what
+[its upgrade page](https://ferrobridge.eu/docs/operate/upgrades.html#stop-every-older-replica-0048)
+lists. From 0.0.46 that includes the steps before 0.0.47, such as the OID of an authority.
+These are about FerroEHR or about your values:
 
-1. Back up the databases of FerroEHR and FerroPIX, and the Secrets with the keys of
-   all three. Let every HL7 v2 sender of FerroBRIDGE empty its queue.
-2. Scale the FerroBRIDGE Deployment to 0 and wait until its pods are gone. Then back
-   up the database of its state store.
+- **Rights.** Put `system/composition-*.crud` in `bridge.cdr.oauth.scope` when
+  FerroBRIDGE stores results, visits or allergies, and allow it at your
+  authorization server. FerroEHR answers `403` where the right to change or to
+  delete is missing.
+- **A grant with the origin `device`.** 0.0.48 stores a result, and an allergy, that names no
+  clinician under the system that sent it. FerroEHR takes that only under a
+  `commit_composition` grant with this origin and a `device_identifier_issuer`, beside
+  the grant with the origin `relay`
+  ([A system client](policy-examples.md#a-system-client)). After the grant,
+  set `device_identifier_issuer` to the same issuer in the FerroBRIDGE source of each sender that
+  can leave the clinician out. 0.0.46 refuses that key: from there, set it after
+  the start.
+- **The laboratory template.** Load `ferrobridge_laboratory_report.v1.1.0` into
+  FerroEHR with the program of 0.0.48, or let FerroBRIDGE do it: set
+  `store_templates: true` in the `mappings` table of `bridge.config`, with
+  `system/template-*.cr` in its scope. Leave `v1.0.0` in place. Until FerroEHR holds the new one, each laboratory
+  message is answered `AR`, and each FHIR read of a laboratory report `503`. If an
+  access rule of yours lists the templates FerroBRIDGE may write, add this one.
+
+**Then, at a quiet moment:**
+
+1. Let every HL7 v2 sender of FerroBRIDGE empty its queue. Scale the FerroBRIDGE
+   Deployment to 0 and wait until its pods are gone.
+2. Back up the databases of FerroEHR and FerroPIX and of FerroBRIDGE's state store,
+   and the Secrets with the keys of all three.
 3. Upgrade the release with FerroPIX held at 0.0.73 and one replica of FerroBRIDGE,
-   and wait until every pod is ready:
+   and wait until every pod is ready. If FerroPIX runs 0.0.74 already, leave the last
+   `--set` out, and skip steps 5 and 6:
 
    ```shell
    helm upgrade ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
@@ -699,19 +726,23 @@ name and an OID has to wait when that OID is not registered in time.
      --set ferropix.image.digest=sha256:40c8835cac888e6f70ae731d96a3bd8e1a69ea546377a09e4101a4f0a14a4322
    ```
 
-4. Scale FerroBRIDGE back if Helm did not.
+4. See that `shipped_templates` in FerroBRIDGE's `/health/readiness` is not degraded,
+   and run `ferrobridge check` in its pod. Scale FerroBRIDGE back if Helm did not.
 5. Scale the FerroPIX Deployment to 0 and wait until its pods are gone.
 6. Run the same command without the `--set` lines, and scale FerroPIX back if
    Helm did not. Then run `ferropix matching unconfirmed`, which lists the
    patients a steward has to look at.
 
+In the days after, read FerroBRIDGE's failures queue: `clinician-not-named` says that
+the grant or the key of a sender is missing.
+
 What FerroBRIDGE asks of its own configuration stands on the release pages of
 [0.0.44](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.44), such as
 `patient_domains` of each HL7 v2 sender, of
-[0.0.46](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.46), such as the
-right to delete a composition when it stores laboratory results or allergies, and of
+[0.0.46](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.46), of
 [0.0.47](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.47), such as the
-new keys of a laboratory's source, which an earlier release refuses. With Docker
+new keys of a laboratory's source, and of
+[0.0.48](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.48). With Docker
 Compose the order is the same: stop FerroPIX and FerroBRIDGE, start the others, then
 start FerroPIX.
 

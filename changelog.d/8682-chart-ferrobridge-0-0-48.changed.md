@@ -1,0 +1,5 @@
+- **The Helm chart runs FerroBRIDGE 0.0.48** in place of 0.0.47, pinned by tag and image-index digest. When you run FerroBRIDGE from the chart (#8682):
+  - **Do three things while the old one still runs:** give its client `system/composition-*.crud`, make a `commit_composition` grant with the origin `device`, and get the new laboratory template into FerroEHR. Without the template every laboratory message is answered `AR`. [Upgrades](https://ferroehr.eu/docs/dev/upgrades.html#upgrade-ferropix-and-ferrobridge-in-order) has the steps.
+  - **Scale the FerroBRIDGE Deployment to 0 before `helm upgrade`,** wait until its pods are gone, and back up its state store. The old and the new one must not run together, and an earlier release does not start on the store any more once 0.0.48 has.
+  - **FHIR `Patient` works beside 6.0.0-rc19 again.** FerroBRIDGE 0.0.47 answers `503` there where `annex-x` and `[cdr] demographic` are on (#8658).
+  - The rest stands on [its release page](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.48).

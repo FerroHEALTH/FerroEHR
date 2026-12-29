@@ -34,6 +34,8 @@ use crate::system_log::event::{
 pub(in crate::service) const RESTRICTION: &str = "restriction";
 /// The register name a retention hold carries in the access record.
 pub(in crate::service) const RETENTION_HOLD: &str = "retention-hold";
+/// What an act on the whole record names in place of one object.
+pub(in crate::service) const EHR_WIDE: &str = "ehr-wide";
 /// The grounds a restriction may rest on, as the register's CHECK spells them.
 ///
 /// The four GDPR Art. 18(1) points plus `national`, which a deployment uses for
@@ -568,7 +570,7 @@ impl FerroEhrService {
         event.domain = AccessDomain::Ehr;
         event.object_id = Some(match vo_id {
             Some(vo_id) => format!("{register}:{vo_id}"),
-            None => format!("{register}:ehr-wide"),
+            None => format!("{register}:{EHR_WIDE}"),
         });
         event.ehr_id = Some(ehr_id.to_string());
         event.result_count = Some(1);

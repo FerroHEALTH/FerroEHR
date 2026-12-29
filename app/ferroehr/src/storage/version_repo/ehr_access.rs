@@ -5,6 +5,8 @@
 //!
 //! No openEHR spec governs the storage SQL: our own design.
 
+use std::collections::BTreeSet;
+
 use sqlx::Row;
 
 use crate::ids::{EhrId, VoId};
@@ -103,4 +105,22 @@ fn current_of(row: &sqlx::postgres::PgRow) -> Result<CurrentAccess, StorageError
         sys_version: row.try_get("sys_version")?,
         body: body_of(row, "body")?,
     })
+}
+
+/// The `EHR_ACCESS` objects of `ehrs`.
+///
+/// # Errors
+/// Returns [`StorageError::Database`] on a driver failure.
+pub async fn settings_objects(
+    conn: &mut sqlx::PgConnection,
+    ehrs: &[EhrId],
+) -> Result<BTreeSet<VoId>, StorageError> {
+    let ids: Vec<uuid::Uuid> = ehrs.iter().map(|ehr_id| ehr_id.0).collect();
+    let found: Vec<VoId> = sqlx::query_scalar(
+        "SELECT vo_id FROM vo_head WHERE ehr_id = ANY($1) AND kind = 'EHR_ACCESS'",
+    )
+    .bind(ids)
+    .fetch_all(conn)
+    .await?;
+    Ok(found.into_iter().collect())
 }

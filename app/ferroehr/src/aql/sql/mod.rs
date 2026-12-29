@@ -55,8 +55,10 @@ mod instants;
 pub(crate) mod jsonpath;
 mod late;
 mod listed;
+mod newest;
 pub(crate) mod one_ehr;
 mod or_exists;
+mod own_numbers;
 pub mod own_records;
 mod pair;
 mod param;
@@ -87,7 +89,7 @@ use std::sync::Arc;
 use sea_query::{Query, SelectStatement};
 use sea_query_sqlx::SqlxValues;
 
-use super::error::{AqlError, SqlError};
+use super::error::AqlError;
 use super::ir::{Coercion, Params, QueryDomain, QueryIr};
 use super::lineage::ArchetypeLineage;
 
@@ -515,6 +517,8 @@ struct Builder<'a> {
     /// The head aliases joined ahead of their version row, whose scope adds
     /// only its predicates (`head::HeadPlacement::Joined`).
     joined_heads: BTreeSet<String>,
+    /// The page that walks the start times ([`newest`]), when the statement is one.
+    newest: Option<newest::Walk>,
     /// Node aliases that root a VO group (targets of the REST `ehr_id` filter).
     group_roots: Vec<String>,
     /// The subset of `group_roots` whose rows are join-linked to a bound EHR
@@ -590,6 +594,7 @@ impl<'a> Builder<'a> {
             vo_alias: BTreeMap::new(),
             version_vo: BTreeMap::new(),
             joined_heads: BTreeSet::new(),
+            newest: None,
             group_roots: Vec::new(),
             roots_linked_to_ehr: BTreeMap::new(),
             group_vos: Vec::new(),
@@ -633,7 +638,7 @@ impl<'a> Builder<'a> {
 /// # Errors
 ///
 /// [`crate::aql::error::AqlFeatureError`] for a read of a variable that binds
-/// no row (`NOT CONTAINS`), and [`SqlError`] for a planner-accepted construct
+/// no row (`NOT CONTAINS`), and [`SqlError`](super::error::SqlError) for a planner-accepted construct
 /// the SQL generator does not render.
 pub fn build(ir: &QueryIr, params: &Params, ctx: &SqlCtx) -> Result<PreparedQuery, AqlError> {
     let ir = stored_time::exact(ir, params);
@@ -682,18 +687,7 @@ impl Builder<'_> {
     fn lower(mut b: Self) -> Result<PreparedQuery, AqlError> {
         let (ir, ctx) = (b.ir, b.ctx);
         from::refuse_negated_reads(ir)?;
-        // NOTE: our own design (#5699), the service reads care before a statement is built, so an
-        // unread care is refused loudly rather than withholding every cared row.
-        if ctx.ehr_access.reads_care()
-            && ctx.ehr_access.groups().is_some_and(|groups| {
-                groups.cared == crate::access_eval::condition::care::Care::Unresolved
-            })
-        {
-            return Err(SqlError::Unsupported(
-                "an access condition whose care the service has not read".to_owned(),
-            )
-            .into());
-        }
+        care::refuse_unread(&ctx.ehr_access)?;
         // A query aimed at named EHRs, or pinned to one by its own text, reads
         // only those EHRs' versions, which the spine enters through the
         // `ehr_id` index, so it streams whatever its clauses (#5076).
@@ -701,6 +695,7 @@ impl Builder<'_> {
             stream::streaming_eligible(ir, ctx)
                 || ctx.names_ehrs()
                 || (ctx.ehr_ids.is_empty() && (plan.counts_roots(ir) || plan.pins_one_ehr(ir)))
+                || newest::walked(ir, ctx, plan)
         });
         match plan {
             Some(plan) => {
@@ -769,7 +764,8 @@ impl Builder<'_> {
             visible: visible.as_deref(),
             held,
         };
-        let (mut sql, values) = served::render(ctes, statement, served, &reads)?;
+        let numbers = own_numbers::Numbered::of(b.newest.as_ref(), ir, ctx);
+        let (mut sql, values) = served::render(ctes, statement, (served, &reads), numbers)?;
         sql.insert_str(0, super::exec::READ_MARK);
         Ok(PreparedQuery {
             sql: sql.into(),

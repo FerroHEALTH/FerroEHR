@@ -18,6 +18,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use ferroehr::config::binding::BasicUserKey;
+use ferroehr::ids::VoId;
 use ferroehr::party_binding::grants::operation::{GrantCeiling, Operation};
 use ferroehr::party_binding::policy_mark::TERMINOLOGY;
 use ferroehr::party_binding::source::BindingSource;
@@ -31,7 +32,7 @@ use serde_json::Value;
 
 use crate::binding_commits_http::{answered, ehr, request, with_body};
 use crate::common;
-use crate::party_binding_http::{LOGIN, config, professional, router_with, service, vo};
+use crate::party_binding_http::{LOGIN, config, professional, router_with, service, uid, vo};
 
 /// The Basic user the deployment maps.
 const USER: &str = "nurse";
@@ -196,13 +197,13 @@ fn operation_code(code: &str) -> Value {
 }
 
 /// A credentials element named by the terminology's `code`, holding `text`.
-fn named(code: &str, text: &str) -> Value {
+pub(crate) fn named(code: &str, text: &str) -> Value {
     serde_json::json!({ "_type": "ELEMENT", "archetype_node_id": "at0030",
         "name": operation_code(code), "value": { "_type": "DV_TEXT", "value": text } })
 }
 
 /// A capability granting `operation` with the credentials `items`.
-fn capability(operation: &str, items: Vec<Value>) -> Value {
+pub(crate) fn capability(operation: &str, items: Vec<Value>) -> Value {
     let mut all = vec![
         serde_json::json!({ "_type": "ELEMENT", "archetype_node_id": "at0021",
         "name": { "_type": "DV_TEXT", "value": "operation" }, "value": operation_code(operation) }),
@@ -214,11 +215,17 @@ fn capability(operation: &str, items: Vec<Value>) -> Value {
             "name": { "_type": "DV_TEXT", "value": "terms" }, "items": all } })
 }
 
-/// Commits, as the server, a `ROLE` of a deployment's own archetype the
-/// `PERSON` `person` performs, holding `capabilities`.
-async fn grant(svc: &FerroEhrService, person: &str, capabilities: Vec<Value>) {
+/// Commits, as the server, the [`role_of`] `person` and `capabilities`; its
+/// container.
+async fn grant(svc: &FerroEhrService, person: &str, capabilities: Vec<Value>) -> VoId {
+    granted_over(svc, person, capabilities, None).await
+}
+
+/// A `ROLE` of a deployment's own archetype the `PERSON` `person` performs,
+/// holding `capabilities`.
+pub(crate) fn role_of(person: &str, capabilities: &[Value]) -> Value {
     let archetype = "openEHR-DEMOGRAPHIC-ROLE.ward_access.v1";
-    let role = serde_json::json!({
+    serde_json::json!({
         "_type": "ROLE", "archetype_node_id": archetype,
         "archetype_details": { "_type": "ARCHETYPED",
             "archetype_id": { "_type": "ARCHETYPE_ID", "value": archetype }, "rm_version": "1.1.0" },
@@ -233,13 +240,27 @@ async fn grant(svc: &FerroEhrService, person: &str, capabilities: Vec<Value>) {
         "performer": { "_type": "PARTY_REF", "namespace": "demographic", "type": "PERSON",
                        "id": { "_type": "HIER_OBJECT_ID", "value": person } },
         "capabilities": capabilities
-    });
-    Box::pin(svc.party_create(
+    })
+}
+
+/// [`grant`], whose `ROLE` is valid over `validity` when one is given.
+pub(crate) async fn granted_over(
+    svc: &FerroEhrService,
+    person: &str,
+    capabilities: Vec<Value>,
+    validity: Option<Value>,
+) -> VoId {
+    let mut role = role_of(person, &capabilities);
+    if let Some(validity) = validity {
+        role["time_validity"] = validity;
+    }
+    let created = Box::pin(svc.party_create(
         PartyKind::Role,
         crate::party_binding_http::write(&role, "532", None),
     ))
     .await
     .expect("the ROLE commits");
+    vo(&uid(&created))
 }
 
 /// The status of a template listing as `credential`, and the principal it

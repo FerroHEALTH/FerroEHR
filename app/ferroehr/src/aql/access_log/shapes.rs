@@ -359,13 +359,17 @@ mod tests {
                 .expect("a log query");
             for (round, value) in values.into_iter().enumerate() {
                 let params = Params::default().with(name, value);
-                for reader in [LogReader::Reviewer, LogReader::Person] {
+                for reader in [
+                    LogReader::Reviewer,
+                    LogReader::Person,
+                    LogReader::Representative,
+                ] {
                     let limit = i64::try_from(round).expect("small") + 10;
                     let scope = LogScope {
                         reader,
                         restrictions: &Restrictions::default(),
                         ehrs: ehrs.get(..=round).expect("two EHRs"),
-                        person: (reader == LogReader::Person)
+                        person: (reader != LogReader::Reviewer)
                             .then(|| uuid::Uuid::from_u128(limit.unsigned_abs().into())),
                         limit: Some(limit),
                         offset: Some(limit * 2),
