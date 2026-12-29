@@ -15,8 +15,10 @@
 //! with any hour, and `2026-05:00`, a time of 20:26, lies among the days of a
 //! year. So the entry of a text that may be a time, `2026` and `12` included, is
 //! the index of the times alone (`idx_node_hot_value_time`, `at_the_times`),
-//! beside that of the texts. No openEHR spec governs access paths: our own
-//! design.
+//! beside that of the texts. It gives every time of the node the path names, so
+//! only a statement nothing else narrows enters by it
+//! (`super::anchorable::Builder::times_enter`). No openEHR spec governs access
+//! paths: our own design.
 
 use std::collections::BTreeSet;
 
@@ -44,6 +46,14 @@ const MOST_WINDOWS: usize = 128;
 /// A calendar day as its year, month and day, which order as the day does.
 type Day = (i16, i8, i8);
 
+/// Whether `text` may be a time of the day.
+pub(super) fn may_be_a_time(text: &str) -> bool {
+    matches!(
+        temporal_kinds(text),
+        Some(TemporalKinds::Time | TemporalKinds::Any)
+    )
+}
+
 /// Whether the `ELEMENT` row `node`, whose text is `search`, holds a time that
 /// equals one of `texts`; `None` when none of them may be a time.
 ///
@@ -54,12 +64,7 @@ pub(super) fn at_the_times(node: &str, search: &Expr, texts: &[&str]) -> Option<
     let times: Vec<&str> = texts
         .iter()
         .copied()
-        .filter(|text| {
-            matches!(
-                temporal_kinds(text),
-                Some(TemporalKinds::Time | TemporalKinds::Any)
-            )
-        })
+        .filter(|text| may_be_a_time(text))
         .collect();
     if times.is_empty() {
         return None;

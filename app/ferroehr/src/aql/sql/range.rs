@@ -270,6 +270,19 @@ impl Range<'_> {
     }
 }
 
+/// Whether `target` is a path of the source `leaf` reads.
+fn of_source(target: &PathTarget, leaf: &LeafPath) -> bool {
+    matches!(target, PathTarget::Data(other) if other.source == leaf.source)
+}
+
+/// Whether `constraint` names an archetype and not the code of a node inside one.
+pub(super) const fn names_archetype(constraint: Option<&ir::ArchetypeConstraint>) -> bool {
+    matches!(
+        constraint,
+        Some(ir::ArchetypeConstraint::Archetype(_) | ir::ArchetypeConstraint::Param(_))
+    )
+}
+
 impl Builder<'_> {
     /// The range `bounds` state on `leaf`, each bound lowered.
     ///
@@ -360,18 +373,28 @@ impl Builder<'_> {
     /// caseload, a version or an EHR predicate, or has a condition on another
     /// source, may enter there and read less.
     fn reads_every_match(&self, filter: &ir::Expr, leaf: &LeafPath) -> bool {
-        let own = |target: &PathTarget| matches!(target, PathTarget::Data(other) if other.source == leaf.source);
         let ends_late = self.ir.aggregates()
             || self
                 .ir
                 .order_by
                 .first()
-                .is_some_and(|key| self.ir.distinct || own(&key.path));
-        let mut alone = true;
-        filter.for_each_path(&mut |target| alone &= own(target));
+                .is_some_and(|key| self.ir.distinct || of_source(&key.path, leaf));
         ends_late
-            && alone
+            && self.stands_alone(filter, leaf)
             && self.ir.domain == QueryDomain::Clinical
+            && matches!(
+                self.ir.sources.get(leaf.source.0),
+                Some(ir::Source::Rm(source))
+                    if ehr_type_indexed(&source.rm_type) && !is_root_only(&source.rm_type)
+            )
+    }
+
+    /// Whether no EHR, no caseload, no version and no condition on another source
+    /// than that of `leaf` narrows the statement.
+    pub(super) fn stands_alone(&self, filter: &ir::Expr, leaf: &LeafPath) -> bool {
+        let mut alone = true;
+        filter.for_each_path(&mut |target| alone &= of_source(target, leaf));
+        alone
             && self.ctx.ehr_ids.is_empty()
             && self.ctx.caseload.is_none()
             && self.ir.sources.iter().all(|source| match source {
@@ -379,11 +402,6 @@ impl Builder<'_> {
                 ir::Source::Rm(rm) => matches!(rm.scope, ir::VersionScope::Latest),
                 ir::Source::Version(_) => false,
             })
-            && matches!(
-                self.ir.sources.get(leaf.source.0),
-                Some(ir::Source::Rm(source))
-                    if ehr_type_indexed(&source.rm_type) && !is_root_only(&source.rm_type)
-            )
     }
 
     /// Whether the archetype of `leaf`'s source, rather than a range on the
@@ -393,12 +411,6 @@ impl Builder<'_> {
     /// such as `at0004` is shared by every archetype, so it keeps the rows of
     /// all of them (#7554). No openEHR spec governs access paths: our own design.
     pub(super) fn archetype_leads(&self, leaf: &LeafPath) -> bool {
-        let names_archetype = |constraint: Option<&ir::ArchetypeConstraint>| {
-            matches!(
-                constraint,
-                Some(ir::ArchetypeConstraint::Archetype(_) | ir::ArchetypeConstraint::Param(_))
-            )
-        };
         let source = match self.ir.sources.get(leaf.source.0) {
             Some(ir::Source::Rm(source)) => source.constraint.archetype.as_ref(),
             _ => None,

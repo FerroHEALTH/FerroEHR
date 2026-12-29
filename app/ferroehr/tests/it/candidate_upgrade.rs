@@ -19,10 +19,10 @@ const RC16: i64 = 23;
 ///
 /// Without its door the store is the one a dump of the candidate restores.
 const ADDED_SINCE: &[&[&str]] = &[
+    &["CREATE INDEX idx_event_outbox_committed ON clinical.event_outbox (committed_at)"],
     &[
         "DROP STATISTICS clinical.st_node_hot_value_time",
         "DROP INDEX clinical.idx_node_hot_value_time",
-        "CREATE INDEX idx_event_outbox_committed ON clinical.event_outbox (committed_at)",
     ],
     &[
         "DROP VIEW clinical.commit_audit",
@@ -115,10 +115,14 @@ async fn back_to_the_candidate(pool: &PgPool) {
 /// partition of the node rows last. So no migration holds that partition while it waits for
 /// the outbox: a commit under way beside it finishes, and the migration after it (#8510).
 #[tokio::test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test holds a lock on a raw pool connection, outside any request"
+)]
 async fn a_commit_under_way_finishes_beside_the_index_of_the_times() {
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
-    for (schema, first) in [("clinical", 40_i64), ("party", 37)] {
+    for (schema, first) in [("clinical", 41_i64), ("party", 38)] {
         for statement in [
             format!("DROP STATISTICS {schema}.st_node_hot_value_time"),
             format!("DROP INDEX {schema}.idx_node_hot_value_time"),

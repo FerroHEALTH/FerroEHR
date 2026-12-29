@@ -11,9 +11,11 @@ use openehr_query::lexer::CompOp;
 use crate::aql::ir::{self, Bind, Coercion, LeafPath, Operand, PathTarget, QueryDomain, TypedLit};
 
 use super::Builder;
-use super::anchor::{RangeEntry, Ranged, leaf_step, ranged, text_leaf};
+use super::anchor::{RangeEntry, Ranged, TextLeaf, leaf_step, ranged, text_leaf};
 use super::entry::ehr_type_indexed;
 use super::grams::Arm;
+use super::instants;
+use super::range::names_archetype;
 
 /// A top-level conjunct of the WHERE clause an index serves
 /// ([`Builder::anchorable`]).
@@ -52,6 +54,20 @@ impl Bound<'_> {
     const fn equals(self) -> bool {
         matches!(self, Self::Compared(CompOp::Eq, _) | Self::OneOf(_))
     }
+}
+
+impl Anchorable<'_> {
+    /// Whether the conjunct enters by the stored times beside its texts.
+    fn reads_the_times(&self) -> bool {
+        matches!(self, Self::Equality { leaf, texts } if of_a_time(leaf, texts))
+    }
+}
+
+/// Whether an equality of `leaf` with one of `texts` may equal a stored time of
+/// another text (`super::instants`).
+fn of_a_time(leaf: &LeafPath, texts: &[&str]) -> bool {
+    text_leaf(&leaf.fragment) == Some(TextLeaf::Value)
+        && texts.iter().any(|text| instants::may_be_a_time(text))
 }
 
 impl<'a> Builder<'a> {
@@ -134,6 +150,10 @@ impl<'a> Builder<'a> {
                 _ => {}
             }
         }
+        // The times of a node are read whole, so any other entry reads less.
+        if !found.iter().all(Anchorable::reads_the_times) {
+            found.retain(|conjunct| !conjunct.reads_the_times());
+        }
         found
     }
 
@@ -169,7 +189,9 @@ impl<'a> Builder<'a> {
     }
 
     /// The leaf `expr` compares and the texts it compares it with, when `expr`
-    /// is an equality with a string or a `matches` over a list of strings.
+    /// is an equality with a string or a `matches` over a list of strings; `None`
+    /// also for a text that may be a time where the times are no entry
+    /// ([`Self::times_enter`]).
     pub(super) fn equality<'q>(&self, expr: &'q ir::Expr) -> Option<(&'q LeafPath, Vec<&'q str>)>
     where
         'a: 'q,
@@ -210,7 +232,30 @@ impl<'a> Builder<'a> {
             }
             _ => return None,
         };
-        (!texts.is_empty()).then_some((leaf, texts))
+        let enters = !of_a_time(leaf, &texts) || self.times_enter(leaf);
+        (!texts.is_empty() && enters).then_some((leaf, texts))
+    }
+
+    /// Whether the stored times of the node `leaf` reads are an entry of the
+    /// statement: it would otherwise read the values of the whole store.
+    ///
+    /// The index gives every time of the node, whatever EHR or archetype holds it, and
+    /// the instant decides on each. So a statement that names an EHR or an
+    /// archetype, or has a condition on another source, enters there and reads
+    /// less. No openEHR spec governs access paths: our own design.
+    fn times_enter(&self, leaf: &LeafPath) -> bool {
+        let named = |(source, rm): (usize, &ir::Source)| {
+            source != leaf.source.0
+                && matches!(rm, ir::Source::Rm(rm) if names_archetype(rm.constraint.archetype.as_ref()))
+        };
+        self.range_entry != RangeEntry::Off
+            && !self.archetype_leads(leaf)
+            && !self.ir.sources.iter().enumerate().any(named)
+            && self
+                .ir
+                .filter
+                .as_ref()
+                .is_some_and(|filter| self.stands_alone(filter, leaf))
     }
 
     /// Whether an equality of `leaf` with one of `texts` has an anchor: the

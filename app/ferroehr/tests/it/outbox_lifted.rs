@@ -530,7 +530,7 @@ async fn a_lift_and_a_prune_read_no_more_as_the_feed_grows() {
     let window = Duration::from_hours(24);
     assert_eq!(prune(&pool, window).await.expect("prune"), 0);
 
-    for like in ["%hashtextextended(o.envelope%", "%WITH pruned AS%"] {
+    for like in ["%hashtextextended(o.envelope%", "%pruned AS (%"] {
         let (pages, calls) = pages_of(&pool, like).await;
         assert!(calls > 0, "{like} ran");
         assert!(
@@ -584,7 +584,7 @@ async fn a_prune_beside_a_slow_reader_reads_none_of_its_backlog() {
         .await
         .expect("the server counts every statement");
     assert_eq!(prune(&pool, window).await.expect("prune"), 0);
-    let (pages, calls) = pages_of(&pool, "%WITH pruned AS%").await;
+    let (pages, calls) = pages_of(&pool, "%pruned AS (%").await;
     assert!(calls > 0, "the prune ran");
     assert!(
         pages <= FEW_PAGES * calls,
