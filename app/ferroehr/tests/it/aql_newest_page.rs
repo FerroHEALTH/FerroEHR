@@ -20,6 +20,9 @@ use crate::storage_plans::{EXPLAIN, aql_sql_with, dated_composition, explain_tx,
 const PAGE: &str = "SELECT c/uid/value, c/context/start_time/value \
      FROM EHR e CONTAINS COMPOSITION c";
 
+/// The same page of a query that names no EHR.
+const UNNAMED: &str = "SELECT c/uid/value, c/context/start_time/value FROM COMPOSITION c";
+
 /// The compositions of the small store and of the one grown from it.
 const SMALL: u32 = 500;
 const LARGE: u32 = 10_000;
@@ -69,10 +72,10 @@ fn page_of(plan: &Value) -> Option<f64> {
     below.iter().find_map(page_of)
 }
 
-/// The buffers the page of ten sorted `direction` touches under `mode`, what it
+/// The buffers the page of ten of `page` sorted `direction` touches under `mode`, what it
 /// read, and the rows the planner expects to choose the ten from.
-async fn buffers(pool: &PgPool, direction: &str, mode: &str) -> (f64, String, f64) {
-    let aql = format!("{PAGE} ORDER BY c/context/start_time/value {direction}");
+async fn buffers(pool: &PgPool, (page, direction): (&str, &str), mode: &str) -> (f64, String, f64) {
+    let aql = format!("{page} ORDER BY c/context/start_time/value {direction}");
     let prepared = aql_sql_with(&aql, &Params::default(), Vec::new(), Some(10));
     let mut tx = explain_tx(pool).await;
     tx.execute(sqlx::AssertSqlSafe(format!(
@@ -124,44 +127,153 @@ async fn a_newest_page_costs_the_same_in_a_larger_store() {
         "SET LOCAL plan_cache_mode = force_custom_plan; SET LOCAL random_page_cost = 10",
         "SET LOCAL plan_cache_mode = force_generic_plan; SET LOCAL random_page_cost = 10",
     ];
-    let directions = ["DESC", "ASC"];
+    let pages = [
+        (PAGE, "DESC"),
+        (PAGE, "ASC"),
+        (UNNAMED, "DESC"),
+        (UNNAMED, "ASC"),
+    ];
 
     more(&pool, vo, "00000001", SMALL).await;
     analyze().await;
     let mut small = Vec::new();
-    for direction in directions {
+    for page in pages {
         for mode in modes {
-            small.push(buffers(&pool, direction, mode).await);
+            small.push(buffers(&pool, page, mode).await);
         }
     }
 
     more(&pool, vo, "00000002", LARGE - SMALL).await;
     for statistics in ["of the small store", "of its own"] {
         let mut before = small.iter();
-        for direction in directions {
+        for page in pages {
             for mode in modes {
                 let (few, ..) = before.next().expect("the small store's page");
-                let (touched, read, expected) = buffers(&pool, direction, mode).await;
+                let (touched, read, expected) = buffers(&pool, page, mode).await;
                 // A page the planner takes for the whole answer is sorted, not walked.
                 assert!(
                     expected >= 100.0,
-                    "{direction}, {mode}, statistics {statistics}: {expected} rows expected of \
+                    "{page:?}, {mode}, statistics {statistics}: {expected} rows expected of \
                      {LARGE} compositions:\n{read}"
                 );
                 assert!(
                     touched <= MOST,
-                    "{direction}, {mode}, statistics {statistics}: {touched} buffers for ten \
+                    "{page:?}, {mode}, statistics {statistics}: {touched} buffers for ten \
                      rows:\n{read}"
                 );
                 assert!(
                     touched <= few + DEEPER,
-                    "{direction}, {mode}, statistics {statistics}: {touched} buffers over \
+                    "{page:?}, {mode}, statistics {statistics}: {touched} buffers over \
                      {LARGE} compositions, {few} over {SMALL}:\n{read}"
                 );
             }
         }
         analyze().await;
     }
+}
+
+/// Copies the EHR `ehr` with its status `copies` times, each with the id `id` writes
+/// from the count `i`, as an import registers its patients before their records.
+async fn more_ehrs(pool: &PgPool, ehr: ferroehr::ids::EhrId, id: &str, copies: u32) {
+    let status: uuid::Uuid =
+        sqlx::query_scalar("SELECT vo_id FROM version WHERE ehr_id = $1 AND kind = 'EHR_STATUS'")
+            .bind(ehr.0)
+            .fetch_one(pool)
+            .await
+            .expect("the status of the EHR");
+    let of = format!("b.id = '{}'", ehr.0);
+    let named = [
+        ("id", id),
+        ("subject_id", "NULL"),
+        ("subject_namespace", "NULL"),
+    ];
+    grow(pool, ("ehr", copies), &of, &named).await;
+    let of = format!("b.vo_id = '{status}'");
+    let vo = "('0000000d-0000-7000-a000-' || lpad(to_hex(i), 12, '0'))::uuid";
+    for table in ["version", "vo_head", "node"] {
+        grow(pool, (table, copies), &of, &[("vo_id", vo), ("ehr_id", id)]).await;
+    }
+}
+
+/// The EHRs an import registers before the first composition.
+const REGISTERED: u32 = 3_000;
+
+/// The page of ten reads what its rows need in a store that was last analyzed when
+/// it held thousands of EHRs and no composition.
+#[tokio::test]
+async fn a_newest_page_after_an_import_of_ehrs_reads_its_rows() {
+    let (db, svc) = service().await;
+    let pool = db.pool();
+    crate::bulk_statistics::without_autovacuum(&pool).await;
+    let ehr = create_ehr(&svc).await;
+    let id = "('0000000e-0000-7000-a000-' || lpad(to_hex(i), 12, '0'))::uuid";
+    more_ehrs(&pool, ehr, id, REGISTERED).await;
+    pool.execute("ANALYZE").await.expect("take the statistics");
+    let uid = commit(&svc, ehr, Some("2026-01-01T00:00:00Z")).await;
+    let vo = uid
+        .split("::")
+        .next()
+        .expect("a version uid names its object");
+    more(&pool, vo, "00000001", LARGE).await;
+    for page in [(PAGE, "DESC"), (UNNAMED, "DESC")] {
+        for mode in ["force_custom_plan", "force_generic_plan"] {
+            let set = format!("SET LOCAL plan_cache_mode = {mode}");
+            let (touched, read, expected) = buffers(&pool, page, &set).await;
+            assert!(
+                touched <= MOST,
+                "{page:?}, {mode}: {touched} buffers for ten rows, {expected} expected:\n{read}"
+            );
+        }
+    }
+}
+
+/// The executions of a page on one connection, past the five custom plans.
+const RUNS: usize = 20;
+
+/// A page that runs again on one connection is not planned again: it keeps the
+/// generic plan once PostgreSQL has made its five custom ones (PostgreSQL docs,
+/// `PREPARE`, "Notes").
+#[tokio::test]
+async fn a_newest_page_is_planned_once_a_connection() {
+    let (db, svc) = service().await;
+    let pool = db.pool();
+    crate::bulk_statistics::without_autovacuum(&pool).await;
+    let ehr = create_ehr(&svc).await;
+    let uid = commit(&svc, ehr, Some("2026-01-01T00:00:00Z")).await;
+    let vo = uid
+        .split("::")
+        .next()
+        .expect("a version uid names its object");
+    more(&pool, vo, "00000001", LARGE).await;
+    pool.execute("ANALYZE").await.expect("take the statistics");
+    let mut unsettled = Vec::new();
+    for (page, limit) in [(PAGE, 10), (UNNAMED, 10), (PAGE, 50), (PAGE, 500)] {
+        let aql = format!("{page} ORDER BY c/context/start_time/value DESC");
+        let mut conn = pool.acquire().await.expect("a connection").detach();
+        for _ in 0..RUNS {
+            let prepared = aql_sql_with(&aql, &Params::default(), Vec::new(), Some(limit));
+            sqlx::query_with(sqlx::AssertSqlSafe(prepared.sql), prepared.values)
+                .persistent(true)
+                .fetch_all(&mut conn)
+                .await
+                .expect("the page");
+        }
+        let plans: Vec<(i64, i64)> = sqlx::query_as(
+            "SELECT custom_plans, generic_plans FROM pg_prepared_statements \
+             WHERE strpos(statement, 'context_start') > 0 AND strpos(statement, $1) = 0",
+        )
+        .bind("pg_prepared_statements")
+        .fetch_all(&mut conn)
+        .await
+        .expect("the prepared statements read");
+        if !matches!(plans.as_slice(), [(5, 15)]) {
+            unsettled.push((aql, limit, plans));
+        }
+    }
+    assert!(
+        unsettled.is_empty(),
+        "query, LIMIT, custom and generic plans of each page planned again: {unsettled:#?}"
+    );
 }
 
 /// The rows of `aql`, a page of `fetch` from `offset` on.
