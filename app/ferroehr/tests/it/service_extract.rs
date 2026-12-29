@@ -500,7 +500,7 @@ async fn an_empty_list_of_what_to_include_is_refused() {
     assert!(items(&all).len() > 1, "{all:#?}");
     let named = json!([{
         "_type": "OBJECT_REF", "namespace": "local", "type": "VERSIONED_EHR_STATUS",
-        "id": { "_type": "HIER_OBJECT_ID", "value": status_vo.to_string() }
+        "id": { "_type": "HIER_OBJECT_ID", "value": status_vo }
     }]);
     let one = export(listing(plain, named))
         .await
