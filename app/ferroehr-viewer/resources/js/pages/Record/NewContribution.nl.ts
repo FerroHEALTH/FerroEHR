@@ -38,7 +38,7 @@ export const newContribution: typeof en.newContribution = {
     replaces: 'Vervangt versie {from}. Een versie die iemand anders intussen verving, wordt geweigerd met 412.',
     replacesUnnumbered: 'Een versie die iemand anders intussen verving, wordt geweigerd met 412.',
     nothing: 'Het formulier is leeg.',
-    queryableTo: 'Bevraagbaar: {value}',
+    queryableTo: 'Doorzoekbaar: {value}',
     modifiableTo: 'Wijzigbaar: {value}',
     namespaceTo: 'Naamruimte van de patiënt: {value}',
     subjectNew: 'Een nieuw persoonsnummer',

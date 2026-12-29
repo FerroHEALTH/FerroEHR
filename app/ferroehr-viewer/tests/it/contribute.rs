@@ -491,7 +491,7 @@ async fn a_refused_commit_names_its_change() {
             vec![status(), amendment()],
             vec![
                 (unlisted.as_str(), "unlisted"),
-                ("changes.1.refused", "Height › History"),
+                ("changes.1.refused", "Height"),
             ],
         ),
         // The refusal can be about another value than the one the template does not allow.
@@ -500,7 +500,7 @@ async fn a_refused_commit_names_its_change() {
             vec![status(), amendment()],
             vec![
                 (unlisted.as_str(), "unlisted"),
-                ("changes.1.refused", "Body temperature › History"),
+                ("changes.1.refused", "Body temperature"),
             ],
         ),
         (

@@ -16,7 +16,8 @@ use serde_json::Value;
 pub struct Place<'v> {
     /// Its JSON pointer from the object the path starts at.
     pub pointer: String,
-    /// The names of the nodes the path leads through, outermost first.
+    /// The names of the nodes the path leads through, outermost first, without
+    /// the data structures.
     pub names: Vec<String>,
     /// The node.
     pub value: &'v Value,
@@ -62,7 +63,7 @@ impl<'v> Place<'v> {
             })
             .map(|(_, (pointer, value))| {
                 let mut names = self.names.clone();
-                names.extend(name(value).map(str::to_owned));
+                names.extend(spoken(value).map(str::to_owned));
                 Self {
                     pointer,
                     names,
@@ -76,6 +77,17 @@ impl<'v> Place<'v> {
 /// The name of the node `node`.
 fn name(node: &Value) -> Option<&str> {
     node.pointer("/name/value").and_then(Value::as_str)
+}
+
+/// The name of `node` for a reader: a data structure has one the form never
+/// shows, such as "Tree".
+///
+/// NOTE: RM 1.2.0 data structures, HISTORY and ITEM_STRUCTURE: containers, whose values are named
+/// below them.
+fn spoken(node: &Value) -> Option<&str> {
+    let class = node.get("_type").and_then(Value::as_str);
+    let is_structure = class.is_some_and(|class| class == "HISTORY" || class.starts_with("ITEM_"));
+    name(node).filter(|_| !is_structure)
 }
 
 /// The steps of `path`, each an attribute and its predicate. A name in a
@@ -189,6 +201,25 @@ mod tests {
         ] {
             assert_eq!(nearest(&tree(), path).names, told, "{path}");
         }
+    }
+
+    #[test]
+    fn a_data_structure_is_not_told() {
+        let mut element = named("Temperature", "at0004");
+        element["_type"] = json!("ELEMENT");
+        let mut data = named("Tree", "at0003");
+        data["_type"] = json!("ITEM_TREE");
+        data["items"] = json!([element]);
+        let mut event = named("Any event", "at0002");
+        event["data"] = data;
+        let mut history = named("History", "at0001");
+        history["_type"] = json!("HISTORY");
+        history["events"] = json!([event]);
+        let tree = json!({ "data": history });
+        assert_eq!(
+            nearest(&tree, "/data/events[0]/data/items[0]/value/magnitude").names,
+            ["Any event", "Temperature"]
+        );
     }
 
     #[test]

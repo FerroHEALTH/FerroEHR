@@ -106,7 +106,7 @@ test('a person', async ({ page }) => {
 });
 
 test('a login person without a name on its own page', async ({ page }) => {
-    await page.goto('/parties/1f00aa00-0000-4000-8000-000000000071');
+    await page.goto('/parties/1f00aa00-0000-4000-8000-000000000021');
     await expect(page.getByRole('heading', { level: 1, name: 'No name of its own' })).toBeVisible();
     await expect(page.getByText('Healthcare professional', { exact: true })).toBeVisible();
     await expect(page.getByText('ada', { exact: true }).first()).toBeVisible();
@@ -168,12 +168,25 @@ test('editing a party', async ({ page }) => {
 test('a party whose stored code its template refuses is saved with another one', async ({ page }) => {
     await page.goto('/parties/1f00aa00-0000-4000-8000-000000000071/edit');
     await expect(page.getByRole('heading', { level: 1, name: 'Edit Triage nurse' })).toBeVisible();
-    const level = page.getByRole('combobox', { name: 'Qualification › Credentials › Level' });
-    await expect(level).toHaveText('Keep Retired level (at0099)');
+    const level = page.getByRole('combobox', { name: 'Qualification › Level' });
+    await expect(level.locator('[data-slot="select-value"]')).toHaveText('Keep Retired level (at0099)');
     await capture(page, 'party-edit-refused');
     await level.click();
     await page.getByRole('option', { name: 'Advanced' }).click();
     await page.getByLabel('Address').fill('Building C');
     await page.getByRole('button', { name: 'Save version 4' }).click();
     await expect(page).toHaveURL(/\/parties\/1f00aa00-0000-4000-8000-000000000071$/);
+});
+
+test.describe('in Dutch', () => {
+    test.use({ locale: 'nl-NL' });
+
+    test('a stored code the template refuses is named with what to do', async ({ page }) => {
+        await page.goto('/parties/1f00aa00-0000-4000-8000-000000000071/edit');
+        await expect(page.getByText('Waarden die het template niet toestaat')).toBeVisible();
+        await expect(page.getByRole('combobox', { name: 'Qualification › Level' })).toContainText(
+            'Behoud Retired level (at0099)',
+        );
+        await capture(page, 'party-edit-refused-nl');
+    });
 });

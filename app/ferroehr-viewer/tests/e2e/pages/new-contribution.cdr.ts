@@ -9,13 +9,16 @@ const STALE = /"magnitude":999\b/;
 /** The magnitude that makes the stub refuse the second version of a contribution, as its template does not allow it. */
 const REFUSED = /"magnitude":998\b/;
 
-/** The CDR's refusal of the second version of a contribution, by the path of the refused node. */
+/** The CDR's refusal of the second version of a contribution, by the paths of the refused nodes. */
 const notAllowed = problem({
     type: 'https://ferroehr.eu/docs/latest/using-the-api/problems.html#validation-failed',
     title: 'The content fails validation',
     status: 422,
-    detail: 'the content fails validation at 1 path(s)',
-    errors: [{ path: 'versions[1]//content[0]/data/events[0]/data', detail: 'out of range' }],
+    detail: 'the content fails validation at 2 path(s)',
+    errors: [
+        { path: 'versions[1]//content[0]/data/events[0]/data/items[0]/value/magnitude', detail: 'out of range' },
+        { path: 'versions[1]//content[2]/data/events[0]/data/items[0]/value/units', detail: 'not a listed unit' },
+    ],
 });
 
 /** The commit of several changes of an EHR as one contribution. */

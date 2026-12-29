@@ -391,7 +391,7 @@ mod tests {
                 detail: String::from("W4 is no identifier"),
             };
             let told = told_faults(&ward, &[fault]);
-            assert_eq!(told.places, ["details › identifier › identifier"], "{part}");
+            assert_eq!(told.places, ["identifier › identifier"], "{part}");
             assert!(told.fields.contains("identifier"), "{part}");
         }
     }

@@ -151,7 +151,7 @@ async fn the_form_offers_what_the_template_allows_for_a_refused_code() {
             "form.draft.value.refused",
             json!([{
                 "key": CREDENTIAL,
-                "names": ["Qualification", "Credentials", "Level"],
+                "names": ["Qualification", "Level"],
                 "held": "Retired level (at0099)",
                 "offers": [
                     { "value": "at0040", "label": "Basic" },
@@ -256,8 +256,8 @@ async fn a_refused_save_names_the_node_and_changes_nothing_unasked() {
             ("address", "refused"),
             (
                 "places",
-                "Qualification › Credentials › Level: the code is not in the list\n\
-                 Contact › Location › Details › Address: the text is too long",
+                "Qualification › Level: the code is not in the list\n\
+                 Contact › Location › Address: the text is too long",
             ),
         ]);
     let sent = sent(&viewer).await;
