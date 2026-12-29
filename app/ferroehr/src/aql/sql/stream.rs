@@ -23,7 +23,6 @@ use super::expr::{col, hot, hot_unaliased, iden, type_cond};
 use super::from::{ExistsAnchor, is_vo_root_type, referenced_sources, strict_descendant};
 use super::head::{head_alias, node_key};
 use super::late::Late;
-use super::newest;
 use super::value::version_template_leaf;
 use super::{Builder, SqlCtx};
 
@@ -519,32 +518,6 @@ impl Builder<'_> {
         self.stream_filters(plan, &root, &v)
     }
 
-    /// Emits the spine `v` of `plan` over the root `root` behind what leads it: the
-    /// walk of the start times ([`newest`]), the value anchors, or the entry, which
-    /// it returns.
-    ///
-    /// # Errors
-    /// [`AqlError`] from the lowering of the anchors, the entry and the walk.
-    fn lead_spine(
-        &mut self,
-        plan: &StreamPlan,
-        root: &RmSource,
-        v: &str,
-    ) -> Result<Option<Entry>, AqlError> {
-        if newest::walked(self.ir, self.ctx, plan) {
-            self.walk_newest((format!("n{}", plan.root), root), v)?;
-            return Ok(None);
-        }
-        let anchors = self.value_anchors()?;
-        let entry = if anchors.is_empty() {
-            self.entry(plan, v)?
-        } else {
-            None
-        };
-        let (heads, late) = self.spine_reads(plan, root, v, &anchors, entry.as_ref());
-        Ok(self.stream_spine(v, &root.scope, anchors, entry, heads, late))
-    }
-
     /// Tests the `OR` containments of `plan` ([`StreamPlan::filters`]) on
     /// their parents: on a parent's node row, or below the root `root` of the
     /// spine `v` when the statement binds no root node row.
@@ -613,7 +586,7 @@ impl Builder<'_> {
     /// chain of identical versions shares reaches one version (#4944). With
     /// neither, the spine reads the named EHRs' heads when `heads_alone` or
     /// `late` says so ([`Builder::spine_reads`]).
-    fn stream_spine(
+    pub(super) fn stream_spine(
         &mut self,
         v: &str,
         scope: &VersionScope,
