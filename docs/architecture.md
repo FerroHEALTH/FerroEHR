@@ -2359,10 +2359,10 @@ the clinical schema's owner (#8562), so the planner expands it and no
 statement runs nested, as it does in a `SECURITY DEFINER` function. It shows
 the two counters and nothing else, and the party roles hold `SELECT` on it;
 they still read no clinical table. The boot gate refuses any other relation
-in that schema, the view once it shows another column, and the view with
-`security_invoker`. The function `clinical_door.policy_revisions()` returns
-the same two counters and serves a replica of 6.0.0-rc18 during a rolling
-upgrade. Where the party domain lives in a database of its own, such a read
+in that schema, the view once it shows another column or reads anything but
+the two counters, and the view with `security_invoker`. The function
+`clinical_door.policy_revisions()` returns the same two counters and serves a
+replica of 6.0.0-rc18 or 6.0.0-rc19 during a rolling upgrade. Where the party domain lives in a database of its own, such a read
 reads them once after it ran. **Our own design**, the mirror of the party
 door below.
 

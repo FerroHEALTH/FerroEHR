@@ -33,9 +33,11 @@ pub(super) const CLINICAL_DOOR: &str = "clinical_door";
 /// The first object of the door schema `$1` that is not one of its functions
 /// `$2`, each named with its argument types as `name(types)`, running as its
 /// owner with a fixed `search_path`, nor one of its views `$3`, each named with
-/// its columns as `name(column type, ...)`, reading with its owner's rights,
-/// and what is wrong with it.
-const BREACH_SQL: &str = "SELECT object, problem FROM (
+/// its columns as `name(column type, ...)`, reading with its owner's rights and
+/// from the columns `$4` alone, each `schema.table.column`, and what is wrong
+/// with it. What a view reads is what its rule depends on (PostgreSQL 18,
+/// "`pg_depend`").
+const BREACH_SQL: &str = r#"SELECT object, problem FROM (
          SELECT $1 || '.' || c.relname AS object,
                 CASE
                     WHEN c.relkind <> 'v' OR c.relname || '(' || (
@@ -48,6 +50,18 @@ const BREACH_SQL: &str = "SELECT object, problem FROM (
                         SELECT FROM pg_options_to_table(c.reloptions) o
                         WHERE o.option_name = 'security_invoker' AND o.option_value::boolean
                     ) THEN 'does not read as its owner'
+                    WHEN c.relkind = 'v' AND ARRAY(
+                        SELECT DISTINCT COALESCE(sn.nspname || '.' || s.relname || '.' || a.attname, '?') COLLATE "C"
+                        FROM pg_rewrite r
+                        JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = r.oid
+                        LEFT JOIN pg_class s ON d.refclassid = 'pg_class'::regclass AND s.oid = d.refobjid
+                        LEFT JOIN pg_namespace sn ON sn.oid = s.relnamespace
+                        LEFT JOIN pg_attribute a ON a.attrelid = s.oid AND a.attnum = d.refobjsubid
+                        WHERE r.ev_class = c.oid AND d.deptype = 'n'
+                          AND NOT (d.refclassid = 'pg_class'::regclass AND d.refobjid = c.oid)
+                        ORDER BY 1
+                    ) <> ARRAY(SELECT k COLLATE "C" FROM unnest($4::text[]) AS k ORDER BY 1)
+                        THEN 'reads something else than its counters'
                 END AS problem
          FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
          WHERE n.nspname = $1
@@ -72,7 +86,7 @@ const BREACH_SQL: &str = "SELECT object, problem FROM (
      ) breaches
      WHERE problem IS NOT NULL
      ORDER BY object
-     LIMIT 1";
+     LIMIT 1"#;
 
 /// The functions `$2`, each `name(types)`, and the views `$3`, each
 /// `name(column type, ...)`, of the door schema `$1` that the database lacks,
@@ -105,6 +119,22 @@ const CLINICAL_FUNCTIONS: &[&str] = &[
 /// The views of `clinical_door`; `party_door` has none.
 const CLINICAL_VIEWS: &[&str] = &["policy_revisions(policy bigint, definitions bigint)"];
 
+/// The columns the views of `clinical_door` read, whose rows are the two
+/// counters.
+const CLINICAL_SOURCES: &[&str] = &[
+    "clinical.definition_revision.revision",
+    "clinical.definition_revision.singleton",
+    "clinical.policy_revision.revision",
+    "clinical.policy_revision.singleton",
+];
+
+/// Whether the role `ferroehr_party` is there and may not read the view.
+const PARTY_REFUSED_SQL: &str = "SELECT EXISTS (
+         SELECT FROM pg_roles r
+         WHERE r.rolname = 'ferroehr_party'
+           AND NOT COALESCE(has_table_privilege(r.oid, to_regclass('clinical_door.policy_revisions'), 'SELECT'), false)
+     )";
+
 /// The exceptions to the grant sweep: the schema `party_door`, which the
 /// clinical roles may enter, holds exactly the function
 /// `party_revisions(pg_snapshot)`, and the schema `clinical_door`, which the
@@ -114,17 +144,25 @@ const CLINICAL_VIEWS: &[&str] = &["policy_revisions(policy bigint, definitions b
 /// its owner's rights, and nothing else. The door of a set in `resident`, the
 /// domains this database holds, has to be there: a restored dump can leave its
 /// schema out while the bookkeeping counts its migrations as applied (#8366).
+/// Where both domains share the database and `ferroehr_party` may not read the
+/// view, the gate passes and says so: a party write then judges the policy in a
+/// statement of its own.
 ///
 /// # Errors
 /// [`DbError::PartyDoorBreached`] or [`DbError::ClinicalDoorBreached`] naming
 /// the object, [`DbError::DoorMissing`] naming what is absent, or
 /// [`DbError::Sqlx`] when a catalog read fails.
 pub(super) async fn verify_doors(pool: &PgPool, resident: &[Domain]) -> Result<(), DbError> {
-    if let Some((object, problem)) = breach(pool, PARTY_DOOR, PARTY_FUNCTIONS, &[]).await? {
+    if let Some((object, problem)) = breach(pool, PARTY_DOOR, PARTY_FUNCTIONS, (&[], &[])).await? {
         return Err(DbError::PartyDoorBreached { object, problem });
     }
-    if let Some((object, problem)) =
-        breach(pool, CLINICAL_DOOR, CLINICAL_FUNCTIONS, CLINICAL_VIEWS).await?
+    if let Some((object, problem)) = breach(
+        pool,
+        CLINICAL_DOOR,
+        CLINICAL_FUNCTIONS,
+        (CLINICAL_VIEWS, CLINICAL_SOURCES),
+    )
+    .await?
     {
         return Err(DbError::ClinicalDoorBreached { object, problem });
     }
@@ -144,22 +182,35 @@ pub(super) async fn verify_doors(pool: &PgPool, resident: &[Domain]) -> Result<(
             return Err(DbError::DoorMissing { schema, missing });
         }
     }
+    if resident.contains(&Domain::Clinical) && resident.contains(&Domain::Party) {
+        let refused: bool = sqlx::query_scalar(PARTY_REFUSED_SQL)
+            .fetch_one(&mut *acquire(pool).await?)
+            .await?;
+        if refused {
+            tracing::warn!(
+                "the role ferroehr_party may not read clinical_door.policy_revisions, so a write \
+                 of a party does not confirm the access policy in its own statement; grant it: \
+                 GRANT SELECT ON clinical_door.policy_revisions TO ferroehr_party"
+            );
+        }
+    }
     Ok(())
 }
 
 /// The first object of the door `schema` that is not one of its `functions`,
-/// each `name(types)`, or `views`, each `name(column type, ...)`, and what is
-/// wrong with it.
+/// each `name(types)`, or `views`, each `name(column type, ...)`, which read the
+/// columns `sources`, and what is wrong with it.
 async fn breach(
     pool: &PgPool,
     schema: &str,
     functions: &[&str],
-    views: &[&str],
+    (views, sources): (&[&str], &[&str]),
 ) -> Result<Option<(String, &'static str)>, DbError> {
     let breach: Option<(String, String)> = sqlx::query_as(BREACH_SQL)
         .bind(schema)
         .bind(functions)
         .bind(views)
+        .bind(sources)
         .fetch_optional(&mut *acquire(pool).await?)
         .await?;
     Ok(breach.map(|(object, problem)| {
@@ -167,6 +218,7 @@ async fn breach(
             "is a relation" => "is a relation",
             "is a type" => "is a type",
             "does not read as its owner" => "does not read as its owner",
+            "reads something else than its counters" => "reads something else than its counters",
             "does not run as its owner" => "does not run as its owner",
             "runs on the caller's search_path" => "runs on the caller's search_path",
             _ => "is not the door's function",

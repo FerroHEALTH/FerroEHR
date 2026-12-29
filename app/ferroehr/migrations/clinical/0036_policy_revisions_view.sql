@@ -14,8 +14,8 @@
 -- is a security_invoker view, which checks the caller's rights inside another
 -- view too. It shows what the function returns, one row of two counters.
 --
--- The function stays for a replica of the release before, which calls it in a
--- rolling upgrade.
+-- The function stays for a replica of 6.0.0-rc18 or 6.0.0-rc19, which calls it in
+-- a rolling upgrade.
 --
 -- No openEHR spec governs the confirmation: our own design.
 --
@@ -26,6 +26,7 @@ SELECT (SELECT p.revision FROM clinical.policy_revision p WHERE p.singleton) AS 
        (SELECT d.revision FROM clinical.definition_revision d WHERE d.singleton) AS definitions;
 COMMENT ON VIEW clinical_door.policy_revisions IS 'The policy and definition revisions, one row, read with the rights of the owner: the only clinical facts a party statement reads. Our own design (#8562).';
 REVOKE ALL ON clinical_door.policy_revisions FROM PUBLIC;
+COMMENT ON SCHEMA clinical_door IS 'What the party roles may use of the clinical domain: the policy and definition revisions, as a view and as a function, and the function that raises the access fences. Our own design (#6320, #6851, #8562).';
 
 DO $$
 BEGIN

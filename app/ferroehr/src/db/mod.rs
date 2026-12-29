@@ -392,7 +392,7 @@ pub enum DbError {
         "the clinical door is not the two functions and the view it must be: `{object}` {problem}. The schema \
          `clinical_door` may hold only `policy_revisions()` and `raise_fences(bytea[], bigint[], xid8[], bigint, bigint)`, \
          each SECURITY DEFINER with a fixed search_path, and the view `policy_revisions` of the columns `policy` and \
-         `definitions` without `security_invoker`, since the party roles may use what it holds (no openEHR spec governs \
+         `definitions`, which reads the two counters alone, without `security_invoker`, since the party roles may use what it holds (no openEHR spec governs \
          database roles: our own design). Remedy: drop the object, or recreate it \
          from the clinical migrations"
     )]

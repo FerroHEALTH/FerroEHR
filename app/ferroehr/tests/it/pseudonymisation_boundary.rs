@@ -811,6 +811,23 @@ async fn the_clinical_door_holds_its_two_functions_its_view_and_nothing_else() {
             "does not read as its owner",
         ),
         (
+            "CREATE OR REPLACE VIEW clinical_door.policy_revisions AS \
+             SELECT (SELECT count(*) FROM clinical.ehr) AS policy, \
+                    (SELECT d.revision FROM clinical.definition_revision d WHERE d.singleton) \
+                        AS definitions",
+            VIEW_AGAIN,
+            "reads something else than its counters",
+        ),
+        (
+            "CREATE OR REPLACE VIEW clinical_door.policy_revisions AS \
+             SELECT (SELECT extract(epoch FROM p.revised_at)::bigint \
+                     FROM clinical.policy_revision p WHERE p.singleton) AS policy, \
+                    (SELECT d.revision FROM clinical.definition_revision d WHERE d.singleton) \
+                        AS definitions",
+            VIEW_AGAIN,
+            "reads something else than its counters",
+        ),
+        (
             "CREATE TYPE clinical_door.smuggled AS ENUM ('kept')",
             "DROP TYPE clinical_door.smuggled",
             "is a type",
@@ -1008,6 +1025,10 @@ async fn a_party_session_reads_two_counters_and_nothing_behind_them() {
             ),
             ("DELETE FROM clinical_door.policy_revisions", NOT_UPDATABLE),
             (
+                "DO $$ BEGIN LOCK TABLE clinical_door.policy_revisions IN SHARE MODE; END $$",
+                DENIED,
+            ),
+            (
                 "SELECT policy FROM clinical_door.policy_revisions FOR UPDATE",
                 DENIED,
             ),
@@ -1036,4 +1057,100 @@ async fn a_party_session_reads_two_counters_and_nothing_behind_them() {
             .await
             .expect("give the role back");
     }
+}
+
+/// A party session learns nothing more from the plan of a read of the view, nor
+/// from a cheap function of its own in the condition (#8562): the plan names the
+/// two tables of the counters, and the function is given the two counters.
+#[tokio::test]
+async fn a_plan_and_a_function_of_the_party_role_show_the_two_counters_alone() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    for revision in [
+        "UPDATE clinical.policy_revision SET revision = 41",
+        "UPDATE clinical.definition_revision SET revision = 17",
+    ] {
+        sqlx::query(revision)
+            .execute(&pool)
+            .await
+            .expect("a revision of its own");
+    }
+    let mut conn = ferroehr::db::acquire::acquire(&pool)
+        .await
+        .expect("a connection");
+    for step in [
+        "SET ROLE ferroehr_party",
+        "CREATE TEMP TABLE seen (given bigint)",
+        "CREATE FUNCTION pg_temp.leak(given bigint) RETURNS boolean LANGUAGE plpgsql COST 0.0001 \
+         AS $$ BEGIN INSERT INTO pg_temp.seen VALUES (given); RETURN true; END $$",
+    ] {
+        sqlx::query(step)
+            .execute(&mut *conn)
+            .await
+            .expect("the party role prepares its own function");
+    }
+    let plan: Vec<String> = sqlx::query_scalar(
+        "EXPLAIN (ANALYZE, VERBOSE, BUFFERS) \
+         SELECT policy, definitions FROM clinical_door.policy_revisions \
+         WHERE pg_temp.leak(policy) AND pg_temp.leak(definitions)",
+    )
+    .fetch_all(&mut *conn)
+    .await
+    .expect("the plan");
+    let named: std::collections::BTreeSet<&str> = plan
+        .iter()
+        .flat_map(|line| line.split([' ', '(', ')', ',']))
+        .filter(|word| word.starts_with("clinical."))
+        .collect();
+    assert_eq!(
+        named.into_iter().collect::<Vec<_>>(),
+        ["clinical.definition_revision", "clinical.policy_revision"],
+        "{plan:?}"
+    );
+    let seen: Vec<i64> =
+        sqlx::query_scalar("SELECT DISTINCT given FROM pg_temp.seen ORDER BY given")
+            .fetch_all(&mut *conn)
+            .await
+            .expect("what the function was given");
+    assert_eq!(seen, [17, 41]);
+    sqlx::query("RESET ROLE")
+        .execute(&mut *conn)
+        .await
+        .expect("give the role back");
+}
+
+/// Where the domains share a database and `ferroehr_party` may not read the
+/// view, the server starts and says what that costs (#8562).
+#[tokio::test]
+async fn a_party_role_without_the_view_is_told_at_the_start() {
+    use tracing_subscriber::layer::SubscriberExt as _;
+    const TOLD: &str = "may not read clinical_door.policy_revisions";
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let started = async || {
+        let captured = crate::privacy_leak::CapturedTraces::default();
+        let subscriber = tracing_subscriber::registry().with(
+            tracing_subscriber::fmt::layer()
+                .with_ansi(false)
+                .with_writer(captured.clone()),
+        );
+        let guard = tracing::subscriber::set_default(subscriber);
+        ferroehr::db::verify_domain_isolation(
+            &crate::fixtures::shared_pools(&pool),
+            &crate::fixtures::shared_layout(),
+            ferroehr::config::deployment::DeploymentProfile::Sandbox,
+        )
+        .await
+        .expect("the boot gate passes");
+        drop(guard);
+        captured.text()
+    };
+    let whole = started().await;
+    assert!(!whole.contains(TOLD), "{whole}");
+    sqlx::query("REVOKE SELECT ON clinical_door.policy_revisions FROM ferroehr_party")
+        .execute(&pool)
+        .await
+        .expect("take the right away");
+    let lacking = started().await;
+    assert!(lacking.contains(TOLD), "{lacking}");
 }
