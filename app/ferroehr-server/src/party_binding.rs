@@ -502,6 +502,10 @@ pub async fn adopt(args: &AdoptArgs, config: &FerroEhrConfig) -> anyhow::Result<
 /// Runs `ferroehr party-binding grant` over the configured database, with
 /// the configured audit trail recording the commits.
 ///
+/// It runs on a restored store too, and without `[recovery]`: the one-shots of the Compose
+/// files grant at every start and know no journal. The commit leaves its note, which the
+/// server copies, and a replay leaves an act that was done since the restore to a person.
+///
 /// # Errors
 /// An unknown operation code or a malformed element, the configuration's
 /// mapping refused, a commit refused (an operation above `[authz.grants]
@@ -515,7 +519,6 @@ pub async fn grant(args: &GrantArgs, config: &FerroEhrConfig) -> anyhow::Result<
     })?;
     let elements = elements(args)?;
     let pools = crate::pools::connect(config, crate::pools::Opening::OneShot).await?;
-    let journals = crate::withdrawals::even(config, &pools).await?;
     let (service, handle) = audited(&pools, config).await?;
     let granted = match (&args.basic_user, &args.issuer, &args.client_id) {
         (Some(user), _, _) => match basic_user_person(user, config, &pools).await {
@@ -542,7 +545,6 @@ pub async fn grant(args: &GrantArgs, config: &FerroEhrConfig) -> anyhow::Result<
             "name a client with --issuer and --client-id, or a Basic user with --basic-user"
         )),
     };
-    crate::withdrawals::copied(journals.as_ref()).await;
     drop(service);
     if let Some(handle) = handle {
         handle.shutdown(crate::AUDIT_STOP_TIMEOUT).await;

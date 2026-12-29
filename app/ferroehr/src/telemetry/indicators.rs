@@ -437,8 +437,8 @@ impl HealthIndicator for WithdrawalJournalHealth {
         Box::pin(async move {
             if self.behind.load(std::sync::atomic::Ordering::Acquire) {
                 Outcome::degraded(
-                    "the journal of withdrawals cannot be written: a new erasure, restriction or \
-                     opt-out is refused until [recovery] journal_dir can be written",
+                    "the journal of withdrawals cannot be written: a new erasure, restriction, \
+                     hold or opt-out is refused until [recovery] journal_dir can be written",
                 )
             } else if self.damaged.load(std::sync::atomic::Ordering::Acquire) {
                 Outcome::degraded(

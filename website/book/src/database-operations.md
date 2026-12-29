@@ -964,7 +964,7 @@ begins with what the database still names. Remove the old directory with the old
 backup that needs it.
 
 **When you take `[recovery]` out**, the server does not start, and no command that changes or
-exports a record works on the database: it knows that a journal is kept, and a restored one would be served without a word.
+exports a record works on the database, except `party-binding grant`: it knows that a journal is kept, and a restored one would be served without a word.
 Put the table back, or say by name that no journal is kept any more, with the same command as
 above: `recovery accept-gap --apply`. The audit trail keeps who said it, and the notes go.
 Before a journal begins again the server asks for a word again.
