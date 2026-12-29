@@ -13,7 +13,7 @@ export const query = {
     notBuilt: 'Build opens only AQL it wrote itself.',
     changedByHand: 'You changed the AQL, so Build no longer has a form for it.',
     placeholder: 'SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c',
-    valid: 'Valid AQL 1.1.',
+    valid: 'Valid AQL 1.2.',
     empty: 'Write a query to check it.',
     checking: 'Checking…',
     parametersNamed: { one: 'One parameter: {names}.', other: '{count} parameters: {names}.' },

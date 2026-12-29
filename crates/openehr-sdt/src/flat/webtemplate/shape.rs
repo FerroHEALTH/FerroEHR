@@ -7,6 +7,7 @@
 //! §"Level Removal").
 
 use indexmap::IndexMap;
+use openehr_term::code_identity::same_code;
 
 use crate::flat::validation::is_locatable;
 
@@ -323,7 +324,9 @@ fn merge_inputs(acc: &mut Vec<WebTemplateInput>, inputs: Vec<WebTemplateInput>) 
             .position(|i| i.suffix == input.suffix && i.input_type == input.input_type);
         if let Some(existing) = hit.and_then(|index| acc.get_mut(index)) {
             for option in input.list {
-                if !existing.list.iter().any(|held| held.value == option.value) {
+                if !existing.list.iter().any(|held| {
+                    same_code(existing.terminology.as_deref(), &held.value, &option.value)
+                }) {
                     existing.list.push(option);
                 }
             }
@@ -578,7 +581,11 @@ fn union_coded_lists(children: &mut [WebTemplateNode], keep: usize, drop: usize)
         .map_or_default(|i| i.list.clone());
     if let Some(input) = children[keep].inputs.first_mut() {
         for cv in drop_list {
-            if !input.list.iter().any(|existing| existing.value == cv.value) {
+            if !input
+                .list
+                .iter()
+                .any(|existing| same_code(input.terminology.as_deref(), &existing.value, &cv.value))
+            {
                 input.list.push(cv);
             }
         }

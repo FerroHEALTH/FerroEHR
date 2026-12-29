@@ -42,6 +42,7 @@ mod default_value_forms;
 mod default_value_intervals;
 mod flattener_spec;
 mod instance_check;
+mod language_tags;
 mod legacy14_corpus;
 mod nested_differential_path;
 mod nesting_bounds;

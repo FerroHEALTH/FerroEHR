@@ -91,6 +91,7 @@ export const values = {
         order: 'Carries out',
         narrative: 'Instruction',
         expiry: 'Expires',
+        asserted: 'Last confirmed',
         timing: 'Timing',
         linked: 'Link',
         source: 'Source system',

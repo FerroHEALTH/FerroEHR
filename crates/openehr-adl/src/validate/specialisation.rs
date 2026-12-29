@@ -16,6 +16,7 @@ use openehr_am::v2_4::aom2::constraint_model::c_complex_object_proxy::CComplexOb
 use openehr_am::v2_4::aom2::constraint_model::c_object::CObject;
 use openehr_am::v2_4::aom2::constraint_model::primitive::c_terminology_code::CTerminologyCode;
 use openehr_am::v2_4::aom2::constraint_model::primitive::constraint_status::ConstraintStatus;
+use openehr_base::language::same_language;
 use openehr_base::prelude::MultiplicityInterval;
 
 use super::catalogue::ValidationCode;
@@ -943,7 +944,7 @@ pub(super) fn check_language_conformance(
         None => languages(&view(parent)),
     };
     for lang in languages(v) {
-        if !parent_langs.contains(&lang) {
+        if !parent_langs.iter().any(|held| same_language(held, &lang)) {
             out.push(ValidationIssue::new(
                 ValidationCode::Valc,
                 format!("language {lang:?} is not present in the flattened parent archetype"),

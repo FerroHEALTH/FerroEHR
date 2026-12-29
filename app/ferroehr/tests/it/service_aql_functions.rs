@@ -444,3 +444,41 @@ async fn the_pages_of_a_distinct_hold_every_row_once() {
         assert_eq!(paged, want, "ORDER BY {order}");
     }
 }
+
+/// A function reads a step below a source in a sorted page as in the whole answer,
+/// alone, beside the plain path and inside another function (#8647).
+#[tokio::test]
+async fn a_function_of_a_step_answers_in_a_sorted_page() {
+    let (_db, svc, ehr) = setup().await;
+    for (name, start) in [
+        ("b", "2019-03-02T10:00:00Z"),
+        ("a", "2019-03-01T10:00:00Z"),
+        ("c", "2019-03-03T10:00:00Z"),
+    ] {
+        commit(&svc, ehr, name, start, quantity(81.5)).await;
+    }
+    let from = "FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o";
+    let step = "o/data[at0001]/name/value";
+    for columns in [
+        format!("c/name/value, LENGTH({step})"),
+        format!("c/name/value, {step}, LENGTH({step})"),
+        format!("c/name/value, CONCAT(c/name/value, CONCAT({step}, 'x')), {step}"),
+        format!("c/name/value, LENGTH({step}), c/context/start_time/value"),
+    ] {
+        for key in ["c/name/value", "c/context/start_time/value"] {
+            let whole = queried(&svc, ehr, &format!("SELECT {columns} {from}")).await;
+            let page = queried(
+                &svc,
+                ehr,
+                &format!("SELECT {columns} {from} ORDER BY {key} LIMIT 2"),
+            )
+            .await;
+            let want: Vec<Value> = ["a", "b"]
+                .into_iter()
+                .filter_map(|name| whole.iter().find(|row| row[0] == name).cloned())
+                .collect();
+            assert_eq!(page, want, "{columns} by {key}");
+            assert!(!page[0][1].is_null(), "{columns}: {page:?}");
+        }
+    }
+}

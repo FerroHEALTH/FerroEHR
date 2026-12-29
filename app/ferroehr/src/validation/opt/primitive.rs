@@ -18,6 +18,7 @@ use openehr_base::prelude::CodePhrase;
 use openehr_its::opt14::types::{
     CBoolean, CDvOrdinal, CDvQuantity, CDvScale, CInteger, CPrimitive, CReal, CString,
 };
+use openehr_term::code_identity::same_code;
 
 use super::RuleViolation;
 use super::interval::{int_in_range, real_in_range};
@@ -183,7 +184,13 @@ pub(super) fn check_assumed_code(
 ) -> Result<(), RuleViolation> {
     if let Some(assumed) = assumed
         && !code_list.is_empty()
-        && !code_list.contains(&assumed.code_string)
+        && !code_list.iter().any(|code| {
+            same_code(
+                Some(&assumed.terminology_id.value),
+                code,
+                &assumed.code_string,
+            )
+        })
     {
         return Err(RuleViolation::new(
             "Assumed_value_valid",

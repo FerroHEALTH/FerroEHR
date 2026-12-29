@@ -32,6 +32,7 @@ pub mod unchecked;
 mod unique;
 
 use indexmap::IndexMap;
+use openehr_term::code_identity::same_code;
 use serde_json::{Map, Value};
 
 use crate::flat::instance::Instance;
@@ -307,7 +308,10 @@ fn coded_leaves_under(
             !input.list.is_empty()
                 && input.list_open != Some(true)
                 && leaf::terminology_matches(input.terminology.as_deref(), terminology)
-                && !input.list.iter().any(|cv| cv.value == code)
+                && !input
+                    .list
+                    .iter()
+                    .any(|cv| same_code(terminology, &cv.value, code))
         });
         if miss {
             out.push((path.to_owned(), code.to_owned()));

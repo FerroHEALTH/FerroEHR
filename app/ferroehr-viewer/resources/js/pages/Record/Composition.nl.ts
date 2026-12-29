@@ -90,6 +90,7 @@ export const values: typeof en.values = {
         order: 'Voert uit',
         narrative: 'Opdracht',
         expiry: 'Verloopt',
+        asserted: 'Laatst bevestigd',
         timing: 'Tijdschema',
         linked: 'Link',
         source: 'Bronsysteem',
