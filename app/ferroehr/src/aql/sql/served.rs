@@ -248,11 +248,14 @@ fn wrap(
 ) -> Result<(String, SqlxValues), SqlError> {
     let mut bound: Vec<Value> = values.0.0;
     let held = bound.len().saturating_add(1);
-    let union = locators
-        .iter()
-        .map(Locator::select)
-        .collect::<Vec<_>>()
-        .join(" UNION ");
+    let union = match locators {
+        [one] => one.select(),
+        _ => locators
+            .iter()
+            .map(Locator::select)
+            .collect::<Vec<_>>()
+            .join(" UNION "),
+    };
     // NOTE: QUERY master03 §ORDER BY, no specification governs the tie order: our own design;
     // the served rows are fixed inside `q` and every fact aggregate sorts.
     let order = keys
