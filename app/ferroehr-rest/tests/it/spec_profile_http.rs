@@ -398,6 +398,16 @@ async fn what_the_server_creates_states_the_release_of_its_profile() {
         let (status, said) = send_body(&app, status_of).await;
         assert_eq!(status, StatusCode::OK, "{said}");
         assert_eq!(release_of(&said), release, "the EHR_STATUS of a new EHR");
+        let member: Vec<u8> = sqlx::query_scalar(
+            "SELECT body FROM version WHERE kind = 'EHR_ACCESS' AND ehr_id = $1::uuid",
+        )
+        .bind(&ehr)
+        .fetch_one(&db.pool())
+        .await
+        .expect("the EHR_ACCESS of the EHR reads");
+        let access = ferroehr::storage::gzip::inflate(&member).expect("the body inflates");
+        let access = String::from_utf8(access).expect("the body is text");
+        assert_eq!(release_of(&access), release, "the EHR_ACCESS of a new EHR");
 
         let templates = format!("{BASE}/definition/template/adl1.4");
         let upload = common::req("POST", &templates)

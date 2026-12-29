@@ -231,13 +231,17 @@ pub(super) fn check_resource_description_languages(
 /// spellings of one tag are one key.
 pub(super) fn check_language_keys(v: &ArchetypeView<'_>, issues: &mut Vec<ValidationIssue>) {
     let details = v.description.and_then(|d| d.details.as_ref());
-    let lists: [Vec<&String>; 3] = [
+    let lists: [Vec<&String>; 4] = [
         v.translations
             .into_iter()
             .flat_map(BTreeMap::keys)
             .collect(),
         details.into_iter().flat_map(BTreeMap::keys).collect(),
         v.terminology.term_definitions.keys().collect(),
+        v.annotations
+            .into_iter()
+            .flat_map(|a| a.documentation.keys())
+            .collect(),
     ];
     for keys in &lists {
         for (index, key) in keys.iter().enumerate() {

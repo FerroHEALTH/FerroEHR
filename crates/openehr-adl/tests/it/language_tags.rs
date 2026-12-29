@@ -98,4 +98,17 @@ fn a_language_stands_once_in_a_list_keyed_by_language() {
         let twice = format!("{head}{open}{block}{again}{close}{tail}");
         assert_eq!(errors(&twice), ["VOKU"], "{twice}");
     }
+
+    let noted = |tags: &[&str]| {
+        let blocks: Vec<String> = tags
+            .iter()
+            .map(|tag| {
+                format!("        [\"{tag}\"] = <\n            [\"/\"] = <[\"note\"] = <\"synthetic\">>\n        >\n")
+            })
+            .collect();
+        let blocks = blocks.concat();
+        format!("{once}\nannotations\n    documentation = <\n{blocks}    >\n")
+    };
+    assert_eq!(errors(&noted(&["en", "pt-PT"])), Vec::<&str>::new());
+    assert_eq!(errors(&noted(&["pt-PT", "pt-pt"])), ["VOKU"]);
 }
