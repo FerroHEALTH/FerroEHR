@@ -1129,7 +1129,7 @@ async fn a_party_role_without_the_view_is_told_at_the_start() {
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
     let clinical =
-        sqlx::PgPool::connect(&crate::fixtures::dsn_as(&db, "gate", "ferroehr_clinical").await)
+        PgPool::connect(&crate::fixtures::dsn_as(&db, "gate", "ferroehr_clinical").await)
             .await
             .expect("the clinical login connects");
     let started = async || {
