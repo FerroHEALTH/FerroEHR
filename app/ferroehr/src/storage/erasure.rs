@@ -47,6 +47,21 @@ pub async fn lock_ehrs(tx: &mut PgConnection, ehr_ids: &[EhrId]) -> Result<(), S
     Ok(())
 }
 
+/// Locks the head rows of `vo_ids` until the erasure ends, in one order.
+///
+/// Every commit of a version holds the head row of its object until it ends, so one
+/// under way ends first and the statements after this one see what it wrote.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn lock_objects(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), StorageError> {
+    sqlx::query("SELECT 1 FROM vo_head WHERE vo_id = ANY($1) ORDER BY vo_id FOR UPDATE")
+        .bind(vo_ids)
+        .execute(tx)
+        .await?;
+    Ok(())
+}
+
 /// The commit-audit ids the versions and contributions of `ehr_ids`
 /// reference, over both storage tiers, read before the cascade removes the
 /// rows that name them (nothing references `ehr` from `commit_audit`).
@@ -75,7 +90,9 @@ pub async fn ehr_commit_audit_ids(
 /// a feed reader by their EHR. The attestations go in it too: the cascade reaches the
 /// CONTRIBUTIONs before the versions, and an attestation holds its CONTRIBUTION. The
 /// decisions on an undone merge have no foreign key into `ehr`, whose cascade is one
-/// more statement for every EHR; one that moves a document names two. It records each
+/// more statement for every EHR; one that moves a document names two. A move that was
+/// finished into an erased EHR stays decided in the other one, without naming it, and
+/// one under way is decided on again, since its document still stands. It records each
 /// deleted EHR in the deletion register in the same statement, whose new row is also
 /// the note for the journal of withdrawals, and reads whether that can be written.
 macro_rules! delete_ehrs {
@@ -95,7 +112,10 @@ macro_rules! delete_ehrs {
                  WHERE h.ehr_id = e.id AND l.vo_id = h.vo_id), \
               w AS (DELETE FROM event_outbox_withheld w USING e WHERE w.ehr_id = e.id), \
               u AS (DELETE FROM undone_merge_decision u USING e \
-                 WHERE u.ehr_id = e.id OR u.to_ehr_id = e.id), \
+                 WHERE u.ehr_id = e.id OR (u.to_ehr_id = e.id AND u.done_at IS NULL)), \
+              f AS (UPDATE undone_merge_decision f \
+                 SET decision = 'leave', to_ehr_id = NULL, moved_to = NULL FROM e \
+                 WHERE f.to_ehr_id = e.id AND f.done_at IS NOT NULL AND f.ehr_id <> ALL($1)), \
               x AS (DELETE FROM ehr x USING e WHERE x.id = e.id RETURNING x.id), \
               d AS (INSERT INTO ehr_deletion (ehr_id, request_id, journaled) \
                  SELECT x.id, $2::text, NOT h.kept FROM x CROSS JOIN withdrawal_head h \
@@ -208,7 +228,10 @@ pub async fn delete_commit_audits(tx: &mut PgConnection, ids: &[Uuid]) -> Result
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-pub async fn ehr_blob_uris(pool: &PgPool, ehr_ids: &[EhrId]) -> Result<Vec<String>, StorageError> {
+pub async fn ehr_blob_uris(
+    tx: &mut PgConnection,
+    ehr_ids: &[EhrId],
+) -> Result<Vec<String>, StorageError> {
     Ok(sqlx::query_scalar(
         "SELECT DISTINCT b.uri FROM blob_ref b \
          JOIN version v ON v.tier = b.tier AND v.vo_id = b.vo_id \
@@ -216,7 +239,7 @@ pub async fn ehr_blob_uris(pool: &PgPool, ehr_ids: &[EhrId]) -> Result<Vec<Strin
          WHERE v.ehr_id = ANY($1)",
     )
     .bind(ehr_ids)
-    .fetch_all(&mut *acquire(pool).await?)
+    .fetch_all(tx)
     .await?)
 }
 
