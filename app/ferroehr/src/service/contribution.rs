@@ -321,7 +321,6 @@ async fn write_contribution(
         }
         _ => false,
     };
-    let act = ehr_id.and_then(|id| cx.settings_act(id, &write.changes));
     let mut conn = cx.recorded_conn(domain_pool(cx, party_only)).await?;
     let mut tx = conn.begin().await?;
     // The content-write gate, under a row lock (RM ehr master04 §EHR Active
@@ -339,9 +338,13 @@ async fn write_contribution(
         )
         .await?;
     }
-    if let Some(ehr_id) = ehr_id {
-        check_writers(cx, &mut tx, ehr_id, &mut write).await?;
-    }
+    let act = match ehr_id {
+        Some(ehr_id) => {
+            check_writers(cx, &mut tx, ehr_id, &mut write).await?;
+            cx.settings_act(&mut tx, ehr_id, &write.changes).await?
+        }
+        None => None,
+    };
     let mut records = match ehr_id.filter(|_| by_object) {
         Some(ehr_id) => {
             cx.keep_hidden_references(&mut tx, ehr_id, &mut write.changes)

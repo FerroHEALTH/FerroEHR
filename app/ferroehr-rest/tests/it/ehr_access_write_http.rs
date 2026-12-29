@@ -373,3 +373,59 @@ async fn settings_the_journal_cannot_take_are_answered_503() {
     assert!(answer.contains("nothing was changed"), "{answer}");
     assert_eq!(versions(&app, &ehr).await, 1);
 }
+
+/// The journal of withdrawals takes the change of settings alone (our own
+/// design, #8361): while it cannot, a COMPOSITION commits, and settings beside
+/// one are refused with it, since a set is stored whole or not at all (RM
+/// common `master06-change_control_package.adoc` §Contributions).
+#[tokio::test]
+async fn a_journal_that_refuses_holds_up_the_settings_alone() {
+    let (_db, pool, _svc, app) = Box::pin(app()).await;
+    let (ehr, vo) = new_ehr(&app).await;
+    sqlx::query("UPDATE clinical.withdrawal_head SET kept = true, refusing = true")
+        .execute(&pool)
+        .await
+        .expect("the store notes it");
+    let root = common::basic_person(&pool, "root").await;
+    let access = ehr_access(&common::access_settings("open", &[root]));
+    let mut both = contribution_of(
+        &access,
+        &version(&vo, 1),
+        &crate::ehr_access_gate::committer("root"),
+    );
+    let mut added = both["versions"][0].clone();
+    let created = crate::commit_set_rules_http::audit("249", "creation");
+    added["commit_audit"]["change_type"] = created["change_type"].clone();
+    added["data"] = common::ips_canonical_composition();
+    added
+        .as_object_mut()
+        .expect("a member")
+        .remove("preceding_version_uid");
+    added["data"]
+        .as_object_mut()
+        .expect("a COMPOSITION")
+        .remove("uid");
+    let mut alone = both.clone();
+    alone["versions"] = json!([added.clone()]);
+    both["versions"]
+        .as_array_mut()
+        .expect("the members")
+        .push(added);
+    let compositions = async || -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM clinical.version WHERE kind = 'COMPOSITION'")
+            .fetch_one(&pool)
+            .await
+            .expect("the stored versions")
+    };
+
+    let body = ("application/json", both.to_string());
+    let (status, _, answer) = contribute(&app, &ehr, "root", body).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{answer}");
+    assert_eq!(versions(&app, &ehr).await, 1);
+    assert_eq!(compositions().await, 0, "the set is refused whole");
+
+    let body = ("application/json", alone.to_string());
+    let (status, _, answer) = contribute(&app, &ehr, "root", body).await;
+    assert_eq!(status, StatusCode::CREATED, "{answer}");
+    assert_eq!(compositions().await, 1);
+}

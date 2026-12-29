@@ -17,8 +17,16 @@ use crate::fixtures::{attestation_by, create_party, observation_composition, set
 use crate::service_aql_attestation::commit_with;
 use crate::service_aql_values_by_class::{data_value, date_time, holding, ordinal, seeded, text};
 
-/// The whole objects of the record, each a cell of its own however alike two are.
-const OBJECTS: [&str; 5] = ["c", "c/context", "o", "o/data", "el"];
+/// The whole objects of the record. A composition carries its `uid`, so each is a
+/// value of its own; an object below it is the value of all it holds, wherever it
+/// stands.
+const OBJECTS: [(&str, Option<usize>); 5] = [
+    ("c", Some(3)),
+    ("c/context", None),
+    ("o", Some(2)),
+    ("o/data", Some(2)),
+    ("el", Some(2)),
+];
 
 /// The other cells of the record.
 const OF_THE_RECORD: [&str; 20] = [
@@ -77,8 +85,8 @@ async fn answered(svc: &FerroEhrService, ehr: Option<EhrId>, aql: &str) -> Vec<S
 }
 
 /// Asserts that the distinct rows of `cell`, sorted by it, are the rows of the
-/// plain query, whole and page by page, and how many they are: one a value, or
-/// `objects` where the cell is a whole object.
+/// plain query, whole and page by page, and how many they are: one a value, and
+/// `objects` where it says so.
 async fn holds_each_once(
     svc: &FerroEhrService,
     ehr: Option<EhrId>,
@@ -132,13 +140,29 @@ async fn every_kind_of_cell_is_distinct_and_sorted() {
     let plain = format!("FROM EHR e CONTAINS {content}");
     let versioned = format!("FROM EHR e CONTAINS VERSION v CONTAINS {content}");
     for scope in [Some(ehr), None] {
-        let objects = OBJECTS.map(|cell| (cell, Some(3)));
-        for cell in objects
+        for cell in OBJECTS
             .into_iter()
             .chain(OF_THE_RECORD.map(|cell| (cell, None)))
         {
             holds_each_once(&svc, scope, cell, &plain).await;
             holds_each_once(&svc, scope, cell, &versioned).await;
+        }
+        for (cell, objects) in OBJECTS {
+            for from in [&plain, &versioned] {
+                let counted = answered(
+                    &svc,
+                    scope,
+                    &format!("SELECT COUNT(DISTINCT {cell}) {from}"),
+                )
+                .await;
+                let distinct =
+                    answered(&svc, scope, &format!("SELECT DISTINCT {cell} {from}")).await;
+                assert_eq!(counted, [format!("[{}]", distinct.len())], "{cell} {from}");
+                assert!(
+                    objects.is_none_or(|count| count == distinct.len()),
+                    "{cell}"
+                );
+            }
         }
         for cell in OF_THE_VERSION.map(|cell| (cell, None)) {
             holds_each_once(&svc, scope, cell, &versioned).await;
@@ -228,7 +252,7 @@ async fn every_kind_of_cell_of_a_party_is_distinct_and_sorted() {
     let birth = "p/details/items[at0001]/items[at0010]/value";
     for cell in [
         ("p", Some(3)),
-        ("p/details", Some(3)),
+        ("p/details", Some(2)),
         ("p/uid", None),
         ("p/uid/value", None),
         ("p/name", None),
@@ -236,5 +260,90 @@ async fn every_kind_of_cell_of_a_party_is_distinct_and_sorted() {
         (birth, None),
     ] {
         holds_each_once(&svc, None, cell, "FROM PERSON p").await;
+    }
+}
+
+/// Two objects are one value when all they hold is equal, and only then: what
+/// differs far below the object's own row tells them apart, and the
+/// place it stands does not.
+#[tokio::test]
+async fn a_whole_object_is_compared_by_all_it_holds() {
+    let (_db, svc, ehr) = setup().await;
+    let other = crate::fixtures::create_ehr(&svc).await;
+    for (ehr, name, magnitude) in [
+        (ehr, "first", 120.0),
+        (ehr, "second", 140.0),
+        (other, "third", 120.0),
+    ] {
+        crate::service_aql_version_containment::commit(&svc, ehr, name, magnitude).await;
+    }
+    let from = "FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o CONTAINS ELEMENT el";
+    for (scope, want) in [(Some(ehr), 2), (Some(other), 1), (None, 2)] {
+        for cell in ["o", "o/data", "o/data/events", "el"] {
+            let counted = format!("SELECT COUNT(DISTINCT {cell}) {from}");
+            assert_eq!(
+                answered(&svc, scope, &counted).await,
+                [format!("[{want}]")],
+                "{counted} in {scope:?}"
+            );
+            let kept = answered(&svc, scope, &format!("SELECT DISTINCT {cell} {from}")).await;
+            assert_eq!(kept.len(), want, "{cell} in {scope:?}: {kept:?}");
+        }
+    }
+    // Beside another cell the pair is compared, and the page is one of the distinct rows.
+    let pairs = format!("SELECT DISTINCT o, el/value/magnitude {from}");
+    assert_eq!(answered(&svc, None, &pairs).await.len(), 2);
+    for (offset, magnitude) in [(0, "140"), (1, "120")] {
+        let page = format!("{pairs} ORDER BY el/value/magnitude DESC LIMIT 1 OFFSET {offset}");
+        let rows = answered(&svc, None, &page).await;
+        let [row] = rows.as_slice() else {
+            panic!("{page}: {rows:?}");
+        };
+        let cells: Value = serde_json::from_str(row).expect("a row");
+        assert!(cells[1].to_string().starts_with(magnitude), "{page}: {row}");
+        assert_eq!(cells[0]["_type"], "OBSERVATION", "{page}: {row}");
+    }
+    let named = format!("SELECT DISTINCT o, c/name/value {from}");
+    assert_eq!(answered(&svc, None, &named).await.len(), 3);
+}
+
+/// A `FOLDER` below another is compared by all it holds, and the root of a
+/// directory by its version.
+#[tokio::test]
+async fn a_nested_folder_is_compared_by_all_it_holds() {
+    let (_db, svc, ehr) = setup().await;
+    let holding = |name: &str, below: &str| {
+        let mut holder = crate::fixtures::folder(name);
+        holder["folders"] = json!([crate::fixtures::folder(below)]);
+        holder
+    };
+    let mut root = crate::fixtures::folder("root");
+    root["folders"] = json!([
+        holding("ward", "x"),
+        holding("ward", "y"),
+        holding("clinic", "x")
+    ]);
+    Box::pin(svc.create_directory(ehr, uv(&root, "249", None)))
+        .await
+        .expect("the directory is created");
+    let from = "FROM EHR e CONTAINS FOLDER f";
+    // The root, the three it holds, and one each of "x" and "y".
+    for scope in [Some(ehr), None] {
+        assert_eq!(
+            answered(&svc, scope, &format!("SELECT f {from}"))
+                .await
+                .len(),
+            7
+        );
+        assert_eq!(
+            answered(&svc, scope, &format!("SELECT DISTINCT f {from}"))
+                .await
+                .len(),
+            6
+        );
+        assert_eq!(
+            answered(&svc, scope, &format!("SELECT COUNT(DISTINCT f) {from}")).await,
+            ["[6]"]
+        );
     }
 }

@@ -3456,6 +3456,12 @@ guarded_handler! {
                                           assigns both, RM common master06), is a `400` shape \
                                           failure, not a `422`. `other_input_version_uids` is \
                                           recorded; other undeclared members are ignored."),
+            (status = 503, description = "The change-set was not committed and may be sent again: it \
+                                          changes access settings while the journal of withdrawals \
+                                          cannot be written, or the server is overloaded or still \
+                                          renews what it judges access on. `Retry-After` hints when \
+                                          to ask again. OUR OWN DESIGN: no ITS-REST operation \
+                                          declares the status."),
             answers::RestrictedWrite
         )
     )]

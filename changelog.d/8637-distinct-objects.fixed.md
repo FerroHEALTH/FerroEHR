@@ -1,0 +1,2 @@
+- `COUNT(DISTINCT o)` over an object below a COMPOSITION, such as an OBSERVATION, counts by all the object holds. It compared the object's own attributes alone, so two that differ in a value counted as one, and the number was too low.
+- `SELECT DISTINCT o` answers equal objects once, wherever they stand. It answered one row for each place.

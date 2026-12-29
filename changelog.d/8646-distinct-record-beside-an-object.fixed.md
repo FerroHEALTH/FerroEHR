@@ -1,0 +1,1 @@
+- The access record of a `SELECT DISTINCT` with a whole object beside a value of another version, such as `e/ehr_status, c/name/value`, names the categories and origins of the versions the value came from. It named those of the whole object alone.
