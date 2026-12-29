@@ -219,11 +219,11 @@ pub async fn update(
         Ok(shown) => shown,
         Err(error) => return version_refused(&error, SAVE_ACCESS),
     };
+    let Some(access) = shown.content else {
+        invalid!(version => "stale");
+    };
     let Some(state) = chosen_or_kept(shown.state, None) else {
         invalid!(lifecycle => "lifecycle");
-    };
-    let Some(shown) = shown.content else {
-        invalid!(version => "stale");
     };
     let Some(by) = committer(&held, &provider) else {
         invalid!(cdr => "refused:401");
@@ -238,7 +238,7 @@ pub async fn update(
         None
     };
     let zone = TimeZone::get(&site.time_zone).unwrap_or(TimeZone::UTC);
-    let access = edited(shown, &input.directives, &zone)?;
+    let access = edited(access, &input.directives, &zone)?;
     let audit = Audit {
         committer: by.stated(known),
         kind: AuditChangeType::Modification,

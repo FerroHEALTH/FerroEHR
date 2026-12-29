@@ -1,0 +1,1 @@
+- The viewer saves a person's access settings, and withdraws a consent, for every record whose settings the CDR lets them write. While the controller had excluded somebody from the record, the page refused the save and said that the settings were inactive or abandoned.

@@ -295,13 +295,15 @@ impl Cdr {
     }
 
     /// Reads the version `uid` of the `EHR_ACCESS` of the EHR `ehr_id` and its
-    /// state with [`ACCESS_VERSION`]; neither for a version the CDR does not
-    /// show the caller.
+    /// state with [`ACCESS_VERSION`]. A version the query does not show the
+    /// caller is read as the record's current settings, when it is the current
+    /// one. That read names no state, so the version then counts as complete.
+    /// Neither for any other version.
     ///
     /// # Errors
     /// Returns [`CdrError::Status`] for any answer but `200`,
     /// [`CdrError::Shape`] for a row of another form, and the errors of the
-    /// call.
+    /// calls.
     pub async fn ehr_access_version(
         &self,
         credential: &Credential,
@@ -318,9 +320,14 @@ impl Cdr {
             )
             .await?;
         let Some(row) = set.rows.pop() else {
+            // NOTE: our own design (#8418), the CDR shows some settings to their person by the
+            // read of the record alone, and they save and withdraw in them all the same.
+            let current = self.ehr_access(credential, ehr_id).await?;
+            let asked = uid.to_string();
+            let is_asked = current.uid.as_ref().is_some_and(|uid| uid.value() == asked);
             return Ok(Stored {
-                content: None,
-                state: None,
+                content: is_asked.then_some(current),
+                state: is_asked.then_some(VersionLifecycleState::Complete),
             });
         };
         let [_, code, access] = row.as_slice() else {

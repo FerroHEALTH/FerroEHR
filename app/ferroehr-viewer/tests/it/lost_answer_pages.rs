@@ -60,6 +60,8 @@ struct Save {
     latest: String,
     /// Whether a contribution commits the next version.
     contributed: bool,
+    /// Whether the query for a version of the access settings shows it.
+    queried: bool,
     /// The change type and the reason of the write's audit.
     audit: (&'static str, Option<&'static str>),
     /// The page a save opens.
@@ -108,6 +110,7 @@ fn access(shown: Value, kept: &[usize]) -> Save {
         at: format!("{API}/ehr/{EHR}/contribution"),
         versions: format!("{EXTENSIONS}/ehr/{EHR}/versioned_ehr_access"),
         contributed: true,
+        queried: true,
         audit: ("251", Some(REASON)),
         opens: format!("/patients/{EHR}/access"),
     }
@@ -129,6 +132,7 @@ fn status() -> Save {
         at,
         versions: format!("{API}/ehr/{EHR}/versioned_ehr_status"),
         contributed: false,
+        queried: true,
         audit: ("251", Some(REASON)),
         opens: format!("/patients/{EHR}/status"),
     }
@@ -149,6 +153,7 @@ fn directory() -> Save {
         at,
         versions: format!("{API}/ehr/{EHR}/directory"),
         contributed: false,
+        queried: true,
         audit: ("251", Some(REASON)),
         opens: format!("/patients/{EHR}/directory"),
     }
@@ -187,6 +192,7 @@ fn party(uid: &str, segment: &str, identifier: &str) -> Save {
         latest: format!("{versions}/version"),
         versions,
         contributed: false,
+        queried: true,
         audit: ("251", None),
         opens: format!("/parties/{uid}"),
     }
@@ -216,6 +222,7 @@ fn care(end: bool) -> Save {
         versions: format!("{EXTENSIONS}/demographic/versioned_party_relationship/{CARE}"),
         latest: String::new(),
         contributed: true,
+        queried: true,
         audit: ("251", None),
         opens: page,
     }
@@ -225,6 +232,10 @@ fn care(end: bool) -> Save {
 fn saves() -> Vec<Save> {
     vec![
         access(document("ehr-access.json"), &[0, 2]),
+        Save {
+            queried: false,
+            ..access(document("ehr-access.json"), &[0, 2])
+        },
         status(),
         directory(),
         party(WARD, "group", "W4"),
@@ -292,6 +303,16 @@ async fn over(
     if save.latest.is_empty() {
         serve_care(&viewer, &json!([held])).await;
     } else {
+        if !save.queried {
+            // The form's version is the current one until the save lands.
+            Mock::given(method("GET"))
+                .and(path(&save.latest))
+                .respond_with(ResponseTemplate::new(200).set_body_json(&save.shown))
+                .up_to_n_times(1)
+                .with_priority(1)
+                .mount(&viewer.cdr)
+                .await;
+        }
         serve(&viewer, &save.latest, held).await;
     }
     let verb = if save.contributed { "POST" } else { "PUT" };
@@ -304,9 +325,15 @@ async fn over(
             .serve_version(&at, VersionLifecycleState::Complete, content)
             .await;
         serve(&viewer, &format!("{}/{uid}", save.at), content).await;
-        viewer
-            .serve_access_version(uid, VersionLifecycleState::Complete, content)
-            .await;
+        if save.queried {
+            viewer
+                .serve_access_version(uid, VersionLifecycleState::Complete, content)
+                .await;
+        } else {
+            viewer
+                .serve_queried(&["CONTAINS EHR_ACCESS a", uid], r#"{"q":"","rows":[]}"#)
+                .await;
+        }
         viewer
             .serve_queried_state(uid, VersionLifecycleState::Complete)
             .await;

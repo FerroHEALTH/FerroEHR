@@ -639,3 +639,80 @@ async fn a_save_that_leaves_the_directives_or_a_period_out_is_refused() {
             .assert_invalid(&["directives"]);
     }
 }
+
+/// Mounts the settings as the CDR shows them to their person while its query
+/// gives no row of them: the read of the record alone answers, with `current`.
+async fn serve_unqueried(viewer: &Viewer, current: String) {
+    viewer.serve_record().await.expect("the record's reads");
+    viewer
+        .serve_queried(&["CONTAINS EHR_ACCESS a"], r#"{"q":"","rows":[]}"#)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(access_path()))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(current, "application/json"))
+        .mount(&viewer.cdr)
+        .await;
+}
+
+/// A consent is as easy to withdraw as to give (GDPR Art. 7(3)): the person
+/// withdraws it in settings the query does not show them, as the CDR takes it.
+#[tokio::test]
+async fn a_directive_is_withdrawn_in_settings_the_query_does_not_show() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_unqueried(&viewer, fixture("ehr-access.json").expect("a fixture")).await;
+    Mock::given(method("POST"))
+        .and(path(contribution_path()))
+        .respond_with(ResponseTemplate::new(201))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    let edit = Edit {
+        version: VERSION,
+        directives: vec![kept(0, "Mental health notes hidden", true)],
+        reason: "Patient withdrew the others",
+    };
+    put(&viewer, &session, &edit)
+        .await
+        .assert_redirect_to(format!("/patients/{EHR}/access"));
+    let sent = contributed(&viewer).await;
+    let version = &sent.versions[0];
+    let replaced = version
+        .preceding_version_uid
+        .as_ref()
+        .expect("a version id");
+    assert_eq!(replaced.value(), VERSION);
+    assert_eq!(version.lifecycle_state.defining_code.code_string, "532");
+    let access = version.data.as_ref().expect("an EHR_ACCESS");
+    let access = openehr_its::json::to_canonical_json(access);
+    assert!(access.contains("Mental health notes hidden"), "{access}");
+    for withdrawn in ["No research use", "GP Lou may read everything"] {
+        assert!(!access.contains(withdrawn), "{withdrawn}: {access}");
+    }
+}
+
+/// The current settings are never taken for the version the form was drawn
+/// from, so a directive's position never names one of another version.
+#[tokio::test]
+async fn newer_settings_the_query_does_not_show_are_a_newer_version() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let current = fixture("ehr-access.json").expect("a fixture");
+    let newer = VERSION.replace("::2", "::3");
+    assert!(current.contains(VERSION), "the fixture holds the version");
+    serve_unqueried(&viewer, current.replace(VERSION, &newer)).await;
+    Mock::given(method("POST"))
+        .and(path(contribution_path()))
+        .respond_with(ResponseTemplate::new(201))
+        .expect(0)
+        .mount(&viewer.cdr)
+        .await;
+    let edit = Edit {
+        version: VERSION,
+        directives: Vec::new(),
+        reason: "Patient asked",
+    };
+    put(&viewer, &session, &edit)
+        .await
+        .assert_invalid_messages(&[("version", "stale")]);
+}
