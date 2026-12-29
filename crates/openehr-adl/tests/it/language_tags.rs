@@ -22,7 +22,7 @@ use openehr_adl::validate::validate_source_integrity;
 /// `translation` whose block names `declared`, with terms under `terms`.
 fn archetype(original: &str, translation: (&str, &str), terms: &[&str]) -> String {
     let (key, declared) = translation;
-    let defined: String = terms
+    let defined: Vec<String> = terms
         .iter()
         .map(|tag| {
             format!(
@@ -31,6 +31,7 @@ fn archetype(original: &str, translation: (&str, &str), terms: &[&str]) -> Strin
             )
         })
         .collect();
+    let defined = defined.concat();
     format!(
         "archetype (adl_version=2.4.0; rm_release=1.1.0)\n    openEHR-EHR-SECTION.tags.v1.0.0\n\n\
          language\n    original_language = <[ISO_639-1::{original}]>\n    translations = <\n        \

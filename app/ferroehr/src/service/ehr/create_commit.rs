@@ -124,7 +124,7 @@ impl FerroEhrService {
                     ..Guard::default()
                 },
             };
-            let members = created_members(audit, &known, materials.take()?);
+            let members = created_members(audit, &known, materials.take()?, self.spec_profile.rm());
             let ready = Box::pin(prepare_guarded_set(
                 &mut conn,
                 set,
