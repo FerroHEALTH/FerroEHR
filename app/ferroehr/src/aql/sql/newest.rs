@@ -82,24 +82,24 @@ impl Builder<'_> {
     /// [`AqlError`] from the type condition's lowering.
     pub(super) fn walk_newest(
         &mut self,
-        (root, source): (&str, &RmSource),
+        (root, source): (String, &RmSource),
         v: &str,
     ) -> Result<(), AqlError> {
-        let of_type = type_cond(root, &source.rm_type)?.ok_or_else(|| {
+        let of_type = type_cond(&root, &source.rm_type)?.ok_or_else(|| {
             SqlError::Unsupported("a walk of the start times with no root type".to_owned())
         })?;
         self.q
-            .from_as(Node::Table, iden(root))
-            .and_where(super::expr::hot(root, Node::Tier))
+            .from_as(Node::Table, iden(&root))
+            .and_where(super::expr::hot(&root, Node::Tier))
             .and_where(of_type)
-            .and_where(col(root, Node::Num).eq(Expr::val(0)));
+            .and_where(col(&root, Node::Num).eq(Expr::val(0)));
 
         let h = head_alias(v).into_owned();
         let mut head = Query::select();
         head.column(Asterisk)
             .from(VoHead::Table)
-            .and_where(Expr::col(VoHead::VoId).eq(col(root, Node::VoId)))
-            .and_where(Expr::col(VoHead::TrunkHeadContentKey).eq(col(root, Node::SysVersion)))
+            .and_where(Expr::col(VoHead::VoId).eq(col(&root, Node::VoId)))
+            .and_where(Expr::col(VoHead::TrunkHeadContentKey).eq(col(&root, Node::SysVersion)))
             .offset(0);
         self.q
             .join_lateral(JoinType::Join, head, iden(&h), Expr::val(true));
@@ -115,6 +115,7 @@ impl Builder<'_> {
         self.q
             .join_lateral(JoinType::Join, version, iden(v), Expr::val(true));
         self.joined_heads.insert(h);
+        self.newest = Some(root);
         Ok(())
     }
 

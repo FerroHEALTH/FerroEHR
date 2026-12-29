@@ -531,9 +531,8 @@ impl Builder<'_> {
         root: &RmSource,
         v: &str,
     ) -> Result<Option<Entry>, AqlError> {
-        self.newest = newest::walked(self.ir, self.ctx, plan);
-        if self.newest {
-            self.walk_newest((&format!("n{}", plan.root), root), v)?;
+        if newest::walked(self.ir, self.ctx, plan) {
+            self.walk_newest((format!("n{}", plan.root), root), v)?;
             return Ok(None);
         }
         let anchors = self.value_anchors()?;
@@ -741,14 +740,14 @@ impl Builder<'_> {
             );
             return Ok(v.to_owned());
         }
-        let root_alias = format!("n{}", plan.root);
-        if self.newest {
+        if let Some(root_alias) = self.newest.clone() {
             self.node_alias.insert(plan.root, root_alias.clone());
             for cond in self.source_conds(&root_alias, root)? {
                 self.q.and_where(cond);
             }
             return Ok(root_alias);
         }
+        let root_alias = format!("n{}", plan.root);
         let named = if self.named.spine {
             self.named_table(Node::Table, Node::EhrId, true, Some(&root.rm_type))
         } else {
@@ -796,7 +795,7 @@ impl Builder<'_> {
     /// EHRs the statement names, read once ([`Builder::named_table`]), or the
     /// table.
     fn join_ehr(&mut self, e: &str, v: &str) {
-        if self.newest {
+        if self.newest.is_some() {
             self.join_walked_ehr(e, v);
             return;
         }
