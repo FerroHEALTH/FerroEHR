@@ -105,6 +105,7 @@ impl std::str::FromStr for Generation {
 
 // hand-written modules (spec behaviour), auto-declared:
 pub mod bundle;
+pub mod code_identity;
 pub mod codes;
 pub mod measurement;
 

@@ -1,8 +1,8 @@
 apiVersion: v2
 name: ferroehr
 description: >-
-  Pure-Rust, openEHR-conformant clinical data repository (ITS-REST 1.1.0 + AQL
-  1.1). A single static binary that runs as a non-root, read-only-rootfs workload
+  Pure-Rust, openEHR-conformant clinical data repository (ITS-REST 1.2.0 + AQL
+  1.2, development, unreleased). A single static binary that runs as a non-root, read-only-rootfs workload
   and connects to an EXTERNAL PostgreSQL 18 or 19 on separate logins: the clinical
   record, the identities and the migrations each on their own, so the login that
   serves requests can change no schema. The default NetworkPolicy narrows
@@ -23,7 +23,7 @@ type: application
 # A published OCI version is immutable by refusal rather than by the registry —
 # `helm push` over an existing tag replaces it silently — so a correction always
 # ships as a NEW version and the published one stands as it was.
-version: 45.0.0-rc19
+version: 45.0.0-rc20
 # The DEFAULT container image tag (overridable via image.tag). Equals the
 # workspace version in Cargo.toml, bumped in the release PR beside the
 # docker-compose.yml image tags — one version sweep, the compose treatment

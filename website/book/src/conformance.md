@@ -83,7 +83,10 @@ rows are the unit suffix of the FLAT and STRUCTURED formats, where FerroEHR
 follows ITS-REST `master` (decision
 [#7825](https://github.com/FerroHEALTH/FerroEHR/issues/7825), upstream report
 [#8012](https://github.com/FerroHEALTH/FerroEHR/issues/8012)). The same rows are
-red in the development run.
+red in the development run, which has one warning beside them: the server takes
+a directory whose `folders` list is empty. The row reads the JSON Schema of RM
+1.1.0; RM 1.2.0 allows the empty list, and the `stable` profile refuses it
+([#8618](https://github.com/FerroHEALTH/FerroEHR/issues/8618)).
 
 The development profile reads the same catalogue against the pinned `master`
 of each openEHR repository, the text FerroEHR builds on. It is shown beside the

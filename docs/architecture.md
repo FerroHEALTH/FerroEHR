@@ -1,7 +1,7 @@
 # Architecture
 
 A pure-Rust, **openEHR-spec-conformant** Clinical Data Repository (CDR):
-ITS-REST 1.1.0 at the API, AQL 1.1 as the query language, greenfield
+ITS-REST 1.2.0 at the API, AQL 1.2 as the query language, greenfield
 PostgreSQL-19-native internals. Two layers:
 
 1. **The openEHR foundation (`openehr-*`) — generated from the official
@@ -3184,7 +3184,7 @@ adapter (`ferroehr-rest`) calls directly:
 | `openehr-lang` | BMM/P_BMM object model | generated |
 | `openehr-its` | Canonical JSON/XML + ITS-REST contract + OPT 1.4/AOM2 archetype XML + runtimes + wire validation + gates | generated + hand-written |
 | `openehr-sdt` | Simplified Formats (`flat`: FLAT / STRUCTURED / Web Template) + RM-instance validation (`rm_instance`), over `openehr-its` | hand-written |
-| `openehr-query` | AQL 1.1 lexer + parser + AST | hand-written |
+| `openehr-query` | AQL 1.2 lexer + parser + AST | hand-written |
 | `openehr-adl` | ADL 2.4 engine: ADL2/cADL/ODIN parser, AOM2 validation, flattener, OPT2, ADL 1.4→2 conversion | hand-written |
 | `openehr-codegen` | BMM/XSD/OAS → Rust generator (+ `emit-rm-model`) | tooling |
 | `ferroehr-rest` | ITS-REST protocol adapter (axum) + auth + ATNA audit middleware; `access` module = RBAC and the access evaluator; calls the concrete `FerroEhrService` | application |

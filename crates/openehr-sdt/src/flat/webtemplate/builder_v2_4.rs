@@ -41,6 +41,7 @@ use openehr_am::v2_4::aom2::rules::expr_constraint::ExprConstraint;
 use openehr_am::v2_4::aom2::terminology::archetype_terminology::ArchetypeTerminology;
 use openehr_am::v2_4::beom::core::assertion::Assertion;
 use openehr_am::v2_4::beom::core::expression::Expression;
+use openehr_base::language::{in_language, same_language};
 use openehr_base::v1_3::base_types::definitions::definitions_impl::LOCAL_TERMINOLOGY_ID;
 use openehr_lang::v1_1::beom::core::operator_kind::OperatorKind;
 
@@ -184,7 +185,7 @@ fn collect_languages(opt: &OperationalTemplate, default_language: &str) -> Vec<S
     let mut langs = vec![default_language.to_owned()];
     let mut push = |term: &ArchetypeTerminology| {
         for lang in term.term_definitions.keys() {
-            if !langs.contains(lang) {
+            if !langs.iter().any(|held| same_language(held, lang)) {
                 langs.push(lang.clone());
             }
         }
@@ -239,9 +240,7 @@ impl Ctx<'_> {
     ) -> IndexMap<String, String> {
         let mut out = IndexMap::new();
         for lang in &self.languages {
-            if let Some(d) = term
-                .term_definitions
-                .get(lang)
+            if let Some(d) = in_language(&term.term_definitions, lang)
                 .and_then(|m| m.get(code))
                 .map(|t| t.description.clone())
                 .filter(|s| !s.is_empty())
@@ -255,8 +254,7 @@ impl Ctx<'_> {
 
 /// The `text` rubric for `code` in `term` at `lang`.
 fn rubric_text(term: &ArchetypeTerminology, code: &str, lang: &str) -> Option<String> {
-    term.term_definitions
-        .get(lang)?
+    in_language(&term.term_definitions, lang)?
         .get(code)
         .map(|t| t.text.clone())
         .filter(|s| !s.is_empty())
@@ -668,7 +666,7 @@ fn coded_inputs_from(
     if codes.is_empty() {
         let mut inputs = external_coded_inputs();
         if let Some(code) = inputs.first_mut() {
-            code.default_value = assumed_code(assumed, &codes);
+            code.default_value = assumed_code(None, assumed, &codes);
         }
         return inputs;
     }
@@ -679,7 +677,7 @@ fn coded_inputs_from(
         .collect();
     // An ac-code's assumed value is one at-code of its value set
     // (AM `UML/classes/org.openehr.am.aom2.c_terminology_code.adoc`).
-    input.default_value = assumed_code(assumed, &codes);
+    input.default_value = assumed_code(None, assumed, &codes);
     // Local (archetype-defined) value sets have terminology `local` — left
     // implicit (the reference form omits `terminology: "local"`).
     vec![input]
@@ -993,7 +991,7 @@ fn ordinal_input(
                 .map(|tc| tc.code_string.clone())
         });
         if input.default_value.is_none() {
-            input.default_value = assumed_code(assumed.as_deref(), &listed);
+            input.default_value = assumed_code(None, assumed.as_deref(), &listed);
         }
     }
     input

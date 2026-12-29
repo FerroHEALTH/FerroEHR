@@ -14,9 +14,9 @@
 
 | Part | Passed | Failed | Warning | Errored | Skipped | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| BASE | 2583 | 3 | 0 | 1 | 3 | 2590 |
+| BASE | 2582 | 3 | 1 | 1 | 3 | 2590 |
 | OPTIONS | 363 | 2 | 0 | 0 | 119 | 484 |
-| **Every row** | **2946** | **5** | **0** | **1** | **122** | **3074** |
+| **Every row** | **2945** | **5** | **1** | **1** | **122** | **3074** |
 
 > [!NOTE]
 > A **failed** row counts against the server. A **warning** row is a SHOULD the server did not follow, and it never counts against the server. An **errored** row is inconclusive when its record names the instrument, which could not judge it, and counts against the server when its record names the server or no one. A **skipped** row was not run.
@@ -32,7 +32,7 @@ What every claimant of a capability must do. A case no option arm names is BASE.
 | EHR | 74 | 1 | 0 | 0 | 0 |
 | EHR\_STATUS | 60 | 0 | 0 | 0 | 0 |
 | COMPOSITION | 167 | 1 | 0 | 0 | 2 |
-| DIRECTORY | 75 | 0 | 0 | 0 | 0 |
+| DIRECTORY | 74 | 0 | 1 | 0 | 0 |
 | CONTRIBUTION | 64 | 1 | 0 | 1 | 0 |
 | Item tags | 78 | 0 | 0 | 0 | 0 |
 
@@ -96,9 +96,9 @@ Rows to look at (open one for its explanation):
 | **What was checked** | Delete the COMPOSITION with a description in openehr-audit-details. |
 | **Expected** | status 204 |
 | **Received** | status 403 |
-| **Exchange** | `DELETE http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/d132f13e-4854-4e9e-a8c1-b86047b92258/composition/01a29dd3-f744-7154-92ad-b0ddb981a1ad%3A%3Alocalhost%3A%3A1` answered 403, recording entry 277 |
+| **Exchange** | `DELETE http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/93b5227e-365a-44e2-ac88-f7af0adff294/composition/01a2c006-a7f4-7501-a657-28357fa95616%3A%3Alocalhost%3A%3A1` answered 403, recording entry 277 |
 | **Whose problem** | The server. A failed row counts against the claimed capability. |
-| **Inputs** | `ehr_id` = `"d132f13e-4854-4e9e-a8c1-b86047b92258"` (generated) |
+| **Inputs** | `ehr_id` = `"93b5227e-365a-44e2-ac88-f7af0adff294"` (generated) |
 
 **Why it is required:** [specs/openehr/ITS-REST/specifications/responses/204\_version\_deleted.yaml, description](https://github.com/openEHR/specifications-ITS-REST/blob/9d25ea783f790512e05f908ef743626b4f7e8d2c/specifications/responses/204_version_deleted.yaml)
 
@@ -114,7 +114,28 @@ Rows to look at (open one for its explanation):
 | Read | 24 | 0 | 0 | 0 | 0 |
 | Update | 18 | 0 | 0 | 0 | 0 |
 | Delete | 8 | 0 | 0 | 0 | 0 |
-| Refusals | 13 | 0 | 0 | 0 | 0 |
+| Refusals | 12 | 0 | 1 | 0 | 0 |
+
+Rows to look at (open one for its explanation):
+
+<details>
+<summary><b>Warning</b>: <code>directory_create_refused/create_directory-folders_empty</code> row 0, BASE, Refusals</summary>
+
+| | |
+| --- | --- |
+| **Step** | `create` |
+| **What was checked** | Create the directory FOLDER whose folders list is empty. |
+| **Expected** | status 400 |
+| **Received** | status 201 |
+| **Exchange** | `POST http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/1dec12b7-1e4c-4e37-bed3-883d6248399e/directory` answered 201, recording entry 6779 |
+| **Whose problem** | Warning. The server did not follow a SHOULD, and the row never counts against it. |
+| **Inputs** | `ehr_id` = `"1dec12b7-1e4c-4e37-bed3-883d6248399e"` (generated) |
+
+**Why it is required:** [specs/openehr/ITS-REST/specifications/docs/overview/Resources.md, JSON Format](https://github.com/openEHR/specifications-ITS-REST/blob/9d25ea783f790512e05f908ef743626b4f7e8d2c/specifications/docs/overview/Resources.md)
+
+> When resources are serialized as \*\*canonical JSON\*\*, the request payload as well as the result SHOULD be valid against \[published JSON-Schemas\](https://specifications.openehr.org/releases/ITS-JSON/latest).
+
+</details>
 
 #### CONTRIBUTION
 
@@ -135,9 +156,9 @@ Rows to look at (open one for its explanation):
 | **What was checked** | Commit a CONTRIBUTION whose member committer is a PARTY\_RELATED, and keep its version\_uid. |
 | **Expected** | status 201 |
 | **Received** | status 403 |
-| **Exchange** | `POST http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/bd3b9707-1a76-4f67-8b6d-c4c03b33754c/contribution` answered 403, recording entry 5525 |
+| **Exchange** | `POST http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/4a680311-4a12-4180-8cba-189ed218a0f1/contribution` answered 403, recording entry 5525 |
 | **Whose problem** | The server. A failed row counts against the claimed capability. |
-| **Inputs** | `ehr_id` = `"bd3b9707-1a76-4f67-8b6d-c4c03b33754c"` (generated) |
+| **Inputs** | `ehr_id` = `"4a680311-4a12-4180-8cba-189ed218a0f1"` (generated) |
 
 **Why it is required:** [specs/openehr/ITS-REST/specifications/responses/201\_CONTRIBUTION.yaml, description](https://github.com/openEHR/specifications-ITS-REST/blob/9d25ea783f790512e05f908ef743626b4f7e8d2c/specifications/responses/201_CONTRIBUTION.yaml)
 
@@ -155,7 +176,7 @@ Rows to look at (open one for its explanation):
 | **Expected** | the control \`contribution\_create/commit\_contribution-committer\_related\` accepted |
 | **Received** | not judged: the control \`contribution\_create/commit\_contribution-committer\_related\` ended FAILED |
 | **Whose problem** | The instrument could not judge it. The row does not count against the server. |
-| **Inputs** | `ehr_id` = `"707c21bb-c2ae-4031-aeb5-59a4fe23188f"` (generated) |
+| **Inputs** | `ehr_id` = `"ba387249-3ef3-49ea-a837-37f3ba823fe3"` (generated) |
 
 **Why it is required:** no citation resolved.
 
@@ -521,9 +542,9 @@ Rows to look at (open one for its explanation):
 | **What was checked** | Retrieve the COMPOSITION by its version\_uid in the Flat format. |
 | **Expected** | $response.body\#/vitals\~1body\_temperature:0\~1any\_event:0\~1temperature\|unit matches /^Cel$/ |
 | **Received** | $response.body\#/vitals\~1body\_temperature:0\~1any\_event:0\~1temperature\|unit is absent |
-| **Exchange** | `GET http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/42c1df55-2180-432f-be18-b32b7b6c31a6/composition/01a29dd4-8de6-77d1-8b6b-28777c5490ef%3A%3Alocalhost%3A%3A1` answered 200, recording entry 9359 |
+| **Exchange** | `GET http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/4a5876c8-53d9-4a14-9f5f-6790d16faaf7/composition/01a2c007-50b1-7206-a717-2f2f0f4b58b1%3A%3Alocalhost%3A%3A1` answered 200, recording entry 9359 |
 | **Whose problem** | The server. A failed row counts against the claimed capability. |
-| **Inputs** | `ehr_id` = `"42c1df55-2180-432f-be18-b32b7b6c31a6"` (generated) |
+| **Inputs** | `ehr_id` = `"4a5876c8-53d9-4a14-9f5f-6790d16faaf7"` (generated) |
 
 **Why it is required:** [specs/openehr/ITS-REST/docs/simplified\_formats/master04-basic\_concepts.adoc, Flat format](https://github.com/openEHR/specifications-ITS-REST/blob/9d25ea783f790512e05f908ef743626b4f7e8d2c/docs/simplified_formats/master04-basic_concepts.adoc)
 
@@ -540,9 +561,9 @@ Rows to look at (open one for its explanation):
 | **What was checked** | Retrieve the COMPOSITION by its version\_uid in the Flat format. |
 | **Expected** | $response.body\#/vitals\~1body\_temperature:0\~1any\_event:0\~1temperature\|unit matches /^Cel$/ |
 | **Received** | $response.body\#/vitals\~1body\_temperature:0\~1any\_event:0\~1temperature\|unit is absent |
-| **Exchange** | `GET http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/42c1df55-2180-432f-be18-b32b7b6c31a6/composition/01a29dd4-8de6-77d1-8b6b-28777c5490ef%3A%3Alocalhost%3A%3A1` answered 200, recording entry 9359 |
+| **Exchange** | `GET http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/4a5876c8-53d9-4a14-9f5f-6790d16faaf7/composition/01a2c007-50b1-7206-a717-2f2f0f4b58b1%3A%3Alocalhost%3A%3A1` answered 200, recording entry 9359 |
 | **Whose problem** | The server. A failed row counts against the claimed capability. |
-| **Inputs** | `ehr_id` = `"42c1df55-2180-432f-be18-b32b7b6c31a6"` (generated) |
+| **Inputs** | `ehr_id` = `"4a5876c8-53d9-4a14-9f5f-6790d16faaf7"` (generated) |
 
 **Why it is required:** [specs/openehr/ITS-REST/docs/simplified\_formats/master04-basic\_concepts.adoc, Flat format](https://github.com/openEHR/specifications-ITS-REST/blob/9d25ea783f790512e05f908ef743626b4f7e8d2c/docs/simplified_formats/master04-basic_concepts.adoc)
 
@@ -559,9 +580,9 @@ Rows to look at (open one for its explanation):
 | **What was checked** | Retrieve the COMPOSITION by its version\_uid in the Structured format. |
 | **Expected** | $response.body selects at least one node by $.vitals.body\_temperature\[\*\].any\_event\[\*\].temperature\[?@\['\|unit'\] == 'Cel'\] |
 | **Received** | $.vitals.body\_temperature\[\*\].any\_event\[\*\].temperature\[?@\['\|unit'\] == 'Cel'\] selects no node of $response.body |
-| **Exchange** | `GET http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/02a2cf56-11c5-447c-9476-aa995e30aef7/composition/01a29dd4-8fed-739f-86d4-d6fe29330e52%3A%3Alocalhost%3A%3A1` answered 200, recording entry 9496 |
+| **Exchange** | `GET http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/e615e354-2da8-4f6c-8333-9beba5912d64/composition/01a2c007-52e5-70f2-9cc5-7600f3a24584%3A%3Alocalhost%3A%3A1` answered 200, recording entry 9496 |
 | **Whose problem** | The server. A failed row counts against the claimed capability. |
-| **Inputs** | `ehr_id` = `"02a2cf56-11c5-447c-9476-aa995e30aef7"` (generated) |
+| **Inputs** | `ehr_id` = `"e615e354-2da8-4f6c-8333-9beba5912d64"` (generated) |
 
 **Why it is required:** [specs/openehr/ITS-REST/docs/simplified\_formats/master04-basic\_concepts.adoc, Structured format](https://github.com/openEHR/specifications-ITS-REST/blob/9d25ea783f790512e05f908ef743626b4f7e8d2c/docs/simplified_formats/master04-basic_concepts.adoc)
 
@@ -578,9 +599,9 @@ Rows to look at (open one for its explanation):
 | **What was checked** | Retrieve the COMPOSITION by its version\_uid in the Structured format. |
 | **Expected** | $response.body selects at least one node by $.vitals.body\_temperature\[\*\].any\_event\[\*\].temperature\[?@\['\|unit'\] == 'Cel'\] |
 | **Received** | $.vitals.body\_temperature\[\*\].any\_event\[\*\].temperature\[?@\['\|unit'\] == 'Cel'\] selects no node of $response.body |
-| **Exchange** | `GET http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/02a2cf56-11c5-447c-9476-aa995e30aef7/composition/01a29dd4-8fed-739f-86d4-d6fe29330e52%3A%3Alocalhost%3A%3A1` answered 200, recording entry 9496 |
+| **Exchange** | `GET http://127.0.0.1:8080/ferroehr/rest/openehr/v1/ehr/e615e354-2da8-4f6c-8333-9beba5912d64/composition/01a2c007-52e5-70f2-9cc5-7600f3a24584%3A%3Alocalhost%3A%3A1` answered 200, recording entry 9496 |
 | **Whose problem** | The server. A failed row counts against the claimed capability. |
-| **Inputs** | `ehr_id` = `"02a2cf56-11c5-447c-9476-aa995e30aef7"` (generated) |
+| **Inputs** | `ehr_id` = `"e615e354-2da8-4f6c-8333-9beba5912d64"` (generated) |
 
 **Why it is required:** [specs/openehr/ITS-REST/docs/simplified\_formats/master04-basic\_concepts.adoc, Structured format](https://github.com/openEHR/specifications-ITS-REST/blob/9d25ea783f790512e05f908ef743626b4f7e8d2c/docs/simplified_formats/master04-basic_concepts.adoc)
 
@@ -636,6 +657,14 @@ Rows to look at (open one for its explanation):
 - **`aql-undefined-containment`** (Behaviour the release leaves open): Whether the service refuses a query whose CONTAINS names a pair of classes the RM defines no containment for, or executes it to an empty result. AQL assigns neither, so both arms are open until upstream report \#161 is settled, and neither arm has a document yet. Upstream report [#161](https://github.com/Vernum-Projecten/Veredictum/issues/161): AQL never assigns a behaviour to a containment pair the RM defines no relationship for (confirmed).
 
 </details>
+
+## Warning rows
+
+Each is a SHOULD the server did not follow. None counts against the server.
+
+| Row | Step | SHOULD cited |
+| --- | --- | --- |
+| `directory_create_refused/create_directory-folders_empty row 0` | `create` | specs/openehr/ITS-REST/specifications/docs/overview/Resources.md, JSON Format |
 
 ## Skipped rows
 

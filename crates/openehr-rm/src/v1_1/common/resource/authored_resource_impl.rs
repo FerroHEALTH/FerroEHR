@@ -12,6 +12,7 @@
 //! (`translation_details.adoc` §Attributes), so the fixtures differ.
 
 use crate::v1_1::common::resource::authored_resource::AuthoredResource;
+use openehr_base::language::same_language;
 use openehr_base::validate::{InvariantViolation, Validate};
 
 /// The `current_revision` of an uncontrolled resource
@@ -44,7 +45,7 @@ impl AuthoredResource {
             languages.extend(
                 translations
                     .keys()
-                    .filter(|language| language.as_str() != original)
+                    .filter(|language| !same_language(language, original))
                     .cloned(),
             );
         }
@@ -230,10 +231,12 @@ mod tests {
     /// language; one present anyway is not reported twice.
     #[test]
     fn the_original_language_is_listed_once() {
-        let mut resource = resource(Some(false));
-        let mut translations = std::collections::BTreeMap::new();
-        translations.insert("en".to_owned(), translation("en"));
-        resource.translations = Some(translations);
-        assert_eq!(resource.languages_available(), vec!["en".to_owned()]);
+        for tag in ["en", "EN"] {
+            let mut resource = resource(Some(false));
+            let mut translations = std::collections::BTreeMap::new();
+            translations.insert(tag.to_owned(), translation(tag));
+            resource.translations = Some(translations);
+            assert_eq!(resource.languages_available(), vec!["en".to_owned()]);
+        }
     }
 }

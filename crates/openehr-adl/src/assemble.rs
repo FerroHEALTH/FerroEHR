@@ -21,6 +21,7 @@ use openehr_am::v2_4::aom2::terminology::archetype_terminology::ArchetypeTermino
 use openehr_am::v2_4::aom2::terminology::value_set::ValueSet;
 use openehr_am::v2_4::beom::core::statement_set::StatementSet;
 use openehr_am::v2_4::resource::resource_description::ResourceDescription;
+use openehr_base::language::same_language;
 use openehr_base::prelude::{ResourceAnnotations, TerminologyCode, TranslationDetails, Uuid};
 use openehr_lang::v1_1::odin::OdinValue;
 
@@ -289,7 +290,10 @@ fn old_form_translations(art: &SourceArtefact) -> Option<BTreeMap<String, Transl
     let primary = old_form_primary_language(art).map(|c| c.code_string);
     let mut out = BTreeMap::new();
     for lang in string_list(map.get("languages_available")?) {
-        if Some(&lang) == primary.as_ref() {
+        if primary
+            .as_deref()
+            .is_some_and(|primary| same_language(primary, &lang))
+        {
             continue;
         }
         out.insert(

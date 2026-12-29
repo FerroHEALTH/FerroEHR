@@ -1,0 +1,1 @@
+- An empty text beside the code of a `change_type` or a `lifecycle_state` is refused with a `422`, as the RM asks (`DV_TEXT.Valid_value`). The server replaced it with the English word of the code.

@@ -89,8 +89,8 @@ fn composition_ref(id: &str) -> Value {
 }
 
 /// A canonical FOLDER with a name, nested `folders`, and no items. An empty
-/// `subfolders` leaves `folders` absent: ITS-JSON `Common/FOLDER.json` gives
-/// the array `minItems: 1`.
+/// `subfolders` leaves `folders` absent (ITS-REST `overview/Resources.md` §JSON
+/// Format).
 fn folder_json(name: &str, subfolders: Vec<Value>) -> Value {
     let mut folder = json!({
         "_type": "FOLDER",
@@ -1446,14 +1446,18 @@ async fn a_root_without_archetype_details_is_422() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "update: {body}");
 }
 
-/// A FOLDER carrying `folders: []`, at the root or nested, is a body the
-/// ITS-JSON schema refuses (`components/RM/Release-1.1.0/Common/FOLDER.json`:
-/// `folders` has `minItems: 1`; ITS-REST `overview/Resources.md` §JSON Format:
-/// a canonical JSON payload SHOULD be valid against those schemas), so the
-/// create and the update are `400` and commit nothing.
+/// `FOLDER.folders` is a list of `0..*` with no invariant in RM 1.2.0 (RM common
+/// `folder.adoc`), so an empty one, at the root or nested, is taken by the
+/// create and the update and written as no member (ITS-REST
+/// `overview/Resources.md` §JSON Format: an empty list "SHOULD be absent"). The
+/// `stable` profile refuses it by the ITS-JSON schema of RM 1.1.0
+/// (`Common/FOLDER.json`, `minItems: 1`) and commits nothing.
 #[tokio::test]
-async fn an_empty_folders_array_is_400_and_commits_nothing() {
-    let (_pg, app) = common::test_router().await;
+async fn an_empty_folders_array_is_stored_as_none_and_refused_under_stable() {
+    use ferroehr::config::profile::SpecProfile;
+    let db = common::test_db().await;
+    let app = common::router_for_profile(SpecProfile::Development, &db.pool()).await;
+    let stable = common::router_for_profile(SpecProfile::Stable, &db.pool()).await;
     let ehr = create_ehr(&app).await;
     let mut root_empty = folder_json("root", vec![]);
     root_empty["folders"] = json!([]);
@@ -1462,7 +1466,7 @@ async fn an_empty_folders_array_is_400_and_commits_nothing() {
     let nested_empty = folder_json("root", vec![leaf_empty]);
 
     for (label, body) in [("root", &root_empty), ("nested", &nested_empty)] {
-        let (status, _h, text) = create_directory(&app, &ehr, body, None).await;
+        let (status, _h, text) = create_directory(&stable, &ehr, body, None).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{label} create: {text}");
         assert!(
             text.contains("folders"),
@@ -1476,15 +1480,28 @@ async fn an_empty_folders_array_is_400_and_commits_nothing() {
         "no directory committed: {body}"
     );
 
-    let (status, h, body) = create_directory(&app, &ehr, &folder_json("root", vec![]), None).await;
+    let (status, h, body) = create_directory(&app, &ehr, &root_empty, None).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let uid = etag_uid(&h);
-    for (label, body) in [("root", &root_empty), ("nested", &nested_empty)] {
-        let (status, _h, text) =
-            update_directory(&app, &ehr, body, Some(&quoted(&uid)), None).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{label} update: {text}");
-    }
-    let (status, h, body) = send(&app, get(format!("{BASE}/ehr/{ehr}/directory"), None)).await;
+    let (status, _h, text) =
+        update_directory(&stable, &ehr, &nested_empty, Some(&quoted(&uid)), None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "stable update: {text}");
+    let read = || get(format!("{BASE}/ehr/{ehr}/directory"), None);
+    let (status, h, body) = send(&app, read()).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(etag_uid(&h), uid, "the update committed no new version");
+    assert_eq!(etag_uid(&h), uid, "the refused update committed nothing");
+    let stored: Value = serde_json::from_str(&body).expect("a FOLDER");
+    assert!(stored.get("folders").is_none(), "{body}");
+
+    let (status, _h, body) =
+        update_directory(&app, &ehr, &nested_empty, Some(&quoted(&uid)), None).await;
+    assert!(status.is_success(), "update: {status} {body}");
+    let (_status, _h, body) = send(&app, read()).await;
+    let stored: Value = serde_json::from_str(&body).expect("a FOLDER");
+    assert_eq!(
+        stored["folders"].as_array().map(Vec::len),
+        Some(1),
+        "{body}"
+    );
+    assert!(stored["folders"][0].get("folders").is_none(), "{body}");
 }
