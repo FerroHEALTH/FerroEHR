@@ -32,17 +32,16 @@ use http::{Request, StatusCode, header};
 use serde_json::Value;
 use sqlx::PgPool;
 
-use crate::basic_person_records_http::summary;
-use crate::commit_set_rules_http::{audit, creation};
 use crate::common;
 use crate::common::{BASE, EXT};
+use crate::person_log_while_held_http::two_compositions;
 
 /// The patient every EHR of the deployment resolves to.
 const PATIENT: &str = "patient-7";
 
 /// A deployment that holds patient summaries for 72 hours, audits to the
 /// local store with every EHR resolving to [`PATIENT`], and gates by role:
-/// `dr` a professional, `root` the controller, `portal` the person's portal
+/// `dr` a professional, `reader` one who may not write, `root` the controller, `portal` the person's portal
 /// holding a `read_subject_audit` grant in the CDR.
 async fn app() -> (testkit::TestDb, PgPool, Router) {
     let (db, pool) = common::migrated_pool().await;
@@ -84,6 +83,7 @@ async fn app() -> (testkit::TestDb, PgPool, Router) {
             ("dr", &["USER"]),
             ("root", &["ADMIN"]),
             ("portal", &["PORTAL"]),
+            ("reader", &["READONLY"]),
         ],
     )
     .await;
@@ -410,11 +410,8 @@ async fn the_record_of_a_contribution_waits_for_the_documents_in_it() {
 async fn the_record_of_a_contribution_with_an_open_document_never_changes() {
     let (_db, pool, app) = Box::pin(app()).await;
     let ehr = ehr(&app).await;
-    let member = creation(&summary(None));
-    let set = serde_json::json!({ "_type": "CONTRIBUTION", "versions": [member, member],
-        "audit": audit("249", "creation") });
     let uri = format!("{BASE}/ehr/{ehr}/contribution");
-    let json = Some(("application/json", set.to_string()));
+    let json = Some(("application/json", two_compositions().to_string()));
     let (status, body) = send(&app, "POST", &uri, json).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let (id, members): (String, Vec<String>) = sqlx::query_as(
@@ -449,7 +446,7 @@ async fn no_act_during_a_hold_is_told_to_the_person() {
     let vo = commit(&app, &pool, &ehr).await;
     let release = format!("{EXT}/ehr/{ehr}/versioned_composition/{vo}/access-delay/release");
     let request = Request::post(&release)
-        .header(header::AUTHORIZATION, common::basic_credential("portal"))
+        .header(header::AUTHORIZATION, common::basic_credential("reader"))
         .body(Body::empty())
         .unwrap();
     let (status, body) = common::send_body(&app, request).await;

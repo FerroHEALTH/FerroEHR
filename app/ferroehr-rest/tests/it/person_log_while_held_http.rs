@@ -28,16 +28,23 @@ const BY_HAND: &str = r#"{"enabled": true, "categories": [], "max_delay": "72h"}
 /// The two who read the log for the person.
 const READERS: [&str; 2] = [BASIC_CHILD, BASIC_PARENT];
 
+/// A CONTRIBUTION of two compositions, whose committer the server fills.
+pub(crate) fn two_compositions() -> Value {
+    let caller = json!({ "_type": "PARTY_IDENTIFIED" });
+    let mut member = creation(&summary(None));
+    member["commit_audit"]["committer"] = caller.clone();
+    let mut audit = audit("249", "creation");
+    audit["committer"] = caller;
+    json!({ "_type": "CONTRIBUTION", "versions": [member, member], "audit": audit })
+}
+
 /// Commits two compositions in one CONTRIBUTION as the administrator: its id and
 /// the object id of each.
 async fn two_in_one(fx: &Fixture) -> (String, [String; 2]) {
-    let member = creation(&summary(None));
-    let set = json!({ "_type": "CONTRIBUTION", "versions": [member, member],
-        "audit": audit("249", "creation") });
     let request = common::req("POST", format!("{BASE}/ehr/{}/contribution", fx.ehr))
         .auth(&root())
         .accept("application/json")
-        .json(set.to_string())
+        .json(two_compositions().to_string())
         .build();
     let (status, headers, body) = common::send(&fx.app, request).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
@@ -185,7 +192,7 @@ async fn an_act_on_a_held_composition_waits_with_it() {
     for uri in [format!("{target}/tags"), encoded] {
         let body = ("application/json", tags.clone());
         let (status, answer) = sent(&fx, ("PUT", &uri), "root", None, body).await;
-        assert_eq!(status, StatusCode::OK, "{uri}: {answer}");
+        assert_eq!(status, StatusCode::NO_CONTENT, "{uri}: {answer}");
     }
     let upper = format!(
         "{BASE}/ehr/{}/composition/{}/tags",
