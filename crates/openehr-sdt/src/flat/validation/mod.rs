@@ -102,8 +102,8 @@ pub fn conformance_incomplete(composition: &Value, wt: &WebTemplate) -> Conforma
 /// [`WebTemplate`].
 ///
 /// A mandatory node is asked for where its container is there. An empty list in
-/// `composition` is; [`validate_archetype_conformance_typed`] reads one as
-/// absent, as canonical XML does, which cannot write it.
+/// `composition` is; [`validate_archetype_conformance_typed`], which judges a
+/// commit, reads one as absent, as canonical XML does, which cannot write it.
 #[must_use]
 pub fn validate_archetype_conformance(
     composition: &Value,

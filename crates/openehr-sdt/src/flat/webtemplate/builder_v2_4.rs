@@ -1274,8 +1274,12 @@ fn closed_attributes(
     out
 }
 
-/// The objects of `co`, the constraint of `node`, that share their container and
-/// their id with another.
+/// The objects of each container of `co`, the constraint of `node`, by path.
+///
+/// Nodes that redefine a parent node of at most one are alternatives, of which
+/// "only one can be applied at runtime" (AOM2 `master04.5` §VSONCO), and a flat
+/// template no longer says which do. So the largest lower bound of one path is
+/// asked for and no sum; the added upper bounds let more through than the parent.
 fn shared_ids(
     co: &CObject,
     node: &WebTemplateNode,
@@ -1285,17 +1289,14 @@ fn shared_ids(
         let id = object_archetype_node_id(child, overlay_parents);
         let (least, most) = occurrences(child, Some(attribute), Some(&node.rm_type));
         let name = name_constraint(child);
-        let shared = WebTemplateSharedId {
-            path: build_path(
-                Some(node),
-                Some(&attribute.rm_attribute_name),
-                object_rm_type(child),
-                &id,
-                name.as_deref(),
-            ),
-            occurrences: (least.unwrap_or(0).max(0), most),
-        };
-        (id, shared)
+        let path = build_path(
+            Some(node),
+            Some(&attribute.rm_attribute_name),
+            object_rm_type(child),
+            &id,
+            name.as_deref(),
+        );
+        (id, path, (least.unwrap_or(0).max(0), most))
     };
     co_attributes(co)
         .iter()
@@ -1303,7 +1304,8 @@ fn shared_ids(
         .flat_map(|attribute| {
             let objects = attribute.children.iter().flatten();
             let filled = objects.filter(|child| !is_leaf_ignored(child));
-            constraint::shared_ids(filled.map(|child| object(attribute, child)).collect())
+            let objects = filled.map(|child| object(attribute, child)).collect();
+            constraint::shared_ids(objects, i32::max)
         })
         .collect()
 }

@@ -7,12 +7,12 @@
 //! The two languages read the same silence differently. ADL 1.4 takes an absent
 //! `occurrences` as `{1..1}` (`ADL1.4/master05-cadl.adoc` §Occurrences), ADL 2 as
 //! `0..cardinality.upper` (`AOM2/master04.5` §Occurrences inferencing rules), and
-//! a slot's lone list binds in 1.4 alone ([`super::slots`]). An absent `existence`,
-//! `{1..1}` in 1.4 (§Existence), is not stated, here and in the conversion alike:
-//! it reads as in ADL 2, from the reference model, as the AM 1.4 XML of the
-//! published archetypes and the operational templates made of them write it. No
-//! specification governs an unconverted 1.4 artefact in an ADL 2 template: our own
-//! design.
+//! a slot's lone list binds in 1.4 alone ([`super::slots`]). No specification
+//! governs an unconverted 1.4 artefact in an ADL 2 template: our own design.
+//!
+//! NOTE: FerroEHR #2923, confirmed upstream, ADL 1.4 `master05-cadl.adoc` §Existence: the
+//! `{1..1}` of an absent `existence` contradicts the reference model's `ELEMENT`, so it is left
+//! unstated, here and in the conversion, and read as in ADL 2 (`master04.3` §Existence).
 
 use openehr_am::v2_4::aom2::archetype::archetype::Archetype;
 use openehr_am::v2_4::aom2::archetype::authored_archetype::AuthoredArchetype;

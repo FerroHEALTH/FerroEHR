@@ -211,8 +211,8 @@ pub struct WebTemplateNode {
     #[serde(skip)]
     pub closed_attributes: Vec<WebTemplateClosedAttribute>,
 
-    /// The objects that share their container and their id with another, re-homed
-    /// on the parent when a wrapper is hoisted.
+    /// The objects that share their container and their id with another, by path,
+    /// re-homed on the parent when a wrapper is hoisted.
     #[serde(skip)]
     pub(crate) shared_ids: Vec<WebTemplateSharedId>,
 

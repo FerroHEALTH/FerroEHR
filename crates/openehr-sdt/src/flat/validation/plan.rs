@@ -199,7 +199,7 @@ impl NodeWalk {
         // A hoisted event may share its id with one that stays a node, or with one
         // the tree dropped, so the names are told apart over all of them.
         let paths: Vec<_> = constrained()
-            .chain(shared.iter().map(|(path, _)| path.as_slice()))
+            .chain(shared.iter().map(|(path, ..)| path.as_slice()))
             .collect();
         let step_names = rmpath::name_fallback_from_segments(paths.iter().copied());
 

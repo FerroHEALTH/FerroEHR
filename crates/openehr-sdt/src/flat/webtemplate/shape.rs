@@ -13,7 +13,7 @@ use crate::flat::validation::is_locatable;
 
 use super::constraint::{
     WebTemplateClosedAttribute, WebTemplateExistence, WebTemplateSharedId, WebTemplateSlot,
-    WebTemplateStructuralStub,
+    WebTemplateStructuralStub, keep_shared,
 };
 use super::model::{
     WebTemplateCardinality, WebTemplateInput, WebTemplateInputType, WebTemplateNode,
@@ -382,6 +382,7 @@ pub(super) fn compact(mut node: WebTemplateNode, depth: usize) -> Option<WebTemp
     node.card_all = hoisted.card_all;
     node.slots = hoisted.slots;
     node.closed_attributes = hoisted.closed_attributes;
+    keep_shared(&mut hoisted.shared_ids);
     node.shared_ids = hoisted.shared_ids;
     node.structural_stubs = hoisted.structural_stubs;
     // Recurse into the (post-hoist) children.

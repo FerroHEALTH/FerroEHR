@@ -846,17 +846,15 @@ fn closed_attributes(co: &CObject, node_path: &str) -> Vec<WebTemplateClosedAttr
         .collect()
 }
 
-/// The objects of `co` that share their container and their id with another.
+/// The objects of each container of `co`, by path. Those of one path are each
+/// asked for, so their lower bounds are added.
 fn shared_ids(co: &CObject, node_path: &str) -> Vec<WebTemplateSharedId> {
     let object = |attribute: &str, child: &CObject| {
         let id = object_archetype_node_id(child);
         let (least, most) = occurrences(object_occurrences(child));
         let name = name_constraint(child);
-        let shared = WebTemplateSharedId {
-            path: build_path(node_path, Some(attribute), &id, name.as_deref()),
-            occurrences: (least.unwrap_or(0).max(0), most),
-        };
-        (id, shared)
+        let path = build_path(node_path, Some(attribute), &id, name.as_deref());
+        (id, path, (least.unwrap_or(0).max(0), most))
     };
     inputs::attributes(co)
         .iter()
@@ -868,7 +866,8 @@ fn shared_ids(co: &CObject, node_path: &str) -> Vec<WebTemplateSharedId> {
             let objects = a.children.iter().filter(|child| {
                 !matches!(child, CObject::ArchetypeSlot(_) | CObject::ConstraintRef(_))
             });
-            constraint::shared_ids(objects.map(|c| object(&a.rm_attribute_name, c)).collect())
+            let objects = objects.map(|c| object(&a.rm_attribute_name, c)).collect();
+            constraint::shared_ids(objects, i32::saturating_add)
         })
         .collect()
 }

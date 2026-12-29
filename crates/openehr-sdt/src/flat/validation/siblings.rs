@@ -17,9 +17,9 @@ use crate::flat::rmpath;
 use crate::flat::webtemplate::constraint::{WebTemplateArchetypeSlot, WebTemplateClosedAttribute};
 use crate::flat::webtemplate::model::WebTemplateNode;
 
-/// An object that shares its container and its id with another, by its path
-/// relative to the Web Template node and its bounds.
-pub(super) type Shared = (Vec<PathSegment>, (i32, i32));
+/// The objects of one container at one path relative to the Web Template node:
+/// their bounds, and whether they are several.
+pub(super) type Shared = (Vec<PathSegment>, (i32, i32), bool);
 
 /// The objects below `node` that share their container and their id, those the
 /// Web Template has no node for among them.
@@ -28,7 +28,7 @@ pub(super) fn shared(node: &WebTemplateNode) -> Vec<Shared> {
     let relative = |path: &str| path.strip_prefix(own).map_or_default(rmpath::parse);
     node.shared_ids
         .iter()
-        .map(|object| (relative(&object.path), object.occurrences))
+        .map(|object| (relative(&object.path), object.occurrences, object.several))
         .collect()
 }
 
@@ -106,26 +106,22 @@ impl Siblings<'_> {
         }
     }
 
-    /// The least and most nodes the objects at `path` hold between them, each its
-    /// own (AOM 1.4 `master04-constraint_model_package.adoc` §occurrences);
-    /// `None` when fewer than two stand there.
+    /// The least and most nodes a container holds of the objects at `path`; `None`
+    /// when no container has several there.
+    ///
+    /// Two events folded away under one path leave a container each, which no path
+    /// tells apart, so the loosest bounds hold.
     pub(super) fn bounds(&self, path: &[PathSegment]) -> Option<(i32, i32)> {
-        let mut held = self
-            .shared
-            .iter()
-            .filter(|(own, _)| own == path)
-            .map(|(_, bounds)| *bounds);
-        let two = together(held.next()?, held.next()?);
-        Some(held.fold(two, together))
+        let here = || self.shared.iter().filter(|(own, ..)| own == path);
+        if !here().any(|(.., several)| *several) {
+            return None;
+        }
+        here()
+            .map(|(_, bounds, _)| *bounds)
+            .reduce(|(least, most), (other_least, other_most)| {
+                let unlimited = most == -1 || other_most == -1;
+                let most = if unlimited { -1 } else { most.max(other_most) };
+                (least.min(other_least), most)
+            })
     }
-}
-
-/// The sum of two occurrences, `-1` for no upper limit.
-fn together((least, most): (i32, i32), (other_least, other_most): (i32, i32)) -> (i32, i32) {
-    let most = if most == -1 || other_most == -1 {
-        -1
-    } else {
-        most.saturating_add(other_most)
-    };
-    (least.saturating_add(other_least), most)
 }
