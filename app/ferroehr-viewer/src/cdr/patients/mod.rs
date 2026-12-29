@@ -386,7 +386,7 @@ impl Cdr {
             if declares(person, subject)
                 && let Some(told) = self.related(credential, subject).await?
             {
-                return Ok((told, false));
+                return Ok::<_, CdrError>((told, false));
             }
             let found = self.others_queried(credential, ehr_id, person).await?;
             Ok((found, true))
