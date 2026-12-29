@@ -25,7 +25,7 @@ use serde::ser::{
 
 use super::elements::Place;
 use super::path::LogPath;
-use crate::access_log::view::{LogReader, Restrictions, names_one_object, subject_removals};
+use crate::access_log::view::{LogReader, Restrictions, subject_removals};
 use crate::aql::cell::Cell;
 use emit::{Emit, emitted};
 
@@ -35,8 +35,8 @@ pub enum Shown {
     /// The whole record, to a reviewer.
     Whole,
     /// The subject view of an entry, its accessor without the members the
-    /// restrictions name for its kind, for the reader, and whether its items each
-    /// name one object ([`LogReader::left_out`]).
+    /// restrictions name for its kind, for the reader, and whether it names its
+    /// objects ([`LogReader::left_out`]).
     Subject(Vec<&'static str>, LogReader, bool),
     /// Nothing: a tombstone, which the person is never served.
     Nothing,
@@ -51,7 +51,7 @@ impl Shown {
             (AccessLogRecord::AccessLogEntry(entry), reader) => Self::Subject(
                 restrictions.members(&entry.accessor.kind).collect(),
                 reader,
-                names_one_object(entry),
+                reader.names_objects(entry),
             ),
             (AccessLogRecord::AccessLogTombstone(_), _) => Self::Nothing,
         }
@@ -153,10 +153,10 @@ impl Reach<'_> {
     /// subject view removes them; empty for the whole record.
     fn removals(&self) -> Vec<&str> {
         match self.shown {
-            Shown::Subject(restricted, reader, one_object) => {
+            Shown::Subject(restricted, reader, named) => {
                 let at: Vec<&str> = self.at.iter().map(AsRef::as_ref).collect();
                 let mut removals = subject_removals(&at, restricted);
-                removals.extend_from_slice(reader.left_out(&at, *one_object));
+                removals.extend_from_slice(reader.left_out(&at, *named));
                 removals
             }
             Shown::Whole | Shown::Nothing => Vec::new(),

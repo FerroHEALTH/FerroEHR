@@ -220,22 +220,34 @@ pub async fn register(pool: &PgPool, ehr_id: EhrId) -> Result<Vec<AccessDelayRow
 }
 
 /// Every hold of the EHRs `ehr_ids`, oldest hold first, so a replay of them
-/// in order ends in the state each object is in now.
+/// in order ends in the state each object is in now, each with the
+/// CONTRIBUTIONs that committed or attested a version of its object while the
+/// hold is in force at `now`.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn holds_of(
     pool: &PgPool,
     ehr_ids: &[Uuid],
-) -> Result<Vec<AccessDelayRow>, StorageError> {
+    now: jiff::Timestamp,
+) -> Result<Vec<(AccessDelayRow, Vec<Uuid>)>, StorageError> {
     let rows = sqlx::query(
-        "SELECT id, ehr_id, vo_id, basis, withheld_at, withheld_until, released_at, note \
-         FROM access_delay WHERE ehr_id = ANY($1) ORDER BY withheld_at, id",
+        "SELECT d.id, d.ehr_id, d.vo_id, d.basis, d.withheld_at, d.withheld_until, \
+                d.released_at, d.note, \
+                CASE WHEN d.released_at IS NULL AND d.withheld_until > $2 THEN ARRAY( \
+                    SELECT v.contribution_id FROM version v WHERE v.vo_id = d.vo_id \
+                    UNION \
+                    SELECT a.contribution_id FROM vo_attestation a WHERE a.vo_id = d.vo_id) \
+                ELSE '{}'::uuid[] END AS contributions \
+         FROM access_delay d WHERE d.ehr_id = ANY($1) ORDER BY d.withheld_at, d.id",
     )
     .bind(ehr_ids)
+    .bind(jiff_sqlx::Timestamp::from(now))
     .fetch_all(&mut *acquire(pool).await?)
     .await?;
-    rows.iter().map(row_of).collect()
+    rows.iter()
+        .map(|row| Ok((row_of(row)?, row.try_get("contributions")?)))
+        .collect()
 }
 
 /// One register row as the two reads above select it.

@@ -39,6 +39,8 @@ use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 use openehr_rm::v1_2::data_types::text::dv_text::{DvText, DvTextData};
 
 use crate::access_log::search::LOG_RECORD;
+#[cfg(feature = "fhir")]
+use crate::access_log::view::LogReader;
 use crate::system_log::binding::{BindingCode, BindingRecord, Identified};
 use crate::system_log::event::{
     AccessDecision, AccessDomain, ActingMode, AuditEvent, EntryScope, EventActionCode,
@@ -495,6 +497,20 @@ fn item(event: &AuditEvent) -> Option<AccessedItem> {
                 EventActionCode::Read | EventActionCode::Execute
             ),
     })
+}
+
+/// Whether the record of `event` names its objects, so that its categories and
+/// origins are theirs, as [`LogReader::names_objects`] says of its entry for the
+/// person.
+#[cfg(feature = "fhir")]
+#[must_use]
+pub(crate) fn names_objects(event: &AuditEvent) -> bool {
+    let Some(id) = event.object_id.as_deref() else {
+        return false;
+    };
+    let classes = LogReader::DelayedPerson.object_classes();
+    ObjectVersionId::new(id).is_ok()
+        || rm_type(event.object).is_some_and(|class| classes.contains(&class))
 }
 
 /// The item a read of the object `id` of class `class` names, as [`entry_of`]

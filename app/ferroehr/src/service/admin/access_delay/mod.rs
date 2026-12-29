@@ -38,8 +38,9 @@ const REGISTER: &str = "access-delay";
 const EXPIRY: &str = "access-delay-expiry";
 /// The registers whose record of an act on one document names the document as
 /// `<register>:<vo>`, which would tell the person that it exists.
-const NAMING: [&str; 4] = [
+const NAMING: [&str; 5] = [
     REGISTER,
+    EXPIRY,
     marks::RESTRICTION,
     marks::RETENTION_HOLD,
     undone::REGISTER,
@@ -229,7 +230,8 @@ impl FerroEhrService {
     /// The ITI-81 retrieval of one person's own access trail (EHDS Art. 9):
     /// a record about a composition held from them (Art. 3(3)) is left out
     /// until the hold is released or expires, and then served with its
-    /// original time.
+    /// original time. Where the deployment may hold data so, no record shows what
+    /// sums up the objects of an access.
     ///
     /// # Errors
     /// `precondition_violation` when no local store is wired, or `exception`
@@ -245,6 +247,12 @@ impl FerroEhrService {
         let fault = |error| ServiceError::internal(crate::system_log::SEARCH_FAULT, error);
         let ehrs = audit_store.ehrs_of(filter).await.map_err(fault)?;
         let now = jiff::Timestamp::now();
+        // NOTE: EHDS Art. 3(3), decided by the register and never by a hold, whose begin and end a
+        // change of what the person is shown would tell.
+        let filter = &crate::system_log::store::AuditSearchFilter {
+            summaries_left_out: self.access_delay_enabled(),
+            ..filter.clone()
+        };
         match self.person_holds(&ehrs, now).await? {
             Some(holds) => audit_store.search_for_person(filter, &holds, now).await,
             None => audit_store.search(filter).await,
@@ -266,17 +274,17 @@ impl FerroEhrService {
             .iter()
             .filter_map(|ehr| uuid::Uuid::parse_str(ehr).ok())
             .collect();
-        let rows = access_delay::holds_of(&self.pool, &ids)
+        let rows = access_delay::holds_of(&self.pool, &ids, now)
             .await
             .map_err(ServiceError::Storage)?;
         if !rows
             .iter()
-            .any(|row| row.released_at.is_none() && row.withheld_until > now)
+            .any(|(row, _)| row.released_at.is_none() && row.withheld_until > now)
         {
             return Ok(None);
         }
         let mut holds = ehds_logging::withheld::Holds::default();
-        for row in &rows {
+        for (row, _) in &rows {
             // NOTE: EHDS Art. 3(3), the record of an act on the document tells the person that it
             // exists, as the hold's own does, so each is held with the document.
             let acts = NAMING.map(|register| format!("{register}:{}", row.vo_id));
@@ -287,6 +295,13 @@ impl FerroEhrService {
                         .release(&key, released)
                         .map_err(|e| ServiceError::internal("replay the access delays", e))?;
                 }
+            }
+        }
+        // NOTE: EHDS Art. 3(3), a CONTRIBUTION is held while one of its documents is. The rows name
+        // it for a hold in force alone, so the release of one document frees none of another.
+        for (row, contributions) in &rows {
+            for contribution in contributions {
+                holds.hold(contribution.to_string(), row.withheld_until);
             }
         }
         Ok(Some(holds))

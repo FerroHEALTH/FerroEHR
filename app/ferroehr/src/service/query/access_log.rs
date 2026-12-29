@@ -9,7 +9,8 @@
 //! representative read the entries of the EHR they are confined to and those
 //! that name their `PERSON`, which a person without an EHR reads alone, in the
 //! subject view, without those about data held from them under EHDS Art. 3(3)
-//! (`docs/law/eu/ehds/text.html`), and a representative without those about
+//! (`docs/law/eu/ehds/text.html`) and, where the deployment may hold data so, without
+//! what sums up the objects of an access; and a representative without those about
 //! what they may not read (`super::access_log_objects`); any other caller is refused. The log's
 //! access control is its own, so no clinical grant reaches it (the draft's
 //! recording rule 8). No openEHR spec governs AQL over the access log: our own
@@ -101,6 +102,13 @@ impl FerroEhrService {
             .known_standing(&request.log_standing, request.log_alone)
             .await?;
         let (reader, OwnLog { ehrs, person, .. }) = reader_of(&standing, &request.ehr_ids)?;
+        // NOTE: EHDS Art. 3(3), decided by the register and never by a hold, whose begin and end a
+        // change of what the person is shown would tell.
+        let reader = if reader == LogReader::Person && self.access_delay_enabled() {
+            LogReader::DelayedPerson
+        } else {
+            reader
+        };
         let log = self.access_log_store().map_err(Failure::analysis)?;
         if reader == LogReader::Reviewer {
             self.check_ehr_ids(&ehrs).await?;

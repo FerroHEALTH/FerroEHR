@@ -179,9 +179,8 @@ async fn commit(app: &Router, pool: &PgPool, ehr: &str) -> String {
     }
 }
 
-/// The `recorded` instants of the records naming `vo` in the trail of
-/// [`PATIENT`] as `user` reads it.
-async fn recorded(app: &Router, user: &str, vo: &str) -> Vec<String> {
+/// The records of the trail of [`PATIENT`] as `user` reads it.
+async fn trail(app: &Router, user: &str) -> Vec<Value> {
     let req = Request::get(common::full(&format!(
         "/fhir/r4/AuditEvent?date=ge2020-01-01&patient={PATIENT}&_count=1000"
     )))
@@ -193,15 +192,20 @@ async fn recorded(app: &Router, user: &str, vo: &str) -> Vec<String> {
     let bundle: Value = serde_json::from_str(&body).expect("searchset");
     bundle["entry"]
         .as_array()
-        .map_or_default(Vec::as_slice)
+        .into_iter()
+        .flatten()
+        .map(|entry| entry["resource"].clone())
+        .collect()
+}
+
+/// The `recorded` instants of the records naming `vo` in the trail of
+/// [`PATIENT`] as `user` reads it.
+async fn recorded(app: &Router, user: &str, vo: &str) -> Vec<String> {
+    trail(app, user)
+        .await
         .iter()
-        .filter(|entry| entry["resource"].to_string().contains(vo))
-        .map(|entry| {
-            entry["resource"]["recorded"]
-                .as_str()
-                .expect("recorded")
-                .to_owned()
-        })
+        .filter(|record| record.to_string().contains(vo))
+        .map(|record| record["recorded"].as_str().expect("recorded").to_owned())
         .collect()
 }
 
@@ -284,6 +288,11 @@ async fn act(app: &Router, pool: &PgPool, path: &str, body: &Value, resource: &s
         .unwrap();
     let (status, answer) = common::send_body(app, req).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{path}: {answer}");
+    stored(pool, resource).await;
+}
+
+/// Waits until a record of an access to `resource` is in the trail.
+async fn stored(pool: &PgPool, resource: &str) {
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
     loop {
         let stored: bool = sqlx::query_scalar(
@@ -359,4 +368,99 @@ async fn an_act_on_a_held_composition_is_not_told_to_the_person() {
             .is_empty(),
         "the release shows the record"
     );
+}
+
+/// The record of a CONTRIBUTION is in the person's trail once each document in
+/// it is theirs to read (EHDS Art. 3(3)).
+#[tokio::test]
+async fn the_record_of_a_contribution_waits_for_the_documents_in_it() {
+    let (_db, pool, app) = Box::pin(app()).await;
+    let ehr = ehr(&app).await;
+    let vo = commit(&app, &pool, &ehr).await;
+    let contribution: String = sqlx::query_scalar(
+        "SELECT contribution_id::text FROM clinical.version WHERE vo_id = $1::uuid",
+    )
+    .bind(&vo)
+    .fetch_one(&pool)
+    .await
+    .expect("the CONTRIBUTION of the commit");
+    let uri = format!("{BASE}/ehr/{ehr}/contribution/{contribution}");
+    let (status, body) = send(&app, "GET", &uri, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    stored(&pool, &contribution).await;
+
+    let controller = recorded(&app, "root", &contribution).await;
+    assert!(!controller.is_empty(), "the controller reads the record");
+    let person = recorded(&app, "portal", &contribution).await;
+    assert_eq!(person, Vec::<String>::new(), "before the release");
+
+    let release = format!("{EXT}/ehr/{ehr}/versioned_composition/{vo}/access-delay/release");
+    let (status, body) = send(&app, "POST", &release, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "release: {body}");
+    let person = recorded(&app, "portal", &contribution).await;
+    assert_eq!(person, controller, "after it, with the original times");
+}
+
+/// Where the delay may hold, the person's trail shows a query without its count
+/// and its categories, before a release and after it alike.
+#[tokio::test]
+async fn the_record_of_a_query_shows_the_person_no_summary_of_its_answer() {
+    let (_db, pool, app) = Box::pin(app()).await;
+    let ehr = ehr(&app).await;
+    let vo = commit(&app, &pool, &ehr).await;
+    let aql = urlencoding::encode("SELECT c FROM EHR e CONTAINS COMPOSITION c");
+    let uri = format!("{BASE}/query/aql?ehr_id={ehr}&q={aql}");
+    let (status, body) = send(&app, "GET", &uri, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let controller = loop {
+        let found = queries(&app, "root").await;
+        if !found.is_empty() {
+            break found;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "no record of the query"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    let summary = [
+        "\"delivered\"",
+        "\"ehds-category\"",
+        "\"ehds-retention-ends\"",
+    ];
+    for told in summary {
+        assert!(controller[0].contains(told), "{told}: {}", controller[0]);
+    }
+    let release = format!("{EXT}/ehr/{ehr}/versioned_composition/{vo}/access-delay/release");
+    let held = queries(&app, "portal").await;
+    let (status, body) = send(&app, "POST", &release, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "release: {body}");
+    let released = queries(&app, "portal").await;
+    assert_eq!(held, released, "the release changes nothing of it");
+    assert_eq!(held.len(), controller.len(), "the query itself is shown");
+    for told in summary {
+        assert!(!held[0].contains(told), "{told}: {}", held[0]);
+    }
+    let commit = trail(&app, "portal").await;
+    let commit = commit
+        .iter()
+        .map(Value::to_string)
+        .find(|record| record.contains(&vo));
+    let commit = commit.expect("the record of the document");
+    assert!(
+        commit.contains("\"ehds-category\""),
+        "its own categories: {commit}"
+    );
+}
+
+/// The records of queries of a clinician in the trail as `user` reads it, each as
+/// text.
+async fn queries(app: &Router, user: &str) -> Vec<String> {
+    trail(app, user)
+        .await
+        .iter()
+        .map(Value::to_string)
+        .filter(|record| record.contains("\"query_execute_adhoc_query"))
+        .collect()
 }

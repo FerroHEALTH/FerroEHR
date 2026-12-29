@@ -64,7 +64,9 @@ impl AuditStore {
         filter.carried.observe(&rows)?;
         let more = rows.len() > search_page::page_size(filter);
         rows.truncate(search_page::page_size(filter));
-        let documents = self.page_documents(&rows).await?;
+        let documents = self
+            .page_documents(&rows, filter.summaries_left_out)
+            .await?;
         Ok(AuditPage {
             total,
             documents,

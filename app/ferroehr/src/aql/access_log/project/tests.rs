@@ -57,6 +57,8 @@ const PATHS: [&str; 28] = [
     "l/query",
     "l/query/text_digest",
     "l/query/rows",
+    "l/outcome/delivered",
+    "l/retention/retain_until/value",
     "l/other_details/items/value",
 ];
 
@@ -116,7 +118,12 @@ proptest! {
             let record = record_of(entry);
             for text in PATHS {
                 let path = path(text);
-                for reader in [LogReader::Reviewer, LogReader::Person, LogReader::Representative] {
+                for reader in [
+                    LogReader::Reviewer,
+                    LogReader::Person,
+                    LogReader::DelayedPerson,
+                    LogReader::Representative,
+                ] {
                     let shown = Shown::of(&record, reader, &restrictions);
                     for at in places(&path) {
                         let typed = cell(&record, &path, &at, &shown).expect("the cell");
@@ -153,6 +160,7 @@ fn a_tombstone_shows_the_person_nothing() {
         for reader in [
             LogReader::Reviewer,
             LogReader::Person,
+            LogReader::DelayedPerson,
             LogReader::Representative,
         ] {
             let shown = Shown::of(&record, reader, &restrictions);

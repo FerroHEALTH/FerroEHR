@@ -360,14 +360,21 @@ entry, so a reviewer who does not know the EHR cannot find it.
   `reason` and `description` of a refusal, and the accessor members a
   [restriction](#restricting-the-subject-view-ehds-art-93) withholds. An entry about a composition held from the person under EHDS Art.
   3(3) is left out until the hold ends, as in the [subject-scoped ITI-81
-  read](audit.md#while-a-composition-is-held-from-the-person). A query scoped to any
+  read](audit.md#while-a-composition-is-held-from-the-person), and so is the entry of
+  a contribution that holds one. While [the access-delay
+  register](access-control.md#delayed-access-by-the-person-ehds-art-33) is on, an entry
+  that names its document or contribution shows the categories of it. An entry that
+  covers several documents without naming them, such as a query or an export, shows
+  who accessed, when and for which purpose, and no categories, origins or retention
+  date. No entry then shows how many rows or objects an access answered, whether or
+  not a composition is held at the time. A query scoped to any
   other EHR is refused, as every read of it is.
 - A **representative** reads the subject view under the directives of the record,
   as they read the record itself. The log leaves out, in every query and on every
   page: an entry that names an object or a contribution the directives keep from
   them, or one the store no longer holds; an entry about the `EHR_ACCESS`; and an
   access that was not granted and names no object. No entry shows them its
-  `authorisations`, the number of rows a query answered, or the categories and
+  `authorisations`, the number of rows or objects an access answered, or the categories and
   origins of an item that names no single object, such as a query's: each could
   tell that the record holds more than they may read. They do read who accessed
   what, when and for which purpose, an emergency access included (EHDS Art. 9(1)
