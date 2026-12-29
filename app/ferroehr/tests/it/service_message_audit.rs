@@ -14,6 +14,7 @@
 //! `extract`-class event, in the direction the operation ran, naming the EHR —
 //! and that the emission is gated on the audit configuration.
 
+use ferroehr::service::ehr::scope::Unscoped;
 use std::time::Duration;
 
 use sqlx::{PgPool, Row};
@@ -90,10 +91,16 @@ async fn export_and_import_each_record_one_directed_extract_event() {
 
     let ehr = seed_full_ehr(&source).await;
     let extract = {
-        let exported = source.export_ehr(ehr).await.expect("extract_ehrs");
+        let exported = source
+            .export_ehr(ehr, &Unscoped)
+            .await
+            .expect("extract_ehrs");
         openehr_its::json::from_canonical_value(&exported).expect("EXTRACT")
     };
-    target.import_ehr(None, extract).await.expect("import_ehr");
+    target
+        .import_ehr(None, extract, &Unscoped)
+        .await
+        .expect("import_ehr");
 
     assert_eq!(
         extract_events(&src_pool).await,
@@ -114,7 +121,7 @@ async fn an_export_without_audit_configured_records_nothing_and_still_succeeds()
     let (_db, pool, svc) = repository().await;
 
     let ehr = seed_full_ehr(&svc).await;
-    let exported = svc.export_ehr(ehr).await.expect("extract_ehrs");
+    let exported = svc.export_ehr(ehr, &Unscoped).await.expect("extract_ehrs");
     assert_eq!(
         exported["_type"], "EXTRACT",
         "the export itself is unaffected"
@@ -148,10 +155,16 @@ async fn the_extract_records_carry_the_categories_of_the_data() {
 
     let ehr = seed_full_ehr(&source).await;
     let extract = {
-        let exported = source.export_ehr(ehr).await.expect("extract_ehrs");
+        let exported = source
+            .export_ehr(ehr, &Unscoped)
+            .await
+            .expect("extract_ehrs");
         openehr_its::json::from_canonical_value(&exported).expect("EXTRACT")
     };
-    target.import_ehr(None, extract).await.expect("import_ehr");
+    target
+        .import_ehr(None, extract, &Unscoped)
+        .await
+        .expect("import_ehr");
 
     for (pool, direction) in [(&src_pool, "export"), (&dst_pool, "import")] {
         assert_eq!(extract_events(pool).await.len(), 1, "{direction}");

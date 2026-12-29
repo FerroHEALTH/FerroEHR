@@ -41,7 +41,7 @@ support verbatim storage**; only BASE Arch. Overview permits it ("can be used").
 - `RM/docs/ehr_extract/master02-requirements.adoc` §Archetypes and Terminology
   **L407-408**: "archetypes are not themselves included in Extracts, and have
   to be resolved separately" — the importer may not HAVE the definitions.
-- `AM/docs/Identification/master07-referencing.adoc` **L367**: "data imported
+- `BASE/docs/artefact_identification/master07-referencing.adoc` §Supporting Archetype-based Querying: "data imported
   from another site without the relevant template(s)" — spec explicitly
   contemplates templateless imported data.
 - `BASE/docs/architecture_overview/master10-archetypes.adoc`

@@ -30,10 +30,10 @@ const STORED_PATCH: &str = r"\.v[0-9]+\.[0-9]+\.([0-9]+)(-[^:]*)?$";
 /// An archetype id (BASE `base_types` master05 §Archetype Identifiers, or the
 /// AOM2 physical form) matches by subsumption: the data of every specialised
 /// archetype matches a query on its parent (BASE `architecture_overview`
-/// master10 §Design-time Relationships; AM master07 §Supporting
-/// Archetype-based Querying), within one major version and the id's own
-/// namespace ("A namespace is never a wildcard", BASE
-/// `artefact_identification` master07 §Referencing), at or after the release
+/// master10 §Design-time Relationships; `artefact_identification` master07
+/// §Supporting Archetype-based Querying), within one major version and the id's
+/// own namespace ("A namespace is never a wildcard", the same document
+/// §Referencing), at or after the release
 /// the query names. Specialisations come from the ADL 1.4 `concept-` naming
 /// convention for an ADL 1.4 id, served by `idx_node_hot_ehr_entry`, and from
 /// `lineage`, the stored specialisation graph ([`ArchetypeLineage`]).

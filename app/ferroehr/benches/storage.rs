@@ -34,6 +34,7 @@
               subscriber is installed)"
 )]
 
+use ferroehr::service::ehr::scope::Unscoped;
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -1031,7 +1032,7 @@ fn bench_import(
     let source = *corpus.ehrs.first().expect("the corpus holds an EHR");
     let target = *corpus.ehrs.last().expect("the corpus holds an EHR");
     let exported = rt
-        .block_on(svc.export_ehr(source))
+        .block_on(svc.export_ehr(source, &Unscoped))
         .expect("export the source EHR");
     let mut group = c.benchmark_group(GROUP);
     configure(&mut group);
@@ -1047,7 +1048,7 @@ fn bench_import(
                 rt.block_on(async {
                     let start = Instant::now();
                     for extract in extracts {
-                        svc.import_ehr_extract(target, extract)
+                        svc.import_ehr_extract(target, extract, &Unscoped)
                             .await
                             .expect("import the compositions");
                     }

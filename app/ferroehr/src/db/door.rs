@@ -27,7 +27,7 @@ pub(super) const PARTY_DOOR: &str = "party_door";
 
 /// The schema the clinical set creates beside its own: the two functions the
 /// party roles may run (`clinical/0009`, `clinical/0011`) and the one view they
-/// may read (`clinical/0037`).
+/// may read (`clinical/0036`).
 pub(super) const CLINICAL_DOOR: &str = "clinical_door";
 
 /// The first object of the door schema `$1` that is not one of its functions

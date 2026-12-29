@@ -31,6 +31,7 @@ use crate::access_eval::scope::{Item, Object};
 use crate::ids::{EhrId, VoId};
 use crate::storage::access_projection::Revision;
 use crate::storage::error::StorageError;
+use crate::storage::version_repo::read::StoredVersion;
 use crate::versioning::episode::EpisodeKey;
 
 /// What the evaluator reads of one versioned object.
@@ -89,47 +90,92 @@ impl HeadFacts {
         })
     }
 
-    /// Whether the running request may read the object.
+    /// Whether the object may leave the store for the running request.
     #[must_use]
     pub fn admitted(&self) -> bool {
         crate::access_eval::condition::admits(self.ehr_id, &self.revision, &self.item())
     }
 }
 
-/// Whether the running request may read the version `stored`, judged by its
-/// template, root archetype and origins and its object's last commit.
-#[must_use]
-pub fn admits_stored(stored: &crate::storage::version_repo::read::StoredVersion) -> bool {
+/// Whether the running request may read the version `stored`, judged by what its row
+/// states and when it was committed.
+fn admits_stored(stored: &StoredVersion) -> bool {
     let origins = stored.origins.as_ref().map(stamped);
     let item = Item::Object(Object {
         vo_id: stored.vo_id.0,
-        template: stored.template_id.as_deref(),
+        template: stored
+            .template_id
+            .as_deref()
+            .or(stored.head_template.as_deref().filter(|_| stored.latest)),
         archetype: stored.root_archetype.as_deref(),
         origins: origins.as_deref(),
-        recorded: stored.head_committed_at,
-        episodes: stored.head_episodes.as_deref(),
+        recorded: Some(stored.time_committed),
+        episodes: stored.head_episodes.as_deref().filter(|_| stored.latest),
     });
     crate::access_eval::condition::admits(stored.ehr_id, &stored.access_revision, &item)
 }
 
-/// Whether `stored` may be served to the current request.
+/// Whether the row of `stored` does not hold all it is judged by.
 ///
-/// The access evaluator admits it ([`admits_stored`]), and an object an EHDS
+/// A logical delete has it from the content before it, and the head row holds the episodes, and the
+/// template of a draft that states none, for the latest version alone.
+#[must_use]
+pub fn judged_apart(stored: &StoredVersion) -> bool {
+    let kept = stored.lifecycle_state != crate::versioning::lifecycle::state::DELETED
+        && (stored.latest
+            || (stored.head_episodes.is_none()
+                && (stored.template_id.is_some() || stored.kind != "COMPOSITION")));
+    !kept && judges_each_version(stored.ehr_id)
+}
+
+/// The versions among `stored` the running request may not read whose own rows do not
+/// hold what they are judged by, in one statement more; none, with no statement, when
+/// each row does.
+///
+/// # Errors
+/// [`StorageError`] when the store does not answer.
+pub async fn refused_apart(
+    pool: &sqlx::PgPool,
+    stored: &[StoredVersion],
+) -> Result<RefusedVersions, StorageError> {
+    let apart: Vec<VoId> = stored
+        .iter()
+        .filter(|stored| judged_apart(stored))
+        .map(|stored| stored.vo_id)
+        .collect();
+    if apart.is_empty() {
+        return Ok(RefusedVersions::default());
+    }
+    let mut conn = crate::db::acquire::acquire(pool).await?;
+    refused_versions(&mut conn, &apart).await
+}
+
+/// Whether `stored` may be served to the current request, `refused` holding what
+/// [`refused_apart`] answers for it.
+///
+/// The access evaluator admits it by what it states, and an object an EHDS
 /// Art. 3(3) delay withholds is absent to a patient-context request
 /// (`docs/law/eu/ehds/text.html`). No openEHR spec governs either: our own
 /// design/extension.
 #[must_use]
-pub fn visible(stored: &crate::storage::version_repo::read::StoredVersion) -> bool {
+pub fn visible(stored: &StoredVersion, refused: &RefusedVersions) -> bool {
     use crate::system_log::access_context::{access_delay_enforced, access_delay_enforced_on};
+    let admitted = if judged_apart(stored) {
+        !refused.at(stored.vo_id, stored.sys_version)
+    } else {
+        admits_stored(stored)
+    };
     let delayed = access_delay_enforced() || stored.ehr_id.is_some_and(access_delay_enforced_on);
-    admits_stored(stored) && (!stored.person_withheld || !delayed)
+    admitted && (!stored.person_withheld || !delayed)
 }
 
 /// The column `head_episodes!` selects.
 const EPISODES: &str = "access_episodes";
 
 /// The episodes `head_episodes!` selected into `row`, empty for a head placed
-/// in none; `None` when the statement did not select them.
+/// in none.
+///
+/// `None` when the statement did not select them.
 ///
 /// # Errors
 /// [`StorageError::Database`] when the column does not decode, and
@@ -306,16 +352,26 @@ pub async fn served_objects(
     Ok(served(&facts, &withheld))
 }
 
-/// The objects among `vo_ids` the store holds and the running request is not
-/// served ([`served_objects`]), each under the EHDS Art. 3(3) delay where it
-/// holds on the object's EHR.
+/// The objects among some named ones the running request is not served
+/// ([`unread_objects`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Unread {
+    /// The ones the store holds.
+    pub hidden: BTreeSet<VoId>,
+    /// The ones the store does not hold.
+    pub unknown: BTreeSet<VoId>,
+}
+
+/// The objects among `vo_ids` the running request is not served
+/// ([`served_objects`]), each under the EHDS Art. 3(3) delay where it holds on
+/// the object's EHR, and those the store does not hold.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-pub async fn hidden_objects(
+pub async fn unread_objects(
     conn: &mut sqlx::PgConnection,
     vo_ids: &[VoId],
-) -> Result<BTreeSet<VoId>, StorageError> {
+) -> Result<Unread, StorageError> {
     use crate::system_log::access_context::{AccessDelay, access_delay, access_delay_enforced_on};
     let delayed = access_delay() != AccessDelay::Off;
     let (facts, mut withheld) = facts_and_withheld(conn, vo_ids, delayed).await?;
@@ -324,12 +380,15 @@ pub async fn hidden_objects(
             withheld.remove(&facts.vo_id);
         }
     }
-    let served = served(&facts, &withheld);
-    Ok(facts
-        .iter()
-        .map(|facts| facts.vo_id)
-        .filter(|vo_id| !served.contains(vo_id))
-        .collect())
+    let held: BTreeSet<VoId> = facts.iter().map(|facts| facts.vo_id).collect();
+    Ok(Unread {
+        hidden: &held - &served(&facts, &withheld),
+        unknown: vo_ids
+            .iter()
+            .copied()
+            .filter(|vo_id| !held.contains(vo_id))
+            .collect(),
+    })
 }
 
 /// The facts of `vo_ids`, and which of them are withheld from the person when
@@ -365,7 +424,8 @@ fn served(facts: &[HeadFacts], withheld: &BTreeSet<VoId>) -> BTreeSet<VoId> {
 }
 
 /// The facts of every versioned object each of `contributions` committed a
-/// version of, as `(contribution, facts)` in contribution and object order.
+/// version of, and of that version where the head names another, as
+/// `(contribution, facts)` in contribution and object order.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -376,12 +436,12 @@ pub async fn of_contributions(
     macro_rules! contributions_sql {
         ($($facts:ident)?) => {
             concat!(
-                "SELECT c.contribution_id, h.vo_id, ",
+                "SELECT m.contribution_id, h.vo_id, ",
                 head_facts!($($facts)?),
-                " FROM (SELECT DISTINCT v.contribution_id, v.vo_id FROM version v \
-                   WHERE v.contribution_id = ANY($1)) c \
-                 JOIN vo_head h ON h.vo_id = c.vo_id \
-                 ORDER BY c.contribution_id, h.vo_id"
+                " FROM (SELECT v.contribution_id, v.vo_id, v.sys_version FROM version v \
+                   WHERE v.contribution_id = ANY($1)) m ",
+                judged_heads!(),
+                "ORDER BY m.contribution_id, h.vo_id"
             )
         };
     }
@@ -397,6 +457,126 @@ pub async fn of_contributions(
             Ok((
                 row.try_get("contribution_id")?,
                 HeadFacts::read(row, VoId(row.try_get("vo_id")?))?,
+            ))
+        })
+        .collect()
+}
+
+/// Whether the running request judges each version of an object of `ehr_id` by
+/// what the version states: a rule in force there reads the object.
+///
+/// An EHR the request has not judged is taken for one. No openEHR spec governs
+/// this: our own design.
+#[must_use]
+pub fn judges_each_version(ehr_id: Option<EhrId>) -> bool {
+    match (crate::access_eval::condition::current(), ehr_id) {
+        (Some(access), Some(ehr_id)) => access
+            .verdict(ehr_id)
+            .is_none_or(|verdict| verdict.item_dependent()),
+        _ => false,
+    }
+}
+
+/// The versions of some objects the running request may not read
+/// ([`refused_versions`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RefusedVersions {
+    /// Each by its object and its ordinal.
+    ordinals: BTreeSet<(VoId, i32)>,
+    /// Each by its object and the rest of its `OBJECT_VERSION_ID`.
+    tails: BTreeSet<(VoId, String)>,
+}
+
+impl RefusedVersions {
+    /// Whether the version of `vo_id` at `ordinal` is among them.
+    #[must_use]
+    pub fn at(&self, vo_id: VoId, ordinal: i32) -> bool {
+        self.ordinals.contains(&(vo_id, ordinal))
+    }
+
+    /// Whether the version of `vo_id` whose id ends with `tail`, its
+    /// `{creating_system_id}::{version_tree_id}`, is among them.
+    #[must_use]
+    pub fn named(&self, vo_id: VoId, tail: &str) -> bool {
+        self.tails.contains(&(vo_id, tail.to_owned()))
+    }
+}
+
+/// Whether the running request may not read the version of `vo_id` at `ordinal`, an
+/// object of `ehr_id`: nothing is read where no rule judges a version by itself.
+///
+/// It decides what a member of a CONTRIBUTION may name, so another member that
+/// wrote the object opens none of its versions.
+///
+/// # Errors
+/// As [`refused_versions`].
+pub async fn refuses_version(
+    conn: &mut sqlx::PgConnection,
+    ehr_id: Option<EhrId>,
+    (vo_id, ordinal): (VoId, i32),
+) -> Result<bool, StorageError> {
+    use crate::access_eval::condition::reads;
+    if !judges_each_version(ehr_id) {
+        return Ok(false);
+    }
+    let versions = version_facts(conn, &[vo_id]).await?;
+    Ok(versions.iter().any(|(at, _, facts)| {
+        *at == ordinal && !reads(facts.ehr_id, &facts.revision, &facts.item())
+    }))
+}
+
+/// The versions of `vo_ids` the running request may not read, each judged by
+/// what it states itself and by the latest version.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn refused_versions(
+    conn: &mut sqlx::PgConnection,
+    vo_ids: &[VoId],
+) -> Result<RefusedVersions, StorageError> {
+    let mut refused = RefusedVersions::default();
+    for (ordinal, tail, facts) in version_facts(conn, vo_ids).await? {
+        if !facts.admitted() {
+            refused.ordinals.insert((facts.vo_id, ordinal));
+            refused.tails.insert((facts.vo_id, tail));
+        }
+    }
+    Ok(refused)
+}
+
+/// What each version of `vo_ids` is judged by, with its ordinal and the rest of its
+/// `OBJECT_VERSION_ID`: what it states itself, and what the latest version does.
+async fn version_facts(
+    conn: &mut sqlx::PgConnection,
+    vo_ids: &[VoId],
+) -> Result<Vec<(i32, String, HeadFacts)>, StorageError> {
+    macro_rules! versions_sql {
+        ($($facts:ident)?) => {
+            concat!(
+                "SELECT m.vo_id AS member, m.sys_version AS member_ordinal, \
+                 m.creating_system_id || '::' || m.trunk_version::text \
+                 || CASE WHEN m.branch_number > 0 \
+                    THEN '.' || m.branch_number::text || '.' || m.branch_version::text \
+                    ELSE '' END AS member_tail, ",
+                head_facts!($($facts)?),
+                " FROM (SELECT v.vo_id, v.sys_version, v.creating_system_id, v.trunk_version, \
+                        v.branch_number, v.branch_version \
+                        FROM version v WHERE v.vo_id = ANY($1)) m ",
+                judged_heads!()
+            )
+        };
+    }
+    let ids: Vec<Uuid> = vo_ids.iter().map(|id| id.0).collect();
+    let rows = sqlx::query(with_episodes(versions_sql!(), versions_sql!(episodes)))
+        .bind(ids)
+        .fetch_all(&mut *conn)
+        .await?;
+    rows.iter()
+        .map(|row| {
+            Ok((
+                row.try_get("member_ordinal")?,
+                row.try_get("member_tail")?,
+                HeadFacts::read(row, row.try_get("member")?)?,
             ))
         })
         .collect()

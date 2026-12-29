@@ -42,6 +42,7 @@ use super::composition_reads::CompositionReads;
 use super::expr::col;
 use super::own_records::OwnRecords;
 use super::readers::{CareRelationships, EhrAccessReaders, PolicyParties};
+use super::stated::Read;
 use crate::access_eval::caseload::Caseload;
 use crate::access_eval::condition::AccessCondition;
 use crate::aql::ir::QueryDomain;
@@ -57,8 +58,9 @@ pub(super) struct Gates<'a> {
     /// The Art. 3(3) delay: an object withheld from the person contributes no
     /// row.
     person_withheld: bool,
-    /// Whether a demographic query leaves the policy parties out: no party
-    /// whose head carries the policy mark contributes a row. A clinical
+    /// Which parties a demographic query serves: a party whose head carries the
+    /// policy mark, or one that is not the confined caller's own, contributes
+    /// no row where this leaves it out. A clinical
     /// query reads no party, so it is [`PolicyParties::Served`] there.
     policy_parties: PolicyParties,
     /// The EHRs whose `EHR_ACCESS` objects contribute rows; `None` for a
@@ -150,10 +152,9 @@ impl<'a> Gates<'a> {
         }
     }
 
-    /// The predicates on the head row `h` of one versioned object, and on the
-    /// version row `version` of it where the query reads other versions than
-    /// the latest.
-    pub(super) fn on_head(self, h: &str, version: Option<&str>) -> Vec<Expr> {
+    /// The predicates on the head row `h` of one versioned object, of which the
+    /// query reads the version `read` names.
+    pub(super) fn on_head(self, h: &str, read: &Read) -> Vec<Expr> {
         let mut predicates = Vec::new();
         // NOTE: draft access control, ITS-REST Resources, Care Relationships, a care
         // relationship the request may not read is left out of every answer (#7205).
@@ -161,23 +162,50 @@ impl<'a> Gates<'a> {
             predicates.push(care_readable(care, h));
         }
         // NOTE: our own design, only an administrator reads any version of a marked party.
-        if self.policy_parties == PolicyParties::Hidden {
+        if self.policy_parties != PolicyParties::Served {
             predicates.push(col(h, VoHead::PolicyPartyAt).is_null());
+        }
+        // NOTE: our own design, a caller confined to one record reads no party but their own.
+        if let PolicyParties::Own(own) = self.policy_parties {
+            predicates.push(own.map_or_else(
+                || Expr::val(false),
+                |own| col(h, VoHead::VoId).eq(Expr::val(own)),
+            ));
         }
         // NOTE: master08 §Resource Scopes, our own design (#7406), a scope never widens access, so
         // an object of a template no `composition-` read scope admits contributes no row.
-        predicates.extend(
-            self.composition_reads
-                .and_then(|reads| reads.on_head(h, version)),
-        );
+        if let Some(reads) = self.composition_reads.filter(|reads| !reads.every()) {
+            predicates
+                .push(read.stated(h, &|h| reads.on_head(h).unwrap_or_else(|| Expr::val(true))));
+        }
         // NOTE: our own design (#5513), a row the access evaluator does not admit contributes none.
-        predicates.extend(self.access.and_then(|access| {
-            if self.named {
-                super::access::on_named_head(access, h)
+        if let Some(access) = self.access {
+            let on_head = |h: &str| {
+                if self.named {
+                    super::access::on_named_head(access, h)
+                } else {
+                    super::access::on_head(access, h)
+                }
+            };
+            if access.reads_content() {
+                // NOTE: our own design (#6074, #7607), the EHRs the condition bounds stay a
+                // plain condition, which the planner finds the head rows by.
+                let apart = !self.named && !matches!(read, Read::Latest);
+                if apart {
+                    predicates.extend(super::access::bounding(access, h));
+                }
+                predicates.push(read.judged(h, &|h| {
+                    if apart {
+                        super::access::verdict_on_head(access, h)
+                    } else {
+                        on_head(h)
+                    }
+                    .unwrap_or_else(|| Expr::val(true))
+                }));
             } else {
-                super::access::on_head(access, h)
+                predicates.extend(on_head(h));
             }
-        }));
+        }
         // NOTE: EHDS Art. 3(3), an object withheld from the person contributes no row.
         if self.person_withheld {
             let until = col(h, VoHead::PersonWithheldUntil);
@@ -191,7 +219,7 @@ impl<'a> Gates<'a> {
                     .clone()
                     .is_null()
                     .or(until.lte(Expr::cust("now()")))
-                    .or(Expr::exists(own_record(own, h)).not()),
+                    .or(Expr::exists(own_record(own, col(h, VoHead::EhrId))).not()),
             );
         }
         // NOTE: draft access control, Queries and the Caseload, a row of an EHR outside the
@@ -204,7 +232,7 @@ impl<'a> Gates<'a> {
             // NOTE: draft access control, Queries and the Caseload, `caseload_episodes`
             // narrows each EHR to the data of its episodes, the unplaced and the shared (#6415).
             if let Some(within) = &caseload.within {
-                predicates.push(super::access::item_pred(within, h));
+                predicates.push(read.judged(h, &|h| super::access::item_pred(within, h)));
             }
         }
         // NOTE: EHDS Art. 8, an EHR_ACCESS whose settings the caller may not read
@@ -238,7 +266,7 @@ impl<'a> Gates<'a> {
     /// which [`Self::on_ehr_id`] states, the restriction of processing on the
     /// object alone is left to judge (`unrestricted_status!`).
     pub(super) fn on_ehr_status_of(self, target: &Expr) -> Expr {
-        if !self.access.is_some_and(super::access::judges_objects) {
+        if !self.access.is_some_and(super::by_object::judges_objects) {
             return Expr::cust_with_exprs(unrestricted_status!("$1"), [target.clone()]);
         }
         let mut probe = sea_query::Query::select();
@@ -248,10 +276,26 @@ impl<'a> Gates<'a> {
             .and_where(col(STATUS, VoHead::EhrId).eq(target.clone()))
             .and_where(col(STATUS, VoHead::Kind).eq(Expr::val("EHR_STATUS")))
             .and_where(col(STATUS, VoHead::RestrictedAt).is_null());
-        for predicate in self.on_head(STATUS, None) {
+        for predicate in self.on_head(STATUS, &Read::Latest) {
             probe.and_where(predicate);
         }
         Expr::exists(probe)
+    }
+
+    /// Whether the request reads some objects of the EHR `target` and not others;
+    /// `None` when it does so of no EHR.
+    pub(super) fn judged_by_object(self, target: &Expr) -> Option<Expr> {
+        let narrowed = self.caseload.is_some_and(|c| c.within.is_some());
+        if self.person_withheld || narrowed {
+            return Some(Expr::val(true));
+        }
+        let by_verdict = self
+            .access
+            .and_then(|access| super::by_object::judged_by_object(access, target));
+        let own = self
+            .own_records
+            .map(|own| Expr::exists(own_record(own, target.clone())));
+        by_verdict.into_iter().chain(own).reduce(Expr::or)
     }
 
     /// The access evaluator's condition on the EHR id `target` of a
@@ -332,14 +376,13 @@ const STATUS: &str = "access_status";
 /// The alias of the `ehr` row an own-record probe reads.
 const OWN: &str = "own_record_ehr";
 
-/// The probe that finds the EHR of the head row `h` among the caller's own
-/// records `own`, by its `EHR_STATUS` subject reference.
-fn own_record(own: &OwnRecords, h: &str) -> sea_query::SelectStatement {
+/// The probe that finds the EHR `target` among the caller's own records `own`, by its `EHR_STATUS` subject reference.
+fn own_record(own: &OwnRecords, target: Expr) -> sea_query::SelectStatement {
     let mut probe = sea_query::Query::select();
     probe
         .expr(Expr::val(1))
         .from_as(Ehr::Table, super::expr::iden(OWN))
-        .and_where(col(OWN, Ehr::Id).eq(col(h, VoHead::EhrId)))
+        .and_where(col(OWN, Ehr::Id).eq(target))
         .and_where(
             Expr::tuple([col(OWN, Ehr::SubjectId), col(OWN, Ehr::SubjectNamespace)]).in_tuples(
                 own.subjects.iter().map(|(id, namespace)| {

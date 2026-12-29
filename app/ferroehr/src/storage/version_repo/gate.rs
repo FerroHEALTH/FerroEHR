@@ -134,8 +134,8 @@ pub struct Target {
     /// holds no content.
     pub content: Option<ServedContent>,
     /// The template of the version [`Ask::addressed`] names, in whichever
-    /// EHR it lives ([`Shape::Delete`]); `None` when no such version exists
-    /// or it names no template.
+    /// EHR it lives ([`Shape::Delete`]), or the last one stated before it; `None`
+    /// when no such version exists or none is stated.
     pub addressed_template: Option<String>,
 }
 
@@ -329,8 +329,10 @@ fn tip_join(sql: &mut SqlText, targets: &SqlText) {
 fn addressed(shape: Shape) -> &'static str {
     if shape == Shape::Delete {
         concat!(
-            ", (SELECT a.template_id FROM version a WHERE a.vo_id = t.vo_id ",
-            "   AND a.trunk_version = $3 AND a.branch_number = $4 AND a.branch_version = $5) ",
+            ", (SELECT CASE WHEN c.body IS NOT NULL THEN ",
+            stated_template!(),
+            " END FROM version c WHERE c.vo_id = t.vo_id ",
+            "   AND c.trunk_version = $3 AND c.branch_number = $4 AND c.branch_version = $5) ",
             "  AS addressed_template"
         )
     } else {

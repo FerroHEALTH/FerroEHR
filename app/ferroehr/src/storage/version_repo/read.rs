@@ -30,7 +30,9 @@ use uuid::Uuid;
 
 use crate::db::acquire::acquire;
 use crate::ids::{EhrId, VoId};
-use crate::storage::access_facts::{Statements, visible, with_episodes};
+use crate::storage::access_facts::{
+    RefusedVersions, Statements, judged_apart, refused_apart, visible, with_episodes,
+};
 use crate::storage::ehr_repo::RecordNotices;
 use crate::storage::error::StorageError;
 use crate::storage::stored_text::{StoredText, body_of};
@@ -123,9 +125,11 @@ pub struct StoredVersion {
     /// processing (`docs/law/eu/gdpr/text.html`), so the seam a stored body
     /// leaves storage through refuses a marked object. Our own design.
     pub restricted_at: Option<jiff::Timestamp>,
-    /// The commit instant of the object's latest version (`vo_head.committed_at`),
-    /// the commit time the access evaluator judges a `recorded` data scope by.
-    pub head_committed_at: Option<jiff::Timestamp>,
+    /// Whether this is the object's latest version, the one its head row names.
+    pub latest: bool,
+    /// The template the object's latest version is judged by, when this version
+    /// states none; `None` beside one that does.
+    pub head_template: Option<String>,
     /// The episodes the object's latest version is placed in, empty when none;
     /// `None` when the read did not select them.
     pub head_episodes: Option<Vec<crate::versioning::episode::EpisodeKey>>,
@@ -157,14 +161,17 @@ pub struct StoredVersion {
 }
 
 /// The versions `rows` hold that the running request may see.
-fn served(rows: Vec<PgRow>) -> Result<Vec<StoredVersion>, StorageError> {
-    rows.into_iter()
+async fn served(pool: &PgPool, rows: Vec<PgRow>) -> Result<Vec<StoredVersion>, StorageError> {
+    let mut stored = rows
+        .into_iter()
         .map(|row| {
             let vo_id: VoId = row.try_get("vo_id")?;
             stored_version(vo_id, &row)
         })
-        .filter(|decoded| decoded.as_ref().map_or(true, visible))
-        .collect()
+        .collect::<Result<Vec<_>, _>>()?;
+    let refused = refused_apart(pool, &stored).await?;
+    stored.retain(|stored| visible(stored, &refused));
+    Ok(stored)
 }
 
 // ── the rendered statements ──────────────────────────────────────────────────
@@ -367,9 +374,8 @@ fn stored_version_fields(
         restricted_at: row
             .try_get::<Option<jiff_sqlx::Timestamp>, _>("restricted_at")?
             .map(jiff_sqlx::Timestamp::to_jiff),
-        head_committed_at: row
-            .try_get::<Option<jiff_sqlx::Timestamp>, _>("head_committed_at")?
-            .map(jiff_sqlx::Timestamp::to_jiff),
+        latest: row.try_get("latest")?,
+        head_template: row.try_get("head_template")?,
         head_episodes: crate::storage::access_facts::episodes(row)?,
         person_withheld: row.try_get("person_withheld")?,
         notices: RecordNotices::default(),
@@ -493,7 +499,7 @@ pub async fn read_currents(
         .bind(&ids)
         .fetch_all(&mut *acquire(pool).await?)
         .await?;
-    served(rows)
+    served(pool, rows).await
 }
 
 /// Read a SET of specific versions in ONE statement.
@@ -536,7 +542,7 @@ pub async fn read_versions_by_tree(
     .bind(&branch_versions)
     .fetch_all(&mut *acquire(pool).await?)
     .await?;
-    served(rows)
+    served(pool, rows).await
 }
 
 point_reads! {
@@ -715,7 +721,12 @@ pub async fn read_one(
         Body::Text => stored_version_raw(vo_id, row)?,
     };
     stored.notices = notices;
-    Ok(Some(stored).filter(visible))
+    let refused = if judged_apart(&stored) {
+        Box::pin(refused_apart(pool, std::slice::from_ref(&stored))).await?
+    } else {
+        RefusedVersions::default()
+    };
+    Ok(visible(&stored, &refused).then_some(stored))
 }
 
 /// The stored canonical body BYTES of one version, across both storage tiers

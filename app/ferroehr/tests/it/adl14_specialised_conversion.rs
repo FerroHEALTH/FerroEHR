@@ -10,6 +10,7 @@
 //! §Differential and Flat Forms; AOM2 VTSD), so the conversion is reduced
 //! against the conversion of the stored parent.
 
+use ferroehr::service::ehr::scope::Unscoped;
 use std::path::Path;
 
 use ferroehr::error::ServiceError;
@@ -28,7 +29,7 @@ fn ckm(name: &str) -> String {
 /// Uploads `name`, converts it and stores the conversion.
 async fn convert_and_store(svc: &FerroEhrService, name: &str) -> Result<String, ServiceError> {
     let id = svc
-        .upload_archetype(ckm(name))
+        .upload_archetype(ckm(name), &Unscoped)
         .await
         .unwrap_or_else(|e| panic!("upload {name}: {e:?}"));
     let conversion = svc.adl14_convert_to_adl2(id).await?;
@@ -51,7 +52,7 @@ async fn a_specialised_14_archetype_stores_as_its_differential_conversion() {
 async fn a_specialised_14_archetype_without_its_parent_is_refused() {
     let (_db, svc) = crate::fixtures::service().await;
     let id = svc
-        .upload_archetype(ckm(CHILD))
+        .upload_archetype(ckm(CHILD), &Unscoped)
         .await
         .expect("the specialised archetype uploads");
     match svc.adl14_convert_to_adl2(id).await {

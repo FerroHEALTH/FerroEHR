@@ -43,7 +43,7 @@ HS_SYSTEMS="lab-system hie-member hie-outside access-service hospital-scim"
 HS_USER_SCOPE="openid user/composition-*.cruds user/aql-*.cruds user/template-*.r __ferroehr.platform"
 # shellcheck disable=SC2034 # read by hospital.sh
 HS_SYSTEM_SCOPE="system/composition-*.cruds system/aql-*.cruds system/template-*.r"
-HS_PATIENT_SCOPE="openid launch/patient patient/composition-*.crs patient/aql-*.rs"
+HS_PATIENT_SCOPE="openid launch/patient patient/composition-*.crus patient/aql-*.rs"
 # The scopes an app that registered itself may hold.
 HS_SELF_SCOPE="openid launch/patient patient/composition-*.rs"
 
@@ -125,7 +125,7 @@ TOML
     cat <<TOML
 [[ferrosmart.role]]
 name = "PATIENT"
-scopes = ["patient/composition-*.crs", "patient/aql-*.rs"]
+scopes = ["patient/composition-*.crus", "patient/aql-*.rs"]
 TOML
   } > "$(hs_dir)/ferrosmart.toml"
 }
@@ -140,7 +140,7 @@ hs_documents() {
     client_name: "Hospital app",
     token_endpoint_auth_method: "none",
     redirect_uris: [$redirect],
-    scope: "openid launch launch/patient user/composition-*.cruds user/aql-*.cruds user/template-*.r patient/composition-*.crs patient/aql-*.rs patient/composition-*.rs patient/composition-*.r __ferroehr.platform",
+    scope: "openid launch launch/patient user/composition-*.cruds user/aql-*.cruds user/template-*.r patient/composition-*.crus patient/aql-*.rs patient/composition-*.rs patient/composition-*.r __ferroehr.platform",
     grant_types: ["authorization_code"],
     resources: [$base]
   }' > "$dir/$HS_APP.json"

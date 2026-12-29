@@ -151,11 +151,116 @@ macro_rules! head_facts {
     };
 }
 
-/// The select-list item that reads the episodes of the `vo_head` row aliased
-/// `h`, for a read that selects them ([`crate::access_eval::episodes`]).
+/// The select-list item that reads the episodes the object of the `vo_head` row
+/// aliased `h` is judged by, for a read that selects them
+/// ([`crate::access_eval::episodes`]).
 macro_rules! head_episodes {
     () => {
-        "h.episodes AS access_episodes, "
+        concat!(
+            or_last_stated!("h.episodes", stated_episodes!()),
+            " AS access_episodes, "
+        )
+    };
+}
+
+/// `$held`, a column of the `vo_head` row aliased `h`, or for a logically deleted
+/// object, whose head holds none, `$stated` of the last version `c` with content,
+/// which is what the object is judged by (RM common master06 §Logical Deletion).
+macro_rules! or_last_stated {
+    ($held:literal, $stated:expr) => {
+        concat!(
+            "CASE WHEN h.lifecycle_state = '523' THEN (SELECT ",
+            $stated,
+            " FROM version c WHERE c.tier = h.tier AND c.vo_id = h.vo_id ",
+            "AND c.body IS NOT NULL ORDER BY c.sys_version DESC LIMIT 1) ELSE ",
+            $held,
+            " END"
+        )
+    };
+}
+
+/// The `archetype_node_id` of the root node of the version aliased `c`.
+macro_rules! stated_archetype {
+    () => {
+        concat!(
+            "(SELECT COALESCE(n.data->>'archetype_node_id', ",
+            "ext.node_archetype_node_id(n.archetype, n.rm_version)) FROM node n ",
+            "WHERE n.tier = c.tier AND n.vo_id = c.vo_id AND n.sys_version = c.content_key ",
+            "AND n.num = 0)"
+        )
+    };
+}
+
+/// The template of the version aliased `c`, or for one that states none, as a draft
+/// may (RM common master06 §Incomplete Content), the last one stated before it.
+macro_rules! stated_template {
+    () => {
+        "COALESCE(c.template_id, (SELECT p.template_id FROM version p WHERE p.tier = c.tier \
+         AND p.vo_id = c.vo_id AND p.sys_version < c.sys_version AND p.template_id IS NOT NULL \
+         ORDER BY p.sys_version DESC LIMIT 1))"
+    };
+}
+
+/// The episodes of care the content of the version aliased `c` names, as the head row
+/// keeps those of the latest version ([`crate::versioning::episode::stored`]), `NULL`
+/// when it names none.
+///
+/// The commit writes them to the head row alone, so those of another version are read
+/// off its `ELEMENT` rows below `other_context`, each `DV_IDENTIFIER` as
+/// [`crate::versioning::episode::EpisodeKey`] digests it.
+macro_rules! stated_episodes {
+    () => {
+        "NULLIF(ARRAY(SELECT DISTINCT sha256(convert_to(n.data #>> '{value,issuer}', 'UTF8') \
+         || decode('00', 'hex') || convert_to(n.data #>> '{value,id}', 'UTF8')) \
+         FROM node n WHERE n.tier = c.tier AND n.vo_id = c.vo_id \
+         AND n.sys_version = c.content_key AND n.rm_type = 'ELEMENT' \
+         AND n.name_code = 'episode' AND n.name_terminology = 'openehr_access' \
+         AND n.data #>> '{value,_type}' = 'DV_IDENTIFIER' \
+         AND btrim(n.data #>> '{value,issuer}') <> '' AND btrim(n.data #>> '{value,id}') <> '' \
+         AND EXISTS (SELECT 1 FROM node o WHERE o.tier = n.tier AND o.vo_id = n.vo_id \
+         AND o.sys_version = n.sys_version AND o.path = 'other_context.' \
+         AND n.num BETWEEN o.num AND o.num_cap) ORDER BY 1), '{}'::bytea[])"
+    };
+}
+
+/// The join of the rows a member `m`, a version named by `vo_id` and `sys_version`,
+/// is judged by, as head rows aliased `h`: the head of its object, and what the
+/// version itself states, or the last content before it, where the head names
+/// another version. A member is served when each of its rows is admitted.
+macro_rules! judged_heads {
+    () => {
+        concat!(
+            "JOIN LATERAL (SELECT k.vo_id, k.ehr_id, k.tier, k.lifecycle_state, ",
+            "k.template_id, k.root_archetype, k.committed_at, k.episodes, k.person_withheld_until, ",
+            "k.trunk_head_sys_version FROM vo_head k WHERE k.vo_id = m.vo_id ",
+            "UNION ALL SELECT k.vo_id, k.ehr_id, k.tier, '532', ",
+            stated_template!(),
+            ", ",
+            stated_archetype!(),
+            ", c.committed_at, ",
+            stated_episodes!(),
+            ", k.person_withheld_until, c.sys_version ",
+            "FROM vo_head k JOIN LATERAL (SELECT c.tier, c.vo_id, c.sys_version, ",
+            "c.content_key, c.template_id, c.committed_at FROM version c WHERE c.tier = k.tier ",
+            "AND c.vo_id = k.vo_id AND c.sys_version <= m.sys_version AND c.body IS NOT NULL ",
+            "ORDER BY c.sys_version DESC LIMIT 1) c ON true WHERE k.vo_id = m.vo_id ",
+            "AND c.sys_version <> k.trunk_head_sys_version) h ON true "
+        )
+    };
+}
+
+/// The commit time, the template and the root archetype the object of the `vo_head`
+/// row aliased `h` is judged by.
+macro_rules! head_content {
+    () => {
+        concat!(
+            or_last_stated!("h.committed_at", "c.committed_at"),
+            " AS access_recorded, ",
+            or_last_stated!("h.template_id", stated_template!()),
+            " AS access_template, ",
+            or_last_stated!("h.root_archetype", stated_archetype!()),
+            " AS access_archetype, "
+        )
     };
 }
 
@@ -172,11 +277,14 @@ macro_rules! record_notices {
 macro_rules! head_object_facts {
     () => {
         concat!(
-            "h.ehr_id AS access_ehr_id, h.template_id AS access_template, ",
-            "h.committed_at AS access_recorded, ",
-            "(SELECT t.origins FROM version t WHERE t.tier = h.tier AND t.vo_id = h.vo_id ",
-            "AND t.sys_version = h.trunk_head_sys_version) AS access_origins, ",
-            "h.root_archetype AS access_archetype, "
+            "h.ehr_id AS access_ehr_id, ",
+            head_content!(),
+            or_last_stated!(
+                "(SELECT t.origins FROM version t WHERE t.tier = h.tier AND t.vo_id = h.vo_id \
+                 AND t.sys_version = h.trunk_head_sys_version)",
+                "c.origins"
+            ),
+            " AS access_origins, "
         )
     };
 }
@@ -204,6 +312,8 @@ macro_rules! at_or_before {
         )
     };
 }
+
+pub(crate) use {stated_archetype, stated_episodes, stated_template};
 
 pub mod access_care;
 pub mod access_delay;

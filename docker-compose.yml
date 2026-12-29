@@ -139,7 +139,7 @@ services:
   # pinned PostgreSQL image for its `openssl`, with no network, and discards
   # the CA's key, so nothing can sign another certificate under it.
   db-tls:
-    image: postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
+    image: postgres:19.0@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
     entrypoint: ["sh", "/db-tls.sh"]
     network_mode: none
     environment:
@@ -393,7 +393,7 @@ services:
   # are part of it, and a `pg_dump --schema` leaves extensions out.
   ferropix-backup:
     profiles: [backup]
-    image: postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
+    image: postgres:19.0@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
     depends_on:
       ferropix-postgres:
         condition: service_healthy
@@ -426,7 +426,7 @@ services:
   # FERROEHR_BACKUP_USER.
   ferropix-backup-key:
     profiles: [backup]
-    image: postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
+    image: postgres:19.0@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
     depends_on:
       ferropix-key:
         condition: service_completed_successfully
@@ -508,7 +508,7 @@ services:
   # The sealing key of FerroPIX's identifier columns, the base64 of 32 random
   # bytes, written once into its own volume, so this file carries no key.
   ferropix-key:
-    image: postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
+    image: postgres:19.0@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
     entrypoint: ["sh", "-c", "umask 077; [ -s /key/data-key ] || head -c 32 /dev/urandom | base64 > /key/data-key; chown 65532:65532 /key/data-key"]
     volumes:
       - ferropix-key:/key
@@ -523,7 +523,7 @@ services:
   # boot gate requires. The password is a quickstart default on a database that
   # publishes no port.
   ferropix-postgres:
-    image: postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
+    image: postgres:19.0@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
     environment:
       POSTGRES_DB: ferropix
       POSTGRES_PASSWORD: ${FERROPIX_POSTGRES_PASSWORD:-postgres}

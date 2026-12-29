@@ -69,6 +69,8 @@ macro_rules! delete_ehrs {
               q AS (DELETE FROM version_notice q USING version v, e \
                  WHERE v.ehr_id = e.id AND q.vo_id = v.vo_id \
                  AND q.sys_version = v.sys_version), \
+              l AS (DELETE FROM version_without_template l USING vo_head h, e \
+                 WHERE h.ehr_id = e.id AND l.vo_id = h.vo_id), \
               w AS (DELETE FROM event_outbox_withheld w USING e WHERE w.ehr_id = e.id), \
               u AS (DELETE FROM undone_merge_decision u USING e WHERE u.ehr_id = e.id), \
               x AS (DELETE FROM ehr x USING e WHERE x.id = e.id RETURNING x.id), \

@@ -1,0 +1,1 @@
+- The server answers `/health/liveness` from the start of its boot, also while it applies migrations and brings the store to the new release, so a startup probe does not end a long first start. `/health` and `/health/readiness` answer `503` until the boot is done, and so does every other route.

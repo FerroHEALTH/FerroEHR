@@ -49,6 +49,7 @@ pub mod upkeep;
 
 pub mod content;
 pub(crate) mod contribution;
+mod contribution_scope;
 mod contribution_set;
 pub(crate) mod datetime;
 pub mod list;

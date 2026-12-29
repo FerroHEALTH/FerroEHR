@@ -46,6 +46,12 @@ Not every selector the Reference Model allows is supported: search criteria and
 some commit-time intervals are refused explicitly rather than silently ignored,
 so an export never quietly returns a different set than you asked for.
 
+**Parties.** The extract carries the parties its content refers to only for a caller
+who may read the DEMOGRAPHIC API. For any other caller it names each of them in an
+item with `is_masked` true, so the receiver sees that something was left out. A person
+who exports their own record gets their own `PERSON`. An import stores a party only for a
+caller who may commit it on its own route.
+
 ## Importing and cloning across systems
 
 Import is the inverse, and it is where openEHR's distributed version identity
@@ -111,6 +117,8 @@ that uses one this CDR does not hold is refused and reported.
 **Importing into an existing EHR** merges an extract's versions into an EHR that
 is already there, following the openEHR change-control copying rules. The
 extract's content items become new versions of that EHR's versioned objects.
+It meets the restriction of processing, the active status, the settings and the access
+rules a commit into that EHR meets.
 
 Together these are the mechanism behind cross-system migration: export from the
 source, import into the destination, and the destination's history faithfully

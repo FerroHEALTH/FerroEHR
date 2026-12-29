@@ -19,7 +19,7 @@ use sea_query::extension::postgres::PgFunc;
 use sea_query::{Expr, ExprTrait};
 
 use super::expr::col;
-use crate::db::iden::{VersionRow, VoHead};
+use crate::db::iden::VoHead;
 
 /// The templates a query's caller reads COMPOSITIONs of.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -80,20 +80,12 @@ impl CompositionReads {
 
     /// The predicate on the head row `h`: a COMPOSITION of a template read,
     /// and no other kind of object; `None` when every template is read.
-    ///
-    /// The template is that of the version row `version`, where the query reads
-    /// other versions than the latest: an update may name another template (RM
-    /// ehr `versioned_composition.adoc` fixes none), and a scope covers the
-    /// compositions "of a given template". Without one it is the head's.
-    pub(super) fn on_head(&self, h: &str, version: Option<&str>) -> Option<Expr> {
+    pub(super) fn on_head(&self, h: &str) -> Option<Expr> {
         let Self::Matching(templates) = self else {
             return None;
         };
         let Templates { exact, patterns } = &**templates;
-        let template = version.map_or_else(
-            || col(h, VoHead::TemplateId),
-            |version| col(version, VersionRow::TemplateId),
-        );
+        let template = col(h, VoHead::TemplateId);
         let mut matched = Vec::new();
         if !exact.is_empty() {
             matched.push(

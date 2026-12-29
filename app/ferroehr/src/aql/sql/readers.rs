@@ -53,12 +53,14 @@ impl EhrAccessReaders {
     }
 }
 
-/// Whether a demographic query serves the policy parties
-/// ([`crate::party_binding::policy`]).
+/// Which parties a demographic query serves: whether the policy parties
+/// ([`crate::party_binding::policy`]) are among them, and whether the caller
+/// reads any party but their own.
 ///
 /// The service decides it per request: only an administrator reads a policy
 /// party, through the Demographic API (`party_binding::protect::check_read`)
-/// and through AQL alike. No openEHR spec governs who reads a party, and
+/// and through AQL alike, and a caller confined to one record reads the party
+/// their login is bound to. No openEHR spec governs who reads a party, and
 /// QUERY master03 §FROM gives semantics to the clinical repository only: our
 /// own design.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,15 +72,27 @@ pub enum PolicyParties {
     /// version ([`crate::party_binding::policy_mark`]): its head row carries
     /// the mark (`vo_head.policy_party_at`) the commit of such a version sets.
     Hidden,
+    /// The query serves this party alone, as [`Self::Hidden`] serves it, and
+    /// none when the login is bound to no party of this store.
+    Own(Option<uuid::Uuid>),
 }
 
 impl PolicyParties {
-    /// What the running request reads under `mapping`: the policy parties
-    /// are hidden when the mapping recognises them and the request is no
+    /// What the running request reads under `mapping`: a confined caller's
+    /// ([`crate::access_eval::procedure::Caller::confined`]) reads their own
+    /// party, whatever the gate before it decided; else the policy parties are
+    /// hidden when the mapping recognises them and the request is no
     /// administrator's (`party_binding::protect::administrator`).
     #[must_use]
     pub fn of_request(mapping: &crate::party_binding::BindingMapping) -> Self {
-        if mapping.names_policy() && !crate::party_binding::protect::administrator(mapping) {
+        if let Some(access) = crate::access_eval::condition::current()
+            && access.caller().confined()
+        {
+            // NOTE: our own design, the binding names a party of this store by its container, and
+            // an id that is no UUID names none, so the caller has no own party here.
+            let own = access.caller().party.as_deref();
+            Self::Own(own.and_then(|party| party.parse().ok()))
+        } else if mapping.names_policy() && !crate::party_binding::protect::administrator(mapping) {
             Self::Hidden
         } else {
             Self::Served

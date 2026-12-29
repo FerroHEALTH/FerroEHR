@@ -300,7 +300,7 @@ below is relative to it:
 
 | Route | What it does |
 |---|---|
-| `GET|POST /definition/archetype/adl1.4` | List the stored ADL 1.4 archetype ids; upload one as `text/plain` ADL source |
+| `GET|POST /definition/archetype/adl1.4` | List the stored ADL 1.4 archetype ids; upload one as `text/plain` ADL source. An upload replaces the archetype of the same id, which a SMART token needs `template-*.cu` for |
 | `GET /definition/archetype/adl1.4/{archetype_id}` | Retrieve the stored source verbatim |
 | `GET|POST /definition/archetype/adl2` | List the stored ADL 2 archetypes; upload one as `text/plain` ADL source |
 | `GET /definition/archetype/adl2/{archetype_id}` | Retrieve the stored source verbatim |
@@ -609,7 +609,7 @@ node's canonical JSON verbatim under the `|raw` suffix:
 ```json
 {
   "vital_signs/blood_pressure/any_event:0/systolic|raw": {
-    "_type": "DV_QUANTITY", "magnitude": 120, "unit": "mm[Hg]"
+    "_type": "DV_QUANTITY", "magnitude": 120, "units": "mm[Hg]"
   }
 }
 ```

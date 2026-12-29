@@ -915,7 +915,7 @@ async fn the_revisions_view_opens_nothing_else_to_any_role() {
     // The store as the release before left it, then the migration once more.
     for undo in [
         "DROP VIEW clinical_door.policy_revisions",
-        "DELETE FROM clinical._sqlx_migrations WHERE version = 37",
+        "DELETE FROM clinical._sqlx_migrations WHERE version = 36",
     ] {
         sqlx::query(undo)
             .execute(&pool)

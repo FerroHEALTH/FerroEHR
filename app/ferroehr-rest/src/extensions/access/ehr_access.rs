@@ -251,7 +251,8 @@ enum Addressed {
     /// The single EHR a query or an import names outside its path, raw, if
     /// any (ITS-REST `query/Request.md` §About the `ehr_id` parameter).
     Scope(Option<String>),
-    /// The operation reaches EHR data and names no EHR: an EHR create.
+    /// The operation reaches EHR data and names no EHR: an EHR create, and a
+    /// cohort query, whose body names a population.
     None,
 }
 
@@ -268,6 +269,9 @@ fn searches(op: &str) -> bool {
 fn addressed(op: &str, parts: &RequestParts) -> Result<Addressed, ApiError> {
     let query_scope = || query_param(parts.query.as_deref(), "ehr_id");
     Ok(match op {
+        // NOTE: our own design, no openEHR spec governs a cohort query: its body selects the
+        // population it runs over.
+        COHORT => Addressed::None,
         _ if searches(op) => Addressed::Scope(query_scope()?.or_else(|| {
             parts
                 .headers
@@ -287,7 +291,8 @@ fn addressed(op: &str, parts: &RequestParts) -> Result<Addressed, ApiError> {
 /// Enforce the evaluator on a request of `op` whose path names no EHR: a
 /// confined caller is judged on the single EHR its query or import names, and
 /// refused `refused-not-subject` (`refused-not-represented` for a
-/// representative) when it names none (step 0); every other caller is judged
+/// representative) when it names none (step 0), or `400` when what it names is
+/// no EHR id; every other caller is judged
 /// on each EHR the dispatch reaches.
 async fn enforce_unnamed(
     state: &AppState,
@@ -321,9 +326,11 @@ async fn enforce_unnamed(
             ))),
         };
     };
+    // NOTE: our own design, a confined caller goes no further on a scope that names no EHR,
+    // whatever the dispatch makes of it; the answer is the dispatch's own.
     let Ok(ehr_id) = Uuid::parse_str(&raw).map(EhrId) else {
-        // A malformed scope is not ours to reject: the dispatch returns 400.
-        return Ok(());
+        let error = ApiError::BadRequest(format!("invalid ehr_id `{raw}`"));
+        return Err(Box::new(RestError::from(error).into_response()));
     };
     let verdict = state
         .backend()
@@ -336,8 +343,9 @@ async fn enforce_unnamed(
     }
 }
 
-/// The query operation whose statement does not carry the mark of
-/// [`log_alone`], so it is refused before it runs.
+/// The query over a population its body selects: it names no EHR, and its
+/// statement does not carry the mark of [`log_alone`], so a confined caller is
+/// refused before it runs.
 const COHORT: &str = "query_execute_cohort";
 
 /// Whether the caller of `access` is a person bound to a `PERSON` as

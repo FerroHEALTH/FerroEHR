@@ -17,6 +17,13 @@
 //! - The EHR, its `EHR_STATUS`, its `DIRECTORY` and a `CONTRIBUTION` have no
 //!   family of their own; they are the EHR's data, so each is held to the
 //!   `composition-` family with the operation's permission over every template.
+//!   Each member of a `CONTRIBUTION` needs beside it what the route that makes
+//!   its change alone needs, checked once the set is planned
+//!   (`ferroehr::service::ehr::scope`). So does each container of an extract that
+//!   is imported into an EHR, once the store tells whether it holds the object.
+//!   The parties of an extract need what the DEMOGRAPHIC API needs: an import
+//!   without it is refused, and an export masks them. An upload that replaces a
+//!   stored ADL 1.4 archetype needs an update of the `template-` family.
 //! - A COMPOSITION operation names its template only in its body or in the
 //!   stored version, so the policy-enforcement point checks it once the
 //!   template is known ([`Need::Composition`]). A tag operation is metadata of
@@ -48,6 +55,7 @@ use openehr_its::rest::decode::query_component_octets;
 
 use crate::api::operation::{CompositionGate, Operation, operation};
 use crate::extensions::access::authn::Principal;
+use crate::extensions::access::delay::acts_for_the_person;
 
 /// The scope the outbox feed needs: SMART App Launch 2.2.0, Scopes and Launch
 /// Context, §Extensibility gives an extension scope the form "any string
@@ -381,7 +389,22 @@ pub(crate) fn target_ehr(
     matched.and_then(|template| path_param(template, uri.path(), "ehr_id"))
 }
 
-/// Checks `requirement` for `principal`: the scope check alone.
+/// Whether `requirement` is the one of a write to the definitions every user
+/// of the server shares: a template, an archetype or a stored query.
+pub(crate) const fn writes_a_definition(requirement: &Requirement) -> bool {
+    matches!(
+        requirement,
+        Requirement::OpenEhr {
+            family: ResourceFamily::Template | ResourceFamily::Aql,
+            permission: Permission::Create | Permission::Update | Permission::Delete,
+            ..
+        }
+    )
+}
+
+/// Checks `requirement` for `principal`: the scope check, and that a record's
+/// person or their representative writes no shared definition, whatever scope
+/// their credential carries.
 ///
 /// A `patient/` grant meets a requirement by its resource family and
 /// permission; which EHR it reaches is the access evaluator's decision, on the
@@ -391,8 +414,14 @@ pub(crate) fn target_ehr(
 /// context and names no layer, so the evaluator holding it is our own design.
 ///
 /// # Errors
-/// The reason the debug log records: the grants do not meet the requirement.
+/// The reason the debug log records: the grants do not meet the requirement,
+/// or the caller acts for the person and the requirement is a definition's.
 pub(crate) fn check(requirement: &Requirement, principal: &Principal) -> Result<(), &'static str> {
+    // NOTE: EHDS Art. 3 to 5 give a person rights over their own record, and a definition is
+    // no part of one; no openEHR spec governs who writes it: our own design.
+    if writes_a_definition(requirement) && acts_for_the_person(principal) {
+        return Err("a person or a representative writes no shared definition");
+    }
     if requirement.met_by(&principal.access, principal.honoured) {
         Ok(())
     } else {

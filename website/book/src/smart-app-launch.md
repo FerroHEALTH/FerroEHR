@@ -148,8 +148,11 @@ route.
 | Routes | Requirement |
 |---|---|
 | COMPOSITION and versioned-composition operations | `composition-<template>` with the operation's permission, the template read from the body or the stored version |
-| EHR, `EHR_STATUS`, whom the EHR is about, `DIRECTORY`, `CONTRIBUTION`, the item tags, the EHR extract (`/message`) | `composition-` with the operation's permission over every template: they are the EHR's data, and the draft names no family of their own |
-| operational templates, archetypes and artefacts | `template-<template>` with the operation's permission, the template from the `{template_id}` path parameter |
+| EHR, `EHR_STATUS`, whom the EHR is about, `DIRECTORY`, a read of a `CONTRIBUTION`, the item tags, an export and an import of an EHR extract (`/message`) | `composition-` with the operation's permission over every template: they are the EHR's data, and the draft names no family of their own |
+| a commit of a `CONTRIBUTION` | `composition-*` (or `**`) with `c`, and for each member what the route that makes its change alone needs: `u` for a modification and an attestation, `d` for a deletion. For a COMPOSITION on the template of the version it follows and, for a modification, the one it writes; for an `EHR_STATUS`, a `FOLDER` and the `EHR_ACCESS` over every template. One member the scopes do not cover refuses the whole set |
+| an import of an extract into an EHR (`POST /message/import/{ehr_id}`) | `composition-*` (or `**`) with `c`, and for each version it adds to an object the EHR holds `u`, or `d` for a deletion, on the templates a member of a `CONTRIBUTION` needs them for. An `EHR_STATUS` and an `EHR_ACCESS` are always changed. One version the scopes do not cover refuses the whole import |
+| the parties of an extract | beside the requirement of the route, that of the DEMOGRAPHIC API. An import that carries parties is refused without it, and an export gives a masked item (`is_masked`) in place of each party but the caller's own `PERSON`. Beyond the scopes each party is judged as its own route judges it |
+| operational templates, archetypes and artefacts | `template-<template>` with the operation's permission, the template from the `{template_id}` path parameter. An upload that replaces a stored ADL 1.4 archetype needs `u` beside `c` |
 | query execution | `aql-<query>` with `s`, the query from the `{qualified_query_name}` path parameter |
 | stored-query definitions | `aql-<query>` with the operation's permission |
 | the DEMOGRAPHIC API | a client the CDR grants `access_demographic`, or the `[auth] product_scope`: no SMART on openEHR scope covers demographic data |
@@ -161,6 +164,10 @@ route.
 > or list, an ad-hoc query and an EHR-level operation name no template or query,
 > so only a scope on every resource (`*` or `**`) covers them. Grant those
 > scopes deliberately.
+>
+> **A record's person and their representative write no definition.** An upload
+> of a template or an archetype and a store of a query answer `403` to them with
+> any scope, since every user shares what they would change.
 
 ### What a query returns
 
@@ -225,7 +232,7 @@ grants are `patient/` grants alone to that one EHR:
   that names no EHR, such as creating an EHR;
 - a query runs only within the launch context's EHR, named by its single-EHR
   `ehr_id` parameter or `openehr-ehr-id` header; a query naming no EHR, or
-  another one, is refused;
+  another one, is refused, as is one over parties, which are in no EHR;
 - it reaches EHR data alone, never a template definition;
 - a write under a grant of `patient/` scopes alone is the person's own: it is
   marked as inserted by the person and may not alter a version a professional

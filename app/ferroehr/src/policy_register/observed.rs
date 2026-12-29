@@ -7,8 +7,10 @@
 //! A statement that judges an EHR selects its settings revision from
 //! `access_revision_of`, and with it the policy and definition revisions, at
 //! the snapshot of the rows it reads. A request whose policy copies are
-//! confirmed after it ran takes from here the newest revisions its statements
-//! saw, and its answer leaves only once the copies hold them. A write judges
+//! confirmed after it ran pins the revisions its copies held when it was
+//! admitted, takes from here the newest revisions its statements saw, and its
+//! answer leaves only when the pinned revisions hold them: a copy brought up to
+//! date for another request meanwhile proves nothing of this one's decision. A write judges
 //! its gate read's revisions before it writes, and a run that committed a
 //! write is never run again (#6256). A party statement, whose schema holds no
 //! policy, reads them from the view `clinical_door.policy_revisions` where the two
@@ -27,10 +29,14 @@ pub struct Observed {
     pub definitions: i64,
 }
 
-/// What a request's run left: the newest revisions its statements read, and
-/// whether it committed a write.
+/// What a request's run rests on and left: the revisions its copies held when
+/// it was admitted, the newest its statements read, and whether it committed a
+/// write.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Seen {
+    /// The revisions the copies were confirmed at before the run took any of
+    /// them, which every decision of the run holds at least.
+    pub decided_on: Observed,
     /// The newest revisions read; `None` when no statement read them.
     pub observed: Option<Observed>,
     /// Whether the run committed a write, which must never run again.
@@ -48,10 +54,18 @@ tokio::task_local! {
     static DOOR: ();
 }
 
-/// Runs `fut` gathering the revisions its statements read and whether it
-/// committed a write, and returns them with its output.
-pub async fn scope<F: Future>(fut: F) -> (F::Output, Seen) {
-    SEEN.scope(Cell::new(Seen::default()), async move {
+/// Runs `fut`, decided on copies that held `decided_on`, gathering the
+/// revisions its statements read and whether it committed a write, and returns
+/// them with its output.
+///
+/// `decided_on` is read before `fut` takes a policy copy
+/// (`FerroEhrService::copies_revisions`), so it is never newer than one.
+pub async fn scope<F: Future>(decided_on: Observed, fut: F) -> (F::Output, Seen) {
+    let seen = Seen {
+        decided_on,
+        ..Seen::default()
+    };
+    SEEN.scope(Cell::new(seen), async move {
         let output = fut.await;
         (output, SEEN.with(Cell::get))
     })
@@ -88,17 +102,24 @@ pub(crate) fn confirming_after() -> bool {
     SEEN.try_with(|_| ()).is_ok()
 }
 
-/// The newest revisions the running request's statements read so far;
-/// `None` outside a [`scope`] or before any statement read them.
-pub(crate) fn current() -> Option<Observed> {
-    SEEN.try_with(Cell::get).ok().and_then(|seen| seen.observed)
+/// What the running request rests on and read so far; `None` outside a
+/// [`scope`] or before any statement read the revisions.
+pub(crate) fn current() -> Option<Seen> {
+    SEEN.try_with(Cell::get)
+        .ok()
+        .filter(|seen| seen.observed.is_some())
 }
 
-/// Whether a write of the running request may judge on its copies alone
-/// (#7658): it runs inside a [`scope`], whose run is dropped and run again
-/// when the store moved under it, and it is not that run's second.
-pub(crate) fn may_judge_unread() -> bool {
-    SEEN.try_with(|seen| !seen.get().again).unwrap_or(false)
+/// The revisions a write of the running request may be judged on with its
+/// copies alone (#7658), those it was admitted on.
+///
+/// `None` outside a [`scope`], whose run is dropped and run again when the
+/// store moved under it, and in that run's second attempt.
+pub(crate) fn judged_unread_on() -> Option<Observed> {
+    SEEN.try_with(Cell::get)
+        .ok()
+        .filter(|seen| !seen.again)
+        .map(|seen| seen.decided_on)
 }
 
 /// Notes that the running request's write, judged on its copies alone, found
@@ -167,7 +188,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_newest_revisions_read_are_kept() {
-        let ((), seen) = scope(async {
+        let ((), seen) = scope(Observed::default(), async {
             observe(3, 7);
             observe(5, 6);
         })
@@ -184,10 +205,10 @@ mod tests {
 
     #[tokio::test]
     async fn a_write_is_kept_beside_the_revisions_read() {
-        let ((), seen) = scope(async {
+        let ((), seen) = scope(Observed::default(), async {
             observe(2, 3);
             assert_eq!(
-                current(),
+                current().and_then(|seen| seen.observed),
                 Some(Observed {
                     policy: 2,
                     definitions: 3
@@ -203,19 +224,33 @@ mod tests {
     #[tokio::test]
     async fn nothing_read_is_none_and_outside_a_scope_nothing_is_kept() {
         observe(1, 1);
-        let ((), seen) = scope(async {}).await;
+        let ((), seen) = scope(Observed::default(), async {}).await;
         assert_eq!(seen, Seen::default());
     }
 
     #[tokio::test]
     async fn a_write_that_found_its_store_moved_runs_again_once() {
-        assert!(!may_judge_unread(), "outside a scope no run is dropped");
-        let ((), seen) = scope(async {
-            assert!(may_judge_unread());
+        assert_eq!(
+            judged_unread_on(),
+            None,
+            "outside a scope no run is dropped"
+        );
+        let admitted = Observed {
+            policy: 4,
+            definitions: 9,
+        };
+        let ((), seen) = scope(admitted, async {
+            observe(5, 9);
+            assert_eq!(
+                judged_unread_on(),
+                Some(admitted),
+                "judged on what admitted it, not on what it read"
+            );
             wrote();
             run_again();
-            assert!(
-                !may_judge_unread(),
+            assert_eq!(
+                judged_unread_on(),
+                None,
                 "the run is judged on the store from here"
             );
         })

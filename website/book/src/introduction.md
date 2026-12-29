@@ -4,7 +4,8 @@ FerroEHR is an [openEHR](https://www.openehr.org/) Clinical Data Repository
 (CDR) written in Rust. It is a headless server: it stores structured health
 records in PostgreSQL and serves them through the openEHR REST API (ITS-REST
 1.2.0, development) and the Archetype Query Language (AQL 1.2, development). What you commit is
-canonical openEHR, and every version is kept.
+canonical openEHR, and every version is kept until an administrator erases
+the record.
 
 The book has four kinds of page: tutorials to learn by doing, how-to guides for
 one task each, reference to look things up, and explanation to understand how
