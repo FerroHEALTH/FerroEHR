@@ -7,14 +7,17 @@
 //! with `LISTEN`/`NOTIFY` invalidation. The draft package is no openEHR
 //! release: our own design/extension.
 
+use std::future::Future;
 use std::time::Duration;
 
+use crate::fixtures::{composition, uv};
 use ferroehr::access_policy::ARCHETYPE;
 use ferroehr::error::ServiceError;
-use ferroehr::service::FerroEhrService;
+use ferroehr::policy_register::observed::{Seen, scope};
 use ferroehr::service::admin::access_policy::PolicyPrecondition;
 use ferroehr::service::demographic::default_definitions::Seeded;
-use openehr_rm::draft::access_control::terminology::TERMINOLOGY_ID_ACCESS;
+use ferroehr::service::{DEFAULT_SYSTEM_ID, FerroEhrService};
+use openehr_rm::draft::access_control::terminology::{AccessDefault, TERMINOLOGY_ID_ACCESS};
 use serde_json::{Value, json};
 
 const HOSPITAL: &str = "2c3d4e5f-6a7b-4c8d-9e0f-a1b2c3d4e5f7";
@@ -536,4 +539,172 @@ async fn a_policy_write_installs_every_earlier_change_with_its_own() {
         1,
         "the write installed the version another replica committed before it"
     );
+}
+
+/// Two replicas of one store, of which the second hears no notification, with
+/// one composition held on both.
+struct Overtaken {
+    db: testkit::TestDb,
+    writer: FerroEhrService,
+    reader: FerroEhrService,
+    ehr: ferroehr::ids::EhrId,
+    vo: ferroehr::ids::VoId,
+    _elsewhere: testkit::TestDb,
+}
+
+impl Overtaken {
+    async fn new() -> Self {
+        let db = testkit::db().await.expect("testkit database");
+        let writer = replica(&db.pool());
+        let reader = replica(&db.pool());
+        let elsewhere = crate::policy_fixtures::deaf(&[
+            std::sync::Arc::clone(reader.policy_registers().listened()),
+            std::sync::Arc::clone(reader.access_policy().listened()),
+        ])
+        .await;
+        let ehr = crate::fixtures::create_ehr(&writer).await;
+        let vo = writer
+            .create_composition(ehr, uv(&composition("the first"), "249", None))
+            .await
+            .expect("the composition commits")
+            .vo_id;
+        reader.confirm_policy(true, true).await.expect("a read");
+        Self {
+            db,
+            writer,
+            reader,
+            ehr,
+            vo,
+            _elsewhere: elsewhere,
+        }
+    }
+
+    /// `run` on the second replica as a request admitted before a policy
+    /// change of the first, which another request of the second replica
+    /// confirms (`refreshed`) before `run` reaches the store.
+    async fn overtaken<F: Future>(&self, refreshed: bool, run: F) -> (F::Output, Seen) {
+        scope(self.reader.copies_revisions(), async {
+            let (_, admitted_under) = self.reader.access_in_force(AccessDefault::Open);
+            assert_eq!(admitted_under, None, "admitted before the change");
+            create(&self.writer, &policy(true)).await;
+            if refreshed {
+                self.reader
+                    .confirm_policy(true, true)
+                    .await
+                    .expect("the other request's read");
+                assert_eq!(
+                    self.reader.access_policy().in_force().version,
+                    1,
+                    "the shared copy holds the change"
+                );
+            }
+            run.await
+        })
+        .await
+    }
+
+    /// The composition's create beside the first, on the second replica.
+    async fn create(&self) -> Result<(), ServiceError> {
+        self.reader
+            .create_composition(self.ehr, uv(&composition("beside"), "249", None))
+            .await
+            .map(|_| ())
+    }
+
+    /// The composition's second version, on the second replica.
+    async fn update(&self) -> Result<(), ServiceError> {
+        let first = format!("{}::{DEFAULT_SYSTEM_ID}::1", self.vo);
+        self.reader
+            .update_composition(
+                self.ehr,
+                self.vo,
+                uv(&composition("changed"), "251", Some(&first)),
+            )
+            .await
+            .map(|_| ())
+    }
+
+    /// The versions of compositions the store holds.
+    async fn stored(&self) -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM clinical.version WHERE kind = 'COMPOSITION'")
+            .fetch_one(&self.db.pool())
+            .await
+            .expect("the count")
+    }
+}
+
+/// A create without a gate read, admitted before a policy change, writes
+/// nothing, whether or not another request of its replica brought the shared
+/// copies up to date meanwhile.
+#[tokio::test]
+async fn a_create_admitted_before_a_policy_change_writes_nothing() {
+    for refreshed in [true, false] {
+        let world = Overtaken::new().await;
+        let (outcome, seen) = Box::pin(world.overtaken(refreshed, world.create())).await;
+        assert!(
+            matches!(outcome, Err(ServiceError::AccessRefreshing(_))),
+            "refreshed {refreshed}: {outcome:?}"
+        );
+        assert!(!seen.wrote, "refreshed {refreshed}: the run may run again");
+        assert_eq!(world.stored().await, 1, "refreshed {refreshed}");
+    }
+}
+
+/// An update, whose gate read returns the revisions, admitted before a policy
+/// change writes nothing, whether or not another request of its replica
+/// brought the shared copies up to date meanwhile.
+#[tokio::test]
+async fn an_update_admitted_before_a_policy_change_writes_nothing() {
+    for refreshed in [true, false] {
+        let world = Overtaken::new().await;
+        let (outcome, seen) = Box::pin(world.overtaken(refreshed, world.update())).await;
+        assert!(
+            matches!(outcome, Err(ServiceError::AccessRefreshing(_))),
+            "refreshed {refreshed}: {outcome:?}"
+        );
+        assert!(!seen.wrote, "refreshed {refreshed}: the run may run again");
+        assert_eq!(world.stored().await, 1, "refreshed {refreshed}");
+    }
+}
+
+/// A read admitted before a policy change is not served, whether or not
+/// another request of its replica brought the shared copies up to date
+/// meanwhile, and whether its own statement read the revisions or none did.
+#[tokio::test]
+async fn a_read_admitted_before_a_policy_change_is_not_served() {
+    for refreshed in [true, false] {
+        let world = Overtaken::new().await;
+        let read = world.reader.composition_ahead(world.vo, None);
+        let (_, seen) = Box::pin(world.overtaken(refreshed, read)).await;
+        assert!(seen.observed.is_some(), "the read's own statement");
+        let unread = Seen {
+            observed: None,
+            ..seen
+        };
+        for seen in [seen, unread] {
+            assert!(
+                !world.reader.policy_held(seen).await.expect("the check"),
+                "refreshed {refreshed}: {seen:?}"
+            );
+        }
+    }
+}
+
+/// A request admitted on the changed policy reads and writes in one run.
+#[tokio::test]
+async fn a_request_admitted_after_a_policy_change_runs_once() {
+    let world = Overtaken::new().await;
+    create(&world.writer, &policy(true)).await;
+    let reader = &world.reader;
+    reader.confirm_policy(true, true).await.expect("a read");
+    let read = reader.composition_ahead(world.vo, None);
+    let (_, seen) = Box::pin(scope(reader.copies_revisions(), read)).await;
+    assert!(reader.policy_held(seen).await.expect("the check"));
+    let (created, seen) = Box::pin(scope(reader.copies_revisions(), world.create())).await;
+    created.expect("the create commits");
+    assert!(seen.wrote, "the create wrote in this run");
+    let (updated, seen) = Box::pin(scope(reader.copies_revisions(), world.update())).await;
+    updated.expect("the update commits");
+    assert!(seen.wrote, "the update wrote in this run");
+    assert_eq!(world.stored().await, 3);
 }

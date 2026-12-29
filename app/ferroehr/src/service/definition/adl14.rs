@@ -42,6 +42,7 @@ use openehr_base::validate::InvariantViolation;
 use crate::error::refusal::{Invalid, Missing};
 use crate::error::{ServiceError, Violation};
 use crate::service::FerroEhrService;
+use crate::service::ehr::scope::{ScopeJudge, refused};
 use crate::service::list::Page;
 use crate::storage::archetype_repo;
 
@@ -71,8 +72,14 @@ impl FerroEhrService {
     /// - Source that fails to parse (S-codes) or fails the ADL 1.4 phase-1
     ///   catalogue (V-codes) → `invalid_archetype` (`422`), the offending
     ///   rule-code mnemonics carried as the validation detail.
+    /// - An archetype of that id is stored and `scope` covers no update of it →
+    ///   [`ServiceError::ScopeRefused`] (`403`).
     /// - A database failure (`exception` → `500`).
-    pub async fn upload_archetype(&self, adl: String) -> Result<String, ServiceError> {
+    pub async fn upload_archetype(
+        &self,
+        adl: String,
+        scope: &dyn ScopeJudge,
+    ) -> Result<String, ServiceError> {
         // NOTE: no specification names this status token: our own design for a
         // semantically invalid archetype.
         archetype_validate(&adl).map_err(invalid_archetype)?;
@@ -85,7 +92,13 @@ impl FerroEhrService {
         })?;
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await?;
-        archetype_repo::replace_archetype(&mut tx, &id.value, &adl).await?;
+        // NOTE: our own design, SMART on openEHR master08 §Resource Scopes gives an update its own
+        // permission. An error here drops the transaction, so the stored archetype stays.
+        if archetype_repo::replace_archetype(&mut tx, &id.value, &adl).await?
+            && !scope.covers_archetype_update()
+        {
+            return Err(refused());
+        }
         self.commit_definition(tx).await?;
         Ok(id.value)
     }

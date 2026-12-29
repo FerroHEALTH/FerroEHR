@@ -405,3 +405,44 @@ fn the_query_target_is_the_single_ehr_scope() {
         Some("ehr-8")
     );
 }
+
+/// The definitions every user shares are written by the uploads and the
+/// stores of the DEFINITION group and of the archetype extension, and by no
+/// other route: a query run and a read of a definition are none.
+#[test]
+fn the_definition_writes_are_the_uploads_and_the_stores() {
+    let table = routes();
+    let document = crate::api::api_doc(&crate::api::Namespaces::of(
+        &ferroehr::config::rest::ApiConfig::default(),
+    ));
+    let mut writes = Vec::new();
+    for (path, item) in &document.paths.paths {
+        for (method, operation) in [
+            (Method::GET, item.get.as_ref()),
+            (Method::PUT, item.put.as_ref()),
+            (Method::POST, item.post.as_ref()),
+            (Method::DELETE, item.delete.as_ref()),
+            (Method::PATCH, item.patch.as_ref()),
+        ] {
+            let need = table.need(&method, Some(path), path);
+            if operation.is_some()
+                && matches!(&need, Need::Now(requirement) if writes_a_definition(requirement))
+            {
+                let at = path.split_once("/definition/").map_or("", |(_, at)| at);
+                writes.push(format!("{method} {at}"));
+            }
+        }
+    }
+    writes.sort_unstable();
+    assert_eq!(
+        writes,
+        [
+            "POST archetype/adl1.4",
+            "POST archetype/adl2",
+            "POST template/adl1.4",
+            "POST template/adl2",
+            "PUT query/{qualified_query_name}",
+            "PUT query/{qualified_query_name}/{version}",
+        ]
+    );
+}

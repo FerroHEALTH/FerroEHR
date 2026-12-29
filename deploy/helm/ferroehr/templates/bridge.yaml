@@ -254,8 +254,9 @@ spec:
                  gives them: FerroBRIDGE's /health/readiness answers 503 while
                  the CDR or FerroTERM is unreachable, which takes the pod out of
                  the Service without restarting it. The startup probe covers a
-                 boot that compiles the mapping set against templates fetched
-                 from the CDR. */}}
+                 boot that migrates the state store before it opens the port,
+                 minutes on a large one, and allows the hour FerroBRIDGE names
+                 (https://ferrobridge.eu/docs/operate/container.html#the-health-probe). */}}
           livenessProbe:
             httpGet:
               path: /health/liveness
@@ -273,7 +274,7 @@ spec:
               path: /health/liveness
               port: http
             periodSeconds: 5
-            failureThreshold: 24
+            failureThreshold: 720
           {{- if gt (int .Values.bridge.preStopSleepSeconds) 0 }}
           lifecycle:
             preStop:

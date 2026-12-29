@@ -158,6 +158,7 @@ impl Weigh for StoredVersion {
             self.audit_change_type.heap(),
             self.audit_change_type_text.heap(),
             self.template_id.heap(),
+            self.head_template.heap(),
             self.root_archetype.heap(),
             self.signature.heap(),
             self.canonical_text

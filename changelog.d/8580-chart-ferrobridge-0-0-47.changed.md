@@ -1,0 +1,4 @@
+- **The Helm chart runs FerroBRIDGE 0.0.47** in place of 0.0.46, pinned by tag and image-index digest. When you run FerroBRIDGE from the chart:
+  - **Scale the FerroBRIDGE Deployment to 0 before `helm upgrade`,** wait until its pods are gone, and back up its state store. The old and the new one must not run together, and 0.0.46 does not start on the store any more once 0.0.47 has. [Upgrades](https://ferroehr.eu/docs/dev/upgrades.html#upgrade-ferropix-and-ferrobridge-in-order) has the steps.
+  - **The first start takes longer on a large store,** since it migrates first. The chart's startup probe now allows an hour, where it allowed two minutes, so Kubernetes does not kill the pod halfway.
+  - **An `AA` to a laboratory can now name a result that was not stored.** Read "Before you upgrade" on [its release page](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.47) while the old one still runs, because one step has to be done before.

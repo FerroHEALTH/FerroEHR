@@ -30,11 +30,11 @@ use crate::party_binding_http::{LOGIN, person, service, token, uid, vo, write};
 use crate::representation_http::{STRANGER, config, ehr, router};
 
 /// The `PERSON` every login of [`Patient`] binds.
-const PERSON: &str = "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a";
+pub(crate) const PERSON: &str = "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a";
 
 /// A party source that binds every login to one `PERSON` holding neither
 /// marker: a patient's.
-struct Patient;
+pub(crate) struct Patient;
 
 impl BindingSource for Patient {}
 
@@ -170,7 +170,10 @@ async fn a_person_of_no_ehr_reads_no_ehr() {
 
 /// The router of [`router`] with the RBAC gate on, as every deployment that
 /// grants by role runs it.
-async fn rbac_router(svc: Arc<FerroEhrService>, source: Arc<dyn BindingSource>) -> Router {
+pub(crate) async fn rbac_router(
+    svc: Arc<FerroEhrService>,
+    source: Arc<dyn BindingSource>,
+) -> Router {
     let config = config();
     common::open_configured_key_spaces(&config).await;
     let authenticator = Authenticator::new(

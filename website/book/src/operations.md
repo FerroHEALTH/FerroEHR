@@ -279,7 +279,7 @@ its own probes.
 | Endpoint | Contract | Use it for |
 |---|---|---|
 | `GET /health` | the readiness status (`200` or `503`) with the state alone, `{"state": …}` | load balancers, anything that must never be auth-gated |
-| `GET /health/liveness` | constant `200` with `{"state":"up"}`, touches nothing | Kubernetes `livenessProbe` and `startupProbe` |
+| `GET /health/liveness` | constant `200` with `{"state":"up"}`, touches nothing; answered from the start of the boot, when every other route answers `503` | Kubernetes `livenessProbe` and `startupProbe` |
 | `GET /health/readiness` | `200` while ready, `503` while the process boots or drains or an indicator is `down`; the FerroHEALTH readiness document (`state`, `phase` and each indicator's `name` and `state`), each check bounded to one second. Only `db` and `migrations` read `down`; every other indicator reads at worst `degraded` | Kubernetes `readinessProbe`, ops dashboards |
 | `GET /ferroehr/rest/status` | public status document: `status`, `server_version`, `openehr_rest_api_version`, `timestamp` and `deployment.profile`. The full document, which adds `licence` (the grant in force: `state`, `use`, `licensee`, `not_after`, `configured_token`), the whole `deployment` posture (the declared profile, the separations still open and the ones accepted by name) and `support` (`release_date`, `support_ends`, `status`), is `GET /management/status` | version/identity checks |
 | `GET /management/*` | ops introspection; see below | operators, off by default, enable deliberately |

@@ -10,6 +10,7 @@
 use ferroehr::ids::EhrId;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::ehr::object::EhrObject;
+use ferroehr::service::ehr::scope::Unscoped;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -21,7 +22,7 @@ use crate::service_ehr_access::{access_contribution, as_caller, kept, setup, sub
 /// answer.
 async fn answered(svc: &FerroEhrService, ehr_id: EhrId, body: Value) -> Value {
     let answer = svc
-        .ehr_contribution_commit(ehr_id, body, true)
+        .ehr_contribution_commit(ehr_id, body, true, &Unscoped)
         .await
         .expect("the CONTRIBUTION commits")
         .body;
@@ -232,7 +233,7 @@ async fn an_ehr_access_version_answers_what_its_read_serves() {
     let body = access_contribution(&svc, ehr_id, &caller, 1, &kept(guardian)).await;
     as_caller(&caller, async {
         let answer = svc
-            .ehr_contribution_commit(ehr_id, body, true)
+            .ehr_contribution_commit(ehr_id, body, true, &Unscoped)
             .await
             .expect("the subject commits the settings")
             .body;

@@ -13,6 +13,7 @@
 //! would dangle. No openEHR spec governs storage mechanics: our own design.
 
 use ferroehr::service::admin::types::ExportSpec;
+use ferroehr::service::ehr::scope::Unscoped;
 use ferroehr::storage::error::StorageError;
 use ferroehr::storage::version_repo::audit_shared::{AuditShares, SharedPart};
 use ferroehr::storage::version_repo::commit::{AuditRow, Folded, FoldedVersion, commit_folded};
@@ -105,10 +106,14 @@ async fn every_version_and_contribution_names_stored_rows() {
 
     let (_source_db, source) = crate::fixtures::service().await;
     let extracted = crate::fixtures::seed_extract_ehr(&source).await.0;
-    let exported = source.export_ehr(extracted).await.expect("extract");
+    let exported = source
+        .export_ehr(extracted, &Unscoped)
+        .await
+        .expect("extract");
     svc.import_ehr(
         None,
         openehr_its::json::from_canonical_value(&exported).expect("an EXTRACT"),
+        &Unscoped,
     )
     .await
     .expect("import the EHR");
@@ -252,6 +257,7 @@ async fn an_imported_version_naming_rows_not_stored_is_refused() {
             other_input_version_uids: &[],
             contribution_id: Uuid::now_v7(),
             commit_audit_id: Uuid::now_v7(),
+            template_id: None,
             signature: None,
             wrapped_original: &wrapped,
             body: None,
