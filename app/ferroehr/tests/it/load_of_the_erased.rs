@@ -175,7 +175,7 @@ async fn each_left_out_and_told(pool: &PgPool, ids: [Uuid; 2], loaded: &Loaded) 
     let mut told = named(&loaded.reports);
     told.extend(named(&loaded.erased));
     let ids: BTreeSet<String> = ids.iter().map(Uuid::to_string).collect();
-    assert_eq!(told, ids);
+    assert_eq!(told, ids, "each is told");
 }
 
 /// An EHR that is erased while the load runs is left out as one erased before it, also
