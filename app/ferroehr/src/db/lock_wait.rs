@@ -1,6 +1,4 @@
-SELECT n.nspname || '.' || c.relname AS relation, b.pid, \
-            nullif(a.application_name, '') AS application, \
-            extract(epoch FROM clock_timestamp() - a.xact_start)::bigint AS open_seconds \// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
 //! A migration that finds its table held steps back and tries again, so the
@@ -101,9 +99,9 @@ impl fmt::Display for Waited {
 
 /// The oldest transaction the backend `$1` waits for, and the table it asked
 /// for. It reads no query text.
-const BLOCKER: &str = "SELECT n.nspname || '.' || c.relname, b.pid, \
-            nullif(a.application_name, ''), \
-            extract(epoch FROM clock_timestamp() - a.xact_start)::bigint \
+const BLOCKER: &str = "SELECT n.nspname || '.' || c.relname AS relation, b.pid, \
+            nullif(a.application_name, '') AS application, \
+            extract(epoch FROM clock_timestamp() - a.xact_start)::bigint AS open_seconds \
      FROM pg_locks w \
      CROSS JOIN LATERAL unnest(pg_blocking_pids(w.pid)) AS b(pid) \
      LEFT JOIN pg_stat_activity a ON a.pid = b.pid \
@@ -125,7 +123,11 @@ async fn blocker_of(conn: &mut PgConnection, waiting: i32) -> Result<Option<Bloc
 ///
 /// It only informs: what it cannot read is a trace event, and the migration
 /// goes on without it.
-async fn watch(options: &PgConnectOptions, waiting: i32, seen: &mut Option<Box<Blocker>>) -> Infallible {
+async fn watch(
+    options: &PgConnectOptions,
+    waiting: i32,
+    seen: &mut Option<Box<Blocker>>,
+) -> Infallible {
     let watched = async {
         let mut conn = options.connect().await?;
         loop {
