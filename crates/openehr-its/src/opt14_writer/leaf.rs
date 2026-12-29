@@ -13,6 +13,7 @@ use openehr_base::v1_3::foundation_types::time::iso8601_date::Iso8601Date;
 use openehr_base::v1_3::foundation_types::time::iso8601_date_time::Iso8601DateTime;
 use openehr_base::v1_3::foundation_types::time::iso8601_duration::Iso8601Duration;
 use openehr_base::v1_3::foundation_types::time::iso8601_time::Iso8601Time;
+use openehr_term::code_identity::same_code;
 
 use super::WriteError;
 use super::interval;
@@ -468,12 +469,15 @@ impl Check<'_, '_> {
         if archetype.code_list.is_empty() {
             return Ok(());
         }
+        let terminology = archetype.terminology_id.as_ref().map(|t| t.value.as_str());
+        let listed = |code: &String| {
+            archetype
+                .code_list
+                .iter()
+                .any(|held| same_code(terminology, held, code))
+        };
         self.holds(
-            !given.code_list.is_empty()
-                && given
-                    .code_list
-                    .iter()
-                    .all(|code| archetype.code_list.contains(code)),
+            !given.code_list.is_empty() && given.code_list.iter().all(listed),
             "code list",
             || codes_text(&given.code_list),
             || codes_text(&archetype.code_list),

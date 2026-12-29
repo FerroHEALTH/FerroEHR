@@ -16,6 +16,7 @@
 //! `Description_valid` (antecedent `translations /= Void`) bind only on an
 //! embedded `ARCHETYPE`.
 
+use openehr_base::language::same_language;
 use openehr_its::opt14::types::{
     Archetype, AuthoredResource, OperationalTemplate, ResourceDescription, TranslationDetails,
 };
@@ -94,8 +95,8 @@ fn check_archetype(
                 let translated = archetype
                     .translations
                     .iter()
-                    .any(|t| t.language.code_string.eq_ignore_ascii_case(language));
-                if !language.eq_ignore_ascii_case(original) && !translated {
+                    .any(|t| same_language(&t.language.code_string, language));
+                if !same_language(language, original) && !translated {
                     return Err(RuleViolation::new(
                         "AUTHORED_RESOURCE.Description_valid",
                         format!(
@@ -133,13 +134,13 @@ fn check_translations(
             "TRANSLATION_DETAILS.Language_valid",
             "a translation",
         )?;
-        if language.eq_ignore_ascii_case(original) {
+        if same_language(language, original) {
             return Err(RuleViolation::new(
                 "AUTHORED_RESOURCE.Translations_valid",
                 format!("a translation re-states the original language '{original}'"),
             ));
         }
-        if seen.iter().any(|s| s.eq_ignore_ascii_case(language)) {
+        if seen.iter().any(|s| same_language(s, language)) {
             return Err(RuleViolation::new(
                 "AUTHORED_RESOURCE.Translations_valid",
                 format!(
@@ -196,7 +197,7 @@ fn check_description(
         ) {
             violations.push(v);
         }
-        if seen.iter().any(|s| s.eq_ignore_ascii_case(language)) {
+        if seen.iter().any(|s| same_language(s, language)) {
             violations.push(RuleViolation::new(
                 "RESOURCE_DESCRIPTION.Details_valid",
                 format!(

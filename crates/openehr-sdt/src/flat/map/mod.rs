@@ -28,6 +28,7 @@ pub(crate) mod structures;
 use openehr_rm::v1_2::access;
 use openehr_rm::v1_2::access::{RmObject, RmValue};
 use openehr_rm::v1_2::typing::base_name;
+use openehr_term::code_identity::same_code;
 use serde_json::Value;
 
 use crate::flat::error::FlatError;
@@ -476,11 +477,11 @@ pub(super) fn wt_coded_value<'a>(
     wt_node: Option<&'a WebTemplateNode>,
     code: &str,
 ) -> Option<&'a WebTemplateCodedValue> {
-    wt_node?
-        .inputs
-        .iter()
-        .flat_map(|i| i.list.iter())
-        .find(|cv| cv.value == code)
+    wt_node?.inputs.iter().find_map(|i| {
+        i.list
+            .iter()
+            .find(|cv| same_code(i.terminology.as_deref(), &cv.value, code))
+    })
 }
 
 /// Whether `suffix` is a datum suffix defined for the leaf `base` in the

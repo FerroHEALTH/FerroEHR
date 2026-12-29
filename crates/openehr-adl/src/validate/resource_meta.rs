@@ -22,6 +22,7 @@
 use openehr_am::v2_4::aom2::archetype::archetype::Archetype;
 use openehr_am::v2_4::resource::resource_description::ResourceDescription;
 use openehr_base::Generation;
+use openehr_base::language::{in_language, same_language};
 
 use super::ValidationIssue;
 use super::catalogue::ValidationCode;
@@ -46,9 +47,7 @@ pub(super) fn check(v: &ArchetypeView<'_>, issues: &mut Vec<ValidationIssue>) {
             ));
         }
         if let Some(original) = original
-            && translations
-                .keys()
-                .any(|language| language.eq_ignore_ascii_case(original))
+            && in_language(translations, original).is_some()
         {
             issues.push(ValidationIssue::new(
                 ValidationCode::RmArTranslations,
@@ -154,10 +153,8 @@ fn check_description(
         // so membership includes the original.
         if let (Some(original), Some(translations)) = (original, v.translations)
             && !translations.is_empty()
-            && !language.eq_ignore_ascii_case(original)
-            && !translations
-                .keys()
-                .any(|key| key.eq_ignore_ascii_case(language))
+            && !same_language(language, original)
+            && in_language(translations, language).is_none()
         {
             issues.push(ValidationIssue::new(
                 ValidationCode::RmArDescription,

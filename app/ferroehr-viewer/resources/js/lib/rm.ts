@@ -604,7 +604,7 @@ function entryLines(entry: Node, language: string | null, how: ReadingWords): Li
         ...told([
             [words.guideline, reference(entry.guideline_id)],
             [words.workflow, reference(entry.workflow_id)],
-            [words.entryLanguage, own === language ? null : own],
+            [words.entryLanguage, own?.toLowerCase() === language?.toLowerCase() ? null : own],
         ]),
     ];
 }

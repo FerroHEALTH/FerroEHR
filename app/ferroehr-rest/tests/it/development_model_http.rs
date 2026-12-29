@@ -246,15 +246,26 @@ async fn the_time_an_evaluation_was_asserted_is_kept_in_every_format_and_version
 async fn a_time_asserted_that_is_no_date_time_is_refused() {
     let (_db, app) = common::test_router().await;
     let ehr = create_ehr(&app).await;
-    for wrong in [
-        at("2026-13-01T00:00:00Z"),
-        at(""),
-        json!({ "_type": "DV_DATE", "value": "2026-12-01" }),
-        json!([at("2026-12-01T00:00:00Z")]),
+    // A value breaks an invariant of the RM; another class or a list is no such document.
+    let (invalid, malformed) = (StatusCode::UNPROCESSABLE_ENTITY, StatusCode::BAD_REQUEST);
+    for (wrong, answer, rule) in [
+        (at("2026-13-01T00:00:00Z"), invalid, "Value_valid"),
+        (at(""), invalid, "Value_valid"),
+        (
+            json!({ "_type": "DV_DATE", "value": "2026-12-01" }),
+            malformed,
+            "DV_DATE_TIME",
+        ),
+        (
+            json!([at("2026-12-01T00:00:00Z")]),
+            malformed,
+            "time_asserted",
+        ),
     ] {
         let body = asserted_freely(&wrong).to_string();
         let (status, _, said) = commit(&app, &ehr, JSON, body).await;
-        assert!(status.is_client_error(), "{wrong}: {status} {said}");
+        assert_eq!(status, answer, "{wrong}: {said}");
+        assert!(said.contains(rule), "{wrong}: {said}");
     }
     // The same body with a right time is taken, so the time is what was refused.
     committed(&app, &ehr, &asserted_freely(&at("2026-12-01T00:00:00Z"))).await;
@@ -380,9 +391,14 @@ async fn a_generic_entry_holds_a_cluster_or_an_element() {
     let mut view = generic_entry(None);
     view["content"] = json!([{ "_type": "VIEW_SECTION", "archetype_node_id": "at0009",
         "name": { "_type": "DV_TEXT", "value": "a class RM 1.2.0 does not have" } }]);
-    for refused in [generic_entry(Some(tree)), entry_like, view] {
+    for (refused, rule) in [
+        (generic_entry(Some(tree)), "ITEM_TREE"),
+        (entry_like, "unknown field `subject` on `GENERIC_ENTRY`"),
+        (view, "VIEW_SECTION"),
+    ] {
         let (status, _, said) = commit(&app, &ehr, JSON, refused.to_string()).await;
-        assert!(status.is_client_error(), "{status}: {said}");
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{said}");
+        assert!(said.contains(rule), "{rule}: {said}");
     }
 }
 
@@ -453,7 +469,8 @@ async fn a_party_states_no_reverse_relationships() {
         "type": "PARTY_RELATIONSHIP", "id": { "_type": "OBJECT_VERSION_ID",
             "value": "3fa85f64-5717-4562-b3fc-2c963f66afa6::example.org::1" } }]);
     let (status, _, said) = send(&app, create(&person)).await;
-    assert!(status.is_client_error(), "{status}: {said}");
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{said}");
+    assert!(said.contains("reverse_relationships"), "{said}");
     let members = person.as_object_mut().expect("a PERSON");
     members.remove("reverse_relationships");
     let (status, _, said) = send(&app, create(&person)).await;
@@ -491,6 +508,9 @@ async fn the_codes_of_the_support_terminology_are_taken() {
         holding(&image("application/dicom+json")),
         of_language("pt-pt"),
         of_language("ro-md"),
+        // SPECTERM-36 deprecates these and keeps them in the set.
+        of_language("ji"),
+        of_language("ro-mo"),
     ] {
         let uid = committed(&app, &ehr, &body).await;
         let stored = read_json(&app, &ehr, &uid).await;
@@ -537,4 +557,105 @@ async fn an_extract_carries_the_additions() {
         }
         assert_eq!(read_json(&target, &ehr, &uid).await, body, "{uid}");
     }
+}
+
+/// The minimal evaluation template as `id`, whose COMPOSITION is written in the
+/// language `tag`.
+fn template_in(id: &str, tag: &str) -> String {
+    let interval = "<lower_included>true</lower_included><upper_included>true</upper_included>\
+        <lower_unbounded>false</lower_unbounded><upper_unbounded>false</upper_unbounded>\
+        <lower>1</lower><upper>1</upper>";
+    let language = format!(
+        "<attributes xsi:type=\"C_SINGLE_ATTRIBUTE\"><rm_attribute_name>language</rm_attribute_name>\
+         <existence>{interval}</existence><children xsi:type=\"C_CODE_PHRASE\">\
+         <rm_type_name>CODE_PHRASE</rm_type_name><occurrences>{interval}</occurrences><node_id/>\
+         <terminology_id><value>ISO_639-1</value></terminology_id><code_list>{tag}</code_list>\
+         </children></attributes>"
+    );
+    let root = "<node_id>at0000</node_id>";
+    include_str!("../../../../corpus/fixtures/service/knowledge/opt/minimal_evaluation.opt")
+        .replace(TEMPLATE, id)
+        .replacen(root, &format!("{root}{language}"), 1)
+}
+
+/// A template that lists a language takes it in any case and no other one: "Tags
+/// are case-insensitive" (TERM `languages`), and AOM 1.4 `c_coded_text.adoc`
+/// lists the codes that are allowed. What was sent is what is stored, and AQL
+/// compares the text of it.
+#[tokio::test]
+async fn a_template_that_lists_a_language_takes_it_in_any_case() {
+    let (_db, app) = common::test_router().await;
+    let ehr = create_ehr(&app).await;
+    for (id, listed) in [
+        ("minimal_language.upper.v1", "pt-PT"),
+        ("minimal_language.lower.v1", "pt-pt"),
+    ] {
+        let upload = req("POST", format!("{BASE}/definition/template/adl1.4"))
+            .header(header::CONTENT_TYPE, XML)
+            .body(template_in(id, listed));
+        let (status, _, said) = send(&app, upload.build()).await;
+        assert_eq!(status, StatusCode::CREATED, "{said}");
+        let written = |tag: &str| {
+            let mut body = asserted(&at("2026-12-01T00:00:00Z"));
+            body["archetype_details"]["template_id"]["value"] = json!(id);
+            body["language"] = phrase("ISO_639-1", tag);
+            body
+        };
+        for tag in ["pt-PT", "pt-pt"] {
+            let uid = committed(&app, &ehr, &written(tag)).await;
+            let stored = read_json(&app, &ehr, &uid).await;
+            assert_eq!(stored["language"], phrase("ISO_639-1", tag), "{id}");
+        }
+        let (status, _, said) = commit(&app, &ehr, JSON, written("pt-br").to_string()).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{id}: {said}");
+        assert!(said.contains("'pt-br' is not in the constrained"), "{said}");
+    }
+    let found = rows(
+        &app,
+        "SELECT c/language/code_string FROM EHR e CONTAINS COMPOSITION c \
+         WHERE c/language/code_string = 'pt-PT'",
+    );
+    assert_eq!(found.await, json!([["pt-PT"], ["pt-PT"]]));
+}
+
+/// RM data structures `history.adoc`, `Events_valid`: a HISTORY beside a
+/// `summary` needs no event. An empty list is taken and read back as no member
+/// (ITS-REST overview, `Resources.md`: an empty list SHOULD be absent).
+#[tokio::test]
+async fn a_history_with_a_summary_and_no_event_is_taken() {
+    let (_db, app) = common::test_router().await;
+    let ehr = create_ehr(&app).await;
+    let named = |class: &str, node: &str| {
+        json!({ "_type": class, "archetype_node_id": node,
+            "name": { "_type": "DV_TEXT", "value": "part" } })
+    };
+    let mut history = named("HISTORY", "at0001");
+    history["origin"] = at("2026-12-01T00:00:00Z");
+    history["events"] = json!([]);
+    let mut body = asserted_freely(&at("2026-12-01T00:00:00Z"));
+    let entry = &mut body["content"][0];
+    entry["_type"] = json!("OBSERVATION");
+    entry["archetype_node_id"] = json!("openEHR-EHR-OBSERVATION.minimal.v1");
+    entry["archetype_details"] = archetyped("openEHR-EHR-OBSERVATION.minimal.v1");
+    entry["data"] = history;
+    entry
+        .as_object_mut()
+        .expect("an OBSERVATION")
+        .remove("time_asserted");
+
+    let (status, _, said) = commit(&app, &ehr, JSON, body.to_string()).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{said}");
+    assert!(said.contains("Events_valid"), "{said}");
+
+    body["content"][0]["data"]["summary"] = named("ITEM_TREE", "at0002");
+    let uid = committed(&app, &ehr, &body).await;
+    let stored = read_json(&app, &ehr, &uid).await;
+    let history = &stored["content"][0]["data"];
+    assert_eq!(history["summary"], named("ITEM_TREE", "at0002"));
+    assert!(history.get("events").is_none(), "{history}");
+    let xml = read(&app, &ehr, &uid, XML).await;
+    assert!(
+        xml.contains("<summary") && !xml.contains("<events"),
+        "{xml}"
+    );
 }

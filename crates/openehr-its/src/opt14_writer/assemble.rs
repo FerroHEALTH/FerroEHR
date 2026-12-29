@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use openehr_base::language::same_language;
 use openehr_base::v1_3::base_types::terminology::code_phrase::CodePhrase;
 
 use super::path::{self, Step, Unresolved};
@@ -66,7 +67,7 @@ impl Flattener<'_> {
             .ontology
             .term_definitions
             .iter()
-            .find(|set| set.language == self.language.code_string)
+            .find(|set| same_language(&set.language, &self.language.code_string))
             .ok_or_else(|| WriteError::MissingLanguage {
                 archetype_id: id.to_owned(),
                 language: self.language.code_string.clone(),

@@ -13,7 +13,9 @@
 //! (STCNT, VOLT); the ADL 1.4 concept-term half is
 //! `ADL1.4/master08-adl.adoc` §Validity Rules VARCN.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+use openehr_base::language::{in_language, same_language};
 
 use super::ValidationIssue;
 use super::catalogue::ValidationCode;
@@ -195,7 +197,9 @@ pub(super) fn check_resource_description_languages(
         && let Some(details) = desc.details.as_ref()
     {
         for (key, item) in details {
-            if !item.language.code_string.is_empty() && item.language.code_string != *key {
+            if !item.language.code_string.is_empty()
+                && !same_language(&item.language.code_string, key)
+            {
                 issues.push(ValidationIssue::new(
                     ValidationCode::Vrdla,
                     format!(
@@ -208,13 +212,39 @@ pub(super) fn check_resource_description_languages(
     }
     if let Some(translations) = v.translations {
         for (key, tr) in translations {
-            if !tr.language.code_string.is_empty() && tr.language.code_string != *key {
+            if !tr.language.code_string.is_empty() && !same_language(&tr.language.code_string, key)
+            {
                 issues.push(ValidationIssue::new(
                     ValidationCode::Vrdla,
                     format!(
                         "translation block {key:?} declares inconsistent language {:?}",
                         tr.language.code_string
                     ),
+                ));
+            }
+        }
+    }
+}
+
+/// VOKU over the lists keyed by language (`AOM2/master03` §Validity Rules, "within
+/// any keyed list in an archetype, each item must have a unique key"): two
+/// spellings of one tag are one key.
+pub(super) fn check_language_keys(v: &ArchetypeView<'_>, issues: &mut Vec<ValidationIssue>) {
+    let details = v.description.and_then(|d| d.details.as_ref());
+    let lists: [Vec<&String>; 3] = [
+        v.translations
+            .into_iter()
+            .flat_map(BTreeMap::keys)
+            .collect(),
+        details.into_iter().flat_map(BTreeMap::keys).collect(),
+        v.terminology.term_definitions.keys().collect(),
+    ];
+    for keys in &lists {
+        for (index, key) in keys.iter().enumerate() {
+            if keys.iter().take(index).any(|held| same_language(held, key)) {
+                issues.push(ValidationIssue::new(
+                    ValidationCode::Voku,
+                    format!("the language {key:?} stands twice in a list keyed by language"),
                 ));
             }
         }
@@ -238,7 +268,7 @@ pub(super) fn terminology_structure(v: &ArchetypeView<'_>) -> TermStructure {
     if term.term_definitions.is_empty() {
         return TermStructure::Empty;
     }
-    if !term.term_definitions.contains_key(&original_language(v)) {
+    if in_language(&term.term_definitions, &original_language(v)).is_none() {
         return TermStructure::MissingOriginalLanguage;
     }
     TermStructure::Ok

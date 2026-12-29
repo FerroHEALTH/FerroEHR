@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, LazyLock};
 
 use openehr_base::containers::present;
+use openehr_base::language::same_language;
 use openehr_base::v1_3::prelude::Iso8601Date;
 
 use crate::v3_1::terminology::code::Code;
@@ -364,12 +365,12 @@ impl OpenehrTerminology {
     ///
     /// A language matches in any case: "Tags are case-insensitive; the conventional
     /// form uses an uppercase region subtag" (TERM `SupportTerminology`, the
-    /// `languages` code set), and the vendored set lists them in lower case.
+    /// `languages` code set).
     #[must_use]
     pub fn is_valid_external_code(&self, openehr_id: &str, code: &str) -> bool {
         self.external_codes.get(openehr_id).is_some_and(|codes| {
             codes.contains(code)
-                || (openehr_id == "languages" && codes.contains(&code.to_ascii_lowercase()))
+                || (openehr_id == "languages" && codes.iter().any(|tag| same_language(tag, code)))
         })
     }
 

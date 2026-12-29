@@ -15,6 +15,7 @@ use openehr_am::v2_4::aom2::constraint_model::c_attribute::CAttribute;
 use openehr_am::v2_4::aom2::constraint_model::c_complex_object::CComplexObject;
 use openehr_am::v2_4::aom2::constraint_model::c_object::CObject;
 use openehr_am::v2_4::beom::core::assertion::Assertion;
+use openehr_base::language::{in_language, same_language};
 use openehr_its::adl14_slot::{AssertionMatch, open_pattern};
 
 use super::catalogue::ValidationCode;
@@ -402,14 +403,12 @@ fn check_filler(
 /// True if a filler's flat terminology carries `lang` (as its original
 /// language, a translation, or a `term_definitions` language bucket).
 fn filler_supports_language(v: &ArchetypeView<'_>, lang: &str) -> bool {
-    if v.terminology.original_language == lang {
-        return true;
-    }
-    if v.terminology.term_definitions.contains_key(lang) {
-        return true;
-    }
-    v.original_language.is_some_and(|c| c.code_string == lang)
-        || v.translations.is_some_and(|t| t.contains_key(lang))
+    same_language(&v.terminology.original_language, lang)
+        || in_language(&v.terminology.term_definitions, lang).is_some()
+        || v.original_language
+            .is_some_and(|c| same_language(&c.code_string, lang))
+        || v.translations
+            .is_some_and(|t| in_language(t, lang).is_some())
 }
 
 /// Collect every `C_ARCHETYPE_ROOT` in the definition tree (the fillers /

@@ -183,7 +183,13 @@ pub(super) fn check_assumed_code(
 ) -> Result<(), RuleViolation> {
     if let Some(assumed) = assumed
         && !code_list.is_empty()
-        && !code_list.contains(&assumed.code_string)
+        && !code_list.iter().any(|code| {
+            same_code(
+                Some(&assumed.terminology_id.value),
+                code,
+                &assumed.code_string,
+            )
+        })
     {
         return Err(RuleViolation::new(
             "Assumed_value_valid",

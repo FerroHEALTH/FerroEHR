@@ -454,7 +454,7 @@ fn describe(archetype: &AuthoredArchetypeData) -> Description {
         .languages_available()
         .into_iter()
         .collect();
-    languages.remove(language.as_str());
+    languages.retain(|held| !openehr_base::language::same_language(held, language));
     let mut description = Description {
         languages: std::iter::once(language.as_str())
             .chain(languages)
@@ -475,7 +475,7 @@ fn describe(archetype: &AuthoredArchetypeData) -> Description {
         description.purpose = resource
             .details
             .as_ref()
-            .and_then(|details| details.get(language))
+            .and_then(|details| openehr_base::language::in_language(details, language))
             .map(|details| details.purpose.clone());
     }
     description
