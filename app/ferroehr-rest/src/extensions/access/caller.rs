@@ -46,6 +46,7 @@ use openehr_rm::draft::access_control::terminology::{
 use uuid::Uuid;
 
 use super::authn::attested::{Attested, ReadUnder};
+use super::authn::party::own;
 use super::authn::trc::TrcPatientEhr;
 use super::authn::{AuthMethod, Principal, current_principal};
 use super::authz::AuthzHandle;
@@ -274,12 +275,24 @@ pub(crate) fn bound_person_alone(principal: &Principal) -> bool {
     principal.roles.is_empty()
         && principal.represented.is_none()
         && principal.access.caller().is_some_and(|caller| {
-            crate::extensions::access::authn::party::own::professional_login(caller.kind())
+            own::professional_login(caller.kind())
                 && caller
                     .party()
                     .and_then(ferrohealth_smart::party::Outcome::bound)
                     .is_some_and(|bound| bound.party.type_name() == "PERSON")
         })
+}
+
+/// Whether the login binding bound `principal` to a representative's `PERSON` on a
+/// request that reaches no record, so that no representation was asked for: the
+/// evaluator confines such a caller to no EHR.
+pub(crate) fn represents_nobody_named(principal: &Principal) -> bool {
+    principal.represented.is_none()
+        && principal.own.is_none()
+        && principal
+            .access
+            .caller()
+            .is_some_and(|caller| own::representative_person(caller).is_some())
 }
 
 /// Whether the login binding bound `principal` to a patient's `PERSON` as
@@ -305,7 +318,7 @@ fn kind(principal: Option<&Principal>, subject: bool, capabilities: &Capabilitie
     // issuer it logged in through, so the representation is read before the person (#5613).
     let represents =
         smart.is_some_and(|caller| matches!(caller.kind(), kind::CallerKind::RelatedPerson));
-    if represents || principal.represented.is_some() {
+    if represents || principal.represented.is_some() || represents_nobody_named(principal) {
         return CallerKind::Representative;
     }
     // NOTE: EHDS Art. 3, the party binding is the one source of who a record's person is, so

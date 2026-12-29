@@ -39,33 +39,39 @@ use crate::portal_representatives_http::{
 };
 
 /// The scope a query needs, as a grant names it.
-const QUERY: &str = "patient/aql-*.s";
+pub(crate) const QUERY: &str = "patient/aql-*.s";
 /// The scopes a read and a query need.
-const READ: &str = "patient/composition-*.r patient/aql-*.s";
+pub(crate) const READ: &str = "patient/composition-*.r patient/aql-*.s";
 /// Every resource scope of every compartment but `patient/`, as a grant from
 /// before may still name them.
 const OTHER: &str = "user/composition-*.cruds user/aql-*.cruds user/template-*.cruds \
                      system/composition-*.cruds system/aql-*.cruds system/template-*.cruds";
 /// The `patient/` scopes of every family and permission.
-const PATIENT: &str = "patient/composition-*.cruds patient/aql-*.cruds patient/template-*.cruds";
+pub(crate) const PATIENT: &str =
+    "patient/composition-*.cruds patient/aql-*.cruds patient/template-*.cruds";
 /// What the scope gate answers.
-const NO_SCOPE: &str = "the credential does not permit this request";
+pub(crate) const NO_SCOPE: &str = "the credential does not permit this request";
 /// What the binding answers a representative on a request that reaches no
 /// record of somebody they represent.
-const UNRECORDED: &str = "refused-representation-unrecorded";
+pub(crate) const UNRECORDED: &str = "refused-representation-unrecorded";
 /// What the evaluator answers a representative on a request about more than
 /// the record they represent.
-const NOT_REPRESENTED: &str = "refused-not-represented";
+pub(crate) const NOT_REPRESENTED: &str = "refused-not-represented";
 /// What the evaluator answers the person on a record that is not theirs.
-const NOT_SUBJECT: &str = "refused-not-subject";
+pub(crate) const NOT_SUBJECT: &str = "refused-not-subject";
 /// The stored query every case below runs or tries to replace.
 const STORED: &str = "org.example::every_record";
 /// The query that lists the records the caller reaches.
-const RECORDS: &str = "SELECT e/ehr_id/value FROM EHR e";
+pub(crate) const RECORDS: &str = "SELECT e/ehr_id/value FROM EHR e";
 
 /// Grants the `PERSON` `person` the scopes `scopes`, over `validity` when one
 /// is given; the `ROLE`'s container.
-async fn hold(fx: &Fixture, person: VoId, scopes: &str, validity: Option<Value>) -> VoId {
+pub(crate) async fn hold(
+    fx: &Fixture,
+    person: VoId,
+    scopes: &str,
+    validity: Option<Value>,
+) -> VoId {
     let scopes = scopes
         .split_whitespace()
         .map(|scope| named("scope", scope))
@@ -75,14 +81,14 @@ async fn hold(fx: &Fixture, person: VoId, scopes: &str, validity: Option<Value>)
 }
 
 /// Asserts that `answer`, the one to `case`, is the `403` that names `code`.
-fn assert_refused((status, body): &(StatusCode, String), code: &str, case: &str) {
+pub(crate) fn assert_refused((status, body): &(StatusCode, String), code: &str, case: &str) {
     assert_eq!(*status, StatusCode::FORBIDDEN, "{case}: {body}");
     assert!(body.contains(code), "{case}: {body}");
 }
 
 /// The answer to a request of `user` with `body` of the media type `media`,
 /// whose `openehr-ehr-id` header names `ehr` when one is given.
-async fn sent(
+pub(crate) async fn sent(
     fx: &Fixture,
     (method, uri): (&str, &str),
     user: &str,
@@ -100,7 +106,7 @@ async fn sent(
 }
 
 /// The answer to `GET uri` of `user`.
-async fn asked(fx: &Fixture, uri: &str, user: &str) -> (StatusCode, String) {
+pub(crate) async fn asked(fx: &Fixture, uri: &str, user: &str) -> (StatusCode, String) {
     common::send_body(
         &fx.app,
         common::req("GET", uri)
@@ -350,7 +356,12 @@ async fn an_export_by_subject_tells_neither_of_another_record() {
 
 /// The answer to the `PUT` of `settings` over the current `EHR_ACCESS` of
 /// `ehr` as `user`.
-async fn set_access(fx: &Fixture, user: &str, ehr: &str, settings: &Value) -> (StatusCode, String) {
+pub(crate) async fn set_access(
+    fx: &Fixture,
+    user: &str,
+    ehr: &str,
+    settings: &Value,
+) -> (StatusCode, String) {
     let id = ferroehr::ids::EhrId(ehr.parse().expect("an EHR id"));
     let versions = fx.svc.ehr_access_versions(id).await;
     let versions = versions.expect("the EHR_ACCESS versions read");

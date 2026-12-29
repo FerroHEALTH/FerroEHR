@@ -79,6 +79,7 @@ mod audit_search_post;
 mod authz_route_matrix;
 mod base_path_http;
 mod basic_binding_http;
+mod basic_person_records_http;
 mod basic_person_scopes_http;
 mod behind_ferrosmart;
 mod binding_callers_http;

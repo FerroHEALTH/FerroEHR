@@ -1,0 +1,592 @@
+// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-License-Identifier: BUSL-1.1
+
+//! What of one record a person and a representative on a Basic login are shown
+//! and may change (#8555).
+//!
+//! The person's directives bind the representative in every read of the record,
+//! its access log among them (EHDS Art. 4(2), 8 and 9), a delay of the person's
+//! own access binds both (Art. 3(3)), and neither changes what a professional
+//! inserted (Art. 5, `docs/law/eu/ehds/text.html`). Driven through the assembled
+//! router over a real `PostgreSQL` 18. No openEHR spec governs who reads an
+//! access log or tags what: our own design.
+
+use ferroehr::policy_register::Register;
+use http::StatusCode;
+use serde_json::{Value, json};
+
+use crate::access_evaluator_http::{directive, naming};
+use crate::access_log_reads_http::{
+    BASIC_CHILD, BASIC_PARENT, Fixture, entries, fixture, get, log_of, root, stored,
+    token_with_role,
+};
+use crate::basic_person_scopes_http::{
+    NOT_SUBJECT, PATIENT, READ, UNRECORDED, asked, assert_refused, hold, sent, set_access,
+};
+use crate::common::{self, BASE, EXT, FHIR};
+use crate::portal_representatives_http::{PARENT, child, interval, record, representation};
+
+/// The object id of the version `uid`.
+fn object(uid: &str) -> &str {
+    uid.split("::").next().expect("an object id")
+}
+
+/// The fixture with the IPS template stored and [`PATIENT`] held by both
+/// logins.
+async fn prepared() -> Fixture {
+    let fx = fixture().await;
+    let opt = ("application/xml", common::ips_opt_xml());
+    let uri = format!("{BASE}/definition/template/adl1.4");
+    let (status, body) = sent(&fx, ("POST", &uri), "root", None, opt).await;
+    assert_eq!(status, StatusCode::CREATED, "the template: {body}");
+    for person in [fx.parent, fx.child] {
+        hold(&fx, person, PATIENT, None).await;
+    }
+    fx
+}
+
+/// The IPS composition without its uid, composed by `composer` when given.
+fn summary(composer: Option<Value>) -> Value {
+    let mut body = common::ips_canonical_composition();
+    let members = body.as_object_mut().expect("a composition");
+    members.remove("uid");
+    if let Some(composer) = composer {
+        members.insert("composer".to_owned(), composer);
+    }
+    body
+}
+
+/// The composer `user` names themself as.
+fn themself(user: &str) -> Value {
+    if user == BASIC_CHILD {
+        return json!({ "_type": "PARTY_SELF" });
+    }
+    json!({ "_type": "PARTY_RELATED", "name": "Bea",
+        "relationship": { "_type": "DV_CODED_TEXT", "value": "mother",
+            "defining_code": { "_type": "CODE_PHRASE",
+                "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
+                "code_string": "10" } } })
+}
+
+/// The answer to the commit of `body` to `ehr` as `user`, and the uid of the
+/// version when it committed.
+async fn committed(fx: &Fixture, user: &str, ehr: &str, body: &Value) -> (StatusCode, String) {
+    let request = common::req("POST", format!("{BASE}/ehr/{ehr}/composition"))
+        .auth(&common::basic_credential(user))
+        .accept("application/json")
+        .json(body.to_string())
+        .build();
+    let (status, headers, text) = common::send(&fx.app, request).await;
+    if status == StatusCode::CREATED {
+        return (status, common::etag_uid(&headers));
+    }
+    (status, text)
+}
+
+/// The uid of the IPS composition the administrator commits to `ehr`.
+async fn inserted(fx: &Fixture, ehr: &str) -> String {
+    let (status, uid) = committed(fx, "root", ehr, &summary(None)).await;
+    assert_eq!(status, StatusCode::CREATED, "{uid}");
+    uid
+}
+
+/// A data scope of the composition `vo` alone.
+fn only(vo: &str) -> Value {
+    json!([{ "objects": [{ "_type": "OBJECT_REF", "namespace": "local",
+        "type": "VERSIONED_COMPOSITION",
+        "id": { "_type": "HIER_OBJECT_ID", "value": vo } }] }])
+}
+
+/// The compositions a query of `user` over the child's EHR lists.
+async fn listed(fx: &Fixture, user: &str) -> Vec<String> {
+    let aql = urlencoding::encode("SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c");
+    let uri = format!("{BASE}/query/aql?ehr_id={}&q={aql}", fx.ehr);
+    let (status, page) = get(&fx.app, &uri, &common::basic_credential(user)).await;
+    assert_eq!(status, StatusCode::OK, "{user}: {page}");
+    let mut found: Vec<String> = page["rows"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|row| row[0].as_str().map(str::to_owned))
+        .collect();
+    found.sort_unstable();
+    found
+}
+
+/// The id of the CONTRIBUTION that committed the version `uid`, read as the
+/// administrator, who then reads the CONTRIBUTION itself.
+async fn contribution_read(fx: &Fixture, uid: &str) -> String {
+    let versions = format!("{BASE}/ehr/{}/versioned_composition", fx.ehr);
+    let uri = format!("{versions}/{}/version/{uid}", object(uid));
+    let (status, version) = get(&fx.app, &uri, &root()).await;
+    assert_eq!(status, StatusCode::OK, "{version}");
+    let id = version["contribution"]["id"]["value"].as_str();
+    let id = id.expect("a contribution id").to_owned();
+    let uri = format!("{BASE}/ehr/{}/contribution/{id}", fx.ehr);
+    let (status, body) = get(&fx.app, &uri, &root()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    id
+}
+
+/// The log of the child's EHR as `credential` reads it.
+async fn log(fx: &Fixture, credential: &str, condition: Option<&str>) -> Value {
+    let (status, page) = get(&fx.app, &log_of(&fx.ehr, condition), credential).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    page
+}
+
+/// Whether `entry` records an access that was not granted.
+fn ungranted(entry: &Value) -> bool {
+    entry["outcome"]["result"]["value"] != json!("granted")
+}
+
+/// A record of which the child keeps one composition from the parent.
+struct Kept {
+    fx: Fixture,
+    /// The composition both read.
+    open: String,
+    /// The one the child keeps from the parent.
+    own: String,
+    /// The CONTRIBUTION of each.
+    contributions: [String; 2],
+    /// The child's `EHR_ACCESS` object.
+    settings: String,
+}
+
+/// The child restricts one of two compositions a professional wrote and read,
+/// and the parent then asks for both and for one that never was.
+async fn kept() -> Kept {
+    let fx = prepared().await;
+    let open = inserted(&fx, &fx.ehr).await;
+    let own = inserted(&fx, &fx.ehr).await;
+    let contributions = [
+        contribution_read(&fx, &open).await,
+        contribution_read(&fx, &own).await,
+    ];
+    let restriction = json!({ "applies_to": naming(fx.parent.0), "data": only(object(&own)) });
+    let restriction = directive("restriction", "deny", &restriction);
+    let settings = common::directive_settings(&[restriction]);
+    let (status, body) = set_access(&fx, BASIC_CHILD, &fx.ehr, &settings).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let id = ferroehr::ids::EhrId(fx.ehr.parse().expect("an EHR id"));
+    let versions = fx.svc.ehr_access_versions(id).await.expect("the versions");
+    let (settings, _) = versions.first().expect("a version");
+    let settings = object(&settings.to_string()).to_owned();
+
+    let read = |uid: &str| format!("{BASE}/ehr/{}/composition/{}", fx.ehr, object(uid));
+    let never = uuid::Uuid::now_v7().to_string();
+    for (uid, expected) in [
+        (open.as_str(), StatusCode::OK),
+        (own.as_str(), StatusCode::NOT_FOUND),
+        (never.as_str(), StatusCode::NOT_FOUND),
+    ] {
+        let (status, body) = asked(&fx, &read(uid), BASIC_PARENT).await;
+        assert_eq!(status, expected, "the parent asks for {uid}: {body}");
+    }
+    let (status, body) = asked(&fx, &read(&own), BASIC_CHILD).await;
+    assert_eq!(status, StatusCode::OK, "the child reads it: {body}");
+    stored(&fx.pool, 1, |entry| {
+        ungranted(entry) && entry["accessor"]["kind"]["value"] == json!("representative")
+    })
+    .await;
+    Kept {
+        fx,
+        open,
+        own,
+        contributions,
+        settings,
+    }
+}
+
+/// A representative reads the log under the directives of the record, with a
+/// Basic login and with a token, while the person and a reviewer read all of it.
+#[tokio::test]
+async fn the_directives_of_a_record_hold_in_its_log() {
+    let kept = Box::pin(kept()).await;
+    let fx = &kept.fx;
+    let [of_open, of_own] = &kept.contributions;
+    for credential in [
+        common::basic_credential(BASIC_PARENT),
+        token_with_role(Some(PARENT), &fx.ehr),
+    ] {
+        let page = log(fx, &credential, None).await;
+        let text = page.to_string();
+        for shown in [object(&kept.open), of_open] {
+            assert!(text.contains(shown), "{shown} is shown: {page}");
+        }
+        for left_out in [object(&kept.own), of_own, kept.settings.as_str()] {
+            assert!(!text.contains(left_out), "{left_out} is left out: {page}");
+        }
+        for entry in entries(&page) {
+            assert!(entry.get("authorisations").is_none(), "{entry}");
+            assert!(
+                !ungranted(entry) || entry.get("items").is_some(),
+                "an access that was not granted names what it asked for: {entry}"
+            );
+        }
+    }
+    for credential in [common::basic_credential(BASIC_CHILD), root()] {
+        let page = log(fx, &credential, None).await;
+        let text = page.to_string();
+        for shown in [
+            object(&kept.open),
+            of_open,
+            object(&kept.own),
+            of_own,
+            kept.settings.as_str(),
+        ] {
+            assert!(text.contains(shown), "{shown} is shown: {page}");
+        }
+        assert!(entries(&page).into_iter().any(ungranted), "{page}");
+    }
+}
+
+/// No condition, no selection and no page of a query tells a representative of
+/// an entry that is left out.
+#[tokio::test]
+async fn no_query_of_the_log_tells_of_what_is_left_out() {
+    let kept = Box::pin(kept()).await;
+    let fx = &kept.fx;
+    let parent = common::basic_credential(BASIC_PARENT);
+    let child = common::basic_credential(BASIC_CHILD);
+    for condition in [
+        format!("l/items/version_id/value = '{}'", kept.own),
+        "l/action/value = 'read' AND EXISTS l/authorisations/kind".to_owned(),
+        "l/outcome/result/value = 'refused'".to_owned(),
+    ] {
+        let page = log(fx, &parent, Some(&condition)).await;
+        assert!(entries(&page).is_empty(), "{condition}: {page}");
+        let page = log(fx, &child, Some(&condition)).await;
+        assert!(!entries(&page).is_empty(), "{condition}: {page}");
+    }
+
+    let until = format!("{:.3}", jiff::Timestamp::now());
+    let until = format!("l/time_recorded/value <= '{until}'");
+    let uids = |page: &Value| -> Vec<Value> {
+        entries(page)
+            .iter()
+            .map(|entry| entry["uid"]["value"].clone())
+            .collect()
+    };
+    let whole = uids(&log(fx, &parent, Some(&until)).await);
+    assert!(whole.len() > 2, "{whole:?}");
+    let mut paged = Vec::new();
+    for offset in (0..=whole.len()).step_by(2) {
+        let uri = format!("{}&offset={offset}&fetch=2", log_of(&fx.ehr, Some(&until)));
+        let (status, page) = get(&fx.app, &uri, &parent).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        let shown = uids(&page);
+        assert_eq!(
+            shown.len(),
+            Ord::min(2, whole.len() - offset),
+            "a page is full until the last: {page}"
+        );
+        paged.extend(shown);
+    }
+    assert_eq!(paged, whole, "the pages are the whole");
+}
+
+/// Neither changes the item tags of what a professional inserted, on the object
+/// or on its version, nor those of the `EHR_STATUS`; each changes those of what
+/// they inserted themself (EHDS Art. 5).
+#[tokio::test]
+async fn neither_changes_the_tags_of_what_a_professional_inserted() {
+    let fx = prepared().await;
+    let theirs = inserted(&fx, &fx.ehr).await;
+    let record = format!("{BASE}/ehr/{}", fx.ehr);
+    let (status, current) = asked(&fx, &format!("{record}/ehr_status"), "root").await;
+    assert_eq!(status, StatusCode::OK, "{current}");
+    let current: Value = serde_json::from_str(&current).expect("an EHR_STATUS");
+    let status_uid = current["uid"]["value"].as_str().expect("a version uid");
+    let targets = [
+        format!("{record}/composition/{}", object(&theirs)),
+        format!("{record}/composition/{theirs}"),
+        format!("{record}/ehr_status/{}", object(status_uid)),
+        format!("{record}/ehr_status/{status_uid}"),
+    ];
+    let tags = |value: &str| {
+        let tags = json!([{ "key": "follow-up", "value": value }]);
+        ("application/json", tags.to_string())
+    };
+    for target in &targets {
+        let uri = format!("{target}/tags");
+        let (status, body) = sent(&fx, ("PUT", &uri), "root", None, tags("ward 3")).await;
+        assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+    }
+    for user in [BASIC_PARENT, BASIC_CHILD] {
+        for target in &targets {
+            let uri = format!("{target}/tags");
+            for (method, uri, body) in [
+                ("PUT", uri.clone(), tags("none")),
+                ("PUT", uri.clone(), ("application/json", "[]".to_owned())),
+                ("DELETE", format!("{uri}/follow-up"), tags("none")),
+            ] {
+                let answer = sent(&fx, (method, &uri), user, None, body).await;
+                assert_refused(&answer, "EHDS Art. 5", &format!("{user}: {method} {uri}"));
+            }
+            let (status, body) = asked(&fx, &uri, user).await;
+            assert_eq!(status, StatusCode::OK, "{user}: {uri}: {body}");
+            assert!(body.contains("ward 3"), "{uri} stands: {body}");
+        }
+        let (status, own) = committed(&fx, user, &fx.ehr, &summary(Some(themself(user)))).await;
+        assert_eq!(status, StatusCode::CREATED, "{user}: {own}");
+        for target in [object(&own), own.as_str()] {
+            let uri = format!("{record}/composition/{target}/tags");
+            let (status, body) = sent(&fx, ("PUT", &uri), user, None, tags("mine")).await;
+            assert_eq!(status, StatusCode::OK, "{user}: {uri}: {body}");
+            let uri = format!("{uri}/follow-up");
+            let (status, body) = sent(&fx, ("DELETE", &uri), user, None, tags("mine")).await;
+            assert_eq!(status, StatusCode::NO_CONTENT, "{user}: {uri}: {body}");
+        }
+    }
+}
+
+/// What each inserts names them as its committer, whatever they send; a
+/// professional is no composer of it, and they change and delete it themself.
+#[tokio::test]
+async fn what_each_inserts_is_recognisable_and_theirs_to_change() {
+    let fx = prepared().await;
+    let professional = json!({ "_type": "PARTY_IDENTIFIED", "name": "Dr Bob" });
+    for (user, committer) in [(BASIC_CHILD, "PARTY_SELF"), (BASIC_PARENT, "PARTY_RELATED")] {
+        let body = summary(Some(professional.clone()));
+        let answer = committed(&fx, user, &fx.ehr, &body).await;
+        assert_refused(&answer, "EHDS Art. 5", user);
+
+        let body = summary(Some(themself(user)));
+        let (status, uid) = committed(&fx, user, &fx.ehr, &body).await;
+        assert_eq!(status, StatusCode::CREATED, "{user}: {uid}");
+        let versions = format!("{BASE}/ehr/{}/versioned_composition", fx.ehr);
+        let uri = format!("{versions}/{}/version/{uid}", object(&uid));
+        let (status, version) = get(&fx.app, &uri, &root()).await;
+        assert_eq!(status, StatusCode::OK, "{version}");
+        assert_eq!(
+            version["commit_audit"]["committer"]["_type"], committer,
+            "{user}: {version}"
+        );
+
+        let uri = format!("{BASE}/ehr/{}/composition/{}", fx.ehr, object(&uid));
+        let amend = common::req("PUT", &uri)
+            .auth(&common::basic_credential(user))
+            .accept("application/json")
+            .if_match(format!("\"{uid}\""))
+            .json(body.to_string())
+            .build();
+        let (status, headers, text) = common::send(&fx.app, amend).await;
+        assert!(status.is_success(), "{user} amends: {status} {text}");
+        let amended = common::etag_uid(&headers);
+        let uri = format!("{BASE}/ehr/{}/composition/{amended}", fx.ehr);
+        let none = ("application/json", String::new());
+        let (status, body) = sent(&fx, ("DELETE", &uri), user, None, none).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{user} deletes: {body}");
+    }
+}
+
+/// A folder, a CONTRIBUTION and a version of another record are refused under
+/// that record and unknown under their own.
+#[tokio::test]
+async fn nothing_of_another_record_is_reached_by_its_id() {
+    let fx = prepared().await;
+    let theirs = inserted(&fx, &fx.elsewhere).await;
+    let version = format!(
+        "{BASE}/ehr/{}/versioned_composition/{}/version/{theirs}",
+        fx.elsewhere,
+        object(&theirs)
+    );
+    let (status, stored) = get(&fx.app, &version, &root()).await;
+    assert_eq!(status, StatusCode::OK, "{stored}");
+    let contribution = stored["contribution"]["id"]["value"]
+        .as_str()
+        .expect("an id");
+    let paths = [
+        format!("contribution/{contribution}"),
+        format!("composition/{theirs}"),
+        format!("composition/{}", object(&theirs)),
+        format!("composition/{}/tags", object(&theirs)),
+        format!("versioned_composition/{}", object(&theirs)),
+        format!("versioned_composition/{}/revision_history", object(&theirs)),
+    ];
+    for (user, code) in [(BASIC_PARENT, UNRECORDED), (BASIC_CHILD, NOT_SUBJECT)] {
+        let folder = format!("{BASE}/ehr/{}/directory", fx.elsewhere);
+        assert_refused(&asked(&fx, &folder, user).await, code, &folder);
+        for path in &paths {
+            let uri = format!("{BASE}/ehr/{}/{path}", fx.elsewhere);
+            assert_refused(
+                &asked(&fx, &uri, user).await,
+                code,
+                &format!("{user}: {uri}"),
+            );
+            let uri = format!("{BASE}/ehr/{}/{path}", fx.ehr);
+            let (status, body) = asked(&fx, &uri, user).await;
+            assert!(status.is_client_error(), "{user}: {uri}: {status} {body}");
+            assert!(!body.contains("Dr "), "{user}: {uri}: {body}");
+        }
+    }
+}
+
+/// An import writes what others committed, so neither imports into the record
+/// they reach, nor tries it.
+#[tokio::test]
+async fn neither_imports_an_extract() {
+    let fx = prepared().await;
+    let import = format!("{EXT}/message/import");
+    for user in [BASIC_PARENT, BASIC_CHILD] {
+        for uri in [
+            format!("{import}/{}", fx.ehr),
+            format!("{import}?ehr_id={}", fx.ehr),
+            format!("{import}-check?ehr_id={}", fx.ehr),
+        ] {
+            let extract = crate::smart_extract_http::extract(&[]).to_string();
+            let body = ("application/json", extract);
+            let (status, body) = sent(&fx, ("POST", &uri), user, None, body).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{user}: {uri}: {body}");
+        }
+    }
+}
+
+/// A representation that starts later opens nothing yet.
+#[tokio::test]
+async fn a_representation_that_starts_later_opens_nothing_yet() {
+    let fx = prepared().await;
+    let (later, ehr) = child(&fx.svc).await;
+    let validity = interval("2100-01-01", "2100-12-31");
+    let relationship = representation(fx.parent, later, "254", Some(validity));
+    record(&fx.svc, &relationship).await;
+    for uri in [format!("{BASE}/ehr/{ehr}"), log_of(&ehr, None)] {
+        assert_refused(&asked(&fx, &uri, BASIC_PARENT).await, UNRECORDED, &uri);
+    }
+}
+
+/// A representative the child lets see one composition reads, queries and
+/// exports that one, and reads of no other in the log.
+#[tokio::test]
+async fn a_delegation_of_a_part_holds_in_every_read() {
+    let fx = prepared().await;
+    let part = inserted(&fx, &fx.ehr).await;
+    let rest = inserted(&fx, &fx.ehr).await;
+    let delegation = json!({ "applies_to": naming(fx.parent.0), "data": only(object(&part)) });
+    let delegation = directive("delegation", "permit", &delegation);
+    let settings = common::directive_settings(&[delegation]);
+    let ehr = ferroehr::ids::EhrId(fx.ehr.parse().expect("an EHR id"));
+    common::commit_access_settings(&fx.svc, ehr, settings).await;
+
+    let read = |uid: &str| format!("{BASE}/ehr/{}/composition/{uid}", fx.ehr);
+    let (status, body) = asked(&fx, &read(&part), BASIC_PARENT).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let answer = asked(&fx, &read(&rest), BASIC_PARENT).await;
+    assert_refused(&answer, "refused-consent-denied", "the rest");
+    assert_eq!(listed(&fx, BASIC_PARENT).await, [part.clone()]);
+    let mut both = vec![part.clone(), rest.clone()];
+    both.sort_unstable();
+    assert_eq!(listed(&fx, BASIC_CHILD).await, both);
+
+    let export = format!("{EXT}/message/export/{}", fx.ehr);
+    let (status, body) = asked(&fx, &export, BASIC_PARENT).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains(object(&part)), "the export holds the part");
+    assert!(!body.contains(object(&rest)), "and nothing of the rest");
+    let parent = common::basic_credential(BASIC_PARENT);
+    let page = log(&fx, &parent, None).await.to_string();
+    assert!(page.contains(object(&part)), "{page}");
+    assert!(!page.contains(object(&rest)), "{page}");
+}
+
+/// A parent of two children reaches on each request the child it names, the
+/// parameter before the header.
+#[tokio::test]
+async fn a_parent_of_two_children_reaches_the_one_a_request_names() {
+    let fx = prepared().await;
+    let (second, other) = child(&fx.svc).await;
+    record(&fx.svc, &representation(fx.parent, second, "254", None)).await;
+    let aql = urlencoding::encode("SELECT e/ehr_id/value FROM EHR e").into_owned();
+    let plain = format!("{BASE}/query/aql?q={aql}");
+    for (named, header) in [(&fx.ehr, &other), (&other, &fx.ehr)] {
+        for (uri, header) in [
+            (format!("{plain}&ehr_id={named}"), None),
+            (plain.clone(), Some(named.as_str())),
+            (format!("{plain}&ehr_id={named}"), Some(header.as_str())),
+        ] {
+            let none = ("application/json", String::new());
+            let (status, body) = sent(&fx, ("GET", &uri), BASIC_PARENT, header, none).await;
+            assert_eq!(status, StatusCode::OK, "{uri} {header:?}: {body}");
+            let page: Value = serde_json::from_str(&body).expect("a result set");
+            assert_eq!(page["rows"], json!([[named]]), "{uri} {header:?}");
+        }
+    }
+}
+
+/// A composition held from the person (EHDS Art. 3(3)) is held from both, in
+/// a read, a query, an export and the log.
+#[tokio::test]
+async fn a_delayed_composition_is_shown_to_neither() {
+    let fx = prepared().await;
+    let policy = r#"{"enabled": true, "categories": ["Patient-Summaries"], "max_delay": "72h"}"#;
+    fx.svc
+        .put_policy_register(Register::AccessDelay, 0, policy)
+        .await
+        .expect("turn the access delay on");
+    fx.svc
+        .mirror_category_map()
+        .await
+        .expect("mirror the category map");
+    let held = inserted(&fx, &fx.ehr).await;
+    let page = log(&fx, &root(), None).await.to_string();
+    assert!(page.contains(object(&held)), "the commit is recorded");
+    for user in [BASIC_PARENT, BASIC_CHILD] {
+        let read = format!("{BASE}/ehr/{}/composition/{held}", fx.ehr);
+        let (status, body) = asked(&fx, &read, user).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{user}: {body}");
+        assert!(listed(&fx, user).await.is_empty(), "{user}: a query");
+        let export = format!("{EXT}/message/export/{}", fx.ehr);
+        let (status, body) = asked(&fx, &export, user).await;
+        assert_eq!(status, StatusCode::OK, "{user}: {body}");
+        assert!(!body.contains(object(&held)), "{user}: an export");
+        let page = log(&fx, &common::basic_credential(user), None).await;
+        assert!(
+            !page.to_string().contains(object(&held)),
+            "{user}: the log: {page}"
+        );
+    }
+}
+
+/// The trail of every record is the controller's, so neither searches it nor
+/// reads one record of it.
+#[tokio::test]
+async fn neither_reads_the_trail_of_every_record() {
+    let fx = prepared().await;
+    for user in [BASIC_PARENT, BASIC_CHILD] {
+        for uri in [
+            format!("{FHIR}/AuditEvent?date=ge2020-01-01"),
+            format!("{FHIR}/AuditEvent?date=ge2020-01-01&patient={}", fx.child),
+            format!("{FHIR}/AuditEvent/1"),
+        ] {
+            let (status, body) = asked(&fx, &uri, user).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{user}: {uri}: {body}");
+        }
+    }
+}
+
+/// A representative who names no record is told what any caller is told of
+/// themself, and reaches no record by it.
+#[tokio::test]
+async fn a_representative_learns_of_their_own_reach_without_naming_a_record() {
+    let fx = fixture().await;
+    hold(&fx, fx.parent, READ, None).await;
+    let credential = common::basic_credential(BASIC_PARENT);
+    let (status, purposes) = get(&fx.app, &format!("{EXT}/access/purposes"), &credential).await;
+    assert_eq!(status, StatusCode::OK, "{purposes}");
+    let (status, caller) = get(&fx.app, &format!("{EXT}/access/caller"), &credential).await;
+    assert_eq!(status, StatusCode::OK, "{caller}");
+    assert!(
+        !caller.to_string().contains(&fx.child.to_string()),
+        "{caller}"
+    );
+    let (status, reach) = get(&fx.app, &format!("{EXT}/access/reach"), &credential).await;
+    assert_eq!(status, StatusCode::OK, "{reach}");
+    assert_eq!(
+        reach,
+        json!({ "records": true, "administrator": false, "access_log": true,
+            "parties": false, "definitions": false, "barred_templates": [] })
+    );
+    let answer = asked(&fx, &format!("{FHIR}/AuditEvent"), BASIC_PARENT).await;
+    assert_refused(&answer, UNRECORDED, "a route that serves records");
+}
