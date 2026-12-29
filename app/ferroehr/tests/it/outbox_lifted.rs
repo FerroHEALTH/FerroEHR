@@ -502,7 +502,13 @@ async fn a_lift_and_a_prune_read_no_more_as_the_feed_grows() {
     .execute(&pool)
     .await
     .expect("the feed grows");
-    read_and_acknowledge(&svc, &pool, &system).await;
+    let tail: i64 = sqlx::query_scalar("SELECT max(seq) FROM clinical.event_outbox")
+        .fetch_one(&pool)
+        .await
+        .expect("the tail");
+    svc.outbox_acknowledge(OutboxDomain::Clinical, READER, tail)
+        .await
+        .expect("the reader has read the feed");
     sqlx::query("ANALYZE clinical.event_outbox")
         .execute(&pool)
         .await
