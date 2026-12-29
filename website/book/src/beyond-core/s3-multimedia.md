@@ -77,7 +77,7 @@ A commit that ended first keeps the blob.
 The erasure notes in its own transaction which blobs have to go, in the table
 `blob_collected`, and they go before it answers. When the request is cut, the
 object store does not answer or the server stops, each server goes on with them
-every five minutes, so an erasure is finished without you. Until the store has said
+every five minutes. Until the store has said
 that such a blob is deleted, a commit that names it can get the `503` for up to
 ten minutes. The server removes the note on a deleted blob, which holds its digest,
 after a day.
