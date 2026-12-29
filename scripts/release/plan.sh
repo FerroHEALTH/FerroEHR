@@ -409,7 +409,12 @@ check_change_control() {
 }
 
 check_notes() {
+  local prev changed
   notes "$TAG" "$NOTES"
+  prev="$(prev_tag "$TAG")"
+  fetch_tag "$prev"
+  changed="$(bash scripts/release/changed-definitions.sh section "$prev" "$TAG")"
+  [[ -z "$changed" ]] || printf '\n%s\n' "$changed" >>"$NOTES"
   echo "Release notes for $VERSION:"
   cat "$NOTES"
 }
@@ -432,6 +437,15 @@ check_notes_content() {
     echo "::error::The release notes for $TAG do not carry the CRA Annex II user information link or the support period (Regulation (EU) 2024/2847 Art 13(18) and (19))." >&2
     return 1
   fi
+}
+
+# A definition that changed under its id is named, for the products that ship a
+# copy of it (#8658).
+check_notes_definitions() {
+  local prev
+  prev="$(prev_tag "$TAG")"
+  fetch_tag "$prev"
+  bash scripts/release/changed-definitions.sh check "$NOTES" "$prev"
 }
 
 check_chart_appversion() { bash scripts/checks/chart-appversion.sh; }
@@ -532,6 +546,7 @@ check_change_control The technical documentation and the CRA risk assessment fol
 check_notes The changes of this tag become the release notes
 check_notes_size The release notes fit GitHub's release body limit
 check_notes_content The release notes carry the CRA user information and the support period
+check_notes_definitions The release notes name every definition whose text changed since the last release
 check_chart_appversion The committed chart release facts are coherent
 check_chart_unpublished The chart version is not already published
 check_chart_annotations The chart takes this release's changes, image tags and pre-release mark
@@ -553,7 +568,7 @@ checks() {
   local fn title notes_ok=1 rc
   local -a failed=()
   while read -r fn title; do
-    if [[ ( "$fn" == check_notes_content || "$fn" == check_notes_size ) && "$notes_ok" -eq 0 ]]; then
+    if [[ "$fn" == check_notes_* && "$notes_ok" -eq 0 ]]; then
       echo "skipped: $title (no notes were composed)"
       failed+=("$title (skipped: no notes)")
       continue
