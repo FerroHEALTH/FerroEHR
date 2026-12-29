@@ -25,6 +25,7 @@ use openehr_sdt::flat::validation::{
 };
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
+use openehr_sdt::rm_instance::ValidationKind;
 use serde_json::{Value, json};
 
 use super::allowed_instances::{REPEATED, baseline, with_named_events};
@@ -389,4 +390,83 @@ fn the_content_of_a_renamed_tree_beside_a_slot_is_checked() {
     }
     assert_read("Reading", &record("Reading", 5), &wt);
     assert_refused("Another", &record("Another", 5), &wt);
+}
+
+/// "Seated" `named` times beside a slot that takes `slotted` of its archetype.
+fn seated_beside_a_slot_of(named: (i32, Option<i32>), slotted: (i32, Option<i32>)) -> WebTemplate {
+    content_changed(|content| {
+        seat(content, named.0, named.1);
+        if let Some(CObject::ArchetypeSlot(slot)) = content.children.last_mut() {
+            slot.occurrences = bounds(slotted.0, slotted.1);
+        }
+    })
+}
+
+/// The slot takes what the named entry does not (AOM 1.4 `c_attribute.adoc`), each
+/// within its own occurrences.
+#[test]
+fn renamed_entries_are_shared_between_the_named_one_and_the_slot() {
+    use ValidationKind::{Occurrences, Required};
+    let any = (0, None);
+    let one = (1, Some(1));
+    let none_or_one = (0, Some(1));
+    for (named, slotted, names, expected) in [
+        (none_or_one, any, &["Standing", "Lying"][..], &[][..]),
+        (one, any, &["Standing", "Lying"], &[]),
+        (none_or_one, none_or_one, &["Standing", "Lying"], &[]),
+        (
+            none_or_one,
+            none_or_one,
+            &["Standing", "Lying", "Supine"],
+            &[Occurrences],
+        ),
+        (
+            none_or_one,
+            none_or_one,
+            &["Seated", "Standing", "Lying"],
+            &[Occurrences],
+        ),
+        (none_or_one, (1, None), &["Standing"], &[]),
+        (one, (1, None), &["Standing"], &[Required]),
+        (one, (1, None), &["Seated", "Standing"], &[]),
+        (none_or_one, any, &["Seated", "Seated"], &[Occurrences]),
+        ((2, None), any, &["Standing"], &[Occurrences]),
+    ] {
+        let wt = seated_beside_a_slot_of(named, slotted);
+        let found = kinds(&with_named_entries(&wt, names), &wt);
+        assert_eq!(found, expected, "{named:?}, {slotted:?}, {names:?}");
+    }
+}
+
+/// Nothing says which of several renamed entries fill the slot, so as many of them
+/// as the template demands have to hold to what it says of the named one.
+#[test]
+fn an_entry_that_may_fill_the_slot_is_not_held_to_the_named_one() {
+    let template = |least: i32| {
+        content_changed(|content| {
+            seat(content, least, Some(1));
+            let events = events_of(entry_of(content));
+            baseline(events).occurrences = bounds(1, Some(1));
+        })
+    };
+    let record = |wt: &WebTemplate, whole: &[bool]| {
+        let mut record = with_named_entries(wt, &["Standing", "Lying"]);
+        let entries = record["content"].as_array_mut().into_iter().flatten();
+        for (entry, whole) in entries.zip(whole) {
+            let event = entry.pointer_mut("/data/events/0/name/value");
+            let name = if *whole { "Baseline" } else { "Follow up" };
+            *event.unwrap_or_else(|| panic!("the entry has an event")) = json!(name);
+        }
+        record
+    };
+    for (least, whole, sound) in [
+        (0, [false, false], true),
+        (1, [true, false], true),
+        (1, [false, true], true),
+        (1, [false, false], false),
+    ] {
+        let wt = template(least);
+        let found = kinds(&record(&wt, &whole), &wt);
+        assert_eq!(found.is_empty(), sound, "{least}, {whole:?}: {found:?}");
+    }
 }

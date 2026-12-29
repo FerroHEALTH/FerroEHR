@@ -13,7 +13,9 @@ use super::siblings::Siblings;
 use super::{group_occurrences, is_locatable};
 use crate::flat::instance::{Instance, matches};
 use crate::flat::rmpath::{NameFallback, fallback_most};
-use crate::flat::webtemplate::constraint::{WebTemplateClosedAttribute, WebTemplateExistence};
+use crate::flat::webtemplate::constraint::{
+    SlotShare, WebTemplateClosedAttribute, WebTemplateExistence, WebTemplateSharedId,
+};
 use crate::flat::webtemplate::model::WebTemplateNode;
 
 /// The bytes of an id a [`mark`] holds.
@@ -248,6 +250,17 @@ impl Selector {
         self.primary.id.is_some()
     }
 
+    /// Whether the selector took `node` by its id only, under a name the template
+    /// does not give it, beside a slot that takes it as well.
+    pub(crate) fn renamed<'i, I: Instance<'i>>(&self, node: I) -> bool {
+        self.fallback.is_some()
+            && self
+                .primary
+                .rest
+                .as_ref()
+                .is_some_and(|rest| !matches(rest, node))
+    }
+
     /// The values the selector takes from `members`, in document order.
     pub(crate) fn select<'i, I: Instance<'i>>(&self, members: &Members<'i, I>) -> Vec<I> {
         let mut out = Vec::new();
@@ -343,6 +356,8 @@ pub(crate) struct ClosedPlan {
     /// [`WebTemplateClosedAttribute::allowed_ids`], side by side so that a
     /// child is told from its siblings with no read of their texts.
     pub(crate) allowed: Box<[Id]>,
+    /// What those with an open slot beside them take of the instances.
+    pub(crate) shares: Vec<SlotShare>,
 }
 
 /// A node's constraint paths compiled. A constraint vector is index-aligned
@@ -424,11 +439,17 @@ impl<'a> Compiler<'a> {
     }
 
     /// Compiles the closed attribute `ca` at `segs`, as [`Self::existence`].
-    pub(crate) fn closed(&mut self, ca: &WebTemplateClosedAttribute, segs: &'a [PathSegment]) {
+    pub(crate) fn closed(
+        &mut self,
+        ca: &WebTemplateClosedAttribute,
+        segs: &'a [PathSegment],
+        shared: &[WebTemplateSharedId],
+    ) {
         let plan = self.constraint(segs).map(|(prefix, last)| ClosedPlan {
             prefix,
             attribute: last.attribute.as_str().into(),
             allowed: ca.allowed_ids.iter().map(|id| Id::new(id)).collect(),
+            shares: ca.slot_shares(shared),
         });
         self.out.closed.push(plan);
     }

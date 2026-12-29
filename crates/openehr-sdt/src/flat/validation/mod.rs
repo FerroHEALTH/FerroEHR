@@ -622,8 +622,9 @@ impl Validator {
                 if !container.is_present(&closed.attribute) {
                     continue;
                 }
-                let slot_counts = self.match_closed_children(*container, ca, closed);
-                self.check_slot_occurrences(ca, &closed.attribute, &slot_counts);
+                let mut counts = self.match_closed_children(*container, ca, closed);
+                let filled = share_out(*container, closed, &mut counts);
+                self.check_slot_occurrences(ca, &closed.attribute, &counts, &filled);
             }
         }
     }
@@ -687,7 +688,8 @@ impl Validator {
         counts
     }
 
-    /// Checks each slot's occurrences against the fillers matched to it.
+    /// Checks each slot's occurrences against the fillers matched to it, those in
+    /// `filled` having one the count leaves to a named sibling.
     #[expect(
         clippy::indexing_slicing,
         reason = "`counts` is sized `ca.slots.len()` and the index is the `enumerate` index over those same slots, so it is in bounds by construction"
@@ -697,11 +699,12 @@ impl Validator {
         ca: &crate::flat::webtemplate::constraint::WebTemplateClosedAttribute,
         attribute: &str,
         counts: &[usize],
+        filled: &[usize],
     ) {
         for (i, slot) in ca.slots.iter().enumerate() {
             let count = i32::try_from(counts[i]).unwrap_or(i32::MAX);
             if counts[i] == 0 {
-                if slot.min >= 1 && !self.relax_lower_bounds {
+                if slot.min >= 1 && !filled.contains(&i) && !self.relax_lower_bounds {
                     self.push(
                         &ca.path,
                         format!(
@@ -800,6 +803,18 @@ impl Validator {
         }
     }
 
+    /// How much the walk has found and asked so far.
+    fn said(&self) -> (usize, usize, usize) {
+        (self.out.len(), self.bindings.len(), self.unchecked.len())
+    }
+
+    /// Takes back what the walk found and asked after `before`.
+    fn unsay(&mut self, before: (usize, usize, usize)) {
+        self.out.truncate(before.0);
+        self.bindings.truncate(before.1);
+        self.unchecked.truncate(before.2);
+    }
+
     /// Resolve a group of children sharing an aql path against the instance:
     /// occurrence-check it, then recurse into each matched instance.
     ///
@@ -822,9 +837,19 @@ impl Validator {
                 continue;
             }
             let matched = group.identity.select(container_members);
-            if let Some(bounds) = group.occurrences {
+            let mut demanded = None;
+            if let Some((least, most)) = group.occurrences {
                 let path = || wt_parent.children[group.first].aql_path.as_str();
-                self.emit_occurrences(path, bounds, matched.len());
+                let mut count = matched.len();
+                // The slot beside takes the others, counted in `check_closure`.
+                if let Ok(most) = usize::try_from(most)
+                    && count > most
+                    && matched.iter().any(|node| group.identity.renamed(*node))
+                {
+                    count = most;
+                    demanded = Some(usize::try_from(least).unwrap_or(0));
+                }
+                self.emit_occurrences(path, (least, most), count);
             }
             if matched.is_empty() {
                 continue;
@@ -838,7 +863,10 @@ impl Validator {
                 several = std::iter::once(first).chain(others).collect();
                 &several
             };
+            let before = self.said();
+            let mut sound = 0;
             for node in matched {
+                let own = self.out.len();
                 self.walk_group_targets(node, &group.trailing, members);
                 if group.is_value {
                     for member in members {
@@ -849,6 +877,13 @@ impl Validator {
                         }
                     }
                 }
+                sound += usize::from(self.out.len() == own);
+            }
+            // Nothing says which of them fill the slot, so as many as the template
+            // demands have to be sound.
+            let demanded = demanded.map(|least| if self.relax_lower_bounds { 0 } else { least });
+            if demanded.is_some_and(|least| sound >= least) {
+                self.unsay(before);
             }
         }
     }
@@ -1112,6 +1147,28 @@ impl Validator {
 //
 // RM-path parsing and navigation are [`openehr_rm::v1_2::paths`], reached via
 // [`crate::flat::rmpath`]; only the validation-specific checks live here.
+
+/// Adds to `counts` what the fixed siblings of each slot leave to it (AOM 1.4
+/// `c_attribute.adoc`), and returns the slots one of theirs may fill.
+fn share_out<'i, I: Instance<'i>>(
+    container: I,
+    closed: &ClosedPlan,
+    counts: &mut [usize],
+) -> Vec<usize> {
+    let mut filled = Vec::new();
+    for share in &closed.shares {
+        let of_archetype = |child: &I| child.str_at("archetype_node_id") == Some(share.id.as_str());
+        let children = container.objects(&closed.attribute).into_iter();
+        let held = children.filter(of_archetype).count();
+        if held > share.least {
+            filled.push(share.slot);
+        }
+        if let (Some(count), Some(most)) = (counts.get_mut(share.slot), share.most) {
+            *count += held.saturating_sub(most);
+        }
+    }
+    filled
+}
 
 /// The group's combined occurrence bounds: the loosest of its members'.
 fn group_occurrences(members: &[&WebTemplateNode]) -> (i32, i32) {
