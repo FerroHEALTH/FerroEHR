@@ -13,8 +13,9 @@ use serde_json::Value;
 use sqlx::{Executor as _, PgPool};
 
 use crate::fixtures::{composition, create_ehr, deleting, object, service, set_not_queryable, uv};
+use crate::kept_plan::{MODES, explain_prepared};
 use crate::latest_head_fan_out::grow;
-use crate::storage_plans::{EXPLAIN, aql_sql_with, dated_composition, explain_tx, render, scans};
+use crate::storage_plans::{aql_sql_with, dated_composition, explain_tx, render, scans};
 
 /// The query of a page, without its sort direction.
 const PAGE: &str = "SELECT c/uid/value, c/context/start_time/value \
@@ -72,65 +73,26 @@ fn page_of(plan: &Value) -> Option<f64> {
     below.iter().find_map(page_of)
 }
 
-/// The type `PREPARE` declares for the bound `value`, the one sqlx sends for it.
-fn sql_type(value: &sea_query::Value) -> &'static str {
-    use sea_query::Value;
-    match value {
-        Value::Bool(_) => "boolean",
-        Value::Int(_) => "integer",
-        Value::BigInt(_) | Value::BigUnsigned(_) => "bigint",
-        Value::String(_) => "text",
-        Value::Array(..) => "text[]",
-        other => panic!("a page binds no {other:?}"),
-    }
-}
-
-/// The plan of `prepared` run in `tx` as a prepared statement, so that
-/// `plan_cache_mode` decides between the plan for its values and the generic one: an
-/// `EXPLAIN` that binds the values itself always plans for them.
-async fn explain_prepared(
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    prepared: &ferroehr::aql::sql::PreparedQuery,
-) -> Value {
-    use sea_query::QueryBuilder as _;
-    let bound = &prepared.values.0.0;
-    let types: Vec<_> = bound.iter().map(sql_type).collect();
-    let literals: Vec<_> = bound
-        .iter()
-        .map(|value| sea_query::PostgresQueryBuilder.value_to_string(value))
-        .collect();
-    let (types, literals) = (types.join(", "), literals.join(", "));
-    tx.execute(sqlx::AssertSqlSafe(format!(
-        "PREPARE newest_page ({types}) AS {}",
-        prepared.sql
-    )))
-    .await
-    .expect("prepare the page");
-    let plan = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "{EXPLAIN}EXECUTE newest_page ({literals})"
-    )))
-    .persistent(false)
-    .fetch_one(&mut **tx)
-    .await
-    .expect("explain the page");
-    tx.execute("DEALLOCATE newest_page")
-        .await
-        .expect("forget the page");
-    plan
-}
-
-/// The buffers the page of ten of `page` sorted `direction` touches under `mode`, what it
-/// read, and the rows the planner expects to choose the ten from.
-async fn buffers(pool: &PgPool, (page, direction): (&str, &str), mode: &str) -> (f64, String, f64) {
+/// The buffers the page of ten of `page` sorted `direction` touches under `mode`, on a
+/// disk that is slow out of order when `slow`, what it read, and the rows the planner expects
+/// to choose the ten from.
+async fn buffers(
+    pool: &PgPool,
+    (page, direction): (&str, &str),
+    (mode, slow): (&str, bool),
+) -> (f64, String, f64) {
     let aql = format!("{page} ORDER BY c/context/start_time/value {direction}");
     let prepared = aql_sql_with(&aql, &Params::default(), Vec::new(), Some(10));
     let mut tx = explain_tx(pool).await;
-    tx.execute(sqlx::AssertSqlSafe(format!(
-        "SET LOCAL enable_seqscan = on; {mode}"
-    )))
-    .await
-    .expect("the plan mode");
-    let plan = explain_prepared(&mut tx, &prepared).await;
+    tx.execute("SET LOCAL enable_seqscan = on")
+        .await
+        .expect("the server's own planner settings");
+    if slow {
+        tx.execute("SET LOCAL random_page_cost = 10")
+            .await
+            .expect("the slow disk");
+    }
+    let plan = explain_prepared(&mut tx, &prepared, mode).await;
     tx.rollback().await.expect("roll the explain back");
     let root = &plan[0]["Plan"];
     assert_eq!(root["Actual Rows"].as_f64(), Some(10.0), "a full page");
@@ -163,10 +125,10 @@ async fn a_newest_page_costs_the_same_in_a_larger_store() {
     // A page out of order is dear in the last two, so a walk of the whole index costs
     // more than a sort of every root, and the walk of a page still less.
     let modes = [
-        "SET LOCAL plan_cache_mode = force_custom_plan",
-        "SET LOCAL plan_cache_mode = force_generic_plan",
-        "SET LOCAL plan_cache_mode = force_custom_plan; SET LOCAL random_page_cost = 10",
-        "SET LOCAL plan_cache_mode = force_generic_plan; SET LOCAL random_page_cost = 10",
+        ("force_custom_plan", false),
+        ("force_generic_plan", false),
+        ("force_custom_plan", true),
+        ("force_generic_plan", true),
     ];
     let pages = [
         (PAGE, "DESC"),
@@ -194,17 +156,17 @@ async fn a_newest_page_costs_the_same_in_a_larger_store() {
                 // A page the planner takes for the whole answer is sorted, not walked.
                 assert!(
                     expected >= 100.0,
-                    "{page:?}, {mode}, statistics {statistics}: {expected} rows expected of \
+                    "{page:?}, {mode:?}, statistics {statistics}: {expected} rows expected of \
                      {LARGE} compositions:\n{read}"
                 );
                 assert!(
                     touched <= MOST,
-                    "{page:?}, {mode}, statistics {statistics}: {touched} buffers for ten \
+                    "{page:?}, {mode:?}, statistics {statistics}: {touched} buffers for ten \
                      rows:\n{read}"
                 );
                 assert!(
                     touched <= few + DEEPER,
-                    "{page:?}, {mode}, statistics {statistics}: {touched} buffers over \
+                    "{page:?}, {mode:?}, statistics {statistics}: {touched} buffers over \
                      {LARGE} compositions, {few} over {SMALL}:\n{read}"
                 );
             }
@@ -274,9 +236,8 @@ async fn a_newest_page_after_an_import_of_ehrs_reads_its_rows() {
     }
     more(&pool, vo, "00000002", LARGE).await;
     for page in [(PAGE, "DESC"), (UNNAMED, "DESC")] {
-        for mode in ["force_custom_plan", "force_generic_plan"] {
-            let set = format!("SET LOCAL plan_cache_mode = {mode}");
-            let (touched, read, expected) = buffers(&pool, page, &set).await;
+        for mode in MODES {
+            let (touched, read, expected) = buffers(&pool, page, (mode, false)).await;
             assert!(
                 touched <= MOST,
                 "{page:?}, {mode}: {touched} buffers for ten rows, {expected} expected:\n{read}"
@@ -323,9 +284,8 @@ async fn a_newest_page_does_not_begin_at_the_ehrs() {
             .expect("the EHRs change");
     }
     for page in [(PAGE, "DESC"), (UNNAMED, "DESC")] {
-        for mode in ["force_custom_plan", "force_generic_plan"] {
-            let set = format!("SET LOCAL plan_cache_mode = {mode}");
-            let (touched, read, _) = buffers(&pool, page, &set).await;
+        for mode in MODES {
+            let (touched, read, _) = buffers(&pool, page, (mode, false)).await;
             assert!(
                 touched <= MOST,
                 "{page:?}, {mode}: {touched} buffers for ten rows:\n{read}"
@@ -407,15 +367,25 @@ async fn rows(svc: &FerroEhrService, aql: &str, (fetch, offset): (i64, i64)) -> 
 }
 
 /// Holds each of `windows` of the walk to that window of the statement that sorts
-/// the whole store, which serves `served` rows, for the columns a page may show.
+/// the whole store, which serves `served` rows, for the columns a page may show, of a
+/// query that names its EHR and of one that names none.
 async fn same_as_sorted(svc: &FerroEhrService, served: usize, windows: &[(i64, i64)]) {
-    // A condition every row meets keeps the statement off the walk.
-    let sorted = format!("{PAGE} WHERE c/uid/value != 'none'");
-    for select in [
-        "c/uid/value, c/context/start_time/value",
-        "e/ehr_id/value, c/name/value, c/context/setting/value, c/uid/value",
-        "c",
+    for (of, select) in [
+        (PAGE, "c/uid/value, c/context/start_time/value"),
+        (
+            PAGE,
+            "e/ehr_id/value, c/name/value, c/context/setting/value, c/uid/value",
+        ),
+        (PAGE, "c"),
+        (UNNAMED, "c/uid/value, c/context/start_time/value"),
+        (
+            UNNAMED,
+            "c/name/value, c/context/setting/value, c/uid/value",
+        ),
+        (UNNAMED, "c"),
     ] {
+        // A condition every row meets keeps the statement off the walk.
+        let sorted = format!("{of} WHERE c/uid/value != 'none'");
         for order in [
             "c/context/start_time/value DESC, c/uid/value ASC",
             "c/context/start_time/value ASC, c/uid/value DESC",
@@ -426,7 +396,7 @@ async fn same_as_sorted(svc: &FerroEhrService, served: usize, windows: &[(i64, i
                     &format!("{select} FROM"),
                 )
             };
-            let (page, whole) = (asked(PAGE), asked(&sorted));
+            let (page, whole) = (asked(of), asked(&sorted));
             assert_eq!(rows(svc, &whole, (50, 0)).await.len(), served, "{whole}");
             for window in windows {
                 assert_eq!(
@@ -638,8 +608,7 @@ async fn a_newest_page_is_full_where_most_ehrs_are_left_out() {
         .collect();
     let newest: Vec<String> = served.into_iter().rev().take(10).collect();
     assert_eq!(read, newest, "the ten newest of the queryable EHR");
-    let mode = "SET LOCAL plan_cache_mode = force_generic_plan";
-    let (touched, plan, _) = buffers(&pool, (PAGE, "DESC"), mode).await;
+    let (touched, plan, _) = buffers(&pool, (PAGE, "DESC"), ("force_generic_plan", false)).await;
     assert!(
         touched <= MOST + PASSED * f64::from(HIDDEN),
         "{touched} buffers past {HIDDEN} compositions:\n{plan}"
