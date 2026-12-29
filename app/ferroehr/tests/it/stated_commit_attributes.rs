@@ -8,11 +8,15 @@
 //! `hyperlink`, `language` and `encoding` of `DV_TEXT`, and its code the
 //! `preferred_term` of `CODE_PHRASE`.
 
+use std::sync::Arc;
+
 use ferroehr::error::ServiceError;
 use ferroehr::ids::EhrId;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::admin::types::ExportSpec;
 use ferroehr::service::ehr::scope::Unscoped;
+use ferroehr::versioning::signature::config::{Mode, SigningConfig, VerifyOnRead};
+use ferroehr::versioning::signature::signer::Signer;
 use serde_json::{Value, json};
 
 use crate::admin_fixture::{archive_dir, repository};
@@ -191,5 +195,191 @@ async fn an_archive_keeps_them() {
         let reports = target.load_ehrs(dir).await.expect("the load");
         assert!(reports.is_empty(), "{reports:?}");
         assert_whole(&version(&target, ehr, &uid).await);
+    }
+}
+
+/// One attestation given to a version after its commit, and the CONTRIBUTION that
+/// brought it.
+#[tokio::test]
+async fn an_attestation_added_later_keeps_them() {
+    let (_db, _pool, svc) = repository().await;
+    let ehr = create_ehr(&svc).await;
+    let mut plain = stated();
+    plain["versions"][0]["attestations"] = json!([]);
+    let (uid, _) = committed(&svc, ehr, plain).await;
+    let mut attestation = attestation_by("reviewer", "authorised", false);
+    attestation["change_type"] = whole("666", "bekrachtiging");
+    let mut audit = commit_audit("666", "attestation", "reviewer");
+    audit["change_type"] = whole("666", "ondertekening");
+    let body = json!({
+        "audit": audit,
+        "versions": [{
+            "preceding_version_uid": { "value": uid },
+            "lifecycle_state": whole("532", "volledig"),
+            "commit_audit": audit,
+            "attestations": [attestation]
+        }]
+    });
+    let answered = Box::pin(svc.create_ehr_contribution(ehr, body))
+        .await
+        .expect("the attestation commits")
+        .body;
+    assert_eq!(
+        answered["audit"]["change_type"],
+        whole("666", "ondertekening")
+    );
+    assert_whole(&version(&svc, ehr, &uid).await);
+}
+
+/// A party is kept in the demographic domain, by its own tables.
+#[tokio::test]
+async fn a_party_version_and_its_contribution_serve_them() {
+    let (_db, _pool, svc) = repository().await;
+    let mut body = stated();
+    body["versions"][0]["data"] = crate::service_demographic::person("Synthetic");
+    let answered = svc
+        .demographic_contribution_create(body)
+        .await
+        .expect("the CONTRIBUTION commits")
+        .body;
+    let uid = first_version_uid(&answered);
+    let read = svc
+        .versioned_party_version_get_by_id(object(vo_of(&uid)), crate::fixtures::tree(&uid))
+        .await
+        .expect("the version reads")
+        .body;
+    assert_whole(&read);
+    let contribution = answered["uid"]["value"]
+        .as_str()
+        .expect("a CONTRIBUTION uid")
+        .parse()
+        .expect("a uuid");
+    let kept = svc
+        .demographic_contribution_get(contribution)
+        .await
+        .expect("the CONTRIBUTION reads")
+        .body;
+    assert_eq!(kept["audit"]["change_type"], whole("249", "nieuwe inbreng"));
+}
+
+/// The signature covers what is served (RM common master06 §Digital Signature), so a
+/// strict read verifies.
+#[tokio::test]
+async fn a_signed_version_verifies_with_them() {
+    let (_db, pool, _) = repository().await;
+    let signer = Signer::from_config(&SigningConfig {
+        enabled: true,
+        mode: Mode::Digest,
+        key_file: None,
+        key_passphrase: None,
+        key_passphrase_file: None,
+        retired_key_files: Vec::new(),
+        verify_on_read: Some(VerifyOnRead::Strict),
+    })
+    .expect("a strict signer");
+    let svc =
+        FerroEhrService::new(&crate::fixtures::shared_pools(&pool)).with_signer(Arc::new(signer));
+    let ehr = create_ehr(&svc).await;
+    let (uid, _) = committed(&svc, ehr, stated()).await;
+    let read = version(&svc, ehr, &uid).await;
+    assert!(read["signature"].is_string());
+    assert_whole(&read);
+}
+
+/// A character that no XML 1.0 document carries is refused in every attribute, and
+/// PostgreSQL stores no NUL.
+#[tokio::test]
+async fn a_control_character_in_an_attribute_is_refused() {
+    let (_db, _pool, svc) = repository().await;
+    let ehr = create_ehr(&svc).await;
+    for bad in ["a\0b", "a\u{1}b"] {
+        for at in [
+            "/versions/0/lifecycle_state/defining_code/preferred_term",
+            "/versions/0/commit_audit/change_type/mappings/0/target/code_string",
+            "/versions/0/attestations/0/change_type/formatting",
+            "/audit/change_type/hyperlink/value",
+        ] {
+            let mut body = stated();
+            *body.pointer_mut(at).expect("the attribute") = json!(bad);
+            let refused = Box::pin(svc.create_ehr_contribution(ehr, body)).await;
+            assert!(
+                matches!(refused, Err(ServiceError::Unprocessable { .. })),
+                "{at} {bad:?}: {refused:?}"
+            );
+        }
+    }
+}
+
+/// A query answers the terminology id the version is served with (BASE
+/// `TERMINOLOGY_ID`: a name and the version of it).
+#[tokio::test]
+async fn a_query_answers_the_terminology_that_was_stated() {
+    let (_db, _pool, svc) = repository().await;
+    let ehr = create_ehr(&svc).await;
+    let mut body = stated();
+    for at in ["lifecycle_state", "commit_audit/change_type"] {
+        let at = format!("/versions/0/{at}/defining_code/terminology_id/value");
+        *body.pointer_mut(&at).expect("the id") = json!("openehr(3.1.0)");
+    }
+    let (released, _) = committed(&svc, ehr, body).await;
+    let mut plain = stated();
+    plain["versions"][0]["lifecycle_state"] = change_type("532", "complete");
+    plain["versions"][0]["commit_audit"] = commit_audit("249", "creation", "author");
+    let (unreleased, _) = committed(&svc, ehr, plain).await;
+    for path in ["lifecycle_state", "commit_audit/change_type"] {
+        let id = format!("v/{path}/defining_code/terminology_id/value");
+        for (uid, stated) in [(&released, "openehr(3.1.0)"), (&unreleased, "openehr")] {
+            let at = format!("/{path}/defining_code/terminology_id/value");
+            let served = version(&svc, ehr, uid).await;
+            assert_eq!(served.pointer(&at), Some(&json!(stated)), "{path}");
+            let query = format!(
+                "SELECT v/uid/value, {id} FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c \
+                 WHERE {id} = '{stated}'"
+            );
+            let rows = crate::service_aql_version_containment::rows(&svc, &query).await;
+            assert_eq!(rows, [json!([uid, stated])], "{query}");
+        }
+    }
+}
+
+/// An import takes over what its source committed, a language openEHR does not list
+/// too (RM common master06 §Copying: "the `ORIGINAL_VERSION` instance is never
+/// modified").
+#[tokio::test]
+async fn an_import_judges_no_attribute_and_refuses_what_it_cannot_store() {
+    let (_source_db, _, source) = repository().await;
+    let ehr = create_ehr(&source).await;
+    let (uid, _) = committed(&source, ehr, stated()).await;
+    let exported = source
+        .export_ehr(ehr, &Unscoped)
+        .await
+        .expect("the extract");
+    let changed = |from: &str, to: &str| {
+        let text = exported.to_string();
+        assert!(text.contains(from), "{from}");
+        let changed: Value = serde_json::from_str(&text.replace(from, to)).expect("an EXTRACT");
+        openehr_its::json::from_canonical_value(&changed).expect("a typed EXTRACT")
+    };
+    let (_target_db, _, target) = repository().await;
+    for bad in ["\\u0000", "\\u0001"] {
+        let extract = changed("the preferred term", bad);
+        let refused = target.import_ehr(None, extract, &Unscoped).await;
+        assert!(
+            matches!(refused, Err(ServiceError::BadRequest(_))),
+            "{bad}: {refused:?}"
+        );
+    }
+    let extract = changed("\"code_string\":\"nl\"", "\"code_string\":\"no-language\"");
+    target
+        .import_ehr(None, extract, &Unscoped)
+        .await
+        .expect("the import");
+    let imported = version(&target, ehr, &uid).await;
+    for at in ["lifecycle_state", "commit_audit/change_type"] {
+        assert_eq!(
+            imported.pointer(&format!("/item/{at}/language/code_string")),
+            Some(&json!("no-language")),
+            "{at}"
+        );
     }
 }

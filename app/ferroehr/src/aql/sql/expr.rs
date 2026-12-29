@@ -623,10 +623,11 @@ pub(super) fn version_field_expr(
             &col(voa, VersionRow::LifecycleState),
             "version_lifecycle_state",
         ),
-        // Both coded version fields belong to the constant `openehr`
-        // terminology.
-        VersionField::ChangeTypeTerminology | VersionField::LifecycleStateTerminology => {
-            Expr::val("openehr")
+        VersionField::ChangeTypeTerminology => {
+            stated_terminology(col(&audit(), CommitAudit::ChangeTypeStated))
+        }
+        VersionField::LifecycleStateTerminology => {
+            stated_terminology(col(voa, VersionRow::LifecycleStateStated))
         }
     }
 }
@@ -646,6 +647,17 @@ pub(super) fn json_text(json: Expr, path: &'static str) -> Expr {
 /// rubric of its code (RM `data_types` `DV_CODED_TEXT`).
 fn stated_or_rubric(text: Expr, code: &Expr, group: &str) -> Expr {
     Func::coalesce([text, coded_rubric_case(code, group)]).into()
+}
+
+/// The `terminology_id/value` of a coded version field: the one in the whole
+/// statement `stated` where it is kept, which can name a release of the terminology
+/// (BASE `TERMINOLOGY_ID`, `openehr(3.1.0)`), else `openehr`, which codes both.
+fn stated_terminology(stated: Expr) -> Expr {
+    Func::coalesce([
+        json_text(stated, "defining_code,terminology_id,value"),
+        Expr::val("openehr"),
+    ])
+    .into()
 }
 
 /// `CASE <code_col> WHEN '<code>' THEN '<rubric>' … END` over an openEHR

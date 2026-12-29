@@ -56,7 +56,8 @@ impl Coded {
     ///
     /// # Errors
     /// [`ServiceError::Unprocessable`] for a code of another terminology, one whose
-    /// text cannot stand beside it ([`Self::contradiction`]), one with an attribute
+    /// text cannot stand beside it ([`Self::contradiction`]), one with a character no
+    /// version can hold ([`unwritable`]), one with an attribute
     /// that breaks its own invariant (RM `data_types` `DV_TEXT.Language_valid`,
     /// `Encoding_valid`, `Mappings_valid`, `Formatting_valid`), and the refusal of
     /// [`Self::member`].
@@ -71,6 +72,9 @@ impl Coded {
         match self.contradiction(code, &stated.value) {
             Some(why) => Err(self.refusal(why)),
             None if says_more(stated) => {
+                if let Some(why) = unwritable(stated) {
+                    return Err(self.refusal(why));
+                }
                 let causes = rm_violations(stated);
                 if causes.is_empty() {
                     return Ok(code);
@@ -199,7 +203,8 @@ impl Coded {
 /// attribute of it, as RM common master06 §Copying keeps a received version.
 ///
 /// # Errors
-/// [`ServiceError::precondition`] when it is not a canonical `DV_CODED_TEXT`.
+/// [`ServiceError::precondition`] when it is not a canonical `DV_CODED_TEXT`, or holds
+/// a character no version can hold ([`unwritable`]).
 pub(crate) fn received_state(ov: &Value, code: &str) -> Result<Option<Stated>, ServiceError> {
     let Some(stated) = ov.get("lifecycle_state") else {
         return Ok(None);
@@ -216,7 +221,44 @@ pub(crate) fn received_state(ov: &Value, code: &str) -> Result<Option<Stated>, S
              (RM common original_version.adoc §Attributes): {e}"
         ))
     })?;
+    if let Some(why) = unwritable(&stated) {
+        return Err(ServiceError::precondition(format!(
+            "imported ORIGINAL_VERSION.lifecycle_state {why}"
+        )));
+    }
     Ok(LIFECYCLE_STATE.stated(code, &stated))
+}
+
+/// Why a version cannot hold `stated`: one of its strings has a character that
+/// XML 1.0 §2.2 does not write, NUL among them, which PostgreSQL does not store
+/// either (PostgreSQL 18 §8.14). `None` where it can.
+///
+/// No openEHR spec says which characters are the "legal characters" of `DV_TEXT`:
+/// our own design.
+pub(crate) fn unwritable(stated: &DvCodedText) -> Option<String> {
+    fn below(at: &mut Vec<String>, value: &Value) -> bool {
+        match value {
+            Value::String(text) => text.chars().any(|c| {
+                matches!(c, '\u{fffe}' | '\u{ffff}') || c < ' ' && !matches!(c, '\t' | '\n' | '\r')
+            }),
+            Value::Array(items) => items.iter().enumerate().any(|(index, item)| {
+                at.push(index.to_string());
+                below(at, item) || at.pop().is_none()
+            }),
+            Value::Object(members) => members.iter().any(|(name, member)| {
+                at.push(name.clone());
+                below(at, member) || at.pop().is_none()
+            }),
+            Value::Null | Value::Bool(_) | Value::Number(_) => false,
+        }
+    }
+    let mut at = Vec::new();
+    below(&mut at, &openehr_its::json::to_canonical_value(stated)).then(|| {
+        format!(
+            "holds a character in {} that no XML 1.0 document can carry",
+            at.join("/")
+        )
+    })
 }
 
 /// Whether `stated` says more than an openEHR code and a text.
@@ -396,6 +438,34 @@ mod tests {
             let read = Stated::of_columns(text.clone(), whole.as_deref()).expect("it reads");
             assert_eq!(read, Some(kept));
         }
+    }
+
+    #[test]
+    fn a_character_no_version_can_hold_is_refused_wherever_it_stands() {
+        for character in ['\0', '\u{1}', '\u{b}', '\u{fffe}'] {
+            let bad = format!("a{character}b");
+            let mut preferred = openehr_coded_text("249", "aanmaak".to_owned());
+            preferred.defining_code.preferred_term = Some(bad.clone());
+            let mut target = openehr_coded_text("249", "aanmaak".to_owned());
+            let mut code = target.defining_code.clone();
+            code.code_string.clone_from(&bad);
+            target.mappings = Some(NonEmptyVec::of(TermMapping {
+                r#match: '=',
+                purpose: None,
+                target: code,
+            }));
+            for (stated, named) in [
+                (preferred, "defining_code/preferred_term"),
+                (target, "mappings/0/target/code_string"),
+            ] {
+                assert!(refused(CHANGE_TYPE, &stated), "{character:?} in {named}");
+                let why = unwritable(&stated).expect("a refusal");
+                assert!(why.contains(named), "{why}");
+            }
+        }
+        let mut lines = openehr_coded_text("249", "aanmaak".to_owned());
+        lines.defining_code.preferred_term = Some("one\ttwo\r\nthree".to_owned());
+        assert_eq!(CHANGE_TYPE.code(&lines).expect("admitted"), "249");
     }
 
     #[test]
