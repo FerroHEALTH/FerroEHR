@@ -19,7 +19,7 @@ use ferroehr::service::version_update::WriteRequest;
 use ferroehr::versioning::signature::config::{Mode, SigningConfig, VerifyOnRead};
 use ferroehr::versioning::signature::signer::Signer;
 use openehr_its::rest::generated::common::UpdateAudit;
-use openehr_rm::prelude::Composition;
+use openehr_rm::prelude::{Composition, Extract};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
@@ -253,7 +253,8 @@ async fn an_extract_carries_them_into_another_store() {
         .export_ehr(ehr, &Unscoped)
         .await
         .expect("the extract");
-    let extract = openehr_its::json::from_canonical_value(&exported).expect("a typed EXTRACT");
+    let extract =
+        openehr_its::json::from_canonical_value::<Extract>(&exported).expect("a typed EXTRACT");
     target
         .import_ehr(None, extract, &Unscoped)
         .await
@@ -443,7 +444,7 @@ async fn an_import_judges_no_attribute_and_refuses_what_it_cannot_store() {
         let text = exported.to_string();
         assert!(text.contains(from), "{from}");
         let changed: Value = serde_json::from_str(&text.replace(from, to)).expect("an EXTRACT");
-        openehr_its::json::from_canonical_value(&changed).expect("a typed EXTRACT")
+        openehr_its::json::from_canonical_value::<Extract>(&changed).expect("a typed EXTRACT")
     };
     let (_target_db, _, target) = repository().await;
     for bad in ["\\u0000", "\\u0001"] {
