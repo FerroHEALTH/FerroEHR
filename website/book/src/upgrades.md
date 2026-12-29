@@ -136,6 +136,16 @@ How to move a running deployment to a new release, and how long a release is sup
   bring one small table each. In a rolling upgrade, erase no EHR and delete no party until the
   last old replica has stopped, and stop every scheduled `sweep-blobs --apply` until it
   runs the new image: an old one still deletes without looking.
+- **The change feed's outbox loses an index after v6.0.0-rc19.** The clinical migration
+  `0041` and the party migration `0038` drop the index on the commit time, which takes a
+  moment once the commits under way have ended. In a rolling upgrade a replica on
+  v6.0.0-rc19 or earlier then reads the whole outbox each time it looks for events past
+  their retention, by default once an hour, and each time a legal mark is lifted there.
+  Where the feed keeps many events, the look for old ones can run into the
+  `statement_timeout`: it then removes nothing, logs a warning and tries again the next
+  hour. A replica on the new release removes the same events meanwhile. Nothing is lost
+  and no commit waits. Lift marks on a replica of the new release: on an old one the lift
+  can run into the same limit, it then fails, and the mark stays.
 - **The server reports ITS-REST `1.2.0` after v6.0.0-rc19.** `OPTIONS /`, the
   status, the OpenAPI document and `_schema_version` of a query's result said
   `1.1.0`. It is the development text, which openEHR has not released; no request

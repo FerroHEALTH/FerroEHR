@@ -36,7 +36,7 @@ use serde_json::Value;
 
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
-use crate::error::refusal::{Clash, Missing, Refusal};
+use crate::error::refusal::Missing;
 use crate::ids::{EhrId, VoId};
 use crate::party_binding::grants::capabilities::Capabilities;
 use crate::party_binding::grants::derive::GrantFacts;
@@ -436,14 +436,5 @@ pub(super) fn require_ehr_status(containers: &[ImportContainer]) -> Result<(), S
     }
     Err(ServiceError::precondition(
         "import_ehr requires the extract to carry an EHR_STATUS versioned object",
-    ))
-}
-
-/// The refusal of a clone into `ehr_id`, which already exists:
-/// `ehr_create_fail_duplicate_id`, since `import_ehr` needs an empty target.
-pub(super) fn duplicate_target(ehr_id: EhrId) -> ServiceError {
-    ServiceError::Conflict(Refusal::new(
-        Clash::DuplicateEhrId,
-        format!("EHR {ehr_id} already exists; import_ehr requires an empty target"),
     ))
 }

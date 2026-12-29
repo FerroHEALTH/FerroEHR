@@ -39,7 +39,7 @@ pub struct Check {
 pub enum Refusal {
     /// The file is no EHR Extract the CDR reads, `400`.
     Malformed,
-    /// The CDR already holds the EHR or an EHR for its subject, `409`.
+    /// The EHR id cannot be used, or the CDR already holds an EHR for the subject, `409`.
     Held,
     /// Any other refusal the import would answer.
     Refused,

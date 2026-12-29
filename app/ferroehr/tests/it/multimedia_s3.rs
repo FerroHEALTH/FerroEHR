@@ -586,6 +586,36 @@ async fn gc_removes_unreferenced_but_keeps_shared_blobs() {
     );
 }
 
+/// The blob of a commit under way when the erasure begins goes with the EHR.
+#[tokio::test]
+async fn a_blob_committed_beside_the_erasure_is_collected() {
+    let db = testkit::db().await.expect("testkit database");
+    let sw = Seaweed::start().await;
+    let pool = db.pool();
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool))
+        .with_multimedia(sw.engine());
+    let ehr = crate::fixtures::create_ehr(&svc).await;
+    let first: String = sqlx::query_scalar(
+        "SELECT vo_id::text || '::' || creating_system_id || '::' || trunk_version \
+         FROM clinical.version WHERE ehr_id = $1 AND kind = 'EHR_STATUS'",
+    )
+    .bind(ehr)
+    .fetch_one(&pool)
+    .await
+    .expect("its status");
+    let photo = status_with_media_value(&multimedia(1300));
+    let commit =
+        Box::pin(svc.replace_ehr_status(ehr, crate::fixtures::uv(&photo, "251", Some(&first))));
+    let (committed, erased) =
+        crate::erasure_beside_commit::beside(&pool, "clinical", commit, svc.admin_ehr_delete(ehr))
+            .await;
+    committed.expect("committed before the erasure");
+    erased.expect("erased");
+    let left = sw.engine().store().content_listing().await;
+    let left = left.expect("the listing");
+    assert!(left.is_empty(), "{} left in the object store", left.len());
+}
+
 /// Whether a session comes to wait for a lock of `kind` before a minute is over.
 pub(crate) async fn waits(pool: &sqlx::PgPool, kind: &str) -> bool {
     for _ in 0..1_200 {

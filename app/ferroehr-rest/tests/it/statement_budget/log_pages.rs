@@ -57,11 +57,11 @@ async fn measured(kept: &Kept, sent: &Sent) -> (u64, u64, Value) {
     let (status, page) = get(&kept.fx.app, &uri, &parent)
         .instrument(tracing::info_span!(super::REQUEST_SPAN))
         .await;
-    let after = sent.now();
+    let counted = sent.now().since(&before);
     assert_eq!(status, StatusCode::OK, "{page}");
     assert_eq!(entries(&page).len(), PAGE, "the page is full: {page}");
     super::drained(&kept.fx.pool).await;
-    (after.0 - before.0, after.1 - before.1, page)
+    (counted.total(), counted.rows, page)
 }
 
 /// A page costs what it shows and not the length of the log, and one behind many
