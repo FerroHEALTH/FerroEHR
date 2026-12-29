@@ -459,7 +459,7 @@ each one holds.
 | metrics.serviceMonitor.labels | object | `{}` | Extra labels, for the `serviceMonitorSelector` your Prometheus matches on. |
 | metrics.serviceMonitor.namespace | string | `""` | Namespace for the ServiceMonitor; empty = the release namespace. |
 | metrics.serviceMonitor.scrapeTimeout | string | `"10s"` | Per-scrape timeout. Must be shorter than the interval. |
-| migrations.job.activeDeadlineSeconds | int | `600` | Hard ceiling on the migration step; a migration blocked behind live traffic must fail the release rather than hang it. |
+| migrations.job.activeDeadlineSeconds | int | `600` | Hard ceiling on the migration step, all its retries included. It holds the five minutes a migration waits for a lock and leaves as long for the work; raise it for a large store, and `helm upgrade --timeout` above it. |
 | migrations.job.backoffLimit | int | `3` | Retries before the Job (and therefore the release) is declared failed. |
 | migrations.job.enabled | bool | `true` | Run the migrations as a pre-install/pre-upgrade hook Job under the migrator DSN. Off, something else has to run `ferroehr db migrate` before the server starts. It never runs with `database.singleCredential`. |
 | migrations.job.existingSecret | string | `""` | REQUIRED when enabled: an existing Secret holding the MIGRATOR DSN (`postgres://ferroehr_migrator:...@host:5432/ferroehr`). Deliberately a different credential from the `database.*` ones, which the serving pod holds. |
@@ -503,6 +503,10 @@ each one holds.
 | probes.startup.initialDelaySeconds | int | `5` | Startup probe: delay before the first check. |
 | probes.startup.periodSeconds | int | `5` | Startup probe: seconds between checks. |
 | probes.startup.timeoutSeconds | int | `3` | Startup probe: per-check timeout. |
+| recovery.journalExistingClaim | string | `""` | Name of an existing PersistentVolumeClaim the journal is written to. Its volume is on other storage than the database's, or the two are lost together. The chart mounts it and names it as `config.recovery.journal_dir`. Empty keeps no journal. |
+| recovery.journalShared | bool | `false` | Whether many nodes can write to that volume at once (access mode `ReadWriteMany`). Every replica writes to it, and during a rolling update the new pod beside the old one, so without it the chart renders one replica under `strategy.type: Recreate` alone. |
+| recovery.keyExistingSecret | string | `""` | Name of an existing Secret holding the key the journal is sealed with, 32 random bytes in base64 (`openssl rand -base64 32`). Keep a copy outside the cluster and outside the backups. The chart mounts it as `config.recovery.key_file`. |
+| recovery.keyExistingSecretKey | string | `"journal-key"` | Key within `keyExistingSecret` carrying the journal's key. |
 | replicaCount | int | `2` | Number of replicas (ignored when autoscaling.enabled is true). |
 | resources | object | `{"limits":{"cpu":"2","ephemeral-storage":"1Gi","memory":"1Gi"},"requests":{"cpu":"250m","ephemeral-storage":"128Mi","memory":"256Mi"}}` | Resource requests/limits. Sized for a modest API replica; tune for load. ephemeral-storage is bounded too: the container writes only logs/tmp (the root filesystem is read-only), and an unbounded default would let runaway local writes evict the pod's node neighbours (https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#setting-requests-and-limits-for-local-ephemeral-storage). |
 | secrets.auditFhirFeedUrl | string | `""` | FHIR base URL of the external Audit Record Repository for [audit.fhir_feed.endpoint] (may carry basic-auth credentials in its userinfo) → FERROEHR__AUDIT__FHIR_FEED__ENDPOINT__URL env: audit.fhir_feed.endpoint.url has no `*_file` sibling either. |

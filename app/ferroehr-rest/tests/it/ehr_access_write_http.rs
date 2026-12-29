@@ -436,3 +436,30 @@ async fn a_contribution_its_writer_may_not_read_is_answered_as_stored() {
     let (status, said) = send(&app, "GET", &uri, "nurse", None, None).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{said}");
 }
+
+/// Our own design (#8361): an opt-out that the journal of withdrawals cannot
+/// take is not committed, and the answer says so.
+#[tokio::test]
+async fn settings_the_journal_cannot_take_are_answered_503() {
+    let (_db, pool, _svc, app) = Box::pin(app()).await;
+    let (ehr, vo) = new_ehr(&app).await;
+    sqlx::query("UPDATE clinical.withdrawal_head SET kept = true, refusing = true")
+        .execute(&pool)
+        .await
+        .expect("the store notes it");
+    let root = common::basic_person(&pool, "root").await;
+    let body = ehr_access(&common::access_settings("open", &[root])).to_string();
+    let (status, headers, answer) = put(
+        &app,
+        &ehr,
+        "root",
+        Some(&version(&vo, 1)),
+        "return=minimal",
+        ("application/json", body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{answer}");
+    assert!(headers.contains_key(header::RETRY_AFTER));
+    assert!(answer.contains("nothing was changed"), "{answer}");
+    assert_eq!(versions(&app, &ehr).await, 1);
+}

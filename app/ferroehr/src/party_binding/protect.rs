@@ -203,7 +203,7 @@ pub(crate) async fn check(
         }
         return Err(unowned(kind, vo_id));
     }
-    if current.is_none() {
+    if current.is_none() || rekey::restores(vo_id.0) {
         return Ok(());
     }
     let (keys_before, keys_after) = (before.keys(), after.keys());
