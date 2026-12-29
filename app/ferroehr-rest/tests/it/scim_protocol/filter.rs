@@ -223,6 +223,7 @@ fn comparison_values_are_the_json_literals() {
     refusal("active eq True");
     refusal("x eq 01");
     refusal("x eq 'single'");
+    refusal("x eq \"a\\u0000b\"");
 }
 
 #[test]
