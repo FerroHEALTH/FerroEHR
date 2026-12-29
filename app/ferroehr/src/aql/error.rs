@@ -455,9 +455,9 @@ pub enum SqlError {
     /// deliberately names the defect class only, never the value or a driver
     /// type.
     #[error(
-        "a query value in a date/time comparison is no ISO 8601 date, time \
-         or date-time of the calendar (reduced precision is accepted); correct \
-         the value"
+        "a query value in a date/time comparison cannot be coerced to an ISO 8601 \
+         date, time or date-time of the calendar (reduced precision is accepted); \
+         correct the value"
     )]
     UncoercibleTemporal,
 
