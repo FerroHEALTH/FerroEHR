@@ -31,10 +31,11 @@ pub async fn all_ehr_ids(pool: &PgPool) -> Result<Vec<EhrId>, StorageError> {
         .await?)
 }
 
-/// Locks the rows of `ehr_ids` until the erasure ends, in one order. Every
-/// CONTRIBUTION holds the row of its EHR until it is committed (PostgreSQL,
-/// "Row-Level Locks": a foreign key takes `FOR KEY SHARE`), so a commit under way
-/// ends first and the statements after this one see what it wrote.
+/// Locks the rows of `ehr_ids` until the erasure ends, in one order.
+///
+/// Every CONTRIBUTION holds the row of its EHR until it is committed
+/// (PostgreSQL, "Row-Level Locks": a foreign key takes `FOR KEY SHARE`), so a commit
+/// under way ends first and the statements after this one see what it wrote.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.

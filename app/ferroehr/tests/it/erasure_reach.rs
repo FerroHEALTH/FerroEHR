@@ -9,6 +9,7 @@
 
 use std::collections::BTreeSet;
 
+use ferroehr::db::acquire::acquire;
 use ferroehr::error::ServiceError;
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
@@ -513,7 +514,8 @@ async fn a_move_into_an_erased_ehr_goes_with_it() {
 async fn a_commit_under_way_goes_with_the_ehr() {
     let (_db, pool, svc) = repository().await;
     let ehr = crate::fixtures::create_ehr(&svc).await;
-    let mut writing = pool.begin().await.expect("begun");
+    let mut conn = acquire(&pool).await.expect("a connection");
+    let mut writing = sqlx::Connection::begin(&mut *conn).await.expect("begun");
     let audit: Uuid = sqlx::query_scalar(
         "INSERT INTO clinical.commit_audit_facts (change_type, shared) \
          SELECT '249', min(id) FROM clinical.commit_audit_shared RETURNING id",

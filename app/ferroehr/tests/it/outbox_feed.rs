@@ -10,6 +10,7 @@
 
 use std::time::Duration;
 
+use ferroehr::db::acquire::acquire;
 use ferroehr::db::domain::{Domain, DomainPools};
 use ferroehr::extensions::outbox::{
     Acknowledged, After, Events, Horizon, OutboxDomain, Reconciled, acknowledge, horizon, prune,
@@ -615,7 +616,7 @@ async fn at_rest(pool: &PgPool) {
     const RESTING: usize = 3;
     let mut held = Vec::new();
     for _ in 0..RESTING {
-        held.push(pool.acquire().await.expect("a connection"));
+        held.push(acquire(pool).await.expect("a connection"));
     }
     drop(held);
     let resting = async {
