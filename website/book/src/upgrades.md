@@ -577,7 +577,7 @@ Preview an upgrade against what you have installed with
 `helm diff`, or render the new chart version and read it:
 
 ```shell
-helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc19 \
+helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc20 \
   -n ferroehr -f my-values.yaml | less
 ```
 
@@ -631,7 +631,7 @@ name and an OID has to wait when that OID is not registered in time.
 
    ```shell
    helm upgrade ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
-     --version 45.0.0-rc19 -n ferroehr -f my-values.yaml \
+     --version 45.0.0-rc20 -n ferroehr -f my-values.yaml \
      --set bridge.replicaCount=1 \
      --set ferropix.image.digest=sha256:40c8835cac888e6f70ae731d96a3bd8e1a69ea546377a09e4101a4f0a14a4322
    ```

@@ -244,7 +244,9 @@ impl PartyContent {
         if let Some(attributes) = kept.as_object_mut() {
             attributes.retain(|name, _| !left_out(kind.as_str()).contains(&name.as_str()));
         }
-        text(&kept).map(Self::Other)
+        serde_json::to_string(&kept)
+            .map(Self::Other)
+            .map_err(StorageError::BodyDecode)
     }
 
     /// Lays it over `body`, the content of the same party in a restored store.
@@ -260,7 +262,8 @@ impl PartyContent {
         match self {
             Self::Person(person) => person.lay_over(body, mapping),
             Self::Other(kept) => {
-                let mut kept = value(kept)?;
+                let mut kept: Value =
+                    serde_json::from_str(kept).map_err(StorageError::BodyDecode)?;
                 if let (Some(attributes), Some(held)) = (kept.as_object_mut(), body.as_object()) {
                     for name in left_out(kind.as_str()) {
                         if let Some(stays) = held.get(*name) {
@@ -296,15 +299,8 @@ impl PartyContent {
 /// Whether two canonical texts say the same.
 #[must_use]
 pub fn same(one: &str, other: &str) -> bool {
-    one == other || matches!((value(one), value(other)), (Ok(one), Ok(other)) if one == other)
-}
-
-fn value(text: &str) -> Result<Value, StorageError> {
-    serde_json::from_str(text).map_err(StorageError::BodyDecode)
-}
-
-fn text(value: &Value) -> Result<String, StorageError> {
-    serde_json::to_string(value).map_err(StorageError::BodyDecode)
+    let read = serde_json::from_str::<Value>;
+    one == other || matches!((read(one), read(other)), (Ok(one), Ok(other)) if one == other)
 }
 
 /// Whether the inline relationship `one` of a `PERSON` carries an access: a care
@@ -335,8 +331,9 @@ impl PersonAccess {
             .collect();
         let relationships = items(body, "relationships")
             .filter(|one| carries_access(one, mapping))
-            .map(text)
-            .collect::<Result<_, _>>()?;
+            .map(serde_json::to_string)
+            .collect::<Result<_, _>>()
+            .map_err(StorageError::BodyDecode)?;
         Ok(Self {
             template: facts.template,
             bound,
@@ -367,8 +364,12 @@ impl PersonAccess {
         });
         retain(body, "relationships", |one| !carries_access(one, mapping));
         if !self.relationships.is_empty() {
-            let carried = self.relationships.iter().map(|one| value(one));
-            let carried = carried.collect::<Result<Vec<_>, _>>()?;
+            let carried = self
+                .relationships
+                .iter()
+                .map(|one| serde_json::from_str::<Value>(one))
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(StorageError::BodyDecode)?;
             if let Some(attributes) = body.as_object_mut() {
                 let all = attributes
                     .entry("relationships")
