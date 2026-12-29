@@ -421,19 +421,7 @@ impl Builder<'_> {
         // The version spine: the one FROM item everything joins onto.
         let v = format!("v{}", plan.root);
         self.vo_alias.insert(plan.root, v.clone());
-        let anchors = self.value_anchors()?;
-        let entry = if anchors.is_empty() {
-            self.entry(plan, &v)?
-        } else {
-            None
-        };
-        let entry = if let Some(order) = newest::walked(self.ir, self.ctx, plan) {
-            self.walk_newest((&format!("n{}", plan.root), &root), &v, order)?;
-            None
-        } else {
-            let (heads, late) = self.spine_reads(plan, &root, &v, &anchors, entry.as_ref());
-            self.stream_spine(&v, &root.scope, anchors, entry, heads, late)
-        };
+        let entry = self.lead_spine(plan, &root, &v)?;
         if !self.named.spine {
             self.q.and_where(hot(&v, VersionRow::Tier));
         }
@@ -529,6 +517,33 @@ impl Builder<'_> {
             self.node_alias.insert(*sid, alias);
         }
         self.stream_filters(plan, &root, &v)
+    }
+
+    /// Emits the spine `v` of `plan` over the root `root` behind what leads it: the
+    /// walk of the start times ([`newest`]), the value anchors, or the entry, which
+    /// it returns.
+    ///
+    /// # Errors
+    /// [`AqlError`] from the lowering of the anchors, the entry and the walk.
+    fn lead_spine(
+        &mut self,
+        plan: &StreamPlan,
+        root: &RmSource,
+        v: &str,
+    ) -> Result<Option<Entry>, AqlError> {
+        self.newest = newest::walked(self.ir, self.ctx, plan);
+        if let Some(order) = self.newest.clone() {
+            self.walk_newest((&format!("n{}", plan.root), root), v, order)?;
+            return Ok(None);
+        }
+        let anchors = self.value_anchors()?;
+        let entry = if anchors.is_empty() {
+            self.entry(plan, v)?
+        } else {
+            None
+        };
+        let (heads, late) = self.spine_reads(plan, root, v, &anchors, entry.as_ref());
+        Ok(self.stream_spine(v, &root.scope, anchors, entry, heads, late))
     }
 
     /// Tests the `OR` containments of `plan` ([`StreamPlan::filters`]) on
@@ -727,7 +742,7 @@ impl Builder<'_> {
             return Ok(v.to_owned());
         }
         let root_alias = format!("n{}", plan.root);
-        if self.newest {
+        if self.newest.is_some() {
             self.node_alias.insert(plan.root, root_alias.clone());
             for cond in self.source_conds(&root_alias, root)? {
                 self.q.and_where(cond);
@@ -781,7 +796,7 @@ impl Builder<'_> {
     /// EHRs the statement names, read once ([`Builder::named_table`]), or the
     /// table.
     fn join_ehr(&mut self, e: &str, v: &str) {
-        if self.newest {
+        if self.newest.is_some() {
             self.join_walked_ehr(e, v);
             return;
         }

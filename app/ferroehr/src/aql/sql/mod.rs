@@ -509,8 +509,8 @@ struct Builder<'a> {
     /// The head aliases joined ahead of their version row, whose scope adds
     /// only its predicates (`head::HeadPlacement::Joined`).
     joined_heads: BTreeSet<String>,
-    /// Whether the statement is a page that walks the start times ([`newest`]).
-    newest: bool,
+    /// The order of a page that walks the start times ([`newest`]).
+    newest: Option<sea_query::Order>,
     /// Node aliases that root a VO group (targets of the REST `ehr_id` filter).
     group_roots: Vec<String>,
     /// The subset of `group_roots` whose rows are join-linked to a bound EHR
@@ -586,7 +586,7 @@ impl<'a> Builder<'a> {
             vo_alias: BTreeMap::new(),
             version_vo: BTreeMap::new(),
             joined_heads: BTreeSet::new(),
-            newest: false,
+            newest: None,
             group_roots: Vec::new(),
             roots_linked_to_ehr: BTreeMap::new(),
             group_vos: Vec::new(),

@@ -124,7 +124,6 @@ impl Builder<'_> {
         self.q
             .join_lateral(JoinType::Join, version, iden(v), Expr::val(true));
         self.joined_heads.insert(h);
-        self.newest = true;
         Ok(())
     }
 
