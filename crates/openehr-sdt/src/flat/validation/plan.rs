@@ -8,6 +8,7 @@ use openehr_rm::v1_2::paths::PathSegment;
 
 use super::SiblingNameIndex;
 use super::compiled::{Compiled, Compiler};
+use super::loosest;
 use crate::flat::rmpath;
 use crate::flat::webtemplate::model::WebTemplateNode;
 
@@ -140,6 +141,8 @@ struct ChildGroup {
 struct SlotGroup<'a> {
     /// The allowed RM types (first-seen order — the `join(", ")` message order).
     allowed: Vec<String>,
+    /// The group's occurrence bounds, the loosest of its members'.
+    occurrences: Option<(i32, i32)>,
     /// The absolute slot path (the violation path the walk pushes).
     path: &'a str,
     /// The slot path parsed relative to the node's `aqlPath` (empty = not an
@@ -188,10 +191,15 @@ impl NodeWalk {
                 let segments = key.strip_prefix(aql).map_or_default(rmpath::parse);
                 slot_groups.push(SlotGroup {
                     allowed: Vec::new(),
+                    occurrences: slot.occurrences,
                     path: key,
                     segments,
                 });
             }
+            slot_groups[gi].occurrences = slot_groups[gi]
+                .occurrences
+                .zip(slot.occurrences)
+                .map(|(held, next)| loosest(held, next));
             slot_groups[gi].allowed.push(slot.rm_type.clone());
         }
         let slot_names =
@@ -227,6 +235,7 @@ impl NodeWalk {
                 &slot_names,
                 group.allowed.clone(),
                 group.path,
+                group.occurrences,
             );
         }
         for (ex, segs) in node.existence.iter().zip(&existence) {

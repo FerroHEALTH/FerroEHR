@@ -339,3 +339,47 @@ fn every_mandatory_node_of_every_vendored_template_is_asked_for() {
     assert!(templates > 300, "{templates} templates");
     assert!(tried > 700, "{tried} mandatory nodes");
 }
+
+// ── the one event the Web Template folds away ───────────────────────────────
+
+/// The `Virologischer Befund` template, whose one `EVENT[at0002]` is `{1..1}` and
+/// is no node of the Web Template, holds an instance to exactly one.
+#[test]
+fn a_folded_event_keeps_its_occurrences() {
+    let path = vendored()
+        .into_iter()
+        .find(|p| p.ends_with("Virologischer_Befund.opt"))
+        .unwrap_or_else(|| panic!("the vendored template"));
+    let xml = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read: {e}"));
+    let opt = opt14::from_xml(&xml).unwrap_or_else(|e| panic!("parse: {e}"));
+    let wt = build_web_template(&opt).unwrap_or_else(|e| panic!("build: {e}"));
+    let whole = example_composition(&wt, DetailLevel::Complete)
+        .unwrap_or_else(|e| panic!("the example builds: {e}"));
+    for (count, expected) in [
+        (0, Some(ValidationKind::Required)),
+        (1, None),
+        (2, Some(ValidationKind::Occurrences)),
+    ] {
+        let mut record = whole.clone();
+        let events = record
+            .get_mut("content")
+            .and_then(Value::as_array_mut)
+            .and_then(|content| {
+                content
+                    .iter_mut()
+                    .find_map(|entry| entry.pointer_mut("/data/events"))
+            })
+            .and_then(Value::as_array_mut)
+            .unwrap_or_else(|| panic!("the example holds an event"));
+        let event = events
+            .first()
+            .cloned()
+            .unwrap_or_else(|| panic!("the example holds an event"));
+        *events = vec![event; count];
+        let found = validate_archetype_conformance(&record, &wt)
+            .into_iter()
+            .find(|m| without_names(&m.path).ends_with("/events[at0002]"))
+            .map(|m| m.kind);
+        assert_eq!(found, expected, "{count} events");
+    }
+}

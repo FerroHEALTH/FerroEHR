@@ -334,6 +334,9 @@ pub(crate) struct SlotPlan {
     pub(crate) allowed: Vec<String>,
     /// The absolute slot path, which the refusal names.
     pub(crate) path: String,
+    /// The least and most members a container may hold, the loosest of the
+    /// group's; `None` where the attribute's existence bounds them.
+    pub(crate) occurrences: Option<(i32, i32)>,
 }
 
 /// A closed attribute compiled.
@@ -493,18 +496,21 @@ impl<'a> Compiler<'a> {
     }
 
     /// Compiles one slot group over `segs` under the sibling index `names`: the
-    /// `allowed` types at `path`. The walk skips a group with no `segs`.
+    /// `allowed` types and the `occurrences` at `path`. The walk skips a group with
+    /// no `segs`.
     pub(crate) fn slot(
         &mut self,
         segs: &'a [PathSegment],
         names: &SiblingNameIndex,
         allowed: Vec<String>,
         path: &str,
+        occurrences: Option<(i32, i32)>,
     ) {
         let plan = self.constraint(segs).map(|(prefix, last)| SlotPlan {
             prefix,
             identity: Selector::identity(last, names),
             allowed,
+            occurrences,
             path: path.to_owned(),
         });
         self.out.slots.extend(plan);
