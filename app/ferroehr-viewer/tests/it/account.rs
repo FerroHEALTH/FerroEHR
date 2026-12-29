@@ -33,6 +33,35 @@ async fn the_sign_in_page_offers_the_account_form_only_where_configured() {
 }
 
 #[tokio::test]
+async fn the_login_of_a_viewer_without_a_provider_leads_to_the_account_form() {
+    let viewer = Viewer::without_provider().await.expect("the viewer starts");
+    let login = viewer.app.get("/login?return=%2Fparties").await;
+    login.assert_status(303);
+    login.assert_redirect_to("/sign-in");
+    viewer
+        .app
+        .get("/sign-in")
+        .await
+        .assert_inertia()
+        .equals("offer.basic", true)
+        .equals("offer.provider", false);
+}
+
+#[tokio::test]
+async fn a_launch_of_a_viewer_without_a_provider_is_stopped() {
+    let viewer = Viewer::without_provider().await.expect("the viewer starts");
+    let launch = viewer
+        .app
+        .get("/launch?iss=https%3A%2F%2Fcdr.example.org&launch=synthetic")
+        .await;
+    launch.assert_status(503);
+    launch
+        .assert_inertia()
+        .component("Auth/Stopped")
+        .equals("code", "not_configured");
+}
+
+#[tokio::test]
 async fn an_account_form_the_viewer_does_not_offer_is_not_found() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     viewer

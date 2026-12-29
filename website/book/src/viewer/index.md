@@ -235,7 +235,8 @@ also over a CDR that runs the `sandbox` profile.
 A configuration that offers neither is refused at startup. The browser holds
 only the session cookie, an opaque id; a CDR credential or a token never
 reaches it. The routes are `/sign-in`, `/login` (the start of the OpenID
-Connect sign-in), `/auth/callback` and `/logout`.
+Connect sign-in, which leads to `/sign-in` where no provider is set up),
+`/auth/callback` and `/logout`.
 
 ![The page shown after you sign out](img/signed-out.png)
 

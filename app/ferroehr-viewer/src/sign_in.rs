@@ -12,11 +12,13 @@ use std::future::Future;
 
 use ferrohealth_session::clock::Clock;
 use ferrohealth_session::cookies::CookieNames;
+use ferrohealth_session::paths::LOGIN;
 use ferrohealth_session::routes::{Pages, SignIn, Stopped};
 use ferrohealth_session::sessions::Sessions;
 use http::request::Parts;
 use laravel::http::IntoResponse as _;
 use laravel::inertia::{self, props};
+use laravel::prelude::Redirect;
 
 use crate::config::error::Error;
 use crate::config::{DemoAccount, Settings};
@@ -47,22 +49,29 @@ pub struct Offer {
 }
 
 /// The pages around the sign-in: a stopped sign-in is the Inertia page
-/// `Auth/Stopped` whose props say why and whether to try again.
+/// `Auth/Stopped` whose props say why and whether to try again. `/login` of a
+/// viewer without a provider leads to the sign-in page, which has the form.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ViewerPages;
 
 impl Pages for ViewerPages {
     fn stopped(
         &self,
-        _parts: Parts,
+        parts: Parts,
         why: Stopped,
     ) -> impl Future<Output = axum::response::Response> + Send {
-        let page = inertia::render(
-            "Auth/Stopped",
-            props! { code => why.code(), retry => why.retry() },
-        )
-        .with_status(why.status());
-        std::future::ready(page.into_response().into_http())
+        // A viewer without a provider offers the form for a CDR account, or it does not start.
+        let answer = if matches!(why, Stopped::NotConfigured) && parts.uri.path() == LOGIN {
+            Redirect::to(SIGN_IN).status(303).into_response()
+        } else {
+            inertia::render(
+                "Auth/Stopped",
+                props! { code => why.code(), retry => why.retry() },
+            )
+            .with_status(why.status())
+            .into_response()
+        };
+        std::future::ready(answer.into_http())
     }
 
     fn sign_in_page(&self) -> &'static str {
