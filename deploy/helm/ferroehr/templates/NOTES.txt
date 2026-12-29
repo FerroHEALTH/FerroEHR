@@ -14,7 +14,7 @@ PREREQUISITE — the namespace must enforce Pod Security Admission.
 
 ferroehr {{ .Chart.AppVersion }} has been deployed as release "{{ .Release.Name }}" in namespace "{{ .Release.Namespace }}".
 
-A pure-Rust openEHR CDR (ITS-REST 1.1.0 + AQL 1.1).
+A pure-Rust openEHR CDR (ITS-REST 1.2.0 + AQL 1.2, development, unreleased).
 
 Configuration: one ferroehr.toml, rendered from .Values.config and mounted at
 /etc/ferroehr/ferroehr.toml. Secrets never reach a ConfigMap: each is injected

@@ -1,0 +1,1 @@
+- **A template over a `GENERIC_ENTRY` can be written in FLAT and STRUCTURED.** The class has only its `data` (RM integration), and the web template offers no `subject`, `language` or `encoding` below it any more.

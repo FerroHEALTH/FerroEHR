@@ -4,6 +4,18 @@
 //! The optional containers whose ITS-JSON schema states `minItems: 1` where
 //! the BMM allows empty: the model keeps `Option<Vec<T>>` and the reader
 //! refuses `[]` (ITS-REST `overview/Resources.md` §JSON Format).
+//!
+//! A schema speaks for the RM release it is published for, and ITS-JSON
+//! publishes none past [`ITS_JSON_RM_RELEASE`]. A later release is read by its
+//! own classes, which give `FOLDER.folders` and `ACTOR.languages` a
+//! cardinality of `0..*` and no invariant, and let `HISTORY.events` be empty
+//! beside a `summary` (`Events_valid`).
+
+use crate::analyze::Model;
+
+/// The newest RM release ITS-JSON publishes schemas for
+/// (`docs/specs/openehr/ITS-JSON/components/RM/`).
+const ITS_JSON_RM_RELEASE: &str = "1.1.0";
 
 /// One optional container attribute the canonical-JSON reader refuses empty.
 pub(crate) struct ItsJsonMinItems {
@@ -48,10 +60,12 @@ pub(crate) const ITS_JSON_MIN_ITEMS: &[ItsJsonMinItems] = &[
     },
 ];
 
-/// Whether the canonical-JSON reader refuses an empty `(owner, field)` array.
+/// Whether the canonical-JSON reader of `model` refuses an empty
+/// `(owner, field)` array.
 #[must_use]
-pub(crate) fn refuses_empty(owner: &str, field: &str) -> bool {
-    ITS_JSON_MIN_ITEMS
-        .iter()
-        .any(|e| e.owner == owner && e.field == field)
+pub(crate) fn refuses_empty(model: &Model, owner: &str, field: &str) -> bool {
+    model.of_release(owner, ITS_JSON_RM_RELEASE)
+        && ITS_JSON_MIN_ITEMS
+            .iter()
+            .any(|e| e.owner == owner && e.field == field)
 }

@@ -401,6 +401,16 @@ describe('what an entry says around its values', () => {
         });
     });
 
+    // RM 1.2.0 `EVALUATION.time_asserted`: an absence is worth what its time says.
+    it('says when an evaluation was last confirmed', () => {
+        const evaluation = {
+            _type: 'EVALUATION',
+            time_asserted: when('2026-11-03T09:15:00Z'),
+            data: { _type: 'ITEM_TREE', items: [rate] },
+        };
+        expect(said(evaluation)).toEqual({ 'Last confirmed': '2026-11-03T09:15', Rate: '140 /min' });
+    });
+
     it('names who gave it, who took part, its guideline and a language of its own', () => {
         const entry = {
             _type: 'EVALUATION',
