@@ -407,7 +407,10 @@ fn an_older_forms_text_goes_with_its_code() {
     assert_eq!(change_type.defining_code.code_string, "250");
     assert_eq!(change_type.value, "amendment");
     assert_eq!(request.lifecycle_state.as_deref(), Some("553"));
-    assert_eq!(request.lifecycle_text.as_deref(), Some("incomplete"));
+    assert_eq!(
+        request.lifecycle_text,
+        Some(Stated::of_text("incomplete".to_owned()))
+    );
 }
 
 /// The text beside a code is read as it is stated, in any language, and a code
@@ -430,7 +433,10 @@ fn the_text_beside_a_code_is_read() {
         r#"lifecycle_state.code_string="553",lifecycle_state.value="onvolledig""#,
     )]));
     assert_eq!(request.lifecycle_state.as_deref(), Some("553"));
-    assert_eq!(request.lifecycle_text.as_deref(), Some("onvolledig"));
+    assert_eq!(
+        request.lifecycle_text,
+        Some(Stated::of_text("onvolledig".to_owned()))
+    );
 }
 
 /// A rubric openEHR gives another code of the group names a second change or

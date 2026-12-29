@@ -25,6 +25,7 @@ use uuid::Uuid;
 
 use crate::error::ServiceError;
 use crate::ids::VoId;
+use crate::storage::version_repo::stated::Stated;
 use crate::versioning::SigningCtx;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::object_version_id::TreeId;
@@ -62,7 +63,7 @@ pub(crate) fn sign_version(
     preceding_uid: Option<&str>,
     other_input_version_uids: &[String],
     contribution_id: Uuid,
-    lifecycle_state: (&str, Option<&str>),
+    lifecycle_state: (&str, Option<&Stated>),
     data: Signed<'_>,
     attestations: &[Value],
 ) -> Result<Option<String>, ServiceError> {

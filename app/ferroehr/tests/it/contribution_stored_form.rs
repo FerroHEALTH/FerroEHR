@@ -140,6 +140,56 @@ async fn a_signed_member_keeps_its_received_bytes() {
     );
 }
 
+/// A `DISTINCT` compares an object as it is stored, so the bytes a signature covers
+/// count too: an OBSERVATION signed without the `_type` its slots imply is a value
+/// beside the same one sent plainly, and one signed with them is not.
+///
+/// No openEHR text says when two objects are equal (QUERY master03 §DISTINCT): our own
+/// design.
+#[tokio::test]
+async fn a_signed_object_without_its_implied_types_is_a_value_of_its_own() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let ehr_id = crate::fixtures::create_ehr(&svc).await;
+    let whole = crate::fixtures::observation_composition("signed", 120.0);
+    let mut short = whole.clone();
+    without_implied_types(&mut short);
+    assert_ne!(short["content"], whole["content"]);
+
+    for (sent, signature, values) in [
+        (&whole, None, 1),
+        (&whole, Some("client-signature"), 1),
+        (&short, None, 1),
+        (&short, Some("client-signature"), 2),
+    ] {
+        svc.create_ehr_contribution(ehr_id, contribution(sent, signature))
+            .await
+            .expect("the contribution commits");
+        for (cells, expected) in [
+            ("COUNT(DISTINCT o)", json!([[values]])),
+            ("DISTINCT o", json!(values)),
+        ] {
+            let answered = svc
+                .execute_aql(
+                    &format!("SELECT {cells} FROM EHR e CONTAINS OBSERVATION o"),
+                    None,
+                    &ferroehr::service::query::request::AqlQueryRequest::default(),
+                )
+                .await
+                .expect("the query answers")
+                .result_set
+                .to_value()
+                .expect("the rows render")["rows"]
+                .clone();
+            let found = if cells == "DISTINCT o" {
+                json!(answered.as_array().map(Vec::len))
+            } else {
+                answered
+            };
+            assert_eq!(found, expected, "{cells} after {signature:?}");
+        }
+    }
+}
+
 /// An archive carries every stored version, one whose interval lacks
 /// `lower_unbounded` and `upper_unbounded` included, in both export formats: the
 /// XML one types each version, and a refusal there would end the whole export.

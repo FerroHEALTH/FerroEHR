@@ -43,6 +43,7 @@ use ferroehr::service::version_update::{
     WriteRequest, change_type_coded, change_type_contradiction, lifecycle_state_coded,
     lifecycle_state_contradiction, plain_text, unstated_code,
 };
+use ferroehr::storage::version_repo::stated::Stated;
 use ferroehr::versioning::audit::audit_base_mut;
 
 /// New-form (Release-1.1.0) header names — the attribute path lives in the
@@ -107,7 +108,7 @@ pub(crate) fn write_request<T>(
         request.audit = Some(audit);
         if let Some(stated) = lifecycle_state {
             request.lifecycle_state = Some(stated.defining_code.code_string);
-            request.lifecycle_text = Some(stated.value);
+            request.lifecycle_text = Some(Stated::of_text(stated.value));
         }
     }
     Ok(request)
@@ -257,7 +258,7 @@ pub(crate) fn delete_request(
             )));
         }
         request.audit = Some(audit);
-        request.lifecycle_text = lifecycle_state.map(|stated| stated.value);
+        request.lifecycle_text = lifecycle_state.map(|stated| Stated::of_text(stated.value));
     }
     Ok(request)
 }

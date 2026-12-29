@@ -23,6 +23,7 @@ use crate::ids::{EhrId, VoId};
 use crate::storage::access_facts::Statements;
 use crate::storage::error::StorageError;
 use crate::storage::version_repo::content::ServedContent;
+use crate::storage::version_repo::stated::Stated;
 
 /// A CONTRIBUTION's own audit row (`contribution` ⋈ `audit`), flattened.
 #[derive(Debug, Clone)]
@@ -32,7 +33,7 @@ pub struct ContributionAudit {
     /// The numeric `audit_change_type` group code of the change set.
     pub change_type: String,
     /// The text stated beside it, where it is not openEHR's rubric.
-    pub change_type_text: Option<String>,
+    pub change_type_text: Option<Stated>,
     /// The canonical `DV_TEXT` fragment of `AUDIT_DETAILS.description`, when
     /// the committer supplied one.
     pub description: Option<Value>,
@@ -75,7 +76,7 @@ pub async fn contribution_audit(
 
 /// The [`ContributionAudit`] a row selecting the `commit_audit` columns holds.
 fn audit_of(row: &PgRow) -> Result<ContributionAudit, StorageError> {
-    let (change_type, change_type_text) = super::read::coded(row, "change_type")?;
+    let (change_type, change_type_text) = Stated::of_coded(row.try_get("change_type")?)?;
     Ok(ContributionAudit {
         system_id: row.try_get("system_id")?,
         change_type,

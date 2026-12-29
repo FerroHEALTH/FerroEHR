@@ -21,6 +21,8 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::ids::{EhrId, VoId};
+use crate::storage::error::StorageError;
+use crate::storage::version_repo::stated::Stated;
 
 pub mod read;
 pub mod write;
@@ -68,6 +70,10 @@ pub struct AuditRow {
     /// without one leaves the member out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub change_type_text: Option<String>,
+    /// The whole `DV_CODED_TEXT` it was stated as, where that says more than a
+    /// code and a text; a record without one leaves the member out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change_type_stated: Option<Value>,
     /// The canonical `DV_TEXT` fragment of `AUDIT_DETAILS.description` (0..1).
     #[serde(deserialize_with = "Option::deserialize")]
     pub description: Option<Value>,
@@ -78,6 +84,32 @@ pub struct AuditRow {
     /// round-trips the concrete audit class.
     #[serde(deserialize_with = "Option::deserialize")]
     pub attestation: Option<Value>,
+}
+
+impl AuditRow {
+    /// What the committer stated beside the change type.
+    ///
+    /// # Errors
+    /// As [`Stated::of_archive`].
+    pub(crate) fn stated(&self) -> Result<Option<Stated>, StorageError> {
+        Stated::of_archive(
+            self.change_type_text.clone(),
+            self.change_type_stated.as_ref(),
+        )
+    }
+}
+
+impl VersionRecord {
+    /// What the committer stated beside the lifecycle state.
+    ///
+    /// # Errors
+    /// As [`Stated::of_archive`].
+    pub(crate) fn stated(&self) -> Result<Option<Stated>, StorageError> {
+        Stated::of_archive(
+            self.lifecycle_state_text.clone(),
+            self.lifecycle_state_stated.as_ref(),
+        )
+    }
 }
 
 /// One archived `contribution` row.
@@ -122,6 +154,10 @@ pub struct VersionRecord {
     /// without one leaves the member out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lifecycle_state_text: Option<String>,
+    /// The whole `DV_CODED_TEXT` it was stated as, as
+    /// [`AuditRow::change_type_stated`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle_state_stated: Option<Value>,
     /// The committing contribution.
     pub contribution_id: Uuid,
     /// The commit audit.

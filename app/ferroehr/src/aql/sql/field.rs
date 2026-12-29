@@ -61,7 +61,7 @@ impl Builder<'_> {
                 VersionField::ChangeTypeTerminology | VersionField::LifecycleStateTerminology
             )
         {
-            // A constant of every version is no value of a branch that bound none.
+            // What every version falls back on is no value of a branch that bound none.
             value = CaseStatement::new()
                 .case(col(voa, VersionRow::VoId).is_not_null(), value)
                 .into();

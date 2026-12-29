@@ -22,6 +22,7 @@ use super::audit_shared::SharedPlan;
 use crate::access_log::intake::beside::BesideForm;
 use crate::db::server_version::FindOrStore;
 use crate::storage::error::StorageError;
+use crate::storage::version_repo::stated;
 
 pub(super) mod text;
 
@@ -310,6 +311,23 @@ impl GuardFlags {
     }
 }
 
+/// `error` as [`StorageError::SubjectInUse`] when `uq_ehr_subject` refused
+/// the subject `status` names (ITS-REST EHR API `409_EHR`).
+pub(super) fn subject_in_use(error: sqlx::Error, status: &StatusSync) -> StorageError {
+    match &error {
+        sqlx::Error::Database(db) if db.constraint() == Some("uq_ehr_subject") => {
+            StorageError::SubjectInUse(
+                status.subject_id.clone().unwrap_or_else(|| "?".to_owned()),
+                status
+                    .subject_namespace
+                    .clone()
+                    .unwrap_or_else(|| "?".to_owned()),
+            )
+        }
+        _ => StorageError::Database(error),
+    }
+}
+
 /// The class of the advisory lock the writes of the `/directory` endpoint
 /// take on their EHR, distinct from every other advisory lock class.
 pub const DIRECTORY_SLOT_LOCK: i32 = 0x0D1E_C7A1;
@@ -346,7 +364,8 @@ pub struct SetHead<'a> {
 /// Nothing is written unless the EHR is still modifiable and unrestricted,
 /// every member's head and mark are unchanged, the revisions are those judged
 /// on and no head is later than the set's instant. The members' blob
-/// references follow in the caller's transaction.
+/// references and what an audit states beside its code and text
+/// (`stated::keep`) follow in the caller's transaction.
 ///
 /// # Errors
 /// [`StorageError::GuardMoved`] when a requirement did not hold,
@@ -410,9 +429,16 @@ pub async fn commit_set(
     if let Some(intake) = &guard.intake {
         intake.read(&row)?;
     }
+    let audit = row.try_get("commit_audit_id")?;
+    stated::keep(conn, audit, head.audit.change_type_text).await?;
     for member in members {
         let v = &member.version;
         crate::storage::blob_ref::record_uris(conn, v.vo_id, v.sys_version, v.blob_uris).await?;
+        let of_audit = member.audit.change_type_text;
+        if of_audit.is_some_and(|stated| stated.whole.is_some()) {
+            let audit = stated::audit_of(conn, v.vo_id, v.sys_version).await?;
+            stated::keep(conn, audit, of_audit).await?;
+        }
     }
     Ok(row
         .try_get::<jiff_sqlx::Timestamp, _>("time_committed")?

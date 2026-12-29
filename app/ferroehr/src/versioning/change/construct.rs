@@ -8,6 +8,7 @@ use super::precondition::Expected;
 use super::{Change, Write, WriteEnvelope};
 use crate::ids::{AllocatedVoId, EhrId, VoId};
 use crate::storage::version_repo::guarded::Guard;
+use crate::storage::version_repo::stated::Stated;
 use crate::versioning::Kind;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::body::Body;
@@ -102,11 +103,11 @@ impl Change {
 
     /// The same change with `text` as the text its caller states beside the
     /// code of its lifecycle state.
-    pub(crate) fn stated(mut self, text: Option<&str>) -> Self {
+    pub(crate) fn stated(mut self, text: Option<&Stated>) -> Self {
         match &mut self {
             Change::Create { lifecycle_text, .. }
             | Change::Modify { lifecycle_text, .. }
-            | Change::Delete { lifecycle_text, .. } => *lifecycle_text = text.map(str::to_owned),
+            | Change::Delete { lifecycle_text, .. } => *lifecycle_text = text.cloned(),
         }
         self
     }
