@@ -123,8 +123,8 @@ const SECURITY_SCHEME: &str = "openehr_auth";
          ))
     ),
     external_docs(
-        url = "https://specifications.openehr.org/releases/ITS-REST/latest",
-        description = "The openEHR ITS-REST 1.2.0 specification (development) this server's \
+        url = "https://specifications.openehr.org/releases/ITS-REST/development",
+        description = "The openEHR ITS-REST 1.2.0 specification (development, unreleased) this server's \
                        standardised groups implement. The extension groups documented here are \
                        outside it — our own design."
     ),

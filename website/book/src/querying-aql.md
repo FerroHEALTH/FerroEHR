@@ -1,7 +1,7 @@
 # Querying with AQL
 
-The **Archetype Query Language (AQL 1.1)** is how you read data out of FerroEHR.
-Instead of querying hidden database tables, you query the clinical model
+The **Archetype Query Language (AQL 1.2, development)** is how you read data out
+of FerroEHR. Instead of querying hidden database tables, you query the clinical model
 directly: you name the RM types and archetypes you want, express structural
 nesting with `CONTAINS`, and select values by their path within an archetype. A
 query in standard AQL is not tied to FerroEHR. Where AQL is silent another system
@@ -261,7 +261,9 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
 - **A whole text, code, identifier or Boolean is unknown to a value you
   write**: `c/name = 'Report'`, `c/name != 'Report'` and `c/language = 'en'` keep
   no row, nor does their `NOT`. Name the attribute: `c/name/value != 'Report'`,
-  `c/language/code_string = 'en'`. The same holds for the `value` of an `ELEMENT`
+  `c/language/code_string = 'en'`. A language is stored in the case it was sent in
+  and compared as text, so `'pt-PT'` does not find `pt-pt`: ask for both with
+  `matches {'pt-PT', 'pt-pt'}`. The same holds for the `value` of an `ELEMENT`
   and for a whole duration beside a string. AQL does not say how a whole text
   compares; this reading is FerroEHR's own. Two whole texts are unknown to each
   other too: compare `c/name/value = o/name/value`.
