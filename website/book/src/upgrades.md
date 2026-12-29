@@ -118,7 +118,8 @@ How to move a running deployment to a new release, and how long a release is sup
   Move all replicas together. One of v6.0.0-rc18 keeps the code alone and serves
   the English word for a new commit too. With signing on it refuses to read a
   signed version that carries another text, since the signature covers that text.
-- **`DISTINCT` over an object compares all it holds.** This is about an object below a
+- **`DISTINCT` over an object compares all it holds, from the release after v6.0.0-rc19
+  on.** This is about an object below a
   version, such as an `OBSERVATION o` or `o/data`; a whole composition answers as before.
   `COUNT(DISTINCT o)` gives a higher number where two objects differ only further down.
   `SELECT DISTINCT o` gives one row for each value and no longer one for each place, so

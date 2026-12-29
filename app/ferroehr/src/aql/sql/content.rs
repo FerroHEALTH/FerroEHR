@@ -141,16 +141,17 @@ impl Builder<'_> {
             ),
             [own],
         );
-        let compared = sea_query::CaseStatement::new()
+        let compared: Expr = sea_query::CaseStatement::new()
             .case(num().eq(0).or(num().eq(col(at, Node::NumCap))), own)
             .finally(content(
                 col(at, Node::VoId),
                 col(at, Node::SysVersion),
                 num(),
                 self.folder_refs().as_ref(),
-            ));
+            ))
+            .into();
         // An aggregate gathers its items as `jsonb` (`select::aggregate_over_items`).
-        Expr::cust_with_exprs("to_jsonb(encode($1, 'base64'))", [Expr::from(compared)])
+        Expr::cust_with_exprs("to_jsonb(encode($1, 'base64'))", [compared])
     }
 
     /// The value of the whole object the locator columns `vo_id`, `sys_version`

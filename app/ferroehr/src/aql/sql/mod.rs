@@ -762,6 +762,7 @@ impl Builder<'_> {
             .into_iter()
             .chain(named.ctes)
             .collect();
+        let visible = visible.or(folded);
         let served = served_facts.then_some(served::Served {
             locators: &locators,
             keys: &keys,
@@ -769,7 +770,7 @@ impl Builder<'_> {
         let reads = served::Reads {
             versions: named.versions,
             roots: named.roots,
-            visible: visible.or(folded).as_deref(),
+            visible: visible.as_deref(),
             held,
         };
         let (mut sql, values) = served::render(ctes, statement, served, &reads)?;
