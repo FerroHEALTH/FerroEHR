@@ -365,9 +365,8 @@ async fn identifiers_at_one_path_are_told_apart_by_type_and_issuer() {
     assert_eq!(written(&body), [key, renamed, other], "{body}");
 }
 
-#[tokio::test]
-async fn a_template_the_mapping_names_is_not_deleted() {
-    let (db, svc) = crate::fixtures::service().await;
+/// An OPT 1.4 of a `PERSON`, `FerroEHR mapped person`.
+fn person_opt14() -> String {
     let library = crate::validation_opt14_writer::library();
     let mut root =
         crate::validation_opt14_writer::archetype_use("openEHR-DEMOGRAPHIC-PERSON.person.v0");
@@ -386,12 +385,59 @@ async fn a_template_the_mapping_names_is_not_deleted() {
                 },
             });
     }
-    let opt = openehr_its::opt14_writer::write(
+    openehr_its::opt14_writer::write(
         &crate::validation_opt14_writer::definition("FerroEHR mapped person", root, &library),
         &library,
     )
-    .expect("the template builds");
-    svc.template_adl14_upload(&opt).await.expect("uploads");
+    .expect("the template builds")
+}
+
+/// An OPT 1.4 names no RM release, so a party of one, and the parties of the
+/// operator's first grant, state the release of the server's profile.
+#[tokio::test]
+async fn a_new_party_of_no_stated_release_states_the_profiles() {
+    use ferroehr::config::profile::SpecProfile;
+    use ferroehr::party_binding::grants::bootstrap::ClientGrant;
+    for (profile, release) in [
+        (SpecProfile::Stable, "1.1.0"),
+        (SpecProfile::Development, "1.2.0"),
+    ] {
+        let (db, svc) = crate::fixtures::service().await;
+        let svc = svc.with_spec_profile(profile);
+        svc.template_adl14_upload(&person_opt14())
+            .await
+            .expect("uploads");
+        let body = svc
+            .mapped_party_body(None, "FerroEHR mapped person", &[])
+            .await
+            .expect("the body maps");
+        let stated = body.pointer("/archetype_details/rm_version");
+        assert_eq!(stated, Some(&Value::from(release)), "{body}");
+
+        svc.grant_client(&ClientGrant {
+            issuer: "https://as.example".to_owned(),
+            client_id: "provisioning".to_owned(),
+            operation: ferroehr::party_binding::grants::operation::Operation::ScimProvision,
+            elements: Vec::new(),
+        })
+        .await
+        .expect("the grant commits");
+        let stated: Vec<Option<String>> = sqlx::query_scalar(
+            "SELECT DISTINCT rm_version FROM party.node WHERE rm_type IN ('AGENT', 'ROLE')",
+        )
+        .fetch_all(&db.pool())
+        .await
+        .expect("the releases read");
+        assert_eq!(stated, [Some(release.to_owned())], "the AGENT and its ROLE");
+    }
+}
+
+#[tokio::test]
+async fn a_template_the_mapping_names_is_not_deleted() {
+    let (db, svc) = crate::fixtures::service().await;
+    svc.template_adl14_upload(&person_opt14())
+        .await
+        .expect("uploads");
     let key = ferroehr::party_binding::IdentifierSelector::new(KEY_PATH, "guid").expect("compiles");
     let mapped = svc.with_binding_mapping(
         ferroehr::party_binding::BindingMapping::default()

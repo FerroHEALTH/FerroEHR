@@ -1,0 +1,1 @@
+- **What a `stable` server creates states RM 1.1.0.** The first `EHR_STATUS` and `EHR_ACCESS` of an EHR, the parties of the first grant, and a composition, a party or an example built from an ADL 1.4 template stated `rm_version` 1.2.0 under `spec_profile = "stable"`. The default `development` profile states 1.2.0, as before. (#8629)

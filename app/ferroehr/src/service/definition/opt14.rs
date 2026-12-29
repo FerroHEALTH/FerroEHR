@@ -242,7 +242,8 @@ impl FerroEhrService {
             generation.note_opt14_absent(&key);
             return self.web_template_adl2_cached(template_id).await;
         };
-        build_cached_web_template(&generation, &key, template_id, &xml).await
+        build_cached_web_template(&generation, &key, template_id, &xml, self.spec_profile.rm())
+            .await
     }
 
     /// The [`WebTemplate`] a composition commit naming `template_id` is
@@ -318,7 +319,8 @@ impl FerroEhrService {
             let xml = template_repo::template_xml(&self.pool, template_id)
                 .await?
                 .ok_or_else(unknown)?;
-            build_cached_web_template(&generation, &key, template_id, &xml).await?
+            build_cached_web_template(&generation, &key, template_id, &xml, self.spec_profile.rm())
+                .await?
         };
         let mut example = example_or_refusal(&wt, level)?;
         if kind == ExampleType::Output {
@@ -348,13 +350,18 @@ async fn build_cached_web_template(
     key: &str,
     template_id: &str,
     xml: &str,
+    rm: openehr_rm::Generation,
 ) -> Result<Arc<WebTemplate>, ServiceError> {
     generation
         .web_templates
         .get_or_build(key, || {
             let opt = openehr_its::opt14::from_xml(xml)
                 .map_err(openehr_sdt::flat::error::FlatError::OptParse)?;
-            openehr_sdt::flat::webtemplate::builder::build_web_template(&opt)
+            let mut built = openehr_sdt::flat::webtemplate::builder::build_web_template(&opt)?;
+            // NOTE: RM common `archetyped.adoc` §rm_version: an OPT 1.4 names no release, so
+            // what is built from it states the one this server implements.
+            built.tree.rm_release = Some(rm.spec_version().to_owned());
+            Ok(built)
         })
         .await
         .map_err(|e| {
