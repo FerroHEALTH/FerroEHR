@@ -557,6 +557,11 @@ access log names:
   it is right where it stands. Do it by hand: commit a version here that holds what
   belongs to this patient, write what belongs to the other patient into their
   record, and leave the document with that reason.
+- A document whose content only another release of the Reference Model defines is not
+  moved (`of-another-release`): a `GENERIC_ENTRY` written under
+  `spec_profile = "stable"`, once the server runs with `development`. Write what it
+  says into the other patient's record, leave the document with that reason and
+  delete it.
 - `what_to_do` says in words what a person can do about a document that cannot be
   moved, or about a move that stopped half way.
 
