@@ -14,7 +14,12 @@
 -- whose PERSON was erased, with when, so the feed makes no PERSON for them
 -- again. It keeps no identifier, no record subject and no PERSON of theirs.
 --
--- No openEHR spec governs the stamps or the register: our own design.
+-- A commit reads the head of its object before it writes, so one beside an
+-- erasure could write the head of the erased party anew (#8691). A head that is
+-- inserted for a later version than the first follows an earlier version, or it is
+-- refused. A commit that updates a head runs none of this.
+--
+-- No openEHR spec governs the stamps, the register or an erasure: our own design.
 --
 -- Runs with search_path = party, ext, public.
 
@@ -191,6 +196,25 @@ BEGIN
         RAISE NOTICE 'skipping the grants of the erased person (roles absent: see the role block NOTICE of ext)';
     END IF;
 END $do$;
+
+CREATE FUNCTION head_follows_a_version() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path = party, pg_catalog
+    AS $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM version v
+                    WHERE v.vo_id = NEW.vo_id AND v.sys_version < NEW.head_sys_version) THEN
+        RAISE EXCEPTION 'the object of this version was erased beside its commit'
+            USING ERRCODE = 'FE691';
+    END IF;
+    RETURN NULL;
+END;
+$$;
+REVOKE ALL ON FUNCTION head_follows_a_version() FROM PUBLIC;
+COMMENT ON FUNCTION head_follows_a_version() IS 'Refuses a later version of an object whose earlier versions are gone. Our own design (#8691).';
+CREATE TRIGGER head_follows_a_version AFTER INSERT ON vo_head
+    FOR EACH ROW WHEN (NEW.head_sys_version > 1)
+    EXECUTE FUNCTION head_follows_a_version();
 
 -- The PERSONs an earlier release erased.
 SELECT pmir_forget(array_agg(DISTINCT p.person))

@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use sqlx::{AssertSqlSafe, PgPool};
 
 use crate::admin_fixture::{party_relationship, person, repository};
-use crate::erasure_reach::{KEPT_OF_A_PERSON, listed, naming};
+use crate::erasure_reach::{KEPT_OF_A_PERSON, attesting, listed, naming};
 use crate::fixtures::{commit_audit, create_party, create_relationship, if_match, lifecycle, uv};
 
 /// The row a commit in an EHR writes last of all the rows it is held by.
@@ -105,6 +105,8 @@ enum Written {
     PersonAlone,
     /// A version of a relationship the PERSON is the source of.
     Relationship,
+    /// An attestation of the PERSON, whose version stands already.
+    Attestation,
 }
 
 /// Erases a PERSON beside a commit of `what`, the erasure first when `erasure_first`,
@@ -150,7 +152,15 @@ async fn erased_beside_a_commit(what: Written, erasure_first: bool) {
             .await
             .map(|_| ())
         } else {
-            Box::pin(svc.demographic_contribution_create(next_version(&uid, &data)))
+            let set = if what == Written::Attestation {
+                let mut set = attesting(&uid);
+                set["audit"]["description"] =
+                    json!({ "_type": "DV_TEXT", "value": "Written Late" });
+                set
+            } else {
+                next_version(&uid, &data)
+            };
+            Box::pin(svc.demographic_contribution_create(set))
                 .await
                 .map(|_| ())
         }
@@ -182,6 +192,12 @@ async fn a_version_of_a_person_under_way_goes_with_the_person() {
 #[tokio::test]
 async fn a_version_of_a_relationship_under_way_goes_with_the_person() {
     Box::pin(erased_beside_a_commit(Written::Relationship, false)).await;
+}
+
+#[tokio::test]
+async fn an_attestation_beside_the_erasure_goes_with_the_person_or_is_refused() {
+    Box::pin(erased_beside_a_commit(Written::Attestation, false)).await;
+    Box::pin(erased_beside_a_commit(Written::Attestation, true)).await;
 }
 
 #[tokio::test]

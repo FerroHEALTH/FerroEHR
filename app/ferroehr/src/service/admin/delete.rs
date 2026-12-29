@@ -375,12 +375,13 @@ impl FerroEhrService {
         let mut tx = conn.begin().await?;
 
         // The locks a commit takes, in its order: that of an applied message of the
-        // identity feed, that of each object, and the heads.
+        // identity feed, that of each object, and its head.
         sqlx::query("SELECT pg_advisory_xact_lock($1)")
             .bind(APPLY_LOCK)
             .execute(&mut *tx)
             .await?;
         advisory_lock(&mut tx, party_id).await?;
+        erasure::lock_objects(&mut tx, &[party_id]).await?;
         // The target must be a demographic PARTY (ehr-less; any version exists),
         // in either storage tier — an archived party is still deletable.
         let kind = version_repo::tier::demographic_kind(&mut tx, party_id).await?;
@@ -399,7 +400,7 @@ impl FerroEhrService {
         for relationship in &vo_ids {
             advisory_lock(&mut tx, *relationship).await?;
         }
-        erasure::hold_party_commits(&mut tx).await?;
+        erasure::lock_objects(&mut tx, &vo_ids).await?;
         vo_ids.push(party_id);
 
         // Capture the CONTRIBUTION + audit ids these VOs reference before the

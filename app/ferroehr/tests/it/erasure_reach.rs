@@ -333,7 +333,7 @@ fn attested(name: &str) -> Value {
 }
 
 /// A CONTRIBUTION that attests the version `uid` later.
-fn attesting(uid: &str) -> Value {
+pub(crate) fn attesting(uid: &str) -> Value {
     json!({
         "versions": [{
             "preceding_version_uid": { "value": uid },
