@@ -335,10 +335,7 @@ fn fixed_name(attributes: &[CAttribute]) -> Option<&str> {
 /// Whether `instance` is a node of the sibling `index` of `siblings`: by its id,
 /// and by its name where siblings share the id. `None` where the names do not
 /// tell them apart.
-fn stands_for<'a>(
-    siblings: &'a [CObject],
-    index: usize,
-) -> Option<impl Fn(&Value) -> bool + use<'a>> {
+fn stands_for(siblings: &[CObject], index: usize) -> Option<impl Fn(&Value) -> bool> {
     let own = object(siblings.get(index)?).filter(|own| !own.id.is_empty())?;
     let others: Vec<Option<&str>> = siblings
         .iter()
@@ -528,8 +525,8 @@ fn brought(opt: &OperationalTemplate, wt: &WebTemplate, change: Change) -> (usiz
 }
 
 /// Asserts that `change` brings no finding to any vendored template of a
-/// COMPOSITION, over at least `least` places.
-fn assert_allowed(change: Change, least: usize) {
+/// COMPOSITION, and returns how many templates and places it tried.
+fn assert_allowed(change: Change) -> (usize, usize) {
     let (mut templates, mut places, mut refused) = (0, 0, Vec::new());
     for path in vendored() {
         let xml = std::fs::read_to_string(&path)
@@ -548,26 +545,27 @@ fn assert_allowed(change: Change, least: usize) {
         places += changed;
         refused.extend(found);
     }
-    println!(
-        "{templates} templates, {places} places changed, {} findings",
-        refused.len()
-    );
     assert!(
         refused.is_empty(),
         "{} refused though allowed:\n{}",
         refused.len(),
         refused.join("\n")
     );
-    assert!(templates > 300, "{templates} templates");
-    assert!(places >= least, "{places} places changed");
+    (templates, places)
 }
 
 #[test]
 fn every_optional_container_of_every_vendored_template_may_be_left_out() {
-    assert_allowed(leave_out, 1000);
+    let (templates, places) = assert_allowed(leave_out);
+    println!("{templates} templates, {places} places changed");
+    assert!(templates > 300, "{templates} templates");
+    assert!(places > 1000, "{places} places changed");
 }
 
 #[test]
 fn every_repeatable_node_of_every_vendored_template_may_stand_once_more() {
-    assert_allowed(repeat, 1000);
+    let (templates, places) = assert_allowed(repeat);
+    println!("{templates} templates, {places} places changed");
+    assert!(templates > 300, "{templates} templates");
+    assert!(places > 1000, "{places} places changed");
 }
