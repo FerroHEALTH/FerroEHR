@@ -773,10 +773,7 @@ impl Builder<'_> {
             roots: named.roots,
             visible: visible.as_deref(),
         };
-        let numbers = b
-            .newest
-            .is_some()
-            .then(|| own_numbers::Numbered::new(own_numbers::page(ir, ctx)));
+        let numbers = own_numbers::Numbered::of(b.newest.as_ref(), ir, ctx);
         let (mut sql, values) = served::render(ctes, statement, (served, &reads), numbers)?;
         sql.insert_str(0, super::exec::READ_MARK);
         Ok(PreparedQuery {

@@ -16,9 +16,7 @@
 use std::borrow::Cow;
 use std::fmt::Write as _;
 
-use sea_query::{
-    Asterisk, Expr, PostgresQueryBuilder, Query, QueryStatementWriter as _, Value, Values,
-};
+use sea_query::{Asterisk, Expr, PostgresQueryBuilder, Query, Value, Values};
 use sea_query_sqlx::{SqlxBinder as _, SqlxValues};
 
 use super::POLICY_REVISION_COL;

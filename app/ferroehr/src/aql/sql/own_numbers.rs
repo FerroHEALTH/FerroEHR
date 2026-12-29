@@ -20,6 +20,7 @@ use std::fmt::{Display, Formatter, Result, Write};
 use sea_query::{QueryBuilder, SqlWriter, SqlWriterValues, Value, Values};
 
 use super::SqlCtx;
+use super::newest::Walk;
 use crate::aql::ir::QueryIr;
 
 /// The page sizes a statement states, the ones applications page by.
@@ -54,13 +55,14 @@ pub(super) struct Numbered {
 }
 
 impl Numbered {
-    /// Nothing written yet of a statement of the page size `page`.
-    pub(super) fn new(page: Option<u64>) -> Self {
-        Self {
+    /// Nothing written yet of the statement of `ir` that walks `walk`; `None` for one
+    /// that walks no start times, which binds every number.
+    pub(super) fn of(walk: Option<&Walk>, ir: &QueryIr, ctx: &SqlCtx) -> Option<Self> {
+        walk.map(|_| Self {
             bound: SqlWriterValues::new("$", true),
-            page,
+            page: page(ir, ctx),
             limits: false,
-        }
+        })
     }
 
     /// The text and the bound values.
