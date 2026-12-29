@@ -137,21 +137,16 @@ async fn the_released_generic_entry_is_written_under_stable_and_read_under_both(
             uid.split("::").next().expect("an object id")
         ),
     );
-    let mut xml = String::new();
     for app in [&stable, &development] {
         let body: Value =
             serde_json::from_str(&read(app, &at, json_type).await).expect("a document");
         assert_eq!(body["content"], released()["content"]);
         for uri in [&at, &versioned] {
-            xml = read(app, uri, "application/xml").await;
-            assert!(
-                xml.contains("ITEM_TREE") || xml.contains(LEAF),
-                "{uri}: {xml}"
-            );
+            let xml = read(app, uri, "application/xml").await;
+            assert!(xml.contains(LEAF), "{uri}: {xml}");
         }
         assert_eq!(leaves(app).await, json!([[LEAF]]));
     }
-    assert!(xml.contains(LEAF), "the version carries its content: {xml}");
 
     let sent_as_xml = read(&stable, &at, "application/xml").await;
     let mut draft = released();
@@ -213,7 +208,7 @@ async fn an_extract_of_both_forms_is_imported_and_the_refused_one_is_told() {
 
     let other = common::test_db().await;
     let target = common::router_for_profile(SpecProfile::Development, &other.pool()).await;
-    let check = format!("{EXT}/message/import/check");
+    let check = format!("{EXT}/message/import-check");
     let (status, said) = post(&target, &check, whole, exported.clone()).await;
     assert_eq!(status, StatusCode::OK, "{said}");
     assert_eq!(said.matches("\"invalid\"").count(), 1, "{said}");
