@@ -248,6 +248,22 @@ async fn an_exported_extract_imports_unchanged() {
     assert_eq!(status, StatusCode::OK, "the imported EHR is readable");
 }
 
+/// An extract that is whole but for a member name written twice is refused
+/// `400`, as every canonical body is (RFC 8785 §3.1, on I-JSON: RFC 7493 §2.3).
+#[tokio::test]
+async fn an_extract_that_repeats_a_member_name_is_bad_request() {
+    let (_source_pg, source) = common::test_router().await;
+    let ehr_id = create_ehr(&source).await;
+    let (_, exported) = send_body(&source, get(&format!("/message/export/{ehr_id}"))).await;
+    let twice = exported.replacen('{', "{\"chapters\":[],", 1);
+
+    let (_target_pg, target) = common::test_router().await;
+    let import = post("/message/import", "application/json", twice);
+    let (status, body) = send_body(&target, import).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(body.contains("duplicate field `chapters`"), "{body}");
+}
+
 /// The dry run of an import answers `200` with what the import would find and
 /// stores nothing: the exported EHR is still absent from the target (#7791).
 #[tokio::test]

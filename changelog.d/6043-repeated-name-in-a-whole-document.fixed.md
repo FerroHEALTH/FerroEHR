@@ -1,0 +1,1 @@
+- A canonical JSON document that is valid but for a member name written twice is refused with `400`, which names the member. It was refused with `422` where the last of the two made the document whole.

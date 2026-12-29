@@ -14,7 +14,7 @@
 
 use std::any::Any;
 
-use openehr_base::validate::{InvariantViolation, Validate};
+use openehr_base::validate::{Fault, InvariantViolation, Validate};
 
 use super::terminology::{Binding, slots_for};
 
@@ -136,6 +136,9 @@ pub struct Walker<'v> {
     root: Option<Vec<InvariantViolation>>,
     /// Whether the next node is the root [`validate_below`] leaves out.
     skip_root: bool,
+    /// Whether an invariant that fails for want of a value is left out
+    /// ([`validate_tree_incomplete`]).
+    wrong_only: bool,
     /// The caller's visitor of every node ([`validate_tree_visiting`]).
     visit: Option<&'v mut Visit<'v>>,
 }
@@ -218,6 +221,9 @@ impl Walker<'_> {
         ));
         if ty == "HISTORY" {
             history_shapes(node.value, &mut inv);
+        }
+        if self.wrong_only {
+            inv.retain(|iv| iv.fault == Fault::Wrong);
         }
         for iv in inv {
             let path = if iv.path.is_empty() {
@@ -306,7 +312,26 @@ fn walk_tree<'v, T: Walk + ?Sized>(
         terms: Vec::new(),
         root: None,
         skip_root: false,
+        wrong_only: false,
         visit,
+    };
+    root.walk(&mut w);
+    w.out.append(&mut w.terms);
+    w.out
+}
+
+/// [`validate_tree`] over a draft whose missing values have a stand-in: what is
+/// wrong in it, and not what it lacks (RM common master06 §Incomplete Content).
+#[must_use]
+pub fn validate_tree_incomplete<T: Walk + ?Sized>(root: &T) -> Vec<TreeViolation> {
+    let mut w = Walker {
+        path: String::new(),
+        out: Vec::new(),
+        terms: Vec::new(),
+        root: None,
+        skip_root: false,
+        wrong_only: true,
+        visit: None,
     };
     root.walk(&mut w);
     w.out.append(&mut w.terms);
@@ -323,6 +348,7 @@ pub fn validate_below<T: Walk + ?Sized>(value: &T) -> Vec<TreeViolation> {
         terms: Vec::new(),
         root: None,
         skip_root: true,
+        wrong_only: false,
         visit: None,
     };
     value.walk(&mut w);
@@ -340,6 +366,7 @@ pub fn validate_node<T: Walk + ?Sized>(value: &T) -> Vec<InvariantViolation> {
         terms: Vec::new(),
         root: Some(Vec::new()),
         skip_root: false,
+        wrong_only: false,
         visit: None,
     };
     value.walk(&mut w);

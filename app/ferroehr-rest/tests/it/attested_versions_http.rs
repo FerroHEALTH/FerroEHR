@@ -84,7 +84,8 @@ impl World {
     async fn import(&self, uid: &str, template: &str) {
         let versions = [received(uid, 9, Some(&event(template)))];
         let body = extract(&[item("X_VERSIONED_COMPOSITION", &versions)]);
-        let body = openehr_its::json::from_canonical_value(&body).expect("an EXTRACT");
+        let body = openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&body)
+            .expect("an EXTRACT");
         let ehr = self.ehr.parse().expect("an EHR id");
         Box::pin(self.svc.import_ehr_extract(ehr, body, &Unscoped))
             .await
