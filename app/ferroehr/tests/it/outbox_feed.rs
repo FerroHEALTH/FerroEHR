@@ -190,6 +190,51 @@ async fn a_row_inside_the_window_stays_whatever_the_cursor() {
     assert_eq!(seqs(&pool).await, fresh);
 }
 
+/// The prune goes by `seq` up to the first row inside the window, so an old row
+/// behind it, as a clock set back leaves one, goes once that row is old too (#8510).
+#[tokio::test]
+async fn an_old_row_behind_a_fresh_one_goes_with_it() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let seeded = seed_aged_rows(&pool).await;
+    sqlx::query("UPDATE clinical.event_outbox SET committed_at = now() WHERE seq = $1")
+        .bind(seeded[2])
+        .execute(&pool)
+        .await
+        .expect("one row is fresh");
+    assert_eq!(prune(&pool, SEVEN_DAYS).await.expect("prune"), 2);
+    assert_eq!(
+        seqs(&pool).await,
+        seeded[2..],
+        "nothing inside the window goes"
+    );
+
+    sqlx::query("UPDATE clinical.event_outbox SET committed_at = now() - interval '8 days'")
+        .execute(&pool)
+        .await
+        .expect("the row ages");
+    assert_eq!(prune(&pool, SEVEN_DAYS).await.expect("prune"), 3);
+    assert_eq!(seqs(&pool).await, Vec::<i64>::new());
+}
+
+/// A row dated ahead, as a clock that ran wrong leaves one, stays until its time has passed
+/// and holds back no old row behind it.
+#[tokio::test]
+async fn a_row_dated_ahead_holds_no_old_row_back() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let seeded = seed_aged_rows(&pool).await;
+    sqlx::query(
+        "UPDATE clinical.event_outbox SET committed_at = now() + interval '9 years' WHERE seq = $1",
+    )
+    .bind(seeded[1])
+    .execute(&pool)
+    .await
+    .expect("one row is dated ahead");
+    assert_eq!(prune(&pool, SEVEN_DAYS).await.expect("prune"), 4);
+    assert_eq!(seqs(&pool).await, [seeded[1]]);
+}
+
 #[tokio::test]
 async fn an_acknowledgement_moves_forward_and_never_past_the_tail() {
     let db = testkit::db().await.expect("testkit database");
