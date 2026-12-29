@@ -29,6 +29,7 @@ use crate::party_binding::grants::operation::Operation;
 use crate::service::FerroEhrService;
 use crate::service::ehr::scope::ScopeJudge;
 use crate::service::ehr::validation::{Submitted, later_than_profile};
+use crate::service::message::import_containers::clone_target;
 use crate::service::message::received::Received;
 use crate::storage::ehr_repo;
 use crate::versioning::Kind;
@@ -111,10 +112,7 @@ impl FerroEhrService {
                 });
             }
         };
-        let ehr_id = match an_ehr_id {
-            Some(id) => Some(id),
-            None => super::import::source_ehr_id(an_extract.extract()).ok(),
-        };
+        let ehr_id = clone_target(an_ehr_id, &an_extract).ok();
         let refusal = self.import_refusal(an_ehr_id, &an_extract, scope).await?;
         let compositions = self.composition_checks(&containers).await?;
         Ok(ImportCheck {
@@ -168,10 +166,7 @@ impl FerroEhrService {
         self.check_imported_episodes(&containers, &parties, None)
             .await?;
         super::import_policy::require_ehr_status(&containers)?;
-        let ehr_id = match an_ehr_id {
-            Some(id) => id,
-            None => super::import::source_ehr_id(an_extract.extract())?,
-        };
+        let ehr_id = clone_target(an_ehr_id, an_extract)?;
         if !parties.is_empty() {
             let signing = self.signing_ctx();
             let mut conn = crate::db::acquire::acquire(&self.demographic_pool).await?;

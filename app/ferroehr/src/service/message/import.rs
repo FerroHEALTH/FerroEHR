@@ -76,7 +76,7 @@ use crate::service::ehr::access_settings::check_written_settings;
 use crate::service::ehr::create_commit::id_taken;
 use crate::service::ehr::scope::ScopeJudge;
 use crate::service::message::import_check::Imported;
-use crate::service::message::import_containers::push_version;
+use crate::service::message::import_containers::{clone_target, push_version};
 use crate::service::message::received::Received;
 use crate::storage::ehr_repo;
 use crate::versioning::Kind;
@@ -92,7 +92,6 @@ use crate::versioning::object_version_id::{
 };
 use openehr_base::prelude::ObjectRef;
 use openehr_rm::v1_2::common::generic::audit_details::AuditDetails;
-use openehr_rm::v1_2::ehr_extract::common::extract::Extract;
 use openehr_rm::v1_2::ehr_extract::common::extract_chapter::ExtractChapter;
 
 impl FerroEhrService {
@@ -130,7 +129,7 @@ impl FerroEhrService {
         scope: &dyn ScopeJudge,
     ) -> Result<Imported, ServiceError> {
         let an_extract: Received = an_extract.into();
-        let named = an_ehr_id.or_else(|| source_ehr_id(an_extract.extract()).ok());
+        let named = clone_target(an_ehr_id, &an_extract).ok();
         match (
             Box::pin(self.cloned_ehr(an_ehr_id, &an_extract, scope)).await,
             named,
@@ -157,10 +156,7 @@ impl FerroEhrService {
             .await?;
         super::import_policy::require_ehr_status(&containers)?;
 
-        let ehr_id = match an_ehr_id {
-            Some(id) => id,
-            None => source_ehr_id(an_extract.extract())?,
-        };
+        let ehr_id = clone_target(an_ehr_id, an_extract)?;
         let checking = self.check_beside(&containers).await?;
 
         let audit = self.audit(change_type::CREATION, "EHR Extract import");
@@ -382,44 +378,6 @@ fn kind_from_x_versioned(xtype: &str) -> Option<Kind> {
         "X_VERSIONED_FOLDER" => Some(Kind::Folder),
         _ => None,
     }
-}
-
-/// The source EHR id an `import_ehr` clone reuses when no fixed id is given:
-/// the `ehr_id` of the manifest entity the extract's entity chapter is keyed
-/// by, or of the manifest's one entity when the content sits in a plain
-/// chapter (master06 §Copying Case 1; `extract_entity_chapter.adoc`).
-pub(super) fn source_ehr_id(extract: &Extract) -> Result<EhrId, ServiceError> {
-    let entities = extract
-        .specification
-        .as_ref()
-        .map_or(&[][..], |s| &*s.manifest.entities);
-    let key = extract
-        .chapters
-        .iter()
-        .flatten()
-        .find_map(|chapter| match chapter {
-            ExtractChapter::ExtractEntityChapter(entity) => Some(&entity.extract_id_key),
-            ExtractChapter::ExtractChapter(_) => None,
-        });
-    let entity = match (key, entities) {
-        (Some(key), _) => entities.iter().find(|e| &e.extract_id_key == key),
-        (None, [only]) => Some(only),
-        (None, _) => None,
-    };
-    let raw = entity.and_then(|e| e.ehr_id.as_deref()).ok_or_else(|| {
-        ServiceError::precondition(
-            "import_ehr without a fixed ehr_id requires the extract's EXTRACT_SPEC manifest \
-             to name the source EHR id of its entity chapter",
-        )
-    })?;
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the mapped error already echoes the rejected token; the \
-                  discarded `uuid::Error` adds only its own wording, which \
-                  is not part of the wire contract"
-    )]
-    raw.parse()
-        .map_err(|_| ServiceError::precondition(format!("source ehr_id {raw:?} is not a UUID")))
 }
 
 /// Parse a received `EXTRACT` into the sets of versioned objects to import,
