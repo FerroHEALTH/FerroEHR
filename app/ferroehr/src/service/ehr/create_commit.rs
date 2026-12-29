@@ -124,7 +124,7 @@ impl FerroEhrService {
                     ..Guard::default()
                 },
             };
-            let members = created_members(audit, &known, materials.take()?);
+            let members = created_members(audit, &known, materials.take()?, self.spec_profile.rm());
             let ready = Box::pin(prepare_guarded_set(
                 &mut conn,
                 set,
@@ -171,6 +171,7 @@ fn created_members(
     audit: &AuditInput,
     known: &restriction::Known,
     (body, lifecycle_state, lifecycle_text): StatedStatus,
+    rm: openehr_rm::Generation,
 ) -> Vec<Member> {
     let member = |change| Member {
         audit: audit.clone(),
@@ -197,7 +198,7 @@ fn created_members(
             notices: Vec::new(),
             other_input_version_uids: Vec::new(),
         }),
-        member(super::access::initial_ehr_access_change()),
+        member(super::access::initial_ehr_access_change(rm)),
     ]
 }
 

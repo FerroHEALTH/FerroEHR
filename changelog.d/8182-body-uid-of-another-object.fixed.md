@@ -1,0 +1,1 @@
+- A member of a CONTRIBUTION that updates a COMPOSITION, and whose body carries the `uid` of another one, is refused with a `422`, as the COMPOSITION's own route already did. Until now the server replaced that `uid` without a word, so a document could be written over the wrong COMPOSITION. An `EHR_STATUS` and a directory take any `uid`, and the server sets their own, as before.

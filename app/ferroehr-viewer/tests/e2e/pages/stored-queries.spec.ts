@@ -52,7 +52,7 @@ test('the stored queries that take one parameter, and one opened in Query', asyn
     await capture(page, 'stored-queries-menu', { fullPage: false });
     await choose(page.getByRole('menuitem', { name: 'Open in Query' }));
     await expect(page).toHaveURL(/\/queries\/aql\?from=/);
-    await expect(page.getByText(/^Valid AQL 1\.1\./)).toBeVisible();
+    await expect(page.getByText(/^Valid AQL 1\.2\./)).toBeVisible();
 });
 
 test('a version the CDR does not hold shows no AQL and does not run', async ({ page }) => {

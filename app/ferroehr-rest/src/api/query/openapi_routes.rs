@@ -290,7 +290,7 @@ guarded_handler! {
                     "id": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
                     "meta": {
                         "_type": "RESULTSET",
-                        "_schema_version": "1.1.0",
+                        "_schema_version": "1.2.0",
                         "_created": "2026-07-26T09:12:44.512331Z",
                         "_executed_aql": "SELECT e/ehr_id/value, o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude AS temperature, o/name FROM EHR e CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.body_temperature.v2] WHERE o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude > 38.5"
                     },
@@ -537,7 +537,7 @@ guarded_handler! {
                     "id": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
                     "meta": {
                         "_type": "RESULTSET",
-                        "_schema_version": "1.1.0",
+                        "_schema_version": "1.2.0",
                         "_created": "2026-07-26T09:12:44.512331Z",
                         "_executed_aql": "SELECT e/ehr_id/value, o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude AS temperature, o/name FROM EHR e CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.body_temperature.v2] WHERE o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude > 38.5 ORDER BY o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude DESC"
                     },

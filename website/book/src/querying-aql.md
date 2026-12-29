@@ -1,7 +1,7 @@
 # Querying with AQL
 
-The **Archetype Query Language (AQL 1.1)** is how you read data out of FerroEHR.
-Instead of querying hidden database tables, you query the clinical model
+The **Archetype Query Language (AQL 1.2, development)** is how you read data out
+of FerroEHR. Instead of querying hidden database tables, you query the clinical model
 directly: you name the RM types and archetypes you want, express structural
 nesting with `CONTAINS`, and select values by their path within an archetype. A
 query in standard AQL is not tied to FerroEHR. Where AQL is silent another system
@@ -245,8 +245,8 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   `2026-06-01`. A value without an offset is read in the time zone of the database
   server. openEHR does not say how a partial date or one without an offset
   compares; this reading is FerroEHR's own. On a path that holds a date/time alone,
-  such as `c/context/start_time`, a string that is no ISO 8601 date/time is refused
-  with a 400.
+  such as `c/context/start_time`, a string that is no ISO 8601 date/time, or names
+  a day or an hour that does not exist (`2026-02-30`), is refused with a 400.
 - **A text such as `2026` or `104500` may be a date and a time.** The stored
   value decides: `= '2026'` finds a `DV_DATE` of 2026, a `DV_TIME` of 20:26 and
   the text `2026`. `'2026-05'` is a month and no time: for 20:26 five hours
@@ -261,7 +261,9 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
 - **A whole text, code, identifier or Boolean is unknown to a value you
   write**: `c/name = 'Report'`, `c/name != 'Report'` and `c/language = 'en'` keep
   no row, nor does their `NOT`. Name the attribute: `c/name/value != 'Report'`,
-  `c/language/code_string = 'en'`. The same holds for the `value` of an `ELEMENT`
+  `c/language/code_string = 'en'`. A language is stored in the case it was sent in
+  and compared as text, so `'pt-PT'` does not find `pt-pt`: ask for both with
+  `matches {'pt-PT', 'pt-pt'}`. The same holds for the `value` of an `ELEMENT`
   and for a whole duration beside a string. AQL does not say how a whole text
   compares; this reading is FerroEHR's own. Two whole texts are unknown to each
   other too: compare `c/name/value = o/name/value`.
@@ -317,7 +319,8 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   refused with a 400 that names the function. Every value may stand where a
   function takes a text, a number as it is written.
 - **A function without a result answers `null`**, so one stored value never
-  fails the whole query: `MOD(x, 0)`, and `SUBSTRING` with a length below 0. A
+  fails the whole query: `MOD(x, 0)`, `SUBSTRING` with a position below 1 or a length
+  below 0, and `SUBSTRING` or `ROUND` with a fraction where an Integer stands. A
   comparison with it is unknown and keeps no row. AQL 1.1.0 does not say what
   these answer; this is FerroEHR's own decision.
 - **`LIKE` and the string functions read a time the server recorded**

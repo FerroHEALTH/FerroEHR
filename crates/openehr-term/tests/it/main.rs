@@ -6,6 +6,7 @@
 //! discipline), one module per topic.
 
 mod asset_identity;
+mod code_set_additions;
 mod property_units;
 mod term_mapping_purpose;
 mod xsd_conformance;

@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 
 use openehr_am::v2_4::aom2::archetype::authored_archetype::AuthoredArchetypeData;
 use openehr_am::v2_4::resource::resource_description::ResourceDescription;
+use openehr_base::language::same_language;
 use openehr_base::v1_3::resource::translation_details::TranslationDetails;
 
 /// The `other_details` key an ADL 1.4 translation lists its additional
@@ -72,8 +73,9 @@ fn convert_copyright(desc: &mut ResourceDescription, original_language: &str) {
         return;
     };
     let original = details
-        .get_mut(original_language)
-        .and_then(|item| take_detail(&mut item.other_details, COPYRIGHT));
+        .iter_mut()
+        .find(|(language, _)| same_language(language, original_language))
+        .and_then(|(_, item)| take_detail(&mut item.other_details, COPYRIGHT));
     if let Some(original) = &original {
         for (language, item) in details.iter_mut() {
             let identical = item
@@ -81,7 +83,7 @@ fn convert_copyright(desc: &mut ResourceDescription, original_language: &str) {
                 .as_ref()
                 .and_then(|o| o.get(COPYRIGHT))
                 .is_some_and(|copyright| copyright == original);
-            if language != original_language && identical {
+            if !same_language(language, original_language) && identical {
                 take_detail(&mut item.other_details, COPYRIGHT);
             }
         }

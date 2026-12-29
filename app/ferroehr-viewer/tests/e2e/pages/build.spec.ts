@@ -22,7 +22,7 @@ test('a query is built from a template and runs', async ({ page }) => {
     await expect(
         page.getByText('AND o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude >= $v1'),
     ).toBeVisible();
-    await expect(page.getByText(/^Valid AQL 1\.1\./)).toBeVisible();
+    await expect(page.getByText(/^Valid AQL 1\.2\./)).toBeVisible();
     await page.getByRole('button', { name: 'Run', exact: true }).click();
     await expect(page.getByRole('cell', { name: '131 mm[Hg]', exact: true })).toBeVisible();
     await expect(page.getByRole('cell', { name: '> 300 mm[Hg]', exact: true })).toBeVisible();
@@ -48,7 +48,7 @@ test('a group of conditions is written in brackets, and the query opens in AQL a
     await values.nth(1).fill('90');
     await values.nth(2).fill('100');
     await expect(page.getByText(/>= \$v1 AND \(.* >= \$v2 OR .* >= \$v3\)\)/)).toBeVisible();
-    await expect(page.getByText(/^Valid AQL 1\.1\./)).toBeVisible();
+    await expect(page.getByText(/^Valid AQL 1\.2\./)).toBeVisible();
     await capture(page, 'query-build-group');
     await page.getByRole('button', { name: 'Open in AQL' }).click();
     await expect(page).toHaveURL(/\/queries\/aql$/);
@@ -81,5 +81,5 @@ test('a query about everyone says whose an entry is, and a point of several unit
     await capture(page, 'query-build-unfinished');
     await page.getByRole('combobox', { name: 'Unit' }).click();
     await page.getByRole('option', { name: 'kg', exact: true }).click();
-    await expect(page.getByText(/^Valid AQL 1\.1\./)).toBeVisible();
+    await expect(page.getByText(/^Valid AQL 1\.2\./)).toBeVisible();
 });

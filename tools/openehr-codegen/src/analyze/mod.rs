@@ -25,6 +25,8 @@ pub(crate) struct Model {
     /// Each class's `schema_name` (the last schema defining it wins, as for
     /// [`Self::classes`]).
     schema_of: BTreeMap<String, String>,
+    /// The `rm_release` of that schema, by class.
+    release_of: BTreeMap<String, String>,
     /// The size estimate behind the by-size boxing decision
     /// ([`crate::plan::layout`]).
     layout: crate::plan::layout::LayoutMemo,
@@ -108,16 +110,19 @@ impl Model {
     pub(crate) fn merged(schemas: &[&BmmSchema]) -> Self {
         let mut classes = BTreeMap::new();
         let mut schema_of = BTreeMap::new();
+        let mut release_of = BTreeMap::new();
         for s in schemas {
             for (name, class) in &s.classes {
                 classes.insert(name.clone(), class.clone());
                 schema_of.insert(name.clone(), s.schema_name.clone());
+                release_of.insert(name.clone(), s.rm_release.clone());
             }
         }
         Model {
             classes,
             nonempty_memo: std::sync::OnceLock::new(),
             schema_of,
+            release_of,
             layout: crate::plan::layout::LayoutMemo::default(),
         }
     }
@@ -125,6 +130,11 @@ impl Model {
     /// Whether `class` is defined by a schema named `schema_name`.
     pub(crate) fn in_schema(&self, class: &str, schema_name: &str) -> bool {
         self.schema_of.get(class).is_some_and(|s| s == schema_name)
+    }
+
+    /// Whether the schema that defines `class` is of the release `release`.
+    pub(crate) fn of_release(&self, class: &str, release: &str) -> bool {
+        self.release_of.get(class).is_some_and(|r| r == release)
     }
 
     /// The size-estimate memo of [`crate::plan::layout`].

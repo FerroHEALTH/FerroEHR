@@ -17,6 +17,7 @@
 //! NOTE: `Translations_valid`'s `translations.has` is read as `has_key`, since
 //! the list is "keyed by language code".
 
+use crate::language::{in_language, same_language};
 use crate::v1_3::resource::authored_resource::AuthoredResource;
 use crate::v1_3::resource::resource_description_item::ResourceDescriptionItem;
 use crate::v1_3::resource::translation_details::TranslationDetails;
@@ -53,7 +54,8 @@ fn push_description_violation(
 ) {
     let undeclared = details.values().any(|item| {
         let language = item.language.code_string.as_str();
-        language != original_language && !translations.contains_key(language)
+        !same_language(language, original_language)
+            && in_language(translations, language).is_none()
     });
     if undeclared {
         out.push(failed("Description_valid"));
@@ -68,7 +70,7 @@ impl Validate for AuthoredResource {
             return;
         };
         let original_language = self.original_language.code_string.as_str();
-        if translations.is_empty() || translations.contains_key(original_language) {
+        if translations.is_empty() || in_language(translations, original_language).is_some() {
             out.push(failed("Translations_valid"));
         }
         if let Some(details) = self.description.as_ref().and_then(|d| d.details.as_ref()) {
@@ -171,6 +173,7 @@ mod tests {
         for (languages, case) in [
             (Vec::new(), "an empty list"),
             (vec!["en"], "the original language alone"),
+            (vec!["EN"], "the original language in another case"),
             (vec!["de", "en"], "the original language among others"),
         ] {
             let mut authored = resource(&[]);
@@ -233,6 +236,7 @@ mod tests {
             details_map(&["en"]),
             details_map(&["en", "de"]),
             details_map(&["en", "de", "pt"]),
+            details_map(&["EN", "De"]),
             details_map(&[]),
         ] {
             let mut violations = Vec::new();
