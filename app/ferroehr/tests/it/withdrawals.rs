@@ -120,6 +120,46 @@ async fn an_erasure_is_a_line_that_names_its_record_under_the_seal() {
     assert_eq!(standing(&store).await, Standing::Even);
 }
 
+/// An EHR that a restore brought back is erased again beside a new one: the register
+/// holds one row for each, and the returning one's is of the second erasure and waits
+/// for the journal again.
+#[tokio::test]
+async fn an_ehr_erased_again_beside_a_new_one_has_its_row_renewed() {
+    let db = testkit::db().await.expect("testkit database");
+    let (pool, place) = (db.pool(), Place::new());
+    let _store = begun(&pool, &place.0).await;
+    let (back, new) = (EhrId(Uuid::now_v7()), EhrId(Uuid::now_v7()));
+    erase_as(&pool, back).await.expect("erased once");
+    sqlx::query(
+        "UPDATE clinical.ehr_deletion SET journaled = true, deleted_at = now() - interval '1 hour'",
+    )
+    .execute(&pool)
+    .await
+    .expect("taken up in the journal");
+    for ehr in [back, new] {
+        sqlx::query("INSERT INTO clinical.ehr (id, system_id) VALUES ($1, 'test.system')")
+            .bind(ehr)
+            .execute(&pool)
+            .await
+            .expect("an EHR");
+    }
+    let mut conn = acquire(&pool).await.expect("a connection");
+    let (mut erased, _) = delete_ehrs(&mut conn, &[back, new], Some("second"))
+        .await
+        .expect("both erased");
+    erased.sort_unstable_by_key(|ehr| ehr.0);
+    assert_eq!(erased, [back, new]);
+    let rows: Vec<(Uuid, Option<String>, bool, bool)> = sqlx::query_as(
+        "SELECT ehr_id, request_id, journaled, deleted_at > now() - interval '30 minutes' \
+         FROM clinical.ehr_deletion ORDER BY ehr_id",
+    )
+    .fetch_all(&pool)
+    .await
+    .expect("the register");
+    let renewed = |ehr: EhrId| (ehr.0, Some("second".to_owned()), false, true);
+    assert_eq!(rows, [renewed(back), renewed(new)]);
+}
+
 #[tokio::test]
 async fn a_restored_store_stands_behind_its_journal_and_copies_nothing() {
     let db = testkit::db().await.expect("testkit database");

@@ -76,6 +76,8 @@ pub async fn lock_objects(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), 
 /// answers the commit audits of each EHR, which name none.
 macro_rules! delete_ehrs {
     () => {
+        // NOTE: our own design (#8670), an EHR restored and erased again has its row; ON CONFLICT
+        // writes one WAL record more for every new row, and the lock on the EHR excludes a second erasure.
         "WITH e AS (SELECT t.id FROM (SELECT $1::uuid[] AS ids OFFSET 0) a \
          CROSS JOIN LATERAL unnest(a.ids) AS t (id)), \
               n AS (DELETE FROM node n USING version v, e \
@@ -96,10 +98,13 @@ macro_rules! delete_ehrs {
                  SET decision = 'leave', to_ehr_id = NULL, moved_to = NULL FROM e \
                  WHERE f.to_ehr_id = e.id AND f.done_at IS NOT NULL AND f.ehr_id <> ALL($1)), \
               x AS (DELETE FROM ehr x USING e WHERE x.id = e.id RETURNING x.id), \
+              r AS (UPDATE ehr_deletion r SET deleted_at = now(), \
+                 request_id = $2::text, journaled = NOT h.kept \
+                 FROM x CROSS JOIN withdrawal_head h WHERE r.ehr_id = x.id \
+                 RETURNING r.ehr_id), \
               d AS (INSERT INTO ehr_deletion (ehr_id, request_id, journaled) \
                  SELECT x.id, $2::text, NOT h.kept FROM x CROSS JOIN withdrawal_head h \
-                 ON CONFLICT (ehr_id) DO UPDATE SET deleted_at = now(), \
-                 request_id = EXCLUDED.request_id, journaled = EXCLUDED.journaled), \
+                 WHERE NOT EXISTS (SELECT 1 FROM r WHERE r.ehr_id = x.id)), \
               a AS (SELECT r.ehr_id, array_agg(r.commit_audit_id) AS ids FROM ( \
                  SELECT v.ehr_id, v.commit_audit_id FROM version v JOIN e ON v.ehr_id = e.id \
                  UNION \
