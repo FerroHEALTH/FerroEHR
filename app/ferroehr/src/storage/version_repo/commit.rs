@@ -29,6 +29,7 @@ use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
 use crate::storage::sql_text::{SqlText, Token};
 use crate::storage::stored_text::bind_body;
+use crate::storage::version_repo::stated::{self, Stated};
 use crate::storage::withdrawal_note;
 
 pub(super) mod text;
@@ -49,8 +50,9 @@ pub struct AuditRow<'a> {
     pub shared: SharedPart<'a>,
     /// The numeric `audit_change_type` group code.
     pub change_type: &'a str,
-    /// The text stated beside the code, where it is not openEHR's rubric.
-    pub change_type_text: Option<&'a str>,
+    /// What is stated beside the code: its text on the audit's own row, the whole
+    /// of it by `stated::keep` in the caller's transaction.
+    pub change_type_text: Option<&'a Stated>,
     /// The canonical `DV_TEXT` JSON text of a description the shared part
     /// does not hold.
     pub description: Option<String>,
@@ -79,7 +81,7 @@ pub(super) fn bind_audit<'q>(
         .bind(&audit.description)
         .bind(&audit.committer)
         .bind(&audit.attestation)
-        .bind(audit.change_type_text)
+        .bind(audit.change_type_text.and_then(Stated::audit_text))
 }
 
 /// Takes the per-vo transaction advisory lock that serializes concurrent
@@ -130,7 +132,7 @@ pub struct FoldedVersion<'a> {
     /// The `version_lifecycle_state` numeric code.
     pub lifecycle_state: &'a str,
     /// The text stated beside the code, where it is not openEHR's rubric.
-    pub lifecycle_state_text: Option<&'a str>,
+    pub lifecycle_state_text: Option<&'a Stated>,
     /// Whether a party version ends no access (`withdrawal_note::keeps_access`).
     pub keeps_access: bool,
     /// The immutable `creating_system_id`.
@@ -368,7 +370,7 @@ pub(super) fn bind_version<'q>(
         .bind(v.content_digest)
         .bind(v.content_sys_version)
         .bind(v.root_archetype)
-        .bind(v.lifecycle_state_text)
+        .bind(Stated::columns(v.lifecycle_state_text))
 }
 
 /// Bind the episodes of a placed `v` as one `bytea[]`, the parameter
@@ -600,6 +602,7 @@ pub async fn commit_folded(
             .to_jiff(),
         subject_moved: status && row.try_get::<i64, _>("notified")? > 0,
     };
+    stated::keep(tx, rows.commit_audit_id, audit.change_type_text).await?;
     if let Some((vo_id, sys_version, uris)) = blobs {
         crate::storage::blob_ref::record_uris(tx, vo_id, sys_version, uris).await?;
     }
@@ -673,7 +676,7 @@ async fn fetch_beside<'q>(
         )
         .fetch_one(&mut *tx)
         .await
-        .map_err(|e| subject_in_use(e, status))?,
+        .map_err(|e| super::guarded::subject_in_use(e, status))?,
         (None, None) => match guard.and_then(|guard| guard.directory) {
             Some(slot) => {
                 bind_episodes(
@@ -703,23 +706,6 @@ pub(super) fn uid_in_use(error: StorageError, id: Uuid) -> StorageError {
             StorageError::ContributionUidInUse(Some(id))
         }
         _ => error,
-    }
-}
-
-/// `error` as [`StorageError::SubjectInUse`] when `uq_ehr_subject` refused
-/// the subject `status` names (ITS-REST EHR API `409_EHR`).
-fn subject_in_use(error: sqlx::Error, status: &super::guarded::StatusSync) -> StorageError {
-    match &error {
-        sqlx::Error::Database(db) if db.constraint() == Some("uq_ehr_subject") => {
-            StorageError::SubjectInUse(
-                status.subject_id.clone().unwrap_or_else(|| "?".to_owned()),
-                status
-                    .subject_namespace
-                    .clone()
-                    .unwrap_or_else(|| "?".to_owned()),
-            )
-        }
-        _ => StorageError::Database(error),
     }
 }
 

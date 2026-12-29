@@ -317,6 +317,7 @@ mod shared_content;
 mod shared_part_race;
 mod signing_pgp;
 mod sql_injection;
+mod stated_commit_attributes;
 mod stated_commit_texts;
 mod storage_parity;
 mod storage_plans;

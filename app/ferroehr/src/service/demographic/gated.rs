@@ -256,7 +256,7 @@ impl FerroEhrService {
                             description,
                         )?;
                         let change = Change::delete(vo_id, kind, None)
-                            .stated(request.lifecycle_text.as_deref());
+                            .stated(request.lifecycle_text.as_ref());
                         let write = Write::new(None, change, audit);
                         Ok(self.guarded(write, target, (prior, revisions)))
                     }
@@ -316,7 +316,7 @@ impl FerroEhrService {
             change_type::DELETED,
             "PARTY_RELATIONSHIP delete",
         )?;
-        let text = request.lifecycle_text.as_deref();
+        let text = request.lifecycle_text.as_ref();
         let mut set = vec![(
             audit.clone(),
             Change::delete(vo_id, kind, Some(tree)).stated(text),

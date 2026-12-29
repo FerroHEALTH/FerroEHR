@@ -225,7 +225,7 @@ annotations:
     # to `ferroehr.bridgePinnedVersion` in _helpers.tpl and
     # `bridge.image.digest` in values.yaml.
     - name: ferrobridge
-      image: ghcr.io/ferrohealth/ferrobridge:0.0.47@sha256:359b2af91d2f201870e72e052db7bfba873f54e9757db9443520818e71986f0a  # party: third
+      image: ghcr.io/ferrohealth/ferrobridge:0.0.48@sha256:7a405daa1951c16dfc533bfefdcc18d7b46906565cd50059cbbbd8d949aace60  # party: third
       platforms:
         - linux/amd64
         - linux/arm64

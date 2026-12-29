@@ -49,6 +49,7 @@ use crate::storage::codec::reassembly_order;
 use crate::storage::compact::RootIdentity;
 use crate::storage::node_write::write_nodes;
 use crate::storage::render::Decomposed;
+use crate::storage::version_repo::stated::Stated;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::import_parties::judge_party;
 use crate::versioning::latest::{Place, made_in_order};
@@ -116,7 +117,7 @@ pub(crate) struct ImportVersion {
     /// The wrapped original's resolved `version_lifecycle_state` code.
     pub(crate) lifecycle_state: String,
     /// The original's text beside it, where it is not openEHR's rubric.
-    pub(crate) lifecycle_state_text: Option<String>,
+    pub(crate) lifecycle_state_text: Option<Stated>,
     /// The wrapped original's own `VERSION.contribution` `OBJECT_REF` (1..1) —
     /// a reference into the SOURCE system's contribution set, preserved
     /// verbatim (master06 §Committal and Audits).
@@ -543,7 +544,7 @@ async fn import_one_version(
             commit_audit: version.commit_audit.clone(),
             lifecycle_state: (
                 &version.lifecycle_state,
-                version.lifecycle_state_text.as_deref(),
+                version.lifecycle_state_text.as_ref(),
             ),
             data: &served,
             // The received original's own attestations are attributes of
@@ -574,7 +575,7 @@ async fn import_one_version(
             branch_number,
             branch_version,
             lifecycle_state: &version.lifecycle_state,
-            lifecycle_state_text: version.lifecycle_state_text.as_deref(),
+            lifecycle_state_text: version.lifecycle_state_text.as_ref(),
             creating_system_id: &version.creating_system_id,
             preceding_version_uid: version.preceding_version_uid.as_deref(),
             other_input_version_uids: &version.other_input_version_uids,
