@@ -898,6 +898,20 @@ docker compose run --rm --no-deps -T -v "$FERROEHR_JOURNAL_DIR:/journal" -v "$PW
   --entrypoint sh ferroehr-postgres -c 'chown 65532:65532 /journal && chgrp 65532 /journal-key'
 ```
 
+Then somebody says that this database was not restored, which the server cannot tell from a
+database that holds records already. On a new installation it has nothing to accept and
+changes nothing:
+
+<!-- smoke:journal-begin -->
+```shell
+docker compose run --rm --no-deps -T ferroehr recovery accept-gap --apply --operator "$(id -un)"
+```
+
+It prints for each store from when nothing says what was withdrawn, begins the journal, and
+the audit trail keeps who accepted that. **Do not run it on a restored database** before you
+asked the [audit repository](#without-a-journal-from-the-audit-repository): what was withdrawn
+after its backup is in no line of the new journal. Without `--apply` it changes nothing.
+
 Then `docker compose up --wait` starts the server with it. On your own servers it is a
 table of `ferroehr.toml`:
 
@@ -922,9 +936,28 @@ state of the directory is what the replay needs. [Under
 Kubernetes](installation/kubernetes.md#the-journal-of-withdrawals) it is a volume claim of
 its own.
 
-The journal holds the kind of each act and the ids, and for access settings, roles, groups
-and relationships what they say. All of that is sealed under the key. It holds no clinical
-content and no name of a person. Of a choice that was changed only the newest is kept.
+The journal holds the kind of each act and the ids. For access settings and for the party of
+an ended access (a person, an organisation, a system, a role, a group or a relationship) it
+holds what they say, with the identifiers a login or a client is bound by and the other
+details of the party, and without its `identities` and `contacts`: no name and no address.
+Of an `EHR_STATUS` it holds the two flags and the subject. All of that is sealed under the
+key. Without the key the files say how many acts there were, when, and which of them are about
+one object. It holds no clinical content, and of a choice that was changed only the newest.
+The id of an erased record stays until `keep_days`, as long as a backup can bring that record
+back (GDPR Art. 17(3)(b) and 5(2)).
+
+**Each version of a party that changes who may do what is in it**: another login or client id,
+a role that is taken off or changed, a party that is set inactive, active again, deleted or
+erased, a membership or a representation that ends. A change of a name is not.
+
+**To change the key**, after a leak for example: stop the server, move the directory away, put
+the new key in `key_file`, and run `recovery accept-gap --apply` as above. The new journal
+begins with every act the database still holds. Remove the old directory with the oldest
+backup that needs it.
+
+**When you take `[recovery]` out**, the next start removes the notes and keeps none. Nobody can
+say later what was withdrawn from then on, so before a journal begins again the server asks for
+that word again.
 
 **An act is answered when it is in force, and copied to the journal within a second. When
 the database's disk is lost in that second, that act is lost from both.** While the journal
@@ -940,7 +973,7 @@ as well, and give the server the key again with the second command
 [above](#with-a-journal-of-withdrawals). A server you start now says that this database was restored, and stops. That is
 right, and it may go on trying: it serves nobody.
 
-First print what is owed. This changes nothing:
+First print how much is owed. This changes nothing, and names nobody:
 
 <!-- smoke:restore-journal-plan -->
 ```shell
@@ -954,25 +987,38 @@ Then do it, with `DIGEST` the `digest` of that plan:
 docker compose run --rm --no-deps -T ferroehr recovery replay --journal --operator "$(id -un)" --apply "$DIGEST"
 ```
 
-**Exit code 0 says that everything is in force: go on with step 6, the start.** When it was
+**Exit code 0 says that everything the journal holds is in force: go on with step 6, the
+start.** The last lines say at which moment the journal ends. When the server ran after that
+moment, the directory is an older copy: look for the newest one first. When it was
 cut off, or an act failed, print the plan again and apply that one: what is done is not done
 twice.
 
 A change of the access policy is left to you (`by_hand`), since only you know which version
-was in force. Put the `id` of each such act in `ids.txt`, one a line, and close them. The
-server then starts. Let nobody reach it but you until you have set the policy again:
+was in force, and so is an act that failed twice. `recovery owed` writes each act that is
+left to a file that you alone can read: its id, its store, its kind, and the EHR and the
+object it is about. `--plan FILE` beside `replay` writes the whole plan so. Remove the file
+when you are done: it says whose record was erased or restricted.
 
 ```shell
-docker compose run --rm --no-deps -T ferroehr recovery close --journal \
-  --acts - --reason done-again --operator "$(id -un)" < ids.txt
+umask 077
+docker compose run --rm --no-deps -T ferroehr recovery owed --plan - --operator "$(id -un)" > owed.txt
+```
+
+Close them, and the server starts. Let nobody reach it but you until you have done each by
+hand:
+
+```shell
+cut -f1 owed.txt | docker compose run --rm --no-deps -T ferroehr recovery close --journal \
+  --acts - --reason by-hand-next --operator "$(id -un)"
 ```
 
 What was asked for after the restore goes before an older line of the journal.
 
 | What the server or the command says | What you do |
 |---|---|
-| The journal ends before the line this database names, or a line is damaged | Put the newest whole copy of the directory it names back. Without one, move that directory away, keep it, and run `ferroehr recovery accept-gap --operator NAME`. The new journal begins with every act the database still holds. When the database was restored as well, nothing holds what was withdrawn since the backup: ask the audit repository, as below |
+| The journal ends before the line this database names, or a line is damaged | Put the newest whole copy of the directory it names back. Without one, move that directory away, keep it, and run `ferroehr recovery accept-gap --apply --operator NAME`. The new journal begins with every act the database still holds. When the database was restored as well, nothing holds what was withdrawn since the backup: ask the audit repository, as below |
 | The plan has `silent_until`, and `--apply` asks for `--accept-gap` | The backup is older than the journal. Look in the audit repository for what was withdrawn between `silent_from` and `silent_until`, as below, and add `--accept-gap` to the command with `--apply` |
+| No journal was ever kept for this database, or it kept one and then none | After a restore, ask the audit repository first. Then run `ferroehr recovery accept-gap --apply --operator NAME`, in an empty directory |
 | A sealed part does not open under the key | Give the key the journal was written with. No other makes it readable |
 
 Somebody who removes the newest lines of the journal and restores the database at the same

@@ -904,8 +904,10 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   restore brings back what was withdrawn since the backup, so each such act is
   also kept outside the database. The act is noted by
   its ids in its own transaction and runs no statement more: the row of an erased
-  EHR in `ehr_deletion` is its note, the statement that commits a party's version
-  writes one in `withdrawal_note` (`storage::withdrawal_note`), and the trigger that
+  EHR in `ehr_deletion` is its note, the statement that commits a later version of a
+  party writes one in `withdrawal_note` unless the facts every binding and grant is
+  derived from (`party_binding::derive::Facts`) and the lifecycle state are as they
+  were (`storage::withdrawal_note::keeps_access`), so no kind of access is listed, and the trigger that
   announces changed access settings notes them. Rarer acts have a trigger of their
   own. Other commits cost nothing and nothing is notified. The copier
   (`ferroehr-server::withdrawals`) asks each store once a second, takes the notes up
@@ -914,7 +916,10 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   with AES-256-GCM under `key_file`. No request waits for it. `withdrawal_head`
   names the store's newest line: a journal that goes on after it means a restored
   store, one that ends before it an older journal, another digest a second
-  database, and the server serves none of them. `recovery replay --journal` notes
+  database, and the server and the operator's commands work on none of them. A store
+  that holds records and never kept a journal, or kept one and then none
+  (`withdrawal_head.kept`), is refused too until a person accepts it by name
+  (`recovery accept-gap`). Without `[recovery]` no note is written. `recovery replay --journal` notes
   the missing lines as owed in one transaction and does each through the service
   function a request uses, the newest line of an object alone, and what the store
   holds since goes first. A newer line removes the content of the older ones, so

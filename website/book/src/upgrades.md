@@ -128,8 +128,11 @@ How to move a running deployment to a new release, and how long a release is sup
   constant, drop an index of the party store that nothing reads, and rewrite no row.
   They hold back commits for a moment, and reads go on.
 
-  The journal begins at the first start with `[recovery]`. For a backup from before that
-  moment it says from when to when it knows nothing, so make a new backup right after it.
+  Set `[recovery]` in an update of its own, after the last server of the old release is gone:
+  an old one leaves no note of an ended access. The database holds records already, so the
+  server asks for a word before it starts: `ferroehr recovery accept-gap --apply --operator
+  NAME`. For a backup from before that moment the journal says from when to when it knows
+  nothing, so make a new backup right after it.
 - **A bulk delete names its EHRs, or none.** `DELETE {base}/admin/ehr/all` answers `400`
   to a blank entry in `ehr_id`, a trailing comma included, and to any other query
   parameter. Leave `ehr_id` out to delete every EHR.

@@ -505,6 +505,10 @@ config:
 
 Then take `withdrawals_not_kept` out of `config.deployment.accepts`.
 
+On a release that holds records already the pods stop first and ask for a word: run
+`recovery accept-gap --apply --operator "$(id -un)"` with the function below, and start them
+again.
+
 After a restore the pods stop and say that the database was restored. Stop them, and run the
 two commands of the [restore](../database-operations.md#with-a-journal-of-withdrawals) in one
 pod with the server's own configuration and volumes:
@@ -529,7 +533,9 @@ recovery replay --journal --operator "$(id -un)"
 recovery replay --journal --operator "$(id -un)" --apply "$DIGEST"
 ```
 
-`DIGEST` is the `digest` the first one prints. When the second ends with `exit 0`, start the
+`DIGEST` is the `digest` the first one prints. The pod's log, which your cluster keeps, gets
+numbers and no id. When acts are left, `recovery owed --plan FILE` writes them with their ids
+to a file, on a volume that you alone read. When the second ends with `exit 0`, start the
 server again with the number of replicas you run.
 
 ## Encrypted volumes and backups

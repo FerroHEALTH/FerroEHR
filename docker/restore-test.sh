@@ -334,6 +334,7 @@ unset FERROEHR_JOURNAL_DIR
 sed -i.page 's/^\( *\)FERROEHR__RECOVERY__KEEP_DAYS: .*/&\
 \1FERROEHR__AUTHZ__GRANTS__ALLOWED: "commit_composition,scim_provision,hold_scopes,access_service"/' docker-compose.override.yml
 follow "$BACKUP" journal-owner
+follow "$BACKUP" journal-begin
 docker compose up --wait
 follow "$START" template
 GONE_EHR="$(admit restore-2001)"
@@ -370,19 +371,19 @@ says "ferroehr recovery replay --journal --operator NAME" "FerroEHR does not say
 
 follow "$BACKUP" restore-journal-plan
 for ehr in "$GONE_EHR" "$OPTED_OUT_EHR" "$BACK_IN_EHR"; do
-  says "$ehr" "the plan does not name a record of which something was withdrawn"
+  if grep -qF "$ehr" "$ANSWER"; then fail "the plan names a record of which something was withdrawn"; fi
 done
-expect '[.stores[].acts[].standing] | unique == ["to_do"]' "the plan names an act that is not to be done"
+expect '[.stores[].acts] | add == {ehr_erased: {to_do: 1}, access_settings: {to_do: 2}}' "the plan does not count the three acts"
 # shellcheck disable=SC2034 # the block of the page reads it
 DIGEST="$(jq -er .digest "$ANSWER")"
 follow "$BACKUP" restore-journal-apply
-expect '[.stores[].acts[].standing] | unique == ["done"]' "an act of the journal is not in force again"
+expect '[.stores[].acts] | add == {ehr_erased: {done: 1}, access_settings: {done: 2}}' "an act of the journal is not in force again"
 follow "$BACKUP" restore-start
 [[ "$(answers "$GONE_EHR")" == 404 ]] || fail "the erased record is back after the replay"
 [[ "$(settings_of "$OPTED_OUT_EHR" .settings)" == *opt_out* ]] || fail "the opt-out is not in force after the replay"
 [[ "$(settings_of "$BACK_IN_EHR" .settings)" == null ]] || fail "the opt-out that was taken back is in force after the replay"
 follow "$BACKUP" restore-journal-plan
-expect '[.stores[].acts[]] == []' "a second replay finds something to do"
+expect '[.stores[].acts] | add == {}' "a second replay finds something to do"
 # The files of the journal are the server's, so the server's user gives them back.
 docker compose run --rm --no-deps -T -v "$WORK/other-disk:/disk" --entrypoint chown ferroehr-postgres -R "$(id -u)" /disk
 

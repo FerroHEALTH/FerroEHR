@@ -73,6 +73,13 @@ probes_k8s_recovery() {
     probe_done
     return 0
   fi
+  # The database of the release may hold records, so its journal begins on a word.
+  k8s_recovery_scale 0
+  # shellcheck disable=SC1090 # the function of the page
+  source <(k8s_recovery_function)
+  recovery accept-gap --apply --operator probe >"$log" 2>&1
+  assert_contains "$(cat "$log")" "exit 0" "the journal begins"
+  k8s_recovery_scale 1
   if ! kp rollout status "deploy/$K8S_PROD_RELEASE" --timeout=240s >/dev/null 2>&1; then
     probe_fail "a rolled-out Deployment that writes the journal" "$(k8s_prod_newest_log | tail -6)"
     probe_done
@@ -99,11 +106,12 @@ probes_k8s_recovery() {
   assert_contains "$said" "this database was restored" "the pod says why it does not start"
   k8s_recovery_scale 0
 
-  # shellcheck disable=SC1090 # the function of the page
-  source <(k8s_recovery_function)
   recovery replay --journal --operator probe >"$log" 2>&1
   digest="$(sed -n 's/.*"digest": *"\([0-9a-f]*\)".*/\1/p' "$log" | tail -1)"
-  assert_contains "$(cat "$log")" "$K8S_RECOVERY_EHR" "the plan names the record of which something was withdrawn"
+  assert_contains "$(cat "$log")" '"research_objection"' "the plan counts the objection"
+  if grep -qF "$K8S_RECOVERY_EHR" "$log"; then
+    probe_fail "a pod log without the id of a record" "the plan names it"
+  fi
   recovery replay --journal --operator probe --apply "$digest" >"$log" 2>&1
   assert_contains "$(cat "$log")" "exit 0" "the second pod puts everything in force and ends with 0"
   assert_eq "t" "$(k8s_recovery_sql "$db" "SELECT research_objected_at IS NOT NULL FROM clinical.ehr WHERE id = '$K8S_RECOVERY_EHR'")" \
