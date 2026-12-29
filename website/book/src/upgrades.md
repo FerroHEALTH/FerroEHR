@@ -151,6 +151,21 @@ How to move a running deployment to a new release, and how long a release is sup
   Move all replicas together. One of v6.0.0-rc18 keeps the code alone and serves
   the English word for a new commit too. With signing on it refuses to read a
   signed version that carries another text, since the signature covers that text.
+- **`DISTINCT` over an object compares all it holds, from the release after v6.0.0-rc19
+  on.** This is about an object below a version, such as an `OBSERVATION o` or `o/data`;
+  a whole composition answers as before.
+  `COUNT(DISTINCT o)` gives a higher number where two objects differ only further down.
+  `SELECT DISTINCT o` gives one row for each value and no longer one for each place, so
+  there are fewer rows and a stored `OFFSET` points at another one. Both now read all
+  that the objects hold and take longer, most of all `COUNT(DISTINCT o)` and
+  `SELECT DISTINCT o` over every record; a page with a `LIMIT` and no `ORDER BY` stops
+  reading once it is full. Name the EHR or narrow the query where one over every record
+  comes past the query time limit. To get a row for
+  each place, leave out `DISTINCT` or select `c/uid/value` beside `o`; to count places,
+  use `COUNT(o)`.
+- **An export names what it includes, or nothing.** `POST {base}/message/export` answers
+  `400` to an empty `item_list`, and to empty `criteria` where the entity has no
+  `item_list`. Leave both out to export the whole record.
 - **A production server names where its withdrawals are kept, from the release after
   v6.0.0-rc19 on.** With `deployment.profile = "production"` and no `[recovery]` table the
   server does not start, and its refusal names `withdrawals_not_kept`. Set up the

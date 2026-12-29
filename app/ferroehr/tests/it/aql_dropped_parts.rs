@@ -396,6 +396,28 @@ fn a_distinct_orders_by_the_value() {
             "no column but a cell and its key tells two rows apart: {rows}"
         );
     }
+    // What stands below an object is read where DISTINCT compares one, and nowhere else (#8637).
+    let below = "FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o CONTAINS ELEMENT el";
+    for (columns, walks) in [
+        ("DISTINCT o", 1),
+        ("DISTINCT c/context, o", 2),
+        ("COUNT(DISTINCT o)", 1),
+        ("COUNT(DISTINCT o/data)", 1),
+        ("o", 0),
+        ("COUNT(o)", 0),
+        ("DISTINCT c", 0),
+        ("COUNT(DISTINCT c)", 0),
+        ("DISTINCT e/ehr_status", 0),
+        ("DISTINCT el/value, c/name/value", 0),
+        ("COUNT(DISTINCT el/value/magnitude)", 0),
+    ] {
+        let sql = answered(&format!("SELECT {columns} {below}"));
+        assert_eq!(
+            sql.matches("WITH RECURSIVE").count(),
+            walks,
+            "{columns}: {sql}"
+        );
+    }
     let unselected = statement(&format!(
         "SELECT DISTINCT c/name/value {from} ORDER BY {time}"
     ));

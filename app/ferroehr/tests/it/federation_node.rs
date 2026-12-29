@@ -52,8 +52,7 @@ fn all_versions(ehr: EhrId) -> Value {
                 "_type": "EXTRACT_ENTITY_MANIFEST",
                 "extract_id_key": ehr.to_string(),
                 "ehr_id": ehr.to_string(),
-                "other_ids": [],
-                "item_list": []
+                "other_ids": []
             } ]
         },
         "extract_type": {

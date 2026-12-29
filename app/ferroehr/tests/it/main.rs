@@ -75,6 +75,7 @@ mod admin_fixture;
 mod aql_aggregate_order;
 mod aql_code_anchor;
 mod aql_depth_bound;
+mod aql_distinct_served;
 mod aql_dropped_parts;
 mod aql_event_time_order;
 mod aql_first_row_revisions;
