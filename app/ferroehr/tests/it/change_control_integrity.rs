@@ -13,6 +13,7 @@
 //! would dangle. No openEHR spec governs storage mechanics: our own design.
 
 use ferroehr::service::admin::types::ExportSpec;
+use ferroehr::service::ehr::scope::Unscoped;
 use ferroehr::storage::error::StorageError;
 use ferroehr::storage::version_repo::audit_shared::{AuditShares, SharedPart};
 use ferroehr::storage::version_repo::commit::{AuditRow, Folded, FoldedVersion, commit_folded};
@@ -105,10 +106,14 @@ async fn every_version_and_contribution_names_stored_rows() {
 
     let (_source_db, source) = crate::fixtures::service().await;
     let extracted = crate::fixtures::seed_extract_ehr(&source).await.0;
-    let exported = source.export_ehr(extracted).await.expect("extract");
+    let exported = source
+        .export_ehr(extracted, &Unscoped)
+        .await
+        .expect("extract");
     svc.import_ehr(
         None,
         openehr_its::json::from_canonical_value(&exported).expect("an EXTRACT"),
+        &Unscoped,
     )
     .await
     .expect("import the EHR");
@@ -143,7 +148,7 @@ async fn every_version_and_contribution_names_stored_rows() {
 
     svc.admin_ehr_delete(other).await.expect("erase an EHR");
     holds(&pool, "erasure of an EHR").await;
-    svc.admin_ehr_delete_all(&[ehr, full])
+    svc.admin_ehr_delete_all(Some(&[ehr, full]))
         .await
         .expect("erase two EHRs");
     holds(&pool, "erasure of two EHRs").await;
@@ -159,6 +164,7 @@ fn audit(shares: &AuditShares) -> AuditRow<'_> {
         shares,
         shared: SharedPart::new("integrity.test", None, None),
         change_type: "249",
+        change_type_text: None,
         description: None,
         committer: Some(committer("author").to_string()),
         attestation: None,
@@ -176,6 +182,8 @@ fn version(ehr: ferroehr::ids::EhrId) -> FoldedVersion<'static> {
         branch_number: 0,
         branch_version: 0,
         lifecycle_state: "532",
+        lifecycle_state_text: None,
+        keeps_access: false,
         creating_system_id: "integrity.test",
         preceding_version_uid: None,
         other_input_version_uids: &[],
@@ -244,11 +252,13 @@ async fn an_imported_version_naming_rows_not_stored_is_refused() {
             branch_number: 0,
             branch_version: 0,
             lifecycle_state: "532",
+            lifecycle_state_text: None,
             creating_system_id: "integrity.test",
             preceding_version_uid: None,
             other_input_version_uids: &[],
             contribution_id: Uuid::now_v7(),
             commit_audit_id: Uuid::now_v7(),
+            template_id: None,
             signature: None,
             wrapped_original: &wrapped,
             body: None,
@@ -292,6 +302,7 @@ async fn an_archive_load_naming_rows_not_stored_writes_nothing() {
         preceding_version_uid: None,
         other_input_version_uids: None,
         lifecycle_state: "532",
+        lifecycle_state_text: None,
         contribution_id,
         commit_audit_id,
         template_id: None,

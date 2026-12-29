@@ -1,0 +1,6 @@
+- **An EHR Extract import into an existing EHR meets what a commit into it meets.** It asked neither for a restriction of processing nor for the rules on what is written. One refused version refuses the whole import, its parties included. A clone into a new EHR is as before. (GHSA-6c8h-xqx9-7344)
+  - An EHR or an object under a restriction of processing (GDPR Art. 18) refuses it with `403`, for an administrator too.
+  - The settings of the EHR and the rules of the access policy judge each version by what it states itself, and refuse it with the `403` a commit gets. A new version of an object the caller may not see answers `404`.
+  - An EHR whose `is_modifiable` is false refuses content with `409`, unless the extract brings an `EHR_STATUS` that makes it modifiable again.
+  - An import into an EHR and an export of one answer `404` in the same words for an EHR the caller may not see and for one this server does not hold. An import onto an object of another EHR answers `409` before anything is said of its versions.
+  - An import whose `EHR_STATUS` names a subject another EHR holds answers `409` without the id of that EHR, as an EHR create does.

@@ -137,7 +137,7 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
         EhrStatusUpdateParams::PARAMS,
     )?;
     let ehr_id = parse_ehr_id(&p.ehr_id)?;
-    let body = negotiate::decode::rm_value::<EhrStatus>(h, &parts.body)?;
+    let body = negotiate::decode::rm_content::<EhrStatus>(h, &parts.body, "EHR_STATUS")?;
     let mut uv = crate::overview::committal::write_request(
         h,
         ferroehr::versioning::committer::request_committer(state.config().api.system_id()),
@@ -150,7 +150,7 @@ pub(crate) async fn update(state: AppState, parts: RequestParts) -> Result<Respo
     // re-reads the row it just wrote.
     let tags = item_tags::pending(h)?;
     uv.tags = tags.clone();
-    match Box::pin(state.backend().replace_ehr_status(ehr_id, uv)).await {
+    match Box::pin(state.backend().replace_ehr_status_content(ehr_id, uv)).await {
         Ok(meta) => {
             let stored = Stored {
                 headers: h,

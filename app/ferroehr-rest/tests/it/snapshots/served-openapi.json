@@ -2727,7 +2727,7 @@
         },
         "responses": {
           "201": {
-            "description": "Stored. The body is the stored `ARCHETYPE_ID`. A re-upload of an existing id REPLACES it and answers `201` too — the operation is replace-or-create, so there is no conflict branch to report.",
+            "description": "Stored. The body is the stored `ARCHETYPE_ID`. A re-upload of an existing id REPLACES it and answers `201` too — the operation is replace-or-create, so there is no conflict branch to report. Replacing needs the `u` of the caller's `template-*` scope beside its `c`.",
             "headers": {
               "Location": {
                 "schema": {
@@ -2756,7 +2756,7 @@
             }
           },
           "403": {
-            "description": "The authenticated principal carries the configured read-only role: this route writes the definition store, so it is refused regardless of the payload.",
+            "description": "The authenticated principal carries the configured read-only role: this route writes the definition store, so it is refused regardless of the payload. Or an archetype of this id is stored and the caller's scopes cover no update of it.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4819,7 +4819,7 @@
         },
         "responses": {
           "200": {
-            "description": "One canonical `EXTRACT` holding one `EXTRACT_ENTITY_CHAPTER` per manifest entity, in manifest order, keyed by its `extract_id_key`, and one demographics chapter for the parties the content references (RM `ehr_extract` `master04` §The Manifest).",
+            "description": "One canonical `EXTRACT` holding one `EXTRACT_ENTITY_CHAPTER` per manifest entity, in manifest order, keyed by its `extract_id_key`, and one demographics chapter for the parties the content references (RM `ehr_extract` `master04` §The Manifest). A caller who may not read the DEMOGRAPHIC API gets an item with `is_masked` true for each of them.",
             "content": {
               "application/json": {
                 "schema": {}
@@ -4910,7 +4910,7 @@
         ],
         "responses": {
           "200": {
-            "description": "One canonical `EXTRACT` whose one `EXTRACT_ENTITY_CHAPTER`, keyed by the EHR id, carries every versioned object of the EHR, latest versions only (`extract_version_spec.adoc`: \"By default, only latest versions are included\").",
+            "description": "One canonical `EXTRACT` whose one `EXTRACT_ENTITY_CHAPTER`, keyed by the EHR id, carries every versioned object of the EHR, latest versions only (`extract_version_spec.adoc`: \"By default, only latest versions are included\"). A party the content refers to is in a demographics chapter, and is an item with `is_masked` true for a caller who may not read the DEMOGRAPHIC API.",
             "content": {
               "application/json": {
                 "schema": {}
@@ -5032,7 +5032,7 @@
             }
           },
           "403": {
-            "description": "The authenticated principal carries the configured read-only role: an import writes, so it is refused before the body is read.",
+            "description": "The authenticated principal carries the configured read-only role: an import writes, so it is refused before the body is read. Or the extract carries parties and the caller may not write the DEMOGRAPHIC API, or one of them there.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5223,7 +5223,7 @@
             }
           },
           "403": {
-            "description": "The authenticated principal carries the configured read-only role: an import writes, so it is refused before the body is read.",
+            "description": "The authenticated principal carries the configured read-only role: an import writes, so it is refused before the body is read. Or the caller's scopes do not cover what the extract does to the EHR (`c` for a new object, `u` for a version of one it holds, `d` for a deletion), or it carries parties and the caller may not write the DEMOGRAPHIC API, or one of them there. Or a commit of one of the versions into the EHR would be refused: the settings of the EHR or a rule of the access policy refuse the caller, or the EHR or the object is under a restriction of processing.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5233,7 +5233,7 @@
             }
           },
           "404": {
-            "description": "No EHR with this id.",
+            "description": "No EHR with this id, or none the caller may know of, or the extract brings a version of an object the caller may not see.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5243,7 +5243,7 @@
             }
           },
           "409": {
-            "description": "The EHR already holds an `EHR_STATUS`/`EHR_ACCESS` under a different object id, or the imported status names a subject another EHR holds.",
+            "description": "The EHR already holds an `EHR_STATUS`/`EHR_ACCESS` under a different object id, or the imported status names a subject another EHR holds, or the EHR is not modifiable and the extract writes content without an `EHR_STATUS` that makes it so.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5644,7 +5644,7 @@
                   "solution": "FerroEHR",
                   "solution_version": "3.11.0",
                   "vendor": "Cadasto B.V.",
-                  "restapi_specs_version": "1.1.0",
+                  "restapi_specs_version": "1.2.0",
                   "endpoints": [
                     "/ehr",
                     "/demographic",
@@ -5683,7 +5683,7 @@
           {
             "name": "ehr_id",
             "in": "query",
-            "description": "The EHR ids (UUIDs) to delete — \"An optional parameter to perform the operation on a subset of EHRs\" (`parameters/query/ehr_id_Admin.yaml`). OPTIONAL: an absent or empty list deletes ALL EHRs. Both the exploded/repeated form (`?ehr_id=a&ehr_id=b`, which is what the released `style: form` + `explode: true` means) and a comma-separated single value (`?ehr_id=a,b`) are accepted; blank entries are dropped.",
+            "description": "The EHR ids (UUIDs) to delete — \"An optional parameter to perform the operation on a subset of EHRs\" (`parameters/query/ehr_id_Admin.yaml`). OPTIONAL: leaving it out deletes ALL EHRs. Both the exploded/repeated form (`?ehr_id=a&ehr_id=b`, which is what the released `style: form` + `explode: true` means) and a comma-separated single value (`?ehr_id=a,b`) are accepted; a blank entry is refused.",
             "required": false,
             "schema": {
               "type": "array",
@@ -5702,7 +5702,7 @@
             "description": "\"`204 No Content` is returned when the requested operation succeeded and the resource(s) identified by the request parameters has been physically deleted (i.e. hard-delete).\" (`responses/204_deleted_hard.yaml`) — synchronous and bodyless. No response header: the released response file declares none, the deleted EHRs have no surviving version to tag, and §\"Deprecated headers\" deprecates `Location` on `DELETE`."
           },
           "400": {
-            "description": "An `ehr_id` in the list is not a well-formed UUID. The whole bulk request is rejected BEFORE any deletion runs (nothing is deleted). The released operation declares no `400`, so the ground is the overview status table's `400` row — \"malformed request syntax, syntactically invalid content\" (`Requests_and_responses.md` §\"HTTP status codes\").",
+            "description": "An `ehr_id` in the list is blank or not a well-formed UUID, or the query string holds another parameter. The whole bulk request is rejected BEFORE any deletion runs (nothing is deleted). The released operation declares no `400`, so the ground is the overview status table's `400` row — \"malformed request syntax, syntactically invalid content\" (`Requests_and_responses.md` §\"HTTP status codes\").",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -22561,7 +22561,7 @@
                   "id": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
                   "meta": {
                     "_type": "RESULTSET",
-                    "_schema_version": "1.1.0",
+                    "_schema_version": "1.2.0",
                     "_created": "2026-07-26T09:12:44.512331Z",
                     "_executed_aql": "SELECT e/ehr_id/value, o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude AS temperature, o/name FROM EHR e CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.body_temperature.v2] WHERE o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude > 38.5"
                   },
@@ -22753,7 +22753,7 @@
                   "id": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
                   "meta": {
                     "_type": "RESULTSET",
-                    "_schema_version": "1.1.0",
+                    "_schema_version": "1.2.0",
                     "_created": "2026-07-26T09:12:44.512331Z",
                     "_executed_aql": "SELECT e/ehr_id/value, o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude AS temperature, o/name FROM EHR e CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.body_temperature.v2] WHERE o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude > 38.5 ORDER BY o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude DESC"
                   },
@@ -22950,7 +22950,7 @@
                   "id": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
                   "meta": {
                     "_type": "RESULTSET",
-                    "_schema_version": "1.1.0",
+                    "_schema_version": "1.2.0",
                     "_created": "2026-07-26T09:12:44.512331Z",
                     "_executed_aql": "SELECT e/ehr_id/value, c/context/start_time/value AS startTime, c/uid/value FROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] WHERE c/context/start_time/value >= '2026-01-01'"
                   },
@@ -23140,7 +23140,7 @@
                   "id": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
                   "meta": {
                     "_type": "RESULTSET",
-                    "_schema_version": "1.1.0",
+                    "_schema_version": "1.2.0",
                     "_created": "2026-07-26T09:12:44.512331Z",
                     "_executed_aql": "SELECT e/ehr_id/value, o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude AS systolic, o/name FROM EHR e CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v1] WHERE o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude >= 36 AND o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/units = 'Cel'"
                   },
@@ -23340,7 +23340,7 @@
                   "id": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
                   "meta": {
                     "_type": "RESULTSET",
-                    "_schema_version": "1.1.0",
+                    "_schema_version": "1.2.0",
                     "_created": "2026-07-26T09:12:44.512331Z",
                     "_executed_aql": "SELECT e/ehr_id/value, c/context/start_time/value AS startTime, c/uid/value FROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] WHERE c/context/start_time/value >= '2026-01-01'"
                   },
@@ -23540,7 +23540,7 @@
                   "id": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
                   "meta": {
                     "_type": "RESULTSET",
-                    "_schema_version": "1.1.0",
+                    "_schema_version": "1.2.0",
                     "_created": "2026-07-26T09:12:44.512331Z",
                     "_executed_aql": "SELECT e/ehr_id/value, o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude AS systolic, o/name FROM EHR e CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v1] WHERE o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude >= 36 AND o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/units = 'Cel'"
                   },
@@ -24504,7 +24504,7 @@
           "solution": "FerroEHR",
           "solution_version": "3.11.0",
           "vendor": "Cadasto B.V.",
-          "restapi_specs_version": "1.1.0",
+          "restapi_specs_version": "1.2.0",
           "endpoints": [
             "/ehr",
             "/demographic",
@@ -24797,8 +24797,8 @@
     }
   ],
   "externalDocs": {
-    "url": "https://specifications.openehr.org/releases/ITS-REST/Release-1.1.0",
-    "description": "The openEHR ITS-REST Release-1.1.0 specification this server's standardised groups implement. The extension groups documented here are outside it — our own design."
+    "url": "https://specifications.openehr.org/releases/ITS-REST/development",
+    "description": "The openEHR ITS-REST 1.2.0 specification (development, unreleased) this server's standardised groups implement. The extension groups documented here are outside it — our own design."
   },
-  "x-openehr-its-rest": "1.1.0"
+  "x-openehr-its-rest": "1.2.0"
 }

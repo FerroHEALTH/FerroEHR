@@ -14,6 +14,7 @@ use ferroehr::party_binding::grants::operation::Operation;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::demographic::types::PartyKind;
 use ferroehr::service::ehr::access_projection::Rebuild;
+use ferroehr::service::ehr::scope::Unscoped;
 use serde_json::Value;
 use sqlx::PgPool;
 
@@ -203,7 +204,10 @@ async fn settings_written_on_a_branch_stay_in_force_after_a_refill_and_an_import
 
     let (_other_db, other) = service().await;
     let source = create_ehr(&other).await;
-    let extract = other.export_ehr(source).await.expect("the export");
+    let extract = other
+        .export_ehr(source, &Unscoped)
+        .await
+        .expect("the export");
     let mut raw = serde_json::to_value(&extract).expect("the extract writes");
     let items = raw["chapters"][0]["items"]
         .as_array_mut()
@@ -214,9 +218,13 @@ async fn settings_written_on_a_branch_stay_in_force_after_a_refill_and_an_import
         .await
         .expect("a composition")
         .version_uid();
-    let with_composition =
-        serde_json::to_value(other.export_ehr(source).await.expect("the second export"))
-            .expect("the extract writes");
+    let with_composition = serde_json::to_value(
+        other
+            .export_ehr(source, &Unscoped)
+            .await
+            .expect("the second export"),
+    )
+    .expect("the extract writes");
     let received: Vec<Value> = with_composition["chapters"][0]["items"]
         .as_array()
         .expect("the items")
@@ -233,6 +241,7 @@ async fn settings_written_on_a_branch_stay_in_force_after_a_refill_and_an_import
     svc.import_ehr_extract(
         ehr,
         openehr_its::json::from_canonical_value(&raw).expect("EXTRACT deserializes"),
+        &Unscoped,
     )
     .await
     .expect("the import lands");

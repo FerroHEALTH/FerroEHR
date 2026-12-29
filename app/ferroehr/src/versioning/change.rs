@@ -29,6 +29,7 @@ use uuid::Uuid;
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
 use crate::ids::{AllocatedVoId, EhrId, VoId};
+use crate::storage::access_facts::refuses_version;
 use crate::storage::render::index::Rendered;
 use crate::storage::version_repo::commit::{Folded, FoldedRows, commit_folded, outbox_envelope};
 use crate::storage::version_repo::guarded::Guard;
@@ -236,6 +237,8 @@ pub(crate) enum Change {
         template_id: Option<String>,
         signature: Option<String>,
         lifecycle_state: Option<String>,
+        /// The text stated beside that code.
+        lifecycle_text: Option<String>,
         /// Wire `UPDATE_VERSION.attestations` committed with this version
         /// (master06 §Attestation "Signing content at committal").
         attestations: Vec<attestation::AttestationInput>,
@@ -253,6 +256,8 @@ pub(crate) enum Change {
         template_id: Option<String>,
         signature: Option<String>,
         lifecycle_state: Option<String>,
+        /// The text stated beside that code.
+        lifecycle_text: Option<String>,
         attestations: Vec<attestation::AttestationInput>,
         notices: Vec<Notice>,
         other_input_version_uids: Vec<String>,
@@ -264,6 +269,8 @@ pub(crate) enum Change {
         kind: Kind,
         expected: Option<Expected>,
         signature: Option<String>,
+        /// The text stated beside `523|deleted|`.
+        lifecycle_text: Option<String>,
         /// As on a [`Change::Create`]: a deletion is committed "in the normal
         /// way" (master06 §Logical Deletion).
         attestations: Vec<attestation::AttestationInput>,
@@ -302,6 +309,8 @@ impl Change {
 pub(crate) struct WriteEnvelope {
     /// `UPDATE_VERSION.lifecycle_state` (None → 532|complete|).
     pub(crate) lifecycle_state: Option<String>,
+    /// The text stated beside that code.
+    pub(crate) lifecycle_text: Option<String>,
     /// A client-supplied `VERSION.signature`, stored verbatim (master06
     /// §Digital Signature).
     pub(crate) signature: Option<String>,
@@ -399,8 +408,6 @@ struct NextVersion {
     preceding_uid: String,
     /// The preceding version's lifecycle state (the transition "from" state).
     preceding_lifecycle: String,
-    /// The preceding version's place in the version tree.
-    preceding_tree: TreeId,
     /// The preceding tip's identity and content key ([`Preceding`]), boxed
     /// so the placement's future stays small.
     preceding: Box<Preceding>,
@@ -424,8 +431,8 @@ struct NextVersion {
 /// - [`ServiceError::NotFound`] when the object does not exist, or its stored
 ///   owner/kind do not match the addressed `(ehr_id, kind)`;
 /// - [`ServiceError::VersionConflict`] when `expected` names a version that
-///   does not exist, one of another creating system included, or has been
-///   superseded (a closed lineage tip).
+///   does not exist, one of another creating system or one the running request
+///   may not read included, or has been superseded (a closed lineage tip).
 async fn next_version(
     tx: &mut PgConnection,
     ehr_id: Option<EhrId>,
@@ -448,12 +455,22 @@ async fn next_version(
 
         // ONE statement: preceding tip + next ordinal + the transaction
         // timestamp (the commit instant every row of this transaction stamps).
-        crate::storage::version_repo::placement::next_placement(
+        let mut read = crate::storage::version_repo::placement::next_placement(
             tx,
             vo_id,
             expected.map(|expected| expected.tree.columns()),
+            expected.and_then(Expected::creating_system),
         )
-        .await?
+        .await?;
+        // NOTE: our own design, the caller is judged on the latest version before this, so a
+        // version named beside it is judged by itself, and one not read is one not there.
+        if expected.is_some()
+            && let Some(named) = read.tip.as_ref().filter(|tip| tip.ehr_id == ehr_id)
+            && refuses_version(tx, ehr_id, (vo_id, named.sys_version)).await?
+        {
+            read.tip = None;
+        }
+        read
     };
     let ordinal = placement.next_ordinal;
     let now = placement.now;
@@ -462,11 +479,12 @@ async fn next_version(
         // The object may exist with the expectation naming no stored version —
         // distinguish "no such object" (404) from "wrong version" (409): the
         // latest version is the lineage tip with no expectation.
-        let current = crate::storage::version_repo::placement::next_placement(tx, vo_id, None)
-            .await?
-            .tip
-            .map(preceding_tip)
-            .transpose()?;
+        let current =
+            crate::storage::version_repo::placement::next_placement(tx, vo_id, None, None)
+                .await?
+                .tip
+                .map(preceding_tip)
+                .transpose()?;
         return match (expected, current) {
             (Some(expected), Some(current)) => Err(ServiceError::version_conflict(format!(
                 "expected version {}, which does not exist (current is {})",
@@ -534,7 +552,6 @@ async fn next_version(
             content_key: tip.content_key,
         }),
         preceding_lifecycle: tip.lifecycle_state,
-        preceding_tree: tip.tree,
         now,
     })
 }
@@ -564,6 +581,8 @@ struct ResolvedWrite {
     tree: TreeId,
     /// The `version_lifecycle_state` code (master06 §Version Lifecycle).
     lifecycle: String,
+    /// The text stated beside it, where it is not openEHR's rubric.
+    lifecycle_text: Option<String>,
     /// `ORIGINAL_VERSION.preceding_version_uid` (`None` for a first version).
     preceding_uid: Option<String>,
     /// `ORIGINAL_VERSION.other_input_version_uids` (empty when not a merge).
@@ -600,20 +619,20 @@ struct ResolvedWrite {
     /// the body was decomposed (#5220); `None` for a logical delete and for
     /// every kind but a party.
     party_facts: Option<Box<crate::party_binding::derive::Facts>>,
+    /// Whether it is known to end no access ([`Self::compare`]).
+    keeps_access: bool,
     /// The party references the body carries ([`super::party_refs::of_body`]).
     party_refs: Vec<super::party_refs::Reference>,
-    /// The version whose node rows this one reads when its content equals the
-    /// preceding tip's (`version.content_sys_version`, #4415); the body is
-    /// then signed and not decomposed.
+    /// The version whose node rows this one, of equal content, reads in place of its
+    /// own (`version.content_sys_version`, #4415).
     shared_from: Option<i32>,
     /// The preceding tip of a modify, which the opt-in re-send answer names
     /// instead of committing.
     preceding: Option<Box<Preceding>>,
     /// A newly created FOLDER hierarchy that joins `EHR.folders` (create only).
     is_first_folder: bool,
-    /// The transaction timestamp — the commit instant this transaction stamps
-    /// on every row, read before any insert so the `VERSION.signature` is
-    /// computable up front (RM common master06 §Digital Signature).
+    /// The commit instant of every row, read before any insert, which the
+    /// `VERSION.signature` covers (RM common master06 §Digital Signature).
     time_committed: jiff::Timestamp,
 }
 
@@ -748,6 +767,7 @@ async fn resolve_change(
             template_id,
             signature,
             lifecycle_state,
+            lifecycle_text,
             attestations,
             notices,
             other_input_version_uids,
@@ -757,6 +777,7 @@ async fn resolve_change(
                 kind,
                 body,
                 lifecycle_state,
+                lifecycle_text,
                 template_id,
                 signature,
                 attestations,
@@ -773,6 +794,7 @@ async fn resolve_change(
             template_id,
             signature,
             lifecycle_state,
+            lifecycle_text,
             attestations,
             notices,
             other_input_version_uids,
@@ -782,6 +804,7 @@ async fn resolve_change(
                 kind,
                 body,
                 lifecycle_state,
+                lifecycle_text,
                 template_id,
                 signature,
                 attestations,
@@ -795,6 +818,7 @@ async fn resolve_change(
             kind,
             expected,
             signature,
+            lifecycle_text,
             attestations,
             other_input_version_uids,
         } => {
@@ -805,7 +829,7 @@ async fn resolve_change(
                 vo_id,
                 kind,
                 expected,
-                signature,
+                (signature, lifecycle_text),
                 attestations,
                 other_input_version_uids,
             ))
@@ -855,6 +879,7 @@ async fn apply_change(
     }
     let party_facts = resolved.party_facts.take();
     let held = contribution_held(tx, &contribution, &resolved).await?;
+    resolved.compare(ctx, party_facts.as_deref(), held.prior.as_ref());
     // Boxed: the resolved write and the folded commit hold the whole version in their state,
     // which would otherwise put every caller's future over the size the lint allows.
     let (committed, id) = Box::pin(commit_resolved(tx, ctx, audit, contribution, resolved)).await?;

@@ -209,15 +209,27 @@ pub fn install(
             holder,
         ));
     let sections = config.authz.party_binding.sections();
-    let mapping = ferroehr::config::binding::installed_mapping(
-        &sections,
+    Ok(service
+        .with_mapped_party_templates(sections.mapped_templates())
+        .with_binding_mapping(mapping(config)?))
+}
+
+/// The configured party mapping.
+///
+/// # Errors
+/// As [`install`].
+pub(crate) fn mapping(
+    config: &FerroEhrConfig,
+) -> anyhow::Result<ferroehr::party_binding::BindingMapping> {
+    let resolved = config
+        .resolve_auth()
+        .context("resolving [auth] for the party mapping")?;
+    ferroehr::config::binding::installed_mapping(
+        &config.authz.party_binding.sections(),
         &resolved,
         &config.authz.rbac.admin_role,
     )
-    .context("compiling [authz.party_binding]")?;
-    Ok(service
-        .with_mapped_party_templates(sections.mapped_templates())
-        .with_binding_mapping(mapping))
+    .context("compiling [authz.party_binding]")
 }
 
 /// Prepares this replica's party store before it takes traffic.
@@ -242,6 +254,10 @@ pub async fn prepare(
         .fill_head_archetypes()
         .await
         .context("filling the root archetype of the head rows that name none")?;
+    service
+        .fill_stated_templates()
+        .await
+        .context("filling the template of the compositions whose rows name none")?;
     service
         .rebuild_ehr_access_projection(Rebuild::Fill)
         .await
@@ -360,6 +376,7 @@ pub async fn run(
             let config = ferroehr::config::load(file, sets)?;
             config.validate()?;
             let pools = crate::pools::connect(&config, crate::pools::Opening::OneShot).await?;
+            let journals = crate::withdrawals::even(&config, &pools).await?;
             let service = judged(&pools, &config).await?;
             service
                 .copying_fences(service.point_heads_at_latest())
@@ -373,6 +390,7 @@ pub async fn run(
                 .rebuild_ehr_access_projection(Rebuild::Refill)
                 .await
                 .context("refilling the EHR_ACCESS projection")?;
+            crate::withdrawals::copied(journals.as_ref()).await;
             println!(
                 "the party binding side table, the policy grants and the EHR_ACCESS projection \
                  are refilled under the configured mapping"
@@ -466,12 +484,14 @@ pub async fn adopt(args: &AdoptArgs, config: &FerroEhrConfig) -> anyhow::Result<
         namespace: config.authz.party_binding.namespace.clone(),
     };
     let pools = crate::pools::connect(config, crate::pools::Opening::OneShot).await?;
+    let journals = crate::withdrawals::even(config, &pools).await?;
     input.check.scim_clients = scim_clients(&pools).await?;
     let (service, handle) = audited(&pools, config).await?;
     let adopted = service
         .adopt_persons(&input)
         .await
         .context("adopting the PERSONs");
+    crate::withdrawals::copied(journals.as_ref()).await;
     drop(service);
     if let Some(handle) = handle {
         handle.shutdown(crate::AUDIT_STOP_TIMEOUT).await;
@@ -481,6 +501,10 @@ pub async fn adopt(args: &AdoptArgs, config: &FerroEhrConfig) -> anyhow::Result<
 
 /// Runs `ferroehr party-binding grant` over the configured database, with
 /// the configured audit trail recording the commits.
+///
+/// It runs on a restored store too, and without `[recovery]`: the one-shots of the Compose
+/// files grant at every start and know no journal. The commit leaves its note, which the
+/// server copies, and a replay leaves an act that was done since the restore to a person.
 ///
 /// # Errors
 /// An unknown operation code or a malformed element, the configuration's

@@ -9,13 +9,16 @@
 use ferroehr::error::ServiceError;
 use ferroehr::ids::EhrId;
 use ferroehr::service::FerroEhrService;
+use ferroehr::service::content::Content;
 use ferroehr::service::ehr::object::EhrObject;
+use ferroehr::service::version_update::WriteRequest;
 use openehr_base::prelude::ObjectVersionId;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use crate::fixtures::{
-    attestation_by, commit_audit, composition, create_ehr, lifecycle, service, uid, uv,
+    attestation_by, commit_audit, composition, create_ehr, lifecycle, service, status_for_subject,
+    status_naming, uid, uv,
 };
 
 /// The path of the `422` of `versions[0]` that the CONTRIBUTION of `member`
@@ -242,4 +245,83 @@ async fn an_incomplete_status_leaves_the_flags_it_does_not_state() {
         (false, true),
         "the stated one alone"
     );
+}
+
+/// The promoted subject of `ehr`, with the digest its care relationships are
+/// matched by.
+async fn subject_of(pool: &PgPool, ehr: EhrId) -> (Option<String>, Option<String>, Option<String>) {
+    sqlx::query_as(
+        "SELECT subject_id, subject_namespace, encode(subject_digest, 'hex') FROM ehr \
+         WHERE id = $1",
+    )
+    .bind(ehr)
+    .fetch_one(pool)
+    .await
+    .expect("the EHR's row")
+}
+
+/// Replaces the `EHR_STATUS` of `ehr` by `status` in the state `state`, as
+/// `PUT …/ehr_status` does.
+async fn put_status(svc: &FerroEhrService, ehr: EhrId, state: &str, status: &Value) {
+    let mut request = WriteRequest::new(Content::Lacking(status.clone()));
+    request.lifecycle_state = Some(state.to_owned());
+    Box::pin(svc.replace_ehr_status_content(ehr, request))
+        .await
+        .expect("the status is replaced");
+}
+
+/// RM common master06 §Incomplete Content: a draft that states no subject says
+/// less and takes nothing away. The EHR is still found by its subject, keeps the
+/// digest its care relationships are matched by, and is the one EHR of that
+/// subject, whichever door the draft came by. A subject that is stated without
+/// an `external_ref` ends the reference.
+#[tokio::test]
+async fn a_draft_status_without_a_subject_leaves_the_patient() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
+    for by_contribution in [false, true] {
+        let patient = uuid::Uuid::now_v7().to_string();
+        let first = WriteRequest::new(Some(status_naming(&patient, "patients", "PERSON")));
+        let (ehr, _) = Box::pin(svc.create_ehr_meta(first))
+            .await
+            .expect("the EHR of the patient");
+        let commit = async |state: &str, status: &Value| {
+            if by_contribution {
+                commit_status(&svc, ehr, state, status).await;
+            } else {
+                put_status(&svc, ehr, state, status).await;
+            }
+        };
+        let held = subject_of(&pool, ehr).await;
+        assert_eq!(held.0.as_deref(), Some(patient.as_str()));
+        assert!(held.2.is_some(), "the digest of the subject");
+
+        let mut draft = status_for_subject(&patient);
+        draft.as_object_mut().expect("an object").remove("subject");
+        let mut half = status_for_subject(&patient);
+        half["subject"]["external_ref"]
+            .as_object_mut()
+            .expect("a reference")
+            .remove("id");
+        for (state, status) in [("553", &draft), ("801", &draft), ("553", &half)] {
+            commit(state, status).await;
+            assert_eq!(subject_of(&pool, ehr).await, held, "{state}: {status}");
+            let found = svc.ehr_id_for_subject(&patient, "patients").await;
+            assert_eq!(found.expect("the lookup"), Some(ehr), "{state}: {status}");
+            let second = WriteRequest::new(Some(status_naming(&patient, "patients", "PERSON")));
+            let refused = Box::pin(svc.create_ehr_meta(second)).await;
+            assert!(
+                matches!(
+                    refused.map_err(ServiceError::flattened),
+                    Err(ServiceError::Conflict(_))
+                ),
+                "a second EHR of the patient"
+            );
+        }
+
+        draft["subject"] = json!({ "_type": "PARTY_SELF" });
+        commit("553", &draft).await;
+        assert_eq!(subject_of(&pool, ehr).await, (None, None, None));
+    }
 }

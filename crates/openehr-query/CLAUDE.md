@@ -1,4 +1,4 @@
-# `openehr-query` — AQL 1.1 lexer/parser/AST (hand-written)
+# `openehr-query` — AQL 1.2 lexer/parser/AST (hand-written)
 
 The AQL front end: `logos` lexer + `chumsky` parser + the typed AST.
 Grammar-driven (the official `AqlLexer/AqlParser .g4` grammars +

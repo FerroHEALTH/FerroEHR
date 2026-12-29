@@ -13,7 +13,7 @@ Owning files:
   (Lower_included_valid, Upper_included_valid, Limits_consistent, Limits_comparable).
 - `...point_interval.adoc` — `Point_interval<T>`: redefines the 4 flags with
   `{default = false/false/true/true}`, invariant `Inv_point: lower = upper`.
-- `...proper_interval.adoc` — `Proper_interval<T>`: invariant `Inv_not_point: lower /= upper`.
+- `...proper_interval.adoc` — `Proper_interval<T>`: no invariant of its own since SPECBASE-51 (BASE 1.3.0; the released 1.2.0 has `Inv_not_point: lower /= upper`).
 - `...multiplicity_interval.adoc` / `...cardinality.adoc` — derived types.
 - `docs/specs/openehr/BASE/docs/foundation_types/master05-interval.adoc` §Overview
   — the include host; says either subtype "may be attached" at runtime.
@@ -44,7 +44,7 @@ Load-bearing facts / defects confirmed in released text:
   load-bearing, never redundant.
 - Point_interval's flag redefinitions are `{default = ...}`, i.e. **defaults, not fixed
   values** — the model does not forbid an unbounded "point interval".
-- **DEFECT: `Multiplicity_interval` inherits `Proper_interval`** (thus `Inv_not_point:
+- **DEFECT in BASE 1.2.0, corrected in 1.3.0 (SPECBASE-51): `Multiplicity_interval` inherits `Proper_interval`** (thus `Inv_not_point:
   lower /= upper`) yet defines `is_mandatory()` = `1..1` and `is_prohibited()` = `0..0`,
   both of which require lower == upper. Direct internal contradiction in released BASE.
 - **DEFECT/gap: ODIN's interval syntax table has no bare `|N|` point form** (only

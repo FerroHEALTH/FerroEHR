@@ -263,6 +263,7 @@ impl FerroEhrService {
         AuditInput {
             system_id: self.effective_system_id(),
             change_type: change_type.to_owned(),
+            change_type_text: None,
             description: Some(dv_text(DESCRIPTION)),
             server_description: true,
             committer: PartyProxy::PartyIdentified(PartyIdentified::PartyIdentified(

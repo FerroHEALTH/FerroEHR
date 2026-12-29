@@ -64,6 +64,12 @@ A claim not met refuses the release, and the summary is attached to the
 release as `ferroehr-<tag>-logging-performance.md`, which is the latest result
 for that release. The weekly performance guard runs it on `main`.
 
+A single run on a shared runner shows what that run measured and no more. The
+latency claim is judged on the median of three runs, so read the summary's
+figures with those of other runs beside them. The measurements behind the
+present form of the log are on
+[issue 8471](https://github.com/FerroHEALTH/FerroEHR/issues/8471).
+
 To run it yourself against an image:
 
 ```shell
@@ -74,6 +80,10 @@ FERROEHR_PORT=8080 bash scripts/perf/audit.sh ghcr.io/ferrohealth/ferroehr:<tag>
 
 ## What it does not measure
 
+- The first access to an EHR since a server started costs more than a later
+  one, because the server does not yet know what the store holds of its record.
+  The load has 20 EHRs, all written about before the measured window, so the
+  figures hardly show it.
 - Records over syslog or the FHIR feed are not timed: both send from the
   stored record, after the request, so they add no latency to it.
 - The store's size over years is not loaded: the retrieval figure holds for

@@ -31,6 +31,7 @@ fn audit_row(r: &PgRow) -> Result<AuditRow, StorageError> {
             .to_string(),
         system_id: r.try_get("system_id")?,
         change_type: r.try_get("change_type")?,
+        change_type_text: r.try_get("change_type_text")?,
         description: r.try_get("description")?,
         committer: r.try_get("committer")?,
         attestation: r.try_get("attestation")?,
@@ -56,6 +57,7 @@ fn version_record(r: &PgRow) -> Result<VersionRecord, StorageError> {
         other_input_version_uids: r.try_get("other_input_version_uids")?,
         committed_at: r.try_get("ca")?,
         lifecycle_state: r.try_get("lifecycle_state")?,
+        lifecycle_state_text: r.try_get("lifecycle_state_text")?,
         contribution_id: r.try_get("contribution_id")?,
         commit_audit_id: r.try_get("commit_audit_id")?,
         template_id: r.try_get("template_id")?,
@@ -259,7 +261,7 @@ pub async fn demographic_container_exists(
 pub async fn audits(conn: &mut PgConnection, scope: Scope) -> Result<Vec<AuditRow>, StorageError> {
     let query = match scope {
         Scope::Ehr(ehr_id) => sqlx::query(
-            "SELECT id, time_committed, system_id, change_type, \
+            "SELECT id, time_committed, system_id, change_type, change_type_text, \
              description, committer, attestation FROM commit_audit \
              WHERE id IN (SELECT commit_audit_id FROM contribution WHERE ehr_id = $1 \
                           UNION SELECT commit_audit_id FROM version WHERE ehr_id = $1) \
@@ -267,7 +269,7 @@ pub async fn audits(conn: &mut PgConnection, scope: Scope) -> Result<Vec<AuditRo
         )
         .bind(ehr_id),
         Scope::Container(vo_id) => sqlx::query(
-            "SELECT id, time_committed, system_id, change_type, \
+            "SELECT id, time_committed, system_id, change_type, change_type_text, \
              description, committer, attestation FROM commit_audit \
              WHERE id IN (SELECT commit_audit_id FROM version \
                           WHERE vo_id = $1 AND ehr_id IS NULL) \
@@ -291,7 +293,7 @@ pub async fn demographic_contribution_audits_after(
     limit: i64,
 ) -> Result<Vec<AuditRow>, StorageError> {
     let rows = sqlx::query(
-        "SELECT id, time_committed, system_id, change_type, \
+        "SELECT id, time_committed, system_id, change_type, change_type_text, \
          description, committer, attestation FROM commit_audit \
          WHERE id IN (SELECT commit_audit_id FROM contribution WHERE ehr_id IS NULL) \
            AND ($1::uuid IS NULL OR id > $1::uuid) \
@@ -355,7 +357,7 @@ pub async fn versions(
         Scope::Ehr(ehr_id) => sqlx::query(
             "SELECT vo_id, kind, sys_version, trunk_version, branch_number, branch_version, \
              preceding_version_uid, other_input_version_uids, committed_at::text AS ca, \
-             lifecycle_state, contribution_id, commit_audit_id, \
+             lifecycle_state, lifecycle_state_text, contribution_id, commit_audit_id, \
              template_id, signature, signature_client_supplied, creating_system_id, \
              wrapped_original \
              FROM version WHERE ehr_id = $1 ORDER BY vo_id, sys_version",
@@ -364,7 +366,7 @@ pub async fn versions(
         Scope::Container(vo_id) => sqlx::query(
             "SELECT vo_id, kind, sys_version, trunk_version, branch_number, branch_version, \
              preceding_version_uid, other_input_version_uids, committed_at::text AS ca, \
-             lifecycle_state, contribution_id, commit_audit_id, \
+             lifecycle_state, lifecycle_state_text, contribution_id, commit_audit_id, \
              template_id, signature, signature_client_supplied, creating_system_id, \
              wrapped_original \
              FROM version WHERE vo_id = $1 AND ehr_id IS NULL \

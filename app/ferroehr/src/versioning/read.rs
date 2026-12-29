@@ -92,6 +92,8 @@ pub(crate) struct VersionRead {
     pub(crate) preceding_version_uid: Option<String>,
     pub(crate) other_input_version_uids: Vec<String>,
     pub(crate) lifecycle_state: String,
+    /// The text stated beside it, where it is not openEHR's rubric.
+    pub(crate) lifecycle_state_text: Option<String>,
     /// The immutable identity of the system that created this version (RM common
     /// master06 §Distributed Versioning), the middle part of its
     /// `OBJECT_VERSION_ID`.
@@ -232,11 +234,13 @@ fn version_read(
         preceding_version_uid: stored.preceding_version_uid,
         other_input_version_uids: stored.other_input_version_uids,
         lifecycle_state: stored.lifecycle_state,
+        lifecycle_state_text: stored.lifecycle_state_text,
         creating_system_id: stored.creating_system_id,
         contribution_id: stored.contribution_id,
         audit: StoredAudit {
             system_id: stored.audit_system_id,
             change_type: stored.audit_change_type,
+            change_type_text: stored.audit_change_type_text,
             description: stored.audit_description,
             committer: stored.audit_committer,
             attestation: stored.audit_attestation,
@@ -405,8 +409,9 @@ pub(crate) async fn read_currents(
 
 /// Read a SET of specific versions in ONE statement (the
 /// resolved-CONTRIBUTION batch), each passing the same `spec_profile` gate a
-/// point read passes; keyed by `(vo_id, tree)`, with absent versions simply
-/// missing from the map.
+/// point read passes; keyed by the three parts of its uid (RM common master06
+/// §Distributed Versioning: two systems may each hold a branch version of one
+/// number), with absent versions simply missing from the map.
 ///
 /// # Errors
 /// The storage read error of `version_repo::read::read_versions_by_tree`, or
@@ -415,7 +420,7 @@ pub(crate) async fn read_versions(
     pool: &sqlx::PgPool,
     profile: crate::config::profile::SpecProfile,
     refs: &[(VoId, TreeId)],
-) -> Result<std::collections::HashMap<(VoId, TreeId), VersionRead>, ServiceError> {
+) -> Result<std::collections::HashMap<(VoId, TreeId, String), VersionRead>, ServiceError> {
     let columns: Vec<(VoId, (i32, i32, i32))> = refs
         .iter()
         .map(|(id, tree)| (*id, tree.columns()))
@@ -426,6 +431,7 @@ pub(crate) async fn read_versions(
         let key = (
             s.vo_id,
             TreeId::from_columns(s.trunk_version, s.branch_number, s.branch_version),
+            s.creating_system_id.clone(),
         );
         out.insert(key, version_read(profile, s)?);
     }

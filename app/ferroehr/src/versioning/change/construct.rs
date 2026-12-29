@@ -29,6 +29,7 @@ impl Change {
             template_id,
             signature: envelope.signature,
             lifecycle_state: envelope.lifecycle_state,
+            lifecycle_text: envelope.lifecycle_text,
             attestations: envelope.attestations,
             notices: envelope.notices,
             other_input_version_uids: Vec::new(),
@@ -51,6 +52,7 @@ impl Change {
             template_id: None,
             signature: envelope.signature,
             lifecycle_state: envelope.lifecycle_state,
+            lifecycle_text: envelope.lifecycle_text,
             attestations: envelope.attestations,
             notices: envelope.notices,
             other_input_version_uids: Vec::new(),
@@ -75,6 +77,7 @@ impl Change {
             template_id,
             signature: envelope.signature,
             lifecycle_state: envelope.lifecycle_state,
+            lifecycle_text: envelope.lifecycle_text,
             attestations: envelope.attestations,
             notices: envelope.notices,
             other_input_version_uids: Vec::new(),
@@ -83,16 +86,29 @@ impl Change {
 
     /// A [`Change::Delete`] of `vo_id`. Deletion fixes the lifecycle state at
     /// `523|deleted|` itself (master06 §Logical Deletion), so it takes no
-    /// envelope lifecycle.
+    /// envelope lifecycle but the text a caller states beside that code
+    /// ([`Self::stated`]).
     pub(crate) fn delete(vo_id: VoId, kind: Kind, expected: Option<TreeId>) -> Self {
         Change::Delete {
             vo_id,
             kind,
             expected: expected.map(Expected::from),
             signature: None,
+            lifecycle_text: None,
             attestations: Vec::new(),
             other_input_version_uids: Vec::new(),
         }
+    }
+
+    /// The same change with `text` as the text its caller states beside the
+    /// code of its lifecycle state.
+    pub(crate) fn stated(mut self, text: Option<&str>) -> Self {
+        match &mut self {
+            Change::Create { lifecycle_text, .. }
+            | Change::Modify { lifecycle_text, .. }
+            | Change::Delete { lifecycle_text, .. } => *lifecycle_text = text.map(str::to_owned),
+        }
+        self
     }
 }
 

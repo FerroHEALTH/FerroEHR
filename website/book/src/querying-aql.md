@@ -1,10 +1,12 @@
 # Querying with AQL
 
-The **Archetype Query Language (AQL 1.1)** is how you read data out of FerroEHR.
-Instead of querying hidden database tables, you query the clinical model
+The **Archetype Query Language (AQL 1.2, development)** is how you read data out
+of FerroEHR. Instead of querying hidden database tables, you query the clinical model
 directly: you name the RM types and archetypes you want, express structural
-nesting with `CONTAINS`, and select values by their path within an archetype. The
-same query runs unchanged on any conformant openEHR system. This chapter is a
+nesting with `CONTAINS`, and select values by their path within an archetype. A
+query in standard AQL is not tied to FerroEHR. Where AQL is silent another system
+may answer it differently, and it may refuse what this chapter calls FerroEHR's
+own. This chapter is a
 practical walkthrough: the language, how to run queries over HTTP, parameters,
 stored queries, version scope, terminology, pagination and limits, and the
 supported feature envelope.
@@ -243,8 +245,8 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   `2026-06-01`. A value without an offset is read in the time zone of the database
   server. openEHR does not say how a partial date or one without an offset
   compares; this reading is FerroEHR's own. On a path that holds a date/time alone,
-  such as `c/context/start_time`, a string that is no ISO 8601 date/time is refused
-  with a 400.
+  such as `c/context/start_time`, a string that is no ISO 8601 date/time, or names
+  a day or an hour that does not exist (`2026-02-30`), is refused with a 400.
 - **A text such as `2026` or `104500` may be a date and a time.** The stored
   value decides: `= '2026'` finds a `DV_DATE` of 2026, a `DV_TIME` of 20:26 and
   the text `2026`. `'2026-05'` is a month and no time: for 20:26 five hours
@@ -259,7 +261,9 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
 - **A whole text, code, identifier or Boolean is unknown to a value you
   write**: `c/name = 'Report'`, `c/name != 'Report'` and `c/language = 'en'` keep
   no row, nor does their `NOT`. Name the attribute: `c/name/value != 'Report'`,
-  `c/language/code_string = 'en'`. The same holds for the `value` of an `ELEMENT`
+  `c/language/code_string = 'en'`. A language is stored in the case it was sent in
+  and compared as text, so `'pt-PT'` does not find `pt-pt`: ask for both with
+  `matches {'pt-PT', 'pt-pt'}`. The same holds for the `value` of an `ELEMENT`
   and for a whole duration beside a string. AQL does not say how a whole text
   compares; this reading is FerroEHR's own. Two whole texts are unknown to each
   other too: compare `c/name/value = o/name/value`.
@@ -313,7 +317,8 @@ ORDER BY o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitud
   refused with a 400 that names the function. Every value may stand where a
   function takes a text, a number as it is written.
 - **A function without a result answers `null`**, so one stored value never
-  fails the whole query: `MOD(x, 0)`, and `SUBSTRING` with a length below 0. A
+  fails the whole query: `MOD(x, 0)`, `SUBSTRING` with a position below 1 or a length
+  below 0, and `SUBSTRING` or `ROUND` with a fraction where an Integer stands. A
   comparison with it is unknown and keeps no row. AQL 1.1.0 does not say what
   these answer; this is FerroEHR's own decision.
 - **`LIKE` and the string functions read a time the server recorded**
@@ -591,8 +596,9 @@ listing and reading one writes a system record and no access-log entry;
 running it is an access to EHR data and is logged as one
 ([Access log](access-log.md)).
 
-Deleting a stored query is an admin operation; see
-[Admin & messaging APIs](operations-admin-apis.md).
+No route deletes a stored query. An operator does it with
+`ferroehr definitions delete-query`
+([Admin & messaging APIs](operations-admin-apis.md)).
 
 ## Cohort queries across the pseudonymisation boundary
 
@@ -678,7 +684,8 @@ curl -u ferroehr:ferroehr -X POST \
 
 `q`, `offset`, `fetch` and `query_parameters` mean what they mean on the ad-hoc
 body. There is no `ehr_id`: the cohort **is** the scope, and supplying one is a
-`400`. Several `cohort` entries **intersect**: city *and* sex, not city *or*
+`400`. A record's person, their representative and a token confined to one
+patient's EHR are refused with `403`, since a cohort is about others. Several `cohort` entries **intersect**: city *and* sex, not city *or*
 sex.
 
 The response is an ordinary `RESULT_SET` with one extra block:
@@ -738,10 +745,9 @@ container. Selecting one composition path per EHR:
 {{#include ../generated/cohort-bench.md}}
 
 The difference between the statement times and the wall clock is result
-assembly and the access records. Both statements run on indexes (`idx_dem_node_archetype` on the demographic side, the current-version
-and EHR indexes on the clinical side); no sequential scan appears in any of the
-recorded plans. The record names the commit it was measured at; a re-run
-replaces it rather than appending.
+assembly and the access records. In the recorded plans both statements run on
+indexes, and no sequential scan appears. The record names the commit it was
+measured at, and the storage has changed since; a re-run replaces it.
 
 ## Queries rooted at a demographic class
 
@@ -788,11 +794,8 @@ the `FROM` clause:
 - `SELECT`, `WHERE` and `ORDER BY` take paths inside the party: its `details`
   tree, its `identities`, `contacts` (with their `addresses`) and
   `capabilities` (with their `credentials`), its `relationships` and
-  `roles`, `p/uid/value`, and the whole party (`SELECT p`). `identities`,
-  `contacts`, `addresses` and `capabilities` hold structure nodes, so a path
-  through them follows the row rule above; `relationships` and `roles` are
-  held in the party's own data, so a projected path through them follows the
-  cell rule and answers the array of its matches. Named parameters, `LIMIT`/`OFFSET`, the REST
+  `roles`, `p/uid/value`, and the whole party (`SELECT p`). A path through any of
+  these lists answers a row per element, as above. Named parameters, `LIMIT`/`OFFSET`, the REST
   `offset` and `fetch`, and the functions and aggregates of the clinical
   envelope apply unchanged.
 
@@ -952,7 +955,7 @@ digest, and for the person the log of their EHR.
 ## Version scope: LATEST_VERSION and ALL_VERSIONS
 
 By default a query sees the **latest** version of each object. FerroEHR also
-supports querying the **entire version history**, a capability many CDRs lack.
+supports querying the **entire version history**.
 Wrap a source in `VERSION` and choose the scope:
 
 ```text
@@ -980,9 +983,9 @@ metadata: the audit, the committed time, and the version uid.
 A `VERSION` needs no class below it. `EHR e CONTAINS VERSION v` answers the
 versions of every object the EHR holds: its compositions, its `EHR_STATUS`,
 its directory and its `EHR_ACCESS`, as far as you may read each. That
-includes the version that logically deletes an object, whose
-`lifecycle_state/value` is `deleted`; a class named below the `VERSION` leaves
-that version out, since it has no content.
+includes the version that logically deletes an object, whose lifecycle state has
+the code `523`; a class named below the `VERSION` leaves that version out, since
+it has no content.
 
 ```text
 SELECT v/commit_audit/time_committed/value, v/commit_audit/change_type/value,
@@ -1027,10 +1030,16 @@ supported yet; they are refused with a **400** too:
   OBSERVATION o`;
 - a `VERSIONED_OBJECT` over a `VERSION` under `NOT CONTAINS`, `AND` or `OR`.
 
-The predicate of a `VERSION` selects versions of the object below it. When that is
-a `FOLDER`, what the folder refers to is another object, and is read at its latest
-version: `VERSION v[uid/value = '…'] CONTAINS FOLDER f CONTAINS COMPOSITION c`
-answers the current compositions of that version of the folder.
+What a `VERSION` selects, by a predicate or by `ALL_VERSIONS`, is versions of the
+object below it. When that is a `FOLDER`, what the folder refers to is another
+object, and is read at its latest version: `VERSION v[uid/value = '…'] CONTAINS
+FOLDER f CONTAINS COMPOSITION c` answers the current compositions of that version
+of the folder. A folder nested in it is part of the same version. To read every
+version of what a folder refers to, name them: `FOLDER f CONTAINS VERSION
+v[ALL_VERSIONS] CONTAINS COMPOSITION c`. An older version asked for by its uid
+below the folder answers nothing, in the predicate and in `WHERE`; `FOLDER f
+CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c[uid/value = '…']` answers
+it.
 
 A `VERSIONED_OBJECT` operand between the EHR and the version names the
 versioned object itself. Its variable answers `uid/value`, the object id every
@@ -1054,16 +1063,30 @@ A `VERSION` variable answers these paths:
 |---|---|
 | `uid/value` | the version id, `object_id::creating_system_id::version_tree_id` |
 | `contribution/id/value` | the CONTRIBUTION the version was committed in |
-| `lifecycle_state/value`, `lifecycle_state/defining_code/code_string`, `lifecycle_state/defining_code/terminology_id/value` | the lifecycle state as rubric, code or terminology |
+| `lifecycle_state/value`, `lifecycle_state/defining_code/code_string`, `lifecycle_state/defining_code/terminology_id/value` | the lifecycle state as text, code or terminology |
 | `commit_audit/time_committed`, `commit_audit/time_committed/value`, `commit_audit/system_id`, `commit_audit/committer` | the commit audit |
 | `commit_audit/committer/name`, `commit_audit/committer/external_ref/id/value`, `.../external_ref/namespace`, `.../external_ref/type` | the committer's name and the party it refers to; empty where the committer holds none, as a `PARTY_SELF` has no name |
-| `commit_audit/change_type/value`, `.../defining_code/code_string`, `.../defining_code/terminology_id/value` | the audit change type |
+| `commit_audit/change_type/value`, `.../defining_code/code_string`, `.../defining_code/terminology_id/value` | the audit change type as text, code or terminology |
 | `commit_audit/description`, `commit_audit/description/value`, `.../defining_code/code_string`, `.../defining_code/terminology_id/value` | the audit description |
 | `commit_audit/is_pending`, `commit_audit/reason`, `commit_audit/reason/value` | the `ATTESTATION` attributes of a commit audit that is an `ATTESTATION`; empty on a plain `AUDIT_DETAILS` |
 | `attestations`, `attestations[<predicate>]`, `attestations/<path>` | the version's `ATTESTATION`s, see below |
 | `LAST(v/attestations/<path>)` | the path on the most recent `ATTESTATION`, a FerroEHR extension function |
 
 Any other path on a `VERSION` variable is refused with a typed error.
+
+The `value` of a lifecycle state or a change type is the text its committer
+stated, such as "aanmaak", and the English rubric when it stated none. A
+condition on the `value` compares that text alone. `change_type/value =
+'creation'` misses a creation stated as "aanmaak" or "Creation", and
+`lifecycle_state/value != 'deleted'` lets a deletion stated as "verwijderd"
+through. Compare the code, in stored queries as well: `249` is a creation and
+`523` a deletion.
+
+```text
+SELECT v/uid/value
+FROM EHR e CONTAINS VERSION v
+WHERE v/lifecycle_state/defining_code/code_string != '523'
+```
 
 ### Attestations and the review worklist
 
@@ -1185,9 +1208,7 @@ A query that exceeds the time budget returns **408 Request Timeout**; narrow it
 retrying it unchanged. A `LIMIT` or `fetch` larger than the row ceiling returns
 **400 Bad Request** naming the ceiling; the page is never silently shortened,
 because a client paging with its own `fetch` as the stride would skip rows
-without noticing. Page with `offset` and a `fetch` at or below the ceiling. A
-result that stops at the ceiling without either bound set is the default page:
-page explicitly to read past it.
+without noticing. Page with `offset` and a `fetch` at or below the ceiling.
 
 ### Always order a query you intend to page
 
@@ -1219,9 +1240,8 @@ carries the whole collection on top of it. Narrow the query, and order it.
 
 ## What is supported
 
-FerroEHR implements the core AQL 1.1 envelope and rejects out-of-envelope
-constructs with an explicit, typed error rather than silently returning wrong
-results. Supported today includes:
+FerroEHR implements the core AQL 1.1 envelope and refuses a construct outside it
+with a typed error. Supported today includes:
 
 - `SELECT` of paths, literals, aliases, `DISTINCT`, and the aggregates `COUNT`
   (including `COUNT(DISTINCT)`), `MIN`, `MAX`, `SUM`, `AVG`. `MIN` and `MAX`
@@ -1247,8 +1267,8 @@ results. Supported today includes:
 
 ### What is refused, and why
 
-Every refusal below is a typed error naming the construct, so you never get a
-silently incorrect answer:
+Every refusal below is a typed error naming the construct, so you can tell it from
+an empty answer:
 
 - **Demographic forms outside the served subset.** A demographic class below
   the root, and a query mixing a demographic root with `EHR` or clinical

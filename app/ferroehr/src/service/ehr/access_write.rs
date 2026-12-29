@@ -19,9 +19,11 @@ use crate::error::ServiceError;
 use crate::ids::EhrId;
 use crate::service::FerroEhrService;
 use crate::service::contribution::commit_version_set;
+use crate::service::ehr::scope::Unscoped;
 use crate::service::response::ResourceMeta;
 use crate::service::version_update::WriteRequest;
 use crate::versioning::audit::change_type;
+use crate::versioning::coded::LIFECYCLE_STATE;
 use crate::versioning::envelope::MemberData;
 use crate::versioning::lifecycle::state;
 
@@ -84,26 +86,34 @@ impl FerroEhrService {
         if data.change_type.defining_code.code_string.is_empty() {
             data.change_type = openehr_code(change_type::MODIFICATION, "modification");
         }
-        let lifecycle = request
-            .lifecycle_state
-            .as_deref()
-            .unwrap_or(state::COMPLETE);
+        let lifecycle = LIFECYCLE_STATE.served(
+            request
+                .lifecycle_state
+                .as_deref()
+                .unwrap_or(state::COMPLETE),
+            request.lifecycle_text.as_deref(),
+        );
         let body = serde_json::to_value(&request.data)
             .map_err(|e| ServiceError::internal("render an EHR_ACCESS body", e))?;
         let version = UpdateVersion {
             preceding_version_uid: request.preceding,
             signature: request.signature,
-            lifecycle_state: openehr_code(
-                lifecycle,
-                &crate::versioning::lifecycle::lifecycle_rubric(lifecycle),
-            ),
+            lifecycle_state: lifecycle,
             attestations: None,
             data: Some(MemberData::Value(body)),
             commit_audit: audit.clone(),
             additional_properties: std::collections::BTreeMap::new(),
         };
-        let (landed, _) =
-            commit_version_set(self, Some(ehr_id), None, vec![version], &audit, false).await?;
+        let (landed, _) = commit_version_set(
+            self,
+            Some(ehr_id),
+            None,
+            vec![version],
+            &audit,
+            false,
+            &Unscoped,
+        )
+        .await?;
         let written = landed
             .versions
             .first()

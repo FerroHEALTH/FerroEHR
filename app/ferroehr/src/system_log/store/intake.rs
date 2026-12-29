@@ -110,6 +110,8 @@ impl AuditStore {
         let (records, row_ends, entries) = super::entries::split(entered, ends);
         #[cfg(feature = "fhir")]
         let ends = row_ends.as_slice();
+        #[cfg(feature = "fhir")]
+        let (uids, entries) = self.entry_rows(writing, entries).await?;
         let records = records.as_slice();
         #[cfg(feature = "fhir")]
         let wrote = Chains {
@@ -132,12 +134,12 @@ impl AuditStore {
             let run = records.get(*start..*end).unwrap_or_default();
             tokens.push(Self::batch_tokens(under, run, known).await?);
         }
-        // NOTE: our own design (#7272), the runs' tokens are stored by one statement, in its one
-        // order, before any run's insert, so no run of the transaction stores one after another.
+        // NOTE: our own design (#7272, #8550), the tokens of every run and entry are stored by one
+        // statement, in its one order, before any insert, so no insert stores one after another.
         // They hold the tokens of each request too, or a run would store its shared set again.
         #[cfg(feature = "fhir")]
-        if tokens.len() > 1 {
-            let joined = super::batch::TokenArgs::joined(&tokens, records)?;
+        if tokens.len() > 1 || (wrote.system && wrote.access_log) {
+            let joined = super::batch::TokenArgs::joined(&tokens, records, &entries)?;
             crate::system_log::search::stored_tokens(conn, joined).await?;
         }
         let mut ids = Vec::with_capacity(records.len());
@@ -149,7 +151,7 @@ impl AuditStore {
                 super::batch::insert(conn, run, run_ends, policy, tokens, reserved_by, known).await;
             let written = match written {
                 Err(refused) if named && unknown_token(&refused) => {
-                    tracing::warn!(error = %refused, "retention moved the search token epoch; the write runs again with its tokens");
+                    tracing::warn!(error = %refused, "the search token epoch moved, by retention or a restored store; the write runs again with its tokens");
                     self.known_tokens.forget();
                     let tokens = Self::batch_tokens(under, run, None).await?;
                     super::batch::insert(conn, run, run_ends, policy, tokens, reserved_by, None)
@@ -161,10 +163,8 @@ impl AuditStore {
         }
         #[cfg(feature = "fhir")]
         {
-            ids.extend(
-                self.intake_entries(conn, writing, entries, reserved_by)
-                    .await?,
-            );
+            super::entries::insert(conn, &entries, reserved_by).await?;
+            ids.extend(uids);
         }
         Ok((ids, wrote))
     }

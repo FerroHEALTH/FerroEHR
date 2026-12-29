@@ -23,8 +23,9 @@ use crate::ids::{AllocatedVoId, EhrId, VoId};
 use crate::storage::render::index::Rendered;
 use crate::telemetry::stage::{self, Stage};
 use crate::versioning::body::Body;
+use crate::versioning::coded::LIFECYCLE_STATE;
 use crate::versioning::notice::Notice;
-use crate::versioning::object_version_id::{TreeId, object_version_id};
+use crate::versioning::object_version_id::{TreeId, object_version_id, uid_names_object};
 use crate::versioning::{
     Kind, SigningCtx, attestation, committer, external, lifecycle, person, profile, system,
 };
@@ -42,7 +43,7 @@ pub(super) async fn resolve_delete(
     vo_id: VoId,
     kind: Kind,
     expected: Option<Expected>,
-    signature: Option<String>,
+    (signature, lifecycle_text): (Option<String>, Option<String>),
     attestations: Vec<attestation::AttestationInput>,
     other_input_version_uids: Vec<String>,
 ) -> Result<ResolvedWrite, ServiceError> {
@@ -56,7 +57,7 @@ pub(super) async fn resolve_delete(
         at.preplaced,
     )
     .await?;
-    person::refuse_altering_others(tx, kind, vo_id, next.preceding_tree).await?;
+    person::refuse_altering_others(tx, kind, vo_id, &next.preceding).await?;
     system::admit_delete(kind)?;
     external::admit_delete(tx, kind, vo_id).await?;
     lifecycle::refuse_already_deleted(kind, vo_id, &next.preceding_lifecycle)?;
@@ -70,6 +71,8 @@ pub(super) async fn resolve_delete(
         ordinal: next.ordinal,
         tree: next.tree,
         lifecycle: lifecycle::state::DELETED.to_owned(),
+        lifecycle_text: lifecycle_text
+            .and_then(|text| LIFECYCLE_STATE.text(lifecycle::state::DELETED, &text)),
         preceding_uid: Some(next.preceding_uid),
         other_input_version_uids,
         template_id: None,
@@ -78,6 +81,7 @@ pub(super) async fn resolve_delete(
         rendered: None,
         content_digest: None,
         party_facts: None,
+        keeps_access: false,
         party_refs: Vec::new(),
         shared_from: None,
         preceding: None,
@@ -108,6 +112,7 @@ pub(super) struct Content {
     pub(super) kind: Kind,
     pub(super) body: Body,
     pub(super) lifecycle_state: Option<String>,
+    pub(super) lifecycle_text: Option<String>,
     pub(super) template_id: Option<String>,
     pub(super) signature: Option<String>,
     pub(super) attestations: Vec<attestation::AttestationInput>,
@@ -146,7 +151,7 @@ struct Placed {
     ehr_id: Option<EhrId>,
     ordinal: i32,
     tree: TreeId,
-    lifecycle: String,
+    lifecycle: (String, Option<String>),
     preceding_uid: Option<String>,
     shared_from: Option<i32>,
     preceding: Option<Box<super::Preceding>>,
@@ -180,7 +185,8 @@ impl Prepared {
             ehr_id: placed.ehr_id,
             ordinal: placed.ordinal,
             tree: placed.tree,
-            lifecycle: placed.lifecycle,
+            lifecycle: placed.lifecycle.0,
+            lifecycle_text: placed.lifecycle.1,
             preceding_uid: placed.preceding_uid,
             other_input_version_uids,
             template_id,
@@ -189,6 +195,7 @@ impl Prepared {
             rendered: Some(self.rendered),
             content_digest: Some(self.content_digest),
             party_facts: self.party_facts,
+            keeps_access: false,
             party_refs: self.party_refs,
             shared_from: placed.shared_from,
             preceding: placed.preceding,
@@ -218,7 +225,7 @@ pub(crate) fn canonical_text_and_digest(
     Ok((rendered.into_text(), digest))
 }
 
-/// The lifecycle state a content write commits, with the deleted state refused,
+/// The lifecycle state a content write commits and the text kept beside it, with the deleted state refused,
 /// because deleting the data and setting the state are one act (master06
 /// §Logical Deletion). The body must arrive with its large inline
 /// `DV_MULTIMEDIA` already externalized (`FerroEhrService::externalize`, run
@@ -227,8 +234,8 @@ pub(crate) fn canonical_text_and_digest(
 fn content_lifecycle(
     ctx: &SigningCtx<'_>,
     body: &Body,
-    lifecycle_state: Option<String>,
-) -> Result<String, ServiceError> {
+    (stated, text): (Option<String>, Option<String>),
+) -> Result<(String, Option<String>), ServiceError> {
     #[cfg(feature = "multimedia")]
     if let Some(engine) = ctx.multimedia {
         match body {
@@ -242,9 +249,10 @@ fn content_lifecycle(
     }
     #[cfg(not(feature = "multimedia"))]
     let _ = (ctx, body);
-    let lifecycle = resolve_lifecycle(lifecycle_state)?;
+    let lifecycle = resolve_lifecycle(stated)?;
     reject_deleted_with_data(&lifecycle)?;
-    Ok(lifecycle)
+    let text = text.and_then(|text| LIFECYCLE_STATE.text(&lifecycle, &text));
+    Ok((lifecycle, text))
 }
 
 /// Stamp the version uid of the ACCEPTED body: the node rows the write
@@ -257,6 +265,7 @@ fn prepare_body(
     tree: TreeId,
     mut body: Body,
 ) -> Result<Prepared, ServiceError> {
+    profile::refuse_empty_lists(ctx.spec_profile, &body)?;
     body.stamp_uid(&version_uid(&object_version_id(
         vo_id,
         &ctx.system_id,
@@ -315,9 +324,13 @@ pub(super) async fn resolve_create(
     at: Placing,
     mut content: Content,
 ) -> Result<ResolvedWrite, ServiceError> {
-    let lifecycle = content_lifecycle(ctx, &content.body, content.lifecycle_state.take())?;
+    let stated = (
+        content.lifecycle_state.take(),
+        content.lifecycle_text.take(),
+    );
+    let lifecycle = content_lifecycle(ctx, &content.body, stated)?;
     // a first version can only be `complete`/`incomplete`.
-    validate_transition(None, &lifecycle)?;
+    validate_transition(None, &lifecycle.0)?;
     person::refuse_composing_for_others(content.kind, &content.body)?;
     if let committer::composer::Settled::UnlessUnchanged(_) =
         committer::composer::settle(content.kind, &mut content.body)?
@@ -368,7 +381,17 @@ pub(super) async fn resolve_modify(
     mut content: Content,
 ) -> Result<ResolvedWrite, ServiceError> {
     let kind = content.kind;
-    let lifecycle = content_lifecycle(ctx, &content.body, content.lifecycle_state.take())?;
+    // A party is held to it by its own rules, which read its relationships after.
+    if kind == Kind::Composition
+        && let Some(uid) = content.body.composition_uid()
+    {
+        uid_names_object(kind.as_str(), uid, vo_id)?;
+    }
+    let stated = (
+        content.lifecycle_state.take(),
+        content.lifecycle_text.take(),
+    );
+    let lifecycle = content_lifecycle(ctx, &content.body, stated)?;
     // A direct update is judged on its gate read before it gets here.
     let judged = kind == Kind::Composition && matches!(at.preplaced, super::Placed::Locked);
     let next = next_version(
@@ -393,14 +416,16 @@ pub(super) async fn resolve_modify(
     if let committer::composer::Settled::UnlessUnchanged(stated) =
         committer::composer::settle(kind, &mut content.body)?
     {
-        committer::composer::confirm_unchanged(tx, vo_id, next.preceding_tree, &stated).await?;
+        committer::composer::confirm_unchanged(tx, vo_id, &next.preceding, &stated).await?;
     }
     system::admit_content(kind, &content.body)?;
     external::admit_content(kind, &content.body, content.template_id.as_deref())?;
-    person::refuse_altering_others(tx, kind, vo_id, next.preceding_tree).await?;
-    // the transition from the preceding version's state must be legal
-    // (master06 §Version Lifecycle state machine).
-    validate_transition(Some(&next.preceding_lifecycle), &lifecycle)?;
+    person::refuse_altering_others(tx, kind, vo_id, &next.preceding).await?;
+    // NOTE: RM common master06 §Version Lifecycle: each transition is legal; the lost server
+    // judged those a replay stands in for, whose versions between are gone (#8361).
+    if !crate::party_binding::protect::rekey::restores(vo_id.0) {
+        validate_transition(Some(&next.preceding_lifecycle), &lifecycle.0)?;
+    }
     let body = prepare_body(ctx, kind, vo_id, next.tree, content.body)?;
     // Content equal to the preceding tip's is stored once: the new version
     // reads the tip's rows (its own, or the ones it shares), and nothing of

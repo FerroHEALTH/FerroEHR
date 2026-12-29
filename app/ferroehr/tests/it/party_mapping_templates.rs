@@ -284,6 +284,31 @@ async fn a_mapped_write_keeps_what_it_does_not_map() {
     );
 }
 
+/// RM common §ARCHETYPED: `rm_version` is the "version of the openEHR reference
+/// model used to create this object", which a template states as its
+/// `rm_release`.
+#[tokio::test]
+async fn a_new_party_states_the_release_its_template_is_built_on() {
+    let (_db, svc) = service().await;
+    let current = "openEHR-DEMOGRAPHIC-PERSON.current.v1.0.0";
+    let text = archetype(current, "PERSON", PARTS).replace("rm_release=1.1.0", "rm_release=1.2.0");
+    svc.template_adl2_upload(&text)
+        .await
+        .expect("the archetype of RM 1.2.0 uploads");
+    let name = json!({ "_type": "DV_TEXT", "value": "Jane Roe" });
+    for (template, release) in [(PERSON, "1.1.0"), (current, "1.2.0")] {
+        let body = svc
+            .mapped_party_body(None, template, &[(NAME_PATH.to_owned(), name.clone())])
+            .await
+            .expect("the body maps");
+        assert_eq!(
+            body.pointer("/archetype_details/rm_version"),
+            Some(&Value::from(release)),
+            "{template}"
+        );
+    }
+}
+
 /// Two selectors at one path, the binding key and an `externalId`, each
 /// write the identifier of their own `type` and `issuer` and leave the
 /// other's as it is.
@@ -338,6 +363,60 @@ async fn identifiers_at_one_path_are_told_apart_by_type_and_issuer() {
         .await
         .expect("the mapped write");
     assert_eq!(written(&body), [key, renamed, other], "{body}");
+}
+
+/// An OPT 1.4 names no RM release, so a party of one, and the parties of the
+/// operator's first grant, state the release of the server's profile.
+#[tokio::test]
+async fn a_new_party_of_no_stated_release_states_the_profiles() {
+    use ferroehr::config::profile::SpecProfile;
+    use ferroehr::party_binding::grants::bootstrap::{ClientGrant, GrantElement};
+    use ferroehr::party_binding::grants::operation::{GrantCeiling, Operation};
+    for (profile, release) in [
+        (SpecProfile::Stable, "1.1.0"),
+        (SpecProfile::Development, "1.2.0"),
+    ] {
+        let (db, svc) = crate::fixtures::service().await;
+        let svc = svc
+            .with_spec_profile(profile)
+            .with_grant_ceiling(GrantCeiling::new(Operation::ALL));
+        svc.template_adl14_upload(include_str!(
+            "../../../../corpus/fixtures/opt/valid/person.v2.opt"
+        ))
+        .await
+        .expect("uploads");
+        let body = svc
+            .mapped_party_body(None, "Person.v2", &[])
+            .await
+            .expect("the body maps");
+        let stated = body.pointer("/archetype_details/rm_version");
+        assert_eq!(stated, Some(&Value::from(release)), "{body}");
+
+        svc.grant_client(&ClientGrant {
+            issuer: "https://as.example".to_owned(),
+            client_id: "provisioning".to_owned(),
+            operation: Operation::ScimProvision,
+            elements: [
+                ("binding_issuer", "urn:example:login"),
+                ("token_scope", "ferroehr/scim"),
+            ]
+            .map(|(code, text)| GrantElement::Text {
+                code: code.to_owned(),
+                text: text.to_owned(),
+            })
+            .into(),
+        })
+        .await
+        .expect("the grant commits");
+        let stated: Vec<Option<String>> = sqlx::query_scalar(
+            "SELECT DISTINCT COALESCE(rm_version, data #>> '{archetype_details,rm_version}') \
+             FROM party.node WHERE rm_type IN ('AGENT', 'ROLE')",
+        )
+        .fetch_all(&db.pool())
+        .await
+        .expect("the releases read");
+        assert_eq!(stated, [Some(release.to_owned())], "the AGENT and its ROLE");
+    }
 }
 
 #[tokio::test]

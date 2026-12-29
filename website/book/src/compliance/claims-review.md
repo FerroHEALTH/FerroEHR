@@ -1,7 +1,9 @@
 # Claims review
 
-Every public text about FerroEHR is read, once per release, against EHDS
-Art. 28 (Regulation (EU) 2025/327). The article reads: "In the information
+Every public text about FerroEHR is to be read, once per release, against EHDS
+Art. 28 (Regulation (EU) 2025/327). No release from 6.0.0-rc13 on had a full
+reading: each review since states its extent, and the reviews up to 6.0.0-rc12 state
+none. The article reads: "In the information
 sheet, instructions for use or other information accompanying EHR systems, and
 in the advertising of EHR systems, it shall be prohibited to use text, names,
 trademarks, pictures and figurative or other signs that may mislead the
@@ -28,8 +30,8 @@ measure for point (c) is the [intended-purpose statement](intended-purpose.md).
 > ([EUR-Lex](https://eur-lex.europa.eu/eli/reg/2025/327/oj)). Art. 28 takes
 > "professional user" from Article 3, point (8), of Regulation (EU) 2018/1807,
 > which the repository does not carry, so these pages do not restate that
-> definition. A text that passes this review has been read against Art. 28 by
-> the manufacturer; no authority has examined it.
+> definition. The manufacturer has read against Art. 28 the texts a review names
+> as read, and no others; no authority has examined any.
 
 ## What is reviewed, and how
 
@@ -56,6 +58,11 @@ fixed in the same change as the review. Measured numbers are never typed into
 a text: the conformance and performance figures come from generators over the
 committed run records, and a CI check fails a page whose numbers disagree
 with them.
+
+A review opens with its extent, "full" or "partial". It is full only when every
+text above was read for that release, whole. A partial review names what was
+read, what was only searched and what was not read, and the README badge says
+"partial".
 
 ## The review of 2026-10-06
 
@@ -1914,6 +1921,12 @@ The facts added since 6.0.0-rc11, checked in every text in scope:
 
 ## The review of 2026-12-23, for 6.0.0-rc13
 
+**Extent:** partial. Corrected on 2026-12-28, after the release: the texts in scope were not read for this release, and nothing below shows that they were. "Checked in every text in scope" and "every other text in scope makes no claim these changes affect" say more than was done.
+
+- **Read, in part:** one section of [access control](../access-control.md), some 30 lines of [patients](../viewer/patients.md), and the changed lines since 6.0.0-rc12 of [audit integrity](../audit-integrity.md), [terminology](../beyond-core/terminology.md), [content negotiation](../using-the-api/content-negotiation.md), [SMART App Launch](../smart-app-launch.md), [templates and validation](../templates-validation.md), [the viewer](../viewer/index.md), [parties](../viewer/parties.md), [the access policy](../viewer/access.md) and [the audit trail](../viewer/audit.md).
+- **Searched:** the care relationship and ITI-81 in the book; the v2 namespace and the ordinal in the [conformance](../conformance.md) page and the `README.md`; the sandbox beside a release in the book, the `README.md`, `SECURITY.md` and the landing page; the purpose of use in the viewer's and the compliance pages; the earlier version numbers.
+- **Not read:** the `README.md`, the landing page, `SECURITY.md`, the READMEs of the `openehr-*` crates, the image labels, the chart's description, the viewer's About section and footer, the pages of the public sandbox, and the rest of this book. No search is recorded behind the two statements that no text in scope described a doubling.
+
 Read on the release branch of the FerroEHR release candidate 6.0.0-rc13.
 The facts added since 6.0.0-rc12, checked in every text in scope:
 
@@ -1955,6 +1968,12 @@ The facts added since 6.0.0-rc12, checked in every text in scope:
 
 ## The review of 2026-12-23, for 6.0.0-rc14
 
+**Extent:** partial. Corrected on 2026-12-28, after the release: the texts in scope were not read for this release, and nothing below shows that they were. "Checked in every text in scope" and "every other text in scope makes no claim these changes affect" say more than was done.
+
+- **Read, changed lines alone:** the changes since 6.0.0-rc13 to [querying with AQL](../querying-aql.md) and [resource walkthroughs](../using-the-api/resources.md) for the lists of a record, and to the viewer's pages for the opening of a refused record.
+- **Searched:** LDAP in the book, the images, the deployment files and the server's source, and in no other text; the cohort, the contribution list, the item tags and the words for data left out in [access control](../access-control.md) and, for the lists, the compliance pages; the earlier version numbers.
+- **Not read:** the `README.md`, the landing page, `SECURITY.md`, the READMEs of the `openehr-*` crates, the image labels, the chart's description, the viewer's About section and footer, the pages of the public sandbox, and the rest of this book.
+
 Read on the release branch of the FerroEHR release candidate 6.0.0-rc14.
 6.0.0-rc13 was tagged and not published, so the review for it stands for
 everything it carried. The facts added since, checked in every text in scope:
@@ -1981,6 +2000,12 @@ everything it carried. The facts added since, checked in every text in scope:
 - The performance verdict of a release candidate is advisory.
 
 ## The review of 2026-12-23, for 6.0.0-rc15
+
+**Extent:** partial. Corrected on 2026-12-28, after the release: the texts in scope were not read for this release, and nothing below shows that they were. "Checked in every text in scope" and "every other text in scope makes no claim these changes affect" say more than was done.
+
+- **Read, in part:** two parts of [upgrades](../upgrades.md); "VERSION paths" of [querying with AQL](../querying-aql.md#version-paths); the lines added to [the access log](../viewer/access-log.md); and the start of what four of the changes since 6.0.0-rc14 wrote in the book.
+- **Searched:** the emergency access in [access control](../access-control.md); the access log's route in the book's first-level pages; TLS, telemetry, the proxy and the listener in [the viewer](../viewer/index.md); the earlier version numbers.
+- **Not read:** the viewer's pages on [templates](../viewer/templates.md), [archetypes](../viewer/archetypes.md), [the server](../viewer/server.md), [queries](../viewer/queries.md) and [retention](../viewer/retention.md), which the list below says describe their functions; the `README.md`, the landing page, `SECURITY.md`, the READMEs of the `openehr-*` crates, the image labels, the chart's description, the viewer's About section and footer, the pages of the public sandbox, and the rest of this book. No search is recorded behind the statement on the care roles of the sandbox.
 
 Read on the release branch of the FerroEHR release candidate 6.0.0-rc15.
 The facts added since 6.0.0-rc14, checked in every text in scope:
@@ -2017,6 +2042,7 @@ The facts added since 6.0.0-rc14, checked in every text in scope:
 - **Read, changed lines alone:** [upgrades](../upgrades.md), since 6.0.0-rc15.
 - **Searched:** the number of published crates and the versions of the logging component in this book, `SECURITY.md` and the architecture record; the earlier version numbers.
 - **Not read:** the rest of this book, the READMEs of the `openehr-*` crates, the viewer's About section and footer, and the pages of the public sandbox. Forty-three pages of this book changed since 6.0.0-rc15.
+- **Added on 2026-12-28:** of the texts read whole, the release pull request shows corrections in the `README.md` and `SECURITY.md`; for the landing page, the labels and the chart this list is the only record.
 
 Read on the release branch of the FerroEHR release candidate 6.0.0-rc16.
 
@@ -2045,6 +2071,7 @@ Read on the release branch of the FerroEHR release candidate 6.0.0-rc16.
 - **Read whole:** the OCI labels of the three images and the Helm chart's description.
 - **Searched:** what this book, the `README.md`, `SECURITY.md` and the landing page say about recording every access, every read and every query; the earlier version numbers.
 - **Not read:** the unchanged rest of this book, the READMEs of the `openehr-*` crates, the viewer's About section and footer, and the pages of the public sandbox.
+- **Added on 2026-12-28:** the list of texts not read left out `SECURITY.md`, which was only searched, and the unchanged rest of the `README.md` and of the landing page.
 
 Read on the release branch of the FerroEHR release candidate 6.0.0-rc17.
 
@@ -2072,6 +2099,7 @@ Read on the release branch of the FerroEHR release candidate 6.0.0-rc17.
 - **Read, changed lines alone, since 6.0.0-rc17:** the pages on audit, upgrades, AQL and the compliance pages of this book.
 - **Searched:** what this book and the `README.md` say about queries that are recorded without whose data they read; the earlier version numbers.
 - **Not read:** the other changed pages, the unchanged rest of this book, the landing page, the READMEs of the `openehr-*` crates, the viewer's About section and footer, the labels of the images, and the pages of the public sandbox.
+- **Added on 2026-12-28:** the list of texts not read left out `SECURITY.md`, whose statement on the end of the 5.x line this release changed, the `README.md`, which was only searched, and the Helm chart's description.
 
 Read on the release branch of the FerroEHR release candidate 6.0.0-rc18.
 
@@ -2090,3 +2118,49 @@ Read on the release branch of the FerroEHR release candidate 6.0.0-rc18.
 - The texts named above as not read, and the pages of the FerroHEALTH book about the EHR system.
 - The public sandbox serves 6.0.0-rc17 until this candidate is rolled onto it by hand after its release (`deploy/hosted/README.md`, #6717).
 - The performance verdict of a release candidate is advisory.
+
+## The review of 2026-12-28, for 6.0.0-rc19
+
+**Extent:** partial. Not every text in scope was read for this release.
+
+- **Read whole:** the `README.md`, the landing page, and the first seven of the 129 pages in this book's table of contents, in its order: [Introduction](../introduction.md), [Getting started](../getting-started.md), [Your first integration](../tutorials/first-integration.md), [Try it in Codespaces](../installation/codespaces.md), [Using the API](../using-the-api/index.md), [Resource walkthroughs](../using-the-api/resources.md) and [Querying with AQL](../querying-aql.md).
+- **Held against the code or a committed file:** each claim changed below, the routes the server publishes, and the counts of the sandbox's data. Of the other claims in these texts a part was looked up, and the rest was read against what the pages say of each other.
+- **Not read:** the other 122 pages, from [Templates & validation](../templates-validation.md) on, `SECURITY.md`, the READMEs of the eleven `openehr-*` crates, the labels of the three images, the Helm chart's description, the viewer's About section and footer, and the pages of the public sandbox.
+
+Read on `main` at `f946c52d9c`, before the candidate was cut. What changes after that commit is not in it.
+
+### Changed on 2026-12-28, for 6.0.0-rc19
+
+- **The viewer beside other systems:** the landing page called the viewer a web UI for any ITS-REST 1.1.0 CDR. It uses FerroEHR's own routes as well, and its page describes it for FerroEHR alone. The landing page now says so and no longer lists a terminology page.
+- **What goes over the openEHR REST API:** the landing page said that every service does. The access policy, the messages and the archetype library, among others, have routes of FerroEHR's own.
+- **What is kept:** the landing page called the version history indelible, and the introduction said that every version is kept. An administrator can erase a record, and both now allow for it.
+- **The release the landing page names:** it said "released" beside the version of `main` and led to the latest full release, which is another one while a candidate is out. It now leads to the list of releases.
+- **What the quickstart starts:** Getting started named two services, and the landing page the server and PostgreSQL. The patient index FerroPIX, its database and a test token issuer start too.
+- **The viewer of the quickstart:** the `README.md` and Getting started gave a command that does not start it, since it needs a key first. Both now lead to that step. In a Codespace the start script now makes the key.
+- **The public status document:** Getting started said that it names the licence in force. That is on `GET /management/status`.
+- **The sandbox:** the Codespaces page said that it always runs the latest release; it runs the candidates of 6.0.0. The page counted a handful of EHRs where there are 24. Getting started counted 233 ADL 2 archetypes, where the seed loads more, and said that the representative's login reads the access log, which the server refuses it (#8555).
+- **The Codespace:** its page said that it runs the published release images. On `main` it runs the images built from `main`.
+- **AQL on other systems:** the AQL page said that the same query runs unchanged on any conformant openEHR system. That holds for no query that uses FerroEHR's own additions, and where AQL is silent another system may answer differently. A remark that many CDRs cannot query the version history had nothing to show it, and is gone.
+- **What AQL answers:** the page said that a refusal means you never get a silently incorrect answer, which no test can show. It said in one place that a query past the row ceiling is refused and in another that it stops there; it is refused. A list of a party answers a row per element, no longer an array. A stored query is deleted by a command, not over the API. The measured cohort query names no index of the storage of today.
+- **The resource page:** the write of `EHR_ACCESS` stood under `EHR_STATUS`, and a configuration key was misspelt.
+- **This page:** it said that every public text is read once per release. The reviews for 6.0.0-rc13, 6.0.0-rc14 and 6.0.0-rc15 said so too, where the texts had not been read; each now states its extent. Those for 6.0.0-rc17 and 6.0.0-rc18 left texts out of their lists of what was not read.
+
+### Read and kept on 2026-12-28, for 6.0.0-rc19
+
+- The conformance numbers of the landing page, which a generator reads from the committed record.
+- The limit of the access log in the `README.md` and the AQL page.
+- The versions of the specifications: the `README.md` and the introduction name the development versions FerroEHR builds on, the landing page the released ones the committed record measures.
+
+### Left open on 2026-12-28, for 6.0.0-rc19
+
+- The texts named above as not read.
+- The [control matrix](control-matrix.md) lists access logging for reads and queries as shipped (#3156), without the limit of the access log, since its rows are made from the tracker.
+- The viewer's own page of the access log says "Every access to every record", without that limit.
+- The performance verdict of a release candidate is advisory.
+
+### Added on 2026-12-29, for 6.0.0-rc19
+
+- **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), [upgrades](../upgrades.md), the chart README and [verifying releases](../verifying-releases.md) name image 6.0.0-rc19.
+- **Read, changed lines alone:** what the security repairs of this release changed in the pages on access control, SMART scopes, messages, the patient index, upgrades and the administration of the store, after the commit named above. What these pages say of a rule on data, that it holds for each version, was not so for every version until 6.0.0-rc18, and the [advisory](https://github.com/FerroHEALTH/FerroEHR/security/advisories/GHSA-4jfr-xcw5-q2j3) says where.
+- **Not read:** what else changed after that commit.
+- The public sandbox serves 6.0.0-rc18 until this candidate is rolled onto it by hand after its release (`deploy/hosted/README.md`, #6717).

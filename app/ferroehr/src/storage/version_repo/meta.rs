@@ -20,7 +20,7 @@
 
 use serde_json::Value;
 use sqlx::postgres::PgRow;
-use sqlx::{PgPool, Row};
+use sqlx::{PgConnection, PgPool, Row};
 
 use crate::db::acquire::acquire;
 use crate::ids::{EhrId, VoId};
@@ -37,7 +37,7 @@ pub const ALL_VERSION_META_SQL: &str = concat!(
     "SELECT v.ehr_id, v.kind, v.sys_version, v.trunk_version, v.branch_number, ",
     "v.branch_version, v.creating_system_id, v.lifecycle_state, ",
     "a.system_id, a.change_type, a.description, a.committer, a.attestation, ",
-    "a.time_committed, att.attestations, ",
+    "a.time_committed, a.change_type_text, att.attestations, ",
     "h.restricted_at IS NOT NULL AS restricted ",
     "FROM version v JOIN vo_head h ON h.vo_id = v.vo_id ",
     audit_of_version!(),
@@ -83,6 +83,8 @@ pub struct VersionMeta {
     pub audit_system_id: String,
     /// The version audit's numeric `audit_change_type` group code.
     pub audit_change_type: String,
+    /// The text stated beside it, where it is not openEHR's rubric.
+    pub audit_change_type_text: Option<String>,
     /// The canonical `DV_TEXT` fragment of the version audit's description,
     /// when the committer supplied one.
     pub audit_description: Option<Value>,
@@ -129,6 +131,7 @@ pub async fn all_version_meta(
                 lifecycle_state: row.try_get("lifecycle_state")?,
                 audit_system_id: row.try_get("system_id")?,
                 audit_change_type: row.try_get("change_type")?,
+                audit_change_type_text: row.try_get("change_type_text")?,
                 audit_description: row.try_get("description")?,
                 audit_committer: row.try_get("committer")?,
                 audit_attestation: row.try_get("attestation")?,
@@ -226,38 +229,64 @@ pub async fn commit_bounds(
         .map(|(c, m)| (c.to_jiff(), m.to_jiff(), restricted)))
 }
 
-/// The stored `template_id` of one version of an object — the
-/// latest version when `tree` is `None`, else the addressed `VERSION_TREE_ID`.
+/// Which version of an object [`template_id_of`] reads.
+#[derive(Debug, Clone, Copy)]
+pub enum Which<'a> {
+    /// The latest one.
+    Latest,
+    /// The one of the highest number on the trunk.
+    TrunkTip,
+    /// The one at this place of its version tree, made by this system. Two
+    /// systems may each hold a branch of one number (RM common master06
+    /// §Distributed Versioning); without a system any of them is read, which
+    /// names one version on the trunk alone.
+    At((i32, i32, i32), Option<&'a str>),
+}
+
+/// The stored `template_id` of the version `which` of an object.
 ///
-/// Outer `None`: no such version; inner `None`: the version carries no template
-/// (non-COMPOSITION).
+/// A draft that states none has the last one stated before it. Outer `None`: no
+/// such version; inner `None`: a logical delete, or no template was ever stated.
 ///
 /// # Errors
 /// Returns [`StorageError::Database`] on a driver failure.
 pub async fn template_id_of(
-    pool: &PgPool,
+    conn: &mut PgConnection,
     vo_id: VoId,
-    tree: Option<(i32, i32, i32)>,
+    which: Which<'_>,
 ) -> Result<Option<Option<String>>, StorageError> {
-    const BY_TREE_SQL: &str = "SELECT template_id FROM version WHERE vo_id = $1 \
-                               AND trunk_version = $2 AND branch_number = $3 \
-                               AND branch_version = $4";
-    const CURRENT_SQL: &str = "SELECT version.template_id FROM version \
-                               JOIN vo_head h ON h.vo_id = version.vo_id AND h.trunk_head_sys_version = version.sys_version \
-                               WHERE version.vo_id = $1";
-    if let Some((trunk, branch, branch_version)) = tree {
-        return Ok(sqlx::query_scalar(BY_TREE_SQL)
+    macro_rules! template_sql {
+        ($tail:literal) => {
+            concat!(
+                "SELECT CASE WHEN c.body IS NOT NULL THEN ",
+                stated_template!(),
+                " END FROM version c ",
+                $tail
+            )
+        };
+    }
+    const BY_TREE_SQL: &str = template_sql!(
+        "WHERE c.vo_id = $1 AND c.trunk_version = $2 AND c.branch_number = $3 \
+         AND c.branch_version = $4 AND ($5::text IS NULL OR lower(c.creating_system_id) = lower($5))"
+    );
+    const TRUNK_SQL: &str = template_sql!(
+        "WHERE c.vo_id = $1 AND c.branch_number = 0 ORDER BY c.trunk_version DESC LIMIT 1"
+    );
+    const CURRENT_SQL: &str = template_sql!(
+        "JOIN vo_head h ON h.vo_id = c.vo_id AND h.trunk_head_sys_version = c.sys_version \
+         WHERE c.vo_id = $1"
+    );
+    let query = match which {
+        Which::Latest => sqlx::query_scalar(CURRENT_SQL).bind(vo_id),
+        Which::TrunkTip => sqlx::query_scalar(TRUNK_SQL).bind(vo_id),
+        Which::At((trunk, branch, branch_version), system) => sqlx::query_scalar(BY_TREE_SQL)
             .bind(vo_id)
             .bind(trunk)
             .bind(branch)
             .bind(branch_version)
-            .fetch_optional(&mut *acquire(pool).await?)
-            .await?);
-    }
-    Ok(sqlx::query_scalar(CURRENT_SQL)
-        .bind(vo_id)
-        .fetch_optional(&mut *acquire(pool).await?)
-        .await?)
+            .bind(system),
+    };
+    Ok(query.fetch_optional(conn).await?)
 }
 
 // ── existence / kind / ownership ──────────────────────────────────────────────
@@ -304,6 +333,23 @@ pub async fn object_kinds(
     rows.iter()
         .map(|r| Ok((r.try_get("vo_id")?, r.try_get("kind")?)))
         .collect::<Result<_, StorageError>>()
+}
+
+/// The owning EHR of each object of `vo_ids` the store holds; `None` for a
+/// demographic object.
+///
+/// # Errors
+/// Returns [`StorageError::Database`] on a driver failure.
+pub async fn object_owners(
+    conn: &mut PgConnection,
+    vo_ids: &[VoId],
+) -> Result<Vec<(VoId, Option<EhrId>)>, StorageError> {
+    Ok(
+        sqlx::query_as("SELECT vo_id, ehr_id FROM vo_head WHERE vo_id = ANY($1)")
+            .bind(vo_ids)
+            .fetch_all(conn)
+            .await?,
+    )
 }
 
 /// A versioned object's owning EHR, its RM kind and whether it is under a
@@ -377,7 +423,7 @@ pub struct CurrentVoRow {
 /// # Errors
 /// Returns [`StorageError::Database`] on a driver failure.
 pub async fn current_vo(
-    conn: &mut sqlx::PgConnection,
+    conn: &mut PgConnection,
     ehr_id: EhrId,
     kind: &str,
 ) -> Result<Option<CurrentVoRow>, StorageError> {

@@ -31,6 +31,7 @@ use super::coerce::coerce_rhs;
 use super::expr::{binoper, col, iden};
 use super::pair::{At, compare_paths};
 use super::partner::by_class;
+use super::stated::Read;
 use super::{Builder, ValueMode};
 
 /// Where [`bind_head`] puts the head row.
@@ -64,12 +65,12 @@ pub(super) fn head_alias(version_alias: &str) -> std::borrow::Cow<'static, str> 
 pub(super) fn bind_head(
     q: &mut SelectStatement,
     version_alias: &str,
-    latest: bool,
+    read: &Read,
     gates: super::gates::Gates<'_>,
     placement: HeadPlacement,
 ) -> std::borrow::Cow<'static, str> {
     let h = head_alias(version_alias);
-    let cond = head_cond(&h, version_alias, latest, gates);
+    let cond = head_cond(&h, version_alias, read, gates);
     match placement {
         HeadPlacement::Join => {
             q.join_as(JoinType::Join, VoHead::Table, iden(&h), cond);
@@ -90,25 +91,25 @@ pub(super) fn bind_head(
 pub(super) fn bind_named_head(
     q: &mut SelectStatement,
     version_alias: &str,
-    latest: bool,
+    read: &Read,
     gates: super::gates::Gates<'_>,
     rows: &str,
 ) {
     let h = head_alias(version_alias);
-    let cond = head_cond(&h, version_alias, latest, gates.of_named_rows());
+    let cond = head_cond(&h, version_alias, read, gates.of_named_rows());
     q.join_as(JoinType::Join, iden(rows), iden(&h), cond);
 }
 
 /// The join condition of the head row `h` of the version row
 /// `version_alias` ([`bind_head`]).
-fn head_cond(h: &str, version_alias: &str, latest: bool, gates: super::gates::Gates<'_>) -> Expr {
+fn head_cond(h: &str, version_alias: &str, read: &Read, gates: super::gates::Gates<'_>) -> Expr {
     let mut cond = col(h, VoHead::VoId)
         .eq(col(version_alias, VersionRow::VoId))
         .and(col(h, VoHead::RestrictedAt).is_null());
-    for predicate in gates.on_head(h, (!latest).then_some(version_alias)) {
+    for predicate in gates.on_head(h, read) {
         cond = cond.and(predicate);
     }
-    if latest {
+    if !matches!(read, Read::Version(_)) {
         cond = cond.and(
             col(version_alias, VersionRow::SysVersion).eq(col(h, VoHead::TrunkHeadSysVersion)),
         );
@@ -124,7 +125,9 @@ fn head_cond(h: &str, version_alias: &str, latest: bool, gates: super::gates::Ga
 pub(super) fn node_key(voa: &str, scope: &VersionScope) -> Expr {
     match scope {
         VersionScope::Latest => col(&head_alias(voa), VoHead::TrunkHeadContentKey),
-        VersionScope::All | VersionScope::Predicate(_) => col(voa, VersionRow::ContentKey),
+        VersionScope::All | VersionScope::Predicate(_) | VersionScope::OfFolder => {
+            col(voa, VersionRow::ContentKey)
+        }
     }
 }
 
@@ -132,15 +135,18 @@ pub(super) fn node_key(voa: &str, scope: &VersionScope) -> Expr {
 /// from its head row by primary key, under `LATEST_VERSION`; `None` under any
 /// other scope, where every version sharing the tree is an answer row.
 pub(super) fn trunk_head_version(scope: &VersionScope, voa: &str, vo_id: Expr) -> Option<Expr> {
-    if !matches!(scope, VersionScope::Latest) {
-        return None;
-    }
+    matches!(scope, VersionScope::Latest).then(|| is_trunk_head(voa, vo_id))
+}
+
+/// The version row `voa` is the latest version of the object `vo_id` names, read
+/// from its head row by primary key.
+pub(super) fn is_trunk_head(voa: &str, vo_id: Expr) -> Expr {
     let h = head_alias(&format!("{voa}_pin"));
     let mut sub = Query::select();
     sub.column((iden(&h), VoHead::TrunkHeadSysVersion))
         .from_as(VoHead::Table, iden(&h))
         .and_where(col(&h, VoHead::VoId).eq(vo_id));
-    Some(col(voa, VersionRow::SysVersion).eq(Expr::SubQuery(None, Box::new(sub.into()))))
+    col(voa, VersionRow::SysVersion).eq(Expr::SubQuery(None, Box::new(sub.into())))
 }
 
 impl Builder<'_> {
@@ -182,8 +188,15 @@ impl Builder<'_> {
     }
 
     /// Binds the head row of the version row `voa` and the predicates its
-    /// VERSION scope selects.
-    pub(super) fn push_scope(&mut self, voa: &str, scope: &VersionScope) -> Result<(), AqlError> {
+    /// VERSION scope selects; `deleted` says that the source answers a version
+    /// with no content too.
+    pub(super) fn push_scope(
+        &mut self,
+        voa: &str,
+        scope: &VersionScope,
+        deleted: bool,
+    ) -> Result<(), AqlError> {
+        let read = Read::of(scope, voa, deleted);
         let placement = match (
             self.streaming,
             self.joined_heads.contains(&*head_alias(voa)),
@@ -200,31 +213,23 @@ impl Builder<'_> {
             })
             .flatten();
         if let Some(rows) = named {
-            let latest = matches!(scope, VersionScope::Latest);
-            bind_named_head(&mut self.q, voa, latest, self.gates, rows);
+            bind_named_head(&mut self.q, voa, &read, self.gates, rows);
             if let VersionScope::Predicate(p) = scope {
                 let test = self.version_test(voa, p)?;
                 self.q.and_where(test);
             }
             return Ok(());
         }
-        match scope {
-            VersionScope::Latest => {
-                // LATEST_VERSION = the version added last, on the trunk or a branch
-                // (QUERY master03 §Version predicate; RM common latest_version).
-                bind_head(&mut self.q, voa, true, self.gates, placement);
-            }
-            VersionScope::All => {
-                bind_head(&mut self.q, voa, false, self.gates, placement);
-            }
-            // QUERY master03 §Standard predicate: the version predicate keeps
-            // its operator, so a `time_committed` bound filters the versions by
-            // their commit time like every other version attribute.
-            VersionScope::Predicate(p) => {
-                bind_head(&mut self.q, voa, false, self.gates, placement);
-                let test = self.version_test(voa, p)?;
-                self.q.and_where(test);
-            }
+        // LATEST_VERSION = the version added last, on the trunk or a branch
+        // (QUERY master03 §Version predicate; RM common latest_version).
+        // Which version `OfFolder` reads, the edge to the folder above says.
+        bind_head(&mut self.q, voa, &read, self.gates, placement);
+        // QUERY master03 §Standard predicate: the version predicate keeps
+        // its operator, so a `time_committed` bound filters the versions by
+        // their commit time like every other version attribute.
+        if let VersionScope::Predicate(p) = scope {
+            let test = self.version_test(voa, p)?;
+            self.q.and_where(test);
         }
         Ok(())
     }

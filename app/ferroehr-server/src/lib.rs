@@ -37,6 +37,7 @@ use ferroehr::telemetry::build_info::BuildInfo;
 use ferroehr::usage_report::product::{self, FerroEhr};
 use ferroehr::usage_report::store::PgStore;
 use ferroehr::versioning::signature::signer::Signer;
+use ferroehr_rest::booting::Booting;
 use ferroehr_rest::config::AppConfig;
 use ferroehr_rest::extensions::access::authz::AuthzHandle;
 use ferroehr_rest::extensions::management::{LogFilter, Observability};
@@ -73,6 +74,7 @@ mod pools;
 pub mod process;
 pub mod recovery;
 mod usage_report_cmd;
+pub mod withdrawals;
 
 /// How long the audit chainer and forwarders get to stop on shutdown; what
 /// they leave waits in the store for the next run.
@@ -755,6 +757,12 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     // The support statement at boot, and a WARN at boot and daily once the
     // period has ended (CRA Art. 13(19)).
     let support_watch = tokio::spawn(ferroehr::support::watch(SupportPeriod::current()));
+    // The migrations and the steps that bring the store to this release run before the
+    // API is served, for as long as the store asks, and an orchestrator sees a live process.
+    let booting = Booting::listen(&config.server.shared)
+        .await
+        .context("listening while the server boots")?;
+    config_check::refuse_declared(&config)?;
     let pools = pools::connect(&config, pools::Opening::Serving).await?;
     let pool = pools.clinical.clone();
     // The partitioned parents' planner statistics, which autovacuum never
@@ -764,6 +772,8 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     // The declared deployment posture, over the clusters the pools actually
     // reached (#3226): `production` refuses here, `sandbox` says what is open.
     let deployment = evaluate_deployment(&config, &pools).await?;
+    // Nothing reads the record before a restored database is told apart (#8361).
+    let withdrawals = withdrawals::admitted(&config, &pools).await?;
 
     // The database's own subject-shape guard follows the declared namespaces
     // (#3241): stamped by the runtime role on every boot, read by the trigger.
@@ -901,6 +911,7 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     let upkeep = service.spawn_upkeep();
     let fence_copier = service.spawn_fence_copier();
     pmir::start(&service, &config, &mut indicators).context("starting the PMIR consumer")?;
+    indicators.extend(withdrawals.as_ref().map(withdrawals::health));
     let listener_sessions = policy::listen(&service, &config, config.pix.is_some()).await?;
     tracing::info!(
         budget = config.database.connection_budget,
@@ -981,14 +992,14 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
         &config.audit,
         &observability.management,
     );
-    let drained = Box::pin(ferroehr_rest::serve_full(
-        app_config,
-        service,
-        authz,
-        observability,
-    ))
-    .await
-    .context("serving ferroehr-rest")?;
+    booting
+        .finish()
+        .await
+        .context("closing the listener of the boot")?;
+    let serving = ferroehr_rest::serve_full(app_config, service, authz, observability);
+    let drained = withdrawals::beside(withdrawals, Box::pin(serving))
+        .await
+        .context("serving ferroehr-rest")?;
     tracing::info!(?drained, "the listeners drained");
     instances::leave(&instances).await;
 

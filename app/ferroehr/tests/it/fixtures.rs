@@ -137,6 +137,7 @@ impl<T> Envelope<T> for WriteRequest<T> {
             audit: Some(version.commit_audit),
             lifecycle_state: Some(version.lifecycle_state.defining_code.code_string)
                 .filter(|code| !code.is_empty()),
+            lifecycle_text: None,
             signature: version.signature,
             attestations: version.attestations.unwrap_or_default(),
             preceding: version.preceding_version_uid,

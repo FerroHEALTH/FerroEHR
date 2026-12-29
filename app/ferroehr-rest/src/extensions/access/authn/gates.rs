@@ -13,6 +13,7 @@ use axum::extract::{MatchedPath, OriginalUri, Request};
 use axum::response::{IntoResponse, Response};
 use ferroehr::party_binding::grants::capabilities::Capabilities;
 use ferroehr::party_binding::grants::operation::Operation;
+use ferrohealth_smart::guard::Requirement;
 use http::header;
 use openehr_its::rest::runtime::ApiError;
 
@@ -37,7 +38,8 @@ use ferroehr::telemetry::stage::{self, Stage};
 /// the record's person and whoever represents them (EHDS Art. 3 and 4(2)),
 /// whom the access evaluator confines to the one EHR
 /// ([`crate::extensions::access::delay::acts_for_the_person`],
-/// [`crate::extensions::access::caller::bound_person_alone`]). The read-only
+/// [`crate::extensions::access::caller::bound_person_alone`]), but for a write
+/// of a shared definition, which is no part of a record. The read-only
 /// role is refused every write. Both denials are a `403` attributed to the
 /// caller; it runs before the handler, so it says nothing about a record or a
 /// party the request names. No openEHR spec governs role semantics: our own design.
@@ -58,8 +60,15 @@ pub(super) fn rbac_refusal(
             .access
             .caller()
             .is_some_and(|caller| crate::smart::holds_only_system_scopes(&caller.openehr_scopes()));
-    let person = crate::extensions::access::delay::acts_for_the_person(principal)
-        || crate::extensions::access::caller::bound_person_alone(principal);
+    let writes_a_definition = || {
+        matches!(
+            layer.smart.need(req.method(), matched.as_deref(), route(req).1.path()),
+            Need::Now(requirement) if crate::smart::routes::writes_a_definition(&requirement)
+        )
+    };
+    let person = (crate::extensions::access::delay::acts_for_the_person(principal)
+        || crate::extensions::access::caller::bound_person_alone(principal))
+        && !writes_a_definition();
     let gated = if (backend || person) && class == OperationClass::Clinical {
         RbacDecision::Allow
     } else {
@@ -132,6 +141,14 @@ pub(super) fn smart_refusal(
     );
     resp.extensions_mut().insert(Arc::new(principal.clone()));
     Some(resp)
+}
+
+/// Whether the running request of `principal` reaches the parties of the
+/// demographic store, as [`smart_refusal`] admits it to the DEMOGRAPHIC API: a
+/// client the CDR grants `access_demographic`, or a caller who meets `product`.
+pub(crate) fn reaches_parties(product: &Requirement, principal: &Principal) -> bool {
+    super::grants::client_holds(&Capabilities::current(), Operation::AccessDemographic)
+        || crate::smart::routes::check(product, principal).is_ok()
 }
 
 /// Whether `principal` is the patient themself on a credential naming the

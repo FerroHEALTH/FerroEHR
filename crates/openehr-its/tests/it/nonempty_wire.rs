@@ -428,83 +428,95 @@ fn a_present_but_empty_optional_nonempty_list_refuses_at_parse() {
     .expect("absent mappings is legal (0..1)");
 }
 
-/// `FOLDER.folders` is `0..1` with no invariant in the RM, but ITS-JSON
-/// `components/RM/Release-1.1.0/Common/FOLDER.json` gives the array
-/// `minItems: 1`: a present-but-empty `folders` refuses at parse, at the root
-/// and nested, the schema refuses the same body, and an absent one reads.
+/// `FOLDER.folders`, `HISTORY.events` and `ACTOR.languages` are lists of
+/// `0..*` with no non-empty invariant in RM 1.2.0, so its reader takes `[]` at
+/// any depth and writes no member (ITS-REST `overview/Resources.md` §JSON
+/// Format: an empty list "SHOULD be absent"). ITS-JSON publishes its
+/// `minItems: 1` for RM 1.1.0 and earlier, and the reader of RM 1.1.0 refuses
+/// what that schema refuses.
 #[test]
-fn a_present_but_empty_folder_list_refuses_at_parse() {
-    use openehr_rm::prelude::Folder;
-    let leaf = json!({
-        "_type": "FOLDER",
-        "archetype_node_id": "at0001",
-        "name": { "_type": "DV_TEXT", "value": "leaf" }
-    });
-    from_canonical_json::<Folder>(&leaf.to_string()).expect("absent folders is legal (0..1)");
+fn an_empty_list_without_an_invariant_is_read_as_its_release_has_it() {
+    use openehr_rm::{v1_1, v1_2};
+    type NewHistory = v1_2::data_structures::history::history::History<
+        v1_2::data_structures::item_structure::item_structure::ItemStructure,
+    >;
+    type OldHistory = v1_1::data_structures::history::history::History<
+        v1_1::data_structures::item_structure::item_structure::ItemStructure,
+    >;
+    type NewFolder = v1_2::common::directory::folder::Folder;
+    type OldFolder = v1_1::common::directory::folder::Folder;
+    type OldPerson = v1_1::demographic::person::Person;
+    type Reader = fn(&Value) -> Result<Value, String>;
 
-    let mut root_empty = leaf.clone();
-    root_empty["folders"] = json!([]);
-    let mut nested_empty = leaf.clone();
-    nested_empty["folders"] = json!([root_empty.clone()]);
-    for (label, body) in [("root", &root_empty), ("nested", &nested_empty)] {
-        let refused = from_canonical_json::<Folder>(&body.to_string())
-            .expect_err("an empty folders array is refused");
+    let named = |rm_type: &str| {
+        json!({ "_type": rm_type, "archetype_node_id": "at0001",
+            "name": { "_type": "DV_TEXT", "value": "named" } })
+    };
+    let with = |body: &Value, member: &str| {
+        let mut body = body.clone();
+        body[member] = json!([]);
+        body
+    };
+    let folder = named("FOLDER");
+    let mut nested = folder.clone();
+    nested["folders"] = json!([with(&folder, "folders")]);
+    let mut nested_plain = folder.clone();
+    nested_plain["folders"] = json!([folder]);
+    let mut history = named("HISTORY");
+    history["origin"] = json!({ "_type": "DV_DATE_TIME", "value": "2026-07-29T10:11:12Z" });
+    let person = person();
+
+    let cases: [(&str, Value, &Value, Reader, Reader); 4] = [
+        (
+            "folders",
+            with(&folder, "folders"),
+            &folder,
+            written::<NewFolder>,
+            written::<OldFolder>,
+        ),
+        (
+            "folders",
+            nested,
+            &nested_plain,
+            written::<NewFolder>,
+            written::<OldFolder>,
+        ),
+        (
+            "events",
+            with(&history, "events"),
+            &history,
+            written::<NewHistory>,
+            written::<OldHistory>,
+        ),
+        (
+            "languages",
+            with(&person, "languages"),
+            &person,
+            written::<Person>,
+            written::<OldPerson>,
+        ),
+    ];
+    for (member, empty, plain, new, old) in cases {
+        assert_eq!(new(&empty).as_ref(), Ok(plain), "RM 1.2.0 {member}");
+        let refused = old(&empty).expect_err("RM 1.1.0 refuses the empty list");
+        assert!(refused.contains(member), "{member}: {refused}");
+        old(plain).expect("an absent list reads in both");
         assert!(
-            refused.to_string().contains("folders"),
-            "{label}: {refused}"
-        );
-        assert!(
-            openehr_its::json::validate_canonical(body, openehr_its::json::SchemaRoot::EveryClass)
-                .is_err(),
-            "{label}: the ITS-JSON schema refuses the same body"
+            openehr_its::json::validate_canonical(
+                &empty,
+                openehr_its::json::SchemaRoot::EveryClass
+            )
+            .is_err(),
+            "{member}: the ITS-JSON schema of RM 1.1.0 refuses the same body"
         );
     }
 }
 
-/// `HISTORY.events` and `ACTOR.languages` carry no non-empty invariant the
-/// reader can type, but ITS-JSON (`Data_structures/HISTORY.json`,
-/// `Demographic/PERSON.json` and the other ACTORs) gives each array
-/// `minItems: 1`: a present-but-empty array refuses at parse, the schema
-/// refuses the same body, and an absent one reads.
-#[test]
-fn a_present_but_empty_events_or_languages_list_refuses_at_parse() {
-    use openehr_rm::prelude::History;
-    use openehr_rm::v1_2::data_structures::item_structure::item_structure::ItemStructure;
-    let history = json!({
-        "_type": "HISTORY",
-        "archetype_node_id": "at0001",
-        "name": { "_type": "DV_TEXT", "value": "history" },
-        "origin": { "_type": "DV_DATE_TIME", "value": "2026-07-29T10:11:12Z" }
-    });
-    from_canonical_json::<History<ItemStructure>>(&history.to_string())
-        .expect("absent events reads");
-    let mut empty_events = history;
-    empty_events["events"] = json!([]);
-
-    let person = person();
-    from_canonical_json::<Person>(&person.to_string()).expect("absent languages reads");
-    let mut empty_languages = person;
-    empty_languages["languages"] = json!([]);
-
-    let refusals = [
-        (
-            "events",
-            from_canonical_json::<History<ItemStructure>>(&empty_events.to_string()).map(drop),
-            &empty_events,
-        ),
-        (
-            "languages",
-            from_canonical_json::<Person>(&empty_languages.to_string()).map(drop),
-            &empty_languages,
-        ),
-    ];
-    for (member, decoded, body) in refusals {
-        let refused = decoded.expect_err("an empty array is refused");
-        assert!(refused.to_string().contains(member), "{member}: {refused}");
-        assert!(
-            openehr_its::json::validate_canonical(body, openehr_its::json::SchemaRoot::EveryClass)
-                .is_err(),
-            "{member}: the ITS-JSON schema refuses the same body"
-        );
-    }
+/// `body` read as a `T` and written again, or the refusal.
+fn written<T: serde::de::DeserializeOwned + serde::Serialize>(
+    body: &Value,
+) -> Result<Value, String> {
+    openehr_its::json::from_canonical_value::<T>(body)
+        .map(|read| openehr_its::json::to_canonical_value(&read))
+        .map_err(|e| e.to_string())
 }

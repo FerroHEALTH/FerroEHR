@@ -14,7 +14,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>FerroEHR: a pure-Rust openEHR Clinical Data Repository</title>
-  <meta name="description" content="FerroEHR is a pure-Rust openEHR Clinical Data Repository: ITS-REST 1.1.0, AQL 1.1 and PostgreSQL 19-native storage, shipped as a single self-contained binary, with its openEHR conformance measured and machine-verified.">
+  <meta name="description" content="FerroEHR is a pure-Rust openEHR Clinical Data Repository: ITS-REST 1.2.0 and AQL 1.2 (development, unreleased) and PostgreSQL 19-native storage, shipped as a single self-contained binary, with its openEHR conformance measured and machine-verified.">
   <link rel="canonical" href="https://ferroehr.eu/">
   <link rel="stylesheet" href="./style.css?v={{hash:style.css}}">
   <link rel="icon" href="./assets/brand/favicon.svg" type="image/svg+xml">
@@ -24,7 +24,7 @@
   <meta property="og:url" content="https://ferroehr.eu/">
   <meta property="og:site_name" content="FerroEHR">
   <meta property="og:title" content="FerroEHR: a pure-Rust openEHR Clinical Data Repository">
-  <meta property="og:description" content="openEHR conformance, measured: ITS-REST 1.1.0, AQL 1.1 and PostgreSQL 19, in one self-contained binary.">
+  <meta property="og:description" content="openEHR conformance, measured: ITS-REST 1.2.0 and AQL 1.2 (development, unreleased) and PostgreSQL 19, in one self-contained binary.">
   <meta property="og:image" content="https://ferroehr.eu/assets/social-card.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1280">
@@ -84,7 +84,7 @@
         "@type": "SoftwareSourceCode",
         "@id": "https://ferroehr.eu/#software",
         "name": "FerroEHR",
-        "description": "A pure-Rust openEHR Clinical Data Repository implementing ITS-REST 1.1.0 and AQL 1.1 on PostgreSQL 18 or 19, shipped as a single self-contained binary.",
+        "description": "A pure-Rust openEHR Clinical Data Repository implementing ITS-REST 1.2.0 and AQL 1.2 (development, unreleased) on PostgreSQL 18 or 19, shipped as a single self-contained binary.",
         "url": "https://ferroehr.eu/",
         "codeRepository": "https://github.com/FerroHEALTH/FerroEHR",
         "programmingLanguage": "Rust",
@@ -127,7 +127,7 @@
         <!-- The version is rendered from the root Cargo.toml when the site is
              built (scripts/site/build.sh), so it is always the release main
              carries. -->
-        <a class="status" href="https://github.com/FerroHEALTH/FerroEHR/releases/latest" rel="noopener">v{{version:ferroehr}} released</a>
+        <a class="status" href="https://github.com/FerroHEALTH/FerroEHR/releases" rel="noopener">v{{version:ferroehr}}, and every release</a>
         <h1>A pure-Rust openEHR Clinical Data Repository, with its conformance measured.</h1>
         <p class="sub">
           openEHR separates clinical knowledge from software: applications
@@ -155,14 +155,15 @@
           <h2>The openEHR platform services</h2>
           <p>
             Generated from the official machine-readable models, so a
-            specification update is a regeneration, and every service is
-            reached over the openEHR REST API.
+            specification update is a regeneration. The clinical services are
+            reached over the openEHR REST API, and what openEHR defines no
+            route for over FerroEHR's own.
           </p>
         </div>
         <div class="grid">
 
           <a class="card" href="./docs/latest/using-the-api/index.html">
-            <span class="tag">ITS-REST 1.1.0</span>
+            <span class="tag">ITS-REST 1.2.0, development</span>
             <h3>The REST API</h3>
             <p>
               EHR, EHR_STATUS, COMPOSITION, DIRECTORY, CONTRIBUTION, query,
@@ -172,7 +173,7 @@
           </a>
 
           <a class="card" href="./docs/latest/querying-aql.html">
-            <span class="tag">AQL 1.1</span>
+            <span class="tag">AQL 1.2, development</span>
             <h3>The AQL engine</h3>
             <p>
               Typed path analysis over a specification-generated Reference
@@ -185,8 +186,8 @@
             <span class="tag">PostgreSQL 19</span>
             <h3>Full versioning</h3>
             <p>
-              Contribution-atomic commits, indelible version history with
-              database-enforced non-overlap, logical delete, attestations and
+              Contribution-atomic commits, a version history no commit
+              overwrites, with database-enforced non-overlap, logical delete, attestations and
               per-version digital signatures.
             </p>
           </a>
@@ -256,10 +257,10 @@
           <span class="eyebrow">The viewer</span>
           <h2>See what the API serves</h2>
           <p>
-            <code>ferroehr-viewer</code> is a web UI for any ITS-REST 1.1.0
-            CDR. It goes through the public API and never the database, so
-            what you see is exactly what the API serves: queries, templates,
-            EHRs, parties, terminology and the audit log.
+            <code>ferroehr-viewer</code> is a web UI for FerroEHR. It goes
+            through the public API, FerroEHR's own routes included, and never
+            the database: patients, parties, queries, templates, the audit
+            trail and the access log.
           </p>
         </div>
         <figure class="shot">
@@ -292,8 +293,9 @@
             <h3>The quickstart</h3>
             <p>
               <code>docker-compose.yml</code> ships with every release:
-              <code>docker compose up</code> starts the server and PostgreSQL,
-              and the <code>viewer</code> profile adds the viewer.
+              <code>docker compose up</code> starts the server, PostgreSQL and
+              the patient index FerroPIX, and the <code>viewer</code> profile
+              adds the viewer.
             </p>
           </a>
 

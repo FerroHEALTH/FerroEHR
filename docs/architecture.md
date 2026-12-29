@@ -1,7 +1,7 @@
 # Architecture
 
 A pure-Rust, **openEHR-spec-conformant** Clinical Data Repository (CDR):
-ITS-REST 1.1.0 at the API, AQL 1.1 as the query language, greenfield
+ITS-REST 1.2.0 at the API, AQL 1.2 as the query language, greenfield
 PostgreSQL-19-native internals. Two layers:
 
 1. **The openEHR foundation (`openehr-*`) — generated from the official
@@ -309,6 +309,11 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   commit binds the id; a commit whose part it has not seen inserts it in the
   same statement (`ON CONFLICT DO SELECT`) and learns the id once another
   transaction committed the row. Our own design.
+- **The text beside a coded commit attribute** (`change_type_text` on the
+  audit's own row, `lifecycle_state_text` on the version) is stored only where
+  it is not openEHR's English rubric of the code, and is `NULL` otherwise. A
+  read serves it as committed, in the language it was written in (RM
+  `data_types`, `DV_CODED_TEXT`), and gives the rubric where it is `NULL`.
 - **The supporting relations** — `ehr`, `contribution` and `commit_audit`;
   `ehr_folder` and `item_tag`, which stand outside change control; the
   definition stores `template_ref`, `template_store`, `archetype_store`,
@@ -360,7 +365,7 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   must carry no attestation and hold no transaction, and where the access
   evaluator runs it must have judged the EHR. The write is judged on the request body
   and this replica's copies: the EHR's verdict at its settings revision, the
-  revisions the policy and definition copies were confirmed at, and the
+  policy and definition revisions the request pinned as it began, and the
   party copies the decision read. Its commit instant comes from this
   replica's clock. Its guarded statement then also requires the EHR's
   settings revision (`access_revision_of`) to be the one the verdict was
@@ -433,7 +438,7 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   reservation and the reverse-relationship index. There is no EHR guard:
   the version keys and the tip arbitrate, and a moved tip is judged again.
   Where the party domain shares the clinical database, the gate read selects
-  the policy and definition revisions through `clinical_door.policy_revisions()`
+  the policy and definition revisions from the view `clinical_door.policy_revisions`
   and the guarded statement requires them unchanged (#6252). The side-table settle follows in the same transaction as ordered
   statements (`party_binding::store::settle`): one statement deletes and
   retires every grant, caller fact, record subject, patient identifier,
@@ -739,7 +744,12 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   moves the token epoch, a sequence, and the statement reads the epoch once
   its shared hold is granted, so one that names ids of an older epoch is
   refused and sent again as text, with no row lock (#7721). A batch goes in by one plain insert with no database function
-  around it, the shared parts the writer knows stored left out;
+  around it, the shared parts the writer knows stored left out. At most
+  eight entries that bring nothing new, as an access to a record this server
+  wrote an entry about before, go in by a lean form of that statement
+  (`access_log::intake::lean`, #8471): it has none of the steps that store
+  parts, tokens and codings, probes each row an entry names by its key,
+  refuses what the store does not hold, and is then sent again whole;
   `[audit.store] gather_window`, at most 1 ms, lets more requests share one
   statement (#6242). A request whose entries span more than one EHR goes to
   a writer of its own, so a population batch never shares a statement with
@@ -890,6 +900,38 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   database together). Schema preparation runs per database: the `ext` set is
   applied by whichever domain reaches that database first, so two co-located
   domains share one `ext` and a relocated domain carries its own copy.
+- **The journal of withdrawals (`ferroehr::withdrawals`, `[recovery]`, #8361).** A
+  restore brings back what was withdrawn since the backup, so each such act is
+  also kept outside the database. The act notes the id of
+  its EHR or party in its own transaction and runs no statement more: the row of an erased
+  EHR in `ehr_deletion` is its note, the statement that commits a later version of a
+  party writes one in `withdrawal_note` unless the facts every binding and grant is
+  derived from (`party_binding::derive::Facts`) and the lifecycle state are as they
+  were (`storage::withdrawal_note::keeps_access`), so no kind of access is listed, and the trigger that
+  announces changed access settings notes them. Rarer acts have a trigger of their
+  own. Other commits cost nothing and nothing is notified. The copier
+  (`ferroehr-server::withdrawals`) asks each store once a second, takes the notes up
+  in `withdrawal`, one row for each object, and writes a numbered line of what the
+  object gives access to now (`withdrawals::access`) to
+  `journal_dir`, each naming the digest of the one before, its content sealed
+  with AES-256-GCM under `key_file`. No request waits for it. `withdrawal_head`
+  names the store's newest line: a journal that goes on after it means a restored
+  store, one that ends before it an older journal, another digest a second
+  database, and the server and the operator's commands work on none of them. A store
+  that holds records and keeps no journal, and one that keeps a journal
+  (`withdrawal_head.kept`) under a configuration without `[recovery]`, are refused too
+  until a person accepts it by name (`recovery accept-gap`). While none is kept no note
+  is written. `recovery replay --journal` notes the newest line of each object as owed in
+  one transaction, holds what the object gives access to against it, writes what differs
+  through the service function a request uses, and reads the store again: only an equal
+  one is done. No clock is asked. A person is given back no login and no role they were given since; their
+  relationships and the content of any other party come back as the line has them. An act that
+  was done on an object since the restore, or while no journal was kept, is left to a person in
+  every run. A newer line removes the content of the older ones, so
+  the journal holds no history of a person's choices, and lines go after
+  `keep_days`. While the journal cannot be written the clinical store refuses
+  the act (`FE361`, `503`); the party store never refuses to end an access. No
+  openEHR spec governs a restore: our own design.
 - **One checkout per pool per request.** Every REST request runs inside
   `db::acquire::request_scope`: the connection a request takes from a pool is
   kept between its statements and returns to the pool when the request
@@ -1169,6 +1211,9 @@ which is what makes an optional stage safe to disable:
    or the default of an EHR with no settings withholds it, and an event whose
    verdict depends on the data is published only when every object its
    contribution wrote is admitted (`extensions::outbox::judge`, #5587). The
+   read of the outbox rows selects the policy and definition revisions beside
+   them, and in the first run no event is judged on a copy behind those; a
+   second run is judged on the policy confirmed as it begins. The
    judgement of a contribution as a whole is our own design; no
    specification governs it.
    The commit of an `EHR_ACCESS` version also
@@ -2318,10 +2363,10 @@ copy confirmed at that revision. A read of a COMPOSITION or an EHR (the
 overlapped reads of #5959) makes no such read first: each statement that
 selects an EHR's settings revision selects the policy and definition revisions
 beside it from the view `request_revisions`, at the snapshot of the rows it
-reads (`policy_register::observed`). The read is decided and rendered on the
-copies as they stand, and its answer leaves only once they held the revisions
-its statements read, or, when no statement read them (a `400`), the revisions
-one indexed read then finds. Otherwise that run is dropped whole: its answer,
+reads (`policy_register::observed`). The request pins the revisions the copies
+were confirmed at before it takes one, and its answer leaves only when the
+pinned revisions hold those its statements read, or, when no statement read
+them (a `400`), those one indexed read then finds. Otherwise that run is dropped whole: its answer,
 its evaluator and its uncounted decisions go unused, so it leaves no access
 record, audit record or decision metric, and the read runs once more behind the
 up-front confirm, which never runs it again. `access_policy_reruns_total{op}`
@@ -2341,12 +2386,15 @@ records, and elsewhere the search reads them in a statement of their own. A part
 demographic query run on the party pool, whose schema holds no policy: where
 the two domains share one database, the party read's version read and the
 demographic query's read of the versions it served select the revisions
-through `clinical_door.policy_revisions()`, a `SECURITY DEFINER` function
-owned by the clinical schema's owner in a schema that holds nothing else,
-which returns the two counters and which the party roles may run; they still
-read no clinical table, and the boot gate refuses anything else in that
-schema and the function once it runs on the caller's `search_path` or as the
-caller. Where the party domain lives in a database of its own, such a read
+from `clinical_door.policy_revisions`, a view that reads with the rights of
+the clinical schema's owner (#8562), so the planner expands it and no
+statement runs nested, as it does in a `SECURITY DEFINER` function. It shows
+the two counters and nothing else, and the party roles hold `SELECT` on it;
+they still read no clinical table. The boot gate refuses any other relation
+in that schema, the view once it shows another column or reads anything but
+the two counters, and the view with `security_invoker`. The function
+`clinical_door.policy_revisions()` returns the same two counters and serves a
+replica of 6.0.0-rc18 or 6.0.0-rc19 during a rolling upgrade. Where the party domain lives in a database of its own, such a read
 reads them once after it ran. **Our own design**, the mirror of the party
 door below.
 
@@ -2603,8 +2651,10 @@ beside it. The `pmir_messages_refused` gauge
 and the `pmir_refused_messages` indicator (`DEGRADED` from `[pix]
 refused_degraded_at` on, never withdrawing readiness) count the refused
 messages. An identity is bound to the one `PERSON` that
-carries one of its announced identifiers. A redelivery is stored once. **Our
-own design:** all of it (PMIR §2:3.93.4.1.3 leaves the Consumer's handling to
+carries one of its announced identifiers and is of no other patient
+(`identity_feed::owner`); whose the other identifiers of one tied to nobody are,
+the Registry is asked first (`identity_feed::holders`, ITI-78). A redelivery is
+stored once. **Our own design:** all of it (PMIR §2:3.93.4.1.3 leaves the Consumer's handling to
 its capabilities), including acknowledging once stored rather than once
 applied, which reads §2:3.93.4.2.1's "fully processed" as durably accepted
 with its effect on resolution in force.
@@ -3166,7 +3216,7 @@ adapter (`ferroehr-rest`) calls directly:
 | `openehr-lang` | BMM/P_BMM object model | generated |
 | `openehr-its` | Canonical JSON/XML + ITS-REST contract + OPT 1.4/AOM2 archetype XML + runtimes + wire validation + gates | generated + hand-written |
 | `openehr-sdt` | Simplified Formats (`flat`: FLAT / STRUCTURED / Web Template) + RM-instance validation (`rm_instance`), over `openehr-its` | hand-written |
-| `openehr-query` | AQL 1.1 lexer + parser + AST | hand-written |
+| `openehr-query` | AQL 1.2 lexer + parser + AST | hand-written |
 | `openehr-adl` | ADL 2.4 engine: ADL2/cADL/ODIN parser, AOM2 validation, flattener, OPT2, ADL 1.4→2 conversion | hand-written |
 | `openehr-codegen` | BMM/XSD/OAS → Rust generator (+ `emit-rm-model`) | tooling |
 | `ferroehr-rest` | ITS-REST protocol adapter (axum) + auth + ATNA audit middleware; `access` module = RBAC and the access evaluator; calls the concrete `FerroEhrService` | application |

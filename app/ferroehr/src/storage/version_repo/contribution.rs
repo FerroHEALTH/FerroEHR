@@ -31,6 +31,8 @@ pub struct ContributionAudit {
     pub system_id: String,
     /// The numeric `audit_change_type` group code of the change set.
     pub change_type: String,
+    /// The text stated beside it, where it is not openEHR's rubric.
+    pub change_type_text: Option<String>,
     /// The canonical `DV_TEXT` fragment of `AUDIT_DETAILS.description`, when
     /// the committer supplied one.
     pub description: Option<Value>,
@@ -54,12 +56,13 @@ pub async fn contribution_audit(
     contribution_id: Uuid,
     ehr_id: Option<EhrId>,
 ) -> Result<Option<ContributionAudit>, StorageError> {
-    let Some(row) = sqlx::query(
-        "SELECT a.system_id, a.change_type, a.description, a.committer, a.attestation, \
-         a.time_committed \
-         FROM contribution c JOIN commit_audit a ON a.id = c.commit_audit_id \
-         WHERE c.id = $1 AND c.ehr_id IS NOT DISTINCT FROM $2",
-    )
+    let Some(row) = sqlx::query(concat!(
+        "SELECT a.system_id, ",
+        coded_column!("a.change_type"),
+        " AS change_type, a.description, a.committer, a.attestation, a.time_committed \
+             FROM contribution c JOIN commit_audit a ON a.id = c.commit_audit_id \
+             WHERE c.id = $1 AND c.ehr_id IS NOT DISTINCT FROM $2"
+    ))
     .bind(contribution_id)
     .bind(ehr_id)
     .fetch_optional(&mut *acquire(pool).await?)
@@ -72,9 +75,11 @@ pub async fn contribution_audit(
 
 /// The [`ContributionAudit`] a row selecting the `commit_audit` columns holds.
 fn audit_of(row: &PgRow) -> Result<ContributionAudit, StorageError> {
+    let (change_type, change_type_text) = super::read::coded(row, "change_type")?;
     Ok(ContributionAudit {
         system_id: row.try_get("system_id")?,
-        change_type: row.try_get("change_type")?,
+        change_type,
+        change_type_text,
         description: row.try_get("description")?,
         committer: row.try_get("committer")?,
         attestation: row.try_get("attestation")?,
@@ -172,8 +177,32 @@ pub struct ContributionRead {
     pub content: Vec<ServedContent>,
 }
 
-/// The statement [`ehr_contribution_read`] runs, `$party` leading its select
-/// list and `$episodes` leading its affected versions' facts.
+/// The rows an affected version `m` is judged by: `head` its object's head alone,
+/// `each` also what the version itself states (`judged_heads!`), which only a rule
+/// that reads the object needs.
+macro_rules! member_heads {
+    (head) => {
+        "JOIN vo_head h ON h.vo_id = m.vo_id "
+    };
+    (each) => {
+        judged_heads!()
+    };
+}
+
+/// The ordinal of an affected version of the row alias `$of`, which
+/// [`member_heads`] reads for `each`.
+macro_rules! member_ordinal {
+    (head, $of:literal) => {
+        ""
+    };
+    (each, $of:literal) => {
+        concat!($of, "sys_version, ")
+    };
+}
+
+/// The statement [`ehr_contribution_read`] runs, `$judged` naming what judges its
+/// affected versions ([`member_heads`]), `$party` leading its select list and
+/// `$episodes` leading its affected versions' facts.
 ///
 /// The affected versions are the rows the CONTRIBUTION committed, unioned with
 /// the rows its `666|attestation|` items attested, which add no new version,
@@ -182,12 +211,13 @@ pub struct ContributionRead {
 /// the rows it committed, each logical delete read through to the version it
 /// deleted, read only when `$3`.
 macro_rules! contribution_select {
-    ($party:expr, $episodes:expr) => {
+    ($judged:ident, $party:expr, $episodes:expr) => {
         concat!(
             "SELECT ",
             $party,
-            "r.*, a.system_id, a.change_type, a.description, a.committer, \
-             a.attestation, a.time_committed, \
+            "r.*, a.system_id, ",
+            coded_column!("a.change_type"),
+            " AS change_type, a.description, a.committer, a.attestation, a.time_committed, \
              CASE WHEN $3 THEN ( \
                  SELECT json_agg(json_build_array(x.ehr_id, x.kind, x.template_id, x.archetype) \
                         ORDER BY x.ehr_id, x.kind, x.template_id, x.archetype) \
@@ -216,17 +246,16 @@ macro_rules! contribution_select {
              LEFT JOIN LATERAL ( \
                  SELECT m.*, ", $episodes, head_object_facts!(), "h.vo_id AS head_vo \
                  FROM ( \
-                     SELECT vo_id, trunk_version, branch_number, branch_version, \
-                            creating_system_id, kind \
+                     SELECT vo_id, ", member_ordinal!($judged, ""), "trunk_version, \
+                            branch_number, branch_version, creating_system_id, kind \
                      FROM version WHERE contribution_id = c.id \
                      UNION \
-                     SELECT v.vo_id, v.trunk_version, v.branch_number, v.branch_version, \
+                     SELECT v.vo_id, ", member_ordinal!($judged, "v."), "v.trunk_version, v.branch_number, v.branch_version, \
                             v.creating_system_id, v.kind \
                      FROM version v \
                      JOIN vo_attestation att ON att.vo_id = v.vo_id AND att.sys_version = v.sys_version \
                      WHERE att.contribution_id = c.id \
-                 ) m \
-                 JOIN vo_head h ON h.vo_id = m.vo_id \
+                 ) m ", member_heads!($judged), "\
                  WHERE (NOT $4 OR (h.person_withheld_until > now()) IS NOT TRUE) \
              ) r ON true \
              WHERE c.id = $1 AND c.ehr_id = $2 \
@@ -237,12 +266,21 @@ macro_rules! contribution_select {
 
 /// [`contribution_select`] in each form a request runs it in: in a ride with
 /// the party store's revisions, the facts copy's snapshot bound at `$5`
-/// (#7745), and with the heads' episodes ([`crate::access_eval::episodes`]).
+/// (#7745), and with the heads' episodes ([`crate::access_eval::episodes`]); each
+/// affected version judged by its object's head alone.
 const CONTRIBUTION_READ: Statements = Statements {
-    plain: contribution_select!("", ""),
-    ride: contribution_select!(party_revisions!("$5"), ""),
-    episodes: contribution_select!("", head_episodes!()),
-    ride_episodes: contribution_select!(party_revisions!("$5"), head_episodes!()),
+    plain: contribution_select!(head, "", ""),
+    ride: contribution_select!(head, party_revisions!("$5"), ""),
+    episodes: contribution_select!(head, "", head_episodes!()),
+    ride_episodes: contribution_select!(head, party_revisions!("$5"), head_episodes!()),
+};
+
+/// [`CONTRIBUTION_READ`] with each affected version judged by what it states too.
+const CONTRIBUTION_READ_EACH: Statements = Statements {
+    plain: contribution_select!(each, "", ""),
+    ride: contribution_select!(each, party_revisions!("$5"), ""),
+    episodes: contribution_select!(each, "", head_episodes!()),
+    ride_episodes: contribution_select!(each, party_revisions!("$5"), head_episodes!()),
 };
 
 /// Reads an EHR CONTRIBUTION in one statement.
@@ -269,7 +307,12 @@ pub async fn ehr_contribution_read(
     person_withheld: bool,
     content: bool,
 ) -> Result<Option<ContributionRead>, StorageError> {
-    let query = sqlx::query(CONTRIBUTION_READ.chosen())
+    let statements = if crate::storage::access_facts::judges_each_version(Some(ehr_id)) {
+        &CONTRIBUTION_READ_EACH
+    } else {
+        &CONTRIBUTION_READ
+    };
+    let query = sqlx::query(statements.chosen())
         .bind(contribution_id)
         .bind(ehr_id)
         .bind(content)
@@ -288,16 +331,7 @@ pub async fn ehr_contribution_read(
         Some(Json(tuples)) => tuples.into_iter().map(ServedContent::from).collect(),
         None => Vec::new(),
     };
-    let mut refs = Vec::with_capacity(rows.len());
-    for row in &rows {
-        let Some(vo_id) = row.try_get::<Option<VoId>, _>("vo_id")? else {
-            continue;
-        };
-        if !crate::storage::access_facts::HeadFacts::read(row, vo_id)?.admitted() {
-            continue;
-        }
-        refs.push(version_ref(row, vo_id)?);
-    }
+    let refs = admitted_refs(&rows)?;
     if refs.is_empty() && first.try_get::<bool, _>("affects")? {
         return Ok(None);
     }
@@ -307,6 +341,40 @@ pub async fn ehr_contribution_read(
         refs,
         content,
     }))
+}
+
+/// The version of each member in `rows`, whose every row ([`member_heads`]) the
+/// running request is admitted to, in their order; a row of no object is that of a
+/// CONTRIBUTION without one.
+///
+/// # Errors
+/// [`StorageError::Database`] when a column does not decode.
+fn admitted_refs(rows: &[PgRow]) -> Result<Vec<VersionRef>, StorageError> {
+    let mut refs: Vec<VersionRef> = Vec::with_capacity(rows.len());
+    let mut refused: Vec<usize> = Vec::new();
+    for row in rows {
+        let Some(vo_id) = row.try_get::<Option<VoId>, _>("vo_id")? else {
+            continue;
+        };
+        let version = version_ref(row, vo_id)?;
+        let of_object = refs.iter().enumerate().rev();
+        let held = of_object
+            .take_while(|(_, member)| member.0 == vo_id)
+            .find(|(_, member)| **member == version)
+            .map(|(at, _)| at);
+        let at = held.unwrap_or(refs.len());
+        if held.is_none() {
+            refs.push(version);
+        }
+        if !crate::storage::access_facts::HeadFacts::read(row, vo_id)?.admitted() {
+            refused.push(at);
+        }
+    }
+    if !refused.is_empty() {
+        let mut at = 0..;
+        refs.retain(|_| at.next().is_some_and(|at| !refused.contains(&at)));
+    }
+    Ok(refs)
 }
 
 /// One `(ehr_id, kind, template_id, archetype)` content identity as

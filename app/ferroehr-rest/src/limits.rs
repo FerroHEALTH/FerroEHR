@@ -45,9 +45,10 @@ fn limit_for(path: &str, clinical: Option<usize>, ceiling: usize) -> usize {
 /// `request` with its body buffered under its route family's limit.
 ///
 /// # Errors
-/// The `413` of a body over the limit, and the `400` of one that cannot be
-/// read.
+/// The `413` of a body over the limit, the `400` of one that cannot be read, and
+/// that of a request with a character no text can hold ([`crate::nul`]).
 pub(crate) async fn bounded(state: &AppState, request: Request) -> Result<Request, Box<Response>> {
+    crate::nul::refuse_in_uri(request.uri())?;
     let config = state.config();
     let limit = limit_for(
         request.uri().path(),
@@ -72,11 +73,13 @@ pub(crate) async fn bounded(state: &AppState, request: Request) -> Result<Reques
     #[cfg(feature = "multimedia")]
     if let Some(spool) = spool_for(state, &parts) {
         let (bytes, guard) = spooled(body, limit, spool).await?;
+        crate::nul::refuse_in_body(&parts.headers, &bytes)?;
         let mut parts = parts;
         parts.extensions.insert(std::sync::Arc::new(guard));
         return Ok(Request::from_parts(parts, Body::from(bytes)));
     }
     let bytes = buffer(body, limit).await?;
+    crate::nul::refuse_in_body(&parts.headers, &bytes)?;
     Ok(Request::from_parts(parts, Body::from(bytes)))
 }
 

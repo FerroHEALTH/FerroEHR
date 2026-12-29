@@ -356,6 +356,70 @@ async fn a_half_filled_directory_is_saved_and_finished_later() {
     assert_eq!(status, StatusCode::NO_CONTENT, "finished: {said}");
 }
 
+/// RM common master06 §Incomplete Content for an `EHR_STATUS`, by `PUT` and by
+/// both creates of an EHR as by a CONTRIBUTION.
+#[tokio::test]
+async fn a_half_filled_ehr_status_is_saved_and_finished_later() {
+    let (_db, app) = common::test_router().await;
+    let mut filled = root("EHR_STATUS", "openEHR-EHR-EHR_STATUS.generic.v1");
+    filled["subject"] = json!({ "_type": "PARTY_SELF" });
+    filled["is_queryable"] = json!(true);
+    filled["is_modifiable"] = json!(false);
+    let mut draft = filled.clone();
+    let members = draft.as_object_mut().expect("an object");
+    members.remove("is_queryable");
+    members.remove("subject");
+    let mut wrong = draft.clone();
+    wrong["is_modifiable"] = json!("no");
+
+    let ehr = create_ehr(&app).await;
+    let at = format!("{BASE}/ehr/{ehr}/ehr_status");
+    let (_, headers, _) = send(&app, req("GET", &at).build()).await;
+    let mut uid = etag_uid(&headers);
+    for state in [DRAFT, ABANDONED, DRAFT] {
+        for (state, body) in [
+            (None, &draft),
+            (Some(COMPLETE), &draft),
+            (Some(state), &wrong),
+        ] {
+            let (status, _, said) = write(&app, ("PUT", &at), state, Some(&uid), body).await;
+            assert!(status.is_client_error(), "{state:?}: {said}");
+        }
+        let (status, headers, said) =
+            write(&app, ("PUT", &at), Some(state), Some(&uid), &draft).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{state}: {said}");
+        uid = etag_uid(&headers);
+    }
+    assert!(uid.ends_with("::4"), "nothing refused was stored: {uid}");
+    let (status, read) = common::send_json(&app, req("GET", &at).build()).await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    assert!(read.get("is_queryable").is_none(), "nothing is made up");
+    assert_eq!(read["is_modifiable"], false);
+    let (status, _, said) = write(&app, ("PUT", &at), None, Some(&uid), &filled).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "finished: {said}");
+
+    let named = format!("{BASE}/ehr/3fa85f64-5717-4562-b3fc-2c963f66afa6");
+    let any = format!("{BASE}/ehr");
+    for to in [("PUT", named.as_str()), ("POST", any.as_str())] {
+        for (state, body) in [
+            (None, &draft),
+            (Some(COMPLETE), &draft),
+            (Some(DRAFT), &wrong),
+        ] {
+            let (status, _, said) = write(&app, to, state, None, body).await;
+            assert!(status.is_client_error(), "{to:?} {state:?}: {said}");
+        }
+        let (status, headers, said) = write(&app, to, Some(DRAFT), None, &draft).await;
+        assert_eq!(status, StatusCode::CREATED, "{to:?}: {said}");
+        let created = etag_uid(&headers);
+        let at = format!("{BASE}/ehr/{created}/ehr_status");
+        let (status, read) = common::send_json(&app, req("GET", &at).build()).await;
+        assert_eq!(status, StatusCode::OK, "{read}");
+        assert_eq!(read["is_modifiable"], false, "{read}");
+        assert!(read.get("subject").is_none(), "nothing is made up: {read}");
+    }
+}
+
 #[tokio::test]
 async fn a_half_filled_party_and_relationship_are_saved_and_finished_later() {
     let (_db, app) = common::app(common::api_config(false)).await;

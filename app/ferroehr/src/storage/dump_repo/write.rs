@@ -31,14 +31,14 @@ macro_rules! insert_audits {
         concat!(
             "WITH t AS ( \
              SELECT * FROM unnest($1::uuid[], $2::text[], $3::text[], $4::text[], $5::jsonb[], \
-             $6::jsonb[], $7::jsonb[], $8::text[]) \
+             $6::jsonb[], $7::jsonb[], $8::text[], $9::text[]) \
              AS t(id, time_committed, system_id, change_type, description, committer, attestation, \
-             part)), ",
+             part, change_type_text)), ",
             $shared,
             " INSERT INTO commit_audit_facts (id, time_committed, shared, change_type, description, \
-             committer, attestation) \
+             committer, attestation, change_type_text) \
              SELECT t.id, t.time_committed::timestamptz, s.id, t.change_type, t.description, \
-             t.committer, t.attestation \
+             t.committer, t.attestation, t.change_type_text \
              FROM t ",
             $join,
             " s ON s.digest = sha256(convert_to(t.part, 'UTF8'))"
@@ -137,6 +137,10 @@ pub async fn insert_audits(
     let times: Vec<&str> = audits.iter().map(|a| a.time_committed.as_str()).collect();
     let systems: Vec<&str> = audits.iter().map(|a| a.system_id.as_str()).collect();
     let changes: Vec<&str> = audits.iter().map(|a| a.change_type.as_str()).collect();
+    let change_texts: Vec<Option<&str>> = audits
+        .iter()
+        .map(|a| a.change_type_text.as_deref())
+        .collect();
     let descriptions: Vec<Option<&Value>> = audits.iter().map(|a| a.description.as_ref()).collect();
     let committers: Vec<&Value> = audits.iter().map(|a| &a.committer).collect();
     let attestations: Vec<Option<&Value>> = audits.iter().map(|a| a.attestation.as_ref()).collect();
@@ -160,6 +164,7 @@ pub async fn insert_audits(
         .bind(committers)
         .bind(attestations)
         .bind(parts)
+        .bind(change_texts)
         .execute(tx)
         .await?;
     Ok(())
@@ -220,13 +225,20 @@ pub async fn insert_contributions(
 
 /// Insert the archived `ehr` root row verbatim.
 ///
+/// One that was erased here is in use again by a person's word, so it is noted for the
+/// journal of withdrawals: its newest line would erase it once more after a restore.
+///
 /// # Errors
 /// [`StorageError::SubjectInUse`] when another EHR already holds the row's
 /// subject (`uq_ehr_subject`); [`StorageError::Database`] on any other
 /// failure.
 pub async fn insert_ehr(tx: &mut PgConnection, ehr: &EhrRow) -> Result<(), StorageError> {
     sqlx::query(
-        "INSERT INTO ehr (id, system_id, time_created, subject_id, subject_namespace) \
+        "WITH noted AS (INSERT INTO withdrawal_note (object_id) \
+             SELECT $1::uuid FROM withdrawal_head h WHERE h.kept \
+                AND (EXISTS (SELECT 1 FROM withdrawal w WHERE w.object_id = $1) \
+                     OR EXISTS (SELECT 1 FROM ehr_deletion d WHERE d.ehr_id = $1))) \
+         INSERT INTO ehr (id, system_id, time_created, subject_id, subject_namespace) \
          VALUES ($1, $2, $3::timestamptz, $4, $5)",
     )
     .bind(ehr.id)

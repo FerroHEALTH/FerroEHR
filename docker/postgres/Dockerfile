@@ -11,13 +11,13 @@
 # superuser. Schema CONTENT is owned by the app's sqlx migrators at boot; this
 # image bakes NO migration state (see README.md).
 #
-# Digest-pinned (resolved 2026-12-21, the same-version respin the base-image
-# watcher reported on #7813): a mutable tag can be re-pointed, a digest cannot
+# Digest-pinned (resolved 2026-12-28, the same-version respin the base-image
+# watcher reported on #8578): a mutable tag can be re-pointed, a digest cannot
 # (docs.docker.com/build/building/best-practices — "pinning to a digest
 # guarantees the same image version"). 19.0 is the latest PG 19 release
 # (docs/VERSIONS.md); bump the tag AND the digest together — the full pin-site
 # checklist is .claude/rules/image-security.md.
-FROM postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6
+FROM postgres:19.0@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
 
 # Debian security updates, applied at OUR build time (issue #2408). The
 # upstream image rebuilds on its own cadence, so a fix already published in

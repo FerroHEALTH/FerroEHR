@@ -376,6 +376,13 @@ Unlike the admin routes, these are **not** admin-gated; see
   criteria, an unsupported commit-time interval). This route is classified as
   a **read**: it selects over held versions and commits nothing, exactly like
   the ad-hoc AQL `POST`.
+- Both exports put the parties the content references in the demographics chapter
+  for a caller who may read the DEMOGRAPHIC API. Any other caller gets a content
+  item with `is_masked` true and the `uid` of the party in its place, whether this
+  server holds the party or not. RM EHR Extract has that attribute for content left
+  out "due to insufficient access rights of requestor". A person who exports their own
+  record gets their own `PERSON`. A party that only an administrator reads
+  ([policy parties](operational-policy.md)) is masked for everybody else.
 - `POST {ext}/message/import` with an `EXTRACT` body: clone a whole EHR. The
   body is the `EXTRACT` an export answers, unchanged; an extract carrying
   more than one entity chapter is **400**, since a clone lands in one EHR. Add
@@ -390,7 +397,9 @@ Unlike the admin routes, these are **not** admin-gated; see
   if the EHR does not exist; **403** if the EHR holds a marking or exclusions
   of the controller, the extract changes them or the subject and the caller
   does not hold `admin_role`, or if the extract changes any other `EHR_ACCESS`
-  setting and the caller may not write the settings; **409** if the EHR already holds an `EHR_STATUS`
+  setting and the caller may not write the settings, or if the token's scopes do not
+  cover [what the extract does to the EHR](smart-app-launch.md#what-each-route-requires);
+  **409** if the EHR already holds an `EHR_STATUS`
   or `EHR_ACCESS` under a different object id, or the imported status names
   another EHR's subject; **422** if a version in the extract is semantically
   invalid (template, RM-invariant or terminology validation).
@@ -405,6 +414,26 @@ Unlike the admin routes, these are **not** admin-gated; see
   check is where a template this CDR does not hold shows. A caller the import
   would refuse is refused here too (**403**), and the route is a read for the
   read-only role.
+
+An extract that carries parties is imported, and checked, for a caller who may write
+the DEMOGRAPHIC API alone; any other gets a **403**. Each party this server does not
+hold is then judged as its own route judges it, every version of it. One that the caller
+could not commit there, such as a `PERSON` with a login key or a `ROLE` that grants an
+operation, refuses the whole import. Nearly every record written by professionals who log
+in names such a `PERSON`, as its composer. An administrator who holds the import grant
+imports it, an export by a client without `access_demographic` masks the parties so the
+import carries none, and [`ferroehr load`](#ferroehr-load) stores an archive of the
+source, its parties with their ids and its EHRs. An import leaves a party that is held as
+it is.
+
+An import into an existing EHR meets what a commit of the same content into that EHR
+meets, for each version it brings. It is refused whole with **403** when the EHR or the
+object is under a [restriction of processing](compliance/retention.md#restriction-of-processing),
+or when the settings of the EHR or a [rule of the access policy](access-policy.md#controller-rules)
+refuse the caller, with **404** for a version of an object the caller may not see, and
+with **409** when `is_modifiable` is false and the extract writes content without an
+`EHR_STATUS` that makes the EHR modifiable again. A clone makes its own
+EHR, which has no mark and no settings yet, and is judged by none of these.
 
 All five accept either `application/json` or `application/xml` bodies; any
 other `Content-Type` is **415**.

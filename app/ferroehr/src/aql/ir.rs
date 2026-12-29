@@ -192,6 +192,11 @@ pub enum VersionScope {
     /// `commit_audit/time_committed <= $t` (every version committed at or
     /// before `$t`) or `uid/value=$v`.
     Predicate(VersionMetaPredicate),
+    /// The scope of a `FOLDER` below a `FOLDER` that a `VERSION` stands over with
+    /// another scope than `LATEST_VERSION`: content of the version its parent is
+    /// when it is nested by value, and the latest version of the object when its
+    /// parent refers to it.
+    OfFolder,
 }
 
 /// A resolved standard predicate on version metadata.
@@ -218,8 +223,8 @@ pub enum VersionField {
     /// `commit_audit/change_type/defining_code/code_string` — the stored
     /// numeric group code (e.g. `"249"`).
     ChangeType,
-    /// `commit_audit/change_type/value` — the rubric (e.g. `"creation"`),
-    /// rendered from the openEHR `audit_change_type` group.
+    /// `commit_audit/change_type/value` — the text its committer stated, else
+    /// the English rubric of the openEHR `audit_change_type` group.
     ChangeTypeRubric,
     /// `commit_audit/change_type/defining_code/terminology_id/value` — the
     /// constant `openehr` terminology.
@@ -260,8 +265,8 @@ pub enum VersionField {
     /// `lifecycle_state/defining_code/code_string` — the stored numeric
     /// group code (e.g. `"532"`).
     LifecycleState,
-    /// `lifecycle_state/value` — the rubric (e.g. `"complete"`), rendered
-    /// from the openEHR `version_lifecycle_state` group.
+    /// `lifecycle_state/value` — the text its committer stated, else the
+    /// English rubric of the openEHR `version_lifecycle_state` group.
     LifecycleStateRubric,
     /// `lifecycle_state/defining_code/terminology_id/value` — the constant
     /// `openehr` terminology.

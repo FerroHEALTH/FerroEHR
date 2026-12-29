@@ -23,6 +23,7 @@ use uuid::Uuid;
 
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
+use crate::service::content::Content;
 use crate::service::ehr::create_commit::Creating;
 use crate::service::ehr::read_ahead::EhrAhead;
 use crate::service::write::Materials;
@@ -62,16 +63,17 @@ impl FerroEhrService {
     pub(in crate::service) async fn commit_new_ehr(
         &self,
         ehr_id: EhrId,
-        request: WriteRequest<EhrStatus>,
+        request: WriteRequest<Body>,
     ) -> Result<ServiceResponse<Ehr>, ServiceError> {
         // The supplied EHR_STATUS must be a structurally valid RM instance
         // before the EHR is created (CNF master06 §Test Data Sets INVALID
-        // class 2). The EHR-create wire carries no lifecycle channel, so the
-        // first status version is complete — full strictness. A valid
-        // status's large media go to the blob store before a connection is held.
-        let promoted = super::status::SubjectColumns::of_typed(&request.data);
-        let mut stored_status = Body::from(request.data);
-        self.accept_body(Kind::EhrStatus, &mut stored_status, false)
+        // class 2); one in a draft state may lack values (RM common master06
+        // §Incomplete Content). A valid status's large media go to the blob
+        // store before a connection is held.
+        let incomplete = request.may_lack_values();
+        let mut stored_status = request.data;
+        let promoted = super::status::SubjectColumns::of_body(&stored_status)?;
+        self.accept_body(Kind::EhrStatus, &mut stored_status, incomplete)
             .await??;
 
         // The creation commit's AUDIT_DETAILS, built BEFORE the transaction so
@@ -97,7 +99,14 @@ impl FerroEhrService {
                     columns: promoted.sync(self.care_subject_digest(subject.as_ref())),
                 },
                 subject: subject.clone(),
-                materials: Materials::new((stored_status, request.lifecycle_state), true),
+                materials: Materials::new(
+                    (
+                        stored_status,
+                        request.lifecycle_state,
+                        request.lifecycle_text,
+                    ),
+                    true,
+                ),
             })
             .await?;
         let time_created = committed.time_committed;
@@ -411,7 +420,7 @@ fn ehr_object(
 /// RM-invalid; at a root, `archetype_node_id` "is always the stringified
 /// form of the `archetype_id` found in the `archetype_details` object"
 /// (`locatable.adoc` §`archetype_node_id`).
-pub(in crate::service) fn initial_ehr_status() -> EhrStatus {
+pub(in crate::service) fn initial_ehr_status(rm: openehr_rm::Generation) -> EhrStatus {
     EhrStatus {
         name: DvText::DvText(DvTextData {
             value: "EHR Status".to_owned(),
@@ -424,7 +433,7 @@ pub(in crate::service) fn initial_ehr_status() -> EhrStatus {
         archetype_node_id: DEFAULT_EHR_STATUS_ARCHETYPE.to_owned(),
         uid: None,
         links: None,
-        archetype_details: Some(Box::new(archetyped(DEFAULT_EHR_STATUS_ARCHETYPE))),
+        archetype_details: Some(Box::new(archetyped(DEFAULT_EHR_STATUS_ARCHETYPE, rm))),
         feeder_audit: None,
         subject: PartySelf { external_ref: None },
         is_queryable: true,
@@ -438,14 +447,14 @@ const DEFAULT_EHR_STATUS_ARCHETYPE: &str = "openEHR-EHR-EHR_STATUS.generic.v1";
 
 /// A root `ARCHETYPED` block for a server-minted LOCATABLE (RM common
 /// `archetyped.adoc`: `archetype_id` 1..1, `rm_version` 1..1 — the RM
-/// release this server implements — the current RM `Generation`'s pin).
-pub(crate) fn archetyped(archetype_id: &str) -> Archetyped {
+/// release this server implements, `rm` of the active `spec_profile`).
+pub(crate) fn archetyped(archetype_id: &str, rm: openehr_rm::Generation) -> Archetyped {
     Archetyped {
         archetype_id: ArchetypeId {
             value: archetype_id.to_owned(),
         },
         template_id: None,
-        rm_version: openehr_rm::Generation::default().spec_version().to_owned(),
+        rm_version: rm.spec_version().to_owned(),
     }
 }
 
@@ -492,8 +501,21 @@ impl FerroEhrService {
         &self,
         request: WriteRequest<Option<EhrStatus>>,
     ) -> Result<(EhrId, ResourceMeta), ServiceError> {
+        self.create_ehr_content(request.map(|status| status.map(Content::Read)))
+            .await
+    }
+
+    /// [`Self::create_ehr_meta`] of the `EHR_STATUS` its door read, which a
+    /// draft may lack mandatory values of.
+    ///
+    /// # Errors
+    /// As [`Self::create_ehr_meta`].
+    pub async fn create_ehr_content(
+        &self,
+        request: WriteRequest<Option<Content<EhrStatus>>>,
+    ) -> Result<(EhrId, ResourceMeta), ServiceError> {
         let ehr_id = EhrId::minted(self.stamp());
-        let meta = Box::pin(self.create_ehr_with_id_meta(ehr_id, request)).await?;
+        let meta = Box::pin(self.create_ehr_with_id_content(ehr_id, request)).await?;
         Ok((ehr_id, meta))
     }
 
@@ -511,9 +533,27 @@ impl FerroEhrService {
         an_ehr_id: EhrId,
         request: WriteRequest<Option<EhrStatus>>,
     ) -> Result<ResourceMeta, ServiceError> {
+        self.create_ehr_with_id_content(an_ehr_id, request.map(|status| status.map(Content::Read)))
+            .await
+    }
+
+    /// [`Self::create_ehr_with_id_meta`] of the `EHR_STATUS` its door read,
+    /// which a draft may lack mandatory values of.
+    ///
+    /// # Errors
+    /// As [`Self::create_ehr_with_id_meta`].
+    pub async fn create_ehr_with_id_content(
+        &self,
+        an_ehr_id: EhrId,
+        request: WriteRequest<Option<Content<EhrStatus>>>,
+    ) -> Result<ResourceMeta, ServiceError> {
         // NOTE: ITS-REST EHR API `POST /ehr` accepts an optional EHR_STATUS
         // body, so a subject-bearing status is accepted here.
-        let request = request.map(|status| status.unwrap_or_else(initial_ehr_status));
+        let request = request
+            .map(|status| {
+                status.unwrap_or_else(|| Content::Read(initial_ehr_status(self.spec_profile.rm())))
+            })
+            .into_body(Kind::EhrStatus)?;
         let created = self
             .commit_new_ehr(an_ehr_id, request)
             .await
@@ -534,7 +574,7 @@ mod tests {
     #[test]
     fn default_status_decomposes() {
         let rows = crate::storage::codec::decompose(openehr_its::json::to_canonical_value(
-            &initial_ehr_status(),
+            &initial_ehr_status(openehr_rm::Generation::default()),
         ))
         .expect("decompose");
         assert_eq!(rows.len(), 1);

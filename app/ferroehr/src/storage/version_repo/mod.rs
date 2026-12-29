@@ -30,7 +30,7 @@
 // versioning — this decoupling is deliberate and stays.
 
 /// The `FROM` item that joins each version row `v` to its commit audit `a`,
-/// with the six audit columns the reads project.
+/// with the seven audit columns the reads project.
 ///
 /// A plain join is costed over the statistics of `version`, and once they had
 /// fallen behind the commits the planner rated a merge join that walks
@@ -44,9 +44,19 @@ macro_rules! audit_of_version {
     () => {
         concat!(
             "CROSS JOIN LATERAL (SELECT a.system_id, a.change_type, a.description, ",
-            "a.committer, a.attestation, a.time_committed FROM commit_audit a ",
+            "a.committer, a.attestation, a.time_committed, a.change_type_text FROM commit_audit a ",
             "WHERE a.id = v.commit_audit_id LIMIT 1) a "
         )
+    };
+}
+
+/// The coded column `$column` with the text its `_text` column holds behind one
+/// space, as `read::coded` reads it: a row without a text sends the code
+/// alone, and not a second column. No openEHR spec governs the SQL: our own
+/// design.
+macro_rules! coded_column {
+    ($column:literal) => {
+        concat!("concat_ws(' ', ", $column, ", ", $column, "_text)")
     };
 }
 
@@ -103,16 +113,17 @@ macro_rules! version_columns {
     ($revisions:expr) => {
         concat!(
             "v.vo_id, v.kind, v.ehr_id, v.sys_version, v.trunk_version, v.branch_number, ",
-            "v.branch_version, v.lifecycle_state, v.creating_system_id, v.preceding_version_uid, ",
+            "v.branch_version, ", coded_column!("v.lifecycle_state"), " AS lifecycle_state, ",
+            "v.creating_system_id, v.preceding_version_uid, ",
             "v.other_input_version_uids, v.contribution_id, v.template_id, v.signature, ",
             "v.signature_client_supplied, v.wrapped_original, v.stable_compatible, v.origins, ",
-            "v.body, h.restricted_at, h.committed_at AS head_committed_at, (h.person_withheld_until > now()) IS TRUE AS person_withheld, ",
+            "v.body, h.restricted_at, h.trunk_head_sys_version IS NOT DISTINCT FROM v.sys_version AS latest, CASE WHEN v.template_id IS NULL THEN h.template_id END AS head_template, (h.person_withheld_until > now()) IS TRUE AS person_withheld, ",
             $revisions, ", ",
             "CASE WHEN v.sys_version = h.trunk_head_sys_version THEN h.root_archetype ELSE ",
             "(SELECT COALESCE(n.data->>'archetype_node_id', ext.node_archetype_node_id(n.archetype, n.rm_version)) FROM node n WHERE n.tier = v.tier AND n.vo_id = v.vo_id ",
             "AND n.sys_version = v.content_key AND n.num = 0) END AS root_archetype, ",
-            "a.system_id, a.change_type, a.description, a.committer, a.attestation, ",
-            "a.time_committed, ",
+            "a.system_id, ", coded_column!("a.change_type"), " AS change_type, ",
+            "a.description, a.committer, a.attestation, a.time_committed, ",
             "att.attestations_at_committal, att.attestations_after_committal "
         )
     };
@@ -155,6 +166,7 @@ pub mod meta;
 pub mod placement;
 pub mod read;
 pub mod served;
+pub(crate) mod stated_template;
 pub mod tier;
 
 /// `other_input_version_uids` stores NULL when empty (`Is_merged_validity`),

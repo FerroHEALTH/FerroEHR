@@ -1575,11 +1575,13 @@ fn concretize_structural(rm_type: &str) -> &str {
 }
 
 /// The concrete ENTRY subtypes, which carry `language`, `encoding` and
-/// `subject`.
+/// `subject`. A `GENERIC_ENTRY` is none: "a sibling of `SECTION` and `ENTRY`"
+/// with "no hard-wired attributes at all" but its `data` (RM integration
+/// `master02-integration_package.adoc`).
 pub(crate) fn is_entry_family(rm_type: &str) -> bool {
     matches!(
         rm_type,
-        "OBSERVATION" | "EVALUATION" | "INSTRUCTION" | "ACTION" | "ADMIN_ENTRY" | "GENERIC_ENTRY"
+        "OBSERVATION" | "EVALUATION" | "INSTRUCTION" | "ACTION" | "ADMIN_ENTRY"
     )
 }
 
@@ -1732,10 +1734,7 @@ fn fill_mandatory_entry_attributes(
     node: &WebTemplateNode,
     rm_type: &str,
 ) -> Result<(), FlatError> {
-    if matches!(
-        rm_type,
-        "OBSERVATION" | "EVALUATION" | "INSTRUCTION" | "ACTION" | "ADMIN_ENTRY" | "GENERIC_ENTRY"
-    ) {
+    if is_entry_family(rm_type) {
         obj.or_put("subject", || Ok(o(access::construct("PARTY_SELF")?)))?;
     }
     match rm_type {

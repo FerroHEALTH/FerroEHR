@@ -6,10 +6,11 @@
 //! governs the SQL: our own design.
 
 use super::{Beside, DIRECTORY_SLOT_LOCK, SetMember};
-use crate::db::server_version::FindOrStore;
+use crate::access_log::intake::beside::BesideForm;
 use crate::storage::sql_text::{SqlText, Token};
 use crate::storage::version_repo::audit_shared::{SharedPlan, SharedRef, shared_value};
 use crate::storage::version_repo::{commit, ehr_create, fence, head_upsert};
+use crate::storage::withdrawal_note;
 
 /// What a guarded statement's leading CTEs read before its targets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,7 +48,7 @@ enum Lead {
 /// The CTE `p` of a party statement's policy and definition revisions, read
 /// through the clinical door (#6252).
 const DOOR_REVISIONS: &str =
-    ", p AS (SELECT cr.policy, cr.definitions FROM clinical_door.policy_revisions() cr)";
+    ", p AS (SELECT cr.policy, cr.definitions FROM clinical_door.policy_revisions cr)";
 
 /// Writes to `sql` the leading CTEs of a guarded statement in EHR `ehr`
 /// per `lead`, and returns its EHR requirement, whether it reads the
@@ -383,10 +384,10 @@ fn reservation_cte(sql: &mut SqlText, reservation: Token) {
 }
 /// The text of a guarded statement, its leading placeholders those of the
 /// fence check when `fence` ([`fence::PARAMS`]), then, when `intake` names
-/// the server's form, those of the intake it carries
+/// its form, those of the intake it carries
 /// ([`crate::access_log::intake::beside::BesideIntake::PARAMS`]), and last,
 /// when `unread`, those of [`unread_held`], with what the statement checks.
-fn opened(fence: bool, intake: Option<FindOrStore>, unread: bool) -> (SqlText, Checks) {
+fn opened(fence: bool, intake: Option<BesideForm>, unread: bool) -> (SqlText, Checks) {
     let fenced = if fence { fence::PARAMS } else { 0 };
     let carried = if intake.is_some() {
         crate::access_log::intake::beside::BesideIntake::PARAMS
@@ -402,10 +403,10 @@ fn opened(fence: bool, intake: Option<FindOrStore>, unread: bool) -> (SqlText, C
 }
 
 /// The intake CTEs of the access-log entries a guarded statement writes
-/// beside its CONTRIBUTION `c` when `intake` names the server's form, in place
+/// beside its CONTRIBUTION `c` when `intake` names its form, in place
 /// of a reservation (#7557), their placeholders leading after the fence
 /// check's.
-fn intake_ctes(sql: &mut SqlText, fence: bool, intake: Option<FindOrStore>) {
+fn intake_ctes(sql: &mut SqlText, fence: bool, intake: Option<BesideForm>) {
     if let Some(form) = intake {
         sql.push(", ");
         let first = if fence { fence::PARAMS + 1 } else { 1 };
@@ -420,7 +421,7 @@ fn intake_ctes(sql: &mut SqlText, fence: bool, intake: Option<FindOrStore>) {
 fn flags_row(
     sql: &mut SqlText,
     audit: &'static str,
-    (notified, create, intake): (&'static str, bool, bool),
+    (notified, create, intake): (&'static str, bool, Option<BesideForm>),
     plan: &SharedPlan,
 ) {
     sql.push(
@@ -433,8 +434,8 @@ fn flags_row(
     .push(".time_committed, c.id AS contribution_id")
     .push(notified);
     plan.learned_column(sql);
-    if intake {
-        sql.push(crate::access_log::intake::beside::INTAKE_RESOLVED);
+    if let Some(form) = intake {
+        sql.push(form.resolved());
     }
     ehr_create::row(sql, create);
     sql.push(" FROM k LEFT JOIN ")
@@ -442,22 +443,31 @@ fn flags_row(
         .push(" ON true LEFT JOIN c ON true");
 }
 /// The `ehr` column CTEs of an `EHR_STATUS` commit in EHR `ehr`, from `$first`
-/// (the five columns, then the notification channel), written once the
-/// CONTRIBUTION is, as `ehr_repo::update_promoted_columns` writes them; a
-/// moved subject, its namespace or its id, notifies every replica's access
-/// copy (#5513, #6238).
+/// (the five columns, the notification channel, and whether the subject and its
+/// digest stay as they are), written once the CONTRIBUTION is, as
+/// `ehr_repo::update_promoted_columns` writes them; a moved subject, its
+/// namespace or its id, notifies every replica's access copy (#5513, #6238).
 fn status_ctes(sql: &mut SqlText, ehr: Token, first: usize) {
-    sql.push(", es AS ( UPDATE ehr SET subject_id = ")
-        .param(first)
-        .push(", subject_namespace = ")
-        .param(first + 1)
-        .push(", is_queryable = COALESCE(")
+    sql.push(", es AS ( UPDATE ehr SET ");
+    for (column, value) in [
+        ("subject_id", first),
+        ("subject_namespace", first + 1),
+        ("subject_digest", first + 4),
+    ] {
+        sql.push(column)
+            .push(" = CASE WHEN ")
+            .param(first + 6)
+            .push(" THEN ehr.")
+            .push(column)
+            .push(" ELSE ")
+            .param(value)
+            .push(" END, ");
+    }
+    sql.push("is_queryable = COALESCE(")
         .param(first + 2)
         .push(", ehr.is_queryable), is_modifiable = COALESCE(")
         .param(first + 3)
-        .push(", ehr.is_modifiable), subject_digest = ")
-        .param(first + 4)
-        .push(" FROM c WHERE ehr.id = ")
+        .push(", ehr.is_modifiable) FROM c WHERE ehr.id = ")
         .token(ehr)
         .push(
             " RETURNING (OLD.subject_namespace, OLD.subject_id) \
@@ -486,7 +496,7 @@ fn folder_cte(sql: &mut SqlText, ehr: Token, vo: Token, first: usize) {
         .push("::bool )");
 }
 /// The audit insert of a guarded statement, `name`, of the audit at `first`
-/// (five parameters, the first naming its shared part as `shared` says) at
+/// (six parameters, the first naming its shared part as `shared` says) at
 /// `time`, written once `from` holds a row.
 fn audit_cte(
     sql: &mut SqlText,
@@ -497,7 +507,7 @@ fn audit_cte(
 ) {
     sql.token(name).push(
         " AS ( INSERT INTO commit_audit_facts (shared, change_type, description, committer, \
-         attestation, time_committed) SELECT ",
+         attestation, change_type_text, time_committed) SELECT ",
     );
     shared_value(sql, shared, first);
     sql.push(", ")
@@ -509,6 +519,8 @@ fn audit_cte(
         .push("::jsonb, ")
         .param(first + 4)
         .push(", ")
+        .param(first + 5)
+        .push(", ")
         .token(time)
         .push("::timestamptz FROM ")
         .token(from)
@@ -516,10 +528,10 @@ fn audit_cte(
 }
 /// The statement text of [`commit::Folded::Guarded`].
 ///
-/// The parameters of [`commit::Folded::Standalone`] up to `$27`, then
-/// `$28` the expected head ordinal, `$29` the policy revision, `$30` the
-/// definition revision, `$31` the outbox envelope, `$32` the audit
-/// reservation and the node arrays from `$33`; then the columns of
+/// The parameters of [`commit::Folded::Standalone`] up to `$29`, then
+/// `$30` the expected head ordinal, `$31` the policy revision, `$32` the
+/// definition revision, `$33` the outbox envelope, `$34` the audit
+/// reservation and the node arrays from `$35`; then the columns of
 /// [`status_ctes`], a [`super::DirectorySlot`], or the key-space flag and reverse
 /// targets of [`party_ctes`]; then the episodes `placement` writes; the
 /// fence check's, the intake's and an unread write's placeholders lead
@@ -529,11 +541,11 @@ pub(in crate::storage::version_repo) fn statement(
     beside: Beside,
     placement: head_upsert::Placement,
     plan: &SharedPlan,
-    (fence, intake, unread): (bool, Option<FindOrStore>, bool),
+    (fence, intake, unread): (bool, Option<BesideForm>, bool),
 ) -> String {
-    let after_nodes = 33 + crate::storage::node_write::node_array_count();
+    let after_nodes = 35 + crate::storage::node_write::node_array_count();
     let beside_params = match beside {
-        Beside::Status => 6,
+        Beside::Status => 7,
         Beside::Folder => 4,
         Beside::Party { .. } => 2,
         Beside::Nothing => 0,
@@ -541,7 +553,7 @@ pub(in crate::storage::version_repo) fn statement(
     let episodes = after_nodes + beside_params;
     let lead = match beside {
         Beside::Status => Lead::Status,
-        Beside::Party { door } => Lead::Party {
+        Beside::Party { door, .. } => Lead::Party {
             gate: after_nodes,
             door,
         },
@@ -551,10 +563,10 @@ pub(in crate::storage::version_repo) fn statement(
     let (mut sql, checks) = opened(fence, intake, unread);
     guard_ctes(
         &mut sql,
-        Token::Param(7),
-        &[(Token::Param(8), Token::Param(28))],
-        Token::Param(22),
-        ((Token::Param(29), Token::Param(30)), lead, checks),
+        Token::Param(8),
+        &[(Token::Param(9), Token::Param(30))],
+        Token::Param(23),
+        ((Token::Param(31), Token::Param(32)), lead, checks),
     );
     plan.ctes(&mut sql, &[1], ", ");
     sql.push(", ");
@@ -562,58 +574,61 @@ pub(in crate::storage::version_repo) fn statement(
         &mut sql,
         Token::Text("a"),
         1,
-        (Token::Param(22), Token::Text("g")),
+        (Token::Param(23), Token::Text("g")),
         plan.audit(0),
     );
     sql.push(
         ", c AS ( INSERT INTO contribution (id, ehr_id, commit_audit_id) \
          SELECT ",
     )
-    .param(6)
-    .push(", ")
     .param(7)
+    .push(", ")
+    .param(8)
     .push(", a.id FROM a RETURNING id )");
     commit::text::version_ctes(
         &mut sql,
         None,
         [
-            Token::Param(7),
+            Token::Param(8),
             Token::Text("c.id"),
             Token::Text("a.id"),
             Token::Text("a, c"),
         ],
-        8,
-        (33, placement, episodes, false),
+        9,
+        (35, placement, episodes, false),
     );
     let notified = match beside {
         Beside::Status => {
-            status_ctes(&mut sql, Token::Param(7), after_nodes);
+            status_ctes(&mut sql, Token::Param(8), after_nodes);
             ", (SELECT count(*) FROM en) AS notified"
         }
         Beside::Folder => {
-            folder_cte(&mut sql, Token::Param(7), Token::Param(8), after_nodes);
+            folder_cte(&mut sql, Token::Param(8), Token::Param(9), after_nodes);
             ""
         }
-        Beside::Party { .. } => {
+        Beside::Party { withdraws, .. } => {
             party_ctes(
                 &mut sql,
-                Token::Param(8),
-                Token::Param(22),
+                Token::Param(9),
+                Token::Param(23),
                 after_nodes + 1,
                 Token::Text("v"),
             );
+            if withdraws {
+                withdrawal_note::cte(&mut sql, Token::Param(9));
+            }
             ""
         }
         Beside::Nothing => "",
     };
     outbox_cte(
         &mut sql,
-        Token::Param(6),
         Token::Param(7),
-        (Token::Param(31), Token::Param(22)),
+        Token::Param(8),
+        (Token::Param(33), Token::Param(23)),
         Token::Text("v"),
     );
-    reservation_cte(&mut sql, Token::Param(32));
+    reservation_cte(&mut sql, Token::Param(34));
     intake_ctes(&mut sql, fence, intake);
     // NOTE: our own design (#7664), a write proven at its own snapshot names it, so the
     // request's later writes check their fences against the snapshot the proof held at.
@@ -622,18 +637,18 @@ pub(in crate::storage::version_repo) fn statement(
     } else {
         notified
     };
-    flags_row(&mut sql, "a", (notified, false, intake.is_some()), plan);
+    flags_row(&mut sql, "a", (notified, false, intake), plan);
     sql.finish()
 }
-/// The parameters one member binds beside its node arrays: five of its audit,
-/// twenty of its version and its expected head.
-const MEMBER_SCALARS: usize = 26;
+/// The parameters one member binds beside its node arrays: six of its audit,
+/// twenty-one of its version and its expected head.
+const MEMBER_SCALARS: usize = 28;
 
 /// The statement text of a guarded CONTRIBUTION of `n` members.
 ///
 /// `$1` the CONTRIBUTION uid, `$2` the EHR, `$3` the policy revision, `$4`
 /// the definition revision, `$5` the outbox envelope, `$6` the commit instant
-/// `$7` to `$11` the CONTRIBUTION's audit and `$12` the audit reservation;
+/// `$7` to `$12` the CONTRIBUTION's audit and `$13` the audit reservation;
 /// then each member's audit,
 /// version, expected head and node arrays in turn. Each member repeats the
 /// single write's audit, version, head-upsert and node CTEs under its own
@@ -644,11 +659,11 @@ const MEMBER_SCALARS: usize = 26;
 pub(super) fn set_statement(
     members: &[SetMember<'_>],
     plan: &SharedPlan,
-    (fence, create, intake): (bool, bool, Option<FindOrStore>),
+    (fence, create, intake): (bool, bool, Option<BesideForm>),
 ) -> String {
     let n = members.len();
     let stride = MEMBER_SCALARS + crate::storage::node_write::node_array_count();
-    let base = |i: usize| 13 + i * stride;
+    let base = |i: usize| 14 + i * stride;
     let mut next_episodes = base(n);
     let (lead, from) = match create.then(|| ehr_create::first(members, base(n))) {
         Some(first) => (Lead::Create { first }, "ne"),
@@ -656,7 +671,7 @@ pub(super) fn set_statement(
     };
     let targets: Vec<(Token, Token)> = (0..n)
         .filter(|_| !create)
-        .map(|i| (Token::Param(base(i) + 5), Token::Param(base(i) + 25)))
+        .map(|i| (Token::Param(base(i) + 6), Token::Param(base(i) + 27)))
         .collect();
     let firsts: Vec<usize> = std::iter::once(7).chain((0..n).map(base)).collect();
     let (mut sql, checks) = opened(fence, intake, false);
@@ -708,7 +723,7 @@ pub(super) fn set_statement(
                 Token::Named("a", Some(i), ".id"),
                 Token::Named("a", Some(i), ", c"),
             ],
-            b + 5,
+            b + 6,
             (b + MEMBER_SCALARS, placement, episodes, create),
         );
     }
@@ -719,8 +734,8 @@ pub(super) fn set_statement(
         (Token::Param(5), Token::Param(6)),
         Token::Text("c"),
     );
-    reservation_cte(&mut sql, Token::Param(12));
+    reservation_cte(&mut sql, Token::Param(13));
     intake_ctes(&mut sql, fence, intake);
-    flags_row(&mut sql, "ca", ("", create, intake.is_some()), plan);
+    flags_row(&mut sql, "ca", ("", create, intake), plan);
     sql.finish()
 }

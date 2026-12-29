@@ -27,10 +27,13 @@ use super::sign::body_and_signature;
 use super::written::{nodes, root_archetype};
 use super::{Committed, ResolvedWrite};
 use crate::error::ServiceError;
+use crate::party_binding::derive::Facts;
 use crate::storage::render::Decomposed;
 use crate::storage::render::index::Rendered;
 use crate::storage::version_notice;
 use crate::storage::version_repo::commit::FoldedVersion;
+use crate::storage::version_repo::gate::Prior;
+use crate::storage::withdrawal_note::keeps_access;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::object_version_id::object_version_id;
 use crate::versioning::{SigningCtx, attestation, notice};
@@ -49,6 +52,23 @@ pub(super) struct Prepared {
     pub(super) committed: Committed,
     /// The CONTRIBUTION the version is written under.
     pub(super) contribution_id: Uuid,
+}
+
+impl ResolvedWrite {
+    /// Compares a party version, whose body holds `facts`, with the versions before
+    /// it, so that one that ends no access leaves no note ([`keeps_access`]). A write
+    /// without `prior` is not compared.
+    pub(super) fn compare(
+        &mut self,
+        ctx: &SigningCtx<'_>,
+        facts: Option<&Facts>,
+        prior: Option<&Prior>,
+    ) {
+        let version = (self.kind, self.lifecycle.as_str());
+        self.keeps_access = prior.is_some_and(|prior| {
+            keeps_access(ctx.binding, version, facts, (self.rendered.as_ref(), prior))
+        });
+    }
 }
 
 /// Sign and decompose `r`, written under `contribution_id` with `audit`.
@@ -127,6 +147,8 @@ impl Prepared {
             branch_number,
             branch_version,
             lifecycle_state: &r.lifecycle,
+            lifecycle_state_text: r.lifecycle_text.as_deref(),
+            keeps_access: r.keeps_access,
             creating_system_id: &self.committed.creating_system_id,
             preceding_version_uid: r.preceding_uid.as_deref(),
             other_input_version_uids: &r.other_input_version_uids,

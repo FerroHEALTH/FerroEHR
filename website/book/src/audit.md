@@ -317,9 +317,14 @@ by one statement per batch, and is in every read from its commit on.
 ### When a record is durable
 
 Every access record, a read's included, is flushed to the write-ahead log
-before the request that it reports is answered. That timing is FerroEHR's
-own choice. The EHDS Regulation asks for a record of "every access event
-or group of events" (Regulation (EU) 2025/327, Annex II 3.2), for tools to
+before the request that it reports is answered. This rests on PostgreSQL's
+[`synchronous_commit`](https://www.postgresql.org/docs/19/runtime-config-wal.html#GUC-SYNCHRONOUS-COMMIT)
+being on, its default. An operator who turns it off loses, when PostgreSQL
+crashes, the last records of accesses already answered, and the last answered
+writes with them. FerroEHR neither checks the setting nor warns.
+
+The timing is FerroEHR's own choice. The EHDS Regulation asks for a record of
+"every access event or group of events" (Regulation (EU) 2025/327, Annex II 3.2), for tools to
 review it (3.3), for retention by origin and category (3.4) and for the
 person's information about access, available for at least three years
 (Art. 9(2)). The GDPR asks for security appropriate to the risk, including

@@ -146,3 +146,67 @@ async fn a_token_retention_deleted_is_resolved_again_from_its_text() {
         "the record names only stored tokens: {tokens:?}"
     );
 }
+
+/// A write after the database was restored under the writer names no id the
+/// writer learned before, though the restored store holds the same token
+/// count: the token table came back with the caller's id given to another
+/// caller (#8571).
+#[tokio::test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test puts back a table as a restore does, on a raw pool connection"
+)]
+async fn a_write_after_a_restore_names_no_id_learned_before_it() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let store = store_over(&pool);
+    let first = store
+        .insert(&party_read("nurse"), None)
+        .await
+        .expect("the first write");
+    let learned: i32 = sqlx::query_scalar(
+        "SELECT id FROM audit.audit_search_token WHERE code = 'nurse' AND id = ANY ($1::integer[])",
+    )
+    .bind(tokens_of(&pool, first).await)
+    .fetch_one(&pool)
+    .await
+    .expect("the caller's own token");
+    let mut tx = pool.begin().await.expect("begin");
+    for statement in [
+        "ALTER TABLE audit.audit_search_token DISABLE TRIGGER USER",
+        "CREATE TEMPORARY TABLE dumped ON COMMIT DROP AS \
+         SELECT id, parameter, system, code FROM audit.audit_search_token",
+        "UPDATE dumped SET code = 'doctor' WHERE code = 'nurse'",
+        "TRUNCATE audit.audit_search_token",
+        "INSERT INTO audit.audit_search_token (id, parameter, system, code, digest) \
+         OVERRIDING SYSTEM VALUE \
+         SELECT id, parameter, system, code, audit.search_token_digest(parameter, system, code) \
+           FROM dumped",
+        "ALTER TABLE audit.audit_search_token ENABLE TRIGGER USER",
+    ] {
+        sqlx::query(statement)
+            .execute(&mut *tx)
+            .await
+            .expect("the token table is put back");
+    }
+    // NOTE: our own design (#5762), a test commit of a restore that no request makes.
+    tx.commit().await.expect("commit");
+    let second = store
+        .insert(&party_read("nurse"), None)
+        .await
+        .expect("the write, refused once and written again from the text");
+    let tokens = tokens_of(&pool, second).await;
+    assert!(
+        !tokens.contains(&learned),
+        "an id of another caller is named: {tokens:?}"
+    );
+    let named: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM audit.audit_search_token t \
+          WHERE t.id = ANY ($1::integer[]) AND t.code = 'nurse')",
+    )
+    .bind(&tokens)
+    .fetch_one(&pool)
+    .await
+    .expect("the tokens read");
+    assert!(named, "the record names its own caller: {tokens:?}");
+}

@@ -123,6 +123,8 @@ COMPOSE_PROJECT="ferroehr-probe-k8s"
 . scripts/deploy-probes/kubernetes_backup.sh
 # shellcheck source=scripts/deploy-probes/kubernetes_ca_trust.sh
 . scripts/deploy-probes/kubernetes_ca_trust.sh
+# shellcheck source=scripts/deploy-probes/kubernetes_recovery.sh
+. scripts/deploy-probes/kubernetes_recovery.sh
 
 # ── The production overlay against three database clusters ────────────────────
 # deploy/helm/ci/boot-check.sh has the server judge values-production.yaml from
@@ -334,6 +336,9 @@ ferropix:
 # names a Secret no probe creates; with no PIXm endpoint nothing reads it.
 extraEnv: []
 config:
+  # The choice the overlay leaves to the site: this probe goes without a journal.
+  deployment:
+    accepts: [plaintext_listener, merges_not_followed, withdrawals_not_kept]
   record:
     subject_index: local
   pixm: null
@@ -430,7 +435,7 @@ probes_k8s_production() {
   probe_done
 
   probe "P-K8S-PROD-BOOT" "working" "server" "#3692" \
-    "the chart's migration Job prepares three clusters on their own migrators, and values-production.yaml then boots under production with migrate = verify, its only gap plaintext_listener, accepted by name (the probe runs the in-instance index, so no merge of a patient index is missed)"
+    "the chart's migration Job prepares three clusters on their own migrators, and values-production.yaml then boots under production with migrate = verify, its only gaps plaintext_listener and withdrawals_not_kept, the first accepted by the overlay and the second by the site (the probe runs the in-instance index, so no merge of a patient index is missed)"
   local -a helm_args=()
   local line
   while IFS= read -r line; do helm_args+=("$line"); done < <(k8s_prod_helm_args)
@@ -456,10 +461,10 @@ probes_k8s_production() {
       accepted="$(jq -r '.deployment.accepted | join(" ")' <<<"$report" 2>/dev/null)"
       assert_eq "production" "$(jq -r '.deployment.profile' <<<"$report" 2>/dev/null)" \
         "ferroehr report inside the running pod, over its live pools"
-      assert_eq "plaintext_listener" "$gaps" \
+      assert_eq "plaintext_listener withdrawals_not_kept" "$gaps" \
         "the measured gaps over three clusters: shared_cluster must not be among them"
-      assert_eq "plaintext_listener" "$accepted" \
-        "of the gaps the overlay accepts by name, exactly this one is open here"
+      assert_eq "plaintext_listener withdrawals_not_kept" "$accepted" \
+        "of the gaps accepted by name, exactly these two are open here"
     fi
   fi
   probe_done
@@ -538,6 +543,7 @@ probes_k8s_production() {
   # old login, and the four Secrets then name the four logins.
   probe "P-K8S-PROD-LOGINS" "working" "chart" "#8373" \
     "a store that one login made moves to the four logins, and the release serves it on one cluster with the serving logins unable to change a schema or reach the other domain"
+  local separated=0
   if ! k8s_prod_separate; then
     probe_fail "ferroehr-db-logins on the clinical cluster" "$(tail -3 "$PROBE_TMP/prod-logins.log")"
     probe_done
@@ -545,13 +551,13 @@ probes_k8s_production() {
   fi
   k8s_prod_secrets separated
   if ! helm upgrade "${helm_args[@]}" --set usageReport.enabled=false --set ferropix.usageReport.enabled=false \
-    --set 'config.deployment.accepts={plaintext_listener,merges_not_followed,shared_cluster}' \
+    --set 'config.deployment.accepts={plaintext_listener,merges_not_followed,withdrawals_not_kept,shared_cluster}' \
     --timeout 6m >"$PROBE_TMP/prod-helm-logins.log" 2>&1; then
     probe_fail "the upgrade's migration Job ran as ferroehr_migrator" "$(tail -4 "$PROBE_TMP/prod-helm-logins.log")"
   elif ! kp rollout status "deploy/$K8S_PROD_RELEASE" --timeout=240s >/dev/null 2>&1; then
     probe_fail "a rolled-out Deployment on the four logins" "$(k8s_prod_newest_log | tail -6)"
   else
-    assert_eq "shared_cluster plaintext_listener" \
+    assert_eq "shared_cluster plaintext_listener withdrawals_not_kept" \
       "$(kp exec "deploy/$K8S_PROD_RELEASE" -c ferroehr -- /usr/local/bin/ferroehr report --output - 2>/dev/null \
         | jq -r '.deployment.gaps | join(" ")' 2>/dev/null)" \
       "neither shared_credential nor migrate_on_runtime_credential is open"
@@ -572,8 +578,14 @@ ferroehr_party|SELECT count(*) FROM clinical.ehr
 ferroehr_verifier|SELECT count(*) FROM clinical.ehr
 ferroehr_verifier|DELETE FROM clinical._sqlx_migrations
 SQL
+    separated=1
   fi
   probe_done
+  if [[ "$separated" -eq 1 ]]; then
+    probes_k8s_recovery "${helm_args[@]}"
+  else
+    uncovered "P-K8S-PROD-JOURNAL" "the release on the four logins it starts from does not stand"
+  fi
 }
 
 # --render-check: the production install above, rendered rather than installed.
@@ -595,7 +607,7 @@ render_check() {
   fi
   for want in \
     'profile = "production"' \
-    'accepts = ["plaintext_listener", "merges_not_followed"]' \
+    'accepts = ["plaintext_listener", "merges_not_followed", "withdrawals_not_kept"]' \
     'migrations = "verify"' \
     "name: probe-db-migrate" \
     "name: probe-db-clinical" \

@@ -40,7 +40,8 @@ use crate::db::iden::{CommitAudit, Ehr, Node, VersionRow};
 
 use super::contained::contained_rows;
 use super::expr::{any_of, col, hot, iden, type_cond};
-use super::head::{HeadPlacement, bind_head, is_root_only, node_key};
+use super::head::{HeadPlacement, bind_head, is_root_only, is_trunk_head, node_key};
+use super::stated::Read;
 use super::version_source::VersionContent;
 use super::{Builder, VoGroup};
 
@@ -149,6 +150,38 @@ fn in_ehr_of(child: &str, parent: &str) -> Expr {
 /// items-referenced `VERSIONED_FOLDER`.
 pub(super) fn folder_child(child: &str, parent: &str) -> Expr {
     strict_descendant(child, parent).or(folder_items_exists(parent, child))
+}
+
+/// [`folder_child`] of the folder node and version row `child` below the folder
+/// node `parent`, read under `scope`, with the version row of `parent` where the
+/// statement binds one.
+///
+/// A `VERSION` above `parent` selects versions of the object of `parent` alone
+/// (QUERY master03 §Version predicate). A folder nested by value is content of
+/// that version; one referred to is another object (RM common master05), read at
+/// its latest version. A `VERSION` on `child` itself says which versions of it
+/// are read.
+pub(super) fn folder_in_folder(
+    child: (&str, &str),
+    parent: (&str, Option<&str>),
+    scope: &VersionScope,
+) -> Expr {
+    let ((node, version), (above, above_version)) = (child, parent);
+    if !matches!(scope, VersionScope::OfFolder) {
+        return folder_child(node, above);
+    }
+    // Versions of one content share its nodes, so the version rows are compared too.
+    let nested = above_version.map_or_else(
+        || strict_descendant(node, above),
+        |above_version| {
+            strict_descendant(node, above).and(
+                col(version, VersionRow::SysVersion).eq(col(above_version, VersionRow::SysVersion)),
+            )
+        },
+    );
+    let referred = folder_items_exists(above, node);
+    let object = col(version, VersionRow::VoId);
+    nested.or(referred.and(is_trunk_head(version, object)))
 }
 
 /// The research objection is not standing on this `ehr` alias.
@@ -804,7 +837,7 @@ impl Builder<'_> {
             // version-field expressions that actually read it — a query that
             // never projects/filters audit fields pays no join to the
             // ever-growing audit table.
-            self.push_scope(&voa, &r.scope)?;
+            self.push_scope(&voa, &r.scope, false)?;
             self.group_roots.push(node.clone());
             self.group_vos.push(voa.clone());
             // NOTE: our own design (#8418), the root's type is its version's `kind`; stated twice,
@@ -838,7 +871,10 @@ impl Builder<'_> {
             // The child's version group serves both edges of the union: a
             // by-value child's spine row IS the parent's.
             if let (Some(EdgeKind::FolderChild), Some(parent)) = (edge, vo) {
-                self.q.and_where(folder_child(&node, &parent.node));
+                let child = (node.as_str(), voa.as_str());
+                let edge =
+                    folder_in_folder(child, (&parent.node, Some(parent.vo.as_str())), &r.scope);
+                self.q.and_where(edge);
             }
             Ok(VoGroup {
                 node,
@@ -912,23 +948,13 @@ impl Builder<'_> {
                         sub.and_where(strict_descendant(alias, parent));
                     }
                     EdgeKind::FolderChild => {
-                        // NOTE: QUERY master03 §Version predicate, it selects versions of the FOLDER it
-                        // stands on, and one referred to is another object, read at its latest.
-                        if matches!(scope, VersionScope::Predicate(_)) {
-                            return Err(SqlError::Unsupported(
-                                "a FOLDER below the FOLDER of a VERSION with a predicate, \
-                                 under OR or NOT CONTAINS"
-                                    .to_owned(),
-                            )
-                            .into());
-                        }
                         // The union edge: an items-referenced VERSIONED_FOLDER
                         // needs the child's own version spine + scope, which a
                         // by-value descendant satisfies too by sharing the
                         // parent's spine row.
                         let voa = self.branch_spine(sub, alias, child_types, scope);
-                        self.bind_branch_scope(sub, &voa, scope)?;
-                        sub.and_where(folder_child(alias, parent));
+                        self.bind_branch_scope(sub, &voa, scope, false)?;
+                        sub.and_where(folder_in_folder((alias, &voa), (parent, None), scope));
                         sub.and_where(in_ehr_of(alias, parent));
                     }
                     EdgeKind::FolderItems => {
@@ -936,7 +962,7 @@ impl Builder<'_> {
                         // version spine + scope (the Ehr arm's shape), then
                         // the reference edge over the anchor folder's subtree.
                         let voa = self.branch_spine(sub, alias, child_types, scope);
-                        self.bind_branch_scope(sub, &voa, scope)?;
+                        self.bind_branch_scope(sub, &voa, scope, false)?;
                         sub.and_where(folder_items_exists(parent, alias));
                         sub.and_where(in_ehr_of(alias, parent));
                     }
@@ -969,7 +995,7 @@ impl Builder<'_> {
                 // lets the planner bound the EXISTS by the EHR instead of the
                 // corpus. Identical semantics by construction.
                 sub.and_where(col(&voa, VersionRow::EhrId).eq(col(e, Ehr::Id)));
-                self.bind_branch_scope(sub, &voa, scope)
+                self.bind_branch_scope(sub, &voa, scope, false)
             }
         }
     }
@@ -997,6 +1023,7 @@ impl Builder<'_> {
     /// Binds the version scope of an `OR`/`NOT CONTAINS` branch's own version
     /// row `voa` through [`bind_head`]: the latest version under `LATEST_VERSION`,
     /// every version under `ALL_VERSIONS`, those it holds for under a predicate.
+    /// `deleted` says that the branch asks for a version with no content too.
     ///
     /// # Errors
     /// [`AqlError`] for a predicate whose field or value does not compare.
@@ -1005,9 +1032,10 @@ impl Builder<'_> {
         sub: &mut SelectStatement,
         voa: &str,
         scope: &VersionScope,
+        deleted: bool,
     ) -> Result<(), AqlError> {
-        let latest = matches!(scope, VersionScope::Latest);
-        bind_head(sub, voa, latest, self.gates, HeadPlacement::From);
+        let read = Read::of(scope, voa, deleted);
+        bind_head(sub, voa, &read, self.gates, HeadPlacement::From);
         if let VersionScope::Predicate(p) = scope {
             sub.and_where(self.version_cond(voa, p)?);
         }
@@ -1047,12 +1075,24 @@ impl Builder<'_> {
                 iden(vo.as_str()),
                 vo_link,
             );
-            bind_head(&mut self.q, &vo, true, self.gates, HeadPlacement::Join);
+            bind_head(
+                &mut self.q,
+                &vo,
+                &Read::Latest,
+                self.gates,
+                HeadPlacement::Join,
+            );
             self.q
                 .join_as(JoinType::Join, Node::Table, iden(node.as_str()), node_link);
         } else {
             self.q.from_as(VersionRow::Table, iden(vo.as_str()));
-            bind_head(&mut self.q, &vo, true, self.gates, HeadPlacement::From);
+            bind_head(
+                &mut self.q,
+                &vo,
+                &Read::Latest,
+                self.gates,
+                HeadPlacement::From,
+            );
             self.q.from_as(Node::Table, iden(node.as_str()));
             self.q.and_where(vo_link);
             self.q.and_where(node_link);

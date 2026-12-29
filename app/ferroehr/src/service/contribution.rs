@@ -23,8 +23,10 @@ use crate::db::acquire::acquire;
 use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
+use crate::service::contribution_scope;
 use crate::service::demographic::validate::Container;
 use crate::service::ehr::kind_rules::reject_duplicate_singleton;
+use crate::service::ehr::scope::ScopeJudge;
 use crate::service::ehr::status::SubjectColumns;
 use crate::storage::version_repo::gate::{self, Ask, Gate, Shape};
 use crate::system_log::categories::AccessedContent;
@@ -80,6 +82,7 @@ fn domain_pool(cx: &FerroEhrService, party_only: bool) -> &sqlx::PgPool {
 /// attestation, when a member carries an undeclared key, or when a
 /// body-referenced modification target does not exist (the `400_CONTRIBUTION`
 /// scope); [`ServiceError::Conflict`] for a duplicate EHR singleton/directory;
+/// [`ServiceError::ScopeRefused`] when `scope` does not cover a member;
 /// `access-refreshing` (`503`) when the decision rested on policy copies
 /// behind the store; plus the commit-engine placement/storage/signing errors.
 pub(crate) async fn commit_version_set(
@@ -89,13 +92,14 @@ pub(crate) async fn commit_version_set(
     versions: Vec<UpdateVersion<MemberData>>,
     audit: &UpdateAudit,
     party_only: bool,
+    scope: &dyn ScopeJudge,
 ) -> Result<(CommittedContribution, AuditInput), ServiceError> {
     // Planning reads no store, so the EHR's existence and writability, the
     // policy revisions and every target's head are read in one gate read after
     // it, and the 404 of a missing EHR still answers before a planning refusal
     // (#6256).
     let planned = plan_set(cx, uid, versions, audit);
-    let gate = confirmed_gate(cx, ehr_id, planned.as_ref().ok()).await?;
+    let gate = confirmed_gate(cx, ehr_id, planned.as_ref().ok(), scope).await?;
     let (supplied_uid, contribution_audit, plan) = planned?;
 
     let target_kinds = match &gate {
@@ -127,6 +131,7 @@ pub(crate) async fn commit_version_set(
         }
         let index = v.index;
         let change = build_change(cx, &target_kinds, v, ehr_id, party_only).await?;
+        contribution_scope::check_written(&change.1, scope)?;
         placement_declared(cx, ehr_id, &change.1)
             .await
             .map_err(|e| e.for_member(index))?;
@@ -145,7 +150,7 @@ pub(crate) async fn commit_version_set(
         if let Change::Create { kind, body, .. } | Change::Modify { kind, body, .. } = change
             && *kind == Kind::EhrStatus
         {
-            status_commits.extend(SubjectColumns::of_body(body));
+            status_commits.push(SubjectColumns::of_body(body)?);
         }
     }
 
@@ -221,12 +226,14 @@ impl ContributionWrite<'_> {
 /// `None`) reads no gate and confirms the policy as a direct party write does.
 ///
 /// # Errors
-/// `404` for a missing EHR, `access-refreshing` (`503`) when the decision
-/// rested on policy copies behind the store, and the read's storage error.
+/// The refusal of a member `scope` does not cover, `404` for a missing EHR,
+/// `access-refreshing` (`503`) when the decision rested on policy copies behind
+/// the store, and the read's storage error.
 async fn confirmed_gate(
     cx: &FerroEhrService,
     ehr_id: Option<EhrId>,
     planned: Option<&(Option<Uuid>, AuditInput, Vec<PlannedVersion>)>,
+    scope: &dyn ScopeJudge,
 ) -> Result<Option<Gate>, ServiceError> {
     let Some(ehr_id) = ehr_id else {
         // NOTE: our own design (#7233), a demographic set confirms the policy its
@@ -245,6 +252,9 @@ async fn confirmed_gate(
     };
     let gate = gate::read(&mut *acquire(&cx.pool).await?, ask).await?;
     cx.ensure_gate_policy_held().await?;
+    if let Some((_, _, plan)) = planned {
+        contribution_scope::check_addressed(cx, (ehr_id, &gate), plan, scope).await?;
+    }
     if gate.is_modifiable.is_none() {
         return Err(ServiceError::not_found(
             crate::error::refusal::Missing::Ehr,
@@ -271,7 +281,7 @@ async fn check_writers(
     }
     let seen = write.gate.as_ref().and_then(|g| g.restriction.as_ref());
     let named = seen.and_then(|(_, seen)| seen.subject.as_ref());
-    for status in &write.status_commits {
+    for status in write.status_commits.iter().filter(|s| s.states_subject) {
         cx.check_subject_writer(tx, ehr_id, named, status.subject().as_ref())
             .await?;
     }
@@ -694,6 +704,7 @@ async fn create_change(
         template_id,
         signature: v.signature.clone(),
         lifecycle_state: Some(v.lifecycle_state.clone()),
+        lifecycle_text: v.lifecycle_text.clone(),
         attestations: v.attestations.clone(),
         notices,
         other_input_version_uids: v.other_input_version_uids.clone(),
@@ -740,6 +751,7 @@ async fn modify_change(
         template_id,
         signature: v.signature.clone(),
         lifecycle_state: Some(v.lifecycle_state.clone()),
+        lifecycle_text: v.lifecycle_text.clone(),
         attestations: v.attestations.clone(),
         notices,
         other_input_version_uids: v.other_input_version_uids.clone(),

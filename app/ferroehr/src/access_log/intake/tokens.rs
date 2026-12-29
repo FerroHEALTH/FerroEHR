@@ -9,10 +9,12 @@
 //! maps to one id. A shared set is never deleted. A token is deleted by
 //! retention once no record names it (`audit.release_search_tokens`), whose
 //! deletion first takes the exclusive hold on the tokens and moves the token
-//! epoch (`audit.audit_search_token_epoch`, #7721), so a statement that names
-//! ids learned under another epoch, read under its shared hold, is refused
-//! and sent again with the tokens' text. No specification governs it: our
-//! own design.
+//! epoch (#7721), which a restored store moves too
+//! (`crate::search_token_epoch`, #8571), so a statement that names ids
+//! learned under another epoch, read under its shared hold, is refused and
+//! sent again with the tokens' text. Beside the ids stand the codings the
+//! writers learned the store holds ([`super::lean`]). No specification governs
+//! it: our own design.
 
 use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -47,9 +49,11 @@ struct Ids {
     generation: Option<i64>,
     own: BTreeMap<TokenKey, i32>,
     sets: BTreeMap<Vec<TokenKey>, i32>,
+    codings: super::lean::Codings,
 }
 
-/// The search token ids the gathered writers learned the store holds.
+/// The search token ids and the codings the gathered writers learned the
+/// store holds.
 #[derive(Debug, Default)]
 pub struct KnownTokens {
     ids: Mutex<Ids>,
@@ -66,6 +70,8 @@ pub(super) struct Batch {
     generation: Option<i64>,
     /// The ids each entry names directly, in entry order.
     pub(super) known: Vec<Option<String>>,
+    /// Whether every token goes by its id and every coding is known stored.
+    pub(super) settled: bool,
 }
 
 impl KnownTokens {
@@ -75,14 +81,14 @@ impl KnownTokens {
         self.ids.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Whether any id is known, so a refused statement may have named one
-    /// retention removed.
+    /// Whether anything is known, so a refused statement may have named what
+    /// the store no longer holds.
     pub(super) fn held(&self) -> bool {
         let ids = self.ids();
-        !ids.own.is_empty() || !ids.sets.is_empty()
+        !ids.own.is_empty() || !ids.sets.is_empty() || !ids.codings.is_empty()
     }
 
-    /// Forgets every id.
+    /// Forgets every id and coding.
     pub(super) fn forget(&self) {
         *self.ids() = Ids::default();
     }
@@ -99,6 +105,7 @@ impl KnownTokens {
             texts: Vec::new(),
             generation: ids.generation,
             known: Vec::with_capacity(entries.len()),
+            settled: false,
         };
         for (position, entry) in entries.iter().enumerate() {
             let record =
@@ -115,6 +122,10 @@ impl KnownTokens {
             let known = Self::named(&ids, number, &member.tokens, &mut batch)?;
             batch.known.push(known);
         }
+        batch.settled = batch.units.is_empty()
+            && entries
+                .iter()
+                .all(|entry| ids.codings.holds(&entry.coding()));
         Ok(batch)
     }
 
@@ -160,6 +171,22 @@ impl KnownTokens {
         }))
     }
 
+    /// Whether the coding of `entry` is known stored.
+    pub(super) fn holds_coding(&self, entry: &IntakeEntry) -> bool {
+        self.ids().codings.holds(&entry.coding())
+    }
+
+    /// Learns `codings`, which a committed statement stored or found.
+    pub(super) fn learn_codings<'e>(
+        &self,
+        codings: impl IntoIterator<Item = super::lean::Coding<'e>>,
+    ) {
+        let mut ids = self.ids();
+        for coding in codings {
+            ids.codings.learn(&coding);
+        }
+    }
+
     /// Learns the ids `resolved` gives `units`, a batch's units: each unit's
     /// position, its ids and the generation they were read in.
     pub(super) fn learn(&self, units: &[Unit], resolved: &[(i32, Vec<i32>, Option<i64>)]) {
@@ -170,6 +197,7 @@ impl KnownTokens {
         if ids.generation != *generation || ids.own.len().saturating_add(ids.sets.len()) > KNOWN {
             *ids = Ids {
                 generation: *generation,
+                codings: std::mem::take(&mut ids.codings),
                 ..Ids::default()
             };
         }

@@ -28,6 +28,7 @@ export const server = {
         plaintext_object_store: 'TLS to the object store',
         unverified_database: 'A verified database connection',
         merges_not_followed: 'The merges of the patient index',
+        withdrawals_not_kept: 'The journal of withdrawals',
     } as Record<string, string>,
     status: 'Status',
     profile: 'Profile',

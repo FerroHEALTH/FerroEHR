@@ -332,7 +332,7 @@ impl FerroEhrService {
     /// Adds to `events` what the Registry states of `patient` and of each
     /// survivor it leads to; `false` when it states nothing of one of them, or
     /// the line does not end.
-    async fn follow(
+    pub(super) async fn follow(
         &self,
         registry: &Subscription,
         patient: String,
@@ -389,11 +389,11 @@ impl FerroEhrService {
     }
 }
 
-/// Logs that the Registry's answer for a tied patient does not read, for `error`,
+/// Logs that an answer of the Registry about a patient does not read, for `error`,
 /// which names no value.
-fn unreadable(error: &(dyn std::error::Error + 'static)) {
+pub(super) fn unreadable(error: &(dyn std::error::Error + 'static)) {
     tracing::warn!(
         error = %crate::error::ErrorChain::new(error),
-        "the Registry's answer for a tied patient does not read"
+        "an answer of the Patient Identity Registry about a patient does not read"
     );
 }

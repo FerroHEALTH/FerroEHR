@@ -6,7 +6,9 @@
 //! (`ferroehr::access_log::intake::PLAIN`) runs no nested statement, its
 //! search tokens resolved in it, checks no foreign key per row (#5887), and
 //! its time per entry does not grow with the batch, so a batch of 512 entries
-//! costs about 16 batches of 32. The statement is called directly with
+//! costs about 16 batches of 32. The lean statement of a small batch
+//! (`ferroehr::access_log::intake::lean::LEAN`, #8471) nests none either and
+//! refuses the same. The statement is called directly with
 //! synthetic indexed entries. No openEHR spec governs the intake: our own
 //! design.
 
@@ -20,7 +22,7 @@ const RUNS: usize = 3;
 /// Writes one batch of `entries` entries into the intake under `policy` and
 /// returns how long the statement took.
 async fn take(pool: &PgPool, policy: &[u8], entries: usize) -> Duration {
-    call(pool, policy, entries, None, false)
+    call(statement(pool).await, pool, policy, entries, None, false)
         .await
         .expect("the intake statement")
 }
@@ -38,13 +40,14 @@ async fn statement(pool: &PgPool) -> &'static str {
     }
 }
 
-/// Calls the intake statement with one batch of `entries` entries under
+/// Calls the intake statement `statement` with one batch of `entries` entries under
 /// `policy`, each naming the shared part `shared`, which the batch does not
 /// carry, and with `tokens` three search tokens: a shared one, one of the
 /// caller and one of the entry alone; how long the statement took, or its
 /// error. The render policy, the two digests and the uid are bound as bytes,
 /// eight a row (#7079, #7552).
 async fn call(
+    statement: &'static str,
     pool: &PgPool,
     policy: &[u8],
     entries: usize,
@@ -93,7 +96,6 @@ async fn call(
             None,
         ]);
     }
-    let statement = statement(pool).await;
     let started = Instant::now();
     sqlx::query(statement)
         .bind(&texts)
@@ -137,14 +139,14 @@ async fn the_intake_statement_grows_with_its_entries_alone() {
     .expect("the render policy");
 
     take(&pool, &policy, 1).await;
-    call(&pool, &policy, 4, None, true)
+    call(statement(&pool).await, &pool, &policy, 4, None, true)
         .await
         .expect("a batch with search tokens");
     let evicted = testkit::statements::statement_window(&pool)
         .await
         .expect("the statement counts reset");
     take(&pool, &policy, 1).await;
-    call(&pool, &policy, 4, None, true)
+    call(statement(&pool).await, &pool, &policy, 4, None, true)
         .await
         .expect("a batch with search tokens, one of each entry new");
     let statements: Vec<(i64, String)> = sqlx::query_as(
@@ -239,7 +241,7 @@ fn code(error: &sqlx::Error) -> Option<String> {
 #[tokio::test]
 async fn an_unknown_render_policy_or_shared_part_is_refused() {
     let (_db, pool) = crate::common::migrated_pool().await;
-    let error = call(&pool, &[0_u8; 32], 1, None, false)
+    let error = call(statement(&pool).await, &pool, &[0_u8; 32], 1, None, false)
         .await
         .expect_err("a policy the store does not hold");
     assert_eq!(code(&error).as_deref(), Some("23503"), "{error}");
@@ -251,13 +253,78 @@ async fn an_unknown_render_policy_or_shared_part_is_refused() {
     .expect("the render policy");
     let mut unknown = [0_u8; 32];
     unknown[31] = 7;
-    let error = call(&pool, &policy, 1, Some(unknown), false)
-        .await
-        .expect_err("a shared part neither stored nor in the batch");
+    let error = call(
+        statement(&pool).await,
+        &pool,
+        &policy,
+        1,
+        Some(unknown),
+        false,
+    )
+    .await
+    .expect_err("a shared part neither stored nor in the batch");
     assert_eq!(code(&error).as_deref(), Some("23503"), "{error}");
     let written: i64 = sqlx::query_scalar("SELECT count(*) FROM audit.access_log_entry")
         .fetch_one(&pool)
         .await
         .expect("the intake reads");
     assert_eq!(written, 0, "nothing of a refused statement is written");
+}
+
+/// The lean statement writes a small batch with no nested statement, and
+/// refuses a render policy or a shared part the store does not hold as the
+/// whole one does, writing nothing (#8471).
+#[tokio::test]
+async fn the_lean_statement_nests_none_and_refuses_what_the_store_lacks() {
+    use ferroehr::access_log::intake::lean::{LEAN, LEAN_MAX};
+    let (_db, pool) = crate::common::migrated_pool().await;
+    sqlx::query("CREATE EXTENSION IF NOT EXISTS pg_stat_statements")
+        .execute(&pool)
+        .await
+        .expect("pg_stat_statements: the server loads it (shared_preload_libraries)");
+    let policy: Vec<u8> = sqlx::query_scalar(
+        "SELECT audit.register_render_policy('{\"statement_budget\": true}'::jsonb)",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("the render policy");
+    call(LEAN, &pool, &policy, 1, None, false)
+        .await
+        .expect("the first lean write");
+    let evicted = testkit::statements::statement_window(&pool)
+        .await
+        .expect("the statement counts reset");
+    call(LEAN, &pool, &policy, LEAN_MAX, None, false)
+        .await
+        .expect("a lean batch");
+    let nested: Vec<String> = sqlx::query_scalar(
+        "SELECT query FROM pg_stat_statements \
+         WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database()) \
+         AND NOT toplevel",
+    )
+    .fetch_all(&pool)
+    .await
+    .expect("pg_stat_statements reads");
+    testkit::statements::assert_statements_kept(&pool, evicted)
+        .await
+        .expect("no statement evicted while the test counted them");
+    assert_eq!(nested, Vec::<String>::new(), "one statement and no other");
+
+    let error = call(LEAN, &pool, &[0_u8; 32], 1, None, false)
+        .await
+        .expect_err("a policy the store does not hold");
+    assert_eq!(code(&error).as_deref(), Some("23503"), "{error}");
+    let error = call(LEAN, &pool, &policy, 1, Some([7; 32]), false)
+        .await
+        .expect_err("a shared part the store does not hold");
+    assert_eq!(code(&error).as_deref(), Some("23503"), "{error}");
+    let written: i64 = sqlx::query_scalar("SELECT count(*) FROM audit.access_log_entry")
+        .fetch_one(&pool)
+        .await
+        .expect("the intake reads");
+    let expected = i64::try_from(LEAN_MAX + 1).expect("small");
+    assert_eq!(
+        written, expected,
+        "nothing of a refused statement is written"
+    );
 }

@@ -19,6 +19,7 @@
 use serde_json::Value;
 
 use super::audit_shared::SharedPlan;
+use crate::access_log::intake::beside::BesideForm;
 use crate::db::server_version::FindOrStore;
 use crate::storage::error::StorageError;
 
@@ -121,8 +122,8 @@ impl Unread {
 impl Guard {
     /// The form of the intake the statement carries on the server `conn`
     /// reached, `None` when it carries none.
-    pub(super) fn intake_form(&self, conn: &sqlx::PgConnection) -> Option<FindOrStore> {
-        self.intake.as_ref().map(|_| FindOrStore::of(conn))
+    pub(super) fn intake_form(&self, conn: &sqlx::PgConnection) -> Option<BesideForm> {
+        self.intake.as_ref().map(|intake| intake.form(conn))
     }
 
     /// `query` with the leading placeholders bound: the fence check's, the
@@ -196,6 +197,9 @@ pub(super) enum Beside {
     Party {
         /// Whether the revisions are read through the clinical door.
         door: bool,
+        /// Whether the version leaves a note for the journal of withdrawals
+        /// (`withdrawal_note::cte`).
+        withdraws: bool,
     },
 }
 
@@ -208,6 +212,9 @@ pub struct StatusSync {
     pub subject_id: Option<String>,
     /// The subject's `external_ref` namespace.
     pub subject_namespace: Option<String>,
+    /// Whether the status states no subject, which leaves the EHR's as it
+    /// stands, with its digest. An EHR the write creates has none.
+    pub keeps_subject: bool,
     /// `EHR_STATUS.is_queryable`; `None` leaves the EHR's as it stands, and is
     /// `true` for an EHR the write creates.
     pub is_queryable: Option<bool>,

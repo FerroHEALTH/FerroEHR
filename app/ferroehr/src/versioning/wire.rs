@@ -20,13 +20,10 @@
               verification"
 )]
 
-use openehr_base::prelude::{
-    HierObjectId, ObjectId, ObjectRef, ObjectRefData, ObjectVersionId, TerminologyId,
-};
+use openehr_base::prelude::{HierObjectId, ObjectId, ObjectRef, ObjectRefData, ObjectVersionId};
 use openehr_rm::prelude::{
-    AuditDetails, CodePhrase, DvCodedText, DvText, RevisionHistory, RevisionHistoryItem,
-    VersionedComposition, VersionedEhrAccess, VersionedEhrStatus, VersionedFolder, VersionedObject,
-    VersionedObjectData,
+    AuditDetails, DvText, RevisionHistory, RevisionHistoryItem, VersionedComposition,
+    VersionedEhrAccess, VersionedEhrStatus, VersionedFolder, VersionedObject, VersionedObjectData,
 };
 use openehr_rm::v1_2::common::change_control::canonical_serializer_impl::CanonicalObject;
 use serde_json::{Value, json};
@@ -36,9 +33,9 @@ use crate::error::refusal::Missing;
 use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
 use crate::storage::version_repo::meta::VersionMeta;
-use crate::versioning::audit::{AuditInput, OPENEHR};
+use crate::versioning::audit::AuditInput;
+use crate::versioning::coded::LIFECYCLE_STATE;
 use crate::versioning::integrity;
-use crate::versioning::lifecycle::lifecycle_rubric;
 use crate::versioning::object_version_id::{TreeId, VersionIdError, version_id};
 use crate::versioning::read::{VersionRead, WrappedOriginal};
 use crate::versioning::signature::signer::Signer;
@@ -113,8 +110,19 @@ pub(crate) async fn revision_history(
         )));
     }
 
+    // NOTE: our own design, a revision of a template the caller may not read is left
+    // out; one version is judged before this read, and an EHR's own rule names no item.
+    let judged_each =
+        rows.len() > 1 && crate::storage::access_facts::judges_each_version(Some(ehr_id));
+    let refused = if judged_each {
+        let mut conn = crate::db::acquire::acquire(pool).await?;
+        crate::storage::access_facts::refused_versions(&mut conn, &[vo_id]).await?
+    } else {
+        crate::storage::access_facts::RefusedVersions::default()
+    };
     let items = rows
         .iter()
+        .filter(|row| !refused.at(vo_id, row.sys_version))
         .map(|row| revision_history_item(vo_id, row))
         .collect::<Result<Vec<_>, _>>()?;
     // `REVISION_HISTORY.items` is `1..*`
@@ -322,7 +330,7 @@ pub(crate) fn original_version(read: &VersionRead, signer: &Signer) -> Result<Va
         other_input_version_uids: &read.other_input_version_uids,
         contribution: contribution_ref(read.contribution_id),
         commit_audit: read.audit.decode()?.canonical(&read.time_committed),
-        lifecycle_state: &read.lifecycle_state,
+        lifecycle_state: (&read.lifecycle_state, read.lifecycle_state_text.as_deref()),
         data: &read.canonical,
         attestations: &read.attestations_at_committal,
         signature: read.signature.as_deref(),
@@ -399,7 +407,7 @@ fn build_wrapped_original(
         other_input_version_uids: &read.other_input_version_uids,
         contribution: wrapped.contribution.clone(),
         commit_audit: wrapped.commit_audit.clone(),
-        lifecycle_state: &read.lifecycle_state,
+        lifecycle_state: (&read.lifecycle_state, read.lifecycle_state_text.as_deref()),
         data: &read.canonical,
         attestations: &read.attestations_at_committal,
         signature: wrapped.signature.as_deref(),
@@ -583,8 +591,9 @@ pub(crate) struct OriginalVersionParts<'a, C = Value, A = Value> {
     pub(crate) contribution: C,
     /// The `AUDIT_DETAILS` (or `ATTESTATION`) of `commit_audit`.
     pub(crate) commit_audit: A,
-    /// The numeric `version_lifecycle_state` code.
-    pub(crate) lifecycle_state: &'a str,
+    /// The numeric `version_lifecycle_state` code, and the text stated beside it
+    /// where it is not openEHR's rubric.
+    pub(crate) lifecycle_state: (&'a str, Option<&'a str>),
     /// The canonical content, or [`Value::Null`] for a deleted version.
     pub(crate) data: &'a Value,
     /// `ORIGINAL_VERSION.attestations` (0..1) as they stood at the act of
@@ -674,21 +683,9 @@ fn write_members<C: VersionMember, A: VersionMember, S: VersionSink>(
     parts.commit_audit.write("commit_audit", sink)?;
     sink.rm(
         "lifecycle_state",
-        &DvText::DvCodedText(DvCodedText {
-            value: lifecycle_rubric(parts.lifecycle_state),
-            hyperlink: None,
-            formatting: None,
-            mappings: None,
-            language: None,
-            encoding: None,
-            defining_code: CodePhrase {
-                terminology_id: TerminologyId {
-                    value: OPENEHR.to_owned(),
-                },
-                code_string: parts.lifecycle_state.to_owned(),
-                preferred_term: None,
-            },
-        }),
+        &DvText::DvCodedText(
+            LIFECYCLE_STATE.served(parts.lifecycle_state.0, parts.lifecycle_state.1),
+        ),
     )?;
     if let Some(preceding) = preceding {
         sink.rm("preceding_version_uid", preceding)?;

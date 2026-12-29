@@ -43,7 +43,8 @@ already has an EHR returns **409 Conflict**.
 With no body the server mints the spec's default `EHR_STATUS`
 (`is_queryable: true`, `is_modifiable: true`, a `PARTY_SELF` subject, and an
 `archetype_details` block naming `openEHR-EHR-EHR_STATUS.generic.v1`). A
-supplied `EHR_STATUS` must be a complete, RM-valid instance: `EHR_STATUS` is
+supplied `EHR_STATUS` must be a complete, RM-valid instance, unless its
+lifecycle state is a draft's ([below](#ehr_status)): `EHR_STATUS` is
 always an archetype root, so `archetype_details` (with its `archetype_id`) is
 mandatory, and a body without it is refused with **422** naming the violated
 invariant. Some servers accept such a partial status and fill the gap
@@ -85,9 +86,12 @@ folder) is refused with **409 Conflict**, through *every* write path including a
 CONTRIBUTION commit. The EHR_STATUS itself stays writable (so you can set the
 flag back to `true` to reactivate), and reads and queries are unaffected.
 
-A status committed as `553|incomplete|` may leave either flag out. The EHR then
-keeps the flag it has, so a draft never opens an EHR that was closed; a new EHR
-starts with both `true`.
+A status committed as `553|incomplete|` or `801|abandoned|` may leave out either
+flag and the `subject`. The EHR then keeps what it has, so a draft never opens an
+EHR that was closed, and the patient's record is still found by its subject. AQL
+finds it by `e/ehr_status/subject/external_ref/id/value` too, while the draft itself
+shows no subject. A `subject` sent without an `external_ref` does end the
+reference. A new EHR starts with both flags `true` and no subject.
 
 ### Read the current status
 
@@ -190,8 +194,6 @@ The `versioned_ehr_status` sub-resource exposes the full version history:
 - `GET …/versioned_ehr_status/revision_history`: the revision history,
 - `GET …/versioned_ehr_status/version` (optionally `?version_at_time=`) and
   `…/version/{version_uid}`: a specific version.
-- `PUT …/ehr_access` with `If-Match`: replaces the `EHR_ACCESS`, as the
-  `EHR_STATUS` update replaces its object.
 
 ## EHR_ACCESS
 
@@ -210,7 +212,9 @@ curl -u ferroehr:ferroehr \
 
 - `GET …/ehr_access` (optionally `?version_at_time=`) and
   `…/ehr_access/{version_uid}`: the `EHR_ACCESS` with its settings,
-- `GET …/versioned_ehr_access/revision_history`: the revision history.
+- `GET …/versioned_ehr_access/revision_history`: the revision history,
+- `PUT …/ehr_access` with `If-Match`: replaces the `EHR_ACCESS`, as the
+  `EHR_STATUS` update replaces its object.
 
 AQL reads every version with its settings and its commit audit:
 
@@ -328,7 +332,7 @@ an `If-Match` mismatch, **422** on validation failure. A `PUT` whose content
 equals the current version's still creates a version, with its own commit
 audit, contribution and id, and stores the content once (the new version
 reads its predecessor's rows); a deployment that prefers Cadasto's answer to
-a repeated send turns on `[record.versioning] record.versioning.idempotent_resend`
+a repeated send turns on `[record.versioning] idempotent_resend`
 ([Authentication & access](../installation/config-auth.md#recordversioning)), and
 the server then answers with the existing version's id and commits nothing. A
 `PUT` that changes the lifecycle state, such as a draft completed as it stands,
@@ -364,12 +368,11 @@ version id that is not the latest returns **409**.
 >   unaffected.
 > - **`553|incomplete|` relaxes what a commit must contain.** Content
 >   committed as `incomplete` may leave mandatory attributes absent and
->   `1..*` containers empty, for compositions, folders, and demographic
->   parties and relationships alike. Everything else is still checked: types,
->   terminology codes, patterns and archetype constraints. Missing content is
->   allowed here; *wrong* content is still rejected **422**. The
->   `EHR_STATUS` resource is the one exception: it does not accept the
->   `incomplete` state.
+>   `1..*` containers empty, for compositions, folders, the `EHR_STATUS`, and
+>   demographic parties and relationships alike. An XML body
+>   may not. Everything else is still checked: types, terminology codes,
+>   patterns and archetype constraints. Missing content is allowed here;
+>   *wrong* content is still rejected **422**.
 
 ### Composition version history
 
@@ -519,9 +522,12 @@ These things about the payload are worth calling out:
   or `666` (attestation); a code outside the group, a code of another
   terminology, a rubric in the place of the code, a mapped code and a text that
   openEHR gives another code of the group ("modification" beside `249`) are a
-  **422**. The version carries the rubric openEHR gives the code. The server
-  fills in `time_committed`, and `system_id` when you do not supply one. A
-  `system_id` that is not a string is a **400**, and an empty one a **422**.
+  **422**. Any other text is kept and served as you sent it, "aanmaak" beside
+  `249` too: the server translates nothing, whatever language a reader asks
+  for. A text with a control character is a **422**. The same holds for
+  `lifecycle_state`. The server fills in `time_committed`, and `system_id` when
+  you do not supply one. A `system_id` that is not a string is a **400**, and an
+  empty one a **422**.
 - **An audit is sent as `UPDATE_AUDIT`**, `AUDIT_DETAILS` or with no `_type`.
   An `ATTESTATION` or `UPDATE_ATTESTATION` audit is a **400**: attestations go
   in the version's `attestations` list (see below).
@@ -633,9 +639,11 @@ state* group (a **422** when it is outside it) but does not store, because no
 new version carries it.
 
 What the entry's own `commit_audit` states is kept in its attestations or in the
-contribution's audit, since no version keeps it. An attestation without a
-`description` takes the entry's. A `committer`, `description` or `system_id` that
-is in neither is a **422**, and so is a `signature`.
+contribution's audit, since no version keeps it. The text beside the entry's own
+`666` is the exception: it is checked and not kept, so state it on the
+attestation. An attestation without a `description` takes the entry's. A
+`committer`, `description` or `system_id` that is in neither is a **422**, and
+so is a `signature`.
 
 `GET /ehr/{ehr_id}/contribution/{contribution_uid}` returns **200** with the
 contribution, or **404**. Add `Prefer: resolve_refs` to get full VERSION objects

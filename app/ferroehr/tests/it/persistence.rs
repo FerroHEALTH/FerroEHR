@@ -147,8 +147,12 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "usage_report_window",
             "version",
             "version_notice",
+            "version_without_template",
             "vo_attestation",
             "vo_head",
+            "withdrawal",
+            "withdrawal_head",
+            "withdrawal_note",
         ]
     );
     assert_eq!(
@@ -199,6 +203,9 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "version",
             "vo_attestation",
             "vo_head",
+            "withdrawal",
+            "withdrawal_head",
+            "withdrawal_note",
         ]
     );
 
@@ -729,6 +736,7 @@ async fn a_trunk_position_is_unique_across_creating_systems_but_a_branch_id_is_n
             preceding_version_uid: None,
             other_input_version_uids: None,
             lifecycle_state: "532",
+            lifecycle_state_text: None,
             contribution_id,
             commit_audit_id,
             template_id: None,
@@ -840,6 +848,7 @@ async fn an_as_of_read_answers_the_latest_version_of_that_time() {
         preceding_version_uid: None,
         other_input_version_uids: None,
         lifecycle_state: "532",
+        lifecycle_state_text: None,
         contribution_id,
         commit_audit_id,
         template_id: None,
@@ -1006,9 +1015,12 @@ async fn template_id_is_read_back_from_version() {
     // Production sets this on commit (service/vobject.rs); set it directly here.
     // version.template_id has an FK into template_ref — seed the template.
     seed_template(&pool, "org.openehr::vital_signs.v1").await;
-    sqlx::query("UPDATE version SET template_id = $2 WHERE vo_id = $1")
+    // A version without a body is a logical delete, which names no template.
+    let body = ferroehr::storage::gzip::deflate(corpus_sample().to_string().as_bytes());
+    sqlx::query("UPDATE version SET template_id = $2, body = $3 WHERE vo_id = $1")
         .bind(vo)
         .bind("org.openehr::vital_signs.v1")
+        .bind(body)
         .execute(&pool)
         .await
         .expect("set template_id");
@@ -1361,10 +1373,16 @@ async fn a_wiped_party_schema_is_rebuilt_over_the_door_it_left() {
 /// as they were, grants included.
 #[tokio::test]
 async fn a_store_restored_without_its_doors_is_refused_and_opened_again() {
-    const DOORS: &str = "SELECT string_agg(pg_get_functiondef(p.oid) || ' ' || p.proacl::text \
-         || ' ' || n.nspacl::text || ' ' || obj_description(p.oid, 'pg_proc'), E'\\n' ORDER BY p.oid::regprocedure::text) \
+    const DOORS: &str = "SELECT string_agg(o.made, E'\\n' ORDER BY o.name) FROM ( \
+         SELECT p.oid::regprocedure::text AS name, pg_get_functiondef(p.oid) || ' ' || p.proacl::text \
+                || ' ' || n.nspacl::text || ' ' || obj_description(p.oid, 'pg_proc') AS made \
          FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace \
-         WHERE n.nspname IN ('clinical_door', 'party_door')";
+         WHERE n.nspname IN ('clinical_door', 'party_door') \
+         UNION ALL \
+         SELECT c.oid::regclass::text, pg_get_viewdef(c.oid) || ' ' || c.relacl::text \
+                || ' ' || c.reloptions::text || ' ' || obj_description(c.oid, 'pg_class') \
+         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+         WHERE n.nspname IN ('clinical_door', 'party_door')) o";
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
     let gate = || async {
@@ -1380,12 +1398,13 @@ async fn a_store_restored_without_its_doors_is_refused_and_opened_again() {
         .await
         .expect("the doors the migrations made");
     assert_eq!(made.matches("SECURITY DEFINER").count(), 3, "{made}");
+    assert_eq!(made.matches("security_invoker=false").count(), 1, "{made}");
 
     for (schema, functions) in [
         ("party_door", "party_door.party_revisions(pg_snapshot)"),
         (
             "clinical_door",
-            "clinical_door.policy_revisions(), \
+            "clinical_door.policy_revisions, clinical_door.policy_revisions(), \
              clinical_door.raise_fences(bytea[], bigint[], xid8[], bigint, bigint)",
         ),
     ] {
@@ -1405,7 +1424,7 @@ async fn a_store_restored_without_its_doors_is_refused_and_opened_again() {
         // migrations that open the doors again.
         sqlx::query(match schema {
             "party_door" => "DELETE FROM party._sqlx_migrations WHERE version = 27",
-            _ => "DELETE FROM clinical._sqlx_migrations WHERE version = 25",
+            _ => "DELETE FROM clinical._sqlx_migrations WHERE version IN (25, 36)",
         })
         .execute(&pool)
         .await

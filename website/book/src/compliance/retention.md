@@ -169,7 +169,8 @@ process it stops:
   restricted object, and refuses outright for a restricted EHR;
 - the [change-event feed](../beyond-core/outbox-feed.md) neither records nor
   serves an event about it;
-- a write to it is refused, and nothing already stored changes.
+- a write to it is refused, an EHR Extract import into it included, and nothing already
+  stored changes.
 
 The restriction refusal is the last gate on a write. The checks that need no
 transaction run first: a body the template refuses is **422**, and a write to an

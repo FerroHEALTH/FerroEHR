@@ -178,6 +178,10 @@ pub async fn run(
     let signer =
         Arc::new(Signer::from_config(&config.record.signing).context("initialising the keyring")?);
     let pools = crate::pools::connect(&config, crate::pools::Opening::OneShot).await?;
+    if matches!(cmd, LogCmd::Export { .. } | LogCmd::Import { .. }) {
+        // A restore brings back entries that were erased, and records of who was erased.
+        crate::withdrawals::even(&config, &pools).await?;
+    }
     let checkpoints = build(&config, pools.audit.clone(), signer)?;
     let outcome = match cmd {
         LogCmd::Checkpoint => match checkpoints.seal().await? {

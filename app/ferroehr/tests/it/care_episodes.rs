@@ -8,6 +8,7 @@
 //! placed in an episode no relationship of its EHR's subject names is
 //! refused `422` on every write path. Our own design over our own model.
 
+use ferroehr::service::ehr::scope::Unscoped;
 use serde_json::{Value, json};
 
 use crate::care_bounds::{policy, relate};
@@ -197,11 +198,14 @@ async fn an_import_and_a_load_of_an_undeclared_episode_are_refused() {
         .await
         .expect("a declared episode commits");
 
-    let exported = source.export_ehr(ehr_id).await.expect("the extract");
+    let exported = source
+        .export_ehr(ehr_id, &Unscoped)
+        .await
+        .expect("the extract");
     let extract = openehr_its::json::from_canonical_value(&exported).expect("the typed extract");
     let (_target_db, target) = crate::fixtures::service().await;
     let refused = target
-        .import_ehr(None, extract)
+        .import_ehr(None, extract, &Unscoped)
         .await
         .expect_err("an import whose episode the target holds no relationship in");
     assert!(unprocessable(&refused), "{refused:?}");

@@ -1,101 +1,114 @@
-# 6.0.0-rc18
+# 6.0.0-rc19
 
-6.0.0-rc18 replaces 6.0.0-rc17. It repairs who can change and read the access settings of a record, so everyone who runs a candidate should move to it. It is a test build and no production release. New since 6.0.0-rc17:
+6.0.0-rc19 replaces 6.0.0-rc18. It repairs five faults in who may read and change a patient's data, so everyone who runs a candidate should move to it. It is a test build and no production release. We found all five in our own review and know of no use of any of them.
 
-- **For who builds on the API: AQL compares by what a value is.** Numbers compare as numbers and dates as moments, and no part of a query is passed over in silence. Some queries answer other rows than before (#8488, #8489, #8492).
-- **For who builds on the API: fewer addresses of our own.** 78 of our 133 extension operations are gone, because AQL, ITS-REST or a command of the server does the same (#8418).
-- **For who builds on the API: a stored write is answered as stored.** A client no longer gets an error for a document that is in the record, and does not store it twice (#8480).
-- **For patients and privacy officers: a query over persons says whose data it read,** and a person without a record reads their own access log (#8429, #8430).
-- **For doctors and nurses: a document from another system shows its correction,** a draft is marked in every list, and a problem that came back stands among the open ones (#8318, #8400, #8398).
-- **For operators: HL7 v2 reaches FerroBRIDGE on Kubernetes,** by one setting of the Helm chart (#8475).
-- **For operators: a merge that was undone stays undone,** in whatever order the messages of the patient index arrive (#8392).
+| Is this about you? | What was wrong | Notice |
+|---|---|---|
+| Somebody who is no administrator may import EHR Extracts | An import could bring in logins and roles that only an administrator may make, and wrote into a restricted or closed record | [high](https://github.com/FerroHEALTH/FerroEHR/security/advisories/GHSA-6c8h-xqx9-7344) |
+| You have access rules by template, archetype, category, origin, episode or time | They passed over imported documents, earlier versions and deleted ones | [high](https://github.com/FerroHEALTH/FerroEHR/security/advisories/GHSA-4jfr-xcw5-q2j3) |
+| You give an app or a device fewer rights by its scopes, such as "may only create" | It could change and delete through a CONTRIBUTION or an extract, and read the persons a document names | [high](https://github.com/FerroHEALTH/FerroEHR/security/advisories/GHSA-r3xq-8m7q-7mfp) |
+| You run the patient identity feed (`[pix]`) | One patient's number could open another patient's record | [medium](https://github.com/FerroHEALTH/FerroEHR/security/advisories/GHSA-6cpf-vf98-w2xp) |
+| Patients, representatives or apps for one patient sign in | They could read the names and numbers of the persons in the store, learn who has a record here, and replace a query all users share | [medium](https://github.com/FerroHEALTH/FerroEHR/security/advisories/GHSA-m242-78qh-g42r) |
 
-### What your application notices
+Each notice says who could do what, how to see whether it was used, and what to do if you cannot upgrade.
 
-**Some AQL queries give other rows.** The [table of these queries](https://github.com/FerroHEALTH/FerroEHR/blob/v6.0.0-rc18/changelog.d/8488-date-in-an-element-by-its-instant.fixed.md) has, for each, the answer before, the answer now and another way to ask it. Look at your stored queries for these:
+**If you have the admin API on** (`[api] admin`, off unless you set it): `DELETE …/admin/ehr/all` with an empty list of ids deleted every EHR in the store, in every release since 3.0.1. It answers `400` now and deletes nothing. Until you have upgraded, turn the admin API off or refuse that path at your proxy. A request without the parameter still deletes everything, as the openEHR specification has it, so let your client check that its list holds an id (#8182).
 
-- **A value of an `ELEMENT`** compared as text: 10 was not more than 9, and 10:00 in Amsterdam came after 09:00 UTC. Numbers and moments compare as such now, also in `ORDER BY`, `MIN` and `MAX`, and `MAX` answers a number where it answered a text (#8489, #8490).
-- **A list inside one entry answers a row for each element,** where it answered one cell with an array: participations, links, identifiers, term mappings. Two conditions on one list hold for one element together. `NOT (path = 'x')` is true when some element differs; for "none is x" write `NOT EXISTS` ([how to ask it](https://ferroehr.eu/docs/dev/querying-aql.html), #8439).
-- **A whole text beside a string** is unknown: `c/name != 'Report'` keeps no row. Write `c/name/value != 'Report'` (#8495).
-- **A predicate that was passed over** is a `400` that names it, such as one on an `EHR` or `VERSION` variable in a path. Compare the same path in `WHERE` (#8492).
-- **The latest version is the one added last.** A document received from another system and corrected here is answered with its correction, and its version id can read `…::2.1.1`. `If-Match` and a `DELETE` name that one (#8318).
+Also new since 6.0.0-rc18:
 
-**`Accept` is judged before a write.** A write that answers with a body is refused with `406` when it cannot answer in what `Accept` names, and nothing is stored, also when you ask for no body. What is stored is answered with `201` or `204`, its `ETag` and its `Location`, and without a body when the body cannot be given (#8480).
-
-**What a CONTRIBUTION refuses now:**
-
-| It holds | The answer |
-|---|---|
-| A deletion of the `EHR_ACCESS` | `409`, to everybody (#8521) |
-| An attestation of the `EHR_ACCESS` by somebody who may not write it | `403` (#8523) |
-| An `EHR_STATUS` that names another subject, or a first one, while the record holds exclusions or a marking | `403`, but for the administrator (#8524) |
-| A change to a care relationship the caller may not read | `400` (#8418) |
-| A later version of a care relationship for another patient, or under another name | `422` (#8418) |
-| An access role or a system agent with two names | `422` (#8407) |
-
-It accepts one thing more: a draft that lacks a required value can be given up (#8481).
-
-**FLAT and STRUCTURED refuse what they cannot keep,** where they passed over it or filled something in: an unknown `ctx/` key, a limit without its number, a code without its terminology, a multimedia value without its size or type (`422`), and one place given twice (`400`). The answer names the key and never the value (#8201, #8413, #8467).
-
-**Addresses that are gone.** They answer `404`, or `405` where another method stays. All are below `/ferroehr/rest/extensions/v1`. ITS-REST loses nothing.
-
-| Gone | Use instead |
-|---|---|
-| `/care_relationship`, `/versioned_care_relationship` | AQL over `PARTY_RELATIONSHIP`, and `POST /demographic/contribution` to write |
-| `/demographic/party-list`, `/admin/patient-list` | AQL over `PARTY`, `PERSON` and `EHR` |
-| `/ehr/{ehr_id}/access_log` | AQL over `ACCESS_LOG_ENTRY` |
-| `/ehr/{ehr_id}/contribution` (the list), the history of a directory, versions of the access settings | AQL over `VERSION v[ALL_VERSIONS]` |
-| `/demographic/party/{id}/reverse_relationships` | AQL over `relationships/target` |
-| `/terminology` | your FHIR terminology server itself |
-| `/admin/config` | `GET /management/env`, which you switch on |
-| Dump, load, integrity, archive, audit delivery, deletion of a party, a template or a query, undone merges, sealing and erasing the access log | a command of `ferroehr`, such as `ferroehr dump` |
-
-The query or the command for each address stands in the `removed` files of [changelog.d](https://github.com/FerroHEALTH/FerroEHR/tree/v6.0.0-rc18/changelog.d) that begin with `8418`. With SMART, a client that moves to AQL needs a scope for queries, such as `user/aql-*.s`.
-
-**Less for who may not read or change it.** The [advisory](https://github.com/FerroHEALTH/FerroEHR/security/advisories/GHSA-3wrg-mwff-8x6m) has the whole list:
-
-- An imported EHR Extract that changes the access settings of a record answers `403` to who may not write them (#8522). Exclusions that were ended are shown to the administrator alone (#8526).
-- A COMPOSITION address answers `404` for the id of anything else (#8525).
-- `GET /ehr?subject_id=` answers `404` when the caller may not read the `EHR_STATUS` (#8528), and AQL leaves the subject of such a record out (#8529).
-- The person sees in their access log that somebody was refused, and no longer why (#8527).
-- A cohort query that does not say which records it counts is withheld as a small group when you set `small_cell_threshold`. Select `e/ehr_id/value` too (#8530).
+- **For operators: an installation for real data.** `docker-compose.production.yml` and the Helm chart run on four database logins, so the server cannot change its own tables, and the login that serves the records cannot read who the persons are, nor the other way round (#8373).
+- **For operators: after a restore, what was withdrawn is withdrawn again.** `ferroehr recovery replay` shows what was erased or lifted after the backup and does it once more when you say so. An opt-out and a restriction are written again by hand (#8361).
+- **For who builds on the API: AQL answers more forms.** `VERSION` stands under `OR` and `NOT CONTAINS`, and a predicate finds what the same condition in `WHERE` finds (#8499).
+- **For who builds on the API: a draft may lack values** by `POST` and `PUT` too, and a record moves to a new version of its template (#8482, #8498).
+- **For doctors and nurses: what the sender wrote is kept.** The word beside a kind of change or a state is served as it was sent, in the sender's language (#8316).
 
 ### Before you upgrade
 
-- **Make a backup and pick a quiet moment.** The first start, or `ferroehr db migrate`, runs eleven migrations. Three build an index, during which commits wait: one over the versions of each store, and one over the texts of parties. Reads go on. We expect a few seconds for each million versions and did not measure it ([Upgrades](https://ferroehr.eu/docs/dev/upgrades.html)).
-- **Remove `terminology` from `[api]`** (`FERROEHR__API__TERMINOLOGY`). The server does not start on it (#8418).
-- **With `deployment.profile = "production"` and a patient index:** the server does not start when `record.subject_index` is `"pixm"` and there is no `[pix]` table. Add `[pix]`, or add `merges_not_followed` to `deployment.accepts` (#8333).
-- **Give the viewer your terminology server** in `[terminology.endpoint] url`, or its forms offer the general care role alone (#8418).
-- **If a proxy passes the host on in `X-Forwarded-Host`,** let it set `Host`. The viewer reads `X-Forwarded-For` and `X-Forwarded-Proto` and no other (#8445).
-- **With the Helm chart and FerroBRIDGE:** the render refuses `bridge.config.hl7v2.enabled`, `listen`, `tls` and `plain`. Use `bridge.hl7v2`, name who may reach the port in `bridge.hl7v2.ingressFrom`, and turn on TLS there (#8475). FerroBRIDGE has a new key for patient numbers: back up the Secret the chart makes, or make your own first when you name your own Secrets (#8465).
-- **If you run FerroPIX,** upgrade in this order: FerroEHR, FerroTERM 0.8.6, FerroBRIDGE 0.0.44, FerroPIX 0.0.74. Stop the old FerroPIX before the new one starts, back up its database, and run `ferropix matching unconfirmed` after it (#8465).
-- **In a rolling upgrade,** load no archive through an old replica, and restart one new replica when the last old one has stopped (#8463, #8318).
+Do these in this order, some days ahead where you can. The first three are about access and are easily missed.
 
-### After the upgrade: check the access settings
+1. **Give the scopes that are now asked for,** in your authorization server, or these clients get `403` from the first minute (#8596, #8597):
 
-**Do this if you use exclusions, a marking or gate-keepers.** Earlier candidates let some people with rights in the system change these settings who should not have been able to. We know of nobody who did. The [advisory](https://github.com/FerroHEALTH/FerroEHR/security/advisories/GHSA-3wrg-mwff-8x6m) says what was possible and what to look at. Start with this, as the administrator of the database:
+   | Who | Needs beside what it has |
+   |---|---|
+   | A client that changes or deletes through a CONTRIBUTION or an import into an existing record | `u` to change, `d` to delete, on `composition-*` or on the template |
+   | A patient who sets who may see their record | `patient/composition-*.u` |
+   | FerroBRIDGE, where it moves documents after a merge that was undone | `system/composition-*.u` |
+   | FerroBRIDGE with `[facade.consent]` | `composition-*.cru` in the token of the person who asks |
+   | A client that moves whole records with their persons | the `access_demographic` grant |
+   | A script that loads its ADL 1.4 archetypes again | `template-*.cu` |
 
-```sql
-SELECT ehr_id, vo_id, trunk_version, committed_at FROM clinical.version
-WHERE kind = 'EHR_ACCESS' AND lifecycle_state = '523';
-```
+2. **Look at what came in by an import.** Run the statements of the notices on [imports](https://github.com/FerroHEALTH/FerroEHR/security/advisories/GHSA-6c8h-xqx9-7344) and on [access rules](https://github.com/FerroHEALTH/FerroEHR/security/advisories/GHSA-4jfr-xcw5-q2j3), and keep the answers. The first list of the second notice is empty after the upgrade.
+3. **With `[pix]`, look for two patients on one `PERSON`.** The [notice](https://github.com/FerroHEALTH/FerroEHR/security/advisories/GHSA-6cpf-vf98-w2xp) has a statement that only reads. From the upgrade on such a `PERSON` is found by no number, **the right one too**, until you have put it right. Tell those who find these patients by a number how they reach the record meanwhile. Check too that FerroEHR's client may search patients at the index (`system/Patient.rs`), or the messages of the index wait (#8600).
+4. **If you import into existing records,** read in [Upgrades](https://ferroehr.eu/docs/dev/upgrades.html) what is refused now, and the way out of each. Your settings and rules hold for an import as for any other change (#8599).
+5. **Remove `legal_purposes` from `[authz.party_binding.patient]`.** The server does not start on it (#8421). `ferroehr config check` of the new image finds it.
+6. **With the Helm chart: plan the move to four database logins,** unless you run on `values-production.yaml` already. A values file with one Secret is refused. [The page](https://ferroehr.eu/docs/dev/installation/kubernetes.html#move-a-store-that-ran-on-one-login) has the steps; try them on a copy of your database first, and do not run them while the old server still serves (#8373).
+7. **With FerroBRIDGE from the chart:** give it the right to delete (#8568).
+   Read "Before you upgrade" on [its release page](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.47) too. One step there has to be done while the old one still runs (#8580).
 
-A row is a record whose access settings were deleted once. Read the version before it and commit its settings again.
+### While you upgrade
 
-If you have access rules on an archetype and loaded an archive with an earlier candidate, those rules passed over the loaded records. The first start repairs that. Check what was read of those records until then (#8463).
+Pick a quiet moment, and count on a time without the server.
 
-### Wrong in 6.0.0-rc17, and right now
+1. **Stop FerroBRIDGE if you run it:** scale it to 0 and wait until it is gone. Check first that your HL7 v2 senders keep their messages and send them again.
+2. **Make a backup, let it end, and try it.** A `pg_dump` that still runs holds up the migrations, and commits wait behind it.
+3. **Stop every server, and start only new ones.** With the Helm chart, make the four logins between the two. One of 6.0.0-rc18 with signing on cannot read a version whose sender used words of their own (#8316).
+4. **Wait until `/health/readiness` answers `200`.** The first start, or `ferroehr db migrate`, runs 8 migrations, and the start then writes the missing template names of imported documents before it serves a request. `/health/liveness` answers meanwhile (#8593). We did not measure how long it takes on a large store.
+5. **Start FerroBRIDGE again if you stopped it,** and see that the messages your senders kept come in.
 
-- **The access log did not say whose data a query over persons read,** in every release since 5.1.0. It does now. For earlier queries it cannot be found out afterwards. A `SELECT DISTINCT` names whom it served when it selects `e/ehr_id/value`, and any other says in the log that it does not (#8429, #8430).
-- A write that was refused at the last moment could stop the sealing and the delivery of an audit log. After the upgrade the server clears what was left by itself (#8418).
-- `SELECT DISTINCT` with `ORDER BY` and `LIMIT` could answer the wrong rows (#8491).
-- The viewer showed a problem that came back as ended, and a draft as a finished document (#8398, #8400).
-- An import did not say which documents no template had checked. It does now (#8335).
+To go back, restore the backup. We did not try 6.0.0-rc18 on a store that 6.0.0-rc19 has started on.
+
+### After the upgrade
+
+1. **Try one client of each kind** from the table above, and one login a rule should refuse.
+2. **If an old replica ran beside the new ones after all,** restart one new replica when the last old one has stopped, so documents it imported are filled in too (#8590).
+3. **With `[pix]`, run the statement again** and take the steps of the notice for each row. `pmir_refused_messages` reads `DEGRADED` until you have: that is expected (#8600).
+4. **Delete what an import should not have brought.** The upgrade takes no login, role or right away that is there already (#8598).
+5. **If a reader of the change feed read a record while a mark stood on it that is lifted by now,** let it read that record once more (#8432).
+
+### What your application notices
+
+**Other answers for who may not see it:**
+
+| Request | The answer now |
+|---|---|
+| A CONTRIBUTION with one change the token has no scope for | `403` for the whole set, and nothing is stored (#8596) |
+| An import with a person, role or team its caller could not write alone | `403` for the whole import. This holds for nearly every record written by professionals who log in, since the composer names them (#8598) |
+| An import into a restricted record; into a closed one | `403`, for an administrator too; `409` (#8599) |
+| An export that names persons the caller may not read | an item that says one was left out, in place of the person (#8597, #8598) |
+| `POST /message/export` with a `subject_id` the caller may not find | `404`, as for an unknown one (#8595) |
+| A cohort query, or a template or stored query sent by a patient or a representative | `403` (#8595) |
+| A query by a patient, a representative or an app for one patient that names no EHR; one whose `ehr_id` is no EHR id, or that asks for persons | `403`; `400` (#8620) |
+| A folder that names an object that is not here, for a caller who may read some objects alone | the reference is left out (#8592) |
+
+**Rules follow each version.** An earlier version is served when both it and the latest one are allowed, and a revision history leaves out what the caller may not read (#8591). A rule you make stricter also decides the requests that are under way (#8594).
+
+**A version is judged by itself too when something is done to it.** An attestation, a change or a deletion in a CONTRIBUTION that names a version its caller may not read is refused as one of a version that is not there, and nothing of the set is stored (#8620).
+
+**Compare codes and not words.** `change_type/value` and `lifecycle_state/value` hold what the sender wrote. `= 'creation'` misses an "aanmaak", and `!= 'deleted'` lets a "verwijderd" through. Compare `defining_code/code_string`: `249` is a creation, `523` a deletion. Look at your stored queries (#8316).
+
+**An error you may have relied on is gone.** These are stored now, so check for them yourself:
+
+- an update that names another template than the version before it, which was `422` (#8498);
+- a second folder hierarchy of the same name in a CONTRIBUTION, which was `409` (#8497);
+- a folder reference to an object that is not in the record, which was `422` (#8497).
+
+**Some AQL queries give other rows:**
+
+- What a folder refers to is read at its latest version when a `VERSION` stands over the folder. For every version write `FOLDER f CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c` (#8543).
+- Two conditions in one predicate hold for one item of a list together (#8499).
+- Classes that `AND` joins below a `VERSION` come from one version (#8540).
+- `e/system_id/value` is the system the EHR was created in (#8536).
+
+**Two addresses are gone:** `GET …/admin/access-log` and `GET …/ehr/{ehr_id}/subject`. AQL answers both (#8419, #8421).
+
+**XML with an unknown attribute** is a `400` that names it. It was dropped without a word (#8190).
 
 ### Known gaps
 
-- Two contributions at the same moment can each make a root folder of the same record, and a contribution can change the template of a document, which `PUT` refuses (#8497, #8498).
-- A value without an offset is read in the time zone of the database server. Run it on UTC, because in a named zone a time without an offset can miss an equal one that has it (#8508).
-- `POST` and `PUT` refuse a draft that lacks a required value. A CONTRIBUTION takes it (#8482).
-- A reader of the change feed can miss a commit when an objection is overridden and lifted while it reads (#8517).
-- A patient can still have two records after a merge. A lookup tells you of the other one, and the viewer does not (#8331).
+- **5.x gets no repair.** The [end of the 5.x line](https://github.com/FerroHEALTH/FerroEHR/blob/v6.0.0-rc19/SECURITY.md#supported-versions) was announced with 6.0.0-rc18. The first, second, third and fifth notice say what you can do on 5.x until 6.0.0 is out. We read those steps in the code and tried none on a running 5.x. The feed does not exist there.
+- With `[pix]`, a search the patient index refuses for good holds up every message behind it, and no health indicator shows it. The log does.
+- A policy you make stricter while an import runs, or while a CONTRIBUTION with more than compositions is checked, does not decide that one (#8602).
+- An imported folder can lack a reference its client does not see. The object stays (#8603).
+- With `record.subject_index = "local"`, a record filed under a patient's own number is found by that number even after the index gave it to somebody else.
+- `ferroehr recovery replay` does not write an opt-out or a restriction again: it lists them for you (#8361).
+- **Stop every server before you restore a database.** One that keeps running decides by what it read before (#8571).

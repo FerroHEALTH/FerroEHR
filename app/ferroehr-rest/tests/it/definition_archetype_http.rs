@@ -24,7 +24,7 @@ use crate::common::send;
 /// A known-good ADL 1.4 source archetype: the same fixture the service-layer
 /// Definitions battery uses, read from the shared corpus at
 /// `corpus/fixtures/service/knowledge/archetypes`.
-fn adl14_source() -> String {
+pub(crate) fn adl14_source() -> String {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../corpus/fixtures/service/knowledge/archetypes")
         .join("openEHR-EHR-COMPOSITION.prescription.v1.adl");

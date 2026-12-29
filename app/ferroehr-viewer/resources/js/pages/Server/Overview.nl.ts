@@ -30,6 +30,7 @@ export const server: typeof en.server = {
         plaintext_object_store: 'TLS naar de objectopslag',
         unverified_database: 'Een geverifieerde databaseverbinding',
         merges_not_followed: 'De samenvoegingen van de patiëntenindex',
+        withdrawals_not_kept: 'Het journaal van intrekkingen',
     } as Record<string, string>,
     status: 'Status',
     profile: 'Profiel',

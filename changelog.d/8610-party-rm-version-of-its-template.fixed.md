@@ -1,0 +1,1 @@
+- **A party the server writes from the shared mapping states the RM release of its template**, or the release the server implements when the template names none, where it always stated 1.1.0.

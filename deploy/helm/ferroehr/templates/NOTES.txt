@@ -14,7 +14,7 @@ PREREQUISITE — the namespace must enforce Pod Security Admission.
 
 ferroehr {{ .Chart.AppVersion }} has been deployed as release "{{ .Release.Name }}" in namespace "{{ .Release.Namespace }}".
 
-A pure-Rust openEHR CDR (ITS-REST 1.1.0 + AQL 1.1).
+A pure-Rust openEHR CDR (ITS-REST 1.2.0 + AQL 1.2, development, unreleased).
 
 Configuration: one ferroehr.toml, rendered from .Values.config and mounted at
 /etc/ferroehr/ferroehr.toml. Secrets never reach a ConfigMap: each is injected
@@ -79,9 +79,7 @@ This chart NEVER ships a PostgreSQL. It connects to an EXTERNAL PostgreSQL 18 or
      itself, so the serving pod holds a login that can change the schema.
 {{ end -}}
 {{ end }}
-Wrap the migration step in a short lock_timeout so DDL blocked behind live
-traffic fails fast instead of queueing, and pin the image by digest so a
-rollback cannot outrun the schema.
+Pin the image by digest so a rollback cannot outrun the schema.
 {{ if .Values.backup.enabled -}}
 Backups: one CronJob per pseudonymisation domain.
   clinical     {{ .Values.backup.clinical.schedule }}  → claim "{{ .Values.backup.clinical.persistentVolumeClaim }}"  ({{ if .Values.database.audit.existingSecret }}clinical, clinical_door, ext{{ else }}clinical, clinical_door, ext, audit{{ end }})

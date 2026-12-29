@@ -275,7 +275,9 @@ https://cdr.example.org/cdr/ferroehr/rest/openehr/v1/definition/template/adl1.4
 
 Two ways to shorten that. Strip the prefix at the proxy, so the server sees the
 path it serves (nginx `proxy_pass http://cdr:8080/;` with the trailing slash,
-Caddy `handle_path`, Traefik `StripPrefix`). Or shorten the base path:
+Caddy `handle_path`, Traefik `StripPrefix`). nginx then sends on the path it has
+decoded, so write a rule that refuses a path as a `location`, which reads the decoded
+one, and never on `$request_uri`. Or shorten the base path:
 
 ```bash
 FERROEHR__API__BASE_PATH=/ferroehr/v1
@@ -360,7 +362,7 @@ data is [`system_id`](#system_id-the-data-authoring-identity).
 | `solution` | string | `FerroEHR` | Product name. |
 | `solution_version` | string | the build's version | Product version. |
 | `vendor` | string | `Cadasto B.V.` | Providing organisation: by default the manufacturer of the release, the name `ferroehr --version` and `GET /management/info` give. |
-| `restapi_specs_version` | string | the ITS-REST release this build implements (`1.1.0`) | The openEHR REST API edition advertised. |
+| `restapi_specs_version` | string | the ITS-REST version this build implements (`1.2.0`, the development text) | The openEHR REST API edition advertised. |
 
 The defaults are derived from the build rather than typed into the handler.
 Override them only to rebrand. The manifest's `conformance_profile` is no

@@ -4,7 +4,8 @@
 //! An intake write of two render-policy runs stores the search tokens of
 //! both in one order (#7272): a run that stored a token of its own while
 //! another writer of tokens waited would otherwise hold it across the next
-//! run's statement. No openEHR spec governs audit storage: our own design.
+//! run's statement, and so would a write of a system record and an access-log
+//! entry (#8550). No openEHR spec governs audit storage: our own design.
 
 use std::time::{Duration, Instant};
 
@@ -79,6 +80,19 @@ fn party_read(
     read
 }
 
+/// A read of a composition from `address`, an access the log covers by its
+/// entry.
+fn composition_read(address: &str) -> AuditRecord {
+    let mut read = login(address, None);
+    read.event.action = EventActionCode::Read;
+    read.event.object = ObjectClass::Composition;
+    read.event.domain = AccessDomain::of(ObjectClass::Composition);
+    read.event.outcome = EventOutcome::Success;
+    read.event.event_type = Some(EventType::rest("composition_get"));
+    read.event.object_id = Some("8fa2::ferroehr::1".to_owned());
+    read
+}
+
 /// The category map of the policy the tests put in force second.
 fn second_map() -> CategoryMapConfig {
     toml::from_str(
@@ -150,27 +164,60 @@ async fn stored_by_another(pool: &PgPool, low: &str, high: &str) -> Result<(), s
     tx.commit().await
 }
 
-/// A write of two runs whose first run names the token of higher digest,
-/// held at the gate after its first token beside another writer of the same
-/// two tokens, and both commit: the write stores its runs' tokens in one
-/// order before either run's insert.
+/// A write of two runs, the first of which names the token of higher digest,
+/// stores its runs' tokens in one order before either run's insert.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test holds the gate's advisory lock on a raw pool connection"
-)]
 async fn a_write_of_two_runs_and_another_token_writer_do_not_deadlock() {
     let db = testkit::db().await.expect("testkit database");
-    let pool = db.pool();
-    let store = AuditStore::new(pool.clone()).with_render_policy(first_policy());
+    let store = AuditStore::new(db.pool()).with_render_policy(first_policy());
     let map = first_policy()
         .compile()
         .expect("the first policy compiles")
         .categories
         .digest();
     store.change_render_policy(|policy| policy.categories = second_map());
+    commits_beside_another_writer(&db.pool(), &store, |first, second| {
+        two_runs(first, second, map)
+    })
+    .await;
+}
+
+/// A write of a system record, which names the token of higher digest, and of
+/// an access-log entry stores the tokens of both in one order before either
+/// insert.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_write_of_a_record_and_an_entry_and_another_token_writer_do_not_deadlock() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let store = AuditStore::new(pool.clone()).with_render_policy(first_policy());
+    commits_beside_another_writer(&pool, &store, |first, second| {
+        vec![login(first, None), composition_read(second)]
+    })
+    .await;
+    let stored: (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM audit.audit_event), \
+                (SELECT count(*) FROM audit.access_log_entry)",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("the records read");
+    assert_eq!(stored, (2, 2), "each write stored one of both");
+}
+
+/// The write of `records(high, low)`, two addresses of which the first has the
+/// token of higher digest, is held at the gate after its first token beside
+/// another writer of the same two tokens, and both commit.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test holds the gate's advisory lock on a raw pool connection"
+)]
+async fn commits_beside_another_writer(
+    pool: &PgPool,
+    store: &AuditStore,
+    records: impl Fn(&str, &str) -> Vec<AuditRecord>,
+) {
     store
-        .write(two_runs("10.72.9.1", "10.72.9.2", map), &[])
+        .write(records("10.72.9.1", "10.72.9.2"), &[])
         .await
         .expect("the first write stores every token but the two addresses");
 
@@ -178,7 +225,7 @@ async fn a_write_of_two_runs_and_another_token_writer_do_not_deadlock() {
     let mut high = None;
     for last in 2..=9 {
         let candidate = format!("10.72.0.{last}");
-        if ordered(&pool, low, &candidate).await {
+        if ordered(pool, low, &candidate).await {
             high = Some(candidate);
             break;
         }
@@ -186,7 +233,7 @@ async fn a_write_of_two_runs_and_another_token_writer_do_not_deadlock() {
     let high = high.expect("an address after 10.72.0.1 whose token digest is higher");
     for statement in GATE {
         sqlx::query(statement)
-            .execute(&pool)
+            .execute(pool)
             .await
             .expect("the test's gate");
     }
@@ -197,7 +244,7 @@ async fn a_write_of_two_runs_and_another_token_writer_do_not_deadlock() {
         .expect("the gate closes");
     let write = tokio::spawn({
         let store = store.clone();
-        let records = two_runs(&high, low, map);
+        let records = records(&high, low);
         async move { store.write(records, &[]).await }
     });
     let another = tokio::spawn({
@@ -206,7 +253,7 @@ async fn a_write_of_two_runs_and_another_token_writer_do_not_deadlock() {
         async move { stored_by_another(&pool, low, &high).await }
     });
     let deadline = Instant::now() + Duration::from_secs(10);
-    while parked(&pool).await < 2 {
+    while parked(pool).await < 2 {
         assert!(
             Instant::now() < deadline,
             "both writers reach the gate or wait for each other"
@@ -220,7 +267,7 @@ async fn a_write_of_two_runs_and_another_token_writer_do_not_deadlock() {
     write
         .await
         .expect("the write settles")
-        .expect("the write of two runs commits");
+        .expect("the write commits");
     another
         .await
         .expect("the other writer settles")

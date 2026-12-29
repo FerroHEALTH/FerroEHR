@@ -51,6 +51,11 @@ async fn a_committal_header_that_cannot_be_merged_creates_no_ehr() {
             StatusCode::UNPROCESSABLE_ENTITY,
         ),
         (
+            "openehr-audit-details",
+            r#"change_type.code_string=" 249 ""#,
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+        (
             "openehr-version",
             r#"lifecycle_state.value="incomplete""#,
             StatusCode::BAD_REQUEST,
@@ -147,5 +152,46 @@ async fn a_directory_is_written_whatever_an_item_tag_header_says() {
         let (status, headers, body) = common::send(&app, request.build()).await;
         assert_eq!(status, StatusCode::CREATED, "{value}: {body}");
         assert!(headers.get(header).is_none(), "{header} is not sent back");
+    }
+}
+
+/// The `value` beside a code is served as the header states it, in each format
+/// and whatever language the reader asks for: RM `data_types` `DV_CODED_TEXT`
+/// makes it the rubric in the sender's words, and no text has a server
+/// translate it (#8316).
+#[tokio::test]
+async fn the_text_beside_a_code_is_served_as_the_header_states_it() {
+    let (_db, app) = common::app(common::api_config(false)).await;
+    let request = common::req("POST", format!("{BASE}/ehr"))
+        .header(
+            "openehr-version",
+            r#"lifecycle_state.code_string="532",lifecycle_state.value="volledig""#,
+        )
+        .header(
+            "openehr-audit-details",
+            r#"change_type.code_string="249",change_type.value="aanmaak""#,
+        );
+    let (status, headers, body) = common::send(&app, request.build()).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let ehr = common::etag_uid(&headers);
+    let version = format!("{BASE}/ehr/{ehr}/versioned_ehr_status/version");
+    for (format, texts) in [
+        (
+            "application/json",
+            [r#""value":"aanmaak""#, r#""value":"volledig""#],
+        ),
+        (
+            "application/xml",
+            ["<value>aanmaak</value>", "<value>volledig</value>"],
+        ),
+    ] {
+        let read = common::req("GET", version.clone())
+            .header("accept", format)
+            .header("accept-language", "en");
+        let (status, body) = common::send_body(&app, read.build()).await;
+        assert_eq!(status, StatusCode::OK, "{format}: {body}");
+        for text in texts {
+            assert!(body.contains(text), "{format} without {text}: {body}");
+        }
     }
 }

@@ -10,6 +10,7 @@
 //! (#2988), so the check is the one place a template this CDR lacks shows
 //! before the import. No openEHR specification governs it: our own extension.
 
+use ferroehr::service::ehr::scope::Unscoped;
 use serde_json::{Value, json};
 
 use openehr_base::prelude::ObjectVersionId;
@@ -27,7 +28,9 @@ use crate::fixtures::{composition, create_ehr, status_for_subject};
 use crate::typed_body::typed;
 
 /// A source EHR holding one composition, and its whole-EHR export.
-async fn exported_with_a_composition(source: &FerroEhrService) -> (ferroehr::ids::EhrId, Value) {
+pub(crate) async fn exported_with_a_composition(
+    source: &FerroEhrService,
+) -> (ferroehr::ids::EhrId, Value) {
     let ehr = create_ehr(source).await;
     Box::pin(source.create_composition(
         ehr,
@@ -35,17 +38,17 @@ async fn exported_with_a_composition(source: &FerroEhrService) -> (ferroehr::ids
     ))
     .await
     .expect("the source commits");
-    let exported = source.export_ehr(ehr).await.expect("the export");
+    let exported = source.export_ehr(ehr, &Unscoped).await.expect("the export");
     (ehr, exported)
 }
 
 /// `exported` as the typed `EXTRACT` the import reads.
-fn extract_of(exported: &Value) -> Extract {
+pub(crate) fn extract_of(exported: &Value) -> Extract {
     openehr_its::json::from_canonical_value(exported).expect("an EXTRACT")
 }
 
 /// `exported` with every composition version's data changed by `change`.
-fn with_compositions(exported: &Value, change: impl Fn(&mut Value)) -> Value {
+pub(crate) fn with_compositions(exported: &Value, change: impl Fn(&mut Value)) -> Value {
     let mut changed = exported.clone();
     for chapter in changed["chapters"].as_array_mut().expect("chapters") {
         let Some(items) = chapter["items"].as_array_mut() else {
@@ -76,7 +79,7 @@ async fn a_clean_extract_passes_and_nothing_is_written() {
     let (ehr, exported) = exported_with_a_composition(&source).await;
 
     let check = target
-        .check_import(None, extract_of(&exported))
+        .check_import(None, extract_of(&exported), &Unscoped)
         .await
         .expect("the check runs");
 
@@ -103,7 +106,7 @@ async fn a_composition_whose_template_is_not_held_is_reported() {
     });
 
     let check = target
-        .check_import(None, extract_of(&named))
+        .check_import(None, extract_of(&named), &Unscoped)
         .await
         .expect("the check runs");
 
@@ -131,7 +134,7 @@ async fn a_composition_that_fails_validation_is_reported_with_its_violations() {
     });
 
     let check = target
-        .check_import(None, extract_of(&emptied))
+        .check_import(None, extract_of(&emptied), &Unscoped)
         .await
         .expect("the check runs");
 
@@ -149,7 +152,7 @@ async fn a_target_id_already_held_is_the_duplicate_the_import_refuses() {
     let (ehr, exported) = exported_with_a_composition(&svc).await;
 
     let check = svc
-        .check_import(Some(ehr), extract_of(&exported))
+        .check_import(Some(ehr), extract_of(&exported), &Unscoped)
         .await
         .expect("the check runs");
 
@@ -184,10 +187,10 @@ async fn a_subject_another_ehr_holds_is_the_clash_the_import_refuses() {
     .await
     .map(|(id, _)| id)
     .expect("the source EHR");
-    let exported = source.export_ehr(ehr).await.expect("the export");
+    let exported = source.export_ehr(ehr, &Unscoped).await.expect("the export");
 
     let check = target
-        .check_import(None, extract_of(&exported))
+        .check_import(None, extract_of(&exported), &Unscoped)
         .await
         .expect("the check runs");
 
@@ -217,7 +220,7 @@ async fn an_extract_without_an_ehr_status_is_the_refusal_the_import_answers() {
     }
 
     let check = target
-        .check_import(None, extract_of(&stripped))
+        .check_import(None, extract_of(&stripped), &Unscoped)
         .await
         .expect("the check runs");
 
@@ -256,7 +259,7 @@ async fn an_import_says_what_no_template_checked() {
 
     let (_clean_db, clean) = crate::fixtures::service().await;
     let imported = clean
-        .import_ehr(None, extract_of(&exported))
+        .import_ehr(None, extract_of(&exported), &Unscoped)
         .await
         .expect("the import");
     assert_eq!(imported.ehr_id, ehr);
@@ -269,7 +272,7 @@ async fn an_import_says_what_no_template_checked() {
     });
     let (_missing_db, missing) = crate::fixtures::service().await;
     let imported = missing
-        .import_ehr(None, extract_of(&absent))
+        .import_ehr(None, extract_of(&absent), &Unscoped)
         .await
         .expect("a template this CDR lacks does not refuse the import");
     assert_eq!(imported.notices.template_missing, 1);
@@ -288,7 +291,7 @@ async fn an_import_says_what_no_template_checked() {
     });
     let (_refused_db, refused) = crate::fixtures::service().await;
     let imported = refused
-        .import_ehr(None, extract_of(&emptied))
+        .import_ehr(None, extract_of(&emptied), &Unscoped)
         .await
         .expect("a composition a commit refuses does not refuse the import");
     assert_eq!(imported.notices.template_refused, 1);

@@ -1,0 +1,4 @@
+- **A `CONTRIBUTION` needs the SMART scope of every change it makes.** `POST /ehr/{ehr_id}/contribution` asked a token for `composition-*.c` alone, whatever its members did. Each member now needs what the route that makes its change alone needs. (GHSA-r3xq-8m7q-7mfp)
+  - `u` for a modification and an attestation, `d` for a deletion: on the template of a COMPOSITION, a modification on that of the version it follows and that of the one it writes, and on every template for an `EHR_STATUS`, a `FOLDER` and the `EHR_ACCESS`.
+  - One member the scopes do not cover refuses the whole set with `403` and the `insufficient_scope` challenge. The refusal is the same whether the object exists or not.
+  - A client that changes or deletes through a `CONTRIBUTION` asks for `u` and `d` as well.

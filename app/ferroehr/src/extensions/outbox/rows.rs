@@ -17,7 +17,9 @@ pub(super) const fn feed_sql(domain: OutboxDomain) -> &'static str {
     match domain {
         OutboxDomain::Clinical => {
             "SELECT h.pruned_through, f.seq, f.envelope, f.ehr_id, f.contribution_id, f.marked, \
-                 EXISTS (SELECT 1 FROM event_outbox_withheld w WHERE w.reader = $3) AS withheld \
+                 EXISTS (SELECT 1 FROM event_outbox_withheld w WHERE w.reader = $3) AS withheld, \
+                 (SELECT rr.policy FROM request_revisions rr) AS policy_revision, \
+                 (SELECT rr.definitions FROM request_revisions rr) AS definition_revision \
              FROM event_outbox_horizon h LEFT JOIN LATERAL ( \
                  SELECT o.seq, o.envelope, o.ehr_id, o.contribution_id, \
                      EXISTS (SELECT 1 FROM ehr e WHERE e.id = o.ehr_id \
@@ -31,7 +33,8 @@ pub(super) const fn feed_sql(domain: OutboxDomain) -> &'static str {
         }
         OutboxDomain::Party => {
             "SELECT h.pruned_through, f.seq, f.envelope, f.ehr_id, f.contribution_id, \
-                 false AS marked, false AS withheld \
+                 false AS marked, false AS withheld, \
+                 NULL::bigint AS policy_revision, NULL::bigint AS definition_revision \
              FROM event_outbox_horizon h LEFT JOIN LATERAL ( \
                  SELECT o.seq, o.envelope, o.ehr_id, o.contribution_id FROM event_outbox o \
                  WHERE o.seq > $1 ORDER BY o.seq LIMIT $2) f ON true \
@@ -42,7 +45,8 @@ pub(super) const fn feed_sql(domain: OutboxDomain) -> &'static str {
 
 /// One row of [`feed_sql`]: the highest pruned `seq`, then the stored outbox
 /// row and whether its EHR is marked, all `None` when no row follows the
-/// position, and whether the reader has withheld events.
+/// position, whether the reader has withheld events, and the policy and
+/// definition revisions, which the party schema does not hold.
 pub(super) type FeedRow = (
     i64,
     Option<i64>,
@@ -51,4 +55,6 @@ pub(super) type FeedRow = (
     Option<uuid::Uuid>,
     Option<bool>,
     bool,
+    Option<i64>,
+    Option<i64>,
 );

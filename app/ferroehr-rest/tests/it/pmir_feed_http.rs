@@ -171,3 +171,13 @@ async fn a_body_the_profiles_refuse_is_a_400_with_its_outcome() {
     let outcome: serde_json::Value = serde_json::from_str(&body).expect("JSON");
     assert_eq!(outcome["resourceType"], "OperationOutcome");
 }
+
+/// No text holds the character (`crate::nul_character_http`), so a message with it
+/// is refused before it is read, never stored in part or sent again for ever.
+#[tokio::test]
+async fn a_message_with_the_character_nul_is_a_400() {
+    let (_db, app) = app().await;
+    let token = client_token(REGISTRY_CLIENT);
+    let (status, _, body) = post(&app, Some(&token), message("a\0b")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+}

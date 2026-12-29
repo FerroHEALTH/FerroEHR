@@ -51,11 +51,13 @@ use crate::party_binding::grants::capabilities::Capabilities;
 use crate::party_binding::grants::operation::Operation;
 use crate::party_binding::grants::operation::PROVIDER;
 use crate::party_binding::policy_mark::{self, PolicyContent};
+use crate::party_binding::protect::judged::Judged;
 use crate::party_binding::store::parsed;
 use crate::storage::version_repo::gate::Prior;
 use crate::versioning::Kind;
 use crate::versioning::change::Committed;
 
+pub(crate) mod judged;
 pub(crate) mod membership;
 pub mod rekey;
 pub mod retire;
@@ -152,16 +154,16 @@ impl Protected {
 pub(crate) async fn check(
     tx: &mut PgConnection,
     mapping: &BindingMapping,
-    committed: &Committed,
+    judged: Judged,
     facts: Option<&Facts>,
     prior: Option<&Prior>,
 ) -> Result<(), ServiceError> {
-    let (kind, vo_id) = (committed.kind, committed.vo_id);
+    let (kind, vo_id) = (judged.kind, judged.vo_id);
     if !kind.is_demographic() {
         return Ok(());
     }
     let binding = !mapping.is_empty() && matches!(kind, Kind::Person | Kind::Role | Kind::Group);
-    let (current, previous, marked) = standing(tx, committed, facts, prior).await?;
+    let (current, previous, marked) = standing(tx, judged, facts, prior).await?;
     let committed_policy = mark_committed(tx, (kind, vo_id), (marked, current), facts).await?;
     if !(binding || mapping.names_policy()) {
         return Ok(());
@@ -201,7 +203,7 @@ pub(crate) async fn check(
         }
         return Err(unowned(kind, vo_id));
     }
-    if current.is_none() {
+    if current.is_none() || rekey::restores(vo_id.0) {
         return Ok(());
     }
     let (keys_before, keys_after) = (before.keys(), after.keys());
@@ -256,14 +258,14 @@ pub(crate) async fn check(
 /// off `prior`, what the commit's gate read found, or read when there is none.
 async fn standing(
     tx: &mut PgConnection,
-    committed: &Committed,
+    judged: Judged,
     facts: Option<&Facts>,
     prior: Option<&Prior>,
 ) -> Result<(Option<i32>, Option<i32>, bool), ServiceError> {
-    let (current, previous) = versions(tx, committed, facts, prior).await?;
+    let (current, previous) = versions(tx, judged, facts, prior).await?;
     let marked = match prior {
         Some(prior) => prior.marked,
-        None => policy_mark::marked(tx, committed.vo_id).await?,
+        None => policy_mark::marked(tx, judged.vo_id).await?,
     };
     Ok((current, previous, marked))
 }
@@ -363,7 +365,7 @@ pub(crate) async fn representation(
     prior: Option<&Prior>,
 ) -> Result<(), ServiceError> {
     let vo_id = committed.vo_id;
-    let (current, previous) = versions(tx, committed, facts, prior).await?;
+    let (current, previous) = versions(tx, committed.into(), facts, prior).await?;
     let mut held: Vec<Representation> = Vec::new();
     match (current, facts) {
         (Some(_), Some(facts)) => held.extend(facts.representations.iter().cloned()),
@@ -605,6 +607,24 @@ pub(crate) async fn check_read(
     )))
 }
 
+/// The parties of `among` whose own route refuses the running request the read:
+/// one under a restriction of processing (GDPR Art. 18(2)), and one
+/// [`check_read`] refuses.
+///
+/// # Errors
+/// A storage error when the heads cannot be read.
+pub(crate) async fn unreadable_among(
+    conn: &mut PgConnection,
+    mapping: &BindingMapping,
+    among: &[VoId],
+) -> Result<Vec<VoId>, ServiceError> {
+    let mut unreadable = crate::storage::marks::restricted_among(conn, among).await?;
+    if mapping.names_policy() && !administrator(mapping) {
+        unreadable.extend(policy_mark::marked_among(conn, among).await?);
+    }
+    Ok(unreadable)
+}
+
 /// Whether the running request is an administrator's: a request with no
 /// request committer is the server's own, and a request whose roles hold the
 /// mapping's administrator role is an administrator's. It writes a protected
@@ -621,26 +641,26 @@ pub(crate) fn administrator(mapping: &BindingMapping) -> bool {
         .any(|held| held.eq_ignore_ascii_case(role))
 }
 
-/// The `sys_version` of the head the commit `committed` wrote (`None` for a
+/// The `sys_version` of the head the commit of `judged` wrote (`None` for a
 /// deletion) and of the version before it (`None` for a creation or a
 /// deleted predecessor): off `prior`, what its gate read found, when there is
 /// one.
 async fn versions(
     tx: &mut PgConnection,
-    committed: &Committed,
+    judged: Judged,
     facts: Option<&Facts>,
     prior: Option<&Prior>,
 ) -> Result<(Option<i32>, Option<i32>), ServiceError> {
     if let Some(prior) = prior {
-        let previous = committed.sys_version.checked_sub(1);
+        let previous = judged.sys_version.checked_sub(1);
         let previous = previous.filter(|_| prior.previous_held);
-        return Ok((facts.map(|_| committed.sys_version), previous));
+        return Ok((facts.map(|_| judged.sys_version), previous));
     }
     let rows = sqlx::query(
         "SELECT v.sys_version, v.body IS NOT NULL AS held FROM version v WHERE v.vo_id = $1 \
          ORDER BY v.sys_version DESC LIMIT 2",
     )
-    .bind(committed.vo_id)
+    .bind(judged.vo_id)
     .fetch_all(&mut *tx)
     .await?;
     let mut held = Vec::with_capacity(2);

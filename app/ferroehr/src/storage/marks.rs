@@ -181,6 +181,32 @@ pub async fn record_restriction(
     Ok(id)
 }
 
+/// Writes `row` into the register under its own id, or its lift when the register
+/// holds it, and refreshes the marks: how a restored store gets back a request it
+/// lost (#8361).
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn put_restriction(
+    tx: &mut PgConnection,
+    row: &RestrictionRow,
+) -> Result<(), StorageError> {
+    sqlx::query(
+        "INSERT INTO restriction (id, ehr_id, vo_id, ground, requested_at, lifted_at) \
+         VALUES ($1, $2, $3, $4, $5, $6) \
+         ON CONFLICT (id) DO UPDATE SET lifted_at = excluded.lifted_at",
+    )
+    .bind(row.id)
+    .bind(row.ehr_id)
+    .bind(row.vo_id)
+    .bind(&row.ground)
+    .bind(jiff_sqlx::Timestamp::from(row.requested_at))
+    .bind(row.lifted_at.map(jiff_sqlx::Timestamp::from))
+    .execute(&mut *tx)
+    .await?;
+    refresh_restriction_marks(tx, row.ehr_id).await
+}
+
 /// Lift every in-force restriction of `ehr_id` at the given grain and refresh
 /// the marks. Returns how many register rows were lifted.
 ///
@@ -312,6 +338,24 @@ pub async fn is_restricted(tx: &mut PgConnection, vo_id: VoId) -> Result<bool, S
             .fetch_optional(&mut *tx)
             .await?;
     Ok(restricted.unwrap_or(false))
+}
+
+/// The objects of `among` that carry a restriction mark ([`is_restricted`]).
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn restricted_among(
+    conn: &mut PgConnection,
+    among: &[VoId],
+) -> Result<Vec<VoId>, StorageError> {
+    let ids: Vec<Uuid> = among.iter().map(|id| id.0).collect();
+    let restricted: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT vo_id FROM vo_head WHERE vo_id = ANY($1) AND restricted_at IS NOT NULL",
+    )
+    .bind(ids)
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(restricted.into_iter().map(VoId).collect())
 }
 
 // ── the research objection ───────────────────────────────────────────────────

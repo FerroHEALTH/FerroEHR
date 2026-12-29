@@ -30,7 +30,9 @@ use uuid::Uuid;
 
 use crate::db::acquire::acquire;
 use crate::ids::{EhrId, VoId};
-use crate::storage::access_facts::{Statements, visible, with_episodes};
+use crate::storage::access_facts::{
+    RefusedVersions, Statements, judged_apart, refused_apart, visible, with_episodes,
+};
 use crate::storage::ehr_repo::RecordNotices;
 use crate::storage::error::StorageError;
 use crate::storage::stored_text::{StoredText, body_of};
@@ -65,6 +67,8 @@ pub struct StoredVersion {
     pub other_input_version_uids: Vec<String>,
     /// The `version_lifecycle_state` numeric code.
     pub lifecycle_state: String,
+    /// The text stated beside it, where it is not openEHR's rubric.
+    pub lifecycle_state_text: Option<String>,
     /// The version's immutable `creating_system_id`.
     pub creating_system_id: String,
     /// The CONTRIBUTION this version was committed in — on an imported row the
@@ -74,6 +78,8 @@ pub struct StoredVersion {
     pub audit_system_id: String,
     /// The version audit's numeric `audit_change_type` group code.
     pub audit_change_type: String,
+    /// The text stated beside it, where it is not openEHR's rubric.
+    pub audit_change_type_text: Option<String>,
     /// The canonical `DV_TEXT` fragment of the version audit's description,
     /// when the committer supplied one.
     pub audit_description: Option<Value>,
@@ -119,9 +125,11 @@ pub struct StoredVersion {
     /// processing (`docs/law/eu/gdpr/text.html`), so the seam a stored body
     /// leaves storage through refuses a marked object. Our own design.
     pub restricted_at: Option<jiff::Timestamp>,
-    /// The commit instant of the object's latest version (`vo_head.committed_at`),
-    /// the commit time the access evaluator judges a `recorded` data scope by.
-    pub head_committed_at: Option<jiff::Timestamp>,
+    /// Whether this is the object's latest version, the one its head row names.
+    pub latest: bool,
+    /// The template the object's latest version is judged by, when this version
+    /// states none; `None` beside one that does.
+    pub head_template: Option<String>,
     /// The episodes the object's latest version is placed in, empty when none;
     /// `None` when the read did not select them.
     pub head_episodes: Option<Vec<crate::versioning::episode::EpisodeKey>>,
@@ -153,14 +161,17 @@ pub struct StoredVersion {
 }
 
 /// The versions `rows` hold that the running request may see.
-fn served(rows: Vec<PgRow>) -> Result<Vec<StoredVersion>, StorageError> {
-    rows.into_iter()
+async fn served(pool: &PgPool, rows: Vec<PgRow>) -> Result<Vec<StoredVersion>, StorageError> {
+    let mut stored = rows
+        .into_iter()
         .map(|row| {
             let vo_id: VoId = row.try_get("vo_id")?;
             stored_version(vo_id, &row)
         })
-        .filter(|decoded| decoded.as_ref().map_or(true, visible))
-        .collect()
+        .collect::<Result<Vec<_>, _>>()?;
+    let refused = refused_apart(pool, &stored).await?;
+    stored.retain(|stored| visible(stored, &refused));
+    Ok(stored)
 }
 
 // ── the rendered statements ──────────────────────────────────────────────────
@@ -280,6 +291,16 @@ pub(super) fn stored_version_raw(vo_id: VoId, row: PgRow) -> Result<StoredVersio
     Ok(stored)
 }
 
+/// The code and the text stated beside it that a `coded_column!` `column` of
+/// `row` holds. A code is digits, so the first space ends it.
+pub(super) fn coded(row: &PgRow, column: &str) -> Result<(String, Option<String>), StorageError> {
+    let code: String = row.try_get(column)?;
+    Ok(match code.split_once(' ') {
+        Some((code, text)) => (code.to_owned(), Some(text.to_owned())),
+        None => (code, None),
+    })
+}
+
 /// The shared `version`⋈`audit` field mapping of [`stored_version`] /
 /// [`stored_version_raw`] — everything except the body representation, which
 /// the two builders extract each their own way.
@@ -318,6 +339,8 @@ fn stored_version_fields(
     };
     let attestations_at_committal = attestation_list("attestations_at_committal")?;
     let attestations_after_committal = attestation_list("attestations_after_committal")?;
+    let (lifecycle_state, lifecycle_state_text) = coded(row, "lifecycle_state")?;
+    let (audit_change_type, audit_change_type_text) = coded(row, "change_type")?;
     Ok(StoredVersion {
         vo_id,
         kind: row.try_get("kind")?,
@@ -328,11 +351,13 @@ fn stored_version_fields(
         branch_version: row.try_get("branch_version")?,
         preceding_version_uid: row.try_get("preceding_version_uid")?,
         other_input_version_uids,
-        lifecycle_state: row.try_get("lifecycle_state")?,
+        lifecycle_state,
+        lifecycle_state_text,
         creating_system_id: row.try_get("creating_system_id")?,
         contribution_id: row.try_get("contribution_id")?,
         audit_system_id: row.try_get("system_id")?,
-        audit_change_type: row.try_get("change_type")?,
+        audit_change_type,
+        audit_change_type_text,
         audit_description: row.try_get("description")?,
         audit_committer: row.try_get("committer")?,
         audit_attestation: row.try_get("attestation")?,
@@ -349,9 +374,8 @@ fn stored_version_fields(
         restricted_at: row
             .try_get::<Option<jiff_sqlx::Timestamp>, _>("restricted_at")?
             .map(jiff_sqlx::Timestamp::to_jiff),
-        head_committed_at: row
-            .try_get::<Option<jiff_sqlx::Timestamp>, _>("head_committed_at")?
-            .map(jiff_sqlx::Timestamp::to_jiff),
+        latest: row.try_get("latest")?,
+        head_template: row.try_get("head_template")?,
         head_episodes: crate::storage::access_facts::episodes(row)?,
         person_withheld: row.try_get("person_withheld")?,
         notices: RecordNotices::default(),
@@ -475,7 +499,7 @@ pub async fn read_currents(
         .bind(&ids)
         .fetch_all(&mut *acquire(pool).await?)
         .await?;
-    served(rows)
+    served(pool, rows).await
 }
 
 /// Read a SET of specific versions in ONE statement.
@@ -518,7 +542,7 @@ pub async fn read_versions_by_tree(
     .bind(&branch_versions)
     .fetch_all(&mut *acquire(pool).await?)
     .await?;
-    served(rows)
+    served(pool, rows).await
 }
 
 point_reads! {
@@ -697,7 +721,12 @@ pub async fn read_one(
         Body::Text => stored_version_raw(vo_id, row)?,
     };
     stored.notices = notices;
-    Ok(Some(stored).filter(visible))
+    let refused = if judged_apart(&stored) {
+        Box::pin(refused_apart(pool, std::slice::from_ref(&stored))).await?
+    } else {
+        RefusedVersions::default()
+    };
+    Ok(visible(&stored, &refused).then_some(stored))
 }
 
 /// The stored canonical body BYTES of one version, across both storage tiers

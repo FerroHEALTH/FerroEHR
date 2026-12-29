@@ -177,6 +177,10 @@ fn template_declares_every_optional_field_of_the_secret_bearing_sections() {
             accepted_fields::<crate::service::demographic::identity_feed::config::PixConfig>("pix"),
         ),
         (
+            "recovery",
+            accepted_fields::<recovery::RecoveryConfig>("recovery"),
+        ),
+        (
             "record.signing",
             accepted_fields::<crate::versioning::signature::config::SigningConfig>(
                 "record.signing",

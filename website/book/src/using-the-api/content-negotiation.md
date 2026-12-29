@@ -457,8 +457,10 @@ the header does not have (a misspelt one, `time_committed`, which the server
 sets), one given twice, a `value` without its `code_string`, a reference without
 its `external_ref.id`, and a value that is not closed with a quote. A code that is
 none of its openEHR group is a **422**, and so is a `value` that openEHR gives
-another code of the group, such as "modification" beside `249`. The version
-carries the rubric the openEHR terminology gives the code.
+another code of the group, such as "modification" beside `249`. Any other `value`
+is kept and served as you sent it, in every read and format. A header takes ASCII
+only, so state a text with other letters in a CONTRIBUTION. Without one the
+version carries the English rubric the openEHR terminology gives the code.
 
 A client-supplied `system_id` is merged into the commit audit, useful when a
 gateway commits on behalf of a source system; when absent, the server stamps its

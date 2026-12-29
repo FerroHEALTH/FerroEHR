@@ -1,0 +1,2 @@
+- An AQL comparison of a date-time, such as `c/context/start_time`, with a day or an hour that does not exist (`'2026-02-30'`, `'2026-06-01T24:30'`) is refused with a `400`. It kept no row and gave no reason.
+- `SUBSTRING` with a position below 1, and `SUBSTRING` or `ROUND` with a fraction where AQL takes an Integer, give `null`. They counted from before the text, or rounded the fraction.

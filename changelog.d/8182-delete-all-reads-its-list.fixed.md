@@ -1,0 +1,1 @@
+- `DELETE {base}/admin/ehr/all` with an `ehr_id` that is empty (`?ehr_id=`) or written another way (`?%65hr_id=…`) deleted every EHR of the store. Only a request without the parameter does that now. A blank entry, an id that does not read and a parameter of another name are refused with a `400`, and nothing is deleted. The admin API is off unless `[api] admin` turns it on.

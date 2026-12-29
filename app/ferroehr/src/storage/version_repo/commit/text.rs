@@ -4,19 +4,22 @@
 //! The version, head and node CTEs every folded commit statement carries.
 //! No openEHR spec governs the SQL: our own design.
 
+use super::FoldedVersion;
 use crate::storage::sql_text::{SqlText, Token};
 use crate::storage::version_repo::head_upsert::{HeadEpisodes, HeadUpsert, Placement};
+use crate::storage::withdrawal_note;
 
 /// The columns a version insert names, in the order every folded statement
 /// binds them.
 const VERSION_COLUMNS: &str = "vo_id, kind, ehr_id, sys_version, trunk_version, branch_number, \
      branch_version, lifecycle_state, creating_system_id, preceding_version_uid, contribution_id, \
      commit_audit_id, template_id, signature, signature_client_supplied, stable_compatible, body, \
-     origins, committed_at, other_input_version_uids, content_digest, content_sys_version";
+     origins, committed_at, other_input_version_uids, content_digest, content_sys_version, \
+     lifecycle_state_text";
 
 /// Writes to `sql` the version-row, head-upsert and node CTEs of one
 /// version, named `v`, `h` and `n` with the index `suffix`: the version's
-/// twenty parameters start at `first` in the order [`super::bind_version`] binds
+/// twenty-one parameters start at `first` in the order [`super::bind_version`] binds
 /// them, its node arrays at `nodes`, its episodes at `episodes` when its
 /// `placement` writes them ([`super::bind_episodes`]), and `[ehr, contribution,
 /// audit, from]` name the owning EHR, the CONTRIBUTION and audit ids and the
@@ -73,7 +76,7 @@ pub(in crate::storage::version_repo) fn version_ctes(
         .push(", ");
     list(sql, &[9, 10, 11, 12, 13, 15]);
     sql.push(", ").token(p(14)).push("::timestamptz, ");
-    list(sql, &[16, 17, 18]);
+    list(sql, &[16, 17, 18, 20]);
     sql.push(" FROM ")
         .token(from)
         .push(" RETURNING content_key ), ");
@@ -93,4 +96,17 @@ pub(in crate::storage::version_repo) fn version_ctes(
     sql.push(" AS ( ");
     crate::storage::node_write::node_insert_cte(sql, [p(0), p(2), ehr], version, nodes);
     sql.push(" )");
+}
+
+/// The texts of `version`: the second of `texts` when it leaves a note for the
+/// journal of withdrawals ([`withdrawal_note::cte`]), else the first.
+pub(super) fn noted<T>(
+    [plain, noting]: &'static [T; 2],
+    version: &FoldedVersion<'_>,
+) -> &'static T {
+    if withdrawal_note::withdraws(version.ehr_id, version.sys_version, version.keeps_access) {
+        noting
+    } else {
+        plain
+    }
 }

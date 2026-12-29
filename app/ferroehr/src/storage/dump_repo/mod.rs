@@ -64,6 +64,10 @@ pub struct AuditRow {
     pub system_id: String,
     /// The `change_type` code.
     pub change_type: String,
+    /// The text stated beside it, where it is not openEHR's rubric; a record
+    /// without one leaves the member out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change_type_text: Option<String>,
     /// The canonical `DV_TEXT` fragment of `AUDIT_DETAILS.description` (0..1).
     #[serde(deserialize_with = "Option::deserialize")]
     pub description: Option<Value>,
@@ -114,6 +118,10 @@ pub struct VersionRecord {
     pub committed_at: Option<String>,
     /// The lifecycle-state code.
     pub lifecycle_state: String,
+    /// The text stated beside it, where it is not openEHR's rubric; a record
+    /// without one leaves the member out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle_state_text: Option<String>,
     /// The committing contribution.
     pub contribution_id: Uuid,
     /// The commit audit.

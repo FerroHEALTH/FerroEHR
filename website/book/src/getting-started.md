@@ -35,10 +35,12 @@ docker compose up --wait
 ```
 
 `latest` is the newest full release. For a release candidate, write its tag in
-the address: `releases/download/v6.0.0-rc18/docker-compose.yml`.
+the address: `releases/download/v6.0.0-rc19/docker-compose.yml`.
 
-This pulls and starts two services: the server (`ferroehr`) on port **8080**,
-and a preconfigured **PostgreSQL 19** database. The server runs its schema
+This pulls and starts the server (`ferroehr`) on port **8080**, a preconfigured
+**PostgreSQL 19** database, and the patient index
+[FerroPIX](installation/compose.md#the-patient-identity-source-ferropix) with
+its own database and a test token issuer. The server runs its schema
 migrations automatically on first boot, so the database is ready as soon as it
 reports healthy. Nothing else is needed: the server's configuration travels
 inside the Compose file, which also ships one Basic-auth user (`ferroehr` /
@@ -48,7 +50,8 @@ out of the box.
 Published ports bind `127.0.0.1` by default, so the stack is reachable from
 this machine and not from the network. Three things are optional and stay down
 until you ask for them: the [viewer](viewer/index.md)
-(`docker compose --profile viewer up`, then <http://localhost:3000>), a
+(set the [key it needs](viewer/index.md), run
+`docker compose --profile viewer up`, then open <http://localhost:3000>), a
 SeaweedFS S3 gateway for multimedia (`--profile s3`), and a ready-made Keycloak
 identity provider for bearer-token auth (a second downloadable overlay,
 `docker-compose.keycloak.yml`). See [Docker Compose](installation/compose.md)
@@ -64,8 +67,8 @@ curl http://localhost:8080/ferroehr/rest/status
 ```
 
 It answers a small JSON document: `status`, `server_version`,
-`openehr_rest_api_version`, a `timestamp`, the `licence` in force and the
-declared `deployment` profile. All clinical API routes live under
+`openehr_rest_api_version`, a `timestamp` and the declared `deployment`
+profile. The licence in force is on `GET /management/status`. All clinical API routes live under
 the base path `/ferroehr/rest/openehr/v1`. Interactive OpenAPI documentation is
 served at <http://localhost:8080/ferroehr/rest/swagger-ui>; sign in with the
 API credential when the browser asks (the UI is served to authenticated users by
@@ -89,7 +92,7 @@ three demo logins, each with the password `ferroehr`:
 |---|---|
 | `ferroehr` | the administrator, who reaches every surface, the admin API included |
 | `ferroehr-clinician` | a professional, who reads two records outside a care relationship (a justified and an emergency access, each with its reason) and attests two versions |
-| `ferroehr-proxy` | Ruud de Vries, the representative of the demo patient Isa de Vries, who reads the subject view of her access log |
+| `ferroehr-proxy` | Ruud de Vries, the representative of the demo patient Isa de Vries. The server still refuses this login the subject view of her access log, because a Basic login of a representative holds no scope ([#8555](https://github.com/FerroHEALTH/FerroEHR/issues/8555)) |
 
 The dataset holds:
 
@@ -121,7 +124,7 @@ The dataset holds:
   than one version, so `LATEST_VERSION` and `ALL_VERSIONS` differ on real
   data, and two carry an attestation, one signed and one pending. One
   composition and one person carry tags.
-- **233 ADL 2 archetypes and 3 ADL 2 templates**, browsable under
+- **More than 230 ADL 2 archetypes and 3 ADL 2 templates**, browsable under
   `extensions/v1/definition/archetype/adl2` and
   `openehr/v1/definition/template/adl2`. Two of the
   templates are ADL 2 source templates whose slots the server flattens against

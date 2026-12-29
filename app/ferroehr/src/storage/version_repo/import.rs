@@ -26,11 +26,11 @@ use crate::storage::error::StorageError;
 use crate::storage::gzip::deflate;
 use crate::storage::stored_text::{bind_body, body_of, is_clinical};
 use crate::storage::version_repo::optional_json_array;
+use crate::storage::withdrawal_note;
 use crate::versioning::latest::{Stored, added_last};
 use crate::versioning::object_version_id::TreeId;
 
-/// One `version` row to insert — the import analogue of the local commit row,
-/// carrying no `template_id`.
+/// One `version` row to insert — the import analogue of the local commit row.
 ///
 /// Its `committed_at` is the `time_committed` of the audit it names, the local
 /// act of committal (master06 §Copying), so every version of one import has one.
@@ -57,6 +57,8 @@ pub struct ImportedVersionRow<'a> {
     pub branch_version: i32,
     /// The `version_lifecycle_state` numeric code.
     pub lifecycle_state: &'a str,
+    /// The text stated beside it, where it is not openEHR's rubric.
+    pub lifecycle_state_text: Option<&'a str>,
     /// The version's immutable `creating_system_id`.
     pub creating_system_id: &'a str,
     /// `ORIGINAL_VERSION.preceding_version_uid`; `None` for a first version.
@@ -67,6 +69,10 @@ pub struct ImportedVersionRow<'a> {
     pub contribution_id: Uuid,
     /// The LOCAL import act's `AUDIT_DETAILS` row.
     pub commit_audit_id: Uuid,
+    /// The template a COMPOSITION states, held by this server or not (else
+    /// `None`); `template_repo::name_stated_templates` keeps
+    /// the name first.
+    pub template_id: Option<&'a str>,
     /// The `IMPORTED_VERSION` wrapper's own `VERSION.signature` (0..1) —
     /// server-generated over the wrapper when signing is on, else `None`.
     pub signature: Option<&'a str>,
@@ -79,7 +85,7 @@ pub struct ImportedVersionRow<'a> {
 }
 
 /// Insert one imported `version` row at the time of its commit audit
-/// (master06 §Copying). Stores `template_id = NULL`.
+/// (master06 §Copying).
 ///
 /// # Errors
 /// Returns [`StorageError::DanglingReference`] when the row's CONTRIBUTION or
@@ -107,9 +113,9 @@ pub async fn insert_imported_vo_version(
          (vo_id, kind, ehr_id, sys_version, trunk_version, branch_number, branch_version, \
           committed_at, lifecycle_state, creating_system_id, preceding_version_uid, \
           other_input_version_uids, contribution_id, commit_audit_id, template_id, signature, \
-          signature_client_supplied, wrapped_original, body, origins) \
+          signature_client_supplied, wrapped_original, body, origins, lifecycle_state_text) \
          SELECT $1, $2, $3, $4, $5, $6, $7, a.time_committed, \
-                $8, $9, $10, $11, $12, a.id, NULL, $14, false, $15, $16, $17 \
+                $8, $9, $10, $11, $12, a.id, $19, $14, false, $15, $16, $17, $18 \
            FROM commit_audit_facts a \
           WHERE a.id = $13 AND EXISTS (SELECT 1 FROM contribution WHERE id = $12)",
         )
@@ -138,6 +144,8 @@ pub async fn insert_imported_vo_version(
             .map(|body| crate::versioning::origins::origins(row.creating_system_id, body))
             .map(|set| serde_json::json!(set)),
     )
+    .bind(row.lifecycle_state_text)
+    .bind(row.template_id)
     .execute(&mut *tx)
     .await?;
     if written.rows_affected() == 0 {
@@ -145,16 +153,15 @@ pub async fn insert_imported_vo_version(
             "CONTRIBUTION or commit audit",
         ));
     }
-    Ok(())
+    let noted = (row.vo_id, row.ehr_id, row.sys_version);
+    withdrawal_note::note(tx, std::iter::once(noted)).await
 }
 
 /// One `version` row to re-persist **verbatim** during an archive load.
 ///
-/// The stored columns (`template_id`, `creating_system_id`) are preserved
-/// exactly as dumped (the dump/load round-trip; no openEHR spec governs the
-/// archive), and its `committed_at` is the `time_committed` of the audit it
-/// names, loaded before it. Unlike [`ImportedVersionRow`] it keeps
-/// `template_id`.
+/// The stored columns are preserved exactly as dumped (the dump/load
+/// round-trip; no openEHR spec governs the archive), and its `committed_at` is
+/// the `time_committed` of the audit it names, loaded before it.
 #[derive(Debug)]
 pub struct VerbatimVersionRow<'a> {
     /// The versioned object's id.
@@ -178,11 +185,14 @@ pub struct VerbatimVersionRow<'a> {
     pub other_input_version_uids: Option<&'a Value>,
     /// The `version_lifecycle_state` numeric code.
     pub lifecycle_state: &'a str,
+    /// The text stated beside it, where it is not openEHR's rubric.
+    pub lifecycle_state_text: Option<&'a str>,
     /// The CONTRIBUTION this version was committed in.
     pub contribution_id: Uuid,
     /// This version's own `AUDIT_DETAILS` row.
     pub commit_audit_id: Uuid,
-    /// The OPT `template_id` a COMPOSITION was committed against (else `None`).
+    /// The OPT `template_id` a COMPOSITION was committed against, or states where
+    /// the archive leaves the column empty (else `None`).
     pub template_id: Option<&'a str>,
     /// `VERSION.signature` (0..1), opaque radix-64.
     pub signature: Option<&'a str>,
@@ -236,6 +246,7 @@ pub async fn insert_versions_verbatim(
     let mut precedings: Vec<Option<&str>> = Vec::with_capacity(n);
     let mut other_inputs: Vec<Option<&Value>> = Vec::with_capacity(n);
     let mut lifecycles: Vec<&str> = Vec::with_capacity(n);
+    let mut lifecycle_texts: Vec<Option<&str>> = Vec::with_capacity(n);
     let mut contribution_ids: Vec<Uuid> = Vec::with_capacity(n);
     let mut commit_audit_ids: Vec<Uuid> = Vec::with_capacity(n);
     let mut template_ids: Vec<Option<&str>> = Vec::with_capacity(n);
@@ -255,6 +266,7 @@ pub async fn insert_versions_verbatim(
         precedings.push(r.preceding_version_uid);
         other_inputs.push(r.other_input_version_uids);
         lifecycles.push(r.lifecycle_state);
+        lifecycle_texts.push(r.lifecycle_state_text);
         contribution_ids.push(r.contribution_id);
         commit_audit_ids.push(r.commit_audit_id);
         template_ids.push(r.template_id);
@@ -293,7 +305,8 @@ pub async fn insert_versions_verbatim(
         .bind(signatures)
         .bind(sig_client)
         .bind(creating)
-        .bind(wrappeds);
+        .bind(wrappeds)
+        .bind(lifecycle_texts);
     let query = if clinical {
         let members: Vec<Option<Vec<u8>>> = bodies
             .iter()
@@ -309,7 +322,8 @@ pub async fn insert_versions_verbatim(
             "CONTRIBUTION or commit audit",
         ));
     }
-    Ok(())
+    let noted = rows.iter().map(|r| (r.vo_id, r.ehr_id, r.sys_version));
+    withdrawal_note::note(tx, noted).await
 }
 
 /// The version insert of [`insert_versions_verbatim`] for the body array
@@ -321,25 +335,25 @@ macro_rules! insert_verbatim {
             "WITH t AS (SELECT * FROM unnest($1::uuid[], $2::text[], \
          $3::uuid[], $4::int[], $5::int[], $6::int[], $7::int[], $8::text[], $9::jsonb[], $10::text[], \
          $11::uuid[], $12::uuid[], $13::text[], $14::text[], $15::bool[], $16::text[], \
-         $17::jsonb[], $18::",
+         $17::jsonb[], $18::text[], $19::",
             $body,
             "[]) \
          AS t(vo_id, kind, ehr_id, sys_version, trunk_version, branch_number, branch_version, \
          preceding_version_uid, other_input, lifecycle_state, contribution_id, \
          commit_audit_id, template_id, signature, sig_client, creating_system_id, wrapped_original, \
-         body)), \
+         lifecycle_state_text, body)), \
          d AS (SELECT count(*) AS n FROM t \
                WHERE NOT EXISTS (SELECT 1 FROM contribution c WHERE c.id = t.contribution_id) \
                   OR NOT EXISTS (SELECT 1 FROM commit_audit_facts a WHERE a.id = t.commit_audit_id)), \
          i AS (INSERT INTO version (vo_id, kind, ehr_id, sys_version, trunk_version, \
          branch_number, branch_version, preceding_version_uid, other_input_version_uids, \
          committed_at, lifecycle_state, contribution_id, commit_audit_id, template_id, signature, \
-         signature_client_supplied, creating_system_id, wrapped_original, body) \
+         signature_client_supplied, creating_system_id, wrapped_original, lifecycle_state_text, body) \
          SELECT t.vo_id, t.kind, t.ehr_id, t.sys_version, t.trunk_version, t.branch_number, \
          t.branch_version, t.preceding_version_uid, t.other_input, \
          a.time_committed, t.lifecycle_state, \
          t.contribution_id, t.commit_audit_id, t.template_id, t.signature, t.sig_client, \
-         t.creating_system_id, t.wrapped_original, t.body \
+         t.creating_system_id, t.wrapped_original, t.lifecycle_state_text, t.body \
          FROM t JOIN commit_audit_facts a ON a.id = t.commit_audit_id \
          WHERE (SELECT n FROM d) = 0) \
          SELECT n FROM d"
@@ -478,7 +492,13 @@ pub async fn sync_heads(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), St
              trunk_head_sys_version, trunk_head_content_key, lifecycle_state, template_id, \
              root_archetype, episodes, committed_at) \
          SELECT a.vo_id, t.kind, t.ehr_id, t.tier, a.head_sys_version, t.sys_version, \
-                t.content_key, t.lifecycle_state, t.template_id, \
+                t.content_key, t.lifecycle_state, \
+                CASE WHEN t.template_id IS NULL AND t.kind = 'COMPOSITION' \
+                      AND t.lifecycle_state <> '523' THEN ( \
+                    SELECT p.template_id FROM version p WHERE p.vo_id = a.vo_id \
+                      AND p.sys_version < t.sys_version AND p.template_id IS NOT NULL \
+                    ORDER BY p.sys_version DESC LIMIT 1 \
+                ) ELSE t.template_id END, \
                 (SELECT COALESCE(n.data ->> 'archetype_node_id', \
                                  ext.node_archetype_node_id(n.archetype, n.rm_version)) \
                  FROM node n WHERE n.tier = t.tier AND n.vo_id = a.vo_id \

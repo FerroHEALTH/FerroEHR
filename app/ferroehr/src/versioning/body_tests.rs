@@ -110,7 +110,7 @@ fn parts<'a, C, A>(
         other_input_version_uids: others,
         contribution,
         commit_audit,
-        lifecycle_state: "532",
+        lifecycle_state: ("532", None),
         data: &Value::Null,
         attestations: &[],
         signature,
@@ -122,6 +122,7 @@ fn audit() -> AuditInput {
     AuditInput {
         system_id: "cdr.example".to_owned(),
         change_type: "249".to_owned(),
+        change_type_text: Some("aanmaak".to_owned()),
         description: Some(
             crate::versioning::audit::decode_description(&json!({
                 "_type": "DV_CODED_TEXT",

@@ -22,17 +22,19 @@ use openehr_base::prelude::ObjectVersionId;
 use openehr_base::v1_3::base_types::identification::lexical::composite_ids_equal;
 use serde_json::Value;
 
+use crate::db::acquire::acquire;
 use crate::error::ServiceError;
-use crate::error::refusal::{Missing, Refusal};
+use crate::error::refusal::Missing;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::service::datetime::parse_at_time;
-use crate::service::ehr::scope::ScopeJudge;
+use crate::service::ehr::scope::{Doing, ScopeJudge, refused};
 use crate::service::response::{RawServiceResponse, ResourceMeta, ServiceResponse};
 use crate::service::version_update::{HeaderTags, WriteRequest};
 use crate::service::write::{Materials, Resolved, first_attempt};
 use crate::storage::version_repo::gate::{self, Ask, Gate, Shape};
 use crate::storage::version_repo::guarded::Guard;
+use crate::storage::version_repo::meta::{Which, template_id_of};
 use crate::storage::version_repo::read::VersionAt;
 use crate::system_log::categories::ContentIds;
 use crate::validation::versioned::check_versioned_composition_first_root;
@@ -549,17 +551,35 @@ impl FerroEhrService {
         vo_id: VoId,
         version: Option<&str>,
     ) -> Result<Option<String>, ServiceError> {
-        // One scalar read of the promoted `version.template_id` column —
-        // this resolver runs per authorization check, so it must never pay a
-        // node reassembly.
-        let tree = version.map(parse_tree_id).transpose()?;
-        Ok(crate::storage::version_repo::meta::template_id_of(
-            &self.pool,
-            vo_id,
-            tree.map(TreeId::columns),
+        // One scalar read of the promoted `version.template_id` column: this resolver runs
+        // per authorization check, so it must never pay a node reassembly.
+        let which = match version {
+            Some(version) => Which::At(parse_tree_id(version)?.columns(), None),
+            None => Which::Latest,
+        };
+        Ok(
+            template_id_of(&mut *acquire(&self.pool).await?, vo_id, which)
+                .await?
+                .flatten(),
         )
-        .await?
-        .flatten())
+    }
+
+    /// The template of the version `named` by all three parts of its identifier: the
+    /// outer `None` for a version the store does not hold, the inner one for a
+    /// logical delete and for a version that states no template after none that does.
+    ///
+    /// Two systems may each hold a branch version of one number (RM common master06
+    /// §Distributed Versioning), so the tree id alone would name either.
+    ///
+    /// # Errors
+    /// [`ServiceError`] for an identifier no version here can have, or a failing read.
+    pub async fn stored_template(
+        &self,
+        named: &ObjectVersionId,
+    ) -> Result<Option<Option<String>>, ServiceError> {
+        let (vo_id, tree) = components(named)?;
+        let which = Which::At(tree.columns(), Some(named.creating_system_id_str()));
+        Ok(template_id_of(&mut *acquire(&self.pool).await?, vo_id, which).await?)
     }
 
     /// `delete_composition`: commits a
@@ -611,11 +631,8 @@ impl FerroEhrService {
                 })?;
                 // NOTE: SMART on openEHR master08 §Resource Scopes, the scope is judged first, on
                 // the addressed version's template, where the pre-check judged it before (#6271).
-                if !scope.covers(target.addressed_template.as_deref()) {
-                    return Err(ServiceError::ScopeRefused(Refusal::new(
-                        (),
-                        "the credential does not permit this request",
-                    )));
+                if !scope.covers(Doing::Deleting, target.addressed_template.as_deref()) {
+                    return Err(refused());
                 }
                 let Some(tip) = target.placement.tip.as_ref().filter(|tip| {
                     tip.ehr_id == Some(ehr_id) && tip.kind == Kind::Composition.as_str()
@@ -675,7 +692,8 @@ impl FerroEhrService {
                 });
                 Ok(Write::new(
                     Some(ehr_id),
-                    Change::delete(vo_id, Kind::Composition, None),
+                    Change::delete(vo_id, Kind::Composition, None)
+                        .stated(request.lifecycle_text.as_deref()),
                     audit,
                 )
                 .guarded(guard_of(&gate, target.head))

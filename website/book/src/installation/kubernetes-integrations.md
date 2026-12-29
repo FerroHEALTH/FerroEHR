@@ -24,7 +24,7 @@ config:
 
 ```shell
 helm upgrade ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
-  --version 45.0.0-rc19 -n ferroehr --reuse-values \
+  --version 45.0.0-rc20 -n ferroehr --reuse-values \
   --set config.record.query.plan_cache_capacity=512
 ```
 
@@ -207,7 +207,7 @@ roles of its forms from it too. It is the Helm equivalent of the
 
 ```shell
 helm upgrade --install ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
-  --version 45.0.0-rc19 -n ferroehr --reuse-values \
+  --version 45.0.0-rc20 -n ferroehr --reuse-values \
   --set terminology.enabled=true
 ```
 
@@ -472,7 +472,9 @@ first without the second is refused. Make each key with
 
 **The rights of FerroBRIDGE's client** depend on the lanes you use:
 [the list for each lane](https://ferrobridge.eu/docs/operate/cdr-rights.html)
-names the scopes for `bridge.cdr.oauth.scope` and the grants in FerroEHR. To
+names the scopes for `bridge.cdr.oauth.scope` and the grants in FerroEHR.
+Laboratory results and allergies need `system/composition-*.crud`, since a
+result that is taken back leaves the record by a deletion. To
 let FerroBRIDGE store the templates of its own mappings, set
 `bridge.config.mappings.store_templates: true` and give it
 `system/template-*.cr`.

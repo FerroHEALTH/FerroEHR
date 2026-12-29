@@ -1,7 +1,7 @@
 {
   "product": {
     "name": "FerroEHR",
-    "version": "6.0.0-rc18",
+    "version": "6.0.0-rc19",
     "vendor": "Cadasto B.V.",
     "identifier": "urn:rubentalstra:ferroehr"
   },
@@ -10,8 +10,8 @@
     "rm": "1.2.0",
     "base": "1.3.0",
     "term": "3.1.0",
-    "aql": "1.1.0",
-    "its_rest": "1.1.0"
+    "aql": "1.2.0",
+    "its_rest": "1.2.0"
   },
   "claims": {
     "capabilities": [

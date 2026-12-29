@@ -53,13 +53,30 @@ How to move a running deployment to a new release, and how long a release is sup
   cannot answer in 30 seconds ends with its error page, where it had 60, and
   the limit is no setting any more: the viewer refuses a file that names
   `[server] request_timeout`.
-- **A migration runs without a time limit.** The server applies its migrations
-  over a connection of its own when it starts. That connection has neither the
-  `[database] statement_timeout` nor a `lock_timeout`, so a long migration is
-  not cut off halfway, and one that waits behind a long transaction waits as
-  long as that transaction lasts. Set `lock_timeout` on the migrator role if
-  you need the wait bounded. Each migration file is one transaction, which
-  keeps its locks to its end.
+- **A migration runs without a time limit, and steps back from a lock it cannot have.**
+  The server applies its migrations over a connection of its own when it starts, without
+  the `[database] statement_timeout`, so a long migration is not cut off halfway. Each
+  migration file is one transaction, which keeps its locks to its end.
+  - **It waits for a lock.** When a transaction of another session holds a table that a
+    file alters, the file waits two seconds for the lock and steps back, so that the reads
+    and writes behind it go on. It tries again once that transaction has ended. The log
+    names the table, and the process id, the application and the age of that transaction;
+    the age needs `pg_read_all_stats` on the migrator role.
+  - **It gives up after five minutes**, counted for each file from its first refusal. The
+    start ends with exit status `75`. Nothing of that file is applied, and the files before
+    it stay. End the transaction or wait for it, and start again.
+  - **It holds a lock.** A file that rewrites a table or builds an index keeps others
+    waiting until it is done, minutes on a large store. Every 30 seconds the log says which
+    file runs, for how long, and on which tables reads or writes wait.
+
+  Who serves meanwhile depends on your installation. Where servers of the earlier release
+  still run, they go on. Do not restart one: once a file is applied, an earlier release
+  refuses to start on that store, so go forward and not back. With one server that applies
+  its own migrations, as in the quickstart Compose file, nobody is served until they are
+  done, and after a `75` Compose starts it again until the transaction has ended.
+
+  A `lock_timeout` you set on the migrator role or its DSN takes the place of the two
+  seconds, and `0` there waits without a limit.
 - **Plan for the migrations of v6.0.0-rc16.** Its first start builds four
   indexes on the commit audits (clinical migration `0020`), three of them over
   every audit in the store. Until the migration ends, every commit to an EHR
@@ -81,6 +98,10 @@ How to move a running deployment to a new release, and how long a release is sup
   The times grow with the number of versions, and your disks and data differ.
   Restore a backup into a copy of the database, start the new release against
   the copy, time it, and choose a quiet moment by what you find.
+- **The server reports ITS-REST `1.2.0` after v6.0.0-rc19.** `OPTIONS /`, the
+  status, the OpenAPI document and `_schema_version` of a query's result said
+  `1.1.0`. It is the development text, which openEHR has not released; no request
+  is answered differently. Change a client that compares the value with `1.1.0`.
 - **The latest version can be a branch from v6.0.0-rc18 on.** A composition, an
   `EHR_STATUS` or a directory that was received from another system and changed
   here is read as changed. The clinical migration `0028` and the party migration
@@ -101,6 +122,79 @@ How to move a running deployment to a new release, and how long a release is sup
   transaction, and logs how many. A start that stops part way goes on at the next
   one. In a rolling upgrade, load no archive through an old replica once the first
   new one has started: no later start looks for those records.
+- **The text beside a change type and a lifecycle state is kept from the release
+  after v6.0.0-rc18 on.** A commit that said "aanmaak" beside `249` was answered
+  with "creation". New commits are served as they were sent. For the versions
+  already stored the text is gone, so they keep the English word. The clinical
+  migration `0033` and the party migration `0033` add an empty column to the
+  versions and to the commit audits each, and rewrite no row. They hold back reads
+  and commits for a moment.
+
+  Look through your AQL, stored queries included, for a condition on
+  `change_type/value` or `lifecycle_state/value`. It compares what the sender
+  wrote: `= 'creation'` misses an "aanmaak", and `!= 'deleted'` lets a
+  "verwijderd" through. Compare the `defining_code/code_string` instead, `249` for
+  a creation and `523` for a deletion ([VERSION paths](querying-aql.md#version-paths)).
+
+  Move all replicas together. One of v6.0.0-rc18 keeps the code alone and serves
+  the English word for a new commit too. With signing on it refuses to read a
+  signed version that carries another text, since the signature covers that text.
+- **A production server names where its withdrawals are kept, from the release after
+  v6.0.0-rc19 on.** With `deployment.profile = "production"` and no `[recovery]` table the
+  server does not start, and its refusal names `withdrawals_not_kept`. Set up the
+  [journal of withdrawals](database-operations.md#with-a-journal-of-withdrawals) on another
+  disk, or add `withdrawals_not_kept` to `deployment.accepts` to run as before. `ferroehr
+  config check` of the new release reads the table before you switch. The clinical migration
+  `0037` and the party migration `0034` add empty tables, some triggers and a column with a
+  constant, drop an index of the party store that nothing reads, and rewrite no row.
+  They hold back commits for a moment, and reads go on.
+
+  Set `[recovery]` in an update of its own, after the last server of the old release is gone:
+  an old one leaves no note of an ended access. The database holds records already, so the
+  server asks for a word before it starts: `ferroehr recovery accept-gap --apply --operator
+  NAME`. For a backup from before that moment the journal says from when to when it knows
+  nothing, so make a new backup right after it. From then on the database knows that a
+  journal is kept, and the server does not start without `[recovery]`.
+
+  The Helm overlay `values-production.yaml` does not decide this for you: the chart renders under
+  `production` once your values name `recovery.journalExistingClaim`, or `withdrawals_not_kept`
+  in `config.deployment.accepts`.
+- **Some writes and queries that were taken are refused after v6.0.0-rc19.** Nothing stored
+  changes: every version reads, exports and imports as before. Check what your
+  applications send:
+  - a member of a CONTRIBUTION that updates a COMPOSITION and holds the `uid` of another
+    one. Send the `uid` you read, or none.
+  - a `change_type` or `lifecycle_state` with an empty text, and a `change_type` code
+    with spaces around it. Send the code and its text.
+  - an attestation whose `reason` or `description` is empty, whose coded `reason` is not
+    of the openEHR terminology, or whose `attested_view` or `items` breaks the rules of
+    its class. The answer names the rule: correct that part, or leave `description`,
+    `attested_view` or `items` out.
+  - an empty `description` in a commit audit. Leave it out.
+  - an empty `openehr-ehr-id` header, or `ehr_id` as a member of a query body. Give the
+    id in the header or as the query parameter. An `ehr_id` (or `$ehr_id`) in
+    `query_parameters` that the query does not read as `$ehr_id` is refused as well: send it
+    as the query parameter `ehr_id` or in the header. So is a cohort query that names one EHR.
+  - two `openehr-template-id` headers that name different templates, the older
+    `openEHR-TEMPLATE_ID` included.
+  - a `query_type` with a version that is no version, such as `AQL::`. Send `AQL` or `AQL::1`.
+  - a URL parameter that is not percent-encoded UTF-8, or that has a value and no name.
+  - an AQL comparison of a date-time with a day or an hour that does not exist, such as
+    `'2026-02-30'` or `'2026-06-01T24:30'`. It kept no row before. Send a day and a time that exist.
+  - a query parameter given twice in one body, as `x` and as `$x`. Send it once.
+
+  One answer changes with no refusal: `SUBSTRING` with a position below 1, and `SUBSTRING`
+  or `ROUND` with a fraction where AQL takes an Integer, answer `null`. Send an Integer, and
+  a position from 1.
+- **The way back over the view of the policy revisions.** The clinical migration `0036`
+  adds the view `clinical_door.policy_revisions` and changes no row. To go back to the
+  release before, restore the backup you took before the upgrade. Where `0036` is the only
+  migration that ran since, this undoes it instead: `DROP VIEW
+  clinical_door.policy_revisions`, and `DELETE FROM clinical._sqlx_migrations WHERE
+  version = 36`.
+- **A bulk delete names its EHRs, or none.** `DELETE {base}/admin/ehr/all` answers `400`
+  to a blank entry in `ehr_id`, a trailing comma included, and to any other query
+  parameter. Leave `ehr_id` out to delete every EHR.
 - **Take `legal_purposes` out of `[authz.party_binding.patient]`.** The key said
   which of a person's names `GET {extensions}/ehr/{ehr_id}/subject` showed, and both
   are gone. The books of v6.0.0-rc17 and v6.0.0-rc18 printed the whole section, so a
@@ -124,6 +218,114 @@ How to move a running deployment to a new release, and how long a release is sup
   operation now shows its request (`XrequestId`), for the records already stored too.
   A search by `entity.identifier` with that id finds the ones written since. Every
   search that found an older record still finds it.
+- **Every start names the template of the compositions whose rows name none.** The
+  import of an earlier candidate leaves that name out. The clinical migration `0034`
+  makes a list of such compositions, which the database keeps from then on. It holds
+  commits back for a moment. The migration `0035` puts the stored ones on the list:
+  it reads the versions once, and commits and reads go on beside it. A start then
+  fills the listed compositions before it serves a request, 200 in one transaction,
+  and logs how many versions it filled. A start that stops part way is gone on with
+  by the next one. In a rolling upgrade, an old replica's import is listed too:
+  restart one replica once the last old one has stopped, and it is filled.
+- **An export by subject finds what a look-up by subject finds.** `POST /message/export`
+  with a `subject_id` answers `404` to a caller who may not find that EHR with
+  `GET /ehr?subject_id=`. An application that exported by subject what its user may
+  read of such a record names the EHR by its `ehr_id` instead.
+- **A client that changes or deletes through a CONTRIBUTION asks for `u` and `d`.**
+  `POST /ehr/{ehr_id}/contribution` asks a token for `c` on every template, as before,
+  and now also for what each member does: `u` for a modification and an attestation, `d`
+  for a deletion, on the template of a COMPOSITION, and on `composition-*` for an
+  `EHR_STATUS`, a `FOLDER` and the `EHR_ACCESS`. A client with `composition-*.c` alone
+  gets `403` and the `insufficient_scope` challenge for such a set, and nothing of the set
+  is stored. Let your authorization server give the scopes before you upgrade. A client
+  that holds `composition-*.cud`, and one that only creates, need nothing new.
+- **A person who sets who may see their record needs `u`.** Their settings
+  (`EHR_ACCESS`) are a modification in a CONTRIBUTION, so the token of their app needs
+  `patient/composition-*.u` beside `c`. Add it where your authorization server lists the
+  scopes of a patient and of their app; the FerroSMART files of the quickstart have it.
+  The `u` opens nothing a professional inserted: a person still changes only what they
+  inserted themself.
+- **What the other products of the family need.** None of them sends an extract or an
+  ADL 1.4 archetype.
+
+  | Product and lane | What it sends | Scopes on `composition-*` |
+  |---|---|---|
+  | FerroBRIDGE: results and visits over HL7 v2 | creations, modifications and deletions in a CONTRIBUTION | `crud`, as its book says |
+  | FerroBRIDGE: documents over HL7 v2 | creations and modifications | `cru`, as its book says |
+  | FerroBRIDGE: patients and vaccinations over HL7 v2 | creations | `cr`, as its book says |
+  | FerroBRIDGE: FHIR in | creations, and modifications for an update | `cr`, and `u` for an update, as its book says |
+  | FerroBRIDGE: moving a composition after an undone merge | a creation, a deletion, and a modification of the copy when the original changed meanwhile | **`crud`**: add `u` to the `crd` its book names |
+  | FerroBRIDGE: consent (`[facade.consent]`) | a modification of the settings, with the token exchanged for the person who asks | **`cru`** on the token of that person: `patient/` for the patient, `user/` for a gate-keeper |
+  | FerroTASK | a CONTRIBUTION of creations alone | nothing new |
+  | FerroFED | the caller's CONTRIBUTION, with the caller's own scopes | nothing for FerroFED; the caller needs `u` and `d` as at FerroEHR itself |
+  | FerroPIX | nothing on these routes | nothing new |
+- **An import into an EHR asks for what it does there.** `POST /message/import/{ehr_id}`
+  asks a token for `c` on every template, as before, and now for `u` where the extract
+  adds a version to an object the EHR holds and for `d` where that version is a
+  deletion, as a CONTRIBUTION does. A token that lacks one gets `403`, and nothing of
+  the extract is stored. A clone into a new EHR asks for `c` alone.
+- **The parties of an extract ask for the permission of the DEMOGRAPHIC API.** That is
+  the `access_demographic` grant of a client or the `[auth] product_scope`. An import of
+  an extract that carries parties answers `403` without it. An export goes on without it,
+  and gives a content item with `is_masked` true in place of each party. Give a client
+  that moves whole records between systems the grant before you upgrade. A person who
+  exports their own record gets their own `PERSON` whole, and the others masked.
+- **An import writes no party its caller could not write.** A party that this server
+  does not hold yet is judged as on its own route. These are an administrator's: a party
+  with a login key, a professional `ROLE`, a care team, an `AGENT` with a client
+  identifier and a `ROLE` that grants an operation. A `PERSON` that names the records it
+  is the subject of (`record_subject`) needs the `write_care_relationship` grant. One
+  refused party refuses the whole import, and the dry run says so. **That is nearly every
+  record written by professionals who log in,** since the `composer` names their `PERSON`.
+  Three ways to move such a record:
+  - an administrator who holds the import grant as well imports the extract. The role
+    alone opens no import;
+  - a client without `access_demographic` exports it. The parties are masked, so the
+    import carries none;
+  - `ferroehr load` stores a whole archive of the source, its parties with their ids and
+    its EHRs.
+
+  A party you create anew gets an id of its own, so it does not stand in for the one in
+  the extract. An export masks an `AGENT` with a client identifier and a
+  `ROLE` that grants for everybody but an administrator.
+- **An import into an EHR that exists meets what a commit into it meets.** Nothing of the
+  extract is stored otherwise. A clone into a new EHR is as before.
+  - **Restriction of processing** (GDPR Art. 18): `403` for an EHR or an object that is
+    restricted, also for an administrator. Lift it first.
+  - **`is_modifiable` is false:** `409` for content, unless the extract brings an
+    `EHR_STATUS` that makes the EHR modifiable again. The `EHR_STATUS` alone lands. For a
+    late extract into a closed EHR, such as that of somebody who died, set `is_modifiable`
+    to true on the `EHR_STATUS` here, import, and set it back.
+  - **The settings of the EHR and the rules of your access policy** judge each version, by
+    the template, archetype, origin and episode it states itself. The `403` names the
+    refusal as it does for a commit. A version of an object the caller may not see answers
+    `404`. An extract of parties alone is judged by the EHR, so it gets `403` where
+    the EHR admits the caller for some templates only.
+
+  This can stop a client that brings a second extract into an EHR it cloned before:
+
+  | The refusal | Why | The way out |
+  |---|---|---|
+  | `refused-sensitivity`, `refused-confidentiality` | the policy classifies a template of the extract | a `permit` rule whose `applies_to` names the `AGENT` of the client by `party` and whose `data` names the sensitivity or the level ([Controller rules](access-policy.md#controller-rules)) |
+  | `refused-policy-denied` | a `deny` rule covers the client | a `permit` in the `exceptions` of that rule that names the `AGENT` |
+  | `refused-consent-required` | the default of the EHR, or of the server, is `restricted` or `consent_required` | a `permit` directive in the settings of that EHR. **A rule of the policy does not lift this one** |
+  | `refused-consent-denied` | a directive of the person | the person, or who keeps their settings |
+
+  A server whose default is `open`, as shipped, and that has no such rule changes nothing.
+
+- **An upload that replaces an ADL 1.4 archetype asks for `u`.** A token with
+  `template-*.c` stores a new archetype and gets `403` for one whose id is stored
+  already. A script that loads its archetypes again at each start needs `template-*.cu`.
+- **Run no `pg_dump` while the server upgrades.** A dump holds a lock on every table
+  until it ends, so a migration that alters one does not get its lock, and after five
+  minutes the start ends with `75`. The clinical migrations `0020` and `0028` and the
+  party migration `0030` first build an index, which a dump lets through and commits wait
+  for, and are refused at their last step: the build is lost and is done again after the
+  dump. Take the backup first and let it end. Pause the chart's backup CronJobs
+  (`backup.enabled`) or upgrade outside their hours, then start the new release.
+- **A long first start needs no longer startup probe.** `/health/liveness` answers
+  `200` from the start of the boot, and `/health/readiness` answers `503` until the
+  migrations and the steps above are done.
 - **The chart's production overlay asks for a new Secret per cluster from
   v6.0.0-rc17 on.** The serving pod checks the schema on a login of its own, so that it
   no longer holds the migrator's. Before you upgrade with `values-production.yaml`,
@@ -159,6 +361,47 @@ How to move a running deployment to a new release, and how long a release is sup
   patient data in it, move the store to `docker-compose.production.yml`
   ([Move a store of the
   quickstart](installation/compose-production.md#move-a-store-of-the-quickstart)).
+- **With the patient identity feed (`[pix]`), look for two patients on one `PERSON` before
+  you upgrade.** A candidate up to 6.0.0-rc18 could tie a patient without a `PERSON` to another
+  patient's, whose record their identifier then opened. This release
+  closes such a `PERSON` to every identifier it carries, **the right one too**: from then
+  on a contact point and an agreement of `attested_care` find no record by either
+  patient's identifier, and the `pmir_refused_messages` indicator reads `DEGRADED`, until you have put
+  the `PERSON` right. The record is still reached by its EHR id and through care
+  relationships.
+  1. Before the upgrade, run the statement of
+     [One `PERSON` is of one patient](installation/config-integrations.md#pix). It only
+     reads. No row means nobody is tied so now. For each row, tell those who find the
+     patient by a number how they reach the record meanwhile.
+  2. Upgrade. Once the last replica of the earlier release has stopped, run the statement
+     again, because one still running can tie a patient. A `PERSON` it tied is closed
+     within five minutes.
+  3. For each row take the steps there. They also say how to see who opened the record.
+
+  The statement does not find a patient the
+  Registry has deleted since, nor a record a merge took along that is undone
+  by now. For those look at each undone merge:
+
+  ```sql
+  SELECT merged_pix, survivor_pix, merged_person, survivor_person
+    FROM party.pmir_merge WHERE reverted_by IS NOT NULL;
+  ```
+- **With `[pix]`, FerroEHR now searches at the Registry.** The first message about a patient
+  finds their `PERSON` by an identifier. When that `PERSON` carries another identifier the
+  Registry does not give them, FerroEHR asks whose it is before it ties the two. An old
+  number nobody has changes nothing for you. One of another patient refuses the message
+  as `ambiguous` and closes the `PERSON` to every identifier, the right one too, until
+  you have corrected it.
+  - Before the upgrade, check that the client of `[pix.endpoint]` may search patients
+    (`system/Patient.rs`) and that the Registry answers `POST [base]/Patient/_search`.
+    Without an answer, the first message that needs one waits, and every one after it.
+  - From the receipt of such a message until it is applied, the `PERSON` is found by no
+    identifier. That takes moments, or as long as the queue before it takes: run a bulk
+    load at a quiet hour. It also lasts while the Registry does not answer.
+  - One case nothing can see: a `PERSON` tied to no patient yet, whose own patient the
+    Registry knows by no identifier on it. The first patient announced with one of those
+    identifiers is then taken for its owner. If you may have such patients, correct the
+    identifiers on their `PERSON` or at the Registry before the upgrade.
 - **Pin the image.** Deploy an immutable tag or, better, a `@sha256` digest,
   never `latest`; roll back by re-pinning the prior digest, since the schema's
   backward compatibility makes that safe.
@@ -359,7 +602,7 @@ Preview an upgrade against what you have installed with
 `helm diff`, or render the new chart version and read it:
 
 ```shell
-helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc19 \
+helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc20 \
   -n ferroehr -f my-values.yaml | less
 ```
 
@@ -374,13 +617,13 @@ construction.
 
 One `helm upgrade` replaces every pod of the release at about the same time. If
 your release runs FerroPIX with real data, take the order of
-[FerroBRIDGE's release page](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.44):
+[FerroBRIDGE's release page](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.47):
 
 | Order | Product | Version |
 |---|---|---|
 | 1 | FerroEHR | 6.0.0-rc17 or later |
 | 2 | FerroTERM | 0.8.6 |
-| 3 | FerroBRIDGE | 0.0.44 |
+| 3 | FerroBRIDGE | 0.0.47, with every earlier one stopped |
 | 4 | FerroPIX | 0.0.74, directly after FerroBRIDGE |
 
 FerroPIX 0.0.74 can answer two pseudonyms for a merged patient. FerroBRIDGE up to
@@ -388,26 +631,51 @@ FerroPIX 0.0.74 can answer two pseudonyms for a merged patient. FerroBRIDGE up t
 of an earlier version may run once 0.0.74 has started, since its first start
 rewrites the matching fields of every record.
 
-1. Back up the databases of FerroEHR, FerroPIX and FerroBRIDGE's state store, and
-   the Secrets with their keys. Let every HL7 v2 sender of FerroBRIDGE empty its
-   queue.
-2. Upgrade the release with FerroPIX held at 0.0.73, and wait until every pod is
-   ready:
+FerroBRIDGE 0.0.47 does not run beside an earlier one either: the old replica
+cannot read what the new one keeps of a visit or a laboratory result. Kubernetes
+starts the new pod before it stops the old one, so stop FerroBRIDGE yourself. Your
+HL7 v2 senders get no answer until the new one is ready: check first that each of
+them keeps its messages and sends them again.
+
+The first start of 0.0.47 migrates the state store, which takes longer on a large
+one. The chart's startup probe allows an hour. If you give Helm `--wait`, give it a
+`--timeout` as long. 0.0.46 does not start on a migrated store, so you need the
+backup of step 2 to go back.
+
+Before you begin, while the old FerroBRIDGE still runs, do what
+[its upgrade page](https://ferrobridge.eu/docs/operate/upgrades.html#stop-every-older-replica-0047)
+lists for the days before. A sender whose patient numbers name an authority by a
+name and an OID has to wait when that OID is not registered in time.
+
+1. Back up the databases of FerroEHR and FerroPIX, and the Secrets with the keys of
+   all three. Let every HL7 v2 sender of FerroBRIDGE empty its queue.
+2. Scale the FerroBRIDGE Deployment to 0 and wait until its pods are gone. Then back
+   up the database of its state store.
+3. Upgrade the release with FerroPIX held at 0.0.73 and one replica of FerroBRIDGE,
+   and wait until every pod is ready:
 
    ```shell
    helm upgrade ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
-     --version 45.0.0-rc19 -n ferroehr -f my-values.yaml \
+     --version 45.0.0-rc20 -n ferroehr -f my-values.yaml --timeout 15m \
+     --set bridge.replicaCount=1 \
      --set ferropix.image.digest=sha256:40c8835cac888e6f70ae731d96a3bd8e1a69ea546377a09e4101a4f0a14a4322
    ```
 
-3. Scale the FerroPIX Deployment to 0 and wait until its pods are gone.
-4. Run the same command without the `--set` line, and scale FerroPIX back if
+4. Scale FerroBRIDGE back if Helm did not.
+5. Scale the FerroPIX Deployment to 0 and wait until its pods are gone.
+6. Run the same command without the `--set` lines, and scale FerroPIX back if
    Helm did not. Then run `ferropix matching unconfirmed`, which lists the
    patients a steward has to look at.
 
-What FerroBRIDGE 0.0.44 asks of its own configuration, such as `patient_domains`
-of each HL7 v2 sender, stands on its release page. With Docker Compose the order
-is the same: stop FerroPIX, start the others, then start FerroPIX.
+What FerroBRIDGE asks of its own configuration stands on the release pages of
+[0.0.44](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.44), such as
+`patient_domains` of each HL7 v2 sender, of
+[0.0.46](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.46), such as the
+right to delete a composition when it stores laboratory results or allergies, and of
+[0.0.47](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.47), such as the
+new keys of a laboratory's source, which an earlier release refuses. With Docker
+Compose the order is the same: stop FerroPIX and FerroBRIDGE, start the others, then
+start FerroPIX.
 
 ### Check your values before you deploy them
 
@@ -422,7 +690,7 @@ The check that closes that gap runs the image against your rendered
 configuration:
 
 ```shell
-FERROEHR_IMAGE=ghcr.io/ferrohealth/ferroehr:6.0.0-rc18 \
+FERROEHR_IMAGE=ghcr.io/ferrohealth/ferroehr:6.0.0-rc19 \
   deploy/helm/ci/boot-check.sh my-values.yaml
 ```
 

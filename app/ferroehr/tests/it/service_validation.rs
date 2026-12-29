@@ -247,12 +247,12 @@ async fn direct_route_commits_stamp_the_template_id() {
     );
 
     // ── update (direct route) ────────────────────────────────────────────────
+    // The fixture states the uid of an object of its own, which no update of another may
+    // carry (ITS-REST `composition_update`).
+    let mut update = composition("ips_canonical.json");
+    update.as_object_mut().expect("an object").remove("uid");
     let ovid_v2 = svc
-        .update_composition(
-            ehr_uuid,
-            vo_uuid,
-            uv(&composition("ips_canonical.json"), "251", Some(&ovid_v1)),
-        )
+        .update_composition(ehr_uuid, vo_uuid, uv(&update, "251", Some(&ovid_v1)))
         .await
         .expect("valid v2")
         .version_uid();
