@@ -115,10 +115,11 @@ macro_rules! delete_ehrs {
     };
 }
 
-/// Delete `ehr_ids`, cascading through the foreign-key graph across both tier
-/// partitions, record each deleted one in the deletion register under the
-/// request `request_id`, and return the ids that existed with the commit audits their
-/// versions and CONTRIBUTIONs named, for [`delete_commit_audits`].
+/// Deletes `ehr_ids`, cascading through the foreign-key graph across both tier
+/// partitions, and records each in the deletion register under `request_id`.
+///
+/// It answers the ids that existed, and the commit audits their versions and
+/// CONTRIBUTIONs named, for [`delete_commit_audits`].
 ///
 /// # Errors
 /// [`StorageError::JournalRefuses`] while the journal of withdrawals cannot be
