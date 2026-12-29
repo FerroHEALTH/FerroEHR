@@ -340,9 +340,9 @@ Exercised against a real PostgreSQL 19:
   moved to it, and that store restored from its dumps
   (`docker/production-test.sh`), and the same move under the chart (probe
   P-K8S-PROD-LOGINS). Each serving login is refused a change of the schema and
-  the other domain's data. Databases that 6.0.0-rc17 and 6.0.0-rc18 prepared move
-  too, and a store made without the roles is refused, unchanged, until it has its
-  rights.
+  the other domain's data. Databases that 6.0.0-rc17, 6.0.0-rc18 and
+  6.0.0-rc19 prepared move too, and a store made without the roles is refused,
+  unchanged, until it has its rights.
 - The compose stack's grant boundary read back from the running database by
   `scripts/deploy-probe.sh`, which also records that the stack is
   single-credential by design.
