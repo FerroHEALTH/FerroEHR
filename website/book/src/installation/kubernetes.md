@@ -465,11 +465,24 @@ third and checks it there. The server refuses to start when the DSNs of one doma
 different databases.
 
 A migration that finds its table held by another transaction waits two seconds, lets the
-reads and writes behind it pass and tries again, for five minutes; then the Job's pod ends
-with exit status `75` and names the transaction in its log
-([Upgrades](../upgrades.md)). `migrations.job.activeDeadlineSeconds` is the hard ceiling on
-the step either way. A `lock_timeout` on the migrator DSN
+reads and writes behind it pass and tries again once that transaction has ended
+([Upgrades](../upgrades.md)). After five minutes the pod ends with exit status `75`, and the
+Job fails at once with the reason `PodFailurePolicy`, without a second pod. The pod's log
+names the transaction. A `lock_timeout` on the migrator DSN
 (`?options=-c%20lock_timeout%3D5s`) takes the place of the two seconds.
+
+`migrations.job.activeDeadlineSeconds` (600) is the hard ceiling on the Job. Helm itself
+waits only five minutes unless you say otherwise, and then calls the release failed while the
+Job runs on. Give it more than the Job has:
+
+```shell
+helm upgrade ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc20 \
+  -n ferroehr -f my-values.yaml --timeout 15m
+```
+
+For a store whose migrations take longer ([time them on a copy](../upgrades.md)), raise both.
+A Job that its deadline ends in the middle of a file leaves nothing of that file, and the next
+upgrade starts it again.
 
 You can check the posture from outside the cluster at any time: `ferroehr db
 verify` exits 0 only when the database carries exactly that build's migrations,
