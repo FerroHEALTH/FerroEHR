@@ -476,7 +476,7 @@ async fn a_store_from_before_the_migration_reads_as_it_did() {
             "clinical",
             [
                 include_str!("../../migrations/clinical/0033_stated_commit_texts.sql"),
-                include_str!("../../migrations/clinical/0036_stated_commit_attributes.sql"),
+                include_str!("../../migrations/clinical/0037_stated_commit_attributes.sql"),
             ],
         ),
         (

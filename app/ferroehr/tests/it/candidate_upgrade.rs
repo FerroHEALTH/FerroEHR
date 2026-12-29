@@ -25,6 +25,7 @@ const ADDED_SINCE: &[&[&str]] = &[
         "ALTER TABLE clinical.version DROP COLUMN lifecycle_state_stated",
         "CREATE VIEW clinical.commit_audit AS SELECT f.id FROM clinical.commit_audit_facts f",
     ],
+    &["DROP VIEW clinical_door.policy_revisions"],
     &["DELETE FROM clinical.version_without_template"],
     &[
         "ALTER TABLE clinical.template_ref DROP COLUMN provisioned",

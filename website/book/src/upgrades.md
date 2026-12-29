@@ -109,7 +109,7 @@ How to move a running deployment to a new release, and how long a release is sup
   control character in any of them. A terminology id that names a release, such as
   `openehr(3.1.0)`, is kept too: a query on `.../defining_code/terminology_id/value`
   answers it, where it always answered `openehr`. For the versions already stored they are gone.
-  The clinical migration `0036` and the party migration `0034` add an empty column to the
+  The clinical migration `0037` and the party migration `0034` add an empty column to the
   versions and to the commit audits each, and rewrite no row. Move all replicas together:
   an older one serves such a version without the attributes, and with signing on it cannot
   verify it.
@@ -130,6 +130,12 @@ How to move a running deployment to a new release, and how long a release is sup
   Move all replicas together. One of v6.0.0-rc18 keeps the code alone and serves
   the English word for a new commit too. With signing on it refuses to read a
   signed version that carries another text, since the signature covers that text.
+- **The way back over the view of the policy revisions.** The clinical migration `0036`
+  adds the view `clinical_door.policy_revisions` and changes no row. To go back to the
+  release before, restore the backup you took before the upgrade. Where `0036` is the only
+  migration that ran since, this undoes it instead: `DROP VIEW
+  clinical_door.policy_revisions`, and `DELETE FROM clinical._sqlx_migrations WHERE
+  version = 36`.
 - **A bulk delete names its EHRs, or none.** `DELETE {base}/admin/ehr/all` answers `400`
   to a blank entry in `ehr_id`, a trailing comma included, and to any other query
   parameter. Leave `ehr_id` out to delete every EHR.
@@ -624,7 +630,7 @@ The check that closes that gap runs the image against your rendered
 configuration:
 
 ```shell
-FERROEHR_IMAGE=ghcr.io/ferrohealth/ferroehr:6.0.0-rc18 \
+FERROEHR_IMAGE=ghcr.io/ferrohealth/ferroehr:6.0.0-rc19 \
   deploy/helm/ci/boot-check.sh my-values.yaml
 ```
 
