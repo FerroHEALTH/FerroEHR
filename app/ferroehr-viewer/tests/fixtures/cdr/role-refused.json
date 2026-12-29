@@ -2,7 +2,7 @@
   "_type": "ROLE",
   "uid": {
     "_type": "OBJECT_VERSION_ID",
-    "value": "1f00aa00-0000-4000-8000-000000000021::example.cdr::3"
+    "value": "1f00aa00-0000-4000-8000-000000000071::example.cdr::3"
   },
   "archetype_node_id": "openEHR-DEMOGRAPHIC-ROLE.example_role.v1",
   "archetype_details": {

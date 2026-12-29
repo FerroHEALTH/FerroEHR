@@ -73,7 +73,7 @@ function partyPage(aql: string, parameters: Record<string, string>) {
 type Apart = { source: { id: { value: string } }; target: { id: { value: string } } };
 
 /** The invented role that holds a code its template refuses. */
-const REFUSED_ROLE = '1f00aa00-0000-4000-8000-000000000021';
+const REFUSED_ROLE = '1f00aa00-0000-4000-8000-000000000071';
 
 /** The invented party `uid` of `kind`: a role, a party of the list or a carer, or none. */
 function demographicParty(kind: string, uid: string): unknown {

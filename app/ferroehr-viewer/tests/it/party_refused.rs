@@ -25,7 +25,7 @@ use crate::support::{SESSION_COOKIE, Viewer, fixture};
 const DEMOGRAPHIC: &str = "/ferroehr/rest/openehr/v1/demographic";
 
 /// The invented role.
-const ROLE: &str = "1f00aa00-0000-4000-8000-000000000021";
+const ROLE: &str = "1f00aa00-0000-4000-8000-000000000071";
 
 /// The party that performs it.
 const PERFORMER: &str = "1f00aa00-0000-4000-8000-000000000001";
