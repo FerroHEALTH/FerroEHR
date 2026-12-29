@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: Cadasto B.V.
+//.take_while(|most| SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
 //! `SELECT DISTINCT`, with an `ORDER BY` too (QUERY master03 §DISTINCT, §ORDER
@@ -31,10 +31,13 @@
 //! FOLLOWING)) AS "dc" WHERE "place" = 1`.
 //!
 //! The version of every row of the window goes with the one kept, for the access
-//! record ([`super::served`]). One window with one frame is one sort, and its arrays
-//! are gathered once. No openEHR spec governs the SQL shape: our own design.
+//! record ([`super::served`]), those of the plain values beside an object too. One
+//! window with one frame is one sort, and its arrays are gathered once. A page that no
+//! order asks for reads the first of the distinct places alone while that fills it
+//! ([`first_reads`]). No openEHR spec governs the SQL shape: our own design.
 
 use std::borrow::Cow;
+use std::collections::BTreeSet;
 
 use sea_query::extension::postgres::PgFunc;
 use sea_query::{
@@ -42,9 +45,12 @@ use sea_query::{
     SelectStatement, WindowStatement,
 };
 
-use super::expr::{derived_col, iden, name};
+use super::expr::{col, derived_col, iden, name};
 use super::served::folded;
-use super::{Builder, CellKind, ColumnSpec};
+use super::{Builder, CellKind, ColumnSpec, PreparedQuery, SqlCtx, references, stored_time};
+use crate::aql::error::AqlError;
+use crate::aql::ir::{Params, PathTarget, QueryIr};
+use crate::db::iden::VersionRow;
 
 /// The alias of the statement whose rows are distinct with their sort keys.
 const ROWS: &str = "dr";
@@ -58,26 +64,77 @@ const SAME: &str = "same";
 /// The column that numbers the rows of a [`SAME`] window from 1.
 const PLACE: &str = "place";
 
+/// The column that says how many distinct rows a statement read that reads the first
+/// of them alone ([`first_reads`]).
+pub(crate) const ROWS_READ: &str = "rows_read";
+
+/// The rows a page of one row reads first.
+const FIRST_READ: i64 = 10;
+
+/// How many times more rows each further read takes.
+const NEXT_READ: i64 = 16;
+
+/// The most rows a statement reads of what may be more: past them the whole is read.
+const MOST_READ: i64 = 32_768;
+
+/// How many distinct rows to read before the objects among them are compared, one
+/// attempt after the other, for a page of `ir` that no order asks for: it is full once
+/// it has enough objects that differ, wherever they stand (QUERY master03 §LIMIT,
+/// "deterministic behavior requires that the `ORDER BY` clause is also used"). Empty
+/// where the whole has to be read. No openEHR spec governs the numbers: our own design.
+pub(crate) fn first_reads(ir: &QueryIr, ctx: &SqlCtx) -> impl Iterator<Item = i64> + use<> {
+    let page = ctx
+        .limit
+        .filter(|limit| *limit > 0 && ir.order_by.is_empty())
+        .map(|limit| limit.saturating_add(ctx.offset.unwrap_or(0).max(0)));
+    std::iter::successors(page.map(|rows| rows.saturating_mul(FIRST_READ)), |most| {
+        most.checked_mul(NEXT_READ)
+    })
+    .take_while(|most| *most <= MOST_READ)
+}
+
+/// The statement of [`super::build_executed`] for an `ir` that compares whole objects
+/// ([`super::Layout::reads_first`]), which reads the first `most` of its distinct rows alone
+/// and says how many there were ([`ROWS_READ`]).
+///
+/// # Errors
+/// As [`super::build`].
+pub fn build_first(
+    ir: &QueryIr,
+    params: &Params,
+    ctx: &SqlCtx,
+    most: u64,
+) -> Result<PreparedQuery, AqlError> {
+    let ir = stored_time::exact(ir, params);
+    let mut builder = Builder::new(&ir, params, ctx);
+    builder.references = references();
+    builder.read_most = Some(most);
+    Builder::lower(builder)
+}
+
 impl Builder<'_> {
     /// Keeps one of the rows whose `columns` are equal, when the query asks for
     /// distinct rows. The sort keys `keys` are on the statement before it is
     /// called and the page is not; the columns that break their ties are added
-    /// to them. Returns the columns its rows show, when it has others for the access
-    /// record alone.
+    /// to them. `beside` names the versions of the values beside a whole object
+    /// ([`Self::versions_beside_objects`]). Returns the columns its rows show, when it has
+    /// others for the access record alone.
     pub(super) fn drop_duplicates(
         &mut self,
         columns: &[ColumnSpec],
         keys: &mut Vec<(String, bool)>,
+        beside: &[(String, String)],
     ) -> Option<Vec<Cow<'static, str>>> {
         if !self.ir.distinct {
             return None;
         }
         self.q.distinct();
-        if columns
-            .iter()
-            .any(|column| column.kind == CellKind::DistinctObject)
+        if !beside.is_empty()
+            || columns
+                .iter()
+                .any(|column| column.kind == CellKind::DistinctObject)
         {
-            return Some(self.drop_equal_objects(columns, keys));
+            return Some(self.drop_equal_objects(columns, keys, beside));
         }
         if keys.is_empty() {
             return None;
@@ -97,19 +154,76 @@ impl Builder<'_> {
         None
     }
 
-    /// [`Self::drop_duplicates`] for a statement with a
-    /// [`CellKind::DistinctObject`], sorted by `keys` or not at all.
+    /// The versions the plain values of a `SELECT DISTINCT` are read from, where it
+    /// selects a whole object beside them: a hidden column pair for each version no whole
+    /// object names. A statement of values alone, or of one version, has none.
+    pub(super) fn versions_beside_objects(
+        &mut self,
+        columns: &[ColumnSpec],
+    ) -> Vec<(String, String)> {
+        let whole =
+            |kind: &CellKind| matches!(kind, CellKind::WholeObject | CellKind::DistinctObject);
+        if !self.ir.distinct || !columns.iter().any(|column| whole(&column.kind)) {
+            return Vec::new();
+        }
+        let (mut named, mut read) = (BTreeSet::new(), BTreeSet::new());
+        for (column, spec) in self.ir.select.iter().zip(columns) {
+            let into = if whole(&spec.kind) {
+                &mut named
+            } else {
+                &mut read
+            };
+            column.value.for_each_path(&mut |path| {
+                into.extend(self.version_read(path));
+            });
+        }
+        let mut beside = Vec::new();
+        for (at, version) in read.difference(&named).enumerate() {
+            let pair = (format!("beside{at}_vo"), format!("beside{at}_sv"));
+            self.q
+                .expr_as(col(version, VersionRow::VoId), iden(&pair.0))
+                .expr_as(col(version, VersionRow::SysVersion), iden(&pair.1));
+            beside.push(pair);
+        }
+        beside
+    }
+
+    /// The alias of the version row `path` reads from; `None` for an attribute of an EHR.
+    fn version_read(&self, path: &PathTarget) -> Option<String> {
+        match path {
+            PathTarget::Data(leaf) => self.version_alias_of(leaf.source.0),
+            PathTarget::EhrStatus(leaf) => self.ehr_status_vo.get(&leaf.source.0).cloned(),
+            PathTarget::Version { source, .. } => self.version_vo.get(&source.0).cloned(),
+            PathTarget::Attestations { leaf, .. } => self.version_vo.get(&leaf.source.0).cloned(),
+            PathTarget::Ehr { .. } => None,
+        }
+    }
+
+    /// [`Self::drop_duplicates`] for a statement whose rows stand for several versions,
+    /// sorted by `keys`, and by its cells where they tie or there are none.
     fn drop_equal_objects(
         &mut self,
         columns: &[ColumnSpec],
         keys: &mut Vec<(String, bool)>,
+        beside: &[(String, String)],
     ) -> Vec<Cow<'static, str>> {
         let mut rows = self.q.take();
         rows.clear_order_by();
+        let cells = cells_of(columns);
+        if let Some(most) = self.read_most {
+            // NOTE: our own design, the first rows by their places, so a longer read holds the shorter
+            // one and the pages of a query follow on each other.
+            order_by(&mut rows, &cells);
+            for (vo_id, sys_version) in beside {
+                rows.order_by(iden(vo_id), Order::Asc)
+                    .order_by(iden(sys_version), Order::Asc);
+            }
+            rows.limit(most);
+        }
         let mut read = Query::select();
         read.column(Asterisk);
         let mut compared: Vec<(String, bool)> = Vec::with_capacity(columns.len());
-        let mut versions: Vec<&String> = Vec::new();
+        let mut versions: Vec<&String> = beside.iter().flat_map(|(vo, sv)| [vo, sv]).collect();
         for (at, column) in columns.iter().enumerate() {
             let place = column.sql_cols.as_slice();
             if let (CellKind::DistinctObject, [vo_id, sys_version, num, ..]) = (&column.kind, place)
@@ -128,7 +242,6 @@ impl Builder<'_> {
             }
         }
         read.from_subquery(rows, iden(ROWS));
-        let cells = cells_of(columns);
         let mut same = WindowStatement::new();
         same.partition_by_columns(compared.iter().map(|(cell, _)| iden(cell)));
         for (key, ascending) in keys.iter().chain(&cells) {
@@ -145,7 +258,7 @@ impl Builder<'_> {
             iden(SAME),
             iden(PLACE),
         );
-        let served: Vec<Cow<'static, str>> = cells
+        let mut served: Vec<Cow<'static, str>> = cells
             .iter()
             .chain(keys.iter())
             .map(|(cell, _)| name(cell))
@@ -162,16 +275,19 @@ impl Builder<'_> {
             );
             self.q.column(iden(&all));
         }
+        if self.read_most.is_some() {
+            placed.expr_as(Expr::cust("count(*) OVER ()"), iden(ROWS_READ));
+            self.q.column(iden(ROWS_READ));
+            served.push(name(ROWS_READ));
+        }
         placed
             .from_subquery(read, iden(ROWS))
             .window(iden(SAME), same);
         self.q
             .from_subquery(placed, iden(CELLS))
             .and_where(Expr::col(iden(PLACE)).eq(Expr::cust("1")));
-        if !keys.is_empty() {
-            keys.extend(cells);
-            order_by(&mut self.q, keys);
-        }
+        keys.extend(cells);
+        order_by(&mut self.q, keys);
         served
     }
 }

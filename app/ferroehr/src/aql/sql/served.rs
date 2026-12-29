@@ -127,8 +127,13 @@ pub(super) fn folded(place: &str) -> String {
 }
 
 /// The columns that name the versions a row served: the hidden version locators
-/// `version_cols`, then those of each whole object.
-pub(super) fn locators(version_cols: &[(String, String)], columns: &[ColumnSpec]) -> Vec<Locator> {
+/// `version_cols`, those of each whole object, then those of the values beside one
+/// (`beside`), which a `DISTINCT` folds.
+pub(super) fn locators(
+    version_cols: &[(String, String)],
+    columns: &[ColumnSpec],
+    beside: &[(String, String)],
+) -> Vec<Locator> {
     let whole = columns
         .iter()
         .filter_map(|spec| match (&spec.kind, spec.sql_cols.as_slice()) {
@@ -140,6 +145,11 @@ pub(super) fn locators(version_cols: &[(String, String)], columns: &[ColumnSpec]
         .iter()
         .map(|(vo, sv)| Locator::One(vo.clone(), sv.clone()))
         .chain(whole)
+        .chain(
+            beside
+                .iter()
+                .map(|(vo, sv)| Locator::All(folded(vo), folded(sv))),
+        )
         .collect()
 }
 

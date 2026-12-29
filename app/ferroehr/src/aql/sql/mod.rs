@@ -37,7 +37,7 @@ mod condition;
 mod contained;
 mod content;
 mod defer;
-mod distinct;
+pub mod distinct;
 mod elements;
 mod entry;
 pub(crate) mod expr;
@@ -325,6 +325,8 @@ pub struct Layout {
     /// clinical query a request judges whose served versions are not read
     /// after it, a read that selects them itself.
     pub revisions: bool,
+    /// Whether its first rows may answer a page ([`distinct::first_reads`]).
+    pub reads_first: bool,
 }
 
 /// The alias prefix of the hidden per-row EHR columns the access log reads.
@@ -560,6 +562,8 @@ struct Builder<'a> {
     /// Whether each rendered cell also selects the jsonb cell PostgreSQL
     /// builds for it ([`build_executed`]).
     references: bool,
+    /// The most distinct rows a statement reads ([`distinct::build_first`]).
+    read_most: Option<u64>,
     /// The SELECT step bindings bound after the page ([`defer`]).
     deferred: Option<defer::Deferred>,
     /// The rows of the EHRs the statement names, read once each
@@ -610,21 +614,11 @@ impl<'a> Builder<'a> {
             step_bindings: Vec::new(),
             node_groups: Vec::new(),
             references: false,
+            read_most: None,
             deferred: None,
             named: entry::Named::default(),
             shared_walks: Vec::new(),
         }
-    }
-
-    /// Every bound versioned-object root as a `(node, version)` alias pair:
-    /// the group roots, then the `OR` branch roots.
-    fn served_roots(&self) -> Vec<(String, String)> {
-        self.group_roots
-            .iter()
-            .cloned()
-            .zip(self.group_vos.iter().cloned())
-            .chain(self.branch_roots.iter().cloned())
-            .collect()
     }
 
     pub(super) fn next_ctr(&mut self) -> usize {
@@ -661,9 +655,13 @@ pub(crate) fn build_executed(
 ) -> Result<PreparedQuery, AqlError> {
     let ir = stored_time::exact(ir, params);
     let mut builder = Builder::new(&ir, params, ctx);
-    builder.references =
-        cfg!(debug_assertions) && REFERENCE_CELLS.load(std::sync::atomic::Ordering::Relaxed);
+    builder.references = references();
     Builder::lower(builder)
+}
+
+/// Whether a statement selects the jsonb reference cells ([`build_executed`]).
+fn references() -> bool {
+    cfg!(debug_assertions) && REFERENCE_CELLS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Whether a debug build selects the jsonb reference cells ([`build_executed`]).
@@ -727,7 +725,8 @@ impl Builder<'_> {
         let access_version_cols = b.build_access_version_columns(ir);
         let access_class_cols = b.build_access_class_columns(ir, access_version_cols.len());
         let selected_ids = b.build_selected_ids(ir);
-        let locators = served::locators(&access_version_cols, &columns);
+        let beside = b.versions_beside_objects(&columns);
+        let locators = served::locators(&access_version_cols, &columns, &beside);
         // NOTE: our own design (#6320, #6839), a statement that selects its served facts reads
         // the revisions beside them, so no row of the query proper carries them.
         let revisions = clinical && ctx.ehr_access.groups().is_some() && locators.is_empty();
@@ -735,7 +734,7 @@ impl Builder<'_> {
         let access_object_cols = b.build_access_object_columns(ir);
         let (order, mut keys) =
             b.build_order_by(!locators.is_empty() || b.deferred.is_some() || ir.distinct)?;
-        let folded = b.drop_duplicates(&columns, &mut keys);
+        let folded = b.drop_duplicates(&columns, &mut keys, &beside);
         b.build_paging();
         if revisions {
             b.build_revision_columns(crate::party_binding::request::reads_door(), &order);
@@ -761,6 +760,7 @@ impl Builder<'_> {
             .into_iter()
             .chain(named.ctes)
             .collect();
+        let reads_first = folded.is_some();
         let (held, visible) = (visible.is_some(), visible.or(folded));
         let served = served_facts.then_some(served::Served {
             locators: &locators,
@@ -790,6 +790,7 @@ impl Builder<'_> {
                 selected_ids,
                 served_facts,
                 revisions,
+                reads_first,
             }),
         })
     }

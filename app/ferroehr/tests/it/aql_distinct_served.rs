@@ -147,6 +147,82 @@ async fn an_object_beside_the_status_of_its_record_is_named() {
     }
 }
 
+/// A plain value beside a whole object of another version is read from a version of
+/// its own, which the record names as well (#8646).
+#[tokio::test]
+async fn a_value_beside_a_whole_object_names_its_own_version() {
+    let (_db, svc, ehr) = setup().await;
+    commit(&svc, ehr, ENCOUNTER, "lab.example", 120.0).await;
+    commit(&svc, ehr, REPORT, "ward.example", 120.0).await;
+
+    for order in ["", " ORDER BY el/value/magnitude"] {
+        let query =
+            format!("SELECT DISTINCT e/ehr_status, el/value/magnitude {OBSERVATIONS}{order}");
+        let outcome = run(&svc, &query).await;
+        assert_eq!(rows(&outcome).len(), 1, "{query}");
+        assert_eq!(rows(&outcome)[0][1], json!(120.0), "{query}");
+        assert!(
+            accessed(&outcome).is_superset(&BTreeSet::from([ENCOUNTER, REPORT])),
+            "{query}"
+        );
+        for origin in ["lab.example", "ward.example"] {
+            assert!(
+                outcome.served_origins.iter().any(|named| named == origin),
+                "{query}: {origin}"
+            );
+        }
+    }
+
+    let query = format!(
+        "SELECT DISTINCT c, d/name/value FROM EHR e \
+         CONTAINS (COMPOSITION c[{ENCOUNTER}] AND COMPOSITION d[{REPORT}])"
+    );
+    let outcome = run(&svc, &query).await;
+    assert_eq!(rows(&outcome).len(), 1);
+    assert_eq!(accessed(&outcome), BTreeSet::from([ENCOUNTER, REPORT]));
+    assert_eq!(outcome.served_origins, ["lab.example", "ward.example"]);
+}
+
+/// A page without an order is answered once it is full, and one that the first rows
+/// do not fill reads on: no object is missed and none is on two pages.
+#[tokio::test]
+async fn a_page_without_an_order_reads_until_it_is_full() {
+    let (_db, svc, ehr) = setup().await;
+    for _ in 0..22 {
+        commit(&svc, ehr, ENCOUNTER, "lab.example", 120.0).await;
+    }
+    commit(&svc, ehr, REPORT, "ward.example", 140.0).await;
+
+    let page = |cells: &str, limit: u32, offset: u32| {
+        format!("SELECT DISTINCT {cells} {OBSERVATIONS} LIMIT {limit} OFFSET {offset}")
+    };
+    for cells in [
+        "o",
+        "o, el/value/magnitude",
+        "e/ehr_status, el/value/magnitude",
+    ] {
+        let whole = rows(&run(&svc, &format!("SELECT DISTINCT {cells} {OBSERVATIONS}")).await);
+        assert_eq!(whole.len(), 2, "{cells}");
+        for (limit, offset, expected) in [
+            (1, 0, &whole[..1]),
+            (1, 1, &whole[1..]),
+            (2, 0, &whole[..]),
+            (10, 0, &whole[..]),
+            (2, 5, &whole[2..]),
+        ] {
+            let query = page(cells, limit, offset);
+            assert_eq!(rows(&run(&svc, &query).await), expected, "{query}");
+        }
+    }
+
+    // The record names what was read to answer: the first page met the second object nowhere.
+    let first = run(&svc, &page("o", 1, 0)).await;
+    assert_eq!(accessed(&first), BTreeSet::from([ENCOUNTER]));
+    let second = run(&svc, &page("o", 1, 1)).await;
+    assert_eq!(accessed(&second), BTreeSet::from([REPORT]));
+    assert_eq!(second.served_origins, ["ward.example"]);
+}
+
 /// An archived record is neither counted nor named, whether it holds the same
 /// object or another.
 #[tokio::test]
