@@ -161,10 +161,10 @@ guarded_handler! {
                                           (`openehr-ehr`, `openehr-demographic`, \
                                           `openehr-synchronisation`, \
                                           `openehr-generic`, `generic-emr`, plus \
-                                          the catch-all `other`), or a \
-                                          selection this service does not support \
-                                          (`criteria`, an unsupported \
-                                          `commit_time_interval`).",
+                                          the catch-all `other`), an empty \
+                                          `item_list` or `criteria`, a criterion \
+                                          that is no AQL, or an unsupported \
+                                          `commit_time_interval`.",
              body = serde_json::Value),
             NoCredential,
             (status = 403, description = "The `EHR_ACCESS` settings of an EHR the \
