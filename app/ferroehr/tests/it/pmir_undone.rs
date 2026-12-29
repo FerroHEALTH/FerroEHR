@@ -465,6 +465,51 @@ async fn an_order_with_a_later_document_moves_nothing_under_stable() {
     assert!(audits(&db, a.ehr).await.is_empty(), "nothing is copied");
 }
 
+/// GDPR Art. 18: the processing of one document is restricted by itself. The review
+/// is shown all the same, the others can be moved and left, and that one is not moved.
+#[tokio::test]
+async fn a_restricted_document_closes_no_review() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let both = announced(&svc).await;
+    let [a, b] = &both;
+    merge(&svc, &both).await;
+    let mut written = Vec::new();
+    for name in ["restricted", "moved", "left"] {
+        written.push(write(&svc, b.ehr, name).await);
+    }
+    undo(&svc, &both).await;
+    svc.restrict_processing(b.ehr, Some(object(&written[0])), "gdpr-18-1-d", None)
+        .await
+        .expect("it is restricted");
+
+    let stable = svc
+        .clone()
+        .with_spec_profile(ferroehr::config::profile::SpecProfile::Stable);
+    for server in [&svc, &stable] {
+        let open = review(server).await;
+        assert_eq!(open.documents.len(), written.len());
+        assert!(open.documents.iter().all(|d| d.not_movable.is_none()));
+    }
+    let open = review(&svc).await;
+    let order = [document(&written[1]), document(&written[0])];
+    let refused = relocate(&svc, &open, &order, false).await;
+    assert!(
+        matches!(refused, Err(ServiceError::Restricted(_))),
+        "{refused:?}"
+    );
+    assert!(audits(&db, a.ehr).await.is_empty(), "nothing is copied");
+    let after = review(&svc).await;
+    assert!(after.documents.iter().all(|d| d.decided.is_none()));
+    relocate(&svc, &open, &[document(&written[1])], false)
+        .await
+        .expect("another one is moved");
+    leave(&svc, &open, &[document(&written[2])], "it is theirs")
+        .await
+        .expect("and another one is left");
+    assert_eq!(audits(&db, a.ehr).await.len(), 1, "one copy");
+}
+
 /// A move that stopped after its copy is finished by the same decision, and makes
 /// no second copy.
 #[tokio::test]

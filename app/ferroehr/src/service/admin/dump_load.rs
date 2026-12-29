@@ -913,7 +913,11 @@ fn version_payload(kind: &str, xml: &str) -> Result<Value, VersionPayloadError> 
                 return Err(refused);
             };
             let data = released.data.ok_or(VersionPayloadError::NoData)?;
-            Ok(openehr_its::json::to_canonical_value(&data))
+            let data = openehr_its::json::to_canonical_value(&data);
+            match openehr_its::json::from_canonical_value::<ReleasedComposition>(&data) {
+                Ok(_defined) => Ok(data),
+                Err(_undefined) => Err(refused),
+            }
         }),
         "EHR_STATUS" => version_payload_of::<EhrStatus>(xml),
         "EHR_ACCESS" => version_payload_of::<EhrAccess>(xml),

@@ -174,6 +174,8 @@ struct Checked {
     lifecycle_state: String,
     to: EhrId,
     despite: Option<String>,
+    /// Whether a move of it stopped half way.
+    begun: bool,
 }
 
 impl FerroEhrService {
@@ -205,6 +207,11 @@ impl FerroEhrService {
             .iter()
             .map(|object| check(&review, *object, &order))
             .collect::<Result<Vec<Checked>, ServiceError>>()?;
+        // One whose processing is restricted is refused here, before any move begins.
+        for document in checked.iter().filter(|document| !document.begun) {
+            self.read_composition_raw(document.from, document.object, None)
+                .await?;
+        }
         for document in &checked {
             self.move_document(id, document, (&operator, reason))
                 .await?;
@@ -402,6 +409,9 @@ impl FerroEhrService {
             let of_another = match read {
                 // Under `stable` the read itself refuses what RM 1.1.0 does not define.
                 Err(ServiceError::Conflict(_)) if self.spec_profile == SpecProfile::Stable => true,
+                // Its processing is restricted (GDPR Art. 18): the review names it still, and
+                // an order to move it is refused.
+                Err(ServiceError::Restricted(_)) => false,
                 Err(error) => return Err(error),
                 Ok(_) if self.spec_profile == SpecProfile::Stable => false,
                 Ok(held) => {
@@ -495,5 +505,6 @@ fn check(review: &Review, object: Uuid, order: &Order<'_>) -> Result<Checked, Se
         lifecycle_state: last.lifecycle_state.clone(),
         to: EhrId(to),
         despite,
+        begun: unfinished.is_some(),
     })
 }
