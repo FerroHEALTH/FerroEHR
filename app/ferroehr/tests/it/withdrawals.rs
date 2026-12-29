@@ -8,6 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use ferroehr::db::acquire::acquire;
 use ferroehr::ids::EhrId;
 use ferroehr::policy_register::Register;
 use ferroehr::service::demographic::types::PartyKind;
@@ -50,11 +51,16 @@ async fn erase(pool: &PgPool) -> Result<Uuid, StorageError> {
         .bind(ehr)
         .execute(pool)
         .await?;
-    let mut tx = pool.begin().await?;
+    deleted(pool, ehr).await?;
+    Ok(ehr.0)
+}
+
+async fn deleted(pool: &PgPool, ehr: EhrId) -> Result<(), StorageError> {
+    let mut conn = acquire(pool).await?;
+    let mut tx = sqlx::Connection::begin(&mut *conn).await?;
     let erased = delete_ehrs(&mut tx, &[ehr], None).await?;
     assert_eq!(erased, [ehr], "it was there");
-    tx.commit().await?;
-    Ok(ehr.0)
+    Ok(tx.commit().await?)
 }
 
 /// Puts the store back to where line `number` with `digest` was its newest, as
@@ -253,9 +259,7 @@ async fn each_change_of_the_access_settings_is_one_line() {
     assert_eq!(store.copy().await.expect("copied"), 1);
     assert_eq!(kinds(&journal(&place.0)).last().unwrap(), "access_settings");
 
-    let mut tx = pool.begin().await.expect("a transaction");
-    delete_ehrs(&mut tx, &[ehr], None).await.expect("erased");
-    tx.commit().await.expect("committed");
+    deleted(&pool, ehr).await.expect("erased");
     assert!(store.waits().await.expect("it answers"));
     assert_eq!(store.copy().await.expect("copied"), 1);
     assert!(!store.waits().await.expect("it answers"));
