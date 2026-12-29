@@ -66,7 +66,7 @@ async fn deleted(pool: &PgPool, ehr: EhrId) -> Result<(), StorageError> {
 /// Puts the store back to where line `number` with `digest` was its newest, as
 /// a restore of a backup of that moment does.
 pub(crate) async fn restore(pool: &PgPool, backup: (i64, String)) {
-    sqlx::query("DELETE FROM clinical.withdrawal WHERE number IS NULL OR number > $1")
+    sqlx::query("DELETE FROM clinical.withdrawal WHERE waits OR number > $1")
         .bind(backup.0)
         .execute(pool)
         .await
@@ -83,7 +83,7 @@ pub(crate) async fn head(pool: &PgPool) -> (i64, String) {
 
 /// A store whose journal began in `place`.
 async fn begun(pool: &PgPool, place: &Path) -> Store {
-    let store = Store::new(pool.clone(), journal(place));
+    let store = Store::new(pool.clone(), journal(place), Arc::default());
     store.begin().await.expect("a start");
     if standing(&store).await == Standing::NotBegun {
         store.begin_anew().await.expect("the journal begins");
@@ -113,10 +113,7 @@ async fn an_erasure_is_a_line_that_names_its_record_under_the_seal() {
         .last()
         .and_then(|line| line.sealed.clone())
         .expect("a line");
-    assert_eq!(
-        (line.kind.as_str(), line.ehr_id),
-        ("ehr_erased", Some(erased))
-    );
+    assert_eq!((line.state.name(), line.object), ("erased", erased));
     assert_eq!(standing(&store).await, Standing::Even);
 }
 
@@ -162,7 +159,7 @@ async fn an_empty_directory_does_not_pass_for_the_journal() {
     let db = testkit::db().await.expect("testkit database");
     let (pool, place, other) = (db.pool(), Place::new(), Place::new());
     begun(&pool, &place.0).await;
-    let elsewhere = Store::new(pool.clone(), journal(&other.0));
+    let elsewhere = Store::new(pool.clone(), journal(&other.0), Arc::default());
     elsewhere.begin().await.expect("a start");
     let behind = Standing::JournalBehind {
         store: 1,
@@ -186,7 +183,7 @@ async fn a_line_whose_commit_was_lost_is_taken_over() {
     erase(&pool).await.expect("erased");
     store.copy().await.expect("copied");
     let after = head(&pool).await;
-    sqlx::query("UPDATE clinical.withdrawal SET number = NULL WHERE number > $1")
+    sqlx::query("UPDATE clinical.withdrawal SET number = NULL, waits = true WHERE number > $1")
         .bind(before.0)
         .execute(&pool)
         .await
@@ -240,10 +237,10 @@ async fn an_act_is_refused_before_it_is_done_while_the_journal_cannot_be_written
 }
 
 /// The kinds of the lines after the first, oldest first.
-fn kinds(journal: &Journal) -> Vec<String> {
+fn kinds(journal: &Journal) -> Vec<&'static str> {
     let lines = journal.read(2).expect("the journal reads");
     let sealed = lines.into_iter().filter_map(|line| line.sealed);
-    sealed.map(|sealed| sealed.kind).collect()
+    sealed.map(|sealed| sealed.state.name()).collect()
 }
 
 /// The first version comes with the EHR and withdraws nothing, and a row that
@@ -260,13 +257,13 @@ async fn each_change_of_the_access_settings_is_one_line() {
     assert_eq!(store.copy().await.expect("copied"), 1);
     crate::outbox_access::commit_settings(&svc, ehr, restricted).await;
     assert_eq!(store.copy().await.expect("copied"), 1);
-    assert_eq!(kinds(&journal(&place.0)).last().unwrap(), "access_settings");
+    assert_eq!(kinds(&journal(&place.0)), ["ehr"]);
 
     deleted(&pool, ehr).await.expect("erased");
     assert!(store.waits().await.expect("it answers"));
     assert_eq!(store.copy().await.expect("copied"), 1);
     assert!(!store.waits().await.expect("it answers"));
-    assert_eq!(kinds(&journal(&place.0)), ["ehr_erased"]);
+    assert_eq!(kinds(&journal(&place.0)), ["erased"]);
 }
 
 #[tokio::test]
@@ -275,7 +272,7 @@ async fn an_erased_party_is_a_line_and_a_new_one_is_none() {
     let place = Place::new();
     let pool = ferroehr::db::domain::DomainPools::from_shared(&shared).party;
     let journal = Arc::new(Journal::open(&place.0, "party", KEY).expect("the journal opens"));
-    let store = Store::new(pool, Arc::clone(&journal));
+    let store = Store::new(pool, Arc::clone(&journal), Arc::default());
     store.begin().await.expect("the journal begins");
     store.copy().await.expect("the first line is copied");
     let person = crate::access_eval_examples::person("Dr Nobody", &[]);
@@ -286,7 +283,7 @@ async fn an_erased_party_is_a_line_and_a_new_one_is_none() {
     svc.physical_party_delete(person).await.expect("erased");
     assert!(store.waits().await.expect("it answers"));
     assert_eq!(store.copy().await.expect("copied"), 1);
-    assert_eq!(kinds(&journal), ["party_erased"]);
+    assert_eq!(kinds(&journal), ["erased"]);
 }
 
 /// A party's version is noted by what writes it, so each statement that writes
@@ -333,7 +330,7 @@ async fn settings_in_a_contribution_and_a_changed_policy_are_lines() {
     store.copy().await.expect("copied");
     let mut kinds = kinds(&journal(&place.0));
     kinds.dedup();
-    assert_eq!(kinds, ["access_settings", "access_policy"]);
+    assert_eq!(kinds, ["access_policy", "ehr"]);
 }
 
 /// A test copy that is given the directory of the database it came from writes
@@ -347,7 +344,7 @@ async fn two_databases_in_one_directory_are_told_apart() {
     let (place, elsewhere) = (Place::new(), Place::new());
     begun(&one.pool(), &place.0).await;
     begun(&other.pool(), &elsewhere.0).await;
-    let copy = Store::new(other.pool(), journal(&place.0));
+    let copy = Store::new(other.pool(), journal(&place.0), Arc::default());
     assert_eq!(standing(&copy).await, Standing::Forked { number: 1 });
     erase(&other.pool()).await.expect("an act on the copy");
     let forked = Standing::Forked { number: 1 };

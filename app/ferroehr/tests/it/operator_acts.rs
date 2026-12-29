@@ -545,7 +545,7 @@ async fn a_journal_that_begins_beside_records_is_accepted_by_name() {
     let (_db, pool, svc, handle) = recorded().await;
     let place = crate::withdrawals::Place::new();
     let journal = std::sync::Arc::new(crate::journal_replay::journal(&place, "clinical"));
-    let store = Store::new(pool.clone(), journal);
+    let store = Store::new(pool.clone(), journal, std::sync::Arc::default());
     crate::fixtures::create_ehr(&svc).await;
     store.begin().await.expect("a start");
     let standing = store.standing().await.expect("compares");

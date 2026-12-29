@@ -324,7 +324,7 @@ fn folded_statement(
             (30, placement, after_nodes, false),
         );
         if withdraws {
-            withdrawal_note::cte(&mut sql, Token::Param(9), Token::Param(15));
+            withdrawal_note::cte(&mut sql, Token::Param(9));
         }
     }
     if contribution {

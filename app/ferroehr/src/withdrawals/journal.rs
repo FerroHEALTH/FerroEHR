@@ -4,14 +4,14 @@
 //! The files of one store's journal.
 //!
 //! Line `n` is two files. `<n>.json` is open: the number, the instant, the id
-//! of the act, the digest of the file of line `n - 1` and the numbers of the older
-//! lines of the same object. `<n>.sealed` holds what the act was about, sealed with
+//! of the act, the digest of the file of line `n - 1` and the number of the older
+//! line of the same object. `<n>.sealed` holds what the object gives access to, sealed with
 //! AES-256-GCM (NIST SP 800-38D) under the key of the site, with the open file
 //! as its associated data. So a line that was changed, moved or taken out is
 //! found, and one written without the key does not open.
 //!
 //! The chain runs over the open files alone. A newer line of the same object
-//! names the older ones it replaces, and their sealed parts are removed: the
+//! names the older one it replaces, whose sealed part is removed: the
 //! journal keeps no history of what a person chose, and of an erased record
 //! only its erasure (GDPR Art. 5(1)(e)). No specification governs the format:
 //! our own design (#8361).
@@ -22,18 +22,16 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 use aws_lc_rs::aead::{AES_256_GCM, Aad, Nonce, RandomizedNonceKey};
-use aws_lc_rs::hmac;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use super::access::Sealed;
 use crate::digest::sha256_hex;
 
 /// The first field of every open file.
 const FORMAT: &str = "ferroehr.withdrawal.v1";
-/// What the key of [`Journal::name`] is derived for.
-const NAMES: &[u8] = b"ferroehr.withdrawal.v1 names";
 /// The length of an AES-GCM nonce, which stands before the sealed bytes.
 const NONCE: usize = 12;
 
@@ -83,86 +81,14 @@ pub struct Open {
     pub store: String,
     /// The number, from 1 without a gap.
     pub number: u64,
-    /// When the act was done.
+    /// When the line was written, for people to read: no order hangs on it.
     pub at: jiff::Timestamp,
     /// What names the act in the store.
     pub id: Uuid,
     /// The digest of the open file of the line before.
     pub previous: String,
-    /// The older lines of the same object, whose sealed parts are gone.
-    pub replaces: BTreeSet<u64>,
-}
-
-/// What has to be in force again.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case", deny_unknown_fields)]
-pub enum State {
-    /// One request to restrict processing (GDPR Art. 18).
-    Restriction {
-        /// The restricted object; `None` for the whole EHR.
-        object: Option<Uuid>,
-        /// The ground, a word of a fixed set.
-        ground: String,
-        /// When it was asked for.
-        requested_at: jiff::Timestamp,
-        /// When it was lifted; `None` while it is in force.
-        lifted_at: Option<jiff::Timestamp>,
-    },
-    /// The objection to research (GDPR Art. 21(6)).
-    ResearchObjection {
-        /// When it was made; `None` when it was withdrawn.
-        objected_at: Option<jiff::Timestamp>,
-        /// The ground it was overridden on.
-        ground: Option<String>,
-    },
-    /// What the `EHR_STATUS` says of who may use the EHR (RM ehr master04 §EHR
-    /// Status).
-    EhrStatus {
-        /// `is_queryable`.
-        is_queryable: bool,
-        /// `is_modifiable`.
-        is_modifiable: bool,
-        /// The canonical text of its `subject`, a `PARTY_SELF`, which holds no name.
-        subject: Option<String>,
-    },
-    /// The latest version of an object an access hangs on.
-    Version {
-        /// Its RM class.
-        class: String,
-        /// Its `version_lifecycle_state` code.
-        lifecycle_state: String,
-        /// Its canonical JSON text, of a party without its names and contacts; `None`
-        /// for a deletion.
-        content: Option<String>,
-    },
-}
-
-impl std::fmt::Debug for State {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("State(..)")
-    }
-}
-
-/// The sealed part of a line.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Sealed {
-    /// The kind of the act, as the table `withdrawal` names it.
-    pub kind: String,
-    /// The EHR it was about.
-    pub ehr_id: Option<Uuid>,
-    /// The object it was about.
-    pub object_id: Option<Uuid>,
-    /// What has to be in force again, where the ids do not say it.
-    pub state: Option<State>,
-}
-
-impl std::fmt::Debug for Sealed {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Sealed")
-            .field("kind", &self.kind)
-            .finish_non_exhaustive()
-    }
+    /// The older line of the same object, whose sealed part is gone.
+    pub replaces: Option<u64>,
 }
 
 /// A line as it is read.
@@ -181,12 +107,12 @@ pub struct Line {
 pub struct Act {
     /// What names it in the store.
     pub id: Uuid,
-    /// When it was done.
+    /// When its line is written.
     pub at: jiff::Timestamp,
     /// What it was about.
     pub sealed: Sealed,
-    /// The older lines of the same object.
-    pub replaces: BTreeSet<u64>,
+    /// The older line of the same object.
+    pub replaces: Option<u64>,
 }
 
 /// The journal of one store.
@@ -194,8 +120,6 @@ pub struct Journal {
     dir: PathBuf,
     store: &'static str,
     key: RandomizedNonceKey,
-    /// What [`Journal::name`] is keyed with, derived from the key.
-    names: hmac::Key,
 }
 
 impl std::fmt::Debug for Journal {
@@ -223,33 +147,11 @@ impl Journal {
         let key = STANDARD
             .decode(key.trim())
             .map_err(|_e| JournalError::Key)?;
-        let derived = hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, &key), NAMES);
-        let names = hmac::Key::new(hmac::HMAC_SHA256, derived.as_ref());
         let key = RandomizedNonceKey::new(&AES_256_GCM, &key).map_err(|_e| JournalError::Key)?;
         let dir = root.join(store);
         fs::metadata(root).map_err(at(root))?;
         fs::create_dir_all(&dir).map_err(at(&dir))?;
-        Ok(Self {
-            dir,
-            store,
-            key,
-            names,
-        })
-    }
-
-    /// The name of the erasure of `record` at `at`: the same for a store that was
-    /// restored, and one that nobody computes without the key (HMAC, RFC 2104). It
-    /// has the form of the random names of the other acts, so it tells no kind.
-    #[must_use]
-    pub fn name(&self, record: Uuid, at: jiff::Timestamp) -> Uuid {
-        let mut named = hmac::Context::with_key(&self.names);
-        named.update(record.as_bytes());
-        named.update(&at.as_microsecond().to_be_bytes());
-        let mut bytes = [0; 16];
-        for (to, from) in bytes.iter_mut().zip(named.sign().as_ref()) {
-            *to = *from;
-        }
-        uuid::Builder::from_random_bytes(bytes).into_uuid()
+        Ok(Self { dir, store, key })
     }
 
     /// The store the journal is of.
@@ -278,7 +180,7 @@ impl Journal {
     }
 
     /// Writes `act` as line `number` after the line whose digest is
-    /// `previous`, and returns its own digest. The sealed parts it replaces go.
+    /// `previous`, and returns its own digest. The sealed part it replaces goes.
     ///
     /// # Errors
     /// [`JournalError::Taken`] when the line is there, and a failure to seal
@@ -291,7 +193,7 @@ impl Journal {
             at: act.at,
             id: act.id,
             previous: previous.to_owned(),
-            replaces: act.replaces.clone(),
+            replaces: act.replaces,
         };
         let open = serde_json::to_string(&open).map_err(|_e| JournalError::Seal)?;
         let mut sealed = serde_json::to_vec(&act.sealed).map_err(|_e| JournalError::Seal)?;
@@ -312,23 +214,23 @@ impl Journal {
         }
         self.write(&self.file(number, "sealed"), &kept, number, false)?;
         self.write(&self.file(number, "json"), open.as_bytes(), number, true)?;
-        self.replace(number, &act.replaces)?;
+        self.replace(number, act.replaces)?;
         Ok(sha256_hex(&open))
     }
 
-    /// Removes the sealed parts of the lines line `number` replaces.
+    /// Removes the sealed part of the line `old`, which line `number` replaces.
     ///
     /// # Errors
-    /// A file does not go.
-    pub fn replace(&self, number: u64, lines: &BTreeSet<u64>) -> Result<(), JournalError> {
-        for old in lines.iter().filter(|old| **old < number) {
-            let path = self.file(*old, "sealed");
-            match fs::remove_file(&path) {
-                Err(gone) if gone.kind() == io::ErrorKind::NotFound => {}
-                removed => removed.map_err(at(&path))?,
-            }
+    /// The file does not go.
+    pub fn replace(&self, number: u64, old: Option<u64>) -> Result<(), JournalError> {
+        let Some(old) = old.filter(|old| *old < number) else {
+            return Ok(());
+        };
+        let path = self.file(old, "sealed");
+        match fs::remove_file(&path) {
+            Err(gone) if gone.kind() == io::ErrorKind::NotFound => Ok(()),
+            removed => removed.map_err(at(&path)),
         }
-        Ok(())
     }
 
     /// Writes `bytes` whole and to the disk under a name of its own, and only
@@ -439,12 +341,7 @@ impl Journal {
         }
         let replaced: BTreeMap<u64, u64> = lines
             .iter()
-            .flat_map(|line| {
-                line.open
-                    .replaces
-                    .iter()
-                    .map(|old| (*old, line.open.number))
-            })
+            .filter_map(|line| Some((line.open.replaces?, line.open.number)))
             .collect();
         for line in &lines {
             let number = line.open.number;
@@ -505,6 +402,7 @@ impl Journal {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::withdrawals::access::{EhrAccess, State};
 
     const KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
     const OTHER: &str = "//////////////////////////////////////////8=";
@@ -530,28 +428,34 @@ mod tests {
         }
     }
 
-    fn act(ehr: u128, replaces: &[u64]) -> Act {
+    fn act(ehr: u128, replaces: Option<u64>) -> Act {
         Act {
             id: Uuid::now_v7(),
             at: jiff::Timestamp::UNIX_EPOCH,
             sealed: Sealed {
-                kind: "access_settings".to_owned(),
-                ehr_id: Some(Uuid::from_u128(ehr)),
-                object_id: None,
-                state: Some(State::Version {
-                    class: "EHR_ACCESS".to_owned(),
-                    lifecycle_state: "532".to_owned(),
-                    content: Some(r#"{"default_access":"restricted"}"#.to_owned()),
+                object: Uuid::from_u128(ehr),
+                state: State::Ehr(EhrAccess {
+                    created: jiff::Timestamp::UNIX_EPOCH,
+                    restrictions: Vec::new(),
+                    objects: false,
+                    overridden: None,
+                    is_queryable: true,
+                    is_modifiable: true,
+                    subject: None,
+                    settings: Some(r#"{"default_access":"restricted"}"#.to_owned()),
                 }),
             },
-            replaces: replaces.iter().copied().collect(),
+            replaces,
         }
     }
 
     /// Three lines, the third in place of the first.
     fn three(journal: &Journal) {
         let mut previous = String::new();
-        for (number, act) in [act(7, &[]), act(8, &[]), act(7, &[1])].iter().enumerate() {
+        for (number, act) in [act(7, None), act(8, None), act(7, Some(1))]
+            .iter()
+            .enumerate()
+        {
             let number = u64::try_from(number).expect("small") + 1;
             previous = journal
                 .append(number, &previous, act)
@@ -632,7 +536,7 @@ mod tests {
         let place = Place::new();
         let journal = place.journal();
         three(&journal);
-        let refused = journal.append(3, "", &act(9, &[]));
+        let refused = journal.append(3, "", &act(9, None));
         assert!(matches!(refused, Err(JournalError::Taken(3))));
         assert_eq!(journal.read(1).expect("it still reads").len(), 3);
     }

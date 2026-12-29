@@ -209,15 +209,27 @@ pub fn install(
             holder,
         ));
     let sections = config.authz.party_binding.sections();
-    let mapping = ferroehr::config::binding::installed_mapping(
-        &sections,
+    Ok(service
+        .with_mapped_party_templates(sections.mapped_templates())
+        .with_binding_mapping(mapping(config)?))
+}
+
+/// The configured party mapping.
+///
+/// # Errors
+/// As [`install`].
+pub(crate) fn mapping(
+    config: &FerroEhrConfig,
+) -> anyhow::Result<ferroehr::party_binding::BindingMapping> {
+    let resolved = config
+        .resolve_auth()
+        .context("resolving [auth] for the party mapping")?;
+    ferroehr::config::binding::installed_mapping(
+        &config.authz.party_binding.sections(),
         &resolved,
         &config.authz.rbac.admin_role,
     )
-    .context("compiling [authz.party_binding]")?;
-    Ok(service
-        .with_mapped_party_templates(sections.mapped_templates())
-        .with_binding_mapping(mapping))
+    .context("compiling [authz.party_binding]")
 }
 
 /// Prepares this replica's party store before it takes traffic.

@@ -17,36 +17,36 @@ use std::sync::Arc;
 use sqlx::{PgConnection, PgPool, Row as _};
 use uuid::Uuid;
 
-use super::journal::{Act, Journal, JournalError, Open, Sealed, State};
+use super::access::{EMPTY, Sealed, State};
+use super::journal::{Act, Journal, JournalError, Open};
+use super::now;
 use crate::db::acquire::acquire;
+use crate::party_binding::BindingMapping;
 use crate::storage::error::StorageError;
-use crate::storage::stored_text::body_of;
 
-/// The erasures of the clinical store that are not taken up in `withdrawal`: the row
-/// a deletion leaves in `ehr_deletion` is its note.
-const ERASED: &str = "SELECT ehr_id, deleted_at FROM ehr_deletion WHERE NOT journaled \
-     ORDER BY deleted_at FOR UPDATE";
+/// Takes the notes of a store up in `withdrawal`, once for each object. A row that waits
+/// already keeps its name until it has its line, since a crash may have left that line,
+/// and one that is owed keeps the line the replay reads: their notes stay.
+const TAKE_UP_PARTY: &str = "WITH n AS (DELETE FROM withdrawal_note o \
+        WHERE NOT EXISTS (SELECT 1 FROM withdrawal w \
+            WHERE w.object_id = o.object_id AND (w.waits OR w.owed)) \
+        RETURNING o.object_id) \
+     INSERT INTO withdrawal (object_id) SELECT DISTINCT object_id FROM n \
+     ON CONFLICT (object_id) DO UPDATE SET id = gen_random_uuid(), waits = true";
 
-/// Takes them up, each under the name [`Journal::name`] gives it, so a restored store
-/// that takes it up again names the act as the journal does.
-const TAKE_UP_CLINICAL: &str = "WITH n AS (SELECT * FROM \
-        unnest($1::uuid[], $2::uuid[], $3::timestamptz[]) AS n (id, ehr_id, at)), \
-     d AS (UPDATE ehr_deletion d SET journaled = true FROM n WHERE d.ehr_id = n.ehr_id) \
-     INSERT INTO withdrawal (id, made_at, kind, ehr_id) \
-     SELECT id, at, 'ehr_erased', ehr_id FROM n ORDER BY at \
-     ON CONFLICT (id) DO NOTHING";
-
-/// Takes the acts on parties up in `withdrawal`, out of `withdrawal_note`: an
-/// erasure, and a version by its state (RM common master06 §Version Lifecycle).
-const TAKE_UP_PARTY: &str = "WITH n AS (DELETE FROM withdrawal_note \
-     RETURNING id, made_at, object_id, lifecycle_state) \
-     INSERT INTO withdrawal (id, made_at, kind, object_id) \
-     SELECT id, made_at, CASE WHEN lifecycle_state IS NULL THEN 'party_erased' \
-                              WHEN lifecycle_state = '523' THEN 'party_deleted' \
-                              WHEN lifecycle_state IN ('800', '801') THEN 'party_inactive' \
-                              ELSE 'party_changed' END, object_id \
-       FROM n ORDER BY made_at \
-     ON CONFLICT (id) DO NOTHING";
+/// [`TAKE_UP_PARTY`] and the erased EHRs: the row a deletion leaves in `ehr_deletion` is
+/// its note.
+const TAKE_UP_CLINICAL: &str = "WITH n AS (DELETE FROM withdrawal_note o \
+        WHERE NOT EXISTS (SELECT 1 FROM withdrawal w \
+            WHERE w.object_id = o.object_id AND (w.waits OR w.owed)) \
+        RETURNING o.object_id), \
+     d AS (UPDATE ehr_deletion d SET journaled = true WHERE NOT d.journaled \
+        AND NOT EXISTS (SELECT 1 FROM withdrawal w \
+            WHERE w.object_id = d.ehr_id AND (w.waits OR w.owed)) \
+        RETURNING d.ehr_id) \
+     INSERT INTO withdrawal (object_id) \
+     SELECT object_id FROM n UNION SELECT ehr_id FROM d \
+     ON CONFLICT (object_id) DO UPDATE SET id = gen_random_uuid(), waits = true";
 
 /// The most acts one transaction copies.
 const BATCH: i64 = 200;
@@ -106,14 +106,9 @@ pub enum Standing {
         /// The line.
         number: u64,
     },
-    /// No journal of this store ever began, and it holds records: whether it was
+    /// No journal of this store is kept, and it holds records: whether it was
     /// restored cannot be told from it.
     NotBegun,
-    /// A journal was kept and then no longer: `[recovery]` was taken out.
-    Stopped {
-        /// From when nobody can say what was withdrawn.
-        since: Option<jiff::Timestamp>,
-    },
     /// A replay was begun and has not put everything in force again.
     Owed {
         /// The acts that are left.
@@ -161,22 +156,12 @@ impl std::fmt::Display for Standing {
                  and run `ferroehr recovery accept-gap --operator NAME`"
             ),
             Self::NotBegun => f.write_str(
-                "no journal of withdrawals was ever kept for this database, which holds records. \
-                 It is a server that begins to keep one, or a restored backup of before: nobody \
+                "no journal of withdrawals is kept for this database, which holds records. It is a \
+                 server that begins to keep one, or a restored backup of before: nobody \
                  can tell from it, so nothing is served. After a restore ask the audit repository \
                  first what was withdrawn since the backup. Then run `ferroehr recovery accept-gap \
                  --operator NAME`",
             ),
-            Self::Stopped { since } => {
-                f.write_str("this database kept a journal of withdrawals and then none")?;
-                if let Some(since) = since {
-                    write!(f, " from {since} on")?;
-                }
-                f.write_str(
-                    ". Nobody can say what was withdrawn since, so nothing is served. Move the \
-                     directory away, keep it, and run `ferroehr recovery accept-gap --operator NAME`",
-                )
-            }
             Self::Owed { acts } => write!(
                 f,
                 "a replay after a restore left {acts} withdrawals that are not in force, so \
@@ -193,23 +178,29 @@ impl std::fmt::Display for Standing {
 pub struct Store {
     pub(super) pool: PgPool,
     pub(super) journal: Arc<Journal>,
+    /// Which identifiers of a party bind whom.
+    mapping: Arc<BindingMapping>,
 }
 
-/// An act that waits for its line.
+/// An object that waits for its line.
 struct Waiting {
-    seq: i64,
-    kind: String,
-    ehr_id: Option<Uuid>,
-    object_id: Option<Uuid>,
+    object: Uuid,
     id: Uuid,
-    at: jiff::Timestamp,
+    /// The line about it that the new one replaces.
+    number: Option<i64>,
 }
 
 impl Store {
-    /// The store behind `pool` with `journal`.
+    /// The store behind `pool` with `journal`, whose parties are read by the
+    /// `mapping` of the server: a line written under another one would name other
+    /// logins.
     #[must_use]
-    pub const fn new(pool: PgPool, journal: Arc<Journal>) -> Self {
-        Self { pool, journal }
+    pub const fn new(pool: PgPool, journal: Arc<Journal>, mapping: Arc<BindingMapping>) -> Self {
+        Self {
+            pool,
+            journal,
+            mapping,
+        }
     }
 
     pub(super) async fn on_disk<T: Send + 'static>(
@@ -247,14 +238,10 @@ impl Store {
                 digest,
                 waiting,
                 kept,
-                stopped_at,
                 ..
             } = known;
-            if number > 0 && !kept {
-                return Ok(Standing::Stopped { since: stopped_at });
-            }
             let newest = journal.numbers()?.last().copied().unwrap_or(0);
-            if number == 0 && newest == 0 && !kept {
+            if !kept && newest <= number {
                 return Ok(Standing::NotBegun);
             }
             if number > 0 {
@@ -314,10 +301,11 @@ impl Store {
         let begun = format!(
             "WITH h AS (UPDATE withdrawal_head SET kept = true \
               WHERE number = 0 AND NOT kept AND NOT ({holds}) RETURNING number) \
-             INSERT INTO withdrawal (kind) SELECT 'start' FROM h"
+             INSERT INTO withdrawal (object_id) SELECT $1 FROM h"
         );
         // NOTE: our own design (#5762), the start of a journal is no request's act.
         sqlx::query(sqlx::AssertSqlSafe(begun))
+            .bind(EMPTY)
             .execute(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)
             .await?;
         Ok(())
@@ -335,61 +323,49 @@ impl Store {
     /// The statement fails.
     pub async fn waits(&self) -> Result<bool, CopyError> {
         let waits = if self.clinical() {
-            "SELECT EXISTS (SELECT 1 FROM withdrawal WHERE number IS NULL) \
+            "SELECT EXISTS (SELECT 1 FROM withdrawal_note) \
+                 OR EXISTS (SELECT 1 FROM withdrawal WHERE waits) \
                  OR EXISTS (SELECT 1 FROM ehr_deletion WHERE NOT journaled)"
         } else {
-            "SELECT EXISTS (SELECT 1 FROM withdrawal WHERE number IS NULL) \
-                 OR EXISTS (SELECT 1 FROM withdrawal_note)"
+            "SELECT EXISTS (SELECT 1 FROM withdrawal_note) \
+                 OR EXISTS (SELECT 1 FROM withdrawal WHERE waits)"
         };
         Ok(sqlx::query_scalar(waits)
             .fetch_one(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)
             .await?)
     }
 
-    /// Copies every act that waits to the journal, in the order they were
-    /// done, and returns how many.
+    /// Copies every act that waits to the journal, and returns how many lines that
+    /// took.
     ///
     /// # Errors
     /// The store or the journal fails, or the two are not of one history. What
     /// was not copied waits.
     pub async fn copy(&self) -> Result<u64, CopyError> {
-        // Committed on its own, so an act keeps its id whatever becomes of the copy.
-        if self.clinical() {
-            self.take_up_erased().await?;
-        } else {
-            sqlx::query(TAKE_UP_PARTY)
-                .execute(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)
-                .await?;
-        }
         let mut copied = 0_u64;
         loop {
+            self.take_up().await?;
             let batch = self.copy_batch(false).await?;
             copied = copied.saturating_add(batch);
-            if batch < BATCH.unsigned_abs() {
+            if batch == 0 {
                 return Ok(copied);
             }
         }
     }
 
-    async fn take_up_erased(&self) -> Result<(), CopyError> {
+    /// Gives each object that was noted a row that waits. It is committed on its own,
+    /// so an act keeps its name whatever becomes of the copy, and under the lock of the
+    /// head, so no copy that is under way takes the row for its own.
+    async fn take_up(&self) -> Result<(), CopyError> {
         let mut conn = acquire(&self.pool).await.map_err(StorageError::from)?;
         let mut tx = sqlx::Connection::begin(&mut *conn).await?;
-        let erased: Vec<(Uuid, jiff_sqlx::Timestamp)> =
-            sqlx::query_as(ERASED).fetch_all(&mut *tx).await?;
-        if erased.is_empty() {
-            return Ok(());
-        }
-        let names: Vec<Uuid> = erased
-            .iter()
-            .map(|(ehr, at)| self.journal.name(*ehr, at.to_jiff()))
-            .collect();
-        let (ehrs, times): (Vec<Uuid>, Vec<jiff_sqlx::Timestamp>) = erased.into_iter().unzip();
-        sqlx::query(TAKE_UP_CLINICAL)
-            .bind(names)
-            .bind(ehrs)
-            .bind(times)
-            .execute(&mut *tx)
-            .await?;
+        locked(&mut tx).await?;
+        let statement = if self.clinical() {
+            TAKE_UP_CLINICAL
+        } else {
+            TAKE_UP_PARTY
+        };
+        sqlx::query(statement).execute(&mut *tx).await?;
         // NOTE: our own design (#5762), the names of acts that are recorded already.
         tx.commit().await?;
         Ok(())
@@ -400,9 +376,7 @@ impl Store {
     pub(super) async fn copy_batch(&self, anew: bool) -> Result<u64, CopyError> {
         let mut conn = acquire(&self.pool).await.map_err(StorageError::from)?;
         let mut tx = sqlx::Connection::begin(&mut *conn).await?;
-        sqlx::query("SELECT number FROM withdrawal_head FOR UPDATE")
-            .execute(&mut *tx)
-            .await?;
+        locked(&mut tx).await?;
         let known = known(&mut tx).await?;
         let waiting = waiting(&mut tx).await?;
         if waiting.is_empty() {
@@ -416,42 +390,64 @@ impl Store {
         let mut copied = 0_u64;
         for act in waiting {
             number = number.saturating_add(1);
+            // What is in force at the copy and not at the act: an object that comes back
+            // from the archive is noted too, and a later change has a later line.
             let line = Act {
                 id: act.id,
-                at: act.at,
-                replaces: replaced(&mut tx, &act).await?,
+                at: jiff::Timestamp::now(),
+                replaces: act.number.map(i64::unsigned_abs),
                 sealed: Sealed {
-                    state: state_of(&mut tx, &act).await?,
-                    kind: act.kind,
-                    ehr_id: act.ehr_id,
-                    object_id: act.object_id,
+                    object: act.object,
+                    state: self.state(&mut tx, act.object, false).await?,
                 },
             };
             digest = self
                 .on_disk(move |journal| match journal.open_part(number)? {
                     // A crash left the line of this very act.
                     Some((Open { id, .. }, held)) if id == line.id => {
-                        journal.replace(number, &line.replaces)?;
+                        journal.replace(number, line.replaces)?;
                         Ok(held)
                     }
                     _ => journal.append(number, &digest, &line),
                 })
                 .await?;
-            sqlx::query("UPDATE withdrawal SET number = $2 WHERE seq = $1")
-                .bind(act.seq)
-                .bind(i64::try_from(number).unwrap_or(i64::MAX))
+            sqlx::query("UPDATE withdrawal SET number = $2, waits = false WHERE object_id = $1")
+                .bind(act.object)
+                .bind(signed(number))
                 .execute(&mut *tx)
                 .await?;
             copied = copied.saturating_add(1);
         }
         sqlx::query("UPDATE withdrawal_head SET number = $1, digest = $2, refusing = false")
-            .bind(i64::try_from(number).unwrap_or(i64::MAX))
+            .bind(signed(number))
             .bind(&digest)
             .execute(&mut *tx)
             .await?;
         // NOTE: our own design (#5762), the numbers of acts that are recorded already.
         tx.commit().await?;
         Ok(copied)
+    }
+
+    async fn state(
+        &self,
+        tx: &mut PgConnection,
+        object: Uuid,
+        named: bool,
+    ) -> Result<State, StorageError> {
+        if self.clinical() {
+            now::ehr(tx, object, named).await
+        } else {
+            now::party(tx, object, &self.mapping).await
+        }
+    }
+
+    /// What `object` gives access to now, with the subject of an EHR.
+    ///
+    /// # Errors
+    /// The store does not answer, or a body does not read.
+    pub async fn now(&self, object: Uuid) -> Result<State, CopyError> {
+        let mut conn = acquire(&self.pool).await.map_err(StorageError::from)?;
+        Ok(self.state(&mut conn, object, true).await?)
     }
 
     /// Says in the store whether the journal can be written: while `refusing`,
@@ -468,6 +464,18 @@ impl Store {
     }
 }
 
+pub(super) fn signed(number: u64) -> i64 {
+    i64::try_from(number).unwrap_or(i64::MAX)
+}
+
+/// Takes the lock that gives the lines of every server process one order.
+async fn locked(tx: &mut PgConnection) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT number FROM withdrawal_head FOR UPDATE")
+        .execute(tx)
+        .await?;
+    Ok(())
+}
+
 /// What a store says of itself and its journal.
 #[derive(Debug, Clone)]
 pub(super) struct Known {
@@ -477,9 +485,7 @@ pub(super) struct Known {
     pub(super) digest: String,
     /// Whether a journal is kept.
     pub(super) kept: bool,
-    /// When one that was kept no longer was.
-    pub(super) stopped_at: Option<jiff::Timestamp>,
-    /// The lines of the acts it owes.
+    /// The lines that are not in force yet.
     pub(super) owed: BTreeSet<u64>,
     /// The acts that have no line.
     pub(super) waiting: BTreeSet<Uuid>,
@@ -493,9 +499,9 @@ pub(super) async fn known(tx: &mut PgConnection) -> Result<Known, sqlx::Error> {
         .await?;
     // A statement of its own: it sees what whoever held the lock has committed.
     let row = sqlx::query(
-        "SELECT h.number, h.digest, h.kept, h.stopped_at, \
+        "SELECT h.number, h.digest, h.kept, \
                 ARRAY(SELECT number FROM withdrawal WHERE owed) AS owed, \
-                ARRAY(SELECT id FROM withdrawal WHERE number IS NULL) AS waiting \
+                ARRAY(SELECT id FROM withdrawal WHERE waits AND NOT owed) AS waiting \
            FROM withdrawal_head h",
     )
     .fetch_one(tx)
@@ -504,9 +510,6 @@ pub(super) async fn known(tx: &mut PgConnection) -> Result<Known, sqlx::Error> {
         number: row.try_get::<i64, _>("number")?.unsigned_abs(),
         digest: row.try_get("digest")?,
         kept: row.try_get("kept")?,
-        stopped_at: row
-            .try_get::<Option<jiff_sqlx::Timestamp>, _>("stopped_at")?
-            .map(jiff_sqlx::Timestamp::to_jiff),
         owed: row
             .try_get::<Vec<i64>, _>("owed")?
             .into_iter()
@@ -519,11 +522,12 @@ pub(super) async fn known(tx: &mut PgConnection) -> Result<Known, sqlx::Error> {
     })
 }
 
-/// The next acts that wait, oldest first.
+/// The next objects that wait. One that is owed is left: its line is what the replay
+/// still has to do, and a new one would take its place.
 async fn waiting(tx: &mut PgConnection) -> Result<Vec<Waiting>, sqlx::Error> {
     let rows = sqlx::query(
-        "SELECT seq, id, made_at, kind, ehr_id, object_id FROM withdrawal \
-          WHERE number IS NULL ORDER BY seq LIMIT $1",
+        "SELECT object_id, id, number FROM withdrawal WHERE waits AND NOT owed \
+          ORDER BY object_id LIMIT $1",
     )
     .bind(BATCH)
     .fetch_all(tx)
@@ -531,170 +535,10 @@ async fn waiting(tx: &mut PgConnection) -> Result<Vec<Waiting>, sqlx::Error> {
     rows.iter()
         .map(|row| {
             Ok(Waiting {
-                seq: row.try_get("seq")?,
+                object: row.try_get("object_id")?,
                 id: row.try_get("id")?,
-                at: row.try_get::<jiff_sqlx::Timestamp, _>("made_at")?.to_jiff(),
-                kind: row.try_get("kind")?,
-                ehr_id: row.try_get("ehr_id")?,
-                object_id: row.try_get("object_id")?,
+                number: row.try_get("number")?,
             })
         })
         .collect()
-}
-
-/// The lines `act` takes the place of: every one of its party, every one of an
-/// erased EHR, else those of its kind on the same object.
-async fn replaced(tx: &mut PgConnection, act: &Waiting) -> Result<BTreeSet<u64>, sqlx::Error> {
-    if act.ehr_id.is_none() && act.object_id.is_none() {
-        return Ok(BTreeSet::new());
-    }
-    let numbers: Vec<i64> = sqlx::query_scalar(
-        "SELECT number FROM withdrawal \
-          WHERE number IS NOT NULL \
-            AND (($2::uuid IS NULL AND object_id = $3) \
-              OR ($1 = 'ehr_erased' AND ehr_id = $2) \
-              OR (kind = $1 AND ehr_id = $2 AND object_id IS NOT DISTINCT FROM $3))",
-    )
-    .bind(&act.kind)
-    .bind(act.ehr_id)
-    .bind(act.object_id)
-    .fetch_all(tx)
-    .await?;
-    Ok(numbers.into_iter().map(i64::unsigned_abs).collect())
-}
-
-/// What is in force now where `act` was done; `None` where its ids say all of
-/// it, and where the record is gone.
-///
-/// It is the state at the copy and not at the act: an object that comes back
-/// from the archive is noted too, and what was changed since has a later line.
-async fn state_of(tx: &mut PgConnection, act: &Waiting) -> Result<Option<State>, StorageError> {
-    match act.kind.as_str() {
-        "restriction" => {
-            let row = sqlx::query(
-                "SELECT vo_id, ground, requested_at, lifted_at FROM restriction WHERE id = $1",
-            )
-            .bind(act.object_id)
-            .fetch_optional(tx)
-            .await?;
-            let Some(row) = row else { return Ok(None) };
-            Ok(Some(State::Restriction {
-                object: row.try_get("vo_id")?,
-                ground: row.try_get("ground")?,
-                requested_at: row
-                    .try_get::<jiff_sqlx::Timestamp, _>("requested_at")?
-                    .to_jiff(),
-                lifted_at: row
-                    .try_get::<Option<jiff_sqlx::Timestamp>, _>("lifted_at")?
-                    .map(jiff_sqlx::Timestamp::to_jiff),
-            }))
-        }
-        "research_objection" => {
-            let row = sqlx::query(
-                "SELECT research_objected_at, research_objection_ground FROM ehr WHERE id = $1",
-            )
-            .bind(act.ehr_id)
-            .fetch_optional(tx)
-            .await?;
-            let Some(row) = row else { return Ok(None) };
-            Ok(Some(State::ResearchObjection {
-                objected_at: row
-                    .try_get::<Option<jiff_sqlx::Timestamp>, _>("research_objected_at")?
-                    .map(jiff_sqlx::Timestamp::to_jiff),
-                ground: row.try_get("research_objection_ground")?,
-            }))
-        }
-        "ehr_status" => {
-            let flags: Option<(bool, bool)> =
-                sqlx::query_as("SELECT is_queryable, is_modifiable FROM ehr WHERE id = $1")
-                    .bind(act.ehr_id)
-                    .fetch_optional(&mut *tx)
-                    .await?;
-            let Some((is_queryable, is_modifiable)) = flags else {
-                return Ok(None);
-            };
-            let status = sqlx::query(
-                "SELECT v.body FROM vo_head h \
-                   JOIN version v ON v.vo_id = h.vo_id AND v.sys_version = h.trunk_head_sys_version \
-                  WHERE h.ehr_id = $1 AND h.kind = 'EHR_STATUS'",
-            )
-            .bind(act.ehr_id)
-            .fetch_optional(tx)
-            .await?;
-            let subject = match status {
-                None => None,
-                Some(row) => body_of(&row, "body")?
-                    .map(|text| Part::of(&text).map(|status| status.attribute("subject")))
-                    .transpose()?
-                    .flatten(),
-            };
-            Ok(Some(State::EhrStatus {
-                is_queryable,
-                is_modifiable,
-                subject,
-            }))
-        }
-        "access_settings" | "party_changed" | "party_inactive" => {
-            version_state(tx, act.object_id).await
-        }
-        _ => Ok(None),
-    }
-}
-
-/// The kind, the lifecycle state and the content of the latest version of `object`.
-/// Of a party its names and contacts stay out: no access hangs on them (RM
-/// demographic master02 §Party Identification), and the journal names nobody.
-async fn version_state(
-    tx: &mut PgConnection,
-    object: Option<Uuid>,
-) -> Result<Option<State>, StorageError> {
-    let row = sqlx::query(
-        "SELECT v.kind, v.lifecycle_state, v.body \
-           FROM vo_head h \
-           JOIN version v ON v.vo_id = h.vo_id AND v.sys_version = h.trunk_head_sys_version \
-          WHERE h.vo_id = $1",
-    )
-    .bind(object)
-    .fetch_optional(tx)
-    .await?;
-    let Some(row) = row else { return Ok(None) };
-    let class: String = row.try_get("kind")?;
-    let content = body_of(&row, "body")?
-        .map(|text| Part::of(&text)?.without(left_out(&class)))
-        .transpose()?;
-    Ok(Some(State::Version {
-        class,
-        lifecycle_state: row.try_get("lifecycle_state")?,
-        content,
-    }))
-}
-
-/// The attributes of an object of `class` the journal leaves out. The `name` of a
-/// `PERSON` should say what kind of party it is, and often is the person's name; that
-/// of a relationship is its kind, on which an access can hang.
-pub(crate) fn left_out(class: &str) -> &'static [&'static str] {
-    match class {
-        "PERSON" => &["name", "identities", "contacts"],
-        _ => &["identities", "contacts"],
-    }
-}
-
-/// The attributes of a stored canonical object, each as its text.
-struct Part(std::collections::BTreeMap<String, Box<serde_json::value::RawValue>>);
-
-impl Part {
-    fn of(text: &str) -> Result<Self, StorageError> {
-        serde_json::from_str(text)
-            .map(Self)
-            .map_err(StorageError::BodyDecode)
-    }
-
-    fn attribute(&self, name: &str) -> Option<String> {
-        self.0.get(name).map(|value| value.get().to_owned())
-    }
-
-    fn without(mut self, names: &[&str]) -> Result<String, StorageError> {
-        self.0.retain(|name, _| !names.contains(&name.as_str()));
-        serde_json::to_string(&self.0).map_err(StorageError::BodyDecode)
-    }
 }

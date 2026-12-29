@@ -29,7 +29,7 @@ const ADDED_SINCE: &[&[&str]] = &[
     &[
         "ALTER TABLE clinical.ehr_deletion DROP COLUMN journaled",
         "DROP FUNCTION clinical.withdrawal_noted() CASCADE",
-        "DROP TABLE clinical.withdrawal, clinical.withdrawal_head",
+        "DROP TABLE clinical.withdrawal, clinical.withdrawal_head, clinical.withdrawal_note",
     ],
     &[
         "DROP VIEW clinical.commit_audit",

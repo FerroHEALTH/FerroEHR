@@ -47,40 +47,36 @@ pub(crate) fn keeps_access(
     before == lifecycle_state && parsed(kind, body, mapping).is_ok_and(|held| held == *facts)
 }
 
-/// Writes to `sql` the CTE that notes the version of `object` in
-/// `lifecycle_state`, once the CTE `v` wrote it, where a journal is kept.
-pub(in crate::storage) fn cte(sql: &mut SqlText, object: Token, lifecycle_state: Token) {
-    sql.push(", wn AS ( INSERT INTO withdrawal_note (object_id, lifecycle_state) SELECT ")
+/// Writes to `sql` the CTE that notes the party `object`, once the CTE `v` wrote its
+/// version, where a journal is kept.
+pub(in crate::storage) fn cte(sql: &mut SqlText, object: Token) {
+    sql.push(", wn AS ( INSERT INTO withdrawal_note (object_id) SELECT ")
         .token(object)
-        .push(", ")
-        .token(lifecycle_state)
         .push(" FROM v WHERE (SELECT h.kept FROM withdrawal_head h) )");
 }
 
 /// Notes those of `versions` that may end an access, in one statement: for an
 /// import, which writes its versions on its own and compares none of them. Each is
-/// an object, its EHR, and the ordinal and the lifecycle state of the version.
+/// an object, its EHR, and the ordinal of the version.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub(in crate::storage) async fn note(
     tx: &mut PgConnection,
-    versions: impl Iterator<Item = (VoId, Option<EhrId>, i32, &str)>,
+    versions: impl Iterator<Item = (VoId, Option<EhrId>, i32)>,
 ) -> Result<(), StorageError> {
-    let (objects, states): (Vec<Uuid>, Vec<&str>) = versions
-        .filter(|(_, ehr_id, sys_version, _)| withdraws(*ehr_id, *sys_version, false))
-        .map(|(object, .., state)| (object.0, state))
-        .unzip();
+    let objects: Vec<Uuid> = versions
+        .filter(|(_, ehr_id, sys_version)| withdraws(*ehr_id, *sys_version, false))
+        .map(|(object, ..)| object.0)
+        .collect();
     if objects.is_empty() {
         return Ok(());
     }
     sqlx::query(
-        "INSERT INTO withdrawal_note (object_id, lifecycle_state) \
-         SELECT n.* FROM unnest($1::uuid[], $2::text[]) n \
+        "INSERT INTO withdrawal_note (object_id) SELECT n.id FROM unnest($1::uuid[]) AS n (id) \
           WHERE (SELECT h.kept FROM withdrawal_head h)",
     )
     .bind(objects)
-    .bind(states)
     .execute(tx)
     .await?;
     Ok(())

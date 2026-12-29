@@ -14,25 +14,34 @@ use ferroehr::service::admin::recovery::Standing;
 use ferroehr::service::demographic::rekey::BindingKey;
 use ferroehr::service::demographic::types::PartyKind;
 use ferroehr::system_log::access_context::with_roles;
-use ferroehr::withdrawals::journal::{Journal, State};
+use ferroehr::withdrawals::access::{PartyAccess, PartyContent, Sealed, State};
 use ferroehr::withdrawals::store::Store;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use crate::access_eval_examples::person;
 use crate::admin_fixture::repository;
-use crate::journal_replay::{begun, changed, journal, lost, newest, replayed, standings};
+use crate::journal_replay::{begun, changed, journal, lost, newest, opened, replayed, standings};
 use crate::party_binding_source::{LOGIN, mapping, professional};
+use crate::pmir_operator::operator;
 use crate::policy_fixtures::{ADMIN, agent, capability, create, delete, granting, role, scope};
 use crate::withdrawals::Place;
 
 const COMPLETE: &str = "532";
 const INACTIVE: &str = "800";
 
-/// The kind of the line `store` wrote since it was last asked; `None` for none.
+/// The lifecycle state the line says that `store` wrote since it was last asked; `None`
+/// for no line.
 async fn line(store: &Store, place: &Place) -> Option<String> {
     let copied = store.copy().await.expect("copied");
-    (copied > 0).then(|| newest(place, "party").kind)
+    (copied > 0).then(|| access(&newest(place, "party")).lifecycle_state)
+}
+
+fn access(line: &Sealed) -> PartyAccess {
+    let State::Party(access) = &line.state else {
+        panic!("a party");
+    };
+    access.clone()
 }
 
 /// `body` with the `ROLE`s `roles` listed (RM demographic, `ACTOR.roles`).
@@ -81,46 +90,21 @@ async fn each_way_a_party_loses_an_access_is_a_line() {
             "a role it plays",
             performing(doctor.clone(), &[played]),
             COMPLETE,
-            Some("party_changed"),
+            Some(COMPLETE),
         ),
-        (
-            "no role any more",
-            doctor.clone(),
-            COMPLETE,
-            Some("party_changed"),
-        ),
-        (
-            "set inactive",
-            doctor.clone(),
-            INACTIVE,
-            Some("party_inactive"),
-        ),
-        (
-            "active again",
-            doctor.clone(),
-            COMPLETE,
-            Some("party_changed"),
-        ),
+        ("no role any more", doctor.clone(), COMPLETE, Some(COMPLETE)),
+        ("set inactive", doctor.clone(), INACTIVE, Some(INACTIVE)),
+        ("active again", doctor.clone(), COMPLETE, Some(COMPLETE)),
     ];
     let agent_steps = [
         (
             "another client",
             agent("b-client"),
             COMPLETE,
-            Some("party_changed"),
+            Some(COMPLETE),
         ),
-        (
-            "set inactive",
-            agent("b-client"),
-            INACTIVE,
-            Some("party_inactive"),
-        ),
-        (
-            "active again",
-            agent("b-client"),
-            COMPLETE,
-            Some("party_changed"),
-        ),
+        ("set inactive", agent("b-client"), INACTIVE, Some(INACTIVE)),
+        ("active again", agent("b-client"), COMPLETE, Some(COMPLETE)),
     ];
     let role_steps = [(
         "another capability",
@@ -129,7 +113,7 @@ async fn each_way_a_party_loses_an_access_is_a_line() {
             &[capability("data_origin", &[scope("origin", "lab.example")])],
         ),
         COMPLETE,
-        Some("party_changed"),
+        Some(COMPLETE),
     )];
     for (kind, mut uid, steps) in [
         (PartyKind::Person, uid, person_steps.as_slice()),
@@ -146,7 +130,7 @@ async fn each_way_a_party_loses_an_access_is_a_line() {
         }
         delete(&svc, kind, &uid).await;
         let told = line(&store, &place).await;
-        assert_eq!(told.as_deref(), Some("party_deleted"), "{kind:?}: deleted");
+        assert_eq!(told.as_deref(), Some("523"), "{kind:?}: deleted");
     }
 }
 
@@ -176,7 +160,12 @@ async fn a_login_that_was_replaced_does_not_come_back() {
     );
     let (person, _) = professional(&svc, stolen).await;
     let place = Place::new();
-    let stores = [begun(&pools.party, &place, "party").await];
+    begun(&pools.party, &place, "party").await;
+    let stores = [Store::new(
+        pools.party.clone(),
+        Arc::new(journal(&place, "party")),
+        Arc::new(mapping()),
+    )];
     let rekeyed = async |value: &str| {
         let key = BindingKey {
             issuer: LOGIN.to_owned(),
@@ -189,15 +178,11 @@ async fn a_login_that_was_replaced_does_not_come_back() {
     };
     rekeyed(fresh).await;
     let line = newest(&place, "party");
-    assert_eq!(line.kind, "party_changed");
-    let Some(State::Version {
-        content: Some(kept),
-        ..
-    }) = &line.state
-    else {
+    let Some(PartyContent::Person(kept)) = access(&line).content else {
         panic!("the line says what is in force");
     };
-    assert!(!kept.contains("identities"), "the journal names nobody");
+    let logins: Vec<&str> = kept.bound.iter().map(|one| one.id.as_str()).collect();
+    assert!(logins.contains(&fresh) && !logins.contains(&stolen));
     rekeyed(stolen).await;
 
     lost(&pools.party, &journal(&place, "party"), vec![line]).await;
@@ -267,7 +252,7 @@ async fn who_was_made_active_again_is_not_locked_out() {
 
 /// Puts the notes of the party store back to `backup`, as a restore does.
 async fn restored(party: &PgPool, (number, digest): (i64, String)) {
-    sqlx::query("DELETE FROM withdrawal WHERE number IS NULL OR number > $1")
+    sqlx::query("DELETE FROM withdrawal WHERE waits OR number > $1")
         .bind(number)
         .execute(party)
         .await
@@ -288,7 +273,7 @@ async fn a_process_that_compares_while_another_copies_sees_no_restore() {
     let place = Place::new();
     let ehr = crate::fixtures::create_ehr(&svc).await;
     let writes = begun(&pool, &place, "clinical").await;
-    let compares = Store::new(pool.clone(), Arc::new(journal(&place, "clinical")));
+    let compares = opened(&pool, &place, "clinical");
     let writing = async {
         for objects in [true, false].repeat(12) {
             svc.set_research_objection(ehr, objects, None)
@@ -306,10 +291,10 @@ async fn a_process_that_compares_while_another_copies_sees_no_restore() {
     tokio::join!(writing, comparing);
 }
 
-/// Without `[recovery]` no act is refused for a journal, none leaves a note, and
-/// what was noted goes; the store keeps from when nobody can say what was withdrawn.
+/// Once a person ended the journal no act is refused for it, none leaves a note, and what
+/// was noted goes. A store that begins again needs a person's word.
 #[tokio::test]
-async fn a_journal_that_is_switched_off_holds_up_nothing_and_leaves_a_gap() {
+async fn a_journal_that_was_ended_holds_up_nothing_and_leaves_a_gap() {
     let (_db, pool, svc) = repository().await;
     let place = Place::new();
     let ehr = crate::fixtures::create_ehr(&svc).await;
@@ -318,51 +303,194 @@ async fn a_journal_that_is_switched_off_holds_up_nothing_and_leaves_a_gap() {
     svc.set_research_objection(ehr, true, None)
         .await
         .expect_err("refused while the journal cannot be written");
-    ferroehr::withdrawals::restore::stop(&pool, true)
-        .await
-        .expect("stopped");
+    let ended = svc.end_journal(&operator()).await.expect("ended");
+    assert!(ended);
     svc.set_research_objection(ehr, true, None)
         .await
         .expect("nothing waits for a journal");
-    let notes: i64 = sqlx::query_scalar("SELECT count(*) FROM clinical.withdrawal")
-        .fetch_one(&pool)
-        .await
-        .expect("a count");
+    let notes: i64 = sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM clinical.withdrawal) \
+              + (SELECT count(*) FROM clinical.withdrawal_note)",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("a count");
     assert_eq!(notes, 0, "nobody would empty them");
     let standing = store.standing().await.expect("compares");
-    assert!(
-        matches!(
-            standing,
-            ferroehr::withdrawals::store::Standing::Stopped { since: Some(_) }
-        ),
-        "{standing}"
-    );
+    assert_eq!(standing, ferroehr::withdrawals::store::Standing::NotBegun);
 }
 
-/// Whoever has the files and a list of EHR ids learns of no erasure: its open name is
-/// keyed. A restored store that takes the erasure up again gives it the same one.
+/// GDPR Art. 5(1)(f): whoever has the files and a list of EHR ids learns of no erasure.
 #[tokio::test]
 async fn an_erased_record_is_not_known_by_the_open_part_of_its_line() {
-    const OTHER_KEY: &str = "//////////////////////////////////////////8=";
     let (_db, pool, svc) = repository().await;
     let place = Place::new();
     let ehr = crate::fixtures::create_ehr(&svc).await;
     let store = begun(&pool, &place, "clinical").await;
     svc.admin_ehr_delete(ehr).await.expect("erased");
     store.copy().await.expect("copied");
-    let held = journal(&place, "clinical");
-    let lines = held.read(1).expect("the journal reads");
-    let open = &lines.last().expect("a line").open;
+    let lines = journal(&place, "clinical").read(1).expect("it reads");
+    let line = lines.last().expect("a line");
     assert_eq!(
-        open.id,
-        held.name(ehr.0, open.at),
-        "the same for a restored store"
+        line.sealed.as_ref().map(|sealed| sealed.object),
+        Some(ehr.0)
     );
-    let other = Journal::open(&place.0, "clinical", OTHER_KEY).expect("opens");
+    let open = &line.open;
+    assert_eq!(
+        open.id.get_version_num(),
+        4,
+        "a random name, as every other"
+    );
+    let deleted: jiff_sqlx::Timestamp =
+        sqlx::query_scalar("SELECT deleted_at FROM clinical.ehr_deletion WHERE ehr_id = $1")
+            .bind(ehr.0)
+            .fetch_one(&pool)
+            .await
+            .expect("the register reads");
     assert_ne!(
-        open.id,
-        other.name(ehr.0, open.at),
-        "and no one without the key"
+        open.at,
+        deleted.to_jiff(),
+        "nor the instant of the register"
     );
-    assert_eq!(open.id.get_version_num(), 4, "it looks as every other name");
+}
+
+/// `agent` with its client id in `identities`, where a client is found as well.
+fn known_by(client: &str) -> Value {
+    let mut body = agent(client);
+    let details = body["details"].take();
+    body.as_object_mut().expect("an object").remove("details");
+    body["identities"] = json!([{
+        "_type": "PARTY_IDENTITY",
+        "archetype_node_id": "at0100",
+        "name": { "_type": "DV_TEXT", "value": "client" },
+        "details": details,
+    }]);
+    body
+}
+
+/// A client id is found in `identities` as well as in `details`, so it is in the line
+/// and the one of the backup goes.
+#[tokio::test]
+async fn a_client_in_the_identities_does_not_come_back() {
+    let (_db, shared, svc) = repository().await;
+    let svc = granting(svc).await;
+    let place = Place::new();
+    let party = DomainPools::from_shared(&shared).party;
+    let (system, uid) = create(&svc, PartyKind::Agent, &known_by("a-client"))
+        .await
+        .expect("the agent commits");
+    let stores = [begun(&party, &place, "party").await];
+    let uid = changed(
+        &svc,
+        (PartyKind::Agent, &uid),
+        &known_by("b-client"),
+        COMPLETE,
+    )
+    .await;
+    stores[0].copy().await.expect("copied");
+    let line = newest(&place, "party");
+    changed(
+        &svc,
+        (PartyKind::Agent, &uid),
+        &known_by("a-client"),
+        COMPLETE,
+    )
+    .await;
+    stores[0]
+        .copy()
+        .await
+        .expect("the backup holds the old client");
+
+    lost(&party, &journal(&place, "party"), vec![line]).await;
+    assert_eq!(standings(&replayed(&svc, &stores).await), [Standing::Done]);
+    assert_eq!(clients(&party, system).await, ["b-client"]);
+}
+
+async fn clients(party: &PgPool, system: VoId) -> Vec<String> {
+    sqlx::query_scalar("SELECT client_id FROM party.binding_client WHERE party_id = $1")
+        .bind(system.0)
+        .fetch_all(party)
+        .await
+        .expect("the clients read")
+}
+
+/// RM common master06 §Version Lifecycle: the backup lacks the versions between, so the
+/// replay goes in one step where the lost server went in several.
+#[tokio::test]
+async fn a_replay_reaches_any_lifecycle_state_from_any_other() {
+    let (_db, shared, svc) = repository().await;
+    let svc = granting(svc).await;
+    let place = Place::new();
+    let party = DomainPools::from_shared(&shared).party;
+    let stores = [begun(&party, &place, "party").await];
+    let steps = [
+        (vec![], ("801", "b-client")),
+        (vec![INACTIVE], (INACTIVE, "b-client")),
+        (vec!["553", "801"], (COMPLETE, "a-client")),
+        (vec!["553", "801"], (INACTIVE, "b-client")),
+    ];
+    for (backup, (state, client)) in steps {
+        let (system, mut uid) = create(&svc, PartyKind::Agent, &agent("a-client"))
+            .await
+            .expect("the agent commits");
+        for held in &backup {
+            uid = changed(&svc, (PartyKind::Agent, &uid), &agent("a-client"), held).await;
+        }
+        stores[0].copy().await.expect("copied");
+        let mut now = stores[0].now(system.0).await.expect("it reads");
+        let State::Party(access) = &mut now else {
+            panic!("a party");
+        };
+        state.clone_into(&mut access.lifecycle_state);
+        let Some(PartyContent::Other(text)) = &mut access.content else {
+            panic!("its content");
+        };
+        *text = text.replace("a-client", client);
+        let line = Sealed {
+            object: system.0,
+            state: now,
+        };
+        lost(&party, &journal(&place, "party"), vec![line]).await;
+        let plan = replayed(&svc, &stores).await;
+        assert_eq!(standings(&plan), [Standing::Done], "{backup:?} to {state}");
+        svc.physical_party_delete(system).await.expect("erased");
+        stores[0].copy().await.expect("copied");
+    }
+}
+
+/// The client of one goes to another: the line of the second comes first, and the one
+/// run ends both.
+#[tokio::test]
+async fn an_identifier_that_went_to_another_is_moved_in_one_run() {
+    let (_db, shared, svc) = repository().await;
+    let svc = granting(svc).await;
+    let place = Place::new();
+    let party = DomainPools::from_shared(&shared).party;
+    let mut systems = Vec::new();
+    for client in ["a-client", "b-client"] {
+        let made = create(&svc, PartyKind::Agent, &agent(client)).await;
+        systems.push(made.expect("the agent commits").0);
+    }
+    let stores = [begun(&party, &place, "party").await];
+    let mut lines = Vec::new();
+    for (system, old, new) in [
+        (systems[1], "b-client", "a-client"),
+        (systems[0], "a-client", "c-client"),
+    ] {
+        let mut state = stores[0].now(system.0).await.expect("it reads");
+        if let State::Party(PartyAccess {
+            content: Some(PartyContent::Other(text)),
+            ..
+        }) = &mut state
+        {
+            *text = text.replace(old, new);
+        }
+        let object = system.0;
+        lines.push(Sealed { object, state });
+    }
+    lost(&party, &journal(&place, "party"), lines).await;
+    let plan = replayed(&svc, &stores).await;
+    assert_eq!(standings(&plan), [Standing::Done; 2]);
+    assert_eq!(clients(&party, systems[0]).await, ["c-client"]);
+    assert_eq!(clients(&party, systems[1]).await, ["a-client"]);
 }

@@ -153,7 +153,7 @@ pub async fn insert_imported_vo_version(
             "CONTRIBUTION or commit audit",
         ));
     }
-    let noted = (row.vo_id, row.ehr_id, row.sys_version, row.lifecycle_state);
+    let noted = (row.vo_id, row.ehr_id, row.sys_version);
     withdrawal_note::note(tx, std::iter::once(noted)).await
 }
 
@@ -322,9 +322,7 @@ pub async fn insert_versions_verbatim(
             "CONTRIBUTION or commit audit",
         ));
     }
-    let noted = rows
-        .iter()
-        .map(|r| (r.vo_id, r.ehr_id, r.sys_version, r.lifecycle_state));
+    let noted = rows.iter().map(|r| (r.vo_id, r.ehr_id, r.sys_version));
     withdrawal_note::note(tx, noted).await
 }
 

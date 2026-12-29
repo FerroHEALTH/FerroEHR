@@ -152,6 +152,7 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "vo_head",
             "withdrawal",
             "withdrawal_head",
+            "withdrawal_note",
         ]
     );
     assert_eq!(

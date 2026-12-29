@@ -615,7 +615,7 @@ pub(in crate::storage::version_repo) fn statement(
                 Token::Text("v"),
             );
             if withdraws {
-                withdrawal_note::cte(&mut sql, Token::Param(9), Token::Param(15));
+                withdrawal_note::cte(&mut sql, Token::Param(9));
             }
             ""
         }

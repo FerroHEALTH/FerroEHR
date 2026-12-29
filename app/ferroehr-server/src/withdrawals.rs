@@ -17,7 +17,7 @@ use ferroehr::config::FerroEhrConfig;
 use ferroehr::db::domain::DomainPools;
 use ferroehr::telemetry::indicators::WithdrawalJournalHealth;
 use ferroehr::withdrawals::journal::Journal;
-use ferroehr::withdrawals::restore::stop;
+use ferroehr::withdrawals::restore::keeps;
 use ferroehr::withdrawals::store::{CopyError, Standing, Store};
 use ferrohealth_health::registry::HealthIndicator;
 use tokio::task::JoinHandle;
@@ -29,6 +29,13 @@ const ASKED: Duration = Duration::from_secs(1);
 /// After how many times it looks at the journal as well, and how long a journal
 /// that takes no act is left alone.
 const LOOKED: u32 = 5;
+
+/// Said of a database that keeps a journal the configuration does not name.
+const NOT_NAMED: &str = "this database keeps a journal of withdrawals and the configuration has \
+     no [recovery] table, so nothing is served: if the database was restored, erased records, \
+     opt-outs and ended accesses are back and nobody would be told. Put [recovery] back with the \
+     journal_dir and the key_file it had. To keep no journal any more, run `ferroehr recovery \
+     accept-gap --operator NAME`";
 
 /// The clinical and the party store with their journals; `None` without
 /// `[recovery]`.
@@ -54,23 +61,33 @@ pub async fn stores(
     })
     .await?
     .context("opening [recovery] journal_dir")?;
+    let mapping = Arc::new(crate::party_binding::mapping(config)?);
     Ok(Some([
-        Store::new(pools.clinical.clone(), Arc::new(clinical)),
-        Store::new(pools.party.clone(), Arc::new(party)),
+        Store::new(
+            pools.clinical.clone(),
+            Arc::new(clinical),
+            Arc::clone(&mapping),
+        ),
+        Store::new(pools.party.clone(), Arc::new(party), mapping),
     ]))
 }
 
 /// The stores of an installation that may be served or worked on: the journal of an
 /// empty one begins here, and one that was restored, or of which nobody can tell, is
-/// refused. `None` without `[recovery]`.
+/// refused. `None` without `[recovery]`, which a database that keeps a journal refuses:
+/// whoever left the table out would serve a restored one and never know.
 ///
 /// # Errors
-/// Those of [`stores`], and a store that does not stand even with its journal.
+/// Those of [`stores`], a store that does not stand even with its journal, and one that
+/// keeps a journal nobody named.
 pub async fn even(
     config: &FerroEhrConfig,
     pools: &DomainPools,
 ) -> anyhow::Result<Option<[Store; 2]>> {
     let Some(stores) = stores(config, pools).await? else {
+        for pool in [&pools.clinical, &pools.party] {
+            anyhow::ensure!(keeps(pool).await?.is_none(), NOT_NAMED);
+        }
         return Ok(None);
     };
     for store in &stores {
@@ -82,7 +99,7 @@ pub async fn even(
 }
 
 /// The watch over the stores of a server that starts ([`even`]); `None` without
-/// `[recovery]`, where the stores are told that no journal is kept.
+/// `[recovery]`.
 ///
 /// # Errors
 /// Those of [`even`], and a journal that does not take what waits.
@@ -91,8 +108,6 @@ pub async fn admitted(
     pools: &DomainPools,
 ) -> anyhow::Result<Option<Watched>> {
     let (Some(recovery), Some(stores)) = (&config.recovery, even(config, pools).await?) else {
-        stop(&pools.clinical, true).await?;
-        stop(&pools.party, false).await?;
         return Ok(None);
     };
     for store in &stores {

@@ -113,12 +113,13 @@ pub enum RecoveryCmd {
         operator: Operator,
     },
     /// Say from when to when nothing says what was withdrawn, for a database that
-    /// kept no journal yet or whose journal was lost, damaged, replaced by an older
-    /// copy or switched off. With `--apply` you accept that by name, the audit trail
-    /// keeps it, and the journal begins in the empty directory with every act this
-    /// database still holds.
+    /// kept no journal yet or whose journal was lost, damaged or replaced by an older
+    /// copy. With `--apply` you accept that by name, the audit trail keeps it, and the
+    /// journal begins in the empty directory with what this database still names.
+    /// Without `[recovery]` it ends the keeping of a journal: from then on nobody can
+    /// tell that this database was restored.
     AcceptGap {
-        /// Accept it and begin the journal.
+        /// Accept it, and begin or end the journal.
         #[arg(long)]
         apply: bool,
         /// Who runs it.
@@ -425,11 +426,8 @@ async fn owed(
     crate::operator::run_restored(operator, file, sets, async |session, config| {
         let mut lines = Vec::new();
         for store in journals(config, session).await? {
-            for (id, kind, ehr_id, object_id) in store.owing().await? {
-                let named =
-                    |id: Option<uuid::Uuid>| id.map_or_else(String::new, |id| id.to_string());
-                let (ehr, object) = (named(ehr_id), named(object_id));
-                lines.push(format!("{id}\t{}\t{kind}\t{ehr}\t{object}", store.name()));
+            for (id, object) in store.owing().await? {
+                lines.push(format!("{id}\t{}\t{object}", store.name()));
             }
         }
         let about = format!("journal:{}", lines.len());
@@ -454,7 +452,10 @@ async fn begin_journal(
     sets: &[(String, String)],
 ) -> anyhow::Result<()> {
     crate::operator::run_restored(operator, file, sets, async |session, config| {
-        for store in journals(config, session).await? {
+        let Some(stores) = crate::withdrawals::stores(config, session.pools()).await? else {
+            return end_journal(apply, session).await;
+        };
+        for store in stores {
             store.begin().await?;
             let standing = store.standing().await?;
             if standing == Standing::Even {
@@ -487,4 +488,34 @@ async fn begin_journal(
         Ok(())
     })
     .await
+}
+
+/// Says what it means to keep no journal any more and, to `apply`, ends it.
+#[expect(
+    clippy::print_stderr,
+    reason = "the subcommand's PURPOSE is console output (.claude/rules/reliability.md §tools)"
+)]
+async fn end_journal(apply: bool, session: &Session) -> anyhow::Result<()> {
+    let pools = session.pools();
+    let mut kept = false;
+    for pool in [&pools.clinical, &pools.party] {
+        kept |= ferroehr::withdrawals::restore::keeps(pool).await?.is_some();
+    }
+    if !kept {
+        eprintln!("this database keeps no journal of withdrawals, and [recovery] names none");
+        return Ok(());
+    }
+    eprintln!(
+        "[recovery] is not set and this database keeps a journal of withdrawals. When the database \
+         was restored, put [recovery] back and run `ferroehr recovery replay --journal`: what was \
+         withdrawn after its backup is not in force. Otherwise the journal can end here: after the \
+         next restore nobody is told what was withdrawn since the backup"
+    );
+    if apply {
+        session.service.end_journal(session.identity()).await?;
+        eprintln!("accepted; no journal is kept any more, and the server can start");
+    } else {
+        eprintln!("nothing is changed: run this again with --apply to accept that");
+    }
+    Ok(())
 }
