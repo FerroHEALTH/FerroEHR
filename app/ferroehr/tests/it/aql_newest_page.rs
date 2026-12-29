@@ -72,6 +72,53 @@ fn page_of(plan: &Value) -> Option<f64> {
     below.iter().find_map(page_of)
 }
 
+/// The type `PREPARE` declares for the bound `value`, the one sqlx sends for it.
+fn sql_type(value: &sea_query::Value) -> &'static str {
+    use sea_query::Value;
+    match value {
+        Value::Bool(_) => "boolean",
+        Value::Int(_) => "integer",
+        Value::BigInt(_) | Value::BigUnsigned(_) => "bigint",
+        Value::String(_) => "text",
+        Value::Array(..) => "text[]",
+        other => panic!("a page binds no {other:?}"),
+    }
+}
+
+/// The plan of `prepared` run in `tx` as a prepared statement, so that
+/// `plan_cache_mode` decides between the plan for its values and the generic one: an
+/// `EXPLAIN` that binds the values itself always plans for them.
+async fn explain_prepared(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    prepared: &ferroehr::aql::sql::PreparedQuery,
+) -> Value {
+    use sea_query::QueryBuilder as _;
+    let bound = &prepared.values.0.0;
+    let types: Vec<_> = bound.iter().map(sql_type).collect();
+    let literals: Vec<_> = bound
+        .iter()
+        .map(|value| sea_query::PostgresQueryBuilder.value_to_string(value))
+        .collect();
+    let (types, literals) = (types.join(", "), literals.join(", "));
+    tx.execute(sqlx::AssertSqlSafe(format!(
+        "PREPARE newest_page ({types}) AS {}",
+        prepared.sql
+    )))
+    .await
+    .expect("prepare the page");
+    let plan = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "{EXPLAIN}EXECUTE newest_page ({literals})"
+    )))
+    .persistent(false)
+    .fetch_one(&mut **tx)
+    .await
+    .expect("explain the page");
+    tx.execute("DEALLOCATE newest_page")
+        .await
+        .expect("forget the page");
+    plan
+}
+
 /// The buffers the page of ten of `page` sorted `direction` touches under `mode`, what it
 /// read, and the rows the planner expects to choose the ten from.
 async fn buffers(pool: &PgPool, (page, direction): (&str, &str), mode: &str) -> (f64, String, f64) {
@@ -83,13 +130,7 @@ async fn buffers(pool: &PgPool, (page, direction): (&str, &str), mode: &str) -> 
     )))
     .await
     .expect("the plan mode");
-    let plan: Value = sqlx::query_scalar_with(
-        sqlx::AssertSqlSafe(format!("{EXPLAIN}{}", prepared.sql)),
-        prepared.values,
-    )
-    .fetch_one(&mut *tx)
-    .await
-    .expect("explain the page");
+    let plan = explain_prepared(&mut tx, &prepared).await;
     tx.rollback().await.expect("roll the explain back");
     let root = &plan[0]["Plan"];
     assert_eq!(root["Actual Rows"].as_f64(), Some(10.0), "a full page");
