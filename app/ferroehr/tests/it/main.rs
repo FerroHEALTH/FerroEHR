@@ -180,6 +180,7 @@ mod imported_template;
 mod instances;
 mod item_tag_fixture;
 mod journal_replay;
+mod kept_plan;
 mod latest_head;
 mod latest_head_fan_out;
 mod latest_version;
