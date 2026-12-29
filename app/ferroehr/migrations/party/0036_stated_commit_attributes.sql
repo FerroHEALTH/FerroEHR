@@ -20,36 +20,15 @@
 -- the audits and ask for the versions, so no order of the two locks alone is safe
 -- beside every write. The audits are locked first, with nothing else held. Each
 -- of the five locks that follow is waited for 150 ms, together less than the one
--- second of PostgreSQL's deadlock_timeout; then the audits are given back and the
--- round starts again (PostgreSQL 18, §13.3.4 Deadlocks). A lock_timeout the
--- operator set bounds the first wait and ends the migration, which can be started
--- again.
+-- second of PostgreSQL's deadlock_timeout; a refusal ends the attempt and gives the
+-- audits back, and the server tries the file again (PostgreSQL 18, §13.3.4
+-- Deadlocks).
 --
 -- Runs with search_path = party, ext, public.
 
-DO $$
-DECLARE
-    stated text := current_setting('lock_timeout');
-    audits_held boolean;
-BEGIN
-    LOOP
-        audits_held := false;
-        BEGIN
-            LOCK TABLE commit_audit_facts IN ACCESS EXCLUSIVE MODE;
-            audits_held := true;
-            PERFORM set_config('lock_timeout', '150ms', true);
-            LOCK TABLE version, commit_audit IN ACCESS EXCLUSIVE MODE;
-            PERFORM set_config('lock_timeout', stated, true);
-            EXIT;
-        EXCEPTION WHEN lock_not_available THEN
-            IF NOT audits_held THEN
-                RAISE;
-            END IF;
-        END;
-        PERFORM pg_sleep(0.1);
-    END LOOP;
-END;
-$$;
+LOCK TABLE commit_audit_facts IN ACCESS EXCLUSIVE MODE;
+SET LOCAL lock_timeout = '150ms';
+LOCK TABLE version, commit_audit IN ACCESS EXCLUSIVE MODE;
 
 -- No foreign key: each writer inserts the audit in the same transaction, and an
 -- erasure deletes both in one statement.
