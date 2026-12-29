@@ -9,7 +9,9 @@
 //! holds its own members alone: what stands below it has rows of its own. So the
 //! value is each row under its path from the object: two objects
 //! are equal wherever they stand and in whatever order their members were written,
-//! a list goes by its order, and numbers are equal by value. The root of a version
+//! a list goes by its order, and numbers are equal by value. A body kept as it was sent,
+//! which a member its client signed and a draft are, is compared as it was sent: the
+//! same object without a `_type` its slot implies is another value. The root of a version
 //! needs none of this, since its `uid` tells it from every other.
 //!
 //! What is compared is the SHA-256 of that value ([`digest`]), 32 bytes for an object
@@ -33,9 +35,10 @@ const ROW: &str = "content_n";
 /// `content_key` of `vo_id`, `NULL` where there is none; `refs` withholds references of a
 /// `FOLDER`.
 ///
-/// A row is compared as it is stored, since what a row's columns hold follows from its
-/// content alone (`crate::storage::slim`): the members it shares with an earlier row
-/// are put back and its numbers brought to one form, and nothing is rebuilt. The rows
+/// A row is compared as it is stored: which members its columns hold follows from the
+/// members it has and never from their order (`crate::storage::slim`). Those it shares
+/// with an earlier row are put back, its numbers brought to one form, and nothing is
+/// rebuilt. The rows
 /// of the object are one range of the key of `node`, read once, and the walk that
 /// gives each its path from the object goes over them in memory.
 fn content(

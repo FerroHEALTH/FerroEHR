@@ -1,4 +1,4 @@
-//.take_while(|most| SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
 //! `SELECT DISTINCT`, with an `ORDER BY` too (QUERY master03 §DISTINCT, §ORDER

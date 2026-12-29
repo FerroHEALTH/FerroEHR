@@ -553,10 +553,10 @@ mod tests {
         assert_eq!(ordinal.terminology.as_deref(), Some("local"));
     }
 
-    /// Equal content is held one way, whatever order its members were written in and
+    /// The same members are held one way, whatever order they were written in and
     /// however a number was spelled: a `DISTINCT` compares the rows as they are stored.
     #[test]
-    fn equal_content_has_one_stored_form() {
+    fn the_same_members_have_one_stored_form() {
         let one = slim(
             "ELEMENT",
             None,
