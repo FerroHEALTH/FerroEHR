@@ -96,6 +96,9 @@ How to move a running deployment to a new release, and how long a release is sup
   v6.0.0-rc19 brings it, with the clinical migration `0036` and the party migration
   `0034`. Each reads the node table once, the largest table of a store, and indexes
   the `DV_TIME` values alone. Commits wait until it is built and reads go on.
+  A server answers once its migrations have run, so with one server the time below
+  is added to its start. In a rolling upgrade the replicas on the earlier release
+  go on answering reads, and their commits wait.
 
   Measured on a GitHub Actions runner with the store in memory and PostgreSQL not
   waiting for the disk, one value in ten a `DV_TIME`, three builds each:
