@@ -22,13 +22,18 @@ use crate::db::acquire::acquire;
 use crate::storage::error::StorageError;
 use crate::storage::stored_text::body_of;
 
-/// Takes the erasures of the clinical store up in `withdrawal`: the row a deletion
-/// leaves in `ehr_deletion` is its note and holds its random id, so a restored store
+/// The erasures of the clinical store that are not taken up in `withdrawal`: the row
+/// a deletion leaves in `ehr_deletion` is its note.
+const ERASED: &str = "SELECT ehr_id, deleted_at FROM ehr_deletion WHERE NOT journaled \
+     ORDER BY deleted_at FOR UPDATE";
+
+/// Takes them up, each under the name [`Journal::name`] gives it, so a restored store
 /// that takes it up again names the act as the journal does.
-const TAKE_UP_CLINICAL: &str = "WITH d AS (UPDATE ehr_deletion SET journaled = true \
-     WHERE NOT journaled RETURNING ehr_id, deleted_at, journal_id) \
+const TAKE_UP_CLINICAL: &str = "WITH n AS (SELECT * FROM \
+        unnest($1::uuid[], $2::uuid[], $3::timestamptz[]) AS n (id, ehr_id, at)), \
+     d AS (UPDATE ehr_deletion d SET journaled = true FROM n WHERE d.ehr_id = n.ehr_id) \
      INSERT INTO withdrawal (id, made_at, kind, ehr_id) \
-     SELECT journal_id, deleted_at, 'ehr_erased', ehr_id FROM d ORDER BY deleted_at \
+     SELECT id, at, 'ehr_erased', ehr_id FROM n ORDER BY at \
      ON CONFLICT (id) DO NOTHING";
 
 /// Takes the acts on parties up in `withdrawal`, out of `withdrawal_note`: an
@@ -348,15 +353,14 @@ impl Store {
     /// The store or the journal fails, or the two are not of one history. What
     /// was not copied waits.
     pub async fn copy(&self) -> Result<u64, CopyError> {
-        let taken_up = if self.clinical() {
-            TAKE_UP_CLINICAL
-        } else {
-            TAKE_UP_PARTY
-        };
         // Committed on its own, so an act keeps its id whatever becomes of the copy.
-        sqlx::query(taken_up)
-            .execute(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)
-            .await?;
+        if self.clinical() {
+            self.take_up_erased().await?;
+        } else {
+            sqlx::query(TAKE_UP_PARTY)
+                .execute(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)
+                .await?;
+        }
         let mut copied = 0_u64;
         loop {
             let batch = self.copy_batch(false).await?;
@@ -365,6 +369,30 @@ impl Store {
                 return Ok(copied);
             }
         }
+    }
+
+    async fn take_up_erased(&self) -> Result<(), CopyError> {
+        let mut conn = acquire(&self.pool).await.map_err(StorageError::from)?;
+        let mut tx = sqlx::Connection::begin(&mut *conn).await?;
+        let erased: Vec<(Uuid, jiff_sqlx::Timestamp)> =
+            sqlx::query_as(ERASED).fetch_all(&mut *tx).await?;
+        if erased.is_empty() {
+            return Ok(());
+        }
+        let names: Vec<Uuid> = erased
+            .iter()
+            .map(|(ehr, at)| self.journal.name(*ehr, at.to_jiff()))
+            .collect();
+        let (ehrs, times): (Vec<Uuid>, Vec<jiff_sqlx::Timestamp>) = erased.into_iter().unzip();
+        sqlx::query(TAKE_UP_CLINICAL)
+            .bind(names)
+            .bind(ehrs)
+            .bind(times)
+            .execute(&mut *tx)
+            .await?;
+        // NOTE: our own design (#5762), the names of acts that are recorded already.
+        tx.commit().await?;
+        Ok(())
     }
 
     /// Copies the next acts that wait. A journal that is begun `anew` is empty, and

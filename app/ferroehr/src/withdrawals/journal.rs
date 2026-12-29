@@ -22,6 +22,7 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 use aws_lc_rs::aead::{AES_256_GCM, Aad, Nonce, RandomizedNonceKey};
+use aws_lc_rs::hmac;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
@@ -31,6 +32,8 @@ use crate::digest::sha256_hex;
 
 /// The first field of every open file.
 const FORMAT: &str = "ferroehr.withdrawal.v1";
+/// What the key of [`Journal::name`] is derived for.
+const NAMES: &[u8] = b"ferroehr.withdrawal.v1 names";
 /// The length of an AES-GCM nonce, which stands before the sealed bytes.
 const NONCE: usize = 12;
 
@@ -191,6 +194,8 @@ pub struct Journal {
     dir: PathBuf,
     store: &'static str,
     key: RandomizedNonceKey,
+    /// What [`Journal::name`] is keyed with, derived from the key.
+    names: hmac::Key,
 }
 
 impl std::fmt::Debug for Journal {
@@ -218,11 +223,33 @@ impl Journal {
         let key = STANDARD
             .decode(key.trim())
             .map_err(|_e| JournalError::Key)?;
+        let derived = hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, &key), NAMES);
+        let names = hmac::Key::new(hmac::HMAC_SHA256, derived.as_ref());
         let key = RandomizedNonceKey::new(&AES_256_GCM, &key).map_err(|_e| JournalError::Key)?;
         let dir = root.join(store);
         fs::metadata(root).map_err(at(root))?;
         fs::create_dir_all(&dir).map_err(at(&dir))?;
-        Ok(Self { dir, store, key })
+        Ok(Self {
+            dir,
+            store,
+            key,
+            names,
+        })
+    }
+
+    /// The name of the erasure of `record` at `at`: the same for a store that was
+    /// restored, and one that nobody computes without the key (HMAC, RFC 2104). It
+    /// has the form of the random names of the other acts, so it tells no kind.
+    #[must_use]
+    pub fn name(&self, record: Uuid, at: jiff::Timestamp) -> Uuid {
+        let mut named = hmac::Context::with_key(&self.names);
+        named.update(record.as_bytes());
+        named.update(&at.as_microsecond().to_be_bytes());
+        let mut bytes = [0; 16];
+        for (to, from) in bytes.iter_mut().zip(named.sign().as_ref()) {
+            *to = *from;
+        }
+        uuid::Builder::from_random_bytes(bytes).into_uuid()
     }
 
     /// The store the journal is of.

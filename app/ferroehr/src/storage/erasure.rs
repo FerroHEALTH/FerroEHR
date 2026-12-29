@@ -78,8 +78,7 @@ macro_rules! delete_ehrs {
               d AS (INSERT INTO ehr_deletion (ehr_id, request_id, journaled) \
                  SELECT x.id, $2::text, NOT h.kept FROM x CROSS JOIN withdrawal_head h \
                  ON CONFLICT (ehr_id) DO UPDATE SET deleted_at = now(), \
-                 request_id = EXCLUDED.request_id, journaled = EXCLUDED.journaled, \
-                 journal_id = EXCLUDED.journal_id) \
+                 request_id = EXCLUDED.request_id, journaled = EXCLUDED.journaled) \
          SELECT x.id, h.refusing FROM x CROSS JOIN withdrawal_head h"
     };
 }

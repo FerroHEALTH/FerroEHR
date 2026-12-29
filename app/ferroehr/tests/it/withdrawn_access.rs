@@ -337,24 +337,29 @@ async fn a_journal_that_is_switched_off_holds_up_nothing_and_leaves_a_gap() {
 }
 
 /// Whoever has the files and a list of EHR ids learns of no erasure: its open name is
-/// the random one the store keeps, which a backup holds too.
+/// keyed. A restored store that takes the erasure up again gives it the same one.
 #[tokio::test]
 async fn an_erased_record_is_not_known_by_the_open_part_of_its_line() {
+    const OTHER_KEY: &str = "//////////////////////////////////////////8=";
     let (_db, pool, svc) = repository().await;
     let place = Place::new();
     let ehr = crate::fixtures::create_ehr(&svc).await;
     let store = begun(&pool, &place, "clinical").await;
     svc.admin_ehr_delete(ehr).await.expect("erased");
     store.copy().await.expect("copied");
-    let open: Journal = journal(&place, "clinical");
-    let lines = open.read(1).expect("the journal reads");
-    let named = lines.last().expect("a line").open.id;
-    let kept: uuid::Uuid =
-        sqlx::query_scalar("SELECT journal_id FROM clinical.ehr_deletion WHERE ehr_id = $1")
-            .bind(ehr.0)
-            .fetch_one(&pool)
-            .await
-            .expect("the row reads");
-    assert_eq!(named, kept);
-    assert_eq!(named.get_version_num(), 4, "random, as every other name");
+    let held = journal(&place, "clinical");
+    let lines = held.read(1).expect("the journal reads");
+    let open = &lines.last().expect("a line").open;
+    assert_eq!(
+        open.id,
+        held.name(ehr.0, open.at),
+        "the same for a restored store"
+    );
+    let other = Journal::open(&place.0, "clinical", OTHER_KEY).expect("opens");
+    assert_ne!(
+        open.id,
+        other.name(ehr.0, open.at),
+        "and no one without the key"
+    );
+    assert_eq!(open.id.get_version_num(), 4, "it looks as every other name");
 }

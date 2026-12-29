@@ -117,12 +117,6 @@ CREATE TRIGGER access_policy_version_withdrawn AFTER INSERT ON access_policy_ver
 -- constant default rewrites no row (PostgreSQL ALTER TABLE, ADD COLUMN).
 ALTER TABLE ehr_deletion ADD COLUMN journaled boolean NOT NULL DEFAULT true;
 ALTER TABLE ehr_deletion ALTER COLUMN journaled SET DEFAULT false;
--- What names the act in the journal: random, and in the backup too, so a restored
--- store names it the same and nobody can compute it from the EHR's id. A row of
--- before has none.
-ALTER TABLE ehr_deletion ADD COLUMN journal_id uuid;
-ALTER TABLE ehr_deletion ALTER COLUMN journal_id SET DEFAULT gen_random_uuid();
-COMMENT ON COLUMN ehr_deletion.journal_id IS 'The random name of the erasure in the journal outside the database (#8361).';
 COMMENT ON COLUMN ehr_deletion.journaled IS 'Whether the erasure is taken up in withdrawal, from which the journal outside the database is written (#8361).';
 
 -- A change to an EHR's settings row notifies every replica at commit, as before,
