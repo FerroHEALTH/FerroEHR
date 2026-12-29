@@ -21,6 +21,7 @@ use crate::service::FerroEhrService;
 use crate::service::admin::types::{DumpLoadFailReport, ExportFormat};
 use crate::storage::dump_repo;
 use crate::storage::dump_repo::write::StoredAudit;
+use crate::storage::withdrawal_note;
 
 impl FerroEhrService {
     /// Loads one archived demographic record, returning the per-entity failure
@@ -112,6 +113,7 @@ impl FerroEhrService {
         let mut tx = conn.begin().await?;
         dump_repo::write::insert_audits(&mut tx, &record.audits, StoredAudit::Keep).await?;
         load_versions(&mut tx, &self.privacy, None, record.versions).await?;
+        withdrawal_note::loaded(&mut tx, record.vo_id).await?;
         dump_repo::write::insert_attestations(&mut tx, &record.attestations).await?;
         dump_repo::write::insert_item_tags(&mut tx, None, &record.item_tags).await?;
         dump_repo::write::restore_archives(&mut tx, &record.archives).await?;

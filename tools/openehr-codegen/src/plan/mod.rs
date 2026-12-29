@@ -282,7 +282,7 @@ impl Model {
                     rust_name: naming::field_ident(&p.name),
                     kind,
                     default: field_default(&rp.owner, p, |name| self.get(name)),
-                    refuses_empty: its_json_bounds::refuses_empty(&rp.owner, &p.name),
+                    refuses_empty: its_json_bounds::refuses_empty(self, &rp.owner, &p.name),
                     keyed: its_json_keyed::keyed_array(&rp.owner, &p.name),
                 }
             })

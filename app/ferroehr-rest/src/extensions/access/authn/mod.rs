@@ -435,6 +435,24 @@ impl std::fmt::Debug for Authenticator {
     }
 }
 
+/// Whether a claim of a credential holds the character `U+0000`, in its name or at
+/// any depth of its value ([`crate::nul`]): a committer is named from them.
+fn nul_in_claims(claims: &serde_json::Map<String, serde_json::Value>) -> bool {
+    claims
+        .iter()
+        .any(|(name, value)| name.contains('\0') || nul_in_value(value))
+}
+
+/// Whether a text of `value` holds the character `U+0000`.
+fn nul_in_value(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::String(text) => text.contains('\0'),
+        serde_json::Value::Array(items) => items.iter().any(nul_in_value),
+        serde_json::Value::Object(members) => nul_in_claims(members),
+        _ => false,
+    }
+}
+
 impl Authenticator {
     /// Returns the token verdicts of the bearer issuers, for the `cache`
     /// gauges, when `[auth]` trusts any.
@@ -488,12 +506,21 @@ impl Authenticator {
     /// spent and its verified credential kept (#6320).
     ///
     /// # Errors
-    /// The gate's refusal.
+    /// The gate's refusal, and that of a token with a claim no text can hold
+    /// ([`crate::nul`]).
     async fn verify(&self, parts: &Parts) -> Result<Access, AuthError> {
-        self.gate
+        let access = self
+            .gate
             .authenticate_request(parts)
             .await
-            .map_err(|denied| AuthError::from_denied(&denied))
+            .map_err(|denied| AuthError::from_denied(&denied))?;
+        if access
+            .caller()
+            .is_some_and(|caller| nul_in_claims(caller.claims()))
+        {
+            return Err(AuthError::InvalidToken(Some(Reason::Malformed)));
+        }
+        Ok(access)
     }
 
     /// The caller of the verified `access` bound and admitted on the party
@@ -1139,6 +1166,11 @@ mod tests {
             ("not a JWT", "not-a-jwt".to_owned()),
             ("no sub", without("sub")),
             ("blank sub", with("sub", json!("   "))),
+            ("a NUL in a claim", with("name", json!("Al\u{0}ice"))),
+            (
+                "a NUL inside a claim",
+                with("address", json!({ "locality": ["a\u{0}b"] })),
+            ),
             ("expired", with("exp", json!(now() - 3600))),
             ("not yet valid", with("nbf", json!(now() + 3600))),
             ("wrong issuer", with("iss", json!("https://evil.example"))),

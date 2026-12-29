@@ -51,6 +51,11 @@ async fn a_committal_header_that_cannot_be_merged_creates_no_ehr() {
             StatusCode::UNPROCESSABLE_ENTITY,
         ),
         (
+            "openehr-audit-details",
+            r#"change_type.code_string=" 249 ""#,
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+        (
             "openehr-version",
             r#"lifecycle_state.value="incomplete""#,
             StatusCode::BAD_REQUEST,

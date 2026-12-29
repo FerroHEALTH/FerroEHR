@@ -23,6 +23,9 @@ accepts = [
   "shared_cluster",
   # A merge in the patient index is not followed until you declare [pix].
   "merges_not_followed",
+  # After a restore nothing says what was erased, restricted or opted out of
+  # since the backup, until you declare [recovery] on another disk.
+  "withdrawals_not_kept",
 ]
 
 [audit]

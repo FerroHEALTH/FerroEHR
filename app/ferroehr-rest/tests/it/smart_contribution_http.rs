@@ -220,7 +220,7 @@ impl World {
 }
 
 /// Puts `caller` for every composer and committer in `content`.
-fn name_caller(content: &mut Value, caller: &Value) {
+pub(crate) fn name_caller(content: &mut Value, caller: &Value) {
     match content {
         Value::Object(attributes) => {
             for (name, value) in attributes {

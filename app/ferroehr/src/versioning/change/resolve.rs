@@ -25,7 +25,7 @@ use crate::telemetry::stage::{self, Stage};
 use crate::versioning::body::Body;
 use crate::versioning::coded::LIFECYCLE_STATE;
 use crate::versioning::notice::Notice;
-use crate::versioning::object_version_id::{TreeId, object_version_id};
+use crate::versioning::object_version_id::{TreeId, object_version_id, uid_names_object};
 use crate::versioning::{
     Kind, SigningCtx, attestation, committer, external, lifecycle, person, profile, system,
 };
@@ -57,7 +57,7 @@ pub(super) async fn resolve_delete(
         at.preplaced,
     )
     .await?;
-    person::refuse_altering_others(tx, kind, vo_id, next.preceding_tree).await?;
+    person::refuse_altering_others(tx, kind, vo_id, &next.preceding).await?;
     system::admit_delete(kind)?;
     external::admit_delete(tx, kind, vo_id).await?;
     lifecycle::refuse_already_deleted(kind, vo_id, &next.preceding_lifecycle)?;
@@ -81,6 +81,7 @@ pub(super) async fn resolve_delete(
         rendered: None,
         content_digest: None,
         party_facts: None,
+        keeps_access: false,
         party_refs: Vec::new(),
         shared_from: None,
         preceding: None,
@@ -194,6 +195,7 @@ impl Prepared {
             rendered: Some(self.rendered),
             content_digest: Some(self.content_digest),
             party_facts: self.party_facts,
+            keeps_access: false,
             party_refs: self.party_refs,
             shared_from: placed.shared_from,
             preceding: placed.preceding,
@@ -263,6 +265,7 @@ fn prepare_body(
     tree: TreeId,
     mut body: Body,
 ) -> Result<Prepared, ServiceError> {
+    profile::refuse_empty_lists(ctx.spec_profile, &body)?;
     body.stamp_uid(&version_uid(&object_version_id(
         vo_id,
         &ctx.system_id,
@@ -378,6 +381,12 @@ pub(super) async fn resolve_modify(
     mut content: Content,
 ) -> Result<ResolvedWrite, ServiceError> {
     let kind = content.kind;
+    // A party is held to it by its own rules, which read its relationships after.
+    if kind == Kind::Composition
+        && let Some(uid) = content.body.composition_uid()
+    {
+        uid_names_object(kind.as_str(), uid, vo_id)?;
+    }
     let stated = (
         content.lifecycle_state.take(),
         content.lifecycle_text.take(),
@@ -407,14 +416,16 @@ pub(super) async fn resolve_modify(
     if let committer::composer::Settled::UnlessUnchanged(stated) =
         committer::composer::settle(kind, &mut content.body)?
     {
-        committer::composer::confirm_unchanged(tx, vo_id, next.preceding_tree, &stated).await?;
+        committer::composer::confirm_unchanged(tx, vo_id, &next.preceding, &stated).await?;
     }
     system::admit_content(kind, &content.body)?;
     external::admit_content(kind, &content.body, content.template_id.as_deref())?;
-    person::refuse_altering_others(tx, kind, vo_id, next.preceding_tree).await?;
-    // the transition from the preceding version's state must be legal
-    // (master06 §Version Lifecycle state machine).
-    validate_transition(Some(&next.preceding_lifecycle), &lifecycle.0)?;
+    person::refuse_altering_others(tx, kind, vo_id, &next.preceding).await?;
+    // NOTE: RM common master06 §Version Lifecycle: each transition is legal; the lost server
+    // judged those a replay stands in for, whose versions between are gone (#8361).
+    if !crate::party_binding::protect::rekey::restores(vo_id.0) {
+        validate_transition(Some(&next.preceding_lifecycle), &lifecycle.0)?;
+    }
     let body = prepare_body(ctx, kind, vo_id, next.tree, content.body)?;
     // Content equal to the preceding tip's is stored once: the new version
     // reads the tip's rows (its own, or the ones it shares), and nothing of

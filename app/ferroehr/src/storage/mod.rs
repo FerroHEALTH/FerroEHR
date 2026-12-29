@@ -126,15 +126,15 @@ macro_rules! party_revisions_here {
 }
 
 /// The select-list item that reads, as `policy_revisions`, the policy and
-/// definition revisions through `clinical_door.policy_revisions()`, the one
-/// function of the clinical domain the party roles may run, where the two
+/// definition revisions through `clinical_door.policy_revisions`, the one
+/// relation of the clinical domain the party roles may read, where the two
 /// domains share a database (`clinical/0009`). One record, so a column of
 /// another type joins it as one more field. Only a party statement of a
 /// request that confirms its policy copies after it ran selects it
 /// (`policy_register::observed::reads_clinical_door`, #6320).
 macro_rules! policy_revisions {
     () => {
-        "(SELECT ROW(cr.policy, cr.definitions) FROM clinical_door.policy_revisions() cr) \
+        "(SELECT ROW(cr.policy, cr.definitions) FROM clinical_door.policy_revisions cr) \
          AS policy_revisions, "
     };
 }
@@ -360,3 +360,4 @@ pub mod template_repo;
 pub mod undone_merge;
 pub mod version_notice;
 pub mod version_repo;
+pub(crate) mod withdrawal_note;

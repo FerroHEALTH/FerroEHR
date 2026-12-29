@@ -729,9 +729,7 @@ where
 ///
 /// The object a write of this request committed leaves for its response
 /// ([`RequestAccess::wrote`]). `seen` is the revision of the EHR's settings row the read found beside
-/// the item. Always outside a request, and for an object of no EHR; a
-/// verdict judged on another revision admits nothing
-/// ([`RequestAccess::stale`]).
+/// the item. Any other object is judged as [`reads`] judges it.
 #[must_use]
 pub fn admits(ehr_id: Option<EhrId>, seen: &Revision, item: &Item<'_>) -> bool {
     match (current(), ehr_id) {
@@ -740,6 +738,19 @@ pub fn admits(ehr_id: Option<EhrId>, seen: &Revision, item: &Item<'_>) -> bool {
         (Some(access), Some(_)) if matches!(item, Item::Object(object) if access.written(object.vo_id)) => {
             true
         }
+        _ => reads(ehr_id, seen, item),
+    }
+}
+
+/// Whether the running request may read `item` of `ehr_id`, one of an object it
+/// has written itself among them.
+///
+/// `seen` is as [`admits`] takes it. Always outside a request, and for an object of
+/// no EHR; a verdict judged on another revision admits nothing
+/// ([`RequestAccess::stale`]).
+#[must_use]
+pub fn reads(ehr_id: Option<EhrId>, seen: &Revision, item: &Item<'_>) -> bool {
+    match (current(), ehr_id) {
         (Some(access), Some(ehr_id)) => {
             !access.stale(ehr_id, seen) && access.outcome(ehr_id, item) == Outcome::Admit
         }

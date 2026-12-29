@@ -181,6 +181,28 @@ impl FerroEhrService {
         Some(act)
     }
 
+    /// Writes `settings` again as the `EHR_ACCESS.settings` of `ehr_id`, after a
+    /// restore brought older ones back (#8361). `null` stands for none.
+    ///
+    /// # Errors
+    /// As [`Self::commit_ehr_access_settings`].
+    pub(in crate::service) async fn put_ehr_access_settings(
+        &self,
+        ehr_id: EhrId,
+        settings: Value,
+    ) -> Result<(), ServiceError> {
+        let (vo_id, tip, current) = self.current_ehr_access(ehr_id).await?;
+        let record = self.mark_record(EventActionCode::Update, ehr_id, None, SETTINGS);
+        let replacing = self.replace_ehr_access_settings(
+            ehr_id,
+            (vo_id, tip, current.canonical),
+            settings,
+            "EHR_ACCESS settings put in force again after a restore",
+        );
+        Box::pin(self.recorded_beside(record, replacing)).await?;
+        Ok(())
+    }
+
     /// Every version of an EHR's `EHR_ACCESS`, newest first, each as its
     /// version uid and its settings (`null` for none or a logical deletion):
     /// the controller's read of the person's choices and their history.

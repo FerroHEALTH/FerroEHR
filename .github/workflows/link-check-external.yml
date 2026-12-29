@@ -80,6 +80,9 @@ jobs:
       # PROBE FAILURE when it did not: the summary is the answer, and without one
       # there is nothing to report about any host. The exit codes themselves are
       # deliberately not read — the artifact is the evidence.
+      # A 403 is a host that is up and refuses the runner, as nen.nl and
+      # openehr.org do on some days (#7638, #8565), so a run whose errors are all
+      # 403 files nothing. Its summary still lists them.
       - name: Check external links
         id: lychee
         run: |
@@ -95,7 +98,12 @@ jobs:
           finding=0
           if [ "$status" -ne 0 ]; then
             if [ -s summary.md ]; then
-              finding=1
+              errors="$(grep -E '^\* \[' summary.md || true)"
+              if [ -z "$errors" ] || grep -qvE '^\* \[403\]' <<<"$errors"; then
+                finding=1
+              else
+                echo "::notice::every error is a 403: the hosts refuse the runner"
+              fi
             else
               echo "::error::lychee exited ${status} without writing a summary — the probe itself failed"
               exit 1
@@ -116,7 +124,8 @@ jobs:
             printf 'The weekly external link check found unreachable links.\n\n'
             printf 'This is a REPORT, not a gate: a transient host failure must never block a\n'
             printf 'pull request (#2287). Confirm each one by hand before changing a link —\n'
-            printf 'this check runs once a week and a host can simply have been down.\n\n'
+            printf 'this check runs once a week and a host can simply have been down.\n'
+            printf 'A 403 is a host that refuses the runner, not a dead link.\n\n'
             printf 'Run: %s\n\n' "$RUN_URL"
             cat summary.md
           } > body.md

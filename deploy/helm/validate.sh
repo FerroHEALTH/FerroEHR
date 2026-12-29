@@ -121,8 +121,9 @@ declare -a CASES=(
   "audit-categories:${CI_DIR}/audit-categories-values.yaml"
   "server-tls:${CI_DIR}/server-tls-values.yaml"
   # The user-facing production overlay ships INSIDE the chart (#3678), so it is
-  # rendered from there rather than from a ci/ copy that could drift from it.
-  "production:${CHART_DIR}/values-production.yaml"
+  # rendered from there rather than from a ci/ copy that could drift from it, with
+  # the one choice it leaves to the site.
+  "production:${CHART_DIR}/values-production.yaml,${CI_DIR}/production-values.yaml"
 )
 
 # ── Rendered-manifest structure check (awk; there is no Python in this repo) ───
@@ -691,6 +692,7 @@ refusal_registry_gate() {
     "deployment.yaml|server.tls.client_auth is|${tls}|--set config.server.tls.client_auth=required|config.server.tls.client_auth;optional"
     "ingress.yaml|ingress.backendTlsAnnotations is empty|${tls}|--set ingress.backendTlsAnnotations=null|ingress.backendTlsAnnotations;nginx.ingress.kubernetes.io/backend-protocol"
     "hpa.yaml|with every target utilisation at 0|${base}|--set autoscaling.enabled=true --set autoscaling.targetCPUUtilizationPercentage=0 --set autoscaling.targetMemoryUtilizationPercentage=0|autoscaling.targetCPUUtilizationPercentage;autoscaling.targetMemoryUtilizationPercentage"
+    "_helpers.tpl|recovery.journalExistingClaim is empty|${base}|--set config.deployment.profile=production|withdrawals_not_kept;config.deployment.accepts;recovery.keyExistingSecret"
     "_helpers.tpl|config.deployment.profile is unset, and the chart has no default|${base}|--set config.deployment.profile=null|config.deployment.profile;sandbox;production;values-production.yaml"
     "_helpers.tpl|refusing to render a secret into the ConfigMap|${base}|--set-string config.database.url=SENTINEL_PROBE|config.database.url;database.existingSecret"
     "_helpers.tpl|has no matching entry at config.auth.basic.users[]|${basic}|--set-string secrets.basicUserPasswordHashes.ghost=SENTINEL_PROBE|secrets.basicUserPasswordHashes.ghost"
@@ -731,6 +733,9 @@ refusal_registry_gate() {
     "_helpers.tpl|is not an issuer of config.auth.issuer|${bridge}|--set bridge.cdr.oauth.issuer=https://untrusted.example.org|config.auth.issuer;audience"
     "bridge.yaml|with an empty bridge.mappings.files|${bridge}|--set bridge.mappings.files=null|bridge.mappings.files;..data"
     "bridge.yaml|with an empty bridge.mappings.existingConfigMap|${bridge}|--set bridge.mappings.existingConfigMap=|bridge.mappings.existingConfigMap"
+    "_helpers.tpl|recovery.keyExistingSecret is empty|${base}|--set recovery.journalExistingClaim=journal --set config.recovery.keep_days=90|recovery.keyExistingSecret;openssl rand -base64 32"
+    "_helpers.tpl|config.recovery.keep_days is not|${base}|--set recovery.journalExistingClaim=journal --set recovery.keyExistingSecret=sealed|config.recovery.keep_days"
+    "_helpers.tpl|is mounted by more than one pod|${base}|--set recovery.journalExistingClaim=journal --set recovery.keyExistingSecret=sealed --set config.recovery.keep_days=90|recovery.journalShared=true;replicaCount=1;autoscaling.enabled=false;strategy.type=Recreate"
     "_helpers.tpl|service.tls.caExistingSecret is empty|${bridge}|--set config.server.tls.certificate_file=/tls.crt --set config.server.tls.key_file=/tls.key|FerroBRIDGE (bridge.enabled);service.tls.caExistingSecret;DNS SAN"
     "_helpers.tpl|service.tls.caExistingSecret is empty|${viewer}|--set config.server.tls.certificate_file=/tls.crt --set config.server.tls.key_file=/tls.key|the viewer (viewer.enabled);service.tls.caExistingSecret"
     "_helpers.tpl|service.tls.caExistingSecret is empty|${base}|--set config.server.tls.certificate_file=/tls.crt --set config.server.tls.key_file=/tls.key --set metrics.serviceMonitor.enabled=true|the ServiceMonitor scrape;service.tls.caExistingSecret"
@@ -996,7 +1001,7 @@ schema_gate() {
     "config.server.future_api_key=probe"
     "config.telemetry.otlp.endpoint=http://otel-collector:4317"
     "global.imageRegistry=registry.example.com"
-    "config.deployment.profile=production"
+    "config.deployment.profile=production,config.deployment.accepts={withdrawals_not_kept}"
   )
   local accepted=0
   for probe in "${acceptances[@]}"; do
@@ -1163,7 +1168,7 @@ toml_value() { # <toml> <section> <key>: the raw right-hand side, or nothing
 }
 production_overlay_gate() {
   bold "── production overlay: the separations it claims ────────"
-  local values="${CHART_DIR}/values-production.yaml" toml rendered missing=0
+  local values="${CHART_DIR}/values-production.yaml,${CI_DIR}/production-values.yaml" toml rendered missing=0
   local section key want got
   toml="$(rendered_toml "$values")"
   rendered="$(helm template "$RELEASE_NAME" "$CHART_DIR" -n "$NAMESPACE" -f "$values")"
@@ -1174,7 +1179,7 @@ production_overlay_gate() {
       || { red "  [${section}] ${key} renders '${got}', the overlay claims ${want:-the key absent}"; missing=1; }
   done <<'CLAIMS'
 deployment|profile|"production"
-deployment|accepts|["plaintext_listener", "merges_not_followed"]
+deployment|accepts|["plaintext_listener", "merges_not_followed", "withdrawals_not_kept"]
 database|migrations|"verify"
 audit|enabled|true
 authz.rbac|ehr_access_default|"restricted"
@@ -1334,10 +1339,11 @@ bridge_seal_generation_gate
 # carries `before-hook-creation` alone, and with serviceAccount.create=false the
 # Job runs under the operator's named account and no hook account renders.
 # (2) Under the production overlay every relocated domain's migrator reaches the
-# Job, which is what prepares that cluster.
+# Job, which is what prepares that cluster. (3) A migration that gave up on a
+# lock (exit 75) fails the Job at once, under a deadline longer than its wait.
 migration_job_gate() {
   bold "── migration Job: its account and the databases it prepares ─"
-  local values="${CHART_DIR}/values-production.yaml" rendered missing=0 domain
+  local values="${CHART_DIR}/values-production.yaml,${CI_DIR}/production-values.yaml" rendered missing=0 domain
   rendered="$(helm template "$RELEASE_NAME" "$CHART_DIR" -n "$NAMESPACE" -f "$values")"
   [[ "$(yq -r "select(.kind == \"ServiceAccount\" and .metadata.name == \"${RELEASE_NAME}-migrate\") | .metadata.annotations[\"helm.sh/hook-delete-policy\"]" <<<"$rendered")" == "before-hook-creation" ]] \
     || { red "  the hook ServiceAccount's delete policy is not before-hook-creation alone: a failed hook would delete it under a running Job"; missing=1; }
@@ -1357,6 +1363,10 @@ migration_job_gate() {
     || { red "  the serving pod mounts a migrator's Secret: ${shared}"; missing=1; }
   [[ "$(yq -r 'select(.kind == "Job") | .spec.template.spec.volumes[] | select(.name == "migrator-secret") | .projected.sources | length' <<<"$rendered")" -eq 3 ]] \
     || { red "  the Job's migrator volume does not project three Secrets (the shared migrator and two domain migrators)"; missing=1; }
+  [[ "$(yq -o=json -I=0 'select(.kind == "Job") | .spec.podFailurePolicy.rules[] | select(.action == "FailJob") | .onExitCodes' <<<"$rendered")" == '{"containerName":"migrate","operator":"In","values":[75]}' ]] \
+    || { red "  exit 75 does not fail the Job: a second pod waits as long for the same lock and is cut off without a reason"; missing=1; }
+  [[ "$(yq -r 'select(.kind == "Job") | .spec.activeDeadlineSeconds' <<<"$rendered")" -gt 330 ]] \
+    || { red "  activeDeadlineSeconds ends the Job before a blocked migration can say why"; missing=1; }
   # With every domain in one database the Job needs one login, and gets no other.
   [[ "$(helm template "$RELEASE_NAME" "$CHART_DIR" -n "$NAMESPACE" -f "${CI_DIR}/default-values.yaml" \
     | yq -o=json -I=0 'select(.kind == "Job")' \
@@ -1370,7 +1380,7 @@ migration_job_gate() {
   [[ "$(yq -r 'select(.kind == "Job") | .spec.template.spec.serviceAccountName' <<<"$rendered")" == "operator-account" ]] \
     || { red "  with serviceAccount.create=false the Job does not run under serviceAccount.name"; missing=1; }
   if [[ "$missing" -eq 0 ]]; then
-    echo "  the hook account survives a failed hook, an operator account is used when named, and the Job holds all four migrators"
+    echo "  the hook account survives a failed hook, an operator account is used when named, the Job holds all four migrators, and exit 75 fails it at once"
   else
     FAIL=1
   fi
@@ -1609,6 +1619,44 @@ server_issuer_ca_gate() {
   fi
 }
 server_issuer_ca_gate
+
+# The journal of withdrawals (#8361) is on the operator's own claim, never on the
+# database's volume, and only when one is named.
+recovery_gate() {
+  bold "── server: the journal of withdrawals ──────────────────"
+  local render wrong=0 want
+  local -a base=("$RELEASE_NAME" "$CHART_DIR" -n "$NAMESPACE" -f "${CI_DIR}/default-values.yaml" -s templates/deployment.yaml)
+  local -a journal=(--set recovery.journalExistingClaim=journal --set recovery.keyExistingSecret=sealed --set config.recovery.keep_days=90)
+  local -a one=(--set replicaCount=1 --set strategy.type=Recreate --set strategy.rollingUpdate=null)
+  render="$(helm template "${base[@]}" 2>&1)" || wrong=1
+  if grep -qiF journal <<<"$render"; then red "  no claim named: a journal still renders"; wrong=1; fi
+  # Two pods at once mount the claim in each of these, so each is refused alone.
+  for want in replicaCount=2 autoscaling.enabled=true strategy.type=RollingUpdate; do
+    if helm template "${base[@]}" "${journal[@]}" "${one[@]}" --set "$want" >/dev/null 2>&1; then
+      red "  ${want}: renders with a journal nobody said is shared"; wrong=1
+    fi
+  done
+  helm template "${base[@]}" "${journal[@]}" --set recovery.journalShared=true >/dev/null 2>&1 \
+    || { red "  a shared journal does not render under a rolling update"; wrong=1; }
+  if ! render="$(helm template "${base[@]}" "${journal[@]}" "${one[@]}" 2>&1)"; then
+    red "  the chart does not render with a journal:"; sed -n 1,4p <<<"$render"; FAIL=1; return
+  fi
+  want='journal|sealed|/var/lib/ferroehr-journal|/var/lib/ferroehr-journal|/etc/ferroehr-journal-key/journal-key'
+  # shellcheck disable=SC2016 # the variables are yq's
+  render="$(yq -r '.spec.template.spec as $pod | $pod.containers[0] as $server
+    | [($pod.volumes[] | select(.name == "journal") | .persistentVolumeClaim.claimName),
+       ($pod.volumes[] | select(.name == "journal-key") | .secret.secretName),
+       ($server.volumeMounts[] | select(.name == "journal") | .mountPath),
+       ($server.env[] | select(.name == "FERROEHR__RECOVERY__JOURNAL_DIR") | .value),
+       ($server.env[] | select(.name == "FERROEHR__RECOVERY__KEY_FILE") | .value)] | join("|")' <<<"$render")"
+  [[ "$render" == "$want" ]] || { red "  the journal renders '${render}', not ${want}"; wrong=1; }
+  if [[ "$wrong" -eq 0 ]]; then
+    echo "  server: the journal is on the named claim, under the named key, and only when one is named"
+  else
+    FAIL=1
+  fi
+}
+recovery_gate
 
 # The schema gate needs kubeconform (pinned in .tool-versions). Locally its
 # absence is a note; in CI it is a FAILURE, because the check once read nothing

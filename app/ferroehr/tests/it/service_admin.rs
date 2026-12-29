@@ -153,7 +153,10 @@ async fn admin_delete_all_deletes_present_and_skips_missing() {
     let b = seed_full_ehr(&svc).await;
 
     // A two-id list of existing EHRs deletes both.
-    let deleted = svc.admin_ehr_delete_all(&[a, b]).await.expect("delete all");
+    let deleted = svc
+        .admin_ehr_delete_all(Some(&[a, b]))
+        .await
+        .expect("delete all");
     assert_eq!(deleted, 2, "both existing EHRs deleted");
 
     // A list mixing one existing and one missing id deletes only the existing
@@ -161,7 +164,7 @@ async fn admin_delete_all_deletes_present_and_skips_missing() {
     let c = seed_full_ehr(&svc).await;
     let missing = EhrId(Uuid::now_v7());
     let deleted = svc
-        .admin_ehr_delete_all(&[c, missing])
+        .admin_ehr_delete_all(Some(&[c, missing]))
         .await
         .expect("delete all with a bogus id");
     assert_eq!(
@@ -175,34 +178,41 @@ async fn admin_delete_all_deletes_present_and_skips_missing() {
 /// EHRs"; `parameters/query/ehr_id_Admin.yaml`: `ehr_id` is an optional subset
 /// selector, so an absent or empty list denotes the full set).
 #[tokio::test]
-async fn admin_delete_all_with_empty_list_deletes_every_ehr() {
+async fn admin_delete_all_with_no_list_deletes_every_ehr() {
     let (_db, _pool, svc) = repository().await;
 
     seed_full_ehr(&svc).await;
     seed_full_ehr(&svc).await;
     seed_full_ehr(&svc).await;
 
-    // Empty selector → every seeded EHR deleted.
-    let deleted = svc
-        .admin_ehr_delete_all(&[])
+    // A list that names none deletes none.
+    let none = svc
+        .admin_ehr_delete_all(Some(&[]))
         .await
-        .expect("delete all (empty selector)");
-    assert_eq!(deleted, 3, "an empty list deletes ALL EHRs");
+        .expect("delete the EHRs of an empty list");
+    assert_eq!(none, 0, "an empty list names no EHR");
 
-    // Idempotent: a second empty delete now finds nothing.
+    // No list: every seeded EHR deleted.
+    let deleted = svc
+        .admin_ehr_delete_all(None)
+        .await
+        .expect("delete all (no list)");
+    assert_eq!(deleted, 3, "no list deletes ALL EHRs");
+
+    // Idempotent: a second delete of all now finds nothing.
     let again = svc
-        .admin_ehr_delete_all(&[])
+        .admin_ehr_delete_all(None)
         .await
         .expect("delete all again");
     assert_eq!(again, 0, "no EHRs remain after the all-delete");
 
-    // A freshly seeded EHR is again the whole set for an empty selector.
+    // A freshly seeded EHR is again the whole set where no list is given.
     seed_full_ehr(&svc).await;
     let after = svc
-        .admin_ehr_delete_all(&[])
+        .admin_ehr_delete_all(None)
         .await
         .expect("delete all after reseed");
-    assert_eq!(after, 1, "empty selector deletes the one remaining EHR");
+    assert_eq!(after, 1, "no list deletes the one remaining EHR");
 }
 
 // ─── Admin extensions: template + stored-query deletes (our own design) ───────

@@ -3,8 +3,8 @@
   "@id": "https://ferroehr.eu/vex/postgres-os-packages",
   "author": "Cadasto B.V.",
   "role": "vendor",
-  "timestamp": "2026-12-26T00:00:00Z",
-  "version": 31,
+  "timestamp": "2026-12-29T00:00:00Z",
+  "version": 33,
   "tooling": "hand-authored; see security/vex/README.md",
   "statements": [
     {
@@ -3315,6 +3315,60 @@
     },
     {
       "vulnerability": {
+        "name": "CVE-2026-147836"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libperl5.40"
+            },
+            {
+              "@id": "pkg:deb/debian/perl"
+            },
+            {
+              "@id": "pkg:deb/debian/perl-base"
+            },
+            {
+              "@id": "pkg:deb/debian/perl-modules-5.40"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Perl is in the image because postgresql-common's scripts need it. The only one that runs is pg_wrapper, which /usr/bin/psql names and which the upstream entrypoint reaches through PATH when it runs psql on the first start; it loads POSIX, PgCommon, IPC::Open3, Socket, Fcntl, Symbol, Carp, Exporter, Tie::Hash, constant, overloading, warnings and XSLoader, and then runs the psql program. PL/Perl is not installed (no plperl.so), and the server runs no Perl. The finding is in CPAN::Meta::YAML (/usr/share/perl/5.40.1/CPAN/Meta/YAML.pm from perl-modules-5.40, version 0.018), where two patterns of _load_array take quadratic time on a sequence entry with a long run of whitespace. Only the CPAN and test toolchain loads that module (CPAN, CPAN::Meta, Parse::CPAN::Meta and TAP::Harness); no postgresql-common script and no script in /usr/local/bin loads it, and nothing in the image parses YAML a client supplies. Debian fixes it in perl 5.44.0-4 in unstable and has no fixed package for trixie."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-147837"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libperl5.40"
+            },
+            {
+              "@id": "pkg:deb/debian/perl"
+            },
+            {
+              "@id": "pkg:deb/debian/perl-base"
+            },
+            {
+              "@id": "pkg:deb/debian/perl-modules-5.40"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Perl is in the image because postgresql-common's scripts need it. The only one that runs is pg_wrapper, which /usr/bin/psql names and which the upstream entrypoint reaches through PATH when it runs psql on the first start; it loads POSIX, PgCommon, IPC::Open3, Socket, Fcntl, Symbol, Carp, Exporter, Tie::Hash, constant, overloading, warnings and XSLoader, and then runs the psql program. PL/Perl is not installed (no plperl.so), and the server runs no Perl. The finding is in CPAN::Meta::YAML (/usr/share/perl/5.40.1/CPAN/Meta/YAML.pm from perl-modules-5.40, version 0.018), where the pattern for an unquoted mapping key backtracks far too long on a line with a long run of colons. Only the CPAN and test toolchain loads that module (CPAN, CPAN::Meta, Parse::CPAN::Meta and TAP::Harness); no postgresql-common script and no script in /usr/local/bin loads it, and nothing in the image parses YAML a client supplies. Debian fixes it in perl 5.44.0-4 in unstable and has no fixed package for trixie."
+    },
+    {
+      "vulnerability": {
         "name": "CVE-2026-148716"
       },
       "products": [
@@ -4407,6 +4461,24 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
       "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-137326: ICU4C through 79.1 has a use-after-free and a double free in the x11-compound-text converter, reached when an application opens a converter by a name an attacker controls and then calls ucnv_setSubstString() or clones the converter (trixie 76.1-4: unfixed). In the image built from main (sha256:f239174d1d4402d8baf6f2ad19a129cc98773b155f374a9d7534ee11444a9172, both architectures, read 2026-12-26) postgres is the only file outside the ICU libraries that names ucnv_open, and no file outside libicuuc names ucnv_setSubstString, ucnv_safeClone or ucnv_clone. PostgreSQL 19 (src/backend/utils/adt/pg_locale_icu.c) opens the one converter its fixed table gives for the encoding of the database (pg_enc2icu_tbl, src/common/encnames.c), which has no compound-text entry, and only converts text with it. No user names a converter and none is cloned, so the defective code never runs."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-158802"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/less"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-158802: less 669 before 715 multiplies the type number of an OSC sequence past the range of its integer in ansi_step2() (line.c), so an oversized number can wrap to one that LESSANSIOSCALLOW allows. trixie carries less 668-1, which the tracker lists as vulnerable with the note that the flaw may have come in with 669. It did: line.c of 668-1 as Debian ships it (sources.debian.org, read 2026-12-28) is upstream's v668 file byte for byte, and Debian's one patch touches main.c and opttbl.c. That file has no ansi_step2(), reads no OSC type number and knows only the fixed prefix of OSC 8; the parsing of a type number, with the overflow, first appears in v669. No process of the image starts less either (CVE-2026-145754)."
     }
   ]
 }

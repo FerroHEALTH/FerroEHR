@@ -27,6 +27,7 @@ use openehr_am::v2_4::aom2::constraint_model::c_complex_object::{
 use openehr_am::v2_4::aom2::constraint_model::c_object::CObject;
 use openehr_am::v2_4::aom2::constraint_model::sibling_order::SiblingOrder;
 use openehr_am::v2_4::aom2::terminology::archetype_terminology::ArchetypeTerminology;
+use openehr_base::language::in_language;
 use openehr_base::prelude::MultiplicityInterval;
 use openehr_lang::nesting::{MAX_NESTING_DEPTH, Nesting};
 
@@ -608,16 +609,17 @@ fn merge_terminology(
     // The flat form has "those languages available in both the flat parent [...] and
     // the new specialisation" (`master09.07`).
     // NOTE: ADL2 §9.07 requires one common language: a child without one (VALC), or without a term, keeps the parent's.
-    let shared = |lang: &String| child.term_definitions.contains_key(lang);
-    if flat.term_definitions.keys().any(shared) {
-        flat.term_definitions.retain(|lang, _| shared(lang));
-    }
-    for (lang, cmap) in &child.term_definitions {
-        if let Some(pmap) = flat.term_definitions.get_mut(lang) {
-            for (code, term) in cmap {
-                pmap.insert(code.clone(), term.clone());
-            }
-        }
+    let shared: BTreeMap<_, _> = child
+        .term_definitions
+        .iter()
+        .filter_map(|(lang, own)| {
+            let mut terms = in_language(&parent.term_definitions, lang)?.clone();
+            terms.extend(own.iter().map(|(code, term)| (code.clone(), term.clone())));
+            Some((lang.clone(), terms))
+        })
+        .collect();
+    if !shared.is_empty() {
+        flat.term_definitions = shared;
     }
 
     // value_sets: union by id, child replaces the same id.

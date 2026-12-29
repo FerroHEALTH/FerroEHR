@@ -136,7 +136,7 @@ impl FerroEhrService {
         Ok(())
     }
 
-    /// Physically delete a set of EHRs, each with the full erasure reach of
+    /// Physically delete the EHRs `ehr_ids` names, or every EHR for `None`, each with the full erasure reach of
     /// [`Self::admin_ehr_delete`]. Missing ids are skipped (idempotent bulk delete);
     /// the count of EHRs actually deleted is returned.
     ///
@@ -150,16 +150,16 @@ impl FerroEhrService {
     /// # Errors
     /// - `exception` — a database fault while deleting.
     /// - `service_overloaded` — the record of a removed EHR could not be written; its chunk is already committed.
-    pub async fn admin_ehr_delete_all(&self, ehr_ids: &[EhrId]) -> Result<u64, ServiceError> {
+    pub async fn admin_ehr_delete_all(
+        &self,
+        ehr_ids: Option<&[EhrId]>,
+    ) -> Result<u64, ServiceError> {
         // Chunking bounds each transaction's lock/WAL footprint on a
         // full-store wipe.
         const CHUNK: usize = 128;
-        // An empty selector = the full EHR set (see `admin_ehr_delete_all`); a
-        // non-empty selector deletes exactly the named EHRs.
-        let targets: Vec<EhrId> = if ehr_ids.is_empty() {
-            erasure::all_ehr_ids(&self.pool).await?
-        } else {
-            ehr_ids.to_vec()
+        let targets: Vec<EhrId> = match ehr_ids {
+            Some(named) => named.to_vec(),
+            None => erasure::all_ehr_ids(&self.pool).await?,
         };
         // Set statements per chunk, not a per-EHR transaction loop; a missing
         // id deletes zero rows, and `DELETE … RETURNING id` counts the EHRs

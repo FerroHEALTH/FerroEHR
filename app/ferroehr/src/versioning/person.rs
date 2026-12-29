@@ -19,7 +19,7 @@ use sqlx::PgConnection;
 use crate::error::ServiceError;
 use crate::ids::VoId;
 use crate::versioning::Kind;
-use crate::versioning::object_version_id::TreeId;
+use crate::versioning::change::Preceding;
 
 /// Refuses a COMPOSITION a person commits whose composer is someone else.
 ///
@@ -63,11 +63,11 @@ pub(crate) fn refuse_composing_for_others(kind: Kind, body: &Body) -> Result<(),
 /// [`ServiceError::Restricted`] (`403`) when a person or their representative
 /// changes a version whose committer is neither `PARTY_SELF` nor
 /// `PARTY_RELATED`; the storage error of the committer read.
-pub(crate) async fn refuse_altering_others(
+pub(super) async fn refuse_altering_others(
     tx: &mut PgConnection,
     kind: Kind,
     vo_id: VoId,
-    preceding: TreeId,
+    preceding: &Preceding,
 ) -> Result<(), ServiceError> {
     // NOTE: EHDS Art. 5 and Art. 8, an EHR_ACCESS holds the person's own access
     // choices, whose writers the gate-keeper rule decides (service::ehr::access_rule).
@@ -75,7 +75,7 @@ pub(crate) async fn refuse_altering_others(
         return Ok(());
     }
     let (committer, named) =
-        crate::storage::version_repo::placement::committer_of(tx, vo_id, preceding.columns())
+        crate::storage::version_repo::placement::committer_of(tx, vo_id, preceding.sys_version)
             .await?
             .unwrap_or_default();
     let inserted = if kind.is_demographic() {
@@ -88,8 +88,9 @@ pub(crate) async fn refuse_altering_others(
         return Ok(());
     }
     Err(ServiceError::not_permitted(format!(
-        "version {preceding} of {} {vo_id} was not inserted by the person, who may not \
+        "version {} of {} {vo_id} was not inserted by the person, who may not \
          alter data a health professional inserted (EHDS Art. 5)",
+        preceding.tree,
         kind.as_str()
     )))
 }

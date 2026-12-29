@@ -20,6 +20,7 @@
 use openehr_base::prelude::{HierObjectId, ObjectId, PartyRef, TerminologyId};
 use openehr_rm::draft::access_control::terminology::{CareRelationship, Term};
 use openehr_rm::prelude::{CodePhrase, DvCodedText, DvIdentifier, DvUri, DvUriData};
+use openehr_sdt::flat::build::BuildOptions;
 use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateCodedValue, WebTemplateNode};
 use serde_json::{Map, Value};
 
@@ -450,7 +451,7 @@ fn new_party(wt: &WebTemplate) -> Value {
                 template_id: Some(openehr_base::prelude::TemplateId {
                     value: wt.template_id.clone(),
                 }),
-                rm_version: "1.1.0".to_owned(),
+                rm_version: BuildOptions::for_template(wt).rm_version.to_owned(),
             }),
         );
     }

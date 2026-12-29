@@ -289,12 +289,30 @@ fn empty_first_history_events(v: &mut Value) -> bool {
     }
 }
 
-/// A HISTORY carrying `events: []` is a body the ITS-JSON schema refuses
-/// (`ITS-JSON/components/RM/Release-1.1.0/Data_structures/HISTORY.json`:
-/// `events` has `minItems: 1`; ITS-REST `overview/Resources.md` §JSON Format),
-/// so the commit is `400` and the EHR holds no composition.
+/// Put a `summary` beside the empty `events` of the first HISTORY in `v`.
+fn summarise_first_empty_history(v: &mut Value) -> bool {
+    match v {
+        Value::Object(map) => {
+            if map.get("events") == Some(&json!([])) {
+                map.insert(
+                    "summary".to_owned(),
+                    json!({ "_type": "ITEM_TREE", "archetype_node_id": "at0077",
+                        "name": { "_type": "DV_TEXT", "value": "Summary" } }),
+                );
+                return true;
+            }
+            map.values_mut().any(summarise_first_empty_history)
+        }
+        Value::Array(items) => items.iter_mut().any(summarise_first_empty_history),
+        _ => false,
+    }
+}
+
+/// RM `data_structures` `history.adoc`, `Events_valid`: a HISTORY has an event or
+/// a `summary`. One with `events: []` and no `summary` breaks it, so the commit
+/// is `422` and the EHR holds no composition.
 #[tokio::test]
-async fn a_history_with_an_empty_events_array_is_400() {
+async fn a_history_with_neither_an_event_nor_a_summary_is_422() {
     let (_pg, app, ehr_id) = app_with_template().await;
     let mut broken = ips_canonical_composition();
     assert!(
@@ -304,12 +322,13 @@ async fn a_history_with_an_empty_events_array_is_400() {
     let (status, _h, body) = send(
         &app,
         common::req("POST", format!("{BASE}/ehr/{ehr_id}/composition"))
+            .prefer_representation()
             .json(broken.to_string())
             .build(),
     )
     .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    assert!(body.contains("events"), "names the member: {body}");
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert!(body.contains("Events_valid"), "names the rule: {body}");
 
     let query = json!({
         "q": format!(
@@ -326,6 +345,22 @@ async fn a_history_with_an_empty_events_array_is_400() {
     assert_eq!(status, StatusCode::OK, "{body}");
     let result: Value = serde_json::from_str(&body).expect("a result set");
     assert_eq!(result["rows"], json!([]), "nothing committed: {body}");
+}
+
+/// The same HISTORY with a `summary` satisfies `Events_valid`, so the refusal
+/// of the commit, if any, is no longer that rule's.
+#[test]
+fn a_summary_makes_a_history_without_an_event_valid() {
+    let mut composition = ips_canonical_composition();
+    assert!(empty_first_history_events(&mut composition));
+    let broken = |composition: &Value| {
+        openehr_sdt::rm_instance::validate_rm_and_terminology(composition, "COMPOSITION")
+            .iter()
+            .any(|found| found.message.contains("Events_valid"))
+    };
+    assert!(broken(&composition));
+    assert!(summarise_first_empty_history(&mut composition));
+    assert!(!broken(&composition));
 }
 
 /// A SECTION named `name`, holding `items`.

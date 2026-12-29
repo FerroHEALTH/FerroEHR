@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: openEHR Foundation
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! **ITS-REST** — the openEHR REST API contract (ITS-REST 1.1.0).
+//! **ITS-REST** — the openEHR REST API contract (ITS-REST 1.2.0).
 //!
 //! The transport DTOs, the per-operation param structs and response headers
 //! structs, a server half and a client half per API group, and a route table

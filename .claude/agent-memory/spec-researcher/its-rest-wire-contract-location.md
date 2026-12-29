@@ -7,7 +7,7 @@ metadata:
 
 # ITS-REST 1.1.0 wire-contract location map
 
-Root: `docs/specs/openehr/ITS-REST/` (Release-1.1.0 @ 24058992d).
+Root: `docs/specs/openehr/ITS-REST/` (the development master past Release-1.1.0; the pin is in docs/VERSIONS.md).
 
 **Normative prose (Markdown, not adoc)** lives in
 `specifications/docs/`:
@@ -105,7 +105,7 @@ tags exist too but Demographic API is DEVELOPMENT-status.
   codegen/html/validation, mirrored at `crates/openehr-its/vendor/rest-oas/`)
   AND in all 7 source `specifications/*.openapi.yaml`. The repository grant is
   different: `docs/specs/openehr/ITS-REST/LICENSE` is the unmodified
-  **Apache-2.0** boilerplate (201 lines, verbatim @ 24058992d). The spec's own
+  **Apache-2.0** boilerplate (201 lines, verbatim). The spec's own
   licence table — `specifications/docs/overview/Description.md` L18-20 (also
   embedded in the overview bundles' `description`) — declares the same
   CC-BY-ND-3.0, so the ND claim is deliberate document practice, not a stray

@@ -11,6 +11,8 @@
 //! `AM/docs/UML/classes/org.openehr.am.aom2.adl_code_definitions.adoc`
 //! §Constants (the `at`/`id`/`ac` leaders and the `.` separator).
 
+use openehr_base::language::in_language;
+
 use crate::v2_4::aom2::definitions::adl_code_definitions::AdlCodeDefinitionsData;
 use crate::v2_4::aom2::terminology::archetype_term::ArchetypeTerm;
 use crate::v2_4::aom2::terminology::archetype_terminology::ArchetypeTerminology;
@@ -94,7 +96,7 @@ impl ArchetypeTerminology {
     /// language codes".
     #[must_use]
     pub fn has_language(&self, a_lang: &str) -> bool {
-        self.term_definitions.contains_key(a_lang)
+        in_language(&self.term_definitions, a_lang).is_some()
     }
 
     /// Returns the languages this terminology's terms are available in.
@@ -155,7 +157,7 @@ impl ArchetypeTerminology {
     /// a_code)`; an undefined pair yields `None` rather than a panic.
     #[must_use]
     pub fn term_definition(&self, a_lang: &str, a_code: &str) -> Option<&ArchetypeTerm> {
-        self.term_definitions.get(a_lang)?.get(a_code)
+        in_language(&self.term_definitions, a_lang)?.get(a_code)
     }
 
     /// Returns the binding of `a_code` in `a_terminology`, if bound.

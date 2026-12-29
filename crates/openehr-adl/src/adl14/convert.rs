@@ -23,6 +23,7 @@ use openehr_am::v2_4::aom2::definitions::adl_code_definitions::AdlCodeDefinition
 use openehr_am::v2_4::aom2::terminology::archetype_term::ArchetypeTerm;
 use openehr_am::v2_4::aom2::terminology::archetype_terminology::ArchetypeTerminology;
 use openehr_am::v2_4::aom2::terminology::value_set::ValueSet;
+use openehr_base::language::in_language;
 
 use crate::adl14::code_shift::{first_num, highest_ac_number, recode};
 use crate::adl14::log::ConversionLog;
@@ -413,16 +414,15 @@ impl<'a> Converter<'a> {
         &mut self,
         old: &ArchetypeTerminology,
     ) -> BTreeMap<String, BTreeMap<String, ArchetypeTerm>> {
-        let internal_nodes: std::collections::BTreeSet<String> = old
-            .term_definitions
-            .get(&old.original_language)
-            .into_iter()
-            .flatten()
-            .filter(|(code, term)| {
-                self.node_map.contains_key(*code) && term.description.trim() == "@ internal @"
-            })
-            .map(|(code, _)| code.clone())
-            .collect();
+        let internal_nodes: std::collections::BTreeSet<String> =
+            in_language(&old.term_definitions, &old.original_language)
+                .into_iter()
+                .flatten()
+                .filter(|(code, term)| {
+                    self.node_map.contains_key(*code) && term.description.trim() == "@ internal @"
+                })
+                .map(|(code, _)| code.clone())
+                .collect();
 
         let mut term_definitions: BTreeMap<String, BTreeMap<String, ArchetypeTerm>> =
             BTreeMap::new();
