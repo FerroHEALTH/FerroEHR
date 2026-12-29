@@ -553,7 +553,7 @@ pg_dump --dbname="$AUDIT_DSN" --format=custom --no-owner \
   --file=/backups/audit/audit-$(date -u +%Y%m%dT%H%M%SZ).dump
 ```
 
-`clinical_door` and `party_door` hold the functions one domain may call in the other, and
+`clinical_door` and `party_door` hold the functions and the one view one domain may use of the other, and
 no data. The server does not start without them, so each goes with its own domain.
 
 Which EHR belongs to which subject is the EHR's own `EHR_STATUS.subject`, so
@@ -787,7 +787,7 @@ filed under search tokens of another record.
 
 The dump commands of 6.0.0-rc16 and earlier leave two schemas out, `clinical_door`
 and `party_door`, and FerroEHR does not start on a database without them. **The
-data of such a dump is whole:** the two hold functions and no rows. `pg_restore
+data of such a dump is whole:** the two hold no rows. `pg_restore
 --list` on a dump shows whether it names them.
 
 With FerroEHR 6.0.0-rc17 or later, restore as above, and run this between steps 2

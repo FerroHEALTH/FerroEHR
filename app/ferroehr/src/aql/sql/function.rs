@@ -66,10 +66,11 @@ const fn kind(coercion: Coercion) -> &'static str {
 }
 
 /// The number `value` as an `int4`, one past its range as the nearest bound,
-/// which means the same to `substr` and `round`.
+/// which means the same to `substr` and `round`, and `NULL` for one that is no
+/// Integer, which QUERY master03 §SUBSTRING and §ROUND take alone.
 fn bounded_int4(value: Expr) -> Expr {
     Expr::cust_with_exprs(
-        "CASE WHEN $1 > 2147483647 THEN 2147483647 \
+        "CASE WHEN mod(($1)::numeric, 1) <> 0 THEN NULL WHEN $1 > 2147483647 THEN 2147483647 \
          WHEN $1 < -2147483647 THEN -2147483647 ELSE ($1)::int4 END",
         [value],
     )
@@ -122,8 +123,8 @@ impl Builder<'_> {
     /// function's declared signature (string args extract as text, numeric args
     /// through the magnitude coercion).
     ///
-    /// An argument no result is defined for, a divisor of 0 or a length below
-    /// 0, gives `NULL`, no value, so one stored row never fails the statement
+    /// An argument no result is defined for, a divisor of 0, a position below
+    /// 1, a length below 0 or a fraction where an Integer stands, gives `NULL`, no value, so one stored row never fails the statement
     /// of every other: the text is silent, our own design.
     ///
     /// # Errors
@@ -144,11 +145,11 @@ impl Builder<'_> {
             // omitted length extracts to end-of-string (PG substr matches).
             BuiltinFunction::String(StringFunction::Substring) => match args.len() {
                 2 => Expr::cust_with_exprs(
-                    "substr($1, $2)",
+                    "CASE WHEN $2 >= 1 THEN substr($1, $2) END",
                     [text(self, 0)?, bounded_int4(num(self, 1)?)],
                 ),
                 _ => Expr::cust_with_exprs(
-                    "CASE WHEN $3 >= 0 THEN substr($1, $2, $3) END",
+                    "CASE WHEN $2 >= 1 AND $3 >= 0 THEN substr($1, $2, $3) END",
                     [
                         text(self, 0)?,
                         bounded_int4(num(self, 1)?),

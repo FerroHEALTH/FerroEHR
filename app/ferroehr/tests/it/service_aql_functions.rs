@@ -59,6 +59,19 @@ async fn a_function_without_a_result_gives_no_value() {
     )
     .await;
     assert_eq!(rows, [json!([null, null, "P", 0, "n2", 2])]);
+    // A position starts at 1, and a position, a length and a number of decimals are Integers
+    // (QUERY master03 §SUBSTRING, §ROUND).
+    let rows = queried(
+        &svc,
+        ehr,
+        &format!(
+            "SELECT SUBSTRING(c/name/value, 0), SUBSTRING(c/name/value, -1, 2), \
+             SUBSTRING(c/name/value, 1.5), SUBSTRING(c/name/value, 1, 0.5), \
+             ROUND({ITEM}/magnitude, 0.5), SUBSTRING(c/name/value, 2.0, 1) {FROM}"
+        ),
+    )
+    .await;
+    assert_eq!(rows, [json!([null, null, null, null, null, "P"])]);
 }
 
 /// A function compares as a literal of the value it gives does, on either

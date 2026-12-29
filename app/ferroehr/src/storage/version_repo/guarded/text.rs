@@ -48,7 +48,7 @@ enum Lead {
 /// The CTE `p` of a party statement's policy and definition revisions, read
 /// through the clinical door (#6252).
 const DOOR_REVISIONS: &str =
-    ", p AS (SELECT cr.policy, cr.definitions FROM clinical_door.policy_revisions() cr)";
+    ", p AS (SELECT cr.policy, cr.definitions FROM clinical_door.policy_revisions cr)";
 
 /// Writes to `sql` the leading CTEs of a guarded statement in EHR `ehr`
 /// per `lead`, and returns its EHR requirement, whether it reads the

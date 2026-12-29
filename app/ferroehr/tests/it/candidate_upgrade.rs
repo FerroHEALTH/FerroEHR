@@ -19,17 +19,18 @@ const RC16: i64 = 23;
 ///
 /// Without its door the store is the one a dump of the candidate restores.
 const ADDED_SINCE: &[&[&str]] = &[
+    &[
+        "ALTER TABLE clinical.ehr_deletion DROP COLUMN journaled",
+        "DROP FUNCTION clinical.withdrawal_noted() CASCADE",
+        "DROP TABLE clinical.withdrawal, clinical.withdrawal_head, clinical.withdrawal_note",
+    ],
+    &["DROP VIEW clinical_door.policy_revisions"],
     &["DELETE FROM clinical.version_without_template"],
     &[
         "ALTER TABLE clinical.template_ref DROP COLUMN provisioned",
         "DROP TRIGGER version_template_unnamed ON clinical.version",
         "DROP FUNCTION clinical.version_template_unnamed()",
         "DROP TABLE clinical.version_without_template",
-    ],
-    &[
-        "ALTER TABLE clinical.ehr_deletion DROP COLUMN journaled",
-        "DROP FUNCTION clinical.withdrawal_noted() CASCADE",
-        "DROP TABLE clinical.withdrawal, clinical.withdrawal_head, clinical.withdrawal_note",
     ],
     &[
         "DROP VIEW clinical.commit_audit",

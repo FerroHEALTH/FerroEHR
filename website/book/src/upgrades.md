@@ -124,7 +124,7 @@ How to move a running deployment to a new release, and how long a release is sup
   [journal of withdrawals](database-operations.md#with-a-journal-of-withdrawals) on another
   disk, or add `withdrawals_not_kept` to `deployment.accepts` to run as before. `ferroehr
   config check` of the new release reads the table before you switch. The clinical migration
-  `0036` and the party migration `0034` add empty tables, some triggers and a column with a
+  `0037` and the party migration `0034` add empty tables, some triggers and a column with a
   constant, drop an index of the party store that nothing reads, and rewrite no row.
   They hold back commits for a moment, and reads go on.
 
@@ -138,6 +138,39 @@ How to move a running deployment to a new release, and how long a release is sup
   The Helm overlay `values-production.yaml` does not decide this for you: the chart renders under
   `production` once your values name `recovery.journalExistingClaim`, or `withdrawals_not_kept`
   in `config.deployment.accepts`.
+- **Some writes and queries that were taken are refused after v6.0.0-rc19.** Nothing stored
+  changes: every version reads, exports and imports as before. Check what your
+  applications send:
+  - a member of a CONTRIBUTION that updates a COMPOSITION and holds the `uid` of another
+    one. Send the `uid` you read, or none.
+  - a `change_type` or `lifecycle_state` with an empty text, and a `change_type` code
+    with spaces around it. Send the code and its text.
+  - an attestation whose `reason` or `description` is empty, whose coded `reason` is not
+    of the openEHR terminology, or whose `attested_view` or `items` breaks the rules of
+    its class. The answer names the rule: correct that part, or leave `description`,
+    `attested_view` or `items` out.
+  - an empty `description` in a commit audit. Leave it out.
+  - an empty `openehr-ehr-id` header, or `ehr_id` as a member of a query body. Give the
+    id in the header or as the query parameter. An `ehr_id` (or `$ehr_id`) in
+    `query_parameters` that the query does not read as `$ehr_id` is refused as well: send it
+    as the query parameter `ehr_id` or in the header. So is a cohort query that names one EHR.
+  - two `openehr-template-id` headers that name different templates, the older
+    `openEHR-TEMPLATE_ID` included.
+  - a `query_type` with a version that is no version, such as `AQL::`. Send `AQL` or `AQL::1`.
+  - a URL parameter that is not percent-encoded UTF-8, or that has a value and no name.
+  - an AQL comparison of a date-time with a day or an hour that does not exist, such as
+    `'2026-02-30'` or `'2026-06-01T24:30'`. It kept no row before. Send a day and a time that exist.
+  - a query parameter given twice in one body, as `x` and as `$x`. Send it once.
+
+  One answer changes with no refusal: `SUBSTRING` with a position below 1, and `SUBSTRING`
+  or `ROUND` with a fraction where AQL takes an Integer, answer `null`. Send an Integer, and
+  a position from 1.
+- **The way back over the view of the policy revisions.** The clinical migration `0036`
+  adds the view `clinical_door.policy_revisions` and changes no row. To go back to the
+  release before, restore the backup you took before the upgrade. Where `0036` is the only
+  migration that ran since, this undoes it instead: `DROP VIEW
+  clinical_door.policy_revisions`, and `DELETE FROM clinical._sqlx_migrations WHERE
+  version = 36`.
 - **A bulk delete names its EHRs, or none.** `DELETE {base}/admin/ehr/all` answers `400`
   to a blank entry in `ehr_id`, a trailing comma included, and to any other query
   parameter. Leave `ehr_id` out to delete every EHR.
