@@ -118,7 +118,7 @@ How to move a running deployment to a new release, and how long a release is sup
   Move all replicas together. One of v6.0.0-rc18 keeps the code alone and serves
   the English word for a new commit too. With signing on it refuses to read a
   signed version that carries another text, since the signature covers that text.
-- **Some writes and queries that were taken are refused after v6.0.0-rc18.** Nothing stored
+- **Some writes and queries that were taken are refused after v6.0.0-rc19.** Nothing stored
   changes: every version reads, exports and imports as before. Check what your
   applications send:
   - a member of a CONTRIBUTION that updates a COMPOSITION and holds the `uid` of another

@@ -178,7 +178,7 @@ async fn admin_delete_all_deletes_present_and_skips_missing() {
 /// EHRs"; `parameters/query/ehr_id_Admin.yaml`: `ehr_id` is an optional subset
 /// selector, so an absent or empty list denotes the full set).
 #[tokio::test]
-async fn admin_delete_all_with_empty_list_deletes_every_ehr() {
+async fn admin_delete_all_with_no_list_deletes_every_ehr() {
     let (_db, _pool, svc) = repository().await;
 
     seed_full_ehr(&svc).await;
