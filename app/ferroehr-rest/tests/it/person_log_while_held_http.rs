@@ -28,9 +28,10 @@ const BY_HAND: &str = r#"{"enabled": true, "categories": [], "max_delay": "72h"}
 /// The two who read the log for the person.
 const READERS: [&str; 2] = [BASIC_CHILD, BASIC_PARENT];
 
-/// A CONTRIBUTION of two compositions, whose committer the server fills.
-pub(crate) fn two_compositions() -> Value {
-    let caller = json!({ "_type": "PARTY_IDENTIFIED" });
+/// A CONTRIBUTION of two compositions that the login `user` of `issuer` commits.
+pub(crate) fn two_compositions(issuer: &str, user: &str) -> Value {
+    let caller = json!({ "_type": "PARTY_IDENTIFIED",
+        "identifiers": [{ "_type": "DV_IDENTIFIER", "issuer": issuer, "id": user }] });
     let mut member = creation(&summary(None));
     member["commit_audit"]["committer"] = caller.clone();
     let mut audit = audit("249", "creation");
@@ -44,7 +45,7 @@ async fn two_in_one(fx: &Fixture) -> (String, [String; 2]) {
     let request = common::req("POST", format!("{BASE}/ehr/{}/contribution", fx.ehr))
         .auth(&root())
         .accept("application/json")
-        .json(two_compositions().to_string())
+        .json(two_compositions(fx.svc.basic_issuer(), "root").to_string())
         .build();
     let (status, headers, body) = common::send(&fx.app, request).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
@@ -85,6 +86,23 @@ async fn naming_it(fx: &Fixture, user: &str, id: &str) -> Vec<Value> {
         .collect()
 }
 
+/// The entries that name `id` as the administrator reads them, once the log holds
+/// `expected` of them.
+async fn controllers(fx: &Fixture, id: &str, expected: usize) -> Vec<Value> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        let found = naming_it(fx, "root", id).await;
+        if found.len() >= expected {
+            return found;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "{expected} entries of {id}: {found:?}"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+}
+
 /// The entries of the log of the record, as `user` reads it, that record a change.
 async fn changes(fx: &Fixture, user: &str) -> Vec<Value> {
     let page = log(fx, &common::basic_credential(user), None).await;
@@ -108,6 +126,7 @@ async fn the_entry_of_a_contribution_with_an_open_document_never_changes() {
         let (status, body) = asked(&fx, &uri, user).await;
         assert_eq!(status, StatusCode::OK, "{user}: {body}");
     }
+    controllers(&fx, &id, 4).await;
     let mut before = Vec::new();
     for user in READERS {
         let shown = naming_it(&fx, user, &id).await;
@@ -214,12 +233,11 @@ async fn an_act_on_a_held_composition_waits_with_it() {
     let (status, answer) = common::send_body(&fx.app, request).await;
     assert_eq!(status, StatusCode::PRECONDITION_FAILED, "{answer}");
 
-    let acts = naming_it(&fx, "root", &vo).await;
-    let failed = |entry: &&Value| entry["outcome"]["result"]["value"] != json!("granted");
-    assert_eq!(acts.iter().filter(failed).count(), 1, "{acts:?}");
     // The commit, the hold, three changes of the tags and their read, and the update that
     // failed.
-    assert!(acts.len() >= 7, "{acts:?}");
+    let acts = controllers(&fx, &vo, 7).await;
+    let failed = |entry: &&Value| entry["outcome"]["result"]["value"] != json!("granted");
+    assert_eq!(acts.iter().filter(failed).count(), 1, "{acts:?}");
     for (user, quiet) in READERS.into_iter().zip(&quiet) {
         assert!(naming_it(&fx, user, &vo).await.is_empty(), "{user}");
         assert_eq!(changes(&fx, user).await, *quiet, "{user}");
@@ -232,9 +250,10 @@ async fn an_act_on_a_held_composition_waits_with_it() {
     let empty = ("application/json", String::new());
     let (status, answer) = sent(&fx, ("POST", &release), "root", None, empty).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{answer}");
+    let released = controllers(&fx, &vo, acts.len() + 2).await;
     for user in READERS {
         let shown = naming_it(&fx, user, &vo).await;
-        assert!(shown.len() > acts.len(), "{user}: {shown:?}");
+        assert_eq!(shown.len(), released.len(), "{user}: {shown:?}");
     }
     mark(&fx, &vo, true).await;
     for (user, quiet) in READERS.into_iter().zip(&quiet) {
@@ -287,8 +306,7 @@ async fn a_read_of_the_register_of_holds_is_the_controllers_to_read() {
         }
         let (status, body) = asked(&fx, &register, "root").await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        let expected = if held { 2 } else { 1 };
-        assert_eq!(naming_it(&fx, "root", read).await.len(), expected);
+        controllers(&fx, read, if held { 2 } else { 1 }).await;
         for user in READERS {
             assert!(naming_it(&fx, user, read).await.is_empty(), "{user}");
         }

@@ -411,7 +411,8 @@ async fn the_record_of_a_contribution_with_an_open_document_never_changes() {
     let (_db, pool, app) = Box::pin(app()).await;
     let ehr = ehr(&app).await;
     let uri = format!("{BASE}/ehr/{ehr}/contribution");
-    let json = Some(("application/json", two_compositions().to_string()));
+    let set = two_compositions(&common::api_config(true).api.system_id(), "dr");
+    let json = Some(("application/json", set.to_string()));
     let (status, body) = send(&app, "POST", &uri, json).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let (id, members): (String, Vec<String>) = sqlx::query_as(
@@ -466,8 +467,7 @@ async fn no_act_during_a_hold_is_told_to_the_person() {
     let release_op = "composition_access_delay_update";
     let told = [release_op, "composition_tags_update", "access-delay"];
     for act in told {
-        let controller = about(&app, "root", act).await;
-        assert!(!controller.is_empty(), "the controller reads {act}");
+        told_to_the_controller(&app, act).await;
         assert_eq!(about(&app, "portal", act).await, Vec::<String>::new());
     }
     for act in [release_op, "composition_tags_update"] {
@@ -492,6 +492,18 @@ async fn no_act_during_a_hold_is_told_to_the_person() {
         );
     }
     assert_eq!(about(&app, "portal", &vo).await, Vec::<String>::new());
+}
+
+/// Waits until a record that says `text` is in the controller's trail.
+async fn told_to_the_controller(app: &Router, text: &str) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while about(app, "root", text).await.is_empty() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the controller reads {text}"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
 }
 
 /// The records that say `text` in the trail as `user` reads it, each as text.
