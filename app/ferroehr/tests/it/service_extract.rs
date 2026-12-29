@@ -465,7 +465,10 @@ async fn criteria_select_from_a_non_queryable_ehr() {
 async fn an_empty_list_of_what_to_include_is_refused() {
     let (_db, svc) = crate::fixtures::service().await;
     let (ehr, status_vo) = seed_extract_ehr(&svc).await;
-    let plain = openehr_its::json::to_canonical_value(&criteria_spec(&ehr.to_string(), &json!([])));
+    let mut plain =
+        openehr_its::json::to_canonical_value(&criteria_spec(&ehr.to_string(), &json!([])));
+    // The canonical form leaves an empty list out, and a sender may write one.
+    plain["criteria"] = json!([]);
     let whole = |mut spec: Value| {
         spec.as_object_mut()
             .expect("an EXTRACT_SPEC")

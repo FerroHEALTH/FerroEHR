@@ -449,13 +449,12 @@ pub(super) fn aggregate_over_items(
             // NOTE: QUERY master03 §COUNT does not define value equality for DISTINCT;
             // ours is jsonb equality (numbers by value, so 120 and 120.0 are one).
             let mut sub = items.clone();
-            sub.and_where(item.clone().is_not_null());
             sub.expr(Expr::cust_with_exprs(
                 "COALESCE(jsonb_agg($1), '[]'::jsonb)",
                 [item.clone()],
             ));
             Expr::cust_with_exprs(
-                "(SELECT count(DISTINCT e.value) \
+                "(SELECT count(DISTINCT NULLIF(e.value, 'null'::jsonb)) \
                  FROM jsonb_array_elements(COALESCE(jsonb_agg($1), '[]'::jsonb)) AS a, \
                  jsonb_array_elements(a.value) AS e)",
                 [Expr::from(sub)],
