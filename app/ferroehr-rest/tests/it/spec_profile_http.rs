@@ -390,14 +390,14 @@ async fn what_the_server_creates_states_the_release_of_its_profile() {
         let db = common::test_db().await;
         let app = common::router_for_profile(profile, &db.pool()).await;
         let ehr = common::create_ehr(&app).await;
-        let states = |body: &str| {
+        let release_of = |body: &str| {
             let body: Value = serde_json::from_str(body).expect("a JSON document");
             body["archetype_details"]["rm_version"].clone()
         };
         let status_of = common::req("GET", format!("{BASE}/ehr/{ehr}/ehr_status")).build();
         let (status, said) = send_body(&app, status_of).await;
         assert_eq!(status, StatusCode::OK, "{said}");
-        assert_eq!(states(&said), release, "the EHR_STATUS of a new EHR");
+        assert_eq!(release_of(&said), release, "the EHR_STATUS of a new EHR");
 
         let templates = format!("{BASE}/definition/template/adl1.4");
         let upload = common::req("POST", &templates)
@@ -414,7 +414,7 @@ async fn what_the_server_creates_states_the_release_of_its_profile() {
         };
         let (status, said) = send_body(&app, example("application/json")).await;
         assert_eq!(status, StatusCode::OK, "{said}");
-        assert_eq!(states(&said), release, "the example of a template");
+        assert_eq!(release_of(&said), release, "the example of a template");
 
         let (status, document) = send_body(&app, example(flat)).await;
         assert_eq!(status, StatusCode::OK, "{document}");
@@ -428,6 +428,6 @@ async fn what_the_server_creates_states_the_release_of_its_profile() {
         let read = common::req("GET", format!("{BASE}/ehr/{ehr}/composition/{uid}")).build();
         let (status, said) = send_body(&app, read).await;
         assert_eq!(status, StatusCode::OK, "{said}");
-        assert_eq!(states(&said), release, "a COMPOSITION from FLAT");
+        assert_eq!(release_of(&said), release, "a COMPOSITION from FLAT");
     }
 }
