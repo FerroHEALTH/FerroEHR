@@ -317,15 +317,19 @@ fn seated_beside_a_slot() -> WebTemplate {
 /// An example of `wt` whose entries are named `names`.
 fn with_named_entries(wt: &WebTemplate, names: &[&str]) -> Value {
     let mut record = with_named_events(wt, &["Follow up"]);
-    let entry = record["content"][0].clone();
-    record["content"] = names
+    let Some(Value::Array(content)) = record.get_mut("content") else {
+        panic!("the example holds no content");
+    };
+    let entry = content.first().cloned();
+    *content = names
         .iter()
-        .map(|name| {
-            let mut entry = entry.clone();
-            entry["name"]["value"] = json!(name);
-            entry
+        .filter_map(|name| {
+            let mut entry = entry.clone()?;
+            *entry.pointer_mut("/name/value")? = json!(name);
+            Some(entry)
         })
         .collect();
+    assert_eq!(content.len(), names.len(), "each entry is named");
     record
 }
 
