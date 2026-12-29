@@ -58,6 +58,13 @@ pub(crate) fn refuse_declared(config: &FerroEhrConfig) -> anyhow::Result<()> {
 }
 
 /// The refusal of a deployment, which lists each open gap.
-#[derive(Debug, thiserror::Error)]
-#[error("{0}")]
+#[derive(Debug)]
 pub(crate) struct DeploymentRefused(String);
+
+impl std::fmt::Display for DeploymentRefused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for DeploymentRefused {}

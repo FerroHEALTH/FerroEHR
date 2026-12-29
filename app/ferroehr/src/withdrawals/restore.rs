@@ -390,8 +390,9 @@ impl Store {
     }
 }
 
-/// Notes in the store behind `pool` that no journal is kept: no act is refused for
-/// one, none leaves a note, and those that were left go (GDPR Art. 5(1)(e)). A store
+/// Notes in the store behind `pool` that no journal is kept.
+///
+/// No act is refused for one, none leaves a note, and those that were left go (GDPR Art. 5(1)(e)). A store
 /// whose journal had begun keeps from when nobody can say what was withdrawn.
 ///
 /// # Errors

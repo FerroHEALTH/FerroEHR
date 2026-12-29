@@ -62,7 +62,7 @@ async fn each_way_a_party_loses_an_access_is_a_line() {
         .await
         .expect("the person commits");
     let grant = capability("data_origin", &[scope("origin", "pacs.example")]);
-    let (played, role_uid) = create(&svc, PartyKind::Role, &role(holder, &[grant.clone()]))
+    let (played, role_uid) = create(&svc, PartyKind::Role, &role(holder, &[grant]))
         .await
         .expect("the role commits");
     let system = agent("a-client");
