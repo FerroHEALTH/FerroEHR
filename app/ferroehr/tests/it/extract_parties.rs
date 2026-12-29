@@ -394,11 +394,12 @@ async fn an_administrator_without_the_grant_imports_nothing() {
 
 /// An extract brings back no party that was erased here (GDPR Art. 17): an import, a
 /// dry run and an import into an EHR are refused and store nothing. A party that is
-/// here is skipped as before. No openEHR spec governs a physical deletion: our own
-/// design.
+/// here is skipped as before. The access log says each time who it was. No openEHR spec
+/// governs a physical deletion: our own design.
 #[tokio::test]
 async fn an_import_brings_no_erased_party_back() {
     let (db, svc) = service().await;
+    let (svc, trail) = crate::operator_acts::recording(svc, &db.pool()).await;
     let (gone, here) = (Uuid::now_v7(), Uuid::now_v7());
     let parties = [party(gone, &anyone()), party(here, &anyone())];
     imported(&svc, &parties).await.expect("the first import");
@@ -431,4 +432,13 @@ async fn an_import_brings_no_erased_party_back() {
     imported(&svc, &parties[1..])
         .await
         .expect("without the erased one");
+    crate::operator_acts::drained(svc, trail).await;
+    let noted: Vec<(Option<String>, i64)> = sqlx::query_as(
+        "SELECT resource_id, count(*) FROM audit.access_trail \
+          WHERE resource_id LIKE 'erased-party-id:%' GROUP BY resource_id",
+    )
+    .fetch_all(&db.pool())
+    .await
+    .expect("the access records");
+    assert_eq!(noted, [(Some(format!("erased-party-id:{gone}")), 3)]);
 }
