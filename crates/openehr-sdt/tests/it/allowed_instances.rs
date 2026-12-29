@@ -242,6 +242,18 @@ fn a_baseline_and_its_follow_ups_pass_through_flat() {
 /// minutes are each `0..1`, fix their `EVENT.offset` and fold away.
 const PERINATAL: &str = include_str!("../fixtures/better/MED - Perinatal history Summary.opt");
 
+/// The first node under `value` with the archetype node id `id`.
+fn node_mut<'a>(value: &'a mut Value, id: &str) -> Option<&'a mut Value> {
+    if carries(value, id) {
+        return Some(value);
+    }
+    match value {
+        Value::Array(members) => members.iter_mut().find_map(|m| node_mut(m, id)),
+        Value::Object(members) => members.values_mut().find_map(|m| node_mut(m, id)),
+        _ => None,
+    }
+}
+
 /// Every attribute of an event is asked of an event that is there (AOM 1.4
 /// `master04` §existence), so a score taken once owes no later one.
 #[test]
@@ -251,14 +263,7 @@ fn an_apgar_score_at_one_minute_owes_none_of_the_later_ones() {
     let mut record = example_composition(&wt, DetailLevel::Complete)
         .unwrap_or_else(|e| panic!("the example builds: {e}"));
     assert_eq!(validate_archetype_conformance(&record, &wt), []);
-    let events = record
-        .pointer_mut("/content/0/items")
-        .and_then(Value::as_array_mut)
-        .and_then(|entries| {
-            entries
-                .iter_mut()
-                .find(|entry| carries(entry, "openEHR-EHR-OBSERVATION.apgar.v1"))
-        })
+    let events = node_mut(&mut record, "openEHR-EHR-OBSERVATION.apgar.v1")
         .and_then(|score| score.pointer_mut("/data/events"))
         .and_then(Value::as_array_mut)
         .unwrap_or_else(|| panic!("the example holds an Apgar score"));
