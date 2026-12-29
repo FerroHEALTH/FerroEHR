@@ -1184,8 +1184,8 @@ async fn a_population_count_of_whole_objects_reads_no_node() {
     }
 }
 
-/// A `DISTINCT` over an object reads what stands below it by the key of `node`,
-/// one interval for each row of the object, and nothing of another version (#8637).
+/// A `DISTINCT` over an object reads all it holds by the key of `node`, in
+/// one range of its version, and nothing of another version (#8637).
 #[tokio::test]
 async fn a_distinct_object_reads_its_own_rows_by_key() {
     let db = testkit::db().await.expect("testkit database");
@@ -1204,7 +1204,7 @@ async fn a_distinct_object_reads_its_own_rows_by_key() {
             .filter(|scan| {
                 scan.index_cond
                     .as_deref()
-                    .is_some_and(|cond| cond.contains("content_s"))
+                    .is_some_and(|cond| cond.contains("_cap)"))
             })
             .collect();
         assert!(
@@ -1215,8 +1215,11 @@ async fn a_distinct_object_reads_its_own_rows_by_key() {
                         && scan
                             .index_cond
                             .as_deref()
-                            .is_some_and(|cond| cond.contains("num_cap"))),
-            "{aql} walks an object by the key of node:\n{}",
+                            .is_some_and(|cond| cond.contains("num >=")
+                                && cond.contains("num <=")
+                                && cond.contains("vo_id = ")
+                                && cond.contains("sys_version = "))),
+            "{aql} reads an object by the key of node:\n{}",
             render(&scans)
         );
     }

@@ -7,7 +7,7 @@
 //! The specification does not say when two objects are the same value; what follows
 //! is our own design. The value of an object is the whole of it, and a node row
 //! holds its own members alone: what stands below it has rows of its own. So the
-//! value is the fragment of each row under its path from the object: two objects
+//! value is each row under its path from the object: two objects
 //! are equal wherever they stand and in whatever order their members were written,
 //! a list goes by its order, and numbers are equal by value. The root of a version
 //! needs none of this, since its `uid` tells it from every other.
@@ -16,54 +16,86 @@
 //! of any size. Two objects that differ would be one value only where their digests
 //! collide, and no collision of SHA-256 is known (FIPS 180-4).
 
-use sea_query::{Expr, ExprTrait as _};
+use sea_query::{Expr, ExprTrait as _, Iden as _};
 
 use crate::aql::ir::{LeafPath, Source};
 use crate::db::iden::Node;
 
 use super::Builder;
-use super::expr::{col, fragment_source};
-use super::folder_refs::FolderRefs;
+use super::expr::{col, resolved_data};
+use super::folder_refs::{FolderRefs, readable};
 use super::from::is_vo_root_type;
 
 /// The alias of a node row of the object.
 const ROW: &str = "content_n";
 
-/// The content of the object at the node `num` of the rows `content_key` of
-/// `vo_id`, `NULL` where there is none; `refs` withholds references of a
+/// The content of the object over the nodes `num` to `num_cap` of the rows
+/// `content_key` of `vo_id`, `NULL` where there is none; `refs` withholds references of a
 /// `FOLDER`.
 ///
-/// The walk goes from a row to the rows it is the parent of, each found in the
-/// interval of the subtree by the key of `node`; the `OFFSET 0` keeps that probe
-/// one per row, whatever the planner takes the walk to be (PostgreSQL 18,
-/// "Controlling the Planner with Explicit JOIN Clauses").
-fn content(vo_id: Expr, content_key: Expr, num: Expr, refs: Option<&FolderRefs>) -> Expr {
-    let fragment = fragment_source(ROW, None, None, refs);
+/// A row is compared as it is stored, since what a row's columns hold follows from its
+/// content alone (`crate::storage::slim`): the members it shares with an earlier row
+/// are put back and its numbers brought to one form, and nothing is rebuilt. The rows
+/// of the object are one range of the key of `node`, read once, and the walk that
+/// gives each its path from the object goes over them in memory.
+fn content(
+    vo_id: Expr,
+    content_key: Expr,
+    [num, num_cap]: [Expr; 2],
+    refs: Option<&FolderRefs>,
+) -> Expr {
+    let data = resolved_data(ROW);
+    let data = refs.map_or(data.clone(), |refs| readable(ROW, &data, refs));
     Expr::cust_with_exprs(
         format!(
-            "(WITH RECURSIVE \"content_s\" (vo_id, sys_version, num, num_cap, place, body) AS ( \
-                 SELECT content_n.vo_id, content_n.sys_version, content_n.num, content_n.num_cap, \
-                        ''::text COLLATE \"C\", ($1)::text \
+            "(WITH RECURSIVE \"content_o\" AS MATERIALIZED ( \
+                 SELECT content_n.num, content_n.parent_num, content_n.path, \
+                        COALESCE($1, '{{}}'::jsonb)::text AS data, \
+                        ROW({}, trim_scale(content_n.value_num))::text AS held \
                  FROM node content_n \
                  WHERE content_n.tier = 'hot' AND content_n.vo_id = $2 \
-                   AND content_n.sys_version = $3 AND content_n.num = $4 \
+                   AND content_n.sys_version = $3 AND content_n.num >= $4 \
+                   AND content_n.num <= $5), \
+             \"content_s\" (num, place, data, held) AS ( \
+                 SELECT num, ''::text COLLATE \"C\", data, held \
+                 FROM content_o WHERE num = $6 \
                  UNION ALL \
-                 SELECT content_n.vo_id, content_n.sys_version, content_n.num, content_n.num_cap, \
-                        content_s.place || content_n.path, ($5)::text \
-                 FROM content_s, LATERAL ( \
-                     SELECT below.* FROM node below \
-                     WHERE below.tier = 'hot' AND below.vo_id = content_s.vo_id \
-                       AND below.sys_version = content_s.sys_version \
-                       AND below.num > content_s.num AND below.num <= content_s.num_cap \
-                       AND below.parent_num = content_s.num OFFSET 0) content_n) \
+                 SELECT below.num, content_s.place || below.path, below.data, below.held \
+                 FROM content_s JOIN content_o below \
+                   ON below.parent_num = content_s.num AND below.num > content_s.num) \
               SELECT {} FROM content_s)",
+            held(),
             digest(&format!(
-                "string_agg(to_jsonb(place)::text || ':' || {}, ',' ORDER BY place)",
-                by_value("body")
+                "string_agg(ROW(place, {}, held)::text, ',' ORDER BY place)",
+                by_value("data")
             ))
         ),
-        [fragment.clone(), vo_id, content_key, num, fragment],
+        [data, vo_id, content_key, num.clone(), num_cap, num],
     )
+}
+
+/// The columns of [`ROW`] that hold a part of its fragment, but for its number: what
+/// `ext.node_fragment` puts back below the root of a version.
+fn held() -> String {
+    [
+        Node::RmType,
+        Node::Archetype,
+        Node::Name,
+        Node::NameCode,
+        Node::NameTerminology,
+        Node::ValueType,
+        Node::ValueText,
+        Node::ValueCode,
+        Node::ValueTerminology,
+        Node::RmVersion,
+        Node::Language,
+        Node::Encoding,
+        Node::OriginCompact,
+        Node::TimeCompact,
+        Node::PartySelf,
+    ]
+    .map(|column| format!("{ROW}.{}", column.unquoted()))
+    .join(", ")
 }
 
 /// The SHA-256 of the text `value`.
@@ -77,7 +109,7 @@ fn digest(value: &str) -> String {
 /// §8.14).
 fn by_value(body: &str) -> String {
     format!(
-        "CASE WHEN {body} ~ '\\.[0-9]*0[],}}]' THEN regexp_replace({body}, \
+        "CASE WHEN {body} LIKE '%.%' AND {body} ~ '\\.[0-9]*0[],}}]' THEN regexp_replace({body}, \
          '(\"(?:[^\"\\\\]|\\\\.)*\")|(\\.[0-9]*[1-9])0+(?=[],}}])|\\.0+(?=[],}}])', \
          '\\1\\2', 'g') ELSE {body} END"
     )
@@ -146,7 +178,7 @@ impl Builder<'_> {
             .finally(content(
                 col(at, Node::VoId),
                 col(at, Node::SysVersion),
-                num(),
+                [num(), col(at, Node::NumCap)],
                 self.folder_refs().as_ref(),
             ))
             .into();
@@ -154,10 +186,10 @@ impl Builder<'_> {
         Expr::cust_with_exprs("to_jsonb(encode($1, 'base64'))", [compared])
     }
 
-    /// The value of the whole object the locator columns `vo_id`, `sys_version`
-    /// and `num` name: the version of a root, and otherwise its content, whose
+    /// The value of the whole object the locator columns `vo_id`, `sys_version`,
+    /// `num` and `num_cap` name: the version of a root, and otherwise its content, whose
     /// rows the content key of the version names.
-    pub(super) fn located_content(&self, [vo_id, sys_version, num]: [Expr; 3]) -> Expr {
+    pub(super) fn located_content(&self, [vo_id, sys_version, num, num_cap]: [Expr; 4]) -> Expr {
         let content_key = Expr::cust_with_exprs(
             "(SELECT content_v.content_key FROM version content_v \
               WHERE content_v.tier = 'hot' AND content_v.vo_id = $1 \
@@ -174,7 +206,7 @@ impl Builder<'_> {
             .finally(content(
                 vo_id,
                 content_key,
-                num,
+                [num, num_cap],
                 self.folder_refs().as_ref(),
             ))
             .into()

@@ -552,4 +552,41 @@ mod tests {
         assert_eq!(ordinal.code.as_deref(), Some("at0003"));
         assert_eq!(ordinal.terminology.as_deref(), Some("local"));
     }
+
+    /// Equal content is held one way, whatever order its members were written in and
+    /// however a number was spelled: a `DISTINCT` compares the rows as they are stored.
+    #[test]
+    fn equal_content_has_one_stored_form() {
+        let one = slim(
+            "ELEMENT",
+            None,
+            serde_json::from_str(
+                r#"{"_type":"ELEMENT","archetype_node_id":"at0004",
+                "name":{"_type":"DV_TEXT","value":"Systolic"},"links":[{"a":1,"b":2}],
+                "value":{"_type":"DV_QUANTITY","magnitude":120,"units":"mm[Hg]"}}"#,
+            )
+            .expect("JSON"),
+        );
+        for magnitude in ["120.0", "1.2e2", "12E1"] {
+            let other = slim(
+                "ELEMENT",
+                None,
+                serde_json::from_str(&format!(
+                    r#"{{"value":{{"units":"mm[Hg]","magnitude":{magnitude},"_type":"DV_QUANTITY"}},
+                    "links":[{{"b":2,"a":1}}],"name":{{"value":"Systolic","_type":"DV_TEXT"}},
+                    "archetype_node_id":"at0004","_type":"ELEMENT"}}"#
+                ))
+                .expect("JSON"),
+            );
+            assert_eq!(other.data, one.data, "{magnitude}");
+            assert_eq!(other.header, one.header, "{magnitude}");
+            assert_eq!(other.compact, one.compact, "{magnitude}");
+            let columns = |stored: &SlimmedValue| {
+                let held = stored.value.clone().expect("the value is in its columns");
+                let number: f64 = held.num.expect("a number").parse().expect("a number");
+                (held.value_type, number.to_string(), held.text)
+            };
+            assert_eq!(columns(&other), columns(&one), "{magnitude}");
+        }
+    }
 }

@@ -66,7 +66,7 @@ const PLACE: &str = "place";
 
 /// The column that says how many distinct rows a statement read that reads the first
 /// of them alone ([`first_reads`]).
-pub(crate) const ROWS_READ: &str = "rows_read";
+pub const ROWS_READ: &str = "rows_read";
 
 /// The rows a page of one row reads first.
 const FIRST_READ: i64 = 10;
@@ -82,11 +82,11 @@ const MOST_READ: i64 = 32_768;
 /// it has enough objects that differ, wherever they stand (QUERY master03 §LIMIT,
 /// "deterministic behavior requires that the `ORDER BY` clause is also used"). Empty
 /// where the whole has to be read. No openEHR spec governs the numbers: our own design.
-pub(crate) fn first_reads(ir: &QueryIr, ctx: &SqlCtx) -> impl Iterator<Item = i64> + use<> {
+pub fn first_reads(ir: &QueryIr, ctx: &SqlCtx) -> impl Iterator<Item = i64> + use<> {
     let page = ctx
         .limit
         .filter(|limit| *limit > 0 && ir.order_by.is_empty())
-        .map(|limit| limit.saturating_add(ctx.offset.unwrap_or(0).max(0)));
+        .map(|limit| limit.saturating_add(ctx.offset.filter(|skipped| *skipped > 0).unwrap_or(0)));
     std::iter::successors(page.map(|rows| rows.saturating_mul(FIRST_READ)), |most| {
         most.checked_mul(NEXT_READ)
     })
@@ -226,12 +226,13 @@ impl Builder<'_> {
         let mut versions: Vec<&String> = beside.iter().flat_map(|(vo, sv)| [vo, sv]).collect();
         for (at, column) in columns.iter().enumerate() {
             let place = column.sql_cols.as_slice();
-            if let (CellKind::DistinctObject, [vo_id, sys_version, num, ..]) = (&column.kind, place)
+            if let (CellKind::DistinctObject, [vo_id, sys_version, num, num_cap]) =
+                (&column.kind, place)
             {
                 let content = format!("same{at}");
                 read.expr_as(
                     self.located_content(
-                        [vo_id, sys_version, num].map(|cell| derived_col(ROWS, cell)),
+                        [vo_id, sys_version, num, num_cap].map(|cell| derived_col(ROWS, cell)),
                     ),
                     iden(&content),
                 );
