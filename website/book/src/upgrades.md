@@ -119,8 +119,8 @@ How to move a running deployment to a new release, and how long a release is sup
   the English word for a new commit too. With signing on it refuses to read a
   signed version that carries another text, since the signature covers that text.
 - **`DISTINCT` over an object compares all it holds, from the release after v6.0.0-rc19
-  on.** This is about an object below a
-  version, such as an `OBSERVATION o` or `o/data`; a whole composition answers as before.
+  on.** This is about an object below a version, such as an `OBSERVATION o` or `o/data`;
+  a whole composition answers as before.
   `COUNT(DISTINCT o)` gives a higher number where two objects differ only further down.
   `SELECT DISTINCT o` gives one row for each value and no longer one for each place, so
   there are fewer rows and a stored `OFFSET` points at another one. Both read the content
@@ -130,6 +130,12 @@ How to move a running deployment to a new release, and how long a release is sup
 - **An export names what it includes, or nothing.** `POST {base}/message/export` answers
   `400` to an empty `item_list`, and to empty `criteria` where the entity has no
   `item_list`. Leave both out to export the whole record.
+- **The way back over the view of the policy revisions.** The clinical migration `0036`
+  adds the view `clinical_door.policy_revisions` and changes no row. To go back to the
+  release before, restore the backup you took before the upgrade. Where `0036` is the only
+  migration that ran since, this undoes it instead: `DROP VIEW
+  clinical_door.policy_revisions`, and `DELETE FROM clinical._sqlx_migrations WHERE
+  version = 36`.
 - **A bulk delete names its EHRs, or none.** `DELETE {base}/admin/ehr/all` answers `400`
   to a blank entry in `ehr_id`, a trailing comma included, and to any other query
   parameter. Leave `ehr_id` out to delete every EHR.

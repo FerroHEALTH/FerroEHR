@@ -95,7 +95,7 @@ const PARTY_HERE: [&str; 2] = [
 ];
 /// The policy and definition revisions through the clinical door.
 const POLICY_THROUGH_DOOR: &str =
-    "(SELECT ROW(cr.policy, cr.definitions) FROM clinical_door.policy_revisions() cr)";
+    "(SELECT ROW(cr.policy, cr.definitions) FROM clinical_door.policy_revisions cr)";
 
 /// The columns of a row that name versions it served.
 #[derive(Debug, Clone, PartialEq, Eq)]
