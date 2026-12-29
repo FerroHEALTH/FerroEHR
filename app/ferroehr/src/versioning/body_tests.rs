@@ -8,6 +8,7 @@ use super::{Body, decode_member, lacks_values};
 use crate::ids::VoId;
 use crate::privacy::PrivacyPolicy;
 use crate::privacy::config::PrivacyConfig;
+use crate::storage::version_repo::stated::Stated;
 use crate::versioning::Kind;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::change::stamp_uid_value;

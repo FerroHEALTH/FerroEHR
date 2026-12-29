@@ -151,7 +151,7 @@ struct Placed {
     ehr_id: Option<EhrId>,
     ordinal: i32,
     tree: TreeId,
-    lifecycle: (String, Option<String>),
+    lifecycle: (String, Option<Stated>),
     preceding_uid: Option<String>,
     shared_from: Option<i32>,
     preceding: Option<Box<super::Preceding>>,
@@ -233,7 +233,7 @@ pub(crate) fn canonical_text_and_digest(
 fn content_lifecycle(
     ctx: &SigningCtx<'_>,
     body: &Body,
-    (stated, text): (Option<String>, Option<String>),
+    (stated, text): (Option<String>, Option<Stated>),
 ) -> Result<(String, Option<Stated>), ServiceError> {
     #[cfg(feature = "multimedia")]
     if let Some(engine) = ctx.multimedia {
