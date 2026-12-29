@@ -8,20 +8,17 @@
 //! fixes what a create commits; no openEHR spec governs how it is run
 //! against the database: our own design.
 
-use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::error::refusal::{Clash, Refusal};
 use crate::ids::EhrId;
 use crate::service::FerroEhrService;
 use crate::service::write::{ATTEMPTS, Contended, MOVED, Materials};
 use crate::storage::access_projection::{EhrSubject, Revision};
-use crate::storage::erasure;
 use crate::storage::error::StorageError;
 use crate::storage::version_repo::ehr_create::NewEhr;
 use crate::storage::version_repo::gate::{self, Ask, Shape};
 use crate::storage::version_repo::guarded::Guard;
 use crate::storage::version_repo::stated::Stated;
-use crate::system_log::event::{EventActionCode, EventOutcome};
 use crate::system_log::recorder::WriteFacts;
 use crate::system_log::reservation::Created;
 use crate::system_log::sender::ResolvedSubject;
@@ -31,9 +28,6 @@ use crate::versioning::body::Body;
 use crate::versioning::change::set::{Listed, Member, Set, prepare_guarded_set};
 use crate::versioning::change::{Change, CommittedContribution};
 use crate::versioning::restriction;
-
-/// The register the access record of a refusal for the id of an erased EHR names.
-const ERASED_ID: &str = "erased-ehr-id";
 
 /// What an EHR create commits, judged before its first attempt.
 pub(super) struct Creating<'a> {
@@ -55,46 +49,6 @@ pub(super) struct Creating<'a> {
 pub(super) type StatedStatus = (Body, Option<String>, Option<Stated>);
 
 impl FerroEhrService {
-    /// `refused`, the refusal of a new EHR `ehr_id`. When the EHR of that id was
-    /// physically deleted, the server's log and the access log say so, which the answer
-    /// does not.
-    ///
-    /// The failure to read the register or to write the record is answered in its place.
-    pub(in crate::service) async fn id_refused(
-        &self,
-        ehr_id: EhrId,
-        refused: ServiceError,
-    ) -> ServiceError {
-        match &refused {
-            ServiceError::Conflict(clash) if clash.kind == Clash::DuplicateEhrId => {}
-            _ => return refused,
-        }
-        match self.erased_id_noted(ehr_id).await {
-            Ok(()) => refused,
-            Err(error) => error,
-        }
-    }
-
-    /// Notes that a new EHR was refused for the id of the erased EHR `ehr_id`, if it is one.
-    ///
-    /// # Errors
-    /// A failure of the store, and [`ServiceError::Unrecorded`].
-    async fn erased_id_noted(&self, ehr_id: EhrId) -> Result<(), ServiceError> {
-        let known = erasure::existence(&mut *acquire(&self.pool).await?, &[ehr_id]).await?;
-        if !matches!(known.first(), Some((_, false, Some(_), _))) {
-            return Ok(());
-        }
-        tracing::warn!(%ehr_id, "a new EHR was refused: the EHR of this id was erased here");
-        if !self.audit_enabled() {
-            return Ok(());
-        }
-        let mut record = self.mark_record(EventActionCode::Create, ehr_id, None, ERASED_ID);
-        record.outcome = EventOutcome::MinorFailure;
-        record.result_count = None;
-        crate::system_log::stamp_origin(&mut record);
-        Box::pin(self.record_access(record)).await
-    }
-
     /// Commit the create `creating`, at most [`ATTEMPTS`] times.
     ///
     /// # Errors
@@ -249,15 +203,13 @@ fn created_members(
     ]
 }
 
-/// The `409` of a new EHR whose id another EHR has, or had before it was physically
-/// deleted. It never says which: who was erased is for the controller alone, as in
-/// [`crate::service::admin::existence`].
-pub(in crate::service) fn id_taken(ehr_id: EhrId) -> ServiceError {
-    // NOTE: ITS-REST EHR API `409_EHR_with_id` names an existing EHR; that the id of an erased
-    // one stays taken, and the status token, are our own design.
+/// The `409` of an EHR create whose id another EHR holds.
+fn id_taken(ehr_id: EhrId) -> ServiceError {
+    // NOTE: ITS-REST EHR API `PUT /ehr/{ehr_id}` answers `409` for a taken id
+    // (`409_EHR_with_id`); the status token is our own.
     ServiceError::Conflict(Refusal::new(
         Clash::DuplicateEhrId,
-        format!("the EHR id {ehr_id} cannot be used for a new EHR here"),
+        format!("EHR {ehr_id} already exists"),
     ))
 }
 

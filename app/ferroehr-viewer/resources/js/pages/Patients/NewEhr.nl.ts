@@ -24,7 +24,7 @@ export const newEhr: typeof en.newEhr = {
     cancel: 'Annuleren',
     subjectErrors: {
         both: 'Geef zowel de namespace als het persoonsnummer, of geen van beide.',
-        held: 'Het CDR heeft al een EHR voor deze persoon, of dit EHR-id kan niet worden gebruikt.',
+        held: 'Het CDR heeft al een EHR voor deze persoon of met dit EHR-id.',
     } as Record<string, string>,
 };
 

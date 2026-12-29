@@ -27,7 +27,7 @@ use crate::service::content::Content;
 use crate::service::ehr::create_commit::Creating;
 use crate::service::ehr::read_ahead::EhrAhead;
 use crate::service::write::Materials;
-use crate::storage::version_repo::ehr_create::{IdOrigin, NewEhr};
+use crate::storage::version_repo::ehr_create::NewEhr;
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
 use crate::versioning::body::Body;
@@ -62,7 +62,7 @@ impl FerroEhrService {
     /// [`ServiceError::Database`] on a storage failure.
     pub(in crate::service) async fn commit_new_ehr(
         &self,
-        (ehr_id, id): (EhrId, IdOrigin),
+        ehr_id: EhrId,
         request: WriteRequest<Body>,
     ) -> Result<ServiceResponse<Ehr>, ServiceError> {
         // The supplied EHR_STATUS must be a structurally valid RM instance
@@ -93,7 +93,6 @@ impl FerroEhrService {
                 ehr_id,
                 audit: &audit,
                 new_ehr: NewEhr {
-                    id,
                     // NOTE: arch master06 §System Identity, EHR.system_id is recorded at creation
                     // and immutable thereafter, so the stored value is the configuration's now.
                     system_id: self.effective_system_id(),
@@ -516,7 +515,7 @@ impl FerroEhrService {
         request: WriteRequest<Option<Content<EhrStatus>>>,
     ) -> Result<(EhrId, ResourceMeta), ServiceError> {
         let ehr_id = EhrId::minted(self.stamp());
-        let meta = Box::pin(self.create_ehr_as((ehr_id, IdOrigin::Minted), request)).await?;
+        let meta = Box::pin(self.create_ehr_with_id_content(ehr_id, request)).await?;
         Ok((ehr_id, meta))
     }
 
@@ -525,7 +524,7 @@ impl FerroEhrService {
     /// [`ResourceMeta`].
     ///
     /// # Errors
-    /// [`ServiceError`] when an EHR has or had the id (409-equivalent), the status is
+    /// [`ServiceError`] when the EHR already exists (409-equivalent), the status is
     /// invalid, a committal `change_type`/`lifecycle_state` is illegal for a
     /// creation (400/422-equivalent), the subject already owns an EHR, or
     /// storage fails.
@@ -548,21 +547,6 @@ impl FerroEhrService {
         an_ehr_id: EhrId,
         request: WriteRequest<Option<Content<EhrStatus>>>,
     ) -> Result<ResourceMeta, ServiceError> {
-        match Box::pin(self.create_ehr_as((an_ehr_id, IdOrigin::Given), request)).await {
-            Err(refused) => Err(self.id_refused(an_ehr_id, refused).await),
-            created => created,
-        }
-    }
-
-    /// Create the EHR `named` with the given (or default) `EHR_STATUS`.
-    ///
-    /// # Errors
-    /// As [`Self::create_ehr_with_id_meta`].
-    async fn create_ehr_as(
-        &self,
-        named: (EhrId, IdOrigin),
-        request: WriteRequest<Option<Content<EhrStatus>>>,
-    ) -> Result<ResourceMeta, ServiceError> {
         // NOTE: ITS-REST EHR API `POST /ehr` accepts an optional EHR_STATUS
         // body, so a subject-bearing status is accepted here.
         let request = request
@@ -571,7 +555,7 @@ impl FerroEhrService {
             })
             .into_body(Kind::EhrStatus, self.spec_profile)?;
         let created = self
-            .commit_new_ehr(named, request)
+            .commit_new_ehr(an_ehr_id, request)
             .await
             .map_err(ServiceError::flattened)?;
         created

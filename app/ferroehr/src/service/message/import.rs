@@ -73,10 +73,10 @@ use crate::ids::{EhrId, VoId};
 use crate::party_binding::grants::operation::Operation;
 use crate::service::FerroEhrService;
 use crate::service::ehr::access_settings::check_written_settings;
-use crate::service::ehr::create_commit::id_taken;
 use crate::service::ehr::scope::ScopeJudge;
 use crate::service::message::import_check::Imported;
 use crate::service::message::import_containers::{clone_target, push_version};
+use crate::service::message::import_erased::id_taken;
 use crate::service::message::received::Received;
 use crate::storage::ehr_repo;
 use crate::versioning::Kind;
@@ -163,7 +163,7 @@ impl FerroEhrService {
         let signing = self.signing_ctx();
         if !parties.is_empty() {
             // The parties commit on their own, so a refusal by the id leaves none behind.
-            super::import_policy::free_target(&mut *acquire(&self.pool).await?, ehr_id).await?;
+            super::import_erased::free_target(&mut *acquire(&self.pool).await?, ehr_id).await?;
             self.import_parties(&signing, &audit, parties)
                 .await
                 .map_err(ServiceError::flattened)?;
@@ -181,7 +181,7 @@ impl FerroEhrService {
         if !ehr_repo::insert_bare_ehr(&mut tx, ehr_id, &self.effective_system_id()).await? {
             return Err(id_taken(ehr_id));
         }
-        super::import_policy::never_erased(&mut tx, ehr_id).await?;
+        super::import_erased::never_erased(&mut tx, ehr_id).await?;
         let touches_ehr_access = containers.iter().any(|c| c.kind == Kind::EhrAccess);
         let landed: Vec<VoId> = containers.iter().map(|c| c.vo_id).collect();
         commit_import(&mut tx, &signing, &self.privacy, ehr_id, &audit, containers)
@@ -255,10 +255,25 @@ impl FerroEhrService {
         an_extract: impl Into<Received> + Send,
         scope: &dyn ScopeJudge,
     ) -> Result<ImportNotices, ServiceError> {
-        let an_extract: Received = an_extract.into();
+        match Box::pin(self.landed_extract(an_ehr_id, &an_extract.into(), scope)).await {
+            Err(refused) => Err(self.id_refused(an_ehr_id, refused).await),
+            landed => landed,
+        }
+    }
+
+    /// Lands the objects of `an_extract` for [`Self::import_ehr_extract`].
+    ///
+    /// # Errors
+    /// As [`Self::import_ehr_extract`].
+    async fn landed_extract(
+        &self,
+        an_ehr_id: EhrId,
+        an_extract: &Received,
+        scope: &dyn ScopeJudge,
+    ) -> Result<ImportNotices, ServiceError> {
         self.admit_import_target(an_ehr_id).await?;
         let (containers, parties) = self
-            .admitted(&an_extract, Operation::ImportEhrExtract, scope)
+            .admitted(an_extract, Operation::ImportEhrExtract, scope)
             .await?;
         self.check_imported_episodes(&containers, &parties, Some(an_ehr_id))
             .await?;

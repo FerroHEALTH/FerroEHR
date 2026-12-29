@@ -33,7 +33,6 @@
 use std::collections::BTreeSet;
 
 use serde_json::Value;
-use sqlx::PgConnection;
 
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
@@ -44,10 +43,8 @@ use crate::party_binding::grants::derive::GrantFacts;
 use crate::party_binding::grants::operation::{CREATING_SYSTEM, Operation};
 use crate::service::FerroEhrService;
 use crate::service::ehr::access_parties::Landing;
-use crate::service::ehr::create_commit::id_taken;
 use crate::service::ehr::scope::ScopeJudge;
 use crate::storage::access_projection::EhrSubject;
-use crate::storage::erasure;
 use crate::versioning::Kind;
 use crate::versioning::import::ImportContainer;
 
@@ -440,32 +437,4 @@ pub(super) fn require_ehr_status(containers: &[ImportContainer]) -> Result<(), S
     Err(ServiceError::precondition(
         "import_ehr requires the extract to carry an EHR_STATUS versioned object",
     ))
-}
-
-/// Refuses an import into the id of an EHR this store holds or erased: an erased EHR
-/// (GDPR Art. 17) does not come back with an extract. No openEHR spec governs a
-/// physical deletion: our own design.
-///
-/// # Errors
-/// `ehr_create_fail_duplicate_id` (`409`), and a failure of the store.
-pub(super) async fn free_target(
-    conn: &mut PgConnection,
-    ehr_id: EhrId,
-) -> Result<(), ServiceError> {
-    match erasure::existence(conn, &[ehr_id]).await?.first() {
-        Some((_, false, None, _)) | None => Ok(()),
-        Some(_) => Err(id_taken(ehr_id)),
-    }
-}
-
-/// Refuses the import whose transaction just inserted the row of `ehr_id`, when the EHR
-/// of that id was erased, also by a deletion the insert waited for.
-///
-/// # Errors
-/// `ehr_create_fail_duplicate_id` (`409`), and a failure of the store.
-pub(super) async fn never_erased(tx: &mut PgConnection, ehr_id: EhrId) -> Result<(), ServiceError> {
-    match erasure::existence(tx, &[ehr_id]).await?.first() {
-        Some((_, _, Some(_), _)) => Err(id_taken(ehr_id)),
-        _ => Ok(()),
-    }
 }

@@ -51,7 +51,7 @@ mod composition_notices;
 pub mod composition_read;
 mod composition_write;
 mod contributions;
-pub(in crate::service) mod create_commit;
+mod create_commit;
 pub(in crate::service) mod created;
 mod directory;
 mod directory_commit;

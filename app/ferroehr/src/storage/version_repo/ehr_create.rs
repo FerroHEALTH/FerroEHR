@@ -27,21 +27,10 @@ use crate::db::server_version::FindOrStore;
 use crate::storage::error::StorageError;
 use crate::storage::sql_text::{SqlText, Token};
 
-/// Who chose the id of an EHR that is created.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum IdOrigin {
-    /// The server minted it for this create, so no EHR ever had it.
-    Minted,
-    /// The caller named it.
-    Given,
-}
-
 /// The `ehr` row an EHR create's guarded statement inserts beside the
 /// CONTRIBUTION of its `EHR_STATUS` and `EHR_ACCESS`.
 #[derive(Debug, Clone)]
 pub struct NewEhr {
-    /// Who chose its id.
-    pub id: IdOrigin,
     /// `EHR.system_id`, recorded at creation and immutable thereafter.
     pub system_id: String,
     /// The promoted `EHR_STATUS` columns the row starts with.
@@ -59,21 +48,12 @@ pub(super) const FREE_HELD: &str = " AND k.id_free AND k.subject_free";
 
 /// Writes to `sql` the requirement columns of a create of EHR `ehr` whose
 /// row binds from `$first` ([`bind`]), read at the statement's snapshot:
-/// `id_free` when no EHR holds the id and, when the caller named it, none that
-/// was physically deleted had it, `subject_free` when none holds the
+/// `id_free` when no EHR holds the id, `subject_free` when none holds the
 /// subject (`uq_ehr_subject`, which a subject without an id never meets).
-pub(super) fn free(sql: &mut SqlText, ehr: Token, (first, id): (usize, IdOrigin)) {
+pub(super) fn free(sql: &mut SqlText, ehr: Token, first: usize) {
     sql.push(", NOT EXISTS (SELECT 1 FROM ehr x WHERE x.id = ")
         .token(ehr)
-        .push(")");
-    // NOTE: RM ehr `ehr.adoc` `ehr_id` is unique, so an id names one record for ever; that an
-    // erased one keeps it is our own design, no openEHR spec governs a physical deletion.
-    if id == IdOrigin::Given {
-        sql.push(" AND NOT EXISTS (SELECT 1 FROM ehr_deletion d WHERE d.ehr_id = ")
-            .token(ehr)
-            .push(")");
-    }
-    sql.push(" AS id_free, (")
+        .push(") AS id_free, (")
         .param(first + 1)
         .push("::text IS NULL OR NOT EXISTS (SELECT 1 FROM ehr x WHERE x.subject_id = ")
         .param(first + 1)
@@ -153,13 +133,12 @@ pub(super) fn read(
 
 /// What a create statement's text depends on beyond its being a create:
 /// each member's placement, each audit's shared part ([`SharedPlan::shape`]),
-/// how the server finds or stores a new one ([`SharedPlan::form`]), whether it checks the
-/// access fences and who chose the id.
+/// how the server finds or stores a new one ([`SharedPlan::form`]) and whether it checks the access fences.
 type Shape = (
     Vec<Placement>,
     Vec<Option<usize>>,
     FindOrStore,
-    (bool, IdOrigin),
+    bool,
     Option<BesideForm>,
 );
 
@@ -168,21 +147,21 @@ type Shape = (
 static TEXTS: LazyLock<Mutex<BTreeMap<Shape, Arc<str>>>> = LazyLock::new(Mutex::default);
 
 /// The query of a set statement of `members` under `plan`, fenced when
-/// `fence`: when it is a `create`, the text of its shape built once by `build`, and
+/// `fence`: when `create`, the text of its shape built once by `build`, and
 /// otherwise `build`'s text.
 pub(super) fn query<'q>(
     (members, plan): (&[SetMember<'_>], &SharedPlan),
-    (fence, create, intake): (bool, Option<IdOrigin>, Option<BesideForm>),
+    (fence, create, intake): (bool, bool, Option<BesideForm>),
     build: impl FnOnce() -> String,
 ) -> sqlx::query::Query<'q, sqlx::Postgres, sqlx::postgres::PgArguments> {
-    let Some(id) = create else {
+    if !create {
         return sqlx::query(sqlx::AssertSqlSafe(build()));
-    };
+    }
     let shape = (
         members.iter().map(|m| Placement::of(&m.version)).collect(),
         plan.shape(),
         plan.form(),
-        (fence, id),
+        fence,
         intake,
     );
     let mut texts = TEXTS.lock().unwrap_or_else(PoisonError::into_inner);
