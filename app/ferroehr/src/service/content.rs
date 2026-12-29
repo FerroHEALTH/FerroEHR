@@ -18,13 +18,14 @@
 )]
 
 use openehr_rm::prelude::Composition;
-use openehr_rm::v1_2::validate::incomplete::name_classes;
 use serde_json::Value;
 
+use crate::config::profile::SpecProfile;
 use crate::error::ServiceError;
 use crate::service::version_update::WriteRequest;
 use crate::versioning::Kind;
 use crate::versioning::body::{Body, decoded};
+use crate::versioning::released::name_classes;
 
 /// The content of a direct write of a `T`.
 pub enum Content<T> {
@@ -79,7 +80,7 @@ impl Content<Composition> {
 }
 
 impl<T> WriteRequest<Content<T>> {
-    /// The request over the body of `kind` it commits.
+    /// The request over the body of `kind` it commits under `profile`.
     ///
     /// A demographic draft is always its canonical value, which its checks read
     /// for what is wrong and not for what is missing. An object that names no
@@ -91,6 +92,7 @@ impl<T> WriteRequest<Content<T>> {
     pub(in crate::service) fn into_body(
         self,
         kind: Kind,
+        profile: SpecProfile,
     ) -> Result<WriteRequest<Body>, ServiceError>
     where
         Body: From<T>,
@@ -103,7 +105,7 @@ impl<T> WriteRequest<Content<T>> {
             Content::Read(rm) => Ok(Body::from(rm)),
             Content::Lacking(mut value) => {
                 if !signed {
-                    name_classes(&mut value, kind.as_str());
+                    name_classes(profile, kind, &mut value);
                 }
                 decoded(kind, value, incomplete)
             }
@@ -125,7 +127,7 @@ mod tests {
             "folders": [{ "archetype_node_id": "at0001" }]
         })));
         request.lifecycle_state = state.map(str::to_owned);
-        request.into_body(Kind::Folder)
+        request.into_body(Kind::Folder, SpecProfile::Development)
     }
 
     /// RM common master06 §Version Lifecycle: a version is `complete` unless it

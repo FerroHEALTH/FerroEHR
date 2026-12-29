@@ -358,7 +358,7 @@ impl FerroEhrService {
         an_ehr_id: EhrId,
         request: WriteRequest<Content<EhrStatus>>,
     ) -> Result<ResourceMeta, ServiceError> {
-        let mut request = request.into_body(Kind::EhrStatus)?;
+        let mut request = request.into_body(Kind::EhrStatus, self.spec_profile)?;
         let tags = std::mem::take(&mut request.tags);
         // NOTE: the ITS-REST wire replaces the whole EHR_STATUS in one PUT; a
         // mismatch → 412.

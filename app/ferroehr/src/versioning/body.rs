@@ -36,7 +36,7 @@ use crate::config::profile::SpecProfile;
 use crate::error::{ServiceError, Violation};
 use crate::storage::render::index::Rendered;
 use crate::telemetry::stage::{self, Stage};
-use crate::versioning::profile::{ReleasedComposition, only_released};
+use crate::versioning::released::{ReleasedComposition, only_released};
 use crate::versioning::stated::stated_template;
 
 /// The content of a create or a modify. It has no `Debug`: it is clinical
@@ -380,7 +380,7 @@ impl Body {
 /// §Incomplete Content lifts those bounds.
 ///
 /// Content only RM 1.1.0 defines is read under `stable` and refused with that
-/// release named under `development` ([`crate::versioning::profile`]).
+/// release named under `development` ([`crate::versioning::released`]).
 ///
 /// # Errors
 /// [`ServiceError::BadRequest`] or [`ServiceError::Unprocessable`] when the

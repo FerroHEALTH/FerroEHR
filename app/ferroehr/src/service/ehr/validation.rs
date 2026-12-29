@@ -32,7 +32,8 @@ use crate::service::FerroEhrService;
 use crate::telemetry::stage::{self, Stage};
 use crate::versioning::Kind;
 use crate::versioning::notice::Notice;
-use crate::versioning::profile::{only_released, read_as_released};
+use crate::versioning::profile::read_as_released;
+use crate::versioning::released::only_released;
 use openehr_rm::prelude::Composition;
 use openehr_sdt::rm_instance::{ValidationKind, ValidationMessage};
 
@@ -323,7 +324,7 @@ pub(in crate::service) fn canonical_composition_messages(
     };
     match (released, profile) {
         (Some(rm), SpecProfile::Stable) => {
-            let mut judged = rm_instance::validate_rm_and_terminology_released(&rm, incomplete);
+            let mut judged = rm_instance::validate_rm_and_terminology_released(rm.rm(), incomplete);
             // A code no one stated is a stand-in's.
             judged.retain(|m| {
                 let at = m.path.replace('[', "/").replace(']', "");

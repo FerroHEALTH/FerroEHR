@@ -551,7 +551,7 @@ impl FerroEhrService {
         // body, so a subject-bearing status is accepted here.
         let request = request
             .map(|status| status.unwrap_or_else(|| Content::Read(initial_ehr_status())))
-            .into_body(Kind::EhrStatus)?;
+            .into_body(Kind::EhrStatus, self.spec_profile)?;
         let created = self
             .commit_new_ehr(an_ehr_id, request)
             .await

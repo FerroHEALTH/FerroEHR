@@ -20,8 +20,10 @@ use openehr_rm::prelude::Composition;
 use openehr_rm::v1_2::ehr_extract::common::extract::Extract;
 use serde_json::Value;
 
+use crate::config::profile::SpecProfile;
+use crate::versioning::Kind;
 use crate::versioning::lifecycle::state;
-use crate::versioning::profile::{ReleasedComposition, only_released};
+use crate::versioning::released::{ReleasedComposition, name_classes, only_released};
 
 /// An `EXTRACT` to import.
 #[derive(Clone)]
@@ -55,7 +57,8 @@ impl Received {
             .into_iter()
             .filter_map(|(at, incomplete)| {
                 only_released(received.pointer(&at)?, incomplete)?;
-                let data = received.pointer_mut(&at).map(Value::take)?;
+                let mut data = received.pointer_mut(&at).map(Value::take)?;
+                name_classes(SpecProfile::Stable, Kind::Composition, &mut data);
                 Some((at, data))
             })
             .collect();

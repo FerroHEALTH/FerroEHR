@@ -58,6 +58,7 @@ pub(crate) mod party_refs;
 pub(crate) mod person;
 pub(crate) mod profile;
 pub(crate) mod read;
+pub mod released;
 pub(crate) mod restriction;
 pub mod signature;
 pub(crate) mod stated;

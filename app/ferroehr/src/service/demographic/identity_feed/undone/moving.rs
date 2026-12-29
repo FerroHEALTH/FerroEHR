@@ -42,7 +42,7 @@ use crate::versioning::body::{Body, decoded};
 use crate::versioning::committer::request_committer;
 use crate::versioning::lifecycle::state;
 use crate::versioning::object_version_id::{TreeId, object_version_id};
-use crate::versioning::profile::only_released;
+use crate::versioning::released::only_released;
 
 /// Why a document cannot be moved to the other record.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -60,6 +60,12 @@ pub enum Barrier {
     MergedAgain,
     /// The other person has no record here that this caller is shown.
     NoOtherRecord,
+    /// Another RM release than the one this server writes defines its content, so it
+    /// cannot be copied as it is (RM integration, SPECRM-18).
+    OfAnotherRelease {
+        /// The release that defines it and the one this server runs.
+        why: String,
+    },
     /// A connected system wrote it, which may still correct it and keeps its own
     /// link to it: the move belongs there. A person may order it all the same.
     WrittenByAConnectedSystem {
@@ -98,6 +104,10 @@ impl Barrier {
                 "The other patient has no record here that you are shown. Open their record first, \
                  or leave the document here with a reason."
             }
+            Self::OfAnotherRelease { .. } => {
+                "Write what it says into the other patient's record in the form this server \
+                 writes, then leave it here with that reason and delete it."
+            }
             Self::WrittenByAConnectedSystem { .. } => {
                 "Have it moved in the system that wrote it, then leave it here with that reason. \
                  `even_if_from_a_system` moves it here all the same; a later correction from that \
@@ -123,6 +133,10 @@ impl Barrier {
             Self::NoOtherRecord => {
                 format!("no-other-record: there is no record to move {object} to")
             }
+            Self::OfAnotherRelease { why } => format!(
+                "of-another-release: {object} cannot be copied as it is: {why}. {}",
+                self.what_to_do()
+            ),
             Self::WrittenByAConnectedSystem { system } => format!(
                 "written-by-a-connected-system: {system} wrote {object} and may still correct it, \
                  so the move belongs there; `even_if_from_a_system` moves it all the same"
@@ -171,8 +185,7 @@ impl FerroEhrService {
     /// [`ServiceError::BadRequest`] for no document, an empty or overlong reason
     /// or outside a request naming its operator, [`ServiceError::NotFound`] for no
     /// such merge or document, [`ServiceError::Conflict`] for one that cannot be
-    /// moved ([`Barrier`]), was decided on or has content of another RM release, and
-    /// the refusals of the two writes.
+    /// moved ([`Barrier`]) or was decided on, and the refusals of the two writes.
     /// A move that fails after its copy stands unfinished in the review.
     pub async fn undone_merge_move(
         &self,
@@ -192,9 +205,6 @@ impl FerroEhrService {
             .iter()
             .map(|object| check(&review, *object, &order))
             .collect::<Result<Vec<Checked>, ServiceError>>()?;
-        for document in &checked {
-            self.refuse_another_release(document).await?;
-        }
         for document in &checked {
             self.move_document(id, document, (&operator, reason))
                 .await?;
@@ -367,27 +377,50 @@ impl FerroEhrService {
         Ok(copied.version_uid())
     }
 
-    /// Refuses to move a `document` that only the released RM generation defines under
-    /// `development`, whose commit writes no such version (RM integration, SPECRM-18).
-    async fn refuse_another_release(&self, document: &Checked) -> Result<(), ServiceError> {
-        if self.spec_profile == SpecProfile::Stable {
-            return Ok(());
+    /// Notes on each of `documents` that waits and could be moved that another RM
+    /// release defines its content, which a commit here would refuse. A move that
+    /// began has its copy to finish and is not asked again.
+    pub(super) async fn bar_another_release(
+        &self,
+        documents: &mut [Document],
+    ) -> Result<(), ServiceError> {
+        let other = match self.spec_profile {
+            SpecProfile::Stable => SpecProfile::Development,
+            SpecProfile::Development => SpecProfile::Stable,
+        };
+        let movable = |document: &&mut Document| {
+            document.decided.is_none()
+                && matches!(
+                    document.not_movable,
+                    None | Some(Barrier::WrittenByAConnectedSystem { .. })
+                )
+        };
+        for document in documents.iter_mut().filter(movable) {
+            let read = self
+                .read_composition_raw(EhrId(document.ehr_id), VoId(document.object_id), None)
+                .await;
+            let of_another = match read {
+                // Under `stable` the read itself refuses what RM 1.1.0 does not define.
+                Err(ServiceError::Conflict(_)) if self.spec_profile == SpecProfile::Stable => true,
+                Err(error) => return Err(error),
+                Ok(_) if self.spec_profile == SpecProfile::Stable => false,
+                Ok(held) => {
+                    let incomplete = document
+                        .versions
+                        .last()
+                        .is_some_and(|last| state::may_lack_values(&last.lifecycle_state));
+                    only_released(&held.into_value_response()?.body, incomplete).is_some()
+                }
+            };
+            if of_another {
+                let barrier = Barrier::OfAnotherRelease {
+                    why: self.spec_profile.refuses_release(other.rm()),
+                };
+                document.what_to_do = Some(barrier.what_to_do());
+                document.not_movable = Some(barrier);
+            }
         }
-        let held = self
-            .read_composition_raw(document.from, document.object, None)
-            .await?
-            .into_value_response()?
-            .body;
-        if only_released(&held, state::may_lack_values(&document.lifecycle_state)).is_none() {
-            return Ok(());
-        }
-        Err(ServiceError::conflict(format!(
-            "of-another-release: {} cannot be copied as it is: {}. Write what it says into the \
-             other patient's record in the form this server writes, then leave it here with that \
-             reason and delete it",
-            document.object,
-            self.spec_profile.refuses_release(SpecProfile::Stable.rm())
-        )))
+        Ok(())
     }
 
     /// The audit of one of the two writes of a move: the person who ordered it,

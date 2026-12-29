@@ -10,10 +10,7 @@
 //! minor release as "significant additions that do not change the semantics of
 //! the existing part of the release", so a body accepted by a released
 //! generation stays acceptable to a later development generation and never the
-//! reverse. RM 1.2.0 breaks that once: SPECRM-18 retyped `GENERIC_ENTRY.data`
-//! from `ITEM_TREE` to `ITEM` (RM integration, amendment record). Such a
-//! COMPOSITION has no form in the current classes, so [`ReleasedComposition`]
-//! reads it and it is carried as its canonical value.
+//! reverse. RM 1.2.0 breaks that once ([`crate::versioning::released`]).
 //!
 //! Every commit therefore asks whether the released generation could read its
 //! body ([`stamp`]). The `development` profile stores the answer
@@ -28,27 +25,7 @@ use crate::config::profile::SpecProfile;
 use crate::error::{ServiceError, Violation};
 use crate::versioning::Kind;
 use crate::versioning::body::Body;
-
-/// The COMPOSITION of the released RM generation.
-pub(crate) type ReleasedComposition = openehr_rm::v1_1::composition::composition::Composition;
-
-/// The COMPOSITION `data` as the released RM generation reads it, when the
-/// current one does not: each value a draft lacks has a stand-in there.
-pub(crate) fn only_released(data: &Value, incomplete: bool) -> Option<ReleasedComposition> {
-    use openehr_rm::{v1_1, v1_2};
-    let kind = Kind::Composition;
-    if !incomplete {
-        // NOTE: the absence is the answer: what the released reader refuses is no content of it.
-        return openehr_its::json::from_canonical_value::<ReleasedComposition>(data)
-            .ok()
-            .filter(|_| !crate::versioning::body::reads(kind, data));
-    }
-    let current = v1_2::validate::incomplete::completed(kind.as_str(), data);
-    let released = v1_1::validate::incomplete::completed(kind.as_str(), data);
-    openehr_its::json::from_canonical_value::<ReleasedComposition>(&released)
-        .ok()
-        .filter(|_| !crate::versioning::body::reads(kind, &current))
-}
+use crate::versioning::released::ReleasedComposition;
 
 /// Reads `canonical` with the RELEASED (`stable` profile) generation's strict
 /// reader, returning its refusal.

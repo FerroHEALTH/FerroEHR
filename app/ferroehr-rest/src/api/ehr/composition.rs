@@ -36,6 +36,7 @@ use ferroehr::service::ehr::rendered::RenderSlot;
 use ferroehr::service::response::{RawServiceResponse, ReadBody, ResourceMeta, ServiceResponse};
 use ferroehr::service::version_update::WriteRequest;
 use ferroehr::versioning::change::Committed;
+use ferroehr::versioning::released::ReleasedComposition;
 
 use ferroehr::versioning::object_version_id::{UidAddress, parse_uid_based_id};
 
@@ -65,9 +66,6 @@ const COMPOSITION_FORMATS: &[WireFormat] = &[
     WireFormat::Flat,
     WireFormat::Structured,
 ];
-
-/// The COMPOSITION of the released RM generation.
-type ReleasedComposition = openehr_rm::v1_1::composition::composition::Composition;
 
 /// Decode a COMPOSITION request body, a draft that lacks a mandatory value
 /// included, per its `Content-Type`: canonical JSON/XML through the RM decoder,

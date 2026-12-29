@@ -377,6 +377,12 @@ async fn a_document_of_the_released_generation_is_moved_by_stable_alone() {
     }
     undo(&svc, &both).await;
     let open = review(&svc).await;
+    for listed in &open.documents {
+        let barred = serde_json::to_value(&listed.not_movable).expect("it is JSON");
+        assert_eq!(barred["because"], "of-another-release", "{barred}");
+        let words = listed.what_to_do.expect("what to do about it");
+        assert!(words.contains("in the form this server writes"), "{words}");
+    }
     let refused = relocate(&svc, &open, &[document(&written[0])], false).await;
     let Err(ServiceError::Conflict(refusal)) = refused else {
         panic!("it is refused: {refused:?}");
@@ -399,6 +405,13 @@ async fn a_document_of_the_released_generation_is_moved_by_stable_alone() {
     .expect("it is left");
 
     let stable = svc.with_spec_profile(ferroehr::config::profile::SpecProfile::Stable);
+    let shown = review(&stable).await;
+    let waiting = shown
+        .documents
+        .iter()
+        .find(|d| d.object_id == document(&written[1]))
+        .expect("it is listed");
+    assert_eq!(waiting.not_movable, None, "stable writes it");
     let done = relocate(&stable, &open, &[document(&written[1])], false)
         .await
         .expect("it is moved");
@@ -451,6 +464,64 @@ async fn a_move_that_stopped_is_finished_without_a_second_copy() {
     assert_eq!(audits(&db, b.ehr).await.len(), 2, "one deletion");
 }
 
+/// `stable` copied a document of its own release and stopped: `development`, which
+/// writes no such copy, has only the deletion left to make and finishes the move.
+#[tokio::test]
+async fn a_move_stable_began_is_finished_under_development() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let both = announced(&svc).await;
+    let [a, b] = &both;
+    merge(&svc, &both).await;
+    let written = crate::service_spec_profile::commit_released(&db.pool(), b.ehr)
+        .await
+        .version_uid();
+    undo(&svc, &both).await;
+    let stable = svc
+        .clone()
+        .with_spec_profile(ferroehr::config::profile::SpecProfile::Stable);
+    let open = review(&stable).await;
+    refuse_deletions(&db).await;
+    relocate(&stable, &open, &[document(&written)], false)
+        .await
+        .expect_err("the move stops after its copy");
+    allow_deletions(&db).await;
+
+    let stopped = review(&svc).await;
+    assert_eq!(stopped.documents[0].not_movable, None);
+    let words = stopped.documents[0].what_to_do.expect("what to do");
+    assert!(words.contains("the same decision again"), "{words}");
+    let finished = relocate(&svc, &stopped, &[document(&written)], false)
+        .await
+        .expect("it is finished");
+    assert_eq!(finished.state, State::Decided);
+    assert_eq!(audits(&db, a.ehr).await.len(), 1, "one copy");
+    assert_eq!(audits(&db, b.ehr).await.len(), 2, "one deletion");
+}
+
+/// Makes every deletion of a version fail.
+async fn refuse_deletions(db: &testkit::TestDb) {
+    for statement in [
+        "CREATE FUNCTION clinical.test_no_deletion() RETURNS trigger LANGUAGE plpgsql AS $$ \
+         BEGIN RAISE EXCEPTION 'the server stops here'; END $$",
+        "CREATE TRIGGER test_no_deletion BEFORE INSERT ON clinical.version FOR EACH ROW \
+         WHEN (NEW.lifecycle_state = '523') EXECUTE FUNCTION clinical.test_no_deletion()",
+    ] {
+        sqlx::query(statement)
+            .execute(&db.pool())
+            .await
+            .expect("the deletion is made to fail");
+    }
+}
+
+/// Undoes [`refuse_deletions`].
+async fn allow_deletions(db: &testkit::TestDb) {
+    sqlx::query("DROP TRIGGER test_no_deletion ON clinical.version")
+        .execute(&db.pool())
+        .await
+        .expect("the deletion works again");
+}
+
 /// The copy stands and the deletion failed: the list says so and what to do, and the
 /// same decision finishes it.
 #[tokio::test]
@@ -463,17 +534,7 @@ async fn a_move_that_stopped_half_way_is_listed_as_unfinished() {
     let written = write(&svc, b.ehr, "of A").await;
     undo(&svc, &both).await;
     let open = review(&svc).await;
-    for statement in [
-        "CREATE FUNCTION clinical.test_no_deletion() RETURNS trigger LANGUAGE plpgsql AS $$ \
-         BEGIN RAISE EXCEPTION 'the server stops here'; END $$",
-        "CREATE TRIGGER test_no_deletion BEFORE INSERT ON clinical.version FOR EACH ROW \
-         WHEN (NEW.lifecycle_state = '523') EXECUTE FUNCTION clinical.test_no_deletion()",
-    ] {
-        sqlx::query(statement)
-            .execute(&db.pool())
-            .await
-            .expect("the deletion is made to fail");
-    }
+    refuse_deletions(&db).await;
     relocate(&svc, &open, &[document(&written)], false)
         .await
         .expect_err("the move stops after its copy");
@@ -490,10 +551,7 @@ async fn a_move_that_stopped_half_way_is_listed_as_unfinished() {
         "and so does the one here"
     );
 
-    sqlx::query("DROP TRIGGER test_no_deletion ON clinical.version")
-        .execute(&db.pool())
-        .await
-        .expect("the deletion works again");
+    allow_deletions(&db).await;
     let finished = relocate(&svc, &stopped, &[document(&written)], false)
         .await
         .expect("it is finished");
