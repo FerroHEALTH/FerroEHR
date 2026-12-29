@@ -5,14 +5,18 @@
 //! the statement that writes the version. No openEHR spec governs a restore:
 //! our own design (#8361).
 
+use serde::de::{MapAccess, Visitor};
+use serde_json::value::RawValue;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::ids::{EhrId, VoId};
 use crate::party_binding::BindingMapping;
 use crate::party_binding::derive::Facts;
+use crate::party_binding::policy_mark::TERMINOLOGY;
 use crate::party_binding::store::parsed;
 use crate::storage::error::StorageError;
+use crate::storage::render::index::Rendered;
 use crate::storage::sql_text::{SqlText, Token};
 use crate::storage::version_repo::gate::Prior;
 use crate::versioning::Kind;
@@ -35,7 +39,7 @@ pub(crate) fn keeps_access(
     mapping: &BindingMapping,
     (kind, lifecycle_state): (Kind, &str),
     facts: Option<&Facts>,
-    prior: &Prior,
+    (rendered, prior): (Option<&Rendered>, &Prior),
 ) -> bool {
     if !matches!(kind, Kind::Person | Kind::Agent | Kind::Organisation) || !prior.previous_held {
         return false;
@@ -43,8 +47,45 @@ pub(crate) fn keeps_access(
     let (Some(facts), Some((_, before, body))) = (facts, &prior.last_body) else {
         return false;
     };
+    if before != lifecycle_state {
+        return false;
+    }
+    if kind != Kind::Organisation && rendered.is_some_and(|after| only_named_anew(body, after)) {
+        return true;
+    }
     // NOTE: our own design, a body that does not read shows nothing, so its version is noted.
-    before == lifecycle_state && parsed(kind, body, mapping).is_ok_and(|held| held == *facts)
+    parsed(kind, body, mapping).is_ok_and(|held| held == *facts)
+}
+
+/// Whether `after` differs from the stored text `before` in its root `uid` and an
+/// uncoded root `name` alone, on which no access hangs. It allocates nothing, so the
+/// commonest change of a party costs its commit no second reading of the body.
+fn only_named_anew(before: &str, after: &Rendered) -> bool {
+    struct Beside<'a>(&'a Rendered);
+    impl<'de> Visitor<'de> for Beside<'_> {
+        type Value = bool;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("an object")
+        }
+
+        fn visit_map<A: MapAccess<'de>>(self, mut held: A) -> Result<bool, A::Error> {
+            let (mut same, mut count) = (true, 0_usize);
+            while let Some((name, before)) = held.next_entry::<&str, &RawValue>()? {
+                count = count.saturating_add(1);
+                same &= self.0.get(self.0.root(), name).is_some_and(|after| {
+                    let (before, after) = (before.get(), self.0.raw_text(after));
+                    let coded = |text: &str| text.contains(TERMINOLOGY);
+                    before == after
+                        || name == "uid"
+                        || (name == "name" && !coded(before) && !coded(after))
+                });
+            }
+            Ok(same && count == self.0.members(self.0.root()).len())
+        }
+    }
+    let mut read = serde_json::Deserializer::from_str(before);
+    serde::Deserializer::deserialize_map(&mut read, Beside(after)).unwrap_or(false)
 }
 
 /// Writes to `sql` the CTE that notes the party `object`, once the CTE `v` wrote its
@@ -80,4 +121,37 @@ pub(in crate::storage) async fn note(
     .execute(tx)
     .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    fn unchanged(before: &Value, after: &Value) -> bool {
+        let after = crate::storage::render::index::render(after).expect("rendered");
+        only_named_anew(&before.to_string(), &after)
+    }
+
+    #[test]
+    fn only_a_plain_name_and_the_uid_pass_unread() {
+        let named = |name: Value, roles: Value| json!({ "_type": "PERSON", "uid": { "value": name }, "name": name, "roles": roles });
+        let one = named(json!({ "value": "one" }), json!([]));
+        assert!(unchanged(
+            &one,
+            &named(json!({ "value": "two" }), json!([]))
+        ));
+        assert!(!unchanged(
+            &one,
+            &named(json!({ "value": "two" }), json!([1]))
+        ));
+        assert!(!unchanged(
+            &one,
+            &named(json!({ "value": TERMINOLOGY }), json!([]))
+        ));
+        let mut more = one.clone();
+        more["details"] = json!({});
+        assert!(!unchanged(&one, &more) && !unchanged(&more, &one));
+    }
 }

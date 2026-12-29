@@ -65,8 +65,9 @@ impl ResolvedWrite {
         prior: Option<&Prior>,
     ) {
         let version = (self.kind, self.lifecycle.as_str());
-        self.keeps_access =
-            prior.is_some_and(|prior| keeps_access(ctx.binding, version, facts, prior));
+        self.keeps_access = prior.is_some_and(|prior| {
+            keeps_access(ctx.binding, version, facts, (self.rendered.as_ref(), prior))
+        });
     }
 }
 

@@ -569,6 +569,7 @@ async fn a_person_who_was_set_inactive_is_inactive_again() {
         "no name is in the journal"
     );
     changed(&svc, (PartyKind::Person, &left), &doctor, "532").await;
+    stores[0].copy().await.expect("the backup has them active");
 
     lost(&pool, &journal(&place, "party"), vec![line]).await;
     assert_eq!(standings(&replayed(&svc, &stores).await), [Standing::Done]);
@@ -635,7 +636,7 @@ async fn a_backup_from_before_the_new_journal_is_replayed_from_it() {
         .execute(&pool)
         .await
         .expect("the backup holds no objection");
-    sqlx::query("DELETE FROM withdrawal WHERE waits")
+    sqlx::query("DELETE FROM withdrawal_note")
         .execute(&pool)
         .await
         .expect("and no note of one");
