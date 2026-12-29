@@ -5,8 +5,6 @@
 //! the statement that writes the version. No openEHR spec governs a restore:
 //! our own design (#8361).
 
-use serde::de::{MapAccess, Visitor};
-use serde_json::value::RawValue;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
@@ -58,34 +56,40 @@ pub(crate) fn keeps_access(
 }
 
 /// Whether `after` differs from the stored text `before` in its root `uid` and an
-/// uncoded root `name` alone, on which no access hangs. It allocates nothing, so the
-/// commonest change of a party costs its commit no second reading of the body.
+/// uncoded root `name` alone, on which no access hangs.
+///
+/// Both are compact canonical texts, so their members are compared in place and nothing
+/// is allocated: the commonest change of a party costs its commit no second reading.
+/// What it cannot tell is `false`, and the body is read.
 fn only_named_anew(before: &str, after: &Rendered) -> bool {
-    struct Beside<'a>(&'a Rendered);
-    impl<'de> Visitor<'de> for Beside<'_> {
-        type Value = bool;
-
-        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            f.write_str("an object")
-        }
-
-        fn visit_map<A: MapAccess<'de>>(self, mut held: A) -> Result<bool, A::Error> {
-            let (mut same, mut count) = (true, 0_usize);
-            while let Some((name, before)) = held.next_entry::<&str, &RawValue>()? {
-                count = count.saturating_add(1);
-                same &= self.0.get(self.0.root(), name).is_some_and(|after| {
-                    let (before, after) = (before.get(), self.0.raw_text(after));
-                    let coded = |text: &str| text.contains(TERMINOLOGY);
-                    before == after
-                        || name == "uid"
-                        || (name == "name" && !coded(before) && !coded(after))
-                });
-            }
-            Ok(same && count == self.0.members(self.0.root()).len())
-        }
+    let mut left = before;
+    for (index, member) in after.members(after.root()).iter().enumerate() {
+        let (name, value) = (after.key(member), after.raw_text(Rendered::value(member)));
+        let held = left
+            .strip_prefix(if index == 0 { '{' } else { ',' })
+            .and_then(|left| {
+                left.strip_prefix('"')?
+                    .strip_prefix(name)?
+                    .strip_prefix("\":")
+            });
+        let Some(held) = held else {
+            return false;
+        };
+        let rest = held.strip_prefix(value).or_else(|| {
+            let (old, rest) = held.split_once('}')?;
+            let flat = |object: &str| {
+                object.starts_with('{')
+                    && !object.trim_start_matches('{').contains(['{', '[', '\\'])
+                    && !object.contains(TERMINOLOGY)
+            };
+            (matches!(name, "uid" | "name") && flat(old) && flat(value)).then_some(rest)
+        });
+        let Some(rest) = rest else {
+            return false;
+        };
+        left = rest;
     }
-    let mut read = serde_json::Deserializer::from_str(before);
-    serde::Deserializer::deserialize_map(&mut read, Beside(after)).unwrap_or(false)
+    left == "}"
 }
 
 /// Writes to `sql` the CTE that notes the party `object`, once the CTE `v` wrote its
@@ -125,9 +129,11 @@ pub(in crate::storage) async fn note(
 
 #[cfg(test)]
 mod tests {
+    use serde_json::value::RawValue;
+
     use super::*;
 
-    const ONE: &str = r#"{"uid":"a::1","name":"one","roles":[]}"#;
+    const ONE: &str = r#"{"name":{"value":"one"},"roles":[],"uid":{"value":"a::1"}}"#;
 
     fn unchanged(before: &str, after: &str) -> bool {
         let after: &RawValue = serde_json::from_str(after).expect("JSON");
@@ -139,12 +145,16 @@ mod tests {
 
     #[test]
     fn only_a_plain_name_and_the_uid_pass_unread() {
-        assert!(unchanged(ONE, r#"{"uid":"a::2","name":"two","roles":[]}"#));
+        assert!(unchanged(
+            ONE,
+            r#"{"name":{"value":"two"},"roles":[],"uid":{"value":"a::2"}}"#
+        ));
         for changed in [
-            r#"{"uid":"a::2","name":"two","roles":[1]}"#,
-            r#"{"uid":"a::2","name":"openehr_access","roles":[]}"#,
-            r#"{"uid":"a::2","name":"one"}"#,
-            r#"{"uid":"a::2","name":"one","roles":[],"details":{}}"#,
+            r#"{"name":{"value":"two"},"roles":[1],"uid":{"value":"a::2"}}"#,
+            r#"{"name":{"value":"openehr_access"},"roles":[],"uid":{"value":"a::2"}}"#,
+            r#"{"name":{"value":"one"},"uid":{"value":"a::2"}}"#,
+            r#"{"name":{"value":"t","mappings":[{}]},"roles":[],"uid":{"value":"a::2"}}"#,
+            r#"{"name":{"value":"one"},"other":{},"roles":[],"uid":{"value":"a::2"}}"#,
         ] {
             assert!(!unchanged(ONE, changed), "{changed}");
         }
