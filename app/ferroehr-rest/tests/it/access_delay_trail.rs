@@ -427,7 +427,7 @@ async fn the_record_of_a_query_shows_the_person_no_summary_of_its_answer() {
     let summary = [
         "\"delivered\"",
         "\"ehds-category\"",
-        "\"ehds-retention-ends\"",
+        "\"ehds-retention-period\"",
     ];
     for told in summary {
         assert!(controller[0].contains(told), "{told}: {}", controller[0]);
