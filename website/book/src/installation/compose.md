@@ -381,6 +381,26 @@ provider over https on their own names. The hospital scenario of the
 deployment probe runs on these files once per upstream
 (`deploy-probe-hospital` in CI).
 
+### Update FerroSMART
+
+An update keeps FerroSMART's database: the clients, the consents people
+remembered and the access log. FerroSMART 0.26.1 ends every running access once,
+so everybody signs in again. When your stack runs an earlier FerroSMART:
+
+1. Stop it, with the `-f` files you started it with:
+   `docker compose … stop ferrosmart ferrosmart-console ferrosmart-console-ssr`.
+2. Save its database and its keys
+   ([Database operations](../database-operations.md#with-ferrosmart)). This copy
+   is the only way back: an earlier FerroSMART does not start on the updated
+   database.
+3. Take the new files and start the stack as above. FerroSMART updates a database
+   of release 0.16.0 or later when it starts.
+
+With a configuration of your own (`FERROSMART_CONFIG_FILE`), first read what
+[FerroSMART's release page](https://github.com/FerroHEALTH/FerroSMART/releases/tag/ferrosmart-v0.26.1)
+asks of it. With more than one provider, each role names the providers it counts
+from.
+
 ## Port already in use?
 
 Every published port is a variable, so a conflict never requires editing any
