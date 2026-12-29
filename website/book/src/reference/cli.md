@@ -1181,7 +1181,7 @@ Commands:
   replay      Print as JSON what was withdrawn between the backup and the loss and how each act stands on this database. It changes nothing without `--apply`. With it, it exits 0 only when nothing is left
   close       Close acts the plan leaves to a person. The audit trail keeps who closed them and why. One id that no open act of the plan has closes none
   owed        Write the acts of the journal that are owed and not done to a new file, which you alone can read, off the database: also when the journal is damaged
-  accept-gap  Say from when to when nothing says what was withdrawn, for a database that kept no journal yet or whose journal was lost, damaged, replaced by an older copy or switched off. With `--apply` you accept that by name, the audit trail keeps it, and the journal begins in the empty directory with every act this database still holds
+  accept-gap  Say from when to when nothing says what was withdrawn, for a database that kept no journal yet or whose journal was lost, damaged or replaced by an older copy. With `--apply` you accept that by name, the audit trail keeps it, and the journal begins in the empty directory with what this database still names. Without `[recovery]` it ends the keeping of a journal: from then on nobody can tell that this database was restored
   help        Print this message or the help of the given subcommand(s)
 
 Options:
@@ -1320,13 +1320,13 @@ Options:
 ## `ferroehr recovery accept-gap`
 
 ```text
-Say from when to when nothing says what was withdrawn, for a database that kept no journal yet or whose journal was lost, damaged, replaced by an older copy or switched off. With `--apply` you accept that by name, the audit trail keeps it, and the journal begins in the empty directory with every act this database still holds
+Say from when to when nothing says what was withdrawn, for a database that kept no journal yet or whose journal was lost, damaged or replaced by an older copy. With `--apply` you accept that by name, the audit trail keeps it, and the journal begins in the empty directory with what this database still names. Without `[recovery]` it ends the keeping of a journal: from then on nobody can tell that this database was restored
 
 Usage: ferroehr recovery accept-gap [OPTIONS] --operator <NAME>
 
 Options:
       --apply
-          Accept it and begin the journal
+          Accept it, and begin or end the journal
 
       --config <PATH>
           The TOML configuration file; unset, the product's `_CONFIG` variable names it
