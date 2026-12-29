@@ -435,8 +435,8 @@ impl std::fmt::Debug for Authenticator {
     }
 }
 
-/// Whether a claim of a credential holds the character `U+0000` ([`crate::nul`]), in its name or at any depth
-/// of its value: a committer is named from them.
+/// Whether a claim of a credential holds the character `U+0000`, in its name or at
+/// any depth of its value ([`crate::nul`]): a committer is named from them.
 fn nul_in_claims(claims: &serde_json::Map<String, serde_json::Value>) -> bool {
     claims
         .iter()

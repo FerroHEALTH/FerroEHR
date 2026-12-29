@@ -44,23 +44,34 @@ pub(crate) fn refuse_in_uri(uri: &Uri) -> Result<(), Box<Response>> {
 /// # Errors
 /// The `400` that says so.
 pub(crate) fn refuse_in_body(headers: &HeaderMap, body: &[u8]) -> Result<(), Box<Response>> {
+    // NOTE: RFC 9110 §8.3.1, the type is compared without its case; no name is copied for it.
     let named = headers.get(header::CONTENT_TYPE).map(|value| {
-        let value = value.to_str().unwrap_or_default();
-        let media = value.split_once(';').map_or(value, |(media, _)| media);
-        media.trim().to_ascii_lowercase()
+        let value = value.as_bytes();
+        let media = value.split(|byte| *byte == b';').next().unwrap_or(value);
+        media.trim_ascii()
     });
-    let (text, json, form) = match named.as_deref() {
+    let ends = |media: &[u8], with: &[u8]| {
+        media
+            .len()
+            .checked_sub(with.len())
+            .and_then(|at| media.get(at..))
+            .is_some_and(|last| last.eq_ignore_ascii_case(with))
+    };
+    let (text, json, form) = match named {
         None => {
             let first = body.iter().find(|byte| !byte.is_ascii_whitespace());
             (true, matches!(first, Some(b'{' | b'[')), false)
         }
-        Some("application/x-www-form-urlencoded") => (true, false, true),
-        Some(media) if media.ends_with("json") => (true, true, false),
-        Some(media) => (
-            media.ends_with("xml") || media.starts_with("text/"),
-            false,
-            false,
-        ),
+        Some(media) if media.eq_ignore_ascii_case(b"application/x-www-form-urlencoded") => {
+            (true, false, true)
+        }
+        Some(media) if ends(media, b"json") => (true, true, false),
+        Some(media) => {
+            let plain = media
+                .first_chunk::<5>()
+                .is_some_and(|first| first.eq_ignore_ascii_case(b"text/"));
+            (plain || ends(media, b"xml"), false, false)
+        }
     };
     if (text && body.contains(&0))
         || (json && escaped_in(body))
@@ -129,7 +140,7 @@ mod tests {
     fn the_character_itself_is_refused_in_text_and_not_in_other_media() {
         for media in [
             "application/json; charset=utf-8",
-            "application/openehr.wt.flat+json",
+            "application/openehr.wt.flat+JSON",
             "application/xml",
             "text/plain",
         ] {
