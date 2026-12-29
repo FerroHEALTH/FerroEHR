@@ -26,7 +26,7 @@ use crate::aql_range_beside_archetype::{
     MAGNITUDE, NAMED, OTHER, Statements, answers, entry, explained, quantity,
 };
 use crate::fixtures::{create_ehr, deleting, set_not_queryable, uv};
-use crate::storage_plans::analyze_as_autovacuum;
+use crate::storage_plans::{analyze_as_autovacuum, render, scans};
 
 /// What the planner knows of the store when the query arrives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,18 +108,19 @@ fn queries(filter: &str) -> [String; 2] {
     ]
 }
 
-/// The buffers a statement reads, its second run.
-pub(crate) async fn buffers(pool: &PgPool, prepared: PreparedQuery) -> f64 {
+/// The buffers a statement reads, its second run, and the scans of its plan.
+pub(crate) async fn buffers(pool: &PgPool, prepared: PreparedQuery) -> (f64, String) {
     explained(pool, &prepared.sql, prepared.values.clone()).await;
     let plan = explained(pool, &prepared.sql, prepared.values).await;
-    ["/0/Plan/Shared Hit Blocks", "/0/Plan/Shared Read Blocks"]
+    let read = ["/0/Plan/Shared Hit Blocks", "/0/Plan/Shared Read Blocks"]
         .into_iter()
         .map(|member| {
             plan.pointer(member)
                 .and_then(Value::as_f64)
                 .expect("the plan reports its buffers")
         })
-        .sum()
+        .sum();
+    (read, render(&scans(&plan)))
 }
 
 /// Whatever the statistics say, the executor answers the readings the condition
@@ -179,15 +180,16 @@ async fn the_answer_is_the_same_whatever_the_planner_knows() {
                 if let Some(entered) = entered {
                     assert_eq!(chosen, entered, "{known:?}: {aql}");
                 }
-                let plain = buffers(&pool, statements.by_archetype()).await;
-                let taken = if chosen {
+                let (plain, before) = buffers(&pool, statements.by_archetype()).await;
+                let (taken, after) = if chosen {
                     buffers(&pool, statements.by_value()).await
                 } else {
-                    plain
+                    (plain, before.clone())
                 };
                 assert!(
                     taken <= plain * 1.1,
-                    "{known:?}: {aql} reads {taken} buffers, {plain} by the archetype"
+                    "{known:?}: {aql} reads {taken} buffers, {plain} by the archetype:\n\
+                     {after}\nby the archetype:\n{before}"
                 );
                 assert_eq!(
                     answers(&pool, statements.by_value()).await,

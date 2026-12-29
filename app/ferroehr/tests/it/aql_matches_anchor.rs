@@ -724,7 +724,7 @@ async fn a_text_that_may_be_a_time_reads_the_few_records_a_query_names() {
             assert_eq!(found.len(), kept, "{what}, {limit:?}: {found:?}");
             let plain = answers(&pool, made(&format!("({time} OR {time})"))).await;
             assert_eq!(found, plain, "{what}, {limit:?}");
-            read.push((what, limit, buffers(&pool, made(&time)).await));
+            read.push((what, limit, buffers(&pool, made(&time)).await.0));
         }
     }
     assert!(
