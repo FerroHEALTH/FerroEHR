@@ -5,6 +5,7 @@ use openehr_base::prelude::ObjectVersionId;
 use serde_json::{Value, json};
 
 use super::{Body, decode_member, lacks_values};
+use crate::config::profile::SpecProfile;
 use crate::ids::VoId;
 use crate::privacy::PrivacyPolicy;
 use crate::privacy::config::PrivacyConfig;
@@ -78,7 +79,7 @@ fn typed(kind: Kind, value: &Value) -> Option<Body> {
         Kind::PartyRelationship => from_canonical_value::<PartyRelationship>(value)
             .ok()
             .map(Body::from),
-        _ => decode_member(kind, value, false).ok()?,
+        _ => decode_member(kind, value, false, SpecProfile::Development).ok()?,
     }
 }
 

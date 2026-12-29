@@ -36,7 +36,20 @@ export type PatientRow = {
     archivedAt: string | null;
     /** Since when a merge with another patient is undone while nobody has decided whose its documents are. */
     undoneMergeSince: string | null;
+    /** The other records of the same patient the user may read, newest first. */
+    others: OtherRecord[];
+    /** Whether one that is archived or not queryable is not among them. */
+    othersUntold: boolean;
 };
+
+/** Another record of the same patient (`cdr::record_subject::OtherRecord`). */
+export type OtherRecord = { ehrId: string; created: string };
+
+/** The last version of a branch (`views::composition::Branch`). */
+export type Branch = { uid: string; tree: string };
+
+/** The compositions whose newest version lacks a change made here (`views::composition::Lacking`). */
+export type Lacking = { rows: { name: string | null; branches: Branch[] }[]; more: boolean };
 
 /** One EHR of the patient list (`views::patients::Row`). */
 export type ListedPatient = PatientRow & {
@@ -75,6 +88,8 @@ export type Commit = {
 export type ShownVersion = {
     uid: string;
     number: number | null;
+    /** Its place in the tree, such as `2`, or `1.1.2` on a branch. */
+    tree: string | null;
     name: string | null;
     /** The composition as canonical JSON, none for a deleted version. */
     document: string | null;
@@ -90,6 +105,10 @@ export type ShownVersion = {
 export type Revision = {
     uid: string;
     number: number | null;
+    /** Its place in the tree, such as `2`, or `1.1.2` on a branch. */
+    tree: string | null;
+    /** The place of the version it follows, when the history holds it. */
+    before: string | null;
     commit: Commit | null;
     later: number;
 };

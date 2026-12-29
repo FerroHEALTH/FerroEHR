@@ -100,7 +100,13 @@ async fn the_page_lists_the_register_and_names_each_due_patient() {
         )
         .equals("retention.due.value.rows.0.objectsDue", 214)
         .equals("retention.due.value.rows.1.subject.state", "unlisted")
-        .equals("retention.due.value.rows.1.objectsHeld", 2);
+        .equals("retention.due.value.rows.1.objectsHeld", 2)
+        // Two periods of one record and one kind, told apart by what they are keyed on.
+        .equals("retention.due.value.rows.2.kind", "COMPOSITION")
+        .equals("retention.due.value.rows.2.category", "Medical-Imaging")
+        .equals("retention.due.value.rows.2.origin", Option::<String>::None)
+        .equals("retention.due.value.rows.3.category", "Laboratory-Reports")
+        .equals("retention.due.value.rows.3.origin", "example.registry");
 }
 
 #[tokio::test]

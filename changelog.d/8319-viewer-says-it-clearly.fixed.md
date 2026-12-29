@@ -1,0 +1,2 @@
+- An archived record says "Archived" among its badges in the viewer, and no longer "Queryable" and "Modifiable", since no query finds its archived content. Its notice says what a change to the record does (#8319).
+- The server pages of the viewer name what a switched-off management endpoint leaves out, below what they do show, and use one word for the readiness of the CDR (#8319).

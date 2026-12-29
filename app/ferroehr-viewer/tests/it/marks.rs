@@ -114,17 +114,22 @@ async fn the_page_draws_the_four_marks_with_each_object_by_name() {
             "restrictions.value.0.covers.uid",
             "4d5e6f7a-3b4c-4d5e-9f0a-1b2c3d4e5f6a::example.cdr::1",
         )
+        .equals("restrictions.value.0.covers.start", "2026-12-16T19:32:00Z")
         .equals("restrictions.value.1.covers.kind", "whole")
         .equals("restrictions.value.1.lifted", "2025-04-09T14:30:00Z")
         .equals("objection.value.stands", true)
         .equals("objection.value.objected", "2026-12-02T11:05:00Z")
         .equals("delays.value.0.covers.name", "Laboratory results")
         .equals("delays.value.0.basis", "professional")
+        .equals("delays.value.0.held", "2026-12-18T09:55:00Z")
         .equals("delays.value.0.ends", "2026-12-22T00:00:00Z")
         .equals("retention.value.jurisdiction", "NL")
         .equals("retention.value.objectsHeld", 1)
-        .has_count("compositions", 3)
-        .equals("compositions.0.voId", OBJECT);
+        .has_count("compositions.value.rows", 3)
+        .equals("compositions.value.capped", false)
+        .equals("compositions.value.rows.0.voId", OBJECT)
+        .equals("restrictions.value.0.noted", true)
+        .equals("restrictions.value.1.noted", false);
     page.assert_dont_see("Invented note for the test");
 }
 
@@ -160,7 +165,7 @@ async fn a_register_the_cdr_refuses_is_drawn_as_its_failure() {
 }
 
 #[tokio::test]
-async fn a_failed_composition_list_leaves_the_marks_unnamed() {
+async fn a_failed_composition_list_is_drawn_with_its_status_and_leaves_the_marks_unnamed() {
     let viewer = Viewer::start().await.expect("the viewer starts");
     let (session, _) = viewer.sign_in().await.expect("the user signs in");
     Mock::given(method("POST"))
@@ -179,7 +184,8 @@ async fn a_failed_composition_list_leaves_the_marks_unnamed() {
     page.assert_inertia()
         .equals("restrictions.value.0.covers.kind", "object")
         .equals("restrictions.value.0.covers.name", serde_json::Value::Null)
-        .has_count("compositions", 0);
+        .equals("compositions.state", "failed")
+        .equals("compositions.failure.status", 400);
 }
 
 /// A restriction as its dialog posts it.

@@ -19,6 +19,7 @@ use crate::cdr::query::Scope;
 use crate::cdr::{Cdr, Credential};
 use crate::http::handlers::patients::PageQuery;
 use crate::http::handlers::record::header;
+use crate::views::composition::Lacking;
 use crate::views::compositions::{Compositions, Listing, Options, Row};
 use crate::views::part::Part;
 use crate::views::patients::Window;
@@ -111,12 +112,13 @@ async fn render(
     let (count, count_parameters) = narrowing.count();
     let of = Scope::Record(ehr_id);
     let none = std::collections::BTreeMap::<&str, String>::new();
-    let (head, rows, total, templates, composers) = futures::join!(
+    let (head, rows, total, templates, composers, left_out) = futures::join!(
         cdr.record(credential, ehr_id),
         cdr.query(credential, of, &page, &page_parameters),
         cdr.count(credential, of, &count, &count_parameters),
         cdr.query(credential, of, TEMPLATES, &none),
         cdr.query(credential, of, COMPOSERS, &none),
+        cdr.left_out(credential, ehr_id),
     );
     let record = header(head)?;
     let listed = rows.and_then(Listed::of).and_then(|rows| {
@@ -142,6 +144,6 @@ async fn render(
     };
     Ok(inertia::render(
         "Record/Compositions",
-        props! { ehrId => ehr_id, record => record, compositions => compositions, now => jiff::Timestamp::now().to_string() },
+        props! { ehrId => ehr_id, record => record, compositions => compositions, leftOut => Part::of("changes left out", left_out, Lacking::from), now => jiff::Timestamp::now().to_string() },
     ))
 }

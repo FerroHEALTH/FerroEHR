@@ -991,6 +991,30 @@ async fn all_versions_includes_a_branch_row() {
             .any(|uid| uid == &format!("{vo_id}::{system}::1.1.1")),
         "the branch version's OBJECT_VERSION_ID is served: {uids:?}"
     );
+
+    // The two queries the viewer finds a change made here by (#8459): the versions on a branch, by
+    // the full stop only their tree id has, and the newest version of their objects.
+    let r = run_aql(
+        &svc,
+        "SELECT v/uid/value FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c \
+         WHERE v/uid/value LIKE '*::*::*.*' \
+         ORDER BY v/commit_audit/time_committed/value DESC LIMIT 201",
+        ehr_scope(&ehr_id),
+    )
+    .await;
+    let branch = format!("{vo_id}::{system}::1.1.1");
+    assert_eq!(json!(rows(&r)), json!([[branch]]), "the branch alone");
+    let r = run_aql(
+        &svc,
+        &format!(
+            "SELECT v/uid/value, c/name/value FROM EHR e CONTAINS VERSIONED_OBJECT vo \
+             CONTAINS VERSION v CONTAINS COMPOSITION c WHERE vo/uid/value = '{vo_id}'"
+        ),
+        ehr_scope(&ehr_id),
+    )
+    .await;
+    assert_eq!(rows(&r).len(), 1, "one newest version");
+    assert_eq!(rows(&r)[0][0], json!(branch), "the version added last");
 }
 
 #[tokio::test]

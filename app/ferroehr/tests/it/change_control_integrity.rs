@@ -112,7 +112,8 @@ async fn every_version_and_contribution_names_stored_rows() {
         .expect("extract");
     svc.import_ehr(
         None,
-        openehr_its::json::from_canonical_value(&exported).expect("an EXTRACT"),
+        openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&exported)
+            .expect("an EXTRACT"),
         &Unscoped,
     )
     .await

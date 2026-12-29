@@ -259,6 +259,10 @@ fn content_lifecycle(
 /// Stamp the version uid of the ACCEPTED body: the node rows the write
 /// decomposes it into reassemble to these bytes, and the released-generation
 /// reader's answer is what a later `stable` deployment reads back.
+///
+/// # Errors
+/// The refusal of [`profile::stamp`], and a body that does not serialize or
+/// names a malformed episode.
 fn prepare_body(
     ctx: &SigningCtx<'_>,
     kind: Kind,
@@ -274,15 +278,7 @@ fn prepare_body(
     ))?);
     let stable_compatible = {
         let _stage = stage::enter(Stage::Facts);
-        match &body {
-            Body::Canonical(canonical) => {
-                profile::stable_compatible(ctx.spec_profile, kind, canonical)
-            }
-            typed => {
-                ctx.spec_profile == crate::config::profile::SpecProfile::Stable
-                    || typed.expressible_in_released().unwrap_or(false)
-            }
-        }
+        profile::stamp(ctx.spec_profile, kind, &body)?
     };
     let rendered = body.render()?;
     let _stage = stage::enter(Stage::Facts);

@@ -112,6 +112,14 @@ macro_rules! version_beside_head {
     };
 }
 
+/// The answer a commit stored of the version `v`, whether the released generations
+/// express it; `NULL` for a `true` nobody asked for (`clinical/0037`).
+macro_rules! stable_stamp {
+    () => {
+        "nullif(v.stable_compatible, v.stamp_unasked)"
+    };
+}
+
 /// The select list of [`version_select`] over the version `v`, its head `h`,
 /// its commit audit `a` and its attestations `att`, with `$revisions`
 /// selecting the revisions [`access_revision`] names.
@@ -126,7 +134,7 @@ macro_rules! version_columns {
             "v.branch_version, ", coded_column!("v.lifecycle_state"), " AS lifecycle_state, ",
             "v.creating_system_id, v.preceding_version_uid, ",
             "v.other_input_version_uids, v.contribution_id, v.template_id, v.signature, ",
-            "v.signature_client_supplied, v.wrapped_original, v.stable_compatible, v.origins, ",
+            "v.signature_client_supplied, v.wrapped_original, ", stable_stamp!(), " AS stable_compatible, v.origins, ",
             "v.body, h.restricted_at, h.trunk_head_sys_version IS NOT DISTINCT FROM v.sys_version AS latest, CASE WHEN v.template_id IS NULL THEN h.template_id END AS head_template, (h.person_withheld_until > now()) IS TRUE AS person_withheld, ",
             $revisions, ", ",
             "CASE WHEN v.sys_version = h.trunk_head_sys_version THEN h.root_archetype ELSE ",

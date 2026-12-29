@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import { aql, fixture, json, post, read, type Answer } from '../answer.ts';
-import { personsApart, type Person } from '../apart.ts';
+import { APART, personsApart, type Person } from '../apart.ts';
 
 /** One record as the CDR answers it: its id, creation, flags, subject id and namespace. */
 type RecordRow = [string, string, boolean, boolean, string, string];
@@ -26,7 +26,11 @@ function kept(q: string, parameters: Record<string, string>): RecordRow[] {
         id: value,
         namespace: parameters[`n${place}`],
     }));
-    return records().rows.filter(
+    // The records of a person who has two are answered by their subject alone, so the list stays as it is.
+    const twins = Object.entries(APART).flatMap(([ehr, { created, queryable, subject, namespace }]): RecordRow[] =>
+        created === undefined || subjects.length === 0 ? [] : [[ehr, created, queryable, true, subject, namespace]],
+    );
+    return [...records().rows, ...twins].filter(
         ([ehr, , , modifiable, id, namespace]) =>
             (ids.length === 0 || ids.includes(ehr)) &&
             (parameters.ehr === undefined || parameters.ehr === ehr) &&

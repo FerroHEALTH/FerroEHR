@@ -99,13 +99,50 @@ impl VersionUid {
         self.tree.split('.').next()?.parse().ok()
     }
 
-    /// The version `number` of the same versioned object in the same system.
+    /// The version id a cell of a result set names.
+    ///
+    /// # Errors
+    /// Returns [`CdrError::Shape`] for no text and for one of another form.
+    pub(in crate::cdr) fn named(text: Option<&str>) -> Result<Self, CdrError> {
+        text.and_then(|text| text.parse().ok())
+            .ok_or(CdrError::Shape)
+    }
+
+    /// The system that made the version (BASE 1.2.0,
+    /// `OBJECT_VERSION_ID.creating_system_id`).
     #[must_use]
-    pub fn with_number(&self, number: u32) -> Self {
-        Self {
-            object: self.object,
-            system: self.system.clone(),
-            tree: number.to_string(),
+    pub fn system(&self) -> &str {
+        &self.system
+    }
+
+    /// The version tree id: the trunk number, or the trunk version, the branch
+    /// and the version on it (BASE 1.2.0, `VERSION_TREE_ID`).
+    #[must_use]
+    pub fn tree(&self) -> &str {
+        &self.tree
+    }
+
+    /// The trunk version, the branch and the version on it, `None` on the trunk.
+    #[must_use]
+    pub fn on_branch(&self) -> Option<(u32, u32, u32)> {
+        let mut numbers = self.tree.split('.').map(|number| number.parse().ok());
+        Some((numbers.next()??, numbers.next()??, numbers.next()??))
+    }
+
+    /// The tree id a version of this one follows: the one before it on its
+    /// line, and for the first of a branch the trunk version it is made from.
+    #[must_use]
+    pub fn tree_before(&self) -> Option<String> {
+        match self.on_branch() {
+            Some((trunk, _, 1)) => Some(trunk.to_string()),
+            Some((trunk, branch, version)) => {
+                Some(format!("{trunk}.{branch}.{}", version.checked_sub(1)?))
+            }
+            None => self
+                .number()?
+                .checked_sub(1)
+                .filter(|before| *before > 0)
+                .map(|before| before.to_string()),
         }
     }
 }
@@ -125,6 +162,24 @@ impl fmt::Debug for Held {
         f.debug_struct("Held")
             .field("imported", &self.imported.is_some())
             .finish_non_exhaustive()
+    }
+}
+
+impl Held {
+    /// The versions this one is made from: the one before it and those merged
+    /// into it (RM 1.2.0 common, `ORIGINAL_VERSION.preceding_version_uid` and
+    /// `other_input_version_uids`).
+    pub fn inputs(&self) -> impl Iterator<Item = VersionUid> + '_ {
+        self.original
+            .preceding_version_uid
+            .iter()
+            .chain(
+                self.original
+                    .other_input_version_uids
+                    .iter()
+                    .flat_map(|merged| merged.iter()),
+            )
+            .filter_map(|uid| uid.value().parse().ok())
     }
 }
 
@@ -253,10 +308,8 @@ mod tests {
         let uid: VersionUid = text.parse().expect("a version uid");
         assert_eq!(uid.to_string(), text);
         assert_eq!(uid.number(), Some(3));
-        assert_eq!(
-            uid.with_number(2).to_string(),
-            "8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::2"
-        );
+        assert_eq!(uid.tree_before().as_deref(), Some("2"));
+        assert_eq!(uid.on_branch(), None);
     }
 
     #[test]
@@ -265,6 +318,19 @@ mod tests {
             .parse()
             .expect("a version uid");
         assert_eq!(uid.number(), Some(2));
+        assert_eq!(uid.on_branch(), Some((2, 1, 4)));
+        assert_eq!(uid.tree_before().as_deref(), Some("2.1.3"));
+    }
+
+    #[test]
+    fn the_first_version_of_a_branch_follows_the_trunk_version_it_is_made_from() {
+        for (tree, before) in [("2.1.1", Some("2")), ("1", None)] {
+            let uid: VersionUid =
+                format!("8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f::example.cdr::{tree}")
+                    .parse()
+                    .expect("a version uid");
+            assert_eq!(uid.tree_before().as_deref(), before);
+        }
     }
 
     #[test]

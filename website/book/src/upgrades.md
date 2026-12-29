@@ -207,6 +207,15 @@ How to move a running deployment to a new release, and how long a release is sup
 - **A bulk delete names its EHRs, or none.** `DELETE {base}/admin/ehr/all` answers `400`
   to a blank entry in `ehr_id`, a trailing comma included, and to any other query
   parameter. Leave `ehr_id` out to delete every EHR.
+- **With `spec_profile = "stable"`, stop every replica of v6.0.0-rc19 or earlier
+  before the first new one starts.** An old replica marks each version it writes as
+  released content without looking, and the new release trusts a mark made after the
+  upgrade. The clinical migration `0038` says which marks were made before it. It
+  locks the version table for a moment and rewrites no row, but it waits for the
+  transactions that run, and reads and writes wait behind it for as long. Under
+  `stable`, a version stored before the upgrade is judged each time it is read, which
+  costs one more parse. Under `development`, the default, a rolling upgrade is safe
+  and nothing changes.
 - **Take `legal_purposes` out of `[authz.party_binding.patient]`.** The key said
   which of a person's names `GET {extensions}/ehr/{ehr_id}/subject` showed, and both
   are gone. The books of v6.0.0-rc17 and v6.0.0-rc18 printed the whole section, so a

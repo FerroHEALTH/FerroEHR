@@ -64,12 +64,18 @@ pub struct Drafts {
     pub more: bool,
 }
 
-/// The query of the finished versions of `count` compositions, the one
-/// committed last first; `$object0` and on are their versioned objects.
-fn finished(count: usize) -> String {
+/// The condition that a versioned object `vo` is one of `count` ones, the
+/// parameters `$object0` and on.
+pub(super) fn one_of_objects(count: usize) -> String {
     let objects: Vec<String> = (0..count)
         .map(|index| format!("vo/uid/value = $object{index}"))
         .collect();
+    objects.join(" OR ")
+}
+
+/// The query of the finished versions of `count` compositions, the one
+/// committed last first; `$object0` and on are their versioned objects.
+fn finished(count: usize) -> String {
     format!(
         "SELECT v/uid/value \
          FROM EHR e CONTAINS VERSIONED_OBJECT vo CONTAINS VERSION v[ALL_VERSIONS] \
@@ -78,17 +84,8 @@ fn finished(count: usize) -> String {
          AND v/lifecycle_state/defining_code/code_string = '532' \
          AND ({}) \
          ORDER BY v/commit_audit/time_committed/value DESC",
-        objects.join(" OR ")
+        one_of_objects(count)
     )
-}
-
-/// The version id `text` names.
-///
-/// # Errors
-/// Returns [`CdrError::Shape`] for a text of another form.
-fn version(text: Option<&str>) -> Result<VersionUid, CdrError> {
-    text.and_then(|text| text.parse().ok())
-        .ok_or(CdrError::Shape)
 }
 
 impl Cdr {
@@ -102,10 +99,10 @@ impl Cdr {
         let Entries { rows, mut more } = self.entries(credential, DRAFTS, ehr_id, MOST).await?;
         let mut later = Vec::new();
         for row in rows {
-            let uid = version(row.composition.as_deref())?;
+            let uid = VersionUid::named(row.composition.as_deref())?;
             let draft = row.draft.ok_or(CdrError::Shape)?;
             // NOTE: BASE 1.2.0, VERSION_TREE_ID: the first version of an object is `1`.
-            if uid.number() != Some(1) {
+            if uid.tree() != "1" {
                 later.push((uid, draft, row.cells.into_iter().next().flatten()));
             }
         }
@@ -132,7 +129,7 @@ impl Cdr {
             .await?;
         let mut latest: BTreeMap<Uuid, VersionUid> = BTreeMap::new();
         for row in &set.rows {
-            let uid = version(row.first().and_then(|cell| cell.as_str()))?;
+            let uid = VersionUid::named(row.first().and_then(|cell| cell.as_str()))?;
             latest.entry(uid.object()).or_insert(uid);
         }
         let rows = later

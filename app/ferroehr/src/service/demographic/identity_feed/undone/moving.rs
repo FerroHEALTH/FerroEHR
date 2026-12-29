@@ -26,6 +26,7 @@ use super::super::operator::operator;
 use super::super::plan;
 use super::elsewhere::MOVED_TO;
 use super::{Document, REGISTER, Review, Side, reasoned};
+use crate::config::profile::SpecProfile;
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
@@ -37,10 +38,11 @@ use crate::storage::undone_merge::{Move, begin_move, described_version, keep_mov
 use crate::system_log::event::EventActionCode;
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
-use crate::versioning::body::decoded;
+use crate::versioning::body::{Body, decoded};
 use crate::versioning::committer::request_committer;
 use crate::versioning::lifecycle::state;
 use crate::versioning::object_version_id::{TreeId, object_version_id};
+use crate::versioning::released::only_released;
 
 /// Why a document cannot be moved to the other record.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -58,6 +60,12 @@ pub enum Barrier {
     MergedAgain,
     /// The other person has no record here that this caller is shown.
     NoOtherRecord,
+    /// Another RM release than the one this server writes defines its content, so it
+    /// cannot be copied as it is (RM integration, SPECRM-18).
+    OfAnotherRelease {
+        /// The release that defines it and the one this server runs.
+        why: String,
+    },
     /// A connected system wrote it, which may still correct it and keeps its own
     /// link to it: the move belongs there. A person may order it all the same.
     WrittenByAConnectedSystem {
@@ -96,6 +104,10 @@ impl Barrier {
                 "The other patient has no record here that you are shown. Open their record first, \
                  or leave the document here with a reason."
             }
+            Self::OfAnotherRelease { .. } => {
+                "Write what it says into the other patient's record in the form this server \
+                 writes, then leave it here with that reason and delete it."
+            }
             Self::WrittenByAConnectedSystem { .. } => {
                 "Have it moved in the system that wrote it, then leave it here with that reason. \
                  `even_if_from_a_system` moves it here all the same; a later correction from that \
@@ -121,6 +133,10 @@ impl Barrier {
             Self::NoOtherRecord => {
                 format!("no-other-record: there is no record to move {object} to")
             }
+            Self::OfAnotherRelease { why } => format!(
+                "of-another-release: {object} cannot be copied as it is: {why}. {}",
+                self.what_to_do()
+            ),
             Self::WrittenByAConnectedSystem { system } => format!(
                 "written-by-a-connected-system: {system} wrote {object} and may still correct it, \
                  so the move belongs there; `even_if_from_a_system` moves it all the same"
@@ -158,6 +174,8 @@ struct Checked {
     lifecycle_state: String,
     to: EhrId,
     despite: Option<String>,
+    /// Whether a move of it stopped half way.
+    begun: bool,
 }
 
 impl FerroEhrService {
@@ -189,6 +207,11 @@ impl FerroEhrService {
             .iter()
             .map(|object| check(&review, *object, &order))
             .collect::<Result<Vec<Checked>, ServiceError>>()?;
+        // One whose processing is restricted is refused here, before any move begins.
+        for document in checked.iter().filter(|document| !document.begun) {
+            self.read_composition_raw(document.from, document.object, None)
+                .await?;
+        }
         for document in &checked {
             self.move_document(id, document, (&operator, reason))
                 .await?;
@@ -345,8 +368,12 @@ impl FerroEhrService {
             held.remove("uid");
         }
         let incomplete = state::may_lack_values(&document.lifecycle_state);
-        let composition = decoded(Kind::Composition, held, incomplete)
-            .map_err(|error| ServiceError::internal("read the document that is moved", error))?;
+        let composition = if only_released(&held, incomplete).is_some() {
+            Body::Canonical(held)
+        } else {
+            decoded(Kind::Composition, held, incomplete)
+                .map_err(|error| ServiceError::internal("read the document that is moved", error))?
+        };
         let mut request = WriteRequest::new(composition);
         request.lifecycle_state = Some(document.lifecycle_state.clone());
         request.audit = Some(self.moving_audit(
@@ -355,6 +382,55 @@ impl FerroEhrService {
         ));
         let copied = Box::pin(self.commit_new_composition(begun.to_ehr_id, request)).await?;
         Ok(copied.version_uid())
+    }
+
+    /// Notes on each of `documents` that waits and could be moved that another RM
+    /// release defines its content, which a commit here would refuse. A move that
+    /// began has its copy to finish and is not asked again.
+    pub(super) async fn bar_another_release(
+        &self,
+        documents: &mut [Document],
+    ) -> Result<(), ServiceError> {
+        let other = match self.spec_profile {
+            SpecProfile::Stable => SpecProfile::Development,
+            SpecProfile::Development => SpecProfile::Stable,
+        };
+        let movable = |document: &&mut Document| {
+            document.decided.is_none()
+                && matches!(
+                    document.not_movable,
+                    None | Some(Barrier::WrittenByAConnectedSystem { .. })
+                )
+        };
+        for document in documents.iter_mut().filter(movable) {
+            let read = self
+                .read_composition_raw(EhrId(document.ehr_id), VoId(document.object_id), None)
+                .await;
+            let of_another = match read {
+                // Under `stable` the read itself refuses what RM 1.1.0 does not define.
+                Err(ServiceError::Conflict(_)) if self.spec_profile == SpecProfile::Stable => true,
+                // Its processing is restricted (GDPR Art. 18): the review names it still, and
+                // an order to move it is refused.
+                Err(ServiceError::Restricted(_)) => false,
+                Err(error) => return Err(error),
+                Ok(_) if self.spec_profile == SpecProfile::Stable => false,
+                Ok(held) => {
+                    let incomplete = document
+                        .versions
+                        .last()
+                        .is_some_and(|last| state::may_lack_values(&last.lifecycle_state));
+                    only_released(&held.into_value_response()?.body, incomplete).is_some()
+                }
+            };
+            if of_another {
+                let barrier = Barrier::OfAnotherRelease {
+                    why: self.spec_profile.refuses_release(other.rm()),
+                };
+                document.what_to_do = Some(barrier.what_to_do());
+                document.not_movable = Some(barrier);
+            }
+        }
+        Ok(())
     }
 
     /// The audit of one of the two writes of a move: the person who ordered it,
@@ -429,5 +505,6 @@ fn check(review: &Review, object: Uuid, order: &Order<'_>) -> Result<Checked, Se
         lifecycle_state: last.lifecycle_state.clone(),
         to: EhrId(to),
         despite,
+        begun: unfinished.is_some(),
     })
 }

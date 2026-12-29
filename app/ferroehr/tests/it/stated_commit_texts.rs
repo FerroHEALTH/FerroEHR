@@ -364,7 +364,9 @@ async fn an_extract_carries_the_texts_into_another_store() {
         .clone();
     assert_eq!(texts(&carried), ["aanmaak", "volledig"]);
 
-    let extract = openehr_its::json::from_canonical_value(&exported).expect("a typed EXTRACT");
+    let extract =
+        openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&exported)
+            .expect("a typed EXTRACT");
     target
         .import_ehr(None, extract, &Unscoped)
         .await

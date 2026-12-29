@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import { done, fixture, get, json, lifecycleState, post, put, read, type Answer } from '../answer.ts';
+import { BRANCHED, SENDER } from '../branched.ts';
 
 /** The magnitude that makes the stub refuse a new composition as the template would, `422`, and a new version as stale, `412`. */
 const REFUSED_MAGNITUDE = 999;
@@ -76,8 +77,22 @@ const caller = {
     },
 };
 
-/** The system that sent the invented composition this CDR received. */
-const SENDER = 'records.example-hospital-north.org';
+/** The revision history of the composition `object`, the oldest version first. */
+function historyOf(object: string): object {
+    const history = read<{ items: { version_id: { value: string } }[] }>('revision-history.json');
+    const [first, second = first] = history.items;
+    const versions =
+        object === BRANCHED
+            ? [`${SENDER}::1`, 'example.cdr::1.1.1', `${SENDER}::2`]
+            : ['example.cdr::1', 'example.cdr::2'];
+    return {
+        ...history,
+        items: versions.map((version, index) => {
+            const item = index === 0 ? first : second;
+            return { ...item, version_id: { ...item?.version_id, value: `${object}::${version}` } };
+        }),
+    };
+}
 
 /** The version `original` as this CDR answers the copy it received (RM 1.2.0 common, `IMPORTED_VERSION`). */
 function received(original: ReturnType<typeof unfinished>, number: string): object {
@@ -197,15 +212,20 @@ export const answers: Answer[] = [
         }
         const name = uid.endsWith('::1') ? 'composition-version-1.json' : 'composition-version-2.json';
         const [, system, number] = decodeURIComponent(uid).split('::');
+        // The change made here follows the version that was received.
+        if (number === '1.1.1') {
+            const change = read<{ preceding_version_uid: object }>(name);
+            const before = { ...change.preceding_version_uid, value: `${BRANCHED}::${SENDER}::1` };
+            return json({ ...change, preceding_version_uid: before });
+        }
         if (system === SENDER) return json(received(read<Version>(name), number ?? '1'));
         const saved = savedVersions.get(uid);
         if (saved) return json(inState({ ...read<Version>(name), data: saved.data }, saved.state));
         const state = UNFINISHED[uid.split('::')[0] ?? ''];
         return state === undefined ? fixture(name) : json(unfinished(state));
     }),
-    get(
-        /openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_composition\/[0-9a-f-]+\/revision_history/,
-        fixture('revision-history.json'),
+    get(/openehr\/v1\/ehr\/[0-9a-f-]+\/versioned_composition\/([0-9a-f-]+)\/revision_history/, ({ parts }) =>
+        json(historyOf(parts[0] ?? '')),
     ),
     post(/openehr\/v1\/ehr\/[0-9a-f-]+\/composition/, (asked) =>
         refused(JSON.parse(asked.body))

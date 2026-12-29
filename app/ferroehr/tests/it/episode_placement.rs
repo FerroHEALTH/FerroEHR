@@ -365,7 +365,9 @@ async fn an_import_and_an_archive_load_keep_the_placement() {
         .export_ehr(ehr_id, &Unscoped)
         .await
         .expect("the extract");
-    let extract = openehr_its::json::from_canonical_value(&exported).expect("the typed extract");
+    let extract =
+        openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&exported)
+            .expect("the typed extract");
     imported
         .import_ehr(None, extract, &Unscoped)
         .await
@@ -414,7 +416,8 @@ async fn an_import_of_a_placed_persistent_composition_is_refused() {
         .as_array_mut()
         .expect("the cluster items")
         .push(episode("H", "C-17"));
-    let extract = openehr_its::json::from_canonical_value(&extract).expect("the typed extract");
+    let extract = openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&extract)
+        .expect("the typed extract");
 
     let (_target_db, target) = crate::fixtures::service().await;
     let refused = target
