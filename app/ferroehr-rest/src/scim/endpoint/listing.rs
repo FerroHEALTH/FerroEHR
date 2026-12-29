@@ -171,8 +171,15 @@ pub(super) fn listed(
 /// The JSON object `body` holds.
 ///
 /// # Errors
-/// A `400` `invalidSyntax` when it is not JSON.
+/// A `400` `invalidSyntax` when it is not JSON, or holds a character no text can
+/// ([`crate::nul`]).
 pub(super) fn json_body(body: &[u8]) -> Result<Value, ScimError> {
+    if crate::nul::escaped_in(body) {
+        return Err(ScimError::bad_request(
+            ScimType::InvalidSyntax,
+            "The body holds the character U+0000, which no text can hold.",
+        ));
+    }
     serde_json::from_slice(body).map_err(|_error| {
         ScimError::bad_request(ScimType::InvalidSyntax, "The body is not a JSON object.")
     })
