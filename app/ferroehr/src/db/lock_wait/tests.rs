@@ -4,7 +4,10 @@
 //! A migration beside a transaction that holds its table, against a real
 //! `PostgreSQL`. Each case waits for a state it reads, never for a time.
 
-use sqlx::{Connection as _, PgPool};
+use std::sync::{Arc, Mutex};
+
+use sqlx::migrate::MigrationType;
+use sqlx::{PgPool, SqlSafeStr as _};
 use tokio::task::LocalSet;
 
 use super::*;
@@ -36,16 +39,16 @@ async fn session(pool: &PgPool) -> PgConnection {
         .expect("a connection")
 }
 
-/// A transaction that has read `clinical.ehr` and stays open, as a report or a
-/// dump does.
-async fn reader(pool: &PgPool) -> PgConnection {
+/// A transaction that has read `table` and stays open, as a report or a dump
+/// does.
+async fn reader_of(pool: &PgPool, table: &str) -> PgConnection {
     let mut conn = session(pool).await;
     for statement in [
-        "SET application_name = 'yearly-report'",
-        "BEGIN",
-        "SELECT count(*) FROM clinical.ehr",
+        "SET application_name = 'yearly-report'".to_owned(),
+        "BEGIN".to_owned(),
+        format!("SELECT count(*) FROM {table}"),
     ] {
-        sqlx::query(statement)
+        sqlx::query(sqlx::AssertSqlSafe(statement))
             .execute(&mut conn)
             .await
             .expect("the read takes its lock");
@@ -53,7 +56,12 @@ async fn reader(pool: &PgPool) -> PgConnection {
     conn
 }
 
-/// Ends the transaction of a [`reader`].
+/// A [`reader_of`] `clinical.ehr`.
+async fn reader(pool: &PgPool) -> PgConnection {
+    reader_of(pool, "clinical.ehr").await
+}
+
+/// Ends the transaction of a [`reader_of`].
 async fn ends(mut held: PgConnection) {
     sqlx::query("ROLLBACK")
         .execute(&mut held)
@@ -99,6 +107,7 @@ async fn once(options: PgConnectOptions, attempt: Duration) -> (Result<(), DbErr
     let waits = LockWaits {
         attempt,
         patience: Duration::ZERO,
+        ..LockWaits::default()
     };
     let outcome = run_set(&mut conn, &options, "clinical", &CLINICAL_MIGRATOR, waits).await;
     let setting = sqlx::query_scalar("SHOW lock_timeout")
@@ -301,4 +310,213 @@ fn the_pause_grows_to_fifteen_seconds() {
         .map(|refusals| pause(refusals).as_secs())
         .into();
     assert_eq!(pauses, [2, 4, 14, 15, 15]);
+}
+
+/// A set of files of a case's own, numbered from 1, and a connection whose
+/// search path leads to a schema for its bookkeeping.
+async fn set_of(pool: &PgPool, files: &[&'static str]) -> (PgConnection, Migrator) {
+    let mut conn = session(pool).await;
+    for statement in [
+        "CREATE SCHEMA waits",
+        "SET search_path TO waits",
+        "CREATE SEQUENCE tries",
+        "CREATE SEQUENCE more_tries",
+    ] {
+        sqlx::query(statement)
+            .execute(&mut conn)
+            .await
+            .expect("the schema of the case");
+    }
+    let files = (1..)
+        .zip(files)
+        .map(|(version, sql)| {
+            Migration::new(
+                version,
+                "case".into(),
+                MigrationType::Simple,
+                (*sql).into_sql_str(),
+                false,
+            )
+        })
+        .collect();
+    (conn, Migrator::with_migrations(files))
+}
+
+/// The second file has five minutes of its own: its first refusal comes after
+/// the patience since the first refusal of the file before it has run out.
+#[tokio::test]
+async fn each_file_has_a_patience_of_its_own() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    // A sequence keeps its count through a rollback, so each file is refused exactly once.
+    let (mut conn, set) = set_of(
+        &pool,
+        &[
+            "DO $$ BEGIN IF nextval('tries') = 1 THEN RAISE lock_not_available; END IF; END $$",
+            "DO $$ BEGIN IF nextval('more_tries') = 1 THEN RAISE lock_not_available; END IF; END $$",
+        ],
+    )
+    .await;
+    let waits = LockWaits {
+        patience: Duration::from_secs(1),
+        ..LockWaits::default()
+    };
+    assert!(pause(1) > waits.patience, "the pause outlasts the patience");
+    let options = PgConnectOptions::clone(&pool.connect_options());
+    run_set(&mut conn, &options, "waits", &set, waits)
+        .await
+        .expect("each file is refused once and applied");
+}
+
+/// While the transaction in its way is open a file is not tried again, so what
+/// it did before it asked for the lock is not done again either, and the error
+/// names that transaction.
+#[tokio::test]
+async fn a_file_is_not_tried_again_while_the_transaction_is_open() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let held = reader(&pool).await;
+    let (mut conn, set) = set_of(
+        &pool,
+        &["SELECT nextval('tries'); LOCK TABLE clinical.ehr IN ACCESS EXCLUSIVE MODE"],
+    )
+    .await;
+    let waits = LockWaits {
+        attempt: Duration::from_secs(5),
+        patience: Duration::from_secs(3),
+        ..LockWaits::default()
+    };
+    let options = PgConnectOptions::clone(&pool.connect_options());
+    let error = run_set(&mut conn, &options, "waits", &set, waits)
+        .await
+        .expect_err("the table is held");
+    let told = error.to_string();
+    assert!(
+        told.contains("`waits/0001`")
+            && told.contains("`clinical.ehr`")
+            && told.contains("`yearly-report`"),
+        "{told}"
+    );
+    let tries: i64 = sqlx::query_scalar("SELECT last_value FROM waits.tries")
+        .fetch_one(&pool)
+        .await
+        .expect("the count");
+    assert_eq!(tries, 1);
+    ends(held).await;
+}
+
+/// `0033` catches the refusal of its lock and asks again without an end. The
+/// migrator ends it, and the audits it held are read again.
+#[tokio::test]
+async fn a_file_that_asks_again_itself_has_a_bound() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    sqlx::query("DELETE FROM clinical._sqlx_migrations WHERE version = 33")
+        .execute(&pool)
+        .await
+        .expect("the store goes back");
+    let held = reader_of(&pool, "clinical.version").await;
+    let options = PgConnectOptions::clone(&pool.connect_options());
+    let (outcome, _) = once(options, Duration::from_millis(500)).await;
+    let error = outcome.expect_err("the versions are held");
+    assert!(
+        matches!(&error, DbError::MigrationBlocked { migration, .. } if migration == "clinical/0033"),
+        "{error}"
+    );
+    sqlx::query("LOCK TABLE clinical.commit_audit_facts IN ROW EXCLUSIVE MODE NOWAIT")
+        .execute(&mut *pool.begin().await.expect("a transaction"))
+        .await
+        .expect("a commit has its lock");
+    ends(held).await;
+}
+
+/// The files that catch the refusal of their lock are known, and no other one
+/// loses its freedom to run for as long as it takes.
+#[test]
+fn two_files_ask_again_themselves() {
+    let mut asking: Vec<(&str, i64)> = Domain::ALL
+        .iter()
+        .map(|domain| domain_migrator(*domain))
+        .chain([("ext", &EXT_MIGRATOR)])
+        .flat_map(|(schema, set)| {
+            set.iter()
+                .filter(|migration| catches_its_refusal(migration))
+                .map(move |migration| (schema, migration.version))
+        })
+        .collect();
+    asking.sort_unstable();
+    assert_eq!(asking, [("clinical", 33), ("party", 33)]);
+}
+
+/// What a case's subscriber wrote.
+#[derive(Clone, Default)]
+struct Log(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Log {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().expect("the log").extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// A file that holds its locks says so while it runs: its name, the tables no
+/// one reads and those no one writes.
+#[tokio::test]
+async fn a_file_that_runs_says_who_waits_for_it() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let mut work = session(&pool).await;
+    sqlx::query("SELECT pg_advisory_lock(8652)")
+        .execute(&mut work)
+        .await
+        .expect("the file has work to do");
+    let (mut conn, set) = set_of(
+        &pool,
+        &["LOCK TABLE clinical.ehr IN ACCESS EXCLUSIVE MODE; \
+           LOCK TABLE clinical.template_ref IN SHARE MODE; \
+           SELECT pg_advisory_xact_lock(8652)"],
+    )
+    .await;
+    let log = Log::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_writer({
+            let log = log.clone();
+            move || log.clone()
+        })
+        .finish();
+    let _subscribed = tracing::subscriber::set_default(subscriber);
+    let waits = LockWaits {
+        attempt: Duration::from_hours(1),
+        tell: Duration::ZERO,
+        ..LockWaits::default()
+    };
+    let options = PgConnectOptions::clone(&pool.connect_options());
+    let beside = LocalSet::new();
+    let migrating =
+        beside.spawn_local(async move { run_set(&mut conn, &options, "waits", &set, waits).await });
+    let reading = async {
+        loop {
+            let told = String::from_utf8(log.0.lock().expect("the log").clone()).expect("text");
+            if told.contains(
+                "goes on: reads and writes of clinical.ehr wait, and writes of \
+                 clinical.template_ref wait while its reads go on",
+            ) {
+                assert!(told.contains("waits/0001"), "{told}");
+                break;
+            }
+            assert!(!migrating.is_finished(), "the file runs");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        work.close().await.expect("the work is done");
+        migrating
+            .await
+            .expect("the task ends")
+            .expect("the file is applied");
+    };
+    beside.run_until(reading).await;
 }

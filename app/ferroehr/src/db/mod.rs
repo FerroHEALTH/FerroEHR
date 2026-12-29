@@ -291,11 +291,10 @@ pub enum DbError {
     Migrate(#[from] sqlx::migrate::MigrateError),
 
     /// A migration could not have a lock another session holds, and gave up
-    /// after trying again for minutes; the last refusal is the source.
+    /// after minutes; the last refusal is the source.
     #[error(
         "migration `{migration}` could not have its lock and was not applied: {waited}. Nothing of \
-         it was written, and the servers that run go on. End that transaction or let it end, then \
-         start again"
+         it was written. End that transaction or let it end, then start again"
     )]
     MigrationBlocked {
         /// The migration that waits, as `<schema>/<number>`, or the schema

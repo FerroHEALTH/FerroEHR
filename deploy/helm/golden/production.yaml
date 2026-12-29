@@ -854,6 +854,11 @@ spec:
       - action: Ignore
         onPodConditions:
           - type: DisruptionTarget
+      - action: FailJob
+        onExitCodes:
+          containerName: migrate
+          operator: In
+          values: [75]
   template:
     metadata:
       labels:
