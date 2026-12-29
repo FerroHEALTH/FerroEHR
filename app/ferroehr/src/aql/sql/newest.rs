@@ -38,7 +38,7 @@ use crate::aql::ir::{
 };
 use crate::db::iden::{Ehr, Node, VersionRow, VoHead};
 
-use super::expr::{col, hot_unaliased, iden, type_cond};
+use super::expr::{col, hot_unaliased, iden, type_cond, type_literals};
 use super::head::head_alias;
 use super::stream::StreamPlan;
 use super::value::promoted_column;
@@ -133,7 +133,8 @@ impl Builder<'_> {
             .and_where(Expr::col(VersionRow::SysVersion).eq(col(&h, VoHead::TrunkHeadSysVersion)))
             .offset(0);
         self.q
-            .join_lateral(JoinType::Join, version, iden(v), joined());
+            .join_lateral(JoinType::Join, version, iden(v), joined())
+            .and_where(col(v, VersionRow::Kind).is_in(type_literals(&source.rm_type)?));
         self.joined_heads.insert(h);
         self.newest = Some(Walk {
             root,
