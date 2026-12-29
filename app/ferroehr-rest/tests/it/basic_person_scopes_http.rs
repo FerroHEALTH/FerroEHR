@@ -128,22 +128,27 @@ async fn store_query(fx: &Fixture) {
 }
 
 /// Asserts that `user` neither reads nor writes a shared definition: a write is
-/// refused for want of a role and a read for want of a scope, with the header that
-/// names `ehr`; a template, whose route names no EHR, with `template` where the
-/// binding refuses first.
-async fn assert_no_definition(fx: &Fixture, user: &str, ehr: &str, template: &str) {
+/// refused with `write`, by the role gate or with it off by the scope gate, and a
+/// read for want of a scope, with the header that names `ehr`; a template, whose
+/// route names no EHR, with `template` where the binding refuses first.
+async fn assert_no_definition(
+    fx: &Fixture,
+    user: &str,
+    ehr: &str,
+    (write, template): (&str, &str),
+) {
     let query = format!("{BASE}/definition/query/{STORED}");
     let templates = format!("{BASE}/definition/template/adl1.4");
     let version = format!("{query}/1.0.0");
     let text = || ("text/plain", RECORDS.to_owned());
     let opt = || ("application/xml", common::demo_vitals_opt_xml());
     let written = if template == NO_SCOPE {
-        NO_ROLE
+        write
     } else {
         template
     };
     for (method, uri, body, code) in [
-        ("PUT", &query, text(), NO_ROLE),
+        ("PUT", &query, text(), write),
         ("GET", &version, text(), NO_SCOPE),
         ("POST", &templates, opt(), written),
         ("GET", &templates, opt(), template),
@@ -230,12 +235,13 @@ async fn neither_reaches_a_shared_definition() {
     for rbac in [true, false] {
         let fx = Box::pin(fixture_gated(rbac)).await;
         store_query(&fx).await;
+        let write = if rbac { NO_ROLE } else { NO_SCOPE };
         for (user, person, template) in [
             (BASIC_PARENT, fx.parent, UNRECORDED),
             (BASIC_CHILD, fx.child, NO_SCOPE),
         ] {
             hold(&fx, person, &format!("{OTHER} {PATIENT}"), None).await;
-            assert_no_definition(&fx, user, &fx.ehr, template).await;
+            assert_no_definition(&fx, user, &fx.ehr, (write, template)).await;
         }
     }
 }
@@ -551,7 +557,7 @@ async fn a_former_professional_reaches_their_own_record_alone() {
 
     let role = body["roles"][0]["id"]["value"].as_str().expect("a ROLE");
     common::scopes::withdraw(&fx.pool, vo(role)).await;
-    assert_no_definition(&fx, BASIC_STAFF, &own, NO_SCOPE).await;
+    assert_no_definition(&fx, BASIC_STAFF, &own, (NO_ROLE, NO_SCOPE)).await;
     for uri in [
         format!("{BASE}/ehr/{}", fx.ehr),
         log_of(&fx.elsewhere, None),
@@ -664,7 +670,7 @@ async fn a_representative_reads_their_own_record() {
     store_query(&fx).await;
     let own = common::person_ehr(&fx.svc, fx.parent.0).await;
     hold(&fx, fx.parent, &format!("{OTHER} {PATIENT}"), None).await;
-    assert_no_definition(&fx, BASIC_PARENT, &own, UNRECORDED).await;
+    assert_no_definition(&fx, BASIC_PARENT, &own, (NO_ROLE, UNRECORDED)).await;
     for uri in [format!("{BASE}/ehr/{own}"), log_of(&own, None)] {
         let (status, body) = asked(&fx, &uri, BASIC_PARENT).await;
         assert_eq!(status, StatusCode::OK, "{uri}: {body}");
