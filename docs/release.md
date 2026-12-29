@@ -70,7 +70,9 @@ The previous release is resolved the way the plan job resolves it: from
 `git ls-remote --tags origin 'v*'`, by version order. A tag that was pushed but
 whose release never published still counts, and ancestry plays no part
 (`bash scripts/release/plan.sh prev-tag vX.Y.Z` prints it). The change-control
-checks compare against that tag.
+checks compare against that tag. The section on shipped definitions compares with the
+nearest release that recorded them, candidates included for a pre-release
+(`plan.sh definitions-tag vX.Y.Z` prints it), so `v6.0.0-rc20` follows `v6.0.0-rc19`.
 
 The performance guard needs the previous release's published images, so it
 takes its baseline differently: the newest release below the tag, by version
