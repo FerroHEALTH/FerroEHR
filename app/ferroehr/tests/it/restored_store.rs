@@ -144,7 +144,7 @@ async fn a_hold_on_a_result_is_in_force_again_and_a_released_one_is_not() {
     .await
     .expect("the delay is on");
     let store = begun(&pool, &place, "clinical").await;
-    svc.delay_person_access(ehr, results[1], None, None)
+    svc.delay_person_access(ehr, results[1], None, Some("to discuss"))
         .await
         .expect("held");
     assert_eq!(store.copy().await.expect("copied"), 1, "a hold is a line");

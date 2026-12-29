@@ -95,9 +95,11 @@ pub async fn hold_new_composition(
 
 /// Hold one COMPOSITION on a professional's act and refresh its mark.
 ///
-/// The hold ends at `until`, or `hours` from now when no end is given. `None`
-/// when nothing was held: the object is no COMPOSITION, or `until` is not
-/// after now and within `hours` of now.
+/// Every hold of the latest version ends within `hours` of the first one: a hold that
+/// was in force when the version was committed, or was placed since. The hold ends at
+/// `until`, or at that limit when no end is given. `None` when nothing was held: the
+/// object is no COMPOSITION, the limit has passed, or `until` is not after now and
+/// within it.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -110,12 +112,22 @@ pub async fn hold(
 ) -> Result<Option<Uuid>, StorageError> {
     let (ehr_id, vo_id) = target;
     let id: Option<Uuid> = sqlx::query_scalar(
+        // NOTE: EHDS Art. 3(3), a delay is "for a limited period of time", so a repeated hold
+        // counts from the first; a new version is new data to explain. Our own design.
         "INSERT INTO access_delay (ehr_id, vo_id, basis, withheld_until, note) \
-         SELECT $1, $2, 'professional', coalesce($3::timestamptz, \
-                now() + make_interval(hours => $4)), $5 \
-          WHERE EXISTS (SELECT 1 FROM vo_head h WHERE h.vo_id = $2 AND h.kind = 'COMPOSITION') \
+         SELECT $1, $2, 'professional', coalesce($3::timestamptz, longest.ends), $5 \
+           FROM (SELECT coalesce(min(greatest(d.withheld_at, v.committed_at)), now()) \
+                        + make_interval(hours => $4) AS ends \
+                   FROM vo_head h \
+                   JOIN version v ON v.tier = h.tier AND v.vo_id = h.vo_id \
+                    AND v.sys_version = h.trunk_head_sys_version \
+                   LEFT JOIN access_delay d ON d.ehr_id = $1 AND d.vo_id = h.vo_id \
+                    AND coalesce(d.released_at, d.withheld_until) > v.committed_at \
+                  WHERE h.vo_id = $2 AND h.kind = 'COMPOSITION' \
+                  GROUP BY h.vo_id) longest \
+          WHERE longest.ends > now() \
             AND ($3::timestamptz IS NULL OR ($3::timestamptz > now() \
-                 AND $3::timestamptz <= now() + make_interval(hours => $4))) \
+                 AND $3::timestamptz <= longest.ends)) \
          RETURNING id",
     )
     .bind(ehr_id)

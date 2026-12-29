@@ -986,7 +986,7 @@ administrator can lift the restriction (GDPR Art. 18(3)).
   hold more, or when the CDR did not list them. **Hold a composition** asks for the
   composition, the basis the register shows and optionally the last day of
   the hold; the hold ends when that day ends in the site's time zone, and
-  without one the CDR's limit (`access_delay.hours`) decides
+  without one the CDR's limit (the access-delay register's `max_delay`) decides
   (`POST /admin/access-delay`, which needs `[privacy.access_delay]` on).
 - **Retention** shows the jurisdiction and anchor the retention period runs
   from, any EHR-wide hold and how many objects are held from disposal

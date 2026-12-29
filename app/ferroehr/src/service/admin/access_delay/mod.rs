@@ -59,12 +59,16 @@ impl FerroEhrService {
     }
 
     /// Hold one composition from the person's own access until `until`, or for
-    /// the configured limit, on a health professional's act.
+    /// the configured limit, on a health professional's act, whose reason is
+    /// `note`.
+    ///
+    /// The limit counts from the first hold of the composition's latest version,
+    /// so a repeated hold does not outlast it.
     ///
     /// # Errors
     /// - `precondition_violation` (`400`) — the delay is not enabled, an id or
-    ///   `until` is malformed, `until` is not after now or past the configured
-    ///   limit, or the object is not a COMPOSITION.
+    ///   `until` is malformed, no reason is stated, the limit has passed, `until`
+    ///   is not after now or past the limit, or the object is not a COMPOSITION.
     /// - `ehr_id_does_not_exist` / `versioned_object_does_not_exist` (`404`) —
     ///   the EHR is unknown, or the object is not in it.
     /// - `exception` — a database fault (rolled back); `service_overloaded`
@@ -94,6 +98,14 @@ impl FerroEhrService {
             })
             .transpose()?;
         self.check_mark_target(ehr_id, Some(vo_id)).await?;
+        // NOTE: EHDS Art. 3(3) and GDPR Art. 23, a delay restricts a right and rests on a ground
+        // for each document. That the ground is stated in `note` is our own design.
+        if note.is_none_or(|note| note.trim().is_empty()) {
+            return Err(ServiceError::precondition(
+                "a hold states its reason in `note`: EHDS Art. 3(3) delays the person's access \
+                 only until a health professional is able to explain the data",
+            ));
+        }
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await.map_err(ServiceError::Database)?;
         let held = access_delay::hold(&mut tx, (ehr_id, vo_id), until, policy.hours(), note)
@@ -102,7 +114,9 @@ impl FerroEhrService {
         if held.is_none() {
             return Err(ServiceError::precondition(format!(
                 "nothing was held: {vo_id} is not a COMPOSITION, or `until` is not after now \
-                 and within the access-delay register's max_delay ({}h) of now (EHDS Art. 3(3): a limited period)",
+                 and within the access-delay register's max_delay ({}h) of the first hold of its \
+                 latest version, which a repeated hold does not extend (EHDS Art. 3(3): a limited \
+                 period)",
                 policy.hours()
             )));
         }
