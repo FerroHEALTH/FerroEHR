@@ -39,6 +39,7 @@ use crate::db::iden::{NODE_EHR_TYPE_UNINDEXED, Node, VersionRow, VoHead};
 use super::Builder;
 use super::anchor::{RangeEntry, ValueAnchor};
 use super::expr::{cast, col, hot, iden, type_cond};
+use super::newest;
 use super::one_ehr::pinned_ehr;
 use super::stream::StreamPlan;
 
@@ -172,6 +173,32 @@ impl Entry {
 }
 
 impl Builder<'_> {
+    /// Emits the spine `v` of `plan` over the root `root` behind what leads it: the
+    /// walk of the start times ([`newest`]), the value anchors, or the entry, which
+    /// it returns.
+    ///
+    /// # Errors
+    /// [`AqlError`] from the lowering of the anchors, the entry and the walk.
+    pub(super) fn lead_spine(
+        &mut self,
+        plan: &StreamPlan,
+        root: &RmSource,
+        v: &str,
+    ) -> Result<Option<Entry>, AqlError> {
+        if newest::walked(self.ir, self.ctx, plan) {
+            self.walk_newest((format!("n{}", plan.root()), root), v)?;
+            return Ok(None);
+        }
+        let anchors = self.value_anchors()?;
+        let entry = if anchors.is_empty() {
+            self.entry(plan, v)?
+        } else {
+            None
+        };
+        let (heads, late) = self.spine_reads(plan, root, v, &anchors, entry.as_ref());
+        Ok(self.stream_spine(v, &root.scope, anchors, entry, heads, late))
+    }
+
     /// The entry of the streaming `plan` over the version alias `v`, or `None`
     /// when the statement neither names an EHR nor streams over the population,
     /// or contains no source the index serves.

@@ -41,6 +41,7 @@ use crate::fixtures::{change_type, composition, create_ehr_for_party, uv};
 mod distinct_objects;
 mod imported_template;
 mod judged_versions;
+mod newest_page;
 mod own_party;
 mod value_entry;
 
