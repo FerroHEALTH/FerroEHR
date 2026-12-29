@@ -20,6 +20,7 @@ use crate::fixtures::{
     attestation_by, change_type, commit_audit, composition, create_ehr, first_version_uid, object,
     vo_of,
 };
+use crate::whole_repository::WholeRepository as _;
 
 /// `code` with `text`, and every other attribute the RM admits.
 fn whole(code: &str, text: &str) -> Value {

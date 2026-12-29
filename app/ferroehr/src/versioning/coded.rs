@@ -234,7 +234,7 @@ fn says_more(stated: &DvCodedText) -> bool {
 mod tests {
     use super::*;
     use openehr_base::containers::NonEmptyVec;
-    use openehr_rm::prelude::{DvUri, TermMapping};
+    use openehr_rm::prelude::{DvUri, DvUriData, TermMapping};
 
     fn refused(coded: Coded, stated: &DvCodedText) -> bool {
         matches!(
@@ -366,9 +366,9 @@ mod tests {
             with(&|s| s.encoding = Some(Box::new(code("IANA_character-sets", "UTF-8")))),
             with(&|s| s.formatting = Some("plain".to_owned())),
             with(&|s| {
-                s.hyperlink = Some(DvUri {
+                s.hyperlink = Some(DvUri::DvUri(DvUriData {
                     value: "https://example.org/249".to_owned(),
-                });
+                }));
             }),
             with(&|s| {
                 s.mappings = Some(NonEmptyVec::of(TermMapping {
