@@ -62,8 +62,7 @@ pub(crate) fn all_versions_spec(ehr: ferroehr::ids::EhrId) -> Value {
                 "_type": "EXTRACT_ENTITY_MANIFEST",
                 "extract_id_key": ehr.to_string(),
                 "ehr_id": ehr.to_string(),
-                "other_ids": [],
-                "item_list": []
+                "other_ids": []
             } ]
         },
         "extract_type": {
@@ -77,8 +76,7 @@ pub(crate) fn all_versions_spec(ehr: ferroehr::ids::EhrId) -> Value {
         },
         "include_multimedia": true,
         "priority": 0,
-        "link_depth": 0,
-        "criteria": []
+        "link_depth": 0
     })
 }
 

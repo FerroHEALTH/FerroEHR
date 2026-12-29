@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The `EXTRACT_SPEC.extract_type` check of an Extract request: the TERM
-//! `extract_content_type` vocabulary or an RM-named content type.
+//! The checks of an Extract request before anything is read: its `extract_type`,
+//! of the TERM `extract_content_type` vocabulary or an RM-named content type, and
+//! its lists of what to include.
 
 use openehr_rm::v1_2::ehr_extract::common::extract_spec::ExtractSpec;
 use serde_json::Value;
@@ -55,4 +56,34 @@ pub(super) fn validate_extract_type(spec: &ExtractSpec) -> Result<(), ServiceErr
          ({})",
         EXTRACT_CONTENT_TYPES.join(" | ")
     )))
+}
+
+/// Refuses an `EXTRACT_SPEC` that lists nothing to include of an entity: an empty
+/// `item_list`, or empty `criteria` for an entity without one.
+///
+/// Both are `0..1` (RM `ehr_extract` `extract_entity_manifest.adoc`,
+/// `extract_spec.adoc`), and leaving both out asks for the whole record.
+///
+/// NOTE: no openEHR text says what an empty list asks for; our own design refuses it, since the
+/// whole record would be more than was named and an empty chapter would say there is nothing.
+///
+/// # Errors
+/// `precondition_violation` (`400`) naming the attribute.
+pub(super) fn refuse_empty_selection(spec: &ExtractSpec) -> Result<(), ServiceError> {
+    let empty = |attribute: &str| {
+        Err(ServiceError::precondition(format!(
+            "`{attribute}` is an empty list, which names nothing to include; leave it out to \
+             export the whole record, or list what to include"
+        )))
+    };
+    for entity in &spec.manifest.entities {
+        match (&entity.item_list, &spec.criteria) {
+            (Some(items), _) if items.is_empty() => {
+                return empty("EXTRACT_ENTITY_MANIFEST.item_list");
+            }
+            (None, Some(criteria)) if criteria.is_empty() => return empty("EXTRACT_SPEC.criteria"),
+            _ => {}
+        }
+    }
+    Ok(())
 }

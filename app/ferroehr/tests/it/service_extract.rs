@@ -205,11 +205,11 @@ async fn extract_spec_flags_are_honoured() {
         "manifest": { "_type": "EXTRACT_MANIFEST", "entities": [ {
             "_type": "EXTRACT_ENTITY_MANIFEST",
             "extract_id_key": ehr.to_string(), "ehr_id": ehr.to_string(),
-            "other_ids": [], "item_list": [] } ] },
+            "other_ids": [] } ] },
         "extract_type": { "_type": "DV_CODED_TEXT", "value": "bogus",
             "defining_code": { "_type": "CODE_PHRASE", "code_string": "bogus",
                 "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" } } },
-        "include_multimedia": true, "priority": 0, "link_depth": 0, "criteria": []
+        "include_multimedia": true, "priority": 0, "link_depth": 0
     });
     let err = svc
         .export_ehr_extracts(
@@ -329,8 +329,7 @@ fn criteria_spec(ehr: &str, criteria: &Value) -> ExtractSpec {
                 "_type": "EXTRACT_ENTITY_MANIFEST",
                 "extract_id_key": ehr,
                 "ehr_id": ehr,
-                "other_ids": [],
-                "item_list": []
+                "other_ids": []
             } ]
         },
         "extract_type": {
@@ -457,4 +456,54 @@ async fn criteria_select_from_a_non_queryable_ehr() {
         find_by_xtype(&exported, "X_VERSIONED_EHR_STATUS").is_some(),
         "the criterion still selects the EHR_STATUS container"
     );
+}
+
+/// An empty `item_list`, and empty `criteria` where no `item_list` stands, name
+/// nothing to include and are refused; both left out export the whole record, and
+/// beside an `item_list` the criteria decide nothing.
+#[tokio::test]
+async fn an_empty_list_of_what_to_include_is_refused() {
+    let (_db, svc) = crate::fixtures::service().await;
+    let (ehr, status_vo) = seed_extract_ehr(&svc).await;
+    let plain = openehr_its::json::to_canonical_value(&criteria_spec(&ehr.to_string(), &json!([])));
+    let whole = |mut spec: Value| {
+        spec.as_object_mut()
+            .expect("an EXTRACT_SPEC")
+            .remove("criteria");
+        spec
+    };
+    let listing = |mut spec: Value, items: Value| {
+        spec["manifest"]["entities"][0]["item_list"] = items;
+        spec
+    };
+    let export = async |spec: Value| {
+        let spec: ExtractSpec =
+            openehr_its::json::from_canonical_value(&spec).expect("an EXTRACT_SPEC");
+        svc.export_ehr_extracts(spec, &Unscoped).await
+    };
+    for (spec, attribute) in [
+        (plain.clone(), "EXTRACT_SPEC.criteria"),
+        (listing(whole(plain.clone()), json!([])), "item_list"),
+        (listing(plain.clone(), json!([])), "item_list"),
+    ] {
+        let refused = export(spec).await.expect_err("an empty list is refused");
+        assert!(
+            matches!(&refused, ServiceError::BadRequest(r) if r.kind == Malformed::Precondition)
+                && refused.message().contains(attribute),
+            "{attribute}: {}",
+            refused.message()
+        );
+    }
+    let all = export(whole(plain.clone()))
+        .await
+        .expect("the whole record");
+    assert!(items(&all).len() > 1, "{all:#?}");
+    let named = json!([{
+        "_type": "OBJECT_REF", "namespace": "local", "type": "VERSIONED_EHR_STATUS",
+        "id": { "_type": "HIER_OBJECT_ID", "value": status_vo.to_string() }
+    }]);
+    let one = export(listing(plain, named))
+        .await
+        .expect("one container by its uid");
+    assert_eq!(items(&one).len(), 1, "{one:#?}");
 }
