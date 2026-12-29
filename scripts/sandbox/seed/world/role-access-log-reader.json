@@ -1,0 +1,117 @@
+{
+  "_type": "ROLE",
+  "archetype_node_id": "eu.ferroehr.sandbox::openEHR-DEMOGRAPHIC-ROLE.access_log_reader.v1",
+  "archetype_details": {
+    "_type": "ARCHETYPED",
+    "archetype_id": {
+      "_type": "ARCHETYPE_ID",
+      "value": "eu.ferroehr.sandbox::openEHR-DEMOGRAPHIC-ROLE.access_log_reader.v1"
+    },
+    "rm_version": "1.2.0"
+  },
+  "name": {
+    "_type": "DV_TEXT",
+    "value": "Reader of the access log"
+  },
+  "identities": [
+    {
+      "_type": "PARTY_IDENTITY",
+      "archetype_node_id": "at0001",
+      "name": {
+        "_type": "DV_TEXT",
+        "value": "name"
+      },
+      "details": {
+        "_type": "ITEM_TREE",
+        "archetype_node_id": "at0002",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "details"
+        },
+        "items": [
+          {
+            "_type": "ELEMENT",
+            "archetype_node_id": "at0003",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "name"
+            },
+            "value": {
+              "_type": "DV_TEXT",
+              "value": "Reader of the access log"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "performer": {
+    "_type": "PARTY_REF",
+    "namespace": "demographic",
+    "type": "PERSON",
+    "id": {
+      "_type": "HIER_OBJECT_ID",
+      "value": "__ID:proxy-01__"
+    }
+  },
+  "capabilities": [
+    {
+      "_type": "CAPABILITY",
+      "archetype_node_id": "at0020",
+      "name": {
+        "_type": "DV_TEXT",
+        "value": "grant"
+      },
+      "credentials": {
+        "_type": "ITEM_TREE",
+        "archetype_node_id": "at0022",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "terms"
+        },
+        "items": [
+          {
+            "_type": "ELEMENT",
+            "archetype_node_id": "at0021",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "operation"
+            },
+            "value": {
+              "_type": "DV_CODED_TEXT",
+              "value": "hold_scopes",
+              "defining_code": {
+                "_type": "CODE_PHRASE",
+                "terminology_id": {
+                  "_type": "TERMINOLOGY_ID",
+                  "value": "openehr_access"
+                },
+                "code_string": "hold_scopes"
+              }
+            }
+          },
+          {
+            "_type": "ELEMENT",
+            "archetype_node_id": "at0030",
+            "name": {
+              "_type": "DV_CODED_TEXT",
+              "value": "scope",
+              "defining_code": {
+                "_type": "CODE_PHRASE",
+                "terminology_id": {
+                  "_type": "TERMINOLOGY_ID",
+                  "value": "openehr_access"
+                },
+                "code_string": "scope"
+              }
+            },
+            "value": {
+              "_type": "DV_TEXT",
+              "value": "patient/aql-*.s"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

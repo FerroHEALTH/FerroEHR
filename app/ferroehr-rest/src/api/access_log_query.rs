@@ -45,6 +45,7 @@ pub(crate) fn standing(state: &AppState) -> LogStanding {
             LogStanding::Person(Arc::new(OwnLog {
                 ehrs: caller.own_ehrs,
                 person,
+                represented: caller.kind == CallerKind::Representative,
                 launch_only: crate::extensions::access::caller::patient_grants_only(
                     Some(&principal),
                     LOG_READ,

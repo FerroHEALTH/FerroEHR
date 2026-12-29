@@ -191,7 +191,7 @@ pub(crate) async fn record(svc: &FerroEhrService, relationship: &Value) -> Strin
 }
 
 /// A `DV_INTERVAL<DV_DATE>` from `lower` to `upper`.
-fn interval(lower: &str, upper: &str) -> Value {
+pub(crate) fn interval(lower: &str, upper: &str) -> Value {
     json!({ "_type": "DV_INTERVAL",
         "lower": { "_type": "DV_DATE", "value": lower },
         "upper": { "_type": "DV_DATE", "value": upper },
@@ -258,7 +258,7 @@ pub(crate) async fn own_child(svc: &FerroEhrService) -> (VoId, String) {
 }
 
 /// The EHR whose `EHR_STATUS` names the `PERSON` `person` as its subject.
-async fn ehr_naming(svc: &FerroEhrService, person: VoId) -> String {
+pub(crate) async fn ehr_naming(svc: &FerroEhrService, person: VoId) -> String {
     let status = json!({
         "_type": "EHR_STATUS",
         "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",

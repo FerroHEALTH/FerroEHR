@@ -24,12 +24,15 @@
 //! - `access_log` — a query over `ACCESS_LOG_ENTRY`, run against the access
 //!   log under the log's own access control (no openEHR spec governs it — our
 //!   own design, #5131).
+//! - `access_log_objects` — which of its entries a representative is shown, by
+//!   what the request may read of the objects they name.
 //! - [`plan_cache`] — the bounded cache of lowered AQL plans keyed on query
 //!   text (no openEHR spec governs it — our own performance design).
 //! - [`config`] — the `[record.query]` tuning knobs (no openEHR spec governs
 //!   configuration — our own design).
 
 mod access_log;
+mod access_log_objects;
 mod budget;
 pub mod config;
 mod domain;

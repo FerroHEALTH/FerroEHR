@@ -223,7 +223,8 @@
       { "key": "role-lab-feed", "kind": "role", "file": "world/role-lab-feed.json" },
       { "key": "role-privacy-officer", "kind": "role", "file": "world/role-privacy-officer.json" },
       { "key": "role-records-migration", "kind": "role", "file": "world/role-records-migration.json" },
-      { "key": "proxy-01", "kind": "person", "file": "world/proxy-01.json" }
+      { "key": "proxy-01", "kind": "person", "file": "world/proxy-01.json" },
+      { "key": "role-access-log-reader", "kind": "role", "file": "world/role-access-log-reader.json" }
     ],
     "versions": [
       { "key": "organisation-hospital", "kind": "organisation", "file": "world/organisation-hospital.v2.json" }
