@@ -26,6 +26,7 @@ use crate::aql::ir::{
 use crate::db::iden::VersionRow;
 
 use super::class::Key;
+use super::content::WholeRead;
 use super::expr::{col, iden, leaf_path_string, literal_value, to_jsonb, type_cond};
 use super::from::BoundEdge;
 use super::{Builder, CellKind, ColumnSpec, ValueMode};
@@ -237,7 +238,11 @@ impl Builder<'_> {
         Ok(ColumnSpec {
             name,
             path: Some(leaf_path_string(leaf)),
-            kind: CellKind::WholeObject,
+            kind: if self.ir.distinct && self.may_stand_below_a_root(leaf) {
+                CellKind::DistinctObject
+            } else {
+                CellKind::WholeObject
+            },
             sql_cols,
             reference: None,
         })
@@ -606,9 +611,14 @@ impl Builder<'_> {
         }
         // A plain count only asks whether each object is there;
         // a DISTINCT count compares the objects themselves.
-        self.presence_only = count && !distinct;
+        let whole_read = match (count, distinct) {
+            (true, false) => WholeRead::Presence,
+            (true, true) => WholeRead::Content,
+            (false, _) => WholeRead::Fragment,
+        };
+        self.whole_read = whole_read;
         let walk = self.leaf_items(target, mode);
-        self.presence_only = false;
+        self.whole_read = WholeRead::Fragment;
         if let Some(mut walk) = walk? {
             if let Some(filter) = self.where_filter_for(&walk)? {
                 walk.sub.and_where(filter);
@@ -620,9 +630,9 @@ impl Builder<'_> {
             };
             Ok(aggregate_over_items(func, distinct, &walk.sub, &item))
         } else {
-            self.presence_only = count && !distinct;
+            self.whole_read = whole_read;
             let value = self.value_expr(target, mode);
-            self.presence_only = false;
+            self.whole_read = WholeRead::Fragment;
             let value = value?;
             let value = if count && self.reads_fragment(target, mode) {
                 json_null_is_null(value)

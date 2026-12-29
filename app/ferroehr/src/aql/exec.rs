@@ -534,7 +534,7 @@ fn scan_rows(rows: &[PgRow], layout: &Layout) -> Result<Scan, AqlError> {
         for (ci, spec) in layout.columns.iter().enumerate() {
             // A null vo-id locator (an outer-joined absent object) is a null
             // cell with nothing to load.
-            if spec.kind == CellKind::WholeObject
+            if matches!(spec.kind, CellKind::WholeObject | CellKind::DistinctObject)
                 && let Some(anchor) = whole_object_anchor(row, spec)?
             {
                 anchors.push(anchor);
@@ -607,7 +607,7 @@ fn sql_col(spec: &ColumnSpec, index: usize) -> Result<&str, AqlError> {
     })
 }
 
-/// Extract the [`SubtreeAnchor`] for a [`CellKind::WholeObject`] cell from its
+/// Extract the [`SubtreeAnchor`] for a whole-object cell from its
 /// four locator columns (`vo_id`, `sys_version`, `num`, `num_cap`). Returns
 /// `None` when the `vo_id` locator is SQL NULL (an outer-joined absent object) —
 /// the cell is then a JSON `null` with no subtree to load.

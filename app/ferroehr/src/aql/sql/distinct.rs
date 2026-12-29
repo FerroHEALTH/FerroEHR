@@ -17,13 +17,19 @@
 //! the first in the order asked for stays, and rows whose keys tie follow their
 //! cells: the order is total, and the pages of `LIMIT` and `OFFSET` neither
 //! repeat nor skip a row. Outside the inner statement a cell is its output
-//! columns, however many tables it is read from. No openEHR spec governs the SQL
-//! shape: our own design.
+//! columns, however many tables it is read from.
+//!
+//! A whole object that can stand below the root of its version is equal to
+//! another by its content ([`super::content`]), and its cell is the place it is
+//! read from. So a statement with one compares the content in place of the place,
+//! read once for each distinct place, keeps the first place, and leaves the
+//! content out of the rows it returns. No openEHR spec governs the SQL shape: our own
+//! design.
 
 use sea_query::{Asterisk, Order, Query, SelectStatement};
 
-use super::expr::iden;
-use super::{Builder, ColumnSpec};
+use super::expr::{derived_col, iden};
+use super::{Builder, CellKind, ColumnSpec};
 
 /// The alias of the statement whose rows are distinct with their sort keys.
 const ROWS: &str = "dr";
@@ -45,14 +51,17 @@ impl Builder<'_> {
             return;
         }
         self.q.distinct();
+        if columns
+            .iter()
+            .any(|column| column.kind == CellKind::DistinctObject)
+        {
+            self.drop_equal_objects(columns, keys);
+            return;
+        }
         if keys.is_empty() {
             return;
         }
-        let cells: Vec<(String, bool)> = columns
-            .iter()
-            .flat_map(|column| &column.sql_cols)
-            .map(|cell| (cell.clone(), true))
-            .collect();
+        let cells = cells_of(columns);
         let mut rows = self.q.take();
         rows.clear_order_by();
         let mut kept = Query::select();
@@ -65,6 +74,55 @@ impl Builder<'_> {
         self.q.column(Asterisk).from_subquery(kept, iden(CELLS));
         order_by(&mut self.q, keys);
     }
+
+    /// [`Self::drop_duplicates`] for a statement with a
+    /// [`CellKind::DistinctObject`], sorted by `keys` or not at all.
+    fn drop_equal_objects(&mut self, columns: &[ColumnSpec], keys: &mut Vec<(String, bool)>) {
+        let mut rows = self.q.take();
+        rows.clear_order_by();
+        let mut kept = Query::select();
+        kept.column(Asterisk);
+        let mut compared: Vec<(String, bool)> = Vec::with_capacity(columns.len());
+        for (at, column) in columns.iter().enumerate() {
+            let place = column.sql_cols.as_slice();
+            if let (CellKind::DistinctObject, [vo_id, sys_version, num, ..]) = (&column.kind, place)
+            {
+                let content = format!("same{at}");
+                kept.expr_as(
+                    self.located_content(
+                        [vo_id, sys_version, num].map(|cell| derived_col(ROWS, cell)),
+                    ),
+                    iden(&content),
+                );
+                compared.push((content, true));
+            } else {
+                compared.extend(place.iter().map(|cell| (cell.clone(), true)));
+            }
+        }
+        kept.distinct_on(compared.iter().map(|(cell, _)| iden(cell)))
+            .from_subquery(rows, iden(ROWS));
+        let cells = cells_of(columns);
+        order_by(&mut kept, &compared);
+        order_by(&mut kept, keys);
+        order_by(&mut kept, &cells);
+        for (served, _) in cells.iter().chain(keys.iter()) {
+            self.q.column(iden(served));
+        }
+        self.q.from_subquery(kept, iden(CELLS));
+        if !keys.is_empty() {
+            keys.extend(cells);
+            order_by(&mut self.q, keys);
+        }
+    }
+}
+
+/// The output columns of the cells `columns`, each ascending.
+fn cells_of(columns: &[ColumnSpec]) -> Vec<(String, bool)> {
+    columns
+        .iter()
+        .flat_map(|column| &column.sql_cols)
+        .map(|cell| (cell.clone(), true))
+        .collect()
 }
 
 /// Orders `statement` by the output columns `keys`, each with whether it

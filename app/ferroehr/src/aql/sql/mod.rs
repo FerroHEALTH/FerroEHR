@@ -35,6 +35,7 @@ mod compact;
 pub mod composition_reads;
 mod condition;
 mod contained;
+mod content;
 mod defer;
 mod distinct;
 mod elements;
@@ -194,6 +195,11 @@ pub enum CellKind {
     /// A whole structure object: four locator columns (`vo_id`, `sys_version`,
     /// `num`, `num_cap`) the executor reassembles through the node codec.
     WholeObject,
+    /// A whole object of a `SELECT DISTINCT` that can stand below the root of its
+    /// version, with the locator columns of [`Self::WholeObject`]: they name the first
+    /// of the places where the object is the same, so they name no version it was
+    /// served from ([`content`]).
+    DistinctObject,
     /// A data leaf read in Rust off the stored columns of a node row
     /// ([`NodeGroup`]): the fragment rebuilt and its path evaluated
     /// ([`crate::aql::fragment`]).
@@ -538,10 +544,8 @@ struct Builder<'a> {
     streaming: bool,
     /// How the anchor of a range comparison enters the statement.
     range_entry: anchor::RangeEntry,
-    /// Whether a whole-object read only has to say that the object is there:
-    /// set while a plain `COUNT` lowers its argument, so the row stands for
-    /// its rebuilt fragment, which is never `NULL` (`crate::storage::slim`).
-    presence_only: bool,
+    /// What a whole-object read has to answer for the expression being lowered.
+    whole_read: content::WholeRead,
     /// What the test being lowered has to tell apart: three answers under a
     /// `NOT` of the WHERE clause, two anywhere else.
     truth: class::Truth,
@@ -592,7 +596,7 @@ impl<'a> Builder<'a> {
             sub_ctr: 0,
             streaming: false,
             range_entry: anchor::RangeEntry::default(),
-            presence_only: false,
+            whole_read: content::WholeRead::Fragment,
             truth: class::Truth::Two,
             gates: gates::Gates::current(
                 ir.domain,

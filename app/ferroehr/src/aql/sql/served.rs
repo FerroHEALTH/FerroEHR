@@ -99,7 +99,8 @@ const POLICY_THROUGH_DOOR: &str =
 
 /// The `(vo_id, sys_version)` column pairs that name the versions a row
 /// served: the hidden version locators, then the first two locator columns
-/// of each whole-object cell.
+/// of each whole-object cell. A [`CellKind::DistinctObject`] names none: the object
+/// may be the same in versions the row does not name.
 pub(super) fn locators(
     version_cols: &[(String, String)],
     columns: &[ColumnSpec],

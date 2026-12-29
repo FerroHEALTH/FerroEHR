@@ -1184,6 +1184,44 @@ async fn a_population_count_of_whole_objects_reads_no_node() {
     }
 }
 
+/// A `DISTINCT` over an object reads what stands below it by the key of `node`,
+/// one interval for each row of the object, and nothing of another version (#8637).
+#[tokio::test]
+async fn a_distinct_object_reads_its_own_rows_by_key() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
+    seed(&svc, &pool).await;
+
+    for columns in ["COUNT(DISTINCT o)", "DISTINCT o"] {
+        let aql =
+            format!("SELECT {columns} FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o");
+        let plan = explain_aql(&pool, aql_sql(&aql, Vec::new())).await;
+        let scans = scans(&plan);
+        assert_eq!(partitions(&scans, "node"), vec!["node_hot"], "{aql}");
+        let below: Vec<&Scan> = scans
+            .iter()
+            .filter(|scan| {
+                scan.index_cond
+                    .as_deref()
+                    .is_some_and(|cond| cond.contains("content_s"))
+            })
+            .collect();
+        assert!(
+            !below.is_empty()
+                && below
+                    .iter()
+                    .all(|scan| scan.index.as_deref() == Some("node_hot_pkey")
+                        && scan
+                            .index_cond
+                            .as_deref()
+                            .is_some_and(|cond| cond.contains("num_cap"))),
+            "{aql} walks an object by the key of node:\n{}",
+            render(&scans)
+        );
+    }
+}
+
 /// The `LATEST_VERSION` binding under `CONTAINS` costs one key probe per
 /// object, not a walk of its trunk (#3453).
 fn assert_head_join_by_key(scans: &[Scan]) {
