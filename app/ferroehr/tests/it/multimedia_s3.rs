@@ -586,6 +586,36 @@ async fn gc_removes_unreferenced_but_keeps_shared_blobs() {
     );
 }
 
+/// The blob of a commit under way when the erasure begins goes with the EHR.
+#[tokio::test]
+async fn a_blob_committed_beside_the_erasure_is_collected() {
+    let db = testkit::db().await.expect("testkit database");
+    let sw = Seaweed::start().await;
+    let pool = db.pool();
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool))
+        .with_multimedia(sw.engine());
+    let ehr = crate::fixtures::create_ehr(&svc).await;
+    let first: String = sqlx::query_scalar(
+        "SELECT vo_id::text || '::' || creating_system_id || '::' || trunk_version \
+         FROM clinical.version WHERE ehr_id = $1 AND kind = 'EHR_STATUS'",
+    )
+    .bind(ehr)
+    .fetch_one(&pool)
+    .await
+    .expect("its status");
+    let photo = status_with_media_value(&multimedia(1300));
+    let commit =
+        Box::pin(svc.replace_ehr_status(ehr, crate::fixtures::uv(&photo, "251", Some(&first))));
+    let (committed, erased) =
+        crate::erasure_beside_commit::beside(&pool, "clinical", commit, svc.admin_ehr_delete(ehr))
+            .await;
+    committed.expect("committed before the erasure");
+    erased.expect("erased");
+    let left = sw.engine().store().content_listing().await;
+    let left = left.expect("the listing");
+    assert!(left.is_empty(), "{} left in the object store", left.len());
+}
+
 /// #5957: the sweep deletes a blob no version references once it is older than
 /// the grace period, and keeps every blob `blob_ref` names in either domain and
 /// every blob still inside the grace period, which is what a commit in flight

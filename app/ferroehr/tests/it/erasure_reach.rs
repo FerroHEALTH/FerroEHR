@@ -111,7 +111,7 @@ const NOT_OF_A_PERSON: &[(&str, &str)] = &[
 ];
 
 /// The party tables that name an erased PERSON.
-const KEPT_OF_A_PERSON: &[(&str, &str)] = &[
+pub(crate) const KEPT_OF_A_PERSON: &[(&str, &str)] = &[
     // TODO(#8686): the stamp of a login key holds the key's value too.
     (
         "binding_stamp",
@@ -218,7 +218,7 @@ async fn tables(pool: &PgPool, schema: &str) -> BTreeSet<String> {
 }
 
 /// The tables of `schema` with a row whose text holds one of `ids`.
-async fn naming(pool: &PgPool, schema: &str, ids: &[String]) -> BTreeSet<String> {
+pub(crate) async fn naming(pool: &PgPool, schema: &str, ids: &[String]) -> BTreeSet<String> {
     let patterns: Vec<String> = ids.iter().map(|id| format!("%{id}%")).collect();
     let mut found = BTreeSet::new();
     for table in tables(pool, schema).await {
@@ -238,7 +238,7 @@ async fn naming(pool: &PgPool, schema: &str, ids: &[String]) -> BTreeSet<String>
     found
 }
 
-fn listed(tables: &[(&str, &str)]) -> BTreeSet<String> {
+pub(crate) fn listed(tables: &[(&str, &str)]) -> BTreeSet<String> {
     tables
         .iter()
         .map(|(table, _)| (*table).to_owned())
