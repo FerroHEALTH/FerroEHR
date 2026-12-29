@@ -13,7 +13,8 @@ use std::collections::BTreeSet;
 
 use openehr_its::opt14;
 use openehr_its::opt14::types::{
-    CAttribute, CMultipleAttribute, CObject, CPrimitive, Intervalofinteger, OperationalTemplate,
+    CAttribute, CComplexObject, CMultipleAttribute, CObject, CPrimitive, Intervalofinteger,
+    OperationalTemplate,
 };
 use openehr_sdt::flat::convert::{composition_from_flat, composition_to_flat};
 use openehr_sdt::flat::example::{DetailLevel, example_composition};
@@ -35,10 +36,12 @@ const REPEATED: &str = include_str!("../fixtures/repeated_event_name/repeated_ev
 fn events_constraint(attributes: &mut [CAttribute]) -> Option<&mut CMultipleAttribute> {
     attributes.iter_mut().find_map(|attribute| {
         let children = match attribute {
-            CAttribute::CMultipleAttribute(a) if a.rm_attribute_name == "events" => {
-                return Some(a);
+            CAttribute::CMultipleAttribute(a) => {
+                if a.rm_attribute_name == "events" {
+                    return Some(a);
+                }
+                &mut a.children
             }
-            CAttribute::CMultipleAttribute(a) => &mut a.children,
             CAttribute::CSingleAttribute(a) => &mut a.children,
         };
         children.iter_mut().find_map(|child| match child {
@@ -60,7 +63,7 @@ fn repeated(edit: impl FnOnce(&mut CMultipleAttribute)) -> WebTemplate {
 }
 
 /// The baseline of `events`, the first of its two.
-fn baseline(events: &mut CMultipleAttribute) -> &mut openehr_its::opt14::types::CComplexObject {
+fn baseline(events: &mut CMultipleAttribute) -> &mut CComplexObject {
     match events.children.first_mut() {
         Some(CObject::CComplexObject(node)) => node,
         _ => panic!("the fixture constrains a baseline"),

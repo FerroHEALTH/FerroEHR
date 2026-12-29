@@ -272,7 +272,9 @@ async fn a_version_stored_with_no_or_two_events_is_read_exported_and_corrected()
         prepared(&app).await;
         let mut extract = exported.clone();
         set_events(&mut extract, count);
-        let extract = openehr_its::json::from_canonical_value(&extract).expect("an EXTRACT");
+        let extract =
+            openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&extract)
+                .expect("an EXTRACT");
         target
             .import_ehr(None, extract, &Unscoped)
             .await
