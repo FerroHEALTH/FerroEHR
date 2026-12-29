@@ -1120,13 +1120,18 @@ async fn a_plan_and_a_function_of_the_party_role_show_the_two_counters_alone() {
 }
 
 /// Where the domains share a database and `ferroehr_party` may not read the
-/// view, the server starts and says what that costs (#8562).
+/// view, the server starts and says what that costs (#8562). The clinical login,
+/// which may not enter the door, runs the gate as a deployment of separate logins does.
 #[tokio::test]
 async fn a_party_role_without_the_view_is_told_at_the_start() {
     use tracing_subscriber::layer::SubscriberExt as _;
     const TOLD: &str = "may not read clinical_door.policy_revisions";
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
+    let clinical =
+        sqlx::PgPool::connect(&crate::fixtures::dsn_as(&db, "gate", "ferroehr_clinical").await)
+            .await
+            .expect("the clinical login connects");
     let started = async || {
         let captured = crate::privacy_leak::CapturedTraces::default();
         let subscriber = tracing_subscriber::registry().with(
@@ -1136,7 +1141,7 @@ async fn a_party_role_without_the_view_is_told_at_the_start() {
         );
         let guard = tracing::subscriber::set_default(subscriber);
         ferroehr::db::verify_domain_isolation(
-            &crate::fixtures::shared_pools(&pool),
+            &crate::fixtures::shared_pools(&clinical),
             &crate::fixtures::shared_layout(),
             ferroehr::config::deployment::DeploymentProfile::Sandbox,
         )

@@ -128,11 +128,14 @@ const CLINICAL_SOURCES: &[&str] = &[
     "clinical.policy_revision.singleton",
 ];
 
-/// Whether the role `ferroehr_party` is there and may not read the view.
+/// Whether the role `ferroehr_party` is there and may not read the view, which is
+/// found in the catalog: a login that may not enter the door, as the clinical one,
+/// cannot name it.
 const PARTY_REFUSED_SQL: &str = "SELECT EXISTS (
-         SELECT FROM pg_roles r
+         SELECT FROM pg_roles r, pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
          WHERE r.rolname = 'ferroehr_party'
-           AND NOT COALESCE(has_table_privilege(r.oid, to_regclass('clinical_door.policy_revisions'), 'SELECT'), false)
+           AND n.nspname = 'clinical_door' AND c.relname = 'policy_revisions'
+           AND NOT has_table_privilege(r.oid, c.oid, 'SELECT')
      )";
 
 /// The exceptions to the grant sweep: the schema `party_door`, which the
