@@ -182,7 +182,7 @@ fn located(object: &CObject) -> Option<(&str, &[CAttribute], i32)> {
 }
 
 /// Whether `instance` carries the archetype node id `id`.
-fn carries(instance: &Value, id: &str) -> bool {
+pub(super) fn carries(instance: &Value, id: &str) -> bool {
     instance.get("archetype_node_id").and_then(Value::as_str) == Some(id)
 }
 
@@ -297,7 +297,7 @@ fn unreported(opt: &opt14::types::OperationalTemplate, wt: &WebTemplate) -> (usi
 }
 
 /// Every vendored OPT 1.4 the reader and the builder take, of a COMPOSITION.
-fn vendored() -> Vec<PathBuf> {
+pub(super) fn vendored() -> Vec<PathBuf> {
     let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/templates");
     let mut files = opt_files(&corpus);
     files.extend(opt_dirs().iter().flat_map(|dir| opt_files(dir)));

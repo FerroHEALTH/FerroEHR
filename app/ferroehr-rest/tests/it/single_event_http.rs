@@ -51,14 +51,25 @@ fn with_a_summary(wt: &WebTemplate) -> Value {
     let mut record = with_events(wt, 1);
     let summary = events_of(&mut record)[0]["data"].clone();
     events_of(&mut record).clear();
-    let history = record["content"]
+    history_of(&mut record).insert("summary".to_owned(), summary);
+    record
+}
+
+/// `record` without the `events` container of its history.
+fn without_the_container(mut record: Value) -> Value {
+    history_of(&mut record).remove("events").expect("events");
+    record
+}
+
+/// The history of the one entry of `record` that has one.
+fn history_of(record: &mut Value) -> &mut Map<String, Value> {
+    record["content"]
         .as_array_mut()
         .expect("content")
         .iter_mut()
-        .find_map(|entry| entry.get_mut("data").filter(|d| d.get("events").is_some()))
-        .expect("a history");
-    history["summary"] = summary;
-    record
+        .filter_map(|entry| entry.get_mut("data")?.as_object_mut())
+        .find(|history| history.contains_key("events"))
+        .expect("a history")
 }
 
 /// The events of the one entry of `record` that has a history.
@@ -145,10 +156,22 @@ async fn a_commit_is_held_to_the_occurrences_of_a_single_event() {
             StatusCode::UNPROCESSABLE_ENTITY,
         ),
         (
-            "canonical, a summary and no event",
+            "canonical, no container of events",
+            CANONICAL,
+            without_the_container(with_events(&wt, 0)),
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+        (
+            "canonical, a summary and no container of events",
+            CANONICAL,
+            without_the_container(with_a_summary(&wt)),
+            StatusCode::CREATED,
+        ),
+        (
+            "canonical, a summary and an empty container of events",
             CANONICAL,
             with_a_summary(&wt),
-            StatusCode::UNPROCESSABLE_ENTITY,
+            StatusCode::CREATED,
         ),
         (
             "canonical, two events",
@@ -191,8 +214,11 @@ async fn a_commit_is_held_to_the_occurrences_of_a_single_event() {
     for (what, form, body, expected) in rows {
         let (status, text) = commit(&app, &ehr, form, &wt, &body).await;
         println!("{what}: {status}");
-        let named =
-            expected != StatusCode::UNPROCESSABLE_ENTITY || text.contains("/events[at0002]");
+        // An absent container is the reference model's to judge (HISTORY
+        // `Events_valid`), a second event the template's.
+        let named = expected != StatusCode::UNPROCESSABLE_ENTITY
+            || text.contains("/events[at0002]")
+            || text.contains("Events_valid");
         if status != expected || !named {
             wrong.push(format!(
                 "{what}: expected {expected}, answered {status}: {text}"
@@ -240,7 +266,7 @@ async fn a_version_stored_with_no_or_two_events_is_read_exported_and_corrected()
     let id = ferroehr::ids::EhrId(ehr.parse().expect("an EHR id"));
     let exported = source.export_ehr(id, &Unscoped).await.expect("it exports");
 
-    for count in [0, 2] {
+    for (count, form) in [(0, CANONICAL), (0, FLAT), (2, CANONICAL), (2, FLAT)] {
         let (_db, target) = common::test_service().await;
         let app = common::router_with(common::api_config(false), Arc::clone(&target)).await;
         prepared(&app).await;
@@ -256,26 +282,67 @@ async fn a_version_stored_with_no_or_two_events_is_read_exported_and_corrected()
         assert_eq!(event_counts(&again), vec![count], "the export keeps them");
 
         let uid = find_version(&again).expect("a composition version");
-        let address = format!("{BASE}/ehr/{ehr}/composition/{uid}");
-        let (status, _h, text) = send(&app, req("GET", address.as_str()).build()).await;
+        let (status, text) = read(&app, &ehr, &uid, CANONICAL).await;
         assert_eq!(status, StatusCode::OK, "{count} events: {text}");
+        // No FLAT path names a second event: the read is refused, and no answer
+        // leaves the event out without a word.
+        let (status, text) = read(&app, &ehr, &uid, FLAT).await;
+        if count == 2 {
+            assert_eq!(status, StatusCode::NOT_ACCEPTABLE, "{text}");
+            assert!(text.contains("events"), "{text}");
+        } else {
+            assert_eq!(status, StatusCode::OK, "{text}");
+        }
 
-        let container = uid.split("::").next().expect("the container id");
-        let update = |body: &Value| {
-            req("PUT", format!("{BASE}/ehr/{ehr}/composition/{container}"))
-                .prefer_representation()
-                .header(header::IF_MATCH, format!("\"{uid}\""))
-                .json(body.to_string())
-                .build()
-        };
-        let (status, _h, text) = send(&app, update(&with_events(&wt, count))).await;
+        let unchanged = with_events(&wt, count);
+        let (status, text) = correct(&app, &uid, &ehr, CANONICAL, &wt, &unchanged).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{count}: {text}");
-        let (status, _h, text) = send(&app, update(&whole)).await;
+        let body = if form == FLAT {
+            json!(composition_to_flat(&whole, &wt).expect("it flattens"))
+        } else {
+            whole.clone()
+        };
+        let (status, text) = correct(&app, &uid, &ehr, form, &wt, &body).await;
         assert!(
             status.is_success(),
-            "{count} events, corrected: {status}: {text}"
+            "{count} events, corrected as {form}: {status}: {text}"
         );
+        let mut corrected = stored(&app, &ehr, &text, form).await;
+        assert_eq!(events_of(&mut corrected).len(), 1, "{count}, {form}");
     }
+}
+
+/// The status and body of reading the version `uid` as `form`.
+async fn read(app: &Router, ehr: &str, uid: &str, form: &str) -> (StatusCode, String) {
+    let request = req("GET", format!("{BASE}/ehr/{ehr}/composition/{uid}"))
+        .header(header::ACCEPT, form)
+        .build();
+    let (status, _h, text) = send(app, request).await;
+    (status, text)
+}
+
+/// The status and body of committing `body` as `form` over the version `uid`.
+async fn correct(
+    app: &Router,
+    uid: &str,
+    ehr: &str,
+    form: &str,
+    wt: &WebTemplate,
+    body: &Value,
+) -> (StatusCode, String) {
+    let container = uid.split("::").next().expect("the container id");
+    let request = req("PUT", format!("{BASE}/ehr/{ehr}/composition/{container}"))
+        .prefer_representation()
+        .header(header::IF_MATCH, format!("\"{uid}\""))
+        .header(header::CONTENT_TYPE, form)
+        .header(
+            header::HeaderName::from_static("openehr-template-id"),
+            &wt.template_id,
+        )
+        .body(body.to_string())
+        .build();
+    let (status, _h, text) = send(app, request).await;
+    (status, text)
 }
 
 /// Gives every history under `value` `count` copies of its event.
