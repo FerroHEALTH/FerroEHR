@@ -115,7 +115,9 @@ fn cases() -> Vec<Case> {
 }
 
 /// The SM `UPDATE_VERSION` envelope for a creation commit of `data`.
-pub(crate) fn creation<R: crate::fixtures::Envelope<openehr_rm::prelude::Composition>>(data: &Value) -> R {
+pub(crate) fn creation<R: crate::fixtures::Envelope<openehr_rm::prelude::Composition>>(
+    data: &Value,
+) -> R {
     R::from_version({
         UpdateVersion {
             preceding_version_uid: None,
