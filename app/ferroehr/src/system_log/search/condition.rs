@@ -43,10 +43,10 @@ pub(crate) fn search_condition(
     }
     #[cfg(feature = "fhir")]
     if filter.reader != TrailReader::Controller {
-        cond = cond.add(Expr::cust(format!(
-            "resource_id IS DISTINCT FROM '{}'",
-            crate::access_log::view::HOLDS_READ
-        )));
+        cond = cond.add(Expr::cust_with_values(
+            "resource_id IS DISTINCT FROM $1",
+            [crate::access_log::view::HOLDS_READ],
+        ));
     }
     for (index, criterion) in filter.criteria.iter().enumerate() {
         let condition = match resolved.get(index).and_then(Option::as_ref) {

@@ -280,9 +280,10 @@ impl Builder<'_> {
             select.and_where(about);
         }
         if self.reader != LogReader::Reviewer {
-            select.and_where(Expr::cust(format!(
-                "{RECORD}.resource_id IS DISTINCT FROM '{HOLDS_READ}'"
-            )));
+            select.and_where(Expr::cust_with_values(
+                "r.resource_id IS DISTINCT FROM $1",
+                [HOLDS_READ],
+            ));
         }
         let opened = self.open(
             &mut select,
