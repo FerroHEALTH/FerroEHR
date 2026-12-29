@@ -21,6 +21,13 @@ use crate::common::{self, BASE, EXT, send_body};
 /// The text the one leaf of [`released`] holds.
 const LEAF: &str = "synthetic result";
 
+/// When the context of [`with_context`] started, and the query that finds it.
+const STARTED: &str = "2026-12-01T09:00:00Z";
+const STARTS: &str = "SELECT c/context/start_time/value FROM EHR e CONTAINS COMPOSITION c";
+
+/// A signature a client gave.
+const SIGNED: &str = "client-signature";
+
 /// A COMPOSITION whose `GENERIC_ENTRY` holds an `ITEM_TREE`.
 fn released() -> Value {
     let text = |value: &str| json!({ "_type": "DV_TEXT", "value": value });
@@ -107,11 +114,7 @@ async fn read(app: &Router, uri: &str, media_type: &str) -> String {
 async fn leaves(app: &Router) -> Value {
     let q = "SELECT g/data/items[at0001]/value/value FROM EHR e CONTAINS COMPOSITION c \
              CONTAINS GENERIC_ENTRY g";
-    let query =
-        common::req("POST", format!("{BASE}/query/aql")).json(json!({ "q": q }).to_string());
-    let (status, answer) = common::send_json(app, query.build()).await;
-    assert_eq!(status, StatusCode::OK, "{answer}");
-    answer["rows"].clone()
+    rows(app, q).await
 }
 
 /// Under `stable` the form of RM 1.1.0 is stored by each door and read as it was
@@ -242,4 +245,228 @@ async fn an_extract_of_both_forms_is_imported_and_the_refused_one_is_told() {
             "{media_type}"
         );
     }
+}
+
+/// The rows `q` answers.
+async fn rows(app: &Router, q: &str) -> Value {
+    let query =
+        common::req("POST", format!("{BASE}/query/aql")).json(json!({ "q": q }).to_string());
+    let (status, answer) = common::send_json(app, query.build()).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    answer["rows"].clone()
+}
+
+/// [`released`] with a context.
+fn with_context() -> Value {
+    let mut body = released();
+    body["context"] = json!({ "_type": "EVENT_CONTEXT",
+        "start_time": { "_type": "DV_DATE_TIME", "value": STARTED },
+        "setting": { "_type": "DV_CODED_TEXT", "value": "other care",
+            "defining_code": { "_type": "CODE_PHRASE", "code_string": "238",
+                "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" } } } });
+    body
+}
+
+/// `composition` without the `_type` of the objects whose class RM 1.1.0 declares.
+fn unnamed(mut composition: Value) -> Value {
+    for at in ["/context", "/content/0/data"] {
+        let object = composition.pointer_mut(at).and_then(Value::as_object_mut);
+        let class = object.expect("an object").remove("_type");
+        assert!(class.is_some(), "{at} named its class");
+    }
+    composition
+}
+
+/// ITS-REST overview, Resources, JSON Format: `_type` is needed where the declared
+/// class is abstract or another one. RM 1.1.0 integration §GENERIC_ENTRY declares
+/// `data` an `ITEM_TREE`, so a sender may leave it out, and a query finds the
+/// document all the same, whichever door it came by.
+#[tokio::test]
+async fn a_released_entry_that_names_no_class_is_found_by_a_query() {
+    let db = common::test_db().await;
+    let stable = common::router_for_profile(SpecProfile::Stable, &db.pool()).await;
+    let ehr = common::create_ehr(&stable).await;
+    let compositions = format!("{BASE}/ehr/{ehr}/composition");
+    let contributions = format!("{BASE}/ehr/{ehr}/contribution");
+    let whole = unnamed(with_context());
+    let mut draft = whole.clone();
+    draft.as_object_mut().expect("an object").remove("composer");
+    let mut drafted = contribution(&draft);
+    drafted["versions"][0]["lifecycle_state"]["value"] = json!("incomplete");
+    drafted["versions"][0]["lifecycle_state"]["defining_code"]["code_string"] = json!("553");
+    let mut found = Vec::new();
+    for (to, state, body) in [
+        (&compositions, "532", &whole),
+        (&contributions, "532", &contribution(&whole)),
+        (&compositions, "553", &draft),
+        (&contributions, "553", &drafted),
+    ] {
+        let (status, said) = post(&stable, to, ("application/json", state), body.to_string()).await;
+        assert_eq!(status, StatusCode::CREATED, "{to} {state}: {said}");
+        found.push(json!([LEAF]));
+        assert_eq!(leaves(&stable).await, json!(found), "{to} {state}");
+    }
+    let started = json!(vec![json!([STARTED]); found.len()]);
+    assert_eq!(rows(&stable, STARTS).await, started);
+
+    let export = format!("{EXT}/message/export/{ehr}");
+    let mut extract: Value =
+        serde_json::from_str(&read(&stable, &export, "application/json").await)
+            .expect("the EXTRACT");
+    assert_eq!(forget_classes(&mut extract), found.len());
+    for profile in [SpecProfile::Stable, SpecProfile::Development] {
+        let other = common::test_db().await;
+        let target = common::router_for_profile(profile, &other.pool()).await;
+        let import = format!("{EXT}/message/import");
+        let how = ("application/json", "532");
+        let (status, said) = post(&target, &import, how, extract.to_string()).await;
+        assert_eq!(status, StatusCode::CREATED, "{profile}: {said}");
+        assert_eq!(leaves(&target).await, json!(found), "{profile}");
+        assert_eq!(rows(&target, STARTS).await, started, "{profile}");
+    }
+}
+
+/// Takes the class out of every COMPOSITION in `value`, its context and the `data`
+/// of its entry, and counts them.
+fn forget_classes(value: &mut Value) -> usize {
+    if value["_type"] == "COMPOSITION" {
+        *value = unnamed(value.take());
+        value.as_object_mut().expect("an object").remove("_type");
+        return 1;
+    }
+    match value {
+        Value::Object(members) => members.values_mut().map(forget_classes).sum(),
+        Value::Array(items) => items.iter_mut().map(forget_classes).sum(),
+        _ => 0,
+    }
+}
+
+/// The text of RM 1.1.0 (ehr, §Composition Package and §Content Package) defines
+/// neither `CITATION` nor `VIEW_SECTION`; its BMM file alone names them. Neither
+/// profile takes one, by any door, alone or beside an entry.
+#[tokio::test]
+async fn a_class_the_text_of_no_release_defines_is_refused() {
+    let text = |value: &str| json!({ "_type": "DV_TEXT", "value": value });
+    let reference = json!({ "_type": "LOCATABLE_REF", "namespace": "local", "type": "COMPOSITION",
+        "id": { "_type": "HIER_OBJECT_ID", "value": "8849182c-82ad-4088-a07f-48ead4180515" } });
+    let citation = json!({ "_type": "CITATION", "name": text("cited"),
+        "archetype_node_id": "at0002", "source_ref": reference, "source_parent_ref": reference,
+        "resolved": { "_type": "ELEMENT", "name": text("leaf"), "archetype_node_id": "at0003",
+            "value": text(LEAF) } });
+    let view = json!({ "_type": "VIEW_SECTION", "name": text("view"),
+        "archetype_node_id": "at0004", "items": [citation] });
+    let section = json!({ "_type": "SECTION", "name": text("section"),
+        "archetype_node_id": "at0005", "items": [citation] });
+    let entry = released()["content"][0].take();
+
+    let db = common::test_db().await;
+    let stable = common::router_for_profile(SpecProfile::Stable, &db.pool()).await;
+    let development = common::router_for_profile(SpecProfile::Development, &db.pool()).await;
+    let ehr = common::create_ehr(&stable).await;
+    let compositions = format!("{BASE}/ehr/{ehr}/composition");
+    let contributions = format!("{BASE}/ehr/{ehr}/contribution");
+    let whole = ("application/json", "532");
+    let export = format!("{EXT}/message/export/{ehr}");
+    let (status, said) = post(&stable, &compositions, whole, released().to_string()).await;
+    assert_eq!(status, StatusCode::CREATED, "{said}");
+    let extract: Value = serde_json::from_str(&read(&stable, &export, "application/json").await)
+        .expect("the EXTRACT");
+
+    for content in [
+        json!([citation]),
+        json!([view]),
+        json!([section]),
+        json!([entry, citation]),
+        json!([view, entry]),
+    ] {
+        let mut body = released();
+        body["content"] = content.clone();
+        let mut imported = extract.clone();
+        assert!(cite(&mut imported, &content), "the extract holds one");
+        for app in [&stable, &development] {
+            for (to, state, sent) in [
+                (&compositions, "532", body.to_string()),
+                (&compositions, "553", body.to_string()),
+                (&contributions, "532", contribution(&body).to_string()),
+                (
+                    &format!("{EXT}/message/import/{ehr}"),
+                    "532",
+                    imported.to_string(),
+                ),
+            ] {
+                let (status, said) = post(app, to, ("application/json", state), sent).await;
+                assert!(
+                    status.is_client_error()
+                        && ![StatusCode::NOT_FOUND, StatusCode::CONFLICT].contains(&status),
+                    "{to} {state} {content}: {status} {said}"
+                );
+            }
+        }
+    }
+    assert_eq!(leaves(&stable).await, json!([[LEAF]]), "nothing is stored");
+}
+
+/// Puts `content` in the place of that of each COMPOSITION in `value`, and says
+/// whether there was one.
+fn cite(value: &mut Value, content: &Value) -> bool {
+    if value["_type"] == "COMPOSITION" {
+        value["content"] = content.clone();
+        return true;
+    }
+    match value {
+        Value::Object(members) => members
+            .values_mut()
+            .fold(false, |found, member| cite(member, content) || found),
+        Value::Array(items) => items
+            .iter_mut()
+            .fold(false, |found, item| cite(item, content) || found),
+        _ => false,
+    }
+}
+
+/// RM common master06 §The Copy Operation: the signature its client gave a version
+/// stays with it, as that version is read, exported and imported.
+#[tokio::test]
+async fn a_signed_released_entry_keeps_its_signature() {
+    let db = common::test_db().await;
+    let stable = common::router_for_profile(SpecProfile::Stable, &db.pool()).await;
+    let development = common::router_for_profile(SpecProfile::Development, &db.pool()).await;
+    let ehr = common::create_ehr(&stable).await;
+    let mut member = contribution(&released());
+    member["versions"][0]["signature"] = json!(SIGNED);
+    let contributions = format!("{BASE}/ehr/{ehr}/contribution");
+    let whole = ("application/json", "532");
+    let (status, said) = post(&stable, &contributions, whole, member.to_string()).await;
+    assert_eq!(status, StatusCode::CREATED, "{said}");
+
+    let uids = "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c";
+    let uid = rows(&stable, uids).await;
+    let uid = uid[0][0].as_str().expect("a uid").to_owned();
+    let version = |ehr: &str| {
+        let object = uid.split("::").next().expect("an object id");
+        format!("{BASE}/ehr/{ehr}/versioned_composition/{object}/version/{uid}")
+    };
+    for app in [&stable, &development] {
+        let read_back: Value =
+            serde_json::from_str(&read(app, &version(&ehr), "application/json").await)
+                .expect("the VERSION");
+        assert_eq!(read_back["signature"], SIGNED);
+        assert_eq!(read_back["data"]["content"], released()["content"]);
+    }
+
+    let export = format!("{EXT}/message/export/{ehr}");
+    let extract = read(&stable, &export, "application/json").await;
+    let other = common::test_db().await;
+    let target = common::router_for_profile(SpecProfile::Development, &other.pool()).await;
+    let import = format!("{EXT}/message/import");
+    let (status, said) = post(&target, &import, whole, extract).await;
+    assert_eq!(status, StatusCode::CREATED, "{said}");
+    let there = rows(&target, "SELECT e/ehr_id/value FROM EHR e").await;
+    let there = there[0][0].as_str().expect("the EHR");
+    let imported: Value =
+        serde_json::from_str(&read(&target, &version(there), "application/json").await)
+            .expect("the VERSION");
+    let original = imported.get("item").unwrap_or(&imported);
+    assert_eq!(original["signature"], SIGNED);
+    assert_eq!(original["data"]["content"], released()["content"]);
 }
