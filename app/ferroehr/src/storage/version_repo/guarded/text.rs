@@ -10,6 +10,7 @@ use crate::access_log::intake::beside::BesideForm;
 use crate::storage::sql_text::{SqlText, Token};
 use crate::storage::version_repo::audit_shared::{SharedPlan, SharedRef, shared_value};
 use crate::storage::version_repo::{commit, ehr_create, fence, head_upsert};
+use crate::storage::withdrawal_note;
 
 /// What a guarded statement's leading CTEs read before its targets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -552,7 +553,7 @@ pub(in crate::storage::version_repo) fn statement(
     let episodes = after_nodes + beside_params;
     let lead = match beside {
         Beside::Status => Lead::Status,
-        Beside::Party { door } => Lead::Party {
+        Beside::Party { door, .. } => Lead::Party {
             gate: after_nodes,
             door,
         },
@@ -605,7 +606,7 @@ pub(in crate::storage::version_repo) fn statement(
             folder_cte(&mut sql, Token::Param(8), Token::Param(9), after_nodes);
             ""
         }
-        Beside::Party { .. } => {
+        Beside::Party { withdraws, .. } => {
             party_ctes(
                 &mut sql,
                 Token::Param(9),
@@ -613,6 +614,9 @@ pub(in crate::storage::version_repo) fn statement(
                 after_nodes + 1,
                 Token::Text("v"),
             );
+            if withdraws {
+                withdrawal_note::cte(&mut sql, Token::Param(9));
+            }
             ""
         }
         Beside::Nothing => "",

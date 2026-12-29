@@ -114,6 +114,8 @@ pub(crate) async fn prepare_write(
         });
     }
     let party_facts = resolved.party_facts.take();
+    let prior = guard.party.as_ref().map(|sync| &sync.prior);
+    resolved.compare(ctx, party_facts.as_deref(), prior);
     let mut prepared = prepare(ctx, &audit, ctx.stamp.mint(), resolved)?;
     prepared.committed.deleted = deleted;
     // A new FOLDER hierarchy joins `EHR.folders` in the guarded statement itself, at the

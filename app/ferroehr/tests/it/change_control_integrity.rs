@@ -183,6 +183,7 @@ fn version(ehr: ferroehr::ids::EhrId) -> FoldedVersion<'static> {
         branch_version: 0,
         lifecycle_state: "532",
         lifecycle_state_text: None,
+        keeps_access: false,
         creating_system_id: "integrity.test",
         preceding_version_uid: None,
         other_input_version_uids: &[],

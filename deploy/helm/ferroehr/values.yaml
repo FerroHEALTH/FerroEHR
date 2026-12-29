@@ -318,10 +318,14 @@ database:
 # Helm waits for it, so a failed migration fails the release. The server runs on
 # config.database.migrations=verify, which the chart writes: it issues no DDL and
 # refuses to boot against a database that has not been migrated. A site that runs
-# `ferroehr db migrate` in a step of its own switches the Job off. Point
-# the migrator DSN at a short `lock_timeout` (`?options=-c%20lock_timeout%3D5s`)
-# so DDL blocked behind live traffic fails fast instead of queueing (PostgreSQL
-# 18 docs, "Client Connection Defaults" § lock_timeout:
+# `ferroehr db migrate` in a step of its own switches the Job off.
+#
+# A migration whose table another transaction holds waits two seconds, lets the
+# reads and writes behind it pass and tries again once that transaction has
+# ended. After five minutes it exits 75, which fails the Job with no retry. Helm
+# waits five minutes for a hook unless told otherwise, so give `helm upgrade` a
+# `--timeout` above `activeDeadlineSeconds`. A `lock_timeout` on the migrator DSN takes the place of the two
+# seconds (PostgreSQL 18 docs, "Client Connection Defaults" § lock_timeout:
 # https://www.postgresql.org/docs/18/runtime-config-client.html).
 # ─────────────────────────────────────────────────────────────────────────────
 migrations:
@@ -341,8 +345,9 @@ migrations:
     backoffLimit: 3
     # -- How long the finished Job's pod is kept for its logs.
     ttlSecondsAfterFinished: 600
-    # -- Hard ceiling on the migration step; a migration blocked behind live
-    # traffic must fail the release rather than hang it.
+    # -- Hard ceiling on the migration step, all its retries included. It holds
+    # the five minutes a migration waits for a lock and leaves as long for the
+    # work; raise it for a large store, and `helm upgrade --timeout` above it.
     activeDeadlineSeconds: 600
     # -- Resource requests/limits for the migration pod.
     resources: {}
@@ -1247,6 +1252,28 @@ affinity: {}
 # constraint here if your cluster spans zones; the chart does not assume one
 # (https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/).
 topologySpreadConstraints: []
+
+# The journal of withdrawals (`[recovery]`), outside the database: after a restore
+# the server puts what was erased, restricted or opted out of in force again.
+# Declare `config.recovery.keep_days` beside it, how long the oldest backup is kept.
+recovery:
+  # -- Name of an existing PersistentVolumeClaim the journal is written to. Its
+  # volume is on other storage than the database's, or the two are lost together.
+  # The chart mounts it and names it as `config.recovery.journal_dir`. Empty keeps no
+  # journal.
+  journalExistingClaim: ""
+  # -- Whether many nodes can write to that volume at once (access mode
+  # `ReadWriteMany`). Every replica writes to it, and during a rolling update the new pod
+  # beside the old one, so without it the chart renders one replica under
+  # `strategy.type: Recreate` alone.
+  journalShared: false
+  # -- Name of an existing Secret holding the key the journal is sealed with, 32
+  # random bytes in base64 (`openssl rand -base64 32`). Keep a copy outside the
+  # cluster and outside the backups. The chart mounts it as
+  # `config.recovery.key_file`.
+  keyExistingSecret: ""
+  # -- Key within `keyExistingSecret` carrying the journal's key.
+  keyExistingSecretKey: journal-key
 
 # -- Termination grace period (audit/outbox drain has a 5s window in-binary).
 terminationGracePeriodSeconds: 30

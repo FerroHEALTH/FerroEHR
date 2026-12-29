@@ -82,6 +82,7 @@ pub(super) async fn resolve_delete(
         rendered: None,
         content_digest: None,
         party_facts: None,
+        keeps_access: false,
         party_refs: Vec::new(),
         shared_from: None,
         preceding: None,
@@ -195,6 +196,7 @@ impl Prepared {
             rendered: Some(self.rendered),
             content_digest: Some(self.content_digest),
             party_facts: self.party_facts,
+            keeps_access: false,
             party_refs: self.party_refs,
             shared_from: placed.shared_from,
             preceding: placed.preceding,
@@ -420,9 +422,11 @@ pub(super) async fn resolve_modify(
     system::admit_content(kind, &content.body)?;
     external::admit_content(kind, &content.body, content.template_id.as_deref())?;
     person::refuse_altering_others(tx, kind, vo_id, &next.preceding).await?;
-    // the transition from the preceding version's state must be legal
-    // (master06 §Version Lifecycle state machine).
-    validate_transition(Some(&next.preceding_lifecycle), &lifecycle.0)?;
+    // NOTE: RM common master06 §Version Lifecycle: each transition is legal; the lost server
+    // judged those a replay stands in for, whose versions between are gone (#8361).
+    if !crate::party_binding::protect::rekey::restores(vo_id.0) {
+        validate_transition(Some(&next.preceding_lifecycle), &lifecycle.0)?;
+    }
     let body = prepare_body(ctx, kind, vo_id, next.tree, content.body)?;
     // Content equal to the preceding tip's is stored once: the new version
     // reads the tip's rows (its own, or the ones it shares), and nothing of

@@ -620,20 +620,20 @@ struct ResolvedWrite {
     /// the body was decomposed (#5220); `None` for a logical delete and for
     /// every kind but a party.
     party_facts: Option<Box<crate::party_binding::derive::Facts>>,
+    /// Whether it is known to end no access ([`Self::compare`]).
+    keeps_access: bool,
     /// The party references the body carries ([`super::party_refs::of_body`]).
     party_refs: Vec<super::party_refs::Reference>,
-    /// The version whose node rows this one reads when its content equals the
-    /// preceding tip's (`version.content_sys_version`, #4415); the body is
-    /// then signed and not decomposed.
+    /// The version whose node rows this one, of equal content, reads in place of its
+    /// own (`version.content_sys_version`, #4415).
     shared_from: Option<i32>,
     /// The preceding tip of a modify, which the opt-in re-send answer names
     /// instead of committing.
     preceding: Option<Box<Preceding>>,
     /// A newly created FOLDER hierarchy that joins `EHR.folders` (create only).
     is_first_folder: bool,
-    /// The transaction timestamp — the commit instant this transaction stamps
-    /// on every row, read before any insert so the `VERSION.signature` is
-    /// computable up front (RM common master06 §Digital Signature).
+    /// The commit instant of every row, read before any insert, which the
+    /// `VERSION.signature` covers (RM common master06 §Digital Signature).
     time_committed: jiff::Timestamp,
 }
 
@@ -880,6 +880,7 @@ async fn apply_change(
     }
     let party_facts = resolved.party_facts.take();
     let held = contribution_held(tx, &contribution, &resolved).await?;
+    resolved.compare(ctx, party_facts.as_deref(), held.prior.as_ref());
     // Boxed: the resolved write and the folded commit hold the whole version in their state,
     // which would otherwise put every caller's future over the size the lint allows.
     let (committed, id) = Box::pin(commit_resolved(tx, ctx, audit, contribution, resolved)).await?;

@@ -360,3 +360,4 @@ pub mod template_repo;
 pub mod undone_merge;
 pub mod version_notice;
 pub mod version_repo;
+pub(crate) mod withdrawal_note;

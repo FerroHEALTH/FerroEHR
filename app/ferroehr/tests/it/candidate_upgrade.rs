@@ -26,6 +26,11 @@ const ADDED_SINCE: &[&[&str]] = &[
         "ALTER TABLE clinical.version DROP COLUMN lifecycle_state_stated",
         "CREATE VIEW clinical.commit_audit AS SELECT f.id FROM clinical.commit_audit_facts f",
     ],
+    &[
+        "ALTER TABLE clinical.ehr_deletion DROP COLUMN journaled",
+        "DROP FUNCTION clinical.withdrawal_noted() CASCADE",
+        "DROP TABLE clinical.withdrawal, clinical.withdrawal_head, clinical.withdrawal_note",
+    ],
     &["DROP VIEW clinical_door.policy_revisions"],
     &["DELETE FROM clinical.version_without_template"],
     &[

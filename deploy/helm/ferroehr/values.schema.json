@@ -692,6 +692,30 @@
         }
       }
     },
+    "recovery": {
+      "description": "The journal of withdrawals ([recovery]) on a volume that is not the database's.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "journalExistingClaim": {
+          "description": "An existing PersistentVolumeClaim the journal is written to. Empty keeps no journal.",
+          "type": "string"
+        },
+        "journalShared": {
+          "description": "Whether many nodes can write to that volume at once (ReadWriteMany).",
+          "type": "boolean"
+        },
+        "keyExistingSecret": {
+          "description": "An existing Secret holding the key the journal is sealed with, 32 random bytes in base64.",
+          "type": "string"
+        },
+        "keyExistingSecretKey": {
+          "description": "Key within keyExistingSecret carrying the journal's key.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
     "auth": {
       "description": "The server's trust in its [auth] issuer.",
       "type": "object",

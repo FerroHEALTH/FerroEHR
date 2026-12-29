@@ -371,7 +371,7 @@ mod tests {
         ),
         (
             "commit_audit",
-            include_str!("../../migrations/clinical/0037_stated_commit_attributes.sql"),
+            include_str!("../../migrations/clinical/0038_stated_commit_attributes.sql"),
         ),
         (
             "version",
@@ -379,7 +379,7 @@ mod tests {
         ),
         (
             "version",
-            include_str!("../../migrations/clinical/0037_stated_commit_attributes.sql"),
+            include_str!("../../migrations/clinical/0038_stated_commit_attributes.sql"),
         ),
         (
             "vo_attestation",
