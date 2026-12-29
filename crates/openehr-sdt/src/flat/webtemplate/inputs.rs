@@ -22,6 +22,7 @@ use openehr_base::v1_3::foundation_types::time::iso8601_duration::Iso8601Duratio
 use openehr_its::opt14::types::{
     CAttribute, CObject, CPrimitive, Intervalofinteger, Intervalofreal, OrdinalSymbol,
 };
+use openehr_term::code_identity::same_code;
 
 use super::model::{
     WebTemplateBindingCodedValue, WebTemplateCodedValue, WebTemplateInput, WebTemplateInputType,
@@ -157,14 +158,17 @@ pub(super) fn default_string<T: ToString + ?Sized>(value: &T) -> serde_json::Val
     serde_json::Value::String(value.to_string())
 }
 
-/// The `defaultValue` of a coded input: the assumed code when the constraint
-/// lists it (or lists none).
+/// The `defaultValue` of a coded input: the assumed code of `terminology` when
+/// the constraint lists it (or lists none).
 pub(super) fn assumed_code(
+    terminology: Option<&str>,
     assumed: Option<&str>,
     code_list: &[String],
 ) -> Option<serde_json::Value> {
     assumed
-        .filter(|code| code_list.is_empty() || code_list.iter().any(|c| c == code))
+        .filter(|code| {
+            code_list.is_empty() || code_list.iter().any(|c| same_code(terminology, c, code))
+        })
         .map(|v| default_string(&v))
 }
 
@@ -189,6 +193,7 @@ fn coded_text_inputs(
             set_code_default(
                 &mut inputs,
                 assumed_code(
+                    None,
                     r.assumed_value.as_ref().map(|a| a.code_string.as_str()),
                     &[],
                 ),
@@ -214,6 +219,7 @@ fn coded_text_inputs(
             set_code_default(
                 &mut inputs,
                 assumed_code(
+                    terminology.as_deref(),
                     cp.assumed_value.as_ref().map(|a| a.code_string.as_str()),
                     &cp.code_list,
                 ),
@@ -228,7 +234,7 @@ fn coded_text_inputs(
                     .assumed_value
                     .as_ref()
                     .map(|s| s.value.defining_code.code_string.as_str());
-                set_code_default(&mut inputs, assumed_code(assumed, &[]));
+                set_code_default(&mut inputs, assumed_code(None, assumed, &[]));
             }
         }
     }
@@ -422,7 +428,11 @@ fn ordinal_input(co: &CObject, labels: &dyn Labels, scale: bool) -> WebTemplateI
         }
     };
     let listed: Vec<String> = input.list.iter().map(|cv| cv.value.clone()).collect();
-    input.default_value = assumed_code(assumed.map(|s| s.code().code_string.as_str()), &listed);
+    input.default_value = assumed_code(
+        None,
+        assumed.map(|s| s.code().code_string.as_str()),
+        &listed,
+    );
     input
 }
 
@@ -461,6 +471,7 @@ fn push_generic_ordinal_codes(co: &CObject, labels: &dyn Labels, input: &mut Web
             }
             if input.default_value.is_none() {
                 input.default_value = assumed_code(
+                    term.as_deref(),
                     cp.assumed_value.as_ref().map(|a| a.code_string.as_str()),
                     &cp.code_list,
                 );

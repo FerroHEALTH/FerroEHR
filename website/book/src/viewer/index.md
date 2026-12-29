@@ -1,7 +1,7 @@
 # FerroEHR Viewer
 
 The FerroEHR Viewer is a web client of a FerroEHR CDR. It reads the CDR over
-its public openEHR REST API (ITS-REST 1.1.0) with the signed-in user's own
+its public openEHR REST API (ITS-REST 1.2.0, development) with the signed-in user's own
 credential, so the CDR authorizes and logs every read as it does any other
 client's. It keeps no clinical record and has no database.
 

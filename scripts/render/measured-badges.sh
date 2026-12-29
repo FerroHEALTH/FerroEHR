@@ -15,7 +15,7 @@
 #   under the part's heading is a deviation when
 #   docs/conformance/party/ferroehr/deviations.json lists its case, named
 #   with the ground of its decision, and otherwise a row failed beside the
-#   deviations; the rows not run are named apart.
+#   deviations; the warning rows and those not run are named apart.
 # - atna-interop.json: the newest run under docs/conformance/interop/atna/,
 #   written by hand with scripts/interop/atna.sh: the transactions that
 #   agree of those it compared; the page names the date it was measured.
@@ -167,6 +167,7 @@ openehr_badge() {
     rest+="${rest:+; }$deviant red by deliberate deviation ($grounds)"
   fi
   [[ "$other" -gt 0 ]] && rest+="${rest:+; }$other failed beside the deviations"
+  [[ "$warning" -gt 0 ]] && rest+="${rest:+; }$warning warning, a SHOULD not followed"
   [[ "$skipped" -gt 0 ]] && rest+="${rest:+; }$skipped not run"
   badge "$out" "$part $record" "$passed/$judged passed" "$(badge_count_color "$passed" "$judged")" award
   printf '| openEHR %s %s | %s of %s rows passed | %s | [the %s record](%s), by %s |\n' \
@@ -318,16 +319,16 @@ if [[ "$mode" == self-test ]]; then
   [[ "$(jq -r .color "$tmp/base.json")" == yellow ]] || { echo "self-test: a BASE badge with red rows is not yellow" >&2; exit 1; }
   [[ "$(jq -r .message "$tmp/options.json")" == "4/4 passed" ]] ||
     { echo "self-test: the OPTIONS badge says $(jq -r .message "$tmp/options.json")" >&2; exit 1; }
-  printf '| **Instrument** | veredictum 9.9.9 |\n\n| Part | Passed | Failed | Warning | Errored | Skipped | Total |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: |\n| BASE | 10 | 1 | 0 | 0 | 0 | 11 |\n| OPTIONS | 4 | 1 | 0 | 0 | 0 | 5 |\n\n## BASE\n\n<summary><b>Failed</b>: <code>a/x</code> row 0, BASE</summary>\n\n## OPTIONS\n\n<summary><b>Failed</b>: <code>c/y</code> row 0, option z</summary>\n' > "$tmp/dev.md"
+  printf '| **Instrument** | veredictum 9.9.9 |\n\n| Part | Passed | Failed | Warning | Errored | Skipped | Total |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: |\n| BASE | 10 | 1 | 1 | 0 | 0 | 12 |\n| OPTIONS | 4 | 1 | 0 | 0 | 0 | 5 |\n\n## BASE\n\n<summary><b>Failed</b>: <code>a/x</code> row 0, BASE</summary>\n\n## OPTIONS\n\n<summary><b>Failed</b>: <code>c/y</code> row 0, option z</summary>\n' > "$tmp/dev.md"
   : > "$tmp/rows"
   openehr_badge "$tmp/devbase.json" BASE "$tmp/dev.md" "$tmp/deviations.json" development "$tmp/rows" d.md
   openehr_badge "$tmp/devoptions.json" OPTIONS "$tmp/dev.md" "$tmp/deviations.json" development "$tmp/rows" d.md
-  [[ "$(jq -r .message "$tmp/devbase.json")" == "10/11 passed" ]] ||
+  [[ "$(jq -r .message "$tmp/devbase.json")" == "10/12 passed" ]] ||
     { echo "self-test: the development BASE badge says $(jq -r .message "$tmp/devbase.json")" >&2; exit 1; }
   [[ "$(jq -r .message "$tmp/devoptions.json")" == "4/5 passed" ]] ||
     { echo "self-test: the development OPTIONS badge says $(jq -r .message "$tmp/devoptions.json")" >&2; exit 1; }
-  grep -qF '| 1 red by deliberate deviation (the authenticated committer, EHDS Annex II 3.1) |' "$tmp/rows" ||
-    { echo "self-test: the development BASE page row names no deviation" >&2; exit 1; }
+  grep -qF '| 1 red by deliberate deviation (the authenticated committer, EHDS Annex II 3.1); 1 warning, a SHOULD not followed |' "$tmp/rows" ||
+    { echo "self-test: the development BASE page row names no deviation or no warning" >&2; exit 1; }
   grep -qF '| 1 failed beside the deviations |' "$tmp/rows" ||
     { echo "self-test: the development OPTIONS page row names no other failure" >&2; exit 1; }
   [[ "$(jq -r .label "$tmp/devoptions.json")" == "OPTIONS development" ]] || { echo "self-test: the development label" >&2; exit 1; }

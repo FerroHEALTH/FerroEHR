@@ -2,7 +2,7 @@
 
 **openEHR ITS (Implementation Technology Specifications) for Rust**: the
 canonical JSON and canonical XML serialization of the openEHR RM, the
-generated ITS-REST 1.1.0 API contract, and the OPT 1.4 and AOM2 archetype XML
+generated ITS-REST 1.2.0 API contract, and the OPT 1.4 and AOM2 archetype XML
 codecs. The Simplified Formats (FLAT / STRUCTURED / Web Template),
 RM-instance validation and the SMART on openEHR scope grammar live in the
 separate [`openehr-sdt`](https://docs.rs/openehr-sdt) crate, which builds on
@@ -25,7 +25,7 @@ this one.
   and the AOM2 readers refuse a root element other than the one the schema
   publishes.
 - **ITS-REST contract**: generated DTOs, `#[async_trait]` server traits,
-  per-group clients and route tables for every ITS-REST 1.1.0 API group. A
+  per-group clients and route tables for every ITS-REST 1.2.0 API group. A
   server implements the traits over `axum`; a consumer calls a CDR through the
   clients.
 - **Wire validation**: `wire_validate`, the wire-boundary dispatcher for the
@@ -172,7 +172,7 @@ The package version is the crate's **own independent SemVer line**: it
 tracks this implementation's code and moves freely with fixes and
 improvements, never with the vendored openEHR specification. The implemented
 spec version is always available at runtime as the crate-level constant
-`openehr_its::SPEC_VERSION` (`"1.1.0"`, the ITS-REST release this crate
+`openehr_its::SPEC_VERSION` (`"1.2.0"`, the ITS-REST version this crate
 implements, with the ITS-XML and ITS-JSON artifacts pinned alongside),
 independent of the package version.
 
@@ -227,6 +227,6 @@ SMART scope grammar that carried the BUSL-1.1 position moved to
 ## Part of FerroEHR
 
 This crate is the serialization and REST-contract layer of [FerroEHR](https://github.com/FerroHEALTH/FerroEHR), a pure-Rust,
-openEHR-spec-conformant Clinical Data Repository (ITS-REST 1.1.0 + AQL 1.1 on
+openEHR-spec-conformant Clinical Data Repository (ITS-REST 1.2.0 + AQL 1.2 on
 PostgreSQL 18). The crates are usable standalone; FerroEHR is the reference
 consumer.

@@ -14,7 +14,7 @@ export const help = {
     organisation: 'Organisation',
     specifications: 'Specifications',
     specificationList:
-        'openEHR RM 1.1.0; openEHR AM (ADL 1.4 and 2); openEHR ITS-REST 1.1.0; AQL 1.2.0; SMART App Launch 2.2.0',
+        'openEHR RM 1.2.0; openEHR AM (ADL 1.4 and 2); openEHR ITS-REST 1.2.0; AQL 1.2.0; SMART App Launch 2.2.0',
     cdr: 'CDR',
     cdrVersion: 'FerroEHR {version}, ITS-REST {rest}',
     unreachable: 'Not reachable',
