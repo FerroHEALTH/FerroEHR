@@ -486,7 +486,9 @@ A version of a received composition that is changed here gets a number on a
 branch, such as v1.1.1 (BASE 1.2.0, `VERSION_TREE_ID`), and is compared with the
 version it was made from. When a later version is received, it is the newest one
 and may lack that change. The composition's page then says so and opens the
-change, until a version names it as the one it was made from.
+change, until a version names it as the one it was made from. The summary, the problems,
+the medication, the results and the list of compositions say it too, since each
+reads the newest version alone.
 
 **Edit as a new version** on the latest version opens the form of the
 composition's template at `.../{version_uid}/edit`, filled from the
