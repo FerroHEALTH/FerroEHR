@@ -407,7 +407,7 @@ async fn a_document_of_the_released_generation_is_moved_by_stable_alone() {
         .iter()
         .find_map(|d| d.decided.as_ref()?.moved_to.clone());
     let body = stable
-        .read_composition_raw(a.ehr, object(&moved.expect("the new version")), None)
+        .read_composition_raw(a.ehr, object(moved.expect("the new version")), None)
         .await
         .expect("it reads there")
         .into_value_response()
