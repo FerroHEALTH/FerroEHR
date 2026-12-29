@@ -76,7 +76,7 @@ async fn buffers(pool: &PgPool, direction: &str, mode: &str) -> (f64, String, f6
     let prepared = aql_sql_with(&aql, &Params::default(), Vec::new(), Some(10));
     let mut tx = explain_tx(pool).await;
     tx.execute(sqlx::AssertSqlSafe(format!(
-        "SET LOCAL enable_seqscan = on; SET LOCAL plan_cache_mode = {mode}"
+        "SET LOCAL enable_seqscan = on; {mode}"
     )))
     .await
     .expect("the plan mode");
@@ -101,7 +101,7 @@ async fn buffers(pool: &PgPool, direction: &str, mode: &str) -> (f64, String, f6
 
 /// The page of ten touches as many buffers in a store twenty times as large,
 /// under the statistics of the small one and under its own, planned for its
-/// values and for any.
+/// values and for any, on a disk that is quick out of order and on a slow one.
 #[tokio::test]
 async fn a_newest_page_costs_the_same_in_a_larger_store() {
     let (db, svc) = service().await;
@@ -116,7 +116,14 @@ async fn a_newest_page_costs_the_same_in_a_larger_store() {
     let analyze = || async {
         pool.execute("ANALYZE").await.expect("take the statistics");
     };
-    let modes = ["force_custom_plan", "force_generic_plan"];
+    // A page out of order is dear in the last two, so a walk of the whole index costs
+    // more than a sort of every root, and the walk of a page still less.
+    let modes = [
+        "SET LOCAL plan_cache_mode = force_custom_plan",
+        "SET LOCAL plan_cache_mode = force_generic_plan",
+        "SET LOCAL plan_cache_mode = force_custom_plan; SET LOCAL random_page_cost = 10",
+        "SET LOCAL plan_cache_mode = force_generic_plan; SET LOCAL random_page_cost = 10",
+    ];
     let directions = ["DESC", "ASC"];
 
     more(&pool, vo, "00000001", SMALL).await;
