@@ -578,25 +578,6 @@ impl FerroEhrService {
         event
     }
 
-    /// The record that the party or relationship `vo_id`, which was erased here, was to
-    /// come back, with what became of it. It names `register` and where the request came
-    /// from.
-    pub(in crate::service) fn party_record(
-        &self,
-        register: &str,
-        vo_id: VoId,
-        outcome: EventOutcome,
-    ) -> AuditEvent {
-        let action = EventActionCode::Create;
-        let mut event = AuditEvent::new(action, ObjectClass::Demographic, outcome);
-        event.domain = AccessDomain::Demographic;
-        event.object_id = Some(format!("{register}:{vo_id}"));
-        event.result_count = (outcome == EventOutcome::Success).then_some(1);
-        self.stamp_committer(&mut event);
-        crate::system_log::stamp_origin(&mut event);
-        event
-    }
-
     /// Commit `tx`, an act on a mark of one record, with `record` reserved, and
     /// with the EHR and the object it names in the operation's own record, so
     /// an audit repository asked for either finds whose record it is (#8365).

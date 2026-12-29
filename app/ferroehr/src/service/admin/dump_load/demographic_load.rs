@@ -23,7 +23,7 @@ use crate::service::admin::types::{DumpLoadFailReport, ExportFormat};
 use crate::storage::dump_repo;
 use crate::storage::dump_repo::write::StoredAudit;
 use crate::storage::{erasure, withdrawal_note};
-use crate::system_log::event::EventOutcome;
+use crate::system_log::event::EventActionCode;
 
 impl FerroEhrService {
     /// Loads one archived demographic record, returning the per-entity failure
@@ -128,7 +128,10 @@ impl FerroEhrService {
         reindex_loaded(&mut tx, &self.binding, &policy, &record.kind, record.vo_id).await?;
         let mut records = Vec::new();
         if brought_back {
-            records.push(self.party_record(BROUGHT_BACK, record.vo_id, EventOutcome::Success));
+            let object = format!("{BROUGHT_BACK}:{}", record.vo_id);
+            let mut event = self.party_record(EventActionCode::Create, object, None);
+            crate::system_log::stamp_origin(&mut event);
+            records.push(event);
         }
         self.commit_act_recorded(tx, records).await?;
         Ok(())

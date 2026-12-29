@@ -142,8 +142,10 @@ impl FerroEhrService {
         for party in erased.into_keys() {
             tracing::warn!(%party, "an import was refused: this party was erased here");
             if self.audit_enabled() {
-                let outcome = EventOutcome::MinorFailure;
-                let record = self.party_record(ERASED_PARTY, VoId(party), outcome);
+                let object = format!("{ERASED_PARTY}:{party}");
+                let mut record = self.party_record(EventActionCode::Create, object, None);
+                record.outcome = EventOutcome::MinorFailure;
+                crate::system_log::stamp_origin(&mut record);
                 Box::pin(self.record_access(record)).await?;
             }
         }
