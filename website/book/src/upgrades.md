@@ -118,6 +118,14 @@ How to move a running deployment to a new release, and how long a release is sup
   Move all replicas together. One of v6.0.0-rc18 keeps the code alone and serves
   the English word for a new commit too. With signing on it refuses to read a
   signed version that carries another text, since the signature covers that text.
+- **`DISTINCT` over an object compares all it holds.** This is about an object below a
+  version, such as an `OBSERVATION o` or `o/data`; a whole composition answers as before.
+  `COUNT(DISTINCT o)` gives a higher number where two objects differ only further down.
+  `SELECT DISTINCT o` gives one row for each value and no longer one for each place, so
+  there are fewer rows and a stored `OFFSET` points at another one. Both read the content
+  of every object that matches, also with a `LIMIT`, and take longer. To get a row for
+  each place, leave out `DISTINCT` or select `c/uid/value` beside `o`; to count places,
+  use `COUNT(o)`.
 - **An export names what it includes, or nothing.** `POST {base}/message/export` answers
   `400` to an empty `item_list`, and to empty `criteria` where the entity has no
   `item_list`. Leave both out to export the whole record.
