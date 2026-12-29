@@ -463,23 +463,6 @@ pub(crate) async fn update(
     let body = decode_composition_body(&state, &parts).await?;
     release_body(&mut parts);
     let h = &parts.headers;
-    // A body `uid` must name the same versioned object as the path.
-    // NOTE: OAS-grounded (docs text silent) with no assigned status; the
-    // fitting released row is 422 (Requests_and_responses.md §HTTP status codes).
-    if let Some(body_uid) = body.uid() {
-        // A body `uid` names its versioned object as a version of it
-        // (`OBJECT_VERSION_ID.object_id`, BASE `base_types` §Functions) or by
-        // its own `versioned_object_uid`, the form the path takes.
-        let named = parse_uid_based_id(body_uid).ok();
-        if named.is_none_or(|named| named.vo_id != uid.vo_id) {
-            return Err(ApiError::Unprocessable(format!(
-                "the body COMPOSITION.uid {:?} does not identify the \
-                         versioned object addressed by the request path ({})",
-                body_uid, uid.vo_id
-            ))
-            .into());
-        }
-    }
     let mut uv = crate::overview::committal::write_request(
         h,
         ferroehr::versioning::committer::request_committer(state.config().api.system_id()),

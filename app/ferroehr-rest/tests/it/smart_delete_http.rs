@@ -43,9 +43,12 @@ async fn seed(db: &testkit::TestDb) -> Seeded {
     svc.template_adl14_upload(&common::ips_opt_xml())
         .await
         .expect("the IPS template uploads");
+    // The fixture states the uid of an object of its own, which no update of another may
+    // carry (ITS-REST `composition_update`).
     let composition = || {
-        openehr_its::json::from_canonical_value(&common::ips_canonical_composition())
-            .expect("the IPS composition decodes")
+        let mut ips = common::ips_canonical_composition();
+        ips.as_object_mut().expect("an object").remove("uid");
+        openehr_its::json::from_canonical_value(&ips).expect("the IPS composition decodes")
     };
     let mut ehrs = Vec::new();
     for _ in 0..2 {

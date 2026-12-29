@@ -61,7 +61,8 @@ pub(crate) async fn post_check(state: &AppState, op: &'static str, resp: Respons
 async fn composition_template(state: &AppState, parts: &RequestParts) -> Option<String> {
     let h = &parts.headers;
     if crate::formats::dispatch::is_simplified_body(h) {
-        return crate::formats::dispatch::header_template_id(h);
+        // A header that names no one template is refused where the body is read.
+        return crate::formats::dispatch::header_template_id(h).ok()?;
     }
     // The same decode the commit seam performs, a draft's included, kept for it
     // so the body is decoded once.

@@ -327,18 +327,11 @@ fn stored_query_json(row: &StoredQueryRow) -> Value {
 /// only formalism the build can validate + store
 /// (`parameters/query/query_type.yaml`). Shared with the wire seam.
 pub(super) fn is_aql_v1(a_type: &str) -> bool {
-    let (name, version) = match a_type.split_once("::") {
-        Some((n, v)) => (n, Some(v)),
-        None => (a_type, None),
-    };
-    if !name.trim().eq_ignore_ascii_case("aql") {
-        return false;
-    }
-    let major = version
-        .and_then(|v| v.trim().split('.').next())
-        .filter(|s| !s.is_empty())
-        .unwrap_or("1");
-    major == "1"
+    let (name, version) = a_type.split_once("::").unwrap_or((a_type, "1"));
+    let numbers = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    name.eq_ignore_ascii_case("aql")
+        && version.split('.').next() == Some("1")
+        && version.split('.').all(numbers)
 }
 
 /// Refuses a stored query write that rode on party copies behind the
@@ -371,6 +364,10 @@ mod tests {
         assert!(!is_aql_v1("AQL::2"));
         assert!(!is_aql_v1("cql"));
         assert!(!is_aql_v1("sparql::1"));
+        // A version that is none is not read as the first.
+        for malformed in ["AQL::", "AQL::1.", "AQL::1.x", "AQL::1 or 2", " AQL"] {
+            assert!(!is_aql_v1(malformed), "{malformed:?}");
+        }
     }
 
     /// The store path rejects a body that is not valid AQL (ECC-SQR-006/007):

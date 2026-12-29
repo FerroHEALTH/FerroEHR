@@ -17,7 +17,6 @@
               which has no typed form"
 )]
 
-use openehr_base::prelude::UidBasedId;
 use openehr_rm::prelude::Composition;
 use openehr_rm::v1_2::validate::incomplete::name_classes;
 use serde_json::Value;
@@ -75,17 +74,6 @@ impl Content<Composition> {
             Content::Lacking(value) | Content::Released(value) => value
                 .pointer("/archetype_details/template_id/value")
                 .and_then(Value::as_str),
-        }
-    }
-
-    /// The `uid` the COMPOSITION states.
-    #[must_use]
-    pub fn uid(&self) -> Option<&str> {
-        match self {
-            Content::Read(rm) => rm.uid.as_ref().map(UidBasedId::value),
-            Content::Lacking(value) | Content::Released(value) => {
-                value.pointer("/uid/value").and_then(Value::as_str)
-            }
         }
     }
 }

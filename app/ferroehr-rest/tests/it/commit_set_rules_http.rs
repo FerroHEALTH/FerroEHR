@@ -318,6 +318,74 @@ async fn update(
     }
 }
 
+/// ITS-REST `composition_update`: a `uid` in the body "must match the
+/// `uid_based_id` in the URL"; the other ways in are held to it as well, in JSON and
+/// in XML.
+#[tokio::test]
+async fn an_update_takes_only_the_uid_of_its_own_composition() {
+    const OTHER: &str = "8849182c-82ad-4088-a07f-48ead4180515";
+    let (db, app, ehr) = templates("433").await;
+    let (status, first, said) = post(&app, &ehr, "composition", &event(FIRST)).await;
+    assert_eq!(status, StatusCode::CREATED, "{said}");
+    let own = first.split("::").next().expect("an object id");
+    let foreign = first.replace(own, OTHER);
+    let named = |class: &str, uid: &str| {
+        let mut data = event(FIRST);
+        data["uid"] = json!({ "_type": class, "value": uid });
+        data
+    };
+    for data in [
+        named("HIER_OBJECT_ID", OTHER),
+        named("OBJECT_VERSION_ID", &foreign),
+    ] {
+        for way in 0..3 {
+            let (status, said) = update(&app, &ehr, way, (&first, &data)).await;
+            assert_eq!(
+                status,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "way {way}: {said}"
+            );
+        }
+        let set = [modification(&first, &data), creation(&event(FIRST))];
+        let (status, said) = commit(&app, &ehr, &set).await;
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "beside one: {said}"
+        );
+    }
+
+    let at = format!("{BASE}/ehr/{ehr}/composition/{own}");
+    let read = req("GET", at.clone()).accept("application/xml").build();
+    let (status, _, xml) = send(&app, read).await;
+    assert_eq!(status, StatusCode::OK, "{xml}");
+    assert!(xml.contains(&first), "{xml}");
+    let put = |body: String| {
+        req("PUT", at.clone())
+            .if_match(format!("\"{first}\""))
+            .header("content-type", "application/xml")
+            .body(body)
+            .build()
+    };
+    let (status, _, said) = send(&app, put(xml.replace(own, OTHER))).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "XML: {said}");
+    assert_eq!(
+        stored(&db, "COMPOSITION").await,
+        (1, 1),
+        "nothing is stored"
+    );
+    let (status, _, said) = send(&app, put(xml.clone())).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "its own, in XML: {said}");
+
+    let mut latest = next(&first);
+    for way in 0..3 {
+        let data = named("OBJECT_VERSION_ID", &latest);
+        let (status, said) = update(&app, &ehr, way, (&latest, &data)).await;
+        assert!(status.is_success(), "its own, way {way}: {status} {said}");
+        latest = next(&latest);
+    }
+}
+
 /// The first cells of the rows of `q`, sorted.
 async fn cells(app: &Router, q: &str) -> Vec<String> {
     cells_of(app, q, None).await
