@@ -1180,7 +1180,8 @@ Usage: ferroehr recovery [OPTIONS] <COMMAND>
 Commands:
   replay      Print as JSON what was withdrawn between the backup and the loss and how each act stands on this database. It changes nothing without `--apply`. With it, it exits 0 only when nothing is left
   close       Close acts the plan leaves to a person. The audit trail keeps who closed them and why. One id that no open act of the plan has closes none
-  accept-gap  Begin the journal anew after it was lost, damaged or replaced by an older copy: the empty directory gets a line for every act this database still holds. The audit trail keeps who accepted that nothing says what the old journal held beside them
+  owed        Write the acts of the journal that are owed and not done to a new file, which you alone can read, off the database: also when the journal is damaged
+  accept-gap  Say from when to when nothing says what was withdrawn, for a database that kept no journal yet or whose journal was lost, damaged, replaced by an older copy or switched off. With `--apply` you accept that by name, the audit trail keeps it, and the journal begins in the empty directory with every act this database still holds
   help        Print this message or the help of the given subcommand(s)
 
 Options:
@@ -1231,6 +1232,9 @@ Options:
       --accept-gap
           Accept that the journal cannot say what was withdrawn between `silent_from` and `silent_until` of the plan
 
+      --plan <FILE>
+          Write the acts of the journal with their ids to this new file, which you alone can read; `-` prints them. Without it the acts are counted: an id says whose record was erased or restricted
+
       --operator <NAME>
           The operator the audit record names, beside the operating-system account that ran the command
 
@@ -1260,6 +1264,7 @@ Options:
           - changed-since: The person asked for something else since
           - nothing-ended: The change took nobody's access away
           - not-ours:      The act was not one of this server
+          - by-hand-next:  You do it by hand before you let anybody in
 
       --set <KEY=VALUE>
           One configuration key set over the file and the environment, as `key=value`; repeatable
@@ -1288,14 +1293,41 @@ Options:
           Print help (see a summary with '-h')
 ```
 
+## `ferroehr recovery owed`
+
+```text
+Write the acts of the journal that are owed and not done to a new file, which you alone can read, off the database: also when the journal is damaged
+
+Usage: ferroehr recovery owed [OPTIONS] --plan <FILE> --operator <NAME>
+
+Options:
+      --config <PATH>
+          The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --plan <FILE>
+          The file; `-` prints them
+
+      --operator <NAME>
+          The operator the audit record names, beside the operating-system account that ran the command
+
+      --set <KEY=VALUE>
+          One configuration key set over the file and the environment, as `key=value`; repeatable
+
+  -h, --help
+          Print help
+```
+
 ## `ferroehr recovery accept-gap`
 
 ```text
-Begin the journal anew after it was lost, damaged or replaced by an older copy: the empty directory gets a line for every act this database still holds. The audit trail keeps who accepted that nothing says what the old journal held beside them
+Say from when to when nothing says what was withdrawn, for a database that kept no journal yet or whose journal was lost, damaged, replaced by an older copy or switched off. With `--apply` you accept that by name, the audit trail keeps it, and the journal begins in the empty directory with every act this database still holds
 
 Usage: ferroehr recovery accept-gap [OPTIONS] --operator <NAME>
 
 Options:
+      --apply
+          Accept it and begin the journal
+
       --config <PATH>
           The TOML configuration file; unset, the product's `_CONFIG` variable names it
 
