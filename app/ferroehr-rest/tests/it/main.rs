@@ -155,6 +155,7 @@ mod message_extension_http;
 mod multimedia_spool_http;
 mod nul_character_http;
 mod object_kind_http;
+mod order_in_words_http;
 mod other_records_http;
 mod outbox_http;
 mod overload_http;

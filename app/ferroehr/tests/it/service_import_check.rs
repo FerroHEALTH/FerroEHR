@@ -304,3 +304,67 @@ async fn an_import_says_what_no_template_checked() {
         "the version names what a commit would refuse: {listed}"
     );
 }
+
+/// The check of an import holds an order to its template as a commit does: one
+/// in words alone passes, and one that states a request without its service is
+/// reported at the node left out (#8687).
+#[tokio::test]
+async fn an_order_in_words_alone_passes_the_check_and_one_without_its_service_does_not() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(
+        "../../corpus/templates/openehr-sdk-go/testkit/corpus/templates/Referral Request.v1.opt",
+    );
+    let xml = std::fs::read_to_string(&path).expect("the vendored template");
+    let opt = openehr_its::opt14::from_xml(&xml).expect("it parses");
+    let wt = openehr_sdt::flat::webtemplate::builder::build_web_template(&opt).expect("it builds");
+    let order = openehr_sdt::flat::example::example_composition(
+        &wt,
+        openehr_sdt::flat::example::DetailLevel::Complete,
+    )
+    .expect("the example builds");
+    let mut in_words = order.clone();
+    in_words["content"][0]
+        .as_object_mut()
+        .and_then(|instruction| instruction.remove("activities"))
+        .expect("the example holds an activity");
+    let mut unnamed = order.clone();
+    unnamed["content"][0]["activities"][0]["description"]["items"]
+        .as_array_mut()
+        .expect("the example holds items")
+        .retain(|item| item["archetype_node_id"] != "at0121");
+
+    let (_source_db, source) = crate::fixtures::service().await;
+    let (_, exported) = exported_with_a_composition(&source).await;
+    let (_target_db, target) = crate::fixtures::service().await;
+    target
+        .template_adl14_upload(&xml)
+        .await
+        .expect("the template stores");
+    for (what, body, refused) in [
+        ("whole", &order, false),
+        ("in words alone", &in_words, false),
+        ("without its service", &unnamed, true),
+    ] {
+        let extract = with_compositions(&exported, |data| {
+            let uid = data["uid"].take();
+            *data = body.clone();
+            if !uid.is_null() {
+                data["uid"] = uid;
+            }
+        });
+        let check = target
+            .check_import(None, extract_of(&extract), &Unscoped)
+            .await
+            .expect("the check runs");
+        match only_composition(&check) {
+            CompositionOutcome::Valid => assert!(!refused, "{what}: {check:?}"),
+            CompositionOutcome::Invalid(violations) => assert!(
+                refused
+                    && violations
+                        .iter()
+                        .any(|v| format!("{v:?}").contains("/items[at0121")),
+                "{what}: {violations:?}"
+            ),
+            other => panic!("{what}: {other:?}"),
+        }
+    }
+}
