@@ -68,6 +68,7 @@ const ADDED_SINCE: &[&[&str]] = &[
         "ALTER TABLE clinical.event_outbox DROP COLUMN reader",
     ],
     &["DROP TABLE clinical.undone_merge_decision"],
+    &["DROP FUNCTION clinical.moved_document_erased()"],
     &["DROP SCHEMA clinical_door CASCADE"],
     &["DROP TABLE clinical.version_notice"],
 ];
