@@ -15,6 +15,7 @@ use super::{
     ArchiveReader, DemographicCommons, DemographicRecord, EhrRecord, Manifest, OnProgress,
     archive_refusal,
 };
+use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
