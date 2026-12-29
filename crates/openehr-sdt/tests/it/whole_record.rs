@@ -39,10 +39,13 @@ use serde_json::{Map, Value, json};
 
 const NOW: &str = "2026-12-24T10:00:00Z";
 
+/// The CKM archetypes, as CKM converts them to ADL 2.
+const CKM_ADL2: &str = "corpus/archetypes/ckm/adl2-generated";
+
 /// The directories holding ADL 2 compositions and what they are built from.
 const ADL2: [&str; 3] = [
     "corpus/fixtures/adl2/opt",
-    "corpus/archetypes/ckm/adl2-generated",
+    CKM_ADL2,
     "corpus/archetypes/adl2/ckm-2013-12-09",
 ];
 
@@ -80,33 +83,36 @@ fn label(path: &Path) -> String {
         .map_or_default(|name| name.to_string_lossy().into_owned())
 }
 
+/// The Web Template of every ADL 2 COMPOSITION below `dir` that compiles, by file.
+fn adl2_templates_in(dir: &str) -> Vec<(String, WebTemplate)> {
+    let parsed: Vec<_> = files(dir, "adls")
+        .iter()
+        .filter_map(|path| {
+            let source = std::fs::read_to_string(path).ok()?;
+            Some((label(path), parse_artefact(&source, Dialect::Adl2).ok()?))
+        })
+        .collect();
+    let mut repo = ArchetypeRepository::default();
+    for (_, artefact) in &parsed {
+        repo.insert(artefact.clone());
+    }
+    parsed
+        .iter()
+        // The root class of a template is the one its artefact constrains, so
+        // no other artefact is worth compiling.
+        .filter(|(_, artefact)| artefact.definition().rm_type_name() == "COMPOSITION")
+        // What does not compile is pinned by the gates of `openehr-adl`.
+        .filter_map(|(name, artefact)| {
+            let opt = create_opt(artefact, &repo).ok()?;
+            let wt = build_web_template_v2_4(&opt.template, &opt.prohibited_attributes).ok()?;
+            Some((name.clone(), wt))
+        })
+        .collect()
+}
+
 /// The Web Template of every ADL 2 COMPOSITION that compiles, by file.
 fn adl2_templates() -> Vec<(String, WebTemplate)> {
-    let mut out = Vec::new();
-    for dir in ADL2 {
-        let parsed: Vec<_> = files(dir, "adls")
-            .iter()
-            .filter_map(|path| {
-                let source = std::fs::read_to_string(path).ok()?;
-                Some((label(path), parse_artefact(&source, Dialect::Adl2).ok()?))
-            })
-            .collect();
-        let mut repo = ArchetypeRepository::default();
-        for (_, artefact) in &parsed {
-            repo.insert(artefact.clone());
-        }
-        for (name, artefact) in parsed {
-            // What does not compile is pinned by the gates of `openehr-adl`.
-            let Ok(opt) = create_opt(&artefact, &repo) else {
-                continue;
-            };
-            if let Ok(wt) = build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
-                && wt.tree.rm_type == "COMPOSITION"
-            {
-                out.push((name, wt));
-            }
-        }
-    }
+    let out: Vec<_> = ADL2.into_iter().flat_map(adl2_templates_in).collect();
     assert!(out.len() >= 30, "only {} ADL 2 compositions", out.len());
     out
 }
@@ -296,13 +302,15 @@ fn a_record_of_every_template_keeps_each_element() {
     assert_eq!(found, Vec::<String>::new());
 }
 
-/// The Web Template of the CKM archetype `name`, as CKM converts it to ADL 2.
+/// The Web Template of the CKM archetype `name`, as CKM converts it to ADL 2;
+/// it names no parent and no other archetype.
 fn converted(name: &str) -> WebTemplate {
-    adl2_templates()
-        .into_iter()
-        .find(|(file, _)| file == name)
-        .unwrap_or_else(|| panic!("{name} compiles"))
-        .1
+    let path = root().join(CKM_ADL2).join(name);
+    let source = std::fs::read_to_string(&path).expect("the archetype reads");
+    let archetype = parse_artefact(&source, Dialect::Adl2).expect("the archetype parses");
+    let opt = create_opt(&archetype, &ArchetypeRepository::default()).expect("it compiles");
+    build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
+        .expect("the Web Template builds")
 }
 
 const REPORT: &str = "openEHR-EHR-COMPOSITION.report.v1.adls";
@@ -453,7 +461,7 @@ fn a_filled_open_slot_refuses_the_simplified_read() {
 }
 
 /// The report with a composer stated at its path, beside `ctx`.
-fn composer_beside(stated: &[(&str, &str)], ctx: &[(&str, Value)]) -> Value {
+fn composer_beside(wt: &WebTemplate, stated: &[(&str, &str)], ctx: &[(&str, Value)]) -> Value {
     let mut doc = report_flat();
     doc.remove("ctx/composer_name");
     doc.insert("ctx/id_namespace".to_owned(), json!("staff"));
@@ -464,8 +472,8 @@ fn composer_beside(stated: &[(&str, &str)], ctx: &[(&str, Value)]) -> Value {
     for (key, value) in ctx {
         doc.insert(format!("ctx/{key}"), value.clone());
     }
-    let record = composition_from_flat(&doc, &converted(REPORT), NOW)
-        .unwrap_or_else(|e| panic!("the document builds: {e}"));
+    let record =
+        composition_from_flat(&doc, wt, NOW).unwrap_or_else(|e| panic!("the document builds: {e}"));
     json!([
         record.pointer("/composer/_type"),
         record.pointer("/composer/name"),
@@ -479,8 +487,10 @@ fn composer_beside(stated: &[(&str, &str)], ctx: &[(&str, Value)]) -> Value {
 fn a_ctx_composer_completes_the_stated_one_and_never_replaces_it() {
     let (name, id, me) = ("composer_name", "composer_id", "composer_self");
     let (ada, bea) = (json!("Ada"), json!("Bea"));
+    let wt = converted(REPORT);
     assert_eq!(
         composer_beside(
+            &wt,
             &[("name", "Ada")],
             &[(name, bea.clone()), (id, json!("b-1"))]
         ),
@@ -488,19 +498,23 @@ fn a_ctx_composer_completes_the_stated_one_and_never_replaces_it() {
         "another person's id is not taken"
     );
     assert_eq!(
-        composer_beside(&[("name", "Ada")], &[(name, ada), (id, json!("a-1"))]),
+        composer_beside(&wt, &[("name", "Ada")], &[(name, ada), (id, json!("a-1"))]),
         json!(["PARTY_IDENTIFIED", "Ada", "a-1"])
     );
     assert_eq!(
-        composer_beside(&[("id", "a-1")], &[(name, bea.clone())]),
+        composer_beside(&wt, &[("id", "a-1")], &[(name, bea.clone())]),
         json!(["PARTY_IDENTIFIED", "Bea", "a-1"])
     );
     assert_eq!(
-        composer_beside(&[("id", "a-1")], &[(name, bea), (id, json!("b-1"))]),
+        composer_beside(&wt, &[("id", "a-1")], &[(name, bea), (id, json!("b-1"))]),
         json!(["PARTY_IDENTIFIED", null, "a-1"])
     );
     assert_eq!(
-        composer_beside(&[("name", "Ada")], &[(me, json!(true)), (id, json!("s-1"))]),
+        composer_beside(
+            &wt,
+            &[("name", "Ada")],
+            &[(me, json!(true)), (id, json!("s-1"))]
+        ),
         json!(["PARTY_IDENTIFIED", "Ada", null])
     );
 }

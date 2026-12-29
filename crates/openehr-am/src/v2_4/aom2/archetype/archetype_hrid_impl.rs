@@ -245,10 +245,9 @@ impl ArchetypeHrid {
     ///
     /// `semantic_id` (`org.openehr.am.aom2.archetype_hrid.adoc` §Functions):
     /// "The 'interface' form of the HRID, i.e. down to the major version",
-    /// built over the `master03-artefact_source_id.adoc` §Formal Model grammar
-    /// `namespaced_hrid = namespace '::' local_hrid`, `local_hrid = hrid_root
-    /// '.v' version_id`, `hrid_root = rm_publisher '-' rm_closure '-' rm_class
-    /// '.' concept_id`.
+    /// built over the BASE `artefact_identification` `master03-artefact_source_id.adoc`
+    /// §Formal Model grammar `hrid = namespace '::' hrid_root '.v' version_id`,
+    /// `hrid_root = rm_publisher '-' rm_package '-' rm_class '.' concept_id`.
     #[must_use]
     pub fn semantic_id(&self) -> String {
         self.qualified(self.major_version())
