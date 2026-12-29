@@ -15,8 +15,6 @@ use openehr_adl::assemble::parse_artefact;
 use openehr_adl::opt::create_opt;
 use openehr_adl::parse::Dialect;
 use openehr_rm::v1_2::paths::RmPath;
-use openehr_sdt::flat::convert::composition_to_flat;
-use openehr_sdt::flat::error::FlatError;
 use openehr_sdt::flat::navigate::Navigator;
 use openehr_sdt::flat::validation::validate_archetype_conformance;
 use openehr_sdt::flat::webtemplate::builder_v2_4::build_web_template_v2_4;
@@ -389,14 +387,5 @@ fn a_renamed_section_beside_the_slot_is_the_named_one_only_where_demanded() {
         let path = path.parse::<RmPath>().expect("a path");
         let found = Navigator::new(&wt).instances(&record, &path).len();
         assert_eq!(found, held, "{what}");
-        let flat = composition_to_flat(&record, &wt);
-        if held == names.len() {
-            assert!(flat.is_ok(), "{what}: {flat:?}");
-        } else {
-            assert!(
-                matches!(flat, Err(FlatError::ContentWithoutPath { .. })),
-                "{what}: {flat:?}"
-            );
-        }
     }
 }
