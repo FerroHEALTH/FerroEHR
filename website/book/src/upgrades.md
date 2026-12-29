@@ -106,7 +106,8 @@ How to move a running deployment to a new release, and how long a release is sup
   Where the feed keeps many events, the look for old ones can run into the
   `statement_timeout`: it then removes nothing, logs a warning and tries again the next
   hour. A replica on the new release removes the same events meanwhile. Nothing is lost
-  and no commit waits.
+  and no commit waits. Lift marks on a replica of the new release: on an old one the lift
+  can run into the same limit, it then fails, and the mark stays.
 - **The server reports ITS-REST `1.2.0` after v6.0.0-rc19.** `OPTIONS /`, the
   status, the OpenAPI document and `_schema_version` of a query's result said
   `1.1.0`. It is the development text, which openEHR has not released; no request
