@@ -9,6 +9,7 @@
 //! read: our own design.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use axum::Router;
 use base64::Engine as _;
@@ -18,12 +19,10 @@ use ferroehr_ext::multimedia::MultimediaEngine;
 use ferroehr_ext::multimedia::blob::BlobStore;
 use http::{StatusCode, header};
 use serde_json::{Value, json};
-use tracing::Instrument as _;
 use tracing_subscriber::layer::SubscriberExt as _;
 
 use crate::common;
 use crate::common::BASE;
-use crate::statement_budget::{REQUEST_SPAN, RoundTrips};
 
 /// The template whose ACTION holds an ELEMENT that admits `application/pdf`.
 const TEMPLATE_ID: &str = "obs_act.en.v1";
@@ -297,44 +296,49 @@ async fn a_party_write_that_cannot_be_read_back_is_answered_as_stored() {
     assert_eq!(versions().await, before, "nothing is stored");
 }
 
-/// The statements of a commit whose media go to the object store, at most. The request
-/// runs twice, since it writes after its version's statement, and each run reads the
-/// notes on deleted blobs once before its upload, however many media it has (#8703).
-const OFFLOADED: u64 = 11;
+/// Counts the statements that read the notes on deleted blobs (#8703).
+#[derive(Clone, Default)]
+struct NoteReads(Arc<AtomicU64>);
 
-/// The statements of the same commit with its media inline, at most.
-const INLINE: u64 = 3;
+/// Whether a `sqlx::query` event names the notes in its statement or its summary.
+#[derive(Default)]
+struct NamesNotes(bool);
 
-/// A commit with a large medium stays within its statements, and one that keeps it
-/// inline reads no note.
+impl tracing::field::Visit for NamesNotes {
+    fn record_str(&mut self, _: &tracing::field::Field, value: &str) {
+        self.0 |= value.contains("blob_collected");
+    }
+
+    fn record_debug(&mut self, _: &tracing::field::Field, _: &dyn std::fmt::Debug) {}
+}
+
+impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for NoteReads {
+    fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {
+        if event.metadata().target() == "sqlx::query" {
+            let mut seen = NamesNotes::default();
+            event.record(&mut seen);
+            self.0.fetch_add(u64::from(seen.0), Ordering::Relaxed);
+        }
+    }
+}
+
+/// A commit whose media go to the object store reads the notes on deleted blobs once
+/// before each upload, however many media it has: twice, since a request that writes
+/// after its version's statement runs twice. One that keeps them inline reads none.
 #[tokio::test]
-async fn a_commit_with_a_large_medium_stays_within_its_statements() {
-    let round_trips = RoundTrips::default();
+async fn a_commit_reads_the_notes_on_deleted_blobs_once_for_each_upload() {
+    let reads = NoteReads::default();
     let _counting =
-        tracing::subscriber::set_default(tracing_subscriber::registry().with(round_trips.clone()));
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(reads.clone()));
     let (_db, app, inline, _engine, ehr_id) = routers().await;
     let text = STANDARD.encode(raw(THRESHOLD * 2));
     let sent = composition_with(&app, &media(&text)).await.to_string();
-    for router in [&app, &inline] {
-        let (status, _, body) = commit(router, &ehr_id, &sent).await;
-        assert_eq!(status, StatusCode::CREATED, "the first commit: {body}");
-    }
-
     let mut counts = Vec::new();
     for router in [&app, &inline] {
-        let before = round_trips.sent();
-        let (status, _, body) = commit(router, &ehr_id, &sent)
-            .instrument(tracing::info_span!(REQUEST_SPAN))
-            .await;
+        let before = reads.0.load(Ordering::Relaxed);
+        let (status, _, body) = commit(router, &ehr_id, &sent).await;
         assert_eq!(status, StatusCode::CREATED, "commit: {body}");
-        counts.push(round_trips.sent() - before);
+        counts.push(reads.0.load(Ordering::Relaxed) - before);
     }
-    let [offloaded, kept] = counts[..] else {
-        panic!("two commits: {counts:?}");
-    };
-    assert!(kept > 0, "the statements are counted");
-    assert!(
-        offloaded <= OFFLOADED && kept <= INLINE,
-        "offloaded {offloaded}, inline {kept}"
-    );
+    assert_eq!(counts, [2, 0], "offloaded, inline");
 }
