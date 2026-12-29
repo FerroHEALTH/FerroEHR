@@ -4,6 +4,11 @@ How to move a running deployment to a new release, and how long a release is sup
 
 <!-- toc -->
 
+- **Before you upgrade to v6.0.0-rc20, save your ADL 1.4 sources.** From that release on
+  no address answers the source of a stored ADL 1.4 archetype. While the old release still
+  runs, `GET {extensions}/definition/archetype/adl1.4` lists them and `GET
+  {extensions}/definition/archetype/adl1.4/{archetype_id}` answers one. Save each that you
+  keep nowhere else. The upgrade deletes none, and compositions are not affected.
 - **Upgrade in place within v6; the migrations are append-only.** A released
   migration is never edited again, so a database created by an earlier v6
   release takes the new release's migrations on top of the ones it already
@@ -260,8 +265,7 @@ How to move a running deployment to a new release, and how long a release is sup
   /definition/template/adl2/{archetype_id}` with `Accept: text/plain` answers its source.
   ITS-REST describes these two for templates, so do not count on them with another CDR.
   `POST {extensions}/definition/archetype/adl1.4` and the conversion to ADL 2 stay, and
-  nothing answers a stored ADL 1.4 source: before you upgrade, save the ones you keep
-  nowhere else, with `GET {extensions}/definition/archetype/adl1.4/{archetype_id}`.
+  nothing answers a stored ADL 1.4 source: the first item of this page says what to save.
 - **Two endpoints of the extensions are gone.** An application that calls `GET
   {extensions}/ehr/{ehr_id}/subject` reads the `EHR_STATUS` and asks AQL for the
   `PERSON` ([whom the record is

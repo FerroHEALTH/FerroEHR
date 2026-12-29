@@ -1,3 +1,4 @@
+- **Before you upgrade, save the source of each ADL 1.4 archetype that you keep nowhere else,** with `GET {extensions}/definition/archetype/adl1.4/{archetype_id}` of the release you run: no address answers it afterwards. The upgrade deletes none.
 - **The CDR no longer lists archetypes or answers their source, and the viewer's archetype pages are gone.** Compositions are written with templates, which name the archetypes they use. There is no alias and no redirect: each address below `{extensions}` (`/ferroehr/rest/extensions/v1`) answers `404` or `405`.
   - `POST /definition/archetype/adl2`: `ferroehr definitions load`, or `POST /ferroehr/rest/openehr/v1/definition/template/adl2`, which stores an ADL 2 archetype too.
   - `GET /definition/archetype/adl2/{archetype_id}`: `GET /ferroehr/rest/openehr/v1/definition/template/adl2/{archetype_id}` with `Accept: text/plain`.
