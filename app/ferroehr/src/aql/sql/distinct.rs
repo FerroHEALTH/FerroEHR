@@ -21,14 +21,29 @@
 //!
 //! A whole object that can stand below the root of its version is equal to
 //! another by its content ([`super::content`]), and its cell is the place it is
-//! read from. So a statement with one compares the content in place of the place,
-//! read once for each distinct place, keeps the first place, and leaves the
-//! content out of the rows it returns. No openEHR spec governs the SQL shape: our own
-//! design.
+//! read from. So a statement with one numbers the distinct places in a window of
+//! the rows whose content is the same, read once for each, and keeps the first:
+//!
+//! `SELECT <cells>, <keys>, <versions> FROM (SELECT *, row_number() OVER "same" AS
+//! "place", array_agg(<version>) OVER "same" … FROM (SELECT *, <content> FROM
+//! (SELECT DISTINCT …) AS "dr") AS "dr" WINDOW "same" AS (PARTITION BY <content>
+//! ORDER BY <keys>, <cells> ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED
+//! FOLLOWING)) AS "dc" WHERE "place" = 1`.
+//!
+//! The version of every row of the window goes with the one kept, for the access
+//! record ([`super::served`]). One window with one frame is one sort, and its arrays
+//! are gathered once. No openEHR spec governs the SQL shape: our own design.
 
-use sea_query::{Asterisk, Order, Query, SelectStatement};
+use std::borrow::Cow;
 
-use super::expr::{derived_col, iden};
+use sea_query::extension::postgres::PgFunc;
+use sea_query::{
+    Asterisk, Expr, ExprTrait as _, Frame, FrameType, Order, OverStatement as _, Query,
+    SelectStatement, WindowStatement,
+};
+
+use super::expr::{derived_col, iden, name};
+use super::served::folded;
 use super::{Builder, CellKind, ColumnSpec};
 
 /// The alias of the statement whose rows are distinct with their sort keys.
@@ -37,29 +52,35 @@ const ROWS: &str = "dr";
 /// The alias of the one row kept for each set of cells.
 const CELLS: &str = "dc";
 
+/// The window of the rows whose objects are the same.
+const SAME: &str = "same";
+
+/// The column that numbers the rows of a [`SAME`] window from 1.
+const PLACE: &str = "place";
+
 impl Builder<'_> {
     /// Keeps one of the rows whose `columns` are equal, when the query asks for
     /// distinct rows. The sort keys `keys` are on the statement before it is
     /// called and the page is not; the columns that break their ties are added
-    /// to them.
+    /// to them. Returns the columns its rows show, when it has others for the access
+    /// record alone.
     pub(super) fn drop_duplicates(
         &mut self,
         columns: &[ColumnSpec],
         keys: &mut Vec<(String, bool)>,
-    ) {
+    ) -> Option<Vec<Cow<'static, str>>> {
         if !self.ir.distinct {
-            return;
+            return None;
         }
         self.q.distinct();
         if columns
             .iter()
             .any(|column| column.kind == CellKind::DistinctObject)
         {
-            self.drop_equal_objects(columns, keys);
-            return;
+            return Some(self.drop_equal_objects(columns, keys));
         }
         if keys.is_empty() {
-            return;
+            return None;
         }
         let cells = cells_of(columns);
         let mut rows = self.q.take();
@@ -73,46 +94,85 @@ impl Builder<'_> {
         keys.extend(cells);
         self.q.column(Asterisk).from_subquery(kept, iden(CELLS));
         order_by(&mut self.q, keys);
+        None
     }
 
     /// [`Self::drop_duplicates`] for a statement with a
     /// [`CellKind::DistinctObject`], sorted by `keys` or not at all.
-    fn drop_equal_objects(&mut self, columns: &[ColumnSpec], keys: &mut Vec<(String, bool)>) {
+    fn drop_equal_objects(
+        &mut self,
+        columns: &[ColumnSpec],
+        keys: &mut Vec<(String, bool)>,
+    ) -> Vec<Cow<'static, str>> {
         let mut rows = self.q.take();
         rows.clear_order_by();
-        let mut kept = Query::select();
-        kept.column(Asterisk);
+        let mut read = Query::select();
+        read.column(Asterisk);
         let mut compared: Vec<(String, bool)> = Vec::with_capacity(columns.len());
+        let mut versions: Vec<&String> = Vec::new();
         for (at, column) in columns.iter().enumerate() {
             let place = column.sql_cols.as_slice();
             if let (CellKind::DistinctObject, [vo_id, sys_version, num, ..]) = (&column.kind, place)
             {
                 let content = format!("same{at}");
-                kept.expr_as(
+                read.expr_as(
                     self.located_content(
                         [vo_id, sys_version, num].map(|cell| derived_col(ROWS, cell)),
                     ),
                     iden(&content),
                 );
                 compared.push((content, true));
+                versions.extend([vo_id, sys_version]);
             } else {
                 compared.extend(place.iter().map(|cell| (cell.clone(), true)));
             }
         }
-        kept.distinct_on(compared.iter().map(|(cell, _)| iden(cell)))
-            .from_subquery(rows, iden(ROWS));
+        read.from_subquery(rows, iden(ROWS));
         let cells = cells_of(columns);
-        order_by(&mut kept, &compared);
-        order_by(&mut kept, keys);
-        order_by(&mut kept, &cells);
-        for (served, _) in cells.iter().chain(keys.iter()) {
-            self.q.column(iden(served));
+        let mut same = WindowStatement::new();
+        same.partition_by_columns(compared.iter().map(|(cell, _)| iden(cell)));
+        for (key, ascending) in keys.iter().chain(&cells) {
+            same.order_by(iden(key), direction(*ascending));
         }
-        self.q.from_subquery(kept, iden(CELLS));
+        same.frame_between(
+            FrameType::Rows,
+            Frame::UnboundedPreceding,
+            Frame::UnboundedFollowing,
+        );
+        let mut placed = Query::select();
+        placed.column(Asterisk).expr_window_name_as(
+            Expr::cust("row_number()"),
+            iden(SAME),
+            iden(PLACE),
+        );
+        let served: Vec<Cow<'static, str>> = cells
+            .iter()
+            .chain(keys.iter())
+            .map(|(cell, _)| name(cell))
+            .collect();
+        for cell in &served {
+            self.q.column(iden(cell));
+        }
+        for of in versions {
+            let all = folded(of);
+            placed.expr_window_name_as(
+                PgFunc::array_agg(Expr::col(iden(of))),
+                iden(SAME),
+                iden(&all),
+            );
+            self.q.column(iden(&all));
+        }
+        placed
+            .from_subquery(read, iden(ROWS))
+            .window(iden(SAME), same);
+        self.q
+            .from_subquery(placed, iden(CELLS))
+            .and_where(Expr::col(iden(PLACE)).eq(Expr::cust("1")));
         if !keys.is_empty() {
             keys.extend(cells);
             order_by(&mut self.q, keys);
         }
+        served
     }
 }
 
@@ -129,7 +189,11 @@ fn cells_of(columns: &[ColumnSpec]) -> Vec<(String, bool)> {
 /// ascends.
 fn order_by(statement: &mut SelectStatement, keys: &[(String, bool)]) {
     for (key, ascending) in keys {
-        let order = if *ascending { Order::Asc } else { Order::Desc };
-        statement.order_by(iden(key), order);
+        statement.order_by(iden(key), direction(*ascending));
     }
+}
+
+/// The order of a key that `ascends` or not.
+fn direction(ascends: bool) -> Order {
+    if ascends { Order::Asc } else { Order::Desc }
 }

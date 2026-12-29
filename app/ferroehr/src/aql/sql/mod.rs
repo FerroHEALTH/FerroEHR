@@ -197,8 +197,7 @@ pub enum CellKind {
     WholeObject,
     /// A whole object of a `SELECT DISTINCT` that can stand below the root of its
     /// version, with the locator columns of [`Self::WholeObject`]: they name the first
-    /// of the places where the object is the same, so they name no version it was
-    /// served from ([`content`]).
+    /// of the places where the object is the same ([`content`]).
     DistinctObject,
     /// A data leaf read in Rust off the stored columns of a node row
     /// ([`NodeGroup`]): the fragment rebuilt and its path evaluated
@@ -736,7 +735,7 @@ impl Builder<'_> {
         let access_object_cols = b.build_access_object_columns(ir);
         let (order, mut keys) =
             b.build_order_by(!locators.is_empty() || b.deferred.is_some() || ir.distinct)?;
-        b.drop_duplicates(&columns, &mut keys);
+        let folded = b.drop_duplicates(&columns, &mut keys);
         b.build_paging();
         if revisions {
             b.build_revision_columns(crate::party_binding::request::reads_door(), &order);
@@ -748,6 +747,7 @@ impl Builder<'_> {
         let mut visible = (served_facts && b.named.versions.is_none() && !ir.distinct)
             .then(|| b.held_facts())
             .flatten();
+        let held = visible.is_some();
         let statement = match b.deferred.take() {
             Some(deferred) => {
                 if let Some(columns) = visible.as_mut() {
@@ -769,7 +769,8 @@ impl Builder<'_> {
         let reads = served::Reads {
             versions: named.versions,
             roots: named.roots,
-            visible: visible.as_deref(),
+            visible: visible.or(folded).as_deref(),
+            held,
         };
         let (mut sql, values) = served::render(ctes, statement, served, &reads)?;
         sql.insert_str(0, super::exec::READ_MARK);

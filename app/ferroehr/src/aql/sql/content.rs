@@ -4,13 +4,17 @@
 //! The content of a whole object below the root of its version, as one value
 //! that `DISTINCT` compares (QUERY master03 §DISTINCT, §COUNT).
 //!
-//! The value of an object is the whole of it, and a node row holds its own
-//! members alone: what stands below it has rows of its own. The value is a
-//! `jsonb` object of the fragment of each row under its path from the object, so
-//! two objects are equal wherever they stand and in whatever order their members
-//! were written, and numbers are equal by value. The root of a version needs none
-//! of this, since its `uid` tells it from every other. No openEHR spec governs the
-//! SQL: our own design.
+//! The specification does not say when two objects are the same value; what follows
+//! is our own design. The value of an object is the whole of it, and a node row
+//! holds its own members alone: what stands below it has rows of its own. So the
+//! value is the fragment of each row under its path from the object: two objects
+//! are equal wherever they stand and in whatever order their members were written,
+//! a list goes by its order, and numbers are equal by value. The root of a version
+//! needs none of this, since its `uid` tells it from every other.
+//!
+//! What is compared is the SHA-256 of that value ([`digest`]), 32 bytes for an object
+//! of any size. Two objects that differ would be one value only where their digests
+//! collide, and no collision of SHA-256 is known (FIPS 180-4).
 
 use sea_query::{Expr, ExprTrait as _};
 
@@ -36,23 +40,46 @@ const ROW: &str = "content_n";
 fn content(vo_id: Expr, content_key: Expr, num: Expr, refs: Option<&FolderRefs>) -> Expr {
     let fragment = fragment_source(ROW, None, None, refs);
     Expr::cust_with_exprs(
-        "(WITH RECURSIVE \"content_s\" (vo_id, sys_version, num, num_cap, place, fragment) AS ( \
-             SELECT content_n.vo_id, content_n.sys_version, content_n.num, content_n.num_cap, \
-                    ''::text COLLATE \"C\", $1 \
-             FROM node content_n \
-             WHERE content_n.tier = 'hot' AND content_n.vo_id = $2 \
-               AND content_n.sys_version = $3 AND content_n.num = $4 \
-             UNION ALL \
-             SELECT content_n.vo_id, content_n.sys_version, content_n.num, content_n.num_cap, \
-                    content_s.place || content_n.path, $5 \
-             FROM content_s, LATERAL ( \
-                 SELECT below.* FROM node below \
-                 WHERE below.tier = 'hot' AND below.vo_id = content_s.vo_id \
-                   AND below.sys_version = content_s.sys_version \
-                   AND below.num > content_s.num AND below.num <= content_s.num_cap \
-                   AND below.parent_num = content_s.num OFFSET 0) content_n) \
-          SELECT jsonb_object_agg(place, fragment) FROM content_s)",
+        format!(
+            "(WITH RECURSIVE \"content_s\" (vo_id, sys_version, num, num_cap, place, body) AS ( \
+                 SELECT content_n.vo_id, content_n.sys_version, content_n.num, content_n.num_cap, \
+                        ''::text COLLATE \"C\", ($1)::text \
+                 FROM node content_n \
+                 WHERE content_n.tier = 'hot' AND content_n.vo_id = $2 \
+                   AND content_n.sys_version = $3 AND content_n.num = $4 \
+                 UNION ALL \
+                 SELECT content_n.vo_id, content_n.sys_version, content_n.num, content_n.num_cap, \
+                        content_s.place || content_n.path, ($5)::text \
+                 FROM content_s, LATERAL ( \
+                     SELECT below.* FROM node below \
+                     WHERE below.tier = 'hot' AND below.vo_id = content_s.vo_id \
+                       AND below.sys_version = content_s.sys_version \
+                       AND below.num > content_s.num AND below.num <= content_s.num_cap \
+                       AND below.parent_num = content_s.num OFFSET 0) content_n) \
+              SELECT {} FROM content_s)",
+            digest(&format!(
+                "string_agg(to_jsonb(place)::text || ':' || {}, ',' ORDER BY place)",
+                by_value("body")
+            ))
+        ),
         [fragment.clone(), vo_id, content_key, num, fragment],
+    )
+}
+
+/// The SHA-256 of the text `value`.
+fn digest(value: &str) -> String {
+    format!("sha256(convert_to({value}, 'UTF8'))")
+}
+
+/// The text `body` of a `jsonb` value with each number in its shortest form, so two
+/// texts are the same where the values are equal: `120.0` is `120`, and a string is
+/// left as it is. `jsonb` writes the rest of a value in one way (PostgreSQL 18
+/// §8.14).
+fn by_value(body: &str) -> String {
+    format!(
+        "CASE WHEN {body} ~ '\\.[0-9]*0[],}}]' THEN regexp_replace({body}, \
+         '(\"(?:[^\"\\\\]|\\\\.)*\")|(\\.[0-9]*[1-9])0+(?=[],}}])|\\.0+(?=[],}}])', \
+         '\\1\\2', 'g') ELSE {body} END"
     )
 }
 
@@ -103,19 +130,27 @@ impl Builder<'_> {
     }
 
     /// The value of the whole object at the node row `at` for a
-    /// `COUNT(DISTINCT …)`: `own`, its own fragment, for a root, which carries
+    /// `COUNT(DISTINCT …)`: that of `own`, its own fragment, for a root, which carries
     /// its `uid`, and for a row with nothing below it.
     fn counted_content(&self, at: &str, own: Expr) -> Expr {
         let num = || col(at, Node::Num);
-        sea_query::CaseStatement::new()
+        let own = Expr::cust_with_exprs(
+            format!(
+                "(SELECT {} FROM (SELECT ($1)::text AS body OFFSET 0) content_o)",
+                digest(&by_value("body"))
+            ),
+            [own],
+        );
+        let compared = sea_query::CaseStatement::new()
             .case(num().eq(0).or(num().eq(col(at, Node::NumCap))), own)
             .finally(content(
                 col(at, Node::VoId),
                 col(at, Node::SysVersion),
                 num(),
                 self.folder_refs().as_ref(),
-            ))
-            .into()
+            ));
+        // An aggregate gathers its items as `jsonb` (`select::aggregate_over_items`).
+        Expr::cust_with_exprs("to_jsonb(encode($1, 'base64'))", [Expr::from(compared)])
     }
 
     /// The value of the whole object the locator columns `vo_id`, `sys_version`
@@ -128,7 +163,10 @@ impl Builder<'_> {
                 AND content_v.sys_version = $2)",
             [vo_id.clone(), sys_version.clone()],
         );
-        let root = Expr::cust_with_exprs("jsonb_build_array($1, $2)", [vo_id.clone(), sys_version]);
+        let root = Expr::cust_with_exprs(
+            "uuid_send($1) || int4send($2)",
+            [vo_id.clone(), sys_version],
+        );
         let at_root = num.clone().eq(0).and(vo_id.clone().is_not_null());
         sea_query::CaseStatement::new()
             .case(at_root, root)
