@@ -310,6 +310,7 @@ mod tests {
             },
             data: Arc::new(coded_instance("278149003")),
             incomplete: false,
+            profile: SpecProfile::Development,
             template: Some(("Invented.Bound.v1".to_owned(), Arc::new(bound_template()))),
             unasked,
         }
