@@ -40,7 +40,7 @@ pub async fn all_ehr_ids(pool: &PgPool) -> Result<Vec<EhrId>, StorageError> {
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn lock_ehrs(tx: &mut PgConnection, ehr_ids: &[EhrId]) -> Result<(), StorageError> {
-    sqlx::query("SELECT 1 FROM ehr WHERE id = ANY($1) ORDER BY id FOR UPDATE")
+    sqlx::query("SELECT FROM ehr WHERE id = ANY($1) ORDER BY id FOR UPDATE")
         .bind(ehr_ids)
         .execute(tx)
         .await?;
@@ -62,39 +62,18 @@ pub async fn lock_objects(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), 
     Ok(())
 }
 
-/// The commit-audit ids the versions and contributions of `ehr_ids`
-/// reference, over both storage tiers, read before the cascade removes the
-/// rows that name them (nothing references `ehr` from `commit_audit`).
-///
-/// # Errors
-/// [`StorageError::Database`] on a driver failure.
-pub async fn ehr_commit_audit_ids(
-    tx: &mut PgConnection,
-    ehr_ids: &[EhrId],
-) -> Result<Vec<Uuid>, StorageError> {
-    Ok(sqlx::query_scalar(
-        "WITH e AS (SELECT t.id FROM (SELECT $1::uuid[] AS ids OFFSET 0) a \
-         CROSS JOIN LATERAL unnest(a.ids) AS t (id)) \
-         SELECT v.commit_audit_id FROM version v JOIN e ON v.ehr_id = e.id \
-         UNION \
-         SELECT c.commit_audit_id FROM contribution c JOIN e ON c.ehr_id = e.id",
-    )
-    .bind(ehr_ids)
-    .fetch_all(tx)
-    .await?)
-}
-
 /// The statement of [`delete_ehrs`]: the node rows and the notices have no foreign
 /// key into `version` (#5969), so it deletes them through the versions the cascade
 /// removes, each version's rows by their primary key, and the events withheld from
 /// a feed reader by their EHR. The attestations go in it too: the cascade reaches the
 /// CONTRIBUTIONs before the versions, and an attestation holds its CONTRIBUTION. The
 /// decisions on an undone merge have no foreign key into `ehr`, whose cascade is one
-/// more statement for every EHR; one that moves a document names two. A move that was
+/// more statement for every EHR; one that moves a document names two. A move
 /// finished into an erased EHR stays decided in the other one, without naming it, and
 /// one under way is decided on again, since its document still stands. It records each
 /// deleted EHR in the deletion register in the same statement, whose new row is also
-/// the note for the journal of withdrawals, and reads whether that can be written.
+/// the note for the journal of withdrawals, and reads whether that can be written. It
+/// answers the commit audits of each EHR, which name none.
 macro_rules! delete_ehrs {
     () => {
         "WITH e AS (SELECT t.id FROM (SELECT $1::uuid[] AS ids OFFSET 0) a \
@@ -120,14 +99,21 @@ macro_rules! delete_ehrs {
               d AS (INSERT INTO ehr_deletion (ehr_id, request_id, journaled) \
                  SELECT x.id, $2::text, NOT h.kept FROM x CROSS JOIN withdrawal_head h \
                  ON CONFLICT (ehr_id) DO UPDATE SET deleted_at = now(), \
-                 request_id = EXCLUDED.request_id, journaled = EXCLUDED.journaled) \
-         SELECT x.id, h.refusing FROM x CROSS JOIN withdrawal_head h"
+                 request_id = EXCLUDED.request_id, journaled = EXCLUDED.journaled), \
+              a AS (SELECT r.ehr_id, array_agg(r.commit_audit_id) AS ids FROM ( \
+                 SELECT v.ehr_id, v.commit_audit_id FROM version v JOIN e ON v.ehr_id = e.id \
+                 UNION \
+                 SELECT c.ehr_id, c.commit_audit_id FROM contribution c JOIN e ON c.ehr_id = e.id \
+                 ) r GROUP BY r.ehr_id) \
+         SELECT x.id, h.refusing, a.ids FROM x CROSS JOIN withdrawal_head h \
+              LEFT JOIN a ON a.ehr_id = x.id"
     };
 }
 
 /// Delete `ehr_ids`, cascading through the foreign-key graph across both tier
 /// partitions, record each deleted one in the deletion register under the
-/// request `request_id`, and return the ids that existed.
+/// request `request_id`, and return the ids that existed with the commit audits their
+/// versions and CONTRIBUTIONs named, for [`delete_commit_audits`].
 ///
 /// # Errors
 /// [`StorageError::JournalRefuses`] while the journal of withdrawals cannot be
@@ -137,20 +123,22 @@ pub async fn delete_ehrs(
     tx: &mut PgConnection,
     ehr_ids: &[EhrId],
     request_id: Option<&str>,
-) -> Result<Vec<EhrId>, StorageError> {
+) -> Result<(Vec<EhrId>, Vec<Uuid>), StorageError> {
     let rows = sqlx::query(delete_ehrs!())
         .bind(ehr_ids)
         .bind(request_id)
         .fetch_all(tx)
         .await?;
     let mut removed = Vec::with_capacity(rows.len());
+    let mut commit_audits = Vec::new();
     for row in &rows {
         if row.try_get(1)? {
             return Err(StorageError::JournalRefuses);
         }
         removed.push(row.try_get(0)?);
+        commit_audits.extend(row.try_get::<Option<Vec<Uuid>>, _>(2)?.unwrap_or_default());
     }
-    Ok(removed)
+    Ok((removed, commit_audits))
 }
 
 /// One EHR id as the existence check reads it: whether an `ehr` row holds it,

@@ -239,11 +239,11 @@ impl FerroEhrService {
         // references a blob and there is nothing to collect.
         #[cfg(not(feature = "multimedia"))]
         let blobs: Vec<String> = Vec::new();
-        let commit_audit_ids = erasure::ehr_commit_audit_ids(&mut *tx, ehr_ids).await?;
         let origin = crate::system_log::access_context::current_origin();
-        let removed = erasure::delete_ehrs(&mut *tx, ehr_ids, origin.request_id.as_deref())
-            .await
-            .map_err(held_back)?;
+        let (removed, commit_audit_ids) =
+            erasure::delete_ehrs(&mut *tx, ehr_ids, origin.request_id.as_deref())
+                .await
+                .map_err(held_back)?;
         erasure::delete_commit_audits(&mut *tx, &commit_audit_ids)
             .await
             .map_err(held_back)?;
