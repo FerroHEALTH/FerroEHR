@@ -186,17 +186,8 @@ pub fn view_of(
 }
 
 impl LogReader {
-    /// Whether what this reader is shown under `restrictions` may leave out what
-    /// the attribute path `path` of an entry reaches ([`subject_withholds`]).
-    #[must_use]
-    pub fn is_denied(self, path: &[&str], restrictions: &Restrictions) -> bool {
-        // NOTE: our own design, a member left out of some entries is left out of every condition,
-        // which cannot tell the entries apart without reading it.
-        self.denies(path, restrictions, false)
-    }
-
     /// Whether the path `path` of an entry is left out of every row this reader
-    /// selects: as [`Self::is_denied`], but what an entry that names its objects
+    /// selects: as [`Self::denies`], but what an entry that names its objects
     /// shows the person is read of that entry ([`Self::opens_by_entry`]).
     #[must_use]
     pub fn is_unselected(self, path: &[&str], restrictions: &Restrictions) -> bool {
@@ -211,9 +202,11 @@ impl LogReader {
             && matches!(path, ["items", member, ..] if ITEM_SUMMARY.contains(member))
     }
 
-    /// Whether what `path` reaches is left out for this reader of an entry that
-    /// names its objects when `named`.
-    fn denies(self, path: &[&str], restrictions: &Restrictions, named: bool) -> bool {
+    /// Whether what the attribute path `path` reaches is left out for this reader under
+    /// `restrictions` ([`subject_withholds`]) of an entry that names its objects when
+    /// `named`.
+    #[must_use]
+    pub fn denies(self, path: &[&str], restrictions: &Restrictions, named: bool) -> bool {
         let left_out = (0..path.len()).any(|depth| {
             let (at, below) = path.split_at(depth);
             below
@@ -552,8 +545,11 @@ mod tests {
             &["items", "origins", "system_id", "value"],
         ] {
             let none = Restrictions::default();
-            assert!(LogReader::Representative.is_denied(path, &none), "{path:?}");
-            assert!(!LogReader::Person.is_denied(path, &none), "{path:?}");
+            assert!(
+                LogReader::Representative.denies(path, &none, false),
+                "{path:?}"
+            );
+            assert!(!LogReader::Person.denies(path, &none, false), "{path:?}");
         }
     }
 
