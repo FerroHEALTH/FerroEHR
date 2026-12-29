@@ -1,0 +1,5 @@
+# What a site adds to values-production.yaml before the chart renders it: whether
+# it keeps a journal of withdrawals. This one goes without, by name.
+config:
+  deployment:
+    accepts: [plaintext_listener, merges_not_followed, withdrawals_not_kept]

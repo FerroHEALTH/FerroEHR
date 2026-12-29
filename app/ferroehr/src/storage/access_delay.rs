@@ -131,6 +131,31 @@ pub async fn hold(
     Ok(id)
 }
 
+/// Writes `row`, a hold a professional placed, into the register under its own id, or its
+/// release when the register holds it, and refreshes the mark: how a restored store gets
+/// back a hold it lost (#8361).
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn put(tx: &mut PgConnection, row: &AccessDelayRow) -> Result<(), StorageError> {
+    sqlx::query(
+        "INSERT INTO access_delay (id, ehr_id, vo_id, basis, withheld_at, withheld_until, \
+                                   released_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7) \
+         ON CONFLICT (id) DO UPDATE SET released_at = excluded.released_at",
+    )
+    .bind(row.id)
+    .bind(row.ehr_id)
+    .bind(row.vo_id)
+    .bind(&row.basis)
+    .bind(jiff_sqlx::Timestamp::from(row.withheld_at))
+    .bind(jiff_sqlx::Timestamp::from(row.withheld_until))
+    .bind(row.released_at.map(jiff_sqlx::Timestamp::from))
+    .execute(&mut *tx)
+    .await?;
+    refresh_mark(tx, row.vo_id).await
+}
+
 /// Release every hold of one object still in force and refresh its mark;
 /// returns how many holds were released.
 ///

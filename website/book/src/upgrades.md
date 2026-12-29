@@ -122,6 +122,26 @@ How to move a running deployment to a new release, and how long a release is sup
   Move all replicas together. One of v6.0.0-rc18 keeps the code alone and serves
   the English word for a new commit too. With signing on it refuses to read a
   signed version that carries another text, since the signature covers that text.
+- **A production server names where its withdrawals are kept, from the release after
+  v6.0.0-rc19 on.** With `deployment.profile = "production"` and no `[recovery]` table the
+  server does not start, and its refusal names `withdrawals_not_kept`. Set up the
+  [journal of withdrawals](database-operations.md#with-a-journal-of-withdrawals) on another
+  disk, or add `withdrawals_not_kept` to `deployment.accepts` to run as before. `ferroehr
+  config check` of the new release reads the table before you switch. The clinical migration
+  `0037` and the party migration `0034` add empty tables, some triggers and a column with a
+  constant, drop an index of the party store that nothing reads, and rewrite no row.
+  They hold back commits for a moment, and reads go on.
+
+  Set `[recovery]` in an update of its own, after the last server of the old release is gone:
+  an old one leaves no note of an ended access. The database holds records already, so the
+  server asks for a word before it starts: `ferroehr recovery accept-gap --apply --operator
+  NAME`. For a backup from before that moment the journal says from when to when it knows
+  nothing, so make a new backup right after it. From then on the database knows that a
+  journal is kept, and the server does not start without `[recovery]`.
+
+  The Helm overlay `values-production.yaml` does not decide this for you: the chart renders under
+  `production` once your values name `recovery.journalExistingClaim`, or `withdrawals_not_kept`
+  in `config.deployment.accepts`.
 - **Some writes and queries that were taken are refused after v6.0.0-rc19.** Nothing stored
   changes: every version reads, exports and imports as before. Check what your
   applications send:

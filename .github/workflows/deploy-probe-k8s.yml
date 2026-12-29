@@ -42,6 +42,7 @@ on:
       - scripts/deploy-probe-k8s.sh
       - scripts/deploy-probes/kubernetes*.sh
       - scripts/deploy-probes/lib.sh
+      - website/book/src/installation/kubernetes.md
       - website/book/src/installation/kubernetes-integrations.md
       - .github/workflows/deploy-probe-k8s.yml
       - app/ferroehr-viewer/**

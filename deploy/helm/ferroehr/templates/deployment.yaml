@@ -381,6 +381,18 @@ spec:
               - key: {{ .Values.auth.caExistingSecretKey }}
                 path: ca.crt
         {{- end }}
+        {{- if .Values.recovery.journalExistingClaim }}
+        - name: journal
+          persistentVolumeClaim:
+            claimName: {{ .Values.recovery.journalExistingClaim }}
+        - name: journal-key
+          secret:
+            secretName: {{ .Values.recovery.keyExistingSecret }}
+            defaultMode: 0440
+            items:
+              - key: {{ .Values.recovery.keyExistingSecretKey }}
+                path: journal-key
+        {{- end }}
         {{- with .Values.extraVolumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}

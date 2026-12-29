@@ -900,6 +900,38 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   database together). Schema preparation runs per database: the `ext` set is
   applied by whichever domain reaches that database first, so two co-located
   domains share one `ext` and a relocated domain carries its own copy.
+- **The journal of withdrawals (`ferroehr::withdrawals`, `[recovery]`, #8361).** A
+  restore brings back what was withdrawn since the backup, so each such act is
+  also kept outside the database. The act notes the id of
+  its EHR or party in its own transaction and runs no statement more: the row of an erased
+  EHR in `ehr_deletion` is its note, the statement that commits a later version of a
+  party writes one in `withdrawal_note` unless the facts every binding and grant is
+  derived from (`party_binding::derive::Facts`) and the lifecycle state are as they
+  were (`storage::withdrawal_note::keeps_access`), so no kind of access is listed, and the trigger that
+  announces changed access settings notes them. Rarer acts have a trigger of their
+  own. Other commits cost nothing and nothing is notified. The copier
+  (`ferroehr-server::withdrawals`) asks each store once a second, takes the notes up
+  in `withdrawal`, one row for each object, and writes a numbered line of what the
+  object gives access to now (`withdrawals::access`) to
+  `journal_dir`, each naming the digest of the one before, its content sealed
+  with AES-256-GCM under `key_file`. No request waits for it. `withdrawal_head`
+  names the store's newest line: a journal that goes on after it means a restored
+  store, one that ends before it an older journal, another digest a second
+  database, and the server and the operator's commands work on none of them. A store
+  that holds records and keeps no journal, and one that keeps a journal
+  (`withdrawal_head.kept`) under a configuration without `[recovery]`, are refused too
+  until a person accepts it by name (`recovery accept-gap`). While none is kept no note
+  is written. `recovery replay --journal` notes the newest line of each object as owed in
+  one transaction, holds what the object gives access to against it, writes what differs
+  through the service function a request uses, and reads the store again: only an equal
+  one is done. No clock is asked. A person is given back no login and no role they were given since; their
+  relationships and the content of any other party come back as the line has them. An act that
+  was done on an object since the restore, or while no journal was kept, is left to a person in
+  every run. A newer line removes the content of the older ones, so
+  the journal holds no history of a person's choices, and lines go after
+  `keep_days`. While the journal cannot be written the clinical store refuses
+  the act (`FE361`, `503`); the party store never refuses to end an access. No
+  openEHR spec governs a restore: our own design.
 - **One checkout per pool per request.** Every REST request runs inside
   `db::acquire::request_scope`: the connection a request takes from a pool is
   kept between its statements and returns to the pool when the request

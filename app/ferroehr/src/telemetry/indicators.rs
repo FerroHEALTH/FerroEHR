@@ -404,6 +404,55 @@ impl HealthIndicator for PolicyListenersHealth {
     }
 }
 
+/// `withdrawal_journal`: whether every withdrawal is in the journal outside the
+/// database (`[recovery]`).
+///
+/// An act that waits is in force and would be lost with the database, so the
+/// indicator reads `DEGRADED` and takes the instance out of no rotation. No
+/// openEHR spec governs this: our own design (#8361).
+#[derive(Debug)]
+pub struct WithdrawalJournalHealth {
+    behind: Arc<std::sync::atomic::AtomicBool>,
+    damaged: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl WithdrawalJournalHealth {
+    /// Constructs over what the copier of the journal last found: whether an act waits
+    /// that the journal does not take, and whether one of its lines is `damaged`.
+    #[must_use]
+    pub const fn new(
+        behind: Arc<std::sync::atomic::AtomicBool>,
+        damaged: Arc<std::sync::atomic::AtomicBool>,
+    ) -> Self {
+        Self { behind, damaged }
+    }
+}
+
+impl HealthIndicator for WithdrawalJournalHealth {
+    fn name(&self) -> &'static str {
+        "withdrawal_journal"
+    }
+
+    fn check(&self) -> Check<'_> {
+        Box::pin(async move {
+            if self.behind.load(std::sync::atomic::Ordering::Acquire) {
+                Outcome::degraded(
+                    "the journal of withdrawals cannot be written: a new erasure, restriction, \
+                     hold or opt-out is refused until [recovery] journal_dir can be written",
+                )
+            } else if self.damaged.load(std::sync::atomic::Ordering::Acquire) {
+                Outcome::degraded(
+                    "a line of the journal of withdrawals does not read: every act is copied and \
+                     none is refused, and a replay after a restore would stop at that line. The \
+                     log names it and what to do",
+                )
+            } else {
+                Outcome::up()
+            }
+        })
+    }
+}
+
 /// `log_retention`: whether the controller's access policy states how long
 /// the access log keeps an entry (`ACCESS_POLICY.log_retention`).
 ///

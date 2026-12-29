@@ -1,4 +1,3 @@
-| `merges_not_followed` | accepted by name: the server asks FerroPIX who a patient is and does not hear of its merges, so after one a lookup finds the survivor's EHR alone. Before real patients, declare `config.pix` as [`[pix]`](config-integrations.md#pix) has it, with HTTPS on both servers, and take the name out of `config.deployment.accepts` |
 # Kubernetes & Helm
 
 The `ferroehr` Helm chart deploys FerroEHR as a hardened, production-shaped
@@ -326,7 +325,7 @@ retention the controller declares in its access policy.
 
 The chart ships `values-production.yaml` beside `values.yaml`. Layered over
 the defaults, it runs `config.deployment.profile: production` with every
-separation that profile checks made, except two it accepts by name:
+separation that profile checks made, except two it accepts by name and one it leaves to you:
 
 | Gap | In the overlay |
 |---|---|
@@ -341,6 +340,8 @@ separation that profile checks made, except two it accepts by name:
 | `rbac_off` | the role gate on (`config.authz.rbac.enabled: true`, the chart's default) |
 | `plaintext_audit_feed`, `plaintext_object_store` | the audit FHIR feed and the multimedia store off; an `https://` URL for either when you turn it on |
 | `plaintext_listener` | accepted by name: TLS ends at the Ingress (`ingress.tls`), the pod listens in plain HTTP, and the NetworkPolicy admits only the ingress controller's namespace (`networkPolicy.ingressFrom`, with `networkPolicy.ingressAllowAll: false`) |
+| `merges_not_followed` | accepted by name: the server asks FerroPIX who a patient is and does not hear of its merges, so after one a lookup finds the survivor's EHR alone. Before real patients, declare `config.pix` as [`[pix]`](config-integrations.md#pix) has it, with HTTPS on both servers, and take the name out of `config.deployment.accepts` |
+| `withdrawals_not_kept` | yours to decide, and the chart does not render before you did: keep [the journal](#the-journal-of-withdrawals), or add the name to `config.deployment.accepts` in your own values file, with the two above. Without a journal nothing says after a restore what was withdrawn since the backup |
 
 The database hop is TLS with the server's certificate checked: end every DSN in
 `?sslmode=verify-full&sslrootcert=/etc/ferroehr-db-ca/ca.crt`, and put the CA
@@ -472,6 +473,70 @@ ceiling on the step either way.
 You can check the posture from outside the cluster at any time: `ferroehr db
 verify` exits 0 only when the database carries exactly that build's migrations,
 and issues no DDL doing it.
+
+## The journal of withdrawals
+
+The [journal](../database-operations.md#with-a-journal-of-withdrawals) is what puts erasures,
+restrictions, opt-outs and ended accesses in force again after a restore. It is a volume of
+its own, on other storage than the database's: a `PersistentVolumeClaim` you make. Its
+file system has to support hard links. Every replica writes to it, so its access mode is
+`ReadWriteMany`, and `journalShared: true` says so. The chart cannot check a claim and refuses
+a journal without that word. On a volume that one node mounts, run one pod at a time instead:
+`replicaCount: 1`, `strategy.type: Recreate` and `strategy.rollingUpdate: null`, which takes
+the service down for each update.
+
+```shell
+(umask 077; openssl rand -base64 32 > journal-key)
+kubectl -n ferroehr create secret generic ferroehr-journal-key --from-file=journal-key
+```
+
+Keep a copy of `journal-key` outside the cluster and outside the backups, and name both in
+your values. `keep_days` is how long you keep your oldest backup:
+
+```yaml
+recovery:
+  journalExistingClaim: ferroehr-journal
+  journalShared: true
+  keyExistingSecret: ferroehr-journal-key
+config:
+  recovery:
+    keep_days: 90
+```
+
+If your values name `withdrawals_not_kept` in `config.deployment.accepts`, take it out.
+
+On a release that holds records already the pods stop first and ask for a word: run
+`recovery accept-gap --apply --operator "$(id -un)"` with the function below, and start them
+again.
+
+After a restore the pods stop and say that the database was restored. Stop them, and run the
+two commands of the [restore](../database-operations.md#with-a-journal-of-withdrawals) in one
+pod with the server's own configuration and volumes:
+
+```shell
+kubectl -n ferroehr scale deploy/ferroehr --replicas=0
+recovery() {
+  kubectl -n ferroehr get deploy/ferroehr -o json \
+    | jq --arg args "recovery $*" '{apiVersion: "v1", kind: "Pod",
+           metadata: {name: "ferroehr-recovery", labels: .spec.template.metadata.labels},
+           spec: (.spec.template.spec | del(.initContainers) | .restartPolicy = "Never"
+             | .containers |= map(select(.name == "ferroehr") | .args = ($args | split(" "))
+                 | del(.livenessProbe, .readinessProbe, .startupProbe, .lifecycle)))}' \
+    | kubectl -n ferroehr create -f -
+  kubectl -n ferroehr wait --for=jsonpath='{.status.containerStatuses[0].state.terminated}' \
+    --timeout=30m pod/ferroehr-recovery
+  kubectl -n ferroehr logs pod/ferroehr-recovery
+  kubectl -n ferroehr get pod/ferroehr-recovery -o jsonpath='exit {.status.containerStatuses[0].state.terminated.exitCode}{"\n"}'
+  kubectl -n ferroehr delete pod/ferroehr-recovery
+}
+recovery replay --journal --operator "$(id -un)"
+recovery replay --journal --operator "$(id -un)" --apply "$DIGEST"
+```
+
+`DIGEST` is the `digest` the first one prints. The pod's log, which your cluster keeps, gets
+numbers and no id. When acts are left, `recovery owed --plan FILE` writes them with their ids
+to a file, on a volume that you alone read. When the second ends with `exit 0`, start the
+server again with the number of replicas you run.
 
 ## Encrypted volumes and backups
 
