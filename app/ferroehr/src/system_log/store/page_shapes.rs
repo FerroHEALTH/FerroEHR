@@ -10,7 +10,7 @@ use std::sync::{Arc, PoisonError};
 use sea_query_sqlx::SqlxValues;
 
 use super::search_page::{self, CarriedRead, Numbers, build, carried_of, criterion_kind};
-use super::{AuditCriterion, AuditPage, AuditSearchFilter, AuditStore};
+use super::{AuditCriterion, AuditPage, AuditSearchFilter, AuditStore, TrailReader};
 use crate::db::acquire::acquire;
 use crate::system_log::AuditError;
 use crate::system_log::search::TokenMatch;
@@ -65,7 +65,7 @@ impl AuditStore {
         let more = rows.len() > search_page::page_size(filter);
         rows.truncate(search_page::page_size(filter));
         let documents = self
-            .page_documents(&rows, filter.summaries_left_out)
+            .page_documents(&rows, filter.reader == TrailReader::DelayedPerson)
             .await?;
         Ok(AuditPage {
             total,
@@ -278,7 +278,7 @@ fn shape_key(
         u8::from(filter.from.is_some()),
         u8::from(filter.until.is_some()),
         u8::from(filter.until_inclusive),
-        u8::from(filter.holds_read_left_out),
+        u8::from(filter.reader != TrailReader::Controller),
         match carried {
             CarriedRead::Nothing => 'n',
             CarriedRead::Policy => 'p',

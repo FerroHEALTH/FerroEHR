@@ -5,6 +5,8 @@
 //! or on the search tokens and record columns it resolved to.
 
 use crate::system_log::search::TokenMatch;
+#[cfg(feature = "fhir")]
+use crate::system_log::store::TrailReader;
 use crate::system_log::store::{AuditCriterion, AuditSearchFilter};
 
 /// The `WHERE` condition for the ITI-81 filter: the date window, and each
@@ -40,7 +42,7 @@ pub(crate) fn search_condition(
         });
     }
     #[cfg(feature = "fhir")]
-    if filter.holds_read_left_out {
+    if filter.reader != TrailReader::Controller {
         cond = cond.add(Expr::cust(format!(
             "resource_id IS DISTINCT FROM '{}'",
             crate::access_log::view::HOLDS_READ

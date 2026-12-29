@@ -31,7 +31,9 @@ use crate::system_log::search::condition::search_condition;
 use crate::system_log::search::{TokenMatch, resolve_criteria};
 use crate::system_log::store::page_shapes::Kind;
 use crate::system_log::store::record_read::RecordId;
-use crate::system_log::store::{AuditPage, AuditSearchFilter, AuditStore, newest_first};
+use crate::system_log::store::{
+    AuditPage, AuditSearchFilter, AuditStore, TrailReader, newest_first,
+};
 
 impl AuditStore {
     /// The EHR ids the records `filter` selects name, each once.
@@ -89,7 +91,7 @@ impl AuditStore {
             if shown >= skip && documents.len() < take {
                 let mut document =
                     to_resource(&event, &policy.context, subject.as_deref())?.into_resource();
-                if filter.summaries_left_out {
+                if filter.reader == TrailReader::DelayedPerson {
                     let named = crate::access_log::entry::names_objects(&event);
                     leave_summaries_out(&mut document, named);
                 }

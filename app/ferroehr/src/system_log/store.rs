@@ -791,15 +791,9 @@ pub struct AuditSearchFilter {
     pub until_inclusive: bool,
     /// The criteria, each of which a record must match.
     pub criteria: Vec<AuditCriterion>,
-    /// Whether the reads of the register of holds from the person (EHDS Art. 3(3))
-    /// are left out, as the person's own trail leaves them out.
+    /// Whom the records are served to.
     #[cfg(feature = "fhir")]
-    pub holds_read_left_out: bool,
-    /// Whether each document is served without what sums up the objects of its
-    /// access, as a person reads it whose access the deployment may delay (EHDS
-    /// Art. 3(3)).
-    #[cfg(feature = "fhir")]
-    pub summaries_left_out: bool,
+    pub reader: TrailReader,
     /// What the page statement carries beside its records (#6320).
     #[cfg(feature = "fhir")]
     pub carried: carried::Carried,
@@ -811,6 +805,25 @@ pub struct AuditSearchFilter {
     /// `_count=0` (FHIR R4 Search §3.1.1.5.2). A page alone reads no more
     /// records than it serves, so its cost does not grow with the log.
     pub total: bool,
+}
+
+/// Whom an ITI-81 retrieval serves, which decides what it leaves out.
+///
+/// No openEHR spec governs the trail: our own design over EHDS Art. 3(3) and 9
+/// (`docs/law/eu/ehds/text.html`).
+#[cfg(feature = "fhir")]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum TrailReader {
+    /// The controller, who reads every record in full.
+    #[default]
+    Controller,
+    /// The person the records are about, who is not shown the reads of the
+    /// register of holds.
+    Person,
+    /// The person where the deployment may delay their access, who is shown each
+    /// record without what sums up the objects of its access too, whether or not
+    /// a document is held at the time.
+    DelayedPerson,
 }
 
 /// One search parameter of the retrieval: a record matches when any of its

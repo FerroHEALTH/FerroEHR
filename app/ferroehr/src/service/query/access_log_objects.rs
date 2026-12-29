@@ -14,6 +14,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use ehds_logging::withheld::Holds;
+use jiff::Timestamp;
 use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
 use openehr_base::v1_3::base_types::identification::object_id::ObjectId;
 use openehr_base::v1_3::base_types::identification::object_ref::ObjectRef;
@@ -90,14 +92,13 @@ impl FerroEhrService {
     /// What of the objects `entries` name, of the records `ehrs`, the running
     /// request may read, in one statement per kind of thing whatever the
     /// number of entries. A CONTRIBUTION is read when one of its objects is, and
-    /// none that is `held` from the person (EHDS Art. 3(3)) is.
+    /// none that `holds` withholds from the person at `now` (EHDS Art. 3(3)) is.
     ///
     /// # Errors
     /// As [`Self::ehr_verdict`], and the storage faults of the reads.
     pub(super) async fn readable_of_log(
         &self,
-        ehrs: &[EhrId],
-        held: impl Fn(VoId) -> bool + Send,
+        (ehrs, holds, now): (&[EhrId], Option<&Holds>, Timestamp),
         entries: impl Iterator<Item = &AccessLogEntry> + Send,
     ) -> Result<Readable, ServiceError> {
         let mut objects = BTreeSet::new();
@@ -148,8 +149,8 @@ impl FerroEhrService {
         // A version is read when what it states and what the latest one states both admit it.
         let mut members: BTreeMap<(Uuid, VoId), bool> = BTreeMap::new();
         for (id, facts) in of_contributions(&mut conn, &contributions).await? {
-            *members.entry((id, facts.vo_id)).or_insert(true) &=
-                reads(&facts) && !held(facts.vo_id);
+            *members.entry((id, facts.vo_id)).or_insert(true) &= reads(&facts)
+                && !holds.is_some_and(|holds| holds.withholds(&facts.vo_id.to_string(), now));
         }
         readable.contributions = members
             .into_iter()

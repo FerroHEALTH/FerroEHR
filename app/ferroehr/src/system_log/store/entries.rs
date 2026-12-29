@@ -372,7 +372,7 @@ impl AuditStore {
     /// order, which carries each shared part on the first record naming it
     /// (`shared_digest`), so the records after it reuse that text (#6244). With
     /// `summaries_left_out` each is served without what sums up the objects of its
-    /// access ([`AuditSearchFilter::summaries_left_out`](super::AuditSearchFilter)).
+    /// access ([`TrailReader::DelayedPerson`](super::TrailReader)).
     ///
     /// # Errors
     /// [`AuditError::Unreadable`] for a record whose shared part is on no

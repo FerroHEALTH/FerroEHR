@@ -30,6 +30,8 @@ use crate::service::admin::marks::{self, no_such_object};
 use crate::service::demographic::identity_feed::undone;
 use crate::storage::access_delay;
 use crate::system_log::event::EventActionCode;
+#[cfg(feature = "fhir")]
+use crate::system_log::store::TrailReader;
 use crate::versioning::Kind;
 
 /// The register name a hold and its release carry in the access record.
@@ -250,8 +252,11 @@ impl FerroEhrService {
         // NOTE: EHDS Art. 3(3), decided by the register and never by a hold, whose begin and end a
         // change of what the person is shown would tell.
         let filter = &crate::system_log::store::AuditSearchFilter {
-            holds_read_left_out: true,
-            summaries_left_out: self.access_delay_enabled(),
+            reader: if self.access_delay_enabled() {
+                TrailReader::DelayedPerson
+            } else {
+                TrailReader::Person
+            },
             ..filter.clone()
         };
         match self.person_holds(&ehrs, now).await? {
