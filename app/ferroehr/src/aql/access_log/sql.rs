@@ -279,12 +279,6 @@ impl Builder<'_> {
         if let Some(about) = about {
             select.and_where(about);
         }
-        if self.reader != LogReader::Reviewer {
-            select.and_where(Expr::cust_with_values(
-                "r.resource_id IS DISTINCT FROM $1",
-                [HOLDS_READ],
-            ));
-        }
         let opened = self.open(
             &mut select,
             elements::selected(plan, self.reader, self.restrictions),
@@ -293,6 +287,12 @@ impl Builder<'_> {
         )?;
         if let Some(filter) = &plan.filter {
             select.and_where(self.clause(filter, &opened, "w")?);
+        }
+        if self.reader != LogReader::Reviewer {
+            select.and_where(Expr::cust_with_values(
+                "r.resource_id IS DISTINCT FROM $1",
+                [HOLDS_READ],
+            ));
         }
         let mut read: Vec<Expr> = plan.order.iter().map(|(path, _)| self.key(path)).collect();
         if read.is_empty() {
