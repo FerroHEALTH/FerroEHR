@@ -186,7 +186,7 @@ impl Builder<'_> {
         v: &str,
     ) -> Result<Option<Entry>, AqlError> {
         if newest::walked(self.ir, self.ctx, plan) {
-            self.walk_newest((format!("n{}", plan.root), root), v)?;
+            self.walk_newest((format!("n{}", plan.root()), root), v)?;
             return Ok(None);
         }
         let anchors = self.value_anchors()?;
