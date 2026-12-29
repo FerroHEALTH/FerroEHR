@@ -19,10 +19,16 @@
 //! roots stand beside the `LIMIT` with no fence: PostgreSQL plans a fenced item of
 //! a join for all its rows, and to sort every root is then the cheaper way.
 //!
-//! The walk passes the roots that are superseded, hidden or withheld, so it is
-//! taken only where most roots are served: for a statement with no condition of
-//! its own, asked by a caller who reads an EHR that carries no settings. No
-//! openEHR spec governs access paths: our own design.
+//! The text states the numbers of our own (`own_numbers`), so PostgreSQL plans a
+//! page once a connection.
+//!
+//! The walk passes the roots that are superseded, hidden or withheld, and reads the
+//! head of each and, where that serves, its version and its EHR. So it is taken only
+//! for a statement with no condition of its own, asked by a caller who reads an EHR
+//! that carries no settings. How many EHRs are not queryable, are objected to or carry
+//! settings that refuse the caller is not asked: where most are, a page reads up to
+//! the whole store, as a sort of it does. No openEHR spec governs access paths: our
+//! own design.
 
 use sea_query::{Asterisk, Expr, ExprTrait as _, JoinType, Query};
 
@@ -74,6 +80,20 @@ pub(super) fn walked(ir: &QueryIr, ctx: &SqlCtx, plan: &StreamPlan) -> bool {
     leaf.source.0 == plan.root() && matches!(column, Some(Node::ContextStart))
 }
 
+/// The aliases of the rows a walk begins at.
+#[derive(Debug, Clone)]
+pub(super) struct Walk {
+    /// Of the root node row.
+    pub(super) root: String,
+    /// Of the version row.
+    pub(super) version: String,
+}
+
+/// The condition of an item whose own `WHERE` names the item before it.
+fn joined() -> Expr {
+    Expr::cust("true")
+}
+
 impl Builder<'_> {
     /// Emits the walk of the roots `source`, a `COMPOSITION`, as the node alias
     /// `root`, and the head and version rows `v` of each.
@@ -92,7 +112,7 @@ impl Builder<'_> {
             .from_as(Node::Table, iden(&root))
             .and_where(super::expr::hot(&root, Node::Tier))
             .and_where(of_type)
-            .and_where(col(&root, Node::Num).eq(Expr::val(0)));
+            .and_where(col(&root, Node::Num).eq(Expr::cust("0")));
 
         let h = head_alias(v).into_owned();
         let mut head = Query::select();
@@ -102,7 +122,7 @@ impl Builder<'_> {
             .and_where(Expr::col(VoHead::TrunkHeadContentKey).eq(col(&root, Node::SysVersion)))
             .offset(0);
         self.q
-            .join_lateral(JoinType::Join, head, iden(&h), Expr::val(true));
+            .join_lateral(JoinType::Join, head, iden(&h), joined());
 
         let mut version = Query::select();
         version
@@ -113,9 +133,12 @@ impl Builder<'_> {
             .and_where(Expr::col(VersionRow::SysVersion).eq(col(&h, VoHead::TrunkHeadSysVersion)))
             .offset(0);
         self.q
-            .join_lateral(JoinType::Join, version, iden(v), Expr::val(true));
+            .join_lateral(JoinType::Join, version, iden(v), joined());
         self.joined_heads.insert(h);
-        self.newest = Some(root);
+        self.newest = Some(Walk {
+            root,
+            version: v.to_owned(),
+        });
         Ok(())
     }
 
@@ -126,7 +149,6 @@ impl Builder<'_> {
             .from(Ehr::Table)
             .and_where(Expr::col(Ehr::Id).eq(col(v, VersionRow::EhrId)))
             .offset(0);
-        self.q
-            .join_lateral(JoinType::Join, ehr, iden(e), Expr::val(true));
+        self.q.join_lateral(JoinType::Join, ehr, iden(e), joined());
     }
 }

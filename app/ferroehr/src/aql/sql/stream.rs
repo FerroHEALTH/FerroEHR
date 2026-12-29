@@ -23,6 +23,7 @@ use super::expr::{col, hot, hot_unaliased, iden, type_cond};
 use super::from::{ExistsAnchor, is_vo_root_type, referenced_sources, strict_descendant};
 use super::head::{head_alias, node_key};
 use super::late::Late;
+use super::newest::Walk;
 use super::value::version_template_leaf;
 use super::{Builder, SqlCtx};
 
@@ -713,7 +714,10 @@ impl Builder<'_> {
             );
             return Ok(v.to_owned());
         }
-        if let Some(root_alias) = self.newest.clone() {
+        if let Some(Walk {
+            root: root_alias, ..
+        }) = self.newest.clone()
+        {
             self.node_alias.insert(plan.root, root_alias.clone());
             for cond in self.source_conds(&root_alias, root)? {
                 self.q.and_where(cond);

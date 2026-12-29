@@ -661,3 +661,40 @@ fn a_folder_is_read_without_the_references_a_verdict_withholds() {
     let other = built(PINNED, None);
     assert!(!other.contains(FILTER), "no folder is read: {other}");
 }
+
+/// A page that walks the start times states its size and has a shape per size; a size
+/// no application pages by, and a page behind an offset, bind theirs and share one
+/// shape, so what a client sends decides no more statements.
+#[test]
+fn a_newest_page_states_the_sizes_applications_page_by() {
+    let ir = plan(
+        "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c \
+         ORDER BY c/context/start_time/value DESC",
+    );
+    let lineage = Arc::new(ArchetypeLineage::default());
+    let texts = |pages: &[(i64, Option<i64>)]| {
+        let shapes = Shapes::new(&ir);
+        let mut texts = std::collections::BTreeSet::new();
+        for page in pages {
+            let mut ctx = ctx(AccessCondition::default(), &lineage);
+            (ctx.limit, ctx.offset) = (Some(page.0), page.1);
+            for _ in 0..3 {
+                texts.insert(prepared(&shapes, &ir, &Params::default(), &ctx).sql);
+            }
+        }
+        (texts, shapes.bound())
+    };
+    let (sized, bound) = texts(&[(10, None), (50, None)]);
+    assert_eq!((sized.len(), bound), (2, 2), "a statement per size");
+    for size in ["LIMIT 10)", "LIMIT 50)"] {
+        assert!(sized.iter().any(|sql| sql.contains(size)), "{sized:?}");
+    }
+    let (other, bound) = texts(&[(17, None), (18, None), (0, None)]);
+    assert_eq!((other.len(), bound), (1, 7), "one statement for the others");
+    let (late, bound) = texts(&[(10, Some(10)), (10, Some(20)), (50, Some(50))]);
+    assert_eq!(
+        (late.len(), bound),
+        (1, 7),
+        "one statement behind an offset"
+    );
+}

@@ -57,6 +57,7 @@ mod listed;
 mod newest;
 pub(crate) mod one_ehr;
 mod or_exists;
+mod own_numbers;
 pub mod own_records;
 mod pair;
 mod param;
@@ -509,8 +510,8 @@ struct Builder<'a> {
     /// The head aliases joined ahead of their version row, whose scope adds
     /// only its predicates (`head::HeadPlacement::Joined`).
     joined_heads: BTreeSet<String>,
-    /// The node alias of the roots a page walks by their start times ([`newest`]).
-    newest: Option<String>,
+    /// The page that walks the start times ([`newest`]), when the statement is one.
+    newest: Option<newest::Walk>,
     /// Node aliases that root a VO group (targets of the REST `ehr_id` filter).
     group_roots: Vec<String>,
     /// The subset of `group_roots` whose rows are join-linked to a bound EHR
@@ -772,7 +773,8 @@ impl Builder<'_> {
             roots: named.roots,
             visible: visible.as_deref(),
         };
-        let (mut sql, values) = served::render(ctes, statement, served, &reads)?;
+        let numbers = b.newest.is_some().then(|| own_numbers::page(ir, ctx));
+        let (mut sql, values) = served::render(ctes, statement, (served, &reads), numbers)?;
         sql.insert_str(0, super::exec::READ_MARK);
         Ok(PreparedQuery {
             sql: sql.into(),

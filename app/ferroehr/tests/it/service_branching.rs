@@ -30,7 +30,7 @@ const LOCAL: &str = ferroehr::service::DEFAULT_SYSTEM_ID;
 pub(crate) const FOREIGN: &str = "sysA.example.org";
 
 /// A CONTRIBUTION body modifying one composition (`251|modification|`).
-fn modify_contribution(data: &Value, preceding: &str) -> Value {
+pub(crate) fn modify_contribution(data: &Value, preceding: &str) -> Value {
     json!({
         "versions": [{
             "data": data,

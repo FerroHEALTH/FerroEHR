@@ -293,6 +293,39 @@ async fn rows(svc: &FerroEhrService, aql: &str, (fetch, offset): (i64, i64)) -> 
     result["rows"].as_array().expect("rows").clone()
 }
 
+/// Holds each of `windows` of the walk to that window of the statement that sorts
+/// the whole store, which serves `served` rows, for the columns a page may show.
+async fn same_as_sorted(svc: &FerroEhrService, served: usize, windows: &[(i64, i64)]) {
+    // A condition every row meets keeps the statement off the walk.
+    let sorted = format!("{PAGE} WHERE c/uid/value != 'none'");
+    for select in [
+        "c/uid/value, c/context/start_time/value",
+        "e/ehr_id/value, c/name/value, c/context/setting/value, c/uid/value",
+        "c",
+    ] {
+        for order in [
+            "c/context/start_time/value DESC, c/uid/value ASC",
+            "c/context/start_time/value ASC, c/uid/value DESC",
+        ] {
+            let asked = |from: &str| {
+                format!("{from} ORDER BY {order}").replace(
+                    "c/uid/value, c/context/start_time/value FROM",
+                    &format!("{select} FROM"),
+                )
+            };
+            let (page, whole) = (asked(PAGE), asked(&sorted));
+            assert_eq!(rows(svc, &whole, (50, 0)).await.len(), served, "{whole}");
+            for window in windows {
+                assert_eq!(
+                    rows(svc, &page, *window).await,
+                    rows(svc, &whole, *window).await,
+                    "{page}, {window:?}"
+                );
+            }
+        }
+    }
+}
+
 /// Every page answers the rows and the order of the statement that sorts the
 /// whole store: equal instants under two offsets, a composition with no start
 /// time, one whose start was changed, a deleted one, a restricted one and an EHR
@@ -347,34 +380,157 @@ async fn a_newest_page_answers_what_the_sorted_store_answers() {
         .expect("the restriction");
     set_not_queryable(&svc, hidden).await;
 
-    // A condition every row meets keeps the statement off the walk.
-    let sorted = format!("{PAGE} WHERE c/uid/value != 'none'");
-    for select in [
-        "c/uid/value, c/context/start_time/value",
-        "e/ehr_id/value, c/name/value, c/context/setting/value, c/uid/value",
-        "c",
-    ] {
-        for order in [
-            "c/context/start_time/value DESC, c/uid/value ASC",
-            "c/context/start_time/value ASC, c/uid/value DESC",
-        ] {
-            let asked = |from: &str| {
-                format!("{from} ORDER BY {order}").replace(
-                    "c/uid/value, c/context/start_time/value FROM",
-                    &format!("{select} FROM"),
-                )
+    same_as_sorted(&svc, 7, &[(50, 0), (3, 0), (3, 2), (1, 6)]).await;
+}
+
+/// A page answers as the sorted store where the latest version has the content of an
+/// earlier one, where it is a branch, and where the version was imported.
+#[tokio::test]
+async fn a_newest_page_answers_the_latest_of_shared_and_branched_versions() {
+    use crate::service_branching::{FOREIGN, foreign_extract, import_foreign, modify_contribution};
+    let (_source_db, source) = service().await;
+    let (_db, svc) = service().await;
+    let ehr = create_ehr(&svc).await;
+    let first = dated_composition("first", "2026-03-01T10:00:00Z");
+    let second = dated_composition("second", "2026-03-05T10:00:00Z");
+    // The third version has the content of the first; the second of the other object
+    // has that of the version before it.
+    for bodies in [vec![&first, &second, &first], vec![&second, &second]] {
+        let mut last: Option<String> = None;
+        for body in bodies {
+            let written = match &last {
+                None => svc.create_composition(ehr, uv(body, "249", None)).await,
+                Some(uid) => {
+                    let vo = object(uid.split("::").next().expect("an object id"));
+                    svc.update_composition(ehr, vo, uv(body, "251", Some(uid)))
+                        .await
+                }
             };
-            let (page, whole) = (asked(PAGE), asked(&sorted));
-            assert_eq!(rows(&svc, &whole, (50, 0)).await.len(), 7, "{whole}");
-            for window in [(50, 0), (3, 0), (3, 2), (1, 6)] {
-                assert_eq!(
-                    rows(&svc, &page, window).await,
-                    rows(&svc, &whole, window).await,
-                    "{page}, {window:?}"
-                );
-            }
+            last = Some(written.expect("the version commits").version_uid());
         }
     }
+    let (extract, vo) = foreign_extract(&source).await;
+    let (target, vo_id) = import_foreign(&svc, extract, &vo).await;
+    svc.create_ehr_contribution(
+        target,
+        modify_contribution(
+            &dated_composition("branch", "2026-03-03T10:00:00Z"),
+            &format!("{vo_id}::{FOREIGN}::2"),
+        ),
+    )
+    .await
+    .expect("the branch commits");
+    commit(&svc, target, Some("2026-03-02T10:00:00Z")).await;
+    same_as_sorted(&svc, 4, &[(10, 0), (2, 1)]).await;
+    let page = format!("{PAGE} ORDER BY c/context/start_time/value DESC");
+    let branch = rows(&svc, &page, (1, 1)).await;
+    let uid = branch[0][0].as_str().expect("a version uid");
+    assert!(uid.ends_with("::2.1.1"), "the branch is served: {uid}");
+}
+
+/// A start time stated to the month or with no zone sorts at the instant its column
+/// holds, equal instants page by the second key one by one, and a page past the end
+/// is empty.
+#[tokio::test]
+async fn a_newest_page_answers_partial_and_equal_times_to_the_end() {
+    let (_db, svc) = service().await;
+    let ehr = create_ehr(&svc).await;
+    for start in [
+        "2026-03",
+        "2026-03-01T10:00:00",
+        "2026-03-02T10:00:00Z",
+        "2026-03-02T12:00:00+02:00",
+        "2026-03-02T10:00:00.000Z",
+        "2026",
+    ] {
+        commit(&svc, ehr, Some(start)).await;
+    }
+    let windows = [
+        (10, 0),
+        (1, 0),
+        (1, 1),
+        (1, 2),
+        (1, 3),
+        (5, 5),
+        (10, 6),
+        (10, 500),
+    ];
+    same_as_sorted(&svc, 6, &windows).await;
+    let page = format!("{PAGE} ORDER BY c/context/start_time/value DESC");
+    assert_eq!(rows(&svc, &page, (10, 6)).await, Vec::<Value>::new());
+}
+
+/// A large page and one far into the store answer as the sorted store does.
+#[tokio::test]
+async fn a_large_or_late_newest_page_answers_what_the_sorted_store_answers() {
+    let (db, svc) = service().await;
+    let pool = db.pool();
+    let ehr = create_ehr(&svc).await;
+    let uid = commit(&svc, ehr, Some("2026-01-01T00:00:00Z")).await;
+    let vo = uid
+        .split("::")
+        .next()
+        .expect("a version uid names its object");
+    more(&pool, vo, "00000001", LARGE).await;
+    pool.execute("ANALYZE").await.expect("take the statistics");
+    let select = PAGE.replace("c/uid/value, c/context/start_time/value", "c/uid/value");
+    let order = "ORDER BY c/context/start_time/value DESC";
+    for window in [(1_000, 0), (1_000, 5_000), (10, 5_000)] {
+        let page = rows(&svc, &format!("{select} {order}"), window).await;
+        let sorted = format!("{select} WHERE c/uid/value != 'none' {order}");
+        assert_eq!(page.len(), usize::try_from(window.0).expect("a size"));
+        assert!(
+            page == rows(&svc, &sorted, window).await,
+            "{window:?} differs"
+        );
+    }
+}
+
+/// The compositions of EHRs that population queries leave out, each newer than any
+/// that is served.
+const HIDDEN: u32 = 1_000;
+
+/// The most pages one root the walk passes may read: its row and its index entry, and
+/// its head, its version and its EHR, each through an index of at most four levels.
+const PASSED: f64 = 17.0;
+
+/// A page is full where most EHRs are not queryable, and reads each composition it
+/// passes once.
+#[tokio::test]
+async fn a_newest_page_is_full_where_most_ehrs_are_left_out() {
+    let (db, svc) = service().await;
+    let pool = db.pool();
+    crate::bulk_statistics::without_autovacuum(&pool).await;
+    let ehr = create_ehr(&svc).await;
+    let mut served = Vec::new();
+    for day in 1..=12 {
+        let start = format!("2026-01-{day:02}T00:00:00Z");
+        served.push(commit(&svc, ehr, Some(&start)).await);
+    }
+    let left_out = create_ehr(&svc).await;
+    let uid = commit(&svc, left_out, Some("2026-06-01T00:00:00Z")).await;
+    set_not_queryable(&svc, left_out).await;
+    let vo = uid
+        .split("::")
+        .next()
+        .expect("a version uid names its object");
+    more(&pool, vo, "00000001", HIDDEN).await;
+    pool.execute("ANALYZE").await.expect("take the statistics");
+
+    let page = format!("{PAGE} ORDER BY c/context/start_time/value DESC");
+    let read: Vec<String> = rows(&svc, &page, (10, 0))
+        .await
+        .iter()
+        .map(|row| row[0].as_str().expect("a version uid").to_owned())
+        .collect();
+    let newest: Vec<String> = served.into_iter().rev().take(10).collect();
+    assert_eq!(read, newest, "the ten newest of the queryable EHR");
+    let mode = "SET LOCAL plan_cache_mode = force_generic_plan";
+    let (touched, plan, _) = buffers(&pool, (PAGE, "DESC"), mode).await;
+    assert!(
+        touched <= MOST + PASSED * f64::from(HIDDEN),
+        "{touched} buffers past {HIDDEN} compositions:\n{plan}"
+    );
 }
 
 /// The walk is the entry of the plain page alone: a condition, a contained
@@ -389,6 +545,7 @@ fn only_a_plain_page_walks_the_start_times() {
     let newest = "ORDER BY c/context/start_time/value DESC";
     assert!(walks(&format!("{PAGE} {newest}"), Some(10)));
     assert!(walks(&format!("{PAGE} {newest}, c/uid/value"), Some(10)));
+    assert!(walks(&format!("{UNNAMED} {newest}"), Some(10)));
     assert!(!walks(&format!("{PAGE} {newest}"), None), "the whole store");
     for other in [
         format!("{PAGE} WHERE c/name/value = 'x' {newest}"),
