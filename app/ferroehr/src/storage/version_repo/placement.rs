@@ -140,12 +140,18 @@ macro_rules! is_lineage_tip {
 /// tier, so a version never lands beside cold predecessors; the reads see
 /// both tiers through the partitioned parent.
 ///
+/// `expected` is a place in the version tree and `system` the one that created the
+/// version there. Two systems may each hold a branch version of one number (RM
+/// common master06 §Distributed Versioning); without a system any of them is read,
+/// which names one version on the trunk alone.
+///
 /// # Errors
 /// Returns [`StorageError::Database`] on a driver failure.
 pub async fn next_placement(
     tx: &mut PgConnection,
     vo_id: VoId,
     expected: Option<(i32, i32, i32)>,
+    system: Option<&str>,
 ) -> Result<Placement, StorageError> {
     macro_rules! placement_select {
         ($tip_where:literal) => {
@@ -186,12 +192,14 @@ pub async fn next_placement(
         Some((t, b, v)) => {
             sqlx::query(placement_select!(
                 "t.trunk_version = $2 AND t.branch_number = $3 \
-                 AND t.branch_version = $4 "
+                 AND t.branch_version = $4 \
+                 AND ($5::text IS NULL OR lower(t.creating_system_id) = lower($5)) "
             ))
             .bind(vo_id)
             .bind(t)
             .bind(b)
             .bind(v)
+            .bind(system)
             .fetch_one(&mut *tx)
             .await?
         }
@@ -205,9 +213,9 @@ pub async fn next_placement(
     })
 }
 
-/// The `_type` of the committer `PARTY_PROXY` of version `(t, b, v)` of
-/// `vo_id`, with the id its `external_ref` names, or `None` when no such
-/// version exists.
+/// The `_type` of the committer `PARTY_PROXY` of the version of `vo_id` at the
+/// ordinal `sys_version`, with the id its `external_ref` names, or `None` when no
+/// such version exists.
 ///
 /// No openEHR spec governs the SQL — our own design; the committer is
 /// `AUDIT_DETAILS.committer` (RM common master04 §Audit Details).
@@ -217,26 +225,23 @@ pub async fn next_placement(
 pub async fn committer_of(
     tx: &mut PgConnection,
     vo_id: VoId,
-    (t, b, v): (i32, i32, i32),
+    sys_version: i32,
 ) -> Result<Option<(Option<String>, Option<String>)>, StorageError> {
     Ok(sqlx::query_as(
         "SELECT a.committer ->> '_type', a.committer -> 'external_ref' -> 'id' ->> 'value' \
          FROM version v \
          JOIN commit_audit a ON a.id = v.commit_audit_id \
-         WHERE v.vo_id = $1 AND v.trunk_version = $2 \
-           AND v.branch_number = $3 AND v.branch_version = $4",
+         WHERE v.vo_id = $1 AND v.sys_version = $2",
     )
     .bind(vo_id)
-    .bind(t)
-    .bind(b)
-    .bind(v)
+    .bind(sys_version)
     .fetch_optional(&mut *tx)
     .await?)
 }
 
-/// The `composer` of the COMPOSITION version `(t, b, v)` of `vo_id`, as the
-/// canonical JSON text of its stored body, or `None` when no such version
-/// holds one.
+/// The `composer` of the COMPOSITION version of `vo_id` at the ordinal
+/// `sys_version`, as the canonical JSON text of its stored body, or `None` when no
+/// such version holds one.
 ///
 /// No openEHR spec governs the SQL: our own design; the composer is
 /// `COMPOSITION.composer` (RM `org.openehr.rm.composition.composition.adoc`).
@@ -246,19 +251,13 @@ pub async fn committer_of(
 pub async fn composer_of(
     tx: &mut PgConnection,
     vo_id: VoId,
-    (t, b, v): (i32, i32, i32),
+    sys_version: i32,
 ) -> Result<Option<String>, StorageError> {
-    let row = sqlx::query(
-        "SELECT body FROM version \
-         WHERE vo_id = $1 AND trunk_version = $2 AND branch_number = $3 \
-           AND branch_version = $4",
-    )
-    .bind(vo_id)
-    .bind(t)
-    .bind(b)
-    .bind(v)
-    .fetch_optional(&mut *tx)
-    .await?;
+    let row = sqlx::query("SELECT body FROM version WHERE vo_id = $1 AND sys_version = $2")
+        .bind(vo_id)
+        .bind(sys_version)
+        .fetch_optional(&mut *tx)
+        .await?;
     let Some(text) = row
         .as_ref()
         .map(|row| body_of(row, "body"))

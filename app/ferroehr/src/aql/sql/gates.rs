@@ -58,8 +58,9 @@ pub(super) struct Gates<'a> {
     /// The Art. 3(3) delay: an object withheld from the person contributes no
     /// row.
     person_withheld: bool,
-    /// Whether a demographic query leaves the policy parties out: no party
-    /// whose head carries the policy mark contributes a row. A clinical
+    /// Which parties a demographic query serves: a party whose head carries the
+    /// policy mark, or one that is not the confined caller's own, contributes
+    /// no row where this leaves it out. A clinical
     /// query reads no party, so it is [`PolicyParties::Served`] there.
     policy_parties: PolicyParties,
     /// The EHRs whose `EHR_ACCESS` objects contribute rows; `None` for a
@@ -161,8 +162,15 @@ impl<'a> Gates<'a> {
             predicates.push(care_readable(care, h));
         }
         // NOTE: our own design, only an administrator reads any version of a marked party.
-        if self.policy_parties == PolicyParties::Hidden {
+        if self.policy_parties != PolicyParties::Served {
             predicates.push(col(h, VoHead::PolicyPartyAt).is_null());
+        }
+        // NOTE: our own design, a caller confined to one record reads no party but their own.
+        if let PolicyParties::Own(own) = self.policy_parties {
+            predicates.push(own.map_or_else(
+                || Expr::val(false),
+                |own| col(h, VoHead::VoId).eq(Expr::val(own)),
+            ));
         }
         // NOTE: master08 §Resource Scopes, our own design (#7406), a scope never widens access, so
         // an object of a template no `composition-` read scope admits contributes no row.

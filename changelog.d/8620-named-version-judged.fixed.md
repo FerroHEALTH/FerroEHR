@@ -1,0 +1,5 @@
+- **What is done to a named version is judged by that version.** Two systems may each hold a branch version of one number, and an access rule judges each version by what it states.
+  - An attestation, and a change or a deletion in a `CONTRIBUTION`, need that the caller may read the version they name. One that names a version a rule refuses the caller answers as one that names a version that is not there.
+  - The notices of a COMPOSITION version are its own, and never those of the other system's version of the same number.
+  - A person changes the version they inserted, and a professional keeps the composer of the version they correct, also where another system holds a version of the same number. A member of a `CONTRIBUTION` follows the version of the system it names, where it could be refused as following another.
+  - A `CONTRIBUTION` read with `Prefer: resolve_refs` shows the versions it committed, also where another system holds a version of the same number.
