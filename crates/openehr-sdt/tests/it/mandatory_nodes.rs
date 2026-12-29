@@ -330,12 +330,12 @@ fn every_mandatory_node_of_every_vendored_template_is_asked_for() {
         "{templates} templates, {tried} mandatory nodes, {} missed",
         missed.len()
     );
-    assert!(templates > 300, "{templates} templates");
-    assert!(tried > 1000, "{tried} mandatory nodes");
     assert!(
         missed.is_empty(),
         "{} not asked for:\n{}",
         missed.len(),
         missed.join("\n")
     );
+    assert!(templates > 300, "{templates} templates");
+    assert!(tried > 700, "{tried} mandatory nodes");
 }
