@@ -25,7 +25,7 @@ use crate::telemetry::stage::{self, Stage};
 use crate::versioning::body::Body;
 use crate::versioning::coded::LIFECYCLE_STATE;
 use crate::versioning::notice::Notice;
-use crate::versioning::object_version_id::{TreeId, object_version_id};
+use crate::versioning::object_version_id::{TreeId, object_version_id, uid_names_object};
 use crate::versioning::{
     Kind, SigningCtx, attestation, committer, external, lifecycle, person, profile, system,
 };
@@ -378,6 +378,12 @@ pub(super) async fn resolve_modify(
     mut content: Content,
 ) -> Result<ResolvedWrite, ServiceError> {
     let kind = content.kind;
+    // A party is held to it by its own rules, which read its relationships after.
+    if kind == Kind::Composition
+        && let Some(uid) = content.body.composition_uid()
+    {
+        uid_names_object(kind.as_str(), uid, vo_id)?;
+    }
     let stated = (
         content.lifecycle_state.take(),
         content.lifecycle_text.take(),

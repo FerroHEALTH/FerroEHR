@@ -385,13 +385,15 @@ pub enum DbError {
     },
 
     /// The schema `clinical_door` holds something other than its two
-    /// functions, or one of them does not run as its owner with a fixed
-    /// `search_path` (#6320, #6851).
+    /// functions and its view, one of the functions does not run as its owner
+    /// with a fixed `search_path`, or the view does not read with its owner's
+    /// rights (#6320, #6851, #8562).
     #[error(
-        "the clinical door is not the two functions it must be: `{object}` {problem}. The schema \
+        "the clinical door is not the two functions and the view it must be: `{object}` {problem}. The schema \
          `clinical_door` may hold only `policy_revisions()` and `raise_fences(bytea[], bigint[], xid8[], bigint, bigint)`, \
-         each SECURITY DEFINER with a fixed search_path, since the party roles may run what it holds (no openEHR spec governs \
-         database roles: our own design). Remedy: drop the object, or recreate the function \
+         each SECURITY DEFINER with a fixed search_path, and the view `policy_revisions` of the columns `policy` and \
+         `definitions`, which reads the two counters alone, without `security_invoker`, since the party roles may use what it holds (no openEHR spec governs \
+         database roles: our own design). Remedy: drop the object, or recreate it \
          from the clinical migrations"
     )]
     ClinicalDoorBreached {
@@ -401,18 +403,18 @@ pub enum DbError {
         problem: &'static str,
     },
 
-    /// A database lacks functions of the door its clinical or party set opens,
+    /// A database lacks a function or view of the door its clinical or party set opens,
     /// as one restored from a dump that left the door's schema out does (#8366).
     #[error(
         "the database lacks {missing}, which the server calls. The rows are whole: a restored dump \
-         left the schema `{schema}` out, which holds functions and no data. Remedy: restore a dump \
+         left the schema `{schema}` out, which holds no data. Remedy: restore a dump \
          that holds it, or follow \
          https://ferroehr.eu/docs/latest/database-operations.html#a-dump-without-the-two-door-schemas"
     )]
     DoorMissing {
         /// The door's schema.
         schema: &'static str,
-        /// The schema-qualified functions that are absent, comma-separated.
+        /// The schema-qualified functions and views that are absent, comma-separated.
         missing: String,
     },
 
