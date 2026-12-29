@@ -30,7 +30,8 @@ use super::mandatory_nodes::{carries, vendored};
 
 /// `POINT_EVENT[at0002,'Baseline']` `0..1`, which the Web Template folds away,
 /// beside `POINT_EVENT[at0002,'Follow up']` `0..*`, which stays a node of it.
-const REPEATED: &str = include_str!("../fixtures/repeated_event_name/repeated_event_name.opt");
+pub(super) const REPEATED: &str =
+    include_str!("../fixtures/repeated_event_name/repeated_event_name.opt");
 
 /// The `events` constraint under `attributes`.
 fn events_constraint(attributes: &mut [CAttribute]) -> Option<&mut CMultipleAttribute> {
@@ -53,7 +54,7 @@ fn events_constraint(attributes: &mut [CAttribute]) -> Option<&mut CMultipleAttr
 }
 
 /// The Web Template of [`REPEATED`], its `events` constraint changed by `edit`.
-fn repeated(edit: impl FnOnce(&mut CMultipleAttribute)) -> WebTemplate {
+pub(super) fn repeated(edit: impl FnOnce(&mut CMultipleAttribute)) -> WebTemplate {
     let mut opt = opt14::from_xml(REPEATED).unwrap_or_else(|e| panic!("parse: {e}"));
     edit(
         events_constraint(&mut opt.definition.attributes)
@@ -63,7 +64,7 @@ fn repeated(edit: impl FnOnce(&mut CMultipleAttribute)) -> WebTemplate {
 }
 
 /// The baseline of `events`, the first of its two.
-fn baseline(events: &mut CMultipleAttribute) -> &mut CComplexObject {
+pub(super) fn baseline(events: &mut CMultipleAttribute) -> &mut CComplexObject {
     match events.children.first_mut() {
         Some(CObject::CComplexObject(node)) => node,
         _ => panic!("the fixture constrains a baseline"),
@@ -78,7 +79,7 @@ fn unnamed_baseline(events: &mut CMultipleAttribute) {
 }
 
 /// An example of `wt` whose events carry `names`, all under `at0002`.
-fn with_named_events(wt: &WebTemplate, names: &[&str]) -> Value {
+pub(super) fn with_named_events(wt: &WebTemplate, names: &[&str]) -> Value {
     let mut record = example_composition(wt, DetailLevel::Complete)
         .unwrap_or_else(|e| panic!("the example builds: {e}"));
     let events = record
@@ -112,7 +113,7 @@ fn kinds(wt: &WebTemplate, names: &[&str]) -> Vec<ValidationKind> {
 }
 
 /// Asserts what `wt` finds on each row's events.
-fn assert_rows(what: &str, wt: &WebTemplate, rows: &[(&[&str], &[ValidationKind])]) {
+pub(super) fn assert_rows(what: &str, wt: &WebTemplate, rows: &[(&[&str], &[ValidationKind])]) {
     let wrong: Vec<String> = rows
         .iter()
         .map(|(names, expected)| (names, expected, kinds(wt, names)))
@@ -308,7 +309,6 @@ fn a_mandatory_event_is_not_asked_of_an_absent_optional_container() {
 
 /// What the case reads of one object constraint.
 struct Object<'a> {
-    rm_type: &'a str,
     id: &'a str,
     name: Option<&'a str>,
     attributes: &'a [CAttribute],
@@ -319,14 +319,12 @@ struct Object<'a> {
 fn object(constraint: &CObject) -> Option<Object<'_>> {
     match constraint {
         CObject::CArchetypeRoot(root) => Some(Object {
-            rm_type: &root.rm_type_name,
             id: &root.archetype_id.value,
             name: fixed_name(&root.attributes),
             attributes: &root.attributes,
             occurrences: &root.occurrences,
         }),
         CObject::CComplexObject(node) => Some(Object {
-            rm_type: &node.rm_type_name,
             id: &node.node_id,
             name: fixed_name(&node.attributes),
             attributes: &node.attributes,
@@ -392,18 +390,6 @@ fn stands_for(siblings: &[CObject], index: usize) -> Option<impl Fn(&Value) -> b
     })
 }
 
-/// Whether the Web Template folds the sibling `index` of `siblings` away as a
-/// single event (master04 §"Conditionally Collapsed Wrapper Types").
-fn is_single_event(siblings: &[CObject], own: &Object<'_>) -> bool {
-    let event = |rm_type: &str| rm_type.ends_with("EVENT");
-    event(own.rm_type)
-        && own.occurrences.upper == Some(1)
-        && siblings
-            .iter()
-            .filter_map(object)
-            .all(|other| !event(other.rm_type) || other.rm_type == own.rm_type)
-}
-
 /// One change of a container the template allows: it takes the object that holds
 /// the container, the container's constraint and its path, and adds the path of
 /// what it changed.
@@ -456,21 +442,7 @@ fn vary(
     reached
 }
 
-/// Whether `container` holds a child other than a single event that the
-/// template makes mandatory.
-fn holds_a_mandatory_node(container: &CMultipleAttribute) -> bool {
-    let siblings = container.children.as_slice();
-    siblings.iter().any(|child| match child {
-        CObject::ArchetypeSlot(slot) => slot.occurrences.lower.unwrap_or(0) >= 1,
-        _ => object(child).is_some_and(|own| {
-            own.occurrences.lower.unwrap_or(0) >= 1 && !is_single_event(siblings, &own)
-        }),
-    })
-}
-
-/// Leaves out a container whose existence allows it, unless it has a mandatory
-/// node, which the walk asks for all the same.
-// TODO(#8687): leave those out too once it is decided what they answer.
+/// Leaves out a container whose existence allows it.
 fn leave_out(
     holder: &mut Value,
     container: &CMultipleAttribute,
@@ -478,7 +450,6 @@ fn leave_out(
     changed: &mut BTreeSet<String>,
 ) {
     if container.existence.lower.unwrap_or(1) == 0
-        && !holds_a_mandatory_node(container)
         && let Some(holder) = holder.as_object_mut()
         && holder.remove(&container.rm_attribute_name).is_some()
     {
