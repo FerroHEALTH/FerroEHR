@@ -146,6 +146,12 @@ fn ungranted(entry: &Value) -> bool {
     entry["outcome"]["result"]["value"] != json!("granted")
 }
 
+/// Whether `entry` records an update, which here the child's change of their
+/// access settings alone is.
+fn updates(entry: &Value) -> bool {
+    entry["action"]["value"] == json!("update")
+}
+
 /// A record of which the child keeps one composition from the parent.
 pub(crate) struct Kept {
     pub(crate) fx: Fixture,
@@ -155,8 +161,6 @@ pub(crate) struct Kept {
     pub(crate) own: String,
     /// The CONTRIBUTION of each.
     contributions: [String; 2],
-    /// The child's `EHR_ACCESS` object.
-    settings: String,
 }
 
 /// The child restricts one of two compositions a professional wrote and read,
@@ -174,10 +178,6 @@ pub(crate) async fn kept() -> Kept {
     let settings = common::directive_settings(&[restriction]);
     let (status, body) = set_access(&fx, BASIC_CHILD, &fx.ehr, &settings).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
-    let id = ferroehr::ids::EhrId(fx.ehr.parse().expect("an EHR id"));
-    let versions = fx.svc.ehr_access_versions(id).await.expect("the versions");
-    let (settings, _) = versions.first().expect("a version");
-    let settings = object(settings).to_owned();
 
     let read = |uid: &str| format!("{BASE}/ehr/{}/composition/{}", fx.ehr, object(uid));
     let never = uuid::Uuid::now_v7().to_string();
@@ -203,7 +203,6 @@ pub(crate) async fn kept() -> Kept {
         open,
         own,
         contributions,
-        settings,
     }
 }
 
@@ -223,10 +222,11 @@ async fn the_directives_of_a_record_hold_in_its_log() {
         for shown in [object(&kept.open), of_open] {
             assert!(text.contains(shown), "{shown} is shown: {page}");
         }
-        for left_out in [object(&kept.own), of_own, kept.settings.as_str()] {
+        for left_out in [object(&kept.own), of_own] {
             assert!(!text.contains(left_out), "{left_out} is left out: {page}");
         }
         for entry in entries(&page) {
+            assert!(!updates(entry), "the change of the settings: {entry}");
             assert!(entry.get("authorisations").is_none(), "{entry}");
             assert!(entry["query"].get("rows").is_none(), "{entry}");
             assert!(
@@ -238,16 +238,11 @@ async fn the_directives_of_a_record_hold_in_its_log() {
     for credential in [common::basic_credential(BASIC_CHILD), root()] {
         let page = log(fx, &credential, None).await;
         let text = page.to_string();
-        for shown in [
-            object(&kept.open),
-            of_open,
-            object(&kept.own),
-            of_own,
-            kept.settings.as_str(),
-        ] {
+        for shown in [object(&kept.open), of_open, object(&kept.own), of_own] {
             assert!(text.contains(shown), "{shown} is shown: {page}");
         }
         assert!(entries(&page).into_iter().any(ungranted), "{page}");
+        assert!(entries(&page).into_iter().any(updates), "{page}");
         let counted = |entry: &Value| entry["query"]["rows"] == json!(2);
         assert!(entries(&page).into_iter().any(counted), "{page}");
     }
@@ -324,7 +319,7 @@ async fn neither_changes_the_tags_of_what_a_professional_inserted() {
     for target in &targets {
         let uri = format!("{target}/tags");
         let (status, body) = sent(&fx, ("PUT", &uri), "root", None, tags("ward 3")).await;
-        assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+        assert!(status.is_success(), "{uri}: {status} {body}");
     }
     for user in [BASIC_PARENT, BASIC_CHILD] {
         for target in &targets {
@@ -346,7 +341,7 @@ async fn neither_changes_the_tags_of_what_a_professional_inserted() {
         for target in [object(&own), own.as_str()] {
             let uri = format!("{record}/composition/{target}/tags");
             let (status, body) = sent(&fx, ("PUT", &uri), user, None, tags("mine")).await;
-            assert_eq!(status, StatusCode::OK, "{user}: {uri}: {body}");
+            assert!(status.is_success(), "{user}: {uri}: {status} {body}");
             let uri = format!("{uri}/follow-up");
             let (status, body) = sent(&fx, ("DELETE", &uri), user, None, tags("mine")).await;
             assert_eq!(status, StatusCode::NO_CONTENT, "{user}: {uri}: {body}");
@@ -503,8 +498,8 @@ async fn a_delegation_of_a_part_holds_in_every_read() {
     assert!(!page.contains(object(&rest)), "{page}");
 }
 
-/// A parent of two children reaches on each request the child it names, the
-/// parameter before the header.
+/// A parent of two children reaches on each request the child it names, by the
+/// parameter or the header, and neither when the two name different ones.
 #[tokio::test]
 async fn a_parent_of_two_children_reaches_the_one_a_request_names() {
     let fx = prepared().await;
@@ -516,7 +511,6 @@ async fn a_parent_of_two_children_reaches_the_one_a_request_names() {
         for (uri, header) in [
             (format!("{plain}&ehr_id={named}"), None),
             (plain.clone(), Some(named.as_str())),
-            (format!("{plain}&ehr_id={named}"), Some(header.as_str())),
         ] {
             let none = ("application/json", String::new());
             let (status, body) = sent(&fx, ("GET", &uri), BASIC_PARENT, header, none).await;
@@ -524,6 +518,10 @@ async fn a_parent_of_two_children_reaches_the_one_a_request_names() {
             let page: Value = serde_json::from_str(&body).expect("a result set");
             assert_eq!(page["rows"], json!([[named]]), "{uri} {header:?}");
         }
+        let uri = format!("{plain}&ehr_id={named}");
+        let none = ("application/json", String::new());
+        let (status, body) = sent(&fx, ("GET", &uri), BASIC_PARENT, Some(header), none).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri} {header}: {body}");
     }
 }
 

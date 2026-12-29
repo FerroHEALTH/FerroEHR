@@ -51,6 +51,8 @@ pub(crate) const PATIENT: &str =
     "patient/composition-*.cruds patient/aql-*.cruds patient/template-*.cruds";
 /// What the scope gate answers.
 pub(crate) const NO_SCOPE: &str = "the credential does not permit this request";
+/// What the role gate answers who writes a shared definition and holds no role.
+const NO_ROLE: &str = "with at least one role";
 /// What the binding answers a representative on a request that reaches no
 /// record of somebody they represent.
 pub(crate) const UNRECORDED: &str = "refused-representation-unrecorded";
@@ -135,7 +137,7 @@ async fn assert_no_definition(fx: &Fixture, user: &str, ehr: &str, template: &st
     let text = || ("text/plain", RECORDS.to_owned());
     let opt = || ("application/xml", common::demo_vitals_opt_xml());
     for (method, uri, body, code) in [
-        ("PUT", &query, text(), NO_SCOPE),
+        ("PUT", &query, text(), NO_ROLE),
         ("GET", &version, text(), NO_SCOPE),
         ("POST", &templates, opt(), template),
         ("GET", &templates, opt(), template),

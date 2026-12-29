@@ -24,6 +24,7 @@ use ferroehr::config::authz::AuthzConfig;
 use ferroehr::policy_register::listen::Listeners;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::admin::access_policy::PolicyPrecondition;
+use ferroehr::service::message::import_policy::ImportPolicy;
 use ferroehr::system_log::store::AuditStore;
 use ferroehr_rest::extensions::access::authz::AuthzHandle;
 use ferroehr_rest::extensions::management::Observability;
@@ -87,7 +88,9 @@ pub(crate) async fn fixture_gated(rbac: bool) -> Fixture {
         common::binding_service(&pool)
             .with_audit(sender)
             .with_audit_store(AuditStore::new(pool.clone()))
-            .with_binding_mapping(crate::party_binding_http::mapping()),
+            .with_binding_mapping(crate::party_binding_http::mapping())
+            // As the server always runs: an import needs a grant.
+            .with_import_policy(ImportPolicy::new([])),
     );
     let (subject, ehr) = own_child(&svc).await;
     let (_, elsewhere) = child(&svc).await;

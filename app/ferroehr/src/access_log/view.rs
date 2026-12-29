@@ -199,8 +199,9 @@ impl LogReader {
     }
 }
 
-/// Whether each item of `entry` names one version, COMPOSITION or FOLDER, whose
-/// categories and origins are then its own; those of a query, an extract, a
+/// Whether each item of `entry` names one version, COMPOSITION or FOLDER.
+///
+/// Its categories and origins are then its own; those of a query, an extract, a
 /// CONTRIBUTION or the record sum up every object it holds.
 #[must_use]
 pub fn names_one_object(entry: &AccessLogEntry) -> bool {

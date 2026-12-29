@@ -23,8 +23,9 @@ const PAGE: usize = 2;
 /// reads.
 const GROWTH: usize = 150;
 
-/// The records of the log the first window of so small a page reads.
-const WINDOW: u64 = 100;
+/// The rows counted for the first window of so small a page: 100 records, each
+/// counted as returned and as affected, as `sqlx` reports the rows of a `SELECT`.
+const WINDOW: u64 = 2 * 100;
 
 /// The rows the other statements of the request may return: the caller, what they
 /// may read, and the objects the entries name.
