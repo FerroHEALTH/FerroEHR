@@ -34,6 +34,7 @@ mod form_fields;
 mod format_parity;
 mod generic_entry;
 mod list_families;
+mod mandatory_nodes;
 mod master05_tables;
 mod model_walkgen;
 mod nothing_passed_over;
