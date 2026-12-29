@@ -336,6 +336,9 @@ ferropix:
 # names a Secret no probe creates; with no PIXm endpoint nothing reads it.
 extraEnv: []
 config:
+  # The choice the overlay leaves to the site: this probe goes without a journal.
+  deployment:
+    accepts: [plaintext_listener, merges_not_followed, withdrawals_not_kept]
   record:
     subject_index: local
   pixm: null
@@ -432,7 +435,7 @@ probes_k8s_production() {
   probe_done
 
   probe "P-K8S-PROD-BOOT" "working" "server" "#3692" \
-    "the chart's migration Job prepares three clusters on their own migrators, and values-production.yaml then boots under production with migrate = verify, its only gaps plaintext_listener and withdrawals_not_kept, accepted by name (the probe runs the in-instance index, so no merge of a patient index is missed)"
+    "the chart's migration Job prepares three clusters on their own migrators, and values-production.yaml then boots under production with migrate = verify, its only gaps plaintext_listener and withdrawals_not_kept, the first accepted by the overlay and the second by the site (the probe runs the in-instance index, so no merge of a patient index is missed)"
   local -a helm_args=()
   local line
   while IFS= read -r line; do helm_args+=("$line"); done < <(k8s_prod_helm_args)
@@ -461,7 +464,7 @@ probes_k8s_production() {
       assert_eq "plaintext_listener withdrawals_not_kept" "$gaps" \
         "the measured gaps over three clusters: shared_cluster must not be among them"
       assert_eq "plaintext_listener withdrawals_not_kept" "$accepted" \
-        "of the gaps the overlay accepts by name, exactly these two are open here"
+        "of the gaps accepted by name, exactly these two are open here"
     fi
   fi
   probe_done

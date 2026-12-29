@@ -362,6 +362,14 @@ follow "$BACKUP" restore-key
 follow "$BACKUP" restore-databases
 follow "$BACKUP" restore-compare
 follow "$BACKUP" restore-verify
+# The likeliest mistake on a new machine: the file that names the journal is not there.
+mv docker-compose.override.yml "$WORK/override.away"
+if docker compose up --wait --wait-timeout 180 ferroehr; then
+  fail "FerroEHR serves a database that keeps a journal nobody named"
+fi
+docker compose logs ferroehr > "$ANSWER"
+says "this database keeps a journal of withdrawals" "FerroEHR does not say that its database keeps a journal"
+mv "$WORK/override.away" docker-compose.override.yml
 if docker compose up --wait --wait-timeout 180 ferroehr; then
   fail "FerroEHR serves a restored database before what was withdrawn is in force again"
 fi
@@ -373,11 +381,11 @@ follow "$BACKUP" restore-journal-plan
 for ehr in "$GONE_EHR" "$OPTED_OUT_EHR" "$BACK_IN_EHR"; do
   if grep -qF "$ehr" "$ANSWER"; then fail "the plan names a record of which something was withdrawn"; fi
 done
-expect '[.stores[].acts] | add == {ehr_erased: {to_do: 1}, access_settings: {to_do: 2}}' "the plan does not count the three acts"
+expect '[.stores[].acts] | add == {erased: {to_do: 1}, ehr: {to_do: 2}}' "the plan does not count the three acts"
 # shellcheck disable=SC2034 # the block of the page reads it
 DIGEST="$(jq -er .digest "$ANSWER")"
 follow "$BACKUP" restore-journal-apply
-expect '[.stores[].acts] | add == {ehr_erased: {done: 1}, access_settings: {done: 2}}' "an act of the journal is not in force again"
+expect '[.stores[].acts] | add == {erased: {done: 1}, ehr: {done: 2}}' "an act of the journal is not in force again"
 follow "$BACKUP" restore-start
 [[ "$(answers "$GONE_EHR")" == 404 ]] || fail "the erased record is back after the replay"
 [[ "$(settings_of "$OPTED_OUT_EHR" .settings)" == *opt_out* ]] || fail "the opt-out is not in force after the replay"

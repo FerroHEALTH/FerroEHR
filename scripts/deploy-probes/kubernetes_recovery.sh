@@ -57,7 +57,7 @@ YAML
 k8s_recovery_journalled() {
   local db="$1" _i
   for _i in $(seq 1 30); do
-    [[ "$(k8s_recovery_sql "$db" "SELECT count(*) FROM clinical.withdrawal WHERE number IS NULL")" == 0 ]] && return 0
+    [[ "$(k8s_recovery_sql "$db" "SELECT (SELECT count(*) FROM clinical.withdrawal WHERE waits) + (SELECT count(*) FROM clinical.withdrawal_note)")" == 0 ]] && return 0
     sleep 1
   done
   return 1
@@ -108,7 +108,7 @@ probes_k8s_recovery() {
 
   recovery replay --journal --operator probe >"$log" 2>&1
   digest="$(sed -n 's/.*"digest": *"\([0-9a-f]*\)".*/\1/p' "$log" | tail -1)"
-  assert_contains "$(cat "$log")" '"research_objection"' "the plan counts the objection"
+  assert_contains "$(cat "$log")" '"ehr"' "the plan counts the record"
   if grep -qF "$K8S_RECOVERY_EHR" "$log"; then
     probe_fail "a pod log without the id of a record" "the plan names it"
   fi

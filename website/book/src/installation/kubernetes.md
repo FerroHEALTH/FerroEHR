@@ -325,7 +325,7 @@ retention the controller declares in its access policy.
 
 The chart ships `values-production.yaml` beside `values.yaml`. Layered over
 the defaults, it runs `config.deployment.profile: production` with every
-separation that profile checks made, except three it accepts by name:
+separation that profile checks made, except two it accepts by name and one it leaves to you:
 
 | Gap | In the overlay |
 |---|---|
@@ -341,7 +341,7 @@ separation that profile checks made, except three it accepts by name:
 | `plaintext_audit_feed`, `plaintext_object_store` | the audit FHIR feed and the multimedia store off; an `https://` URL for either when you turn it on |
 | `plaintext_listener` | accepted by name: TLS ends at the Ingress (`ingress.tls`), the pod listens in plain HTTP, and the NetworkPolicy admits only the ingress controller's namespace (`networkPolicy.ingressFrom`, with `networkPolicy.ingressAllowAll: false`) |
 | `merges_not_followed` | accepted by name: the server asks FerroPIX who a patient is and does not hear of its merges, so after one a lookup finds the survivor's EHR alone. Before real patients, declare `config.pix` as [`[pix]`](config-integrations.md#pix) has it, with HTTPS on both servers, and take the name out of `config.deployment.accepts` |
-| `withdrawals_not_kept` | accepted by name: nothing outside the database says what was withdrawn after a backup. Before real patients, keep [the journal](#the-journal-of-withdrawals), and take the name out of `config.deployment.accepts` |
+| `withdrawals_not_kept` | yours to decide, and the chart does not render before you did: keep [the journal](#the-journal-of-withdrawals), or add the name to `config.deployment.accepts` in your own values file, with the two above. Without a journal nothing says after a restore what was withdrawn since the backup |
 
 The database hop is TLS with the server's certificate checked: end every DSN in
 `?sslmode=verify-full&sslrootcert=/etc/ferroehr-db-ca/ca.crt`, and put the CA
@@ -503,7 +503,7 @@ config:
     keep_days: 90
 ```
 
-Then take `withdrawals_not_kept` out of `config.deployment.accepts`.
+If your values name `withdrawals_not_kept` in `config.deployment.accepts`, take it out.
 
 On a release that holds records already the pods stop first and ask for a word: run
 `recovery accept-gap --apply --operator "$(id -un)"` with the function below, and start them

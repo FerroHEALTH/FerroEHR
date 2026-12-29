@@ -936,14 +936,20 @@ state of the directory is what the replay needs. [Under
 Kubernetes](installation/kubernetes.md#the-journal-of-withdrawals) it is a volume claim of
 its own.
 
-The journal holds the kind of each act and the ids. For access settings and for the party of
-an ended access (a person, an organisation, a system, a role, a group or a relationship) it
-holds what they say, with the identifiers a login or a client is bound by and the other
-details of the party, and without its `identities` and `contacts`, and without the `name` of a person: no name and no
-address.
-Of an `EHR_STATUS` it holds the two flags and the subject. All of that is sealed under the
-key. Without the key the files say how many acts there were, when, and which of them are about
-one object. It holds no clinical content, and of a choice that was changed only the newest.
+The journal holds one line for each EHR and each person, organisation, system, role, group or
+relationship something was withdrawn on, and the line says what it gives access to now:
+
+- **an EHR:** its restrictions with their grounds, the objection to research, the two flags of
+  the `EHR_STATUS`, the access settings, and the subject only once somebody changed it;
+- **a person:** the lifecycle state, the template, the identifiers that bind a login, a client,
+  a patient or a record, the ids of their roles, and the relationships that carry an access.
+  No name, no birth date, no address and no other number;
+- **any other party:** what it says, without its contacts, and of a role without its details.
+  An organisation and a system keep their `identities`, which can hold a client id.
+
+All of that is sealed under the key. Without the key the files say how many lines there were,
+when, and which of them are about one object. The journal holds no clinical content, and of a
+choice that was changed only the newest.
 The id of an erased record stays until `keep_days`, as long as a backup can bring that record
 back (GDPR Art. 17(3)(b) and 5(2)).
 
@@ -953,12 +959,14 @@ erased, a membership or a representation that ends. A change of a name is not.
 
 **To change the key**, after a leak for example: stop the server, move the directory away, put
 the new key in `key_file`, and run `recovery accept-gap --apply` as above. The new journal
-begins with every act the database still holds. Remove the old directory with the oldest
+begins with what the database still names. Remove the old directory with the oldest
 backup that needs it.
 
-**When you take `[recovery]` out**, the next start removes the notes and keeps none. Nobody can
-say later what was withdrawn from then on, so before a journal begins again the server asks for
-that word again.
+**When you take `[recovery]` out**, the server does not start, and no command works on the
+database: it knows that a journal is kept, and a restored one would be served without a word.
+Put the table back, or say by name that no journal is kept any more, with the same command as
+above: `recovery accept-gap --apply`. The audit trail keeps who said it, and the notes go.
+Before a journal begins again the server asks for a word again.
 
 **An act is answered when it is in force, and copied to the journal within a second. When
 the database's disk is lost in that second, that act is lost from both.** While the journal
@@ -994,10 +1002,15 @@ moment, the directory is an older copy: look for the newest one first. When it w
 cut off, or an act failed, print the plan again and apply that one: what is done is not done
 twice.
 
-A change of the access policy is left to you (`by_hand`), since only you know which version
-was in force, and so is an act that failed twice. `recovery owed` writes each act that is
-left to a file that you alone can read: its id, its store, its kind, and the EHR and the
-object it is about. `--plan FILE` beside `replay` writes the whole plan so. Remove the file
+The journal only takes away. A login, a role or a second client id that somebody was given
+after the backup is lost with everything else of that time: let the identity system
+synchronise, or give it again. A login that was changed is changed again.
+
+Three things are left to you (`by_hand`): a change of the access policy, since only you know
+which version was in force; a party the backup holds as deleted and somebody brought back; and
+an EHR or a party on which something was done after the restore, or in the second before the
+backup was made. `recovery owed` writes each act that is left, and each that failed, to a file
+that you alone can read: its id, its store, and the id of the EHR or the party. `--plan FILE` beside `replay` writes the whole plan so. Remove the file
 when you are done: it says whose record was erased or restricted.
 
 ```shell
@@ -1013,13 +1026,26 @@ cut -f1 owed.txt | docker compose run --rm --no-deps -T ferroehr recovery close 
   --acts - --reason by-hand-next --operator "$(id -un)"
 ```
 
-What was asked for after the restore goes before an older line of the journal.
+Something done after the restore stays as it is until you close it so: `--reason changed-since`
+when it holds, or `by-hand-next` when the line of the journal does. No clock decides it.
+
+**Two things no journal line says.** Look at both before you let people in:
+
+- **A merge of two patients that was undone after the backup.** The restore puts it back, and
+  what is written about one is shown for the other. With `[pix]` the replay asks for every
+  tied patient to be read back from the Patient Identity Registry, and the server undoes such
+  a merge again after it started: wait until the health indicator of the feed is up. A decision
+  somebody took on a document of an undone merge is lost, and is asked for again. Without
+  `[pix]`, undo the merge by hand.
+- **An entry that was erased from the access log.** The restore brings it back. Ask the
+  [audit repository](#without-a-journal-from-the-audit-repository) for these.
 
 | What the server or the command says | What you do |
 |---|---|
-| The journal ends before the line this database names, or a line is damaged | Put the newest whole copy of the directory it names back. Without one, move that directory away, keep it, and run `ferroehr recovery accept-gap --apply --operator NAME`. The new journal begins with every act the database still holds. When the database was restored as well, nothing holds what was withdrawn since the backup: ask the audit repository, as below |
+| The journal ends before the line this database names, or a line is damaged | Put the newest whole copy of the directory it names back. Without one, move that directory away, keep it, and run `ferroehr recovery accept-gap --apply --operator NAME`. The new journal begins with what the database still names. When the database was restored as well, nothing holds what was withdrawn since the backup: ask the audit repository, as below |
 | The plan has `silent_until`, and `--apply` asks for `--accept-gap` | The backup is older than the journal. Look in the audit repository for what was withdrawn between `silent_from` and `silent_until`, as below, and add `--accept-gap` to the command with `--apply` |
-| No journal was ever kept for this database, or it kept one and then none | After a restore, ask the audit repository first. Then run `ferroehr recovery accept-gap --apply --operator NAME`, in an empty directory |
+| No journal is kept for this database, which holds records | After a restore, ask the audit repository first. Then run `ferroehr recovery accept-gap --apply --operator NAME`, in an empty directory |
+| This database keeps a journal and there is no `[recovery]` table | Put the table back, with the journal and the key it had. After a restore on a new machine this is the first thing to look for |
 | A sealed part does not open under the key | Give the key the journal was written with. No other makes it readable |
 
 Somebody who removes the newest lines of the journal and restores the database at the same

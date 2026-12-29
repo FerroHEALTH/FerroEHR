@@ -198,7 +198,7 @@ posture_self_test() {
   for profile in production sandbox; do
     rendered="${work}/${profile}.yaml"
     if [[ "$profile" == production ]]; then
-      overlay=(-f "${CHART_DIR}/values-production.yaml")
+      overlay=(-f "${CHART_DIR}/values-production.yaml" -f "${CI_DIR}/production-values.yaml")
       want=yes
     else
       overlay=(-f "${CI_DIR}/default-values.yaml")

@@ -121,8 +121,9 @@ declare -a CASES=(
   "audit-categories:${CI_DIR}/audit-categories-values.yaml"
   "server-tls:${CI_DIR}/server-tls-values.yaml"
   # The user-facing production overlay ships INSIDE the chart (#3678), so it is
-  # rendered from there rather than from a ci/ copy that could drift from it.
-  "production:${CHART_DIR}/values-production.yaml"
+  # rendered from there rather than from a ci/ copy that could drift from it, with
+  # the one choice it leaves to the site.
+  "production:${CHART_DIR}/values-production.yaml,${CI_DIR}/production-values.yaml"
 )
 
 # ── Rendered-manifest structure check (awk; there is no Python in this repo) ───
@@ -691,6 +692,7 @@ refusal_registry_gate() {
     "deployment.yaml|server.tls.client_auth is|${tls}|--set config.server.tls.client_auth=required|config.server.tls.client_auth;optional"
     "ingress.yaml|ingress.backendTlsAnnotations is empty|${tls}|--set ingress.backendTlsAnnotations=null|ingress.backendTlsAnnotations;nginx.ingress.kubernetes.io/backend-protocol"
     "hpa.yaml|with every target utilisation at 0|${base}|--set autoscaling.enabled=true --set autoscaling.targetCPUUtilizationPercentage=0 --set autoscaling.targetMemoryUtilizationPercentage=0|autoscaling.targetCPUUtilizationPercentage;autoscaling.targetMemoryUtilizationPercentage"
+    "_helpers.tpl|recovery.journalExistingClaim is empty|${base}|--set config.deployment.profile=production|withdrawals_not_kept;config.deployment.accepts;recovery.keyExistingSecret"
     "_helpers.tpl|config.deployment.profile is unset, and the chart has no default|${base}|--set config.deployment.profile=null|config.deployment.profile;sandbox;production;values-production.yaml"
     "_helpers.tpl|refusing to render a secret into the ConfigMap|${base}|--set-string config.database.url=SENTINEL_PROBE|config.database.url;database.existingSecret"
     "_helpers.tpl|has no matching entry at config.auth.basic.users[]|${basic}|--set-string secrets.basicUserPasswordHashes.ghost=SENTINEL_PROBE|secrets.basicUserPasswordHashes.ghost"
@@ -999,7 +1001,7 @@ schema_gate() {
     "config.server.future_api_key=probe"
     "config.telemetry.otlp.endpoint=http://otel-collector:4317"
     "global.imageRegistry=registry.example.com"
-    "config.deployment.profile=production"
+    "config.deployment.profile=production,config.deployment.accepts={withdrawals_not_kept}"
   )
   local accepted=0
   for probe in "${acceptances[@]}"; do
@@ -1166,7 +1168,7 @@ toml_value() { # <toml> <section> <key>: the raw right-hand side, or nothing
 }
 production_overlay_gate() {
   bold "── production overlay: the separations it claims ────────"
-  local values="${CHART_DIR}/values-production.yaml" toml rendered missing=0
+  local values="${CHART_DIR}/values-production.yaml,${CI_DIR}/production-values.yaml" toml rendered missing=0
   local section key want got
   toml="$(rendered_toml "$values")"
   rendered="$(helm template "$RELEASE_NAME" "$CHART_DIR" -n "$NAMESPACE" -f "$values")"
@@ -1340,7 +1342,7 @@ bridge_seal_generation_gate
 # Job, which is what prepares that cluster.
 migration_job_gate() {
   bold "── migration Job: its account and the databases it prepares ─"
-  local values="${CHART_DIR}/values-production.yaml" rendered missing=0 domain
+  local values="${CHART_DIR}/values-production.yaml,${CI_DIR}/production-values.yaml" rendered missing=0 domain
   rendered="$(helm template "$RELEASE_NAME" "$CHART_DIR" -n "$NAMESPACE" -f "$values")"
   [[ "$(yq -r "select(.kind == \"ServiceAccount\" and .metadata.name == \"${RELEASE_NAME}-migrate\") | .metadata.annotations[\"helm.sh/hook-delete-policy\"]" <<<"$rendered")" == "before-hook-creation" ]] \
     || { red "  the hook ServiceAccount's delete policy is not before-hook-creation alone: a failed hook would delete it under a running Job"; missing=1; }

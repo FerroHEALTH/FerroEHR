@@ -132,7 +132,12 @@ How to move a running deployment to a new release, and how long a release is sup
   an old one leaves no note of an ended access. The database holds records already, so the
   server asks for a word before it starts: `ferroehr recovery accept-gap --apply --operator
   NAME`. For a backup from before that moment the journal says from when to when it knows
-  nothing, so make a new backup right after it.
+  nothing, so make a new backup right after it. From then on the database knows that a
+  journal is kept, and the server does not start without `[recovery]`.
+
+  The Helm overlay `values-production.yaml` does not decide this for you: the chart renders under
+  `production` once your values name `recovery.journalExistingClaim`, or `withdrawals_not_kept`
+  in `config.deployment.accepts`.
 - **A bulk delete names its EHRs, or none.** `DELETE {base}/admin/ehr/all` answers `400`
   to a blank entry in `ehr_id`, a trailing comma included, and to any other query
   parameter. Leave `ehr_id` out to delete every EHR.

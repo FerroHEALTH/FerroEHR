@@ -419,6 +419,11 @@ secret VALUE refused outright.
 {{- if not (dig "deployment" "profile" "" $config) -}}
 {{- fail "config.deployment.profile is unset, and the chart has no default: choose the posture this installation runs. `sandbox` must not hold real patient data (the server names every missing separation on every boot); `production` refuses to boot while a separation is missing (start from values-production.yaml). Set it in your values file or with --set config.deployment.profile=sandbox|production." -}}
 {{- end -}}
+{{/* Without a journal nobody is told what a restore brought back, so under `production`
+     that is chosen in the values of the site and never by the chart (#8361). */}}
+{{- if and (eq (dig "deployment" "profile" "" $config) "production") (not .Values.recovery.journalExistingClaim) (not (has "withdrawals_not_kept" (dig "deployment" "accepts" (list) $config))) -}}
+{{- fail "recovery.journalExistingClaim is empty under config.deployment.profile=production: after a restore nobody would know which records were erased, who opted out and whose access ended since the backup. Name a claim on other storage than the database's, with recovery.keyExistingSecret and config.recovery.keep_days, or say in your own values that you go without: add withdrawals_not_kept to config.deployment.accepts." -}}
+{{- end -}}
 {{- $findings := include "ferroehr.secretScan" (dict "node" $config "path" "") | trim -}}
 {{- $lines := list -}}
 {{- range $finding := splitList "\n" $findings -}}
