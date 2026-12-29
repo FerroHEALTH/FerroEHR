@@ -5,6 +5,11 @@
 //! allow: the CDR refuses every save of it until the code is changed or left
 //! out (#8278).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the party of a save is compared as canonical JSON"
+)]
+
 use std::collections::BTreeMap;
 
 use laravel::testing::MakesHttpRequests as _;
@@ -88,7 +93,7 @@ async fn serve(viewer: &Viewer, template: Option<String>) {
         .await;
     let state = format!("{DEMOGRAPHIC}/versioned_party/{ROLE}/version/{ROLE}::example.cdr::3");
     viewer
-        .serve_state(&state, VersionLifecycleState::Complete)
+        .serve_version(&state, VersionLifecycleState::Complete, &role())
         .await;
     if let Some(template) = template {
         Mock::given(method("GET"))

@@ -21,7 +21,6 @@ use openehr_rm::v1_2::common::generic::party_proxy::PartyProxy;
 use openehr_rm::v1_2::data_types::text::dv_text::DvText;
 use openehr_term::codes::VersionLifecycleState;
 use serde::Serialize;
-use serde_json::json;
 use wiremock::matchers::{header, method, path, path_regex};
 use wiremock::{Mock, ResponseTemplate};
 
@@ -469,19 +468,18 @@ async fn commits_refused(viewer: &Viewer, status: u16, problem: String) {
 #[tokio::test]
 async fn a_refused_commit_names_its_change() {
     let invalid = |path: &str| {
-        let problem = json!({
-            "type": "https://ferroehr.eu/docs/latest/using-the-api/problems.html#validation-failed",
-            "title": "The content fails validation",
-            "status": 422,
-            "detail": "the content fails validation at 1 path(s)",
-            "errors": [{ "path": path, "detail": "not a value of the template" }],
-        });
-        (422, problem.to_string())
+        let problem = format!(
+            r#"{{"type":"https://ferroehr.eu/docs/latest/using-the-api/problems.html#validation-failed",
+                "title":"The content fails validation","status":422,
+                "detail":"the content fails validation at 1 path(s)",
+                "errors":[{{"path":"{path}","detail":"not a value of the template"}}]}}"#
+        );
+        (422, problem)
     };
-    let unread = json!({
-        "type": "about:blank", "title": "Bad Request", "status": 400,
-        "detail": "versions[1]: missing field `lower_unbounded`",
-    });
+    let unread = String::from(
+        r#"{"type":"about:blank","title":"Bad Request","status":400,
+            "detail":"versions[1]: missing field `lower_unbounded`"}"#,
+    );
     let height = untouched(&stored())
         .into_iter()
         .find_map(|(key, text)| (text == "[ft_i]").then_some(key))
@@ -500,7 +498,7 @@ async fn a_refused_commit_names_its_change() {
             "unplaced",
         ),
         (
-            (400, unread.to_string()),
+            (400, unread),
             vec![creation("37.5"), status()],
             String::from("changes.1.refused"),
             "unplaced",
