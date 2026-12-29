@@ -66,6 +66,16 @@ is written, and an expanded read of an already-offloaded record is refused `500`
 read **without** `expand_multimedia` still answers `200`; it never touches the
 store.
 
+## A blob deleted beside a commit
+
+A blob is stored once, so two patients can have the same one. When the erasure
+of one of them deletes it while a commit for the other is under way, that commit
+is refused with `503` and nothing of it is stored. Send the request again with
+the content in it: the blob is uploaded again and the version is stored with it.
+A commit that ended first keeps the blob. The server keeps the digest of a
+deleted blob for this, in the table `blob_collected`, and removes the ones older
+than a day at the next deletion.
+
 ## Blobs nothing references
 
 A commit uploads its blobs before it writes the version that references
@@ -95,6 +105,32 @@ or a reference read that fails deletes nothing, and a failed delete leaves
 the earlier deletes done, so a second run finishes the rest. Run it from a
 scheduled job, for example a Kubernetes `CronJob` with the server's image
 and configuration.
+
+## Find versions whose blob is gone
+
+`ferroehr db sweep-blobs` compares the other way round too. It prints each stored
+version that names a blob the bucket does not hold, with its EHR, its version id and
+the place in the document, and ends with exit status `3`. It changes nothing about
+them. The list goes to your terminal and to no log: it names records. Run it without
+`--apply` to look only.
+
+```text
+images that stored versions name and the bucket does not hold:
+  EHR 7d44b88c-4199-4bad-97dc-d78268e01398, version 0826851c-c4c2-4d61-92b9-410fb8275ff0::cdr.example.com::1, /content[openEHR-EHR-OBSERVATION.imaging_exam_result.v1]/data/items[at0005]/value: 9f86d081…
+```
+
+FerroEHR up to v6.0.0-rc19 could cause this: the erasure of one patient deleted a blob
+that a commit for another patient was reusing at that moment. A blob that somebody
+deleted in the bucket shows up in the same way. To repair it:
+
+- **From the sender.** The system that sent the image often still has it. Have it send
+  the document again as a new version. The bytes are stored under the same key, so
+  every version that names the blob has it again.
+- **From a backup of the bucket.** Copy the object back under the key the list ends
+  with. Copy only the keys the list names, because a backup also holds the images of
+  patients you erased since.
+
+If neither has it, tell the author of the document that its image is lost.
 
 ## Turning it back off
 

@@ -18,9 +18,14 @@
 //! nodes they describe, and the `blob_ref` foreign key into `version` carries
 //! them across the archival tier move and removes them with the version, so
 //! nothing else maintains them.
+//!
+//! A row naming a blob the collector has deleted is refused by the trigger
+//! `blob_ref_holds` until the blob is uploaded again ([`collect`], #8703).
 
-use sqlx::PgConnection;
+use sqlx::{PgConnection, PgPool};
+use uuid::Uuid;
 
+use crate::db::acquire::acquire;
 use crate::ids::VoId;
 use crate::storage::error::StorageError;
 
@@ -52,11 +57,65 @@ pub async fn record_uris(
     insert(tx, &vo_ids, &sys_versions, &uris).await
 }
 
+/// The notes on those of `uris` that were deleted from the object store.
+///
+/// Read before an upload; [`uploaded`] lifts them after it, and no later one.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn collected(pool: &PgPool, uris: &[String]) -> Result<Vec<Uuid>, StorageError> {
+    Ok(
+        sqlx::query_scalar("SELECT id FROM blob_collected WHERE gone AND uri = ANY($1)")
+            .bind(uris)
+            .fetch_all(&mut *acquire(pool).await?)
+            .await?,
+    )
+}
+
+/// Lifts `notes`, whose blobs the object store holds again.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn uploaded(pool: &PgPool, notes: &[Uuid]) -> Result<(), StorageError> {
+    if !notes.is_empty() {
+        sqlx::query("DELETE FROM blob_collected WHERE id = ANY($1)")
+            .bind(notes)
+            .execute(&mut *acquire(pool).await?)
+            .await?;
+    }
+    Ok(())
+}
+
+/// Notes the blob `uri` as collected in one domain, once no commit naming it is
+/// under way; `None` while a version of the domain names it, or another
+/// collection of it runs.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn collect(pool: &PgPool, uri: &str) -> Result<Option<Uuid>, StorageError> {
+    Ok(sqlx::query_scalar("SELECT collect_blob($1)")
+        .bind(uri)
+        .fetch_one(&mut *acquire(pool).await?)
+        .await?)
+}
+
+/// Records that the object store has deleted the blob of `note`.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn gone(pool: &PgPool, note: Uuid) -> Result<(), StorageError> {
+    sqlx::query("UPDATE blob_collected SET gone = true WHERE id = $1")
+        .bind(note)
+        .execute(&mut *acquire(pool).await?)
+        .await?;
+    Ok(())
+}
+
 /// Insert one `blob_ref` row per index of the three aligned columns, with no
 /// statement when they are empty.
 async fn insert(
     tx: &mut PgConnection,
-    vo_ids: &[uuid::Uuid],
+    vo_ids: &[Uuid],
     sys_versions: &[i32],
     uris: &[&str],
 ) -> Result<(), StorageError> {

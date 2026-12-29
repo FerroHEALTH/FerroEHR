@@ -331,7 +331,9 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   lift of the last mark writes the commits it hid again for every reader,
   `extensions::outbox::lifted`); and
   `blob_ref`, which records that a version references an externalized
-  multimedia blob so collection is an index probe rather than a scan of `node`.
+  multimedia blob so collection is an index probe rather than a scan of `node`,
+  with `blob_collected`, which refuses a version whose blob was deleted beside
+  its commit.
   Each replica holds the addresses `template_ref` registers in memory
   (`service::definition::registered`), refreshed through `LISTEN` on
   `ferroehr_template_ref`, which a registration or a release notifies, so a

@@ -26,6 +26,8 @@ use sqlx::PgConnection;
 
 use crate::error::ServiceError;
 use crate::error::refusal::Missing;
+#[cfg(feature = "multimedia")]
+use crate::extensions::multimedia::sweep;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::storage::{erasure, template_repo, version_repo};
@@ -296,8 +298,11 @@ impl FerroEhrService {
             let Some(key) = engine.store().key_from_uri(uri) else {
                 continue;
             };
-            if let Err(e) = engine.store().delete(&key).await {
-                tracing::warn!(blob = %key, error = %e, "multimedia blob GC delete failed");
+            let pools = (&self.pool, &self.demographic_pool);
+            // NOTE: #8703, a commit under way can name the blob by now, so each is asked for again.
+            if let Err(e) = sweep::delete_unreferenced(engine.store(), pools, &key).await {
+                let error: &(dyn std::error::Error + 'static) = &e;
+                tracing::warn!(blob = %key, error, "multimedia blob GC delete failed");
             }
         }
     }

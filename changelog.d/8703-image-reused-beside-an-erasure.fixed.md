@@ -1,0 +1,2 @@
+- The erasure of one patient no longer takes an image away from another patient whose document was being committed at that moment. That commit is refused with `503`, nothing of it is stored, and it is stored with its image when it is sent again.
+- `ferroehr db sweep-blobs` also names each stored version whose image the object store does not hold, and ends with exit status `3` when there is one. It changes nothing about them.

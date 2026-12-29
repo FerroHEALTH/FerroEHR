@@ -45,12 +45,32 @@ pub enum DbCmd {
     /// Without `--apply` it deletes nothing and prints what it would delete.
     /// It can run while servers serve: a blob younger than the grace period is
     /// always kept.
+    ///
+    /// It also prints each stored version that names a blob the store does not
+    /// hold, changes nothing about it, and exits 3 when there is one.
     SweepBlobs {
         /// Delete the orphans instead of listing them.
         #[arg(long)]
         apply: bool,
     },
 }
+
+/// Stored versions name images the object store does not hold (#8703), which ends the
+/// command with a status of its own.
+#[derive(Debug)]
+pub struct MissingImages(pub(crate) usize);
+
+impl std::fmt::Display for MissingImages {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} place(s) in stored versions name an image that the object store does not hold",
+            self.0
+        )
+    }
+}
+
+impl std::error::Error for MissingImages {}
 
 /// `ferroehr db migrate` / `verify` / `erase`, the out-of-band schema steps.
 ///
@@ -227,7 +247,20 @@ async fn sweep_blobs(config: &ferroehr::config::FerroEhrConfig, apply: bool) -> 
             println!("to delete them, run: ferroehr db sweep-blobs --apply");
         }
     }
-    Ok(())
+    if report.missing.is_empty() {
+        return Ok(());
+    }
+    println!("images that stored versions name and the bucket does not hold:");
+    for gone in &report.missing {
+        let record = gone
+            .ehr_id
+            .map_or_else(|| "a party".to_owned(), |ehr_id| format!("EHR {ehr_id}"));
+        println!(
+            "  {record}, version {}, {}: {}",
+            gone.version_uid, gone.path, gone.key
+        );
+    }
+    Err(MissingImages(report.missing.len()).into())
 }
 
 /// A build without the `multimedia` feature stores no blob to sweep.

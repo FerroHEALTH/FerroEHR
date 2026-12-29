@@ -220,6 +220,8 @@ Delete every multimedia blob no stored version references and that is older than
 
 Without `--apply` it deletes nothing and prints what it would delete. It can run while servers serve: a blob younger than the grace period is always kept.
 
+It also prints each stored version that names a blob the store does not hold, changes nothing about it, and exits 3 when there is one.
+
 Usage: ferroehr db sweep-blobs [OPTIONS]
 
 Options:

@@ -25,8 +25,8 @@ use super::{
 use crate::error::ServiceError;
 use crate::ids::VoId;
 use crate::service::FerroEhrService;
-use crate::storage::dump_repo;
 use crate::storage::dump_repo::VersionRecord;
+use crate::storage::{blob_ref, dump_repo};
 
 /// How many bytes of an archived blob go to the store per write.
 const IMPORT_CHUNK: usize = 1024 * 1024;
@@ -236,6 +236,16 @@ impl FerroEhrService {
                  externalization is not enabled on this server",
             ));
         };
+        let uris: Vec<String> = blobs
+            .iter()
+            .filter_map(|name| name.parse().ok())
+            .map(|key: BlobKey| engine.store().uri_for(&key))
+            .collect();
+        let pools = [&self.pool, &self.demographic_pool];
+        let mut collected = Vec::new();
+        for pool in pools {
+            collected.push(blob_ref::collected(pool, &uris).await?);
+        }
         for name in blobs {
             let entry = format!("{BLOB_PREFIX}{name}");
             let key: BlobKey = name
@@ -253,6 +263,9 @@ impl FerroEhrService {
                 }
                 Err(e) => return Err(ServiceError::internal("import a multimedia blob", e)),
             }
+        }
+        for (pool, notes) in pools.into_iter().zip(&collected) {
+            blob_ref::uploaded(pool, notes).await?;
         }
         Ok(())
     }

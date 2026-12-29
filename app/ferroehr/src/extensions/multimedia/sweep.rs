@@ -12,6 +12,9 @@
 //! bytes already stored renews a blob older than half the grace period, so a
 //! commit that deduplicates onto an old blob never loses it to the sweep. No
 //! openEHR spec governs blob storage: our own design.
+//!
+//! [`delete_unreferenced`] is the one way a blob of a store in use is deleted,
+//! by the sweep and after an erasure (#8703).
 
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -19,9 +22,10 @@ use std::time::Duration;
 use ferroehr_ext::multimedia::blob::{BlobError, BlobKey, BlobStore, older_than};
 use sqlx::PgPool;
 
+use super::missing::{MissingBlob, missing_in};
 use crate::db::domain::DomainPools;
-use crate::storage::erasure;
 use crate::storage::error::StorageError;
+use crate::storage::{blob_ref, erasure};
 
 /// How many URIs one reference query asks about.
 const REFERENCE_BATCH: usize = 1000;
@@ -50,8 +54,40 @@ pub struct SweepReport {
     pub referenced: usize,
     /// The unreferenced blobs past the grace period, sorted.
     pub orphans: Vec<BlobKey>,
-    /// How many of `orphans` the sweep deleted; zero on a dry run.
+    /// How many of `orphans` the sweep deleted, less than all when a commit names one
+    /// by then; zero on a dry run.
     pub deleted: usize,
+    /// The stored versions that name a blob the store does not hold, which a sweep
+    /// leaves as they are (#8703).
+    pub missing: Vec<MissingBlob>,
+}
+
+/// Deletes the blob `key` unless a version of either domain names it, and answers
+/// whether it did.
+///
+/// Each domain notes the blob as collected before the store is asked, so a commit
+/// that names it either stands already, and the blob is kept, or is refused.
+///
+/// # Errors
+/// [`SweepError`] when a domain cannot be asked or the store fails; a delete whose
+/// end is unknown leaves the notes, which hold for ten minutes.
+pub async fn delete_unreferenced(
+    store: &BlobStore,
+    (clinical, party): (&PgPool, &PgPool),
+    key: &BlobKey,
+) -> Result<bool, SweepError> {
+    let uri = store.uri_for(key);
+    let Some(noted) = blob_ref::collect(clinical, &uri).await? else {
+        return Ok(false);
+    };
+    let Some(noted_in_party) = blob_ref::collect(party, &uri).await? else {
+        blob_ref::uploaded(clinical, &[noted]).await?;
+        return Ok(false);
+    };
+    store.delete(key).await?;
+    blob_ref::gone(clinical, noted).await?;
+    blob_ref::gone(party, noted_in_party).await?;
+    Ok(true)
 }
 
 /// One sweep over a store and the two domains whose versions reference it.
@@ -85,6 +121,12 @@ impl Sweep {
             listed: listing.len(),
             ..SweepReport::default()
         };
+        let held: BTreeSet<BlobKey> = listing.iter().map(|(key, _)| *key).collect();
+        for pool in [&self.clinical, &self.party] {
+            report
+                .missing
+                .extend(missing_in(&self.store, pool, &held).await?);
+        }
         let mut aged = Vec::new();
         for (key, written) in listing {
             // NOTE: a backend with no write time cannot prove an upload finished; only a zero grace takes it.
@@ -118,14 +160,17 @@ impl Sweep {
     pub async fn run(&self) -> Result<SweepReport, SweepError> {
         let mut report = self.plan().await?;
         for key in &report.orphans {
-            self.store.delete(key).await?;
-            report.deleted += 1;
+            let pools = (&self.clinical, &self.party);
+            if delete_unreferenced(&self.store, pools, key).await? {
+                report.deleted += 1;
+            }
         }
         tracing::info!(
             listed = report.listed,
             referenced = report.referenced,
             too_young = report.too_young,
             deleted = report.deleted,
+            missing = report.missing.len(),
             "multimedia orphan sweep"
         );
         Ok(report)
