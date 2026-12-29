@@ -14,12 +14,12 @@
 use http::StatusCode;
 use serde_json::{Value, json};
 
-use crate::access_evaluator_http::{directive, naming, refusal};
+use crate::access_evaluator_http::{directive, naming};
 use crate::access_log_reads_http::{BASIC_CHILD, BASIC_PARENT, Fixture, entries, get, root};
 use crate::basic_person_records_http::{
     delay_register, inserted, log, object, only, prepared, summary,
 };
-use crate::basic_person_scopes_http::{asked, sent, set_access};
+use crate::basic_person_scopes_http::{asked, assert_refused, sent, set_access};
 use crate::commit_set_rules_http::{audit, creation};
 use crate::common::{self, BASE, EXT};
 
@@ -299,9 +299,8 @@ async fn a_refused_release_is_recorded_by_the_composition() {
         fx.ehr
     );
     let empty = ("application/json", String::new());
-    let (status, body) = sent(&fx, ("POST", &release), "dr", None, empty).await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
-    assert_eq!(refusal(&body).0, json!("refused-consent-denied"), "{body}");
+    let answer = sent(&fx, ("POST", &release), "dr", None, empty).await;
+    assert_refused(&answer, "refused-consent-denied", "the release");
 
     // The commit, the hold and the refused release.
     let acts = controllers(&fx, &vo, 3).await;
