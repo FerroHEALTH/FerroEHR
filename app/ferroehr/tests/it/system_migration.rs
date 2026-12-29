@@ -87,7 +87,7 @@ async fn composition_extract(
         .export_ehr_extracts(spec, &Unscoped)
         .await
         .expect("the composition export");
-    openehr_its::json::from_canonical_value(&exported).expect("an EXTRACT")
+    openehr_its::json::from_canonical_value::<Extract>(&exported).expect("an EXTRACT")
 }
 
 /// `extract` as the legacy system sends it: FerroEHR's own export rewrites
@@ -111,7 +111,7 @@ fn from_legacy(extract: &Extract) -> Extract {
             }
         }
     }
-    openehr_its::json::from_canonical_value(&value).expect("an EXTRACT")
+    openehr_its::json::from_canonical_value::<Extract>(&value).expect("an EXTRACT")
 }
 
 /// Asserts a `403`.

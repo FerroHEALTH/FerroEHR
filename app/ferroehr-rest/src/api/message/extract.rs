@@ -577,22 +577,23 @@ fn read_extract(parts: &RequestParts) -> Result<Received, RestError> {
         Ok(extract) => return Ok(extract.into()),
         Err(refused) => refused,
     };
-    let received = if negotiate::content_type_format(h) == Some(WireFormat::CanonicalJson) {
-        let read = negotiate::decode::refuse_repeated_names(body)
-            .and_then(|()| negotiate::decode::json_value(h, body));
-        match read {
-            Ok(value) => value,
-            Err(_) => return Err(refused.into()),
-        }
-    } else {
-        let released = negotiate::decode::rm_value::<
-            openehr_rm::v1_1::ehr_extract::common::extract::Extract,
-        >(h, body);
-        match released {
-            Ok(released) => openehr_its::json::to_canonical_value(&released),
-            Err(_) => return Err(refused.into()),
-        }
-    };
+    let received =
+        if negotiate::content_type_format(h) == Some(negotiate::WireFormat::CanonicalJson) {
+            let read = negotiate::decode::refuse_repeated_names(body)
+                .and_then(|()| negotiate::decode::json_value(h, body));
+            match read {
+                Ok(value) => value,
+                Err(_) => return Err(refused.into()),
+            }
+        } else {
+            let released = negotiate::decode::rm_value::<
+                openehr_rm::v1_1::ehr_extract::common::extract::Extract,
+            >(h, body);
+            match released {
+                Ok(released) => openehr_its::json::to_canonical_value(&released),
+                Err(_) => return Err(refused.into()),
+            }
+        };
     Received::with_released(received).ok_or_else(|| refused.into())
 }
 

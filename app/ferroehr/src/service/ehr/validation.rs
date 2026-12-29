@@ -380,9 +380,7 @@ pub(in crate::service) fn validate_rm_invariants_for_commit(
 ///
 /// # Errors
 /// [`ServiceError::ValidationFailed`] carrying every message at its path.
-pub(in crate::service) fn rm_verdict(
-    messages: Vec<openehr_sdt::rm_instance::ValidationMessage>,
-) -> Result<(), ServiceError> {
+pub(in crate::service) fn rm_verdict(messages: Vec<ValidationMessage>) -> Result<(), ServiceError> {
     if messages.is_empty() {
         return Ok(());
     }
