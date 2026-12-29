@@ -10,8 +10,8 @@
 //! of the server beside them count for nothing (#7302). No openEHR spec
 //! governs the statements of a request: our own design.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use http::StatusCode;
 use serde_json::json;
@@ -20,6 +20,7 @@ use tracing_subscriber::layer::{Context, SubscriberExt as _};
 use tracing_subscriber::registry::LookupSpan;
 
 use ferroehr::db::pool::SESSION_SETUP_SPAN;
+use ferroehr::policy_register::listen::Listened;
 
 use crate::common::{self, BASE};
 use crate::hospital::world::{
@@ -33,19 +34,74 @@ const CENSUS: usize = 30;
 const REQUESTS: i64 = 5;
 
 /// Counts the statements sent inside a [`super::REQUEST_SPAN`] span and
-/// outside a connection's session setup, and the rows they returned or
-/// changed.
+/// outside a connection's session setup, each by its text, which holds a
+/// parameter in the place of every value, and the rows they returned or changed.
 #[derive(Clone, Default)]
-struct Sent(Arc<AtomicU64>, Arc<AtomicU64>);
+struct Sent(Arc<Mutex<Counts>>);
 
-/// The rows one `sqlx::query` event reports, returned and changed.
+/// What [`Sent`] counts.
+#[derive(Clone, Default)]
+struct Counts {
+    /// The calls of each statement.
+    calls: BTreeMap<String, u64>,
+    /// The rows of all of them.
+    rows: u64,
+}
+
+impl Counts {
+    /// What was counted since `before`.
+    fn since(mut self, before: &Self) -> Self {
+        for (statement, calls) in &before.calls {
+            if let Some(now) = self.calls.get_mut(statement) {
+                *now -= calls;
+            }
+        }
+        self.calls.retain(|_, calls| *calls > 0);
+        self.rows -= before.rows;
+        self
+    }
+
+    /// The calls of every statement together.
+    fn total(&self) -> u64 {
+        self.calls.values().sum()
+    }
+
+    /// The statements `other` called another number of times, with both numbers.
+    fn differs(&self, other: &Self) -> Vec<(String, u64, u64)> {
+        let called = |counts: &Self, statement: &str| {
+            counts.calls.get(statement).copied().unwrap_or_default()
+        };
+        let mut statements: Vec<&String> = self.calls.keys().chain(other.calls.keys()).collect();
+        statements.sort();
+        statements.dedup();
+        statements
+            .into_iter()
+            .map(|statement| {
+                (
+                    statement.clone(),
+                    called(self, statement),
+                    called(other, statement),
+                )
+            })
+            .filter(|(_, before, after)| before != after)
+            .collect()
+    }
+}
+
+/// The rows one `sqlx::query` event reports, returned and changed, and its statement.
 #[derive(Default)]
-struct Rows(u64);
+struct Rows(u64, String);
 
 impl tracing::field::Visit for Rows {
     fn record_u64(&mut self, field: &tracing::field::Field, value: u64) {
         if matches!(field.name(), "rows_returned" | "rows_affected") {
             self.0 += value;
+        }
+    }
+
+    fn record_str(&mut self, field: &tracing::field::Field, value: &str) {
+        if matches!(field.name(), "summary" | "db.statement") && value.len() > self.1.len() {
+            value.clone_into(&mut self.1);
         }
     }
 
@@ -67,26 +123,29 @@ where
         if names.contains(&super::REQUEST_SPAN) && !names.contains(&SESSION_SETUP_SPAN) {
             let mut rows = Rows::default();
             event.record(&mut rows);
-            self.0.fetch_add(1, Ordering::Relaxed);
-            self.1.fetch_add(rows.0, Ordering::Relaxed);
+            let mut counts = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            *counts.calls.entry(rows.1).or_default() += 1;
+            counts.rows += rows.0;
         }
     }
 }
 
 impl Sent {
     /// The statements and the rows counted so far.
-    fn now(&self) -> (u64, u64) {
-        (
-            self.0.load(Ordering::Relaxed),
-            self.1.load(Ordering::Relaxed),
-        )
+    fn now(&self) -> Counts {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 }
 
 /// Dr Jansen's query of every `PARTY_RELATIONSHIP`, declaring treatment:
 /// the statements and the rows of [`REQUESTS`] of them, after one more
-/// sent outside the count.
-async fn measured(world: &World, sent: &Sent) -> (u64, u64) {
+/// sent outside the count. The changes the writes before it announced have
+/// reached the server's copies when that one is sent, so what they made stale
+/// is read again there and in no counted request (#8676).
+async fn measured(world: &World, barrier: &Listened, sent: &Sent) -> Counts {
     let body = json!({ "q": "SELECT r/uid/value FROM PARTY_RELATIONSHIP r" }).to_string();
     let body = &body;
     let query = |counted: bool| async move {
@@ -107,15 +166,15 @@ async fn measured(world: &World, sent: &Sent) -> (u64, u64) {
             request.await
         };
         assert_eq!(status, StatusCode::OK, "{answer}");
-        super::drained(&world.pool).await;
+        super::settled(&world.pool, barrier, &world.svc).await;
     };
+    super::settled(&world.pool, barrier, &world.svc).await;
     query(false).await;
     let before = sent.now();
     for _ in 0..REQUESTS {
         query(true).await;
     }
-    let after = sent.now();
-    (after.0 - before.0, after.1 - before.1)
+    sent.now().since(&before)
 }
 
 /// Puts [`CENSUS`] new patients, each with an EHR, in the psychiatry team's
@@ -172,15 +231,19 @@ async fn a_care_relationship_query_costs_what_the_caller_reads_not_the_census() 
     let _guard =
         tracing::subscriber::set_default(tracing_subscriber::registry().with(sent.clone()));
     let world = Box::pin(crate::hospital::build::world()).await;
-    super::listening(&world.db, &world.svc).await;
-    let (small_calls, small_rows) = measured(&world, &sent).await;
+    let barrier = super::listening_at(world.db.url(), &world.svc).await;
+    let small = measured(&world, &barrier, &sent).await;
     census(&world).await;
-    let (large_calls, large_rows) = measured(&world, &sent).await;
+    let large = measured(&world, &barrier, &sent).await;
+    let (small_calls, large_calls) = (small.total(), large.total());
+    let (small_rows, large_rows) = (small.rows, large.rows);
     assert!(small_calls > 0, "the requests' statements are counted");
     assert_eq!(
-        large_calls, small_calls,
+        large_calls,
+        small_calls,
         "the statements grew with the census: {small_calls} at the start, {large_calls} after \
-         {CENSUS} more subjects in care"
+         {CENSUS} more subjects in care; each as (statement, before, after): {:#?}",
+        small.differs(&large)
     );
     assert_eq!(
         large_rows, small_rows,
