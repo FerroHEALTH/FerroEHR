@@ -144,6 +144,20 @@ fn a_received_text_with_a_control_character_is_refused() {
         assert!(matches!(err, ServiceError::BadRequest(_)), "{err:?}");
         assert!(err.message().contains(named), "{}", err.message());
     }
+    for at in ["/commit_audit/change_type", "/lifecycle_state"] {
+        for bad in ["a\0b", "a\u{1}b"] {
+            let mut ov = original_version(None);
+            let code = ov.pointer_mut(&format!("{at}/defining_code"));
+            code.expect("the code")["preferred_term"] = json!(bad);
+            let err = parse_imported_version(&ov).expect_err("a control character");
+            assert!(matches!(err, ServiceError::BadRequest(_)), "{err:?}");
+            assert!(
+                err.message().contains("preferred_term"),
+                "{}",
+                err.message()
+            );
+        }
+    }
 }
 
 /// A malformed `other_input_version_uids` entry refuses the version, the

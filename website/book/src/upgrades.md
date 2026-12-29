@@ -122,6 +122,20 @@ How to move a running deployment to a new release, and how long a release is sup
   transaction, and logs how many. A start that stops part way goes on at the next
   one. In a rolling upgrade, load no archive through an old replica once the first
   new one has started: no later start looks for those records.
+- **A change type and a lifecycle state keep every attribute from the release after
+  v6.0.0-rc19 on.** The `language`, `encoding`, `formatting`, `hyperlink`, `mappings` and
+  `preferred_term` a sender states beside the code and the text are served as they were
+  sent. They were dropped, and a commit with `mappings` was refused. An attribute that
+  breaks its own rule, such as a `language` that is none, is now a `422`, and so is a
+  control character in any of them. A terminology id that names a release, such as
+  `openehr(3.1.0)`, is kept too: a query on `.../defining_code/terminology_id/value`
+  answers it, where it always answered `openehr`. For the versions already stored they are gone.
+  The clinical migration `0039` and the party migration `0036` add an empty column to the
+  versions and an empty table beside the commit audits each, and rewrite no row. Move all
+  replicas together: an older one serves such a version without the attributes, and with
+  signing on it cannot verify it. Once the first new one has started, erase nothing and
+  load no archive through an older one: an erasure there leaves the row with those
+  attributes behind, and a load there drops them.
 - **The text beside a change type and a lifecycle state is kept from the release
   after v6.0.0-rc18 on.** A commit that said "aanmaak" beside `249` was answered
   with "creation". New commits are served as they were sent. For the versions
