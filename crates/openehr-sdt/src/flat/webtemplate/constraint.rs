@@ -116,6 +116,22 @@ pub struct WebTemplateClosedAttribute {
     pub slots: Vec<WebTemplateArchetypeSlot>,
 }
 
+impl WebTemplateClosedAttribute {
+    /// Whether an open slot of the attribute takes an instance of the archetype
+    /// `id`, which the attribute constrains by name or by identity too.
+    pub(crate) fn slot_takes(&self, id: &str) -> bool {
+        // A slot is filled by an archetype, whose id has dashes and an at-code none.
+        id.contains('-')
+            && self
+                .allowed_ids
+                .iter()
+                .zip(&self.allowed_rm_types)
+                .any(|(own, rm_type)| {
+                    own == id && self.slots.iter().any(|slot| slot.admits(rm_type, id))
+                })
+    }
+}
+
 /// The objects a container attribute constrains at one archetype path.
 ///
 /// Each object keeps its own occurrences (AOM 1.4

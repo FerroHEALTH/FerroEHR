@@ -310,13 +310,17 @@ fn is_whole<'a, I: Instance<'a>>(node: &WebTemplateNode, rm: I, out: &SimNode) -
 fn name_fallback(node: &WebTemplateNode) -> Cow<'_, rmpath::NameFallback> {
     match &node.walk {
         Some(plan) => Cow::Borrowed(&plan.name_fallback),
-        None => Cow::Owned(rmpath::name_fallback_from_paths(
-            &node.aql_path,
-            node.children
-                .iter()
-                .map(|c| c.aql_path.as_str())
-                .chain(node.shared_ids.iter().map(|object| object.path.as_str())),
-        )),
+        None => {
+            let mut table = rmpath::name_fallback_from_paths(
+                &node.aql_path,
+                node.children
+                    .iter()
+                    .map(|c| c.aql_path.as_str())
+                    .chain(node.shared_ids.iter().map(|object| object.path.as_str())),
+            );
+            rmpath::beside_slots(&mut table, &node.closed_attributes);
+            Cow::Owned(table)
+        }
     }
 }
 

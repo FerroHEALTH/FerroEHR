@@ -24,7 +24,7 @@ use openehr_rm::v1_2::paths::{PathSegment, Predicate, RmPath};
 use serde_json::Value;
 
 use crate::flat::rmpath::{
-    NameFallback, claimed_names, fallback_allowed, name_fallback_from_segments,
+    self, NameFallback, claimed_names, fallback_allowed, name_fallback_from_segments,
 };
 use crate::flat::webtemplate::model::WebTemplate;
 
@@ -195,6 +195,7 @@ impl Navigator {
     #[must_use]
     pub fn new(template: &WebTemplate) -> Self {
         let mut tails: BTreeMap<String, Vec<Vec<PathSegment>>> = BTreeMap::new();
+        let mut closed = Vec::new();
         let mut stack = vec![&template.tree];
         while let Some(node) = stack.pop() {
             register(&node.aql_path, &mut tails);
@@ -202,6 +203,7 @@ impl Navigator {
             for object in &node.shared_ids {
                 register(&object.path, &mut tails);
             }
+            closed.extend(&node.closed_attributes);
             stack.extend(node.children.iter().chain(&node.alternatives));
         }
         let claimed = tails
@@ -209,13 +211,20 @@ impl Navigator {
             .map(|(parent, paths)| (parent.clone(), claims(paths)))
             .filter(|(_, claims)| !claims.is_empty())
             .collect();
-        let fallbacks = tails
+        let mut fallbacks: BTreeMap<_, _> = tails
             .into_iter()
             .map(|(parent, paths)| {
                 let table = name_fallback_from_segments(paths.iter().map(Vec::as_slice));
                 (parent, table)
             })
             .collect();
+        for closed in closed {
+            let mut parent = rmpath::parse(&closed.path);
+            parent.pop();
+            if let Some(table) = fallbacks.get_mut(&render(&parent)) {
+                rmpath::beside_slots(table, [closed]);
+            }
+        }
         Self {
             fallbacks,
             claimed,

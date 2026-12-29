@@ -14,6 +14,7 @@
 )]
 
 use crate::flat::instance::{Instance, select_children};
+use crate::flat::webtemplate::constraint::WebTemplateClosedAttribute;
 use openehr_rm::v1_2::paths::{PathSegment, RmPath};
 
 /// Parse a relative RM path (`/attr[pred]/attr2/…`) into its segments; a parse
@@ -155,6 +156,28 @@ pub(crate) fn name_fallback_from_paths<'a>(
 ) -> NameFallback {
     let parsed: Vec<Vec<PathSegment>> = paths.map(|p| relative(parent_aql, p)).collect();
     name_fallback_from_segments(parsed.iter().map(Vec::as_slice))
+}
+
+/// Leaves no name fallback to an identity of `closed` that an open slot beside
+/// it takes too: an instance under another name may fill the slot (AOM 1.4
+/// `c_attribute.adoc`), and nothing in it says which.
+pub(crate) fn beside_slots<'a>(
+    table: &mut NameFallback,
+    closed: impl IntoIterator<Item = &'a WebTemplateClosedAttribute>,
+) {
+    for closed in closed {
+        let attribute = closed.path.rsplit('/').next().unwrap_or_default();
+        let Some(ids) = table.get_mut(attribute) else {
+            continue;
+        };
+        for id in &closed.allowed_ids {
+            if closed.slot_takes(id)
+                && let Some(name) = ids.get_mut(id)
+            {
+                *name = None;
+            }
+        }
+    }
 }
 
 /// Whether `seg`'s name conjunct is redundant under `table` — the condition
