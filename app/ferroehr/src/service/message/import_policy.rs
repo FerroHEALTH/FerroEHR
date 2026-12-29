@@ -37,7 +37,7 @@ use sqlx::PgConnection;
 
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
-use crate::error::refusal::{Missing, Refusal};
+use crate::error::refusal::Missing;
 use crate::ids::{EhrId, VoId};
 use crate::party_binding::grants::capabilities::Capabilities;
 use crate::party_binding::grants::derive::GrantFacts;
