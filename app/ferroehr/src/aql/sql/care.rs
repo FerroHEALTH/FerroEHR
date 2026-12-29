@@ -18,6 +18,7 @@ use super::expr::{col, iden};
 use crate::access_eval::care_tie::CareNeed;
 use crate::access_eval::condition::care::{Care, CaredEhr, CaredSubject, ProjectedCare};
 use crate::access_eval::condition::{AccessCondition, ConditionGroups};
+use crate::aql::error::SqlError;
 use crate::db::iden::{Ehr, VoHead};
 use crate::storage::access_projection::EhrSubject;
 
@@ -25,6 +26,23 @@ use crate::storage::access_projection::EhrSubject;
 const CARED: &str = "access_cared";
 /// The one column of [`CARED`]: a `jsonb` object keyed by subject id.
 const SUBJECTS: &str = "subjects";
+
+/// Refuses a statement whose condition reads care that the service has not read, where
+/// it would withhold every cared row. No openEHR spec governs it: our own design (#5699).
+///
+/// # Errors
+/// [`SqlError::Unsupported`] for such a statement.
+pub(super) fn refuse_unread(condition: &AccessCondition) -> Result<(), SqlError> {
+    let unread = condition
+        .groups()
+        .is_some_and(|groups| groups.cared == Care::Unresolved);
+    if condition.reads_care() && unread {
+        return Err(SqlError::Unsupported(
+            "an access condition whose care the service has not read".to_owned(),
+        ));
+    }
+    Ok(())
+}
 
 /// The CTE of the care census a statement binds, when its condition reads one.
 pub(super) fn census_table(condition: &AccessCondition) -> Option<CommonTableExpression> {
