@@ -82,11 +82,19 @@ async fn version(svc: &FerroEhrService, ehr: EhrId, uid: &str) -> Value {
 
 /// The three codes of an `ORIGINAL_VERSION` are the ones [`stated`] states.
 fn assert_whole(original: &Value) {
-    assert_eq!(original["lifecycle_state"], whole("532", "volledig"));
+    assert_eq!(
+        original["lifecycle_state"],
+        whole("532", "volledig"),
+        "the lifecycle state"
+    );
     let audit = &original["commit_audit"];
-    assert_eq!(audit["change_type"], whole("249", "aanmaak"));
+    assert_eq!(audit["change_type"], whole("249", "aanmaak"), "the audit");
     let attestation = &original["attestations"][0];
-    assert_eq!(attestation["change_type"], whole("666", "bekrachtiging"));
+    assert_eq!(
+        attestation["change_type"],
+        whole("666", "bekrachtiging"),
+        "the attestation"
+    );
 }
 
 #[tokio::test]
