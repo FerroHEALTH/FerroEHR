@@ -38,6 +38,8 @@ export type PatientRow = {
     undoneMergeSince: string | null;
     /** The other records of the same patient the user may read, newest first. */
     others: OtherRecord[];
+    /** Whether one that is archived or not queryable is not among them. */
+    othersUntold: boolean;
 };
 
 /** Another record of the same patient (`cdr::record_subject::OtherRecord`). */

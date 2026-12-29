@@ -184,6 +184,7 @@ const shell = {
         others: 'This patient has another record',
         othersLine: 'These pages show this record alone.',
         othersEmpty: 'The other record may hold some.',
+        othersUntold: 'Another record of this patient is not named here if it is archived or not queryable.',
         openOther: 'Open the record of {date} ({ehr}…)',
         undoneMerge: "This record was joined with another patient's until {since}",
         undoneMergeLine:

@@ -3,7 +3,8 @@
 
 import { expect, test } from '@playwright/test';
 
-import { TWIN_EHRS } from '../apart';
+import { PSEUDONYM_EHR, TWIN_EHRS } from '../apart';
+import { ARCHIVED_UNLISTED_EHR } from '../archived';
 import { capture } from '../capture';
 
 const [NEWER, OLDER] = TWIN_EHRS;
@@ -29,6 +30,19 @@ test('every page of a record says that the patient has another one, and opens it
     await page.getByRole('link', { name: 'Open the record of 3 Nov 2026 (6a0f3c81…)' }).click();
     await expect(page).toHaveURL(new RegExp(`/patients/${NEWER}$`));
     await expect(page.getByRole('link', { name: 'Open the record of 21 May 2024 (b7e4d215…)' })).toBeVisible();
+});
+
+test('an archived other record is named where the CDR tells of it, and the page says so where it does not', async ({
+    page,
+}) => {
+    const untold = page.getByText('is not named here if it is archived');
+    await page.goto(`/patients/${PSEUDONYM_EHR}`);
+    await expect(page.getByText('This patient has another record')).toBeVisible();
+    await expect(untold).toHaveCount(0);
+    await capture(page, 'other-record-archived');
+    await page.getByRole('link', { name: /^Open the record of 3 Mar 2019/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/patients/${ARCHIVED_UNLISTED_EHR}$`));
+    await expect(untold).toBeVisible();
 });
 
 test('each list says that a change made here may be missing from it', async ({ page }) => {

@@ -9,8 +9,8 @@
 //! read with AQL as the patient list reads them. A header of the status says what
 //! holds of the whole record: since when it is archived, and since when a merge of
 //! its patient is undone while nobody has decided whose its documents are. A person
-//! can have another record, as after a merge, which a third read finds by the
-//! references the `PERSON` holds. The CDR writes each read to its access log.
+//! can have another record, as after a merge, which a third read finds
+//! ([`Cdr::others_of`]). The CDR writes each read to its access log.
 //!
 //! An administrator also opens pages of a record they
 //! may not read, its legal marks and its access log among them. Of such a
@@ -28,7 +28,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::cdr::marks::{Register, Restrictions};
-use crate::cdr::patients::{NameUnknown, PartySelf};
+use crate::cdr::patients::{NameUnknown, PartySelf, Subject};
 use crate::cdr::{Cdr, CdrError, Credential, decode};
 
 /// The header in which the CDR says what holds of the whole record, its own
@@ -81,6 +81,9 @@ pub struct RecordSubject {
     pub undone_merge_since: Option<String>,
     /// The other records of the same person the user may read, newest first.
     pub others: Vec<OtherRecord>,
+    /// Whether another record of the person that is archived or not queryable
+    /// is left out of `others` without a word of the CDR.
+    pub others_untold: bool,
 }
 
 /// Another record of the person a record is about.
@@ -128,15 +131,20 @@ impl Cdr {
         let Some((about, person)) = self.whom(credential, ehr_id).await? else {
             return Ok(None);
         };
-        let others = match &person {
-            Some(person) => self.others_of(credential, ehr_id, person).await?,
-            None => Vec::new(),
+        let (others, others_untold) = match &person {
+            Some((person, subject)) => self.others_of(credential, ehr_id, person, subject).await?,
+            None => (Vec::new(), false),
         };
-        Ok(Some(RecordSubject { others, ..about }))
+        Ok(Some(RecordSubject {
+            others,
+            others_untold,
+            ..about
+        }))
     }
 
     /// Reads whom the EHR `ehr_id` is about and nothing of their other records,
-    /// with the `PERSON` that says so, `None` as [`Cdr::record`].
+    /// with the `PERSON` that says so and the subject that names it, `None` as
+    /// [`Cdr::record`].
     ///
     /// # Errors
     /// As [`Cdr::record`].
@@ -144,7 +152,7 @@ impl Cdr {
         &self,
         credential: &Credential,
         ehr_id: Uuid,
-    ) -> Result<Option<(RecordSubject, Option<Party>)>, CdrError> {
+    ) -> Result<Option<(RecordSubject, Option<(Party, Subject)>)>, CdrError> {
         let request = Request::new(Method::GET, format!("/ehr/{ehr_id}/ehr_status"));
         let answer = match self
             .answer(&self.api, request, credential, StatusCode::OK)

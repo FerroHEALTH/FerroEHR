@@ -185,6 +185,8 @@ const shell: ShellWords = {
         others: 'Deze patiënt heeft nog een dossier',
         othersLine: 'Deze pagina’s tonen alleen dit dossier.',
         othersEmpty: 'Het andere dossier kan er wel bevatten.',
+        othersUntold:
+            'Een ander dossier van deze patiënt staat hier niet als het gearchiveerd of niet doorzoekbaar is.',
         openOther: 'Open het dossier van {date} ({ehr}…)',
         undoneMerge: 'Dit dossier was tot {since} samengevoegd met dat van een andere patiënt',
         undoneMergeLine:

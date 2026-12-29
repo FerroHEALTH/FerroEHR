@@ -8,10 +8,12 @@ use std::fmt;
 
 use openehr_its::rest::generated::query::ResultSet;
 use openehr_rm::v1_2::data_types::basic::data_value::DataValue;
+use openehr_rm::v1_2::data_types::text::dv_text::DvText;
 use openehr_rm::v1_2::demographic::party::Party;
 use uuid::Uuid;
 
 use crate::cdr::CdrError;
+use crate::cdr::care_write::ACCESS;
 use crate::cdr::parties::{Parts, elements, identifiers, object_id, parts, text_of};
 use crate::cdr::party_name::legal_name;
 use crate::cdr::patients::Subject;
@@ -21,6 +23,10 @@ use crate::cdr::record_subject::RecordSubject;
 /// The archetype of a patient of the CDR's default definitions, and the
 /// element nodes its details hold the date of birth and the sex at.
 const PATIENT: (&str, &str, &str) = ("openEHR-DEMOGRAPHIC-PERSON.patient.v", "id4", "id5");
+
+/// The code of the draft `openehr_access` terminology that names an element of a
+/// `PERSON` whose identifier is the subject of a record.
+const RECORD_SUBJECT: &str = "record_subject";
 
 /// One record a query answers.
 #[derive(Clone, PartialEq, Eq)]
@@ -118,6 +124,7 @@ impl Persons {
             archived_at: None,
             undone_merge_since: None,
             others: Vec::new(),
+            others_untold: false,
         }
     }
 }
@@ -216,6 +223,28 @@ pub(super) fn references_of(person: &Party) -> BTreeSet<Reference> {
         .into_iter()
         .chain(carried)
         .collect()
+}
+
+/// Whether the CDR links `person` to their records by `subject`, and `subject` is a
+/// pseudonym: an identifier the `PERSON` declares as the subject of a record, whose
+/// id is a UUID.
+pub(super) fn declares(person: &Party, subject: &Subject) -> bool {
+    let named = |name: &DvText| {
+        matches!(name, DvText::DvCodedText(coded)
+            if coded.defining_code.code_string == RECORD_SUBJECT
+                && coded.defining_code.terminology_id.value == ACCESS)
+    };
+    subject.id.parse::<Uuid>().is_ok()
+        && parts(person)
+            .details
+            .into_iter()
+            .flat_map(elements)
+            .any(|element| {
+                named(&element.name)
+                    && matches!(element.value.as_deref(), Some(DataValue::DvIdentifier(held))
+                        if held.id == subject.id
+                            && held.issuer.as_deref() == Some(&*subject.namespace))
+            })
 }
 
 /// Whether `person` was born on the day `born`, as far as its archetype says

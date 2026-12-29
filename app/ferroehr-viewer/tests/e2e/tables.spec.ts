@@ -3,10 +3,26 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
+import { TWIN_EHRS } from './apart';
+import { ARCHIVED_EHR } from './archived';
+import { BRANCHED } from './branched';
+
 const RECORD = '/patients/7d2f9a1c-5b3e-4c8d-9a01-3f6e2b7c4821';
+
+/** The pages whose notes and states say what a list lacks or what still holds, captured in Dutch too. */
+const NOTED: [string, string][] = [
+    ['left-out-summary', `/patients/${TWIN_EHRS[0]}`],
+    ['left-out-medication', `/patients/${TWIN_EHRS[0]}/medication`],
+    ['other-record-compositions', `/patients/${TWIN_EHRS[1]}/compositions`],
+    ['archived-legal-marks', `/patients/${ARCHIVED_EHR}/legal-marks`],
+    ['record-legal-marks', `${RECORD}/legal-marks`],
+    ['record-care', `${RECORD}/care?at=2026-12-18`],
+    ['branch-versions', `${RECORD}/compositions/${BRANCHED}::example.cdr::1.1.1/versions`],
+];
 
 /** Every page that draws a table, by the name its captures take. */
 const PAGES: [string, string][] = [
+    ...NOTED,
     ['patients', '/patients'],
     ['parties', '/parties'],
     ['party', '/parties/1f00aa00-0000-4000-8000-000000000002/relationships'],
@@ -116,6 +132,19 @@ test.describe('tables with real-size content', () => {
         test(`${name} on a phone`, async ({ page }, info) => {
             test.skip(info.project.name !== 'phone', 'the phone is the test');
             await check(page, path, `${name}-phone`);
+        });
+    }
+});
+
+test.describe('in Dutch', () => {
+    test.use({ locale: 'nl-NL' });
+
+    for (const [name, path] of NOTED) {
+        test(`${name} in Dutch`, async ({ page }, info) => {
+            test.skip(info.project.name === 'desktop-dark', 'the words are the test');
+            const phone = info.project.name === 'phone';
+            if (!phone) await page.setViewportSize({ width: WIDTHS[0] ?? 1280, height: 900 });
+            await check(page, path, `${name}-nl${phone ? '-phone' : ''}`);
         });
     }
 });

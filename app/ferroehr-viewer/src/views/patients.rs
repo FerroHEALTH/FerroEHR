@@ -79,6 +79,8 @@ pub struct Head {
     pub undone_merge_since: Option<String>,
     /// The other records of the same person the user may read, newest first.
     pub others: Vec<OtherRecord>,
+    /// Whether one that is archived or not queryable is not among them.
+    pub others_untold: bool,
 }
 
 impl fmt::Debug for Head {
@@ -106,6 +108,7 @@ impl From<RecordSubject> for Head {
             archived_at: about.archived_at,
             undone_merge_since: about.undone_merge_since,
             others: about.others,
+            others_untold: about.others_untold,
         }
     }
 }

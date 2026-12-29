@@ -135,6 +135,17 @@ administrator's role
 A record that is archived says so on every page, and so does one that was joined with
 another patient's while nobody has decided whose the documents of that time are
 ([what holds of the whole record](../using-the-api/resources.md#what-holds-of-the-whole-record)).
+
+A patient can have more than one record, as after a merge in the patient index.
+Every page of such a record then says *This patient has another record* and links
+to each one you may read, and an empty list adds that the other record may hold
+something. Where the subject is a pseudonym that the patient's `PERSON` declares, the
+CDR names the others itself
+([the other records of a person](../using-the-api/resources.md#the-other-records-of-a-person)).
+Elsewhere the viewer finds them with AQL, which leaves out an archived or not
+queryable record, and the page says so. A subject id that is no pseudonym is never
+put in a request line.
+
 Where the CDR holds no name for the subject, the header says *Name not known
 here* and why, and keeps the namespace and the last characters of the subject
 id. A person with several names of whom the CDR cannot tell the legal one is

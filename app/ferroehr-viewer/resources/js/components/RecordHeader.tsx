@@ -195,7 +195,7 @@ export function RecordHeader({
                 </div>
             </PageHeader>
             {tabs}
-            <OtherRecordsNote others={patient.others} />
+            <OtherRecordsNote others={patient.others} untold={patient.othersUntold} />
             {archived === null ? null : <ArchivedNote since={archived} />}
             {patient.undoneMergeSince === null ? null : <UndoneMergeNote since={patient.undoneMergeSince} />}
             <ConfirmDialog
