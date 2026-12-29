@@ -14,8 +14,6 @@
 //! gains the open opposite list where the 1.4 artefact enters the ADL 2
 //! model, and every ADL 2 evaluator then reads it as binding.
 
-use openehr_am::v2_4::aom2::archetype::archetype::Archetype;
-use openehr_am::v2_4::aom2::archetype::authored_archetype::AuthoredArchetype;
 use openehr_am::v2_4::aom2::constraint_model::archetype_slot::ArchetypeSlot;
 use openehr_am::v2_4::aom2::constraint_model::c_complex_object::CComplexObject;
 use openehr_am::v2_4::aom2::constraint_model::c_object::CObject;
@@ -38,25 +36,13 @@ fn open_assertion() -> Assertion {
         .expect("the open slot assertion should always parse")
 }
 
-/// Gives every open slot of `archetype` that carries only an `include` or only
+/// Gives every open slot of `definition` that carries only an `include` or only
 /// an `exclude` list the open opposite list, the ADL 2 hard form of the 1.4
 /// binding reading.
 ///
 /// NOTE: no specification governs this: our own design; ADL 2 and AM give no
 /// rule for a 1.4 slot used in ADL 2, so the 1.4 reading travels in ADL 2's form.
-pub(crate) fn bind_lone_lists(archetype: &mut Archetype) {
-    if let Archetype::AuthoredArchetype(authored) = archetype {
-        let definition = match authored.as_mut() {
-            AuthoredArchetype::AuthoredArchetype(d) => &mut d.definition,
-            AuthoredArchetype::Template(t) => &mut t.definition,
-            AuthoredArchetype::OperationalTemplate(o) => &mut o.definition,
-        };
-        bind_in(definition);
-    }
-}
-
-/// [`bind_lone_lists`] over one definition tree.
-pub(crate) fn bind_in(definition: &mut CComplexObject) {
+pub(crate) fn bind_lone_lists(definition: &mut CComplexObject) {
     let CComplexObject::CComplexObject(data) = definition else {
         return;
     };
@@ -68,7 +54,7 @@ pub(crate) fn bind_in(definition: &mut CComplexObject) {
     {
         match child {
             CObject::ArchetypeSlot(slot) => bind_slot(slot),
-            CObject::CComplexObject(complex) => bind_in(complex),
+            CObject::CComplexObject(complex) => bind_lone_lists(complex),
             _ => {}
         }
     }

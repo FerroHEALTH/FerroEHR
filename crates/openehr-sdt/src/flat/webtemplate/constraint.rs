@@ -34,6 +34,10 @@ pub struct WebTemplateSlot {
     /// The hoisted wrapper's name, from the term definition of its node id (RM
     /// common `master03-archetyped_package.adoc` §"The LOCATABLE class").
     pub name: Option<String>,
+    /// The least and most instances a container may hold of the wrapper; `None`
+    /// for one under a single-valued attribute, which its existence bounds (ADL
+    /// 1.4 `master05-cadl.adoc` §Occurrences).
+    pub occurrences: Option<(i32, i32)>,
 }
 
 /// A `C_CODE_PHRASE` code-list constraint on a coded RM attribute of a leaf;

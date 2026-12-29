@@ -86,8 +86,8 @@ cargo clippy -p openehr-sdt --target wasm32-unknown-unknown --no-default-feature
   not emit recorded explicitly rather than skipped. Plus the `insta` goldens
   and the OPT-corpus round-trips. A new/changed `master05-rm_mapping.adoc` row
   lands with its battery row.
-- **Fixture paths.** This crate's own fixtures are `tests/fixtures/better` and
-  `tests/fixtures/named_event`. The shared canonical-JSON corpus
+- **Fixture paths.** This crate's own fixtures are `tests/fixtures/better`,
+  `tests/fixtures/named_event` and `tests/fixtures/repeated_event_name`. The shared canonical-JSON corpus
   (`tests/vendor/openehr_sdk`) and the `sdk`/`twins`/`repeated_member`
   fixtures stay in `openehr-its`; tests reach them by the relative path
   `../openehr-its/tests/…` from the manifest dir. A test in this crate never
