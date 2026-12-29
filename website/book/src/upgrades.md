@@ -43,6 +43,11 @@ How to move a running deployment to a new release, and how long a release is sup
   the commit time of its audit, which a query on `commit_audit/time_committed`
   reads. A replica of the earlier release that imports an EHR extract or loads
   an archive after they ran stores times that can differ from the audit's.
+- **A commit is held to the occurrences of a single event.** Where a template allows an
+  event at most once, a composition with two of it is refused with `422`, and so is one
+  without it where the template makes it mandatory. The template check reported neither
+  before. A stored version is not checked again and stays readable, and a new version of
+  it has to meet the template (#).
 - **The viewer of v6.0.0-rc16 takes no `[cdr] timeout` of 30 seconds or more.** An
   earlier viewer had 30 seconds as its own default, so a file may name
   `timeout = "30s"`. Lower it or take the line out, or the viewer does not

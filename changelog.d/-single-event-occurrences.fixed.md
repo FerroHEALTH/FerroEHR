@@ -1,0 +1,1 @@
+- A commit now holds a composition to the occurrences of an event that its template allows at most once. Without the event where the template makes it mandatory, or with more than one of it, the composition is refused with `422` at the event's path. Before, neither was reported by the template check. In `openehr-sdt`, `WebTemplateSlot` gains `occurrences`.
