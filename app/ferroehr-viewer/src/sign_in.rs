@@ -49,8 +49,10 @@ pub struct Offer {
 }
 
 /// The pages around the sign-in: a stopped sign-in is the Inertia page
-/// `Auth/Stopped` whose props say why and whether to try again. `/login` of a
-/// viewer without a provider leads to the sign-in page, which has the form.
+/// `Auth/Stopped` whose props say why and whether to try again.
+///
+/// `/login` of a viewer without a provider leads to the sign-in page, which
+/// has the form.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ViewerPages;
 

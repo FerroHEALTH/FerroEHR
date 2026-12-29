@@ -82,7 +82,7 @@ fn name(node: &Value) -> Option<&str> {
 /// The name of `node` for a reader: a data structure has one the form never
 /// shows, such as "Tree".
 ///
-/// NOTE: RM 1.2.0 data structures, HISTORY and ITEM_STRUCTURE: containers, whose values are named
+/// NOTE: RM 1.2.0 data structures, HISTORY and `ITEM_STRUCTURE`: containers, whose values are named
 /// below them.
 fn spoken(node: &Value) -> Option<&str> {
     let class = node.get("_type").and_then(Value::as_str);
