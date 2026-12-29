@@ -45,10 +45,13 @@ How to move a running deployment to a new release, and how long a release is sup
   an archive after they ran stores times that can differ from the audit's.
 - **A commit is held to the occurrences of a single event.** Where a template allows an
   event at most once, a composition with two of it is refused with `422`, where it was
-  stored before. Where the template makes the event mandatory, a history that holds a
-  `summary` and no event is refused in the same way. FLAT and STRUCTURED input works as
-  before: the server makes the event. A stored version stays readable and exportable, an
-  import keeps what it received, and a new version of it has to meet the template (#8677).
+  stored before. A second event under another name counts too, unless the template tells
+  events of one node id apart by name. Where the template makes the event mandatory, a
+  history that holds other events and not that one is refused in the same way. A history
+  with a `summary` and no `events` is accepted as before, where the template lets `events`
+  be absent. FLAT and STRUCTURED input works as before: the server makes the event. A
+  stored version stays readable and exportable, an import keeps what it received, and a
+  new version of it has to meet the template (#8677).
 - **The viewer of v6.0.0-rc16 takes no `[cdr] timeout` of 30 seconds or more.** An
   earlier viewer had 30 seconds as its own default, so a file may name
   `timeout = "30s"`. Lower it or take the line out, or the viewer does not
