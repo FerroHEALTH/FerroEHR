@@ -88,13 +88,13 @@ guarded_handler! {
             ("ehr_id" = Option<Vec<String>>, Query,
              description = "The EHR ids (UUIDs) to delete — \"An optional parameter \
                             to perform the operation on a subset of EHRs\" \
-                            (`parameters/query/ehr_id_Admin.yaml`). OPTIONAL: an \
-                            absent or empty list deletes ALL EHRs. Both the \
+                            (`parameters/query/ehr_id_Admin.yaml`). OPTIONAL: \
+                            leaving it out deletes ALL EHRs. Both the \
                             exploded/repeated form (`?ehr_id=a&ehr_id=b`, which is \
                             what the released `style: form` + `explode: true` \
                             means) and a comma-separated single value \
-                            (`?ehr_id=a,b`) are accepted; blank entries are \
-                            dropped.",
+                            (`?ehr_id=a,b`) are accepted; a blank entry is \
+                            refused.",
              example = json!([
                  "7d44b88c-4199-4bad-97dc-d78268e01398",
                  "297c3e91-7c17-4497-85dd-01e05aaae44e"
@@ -113,8 +113,9 @@ guarded_handler! {
                                           surviving version to tag, and \
                                           §\"Deprecated headers\" deprecates \
                                           `Location` on `DELETE`."),
-            (status = 400, description = "An `ehr_id` in the list is not a \
-                                          well-formed UUID. The whole bulk request \
+            (status = 400, description = "An `ehr_id` in the list is blank or not a \
+                                          well-formed UUID, or the query string holds \
+                                          another parameter. The whole bulk request \
                                           is rejected BEFORE any deletion runs \
                                           (nothing is deleted). The released \
                                           operation declares no `400`, so the \

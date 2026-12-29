@@ -62,7 +62,7 @@ erasure requests and test-data cleanup.
 | Route | Success | Refusals |
 |---|---|---|
 | `DELETE {base}/admin/ehr/{ehr_id}` | **204**: the EHR and every resource it owns (compositions, `EHR_STATUS`, item tags, contributions, and all their historical versions) are physically gone | **400** malformed id (rejected before any deletion), **404** no EHR with that id |
-| `DELETE {base}/admin/ehr/all` | **204**: bulk delete | **400** any id in the list is not a well-formed UUID; the whole request is refused before anything is deleted |
+| `DELETE {base}/admin/ehr/all` | **204**: bulk delete | **400** an id in the list is blank or no well-formed UUID, or the query string holds another parameter; the whole request is refused before anything is deleted |
 
 Three commands delete the rest, each with `--operator NAME`:
 
@@ -113,8 +113,11 @@ Details that decide behaviour:
 - **The bulk delete's parameter is optional, and its absence means
   everything.** `DELETE {base}/admin/ehr/all` with no `ehr_id` deletes every
   EHR on the server. To delete a subset, pass `?ehr_id=<uuid>`, repeatable
-  (`?ehr_id=a&ehr_id=b`) or comma-separated (`?ehr_id=a,b`); blank entries are
-  dropped. An id that names no EHR deletes nothing and is not an error, so the
+  (`?ehr_id=a&ehr_id=b`) or comma-separated (`?ehr_id=a,b`); a blank entry,
+  a malformed id or a parameter of another name is refused and nothing is
+  deleted. A client that fills the URL template with an empty list sends no
+  parameter at all, and that still means everything, since the server cannot
+  tell the two apart: check that your list holds an id before you send it. An id that names no EHR deletes nothing and is not an error, so the
   bulk route has no `404`.
 - **Deleting a template never orphans clinical data.** While any stored composition was committed against the
   template, the delete is refused and the message says how many committed
