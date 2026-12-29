@@ -495,12 +495,12 @@ async fn an_xml_archive_keeps_both_forms_of_a_generic_entry() {
     for entry in version_documents(&dir) {
         documents.push_str(&std::fs::read_to_string(entry).expect("a version document"));
     }
-    for class in ["ITEM_TREE", "CLUSTER"] {
-        assert!(
-            documents.contains(&format!("xsi:type=\"{class}\"")),
-            "{class}"
-        );
-    }
+    // The class RM 1.1.0 declares for `data` stands without an `xsi:type`.
+    let named = documents.matches("xsi:type=\"CLUSTER\"").count();
+    assert_eq!(
+        named, 1,
+        "one of the two states the later class: {documents}"
+    );
     let loaded = target.load_ehrs(dir.clone()).await.expect("the load");
     assert!(loaded.is_empty(), "{loaded:?}");
 
