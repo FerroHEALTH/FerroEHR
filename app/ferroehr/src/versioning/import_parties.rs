@@ -82,10 +82,11 @@ pub(crate) async fn judge_parties(
 
 /// Refuses `parties` when one of them was erased here and is not in the store: an erased
 /// person (GDPR Art. 17) does not come back with an extract. No openEHR spec governs a
-/// physical deletion: our own design.
+/// physical deletion: our own design. The answer names each one and not the reason, which
+/// is for the controller alone and goes to the server's log.
 ///
 /// # Errors
-/// `conflict` (`409`) naming each one, and a storage failure.
+/// `conflict` (`409`), and a storage failure.
 async fn never_erased(
     conn: &mut PgConnection,
     parties: &[ImportContainer],
@@ -96,10 +97,11 @@ async fn never_erased(
         return Ok(());
     }
     let named: Vec<String> = erased.keys().map(Uuid::to_string).collect();
+    let named = named.join(", ");
+    tracing::warn!(parties = %named, "an import was refused: these parties were erased here");
     Err(ServiceError::conflict(format!(
-        "the extract carries a party that was erased from this repository ({}), and an import \
-         does not bring it back; take it out of the extract to import the rest",
-        named.join(", ")
+        "the extract carries parties that cannot be imported here ({named}); without them the \
+         rest is imported"
     )))
 }
 

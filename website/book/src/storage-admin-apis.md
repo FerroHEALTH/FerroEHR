@@ -421,7 +421,8 @@ Unlike the admin routes, these are **not** admin-gated; see
   must not already exist: **409**, which also covers an imported `EHR_STATUS`
   naming a subject another EHR already holds. An extract that carries a party that
   was physically deleted here is refused with **409** too, also into an existing EHR:
-  the message names the party, and without it the rest of the extract is imported.
+  the message names the party and not the reason, which the server's log says, and
+  without it the rest of the extract is imported.
 - `POST {ext}/message/import/{ehr_id}` with an `EXTRACT` body: add the
   extract's content to an **existing** EHR as new versions. **204**. **404**
   if the EHR does not exist; **403** if the EHR holds a marking or exclusions
