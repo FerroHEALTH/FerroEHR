@@ -209,10 +209,10 @@ async fn the_atna_records_carry_the_opaque_pseudonym_and_nothing_else() {
 
 /// A `tracing` writer that collects everything the run emits into one buffer.
 #[derive(Clone, Default)]
-struct CapturedTraces(Arc<std::sync::Mutex<Vec<u8>>>);
+pub(crate) struct CapturedTraces(Arc<std::sync::Mutex<Vec<u8>>>);
 
 impl CapturedTraces {
-    fn text(&self) -> String {
+    pub(crate) fn text(&self) -> String {
         let bytes = self.0.lock().expect("the trace buffer lock");
         String::from_utf8_lossy(&bytes).into_owned()
     }
