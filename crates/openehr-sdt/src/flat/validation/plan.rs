@@ -195,13 +195,12 @@ impl NodeWalk {
             let children = child_groups.iter().map(|g| g.segments.as_slice());
             children.chain(slot_groups.iter().map(|g| g.segments.as_slice()))
         };
-        let name_fallback = rmpath::name_fallback_from_segments(constrained());
         // A hoisted event may share its id with one that stays a node, or with one
         // the tree dropped, so the names are told apart over all of them.
         let paths: Vec<_> = constrained()
             .chain(shared.iter().map(|(path, ..)| path.as_slice()))
             .collect();
-        let step_names = rmpath::name_fallback_from_segments(paths.iter().copied());
+        let name_fallback = rmpath::name_fallback_from_segments(paths.iter().copied());
 
         let rel = |p: &str| p.strip_prefix(aql).map_or_default(rmpath::parse);
         let existence: Vec<_> = node.existence.iter().map(|e| rel(&e.path)).collect();
@@ -221,7 +220,7 @@ impl NodeWalk {
                 .zip(closed.iter().map(Vec::as_slice))
                 .collect(),
         };
-        let mut paths = Compiler::new(&step_names, siblings);
+        let mut paths = Compiler::new(&name_fallback, siblings);
         for group in &child_groups {
             let wrapped = slot_groups.iter().any(|slot| slot.wraps(&group.segments));
             paths.group(&group.segments, &group.members, &node.children, wrapped);
@@ -252,8 +251,9 @@ impl NodeWalk {
             .iter()
             .map(|c| rmpath::relative(aql, &c.aql_path))
             .collect();
+        let claimed_names = rmpath::claimed_names(&child_segments, shared.iter().map(|(p, ..)| p));
         Self {
-            claimed_names: rmpath::claimed_names(&child_segments),
+            claimed_names,
             name_fallback,
             child_segments,
             child_wrappers: Vec::new(),
