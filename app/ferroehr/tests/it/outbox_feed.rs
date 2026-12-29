@@ -47,7 +47,7 @@ async fn registry(pool: &PgPool) -> Vec<(String, i64, bool)> {
 
 /// Five EHR creations, one outbox row each, aged well past the window.
 async fn seed_aged_rows(pool: &PgPool) -> Vec<i64> {
-    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(pool));
+    let svc = FerroEhrService::new(&DomainPools::from_shared(pool));
     for _ in 0..5 {
         crate::fixtures::create_ehr(&svc).await;
     }
@@ -182,7 +182,7 @@ async fn a_row_inside_the_window_stays_whatever_the_cursor() {
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
     reconcile(&pool, &names(&[READER])).await.expect("register");
-    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
+    let svc = FerroEhrService::new(&DomainPools::from_shared(&pool));
     crate::fixtures::create_ehr(&svc).await;
     let fresh = seqs(&pool).await;
     acknowledge(&pool, READER, fresh[0])
@@ -239,7 +239,7 @@ async fn a_read_waits_for_a_commit_that_drew_a_lower_seq() {
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
     reconcile(&pool, &names(&[READER])).await.expect("register");
-    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
+    let svc = FerroEhrService::new(&DomainPools::from_shared(&pool));
     let ehr = crate::fixtures::create_ehr(&svc).await;
     let contribution: uuid::Uuid =
         sqlx::query_scalar("SELECT contribution_id FROM clinical.event_outbox")
@@ -341,10 +341,9 @@ async fn the_change_feed_grants_name_the_readers_and_who_reads_them() {
 
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
-    let svc = crate::policy_fixtures::granting(FerroEhrService::new(
-        &ferroehr::db::domain::DomainPools::from_shared(&pool),
-    ))
-    .await;
+    let svc =
+        crate::policy_fixtures::granting(FerroEhrService::new(&DomainPools::from_shared(&pool)))
+            .await;
     crate::fixtures::create_ehr(&svc).await;
     let ungranted = svc
         .outbox_events(OutboxDomain::Clinical, READER, After::Cursor, 10)
