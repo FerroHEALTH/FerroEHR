@@ -371,12 +371,15 @@ async fn identifiers_at_one_path_are_told_apart_by_type_and_issuer() {
 async fn a_new_party_of_no_stated_release_states_the_profiles() {
     use ferroehr::config::profile::SpecProfile;
     use ferroehr::party_binding::grants::bootstrap::ClientGrant;
+    use ferroehr::party_binding::grants::operation::{GrantCeiling, Operation};
     for (profile, release) in [
         (SpecProfile::Stable, "1.1.0"),
         (SpecProfile::Development, "1.2.0"),
     ] {
         let (db, svc) = crate::fixtures::service().await;
-        let svc = svc.with_spec_profile(profile);
+        let svc = svc
+            .with_spec_profile(profile)
+            .with_grant_ceiling(GrantCeiling::new(Operation::ALL));
         svc.template_adl14_upload(include_str!(
             "../../../../corpus/fixtures/opt/valid/person.v2.opt"
         ))
@@ -392,7 +395,7 @@ async fn a_new_party_of_no_stated_release_states_the_profiles() {
         svc.grant_client(&ClientGrant {
             issuer: "https://as.example".to_owned(),
             client_id: "provisioning".to_owned(),
-            operation: ferroehr::party_binding::grants::operation::Operation::ScimProvision,
+            operation: Operation::ScimProvision,
             elements: Vec::new(),
         })
         .await
