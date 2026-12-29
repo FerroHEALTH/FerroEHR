@@ -542,6 +542,8 @@ async fn an_amendment_has_a_period_of_its_own() {
     .expect("the latest version");
     let mut body = common::ips_canonical_composition();
     body.as_object_mut().expect("a composition").remove("uid");
+    body["composer"] = json!({ "_type": "PARTY_IDENTIFIED",
+        "identifiers": [{ "_type": "DV_IDENTIFIER", "issuer": ISSUER, "id": PROFESSIONAL }] });
     let request = common::req("PUT", format!("{BASE}/ehr/{ehr}/composition/{vo}"))
         .auth(&professional())
         .if_match(format!("\"{latest}\""))
