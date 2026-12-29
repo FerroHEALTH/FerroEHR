@@ -5,15 +5,22 @@
 //! records a restore mixes up (#8361). No specification governs a restore: our own
 //! design.
 
+use ferroehr::ids::VoId;
+use ferroehr::policy_register::Register;
 use ferroehr::service::admin::existence::Existence;
 use ferroehr::service::admin::recovery::Standing;
-use ferroehr::withdrawals::access::State;
+use ferroehr::service::admin::types::ExportSpec;
+use ferroehr::service::demographic::types::PartyKind;
+use ferroehr::withdrawals::access::{Hold, State};
 use ferroehr::withdrawals::restore::keeps;
+use uuid::Uuid;
 
 use crate::admin_fixture::repository;
-use crate::fixtures::create_ehr;
+use crate::fixtures::{composition, create_ehr, uv};
 use crate::journal_replay::{after, begun, gone, journal, lost, opened, replayed, standings};
 use crate::pmir_operator::operator;
+use crate::policy_fixtures::create;
+use crate::whole_repository::WholeRepository as _;
 use crate::withdrawals::Place;
 
 /// The server that was given no `[recovery]` asks the store, so a store with a journal
@@ -48,6 +55,122 @@ async fn a_journal_that_was_ended_by_mistake_is_still_replayed() {
     assert_eq!(standings(&replayed(&svc, &stores).await), [Standing::Done]);
     let known = svc.admin_ehr_existence(&[ehr]).await.expect("reads");
     assert!(!matches!(known.as_slice(), [(_, Existence::Exists)]));
+}
+
+/// After the journal was ended nothing notes an act, so what was done since is not told
+/// from what the backup brought back: a person says which of the two holds.
+#[tokio::test]
+async fn an_act_done_after_the_journal_was_ended_is_not_undone() {
+    let (_db, pool, svc) = repository().await;
+    let place = Place::new();
+    let ehr = create_ehr(&svc).await;
+    let stores = [begun(&pool, &place, "clinical").await];
+    let withdrew = after(&stores[0], ehr, |ehr| ehr.is_queryable = false).await;
+    lost(&pool, &journal(&place, "clinical"), vec![withdrew]).await;
+    assert!(svc.end_journal(&operator()).await.expect("ended"));
+    svc.set_research_objection(ehr, true, None)
+        .await
+        .expect("the patient objects while no journal is kept");
+    let plan = svc.journal_plan(&stores).await.expect("the plan");
+    assert!(plan.stores[0].no_notes_kept, "the plan says why");
+    for run in ["first", "second"] {
+        let plan = replayed(&svc, &stores).await;
+        assert_eq!(standings(&plan), [Standing::ByHand], "the {run} run");
+        let objected = svc.research_objection(ehr).await.expect("reads");
+        assert!(objected.objected_at.is_some(), "after the {run} run");
+    }
+}
+
+/// An erasure by mistake that was put right from a dump: the record is in use again, and
+/// its newest line says so.
+#[tokio::test]
+async fn an_erased_record_that_was_loaded_again_is_erased_no_more() {
+    let (_db, shared, svc) = repository().await;
+    let place = Place::new();
+    let ehr = create_ehr(&svc).await;
+    let doctor = crate::access_eval_examples::person("Dr Nobody", &[]);
+    let (person, _) = create(&svc, PartyKind::Person, &doctor)
+        .await
+        .expect("the person commits");
+    let party = ferroehr::db::domain::DomainPools::from_shared(&shared).party;
+    let stores = [
+        begun(&shared, &place, "clinical").await,
+        begun(&party, &place, "party").await,
+    ];
+    let archive = place.0.join("dump").display().to_string();
+    let spec = ExportSpec::canonical_json(1);
+    let dumped = svc
+        .export_ehrs(archive.clone(), spec)
+        .await
+        .expect("dumped");
+    assert!(dumped.is_empty(), "{dumped:?}");
+    svc.admin_ehr_delete(ehr).await.expect("erased");
+    svc.physical_party_delete(person).await.expect("erased");
+    for store in &stores {
+        store.copy().await.expect("copied");
+        let newest = crate::journal_replay::newest(&place, store.name());
+        assert_eq!(newest.state, State::Erased);
+    }
+    let loaded = svc.load_ehrs(archive).await.expect("loaded");
+    for (store, object) in stores.iter().zip([ehr.0, person.0]) {
+        store.copy().await.expect("copied");
+        let newest = crate::journal_replay::newest(&place, store.name());
+        assert_eq!(newest.object, object);
+        assert_ne!(newest.state, State::Erased, "{}: {loaded:?}", store.name());
+    }
+}
+
+/// Regulation (EU) 2025/327 Art. 3(3): a hold a professional placed keeps a result from the
+/// person until it is explained. One that was placed is placed again, one that was released
+/// is released again, and one that ran out is not looked for.
+#[tokio::test]
+async fn a_hold_on_a_result_is_in_force_again_and_a_released_one_is_not() {
+    let (_db, pool, svc) = repository().await;
+    let place = Place::new();
+    let ehr = create_ehr(&svc).await;
+    let mut results = Vec::new();
+    for name in ["held", "released", "explained"] {
+        let written = svc
+            .create_composition(ehr, uv(&composition(name), "249", None))
+            .await
+            .expect("the backup holds the result");
+        results.push(written.vo_id);
+    }
+    svc.put_policy_register(
+        Register::AccessDelay,
+        0,
+        r#"{"enabled": true, "categories": [], "max_delay": "72h"}"#,
+    )
+    .await
+    .expect("the delay is on");
+    let store = begun(&pool, &place, "clinical").await;
+    svc.delay_person_access(ehr, results[1], None, None)
+        .await
+        .expect("held");
+    assert_eq!(store.copy().await.expect("copied"), 1, "a hold is a line");
+    let line = after(&store, ehr, |ehr| {
+        ehr.holds[0].released_at = Some(ehr.holds[0].withheld_at);
+        let hold = |object: VoId, ends: jiff::SignedDuration| Hold {
+            id: Uuid::now_v7(),
+            object: object.0,
+            withheld_at: jiff::Timestamp::now() - jiff::SignedDuration::from_hours(2),
+            withheld_until: jiff::Timestamp::now() + ends,
+            released_at: None,
+        };
+        ehr.holds
+            .push(hold(results[0], jiff::SignedDuration::from_hours(24)));
+        ehr.holds
+            .push(hold(results[2], jiff::SignedDuration::from_hours(-1)));
+    })
+    .await;
+    lost(&pool, &journal(&place, "clinical"), vec![line]).await;
+    let stores = [store];
+    assert_eq!(standings(&replayed(&svc, &stores).await), [Standing::Done]);
+    let mut withheld = Vec::new();
+    for result in results {
+        withheld.push(svc.is_object_withheld(result).await.expect("it reads"));
+    }
+    assert_eq!(withheld, [true, false, false]);
 }
 
 /// A backup of a time when no journal was kept, under one that began since.

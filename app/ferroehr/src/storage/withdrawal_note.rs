@@ -127,6 +127,22 @@ pub(in crate::storage) async fn note(
     Ok(())
 }
 
+/// Notes `party`, which a load brought back, when a line says that something was
+/// withdrawn on it: the newest one would erase it once more after a restore.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(crate) async fn loaded(tx: &mut PgConnection, party: VoId) -> Result<(), StorageError> {
+    sqlx::query(
+        "INSERT INTO withdrawal_note (object_id) SELECT w.object_id FROM withdrawal w \
+          WHERE w.object_id = $1 AND (SELECT h.kept FROM withdrawal_head h)",
+    )
+    .bind(party)
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::value::RawValue;

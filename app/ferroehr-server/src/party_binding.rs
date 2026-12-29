@@ -376,6 +376,7 @@ pub async fn run(
             let config = ferroehr::config::load(file, sets)?;
             config.validate()?;
             let pools = crate::pools::connect(&config, crate::pools::Opening::OneShot).await?;
+            let journals = crate::withdrawals::even(&config, &pools).await?;
             let service = judged(&pools, &config).await?;
             service
                 .copying_fences(service.point_heads_at_latest())
@@ -389,6 +390,7 @@ pub async fn run(
                 .rebuild_ehr_access_projection(Rebuild::Refill)
                 .await
                 .context("refilling the EHR_ACCESS projection")?;
+            crate::withdrawals::copied(journals.as_ref()).await;
             println!(
                 "the party binding side table, the policy grants and the EHR_ACCESS projection \
                  are refilled under the configured mapping"
@@ -482,12 +484,14 @@ pub async fn adopt(args: &AdoptArgs, config: &FerroEhrConfig) -> anyhow::Result<
         namespace: config.authz.party_binding.namespace.clone(),
     };
     let pools = crate::pools::connect(config, crate::pools::Opening::OneShot).await?;
+    let journals = crate::withdrawals::even(config, &pools).await?;
     input.check.scim_clients = scim_clients(&pools).await?;
     let (service, handle) = audited(&pools, config).await?;
     let adopted = service
         .adopt_persons(&input)
         .await
         .context("adopting the PERSONs");
+    crate::withdrawals::copied(journals.as_ref()).await;
     drop(service);
     if let Some(handle) = handle {
         handle.shutdown(crate::AUDIT_STOP_TIMEOUT).await;
@@ -511,6 +515,7 @@ pub async fn grant(args: &GrantArgs, config: &FerroEhrConfig) -> anyhow::Result<
     })?;
     let elements = elements(args)?;
     let pools = crate::pools::connect(config, crate::pools::Opening::OneShot).await?;
+    let journals = crate::withdrawals::even(config, &pools).await?;
     let (service, handle) = audited(&pools, config).await?;
     let granted = match (&args.basic_user, &args.issuer, &args.client_id) {
         (Some(user), _, _) => match basic_user_person(user, config, &pools).await {
@@ -537,6 +542,7 @@ pub async fn grant(args: &GrantArgs, config: &FerroEhrConfig) -> anyhow::Result<
             "name a client with --issuer and --client-id, or a Basic user with --basic-user"
         )),
     };
+    crate::withdrawals::copied(journals.as_ref()).await;
     drop(service);
     if let Some(handle) = handle {
         handle.shutdown(crate::AUDIT_STOP_TIMEOUT).await;

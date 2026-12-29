@@ -124,10 +124,11 @@ pub async fn admitted(
     Ok(Some(Watched::new(stores, recovery.keep_days.get())))
 }
 
-/// Copies what an operator's command withdrew, which no server may be there to do.
+/// Copies what an operator's command withdrew, which no server may be there to do, to
+/// the `stores` that keep a journal.
 /// What the journal does not take waits for the next start.
-pub(crate) async fn copied(stores: &[Store; 2]) {
-    for store in stores {
+pub(crate) async fn copied(stores: Option<&[Store; 2]>) {
+    for store in stores.into_iter().flatten() {
         if let Err(error) = store.copy().await {
             tracing::error!(error = %error, "the last withdrawals wait for the next start");
         }
@@ -137,7 +138,10 @@ pub(crate) async fn copied(stores: &[Store; 2]) {
 /// The health of the journal of `watched`.
 #[must_use]
 pub fn health(watched: &Watched) -> Arc<dyn HealthIndicator> {
-    Arc::new(WithdrawalJournalHealth::new(Arc::clone(&watched.behind)))
+    Arc::new(WithdrawalJournalHealth::new(
+        Arc::clone(&watched.behind),
+        Arc::clone(&watched.damaged),
+    ))
 }
 
 /// Runs `serving` to its end, or until a store of `watched` is found restored.
@@ -160,7 +164,7 @@ where
         served = serving => {
             watch.abort();
             // What was done in the last second is copied before the server ends.
-            copied(&stores).await;
+            copied(Some(&stores)).await;
             served.map_err(Into::into)
         }
         apart = &mut watch => {
@@ -182,6 +186,8 @@ pub struct Watched {
     stores: [Store; 2],
     /// Whether an act waits that the journal does not take.
     behind: Arc<AtomicBool>,
+    /// Whether the last full reading found a line that does not hold.
+    damaged: Arc<AtomicBool>,
     keep_days: u16,
 }
 
@@ -191,6 +197,7 @@ impl Watched {
         Self {
             stores,
             behind: Arc::default(),
+            damaged: Arc::default(),
             keep_days,
         }
     }
@@ -202,7 +209,6 @@ impl Watched {
         tokio::spawn(async move {
             let mut forgot: Option<tokio::time::Instant> = None;
             let mut verified = tokio::time::Instant::now();
-            let mut damaged = false;
             loop {
                 let mut behind = false;
                 for store in &self.stores {
@@ -216,10 +222,11 @@ impl Watched {
                     }
                 }
                 if !behind && verified.elapsed() >= VERIFIED {
-                    damaged = !self.verified().await;
+                    let damaged = !self.verified().await;
+                    self.damaged.store(damaged, Ordering::Release);
                     verified = tokio::time::Instant::now();
                 }
-                self.behind.store(behind || damaged, Ordering::Release);
+                self.behind.store(behind, Ordering::Release);
                 if !behind && forgot.is_none_or(|at| at.elapsed() >= FORGET) {
                     self.forget().await;
                     forgot = Some(tokio::time::Instant::now());

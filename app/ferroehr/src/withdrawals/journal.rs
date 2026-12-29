@@ -51,7 +51,10 @@ pub enum JournalError {
         source: io::Error,
     },
     /// Another process wrote the line, or another database uses the directory.
-    #[error("line {0} of the journal of withdrawals is there already")]
+    #[error(
+        "line {0} of the journal of withdrawals is there already: another database writes into \
+             this directory. Give each database a [recovery] journal_dir of its own"
+    )]
     Taken(u64),
     /// A line is not what its successor, its name or its seal says.
     #[error(
@@ -308,6 +311,22 @@ impl Journal {
         Ok(Some((open, sha256_hex(&text))))
     }
 
+    /// The names of the acts of the lines after `number`, in order, up to the first
+    /// number that has no line.
+    ///
+    /// # Errors
+    /// Those of [`Self::open_part`].
+    pub(super) fn names_after(&self, number: u64) -> Result<Vec<Uuid>, JournalError> {
+        let mut names = Vec::new();
+        for number in number.saturating_add(1).. {
+            let Some((open, _)) = self.open_part(number)? else {
+                break;
+            };
+            names.push(open.id);
+        }
+        Ok(names)
+    }
+
     /// Every line from `first` on, checked: no number is missing, each names
     /// the one before it, each sealed part opens, and one that is gone was
     /// replaced by a later line.
@@ -437,6 +456,7 @@ mod tests {
                 state: State::Ehr(EhrAccess {
                     created: jiff::Timestamp::UNIX_EPOCH,
                     restrictions: Vec::new(),
+                    holds: Vec::new(),
                     objects: false,
                     overridden: None,
                     is_queryable: true,

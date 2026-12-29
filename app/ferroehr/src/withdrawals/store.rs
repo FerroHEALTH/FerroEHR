@@ -378,8 +378,7 @@ impl Store {
         let mut tx = sqlx::Connection::begin(&mut *conn).await?;
         locked(&mut tx).await?;
         let known = known(&mut tx).await?;
-        let waiting = waiting(&mut tx).await?;
-        if waiting.is_empty() {
+        if known.waiting.is_empty() {
             return Ok(0);
         }
         let standing = self.compared(&known).await?;
@@ -387,6 +386,8 @@ impl Store {
         if standing != Standing::Even && !anew {
             return Err(CopyError::Apart(standing));
         }
+        let left = self.on_disk(move |journal| journal.names_after(number));
+        let waiting = waiting(&mut tx, &left.await?).await?;
         let mut copied = 0_u64;
         for act in waiting {
             number = number.saturating_add(1);
@@ -469,7 +470,7 @@ pub(super) fn signed(number: u64) -> i64 {
 }
 
 /// Takes the lock that gives the lines of every server process one order.
-async fn locked(tx: &mut PgConnection) -> Result<(), sqlx::Error> {
+pub(super) async fn locked(tx: &mut PgConnection) -> Result<(), sqlx::Error> {
     sqlx::query("SELECT number FROM withdrawal_head FOR UPDATE")
         .execute(tx)
         .await?;
@@ -522,14 +523,17 @@ pub(super) async fn known(tx: &mut PgConnection) -> Result<Known, sqlx::Error> {
     })
 }
 
-/// The next objects that wait. One that is owed is left: its line is what the replay
-/// still has to do, and a new one would take its place.
-async fn waiting(tx: &mut PgConnection) -> Result<Vec<Waiting>, sqlx::Error> {
+/// The next objects that wait, those first whose lines a copy that was cut off `left`,
+/// in the order of these lines: each is taken over at its own number. One that is owed
+/// is left: its line is what the replay still has to do, and a new one would take its
+/// place.
+async fn waiting(tx: &mut PgConnection, left: &[Uuid]) -> Result<Vec<Waiting>, sqlx::Error> {
     let rows = sqlx::query(
         "SELECT object_id, id, number FROM withdrawal WHERE waits AND NOT owed \
-          ORDER BY object_id LIMIT $1",
+          ORDER BY array_position($2::uuid[], id), object_id LIMIT $1",
     )
     .bind(BATCH)
+    .bind(left)
     .fetch_all(tx)
     .await?;
     rows.iter()

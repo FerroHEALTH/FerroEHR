@@ -97,6 +97,7 @@ macro_rules! redacted {
 redacted!(
     EhrAccess,
     Restriction,
+    Hold,
     PartyAccess,
     PartyContent,
     PersonAccess,
@@ -111,6 +112,9 @@ pub struct EhrAccess {
     pub created: jiff::Timestamp,
     /// The register of its restrictions (GDPR Art. 18).
     pub restrictions: Vec<Restriction>,
+    /// The holds that keep a document from the person and have not run out (Regulation
+    /// (EU) 2025/327 Art. 3(3)).
+    pub holds: Vec<Hold>,
     /// Whether an objection to research stands (GDPR Art. 21(6)).
     pub objects: bool,
     /// The ground that objection was overridden on.
@@ -141,6 +145,22 @@ pub struct Restriction {
     pub requested_at: jiff::Timestamp,
     /// When it was lifted; `None` while it is in force.
     pub lifted_at: Option<jiff::Timestamp>,
+}
+
+/// One hold on the person's own access to a document.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Hold {
+    /// Its id in the register.
+    pub id: Uuid,
+    /// The document.
+    pub object: Uuid,
+    /// When it was placed.
+    pub withheld_at: jiff::Timestamp,
+    /// When it ends by itself.
+    pub withheld_until: jiff::Timestamp,
+    /// When a professional released it; `None` while it is in force.
+    pub released_at: Option<jiff::Timestamp>,
 }
 
 /// What a party or a relationship gives access to.
@@ -255,8 +275,9 @@ impl PartyContent {
     }
 
     /// Whether `held`, the content of a store, gives nothing this one does not. A
-    /// `PERSON` may hold less: what they were given since the backup is lost with
-    /// everything else of that time, and the journal gives nobody an access.
+    /// `PERSON` may hold fewer logins and roles: what they were given since the backup is
+    /// lost with everything else of that time. Their relationships, and all of any other
+    /// party, have to be as the line says.
     #[must_use]
     pub fn allows(&self, held: &Self) -> bool {
         match (self, held) {

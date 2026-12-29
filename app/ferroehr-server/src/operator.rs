@@ -154,9 +154,7 @@ pub(crate) fn run<'a, T: 'a>(
     run_restored(operator, file, sets, async move |session, config| {
         let stores = crate::withdrawals::even(config, session.pools()).await?;
         let done = work(session, config).await;
-        if let Some(stores) = &stores {
-            crate::withdrawals::copied(stores).await;
-        }
+        crate::withdrawals::copied(stores.as_ref()).await;
         done
     })
 }

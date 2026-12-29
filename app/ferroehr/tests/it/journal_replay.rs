@@ -212,10 +212,12 @@ async fn an_act_done_after_the_restore_stands_until_a_person_decides() {
     svc.set_research_objection(ehr, true, None)
         .await
         .expect("the patient objects on the restored server");
-    let plan = replayed(&svc, &stores).await;
-    assert_eq!(standings(&plan), [Standing::ByHand]);
-    let objected = svc.research_objection(ehr).await.expect("reads");
-    assert!(objected.objected_at.is_some());
+    for run in ["first", "second", "third"] {
+        let plan = replayed(&svc, &stores).await;
+        assert_eq!(standings(&plan), [Standing::ByHand], "the {run} run");
+        let objected = svc.research_objection(ehr).await.expect("reads");
+        assert!(objected.objected_at.is_some(), "after the {run} run");
+    }
 }
 
 #[tokio::test]

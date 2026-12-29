@@ -15,7 +15,9 @@ use sqlx::postgres::PgRow;
 use sqlx::{PgConnection, Row as _};
 use uuid::Uuid;
 
-use super::access::{EMPTY, EhrAccess, POLICY, PartyAccess, PartyContent, Restriction, State};
+use super::access::{
+    EMPTY, EhrAccess, Hold, POLICY, PartyAccess, PartyContent, Restriction, State,
+};
 use crate::party_binding::BindingMapping;
 use crate::storage::error::StorageError;
 use crate::storage::stored_text::body_of;
@@ -55,6 +57,19 @@ pub(super) async fn ehr(
     .iter()
     .map(restriction)
     .collect::<Result<_, _>>()?;
+    // One placed by category comes with its document, so it is named once it is released.
+    let holds = sqlx::query(
+        "SELECT id, vo_id, withheld_at, withheld_until, released_at FROM access_delay \
+          WHERE ehr_id = $1 AND withheld_until > now() \
+            AND (basis = 'professional' OR released_at IS NOT NULL) \
+          ORDER BY withheld_at, id",
+    )
+    .bind(object)
+    .fetch_all(&mut *tx)
+    .await?
+    .iter()
+    .map(hold)
+    .collect::<Result<_, _>>()?;
     let subjects = attribute(&mut *tx, object, ("EHR_STATUS", !named), "subject").await?;
     let changed = subjects
         .windows(2)
@@ -64,6 +79,7 @@ pub(super) async fn ehr(
     Ok(State::Ehr(EhrAccess {
         created: instant(&row, "time_created")?,
         restrictions,
+        holds,
         objects: row.try_get("objects")?,
         overridden: row.try_get("research_objection_ground")?,
         is_queryable: row.try_get("is_queryable")?,
@@ -77,15 +93,28 @@ fn instant(row: &PgRow, column: &str) -> Result<jiff::Timestamp, sqlx::Error> {
     Ok(row.try_get::<jiff_sqlx::Timestamp, _>(column)?.to_jiff())
 }
 
+fn ended(row: &PgRow, column: &str) -> Result<Option<jiff::Timestamp>, sqlx::Error> {
+    let at: Option<jiff_sqlx::Timestamp> = row.try_get(column)?;
+    Ok(at.map(jiff_sqlx::Timestamp::to_jiff))
+}
+
+fn hold(row: &PgRow) -> Result<Hold, sqlx::Error> {
+    Ok(Hold {
+        id: row.try_get("id")?,
+        object: row.try_get("vo_id")?,
+        withheld_at: instant(row, "withheld_at")?,
+        withheld_until: instant(row, "withheld_until")?,
+        released_at: ended(row, "released_at")?,
+    })
+}
+
 fn restriction(row: &PgRow) -> Result<Restriction, sqlx::Error> {
     Ok(Restriction {
         id: row.try_get("id")?,
         object: row.try_get("vo_id")?,
         ground: row.try_get("ground")?,
         requested_at: instant(row, "requested_at")?,
-        lifted_at: row
-            .try_get::<Option<jiff_sqlx::Timestamp>, _>("lifted_at")?
-            .map(jiff_sqlx::Timestamp::to_jiff),
+        lifted_at: ended(row, "lifted_at")?,
     })
 }
 

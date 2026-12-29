@@ -939,7 +939,8 @@ its own.
 The journal holds one line for each EHR and each person, organisation, system, role, group or
 relationship something was withdrawn on, and the line says what it gives access to now:
 
-- **an EHR:** its restrictions with their grounds, the objection to research, the two flags of
+- **an EHR:** its restrictions with their grounds, the holds on a result that have not run out,
+  the objection to research, the two flags of
   the `EHR_STATUS`, the access settings, and the subject only once somebody changed it;
 - **a person:** the lifecycle state, the template, the identifiers that bind a login, a client,
   a patient or a record, the ids of their roles, and the relationships that carry an access.
@@ -948,7 +949,7 @@ relationship something was withdrawn on, and the line says what it gives access 
   An organisation and a system keep their `identities`, which can hold a client id.
 
 All of that is sealed under the key. Without the key the files say how many lines there were,
-when, and which of them are about one object. The journal holds no clinical content, and of a
+when, which of them are about one object, and by their size how many are erasures. The journal holds no clinical content, and of a
 choice that was changed only the newest.
 The id of an erased record stays until `keep_days`, as long as a backup can bring that record
 back (GDPR Art. 17(3)(b) and 5(2)).
@@ -962,19 +963,23 @@ the new key in `key_file`, and run `recovery accept-gap --apply` as above. The n
 begins with what the database still names. Remove the old directory with the oldest
 backup that needs it.
 
-**When you take `[recovery]` out**, the server does not start, and no command works on the
-database: it knows that a journal is kept, and a restored one would be served without a word.
+**When you take `[recovery]` out**, the server does not start, and no command that changes or
+exports a record works on the database: it knows that a journal is kept, and a restored one would be served without a word.
 Put the table back, or say by name that no journal is kept any more, with the same command as
 above: `recovery accept-gap --apply`. The audit trail keeps who said it, and the notes go.
 Before a journal begins again the server asks for a word again.
+When you did this by mistake on a restored database, put the table and the journal back: the
+replay still works. Nothing noted what was done in the meantime, so it does the erasures and
+leaves every other act that differs to you (`no_notes_kept` in the plan).
 
 **An act is answered when it is in force, and copied to the journal within a second. When
 the database's disk is lost in that second, that act is lost from both.** While the journal
 cannot be written it is behind: the health indicator `withdrawal_journal` reads `DEGRADED`,
 and the log repeats `the journal of withdrawals cannot be written` with the path every five
-seconds. A new erasure, restriction or opt-out is then answered `503` and nothing is changed;
+seconds. A new erasure, restriction, hold or opt-out is then answered `503` and nothing is changed;
 an access can always be ended. Once the directory can be written again the server copies what
-waits by itself.
+waits by itself. The server also reads every line once a day. When one is damaged the
+indicator says so, and nothing is refused: put a whole copy back while you have one.
 
 **After a restore**, with the databases of step 2 back, put the journal and the key it was
 written with in their place. On a new machine, bring `docker-compose.override.yml` and `.env`
@@ -1002,9 +1007,15 @@ moment, the directory is an older copy: look for the newest one first. When it w
 cut off, or an act failed, print the plan again and apply that one: what is done is not done
 twice.
 
-The journal only takes away. A login, a role or a second client id that somebody was given
-after the backup is lost with everything else of that time: let the identity system
+Of a person's logins, client ids and roles the journal only takes away. One that somebody was
+given after the backup is lost with everything else of that time: let the identity system
 synchronise, or give it again. A login that was changed is changed again.
+
+The relationships of a person, and an organisation, a system, a role, a group or a
+relationship of its own, come back as the line has them, also what was given there after the
+backup. When the line names a party that was made after the backup, the act fails in every
+run, with the part that ends an access: do it by hand, as below. A care relationship that a
+new colleague took over is the usual one.
 
 Three things are left to you (`by_hand`): a change of the access policy, since only you know
 which version was in force; a party the backup holds as deleted and somebody brought back; and

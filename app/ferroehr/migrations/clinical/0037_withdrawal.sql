@@ -83,6 +83,16 @@ COMMENT ON FUNCTION withdrawal_noted() IS 'Notes in withdrawal_note the EHR an a
 
 CREATE TRIGGER restriction_withdrawn AFTER INSERT OR UPDATE ON restriction
     FOR EACH ROW EXECUTE FUNCTION withdrawal_noted('ehr_id');
+-- Regulation (EU) 2025/327 Art. 3(3): a hold a professional placed keeps a result from
+-- the person until it is explained to them, so a restore that loses it shows the result
+-- first. One placed by category comes with its document, which a backup has or lacks as
+-- a whole, and is noted when it is released.
+CREATE TRIGGER access_delay_placed AFTER INSERT ON access_delay
+    FOR EACH ROW WHEN (NEW.basis = 'professional')
+    EXECUTE FUNCTION withdrawal_noted('ehr_id');
+CREATE TRIGGER access_delay_released AFTER UPDATE OF released_at ON access_delay
+    FOR EACH ROW WHEN (OLD.released_at IS DISTINCT FROM NEW.released_at)
+    EXECUTE FUNCTION withdrawal_noted('ehr_id');
 CREATE TRIGGER ehr_objection_withdrawn
     AFTER UPDATE OF research_objected_at, research_objection_ground ON ehr
     FOR EACH ROW WHEN (OLD.research_objected_at IS DISTINCT FROM NEW.research_objected_at

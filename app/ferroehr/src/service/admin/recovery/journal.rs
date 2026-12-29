@@ -29,13 +29,14 @@ use crate::service::demographic::precondition::Precondition;
 use crate::service::demographic::types::PartyKind;
 use crate::service::operator::Act;
 use crate::service::version_update::WriteRequest;
+use crate::storage::access_delay::AccessDelayRow;
 use crate::storage::marks;
 use crate::storage::version_repo::meta;
 use crate::storage::version_repo::read::VersionAt;
 use crate::system_log::event::{EventActionCode, ObjectClass};
 use crate::versioning::Kind;
 use crate::versioning::committer::CommitterIdentity;
-use crate::withdrawals::access::{EhrAccess, POLICY, PartyAccess, Restriction, State, same};
+use crate::withdrawals::access::{EhrAccess, Hold, POLICY, PartyAccess, Restriction, State, same};
 use crate::withdrawals::restore::{Owed, Pending, keeps, stop};
 use crate::withdrawals::store::{CopyError, Store};
 
@@ -83,6 +84,10 @@ pub struct StorePlan {
     /// Nobody can say from the journal what was withdrawn before this instant.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub silent_until: Option<String>,
+    /// The keeping of the journal was ended in this store and nothing notes what was done
+    /// in it since, so each act but an erasure that differs is left to a person.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_notes_kept: bool,
     /// The newest act on each object, oldest first.
     pub acts: Vec<JournalLine>,
 }
@@ -105,6 +110,9 @@ pub struct StoreCount<'a> {
     /// [`StorePlan::silent_until`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub silent_until: Option<&'a str>,
+    /// [`StorePlan::no_notes_kept`].
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_notes_kept: bool,
     /// How many acts of each kind stand how.
     pub acts: BTreeMap<&'a str, BTreeMap<Standing, u64>>,
 }
@@ -151,6 +159,7 @@ impl JournalPlan {
                     journal_until: plan.journal_until.as_deref(),
                     silent_from: plan.silent_from.as_deref(),
                     silent_until: plan.silent_until.as_deref(),
+                    no_notes_kept: plan.no_notes_kept,
                     acts,
                 }
             })
@@ -243,6 +252,7 @@ impl FerroEhrService {
                 journal_until: pending.until.map(|at| at.to_string()),
                 silent_from: silent_from.map(|at| at.to_string()),
                 silent_until: pending.silent_until.map(|at| at.to_string()),
+                no_notes_kept: pending.unnoted,
                 acts,
             });
             all.push(pending);
@@ -481,24 +491,35 @@ impl FerroEhrService {
         })
     }
 
-    /// `line` without the restrictions of objects the store does not hold: a document
-    /// that was written after the backup did not come back.
+    /// `line` without the restrictions of and the holds on objects the store does not
+    /// hold, since a document that was written after the backup did not come back, and
+    /// without a hold that ran out.
     async fn held_part(&self, line: &State) -> Result<State, ServiceError> {
         let mut line = line.clone();
         if let State::Ehr(ehr) = &mut line {
-            let mut held = Vec::with_capacity(ehr.restrictions.len());
-            for one in std::mem::take(&mut ehr.restrictions) {
-                let there = match one.object.map(VoId) {
+            let restrictions = std::mem::take(&mut ehr.restrictions);
+            for one in restrictions {
+                if match one.object {
                     None => true,
-                    Some(object) => meta::vo_owner_kind(&self.pool, object).await?.is_some(),
-                };
-                if there {
-                    held.push(one);
+                    Some(object) => self.is_held(object).await?,
+                } {
+                    ehr.restrictions.push(one);
                 }
             }
-            ehr.restrictions = held;
+            let holds = std::mem::take(&mut ehr.holds);
+            for one in holds {
+                if one.withheld_until > jiff::Timestamp::now() && self.is_held(one.object).await? {
+                    ehr.holds.push(one);
+                }
+            }
         }
         Ok(line)
+    }
+
+    /// Whether the clinical store holds the versioned object `object`.
+    async fn is_held(&self, object: Uuid) -> Result<bool, ServiceError> {
+        let kind = meta::vo_owner_kind(&self.pool, VoId(object)).await?;
+        Ok(kind.is_some())
     }
 
     /// Puts what the line of `act` says in force, and reads the store again to know that
@@ -549,6 +570,21 @@ impl FerroEhrService {
                     note: None,
                 };
                 self.put_restriction(row).await?;
+            }
+        }
+        for one in &line.holds {
+            if !now.holds.iter().any(|held| holds_as(one, held)) {
+                let row = AccessDelayRow {
+                    id: one.id,
+                    ehr_id: ehr,
+                    vo_id: VoId(one.object),
+                    basis: "professional".to_owned(),
+                    withheld_at: one.withheld_at,
+                    withheld_until: one.withheld_until,
+                    released_at: one.released_at,
+                    note: None,
+                };
+                self.put_person_hold(&row).await?;
             }
         }
         if (line.objects, &line.overridden) != (now.objects, &now.overridden) {
@@ -663,6 +699,10 @@ fn in_force(line: &State, now: &State) -> bool {
                     .restrictions
                     .iter()
                     .all(|one| now.restrictions.iter().any(|held| restricts_as(one, held)))
+                && line
+                    .holds
+                    .iter()
+                    .all(|one| now.holds.iter().any(|held| holds_as(one, held)))
                 && (line.objects, &line.overridden) == (now.objects, &now.overridden)
                 && status_as(line, now)
                 && same_part(line.settings.as_deref(), now.settings.as_deref())
@@ -685,6 +725,12 @@ fn in_force(line: &State, now: &State) -> bool {
 fn restricts_as(one: &Restriction, held: &Restriction) -> bool {
     (one.id, one.object, one.lifted_at.is_some())
         == (held.id, held.object, held.lifted_at.is_some())
+}
+
+/// Whether the register has the hold `one` as `held`.
+fn holds_as(one: &Hold, held: &Hold) -> bool {
+    (one.id, one.object, one.released_at.is_some())
+        == (held.id, held.object, held.released_at.is_some())
 }
 
 fn status_as(line: &EhrAccess, now: &EhrAccess) -> bool {

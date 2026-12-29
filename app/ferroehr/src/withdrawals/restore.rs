@@ -9,15 +9,17 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
-use super::access::{EMPTY, Sealed};
+use super::access::{EMPTY, Sealed, State};
 use super::journal::{Journal, Line};
-use super::store::{CopyError, Standing, Store, known, signed};
+use super::store::{CopyError, Standing, Store, known, locked, signed};
 use crate::db::acquire::acquire;
 use crate::storage::error::StorageError;
 
-/// Notes that the empty line waits to be written.
-const EMPTY_WAITS: &str = "INSERT INTO withdrawal (object_id) VALUES ($1) \
-     ON CONFLICT (object_id) DO UPDATE SET id = gen_random_uuid(), waits = true";
+/// Notes that the empty line waits to be written. One that waits already keeps its name,
+/// since a crash may have left its line.
+const EMPTY_WAITS: &str = "INSERT INTO withdrawal AS w (object_id) VALUES ($1) \
+     ON CONFLICT (object_id) DO UPDATE SET waits = true, \
+         id = CASE WHEN w.waits THEN w.id ELSE gen_random_uuid() END";
 
 /// The newest line of an object, which a restored store may not hold to.
 #[derive(Debug, Clone)]
@@ -30,7 +32,8 @@ pub struct Owed {
     pub sealed: Sealed,
     /// Whether the store holds an act on the same object that the journal does not
     /// know: one that was done since the restore, or one the backup caught before it
-    /// was copied. No number tells the two apart, so a person does.
+    /// was copied. No number tells the two apart, so a person does. It is also set for
+    /// all but an erasure where [`Pending::unnoted`] says that nobody can know.
     pub changed: bool,
     number: u64,
 }
@@ -47,6 +50,9 @@ pub struct Pending {
     pub silent_until: Option<jiff::Timestamp>,
     /// When the newest line was written: of anything later the journal says nothing.
     pub until: Option<jiff::Timestamp>,
+    /// The keeping of the journal was ended in this store, so no act done in it since
+    /// left a note.
+    pub unnoted: bool,
     /// The newest line of each object, oldest first.
     pub acts: Vec<Owed>,
     /// The lines past the store's newest.
@@ -94,9 +100,12 @@ impl Store {
             Standing::Restored { .. } => true,
             apart => return Err(CopyError::Apart(apart)),
         };
-        // A replay leaves notes of its own on what it does, and keeps the row that waited.
+        // A replay leaves notes of its own on what it does. The row of an act it found
+        // changed is owed and waits: `take_over` gave it the name of the line, so the
+        // name says nothing there.
         let changed: Vec<(Uuid, Uuid)> = sqlx::query_as(
-            "SELECT object_id, id FROM withdrawal WHERE waits \
+            "SELECT object_id, CASE WHEN owed THEN gen_random_uuid() ELSE id END \
+               FROM withdrawal WHERE waits \
              UNION ALL \
              SELECT n.object_id, gen_random_uuid() FROM withdrawal_note n \
               WHERE NOT EXISTS (SELECT 1 FROM withdrawal w \
@@ -104,10 +113,10 @@ impl Store {
         )
         .fetch_all(&mut *tx)
         .await?;
-        drop(tx);
-        drop(conn);
-        self.on_disk(move |journal| {
+        // The lock is held to the end, so no other process writes or removes a line meanwhile.
+        let read = self.on_disk(move |journal| {
             let number = known.number;
+            let unnoted = !known.kept && number > 0;
             let first = journal.numbers()?.first().copied().unwrap_or(1);
             let from = known.owed.first().copied().unwrap_or(number).min(number);
             let lines = journal.read(from.max(first))?;
@@ -130,11 +139,13 @@ impl Store {
                     *object != EMPTY && (ahead || known.owed.contains(&n))
                 })
                 .filter_map(|(object, line)| {
+                    let sealed = line.sealed.clone()?;
                     Some(Owed {
                         id: line.open.id,
                         at: line.open.at,
-                        sealed: line.sealed.clone()?,
-                        changed: changed.contains(&object),
+                        changed: changed.contains(&object)
+                            || (unnoted && sealed.state != State::Erased),
+                        sealed,
                         number: line.open.number,
                     })
                 })
@@ -147,14 +158,17 @@ impl Store {
                 silent_until: begins
                     .filter(|_| restored && (number == 0 || first > number.saturating_add(1))),
                 until: lines.last().map(|line| line.open.at),
+                unnoted,
                 acts,
                 ahead: lines
                     .into_iter()
                     .filter(|line| line.open.number > number)
                     .collect(),
             })
-        })
-        .await
+        });
+        let read = read.await;
+        drop(tx);
+        read
     }
 
     /// Notes in the store the lines of `pending` it does not know, the newest of each
@@ -248,9 +262,26 @@ impl Store {
     /// Reads every line of the journal and opens each, and returns when the newest
     /// was written.
     ///
+    /// It holds up no copy, so another process may write or remove a line meanwhile. What
+    /// does not hold is read once more under the lock before it is called damage.
+    ///
     /// # Errors
     /// [`CopyError::Journal`] names the first line that does not hold.
     pub async fn verify(&self) -> Result<Option<jiff::Timestamp>, CopyError> {
+        match self.whole().await {
+            Err(CopyError::Journal(_)) => {}
+            read => return read,
+        }
+        let mut conn = acquire(&self.pool).await.map_err(StorageError::from)?;
+        let mut tx = sqlx::Connection::begin(&mut *conn).await?;
+        locked(&mut tx).await?;
+        let read = self.whole().await;
+        drop(tx);
+        read
+    }
+
+    /// Every line of the journal, read as [`Self::verify`] says.
+    async fn whole(&self) -> Result<Option<jiff::Timestamp>, CopyError> {
         self.on_disk(|journal| {
             let first = journal.numbers()?.first().copied().unwrap_or(1);
             Ok(journal.read(first)?.last().map(|line| line.open.at))
@@ -345,12 +376,18 @@ impl Store {
                 Ok(newest)
             })
             .await?;
+        let mut conn = acquire(&self.pool).await.map_err(StorageError::from)?;
+        let mut tx = sqlx::Connection::begin(&mut *conn).await?;
+        // Nobody reads the journal under this lock while its lines go.
+        locked(&mut tx).await?;
         self.on_disk(move |journal| journal.forget_before(first))
             .await?;
         sqlx::query("DELETE FROM withdrawal WHERE number < $1 AND NOT owed AND NOT waits")
             .bind(signed(first))
-            .execute(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)
+            .execute(&mut *tx)
             .await?;
+        // NOTE: our own design (#5762), the numbers of lines no backup needs.
+        tx.commit().await?;
         Ok(())
     }
 

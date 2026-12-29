@@ -46,7 +46,10 @@ fn journal(place: &Path) -> Arc<Journal> {
 
 /// Erases an EHR with the statement the server deletes one with.
 async fn erase(pool: &PgPool) -> Result<Uuid, StorageError> {
-    let ehr = EhrId(Uuid::now_v7());
+    erase_as(pool, EhrId(Uuid::now_v7())).await
+}
+
+async fn erase_as(pool: &PgPool, ehr: EhrId) -> Result<Uuid, StorageError> {
     sqlx::query("INSERT INTO clinical.ehr (id, system_id) VALUES ($1, 'test.system')")
         .bind(ehr)
         .execute(pool)
@@ -183,15 +186,116 @@ async fn a_line_whose_commit_was_lost_is_taken_over() {
     erase(&pool).await.expect("erased");
     store.copy().await.expect("copied");
     let after = head(&pool).await;
-    sqlx::query("UPDATE clinical.withdrawal SET number = NULL, waits = true WHERE number > $1")
-        .bind(before.0)
-        .execute(&pool)
-        .await
-        .expect("the number is lost");
-    restore_head(&pool, before).await;
+    lose_commit(&pool, before).await;
     assert_eq!(standing(&store).await, Standing::Even);
     assert_eq!(store.copy().await.expect("copied"), 1);
     assert_eq!(head(&pool).await, after, "the same line, and no second one");
+}
+
+/// Undoes in the store what a copy after `before` committed, as a crash between the
+/// files and the commit leaves it.
+async fn lose_commit(pool: &PgPool, before: (i64, String)) {
+    sqlx::query("UPDATE clinical.withdrawal SET number = NULL, waits = true WHERE number > $1")
+        .bind(before.0)
+        .execute(pool)
+        .await
+        .expect("the number is lost");
+    restore_head(pool, before).await;
+}
+
+/// The act that comes in between has the lowest id of all, so it stands before the ones
+/// whose lines are there.
+#[tokio::test]
+async fn an_act_after_a_lost_commit_does_not_take_the_place_of_its_lines() {
+    let db = testkit::db().await.expect("testkit database");
+    let (pool, place) = (db.pool(), Place::new());
+    let store = begun(&pool, &place.0).await;
+    let before = head(&pool).await;
+    for _ in 0..2 {
+        erase(&pool).await.expect("erased");
+    }
+    store.copy().await.expect("copied");
+    lose_commit(&pool, before).await;
+    let lowest = EhrId(Uuid::from_u128(1));
+    erase_as(&pool, lowest).await.expect("erased");
+    assert_eq!(store.copy().await.expect("copied"), 3);
+    assert_eq!(standing(&store).await, Standing::Even);
+    assert!(!store.waits().await.expect("it answers"));
+    let lines = journal(&place.0).read(1).expect("the journal reads");
+    assert_eq!(lines.len(), 4, "one line for each act");
+    let newest = lines.last().and_then(|line| line.sealed.as_ref());
+    assert_eq!(newest.map(|sealed| sealed.object), Some(lowest.0));
+}
+
+/// The empty line that takes the newest place is an act as any other: when its commit was
+/// lost, the next attempt takes its line over.
+#[tokio::test]
+async fn an_empty_line_whose_commit_was_lost_is_taken_over() {
+    let db = testkit::db().await.expect("testkit database");
+    let (pool, place) = (db.pool(), Place::new());
+    let store = begun(&pool, &place.0).await;
+    erase(&pool).await.expect("erased");
+    store.copy().await.expect("copied");
+    let before = head(&pool).await;
+    sqlx::query(
+        "UPDATE clinical.withdrawal SET id = gen_random_uuid(), waits = true WHERE object_id = $1",
+    )
+    .bind(ferroehr::withdrawals::access::EMPTY)
+    .execute(&pool)
+    .await
+    .expect("an empty line waits");
+    assert_eq!(store.copy().await.expect("copied"), 1);
+    let after = head(&pool).await;
+    lose_commit(&pool, before).await;
+    store.forget(jiff::Timestamp::MAX).await.expect("forgotten");
+    assert_eq!(standing(&store).await, Standing::Even);
+    assert_eq!(head(&pool).await, after, "the same line, and no second one");
+}
+
+/// Another server writes a line while this one reads them all: what looks like damage is
+/// read again once nobody writes. The other server is this case, which holds the lock.
+#[tokio::test]
+async fn a_line_that_is_being_replaced_is_no_damage() {
+    let db = testkit::db().await.expect("testkit database");
+    let (pool, place) = (db.pool(), Place::new());
+    let store = begun(&pool, &place.0).await;
+    erase(&pool).await.expect("erased");
+    store.copy().await.expect("copied");
+    let sealed = place.0.join("clinical").join(format!("{:020}.sealed", 2));
+    let away = place.0.join("away");
+
+    let mut conn = acquire(&pool).await.expect("a connection");
+    let mut writing = sqlx::Connection::begin(&mut *conn).await.expect("begun");
+    sqlx::query("SELECT number FROM withdrawal_head FOR UPDATE")
+        .execute(&mut *writing)
+        .await
+        .expect("the lock");
+    std::fs::rename(&sealed, &away).expect("its content goes");
+    let reader = store.clone();
+    let reading = tokio::spawn(async move { reader.verify().await });
+    let mut waits = false;
+    for _ in 0..600 {
+        waits = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT FROM pg_stat_activity \
+             WHERE datname = current_database() AND wait_event_type = 'Lock')",
+        )
+        .fetch_one(&pool)
+        .await
+        .expect("it answers");
+        if waits || reading.is_finished() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(waits, "it asks for the lock before it calls that damage");
+    std::fs::rename(&away, &sealed).expect("the journal is whole");
+    writing.commit().await.expect("the lock is free");
+    let read = reading.await.expect("it ends");
+    assert!(read.expect("no damage").is_some());
+
+    std::fs::remove_file(&sealed).expect("its content is lost");
+    let damaged = store.verify().await.expect_err("damage is still found");
+    assert!(damaged.to_string().contains("line 2"), "{damaged}");
 }
 
 async fn restore_head(pool: &PgPool, (number, digest): (i64, String)) {

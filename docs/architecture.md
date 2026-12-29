@@ -924,7 +924,10 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   is written. `recovery replay --journal` notes the newest line of each object as owed in
   one transaction, holds what the object gives access to against it, writes what differs
   through the service function a request uses, and reads the store again: only an equal
-  one is done. No clock is asked. A person is given back nothing they were given since. A newer line removes the content of the older ones, so
+  one is done. No clock is asked. A person is given back no login and no role they were given since; their
+  relationships and the content of any other party come back as the line has them. An act that
+  was done on an object since the restore, or while no journal was kept, is left to a person in
+  every run. A newer line removes the content of the older ones, so
   the journal holds no history of a person's choices, and lines go after
   `keep_days`. While the journal cannot be written the clinical store refuses
   the act (`FE361`, `503`); the party store never refuses to end an access. No
