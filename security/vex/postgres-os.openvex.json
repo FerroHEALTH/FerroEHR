@@ -3,8 +3,8 @@
   "@id": "https://ferroehr.eu/vex/postgres-os-packages",
   "author": "Cadasto B.V.",
   "role": "vendor",
-  "timestamp": "2026-12-28T00:00:00Z",
-  "version": 32,
+  "timestamp": "2026-12-29T00:00:00Z",
+  "version": 33,
   "tooling": "hand-authored; see security/vex/README.md",
   "statements": [
     {
@@ -3312,6 +3312,60 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
       "impact_statement": "Perl is in the image because postgresql-common's scripts need it. The only one that runs is pg_wrapper, which /usr/bin/psql names and which the upstream entrypoint reaches through PATH when it runs psql on the first start; it loads POSIX, PgCommon, IPC::Open3, Socket, Fcntl, Symbol, Carp, Exporter, Tie::Hash, constant, overloading, warnings and XSLoader, read off %INC in this image, and then runs the psql program. PL/Perl is not installed (no plperl.so), and the server runs no Perl. The finding is in CPAN::Meta::YAML (/usr/share/perl/5.40.1/CPAN/Meta/YAML.pm from perl-modules-5.40), which only CPAN::Meta, Parse::CPAN::Meta and TAP::Harness load, the CPAN and test toolchain; no postgresql-common script loads it, and nothing in the image parses YAML a client supplies."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-147836"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libperl5.40"
+            },
+            {
+              "@id": "pkg:deb/debian/perl"
+            },
+            {
+              "@id": "pkg:deb/debian/perl-base"
+            },
+            {
+              "@id": "pkg:deb/debian/perl-modules-5.40"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Perl is in the image because postgresql-common's scripts need it. The only one that runs is pg_wrapper, which /usr/bin/psql names and which the upstream entrypoint reaches through PATH when it runs psql on the first start; it loads POSIX, PgCommon, IPC::Open3, Socket, Fcntl, Symbol, Carp, Exporter, Tie::Hash, constant, overloading, warnings and XSLoader, and then runs the psql program. PL/Perl is not installed (no plperl.so), and the server runs no Perl. The finding is in CPAN::Meta::YAML (/usr/share/perl/5.40.1/CPAN/Meta/YAML.pm from perl-modules-5.40, version 0.018), where two patterns of _load_array take quadratic time on a sequence entry with a long run of whitespace. Only the CPAN and test toolchain loads that module (CPAN, CPAN::Meta, Parse::CPAN::Meta and TAP::Harness); no postgresql-common script and no script in /usr/local/bin loads it, and nothing in the image parses YAML a client supplies. Debian fixes it in perl 5.44.0-4 in unstable and has no fixed package for trixie."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-147837"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libperl5.40"
+            },
+            {
+              "@id": "pkg:deb/debian/perl"
+            },
+            {
+              "@id": "pkg:deb/debian/perl-base"
+            },
+            {
+              "@id": "pkg:deb/debian/perl-modules-5.40"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Perl is in the image because postgresql-common's scripts need it. The only one that runs is pg_wrapper, which /usr/bin/psql names and which the upstream entrypoint reaches through PATH when it runs psql on the first start; it loads POSIX, PgCommon, IPC::Open3, Socket, Fcntl, Symbol, Carp, Exporter, Tie::Hash, constant, overloading, warnings and XSLoader, and then runs the psql program. PL/Perl is not installed (no plperl.so), and the server runs no Perl. The finding is in CPAN::Meta::YAML (/usr/share/perl/5.40.1/CPAN/Meta/YAML.pm from perl-modules-5.40, version 0.018), where the pattern for an unquoted mapping key backtracks far too long on a line with a long run of colons. Only the CPAN and test toolchain loads that module (CPAN, CPAN::Meta, Parse::CPAN::Meta and TAP::Harness); no postgresql-common script and no script in /usr/local/bin loads it, and nothing in the image parses YAML a client supplies. Debian fixes it in perl 5.44.0-4 in unstable and has no fixed package for trixie."
     },
     {
       "vulnerability": {
