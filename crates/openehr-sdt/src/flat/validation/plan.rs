@@ -302,12 +302,13 @@ fn together(a: Option<(i32, i32)>, b: Option<(i32, i32)>) -> Option<(i32, i32)> 
 }
 
 /// Build the name-based sibling routing index from parsed relative sibling
-/// paths: identities carried by more than one sibling, with their explicit
-/// `name/value` constraints.
+/// paths: identities siblings share under different names, or one of them under
+/// none, with their explicit `name/value` constraints. Paths into one sibling,
+/// as to the `time` and the `offset` of an event, spell it alike and count once.
 fn sibling_index_from_segments<'a>(
     groups: impl Iterator<Item = &'a [PathSegment]>,
 ) -> SiblingNameIndex {
-    let mut acc: std::collections::HashMap<(String, String), (u32, Vec<String>)> =
+    let mut acc: std::collections::HashMap<(String, String), Vec<Option<String>>> =
         std::collections::HashMap::new();
     for segs in groups {
         let Some(id_seg) = segs.iter().rfind(|s| !s.predicate.is_empty()) else {
@@ -316,19 +317,16 @@ fn sibling_index_from_segments<'a>(
         let Some(id) = &id_seg.predicate.archetype_node_id else {
             continue;
         };
-        let entry = acc
+        let names = acc
             .entry((id_seg.attribute.clone(), id.clone()))
             .or_default();
-        entry.0 += 1;
-        if let Some(name) = &id_seg.predicate.name_value
-            && !entry.1.contains(name)
-        {
-            entry.1.push(name.clone());
+        if !names.contains(&id_seg.predicate.name_value) {
+            names.push(id_seg.predicate.name_value.clone());
         }
     }
     acc.into_iter()
-        .filter(|(_, (count, _))| *count > 1)
-        .map(|(k, (_, names))| (k, names))
+        .filter(|(_, names)| names.len() > 1)
+        .map(|(k, names)| (k, names.into_iter().flatten().collect()))
         .collect()
 }
 
