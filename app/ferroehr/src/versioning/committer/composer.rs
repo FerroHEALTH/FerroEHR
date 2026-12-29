@@ -32,7 +32,7 @@ use crate::party_binding::grants::capabilities::Capabilities;
 use crate::party_binding::grants::operation::Operation;
 use crate::versioning::Kind;
 use crate::versioning::body::Body;
-use crate::versioning::object_version_id::TreeId;
+use crate::versioning::change::Preceding;
 
 /// What the judgement makes of a stated composer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,14 +83,14 @@ pub(crate) fn settle(kind: Kind, body: &mut Body) -> Result<Settled, ServiceErro
 /// # Errors
 /// [`ServiceError::Forbidden`] (`403`) naming `COMPOSITION.composer` for any
 /// other composer; the storage error of the read.
-pub(crate) async fn confirm_unchanged(
+pub(in crate::versioning) async fn confirm_unchanged(
     tx: &mut PgConnection,
     vo_id: VoId,
-    preceding: TreeId,
+    preceding: &Preceding,
     stated: &PartyProxy,
 ) -> Result<(), ServiceError> {
     let previous =
-        crate::storage::version_repo::placement::composer_of(tx, vo_id, preceding.columns())
+        crate::storage::version_repo::placement::composer_of(tx, vo_id, preceding.sys_version)
             .await?;
     // NOTE: a stored composer that does not read as a PARTY_PROXY is no composer
     // the modify keeps, so the refusal stands.

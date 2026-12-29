@@ -19,6 +19,10 @@ const RC16: i64 = 23;
 ///
 /// Without its door the store is the one a dump of the candidate restores.
 const ADDED_SINCE: &[&[&str]] = &[
+    &[
+        "DROP STATISTICS clinical.st_node_hot_value_time",
+        "DROP INDEX clinical.idx_node_hot_value_time",
+    ],
     &["DELETE FROM clinical.version_without_template"],
     &[
         "ALTER TABLE clinical.template_ref DROP COLUMN provisioned",

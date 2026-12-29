@@ -28,7 +28,7 @@ use crate::service::definition::load::{Loaded, SourceFormat};
 /// since, as `sha256sum` lines of the text and its file name.
 ///
 /// A text is listed when everything valid under it is valid under the present
-/// one (openEHR AM Identification §4.4.3 calls such a change non-breaking), or
+/// one (openEHR BASE `artefact_identification` master04 §Minor version changes), or
 /// when the present one only refuses what no reader of the party looks at, such
 /// as a second name of an access role (#8407). A party stored with that stays
 /// readable and keeps what it grants; its next version is held to the present text.
