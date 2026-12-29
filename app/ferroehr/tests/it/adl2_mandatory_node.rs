@@ -150,12 +150,13 @@ const TIMED_ID: &str = "openEHR-EHR-COMPOSITION.t_timed_order.v1.0.0";
 /// One definition block of [`timed_template`]: a `kind` of `id` that specialises
 /// `parent`, with its definition `body` and a term for each of `codes`.
 fn block(kind: &str, id: &str, parent: &str, body: &str, codes: &[&str]) -> String {
-    let terms: String = codes
+    let terms = codes
         .iter()
         .map(|code| {
             format!("            [\"{code}\"] = <\n                text = <\"{code}\">\n                description = <\"{code}\">\n            >\n")
         })
-        .collect();
+        .collect::<Vec<_>>()
+        .concat();
     format!(
         "{kind}\n    {id}\n\nspecialize\n    {parent}\n\nlanguage\n    original_language = <[ISO_639-1::en]>\n\ndescription\n    lifecycle_state = <\"unmanaged\">\n    original_author = <\n        [\"name\"] = <\"FerroEHR\">\n    >\n\ndefinition\n    {body}\n\nterminology\n    term_definitions = <\n        [\"en\"] = <\n{terms}        >\n    >\n"
     )
