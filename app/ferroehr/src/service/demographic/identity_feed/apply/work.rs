@@ -182,7 +182,8 @@ impl Work<'_> {
             "INSERT INTO pmir_identity (pix_id, person_id, merged_into) VALUES ($1, $2, $3) \
              ON CONFLICT (pix_id) DO UPDATE SET \
                person_id = COALESCE(EXCLUDED.person_id, pmir_identity.person_id), \
-               merged_into = EXCLUDED.merged_into, updated_at = now()",
+               merged_into = EXCLUDED.merged_into, updated_at = now(), \
+               erased_at = CASE WHEN EXCLUDED.person_id IS NULL THEN pmir_identity.erased_at END",
         )
         .bind(pix)
         .bind(person)

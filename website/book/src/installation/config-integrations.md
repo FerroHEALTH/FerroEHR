@@ -598,6 +598,11 @@ While refused messages wait, the `pmir_messages_refused` gauge counts them,
 and the `pmir_refused_messages` health indicator reads `DEGRADED` from
 `pix.refused_degraded_at` of them on. It never withdraws readiness.
 
+A patient whose `PERSON` was physically deleted here gets none from the feed again,
+under their identity or one the Registry merges it into. The `pmir_persons_not_made`
+counter counts the announcements this holds for, and the log names no patient. A
+`PERSON` somebody registers is bound as any other.
+
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `pix.endpoint` | [endpoint table](#the-endpoint-table) | required | The Registry: `url`, its FHIR base (`[base]` of `[base]/Subscription`), `timeout` for one ITI-94 exchange, `retry`, the TLS and the credential the Registry authorizes a subscriber by. |
