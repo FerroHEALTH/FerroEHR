@@ -123,7 +123,6 @@ impl Builder<'_> {
             .offset(0);
         self.q
             .join_lateral(JoinType::Join, version, iden(v), Expr::val(true));
-        self.joined_heads.insert(h);
         Ok(())
     }
 
