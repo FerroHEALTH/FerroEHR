@@ -208,9 +208,8 @@ pub(crate) struct Selector {
     attribute: String,
     primary: Filter,
     /// The id-only retry when the primary filter selects nothing and the
-    /// step's name is redundant, and the most instances it takes
-    /// ([`fallback_most`]).
-    fallback: Option<Box<(Filter, usize)>>,
+    /// step's name is redundant ([`fallback_most`]).
+    fallback: Option<Box<Filter>>,
     /// The names a same-id sibling claims, which this one leaves out.
     excluded: Box<[String]>,
 }
@@ -219,16 +218,17 @@ impl Selector {
     /// A path step under the name fallback `table`, as
     /// [`crate::flat::rmpath::navigate_matched`] takes it.
     fn step(seg: &PathSegment, table: &NameFallback) -> Self {
-        Self::with_fallback(seg, fallback_most(table, seg), Vec::new())
+        let allow = fallback_most(table, seg) > 0;
+        Self::with_fallback(seg, allow, Vec::new())
     }
 
-    /// The nodes `seg` takes, with the id-only retry for at most `most` of them,
-    /// without those that carry a name of `excluded`.
-    pub(super) fn with_fallback(seg: &PathSegment, most: usize, excluded: Vec<String>) -> Self {
-        let fallback = (most > 0 && seg.predicate.name_value.is_some()).then(|| {
+    /// The nodes `seg` takes, with the id-only retry when `allow`, without those
+    /// that carry a name of `excluded`.
+    pub(super) fn with_fallback(seg: &PathSegment, allow: bool, excluded: Vec<String>) -> Self {
+        let fallback = (allow && seg.predicate.name_value.is_some()).then(|| {
             let mut id_only = seg.predicate.clone();
             id_only.name_value = None;
-            Box::new((Filter::new(&id_only), most))
+            Box::new(Filter::new(&id_only))
         });
         Self {
             attribute: seg.attribute.clone(),
@@ -267,12 +267,9 @@ impl Selector {
                 .id
                 .as_ref()
                 .is_none_or(|id| members.may_hold(id))
-            && let Some((fallback, most)) = self.fallback.as_deref()
+            && let Some(fallback) = &self.fallback
         {
             fallback.pick(members, &mut out);
-            if out.len() > *most {
-                out.clear();
-            }
         }
         out
     }
@@ -475,7 +472,7 @@ impl<'a> Compiler<'a> {
             } else {
                 let mut stripped = id_seg.clone();
                 stripped.predicate = Predicate::default();
-                Selector::with_fallback(&stripped, 0, Vec::new())
+                Selector::with_fallback(&stripped, false, Vec::new())
             };
             let apply = locatable
                 && !wrapped

@@ -14,6 +14,10 @@ use openehr_adl::artefact::ArchetypeRepository;
 use openehr_adl::assemble::parse_artefact;
 use openehr_adl::opt::create_opt;
 use openehr_adl::parse::Dialect;
+use openehr_rm::v1_2::paths::RmPath;
+use openehr_sdt::flat::convert::composition_to_flat;
+use openehr_sdt::flat::error::FlatError;
+use openehr_sdt::flat::navigate::Navigator;
 use openehr_sdt::flat::validation::validate_archetype_conformance;
 use openehr_sdt::flat::webtemplate::builder_v2_4::build_web_template_v2_4;
 use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateNode};
@@ -330,4 +334,59 @@ fn either_of_two_overlays_fills_a_slot_of_one() {
     let mut other = section("Another");
     other["archetype_node_id"] = json!("openEHR-EHR-SECTION.other.v1");
     assert_eq!(counted(&[other]), [ValidationKind::Required], "neither");
+}
+
+/// The slot an overlay redefines stays open beside it (OPT2
+/// `master03-opt_raw.adoc` §Flattening removes the closed ones only), so a section
+/// under another name is the named one only as far as the template demands it.
+#[test]
+fn a_renamed_section_beside_the_slot_is_the_named_one_only_where_demanded() {
+    let one = |occurrences: &str| {
+        let text = template();
+        let (first, second) = (
+            "use_archetype SECTION[at0002.1, openEHR-EHR-SECTION.t_medication.v1] occurrences matches {0..1}",
+            "use_archetype SECTION[at0002.2, openEHR-EHR-SECTION.t_immunisations.v1] occurrences matches {0..1}",
+        );
+        assert!(
+            text.contains(first) && text.contains(second),
+            "both overlays"
+        );
+        let text = text
+            .replace(second, "")
+            .replace(first, &first.replace("0..1", occurrences))
+            .replace(&overlay("t_immunisations", "Immunisations"), "");
+        built(COMPOSITION, &text)
+    };
+    for (occurrences, names, held) in [
+        ("0..1", &["Medication summary"][..], 1),
+        ("0..1", &["Another"], 0),
+        ("0..1", &["Medication summary", "Another"], 1),
+        ("1..1", &["Another"], 1),
+        ("1..1", &["Another", "A third"], 0),
+    ] {
+        let what = format!("{occurrences}, {names:?}");
+        let wt = one(occurrences);
+        let slots: usize = wt
+            .tree
+            .closed_attributes
+            .iter()
+            .map(|attribute| attribute.slots.len())
+            .sum();
+        assert_eq!(slots, 1, "{what}: the slot stays");
+        let sections: Vec<Value> = names.iter().copied().map(section).collect();
+        let record = composition(&sections);
+        let path = "/content[openEHR-EHR-SECTION.adhoc.v1,'Medication summary']";
+        let path = path.parse::<RmPath>().expect("a path");
+        let found = Navigator::new(&wt).instances(&record, &path).len();
+        assert_eq!(found, held, "{what}");
+        let flat = composition_to_flat(&record, &wt);
+        if held == names.len() {
+            assert!(flat.is_ok(), "{what}: {flat:?}");
+        } else {
+            assert!(
+                matches!(flat, Err(FlatError::ContentWithoutPath { .. })),
+                "{what}: {flat:?}"
+            );
+        }
+    }
 }

@@ -16,7 +16,8 @@ use crate::flat::webtemplate::model::WebTemplateNode;
 pub(crate) struct NodeWalk {
     /// Per-step id-only name fallback over every template path under this node
     /// ([`rmpath::NameFallback`]), so a step whose name conjunct a renamed
-    /// instance does not match still reaches it when the name is redundant.
+    /// instance does not match still reaches it when the name is redundant,
+    /// bounded beside an open slot ([`rmpath::beside_slots`]) for the FLAT flatten.
     pub(crate) name_fallback: rmpath::NameFallback,
     /// Each child's path relative to this node ([`rmpath::relative`]),
     /// index-aligned with [`WebTemplateNode::children`], for the FLAT build
@@ -201,11 +202,6 @@ impl NodeWalk {
             .chain(shared.iter().map(|(path, ..)| path.as_slice()))
             .collect();
         let mut name_fallback = rmpath::name_fallback_from_segments(paths.iter().copied());
-        rmpath::beside_slots(
-            &mut name_fallback,
-            &node.closed_attributes,
-            &node.shared_ids,
-        );
 
         let rel = |p: &str| p.strip_prefix(aql).map_or_default(rmpath::parse);
         let existence: Vec<_> = node.existence.iter().map(|e| rel(&e.path)).collect();
@@ -250,6 +246,13 @@ impl NodeWalk {
             paths.closed(ca, segs);
         }
         let compiled = paths.finish();
+        // The conformance walk checks what stands beside a slot under any name; only
+        // the FLAT read has to say which of the two it is.
+        rmpath::beside_slots(
+            &mut name_fallback,
+            &node.closed_attributes,
+            &node.shared_ids,
+        );
 
         let child_segments: Vec<_> = node
             .children

@@ -85,16 +85,14 @@ impl Siblings<'_> {
     pub(super) fn identity(&self, before: &[PathSegment], seg: &PathSegment) -> Selector {
         match self.names(before, seg) {
             Some(_) if seg.predicate.name_value.is_some() => {
-                Selector::with_fallback(seg, 0, Vec::new())
+                Selector::with_fallback(seg, false, Vec::new())
             }
-            Some(claimed) => Selector::with_fallback(seg, 0, claimed),
-            None if self.slot_takes(before, seg) => {
-                Selector::with_fallback(seg, usize::MAX, Vec::new())
-            }
+            Some(claimed) => Selector::with_fallback(seg, false, claimed),
+            None if self.slot_takes(before, seg) => Selector::with_fallback(seg, true, Vec::new()),
             None => {
                 let mut own = seg.clone();
                 own.predicate.name_value = None;
-                Selector::with_fallback(&own, 0, Vec::new())
+                Selector::with_fallback(&own, false, Vec::new())
             }
         }
     }
