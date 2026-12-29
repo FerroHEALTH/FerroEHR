@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The two rules a commit by the record's person meets (EHDS Art. 5).
+//! The rules a write by the record's person meets (EHDS Art. 5).
 //!
 //! Regulation (EU) 2025/327 Art. 5 lets a natural person or their
 //! representative insert information in their own EHR; it "shall be clearly
@@ -82,7 +82,7 @@ pub(super) async fn refuse_altering_others(
         let patient = crate::party_binding::protect::patient_person().map(|p| p.to_string());
         named.is_some() && named == patient
     } else {
-        matches!(committer.as_deref(), Some("PARTY_SELF" | "PARTY_RELATED"))
+        marks_the_person(committer.as_deref())
     };
     if inserted {
         return Ok(());
@@ -92,5 +92,43 @@ pub(super) async fn refuse_altering_others(
          alter data a health professional inserted (EHDS Art. 5)",
         preceding.tree,
         kind.as_str()
+    )))
+}
+
+/// Whether a committer of the `PARTY_PROXY` class `committer` is the record's
+/// person or their representative.
+fn marks_the_person(committer: Option<&str>) -> bool {
+    matches!(committer, Some("PARTY_SELF" | "PARTY_RELATED"))
+}
+
+/// Refuses a person's change to the item tags of a version the person did not
+/// insert: the one `named` names, or the latest for the tags of the whole object.
+///
+/// An `ITEM_TAG` is information related to its target (EHDS Art. 5,
+/// `docs/law/eu/ehds/text.html`) and names no author (RM common
+/// `UML/classes/org.openehr.rm.common.item_tag.adoc`), so a person's would read as
+/// a professional's. No openEHR spec governs who may tag what: our own design.
+///
+/// # Errors
+/// [`ServiceError::Restricted`] (`403`) when a person or their representative
+/// tags a version whose committer is neither; the storage error of the committer
+/// read, which runs for such a caller alone.
+pub(crate) async fn refuse_tagging_others(
+    pool: &sqlx::PgPool,
+    vo_id: VoId,
+    named: Option<(&str, (i32, i32, i32))>,
+) -> Result<(), ServiceError> {
+    if !crate::versioning::committer::inserts_for_the_person() {
+        return Ok(());
+    }
+    let mut conn = crate::db::acquire::acquire(pool).await?;
+    let committer =
+        crate::storage::version_repo::placement::committer_at(&mut conn, vo_id, named).await?;
+    if marks_the_person(committer.as_deref()) {
+        return Ok(());
+    }
+    Err(ServiceError::not_permitted(format!(
+        "versioned object {vo_id} was not inserted by the person, who may not change the \
+         item tags of what a health professional inserted (EHDS Art. 5)"
     )))
 }

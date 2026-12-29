@@ -44,6 +44,7 @@ use crate::versioning::change::Committed;
 use crate::versioning::object_version_id::{
     UidAddress, VersionIdError, components, hier_object_id, version_id,
 };
+use crate::versioning::person::refuse_tagging_others;
 
 impl FerroEhrService {
     /// `GET /ehr/{ehr_id}/tags` — the tags in an EHR, optionally filtered, of
@@ -165,6 +166,7 @@ impl FerroEhrService {
     /// one identity twice;
     /// [`ServiceError::VersionConflict`] when `if_match` names another state
     /// of the collection than [`tags_state`] gives it;
+    /// [`ServiceError::Restricted`] as [`refuse_tagging_others`];
     /// [`ServiceError::Database`] on a storage failure.
     pub(in crate::service) async fn replace_tags(
         &self,
@@ -180,6 +182,12 @@ impl FerroEhrService {
         let target_version = self
             .ensure_tag_target(ehr_id, target_vo_id, target_version, target_type)
             .await?;
+        refuse_tagging_others(
+            &self.pool,
+            target_vo_id,
+            named_version(target_version.as_ref())?,
+        )
+        .await?;
         let target_version = target_version.as_ref();
         let new_tags = accepted_tags(
             tags,
@@ -344,6 +352,7 @@ impl FerroEhrService {
     ///
     /// # Errors
     /// [`ServiceError::NotFound`] when no such tag exists on the target;
+    /// [`ServiceError::Restricted`] as [`refuse_tagging_others`];
     /// [`ServiceError::Database`] on a storage failure.
     pub(in crate::service) async fn delete_tag(
         &self,
@@ -361,6 +370,12 @@ impl FerroEhrService {
         let target_version = self
             .ensure_tag_target(ehr_id, target_vo_id, target_version, target_type)
             .await?;
+        refuse_tagging_others(
+            &self.pool,
+            target_vo_id,
+            named_version(target_version.as_ref())?,
+        )
+        .await?;
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await?;
         let deleted = crate::storage::tag_repo::delete_tag(
@@ -596,6 +611,21 @@ pub fn refuse_repeated_tag(tags: &[UpdateItemTag]) -> Result<(), ServiceError> {
         }
     }
     Ok(())
+}
+
+/// The creating system and the trunk and branch numbers of `version`; `None` for a
+/// container target.
+///
+/// # Errors
+/// [`VersionIdError`] for an id outside its form.
+fn named_version(
+    version: Option<&ObjectVersionId>,
+) -> Result<Option<(&str, (i32, i32, i32))>, VersionIdError> {
+    version
+        .map(|version| {
+            components(version).map(|(_, tree)| (version.creating_system_id_str(), tree.columns()))
+        })
+        .transpose()
 }
 
 /// The version `addressed` names of the object `vo_id`, under the identifier it
