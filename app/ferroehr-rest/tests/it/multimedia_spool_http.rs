@@ -211,9 +211,6 @@ async fn a_body_the_decode_refuses_is_refused_as_without_offload() {
 
 #[tokio::test]
 async fn data_the_spool_gives_back_or_a_uri_keeps_is_stored_as_without_offload() {
-    let round_trips = RoundTrips::default();
-    let _counting =
-        tracing::subscriber::set_default(tracing_subscriber::registry().with(round_trips.clone()));
     let (_db, app, inline, _engine, ehr_id) = routers().await;
     let text = STANDARD.encode(raw(THRESHOLD * 2));
     let mut referenced = media(&text);
