@@ -139,6 +139,15 @@ const EXTENSION_AUTHENTICATED_ROUTES: &[(&str, &str)] =
 /// Our own design, matched by method and path suffix.
 const EXTENSION_OWN_ROUTES: &[(&str, &str)] = &[("GET", "/access/caller")];
 
+/// Whether an extension route answers any caller the authentication layer
+/// admitted, since it tells of the caller or of the deployment and of no record.
+pub(crate) fn tells_of_no_record(method: &Method, matched: &str) -> bool {
+    EXTENSION_AUTHENTICATED_ROUTES
+        .iter()
+        .chain(EXTENSION_OWN_ROUTES)
+        .any(|(verb, suffix)| method.as_str() == *verb && matched.ends_with(suffix))
+}
+
 /// Whether an EXTENSION route (one outside the generated ITS-REST tables) is a
 /// write for the read-only gate: the mutating verbs are, except for the pinned
 /// [`EXTENSION_READ_ROUTES`] reads. Fail-safe by construction — an unlisted
@@ -195,13 +204,9 @@ impl RbacGate {
                 .and_then(|row| row.class)
                 .unwrap_or_else(|| {
                     let admin = mp.contains("/admin/");
-                    let authenticated = EXTENSION_AUTHENTICATED_ROUTES
-                        .iter()
-                        .chain(EXTENSION_OWN_ROUTES)
-                        .any(|(verb, suffix)| method.as_str() == *verb && mp.ends_with(suffix));
                     if admin {
                         OperationClass::Admin
-                    } else if authenticated {
+                    } else if tells_of_no_record(method, mp) {
                         OperationClass::Authenticated
                     } else {
                         OperationClass::Clinical

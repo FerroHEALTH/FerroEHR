@@ -21,6 +21,7 @@ use ferroehr::system_log::access_context::AccessDelay;
 use ferrohealth_smart::kind::CallerKind;
 
 use super::authn::{Principal, current_principal};
+use super::caller::represents_nobody_named;
 use crate::api::RequestParts;
 use crate::overview::error::RestError;
 use crate::state::AppState;
@@ -74,6 +75,7 @@ pub(crate) fn acts_for_the_person(principal: &Principal) -> bool {
         .is_some_and(|represented| represented.portal.is_some());
     portal
         || principal.own.is_some()
+        || represents_nobody_named(principal)
         || principal
             .access
             .caller()

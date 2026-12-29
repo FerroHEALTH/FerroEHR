@@ -2762,9 +2762,12 @@ server's own committer, under the ceiling and the element rules. It is
 idempotent per client and operation. **Our own design.**
 
 **Basic users' roles and scopes, and the privileged grants** (#5438). A
-Basic user bound to a `PERSON` holds, beside its `[[auth.basic.users]]`
-table, the roles and SMART scopes its `hold_roles` and `hold_scopes` grants
-name (`ferroehr-rest` `authn::grants::basic`), which every gate then reads.
+Basic user bound to a `PERSON` holds the roles and SMART scopes its
+`hold_roles` and `hold_scopes` grants name (`ferroehr-rest`
+`authn::grants::basic`), which every gate then reads; `[[auth.basic.users]]`
+has a key for neither. Of the grants of the person themself or a representative
+only `hold_scopes` counts, and of it the `patient/` scopes
+(`party::own::scopes`, #8555), on the records the binding names.
 A token's roles and scopes stay the token's: its issuer is their authority,
 and a SMART scope is what the user consented to (SMART App Launch 2.2.0,
 Scopes and Launch Context). The privileges beyond clinical access are
@@ -2777,9 +2780,7 @@ privileged role of `[authz.rbac]` (`admin_role`) is reserved: a
 `hold_roles` grant naming it is
 `403` at commit (`GrantCeiling::with_reserved_roles`) and never honoured, so
 the administrator authority never comes from the party
-store. The keys `[[auth.basic.users]] roles` and `scopes` belong to
-`ferrohealth-smart`, so they leave the schema with that crate. **Our own
-design.**
+store. **Our own design.**
 
 **Just-in-time admission** (`party_binding::grants::admission`, #5441). Which
 first logins of a bound issuer create a provisional `PERSON` is policy,

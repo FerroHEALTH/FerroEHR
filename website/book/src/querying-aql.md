@@ -919,7 +919,7 @@ apart from any clinical query right, and the query follows the rules of the
 | Caller | Reads |
 |---|---|
 | A caller the admin class admits | every EHR's entries in the full view; an `ehr_id` scope narrows them |
-| The patient, or a representative bound to them | the entries of the EHR they are confined to, named by `ehr_id`, or for a person without an EHR those that name their `PERSON`, in the subject view, without those about data held from them |
+| The patient, or a representative bound to them | the entries of the EHR they are confined to, named by `ehr_id`, or for a person without an EHR those that name their `PERSON`, in the subject view, without those about data held from them; for a representative also [without those the directives of the record keep from them](access-log.md#reading-the-access-log-over-its-rest) |
 | Anyone else | nothing: `403` |
 
 In the subject view a path the view leaves out (the credential, the delegation,

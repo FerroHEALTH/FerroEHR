@@ -382,6 +382,13 @@ impl Capabilities {
         self
     }
 
+    /// The grants of `operation` among these alone, of no client and with no
+    /// caller facts.
+    #[must_use]
+    pub fn only(&self, operation: Operation) -> Self {
+        Self::new(None, self.of(operation).cloned().collect())
+    }
+
     /// The caller's roles and care teams in force
     /// on the request.
     #[must_use]
@@ -562,6 +569,32 @@ mod tests {
                 Grant::of_row(Operation::HoldRoles, &row).held()
             ),
             "every grant of the row shares what it gives"
+        );
+    }
+
+    #[test]
+    fn only_one_operation_is_kept_without_client_or_facts() {
+        let client = Client {
+            party: Uuid::nil(),
+            state: ClientState::Complete,
+            provider: None,
+        };
+        let held = Capabilities::new(
+            Some(Arc::new(client)),
+            vec![
+                Grant::new(Operation::HoldScopes, Uuid::nil(), None),
+                Grant::new(Operation::HoldRoles, Uuid::nil(), None),
+                Grant::new(Operation::AccessService, Uuid::nil(), None),
+            ],
+        )
+        .acting_for(Some(ProviderKey::new("urn:x", "hospital")));
+        let only = held.only(Operation::HoldScopes);
+        assert_eq!(
+            only,
+            Capabilities::new(
+                None,
+                vec![Grant::new(Operation::HoldScopes, Uuid::nil(), None)]
+            )
         );
     }
 

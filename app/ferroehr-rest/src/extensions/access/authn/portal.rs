@@ -74,6 +74,9 @@ pub(super) struct Reached {
     pub(super) ehr: Option<String>,
     /// The subject reference an EHR lookup by subject names.
     pub(super) subject: Option<(String, String)>,
+    /// Whether the route tells of the caller or the deployment alone, so it reaches
+    /// no record ([`crate::extensions::access::authz::tells_of_no_record`]).
+    pub(super) of_no_record: bool,
 }
 
 /// What the patient context of a request binds: the EHRs a representative
@@ -144,7 +147,8 @@ pub(super) async fn bound(
 /// lookup by subject names. A representative is admitted only on a live
 /// representation of that subject for a provider it acts for, not written by
 /// itself, read in one exact indexed read (draft access control decision
-/// procedure, step 0 Representation). No openEHR spec governs resolving a
+/// procedure, step 0 Representation). A route that reaches no record
+/// binds none. No openEHR spec governs resolving a
 /// login to a party: our own design (#6147, #6167).
 ///
 /// # Errors
@@ -174,6 +178,11 @@ async fn by_store(
             "the representative's PERSON is no party of this store",
         ));
     };
+    if reached.of_no_record && reached.ehr.is_none() && caller.ehr_id().is_none() {
+        // NOTE: our own design, no representation is asked for where no record is reached, and the
+        // evaluator confines a representative bound to no EHR to none.
+        return Ok(Bound::default());
+    }
     // NOTE: our own design (#6147), a launch context that names no EHR id names no subject,
     // so the representative reaches none.
     let launch = caller
