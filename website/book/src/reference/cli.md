@@ -228,11 +228,11 @@ Options:
       --apply
           Delete the orphans instead of listing them
 
-      --list <FILE>
-          Write each stored version whose blob is gone, with its EHR and the place in the document, to this new file. It names records: keep it as you keep them
-
       --config <PATH>
           The TOML configuration file; unset, the product's `_CONFIG` variable names it
+
+      --list <FILE>
+          Write each stored version whose blob is gone, with its EHR and the place in the document, to this new file. It names records: keep it as you keep them
 
       --set <KEY=VALUE>
           One configuration key set over the file and the environment, as `key=value`; repeatable
