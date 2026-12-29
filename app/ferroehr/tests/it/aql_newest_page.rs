@@ -15,7 +15,7 @@ use sqlx::{Executor as _, PgPool};
 
 use crate::fixtures::{composition, create_ehr, deleting, object, service, set_not_queryable, uv};
 use crate::latest_head_fan_out::grow;
-use crate::storage_plans::{EXPLAIN, aql_sql_with, dated_composition, render, scans};
+use crate::storage_plans::{EXPLAIN, aql_sql_with, dated_composition, explain_tx, render, scans};
 
 /// The query of a page, without its sort direction.
 const PAGE: &str = "SELECT c/uid/value, c/context/start_time/value \
@@ -60,9 +60,9 @@ async fn more(pool: &PgPool, vo: &str, series: &str, copies: u32) {
 async fn buffers(pool: &PgPool, direction: &str, mode: &str) -> (f64, String) {
     let aql = format!("{PAGE} ORDER BY c/context/start_time/value {direction}");
     let prepared = aql_sql_with(&aql, &Params::default(), Vec::new(), Some(10));
-    let mut tx = pool.begin().await.expect("begin");
+    let mut tx = explain_tx(pool).await;
     tx.execute(sqlx::AssertSqlSafe(format!(
-        "SET LOCAL plan_cache_mode = {mode}"
+        "SET LOCAL enable_seqscan = on; SET LOCAL plan_cache_mode = {mode}"
     )))
     .await
     .expect("the plan mode");
