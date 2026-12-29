@@ -36,17 +36,32 @@ pub(crate) fn refuse_in_uri(uri: &Uri) -> Result<(), Box<Response>> {
 /// Refuses a body of text, as its `Content-Type` in `headers` names it, that
 /// holds the character: itself, or as the escape of JSON or of a form.
 ///
+/// A request need not name its type (ITS-REST overview `Resources.md` §JSON Format:
+/// "A client MAY use the header"). A body without one is text of the operation's own
+/// format, and JSON where it opens as an object or an array: the six characters of
+/// the escape are plain text in ADL and in AQL.
+///
 /// # Errors
 /// The `400` that says so.
 pub(crate) fn refuse_in_body(headers: &HeaderMap, body: &[u8]) -> Result<(), Box<Response>> {
-    let media = headers
-        .get(header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.split(';').next())
-        .map_or_else(String::new, |value| value.trim().to_ascii_lowercase());
-    let json = media.ends_with("json");
-    let form = media == "application/x-www-form-urlencoded";
-    let text = json || form || media.ends_with("xml") || media.starts_with("text/");
+    let named = headers.get(header::CONTENT_TYPE).map(|value| {
+        let value = value.to_str().unwrap_or_default();
+        let media = value.split_once(';').map_or(value, |(media, _)| media);
+        media.trim().to_ascii_lowercase()
+    });
+    let (text, json, form) = match named.as_deref() {
+        None => {
+            let first = body.iter().find(|byte| !byte.is_ascii_whitespace());
+            (true, matches!(first, Some(b'{' | b'[')), false)
+        }
+        Some("application/x-www-form-urlencoded") => (true, false, true),
+        Some(media) if media.ends_with("json") => (true, true, false),
+        Some(media) => (
+            media.ends_with("xml") || media.starts_with("text/"),
+            false,
+            false,
+        ),
+    };
     if (text && body.contains(&0))
         || (json && escaped_in(body))
         || (form && body.windows(3).any(|three| three == b"%00"))
@@ -54,6 +69,24 @@ pub(crate) fn refuse_in_body(headers: &HeaderMap, body: &[u8]) -> Result<(), Box
         return Err(Box::new(refusal("the request body")));
     }
     Ok(())
+}
+
+/// Whether a claim of a credential holds the character, in its name or at any depth
+/// of its value: a committer is named from them.
+pub(crate) fn in_claims(claims: &serde_json::Map<String, serde_json::Value>) -> bool {
+    claims
+        .iter()
+        .any(|(name, value)| name.contains('\0') || in_value(value))
+}
+
+/// Whether a text of `value` holds the character.
+fn in_value(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::String(text) => text.contains('\0'),
+        serde_json::Value::Array(items) => items.iter().any(in_value),
+        serde_json::Value::Object(members) => in_claims(members),
+        _ => false,
+    }
 }
 
 /// Whether the JSON text `body` escapes the character. A body that is no UTF-8 is
@@ -124,6 +157,16 @@ mod tests {
         assert!(!refused("application/octet-stream", b"a\0b"));
         // An escape of JSON is six plain characters in any other text.
         assert!(!refused("text/plain", br"\u0000"));
+    }
+
+    #[test]
+    fn a_body_that_names_no_type_is_text_and_json_where_it_opens_so() {
+        let refused = |body: &[u8]| refuse_in_body(&HeaderMap::new(), body).is_err();
+        assert!(refused(b"archetype a\0b"));
+        assert!(refused(br#" {"a":"\u0000"}"#));
+        assert!(refused(br#"["\u0000"]"#));
+        assert!(!refused(br#"{"a":"\\u0000"}"#));
+        assert!(!refused(br"SELECT '\u0000'"));
     }
 
     #[test]

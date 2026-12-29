@@ -488,12 +488,21 @@ impl Authenticator {
     /// spent and its verified credential kept (#6320).
     ///
     /// # Errors
-    /// The gate's refusal.
+    /// The gate's refusal, and that of a token with a claim no text can hold
+    /// ([`crate::nul`]).
     async fn verify(&self, parts: &Parts) -> Result<Access, AuthError> {
-        self.gate
+        let access = self
+            .gate
             .authenticate_request(parts)
             .await
-            .map_err(|denied| AuthError::from_denied(&denied))
+            .map_err(|denied| AuthError::from_denied(&denied))?;
+        if access
+            .caller()
+            .is_some_and(|caller| crate::nul::in_claims(caller.claims()))
+        {
+            return Err(AuthError::InvalidToken(None));
+        }
+        Ok(access)
     }
 
     /// The caller of the verified `access` bound and admitted on the party
@@ -1139,6 +1148,11 @@ mod tests {
             ("not a JWT", "not-a-jwt".to_owned()),
             ("no sub", without("sub")),
             ("blank sub", with("sub", json!("   "))),
+            ("a NUL in a claim", with("name", json!("Al\u{0}ice"))),
+            (
+                "a NUL inside a claim",
+                with("address", json!({ "locality": ["a\u{0}b"] })),
+            ),
             ("expired", with("exp", json!(now() - 3600))),
             ("not yet valid", with("nbf", json!(now() + 3600))),
             ("wrong issuer", with("iss", json!("https://evil.example"))),

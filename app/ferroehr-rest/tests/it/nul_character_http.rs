@@ -136,3 +136,36 @@ async fn an_escaped_backslash_before_u0000_is_stored() {
     .await;
     assert_eq!(answer.0, StatusCode::OK, "{}", answer.1);
 }
+
+/// A request need not name its type (ITS-REST overview `Resources.md` §JSON Format),
+/// and its body is then read in the format of the operation.
+#[tokio::test]
+async fn a_body_that_names_no_type_is_refused_too() {
+    let (_db, app) = test_router().await;
+    let ehr = create_ehr(&app).await;
+    for (method, route, body) in [
+        (
+            "POST",
+            format!("/ehr/{ehr}/composition"),
+            r#"{"_type":"COMPOSITION","name":{"_type":"DV_TEXT","value":"a\u0000b"}}"#,
+        ),
+        (
+            "PUT",
+            "/definition/query/org.example::nul/1.0.0".to_owned(),
+            "SELECT e/ehr_id/value AS a\0b FROM EHR e",
+        ),
+        (
+            "POST",
+            "/definition/template/adl2".to_owned(),
+            "operational_template (adl_version=2.0.6)\n    a\0b\n",
+        ),
+    ] {
+        let request = Request::builder()
+            .method(method)
+            .uri(full(&route))
+            .body(Body::from(body))
+            .expect("the request builds");
+        let (status, _, text) = send(&app, request).await;
+        assert_refused(&route.replace(&ehr, "{ehr_id}"), &(status, text));
+    }
+}
