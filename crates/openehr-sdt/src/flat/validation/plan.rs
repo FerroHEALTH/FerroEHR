@@ -8,7 +8,6 @@ use openehr_rm::v1_2::paths::PathSegment;
 
 use super::SiblingNameIndex;
 use super::compiled::{Compiled, Compiler};
-use super::loosest;
 use crate::flat::rmpath;
 use crate::flat::webtemplate::model::WebTemplateNode;
 
@@ -141,7 +140,7 @@ struct ChildGroup {
 struct SlotGroup<'a> {
     /// The allowed RM types (first-seen order — the `join(", ")` message order).
     allowed: Vec<String>,
-    /// The group's occurrence bounds, the loosest of its members'.
+    /// The group's occurrence bounds, its members' taken [`together`].
     occurrences: Option<(i32, i32)>,
     /// The absolute slot path (the violation path the walk pushes).
     path: &'a str,
@@ -177,18 +176,15 @@ impl NodeWalk {
             }
             child_groups[gi].members.push(i);
         }
-        let child_names =
-            sibling_index_from_segments(child_groups.iter().map(|g| g.segments.as_slice()));
-
         let slot_groups = slot_groups(node);
-        let slot_names =
-            sibling_index_from_segments(slot_groups.iter().map(|g| g.segments.as_slice()));
-        let name_fallback = rmpath::name_fallback_from_segments(
-            child_groups
-                .iter()
-                .map(|g| g.segments.as_slice())
-                .chain(slot_groups.iter().map(|g| g.segments.as_slice())),
-        );
+        // A hoisted event may share its id with one that stays a node, so the
+        // names are told apart over both.
+        let siblings = || {
+            let children = child_groups.iter().map(|g| g.segments.as_slice());
+            children.chain(slot_groups.iter().map(|g| g.segments.as_slice()))
+        };
+        let names = sibling_index_from_segments(siblings());
+        let name_fallback = rmpath::name_fallback_from_segments(siblings());
 
         let rel = |p: &str| p.strip_prefix(aql).map_or_default(rmpath::parse);
         let existence: Vec<_> = node.existence.iter().map(|e| rel(&e.path)).collect();
@@ -201,17 +197,12 @@ impl NodeWalk {
 
         let mut paths = Compiler::new(&name_fallback);
         for group in &child_groups {
-            paths.group(
-                &group.segments,
-                &child_names,
-                &group.members,
-                &node.children,
-            );
+            paths.group(&group.segments, &names, &group.members, &node.children);
         }
         for group in &slot_groups {
             paths.slot(
                 &group.segments,
-                &slot_names,
+                &names,
                 group.allowed.clone(),
                 group.path,
                 group.occurrences,
@@ -259,21 +250,35 @@ fn slot_groups(node: &WebTemplateNode) -> Vec<SlotGroup<'_>> {
     let mut groups: indexmap::IndexMap<&str, SlotGroup<'_>> = indexmap::IndexMap::new();
     for slot in &node.slots {
         let path = slot.path.as_str();
-        let group = groups.entry(path).or_insert_with(|| SlotGroup {
-            allowed: Vec::new(),
-            occurrences: slot.occurrences,
-            path,
-            segments: path
-                .strip_prefix(node.aql_path.as_str())
-                .map_or_default(rmpath::parse),
-        });
-        group.occurrences = group
-            .occurrences
-            .zip(slot.occurrences)
-            .map(|(held, next)| loosest(held, next));
-        group.allowed.push(slot.rm_type.clone());
+        groups
+            .entry(path)
+            .and_modify(|group| {
+                group.occurrences = together(group.occurrences, slot.occurrences);
+            })
+            .or_insert_with(|| SlotGroup {
+                allowed: Vec::new(),
+                occurrences: slot.occurrences,
+                path,
+                segments: path
+                    .strip_prefix(node.aql_path.as_str())
+                    .map_or_default(rmpath::parse),
+            })
+            .allowed
+            .push(slot.rm_type.clone());
     }
     groups.into_values().collect()
+}
+
+/// The bounds of what two constraints of one path hold between them: neither is
+/// asked for alone, and each allows its own (`-1` for no upper limit).
+fn together(a: Option<(i32, i32)>, b: Option<(i32, i32)>) -> Option<(i32, i32)> {
+    let ((least, most), (other_least, other_most)) = a.zip(b)?;
+    let most = if most == -1 || other_most == -1 {
+        -1
+    } else {
+        most.saturating_add(other_most)
+    };
+    Some((least.min(other_least), most))
 }
 
 /// Build the name-based sibling routing index from parsed relative sibling

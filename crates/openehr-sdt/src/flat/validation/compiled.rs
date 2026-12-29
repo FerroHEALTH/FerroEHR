@@ -230,6 +230,23 @@ impl Selector {
         }
     }
 
+    /// The identity of a wrapper the Web Template hoisted away.
+    ///
+    /// Its bounds hold for every node under its id, whatever the runtime name (RM
+    /// common `locatable.adoc`), unless a sibling of `names` shares the id.
+    fn wrapper(seg: &PathSegment, names: &SiblingNameIndex) -> Self {
+        let shared = seg
+            .predicate
+            .archetype_node_id
+            .as_ref()
+            .is_some_and(|id| names.contains_key(&(seg.attribute.clone(), id.clone())));
+        let mut own = seg.clone();
+        if !shared {
+            own.predicate.name_value = None;
+        }
+        Self::identity(&own, names)
+    }
+
     fn with_fallback(seg: &PathSegment, allow: bool, excluded: Vec<String>) -> Self {
         let fallback = (allow && seg.predicate.name_value.is_some()).then(|| {
             let mut id_only = seg.predicate.clone();
@@ -334,8 +351,8 @@ pub(crate) struct SlotPlan {
     pub(crate) allowed: Vec<String>,
     /// The absolute slot path, which the refusal names.
     pub(crate) path: String,
-    /// The least and most members a container may hold, the loosest of the
-    /// group's; `None` where the attribute's existence bounds them.
+    /// The least and most members a container may hold for the whole group;
+    /// `None` where the attribute's existence bounds them.
     pub(crate) occurrences: Option<(i32, i32)>,
 }
 
@@ -508,7 +525,7 @@ impl<'a> Compiler<'a> {
     ) {
         let plan = self.constraint(segs).map(|(prefix, last)| SlotPlan {
             prefix,
-            identity: Selector::identity(last, names),
+            identity: Selector::wrapper(last, names),
             allowed,
             occurrences,
             path: path.to_owned(),

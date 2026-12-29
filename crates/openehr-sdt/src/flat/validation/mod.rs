@@ -728,6 +728,9 @@ impl Validator {
     /// Type conformance for the wrapper constraints the compactor hoisted away
     /// (`ITEM_*`, `HISTORY`, single `EVENT`; master16 "Class not allowed"), and
     /// the occurrences of a hoisted `EVENT` (AOM 1.4 `master04` §occurrences).
+    ///
+    /// NOTE: ADL 1.4 `master05-cadl.adoc` §Existence says "whether the whole container [...] is
+    /// mandatory or not", so an absent one is asked for none of its members.
     fn check_slots<'i, I: Instance<'i>>(
         &mut self,
         instance: I,
@@ -735,8 +738,12 @@ impl Validator {
         frame: &mut Frame<'i, I>,
     ) {
         for sg in &compiled.slots {
+            let attribute = sg.identity.attribute();
             for container in frame.containers(compiled, instance, sg.prefix) {
-                let members = Members::of(*container, sg.identity.attribute());
+                if !container.is_present(attribute) {
+                    continue;
+                }
+                let members = Members::of(*container, attribute);
                 let held = sg.identity.select(&members);
                 if let Some(bounds) = sg.occurrences {
                     self.emit_occurrences(|| sg.path.as_str(), bounds, held.len());
@@ -1099,16 +1106,6 @@ impl Validator {
 //
 // RM-path parsing and navigation are [`openehr_rm::v1_2::paths`], reached via
 // [`crate::flat::rmpath`]; only the validation-specific checks live here.
-
-/// The looser of two occurrence bounds on each side (`-1` for no upper one).
-fn loosest(a: (i32, i32), b: (i32, i32)) -> (i32, i32) {
-    let max = if a.1 == -1 || b.1 == -1 {
-        -1
-    } else {
-        a.1.max(b.1)
-    };
-    (a.0.min(b.0), max)
-}
 
 /// The group's combined occurrence bounds: the loosest of its members'.
 fn group_occurrences(members: &[&WebTemplateNode]) -> (i32, i32) {
