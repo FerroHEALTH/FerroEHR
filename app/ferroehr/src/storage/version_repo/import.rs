@@ -153,13 +153,14 @@ pub async fn insert_imported_vo_version(
             "CONTRIBUTION or commit audit",
         ));
     }
-    withdrawal_note::note(
-        tx,
-        withdrawal_note::withdraws(row.ehr_id, row.kind, row.sys_version, row.lifecycle_state)
-            .then_some((row.vo_id, row.lifecycle_state))
-            .into_iter(),
-    )
-    .await
+    let noted = (
+        row.vo_id,
+        row.ehr_id,
+        row.kind,
+        row.sys_version,
+        row.lifecycle_state,
+    );
+    withdrawal_note::note(tx, std::iter::once(noted)).await
 }
 
 /// One `version` row to re-persist **verbatim** during an archive load.
@@ -327,15 +328,10 @@ pub async fn insert_versions_verbatim(
             "CONTRIBUTION or commit audit",
         ));
     }
-    withdrawal_note::note(
-        tx,
-        rows.iter()
-            .filter(|r| {
-                withdrawal_note::withdraws(r.ehr_id, r.kind, r.sys_version, r.lifecycle_state)
-            })
-            .map(|r| (r.vo_id, r.lifecycle_state)),
-    )
-    .await
+    let noted = rows
+        .iter()
+        .map(|r| (r.vo_id, r.ehr_id, r.kind, r.sys_version, r.lifecycle_state));
+    withdrawal_note::note(tx, noted).await
 }
 
 /// The version insert of [`insert_versions_verbatim`] for the body array

@@ -37,17 +37,22 @@ pub(in crate::storage) fn cte(sql: &mut SqlText, object: Token, lifecycle_state:
         .push(" FROM v )");
 }
 
-/// Notes `versions`, each an object and its lifecycle state, in one statement:
-/// for an import, which writes its versions on its own.
+/// Notes those of `versions` that may end an access, in one statement: for an
+/// import, which writes its versions on its own. Each is an object, its EHR and
+/// its kind, and the ordinal and the lifecycle state of the version.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub(in crate::storage) async fn note(
     tx: &mut PgConnection,
-    versions: impl Iterator<Item = (VoId, &str)>,
+    versions: impl Iterator<Item = (VoId, Option<EhrId>, &str, i32, &str)>,
 ) -> Result<(), StorageError> {
-    let (objects, states): (Vec<Uuid>, Vec<&str>) =
-        versions.map(|(object, state)| (object.0, state)).unzip();
+    let (objects, states): (Vec<Uuid>, Vec<&str>) = versions
+        .filter(|(_, ehr_id, kind, sys_version, state)| {
+            withdraws(*ehr_id, kind, *sys_version, state)
+        })
+        .map(|(object, .., state)| (object.0, state))
+        .unzip();
     if objects.is_empty() {
         return Ok(());
     }

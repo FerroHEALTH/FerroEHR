@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ferroehr::ids::EhrId;
+use ferroehr::policy_register::Register;
 use ferroehr::service::demographic::types::PartyKind;
 use ferroehr::storage::erasure::delete_ehrs;
 use ferroehr::storage::error::StorageError;
@@ -16,6 +17,8 @@ use ferroehr::withdrawals::journal::Journal;
 use ferroehr::withdrawals::store::{CopyError, Standing, Store};
 use sqlx::PgPool;
 use uuid::Uuid;
+
+use crate::service_ehr_access::{access_contribution, administrator, as_caller, setup};
 
 pub(crate) const KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 
@@ -302,4 +305,45 @@ fn every_statement_that_writes_a_version_is_known_to_note_it() {
     writers.sort();
     let known = ["commit/text.rs", "import.rs"].map(|f| Path::new("storage/version_repo").join(f));
     assert_eq!(writers, known, "a new writer notes its party versions too");
+}
+
+/// Settings that come inside a CONTRIBUTION and a change of the access policy
+/// have a line as any other act.
+#[tokio::test]
+async fn settings_in_a_contribution_and_a_changed_policy_are_lines() {
+    let (db, svc, ehr, _) = setup().await;
+    let place = Place::new();
+    let store = begun(&db.pool(), &place.0).await;
+    let caller = administrator();
+    let settings = crate::admin_existence::restricted();
+    let change = access_contribution(&svc, ehr, &caller, 1, &settings).await;
+    as_caller(&caller, svc.create_ehr_contribution(ehr, change))
+        .await
+        .expect("the CONTRIBUTION commits");
+    svc.put_policy_register(Register::AuditCategories, 0, r#"{"archetypes":{}}"#)
+        .await
+        .expect("the policy is written");
+    store.copy().await.expect("copied");
+    let mut kinds = kinds(&journal(&place.0));
+    kinds.dedup();
+    assert_eq!(kinds, ["access_settings", "access_policy"]);
+}
+
+/// A test copy that is given the directory of the database it came from writes
+/// nothing there, and neither passes for the other.
+#[tokio::test]
+async fn two_databases_in_one_directory_are_told_apart() {
+    let (one, other) = (
+        testkit::db().await.expect("testkit database"),
+        testkit::db().await.expect("testkit database"),
+    );
+    let (place, elsewhere) = (Place::new(), Place::new());
+    begun(&one.pool(), &place.0).await;
+    begun(&other.pool(), &elsewhere.0).await;
+    let copy = Store::new(other.pool(), journal(&place.0));
+    assert_eq!(standing(&copy).await, Standing::Forked { number: 1 });
+    erase(&other.pool()).await.expect("an act on the copy");
+    let forked = Standing::Forked { number: 1 };
+    assert!(matches!(copy.copy().await, Err(CopyError::Apart(found)) if found == forked));
+    assert_eq!(journal(&place.0).read(1).expect("it reads").len(), 1);
 }
