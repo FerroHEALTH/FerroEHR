@@ -10,11 +10,10 @@
 //!   identifier (`rm_originator-rm_name-rm_entity.domain_concept.vN`); the
 //!   version segment is part of identity, so two versions are two distinct
 //!   archetypes.
-//! - `TEMPLATE_ID` (§Class Descriptions) — "Identifier for templates. Lexical
-//!   form to be determined." The generated
-//!   [`openehr_base::prelude::TemplateId`] carries only the opaque `value`, so a
-//!   `TEMPLATE_ID` is treated as an opaque composite identifier governed by the
-//!   case rule below rather than decomposed along axes the spec has not fixed.
+//! - §Template Identifiers — the human-readable identifier (HRID) form is
+//!   "strongly recommended", and "a legacy free-text template name remains a
+//!   valid `TEMPLATE_ID`", so [`openehr_base::prelude::TemplateId`] refuses
+//!   neither and both follow the case rule below.
 //! - §Composite Identifiers and Case — composite identifiers are
 //!   case-preserving ("not change case due to persistence, copying, transfer or
 //!   other computation processes") and case-insensitive ("two identifiers

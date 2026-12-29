@@ -83,7 +83,7 @@ Domain-extension appendix `AM/docs/AOM1.4/masterAppA-domain_extension.adoc` L10
 `BASE/docs/UML/classes/org.openehr.base.foundation_types.interval.adoc` — 4
 invariants: Lower/Upper_included_valid, Limits_consistent (lower<=upper when
 both bounded), Limits_comparable (strictly_comparable_to — DEFINED NOWHERE,
-defect). `proper_interval.adoc` adds Inv_not_point: lower/=upper. SILENCE:
+defect). `proper_interval.adoc` adds nothing (Inv_not_point went with SPECBASE-51). SILENCE:
 NO invariant requires a bound value present when *_unbounded=false (lower/upper
 are 0..1, no coupling invariant) — spec gap in BASE 1.3.0.
 **The gap was NEVER filled in any generation**: the same 4-invariant set is

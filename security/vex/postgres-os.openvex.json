@@ -3,8 +3,8 @@
   "@id": "https://ferroehr.eu/vex/postgres-os-packages",
   "author": "Cadasto B.V.",
   "role": "vendor",
-  "timestamp": "2026-12-26T00:00:00Z",
-  "version": 31,
+  "timestamp": "2026-12-28T00:00:00Z",
+  "version": 32,
   "tooling": "hand-authored; see security/vex/README.md",
   "statements": [
     {
@@ -4407,6 +4407,24 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
       "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-137326: ICU4C through 79.1 has a use-after-free and a double free in the x11-compound-text converter, reached when an application opens a converter by a name an attacker controls and then calls ucnv_setSubstString() or clones the converter (trixie 76.1-4: unfixed). In the image built from main (sha256:f239174d1d4402d8baf6f2ad19a129cc98773b155f374a9d7534ee11444a9172, both architectures, read 2026-12-26) postgres is the only file outside the ICU libraries that names ucnv_open, and no file outside libicuuc names ucnv_setSubstString, ucnv_safeClone or ucnv_clone. PostgreSQL 19 (src/backend/utils/adt/pg_locale_icu.c) opens the one converter its fixed table gives for the encoding of the database (pg_enc2icu_tbl, src/common/encnames.c), which has no compound-text entry, and only converts text with it. No user names a converter and none is cloned, so the defective code never runs."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-158802"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/less"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-158802: less 669 before 715 multiplies the type number of an OSC sequence past the range of its integer in ansi_step2() (line.c), so an oversized number can wrap to one that LESSANSIOSCALLOW allows. trixie carries less 668-1, which the tracker lists as vulnerable with the note that the flaw may have come in with 669. It did: line.c of 668-1 as Debian ships it (sources.debian.org, read 2026-12-28) is upstream's v668 file byte for byte, and Debian's one patch touches main.c and opttbl.c. That file has no ansi_step2(), reads no OSC type number and knows only the fixed prefix of OSC 8; the parsing of a type number, with the overflow, first appears in v669. No process of the image starts less either (CVE-2026-145754)."
     }
   ]
 }
