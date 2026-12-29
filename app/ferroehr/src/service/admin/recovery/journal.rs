@@ -376,15 +376,15 @@ impl FerroEhrService {
         ids: &[Uuid],
         reason: Reason,
     ) -> Result<usize, ServiceError> {
+        let mut owing = BTreeMap::new();
+        for store in stores {
+            for (id, _) in store.owing().await.map_err(failed(store))? {
+                owing.insert(id, store);
+            }
+        }
         let mut named = Vec::with_capacity(ids.len());
         for (index, id) in ids.iter().enumerate() {
-            let mut owing = None;
-            for store in stores {
-                if store.owes(*id).await.map_err(failed(store))? {
-                    owing = Some(store);
-                }
-            }
-            let store = owing.ok_or_else(|| {
+            let store = *owing.get(id).ok_or_else(|| {
                 ServiceError::precondition(format!(
                     "id {} of the list names no act this database owes: nothing is closed. Apply \
                      the plan first",
