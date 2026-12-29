@@ -72,8 +72,9 @@ pub async fn stores(
     ]))
 }
 
-/// The stores of an installation that may be served or worked on: the journal of an
-/// empty one begins here, and one that was restored, or of which nobody can tell, is
+/// The stores of an installation that may be served or worked on.
+///
+/// The journal of an empty one begins here, and one that was restored, or of which nobody can tell, is
 /// refused. `None` without `[recovery]`, which a database that keeps a journal refuses:
 /// whoever left the table out would serve a restored one and never know.
 ///

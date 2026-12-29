@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! A restored store and its journal: which lines are not in force there, that it
-//! took them over, and a journal that is begun or ended on a person's word. No
-//! openEHR spec governs a restore: our own design (#8361).
+//! A restored store and its journal: what is owed, and a journal that begins or ends.
+//!
+//! Both are a person's word. No openEHR spec governs a restore: our own design (#8361).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -376,7 +376,9 @@ pub async fn keeps(pool: &sqlx::PgPool) -> Result<Option<i64>, StorageError> {
         .await?)
 }
 
-/// Ends the keeping of a journal in the store behind `pool`: no act is refused for one
+/// Ends the keeping of a journal in the store behind `pool`.
+///
+/// No act is refused for one
 /// or leaves a note, and what was noted goes (GDPR Art. 5(1)(e)). The store still names
 /// its newest line, so a journal that goes on after it can be replayed. Returns whether
 /// it ended: not in a store that keeps none or that owes a line, which is not in force.

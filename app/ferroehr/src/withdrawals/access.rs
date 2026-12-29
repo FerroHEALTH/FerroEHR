@@ -82,6 +82,27 @@ impl std::fmt::Debug for State {
     }
 }
 
+/// Renders each type by its name alone: what it holds says who a person is and what they
+/// chose, which no log line may carry.
+macro_rules! redacted {
+    ($($held:ident),+) => {
+        $(impl std::fmt::Debug for $held {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.debug_struct(stringify!($held)).finish_non_exhaustive()
+            }
+        })+
+    };
+}
+
+redacted!(
+    EhrAccess,
+    Restriction,
+    PartyAccess,
+    PartyContent,
+    PersonAccess,
+    Bound
+);
+
 /// Who may use an EHR, and for what.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -173,7 +194,9 @@ pub struct Bound {
 }
 
 /// The attributes of a party of `class`, which is no `PERSON`, that its line leaves
-/// out and a replay leaves as the backup has them: the root `uid` names the version,
+/// out and a replay leaves as the backup has them.
+///
+/// The root `uid` names the version,
 /// and no access hangs on the others (RM demographic master02 §Party Identification).
 /// The `identities` of an actor stay in, since they can hold a client's id.
 #[must_use]
