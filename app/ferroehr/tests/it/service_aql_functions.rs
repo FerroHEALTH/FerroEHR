@@ -433,7 +433,7 @@ async fn the_pages_of_a_distinct_hold_every_row_once() {
 }
 
 /// A function reads a step below a source in a sorted page as in the whole answer,
-/// alone, beside the plain path and inside another function.
+/// alone, beside the plain path and inside another function (#8647).
 #[tokio::test]
 async fn a_function_of_a_step_answers_in_a_sorted_page() {
     let (_db, svc, ehr) = setup().await;
