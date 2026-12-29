@@ -9,20 +9,22 @@
 //! statement walks the index and reads the head, the version and the EHR of
 //! each root by their keys, until the page is full:
 //!
-//! `FROM (<the roots in the order of the first sort key>) AS "n1" JOIN LATERAL
-//! (<its head>) … JOIN LATERAL (<its version>) … JOIN LATERAL (<its EHR>) …`.
+//! `FROM "node" AS "n1" JOIN LATERAL (<its head>) … JOIN LATERAL (<its version>)
+//! … JOIN LATERAL (<its EHR>) … ORDER BY "n1"."context_start" … LIMIT …`.
 //!
-//! Each item stands behind an `OFFSET 0` fence and names the one before it, so
-//! PostgreSQL joins them in this order alone. As one flat join it chose the
-//! order by its estimate of the joined heads and versions, and under statistics
-//! older than the store it read every version for a page of ten.
+//! The head, the version and the EHR stand behind an `OFFSET 0` fence and name the
+//! item before them, so PostgreSQL joins them in this order alone. As one flat join
+//! it chose the order by its estimate of the joined heads and versions, and under
+//! statistics older than the store it read every version for a page of ten. The
+//! roots stand beside the `LIMIT` with no fence: PostgreSQL plans a fenced item of
+//! a join for all its rows, and to sort every root is then the cheaper way.
 //!
 //! The walk passes the roots that are superseded, hidden or withheld, so it is
 //! taken only where most roots are served: for a statement with no condition of
 //! its own, asked by a caller who reads an EHR that carries no settings. No
 //! openEHR spec governs access paths: our own design.
 
-use sea_query::{Asterisk, Expr, ExprTrait as _, JoinType, Order, Query};
+use sea_query::{Asterisk, Expr, ExprTrait as _, JoinType, Query};
 
 use crate::aql::error::{AqlError, SqlError};
 use crate::aql::ir::{
@@ -36,9 +38,8 @@ use super::stream::StreamPlan;
 use super::value::promoted_column;
 use super::{Builder, SqlCtx, ValueMode};
 
-/// The order in which the statement of `plan` walks the start times, or `None`
-/// when it is no such page.
-pub(super) fn walked(ir: &QueryIr, ctx: &SqlCtx, plan: &StreamPlan) -> Option<Order> {
+/// Whether the statement of `plan` is such a page, which walks the start times.
+pub(super) fn walked(ir: &QueryIr, ctx: &SqlCtx, plan: &StreamPlan) -> bool {
     let unconfined = ctx.caseload.is_none()
         && ctx.composition_reads.every()
         && ctx
@@ -61,25 +62,21 @@ pub(super) fn walked(ir: &QueryIr, ctx: &SqlCtx, plan: &StreamPlan) -> Option<Or
             Source::Version(_) => false,
         });
     if !(unconfined && page && unconditional) {
-        return None;
+        return false;
     }
-    let key = ir.order_by.first()?;
-    let PathTarget::Data(leaf) = &key.path else {
-        return None;
+    let Some(key) = ir.order_by.first() else {
+        return false;
     };
-    let column = promoted_column(ir, leaf, ValueMode::Value(key.path.coercion()))?;
-    (leaf.source.0 == plan.root() && matches!(column, Node::ContextStart)).then_some(
-        if key.ascending {
-            Order::Asc
-        } else {
-            Order::Desc
-        },
-    )
+    let PathTarget::Data(leaf) = &key.path else {
+        return false;
+    };
+    let column = promoted_column(ir, leaf, ValueMode::Value(key.path.coercion()));
+    leaf.source.0 == plan.root() && matches!(column, Some(Node::ContextStart))
 }
 
 impl Builder<'_> {
-    /// Emits the walk of the roots `source`, a `COMPOSITION`, in `order` as the
-    /// node alias `root`, and the head and version rows `v` of each.
+    /// Emits the walk of the roots `source`, a `COMPOSITION`, as the node alias
+    /// `root`, and the head and version rows `v` of each.
     ///
     /// # Errors
     /// [`AqlError`] from the type condition's lowering.
@@ -87,21 +84,15 @@ impl Builder<'_> {
         &mut self,
         (root, source): (&str, &RmSource),
         v: &str,
-        order: Order,
     ) -> Result<(), AqlError> {
         let of_type = type_cond(root, &source.rm_type)?.ok_or_else(|| {
             SqlError::Unsupported("a walk of the start times with no root type".to_owned())
         })?;
-        let mut roots = Query::select();
-        roots
-            .column((iden(root), Asterisk))
+        self.q
             .from_as(Node::Table, iden(root))
             .and_where(super::expr::hot(root, Node::Tier))
             .and_where(of_type)
-            .and_where(col(root, Node::Num).eq(Expr::val(0)))
-            .order_by((iden(root), Node::ContextStart), order)
-            .offset(0);
-        self.q.from_subquery(roots, iden(root));
+            .and_where(col(root, Node::Num).eq(Expr::val(0)));
 
         let h = head_alias(v).into_owned();
         let mut head = Query::select();

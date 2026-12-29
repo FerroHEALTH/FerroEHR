@@ -215,7 +215,7 @@ impl Builder<'_> {
             self.streaming,
             self.joined_heads.contains(&*head_alias(voa)),
         ) {
-            (_, true) if self.newest.is_some() => HeadPlacement::Keyed,
+            (_, true) if self.newest => HeadPlacement::Keyed,
             (_, true) => HeadPlacement::Joined,
             (true, false) => HeadPlacement::Join,
             (false, false) => HeadPlacement::From,

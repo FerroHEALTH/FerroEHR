@@ -265,7 +265,7 @@ fn only_a_plain_page_walks_the_start_times() {
     let walks = |aql: &str, limit| {
         aql_sql_with(aql, &Params::default(), Vec::new(), limit)
             .sql
-            .contains("\"n1\".\"context_start\" DESC OFFSET")
+            .contains("\"node\" AS \"n1\" JOIN LATERAL (SELECT * FROM \"vo_head\"")
     };
     let newest = "ORDER BY c/context/start_time/value DESC";
     assert!(walks(&format!("{PAGE} {newest}"), Some(10)));

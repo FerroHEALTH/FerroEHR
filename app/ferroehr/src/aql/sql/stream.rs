@@ -532,8 +532,8 @@ impl Builder<'_> {
         v: &str,
     ) -> Result<Option<Entry>, AqlError> {
         self.newest = newest::walked(self.ir, self.ctx, plan);
-        if let Some(order) = self.newest.clone() {
-            self.walk_newest((&format!("n{}", plan.root), root), v, order)?;
+        if self.newest {
+            self.walk_newest((&format!("n{}", plan.root), root), v)?;
             return Ok(None);
         }
         let anchors = self.value_anchors()?;
@@ -742,7 +742,7 @@ impl Builder<'_> {
             return Ok(v.to_owned());
         }
         let root_alias = format!("n{}", plan.root);
-        if self.newest.is_some() {
+        if self.newest {
             self.node_alias.insert(plan.root, root_alias.clone());
             for cond in self.source_conds(&root_alias, root)? {
                 self.q.and_where(cond);
@@ -796,7 +796,7 @@ impl Builder<'_> {
     /// EHRs the statement names, read once ([`Builder::named_table`]), or the
     /// table.
     fn join_ehr(&mut self, e: &str, v: &str) {
-        if self.newest.is_some() {
+        if self.newest {
             self.join_walked_ehr(e, v);
             return;
         }
