@@ -227,11 +227,13 @@ impl NodeWalk {
             paths.group(&group.segments, &group.members, &node.children, wrapped);
         }
         for group in &slot_groups {
+            // A node of the same path counts for both, so nothing is said twice.
+            let counted = child_groups.iter().any(|c| c.segments == group.segments);
             paths.slot(
                 &group.segments,
                 group.allowed.clone(),
                 group.path,
-                group.occurrences,
+                group.occurrences.filter(|_| !counted),
             );
         }
         for (ex, segs) in node.existence.iter().zip(&existence) {

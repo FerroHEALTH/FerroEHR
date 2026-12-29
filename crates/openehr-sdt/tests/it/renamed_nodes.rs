@@ -413,7 +413,10 @@ fn events_of_one_path_are_counted_together() {
         &with(1, Some(2)),
         &[
             (&["Seated", "Standing", "Walking"], &[]),
-            (&[], &[ValidationKind::Required]),
+            (
+                &[],
+                &[ValidationKind::Required, ValidationKind::Cardinality],
+            ),
             (
                 &["Seated", "Standing", "Walking", "Walking"],
                 &[ValidationKind::Occurrences],

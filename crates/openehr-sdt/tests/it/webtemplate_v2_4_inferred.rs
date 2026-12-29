@@ -245,6 +245,10 @@ fn a_record_without_a_mandatory_filler_is_read_and_a_new_version_is_held_to_it()
             .filter(|m| m.kind == ValidationKind::Required)
             .count()
     };
+    // The template leaves the existence of `content` to the reference model, which
+    // lets it be absent; a container that is there needs its section.
+    assert_eq!(missing(&stored), 0, "an absent container asks for nothing");
+    stored["content"] = json!([]);
     assert_eq!(missing(&stored), 1, "a new version needs its section");
     stored["content"] = json!([{
         "_type": "SECTION",
