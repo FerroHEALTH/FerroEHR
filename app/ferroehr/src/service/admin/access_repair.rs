@@ -170,28 +170,23 @@ impl FerroEhrService {
         ehr_id: EhrId,
         changes: &[(AuditInput, Change)],
     ) -> Result<Option<AuditEvent>, ServiceError> {
-        let mut written = changes
+        let written = changes
             .iter()
-            .map(|(_, change)| change)
-            .filter(|change| change.kind() == Kind::EhrAccess)
-            .peekable();
-        if written.peek().is_none() || !self.audit_enabled() {
+            .any(|(_, change)| change.kind() == Kind::EhrAccess);
+        if !(written && self.audit_enabled()) {
             return Ok(None);
         }
-        let level = if self.settings_caller_on(ehr_id).administrator() {
-            match written.filter_map(written_marking).find_map(marked_level) {
-                Some(level) => Some(level),
-                None => current_ehr_access_body(tx, ehr_id)
-                    .await?
-                    .map(|body| serde_json::from_str(&body))
-                    .transpose()
-                    .map_err(|e| ServiceError::internal("read a stored EHR_ACCESS body", e))?
-                    .as_ref()
-                    .and_then(stored_level),
+        let mut level = None;
+        if self.settings_caller_on(ehr_id).administrator() {
+            level = set_level(changes);
+            if level.is_none()
+                && let Some(body) = current_ehr_access_body(tx, ehr_id).await?
+            {
+                let stored = serde_json::from_str(&body)
+                    .map_err(|e| ServiceError::internal("read a stored EHR_ACCESS body", e))?;
+                level = stored_level(&stored);
             }
-        } else {
-            None
-        };
+        }
         // NOTE: our own design (#8361), a CONTRIBUTION names no settings in its own record, so the
         // act is recorded beside it, and a replay after a restore finds what it withdrew.
         let mut act = self.settings_record(ehr_id, level);
@@ -348,6 +343,15 @@ impl FerroEhrService {
         self.invalidate_ehr_access(ehr_id).await;
         Ok(committed)
     }
+}
+
+/// The level of the marking a version of the `EHR_ACCESS` in `changes` sets,
+/// when it is above `N`.
+fn set_level(changes: &[(AuditInput, Change)]) -> Option<Confidentiality> {
+    changes
+        .iter()
+        .filter(|(_, change)| change.kind() == Kind::EhrAccess)
+        .find_map(|(_, change)| written_marking(change).and_then(marked_level))
 }
 
 /// The level of the marking the `EHR_ACCESS` `stored` carries, when it is above
