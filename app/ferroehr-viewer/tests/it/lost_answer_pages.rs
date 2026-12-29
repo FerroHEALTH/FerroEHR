@@ -329,14 +329,14 @@ async fn over(
             viewer
                 .serve_access_version(uid, VersionLifecycleState::Complete, content)
                 .await;
+            viewer
+                .serve_queried_state(uid, VersionLifecycleState::Complete)
+                .await;
         } else {
             viewer
                 .serve_queried(&["CONTAINS EHR_ACCESS a", uid], r#"{"q":"","rows":[]}"#)
                 .await;
         }
-        viewer
-            .serve_queried_state(uid, VersionLifecycleState::Complete)
-            .await;
     }
     let login = (viewer.provider.uri(), USER);
     let history = succession(save.replaces(), &next, audit, (&login.0, login.1));
