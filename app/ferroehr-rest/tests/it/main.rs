@@ -193,6 +193,7 @@ mod served_openapi_snapshot;
 mod server_tls;
 mod server_tls_ml_dsa;
 mod service_query;
+mod single_event_http;
 mod smart_contribution_http;
 mod smart_delete_http;
 mod smart_extract_http;
