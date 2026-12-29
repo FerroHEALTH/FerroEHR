@@ -19,6 +19,9 @@
 //! inexpressible, rather than serving a body it does not implement or rewriting
 //! one it must not.
 
+use openehr_rm::prelude::{Agent, Folder, Group, History, Organisation, Person};
+use openehr_rm::v1_2::access::RmObject;
+use openehr_rm::v1_2::data_structures::item_structure::item_structure::ItemStructure;
 use serde_json::Value;
 
 use crate::config::profile::SpecProfile;
@@ -112,6 +115,59 @@ fn refuse_write(
         .with_decode_failure(&refusal)
         .with_source(refusal),
     )
+}
+
+/// Refuses under `stable` a body holding an empty list the released
+/// generation's reader refuses: the shared reader takes `[]` where RM 1.2.0
+/// gives the list no invariant, and writes no empty list, so nothing later
+/// shows that one was sent.
+///
+/// # Errors
+/// The `400` of a body the RM 1.1.0 ITS-JSON schemas refuse (`minItems: 1`),
+/// naming the list.
+pub(crate) fn refuse_empty_lists(profile: SpecProfile, body: &Body) -> Result<(), ServiceError> {
+    if profile != SpecProfile::Stable {
+        return Ok(());
+    }
+    match body.as_rm().and_then(empty_list) {
+        Some(list) => Err(ServiceError::precondition(format!(
+            "invalid canonical JSON body: `{list}` has to hold at least one element (ITS-JSON of \
+             RM 1.1.0, minItems 1)"
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// The first list at or below `rm` that is stated empty and that ITS-JSON gives
+/// `minItems: 1` where RM 1.2.0 states no bound.
+fn empty_list(rm: &dyn RmObject) -> Option<&'static str> {
+    fn stated<T>(list: Option<&Vec<T>>) -> bool {
+        list.is_some_and(Vec::is_empty)
+    }
+    let any = rm.as_any();
+    let languages = [
+        any.downcast_ref::<Agent>().map(|a| a.languages.as_ref()),
+        any.downcast_ref::<Group>().map(|a| a.languages.as_ref()),
+        any.downcast_ref::<Organisation>()
+            .map(|a| a.languages.as_ref()),
+        any.downcast_ref::<Person>().map(|a| a.languages.as_ref()),
+    ];
+    if languages.into_iter().flatten().any(stated) {
+        return Some("languages");
+    }
+    if any
+        .downcast_ref::<Folder>()
+        .is_some_and(|folder| stated(folder.folders.as_ref()))
+    {
+        return Some("folders");
+    }
+    if any
+        .downcast_ref::<History<ItemStructure>>()
+        .is_some_and(|history| stated(history.events.as_ref()))
+    {
+        return Some("events");
+    }
+    rm.children().find_map(|(_, _, child)| empty_list(child))
 }
 
 /// Refuses to serve a stored version the active profile's generations cannot
@@ -360,6 +416,36 @@ mod tests {
             "name": { "_type": "DV_TEXT", "value": "section" },
             "archetype_node_id": "openEHR-EHR-SECTION.adhoc.v1"
         } ]))
+    }
+
+    /// `FOLDER.folders` and `HISTORY.events` are lists of `0..*` in RM 1.2.0,
+    /// which the ITS-JSON schemas of RM 1.1.0 want filled: `stable` refuses an
+    /// empty one at any depth, and `development` takes it.
+    #[test]
+    fn an_empty_list_is_refused_under_the_stable_profile_alone() {
+        let folder = |folders: Value| {
+            serde_json::json!({
+                "_type": "FOLDER", "archetype_node_id": "at0001",
+                "name": { "_type": "DV_TEXT", "value": "folder" }, "folders": folders
+            })
+        };
+        let read = |value: &Value| {
+            Body::from(
+                openehr_its::json::from_canonical_value::<Folder>(value)
+                    .expect("RM 1.2.0 admits the folder"),
+            )
+        };
+        let mut plain = folder(Value::Null);
+        plain.as_object_mut().expect("an object").remove("folders");
+        let empty = folder(serde_json::json!([]));
+        let nested = folder(serde_json::json!([empty]));
+        for refused in [&empty, &nested] {
+            let body = read(refused);
+            assert!(refuse_empty_lists(SpecProfile::Stable, &body).is_err());
+            assert!(refuse_empty_lists(SpecProfile::Development, &body).is_ok());
+        }
+        let filled = folder(serde_json::json!([plain]));
+        assert!(refuse_empty_lists(SpecProfile::Stable, &read(&filled)).is_ok());
     }
 
     /// A body both generations express stamps `true`.

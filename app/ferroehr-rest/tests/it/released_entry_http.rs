@@ -466,3 +466,106 @@ async fn a_signed_released_entry_keeps_its_signature() {
     assert_eq!(original["signature"], SIGNED);
     assert_eq!(original["data"]["content"], released()["content"]);
 }
+
+/// RM 1.1.0 types `GENERIC_ENTRY.data` as an `ITEM_TREE`, and a template may
+/// constrain it: `stable` takes such a document in FLAT and STRUCTURED by each door, both
+/// profiles write one, and `development` refuses to store it.
+#[tokio::test]
+async fn a_released_generic_entry_of_a_template_is_written_in_the_simplified_formats() {
+    let db = common::test_db().await;
+    let stable = common::router_for_profile(SpecProfile::Stable, &db.pool()).await;
+    let development = common::router_for_profile(SpecProfile::Development, &db.pool()).await;
+    let template =
+        include_str!("../../../../corpus/fixtures/service/knowledge/opt/minimal_evaluation.opt")
+            .replace("EVALUATION", "GENERIC_ENTRY");
+    let upload = common::req("POST", format!("{BASE}/definition/template/adl1.4"))
+        .header("content-type", "application/xml")
+        .body(template);
+    let (status, said) = send_body(&stable, upload.build()).await;
+    assert_eq!(status, StatusCode::CREATED, "{said}");
+    let ehr = common::create_ehr(&stable).await;
+    let compositions = format!("{BASE}/ehr/{ehr}/composition");
+
+    let mut body: Value = serde_json::from_str(include_str!(
+        "../../../../crates/openehr-its/tests/vendor/openehr_sdk/composition/canonical_json/minimal_evaluation.json"
+    ))
+    .expect("the fixture is JSON");
+    let archetype = "openEHR-EHR-GENERIC_ENTRY.minimal.v1";
+    body["content"] = json!([{ "_type": "GENERIC_ENTRY",
+        "name": { "_type": "DV_TEXT", "value": "Minimal" },
+        "archetype_node_id": archetype,
+        "archetype_details": { "_type": "ARCHETYPED", "rm_version": "1.1.0",
+            "archetype_id": { "_type": "ARCHETYPE_ID", "value": archetype } },
+        "data": body["content"][0]["data"].take() }]);
+    let whole = ("application/json", "532");
+    let (status, said) = post(&stable, &compositions, whole, body.to_string()).await;
+    assert_eq!(status, StatusCode::CREATED, "{said}");
+    let stored = |said: &str| serde_json::from_str::<Value>(said).expect("the COMPOSITION");
+    let weight = "/content/0/data/items/0/value/magnitude";
+    let sent = body.pointer(weight).expect("the weight");
+    let first = stored(&said);
+    let at = first["uid"]["value"].as_str().expect("a uid");
+    let at = format!("{compositions}/{at}");
+    let contributions = format!("{BASE}/ehr/{ehr}/contribution");
+    let weights = "SELECT g/data/items/value/magnitude FROM EHR e CONTAINS COMPOSITION c \
+                   CONTAINS GENERIC_ENTRY g";
+    let mut stands = vec![json!([sent])];
+
+    for media_type in [
+        "application/openehr.wt.flat+json",
+        "application/openehr.wt.structured+json",
+    ] {
+        let simplified = read(&stable, &at, media_type).await;
+        assert_eq!(simplified, read(&development, &at, media_type).await);
+        let mut again = stored(&simplified);
+        forget_uid(&mut again);
+        let request = |to: &str, state: &str, body: &Value| {
+            common::req("POST", to)
+                .header("content-type", media_type)
+                .header(
+                    "openehr-version",
+                    format!("lifecycle_state.code_string=\"{state}\""),
+                )
+                .header("openehr-template-id", "minimal_evaluation.en.v1")
+                .prefer_representation()
+                .body(body.to_string())
+                .build()
+        };
+        let (status, said) = send_body(&stable, request(&compositions, "532", &again)).await;
+        assert_eq!(status, StatusCode::CREATED, "{media_type}: {said}");
+        let built = stored(&said);
+        assert_eq!(
+            built["content"][0]["data"]["_type"], "ITEM_TREE",
+            "{media_type}"
+        );
+        assert_eq!(built.pointer(weight), Some(sent), "{media_type}: {built}");
+        stands.push(json!([sent]));
+        for (to, state, body) in [
+            (&compositions, "553", &again),
+            (&contributions, "532", &contribution(&again)),
+        ] {
+            let (status, said) = send_body(&stable, request(to, state, body)).await;
+            assert_eq!(status, StatusCode::CREATED, "{media_type} {to}: {said}");
+            stands.push(json!([sent]));
+            assert_eq!(
+                rows(&stable, weights).await,
+                json!(stands),
+                "{media_type} {to}"
+            );
+        }
+        let (status, said) = send_body(&development, request(&compositions, "532", &again)).await;
+        assert!(status.is_client_error(), "{media_type}: {status} {said}");
+    }
+}
+
+/// Takes the `_uid` the server gave out of a FLAT or STRUCTURED document.
+fn forget_uid(document: &mut Value) {
+    match document {
+        Value::Object(members) => {
+            members.retain(|key, _| key != "_uid" && !key.ends_with("/_uid"));
+            members.values_mut().for_each(forget_uid);
+        }
+        Value::Array(items) => items.iter_mut().for_each(forget_uid),
+        _ => {}
+    }
+}

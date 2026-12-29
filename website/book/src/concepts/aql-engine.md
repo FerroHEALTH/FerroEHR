@@ -4,7 +4,7 @@ How FerroEHR turns an AQL query into SQL, and why the result is fast. This
 page is about the engine's internals; for writing queries against the API,
 see [Querying with AQL](../querying-aql.md).
 
-The language is openEHR AQL 1.1. openEHR defines the language, not its
+The language is openEHR AQL 1.2 (development). openEHR defines the language, not its
 execution, so everything after the parse is FerroEHR's own design.
 
 <!-- toc -->

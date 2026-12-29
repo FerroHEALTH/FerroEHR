@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 
 use openehr_am::v2_4::aom2;
 use openehr_am::v2_4::aom2::terminology::archetype_terminology::ArchetypeTerminology;
+use openehr_base::language::in_language;
 use openehr_its::opt14::types::CArchetypeRoot;
 use openehr_its::opt14::types::CObject;
 
@@ -73,9 +74,7 @@ impl WebTemplateNodeFacts {
     /// The facts of an OPT2 archetype root, or of the template's own root,
     /// whose terminology is `terminology`, read in `language`.
     pub(super) fn of_v2_4_root(terminology: &ArchetypeTerminology, language: &str) -> Self {
-        let archetype_terms = terminology
-            .term_definitions
-            .get(language)
+        let archetype_terms = in_language(&terminology.term_definitions, language)
             .into_iter()
             .flatten()
             .map(|(code, term)| {

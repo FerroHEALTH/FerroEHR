@@ -14,6 +14,7 @@ use openehr_am::v2_4::aom2::constraint_model::c_object::CObject;
 use openehr_am::v2_4::aom2::definitions::adl_code_definitions::AdlCodeDefinitionsData;
 use openehr_am::v2_4::aom2::terminology::archetype_term::ArchetypeTerm;
 use openehr_am::v2_4::aom2::terminology::archetype_terminology::ArchetypeTerminology;
+use openehr_base::language::{in_language, same_language};
 use openehr_its::opt14;
 
 use super::primitive::{complex, map_primitive_object, terminology_code};
@@ -403,8 +404,7 @@ impl Decomposer<'_> {
     ) {
         let slot_terms = std::mem::take(&mut cx.slot_terms);
         for (code, terms) in slot_terms {
-            let fallback = terms
-                .get(&self.language)
+            let fallback = in_language(&terms, &self.language)
                 .or_else(|| terms.values().next())
                 .cloned()
                 .unwrap_or_else(|| ArchetypeTerm {
@@ -416,7 +416,7 @@ impl Decomposer<'_> {
                     other_items: None,
                 });
             for (language, by_code) in term_definitions.iter_mut() {
-                let term = if let Some(term) = terms.get(language) {
+                let term = if let Some(term) = in_language(&terms, language) {
                     term.clone()
                 } else {
                     cx.note(
@@ -448,7 +448,7 @@ impl Decomposer<'_> {
         cx: &mut RootCx,
     ) {
         for language in term_definitions.keys() {
-            if *language == self.language {
+            if same_language(language, &self.language) {
                 continue;
             }
             cx.note(

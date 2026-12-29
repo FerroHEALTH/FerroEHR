@@ -1,0 +1,1 @@
+- **The viewer's page of a composition says when an evaluation was last confirmed** (`EVALUATION.time_asserted`, RM 1.2.0), such as the day somebody last stated "no known allergies".

@@ -156,14 +156,20 @@ impl FerroEhrService {
         let (agent, created) = match held.client() {
             Some(client) => (VoId(client.party), false),
             None => (
-                self.commit_party(PartyKind::Agent, agent(grant)).await?,
+                self.commit_party(PartyKind::Agent, agent(grant, self.spec_profile.rm()))
+                    .await?,
                 true,
             ),
         };
         let role = self
             .commit_party(
                 PartyKind::Role,
-                role(("AGENT", agent), grant.operation, &grant.elements),
+                role(
+                    ("AGENT", agent),
+                    grant.operation,
+                    &grant.elements,
+                    self.spec_profile.rm(),
+                ),
             )
             .await?;
         self.grants()
@@ -206,6 +212,7 @@ impl FerroEhrService {
                     ("PERSON", VoId(grant.person)),
                     grant.operation,
                     &grant.elements,
+                    self.spec_profile.rm(),
                 ),
             )
             .await?;
@@ -281,7 +288,7 @@ fn tree(node: &str, name: &str, items: Vec<Item>) -> ItemStructure {
 
 /// The archetype details of a party of the archetype `archetype_id` written
 /// under the template `template_id`.
-fn archetyped(archetype_id: &str, template_id: &str) -> Archetyped {
+fn archetyped(archetype_id: &str, template_id: &str, rm: openehr_rm::Generation) -> Archetyped {
     Archetyped {
         archetype_id: ArchetypeId {
             value: archetype_id.to_owned(),
@@ -289,7 +296,7 @@ fn archetyped(archetype_id: &str, template_id: &str) -> Archetyped {
         template_id: Some(TemplateId {
             value: template_id.to_owned(),
         }),
-        rm_version: openehr_rm::Generation::default().spec_version().to_owned(),
+        rm_version: rm.spec_version().to_owned(),
     }
 }
 
@@ -317,7 +324,7 @@ fn identities(name: &str, nodes: [&str; 3]) -> NonEmptyVec<PartyIdentity> {
 }
 
 /// The `AGENT` carrying `grant`'s client identifier.
-fn agent(grant: &ClientGrant) -> Party {
+fn agent(grant: &ClientGrant, rm: openehr_rm::Generation) -> Party {
     let client = DvIdentifier {
         issuer: Some(grant.issuer.clone()),
         assigner: None,
@@ -329,7 +336,7 @@ fn agent(grant: &ClientGrant) -> Party {
         archetype_node_id: AGENT_ARCHETYPE.to_owned(),
         uid: None,
         links: None,
-        archetype_details: Some(Box::new(archetyped(AGENT_ARCHETYPE, AGENT_TEMPLATE))),
+        archetype_details: Some(Box::new(archetyped(AGENT_ARCHETYPE, AGENT_TEMPLATE, rm))),
         feeder_audit: None,
         identities: identities(&grant.client_id, ["id4", "id5", "id6"]),
         contacts: None,
@@ -350,7 +357,12 @@ fn agent(grant: &ClientGrant) -> Party {
 
 /// The `ROLE` the party `performer` (its RM type and container) performs,
 /// whose capability grants `operation` with the scope `elements`.
-fn role(performer: (&str, VoId), operation: Operation, elements: &[GrantElement]) -> Party {
+fn role(
+    performer: (&str, VoId),
+    operation: Operation,
+    elements: &[GrantElement],
+    rm: openehr_rm::Generation,
+) -> Party {
     let code = operation.code();
     let mut items = vec![element(
         "id90",
@@ -380,7 +392,7 @@ fn role(performer: (&str, VoId), operation: Operation, elements: &[GrantElement]
         archetype_node_id: archetype.to_owned(),
         uid: None,
         links: None,
-        archetype_details: Some(Box::new(archetyped(archetype, ROLE_TEMPLATE))),
+        archetype_details: Some(Box::new(archetyped(archetype, ROLE_TEMPLATE, rm))),
         feeder_audit: None,
         identities: identities(code, ["id2", "id3", "id4"]),
         contacts: None,
@@ -438,6 +450,7 @@ mod tests {
             ("AGENT", VoId(Uuid::nil())),
             grant.operation,
             &grant.elements,
+            openehr_rm::Generation::default(),
         ));
         let credentials = Credentials::of(body.pointer("/capabilities/0/credentials"));
         assert_eq!(
@@ -453,7 +466,10 @@ mod tests {
             body.pointer("/capabilities/0/credentials/items/0/value/defining_code/code_string"),
             Some(&serde_json::json!("scim_provision"))
         );
-        let agent = openehr_its::json::to_canonical_value(&agent(&grant));
+        let agent = openehr_its::json::to_canonical_value(&agent(
+            &grant,
+            openehr_rm::Generation::default(),
+        ));
         assert_eq!(
             agent.pointer("/details/items/0/value/type"),
             Some(&serde_json::json!(CLIENT_ID))
@@ -479,11 +495,15 @@ mod tests {
             operation: Operation::ScimProvision,
             elements: Vec::new(),
         };
-        let agent = openehr_its::json::to_canonical_value(&agent(&grant));
+        let agent = openehr_its::json::to_canonical_value(&agent(
+            &grant,
+            openehr_rm::Generation::default(),
+        ));
         let role = openehr_its::json::to_canonical_value(&role(
             ("AGENT", VoId(Uuid::nil())),
             grant.operation,
             &grant.elements,
+            openehr_rm::Generation::default(),
         ));
         for (party, archetype, template, kind) in [
             (&agent, AGENT_ARCHETYPE, AGENT_TEMPLATE, PolicyKind::Agent),

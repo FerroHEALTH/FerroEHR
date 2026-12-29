@@ -420,7 +420,7 @@ fn ehr_object(
 /// RM-invalid; at a root, `archetype_node_id` "is always the stringified
 /// form of the `archetype_id` found in the `archetype_details` object"
 /// (`locatable.adoc` §`archetype_node_id`).
-pub(in crate::service) fn initial_ehr_status() -> EhrStatus {
+pub(in crate::service) fn initial_ehr_status(rm: openehr_rm::Generation) -> EhrStatus {
     EhrStatus {
         name: DvText::DvText(DvTextData {
             value: "EHR Status".to_owned(),
@@ -433,7 +433,7 @@ pub(in crate::service) fn initial_ehr_status() -> EhrStatus {
         archetype_node_id: DEFAULT_EHR_STATUS_ARCHETYPE.to_owned(),
         uid: None,
         links: None,
-        archetype_details: Some(Box::new(archetyped(DEFAULT_EHR_STATUS_ARCHETYPE))),
+        archetype_details: Some(Box::new(archetyped(DEFAULT_EHR_STATUS_ARCHETYPE, rm))),
         feeder_audit: None,
         subject: PartySelf { external_ref: None },
         is_queryable: true,
@@ -447,14 +447,14 @@ const DEFAULT_EHR_STATUS_ARCHETYPE: &str = "openEHR-EHR-EHR_STATUS.generic.v1";
 
 /// A root `ARCHETYPED` block for a server-minted LOCATABLE (RM common
 /// `archetyped.adoc`: `archetype_id` 1..1, `rm_version` 1..1 — the RM
-/// release this server implements — the current RM `Generation`'s pin).
-pub(crate) fn archetyped(archetype_id: &str) -> Archetyped {
+/// release this server implements, `rm` of the active `spec_profile`).
+pub(crate) fn archetyped(archetype_id: &str, rm: openehr_rm::Generation) -> Archetyped {
     Archetyped {
         archetype_id: ArchetypeId {
             value: archetype_id.to_owned(),
         },
         template_id: None,
-        rm_version: openehr_rm::Generation::default().spec_version().to_owned(),
+        rm_version: rm.spec_version().to_owned(),
     }
 }
 
@@ -550,7 +550,9 @@ impl FerroEhrService {
         // NOTE: ITS-REST EHR API `POST /ehr` accepts an optional EHR_STATUS
         // body, so a subject-bearing status is accepted here.
         let request = request
-            .map(|status| status.unwrap_or_else(|| Content::Read(initial_ehr_status())))
+            .map(|status| {
+                status.unwrap_or_else(|| Content::Read(initial_ehr_status(self.spec_profile.rm())))
+            })
             .into_body(Kind::EhrStatus, self.spec_profile)?;
         let created = self
             .commit_new_ehr(an_ehr_id, request)
@@ -572,7 +574,7 @@ mod tests {
     #[test]
     fn default_status_decomposes() {
         let rows = crate::storage::codec::decompose(openehr_its::json::to_canonical_value(
-            &initial_ehr_status(),
+            &initial_ehr_status(openehr_rm::Generation::default()),
         ))
         .expect("decompose");
         assert_eq!(rows.len(), 1);

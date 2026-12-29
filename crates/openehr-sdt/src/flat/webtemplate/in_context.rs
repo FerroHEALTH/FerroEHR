@@ -4,14 +4,9 @@
 //! The in-context children of the Web Template (master04 §"Web Template
 //! Metadata", the `inContext` marker), run after [`super::shape::compact`].
 
-use super::model::{WebTemplateInput, WebTemplateInputType, WebTemplateNode};
+use crate::flat::build::is_entry_family;
 
-fn is_entry_family(rm_type: &str) -> bool {
-    matches!(
-        rm_type,
-        "OBSERVATION" | "EVALUATION" | "INSTRUCTION" | "ACTION" | "ADMIN_ENTRY" | "GENERIC_ENTRY"
-    )
-}
+use super::model::{WebTemplateInput, WebTemplateInputType, WebTemplateNode};
 
 fn is_event_family(rm_type: &str) -> bool {
     matches!(rm_type, "EVENT" | "POINT_EVENT" | "INTERVAL_EVENT")

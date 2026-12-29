@@ -6,6 +6,7 @@
 
 use openehr_am::v2_4::aom2::archetype::operational_template::OperationalTemplate;
 use openehr_am::v2_4::aom2::terminology::archetype_terminology::ArchetypeTerminology;
+use openehr_base::language::same_language;
 
 use super::{BindingFilter, OptError};
 
@@ -16,43 +17,32 @@ pub(super) fn filter_languages(
     opt: &mut OperationalTemplate,
     keep: &[String],
 ) -> Result<(), OptError> {
-    let keep_set: std::collections::BTreeSet<&str> = keep.iter().map(String::as_str).collect();
+    let kept = |language: &str| keep.iter().any(|named| same_language(named, language));
 
     // The resulting language set must be non-empty.
-    let root_lang = opt.original_language.code_string.clone();
-    let surviving: Vec<&String> = opt
-        .terminology
-        .term_definitions
-        .keys()
-        .filter(|l| keep_set.contains(l.as_str()))
-        .collect();
-    if surviving.is_empty() && !keep_set.contains(root_lang.as_str()) {
+    let defined = opt.terminology.term_definitions.keys().any(|l| kept(l));
+    if !defined && !kept(&opt.original_language.code_string) {
         return Err(OptError::NoLanguagesLeft);
     }
 
-    retain_languages_terminology(&mut opt.terminology, &keep_set);
+    let retain = |term: &mut ArchetypeTerminology| {
+        term.term_definitions.retain(|language, _| kept(language));
+    };
+    retain(&mut opt.terminology);
     if let Some(components) = opt.component_terminologies.as_mut() {
         for term in components.values_mut() {
-            retain_languages_terminology(term, &keep_set);
+            retain(term);
         }
     }
     if let Some(translations) = opt.translations.as_mut() {
-        translations.retain(|lang, _| keep_set.contains(lang.as_str()));
+        translations.retain(|language, _| kept(language));
     }
     if let Some(description) = opt.description.as_mut()
         && let Some(details) = description.details.as_mut()
     {
-        details.retain(|lang, _| keep_set.contains(lang.as_str()));
+        details.retain(|language, _| kept(language));
     }
     Ok(())
-}
-
-fn retain_languages_terminology(
-    term: &mut ArchetypeTerminology,
-    keep: &std::collections::BTreeSet<&str>,
-) {
-    term.term_definitions
-        .retain(|lang, _| keep.contains(lang.as_str()));
 }
 
 /// Remove terminology bindings per `filter` (master04 §Terminology Binding
