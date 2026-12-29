@@ -18,6 +18,8 @@ use std::sync::Arc;
 use ferroehr::ids::VoId;
 use ferroehr::party_binding::grants::capabilities::Capabilities;
 use ferroehr::party_binding::grants::operation::Operation;
+use ferroehr::service::demographic::precondition::Precondition;
+use ferroehr::service::version_update::WriteRequest;
 use ferroehr_rest::extensions::access::authn::Principal;
 use http::StatusCode;
 use serde_json::{Value, json};
@@ -27,8 +29,10 @@ use crate::access_log_reads_http::{
     BASIC_CHILD, BASIC_PARENT, BASIC_STAFF, Fixture, STAFF, entries, fixture, fixture_gated, get,
     log_of,
 };
-use crate::basic_binding_http::{capability, granted_over, named};
+use crate::basic_binding_http::{capability, granted_over, named, role_of};
 use crate::common::{self, BASE, EXT};
+use crate::ehr_access_write_http::ehr_access;
+use crate::own_reach_http::{NOBODY, cohort, manifest};
 use crate::party_binding_http::{professional_of, vo};
 use crate::portal_representatives_http::{
     CHILD_LOGIN, PARENT, PORTAL, child, interval, record, representation, token,
@@ -49,6 +53,9 @@ const NO_SCOPE: &str = "the credential does not permit this request";
 /// What the binding answers a representative on a request that reaches no
 /// record of somebody they represent.
 const UNRECORDED: &str = "refused-representation-unrecorded";
+/// What the evaluator answers a representative on a request about more than
+/// the record they represent.
+const NOT_REPRESENTED: &str = "refused-not-represented";
 /// What the evaluator answers the person on a record that is not theirs.
 const NOT_SUBJECT: &str = "refused-not-subject";
 /// The stored query every case below runs or tries to replace.
@@ -244,10 +251,10 @@ async fn no_query_reaches_beyond_the_record() {
             let answer = asked(&fx, &uri, user).await;
             assert_refused(&answer, code, &format!("{user}: {uri}"));
         }
-        let cohort = ("application/json", json!({ "q": RECORDS }).to_string());
-        let uri = format!("{EXT}/query/cohort");
-        let answer = sent(&fx, ("POST", &uri), user, None, cohort).await;
-        assert_refused(&answer, code, &format!("{user}: a cohort"));
+        // A query over persons is refused for its EHR scope too, whatever record it names.
+        let persons = query("SELECT p/uid/value FROM PERSON p");
+        let (status, body) = asked(&fx, &format!("{persons}&ehr_id={}", fx.ehr), user).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{user}: persons: {body}");
 
         let lookup = format!("{BASE}/ehr?subject_id={another}&subject_namespace=demographic");
         let (status, body) = asked(&fx, &lookup, user).await;
@@ -267,6 +274,216 @@ async fn no_query_reaches_beyond_the_record() {
         let (status, page) = get(&fx.app, &own, &credential).await;
         assert_eq!(status, StatusCode::OK, "{user}: {page}");
         assert_eq!(page["rows"], json!([[fx.ehr]]), "{user}: {page}");
+    }
+}
+
+/// A cohort query is about others, so neither login runs one, whether or not
+/// the request names the record they reach.
+#[tokio::test]
+async fn neither_runs_a_cohort_query() {
+    let fx = fixture().await;
+    let (another, _) = child(&fx.svc).await;
+    let another = another.to_string();
+    let plain = format!("{EXT}/query/cohort");
+    let named = format!("{plain}?ehr_id={}", fx.ehr);
+    for (user, person, unnamed, code) in [
+        (BASIC_PARENT, fx.parent, UNRECORDED, NOT_REPRESENTED),
+        (BASIC_CHILD, fx.child, NOT_SUBJECT, NOT_SUBJECT),
+    ] {
+        hold(&fx, person, READ, None).await;
+        for (uri, header, code) in [
+            (&plain, None, unnamed),
+            (&plain, Some(fx.ehr.as_str()), code),
+            (&named, None, code),
+        ] {
+            for subject in [another.as_str(), NOBODY] {
+                let body = ("application/json", cohort(subject).to_string());
+                let answer = sent(&fx, ("POST", uri), user, header, body).await;
+                assert_refused(&answer, code, &format!("{user}: {uri} {header:?}"));
+            }
+        }
+    }
+}
+
+/// An export by `subject_id` answers the person `404` for another's record and
+/// for a subject nobody holds a record of, alike, and their own is exported. It
+/// names no record a representative could be bound for, so each is refused them;
+/// the export by EHR id serves the record they represent and no other.
+#[tokio::test]
+async fn an_export_by_subject_tells_neither_of_another_record() {
+    let fx = fixture().await;
+    let (another, _) = child(&fx.svc).await;
+    let (another, own) = (another.to_string(), fx.child.to_string());
+    let uri = format!("{EXT}/message/export");
+    for (user, person) in [(BASIC_PARENT, fx.parent), (BASIC_CHILD, fx.child)] {
+        hold(&fx, person, READ, None).await;
+        let mut answers = Vec::new();
+        for subject in [another.as_str(), NOBODY, own.as_str()] {
+            let body = ("application/json", manifest(&[subject]).to_string());
+            answers.push(sent(&fx, ("POST", &uri), user, None, body).await);
+        }
+        if user == BASIC_PARENT {
+            for answer in &answers {
+                assert_refused(answer, UNRECORDED, "a representative's export by subject");
+            }
+        } else {
+            let detail = |(_, body): &(StatusCode, String)| {
+                let problem: Value = serde_json::from_str(body).expect("a problem body");
+                problem["detail"].clone()
+            };
+            assert_eq!(answers[0].0, StatusCode::NOT_FOUND, "{}", answers[0].1);
+            assert_eq!(answers[1].0, StatusCode::NOT_FOUND, "{}", answers[1].1);
+            assert_eq!(detail(&answers[0]), detail(&answers[1]), "told alike");
+            assert_eq!(answers[2].0, StatusCode::OK, "{}", answers[2].1);
+        }
+        let (status, body) = asked(&fx, &format!("{uri}/{}", fx.ehr), user).await;
+        assert_eq!(status, StatusCode::OK, "{user}: their record: {body}");
+        let answer = asked(&fx, &format!("{uri}/{}", fx.elsewhere), user).await;
+        let code = if user == BASIC_PARENT {
+            UNRECORDED
+        } else {
+            NOT_SUBJECT
+        };
+        assert_refused(&answer, code, &format!("{user}: another's record"));
+    }
+}
+
+/// The answer to the `PUT` of `settings` over the current `EHR_ACCESS` of
+/// `ehr` as `user`.
+async fn set_access(fx: &Fixture, user: &str, ehr: &str, settings: &Value) -> (StatusCode, String) {
+    let id = ferroehr::ids::EhrId(ehr.parse().expect("an EHR id"));
+    let versions = fx.svc.ehr_access_versions(id).await;
+    let versions = versions.expect("the EHR_ACCESS versions read");
+    let (current, _) = versions.first().expect("a current EHR_ACCESS version");
+    let request = common::req("PUT", format!("{EXT}/ehr/{ehr}/ehr_access"))
+        .auth(&common::basic_credential(user))
+        .accept("application/json")
+        .header("Prefer", "return=minimal")
+        .if_match(format!("\"{current}\""))
+        .json(ehr_access(settings).to_string())
+        .build();
+    common::send_body(&fx.app, request).await
+}
+
+/// The person writes the directives of their own record (EHDS Art. 8 and
+/// Art. 10) and of no other, with a scope that writes; a representative whom the
+/// settings name no gate-keeper writes none, and is held to the person's.
+#[tokio::test]
+async fn the_person_writes_the_directives_of_their_own_record_alone() {
+    let fx = fixture().await;
+    let deny = common::directive_settings(&[directive("consent", "deny", &json!({}))]);
+    for (user, person) in [(BASIC_PARENT, fx.parent), (BASIC_CHILD, fx.child)] {
+        hold(&fx, person, READ, None).await;
+        let answer = set_access(&fx, user, &fx.ehr, &deny).await;
+        assert_refused(&answer, NO_SCOPE, &format!("{user}: a scope that reads"));
+        hold(&fx, person, PATIENT, None).await;
+    }
+    let answer = set_access(&fx, BASIC_PARENT, &fx.ehr, &deny).await;
+    assert_refused(&answer, "gate-keeper", "the representative");
+    let answer = set_access(&fx, BASIC_PARENT, &fx.elsewhere, &deny).await;
+    assert_refused(&answer, UNRECORDED, "the representative on another record");
+    let answer = set_access(&fx, BASIC_CHILD, &fx.elsewhere, &deny).await;
+    assert_refused(&answer, NOT_SUBJECT, "the person on another record");
+
+    let record = format!("{BASE}/ehr/{}", fx.ehr);
+    let (status, body) = asked(&fx, &record, BASIC_PARENT).await;
+    assert_eq!(status, StatusCode::OK, "before the directive: {body}");
+    let (status, body) = set_access(&fx, BASIC_CHILD, &fx.ehr, &deny).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "their own: {body}");
+    let answer = asked(&fx, &record, BASIC_PARENT).await;
+    assert_refused(&answer, "refused-consent-denied", "after the directive");
+    let (status, body) = asked(&fx, &record, BASIC_CHILD).await;
+    assert_eq!(status, StatusCode::OK, "the person: {body}");
+}
+
+/// A representative the settings name a gate-keeper, as a parent of a small
+/// child is, writes the child's directives.
+#[tokio::test]
+async fn a_representative_named_a_gate_keeper_writes_the_directives() {
+    let fx = fixture().await;
+    hold(&fx, fx.parent, PATIENT, None).await;
+    let ehr = ferroehr::ids::EhrId(fx.ehr.parse().expect("an EHR id"));
+    let kept = common::access_settings("open", &[fx.parent.0]);
+    common::commit_access_settings(&fx.svc, ehr, kept.clone()).await;
+    let (status, body) = set_access(&fx, BASIC_PARENT, &fx.ehr, &kept).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+}
+
+/// Neither login alters what somebody else committed to the record they reach
+/// (EHDS Art. 5), whatever `patient/` scope they hold, nor writes to another.
+#[tokio::test]
+async fn neither_alters_what_others_committed() {
+    let fx = fixture().await;
+    for (user, person) in [(BASIC_PARENT, fx.parent), (BASIC_CHILD, fx.child)] {
+        hold(&fx, person, PATIENT, None).await;
+        let own = format!("{BASE}/ehr/{}/ehr_status", fx.ehr);
+        let (status, current) = asked(&fx, &own, user).await;
+        assert_eq!(status, StatusCode::OK, "{user}: {current}");
+        let read: Value = serde_json::from_str(&current).expect("an EHR_STATUS");
+        let uid = read["uid"]["value"].as_str().expect("a version uid");
+        let other = format!("{BASE}/ehr/{}/ehr_status", fx.elsewhere);
+        let elsewhere = if user == BASIC_PARENT {
+            UNRECORDED
+        } else {
+            NOT_SUBJECT
+        };
+        for (uri, code) in [(own, "EHDS Art. 5"), (other, elsewhere)] {
+            let request = common::req("PUT", uri)
+                .auth(&common::basic_credential(user))
+                .accept("application/json")
+                .if_match(format!("\"{uid}\""))
+                .json(current.clone())
+                .build();
+            let answer = common::send_body(&fx.app, request).await;
+            assert_refused(&answer, code, user);
+        }
+    }
+}
+
+/// Nobody gives themselves more: a `ROLE` that grants its performer a scope is
+/// written through the DEMOGRAPHIC API, which no `patient/` scope opens, so the
+/// login that sends one for its own `PERSON` holds what it held.
+#[tokio::test]
+async fn neither_grants_themself_a_scope() {
+    let fx = fixture().await;
+    for (user, person, code) in [
+        (BASIC_PARENT, fx.parent, UNRECORDED),
+        (BASIC_CHILD, fx.child, NO_SCOPE),
+    ] {
+        hold(&fx, person, "patient/composition-*.cruds", None).await;
+        let wanted = vec![capability("hold_scopes", vec![named("scope", QUERY)])];
+        let role = role_of(&person.to_string(), &wanted).to_string();
+        let uri = format!("{BASE}/demographic/role");
+        let body = ("application/json", role);
+        let answer = sent(&fx, ("POST", &uri), user, Some(&fx.ehr), body).await;
+        assert_refused(&answer, code, user);
+        assert_no_scope(&fx, user, "after the refused grant").await;
+    }
+}
+
+/// A representation that is withdrawn ends the access with the next request,
+/// while the grant stands.
+#[tokio::test]
+async fn a_withdrawn_representation_ends_the_access_at_once() {
+    let fx = fixture().await;
+    hold(&fx, fx.parent, READ, None).await;
+    let (other, other_ehr) = child(&fx.svc).await;
+    let recorded = record(&fx.svc, &representation(fx.parent, other, "254", None)).await;
+    let reads = [format!("{BASE}/ehr/{other_ehr}"), log_of(&other_ehr, None)];
+    for uri in &reads {
+        let (status, body) = asked(&fx, uri, BASIC_PARENT).await;
+        assert_eq!(status, StatusCode::OK, "while it is recorded: {body}");
+    }
+    Box::pin(fx.svc.party_relationship_delete(
+        vo(&recorded),
+        Precondition::parse(Some(&recorded), None).expect("an If-Match"),
+        WriteRequest::new(()),
+    ))
+    .await
+    .expect("the representation is withdrawn");
+    for uri in &reads {
+        let answer = asked(&fx, uri, BASIC_PARENT).await;
+        assert_refused(&answer, UNRECORDED, uri);
     }
 }
 

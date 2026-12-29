@@ -215,21 +215,17 @@ pub(crate) fn capability(operation: &str, items: Vec<Value>) -> Value {
             "name": { "_type": "DV_TEXT", "value": "terms" }, "items": all } })
 }
 
-/// Commits, as the server, a `ROLE` of a deployment's own archetype the
-/// `PERSON` `person` performs, holding `capabilities`; its container.
+/// Commits, as the server, the [`role_of`] `person` and `capabilities`; its
+/// container.
 async fn grant(svc: &FerroEhrService, person: &str, capabilities: Vec<Value>) -> VoId {
     granted_over(svc, person, capabilities, None).await
 }
 
-/// [`grant`], whose `ROLE` is valid over `validity` when one is given.
-pub(crate) async fn granted_over(
-    svc: &FerroEhrService,
-    person: &str,
-    capabilities: Vec<Value>,
-    validity: Option<Value>,
-) -> VoId {
+/// A `ROLE` of a deployment's own archetype the `PERSON` `person` performs,
+/// holding `capabilities`.
+pub(crate) fn role_of(person: &str, capabilities: &[Value]) -> Value {
     let archetype = "openEHR-DEMOGRAPHIC-ROLE.ward_access.v1";
-    let mut role = serde_json::json!({
+    serde_json::json!({
         "_type": "ROLE", "archetype_node_id": archetype,
         "archetype_details": { "_type": "ARCHETYPED",
             "archetype_id": { "_type": "ARCHETYPE_ID", "value": archetype }, "rm_version": "1.1.0" },
@@ -244,7 +240,17 @@ pub(crate) async fn granted_over(
         "performer": { "_type": "PARTY_REF", "namespace": "demographic", "type": "PERSON",
                        "id": { "_type": "HIER_OBJECT_ID", "value": person } },
         "capabilities": capabilities
-    });
+    })
+}
+
+/// [`grant`], whose `ROLE` is valid over `validity` when one is given.
+pub(crate) async fn granted_over(
+    svc: &FerroEhrService,
+    person: &str,
+    capabilities: Vec<Value>,
+    validity: Option<Value>,
+) -> VoId {
+    let mut role = role_of(person, &capabilities);
     if let Some(validity) = validity {
         role["time_validity"] = validity;
     }
