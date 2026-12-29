@@ -499,3 +499,42 @@ fn a_text_that_writes_no_number_is_refused_unread() {
         answered(&format!("SELECT c/uid/value {FROM} WHERE {condition}"));
     }
 }
+
+/// A date-time compares with a date/time the calendar has (QUERY master03
+/// §Dates and Times): a day no month has would keep no row without a word.
+#[test]
+fn a_date_time_is_compared_with_a_day_of_the_calendar() {
+    for path in [
+        "c/context/start_time",
+        "c/context/start_time/value",
+        "v/commit_audit/time_committed/value",
+        "e/time_created/value",
+    ] {
+        let of =
+            |condition: &str| statement(&format!("SELECT c/uid/value {FROM} WHERE {condition}"));
+        for literal in [
+            "2026-02-30",
+            "2026-13-01",
+            "2026-06-01T25:00:00",
+            "2026-06-01T24:30",
+            "104500",
+        ] {
+            for condition in [
+                format!("{path} > '{literal}'"),
+                format!("{path} matches {{'2026-06-01', '{literal}'}}"),
+            ] {
+                assert!(
+                    matches!(
+                        of(&condition),
+                        Err(AqlError::Sql(SqlError::UncoercibleTemporal))
+                    ),
+                    "{condition}"
+                );
+            }
+        }
+        for literal in ["2026", "2026-06", "2028-02-29", "2026-06-01T10:30:00+02:00"] {
+            let condition = format!("{path} > '{literal}'");
+            assert!(of(&condition).is_ok(), "{condition}");
+        }
+    }
+}

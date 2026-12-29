@@ -249,6 +249,31 @@ async fn prepared_relocated_party(
     (settings, storage, second)
 }
 
+/// The boot gate passes with each domain in a database of its own and each on
+/// a login that is a member of its domain role alone (#8562). The gate reads the
+/// clinical database as `ferroehr_clinical`, which may not enter `clinical_door`.
+#[tokio::test]
+async fn separate_databases_on_their_domain_logins_pass_the_boot_gate() {
+    let db = testkit::db().await.expect("testkit database");
+    let (settings, storage, _second) = prepared_relocated_party(&db, "relgatep").await;
+    let (clinical_login, password) = login(&db, "relgatec", "ferroehr_clinical").await;
+    let settings = with_party(
+        &DbConfig {
+            url: SecretUrl::new(with_role(db.url(), &clinical_login, &password)),
+            migrate_url: Some(SecretUrl::new(db.url())),
+            migrations: MigrationMode::Verify,
+            ..settings
+        },
+        &storage,
+    );
+    let pools = ferroehr::db::connect_domains(&settings)
+        .await
+        .expect("the domain pools connect");
+    let gate = ferroehr::db::prepare(&settings, &pools, DeploymentProfile::Sandbox).await;
+    pools.close().await;
+    gate.expect("the boot gate passes on the two domain logins");
+}
+
 /// The grant sweep runs in every database a pool reaches: a cross-domain grant
 /// made in the relocated party database refuses the boot, although the first
 /// database's grants are intact.

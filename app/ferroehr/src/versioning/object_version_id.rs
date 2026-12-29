@@ -26,13 +26,45 @@ use std::fmt;
 use std::str::FromStr;
 
 use openehr_base::prelude::{HierObjectId, ObjectVersionId, Uid};
+use openehr_base::v1_3::base_types::identification::lexical::composite_ids_equal;
 use openehr_base::v1_3::base_types::identification::version_tree_id::VersionTreeId;
 use openehr_its::rest::etag::EntityTag;
 use openehr_its::rest::runtime::ApiError;
 use uuid::Uuid;
 
-use crate::error::{ErrorChain, ServiceError};
+use crate::error::{ErrorChain, ServiceError, Violation};
 use crate::ids::VoId;
+
+/// Refuses the root `uid` of an update's COMPOSITION or party, of class `rm_type`,
+/// when it names another versioned object than `vo_id`, the one the write
+/// addresses, by its own id or by a version of it.
+///
+/// ITS-REST `composition_update`, `agent_update`, `group_update`,
+/// `organisation_update`, `person_update` and `role_update`: a `uid` in the body
+/// "must match the `uid_based_id` in the URL". A version's `uid` opens with the id
+/// of its container (BASE `OBJECT_VERSION_ID.object_id`). No operation says it of an
+/// `EHR_STATUS` or a FOLDER, whose `uid` the commit replaces.
+///
+/// NOTE: no openEHR text gives the status, or the rule for a member of a CONTRIBUTION:
+/// our own design, the `422` of ITS-REST overview §HTTP status codes on every route.
+///
+/// # Errors
+/// [`ServiceError::Unprocessable`] naming both ids.
+pub(crate) fn uid_names_object(rm_type: &str, uid: &str, vo_id: VoId) -> Result<(), ServiceError> {
+    let object_id = ObjectVersionId::new(uid).map_or_else(
+        |_| uid.to_owned(),
+        |version| version.object_id().value().into_owned(),
+    );
+    if composite_ids_equal(&object_id, &vo_id.to_string()) {
+        return Ok(());
+    }
+    Err(ServiceError::content_invalid(
+        Violation::new(format!(
+            "names the versioned object {object_id}, not the one this write addresses ({vo_id})"
+        ))
+        .with_path(format!("{rm_type}.uid")),
+    ))
+}
 
 /// A decoded `VERSION_TREE_ID`.
 ///
@@ -232,7 +264,7 @@ impl VersionIdError {
 
 impl From<VersionIdError> for ServiceError {
     fn from(e: VersionIdError) -> Self {
-        ServiceError::content_invalid(crate::error::Violation::new(e.wire_message()))
+        ServiceError::content_invalid(Violation::new(e.wire_message()))
     }
 }
 
@@ -432,7 +464,7 @@ pub(crate) fn expected_from_if_match(if_match: &str) -> Result<Option<TreeId>, V
 /// (`ORIGINAL_VERSION.Other_input_version_uids_valid`).
 pub(crate) fn parse_merge_inputs(value: &serde_json::Value) -> Result<Vec<String>, ServiceError> {
     let invalid = |message: String, invariant: Option<&'static str>| {
-        let violation = crate::error::Violation::new(message).with_path("other_input_version_uids");
+        let violation = Violation::new(message).with_path("other_input_version_uids");
         ServiceError::content_invalid(match invariant {
             Some(invariant) => violation.with_invariant(invariant),
             None => violation,

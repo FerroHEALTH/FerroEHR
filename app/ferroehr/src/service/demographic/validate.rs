@@ -26,11 +26,11 @@
 )]
 
 use openehr_base::v1_3::base_types::identification::lexical::composite_ids_equal;
-use openehr_base::v1_3::base_types::identification::object_version_id::ObjectVersionId;
 use serde_json::Value;
 
 use crate::error::{ServiceError, Violation};
 use crate::ids::VoId;
+use crate::versioning::object_version_id::uid_names_object;
 use crate::versioning::party_refs::{self, Referent};
 use crate::versioning::tree::{Shape, Tree};
 
@@ -99,38 +99,6 @@ pub(crate) fn party_check(
         typed.map_err(|e| ServiceError::canonical_decode(data, e))?;
     }
     party_invariants(rm_type, data, incomplete, container)
-}
-
-/// Refuses a body `uid` that names another version container than `container`,
-/// the one an update addresses: a version's `uid` is its
-/// `OBJECT_VERSION_ID`, whose `object_id` is its container (BASE
-/// `master05-identification_package.adoc` §Syntaxes), so a foreign one would
-/// stand in for the party's own id.
-///
-/// NOTE: no openEHR operation states a status for a body/path id mismatch; the `422`
-/// matches the COMPOSITION update's (ITS-REST overview §HTTP status codes).
-fn uid_names_container<'a, T: Tree<'a>>(
-    rm_type: &str,
-    data: T,
-    container: VoId,
-) -> Result<(), ServiceError> {
-    let Some(uid) = data.pointer_text("/uid/value") else {
-        return Ok(());
-    };
-    let object_id = ObjectVersionId::new(uid.as_ref()).map_or_else(
-        |_| uid.clone().into_owned(),
-        |version_id| version_id.object_id().value().into_owned(),
-    );
-    if composite_ids_equal(&object_id, &container.to_string()) {
-        return Ok(());
-    }
-    Err(ServiceError::content_invalid(
-        Violation::new(format!(
-            "names the version container {object_id}, not the one this write addresses \
-             ({container})"
-        ))
-        .with_path(format!("{rm_type}.uid")),
-    ))
 }
 
 /// `PARTY.Relationships_validity`, second arm (RM `party.adoc` §Invariants,
@@ -271,8 +239,10 @@ pub(crate) fn party_rules<'a, T: Tree<'a>>(
     // non-empty family hold by construction at the strict typed door; the
     // `553|incomplete|` lane skips typed construction (master06 §Incomplete).
 
-    if let Container::Existing(id) = container {
-        uid_names_container(rm_type, data, id)?;
+    if let Container::Existing(id) = container
+        && let Some(uid) = data.pointer_text("/uid/value")
+    {
+        uid_names_object(rm_type, &uid, id)?;
     }
     references(rm_type, data)?;
     relationships_validity(rm_type, data, container)
