@@ -191,8 +191,11 @@ another. A FLAT or STRUCTURED read of such a composition is answered with
 So is the read of an entry or a cluster with a name of its own, where the
 template names one of that archetype and has an open slot for it beside: nothing
 in the composition says which of the two it is. Where the template demands the
-named one, and the composition holds no more of that archetype than it demands,
-it is that one, and the read serves it under the template's path.
+named one, none has its name, and the composition holds no more of that archetype
+than it demands, it is taken for the named one, in a draft too. The read serves it
+under the template's path, and a document written back gives it the template's
+name. The same goes for what fills a slot beside an entry the template gives no
+name.
 Canonical JSON and XML hold the whole composition. [Upgrades](../upgrades.md#find-the-compositions-a-flat-read-will-refuse)
 says how to find such compositions beforehand.
 

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: Cadasto B.V.
+// SPDX-Fillet mut record = example(&wt);CopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 #![expect(clippy::panic, reason = "test assertions/diagnostics/fixtures")]
@@ -105,6 +105,11 @@ fn name_copies(nodes: &mut Value, names: &[&str]) {
         })
         .collect();
     assert_eq!(nodes.len(), names.len(), "each node is named");
+}
+
+fn example(wt: &WebTemplate) -> Value {
+    example_composition(wt, DetailLevel::Complete)
+        .unwrap_or_else(|e| panic!("the example builds: {e}"))
 }
 
 /// An example of `wt` whose entries are named `names`.
@@ -251,6 +256,28 @@ fn a_lone_renamed_entry_is_taken_for_the_demanded_one_in_a_draft_too() {
     let built = composition_from_flat(&flat, &wt, "2024-01-01T00:00:00Z")
         .unwrap_or_else(|e| panic!("written back: {e}"));
     assert_eq!(built["content"][0]["name"]["value"], "Seated");
+}
+
+/// Nothing tells what fills the slot from an entry the template gives no name, and no
+/// name is claimed: each is read under the path of that entry, and written back it
+/// has the name of the template.
+#[test]
+fn an_entry_in_a_slot_beside_one_without_a_name_is_read_as_that_one() {
+    let wt = content_changed(|content| content.children.push(open_slot("OBSERVATION")));
+    let record = with_named_entries(&wt, &["Standing", "Lying"]);
+    assert_eq!(kinds(&record, &wt), []);
+    let flat = composition_to_flat(&record, &wt).unwrap_or_else(|e| panic!("read: {e}"));
+    let built = composition_from_flat(&flat, &wt, "2024-01-01T00:00:00Z")
+        .unwrap_or_else(|e| panic!("written back: {e}"));
+    let names = |record: &Value| {
+        let entries = record["content"].as_array().into_iter().flatten();
+        entries
+            .map(|entry| entry["name"]["value"].clone())
+            .collect::<Vec<_>>()
+    };
+    let own = names(&example(&wt)).first().cloned();
+    let own = own.unwrap_or_else(|| panic!("the example holds an entry"));
+    assert_eq!(names(&built), [own.clone(), own]);
 }
 
 const SECTION: &str = "openEHR-EHR-SECTION.adhoc.v1";
