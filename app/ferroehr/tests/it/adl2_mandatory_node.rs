@@ -197,27 +197,29 @@ fn timed_template() -> String {
     .join(&rule)
 }
 
-/// Doubles the first daily time below `value`, and says whether it found one.
-fn double_a_daily_time(value: &mut Value) -> bool {
-    match value {
-        Value::Object(members) => {
-            let timing = members.get("archetype_node_id").and_then(Value::as_str)
-                == Some("openEHR-EHR-CLUSTER.timing_daily.v1");
-            if timing
-                && let Some(items) = members.get_mut("items").and_then(Value::as_array_mut)
-                && let Some(at) = items.iter().position(|item| {
-                    item.get("archetype_node_id").and_then(Value::as_str) == Some("at0004")
-                })
-                && let Some(time) = items.get(at).cloned()
-            {
-                items.insert(at, time);
-                return true;
-            }
-            members.values_mut().any(double_a_daily_time)
-        }
-        Value::Array(members) => members.iter_mut().any(double_a_daily_time),
-        _ => false,
-    }
+/// The most daily times one timing below `value` holds.
+fn daily_times(value: &Value) -> usize {
+    let is_at = |node: &Value, id: &str| {
+        node.get("archetype_node_id")
+            .and_then(Value::as_str)
+            .is_some_and(|held| held.starts_with(id))
+    };
+    let own = if is_at(value, "openEHR-EHR-CLUSTER.timing_daily.v1") {
+        value
+            .get("items")
+            .and_then(Value::as_array)
+            .map_or(0, |items| {
+                items.iter().filter(|i| is_at(i, "at0004")).count()
+            })
+    } else {
+        0
+    };
+    let below = match value {
+        Value::Object(members) => members.values().map(daily_times).max(),
+        Value::Array(members) => members.iter().map(daily_times).max(),
+        _ => None,
+    };
+    own.max(below.unwrap_or(0))
 }
 
 /// CKM `timing_daily.v1` states `{0..*}` for "Specific time", which the ADL 2 form
@@ -234,12 +236,9 @@ async fn an_order_with_two_daily_times_is_stored() {
         .web_template(TIMED_ID)
         .await
         .expect("the Web Template resolves");
-    let mut order = example_composition(&wt, DetailLevel::Complete).expect("the example builds");
+    let order = example_composition(&wt, DetailLevel::Complete).expect("the example builds");
+    assert_eq!(daily_times(&order), 2, "the example states two daily times");
     let ehr = new_ehr(&svc).await;
-    svc.create_composition(ehr, creation(&order))
-        .await
-        .unwrap_or_else(|e| panic!("an order with one daily time: {e:?}"));
-    assert!(double_a_daily_time(&mut order), "a daily time: {order}");
     svc.create_composition(ehr, creation(&order))
         .await
         .unwrap_or_else(|e| panic!("an order with two daily times: {e:?}"));
