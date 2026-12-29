@@ -54,7 +54,7 @@ CREATE FUNCTION pg_temp.logins_lack() RETURNS SETOF text LANGUAGE sql STABLE AS 
     SELECT format('%s may not read %s.%s', login, schema, c.relname)
     FROM serves
     JOIN pg_class c ON c.relnamespace = namespace
-    WHERE schema IN ('clinical', 'party', 'audit')
+    WHERE schema IN ('clinical', 'party', 'audit', 'clinical_door')
       AND c.relkind IN ('r', 'p', 'v', 'm')
       AND c.relname <> '_sqlx_migrations'
       AND NOT coalesce(has_table_privilege(role, c.oid, 'SELECT'), false)
