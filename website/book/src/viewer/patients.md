@@ -815,7 +815,7 @@ server.
 
 A relationship past its end can still give access, for as long as the access
 policy's `relationship_grace` says. The list keeps such a relationship and marks
-it *Ended, access until* with the last day. When you may not read the policy, it
+it *Ended*, with *Access until* and the last day. When you may not read the policy, it
 reads *Ended* and the page says that it cannot tell. A relationship that names an
 episode of care reaches only that episode's data, and the page names the episode.
 An end that is only a month or a year counts to its last day, as in the CDR. One
