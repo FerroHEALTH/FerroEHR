@@ -423,10 +423,12 @@ async fn a_file_that_asks_again_itself_has_a_bound() {
         matches!(&error, DbError::MigrationBlocked { migration, .. } if migration == "clinical/0033"),
         "{error}"
     );
-    sqlx::query("LOCK TABLE clinical.commit_audit_facts IN ROW EXCLUSIVE MODE NOWAIT")
-        .execute(&mut *pool.begin().await.expect("a transaction"))
-        .await
-        .expect("a commit has its lock");
+    sqlx::query(
+        "DO $$ BEGIN LOCK TABLE clinical.commit_audit_facts IN ROW EXCLUSIVE MODE NOWAIT; END $$",
+    )
+    .execute(&pool)
+    .await
+    .expect("a commit has its lock");
     ends(held).await;
 }
 
