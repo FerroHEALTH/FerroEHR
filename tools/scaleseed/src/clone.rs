@@ -53,7 +53,7 @@ const VERSION_COLUMNS: &str = "tier, vo_id, kind, ehr_id, sys_version, trunk_ver
     branch_number, branch_version, lifecycle_state, creating_system_id, preceding_version_uid, \
     signature, signature_client_supplied, wrapped_original, other_input_version_uids, origins, \
     contribution_id, commit_audit_id, template_id, stable_compatible, committed_at, body, \
-    content_digest, content_sys_version, lifecycle_state_text";
+    content_digest, content_sys_version, lifecycle_state_text, lifecycle_state_stated";
 
 /// The zero-based position of `signature` in [`VERSION_COLUMNS`].
 const SIGNATURE_COLUMN: usize = 11;

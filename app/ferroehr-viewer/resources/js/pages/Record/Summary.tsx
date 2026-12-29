@@ -29,6 +29,7 @@ import { DraftNote } from '@/components/DraftNote';
 import { FailureNote } from '@/components/FailureNote';
 import { useFiledUnder } from '@/components/FiledUnder';
 import { OverFinished, type Unfinished } from '@/components/OverFinished';
+import { ListLacks } from '@/components/LeftOutNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { RecordedTime } from '@/components/RecordedTime';
 import { VitalSigns } from '@/components/VitalSigns';
@@ -38,7 +39,7 @@ import { useRecorded } from '@/lib/use-recorded';
 import { archivedSince, compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import type { FrameProps } from '@/types/global';
-import type { About, Draft, Order, Part, PatientRow, Problem, Reading, Sections } from '@/types/view';
+import type { About, Draft, Lacking, Order, Part, PatientRow, Problem, Reading, Sections } from '@/types/view';
 
 /** A composition of the recent list (`views::record::Recent`). */
 type Recent = {
@@ -195,12 +196,14 @@ function mapPart<T, U>(part: Part<T[]>, map: (rows: T[]) => U[]): Part<U[]> {
  */
 export default function RecordSummary({
     ehrId,
+    leftOut,
     record,
     summary,
     now,
 }: Readonly<{
     ehrId: string;
     record: Part<PatientRow>;
+    leftOut: Part<Lacking>;
     summary: Summary;
     now: string;
 }>) {
@@ -299,6 +302,7 @@ export default function RecordSummary({
             <Head title={title} />
             <div className="flex flex-col gap-6">
                 <RecordHeader ehrId={ehrId} record={record} active="summary" now={now} />
+                <ListLacks ehrId={ehrId} leftOut={leftOut} />
                 <OverFinished ehrId={ehrId} drafts={summary.drafts} more={summary.moreDrafts} />
                 <div className="grid gap-6 lg:grid-cols-3">
                     <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">

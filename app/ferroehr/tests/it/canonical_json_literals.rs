@@ -17,6 +17,11 @@
 /// other than a synthesized canonical shape, each with the reason.
 const ALLOWLIST: &[(&str, &str)] = &[
     (
+        "service/admin/dump_load/tests.rs",
+        "the out-of-line unit tests of `service::admin::dump_load`: documents of an \
+         older release, including a class the generated types must refuse",
+    ),
+    (
         "versioning/body_tests.rs",
         "the out-of-line unit tests of `versioning::body`: the signed-version \
          envelope fixture the canonical and typed signed forms are compared over",

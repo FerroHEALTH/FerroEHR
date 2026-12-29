@@ -17,7 +17,8 @@ health = "admin_only"
 ```
 
 With `health` off, the pages read the public `GET /health/readiness`, which
-names each check and its state without the detail. A page part whose endpoint
+names each check and its state without the detail. A notice on each page names
+what a closed endpoint leaves out there, with the lines that open it. A page part whose endpoint
 refuses your account shows the refusal with its status while the rest still
 show.
 
@@ -31,8 +32,9 @@ build (`GET /management/info`) at once.
   expected to have made. One the CDR reports as not made is **Open**, one the
   configuration accepts by name is **Accepted**, and the rest are **Closed**.
   The open ones come first.
-- **Status.** The readiness, up, degraded or down, with the CDR's phase, the
-  deployment profile and the ITS-REST release it serves.
+- **Status.** The readiness (*Ready*, *Ready, degraded* or *Not ready*, as on the
+  health page), with the CDR's phase, the deployment profile and the ITS-REST
+  release it serves.
 - **Components.** Each dependency the readiness probe checks, with its state
   and detail. A CDR that is not ready answers `503` and still names them.
 - **Build and licence.** The release, the commit, when and with which

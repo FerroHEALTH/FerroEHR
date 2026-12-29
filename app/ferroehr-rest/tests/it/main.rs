@@ -151,6 +151,7 @@ mod management_flamegraph_signing;
 mod message_extension_http;
 #[cfg(feature = "multimedia")]
 mod multimedia_spool_http;
+mod nul_character_http;
 mod object_kind_http;
 mod other_records_http;
 mod outbox_http;
@@ -179,6 +180,7 @@ mod query_refusals_http;
 mod rbac_e2e;
 mod reference_pages;
 mod release_before_render;
+mod released_entry_http;
 mod rendered_read_http;
 mod repeated_member_names_http;
 mod representation_http;

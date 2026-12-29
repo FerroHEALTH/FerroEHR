@@ -32,6 +32,7 @@ use crate::storage::promoted::{PROMOTED_LEAVES, PromotedKind};
 use super::class::{Candidates, Key, Stored, Texts, order_keys};
 use super::coerce::coerce_value;
 use super::compact::{compact_read, subject_is_self};
+use super::content::WholeRead;
 use super::elements::filtered;
 use super::expr::{
     as_text, call, cast, col, derived_col, extract_base, fragment_source, iden, to_jsonb,
@@ -362,14 +363,15 @@ impl Builder<'_> {
         let (jp, vars) = self.fragment_path(leaf)?.unzip();
         let root = self.root_version_alias(at);
         let refs = self.folder_refs();
-        Ok(fragment_read(
+        let own = fragment_read(
             at,
             leaf,
             jp.as_deref(),
             vars.flatten(),
-            self.presence_only,
+            self.whole_read == WholeRead::Presence,
             (root.as_deref(), refs.as_ref()),
-        ))
+        );
+        Ok(self.compared(leaf, at, own))
     }
 
     /// Whether `leaf` reads a column rather than its fragment: uid synthesis,

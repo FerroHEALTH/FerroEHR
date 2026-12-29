@@ -112,7 +112,8 @@ async fn every_version_and_contribution_names_stored_rows() {
         .expect("extract");
     svc.import_ehr(
         None,
-        openehr_its::json::from_canonical_value(&exported).expect("an EXTRACT"),
+        openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&exported)
+            .expect("an EXTRACT"),
         &Unscoped,
     )
     .await
@@ -303,6 +304,7 @@ async fn an_archive_load_naming_rows_not_stored_writes_nothing() {
         other_input_version_uids: None,
         lifecycle_state: "532",
         lifecycle_state_text: None,
+        lifecycle_state_stated: None,
         contribution_id,
         commit_audit_id,
         template_id: None,

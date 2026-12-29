@@ -26,12 +26,16 @@ use openehr_base::validate::InvariantViolation;
 use serde_json::Value;
 
 use super::kind_rules::{validate_ehr_status, validate_folder};
+use crate::config::profile::SpecProfile;
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
 use crate::telemetry::stage::{self, Stage};
 use crate::versioning::Kind;
 use crate::versioning::notice::Notice;
+use crate::versioning::profile::read_as_released;
+use crate::versioning::released::only_released;
 use openehr_rm::prelude::Composition;
+use openehr_sdt::rm_instance::{ValidationKind, ValidationMessage};
 
 /// The instance size, in JSON nodes, above which the COMPOSITION validation
 /// passes hand their worker off before running.
@@ -164,11 +168,8 @@ impl FerroEhrService {
                 })
             }
             Submitted::Typed(typed) => rm_instance::validate_rm_and_terminology_typed(typed),
-            Submitted::Canonical(value) if incomplete => {
-                rm_instance::validate_rm_and_terminology_incomplete_as(value, "COMPOSITION")
-            }
             Submitted::Canonical(value) => {
-                rm_instance::validate_rm_and_terminology(value, "COMPOSITION")
+                canonical_composition_messages(self.spec_profile, value, incomplete)
             }
         });
         crate::privacy::PrivacyPolicy::refuse(parties)?;
@@ -300,6 +301,66 @@ impl FerroEhrService {
     }
 }
 
+/// Runs the template-independent passes over the canonical value of a
+/// COMPOSITION, by the classes of the release `profile` runs.
+///
+/// Content that only the released generation defines is judged by its classes
+/// under `stable`; under `development` it is a violation that names the release.
+pub(in crate::service) fn canonical_composition_messages(
+    profile: SpecProfile,
+    value: &Value,
+    incomplete: bool,
+) -> Vec<ValidationMessage> {
+    use openehr_sdt::rm_instance;
+    let mut messages = if incomplete {
+        rm_instance::validate_rm_and_terminology_incomplete_as(value, "COMPOSITION")
+    } else {
+        rm_instance::validate_rm_and_terminology(value, "COMPOSITION")
+    };
+    let released = if messages.is_empty() {
+        None
+    } else {
+        only_released(value, incomplete)
+    };
+    match (released, profile) {
+        (Some(rm), SpecProfile::Stable) => {
+            let mut judged = rm_instance::validate_rm_and_terminology_released(rm.rm(), incomplete);
+            // A code no one stated is a stand-in's.
+            judged.retain(|m| {
+                let at = m.path.replace('[', "/").replace(']', "");
+                m.kind != ValidationKind::Terminology || value.pointer(&at).is_some()
+            });
+            return judged;
+        }
+        (Some(_), SpecProfile::Development) => {
+            messages.push(ValidationMessage {
+                path: "/".to_owned(),
+                message: profile.refuses_release(SpecProfile::Stable.rm()),
+                kind: ValidationKind::WrongType,
+            });
+        }
+        (None, _) => {}
+    }
+    messages
+}
+
+/// What a commit under `profile` would refuse a received COMPOSITION for, which
+/// its RM release does not define; a commit itself asks as it stamps the version.
+pub(in crate::service) fn later_than_profile(
+    profile: SpecProfile,
+    value: &Value,
+) -> Option<InvariantViolation> {
+    if profile != SpecProfile::Stable {
+        return None;
+    }
+    let later = read_as_released(Kind::Composition, value).err()?;
+    Some(InvariantViolation::here(format!(
+        "the active spec_profile `{}` (RM {}) does not define this content: {later}",
+        profile.as_str(),
+        profile.rm().spec_version()
+    )))
+}
+
 /// Runs the template-independent RM invariant and openEHR terminology passes
 /// over a non-COMPOSITION commit body, folding every violation into one
 /// `422`.
@@ -330,9 +391,7 @@ pub(in crate::service) fn validate_rm_invariants_for_commit(
 ///
 /// # Errors
 /// [`ServiceError::ValidationFailed`] carrying every message at its path.
-pub(in crate::service) fn rm_verdict(
-    messages: Vec<openehr_sdt::rm_instance::ValidationMessage>,
-) -> Result<(), ServiceError> {
+pub(in crate::service) fn rm_verdict(messages: Vec<ValidationMessage>) -> Result<(), ServiceError> {
     if messages.is_empty() {
         return Ok(());
     }

@@ -91,7 +91,7 @@ impl FerroEhrService {
                 .lifecycle_state
                 .as_deref()
                 .unwrap_or(state::COMPLETE),
-            request.lifecycle_text.as_deref(),
+            request.lifecycle_text.as_ref(),
         );
         let body = serde_json::to_value(&request.data)
             .map_err(|e| ServiceError::internal("render an EHR_ACCESS body", e))?;

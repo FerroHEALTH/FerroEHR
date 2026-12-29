@@ -243,10 +243,7 @@ k8s_prod_separate() {
 k8s_prod_db_up() {
   local domain
   for domain in "${K8S_PROD_DOMAINS[@]}"; do
-    FERROEHR_BIND_HOST=0.0.0.0 FERROEHR_DB_PORT="$(k8s_prod_port "$domain")" \
-      docker compose -p "$(k8s_prod_project "$domain")" \
-      -f docker-compose.yml -f docker-compose.db-publish.yml \
-      up -d ferroehr-postgres >/dev/null 2>&1 || return 1
+    k8s_pg_up "$(k8s_prod_project "$domain")" "$(k8s_prod_port "$domain")" || return 1
   done
   for domain in "${K8S_PROD_DOMAINS[@]}"; do
     k8s_pg_ready "$(k8s_prod_project "$domain")" || return 1

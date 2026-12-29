@@ -24,6 +24,7 @@ use super::{
     require_known_xml_lineage,
 };
 use crate::overview::committal::may_lack_values;
+use ferroehr::config::profile::SpecProfile;
 use ferroehr::service::content::Content;
 use ferroehr::telemetry::stage::Stage;
 
@@ -205,6 +206,54 @@ where
         })
 }
 
+/// Decode a body as [`rm_content`] does, `R` being the class `T` of the
+/// released RM generation.
+///
+/// Under the `stable` profile a body that only `R` reads is content of that
+/// release and is handed on as its canonical value; under `development` it is
+/// refused with the release named.
+///
+/// # Errors
+/// As [`rm_content`], worded by the classes of the active release.
+pub(crate) fn rm_content_of_profile<T, R>(
+    headers: &HeaderMap,
+    body: &Bytes,
+    rm_type: &str,
+    profile: SpecProfile,
+) -> Result<Content<T>, ApiError>
+where
+    T: FromXml + DeserializeOwned,
+    R: FromXml + DeserializeOwned + serde::Serialize,
+{
+    let refused = match rm_value::<T>(headers, body) {
+        Ok(rm) => return Ok(Content::Read(rm)),
+        Err(refused) => refused,
+    };
+    let refused = match (rm_value::<R>(headers, body), profile) {
+        (Ok(rm), SpecProfile::Stable) => {
+            return Ok(Content::Released(openehr_its::json::to_canonical_value(
+                &rm,
+            )));
+        }
+        (Ok(_), SpecProfile::Development) => {
+            let named = |said: String| {
+                let release = profile.refuses_release(SpecProfile::Stable.rm());
+                format!("{said}; {release}")
+            };
+            match refused {
+                ApiError::BadRequest(said) => ApiError::BadRequest(named(said)),
+                ApiError::Unprocessable(said) => ApiError::Unprocessable(named(said)),
+                other => other,
+            }
+        }
+        (Err(released), SpecProfile::Stable) => released,
+        (Err(_), SpecProfile::Development) => refused,
+    };
+    draft(headers, body, rm_type)
+        .map(Content::Lacking)
+        .ok_or(refused)
+}
+
 /// The JSON value of a `body` the strict reader refuses, when its headers state
 /// a lifecycle state that lets it lack mandatory values and it is an `rm_type`.
 ///
@@ -222,11 +271,18 @@ pub(crate) fn draft(headers: &HeaderMap, body: &Bytes, rm_type: &str) -> Option<
 }
 
 /// The refusal of a canonical-JSON body the strict typed reader could not
-/// decode: `422` when it parses and the ITS-JSON schema admits it, else `400`.
+/// decode: `422` when it parses, writes no member name twice and the ITS-JSON
+/// schema admits it, else `400`.
 pub(crate) fn canonical_json_refusal(json: &str, error: &JsonParseError) -> ApiError {
     // NOTE: our own design (#5997), a document past the nesting limit cannot be read at all.
     if error.is_too_deep() {
         return ApiError::BadRequest(format!("invalid canonical JSON body: {error}"));
+    }
+    // The value read next keeps one member of a repeated name and hides the other.
+    if let Ok(found) = openehr_its::json::scan_keys(json)
+        && let Err(repeated) = refused_repeat(found.repeated)
+    {
+        return repeated;
     }
     let admitted = serde_json::from_str::<serde_json::Value>(json)
         .is_ok_and(|value| ferroehr::error::its_json_admits(&value));

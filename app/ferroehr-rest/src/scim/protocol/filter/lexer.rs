@@ -57,6 +57,12 @@ pub(super) fn lex(text: &str) -> Result<Vec<Token<'_>>, LexError> {
                     at,
                     message: "a string that is not a JSON string",
                 })?;
+                if value.contains('\0') {
+                    return Err(LexError {
+                        at,
+                        message: "a string with the character U+0000",
+                    });
+                }
                 while chars.peek().is_some_and(|&(next, _)| next < end) {
                     chars.next();
                 }

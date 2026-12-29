@@ -74,6 +74,10 @@ pub struct DueRow {
     pub objects_due: u64,
     /// The objects a per-object hold exempts.
     pub objects_held: u64,
+    /// The EHDS priority category the period is keyed on, if any.
+    pub category: Option<String>,
+    /// The registered origin the period is keyed on, if any.
+    pub origin: Option<String>,
 }
 
 /// The due list, oldest first.

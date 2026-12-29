@@ -15,6 +15,13 @@ test('the legal marks of a record', async ({ page }) => {
     await expect(page.getByText('Accuracy contested by the person')).toBeVisible();
     await expect(page.getByText('Stands', { exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Laboratory results' })).toBeVisible();
+    // A restriction says that a note was recorded and never shows its text.
+    await expect(page.getByText('Note recorded', { exact: true }).filter({ visible: true })).toHaveCount(1);
+    await expect(page.getByText('Invented note for the test')).toHaveCount(0);
+    // The hold that ended offers no release, and its composition is not said to be gone.
+    await expect(page.getByText('Ended', { exact: true }).filter({ visible: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Release…' })).toHaveCount(1);
+    await expect(page.getByText('A composition whose name was not read').filter({ visible: true })).toHaveCount(1);
     await capture(page, 'record-legal-marks');
     await page.getByRole('button', { name: 'Place a restriction' }).click();
     const restrict = page.getByRole('alertdialog', { name: 'Place a restriction of processing' });
@@ -46,7 +53,11 @@ test('the legal marks of a record', async ({ page }) => {
     await expect(page.getByText('The CDR recorded the objection.')).toBeVisible();
     await expect(page.getByRole('alertdialog')).toBeHidden();
     await page.getByRole('button', { name: 'Release…' }).click();
-    await page.getByRole('button', { name: 'Release composition' }).click();
+    const release = page.getByRole('alertdialog', { name: 'Release the composition to the person' });
+    await expect(release.getByText('Laboratory results')).toBeVisible();
+    await expect(release.getByText('2b3c4d5e-1f2a-4b3c-9d4e-5f6a7b8c9d0e')).toBeVisible();
+    await capture(page, 'record-legal-marks-release', { fullPage: false });
+    await release.getByRole('button', { name: 'Release composition' }).click();
     await expect(page.getByText('The CDR released the composition to the person.')).toBeVisible();
 });
 
@@ -55,6 +66,9 @@ test('a restricted record, whose patient the CDR does not name, opens its legal 
     await expect(page.getByRole('heading', { name: 'Patient not named' })).toBeVisible();
     await expect(page.getByText('Accuracy contested by the person')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Place a restriction' })).toBeVisible();
+    // The CDR refuses the list of compositions, so no hold can be placed and the page says why.
+    await expect(page.getByRole('button', { name: 'Hold a composition' })).toHaveCount(0);
+    await expect(page.getByText(/^The CDR did not list the compositions \(403\)/)).toBeVisible();
     await capture(page, 'record-legal-marks-unlisted');
 });
 

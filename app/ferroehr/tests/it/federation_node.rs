@@ -52,8 +52,7 @@ fn all_versions(ehr: EhrId) -> Value {
                 "_type": "EXTRACT_ENTITY_MANIFEST",
                 "extract_id_key": ehr.to_string(),
                 "ehr_id": ehr.to_string(),
-                "other_ids": [],
-                "item_list": []
+                "other_ids": []
             } ]
         },
         "extract_type": {
@@ -162,7 +161,7 @@ async fn a_moved_ehr_keeps_every_object_version_id_and_creating_system_id() {
     // Federation Tier N42a: a node that ingests an EHR issues its own ehr_id
     // instead of adopting the foreign one.
     let local = EhrId(uuid::Uuid::now_v7());
-    let extract = openehr_its::json::from_canonical_value(&on_a)
+    let extract = openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&on_a)
         .expect("the export deserializes into the typed RM model");
     let landed = node_b
         .import_ehr(Some(local), extract, &Unscoped)

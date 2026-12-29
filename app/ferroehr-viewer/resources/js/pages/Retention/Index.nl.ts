@@ -12,8 +12,7 @@ export const retention: typeof en.retention = {
     rulesDescription: 'Het bewaarregister. De langste passende termijn geldt.',
     dueTitle: 'Klaar voor vernietiging',
     dueLine: "EHR's voorbij hun termijn, zonder blokkade",
-    dueDescription:
-        "EHR's waarvan de termijn is verstreken en die geen blokkade voor het hele EHR hebben, oudste eerst.",
+    dueDescription: "Elke verstreken termijn, van EHR's zonder blokkade voor het hele EHR, oudste eerst.",
     jurisdiction: 'Rechtsgebied',
     appliesTo: 'Geldt voor',
     keeps: 'Bewaart',

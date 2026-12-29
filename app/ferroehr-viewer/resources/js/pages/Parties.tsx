@@ -33,6 +33,8 @@ type Listing = {
     total: number;
     index: number;
     size: PageSize;
+    /** How many relationships are stored on their own with a party at either end, by its id. */
+    apart: Part<Partial<Record<string, number>>>;
 };
 
 /** The page's props (`views::party_list::Parties`). */
@@ -122,7 +124,12 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
             header: t.relationships,
             meta: { oneLine: true, phone: 'hide' },
             enableSorting: false,
-            cell: ({ row }) => <span className="tabular-nums">{number(row.original.relationships)}</span>,
+            cell: ({ row: { original } }) =>
+                read?.apart.state === 'read' ? (
+                    <span className="tabular-nums">
+                        {number(original.relationships + (read.apart.value[original.uid] ?? 0))}
+                    </span>
+                ) : null,
         },
     ];
 
@@ -183,9 +190,14 @@ export default function PartiesPage({ parties }: Readonly<{ parties: Parties }>)
                         )
                     }
                 />
+                {read?.apart.state === 'failed' ? (
+                    <p role="alert" className="text-sm">
+                        {fill(t.relationshipsFailed, { status: read.apart.failure.status ?? '' })}
+                    </p>
+                ) : null}
                 {read ? (
                     <p className="text-muted-foreground text-sm">
-                        {counted(locale, read.total, t.count, number(read.total))}
+                        {counted(locale, read.total, t.count, number(read.total))}. {t.relationshipsLine}
                     </p>
                 ) : null}
             </div>

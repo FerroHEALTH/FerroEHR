@@ -68,9 +68,9 @@ export default function YourAccess({ scopes }: Readonly<Props>) {
                         <CardTitle>{t.who}</CardTitle>
                     </CardHeader>
                     <CardContent>
-                        <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[10rem_1fr]">
+                        <dl className="flex flex-col gap-3 text-sm sm:gap-2">
                             {facts.map(({ term, value }) => (
-                                <div key={term} className="contents">
+                                <div key={term} className="grid gap-x-6 sm:grid-cols-[10rem_1fr]">
                                     <dt className="text-muted-foreground">{term}</dt>
                                     <dd className="min-w-0 wrap-anywhere">{value}</dd>
                                 </div>

@@ -44,19 +44,29 @@ macro_rules! audit_of_version {
     () => {
         concat!(
             "CROSS JOIN LATERAL (SELECT a.system_id, a.change_type, a.description, ",
-            "a.committer, a.attestation, a.time_committed, a.change_type_text FROM commit_audit a ",
+            "a.committer, a.attestation, a.time_committed, a.change_type_text, ",
+            "a.change_type_stated FROM commit_audit a ",
             "WHERE a.id = v.commit_audit_id LIMIT 1) a "
         )
     };
 }
 
 /// The coded column `$column` with the text its `_text` column holds behind one
-/// space, as `read::coded` reads it: a row without a text sends the code
-/// alone, and not a second column. No openEHR spec governs the SQL: our own
-/// design.
+/// space, and the whole statement its `_stated` column holds behind a unit
+/// separator, as `stated::Stated::of_coded` reads them: a row without either
+/// sends the code alone, and not a second column. No openEHR spec governs the
+/// SQL: our own design.
 macro_rules! coded_column {
     ($column:literal) => {
-        concat!("concat_ws(' ', ", $column, ", ", $column, "_text)")
+        concat!(
+            "concat_ws(' ', ",
+            $column,
+            ", ",
+            $column,
+            "_text) || coalesce(E'\\x1f' || ",
+            $column,
+            "_stated::text, '')"
+        )
     };
 }
 
@@ -102,6 +112,14 @@ macro_rules! version_beside_head {
     };
 }
 
+/// The answer a commit stored of the version `v`, whether the released generations
+/// express it; `NULL` for a `true` nobody asked for (`clinical/0037`).
+macro_rules! stable_stamp {
+    () => {
+        "nullif(v.stable_compatible, v.stamp_unasked)"
+    };
+}
+
 /// The select list of [`version_select`] over the version `v`, its head `h`,
 /// its commit audit `a` and its attestations `att`, with `$revisions`
 /// selecting the revisions [`access_revision`] names.
@@ -116,7 +134,7 @@ macro_rules! version_columns {
             "v.branch_version, ", coded_column!("v.lifecycle_state"), " AS lifecycle_state, ",
             "v.creating_system_id, v.preceding_version_uid, ",
             "v.other_input_version_uids, v.contribution_id, v.template_id, v.signature, ",
-            "v.signature_client_supplied, v.wrapped_original, v.stable_compatible, v.origins, ",
+            "v.signature_client_supplied, v.wrapped_original, ", stable_stamp!(), " AS stable_compatible, v.origins, ",
             "v.body, h.restricted_at, h.trunk_head_sys_version IS NOT DISTINCT FROM v.sys_version AS latest, CASE WHEN v.template_id IS NULL THEN h.template_id END AS head_template, (h.person_withheld_until > now()) IS TRUE AS person_withheld, ",
             $revisions, ", ",
             "CASE WHEN v.sys_version = h.trunk_head_sys_version THEN h.root_archetype ELSE ",
@@ -166,6 +184,7 @@ pub mod meta;
 pub mod placement;
 pub mod read;
 pub mod served;
+pub mod stated;
 pub(crate) mod stated_template;
 pub mod tier;
 

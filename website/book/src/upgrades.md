@@ -114,8 +114,8 @@ How to move a running deployment to a new release, and how long a release is sup
   In a rolling upgrade, restart one replica once the last old one has stopped,
   since an old replica still writes the head of the trunk.
 - **An index over the times of the day is built.** The release candidate after
-  v6.0.0-rc19 brings it, with the clinical migration `0038` and the party migration
-  `0035`. Each reads the node table once, the largest table of a store, and indexes
+  v6.0.0-rc19 brings it, with the clinical migration `0040` and the party migration
+  `0037`. Each reads the node table once, the largest table of a store, and indexes
   the `DV_TIME` values alone. Commits wait until it is built and reads go on.
   A server answers once its migrations have run, so with one server the time below
   is added to its start. In a rolling upgrade the replicas on the earlier release
@@ -137,6 +137,10 @@ How to move a running deployment to a new release, and how long a release is sup
   bytes of write-ahead log in the same measurement, and none for any other value.
   The same migrations drop the index on the commit time of the change feed's outbox,
   so on a server that serves a change feed each commit writes one entry fewer.
+  In a rolling upgrade a replica on the earlier release then reads the whole outbox
+  each time it looks for events past their retention, by default once an hour, and
+  each time a legal mark is lifted there. Both give the same result as before; move
+  such replicas soon where the feed keeps many events.
 - **The first start of v6.0.0-rc18 fills the archetype of loaded records.** An
   archive load of an earlier candidate left it out of the row that names the
   latest version, and an access rule on an archetype, or on a category that is
@@ -146,6 +150,20 @@ How to move a running deployment to a new release, and how long a release is sup
   transaction, and logs how many. A start that stops part way goes on at the next
   one. In a rolling upgrade, load no archive through an old replica once the first
   new one has started: no later start looks for those records.
+- **A change type and a lifecycle state keep every attribute from the release after
+  v6.0.0-rc19 on.** The `language`, `encoding`, `formatting`, `hyperlink`, `mappings` and
+  `preferred_term` a sender states beside the code and the text are served as they were
+  sent. They were dropped, and a commit with `mappings` was refused. An attribute that
+  breaks its own rule, such as a `language` that is none, is now a `422`, and so is a
+  control character in any of them. A terminology id that names a release, such as
+  `openehr(3.1.0)`, is kept too: a query on `.../defining_code/terminology_id/value`
+  answers it, where it always answered `openehr`. For the versions already stored they are gone.
+  The clinical migration `0039` and the party migration `0036` add an empty column to the
+  versions and an empty table beside the commit audits each, and rewrite no row. Move all
+  replicas together: an older one serves such a version without the attributes, and with
+  signing on it cannot verify it. Once the first new one has started, erase nothing and
+  load no archive through an older one: an erasure there leaves the row with those
+  attributes behind, and a load there drops them.
 - **The text beside a change type and a lifecycle state is kept from the release
   after v6.0.0-rc18 on.** A commit that said "aanmaak" beside `249` was answered
   with "creation". New commits are served as they were sent. For the versions
@@ -163,6 +181,21 @@ How to move a running deployment to a new release, and how long a release is sup
   Move all replicas together. One of v6.0.0-rc18 keeps the code alone and serves
   the English word for a new commit too. With signing on it refuses to read a
   signed version that carries another text, since the signature covers that text.
+- **`DISTINCT` over an object compares all it holds, from the release after v6.0.0-rc19
+  on.** This is about an object below a version, such as an `OBSERVATION o` or `o/data`;
+  a whole composition answers as before.
+  `COUNT(DISTINCT o)` gives a higher number where two objects differ only further down.
+  `SELECT DISTINCT o` gives one row for each value and no longer one for each place, so
+  there are fewer rows and a stored `OFFSET` points at another one. Both now read all
+  that the objects hold and take longer, most of all `COUNT(DISTINCT o)` and
+  `SELECT DISTINCT o` over every record; a page with a `LIMIT` and no `ORDER BY` stops
+  reading once it is full. Name the EHR or narrow the query where one over every record
+  comes past the query time limit. To get a row for
+  each place, leave out `DISTINCT` or select `c/uid/value` beside `o`; to count places,
+  use `COUNT(o)`.
+- **An export names what it includes, or nothing.** `POST {base}/message/export` answers
+  `400` to an empty `item_list`, and to empty `criteria` where the entity has no
+  `item_list`. Leave both out to export the whole record.
 - **A production server names where its withdrawals are kept, from the release after
   v6.0.0-rc19 on.** With `deployment.profile = "production"` and no `[recovery]` table the
   server does not start, and its refusal names `withdrawals_not_kept`. Set up the
@@ -219,6 +252,15 @@ How to move a running deployment to a new release, and how long a release is sup
 - **A bulk delete names its EHRs, or none.** `DELETE {base}/admin/ehr/all` answers `400`
   to a blank entry in `ehr_id`, a trailing comma included, and to any other query
   parameter. Leave `ehr_id` out to delete every EHR.
+- **With `spec_profile = "stable"`, stop every replica of v6.0.0-rc19 or earlier
+  before the first new one starts.** An old replica marks each version it writes as
+  released content without looking, and the new release trusts a mark made after the
+  upgrade. The clinical migration `0038` says which marks were made before it. It
+  locks the version table for a moment and rewrites no row, but it waits for the
+  transactions that run, and reads and writes wait behind it for as long. Under
+  `stable`, a version stored before the upgrade is judged each time it is read, which
+  costs one more parse. Under `development`, the default, a rolling upgrade is safe
+  and nothing changes.
 - **Take `legal_purposes` out of `[authz.party_binding.patient]`.** The key said
   which of a person's names `GET {extensions}/ehr/{ehr_id}/subject` showed, and both
   are gone. The books of v6.0.0-rc17 and v6.0.0-rc18 printed the whole section, so a

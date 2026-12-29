@@ -45,8 +45,11 @@ impl FerroEhrService {
         ehr_id: EhrId,
         request: WriteRequest<Content<Composition>>,
     ) -> Result<Committed, ServiceError> {
-        self.commit_new_composition(ehr_id, request.into_body(Kind::Composition)?)
-            .await
+        self.commit_new_composition(
+            ehr_id,
+            request.into_body(Kind::Composition, self.spec_profile)?,
+        )
+        .await
     }
 
     /// Commits a new version of the COMPOSITION `vo_id` of `ehr_id`.
@@ -80,7 +83,11 @@ impl FerroEhrService {
         vo_id: VoId,
         request: WriteRequest<Content<Composition>>,
     ) -> Result<Committed, ServiceError> {
-        self.commit_composition_update(ehr_id, vo_id, request.into_body(Kind::Composition)?)
-            .await
+        self.commit_composition_update(
+            ehr_id,
+            vo_id,
+            request.into_body(Kind::Composition, self.spec_profile)?,
+        )
+        .await
     }
 }

@@ -6,12 +6,17 @@ import { expect, test } from '@playwright/test';
 import { capture } from '../capture';
 import { pick } from '../pick';
 
-test('the party list', async ({ page }) => {
+test('the party list', async ({ page, isMobile }) => {
     await page.goto('/parties');
     await expect(page.getByRole('heading', { level: 1, name: 'Parties' })).toBeVisible();
     await expect(page.locator('#main').getByText('Acme Hospital')).toBeVisible();
     await expect(page.getByText('Healthcare provider').filter({ visible: true })).toBeVisible();
-    await expect(page.getByText('1,206 parties')).toBeVisible();
+    await expect(
+        page.getByText('1,206 parties. Not counted: care relationships, and those only another party holds.'),
+    ).toBeVisible();
+    // The ward holds four relationships, and three are stored on their own with it.
+    const ward = page.getByRole('row').filter({ hasText: 'Ward 4' });
+    if (!isMobile) await expect(ward.first()).toContainText('7');
     await capture(page, 'parties');
 });
 

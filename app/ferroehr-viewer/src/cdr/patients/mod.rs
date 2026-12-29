@@ -17,7 +17,8 @@
 //! read by itself ([`Cdr::record`]).
 //!
 //! No name, date of birth or subject id is in a query's text or a request
-//! line. The CDR writes every read to its access log.
+//! line, but for the pseudonym a person's other records are looked up by. The CDR
+//! writes every read to its access log.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -32,12 +33,12 @@ use uuid::Uuid;
 
 use crate::cdr::parties::object_id;
 use crate::cdr::party::{MOST_NAMED, parties};
-use crate::cdr::patients::persons::{Listed, Persons, born_on, uid};
+use crate::cdr::patients::persons::{Listed, Persons, born_on, declares, references_of, uid};
 use crate::cdr::patients::query::{
     Aql, COLUMNS, MOST_FOUND, PatientQuery, Reference, SUBJECT_ID, named_by, one_of,
 };
 use crate::cdr::query::Scope;
-use crate::cdr::record_subject::RecordSubject;
+use crate::cdr::record_subject::{OtherRecord, RecordSubject};
 use crate::cdr::{Cdr, CdrError, Credential};
 
 pub mod persons;
@@ -57,6 +58,19 @@ pub enum NameUnknown {
     Several,
     /// Its name is in parts, and no text holds the whole.
     Parts,
+}
+
+/// The EHRs `links`, the `Link` headers of an answer, name as related ones (RFC
+/// 8288 §3).
+fn related_ehrs(links: &[String]) -> Result<Vec<Uuid>, CdrError> {
+    links
+        .iter()
+        .filter_map(|link| link.split_once(">; rel=\"related\""))
+        .map(|(target, _)| {
+            let ehr_id = target.rsplit('/').next().and_then(|id| id.parse().ok());
+            ehr_id.ok_or(CdrError::Shape)
+        })
+        .collect()
 }
 
 /// One record of a page.
@@ -257,7 +271,7 @@ impl Cdr {
     /// its pages is; one the user may not read is absent.
     ///
     /// # Errors
-    /// Returns the errors of [`Cdr::record`] but its `403`.
+    /// Returns the errors of the calls but a `403`.
     pub async fn records_one_by_one(
         &self,
         credential: &Credential,
@@ -265,12 +279,12 @@ impl Cdr {
     ) -> Result<BTreeMap<Uuid, RecordSubject>, CdrError> {
         let read: Vec<Option<RecordSubject>> = stream::iter(ids.to_vec())
             .map(|id| async move {
-                match self.record(credential, id).await {
+                match self.whom(credential, id).await {
                     Err(error) if error.refused() == Some(StatusCode::FORBIDDEN) => {
                         tracing::warn!(read = "a patient a page names", status = ?error.refused(), "the CDR refused a read");
                         Ok(None)
                     }
-                    about => about,
+                    read => Ok(read?.map(|(about, _)| about)),
                 }
             })
             .buffered(AT_ONCE)
@@ -326,8 +340,9 @@ impl Cdr {
     }
 
     /// Whom the record `ehr_id` is about, whose status names `subject` and says by
-    /// `flags` whether it is queryable and modifiable. A `PERSON` the CDR does not
-    /// show the user leaves the record without a name and keeps it open.
+    /// `flags` whether it is queryable and modifiable, with the `PERSON` that says so.
+    /// One the CDR does not show the user leaves the record without a name and keeps
+    /// it open.
     ///
     /// # Errors
     /// Returns [`CdrError::Shape`] when a row is not one party, and the errors of
@@ -338,7 +353,7 @@ impl Cdr {
         ehr_id: Uuid,
         flags: (bool, bool),
         subject: Option<Subject>,
-    ) -> Result<RecordSubject, CdrError> {
+    ) -> Result<(RecordSubject, Option<(Party, Subject)>), CdrError> {
         let read = match self.persons_of(credential, subject.iter()).await {
             Err(error) if error.refused() == Some(StatusCode::FORBIDDEN) => {
                 tracing::warn!(read = "whom a record is about", status = ?error.refused(), "the CDR refused a read");
@@ -346,7 +361,115 @@ impl Cdr {
             }
             read => read?,
         };
-        Ok(read.about(ehr_id, flags, subject.as_ref()))
+        let person = subject.as_ref().and_then(|subject| read.of(subject));
+        let person = person.cloned();
+        let about = read.about(ehr_id, flags, subject.as_ref());
+        Ok((about, person.zip(subject)))
+    }
+
+    /// Reads the records beside `ehr_id` that are about `person` too, as after a
+    /// merge in the patient index, newest first, and whether one that is archived or
+    /// not queryable is left out untold. `subject` is what the status of `ehr_id`
+    /// names the person by.
+    ///
+    /// The CDR names every other record the user may read in the answer to a look-up by
+    /// subject. That puts the subject id in the request line, so only a pseudonym is
+    /// looked up so. Any other is asked for with AQL, which leaves those records out.
+    pub(in crate::cdr) async fn others_of(
+        &self,
+        credential: &Credential,
+        ehr_id: Uuid,
+        person: &Party,
+        subject: &Subject,
+    ) -> Result<(Vec<OtherRecord>, bool), CdrError> {
+        let read = async {
+            if declares(person, subject)
+                && let Some(told) = self.related(credential, subject).await?
+            {
+                return Ok::<_, CdrError>((told, false));
+            }
+            let found = self.others_queried(credential, ehr_id, person).await?;
+            Ok((found, true))
+        };
+        let (mut others, untold) = match read.await {
+            Err(error) if error.refused() == Some(StatusCode::FORBIDDEN) => {
+                tracing::warn!(read = "the other records of a person", status = ?error.refused(), "the CDR refused a read");
+                (Vec::new(), true)
+            }
+            read => read?,
+        };
+        others.sort_by(|a, b| (&b.created, b.ehr_id).cmp(&(&a.created, a.ehr_id)));
+        others.dedup();
+        Ok((others, untold))
+    }
+
+    /// Reads the records beside the one `subject` names that the CDR says are of the
+    /// same person, `None` when it finds no record by `subject`.
+    async fn related(
+        &self,
+        credential: &Credential,
+        subject: &Subject,
+    ) -> Result<Option<Vec<OtherRecord>>, CdrError> {
+        // NOTE: ITS-REST 1.1.0 EHR API, ehr_get_by_subject: the answer is the one EHR whose status
+        // names the reference; its Link to each other one is FerroEHR's own.
+        let mut request = Request::new(Method::GET, String::from("/ehr"));
+        request.query("subject_id", &subject.id);
+        request.query("subject_namespace", &subject.namespace);
+        let answer = match self
+            .answer(&self.api, request, credential, StatusCode::OK)
+            .await
+        {
+            Err(error) if error.refused() == Some(StatusCode::NOT_FOUND) => return Ok(None),
+            answer => answer?,
+        };
+        let told = related_ehrs(&answer.header_all("link"))?;
+        stream::iter(told)
+            .map(|ehr_id| async move {
+                let ehr = self.ehr(credential, ehr_id).await?;
+                Ok(OtherRecord {
+                    ehr_id,
+                    created: ehr.time_created.value,
+                })
+            })
+            .buffered(AT_ONCE)
+            .try_collect()
+            .await
+            .map(Some)
+    }
+
+    /// Reads the records beside `ehr_id` whose status names `person` by a reference
+    /// it holds. AQL answers the ones the user may read, and leaves out one that is
+    /// archived or not queryable.
+    async fn others_queried(
+        &self,
+        credential: &Credential,
+        ehr_id: Uuid,
+        person: &Party,
+    ) -> Result<Vec<OtherRecord>, CdrError> {
+        let references: Vec<Reference> = references_of(person).into_iter().collect();
+        let mut listed = self
+            .listed(credential, references.chunks(MOST_NAMED), named_by)
+            .await?;
+        listed.retain(|one| one.ehr_id != ehr_id);
+        if listed.is_empty() {
+            return Ok(Vec::new());
+        }
+        // An identifier another person carries too tells neither, so each record is told from its
+        // own subject before it is called this person's.
+        let named = listed.iter().filter_map(|one| one.subject.as_ref());
+        let persons = self.persons_of(credential, named).await?;
+        let same = |one: &Listed| {
+            let about = one.subject.as_ref().and_then(|subject| persons.of(subject));
+            about.and_then(uid) == uid(person)
+        };
+        Ok(listed
+            .into_iter()
+            .filter(same)
+            .map(|one| OtherRecord {
+                ehr_id: one.ehr_id,
+                created: one.created,
+            })
+            .collect())
     }
 
     /// Reads the records each of `chunks` names by the condition `clause`
