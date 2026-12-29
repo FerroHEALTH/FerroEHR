@@ -286,15 +286,13 @@ async fn a_version_stored_with_no_or_two_events_is_read_exported_and_corrected()
         let uid = find_version(&again).expect("a composition version");
         let (status, text) = read(&app, &ehr, &uid, CANONICAL).await;
         assert_eq!(status, StatusCode::OK, "{count} events: {text}");
-        // No FLAT path names a second event: the read is refused, and no answer
-        // leaves the event out without a word.
         let (status, text) = read(&app, &ehr, &uid, FLAT).await;
-        if count == 2 {
-            assert_eq!(status, StatusCode::NOT_ACCEPTABLE, "{text}");
-            assert!(text.contains("events"), "{text}");
-        } else {
-            assert_eq!(status, StatusCode::OK, "{text}");
-        }
+        assert_eq!(status, StatusCode::OK, "{count} events: {text}");
+        // FLAT has no path for a second event, so its content stands beside the
+        // first one's, and the body does not go back as one event.
+        let held: Value = serde_json::from_str(&text).expect("the FLAT body is JSON");
+        let (status, text) = correct(&app, &uid, &ehr, FLAT, &wt, &held).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{count}: {text}");
 
         let unchanged = with_events(&wt, count);
         let (status, text) = correct(&app, &uid, &ehr, CANONICAL, &wt, &unchanged).await;
