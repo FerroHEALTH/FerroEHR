@@ -225,7 +225,7 @@ fn canonical_from_tree(
         submitted_composition_from_tree, submitted_released_from_tree,
     };
     submitted_composition_from_tree(tree, wt, now).or_else(|refused| match profile {
-        SpecProfile::Stable => submitted_released_from_tree(tree, wt, now).map_err(|_| refused),
+        SpecProfile::Stable => submitted_released_from_tree(tree, wt, now).or(Err(refused)),
         SpecProfile::Development => Err(refused),
     })
 }

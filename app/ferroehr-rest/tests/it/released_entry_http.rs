@@ -278,7 +278,7 @@ fn unnamed(mut composition: Value) -> Value {
 }
 
 /// ITS-REST overview, Resources, JSON Format: `_type` is needed where the declared
-/// class is abstract or another one. RM 1.1.0 integration §GENERIC_ENTRY declares
+/// class is abstract or another one. RM 1.1.0 integration, `GENERIC_ENTRY`, declares
 /// `data` an `ITEM_TREE`, so a sender may leave it out, and a query finds the
 /// document all the same, whichever door it came by.
 #[tokio::test]
@@ -382,7 +382,7 @@ async fn a_class_the_text_of_no_release_defines_is_refused() {
         let mut body = released();
         body["content"] = content.clone();
         let mut imported = extract.clone();
-        assert!(cite(&mut imported, &content), "the extract holds one");
+        assert_eq!(cite(&mut imported, &content), 1, "the extract holds one");
         for app in [&stable, &development] {
             for (to, state, sent) in [
                 (&compositions, "532", body.to_string()),
@@ -406,21 +406,17 @@ async fn a_class_the_text_of_no_release_defines_is_refused() {
     assert_eq!(leaves(&stable).await, json!([[LEAF]]), "nothing is stored");
 }
 
-/// Puts `content` in the place of that of each COMPOSITION in `value`, and says
-/// whether there was one.
-fn cite(value: &mut Value, content: &Value) -> bool {
+/// Puts `content` in the place of that of each COMPOSITION in `value`, and
+/// counts them.
+fn cite(value: &mut Value, content: &Value) -> usize {
     if value["_type"] == "COMPOSITION" {
         value["content"] = content.clone();
-        return true;
+        return 1;
     }
     match value {
-        Value::Object(members) => members
-            .values_mut()
-            .fold(false, |found, member| cite(member, content) || found),
-        Value::Array(items) => items
-            .iter_mut()
-            .fold(false, |found, item| cite(item, content) || found),
-        _ => false,
+        Value::Object(members) => members.values_mut().map(|held| cite(held, content)).sum(),
+        Value::Array(items) => items.iter_mut().map(|held| cite(held, content)).sum(),
+        _ => 0,
     }
 }
 
