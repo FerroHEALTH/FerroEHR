@@ -60,7 +60,10 @@ How to move a running deployment to a new release, and how long a release is sup
   has no items at all is another, also where the template makes the medicine mandatory; a
   description that holds another item and no medicine is still refused. If you relied on
   the refusal, check it in the application that sends the orders. A template whose
-  existence for the container is `1..1` has the server refuse it (#8687).
+  existence for the container is `1..1` has the server refuse it. The same holds for a
+  party of a mapped template: a `PERSON` whose identity details hold no item is
+  `complete` now, also over SCIM, unless the template states that `items` has to be
+  there (`items existence matches {1..1}` in ADL 2) (#8687).
 - **A second node under another name counts.** Where a template allows a node at most once
   and no sibling shares its node id, two of it are refused with `422` whatever their
   names, and the content of each is checked. A second one under another name was stored
