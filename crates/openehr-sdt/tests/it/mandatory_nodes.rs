@@ -134,7 +134,11 @@ fn findings_without_the_medicine(converted: bool) -> Vec<String> {
             .map(|m| format!("{:?} {}", m.kind, m.path))
             .collect()
     };
-    assert_eq!(at_medicine(&order), Vec::<String>::new());
+    assert_eq!(
+        at_medicine(&order),
+        Vec::<String>::new(),
+        "the whole example conforms"
+    );
     assert!(
         take_nodes(&mut order, "at0070") > 0,
         "the example names a medicine"
