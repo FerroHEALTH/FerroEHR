@@ -1,4 +1,6 @@
-// SPDX-FileCopyrightText: Cadasto B.V.
+SELECT n.nspname || '.' || c.relname AS relation, b.pid, \
+            nullif(a.application_name, '') AS application, \
+            extract(epoch FROM clock_timestamp() - a.xact_start)::bigint AS open_seconds \// SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
 //! A migration that finds its table held steps back and tries again, so the
@@ -50,7 +52,7 @@ fn pause(refusals: u32) -> Duration {
 }
 
 /// The session a migration waited for.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 pub struct Blocker {
     /// The table the migration asked for; `None` when it waited for a row or
     /// for another lock that is no table's.
@@ -86,7 +88,7 @@ impl fmt::Display for Blocker {
 
 /// What a migration that gave up waited for, for a message.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Waited(pub Option<Blocker>);
+pub struct Waited(pub Option<Box<Blocker>>);
 
 impl fmt::Display for Waited {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -112,18 +114,10 @@ const BLOCKER: &str = "SELECT n.nspname || '.' || c.relname, b.pid, \
 
 /// The session the backend `waiting` waits for now, read over `conn`.
 async fn blocker_of(conn: &mut PgConnection, waiting: i32) -> Result<Option<Blocker>, sqlx::Error> {
-    let row: Option<(Option<String>, i32, Option<String>, Option<i64>)> = sqlx::query_as(BLOCKER)
+    sqlx::query_as(BLOCKER)
         .bind(waiting)
         .fetch_optional(conn)
-        .await?;
-    Ok(
-        row.map(|(relation, pid, application, open_seconds)| Blocker {
-            relation,
-            pid,
-            application,
-            open_seconds,
-        }),
-    )
+        .await
 }
 
 /// Keeps in `seen` whom the backend `waiting` waits for, over a connection of
@@ -131,39 +125,34 @@ async fn blocker_of(conn: &mut PgConnection, waiting: i32) -> Result<Option<Bloc
 ///
 /// It only informs: what it cannot read is a trace event, and the migration
 /// goes on without it.
-async fn watch(options: &PgConnectOptions, waiting: i32, seen: &mut Option<Blocker>) -> Infallible {
+async fn watch(options: &PgConnectOptions, waiting: i32, seen: &mut Option<Box<Blocker>>) -> Infallible {
     let watched = async {
         let mut conn = options.connect().await?;
         loop {
             if let Some(blocker) = blocker_of(&mut conn, waiting).await? {
-                *seen = Some(blocker);
+                *seen = Some(Box::new(blocker));
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
     };
-    let ended: Result<Infallible, sqlx::Error> = watched.await;
-    if let Err(error) = ended {
-        tracing::debug!(%error, "reading what the migration waits for failed");
-    }
+    let Err::<Infallible, sqlx::Error>(error) = watched.await;
+    tracing::debug!(%error, "reading what the migration waits for failed");
     std::future::pending().await
 }
 
-/// The migration `error` refused, when `PostgreSQL` did not give it a lock:
-/// `Some(None)` for a lock taken outside a migration file.
+/// Whether `PostgreSQL` did not give the migrator a lock it asked for.
 ///
 /// `lock_not_available` is what `lock_timeout` raises, and a migration chosen
 /// as the victim of a deadlock is as whole and as repeatable (PostgreSQL 18,
 /// Appendix A, 55P03 and 40P01).
-fn refused_lock(error: &MigrateError) -> Option<Option<i64>> {
-    let (cause, version) = match error {
-        MigrateError::ExecuteMigration(cause, version) => (cause, Some(*version)),
-        MigrateError::Execute(cause) => (cause, None),
-        _ => return None,
+fn refused_lock(error: &MigrateError) -> bool {
+    let (MigrateError::ExecuteMigration(cause, _) | MigrateError::Execute(cause)) = error else {
+        return false;
     };
     let sqlx::Error::Database(refusal) = cause else {
-        return None;
+        return false;
     };
-    matches!(refusal.code().as_deref(), Some("55P03" | "40P01")).then_some(version)
+    matches!(refusal.code().as_deref(), Some("55P03" | "40P01"))
 }
 
 /// Runs the set `migrator` of `schema` over `conn`, and tries a migration that
@@ -210,13 +199,13 @@ pub(super) async fn run_set(
             }
         };
         let Err(error) = outcome else { break };
-        let Some(version) = refused_lock(&error) else {
+        if !refused_lock(&error) {
             return Err(DbError::Migrate(error));
+        }
+        let migration = match &error {
+            MigrateError::ExecuteMigration(_, version) => format!("{schema}/{version:04}"),
+            _ => schema.to_owned(),
         };
-        let migration = version.map_or_else(
-            || schema.to_owned(),
-            |version| format!("{schema}/{version:04}"),
-        );
         if first.get_or_insert_with(Instant::now).elapsed() >= waits.patience {
             return Err(DbError::MigrationBlocked {
                 migration,

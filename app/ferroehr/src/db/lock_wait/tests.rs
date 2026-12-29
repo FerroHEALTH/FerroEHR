@@ -201,7 +201,7 @@ async fn whom_a_migration_waits_for_is_named() {
     assert_eq!(blocker.pid, holder);
     assert_eq!(blocker.application.as_deref(), Some("yearly-report"));
     assert!(blocker.open_seconds.is_some());
-    let told = Waited(Some(blocker)).to_string();
+    let told = Waited(Some(Box::new(blocker))).to_string();
     assert!(told.contains("`clinical.ehr`") && told.contains("`yearly-report`"));
     assert!(!told.to_lowercase().contains("select"), "{told}");
     held.rollback().await.expect("the report ends");
