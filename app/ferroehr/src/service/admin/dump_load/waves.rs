@@ -52,7 +52,7 @@ impl FerroEhrService {
             let records: Vec<EhrRecord> = serde_json::from_slice(&bytes)
                 .map_err(|e| archive_refusal(wave.dir, segment, e))?;
             let ids: Vec<EhrId> = records.iter().map(|record| record.ehr.id).collect();
-            let erased_here = erasure::erased_ehrs(&self.pool, &ids).await?;
+            let erased_here = erasure::erased_ehrs(&mut *acquire(&self.pool).await?, &ids).await?;
             for record in records {
                 let ehr_id = record.ehr.id;
                 let erased_at = erased_here.get(&ehr_id.0);
@@ -108,7 +108,10 @@ impl FerroEhrService {
             let records: Vec<DemographicRecord> =
                 serde_json::from_slice(&bytes).map_err(|e| archive_refusal(dir, segment, e))?;
             let ids: Vec<VoId> = records.iter().map(|record| record.vo_id).collect();
-            let erased_here = erasure::erased_parties(&self.demographic_pool, &ids).await?;
+            let erased_here = {
+                let mut conn = acquire(&self.demographic_pool).await?;
+                erasure::erased_parties(&mut conn, &ids).await?
+            };
             for record in records {
                 let id = record.vo_id.0;
                 let erased_at = erased_here.get(&id);

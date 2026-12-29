@@ -190,11 +190,11 @@ pub async fn existence(
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn erased_ehrs(
-    pool: &PgPool,
+    conn: &mut PgConnection,
     ehr_ids: &[EhrId],
 ) -> Result<BTreeMap<Uuid, jiff::Timestamp>, StorageError> {
     erased(
-        pool,
+        conn,
         "SELECT d.ehr_id, d.deleted_at FROM ehr_deletion d WHERE d.ehr_id = ANY($1) \
          AND NOT EXISTS (SELECT 1 FROM ehr e WHERE e.id = d.ehr_id)",
         ehr_ids.iter().map(|id| id.0).collect(),
@@ -208,11 +208,11 @@ pub async fn erased_ehrs(
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn erased_parties(
-    pool: &PgPool,
+    conn: &mut PgConnection,
     vo_ids: &[VoId],
 ) -> Result<BTreeMap<Uuid, jiff::Timestamp>, StorageError> {
     erased(
-        pool,
+        conn,
         "SELECT d.vo_id, d.deleted_at FROM party_deletion d WHERE d.vo_id = ANY($1) \
          AND NOT EXISTS (SELECT 1 FROM vo_head h WHERE h.vo_id = d.vo_id)",
         vo_ids.iter().map(|id| id.0).collect(),
@@ -222,14 +222,12 @@ pub async fn erased_parties(
 
 /// The rows of `sql` for `ids`: an id and when it was erased.
 async fn erased(
-    pool: &PgPool,
+    conn: &mut PgConnection,
     sql: &'static str,
     ids: Vec<Uuid>,
 ) -> Result<BTreeMap<Uuid, jiff::Timestamp>, StorageError> {
-    let rows: Vec<(Uuid, jiff_sqlx::Timestamp)> = sqlx::query_as(sql)
-        .bind(ids)
-        .fetch_all(&mut *acquire(pool).await?)
-        .await?;
+    let rows: Vec<(Uuid, jiff_sqlx::Timestamp)> =
+        sqlx::query_as(sql).bind(ids).fetch_all(conn).await?;
     Ok(rows
         .into_iter()
         .map(|(id, at)| (id, at.to_jiff()))
