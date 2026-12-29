@@ -68,5 +68,9 @@ test('a refused contribution names the change it was refused for and keeps the o
     await expect(page.getByText('The CDR refused one of the changes, so it committed none of them.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Commit 2 changes' })).toBeVisible();
     await expect(page.getByRole('textbox', { name: /^Temperature/ })).toHaveValue('998');
+    // The page leads to the refused temperature, beside the unit the template does not allow.
+    await expect(
+        page.getByText(/^The CDR refuses this change\. What is not allowed stands at: Body temperature › /),
+    ).toBeVisible();
     await capture(page, 'record-contribution-refused');
 });

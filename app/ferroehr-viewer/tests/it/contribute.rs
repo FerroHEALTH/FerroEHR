@@ -484,24 +484,34 @@ async fn a_refused_commit_names_its_change() {
         .into_iter()
         .find_map(|(key, text)| (text == "[ft_i]").then_some(key))
         .expect("the height's unit");
-    for ((status, problem), changes, field, code) in [
+    let unlisted = format!("changes.1.values.{height}");
+    for ((status, problem), changes, named) in [
         (
             invalid("versions[1]//content[2]/data"),
             vec![status(), amendment()],
-            format!("changes.1.values.{height}"),
-            "unlisted",
+            vec![
+                (unlisted.as_str(), "unlisted"),
+                ("changes.1.refused", "Height › History"),
+            ],
+        ),
+        // The refusal can be about another value than the one the template does not allow.
+        (
+            invalid("versions[1]//content[0]/data"),
+            vec![status(), amendment()],
+            vec![
+                (unlisted.as_str(), "unlisted"),
+                ("changes.1.refused", "Body temperature › History"),
+            ],
         ),
         (
             invalid("versions[0]//no_such_attribute"),
             vec![creation("37.5"), status()],
-            String::from("changes.0.refused"),
-            "unplaced",
+            vec![("changes.0.refused", "unplaced")],
         ),
         (
             (400, unread),
             vec![creation("37.5"), status()],
-            String::from("changes.1.refused"),
-            "unplaced",
+            vec![("changes.1.refused", "unplaced")],
         ),
     ] {
         let viewer = Viewer::start().await.expect("the viewer starts");
@@ -510,7 +520,7 @@ async fn a_refused_commit_names_its_change() {
         commits_refused(&viewer, status, problem).await;
         commit(&viewer, &session, &posted(changes))
             .await
-            .assert_invalid_messages(&[(field.as_str(), code)]);
+            .assert_invalid_messages(&named);
     }
 }
 

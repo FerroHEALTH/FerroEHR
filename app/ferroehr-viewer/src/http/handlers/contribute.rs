@@ -534,7 +534,8 @@ pub async fn commit(
 /// `None` for a refusal of no one version.
 ///
 /// They stand at each input whose stored value the template does not allow, by
-/// `kept`, else at the whole change, with the names of the nodes the CDR refused.
+/// `kept`, and at the whole change, with the names of the nodes the CDR refused:
+/// it can refuse another value than a kept one.
 ///
 /// NOTE: our own design (#8279); a contribution is committed whole (RM common, change control),
 /// so the person has to know which of its versions stops the others.
@@ -552,20 +553,17 @@ fn told(
     for key in kept {
         errors.add(format!("changes.{index}.values.{key}"), "unlisted");
     }
-    if kept.is_empty() {
-        let data = contribution.versions.get(index)?.data.as_ref()?;
-        let tree = to_canonical_value(data);
-        let named = paths
-            .iter()
-            .map(|path| nearest(&tree, path).names.join(" › "));
-        let places: BTreeSet<String> = named.filter(|place| !place.is_empty()).collect();
+    let data = contribution.versions.get(index)?.data.as_ref()?;
+    let tree = to_canonical_value(data);
+    let named = paths
+        .iter()
+        .map(|path| nearest(&tree, path).names.join(" › "));
+    let places: BTreeSet<String> = named.filter(|place| !place.is_empty()).collect();
+    if !places.is_empty() {
         let places: Vec<String> = places.into_iter().take(PLACES).collect();
-        let code = if places.is_empty() {
-            String::from(UNPLACED)
-        } else {
-            places.join("; ")
-        };
-        errors.add(format!("changes.{index}.refused"), code);
+        errors.add(format!("changes.{index}.refused"), places.join("; "));
+    } else if kept.is_empty() {
+        errors.add(format!("changes.{index}.refused"), UNPLACED);
     }
     Some(errors)
 }

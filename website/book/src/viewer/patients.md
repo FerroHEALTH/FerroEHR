@@ -696,8 +696,8 @@ description is written to the contribution's audit and to each version's. When
 a newer version of one of them was saved since you staged it, the CDR
 refuses the contribution with a `412`. This and every other refusal commits
 nothing and keeps every staged change. When the CDR refuses one of the changes,
-the page says which one: at the field whose stored value its template does not
-allow, or with the names of the nodes the refusal is about.
+the page says which one, with the names of the nodes the refusal is about, and
+marks each field whose stored value the template does not allow.
 
 The write is ITS-REST 1.1.0's `POST /ehr/{ehr_id}/contribution`. Each new
 version names the version it replaces. The committer the viewer states is your
