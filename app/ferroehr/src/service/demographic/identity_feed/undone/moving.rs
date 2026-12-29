@@ -26,6 +26,7 @@ use super::super::operator::operator;
 use super::super::plan;
 use super::elsewhere::MOVED_TO;
 use super::{Document, REGISTER, Review, Side, reasoned};
+use crate::config::profile::SpecProfile;
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::{EhrId, VoId};
@@ -37,10 +38,11 @@ use crate::storage::undone_merge::{Move, begin_move, described_version, keep_mov
 use crate::system_log::event::EventActionCode;
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
-use crate::versioning::body::decoded;
+use crate::versioning::body::{Body, decoded};
 use crate::versioning::committer::request_committer;
 use crate::versioning::lifecycle::state;
 use crate::versioning::object_version_id::{TreeId, object_version_id};
+use crate::versioning::profile::only_released;
 
 /// Why a document cannot be moved to the other record.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -169,7 +171,8 @@ impl FerroEhrService {
     /// [`ServiceError::BadRequest`] for no document, an empty or overlong reason
     /// or outside a request naming its operator, [`ServiceError::NotFound`] for no
     /// such merge or document, [`ServiceError::Conflict`] for one that cannot be
-    /// moved ([`Barrier`]) or was decided on, and the refusals of the two writes.
+    /// moved ([`Barrier`]), was decided on or has content of another RM release, and
+    /// the refusals of the two writes.
     /// A move that fails after its copy stands unfinished in the review.
     pub async fn undone_merge_move(
         &self,
@@ -189,6 +192,9 @@ impl FerroEhrService {
             .iter()
             .map(|object| check(&review, *object, &order))
             .collect::<Result<Vec<Checked>, ServiceError>>()?;
+        for document in &checked {
+            self.refuse_another_release(document).await?;
+        }
         for document in &checked {
             self.move_document(id, document, (&operator, reason))
                 .await?;
@@ -345,8 +351,12 @@ impl FerroEhrService {
             held.remove("uid");
         }
         let incomplete = state::may_lack_values(&document.lifecycle_state);
-        let composition = decoded(Kind::Composition, held, incomplete)
-            .map_err(|error| ServiceError::internal("read the document that is moved", error))?;
+        let composition = if only_released(&held, incomplete).is_some() {
+            Body::Canonical(held)
+        } else {
+            decoded(Kind::Composition, held, incomplete)
+                .map_err(|error| ServiceError::internal("read the document that is moved", error))?
+        };
         let mut request = WriteRequest::new(composition);
         request.lifecycle_state = Some(document.lifecycle_state.clone());
         request.audit = Some(self.moving_audit(
@@ -355,6 +365,29 @@ impl FerroEhrService {
         ));
         let copied = Box::pin(self.commit_new_composition(begun.to_ehr_id, request)).await?;
         Ok(copied.version_uid())
+    }
+
+    /// Refuses to move a `document` that only the released RM generation defines under
+    /// `development`, whose commit writes no such version (RM integration, SPECRM-18).
+    async fn refuse_another_release(&self, document: &Checked) -> Result<(), ServiceError> {
+        if self.spec_profile == SpecProfile::Stable {
+            return Ok(());
+        }
+        let held = self
+            .read_composition_raw(document.from, document.object, None)
+            .await?
+            .into_value_response()?
+            .body;
+        if only_released(&held, state::may_lack_values(&document.lifecycle_state)).is_none() {
+            return Ok(());
+        }
+        Err(ServiceError::conflict(format!(
+            "of-another-release: {} cannot be copied as it is: {}. Write what it says into the \
+             other patient's record in the form this server writes, then leave it here with that \
+             reason and delete it",
+            document.object,
+            self.spec_profile.refuses_release(SpecProfile::Stable.rm())
+        )))
     }
 
     /// The audit of one of the two writes of a move: the person who ordered it,

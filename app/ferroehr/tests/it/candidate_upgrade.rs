@@ -19,8 +19,8 @@ const RC16: i64 = 23;
 ///
 /// Without its door the store is the one a dump of the candidate restores.
 const ADDED_SINCE: &[&[&str]] = &[
-    // The column is made anew, so the candidate's is there already.
-    &[],
+    &["ALTER TABLE clinical.version DROP COLUMN stamp_unasked"],
+    &["DROP VIEW clinical_door.policy_revisions"],
     &["DELETE FROM clinical.version_without_template"],
     &[
         "ALTER TABLE clinical.template_ref DROP COLUMN provisioned",

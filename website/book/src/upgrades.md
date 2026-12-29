@@ -118,13 +118,19 @@ How to move a running deployment to a new release, and how long a release is sup
   Move all replicas together. One of v6.0.0-rc18 keeps the code alone and serves
   the English word for a new commit too. With signing on it refuses to read a
   signed version that carries another text, since the signature covers that text.
+- **The way back over the view of the policy revisions.** The clinical migration `0036`
+  adds the view `clinical_door.policy_revisions` and changes no row. To go back to the
+  release before, restore the backup you took before the upgrade. Where `0036` is the only
+  migration that ran since, this undoes it instead: `DROP VIEW
+  clinical_door.policy_revisions`, and `DELETE FROM clinical._sqlx_migrations WHERE
+  version = 36`.
 - **A bulk delete names its EHRs, or none.** `DELETE {base}/admin/ehr/all` answers `400`
   to a blank entry in `ehr_id`, a trailing comma included, and to any other query
   parameter. Leave `ehr_id` out to delete every EHR.
-- **With `spec_profile = "stable"`, stop every replica of v6.0.0-rc18 or earlier
+- **With `spec_profile = "stable"`, stop every replica of v6.0.0-rc19 or earlier
   before the first new one starts.** An old replica marks each version it writes as
   released content without looking, and the new release trusts a mark made after the
-  upgrade. The clinical migration `0036` takes away the marks made before it. It
+  upgrade. The clinical migration `0037` says which marks were made before it. It
   locks the version table for a moment and rewrites no row, but waits for the
   transactions that run. Under `stable`, a version stored before the upgrade is
   judged each time it is read, which costs one more parse. Under `development`, the
@@ -620,7 +626,7 @@ The check that closes that gap runs the image against your rendered
 configuration:
 
 ```shell
-FERROEHR_IMAGE=ghcr.io/ferrohealth/ferroehr:6.0.0-rc18 \
+FERROEHR_IMAGE=ghcr.io/ferrohealth/ferroehr:6.0.0-rc19 \
   deploy/helm/ci/boot-check.sh my-values.yaml
 ```
 

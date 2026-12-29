@@ -13,6 +13,7 @@
 use axum::Router;
 use ferroehr::config::profile::SpecProfile;
 use http::StatusCode;
+use openehr_rm::v1_2::ehr_extract::common::extract::Extract;
 use serde_json::{Value, json};
 
 use crate::common::{self, BASE, EXT, send_body};
@@ -206,16 +207,39 @@ async fn an_extract_of_both_forms_is_imported_and_the_refused_one_is_told() {
     )
     .await;
 
-    let other = common::test_db().await;
-    let target = common::router_for_profile(SpecProfile::Development, &other.pool()).await;
-    let check = format!("{EXT}/message/import-check");
-    let (status, said) = post(&target, &check, whole, exported.clone()).await;
-    assert_eq!(status, StatusCode::OK, "{said}");
-    assert_eq!(said.matches("\"invalid\"").count(), 1, "{said}");
-    assert!(said.contains("RM 1.1.0"), "the release is named: {said}");
+    // The same two versions in canonical XML: the typed extract writes one form alone,
+    // so the class of one is named in the text.
+    let typed = openehr_its::json::from_canonical_json::<Extract>(
+        &exported.replace("ITEM_TREE", "CLUSTER"),
+    )
+    .expect("the EXTRACT");
+    let xml = openehr_its::xml::runtime::to_xml(
+        &typed,
+        "extract",
+        openehr_its::xml::runtime::Namespace::V2,
+    )
+    .expect("the XML");
+    let [later_class, released_class] =
+        ["CLUSTER", "ITEM_TREE"].map(|c| format!("xsi:type=\"{c}\""));
+    assert_eq!(xml.matches(&later_class).count(), 2, "{xml}");
+    let mixed = xml.replacen(&later_class, &released_class, 1);
 
-    let import = format!("{EXT}/message/import");
-    let (status, said) = post(&target, &import, whole, exported).await;
-    assert_eq!(status, StatusCode::CREATED, "{said}");
-    assert_eq!(leaves(&target).await, json!([[LEAF], [LEAF]]));
+    for (media_type, extract) in [("application/json", exported), ("application/xml", mixed)] {
+        let (how, other) = ((media_type, "532"), common::test_db().await);
+        let target = common::router_for_profile(SpecProfile::Development, &other.pool()).await;
+        let check = format!("{EXT}/message/import-check");
+        let (status, said) = post(&target, &check, how, extract.clone()).await;
+        assert_eq!(status, StatusCode::OK, "{media_type}: {said}");
+        assert_eq!(said.matches("\"invalid\"").count(), 1, "{said}");
+        assert!(said.contains("RM 1.1.0"), "the release is named: {said}");
+
+        let import = format!("{EXT}/message/import");
+        let (status, said) = post(&target, &import, how, extract).await;
+        assert_eq!(status, StatusCode::CREATED, "{media_type}: {said}");
+        assert_eq!(
+            leaves(&target).await,
+            json!([[LEAF], [LEAF]]),
+            "{media_type}"
+        );
+    }
 }

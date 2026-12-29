@@ -15,11 +15,13 @@
               verbatim stored content (RM common master06 §Copying)"
 )]
 
+use openehr_its::xml::runtime::{ToXml as _, XmlAny, XmlAnyNode, XmlWriter, from_xml};
+use openehr_rm::prelude::Composition;
 use openehr_rm::v1_2::ehr_extract::common::extract::Extract;
 use serde_json::Value;
 
 use crate::versioning::lifecycle::state;
-use crate::versioning::profile::only_released;
+use crate::versioning::profile::{ReleasedComposition, only_released};
 
 /// An `EXTRACT` to import.
 #[derive(Clone)]
@@ -57,13 +59,44 @@ impl Received {
                 Some((at, data))
             })
             .collect();
+        let _sender = openehr_base::omission::from_sender();
+        // NOTE: the absence is the answer: the caller holds the refusal of the whole extract.
+        let extract = openehr_its::json::from_canonical_value(&received).ok()?;
+        Self::beside(extract, released)
+    }
+
+    /// Reads the XML of an extract as [`Self::with_released`] reads its JSON value;
+    /// each COMPOSITION is read by the classes that define it, so one extract may
+    /// hold both forms.
+    #[must_use]
+    pub fn with_released_xml(received: &str) -> Option<Self> {
+        let _sender = openehr_base::omission::from_sender();
+        // NOTE: the absence is the answer: the caller holds the refusal of the whole extract.
+        let mut document: XmlAny = from_xml(received).ok()?;
+        let mut released = Vec::new();
+        for (chapter, held) in named(&mut document, "chapters") {
+            for (item, held) in named(held, "items") {
+                let wrappers = named(held, "item")
+                    .filter(|(_, held)| held.xsi_type() == Some("X_VERSIONED_COMPOSITION"));
+                for (version, held) in wrappers.flat_map(|(_, held)| named(held, "versions")) {
+                    if let Some(data) = take_released(held) {
+                        let at =
+                            format!("/chapters/{chapter}/items/{item}/item/versions/{version}");
+                        released.push((format!("{at}/data"), data));
+                    }
+                }
+            }
+        }
+        Self::beside(from_xml(&written(&document)?).ok()?, released)
+    }
+
+    /// The `extract` with the content taken out of it put back at its pointers;
+    /// `None` when nothing was taken out.
+    fn beside(extract: Extract, released: Vec<(String, Value)>) -> Option<Self> {
         if released.is_empty() {
             return None;
         }
-        let _sender = openehr_base::omission::from_sender();
-        // NOTE: the absence is the answer: the caller holds the refusal of the whole extract.
-        let mut read =
-            Self::from(openehr_its::json::from_canonical_value::<Extract>(&received).ok()?);
+        let mut read = Self::from(extract);
         for (at, data) in released {
             let version = read.canonical.pointer_mut(at.strip_suffix("/data")?)?;
             version.as_object_mut()?.insert("data".to_owned(), data);
@@ -80,6 +113,46 @@ impl Received {
     pub(super) fn canonical(&self) -> &Value {
         &self.canonical
     }
+}
+
+/// The child elements of `held` named `name`, each with its place among them.
+fn named<'a>(
+    held: &'a mut XmlAny,
+    name: &'static str,
+) -> impl Iterator<Item = (usize, &'a mut XmlAny)> {
+    let children = held.content_mut().iter_mut();
+    children
+        .filter_map(move |node| match node {
+            XmlAnyNode::Element(tag, child) if tag == name => Some(child),
+            _ => None,
+        })
+        .enumerate()
+}
+
+/// Takes the `data` out of a `version` that only the released RM generation reads.
+fn take_released(version: &mut XmlAny) -> Option<Value> {
+    let content = version.content_mut();
+    let at = content
+        .iter()
+        .position(|node| matches!(node, XmlAnyNode::Element(tag, _) if tag == "data"))?;
+    let XmlAnyNode::Element(_, data) = content.get(at)? else {
+        return None;
+    };
+    let data = written(data)?;
+    if from_xml::<Composition>(&data).is_ok() {
+        return None;
+    }
+    // NOTE: the absence is the answer: what no generation reads stays, and refuses the extract.
+    let released = from_xml::<ReleasedComposition>(&data).ok()?;
+    content.remove(at);
+    Some(openehr_its::json::to_canonical_value(&released))
+}
+
+/// The element `held` as a document of its own.
+fn written(held: &XmlAny) -> Option<String> {
+    let mut writer = XmlWriter::new();
+    held.write_xml(&mut writer, "held", None).ok()?;
+    writer.into_string().ok()
 }
 
 /// The JSON pointer to the `data` of each COMPOSITION version of `extract`, and

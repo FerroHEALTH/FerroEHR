@@ -22,7 +22,10 @@ use ferroehr::error::refusal::{Clash, Refusal};
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::admin::types::ExportSpec;
+use ferroehr::service::content::Content;
 use ferroehr::service::query::request::AqlQueryRequest;
+use ferroehr::service::version_update::WriteRequest;
+use ferroehr::versioning::change::Committed;
 
 use crate::fixtures::uv;
 use crate::whole_repository::WholeRepository as _;
@@ -68,6 +71,23 @@ pub(crate) fn development_only_composition() -> Value {
             }
         } ]),
     )
+}
+
+/// A COMPOSITION only the RELEASED generation set expresses: the same content with
+/// `GENERIC_ENTRY.data` as an `ITEM_TREE`.
+pub(crate) fn released_only_composition() -> Value {
+    let mut body = development_only_composition();
+    body["content"][0]["data"]["_type"] = json!("ITEM_TREE");
+    body
+}
+
+/// Commits [`released_only_composition`] into `ehr_id` under the STABLE profile.
+pub(crate) async fn commit_released(pool: &sqlx::PgPool, ehr_id: EhrId) -> Committed {
+    let request = WriteRequest::new(Content::Released(released_only_composition()));
+    stable_service(pool)
+        .create_composition_content(ehr_id, request)
+        .await
+        .expect("the released COMPOSITION commits")
 }
 
 /// The stored `version.stable_compatible` of an object's only version.
@@ -355,6 +375,23 @@ async fn archive_and_restore_preserve_the_stamp() {
         .expect("the restored object reads under the development profile");
 }
 
+/// The version documents of the one EHR the canonical-XML archive in `dir` holds.
+fn version_documents(dir: &str) -> Vec<std::path::PathBuf> {
+    let mut found = Vec::new();
+    let mut left = vec![std::path::PathBuf::from(dir)];
+    while let Some(next) = left.pop() {
+        for entry in std::fs::read_dir(&next).expect("a directory").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                left.push(path);
+            } else if path.extension().is_some_and(|name| name == "xml") {
+                found.push(path);
+            }
+        }
+    }
+    found
+}
+
 /// A unique temporary directory for one dump archive.
 fn archive_dir() -> String {
     std::env::temp_dir()
@@ -436,6 +473,47 @@ async fn dump_and_load_into_a_fresh_repository_preserve_the_stamp() {
         "the refusal names the loaded version: {message}"
     );
 
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// An archive in canonical XML holds each COMPOSITION in the form it was written in,
+/// of RM 1.1.0 or of RM 1.2.0 (RM integration, SPECRM-18), and a load gives both back.
+#[tokio::test]
+async fn an_xml_archive_keeps_both_forms_of_a_generic_entry() {
+    let (source_db, source) = crate::fixtures::service().await;
+    let (_target_db, target) = crate::fixtures::service().await;
+    let (ehr_id, later) = commit(&source, &development_only_composition()).await;
+    let released = commit_released(&source_db.pool(), ehr_id).await.vo_id;
+
+    let dir = archive_dir();
+    let exported = source
+        .export_ehrs(dir.clone(), ExportSpec::canonical_xml(1024))
+        .await
+        .expect("the export");
+    assert!(exported.is_empty(), "{exported:?}");
+    let mut documents = String::new();
+    for entry in version_documents(&dir) {
+        documents.push_str(&std::fs::read_to_string(entry).expect("a version document"));
+    }
+    for class in ["ITEM_TREE", "CLUSTER"] {
+        assert!(
+            documents.contains(&format!("xsi:type=\"{class}\"")),
+            "{class}"
+        );
+    }
+    let loaded = target.load_ehrs(dir.clone()).await.expect("the load");
+    assert!(loaded.is_empty(), "{loaded:?}");
+
+    for vo_id in [later, released] {
+        let [there, here] = [&source, &target].map(|svc| async move {
+            let read = svc.read_composition_raw(ehr_id, vo_id, None).await;
+            read.expect("it is served")
+                .body
+                .into_value()
+                .expect("a body")
+        });
+        assert_eq!(here.await, there.await);
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 

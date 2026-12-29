@@ -258,9 +258,9 @@ rather than migrating into it later. Silently rewriting stored clinical
 content to fit an older generation would be data loss disguised as a setting,
 so no tool does it.
 
-Objects of a store that a release candidate of 6.0.0 made, up to rc18, and
+Objects of a store that a release candidate of 6.0.0 made, up to rc19, and
 objects written by the verbatim-replay paths (EHR-Extract import, archive load),
-carry no recorded answer; they are assessed at read instead, which costs one
+carry no answer the server trusts; they are assessed at read instead, which costs one
 extra parse per read of such an object and only under `stable`. Nothing is
 written back: a read stays a read.
 

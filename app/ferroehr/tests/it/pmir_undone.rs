@@ -360,6 +360,63 @@ async fn a_moved_document_stands_in_the_other_record_and_is_deleted_here() {
     assert!(matches!(again, Err(ServiceError::Conflict(_))), "{again:?}");
 }
 
+/// RM integration, SPECRM-18: `development` writes no COMPOSITION whose
+/// `GENERIC_ENTRY` holds an `ITEM_TREE`, so the move of a stored one is refused
+/// before it begins, and a person can still leave it. `stable` moves it as it is.
+#[tokio::test]
+async fn a_document_of_the_released_generation_is_moved_by_stable_alone() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let both = announced(&svc).await;
+    let [a, b] = &both;
+    merge(&svc, &both).await;
+    let mut written = Vec::new();
+    for _ in 0..2 {
+        let committed = crate::service_spec_profile::commit_released(&db.pool(), b.ehr).await;
+        written.push(committed.version_uid());
+    }
+    undo(&svc, &both).await;
+    let open = review(&svc).await;
+    let refused = relocate(&svc, &open, &[document(&written[0])], false).await;
+    let Err(ServiceError::Conflict(refusal)) = refused else {
+        panic!("it is refused: {refused:?}");
+    };
+    for named in ["of-another-release", "RM 1.1.0", "`development`"] {
+        assert!(
+            refusal.message.contains(named),
+            "{named}: {}",
+            refusal.message
+        );
+    }
+    assert!(audits(&db, a.ehr).await.is_empty(), "nothing is copied");
+    leave(
+        &svc,
+        &open,
+        &[document(&written[0])],
+        "written there by hand",
+    )
+    .await
+    .expect("it is left");
+
+    let stable = svc.with_spec_profile(ferroehr::config::profile::SpecProfile::Stable);
+    let done = relocate(&stable, &open, &[document(&written[1])], false)
+        .await
+        .expect("it is moved");
+    let moved = done
+        .documents
+        .iter()
+        .find_map(|d| d.decided.as_ref()?.moved_to.clone());
+    let body = stable
+        .read_composition_raw(a.ehr, object(&moved.expect("the new version")), None)
+        .await
+        .expect("it reads there")
+        .into_value_response()
+        .expect("a body")
+        .body;
+    let sent = crate::service_spec_profile::released_only_composition();
+    assert_eq!(body["content"], sent["content"]);
+}
+
 /// A move that stopped after its copy is finished by the same decision, and makes
 /// no second copy.
 #[tokio::test]
