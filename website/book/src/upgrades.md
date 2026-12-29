@@ -101,6 +101,15 @@ How to move a running deployment to a new release, and how long a release is sup
   transaction, and logs how many. A start that stops part way goes on at the next
   one. In a rolling upgrade, load no archive through an old replica once the first
   new one has started: no later start looks for those records.
+- **A change type and a lifecycle state keep every attribute.** The `language`,
+  `encoding`, `formatting`, `hyperlink`, `mappings` and `preferred_term` a sender states
+  beside the code and the text are served as they were sent. They were dropped, and a
+  commit with `mappings` was refused. An attribute that breaks its own rule, such as a
+  `language` that is none, is now a `422`. For the versions already stored they are gone.
+  The clinical migration `0036` and the party migration `0034` add an empty column to the
+  versions and to the commit audits each, and rewrite no row. Move all replicas together:
+  an older one serves such a version without the attributes, and with signing on it cannot
+  verify it.
 - **The text beside a change type and a lifecycle state is kept from the release
   after v6.0.0-rc18 on.** A commit that said "aanmaak" beside `249` was answered
   with "creation". New commits are served as they were sent. For the versions
