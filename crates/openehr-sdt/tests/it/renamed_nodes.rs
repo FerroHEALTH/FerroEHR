@@ -17,7 +17,7 @@ use openehr_its::opt14::types::{
     CPrimitiveObject, CSingleAttribute, Intervalofinteger,
 };
 use openehr_rm::v1_2::paths::RmPath;
-use openehr_sdt::flat::convert::composition_to_flat;
+use openehr_sdt::flat::convert::{composition_to_flat, composition_to_structured};
 use openehr_sdt::flat::error::FlatError;
 use openehr_sdt::flat::navigate::Navigator;
 use openehr_sdt::flat::validation::validate_archetype_conformance;
@@ -279,10 +279,9 @@ fn a_renamed_element_is_found_at_each_of_two_places() {
     }
 }
 
-/// An open slot stays in the template beside the archetype that fills it (AOM
-/// 1.4 `c_attribute.adoc`), so a second one under another name fills the slot.
-#[test]
-fn a_renamed_second_entry_fills_the_slot_beside_the_named_one() {
+/// [`repeated`] with its entry named "Seated" beside an open slot that takes the
+/// same archetype.
+fn seated_beside_a_slot() -> WebTemplate {
     let mut opt = opt14::from_xml(REPEATED).unwrap_or_else(|e| panic!("parse: {e}"));
     let content = opt.definition.attributes.iter_mut().find_map(|a| match a {
         CAttribute::CMultipleAttribute(a) if a.rm_attribute_name == "content" => Some(a),
@@ -312,14 +311,72 @@ fn a_renamed_second_entry_fills_the_slot_beside_the_named_one() {
         includes: Vec::new(),
         excludes: Vec::new(),
     }));
-    let wt = build_web_template(&opt).unwrap_or_else(|e| panic!("build: {e}"));
-    let mut record = with_named_events(&wt, &["Follow up"]);
-    let mut entry = record["content"][0].clone();
-    entry["name"]["value"] = json!("Seated");
-    let mut second = entry.clone();
-    second["name"]["value"] = json!("Standing");
-    record["content"] = json!([entry, second]);
+    build_web_template(&opt).unwrap_or_else(|e| panic!("build: {e}"))
+}
+
+/// An example of `wt` whose entries are named `names`.
+fn with_named_entries(wt: &WebTemplate, names: &[&str]) -> Value {
+    let mut record = with_named_events(wt, &["Follow up"]);
+    let entry = record["content"][0].clone();
+    record["content"] = names
+        .iter()
+        .map(|name| {
+            let mut entry = entry.clone();
+            entry["name"]["value"] = json!(name);
+            entry
+        })
+        .collect();
+    record
+}
+
+/// An open slot stays in the template beside the archetype that fills it (AOM
+/// 1.4 `c_attribute.adoc`), so a second one under another name fills the slot.
+#[test]
+fn a_renamed_second_entry_fills_the_slot_beside_the_named_one() {
+    let wt = seated_beside_a_slot();
+    let record = with_named_entries(&wt, &["Seated", "Standing"]);
     assert_eq!(kinds(&record, &wt), []);
+}
+
+/// What fills the slot has no FLAT path, and the read says so also where the
+/// named entry beside the slot is absent.
+#[test]
+fn an_entry_in_a_slot_is_not_written_as_the_named_one_beside_it() {
+    let wt = seated_beside_a_slot();
+    let read = |names: &[&str]| composition_to_flat(&with_named_entries(&wt, names), &wt);
+    assert!(read(&["Seated"]).is_ok(), "the named entry is read");
+    for names in [&["Standing"][..], &["Seated", "Standing"]] {
+        let flat = read(names);
+        assert!(
+            matches!(flat, Err(FlatError::ContentWithoutPath { .. })),
+            "{names:?}: {flat:?}"
+        );
+        let structured = composition_to_structured(&with_named_entries(&wt, names), &wt);
+        assert!(
+            matches!(structured, Err(FlatError::ContentWithoutPath { .. })),
+            "{names:?}: {structured:?}"
+        );
+    }
+}
+
+/// An entry in the slot is no instance of the named entry beside it.
+#[test]
+fn an_entry_in_a_slot_is_no_instance_of_the_named_one_beside_it() {
+    let wt = seated_beside_a_slot();
+    let count = |names: &[&str]| {
+        let record = with_named_entries(&wt, names);
+        let id = record["content"][0]["archetype_node_id"]
+            .as_str()
+            .unwrap_or_else(|| panic!("the example holds an entry"));
+        let path = format!("/content[{id},'Seated']");
+        let path = path
+            .parse::<RmPath>()
+            .unwrap_or_else(|e| panic!("{path}: {e}"));
+        Navigator::new(&wt).instances(&record, &path).len()
+    };
+    assert_eq!(count(&["Seated"]), 1);
+    assert_eq!(count(&["Seated", "Standing"]), 1);
+    assert_eq!(count(&["Standing"]), 0);
 }
 
 // ── siblings the Web Template cannot tell apart ─────────────────────────────
