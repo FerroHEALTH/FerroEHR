@@ -463,8 +463,9 @@ fn holds_a_mandatory_node(container: &CMultipleAttribute) -> bool {
     })
 }
 
-/// Leaves out a container whose existence allows it. One with a mandatory node
-/// stays: the walk asks for that node all the same, as it did before.
+/// Leaves out a container whose existence allows it, unless it has a mandatory
+/// node, which the walk asks for all the same.
+// TODO(#8687): leave those out too once it is decided what they answer.
 fn leave_out(
     holder: &mut Value,
     container: &CMultipleAttribute,
