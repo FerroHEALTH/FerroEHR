@@ -196,10 +196,15 @@ async fn more_ehrs(pool: &PgPool, ehr: ferroehr::ids::EhrId, id: &str, copies: u
 }
 
 /// The EHRs an import registers before the first composition.
-const REGISTERED: u32 = 3_000;
+const REGISTERED: u32 = 6_000;
 
-/// The page of ten reads what its rows need in a store that was last analyzed when
-/// it held thousands of EHRs and no composition.
+/// The compositions this process committed at the first refresh after the import.
+const FIRST: u32 = 100;
+
+/// The page of ten reads what its rows need in a store that was analyzed when it held
+/// thousands of EHRs and no composition: the refresh that follows the first
+/// compositions takes the statistics of the nodes, though those compositions are no
+/// tenth of the rows, and leaves them alone once they know of the compositions.
 #[tokio::test]
 async fn a_newest_page_after_an_import_of_ehrs_reads_its_rows() {
     let (db, svc) = service().await;
@@ -214,7 +219,19 @@ async fn a_newest_page_after_an_import_of_ehrs_reads_its_rows() {
         .split("::")
         .next()
         .expect("a version uid names its object");
-    more(&pool, vo, "00000001", LARGE).await;
+    more(&pool, vo, "00000001", FIRST).await;
+    let pools = ferroehr::db::domain::DomainPools::from_shared(&pool);
+    for due in [true, false] {
+        let grown = ferroehr::db::parent_statistics::refresh_grown(&pools, u64::from(FIRST))
+            .await
+            .expect("refresh the stores that grew");
+        let nodes = grown
+            .analyzed
+            .iter()
+            .any(|table| table == "clinical.node_hot");
+        assert_eq!(nodes, due, "{grown:?}");
+    }
+    more(&pool, vo, "00000002", LARGE).await;
     for page in [(PAGE, "DESC"), (UNNAMED, "DESC")] {
         for mode in ["force_custom_plan", "force_generic_plan"] {
             let set = format!("SET LOCAL plan_cache_mode = {mode}");
@@ -222,6 +239,55 @@ async fn a_newest_page_after_an_import_of_ehrs_reads_its_rows() {
             assert!(
                 touched <= MOST,
                 "{page:?}, {mode}: {touched} buffers for ten rows, {expected} expected:\n{read}"
+            );
+        }
+    }
+}
+
+/// The EHRs that become queryable after the statistics were taken.
+const OPENED: u32 = 2_000;
+
+/// The page of ten begins at the start times where the statistics hold almost every
+/// EHR for left out, whether the query names its EHR or not.
+#[tokio::test]
+async fn a_newest_page_does_not_begin_at_the_ehrs() {
+    let (db, svc) = service().await;
+    let pool = db.pool();
+    crate::bulk_statistics::without_autovacuum(&pool).await;
+    let ehr = create_ehr(&svc).await;
+    let id = "('0000000e-0000-7000-a000-' || lpad(to_hex(i), 12, '0'))::uuid";
+    more_ehrs(&pool, ehr, id, OPENED).await;
+    let uid = commit(&svc, ehr, Some("2026-01-01T00:00:00Z")).await;
+    let vo = uid
+        .split("::")
+        .next()
+        .expect("a version uid names its object");
+    let of = format!("b.vo_id = '{vo}'");
+    let copy = "('00000001-0000-7000-a000-' || lpad(to_hex(i), 12, '0'))::uuid";
+    let start = "b.context_start + make_interval(mins => (i * 7919) % 10007)";
+    let named = [("vo_id", copy), ("ehr_id", id), ("context_start", start)];
+    for (table, columns) in [("version", 2), ("vo_head", 2), ("node", 3)] {
+        grow(&pool, (table, OPENED), &of, &named[..columns]).await;
+    }
+    for statement in [
+        format!(
+            "UPDATE ehr SET is_queryable = false WHERE id <> '{}'",
+            ehr.0
+        ),
+        "ANALYZE".to_owned(),
+        "UPDATE ehr SET is_queryable = true".to_owned(),
+    ] {
+        pool.execute(sqlx::AssertSqlSafe(statement))
+            .await
+            .expect("the EHRs change");
+    }
+    for page in [(PAGE, "DESC"), (UNNAMED, "DESC")] {
+        for mode in ["force_custom_plan", "force_generic_plan"] {
+            let set = format!("SET LOCAL plan_cache_mode = {mode}");
+            let (touched, read, _) = buffers(&pool, page, &set).await;
+            assert!(
+                touched <= MOST,
+                "{page:?}, {mode}: {touched} buffers for ten rows:\n{read}"
             );
         }
     }

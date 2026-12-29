@@ -30,7 +30,10 @@
 //! then every [`REFRESH_INTERVAL`] (#7687). A store that grows between those
 //! offsets is refreshed as it grows: when this process has committed each of
 //! [`GROWN_AT`] versions, [`Reach::Grown`] analyzes what they left behind, so
-//! the first queries of a new store plan on what it holds (#8471). After a bulk
+//! the first queries of a new store plan on what it holds (#8471). Compositions reach
+//! those marks by a count of their own, for an import may register thousands of EHRs
+//! first: their statuses pass every mark, and leave so many rows that the first
+//! compositions are no tenth of them. After a bulk
 //! load, an archive load or a `scaleseed` seed, [`refresh_loaded`] analyzes
 //! every table of the stores it wrote, since a backend reports its changed rows to the
 //! statistics a moment after its writes commit (§27.2 The Cumulative
@@ -73,11 +76,12 @@ pub const GROWN_AT: [u64; 5] = [64, 256, 1_024, 4_096, 16_384];
 /// Cumulative Statistics System).
 const REPORTED_AFTER: Duration = Duration::from_secs(1);
 
-/// The versions committed, and the wake of whoever waits for the next mark of
+/// The versions committed, the compositions among them, and the wake of whoever waits for the next mark of
 /// [`GROWN_AT`].
 #[derive(Debug, Default)]
 pub struct Growth {
     committed: AtomicU64,
+    compositions: AtomicU64,
     grown: Notify,
 }
 
@@ -87,6 +91,7 @@ impl Growth {
     pub const fn new() -> Self {
         Self {
             committed: AtomicU64::new(0),
+            compositions: AtomicU64::new(0),
             grown: Notify::const_new(),
         }
     }
@@ -94,11 +99,26 @@ impl Growth {
     /// Counts one committed version, and wakes the waiter when it is one of
     /// [`GROWN_AT`].
     pub fn count(&self) {
-        let committed = self
-            .committed
-            .fetch_add(1, Ordering::Relaxed)
-            .saturating_add(1);
-        if GROWN_AT.contains(&committed) {
+        self.reach(&self.committed);
+    }
+
+    /// Counts one committed version that is a composition, and wakes the waiter when
+    /// it is one of [`GROWN_AT`] of either.
+    pub fn count_composition(&self) {
+        self.reach(&self.compositions);
+        self.count();
+    }
+
+    /// The compositions committed.
+    #[must_use]
+    pub fn compositions(&self) -> u64 {
+        self.compositions.load(Ordering::Relaxed)
+    }
+
+    /// Adds one to `count`, and wakes the waiter at a mark.
+    fn reach(&self, count: &AtomicU64) {
+        let reached = count.fetch_add(1, Ordering::Relaxed).saturating_add(1);
+        if GROWN_AT.contains(&reached) {
             self.grown.notify_one();
         }
     }
@@ -136,8 +156,12 @@ pub enum Reach {
     Behind,
     /// As [`Reach::Behind`], and a partitioned parent only when a partition of
     /// it passed that point, so an established store that a few writes did not
-    /// move analyzes nothing.
-    Grown,
+    /// move analyzes nothing. The nodes too while their statistics know of less than a
+    /// quarter of the compositions this process alone has committed.
+    Grown {
+        /// The compositions this process committed.
+        compositions: u64,
+    },
     /// Every table: a bulk load wrote them.
     Loaded,
 }
@@ -147,7 +171,9 @@ pub enum Reach {
 /// changed rows passed the point at which autovacuum analyzes it (the
 /// stores set no per-table threshold), and every table when `$2` says a bulk
 /// load wrote them; when `$3` says the store grew, a parent only while a
-/// partition of it is behind.
+/// partition of it is behind. `$4` is the compositions this process committed, and
+/// the index over their start times, whose rows an `ANALYZE` counts, tells how many
+/// the statistics know of.
 const TARGETS_SQL: &str = "SELECT format('%I.%I', n.nspname, c.relname), \
      has_table_privilege(c.oid, 'MAINTAIN') \
      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
@@ -167,7 +193,11 @@ const TARGETS_SQL: &str = "SELECT format('%I.%I', n.nspname, c.relname), \
                 AND s.n_mod_since_analyze > \
                     current_setting('autovacuum_analyze_threshold')::float8 \
                     + current_setting('autovacuum_analyze_scale_factor')::float8 \
-                      * greatest(c.reltuples, 0))) \
+                      * greatest(c.reltuples, 0)) \
+            OR EXISTS ( \
+                SELECT FROM pg_index x JOIN pg_class i ON i.oid = x.indexrelid \
+                 WHERE x.indrelid = c.oid AND i.relname = 'idx_node_hot_composition_start' \
+                   AND greatest(i.reltuples, 16) * 4 <= $4)) \
      ORDER BY 1";
 
 /// Analyze the partitioned parents of `schemas` and the tables of them
@@ -184,10 +214,15 @@ pub async fn refresh(
     schemas: &[&str],
     reach: Reach,
 ) -> Result<Refreshed, DbError> {
+    let (grown, compositions) = match reach {
+        Reach::Grown { compositions } => (true, i64::try_from(compositions).unwrap_or(i64::MAX)),
+        Reach::Behind | Reach::Loaded => (false, 0),
+    };
     let targets: Vec<(String, bool)> = sqlx::query_as(TARGETS_SQL)
         .bind(schemas)
         .bind(reach == Reach::Loaded)
-        .bind(reach == Reach::Grown)
+        .bind(grown)
+        .bind(compositions)
         .fetch_all(&mut *conn)
         .await?;
     let mut refreshed = Refreshed::default();
@@ -217,16 +252,17 @@ pub async fn refresh_store(pool: &PgPool, store: Domain) -> Result<Refreshed, Db
 }
 
 /// [`refresh`] of what the writes to each store left behind
-/// ([`Reach::Grown`]), on its own pool.
+/// ([`Reach::Grown`]) once this process committed `compositions`, on its own pool.
 ///
 /// # Errors
 /// [`DbError::Acquire`] when a pool yields no connection, or whatever
 /// [`refresh`] returns for the first store that fails.
-pub async fn refresh_grown(pools: &DomainPools) -> Result<Refreshed, DbError> {
+pub async fn refresh_grown(pools: &DomainPools, compositions: u64) -> Result<Refreshed, DbError> {
+    let reach = Reach::Grown { compositions };
     let mut refreshed = Refreshed::default();
     for store in STORES {
         let mut conn = acquire(pools.get(store)).await?;
-        refreshed.absorb(refresh(&mut conn, &[store.as_str()], Reach::Grown).await?);
+        refreshed.absorb(refresh(&mut conn, &[store.as_str()], reach).await?);
     }
     Ok(refreshed)
 }
@@ -313,7 +349,7 @@ async fn following_growth(pools: &DomainPools) {
     loop {
         COMMITTED.grown().await;
         tokio::time::sleep(REPORTED_AFTER).await;
-        report(&refresh_grown(pools).await);
+        report(&refresh_grown(pools, COMMITTED.compositions()).await);
     }
 }
 
