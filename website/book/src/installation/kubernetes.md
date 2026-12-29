@@ -50,7 +50,7 @@ kubectl -n ferroehr create secret generic ferroehr-db-migrate \
   --from-literal=FERROEHR__DATABASE__URL="postgres://ferroehr_migrator:***@$at"
 
 helm install ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
-  --version 45.0.0-rc19 -n ferroehr \
+  --version 45.0.0-rc20 -n ferroehr \
   --set config.deployment.profile=sandbox \
   --set database.existingSecret=ferroehr-db \
   --set database.party.existingSecret=ferroehr-db-party \
@@ -88,7 +88,7 @@ boot would be.
 reference. To read the chart's metadata without installing it:
 
 ```shell
-helm show chart oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc19
+helm show chart oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc20
 ```
 
 ### Pin two versions, not one
@@ -101,7 +101,7 @@ against.
 
 | | Selects | Pin with | Line |
 |---|---|---|---|
-| Chart version | templates, values schema, defaults | `--version 45.0.0-rc19` | SemVer over the chart's own contract |
+| Chart version | templates, values schema, defaults | `--version 45.0.0-rc20` | SemVer over the chart's own contract |
 | Image tag | the server binary | `--set image.tag=6.0.0-rc19` (or `image.digest`) | the application's SemVer line |
 
 Always pin the image to an immutable version or, better, a `@sha256` digest,
@@ -201,7 +201,7 @@ image, and FerroTERM.
 > the image itself as the authority:
 >
 > ```shell
-> helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc19 \
+> helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc20 \
 >   -s templates/configmap.yaml --set database.existingSecret=ferroehr-db \
 >   | sed -n '/ferroehr.toml/,$p' | sed '1d;s/^    //' > /tmp/ferroehr.toml
 > docker run --rm -v /tmp/ferroehr.toml:/etc/ferroehr/ferroehr.toml:ro \
@@ -356,7 +356,7 @@ are examples.
 Replace them in a values file of your own and pass both:
 
 ```shell
-helm pull oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc19 --untar
+helm pull oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc20 --untar
 helm install ferroehr ./ferroehr -n ferroehr \
   -f ./ferroehr/values-production.yaml -f my-site-values.yaml
 ```
