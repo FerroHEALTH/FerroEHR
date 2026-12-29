@@ -291,7 +291,8 @@ fn addressed(op: &str, parts: &RequestParts) -> Result<Addressed, ApiError> {
 /// Enforce the evaluator on a request of `op` whose path names no EHR: a
 /// confined caller is judged on the single EHR its query or import names, and
 /// refused `refused-not-subject` (`refused-not-represented` for a
-/// representative) when it names none (step 0); every other caller is judged
+/// representative) when it names none (step 0), or `400` when what it names is
+/// no EHR id; every other caller is judged
 /// on each EHR the dispatch reaches.
 async fn enforce_unnamed(
     state: &AppState,
@@ -325,9 +326,11 @@ async fn enforce_unnamed(
             ))),
         };
     };
+    // NOTE: our own design, a confined caller goes no further on a scope that names no EHR,
+    // whatever the dispatch makes of it; the answer is the dispatch's own.
     let Ok(ehr_id) = Uuid::parse_str(&raw).map(EhrId) else {
-        // A malformed scope is not ours to reject: the dispatch returns 400.
-        return Ok(());
+        let error = ApiError::BadRequest(format!("invalid ehr_id `{raw}`"));
+        return Err(Box::new(RestError::from(error).into_response()));
     };
     let verdict = state
         .backend()

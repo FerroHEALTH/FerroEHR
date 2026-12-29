@@ -58,10 +58,15 @@ impl FerroEhrService {
         a_version_uid: ObjectVersionId,
     ) -> Result<(Vec<Notice>, Option<ResourceMeta>), ServiceError> {
         let (vo_id, version) = components(&a_version_uid).map_err(VersionIdError::into_argument)?;
+        let system = a_version_uid.creating_system_id_str().to_owned();
         let read = self.composition_at_version(ehr_id, a_version_uid).await?;
-        let notices =
-            crate::storage::version_notice::of_version(&self.pool, vo_id, version.columns())
-                .await?;
+        let notices = crate::storage::version_notice::of_version(
+            &self.pool,
+            vo_id,
+            version.columns(),
+            &system,
+        )
+        .await?;
         Ok((notices, read.meta))
     }
 }

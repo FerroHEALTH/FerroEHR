@@ -280,6 +280,45 @@ async fn an_import_counts_what_no_template_checked() {
     );
 }
 
+/// Two systems may each hold a branch version of one number (RM common master06
+/// §Distributed Versioning), and the list of one tells nothing of the other.
+#[tokio::test]
+async fn the_notices_of_a_branch_version_are_its_own() {
+    use crate::smart_extract_http::{extract, item, received, unheld};
+
+    let (_pg, app, ehr) = app().await;
+    let checked = composition("SNOMED-CT", "44054006");
+    let import = async |uid: &str, data: &Value| {
+        let items = [item(
+            "X_VERSIONED_COMPOSITION",
+            &[received(uid, 9, Some(data))],
+        )];
+        let uri = format!("/ferroehr/rest/extensions/v1/message/import/{ehr}");
+        let request = common::req("POST", uri).json(extract(&items).to_string());
+        let (status, h, body) = send(&app, request.build()).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{uid}: {body}");
+        noticed(&h).0
+    };
+    let copy = unheld();
+    assert_eq!(import(&copy, &checked).await, None, "a checked code");
+    let object = copy.split("::").next().expect("the object id");
+    let update = common::req("PUT", format!("{BASE}/ehr/{ehr}/composition/{object}"))
+        .header(header::IF_MATCH, format!("\"{copy}\""))
+        .json(checked.to_string())
+        .build();
+    let (status, h, body) = send(&app, update).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let here = etag_uid(&h);
+    assert!(here.ends_with("::1.1.1"), "a branch of our own: {here}");
+    let there = format!("{object}::z.example::1.1.1");
+    assert_eq!(
+        import(&there, &composition("SNOMED_CT", "9")).await,
+        Some("not-checked=1".to_owned()),
+        "the other system's code"
+    );
+    assert_eq!(listed(&app, &ehr, &here).await, json!([]));
+}
+
 /// The template with an element whose code stands in a value set only a
 /// terminology server knows (ADL 1.4 `master05-cadl.adoc` §Placeholder
 /// Constraints).

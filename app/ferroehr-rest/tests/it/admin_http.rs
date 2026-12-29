@@ -115,6 +115,57 @@ async fn enabled_delete_all_with_a_malformed_id_is_400_and_deletes_nothing() {
     assert!(ehr_exists(&app, &kept).await, "the listed EHR must survive");
 }
 
+/// Only an absent `ehr_id` means every EHR (`parameters/query/ehr_id_Admin.yaml`):
+/// a list that is blank, that does not read or that goes by another name is
+/// refused `400`, and each EHR of the store still stands.
+#[tokio::test]
+async fn enabled_delete_all_with_a_list_that_does_not_read_deletes_nothing() {
+    let (_pg, app) = common::app(common::api_config(true)).await;
+    let a = common::create_ehr(&app).await;
+    let b = common::create_ehr(&app).await;
+    for query in [
+        "ehr_id".to_owned(),
+        "ehr_id=".to_owned(),
+        "ehr_id=%20".to_owned(),
+        "ehr_id=,".to_owned(),
+        "%65hr_id=".to_owned(),
+        "&".to_owned(),
+        format!("ehr_id={a},"),
+        format!("ehr_id={a}&ehr_id="),
+        format!("ehr_id={a}%FF"),
+        format!("ehr_ids={a}"),
+        format!("EHR_ID={a}"),
+        format!("$ehr_id={a}"),
+        format!("ehr_id={a}&other=x"),
+    ] {
+        let (status, body) = common::send_body(
+            &app,
+            common::delete(&format!("{BASE}/admin/ehr/all?{query}")),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{query}: {body}");
+        assert!(ehr_exists(&app, &a).await, "{query}: the first EHR stands");
+        assert!(ehr_exists(&app, &b).await, "{query}: the second EHR stands");
+    }
+}
+
+/// A percent-encoded name is the same name (RFC 3986 §2.1): the EHR it lists
+/// goes, and the other one stands.
+#[tokio::test]
+async fn enabled_delete_all_reads_a_percent_encoded_name() {
+    let (_pg, app) = common::app(common::api_config(true)).await;
+    let named = common::create_ehr(&app).await;
+    let other = common::create_ehr(&app).await;
+    let (status, body) = common::send_body(
+        &app,
+        common::delete(&format!("{BASE}/admin/ehr/all?%65hr_id={named}")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert!(!ehr_exists(&app, &named).await, "the listed EHR is gone");
+    assert!(ehr_exists(&app, &other).await, "the other one stands");
+}
+
 #[tokio::test]
 async fn enabled_delete_all_is_204_bodyless() {
     // `admin_ehr_delete_all.yaml:18-26`: the only declared success responses are
@@ -159,8 +210,7 @@ async fn enabled_delete_all_repeated_param_reaches_backend_with_both_ids() {
 async fn enabled_delete_all_missing_list_deletes_all() {
     // `parameters/query/ehr_id_Admin.yaml`: `ehr_id` is "an optional parameter
     // to perform the operation on a subset of EHRs" — an absent list means
-    // "delete ALL EHRs" (`admin_ehr_delete_all.yaml:5`), expressed to the
-    // backend as the empty list.
+    // "delete ALL EHRs" (`admin_ehr_delete_all.yaml:5`).
     let (_pg, app) = common::app(common::api_config(true)).await;
     let a = common::create_ehr(&app).await;
     let b = common::create_ehr(&app).await;

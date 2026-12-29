@@ -915,7 +915,8 @@ pub(crate) async fn get_contribution(
     for (vo_id, (t, b, v), creating_system_id, kind) in referenced {
         let tree = TreeId::from_columns(t, b, v);
         if resolve_refs {
-            let loaded = resolved.remove(&(vo_id, tree)).ok_or_else(|| {
+            let member = (vo_id, tree, creating_system_id);
+            let loaded = resolved.remove(&member).ok_or_else(|| {
                 ServiceError::not_found(Missing::ObjectVersion, format!("VERSION {vo_id}::{tree}"))
             })?;
             // `CONTRIBUTION.versions` lists the affected VERSION objects
