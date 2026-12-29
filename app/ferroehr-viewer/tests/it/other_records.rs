@@ -95,8 +95,8 @@ async fn serve_pseudonym(viewer: &Viewer, answer: ResponseTemplate) {
         .respond_with(ResponseTemplate::new(200).set_body_raw(status, "application/json"))
         .mount(&viewer.cdr)
         .await;
-    let plain = r#"{ "_type": "DV_TEXT", "value": "Record subject" }"#;
-    let coded = r#"{"_type":"DV_CODED_TEXT","value":"Record subject","defining_code":{"_type":"CODE_PHRASE","terminology_id":{"_type":"TERMINOLOGY_ID","value":"openehr_access"},"code_string":"record_subject"}}"#;
+    let plain = "\"_type\": \"DV_TEXT\",\n                \"value\": \"Record subject\"";
+    let coded = r#""_type":"DV_CODED_TEXT","value":"Record subject","defining_code":{"_type":"CODE_PHRASE","terminology_id":{"_type":"TERMINOLOGY_ID","value":"openehr_access"},"code_string":"record_subject"}"#;
     let persons = fixture("patient-persons.json").expect("a fixture");
     assert!(persons.contains(plain), "the element is named");
     let persons = persons
