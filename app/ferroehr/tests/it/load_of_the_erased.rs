@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 use ferroehr::ids::VoId;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::admin::dump_load::ArchiveProgress;
+use ferroehr::service::admin::dump_load::prepared_load::Loaded;
 use ferroehr::service::admin::types::{DumpLoadFailReport, ExportSpec};
 use openehr_rm::prelude::PartyRelationship;
 use serde_json::json;
@@ -125,6 +126,9 @@ async fn an_erased_record_does_not_come_back_without_its_access_record() {
          'BEGIN RAISE EXCEPTION ''no room for the record''; END'",
         "CREATE TRIGGER refused BEFORE INSERT ON audit.access_log_entry \
          FOR EACH ROW EXECUTE FUNCTION audit.refused()",
+        // The record of a party, which is of no EHR.
+        "CREATE TRIGGER refused BEFORE INSERT ON audit.audit_event \
+         FOR EACH ROW EXECUTE FUNCTION audit.refused()",
     ] {
         sqlx::query(statement)
             .execute(&pool)
@@ -148,41 +152,65 @@ async fn an_erased_record_does_not_come_back_without_its_access_record() {
     std::fs::remove_dir_all(&dir).expect("the archive is removed");
 }
 
-/// A record that is erased while the load runs is left out as one erased before it: the
-/// others of its segment are read by then.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_record_erased_while_the_load_runs_does_not_come_back() {
-    let (_db, pool, svc) = repository().await;
-    let ehrs = [seed_full_ehr(&svc).await, seed_full_ehr(&svc).await];
-    let parties = [made(&svc, "Gone").await, made(&svc, "Other").await];
-    let dir = archive_dir();
-    // One segment holds them all.
-    let dumped = svc.export_ehrs(dir.clone(), ExportSpec::canonical_json(100_000));
-    dumped.await.expect("dumped");
-
-    let erased = |done: ArchiveProgress| {
-        tokio::task::block_in_place(|| {
-            tokio::runtime::Handle::current().block_on(async {
-                if (done.ehrs, done.parties) == (1, 0) {
-                    for ehr in ehrs {
-                        svc.admin_ehr_delete(ehr).await.expect("erased");
-                    }
-                }
-                if done.parties == 1 {
-                    for party in parties {
-                        svc.physical_party_delete(party).await.expect("erased");
-                    }
-                }
-            });
-        });
+/// The load of `dir`, with `act` done once `done` says that the records before it are.
+async fn loaded_with(
+    svc: &FerroEhrService,
+    dir: &str,
+    done: impl Fn(ArchiveProgress) -> bool + Send + Sync,
+    act: impl AsyncFn() + Send + Sync,
+) -> Loaded {
+    let prepared = FerroEhrService::prepare_load(dir).expect("the archive");
+    let told = |progress: ArchiveProgress| {
+        if done(progress) {
+            tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(act()));
+        }
     };
-    let prepared = FerroEhrService::prepare_load(&dir).expect("the archive");
-    let loaded = svc.run_load(prepared, &erased).await.expect("the load");
-    let ids = [ehrs[0].0, ehrs[1].0, parties[0].0, parties[1].0];
-    assert_eq!(held(&pool, &ids).await, 0, "one is back: {loaded:?}");
+    svc.run_load(prepared, &told).await.expect("the load")
+}
+
+/// None of `ids` is in the store, and the reports of the load name each.
+async fn each_left_out_and_told(pool: &PgPool, ids: [Uuid; 2], loaded: &Loaded) {
+    assert_eq!(held(pool, &ids).await, 0, "one is back: {loaded:?}");
+    assert_eq!(loaded.erased.len(), 1, "the later one: {loaded:?}");
     let mut told = named(&loaded.reports);
     told.extend(named(&loaded.erased));
     let ids: BTreeSet<String> = ids.iter().map(Uuid::to_string).collect();
-    assert!(told.is_superset(&ids), "each is told: {loaded:?}");
+    assert_eq!(told, ids);
+}
+
+/// An EHR that is erased while the load runs is left out as one erased before it, also
+/// when it is in the segment the load is reading.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_ehr_erased_while_the_load_runs_does_not_come_back() {
+    let (_db, pool, svc) = repository().await;
+    let ehrs = [seed_full_ehr(&svc).await, seed_full_ehr(&svc).await];
+    let dir = archive_dir();
+    let dumped = svc.export_ehrs(dir.clone(), ExportSpec::canonical_json(100_000));
+    dumped.await.expect("dumped");
+    let erased = async || {
+        for ehr in ehrs {
+            svc.admin_ehr_delete(ehr).await.expect("erased");
+        }
+    };
+    let loaded = loaded_with(&svc, &dir, |done| done.ehrs == 1, erased).await;
+    each_left_out_and_told(&pool, ehrs.map(|ehr| ehr.0), &loaded).await;
+    std::fs::remove_dir_all(&dir).expect("the archive is removed");
+}
+
+/// The same for a PERSON.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_person_erased_while_the_load_runs_does_not_come_back() {
+    let (_db, pool, svc) = repository().await;
+    let people = [made(&svc, "Gone").await, made(&svc, "Other").await];
+    let dir = archive_dir();
+    let dumped = svc.export_ehrs(dir.clone(), ExportSpec::canonical_json(100_000));
+    dumped.await.expect("dumped");
+    let erased = async || {
+        for person in people {
+            svc.physical_party_delete(person).await.expect("erased");
+        }
+    };
+    let loaded = loaded_with(&svc, &dir, |done| done.parties == 1, erased).await;
+    each_left_out_and_told(&pool, people.map(|person| person.0), &loaded).await;
     std::fs::remove_dir_all(&dir).expect("the archive is removed");
 }
