@@ -244,15 +244,15 @@ fn take_mandatory(
     reached
 }
 
-/// `path` with the name conjunct of each predicate left out.
+/// `path` with the name of each `[id,'Name']` predicate left out.
 fn without_names(path: &str) -> String {
     let mut out = String::new();
     let mut rest = path;
-    while let Some((before, after)) = rest.split_once(" and name/value=") {
+    while let Some((before, after)) = rest.split_once(",'") {
         out.push_str(before);
         rest = after
-            .find(']')
-            .and_then(|end| after.get(end..))
+            .find("']")
+            .and_then(|end| after.get(end + 1..))
             .unwrap_or("");
     }
     out.push_str(rest);

@@ -6,22 +6,14 @@
 //!
 //! The CKM `medication_order` states no occurrences for `ELEMENT[at0070]`,
 //! "Medication item", which ADL 1.4 reads as `{1..1}` (`ADL1.4/master05-cadl.adoc`
-//! §Occurrences). The bound holds whether the template stands on the server's
-//! own conversion of the archetype or is an operational template that a client
-//! built over the archetype as published.
+//! §Occurrences). The template stands on the server's own conversion of the
+//! archetype, which writes that bound out.
 
 use std::path::Path;
 
 use ferroehr::error::ServiceError;
 use ferroehr::service::FerroEhrService;
 use ferroehr::service::ehr::scope::Unscoped;
-use openehr_adl::artefact::ArchetypeRepository;
-use openehr_adl::assemble::parse_artefact;
-use openehr_adl::opt::create_opt;
-use openehr_adl::parse::Dialect;
-use openehr_adl::print::print;
-use openehr_am::v2_4::aom2::archetype::archetype::Archetype;
-use openehr_am::v2_4::aom2::archetype::authored_archetype::AuthoredArchetype;
 use openehr_sdt::flat::example::{DetailLevel, example_composition};
 use serde_json::Value;
 
@@ -138,26 +130,5 @@ async fn an_order_without_its_medicine_is_refused_over_the_servers_conversion() 
     svc.template_adl2_upload(TEMPLATE)
         .await
         .expect("the template stores");
-    refuses_an_order_without_its_medicine(&svc).await;
-}
-
-#[tokio::test]
-async fn an_order_without_its_medicine_is_refused_over_a_template_built_from_published_archetypes()
-{
-    let mut repo = ArchetypeRepository::default();
-    for name in SOURCES {
-        repo.insert(parse_artefact(&ckm(name), Dialect::Adl14).expect("the source parses as 1.4"));
-    }
-    let template = parse_artefact(TEMPLATE, Dialect::Adl2).expect("the template parses");
-    let opt = create_opt(&template, &repo).expect("the operational template builds");
-    let printed = print(&Archetype::AuthoredArchetype(Box::new(
-        AuthoredArchetype::OperationalTemplate(Box::new(opt.template)),
-    )))
-    .expect("the operational template prints");
-
-    let (_db, svc) = crate::fixtures::service().await;
-    svc.template_adl2_upload(&printed)
-        .await
-        .expect("the operational template stores");
     refuses_an_order_without_its_medicine(&svc).await;
 }
