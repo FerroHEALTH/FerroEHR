@@ -5,6 +5,7 @@
 //! `PostgreSQL`. Each case waits for a state it reads, never for a time.
 
 use sqlx::{Connection as _, PgPool, Postgres, Transaction};
+use tokio::task::LocalSet;
 
 use super::*;
 use crate::db::domain::Domain;
@@ -97,36 +98,40 @@ async fn once(options: PgConnectOptions, attempt: Duration) -> (Result<(), DbErr
 async fn reads_and_writes_pass_a_migration_that_waits() {
     let (_db, pool) = behind().await;
     let held = reader(&pool).await;
-    let migrating = tokio::spawn({
+    let beside = LocalSet::new();
+    let migrating = beside.spawn_local({
         let pool = pool.clone();
         async move { run_migrations(&pool).await }
     });
-    while !waits_for(&pool, "relation").await {
-        assert!(!migrating.is_finished(), "the migration waits");
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
+    let serving = async {
+        while !waits_for(&pool, "relation").await {
+            assert!(!migrating.is_finished(), "the migration waits");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
 
-    let mut serving = pool.acquire().await.expect("a connection");
-    sqlx::query("SET statement_timeout = '60s'")
-        .execute(&mut *serving)
-        .await
-        .expect("the bound");
-    for statement in [
-        "SELECT count(*) FROM clinical.ehr",
-        "UPDATE clinical.ehr SET archived_at = NULL WHERE archived_at IS NOT NULL",
-    ] {
-        sqlx::query(statement)
+        let mut serving = pool.acquire().await.expect("a connection");
+        sqlx::query("SET statement_timeout = '60s'")
             .execute(&mut *serving)
             .await
-            .expect("the server that runs goes on");
-    }
-    assert_eq!(applied(&pool).await, (false, false));
+            .expect("the bound");
+        for statement in [
+            "SELECT count(*) FROM clinical.ehr",
+            "UPDATE clinical.ehr SET archived_at = NULL WHERE archived_at IS NOT NULL",
+        ] {
+            sqlx::query(statement)
+                .execute(&mut *serving)
+                .await
+                .expect("the server that runs goes on");
+        }
+        assert_eq!(applied(&pool).await, (false, false));
 
-    held.rollback().await.expect("the report ends");
-    migrating
-        .await
-        .expect("the task ends")
-        .expect("the migration is applied");
+        held.rollback().await.expect("the report ends");
+        migrating
+            .await
+            .expect("the task ends")
+            .expect("the migration is applied");
+    };
+    beside.run_until(serving).await;
     assert_eq!(applied(&pool).await, (true, true));
 }
 
@@ -226,30 +231,34 @@ async fn a_replica_outwaits_the_lock_timeout_behind_another() {
     )
     .await
     .expect("a pool");
-    let replica = tokio::spawn(async move { run_migrations(&bounded).await });
-    loop {
-        let outwaited: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM pg_locks l \
+    let beside = LocalSet::new();
+    let replica = beside.spawn_local(async move { run_migrations(&bounded).await });
+    let preparing = async {
+        loop {
+            let outwaited: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM pg_locks l \
                             JOIN pg_database d ON d.oid = l.database \
                             WHERE d.datname = current_database() AND l.locktype = 'advisory' \
                               AND NOT l.granted \
                               AND clock_timestamp() - l.waitstart > interval '200 ms')",
-        )
-        .fetch_one(&pool)
-        .await
-        .expect("the locks");
-        if outwaited {
-            break;
+            )
+            .fetch_one(&pool)
+            .await
+            .expect("the locks");
+            if outwaited {
+                break;
+            }
+            assert!(!replica.is_finished(), "the replica waits");
+            tokio::time::sleep(Duration::from_millis(10)).await;
         }
-        assert!(!replica.is_finished(), "the replica waits");
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    assert_eq!(applied(&pool).await, (false, false));
-    other.close().await.expect("the other replica is done");
-    replica
-        .await
-        .expect("the task ends")
-        .expect("the replica prepares next");
+        assert_eq!(applied(&pool).await, (false, false));
+        other.close().await.expect("the other replica is done");
+        replica
+            .await
+            .expect("the task ends")
+            .expect("the replica prepares next");
+    };
+    beside.run_until(preparing).await;
     assert_eq!(applied(&pool).await, (true, true));
 }
 
