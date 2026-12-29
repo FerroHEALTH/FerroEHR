@@ -63,7 +63,7 @@ impl FerroEhrService {
             )
             .await?;
         // The large media go to the blob store before a connection is held.
-        let (body, served) = self.demographic_stored(request.data, true).await?;
+        let (body, served) = self.demographic_stored((kind, true), request.data).await?;
         // A create judged again can only follow a moved requirement of its own new
         // object, which nothing else writes, so it keeps no copy.
         let materials = Materials::once((change(body, envelope), audit));
@@ -112,7 +112,7 @@ impl FerroEhrService {
             .await;
         // A valid body's large media go to the blob store before a connection is held.
         let (body, served) = self
-            .demographic_stored(request.data, checked.is_ok())
+            .demographic_stored((kind, checked.is_ok()), request.data)
             .await?;
         let (resolved, unchecked) = checked.map_or_else(
             |error| (None, Some(error)),
@@ -256,7 +256,7 @@ impl FerroEhrService {
                             description,
                         )?;
                         let change = Change::delete(vo_id, kind, None)
-                            .stated(request.lifecycle_text.as_deref());
+                            .stated(request.lifecycle_text.as_ref());
                         let write = Write::new(None, change, audit);
                         Ok(self.guarded(write, target, (prior, revisions)))
                     }
@@ -316,7 +316,7 @@ impl FerroEhrService {
             change_type::DELETED,
             "PARTY_RELATIONSHIP delete",
         )?;
-        let text = request.lifecycle_text.as_deref();
+        let text = request.lifecycle_text.as_ref();
         let mut set = vec![(
             audit.clone(),
             Change::delete(vo_id, kind, Some(tree)).stated(text),

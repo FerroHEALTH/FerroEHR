@@ -151,8 +151,8 @@ pub async fn ehr_created(
     Ok(created.map(jiff_sqlx::Timestamp::to_jiff))
 }
 
-/// Delete the commit-audit rows `ids`, which nothing may reference: none is
-/// deleted when a stored version or contribution still names one.
+/// Delete the commit-audit rows `ids` with what is stated beside them, which
+/// nothing may reference: none is deleted when a stored version or contribution still names one.
 ///
 /// # Errors
 /// [`StorageError::DanglingReference`] when a stored row still names one of
@@ -168,7 +168,8 @@ pub async fn delete_commit_audits(tx: &mut PgConnection, ids: &[Uuid]) -> Result
                     WHERE EXISTS (SELECT 1 FROM version v WHERE v.commit_audit_id = a.id) \
                        OR EXISTS (SELECT 1 FROM contribution c WHERE c.commit_audit_id = a.id)), \
               d AS (DELETE FROM commit_audit_facts a USING k \
-                    WHERE a.id = k.id AND (SELECT n FROM named) = 0) \
+                    WHERE a.id = k.id AND (SELECT n FROM named) = 0 RETURNING a.id), \
+              s AS (DELETE FROM commit_audit_stated s USING d WHERE s.id = d.id) \
          SELECT n FROM named",
     )
     .bind(ids)
@@ -336,7 +337,7 @@ pub async fn delete_orphan_contributions(
 }
 
 /// Delete the commit-audit rows of `ids` that no surviving version or
-/// contribution references.
+/// contribution references, with what is stated beside them.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -345,9 +346,11 @@ pub async fn delete_orphan_commit_audits(
     ids: &[Uuid],
 ) -> Result<(), StorageError> {
     sqlx::query(
-        "DELETE FROM commit_audit_facts a WHERE a.id = ANY($1) \
+        "WITH d AS (DELETE FROM commit_audit_facts a WHERE a.id = ANY($1) \
            AND NOT EXISTS (SELECT 1 FROM version v WHERE v.commit_audit_id = a.id) \
-           AND NOT EXISTS (SELECT 1 FROM contribution c WHERE c.commit_audit_id = a.id)",
+           AND NOT EXISTS (SELECT 1 FROM contribution c WHERE c.commit_audit_id = a.id) \
+           RETURNING a.id) \
+         DELETE FROM commit_audit_stated s USING d WHERE s.id = d.id",
     )
     .bind(ids)
     .execute(tx)

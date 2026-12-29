@@ -38,6 +38,7 @@ use openehr_its::rest::generated::common::{UpdateAttestation, UpdateAudit, Updat
 use openehr_rm::prelude::{DvCodedText, DvText};
 use openehr_rm::v1_2::data_types::text::dv_text::DvTextData;
 
+use crate::storage::version_repo::stated::Stated;
 use crate::versioning::audit::{change_type_rubric, openehr_coded_text};
 use crate::versioning::coded::{CHANGE_TYPE, LIFECYCLE_STATE};
 use crate::versioning::lifecycle;
@@ -143,10 +144,10 @@ pub struct WriteRequest<T = ()> {
     /// `version_lifecycle_state` code; `None` is `532|complete|` (RM common
     /// master06 §Version Lifecycle).
     pub lifecycle_state: Option<String>,
-    /// The text the caller states beside that code, or beside `523|deleted|` on
-    /// a delete, kept where it is not openEHR's rubric (RM `data_types`
+    /// What the caller states beside that code, or beside `523|deleted|` on a
+    /// delete, kept where it is not openEHR's rubric (RM `data_types`
     /// `DV_CODED_TEXT`).
-    pub lifecycle_text: Option<String>,
+    pub lifecycle_text: Option<Stated>,
     /// A client-supplied `VERSION.signature`, stored verbatim (RM common
     /// master06 §Digital Signature).
     pub signature: Option<String>,

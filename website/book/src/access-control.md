@@ -671,6 +671,10 @@ the marker is the RM's own.
   EHDS Art. 5, whether it comes as a direct write or inside a CONTRIBUTION.
   Nothing is written. The marker is in the version, so the rule holds whatever
   became of the access record of the write.
+  The item tags of such a version, and those of the object while it is the latest,
+  are not theirs to change either: a `PUT` or a `DELETE` on them is refused with
+  **403** too. An `ITEM_TAG` names no author, so theirs could not be told from a
+  professional's there. They read these tags, and they tag what they inserted.
 - **What a professional may change.** A professional's writes are unchanged.
   A professional may update or delete an entry the person inserted; the new
   version is the professional's, which the person may then no longer alter.

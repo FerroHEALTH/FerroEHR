@@ -80,7 +80,7 @@ use crate::service::message::received::Received;
 use crate::storage::ehr_repo;
 use crate::versioning::Kind;
 use crate::versioning::audit::{change_type, change_type_code};
-use crate::versioning::coded::{CHANGE_TYPE, Coded, LIFECYCLE_STATE};
+use crate::versioning::coded::{CHANGE_TYPE, Coded, LIFECYCLE_STATE, unwritable};
 use crate::versioning::import::{ImportContainer, ImportVersion, commit_import};
 use crate::versioning::import_parties::commit_demographic_import;
 use crate::versioning::lifecycle;
@@ -653,6 +653,11 @@ fn parse_wrapped_commit_audit(ov: &Value) -> Result<Value, ServiceError> {
         )));
     }
     storable_text(CHANGE_TYPE, &change_type.value)?;
+    if let Some(why) = unwritable(change_type) {
+        return Err(ServiceError::precondition(format!(
+            "imported commit_audit.change_type {why}"
+        )));
+    }
     #[expect(
         clippy::map_err_ignore,
         reason = "the mapped error already echoes the rejected token; the \
@@ -747,6 +752,7 @@ fn parse_imported_version(ov: &Value) -> Result<(VoId, ImportVersion), ServiceEr
         ))
     })?;
     storable_text(LIFECYCLE_STATE, lifecycle_text.unwrap_or_default())?;
+    let lifecycle_state_text = crate::versioning::coded::received_state(ov, &lifecycle_state)?;
 
     // data: Void (absent/null) exactly for a 523|deleted| version (master06
     // §Logical Deletion).
@@ -784,8 +790,7 @@ fn parse_imported_version(ov: &Value) -> Result<(VoId, ImportVersion), ServiceEr
             creating_system_id,
             preceding_version_uid,
             other_input_version_uids,
-            lifecycle_state_text: lifecycle_text
-                .and_then(|text| LIFECYCLE_STATE.text(&lifecycle_state, text)),
+            lifecycle_state_text,
             lifecycle_state,
             contribution,
             commit_audit,

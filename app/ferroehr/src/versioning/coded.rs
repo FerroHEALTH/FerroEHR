@@ -5,21 +5,23 @@
 //!
 //! Both are a `DV_CODED_TEXT` of the openEHR terminology (RM common
 //! `AUDIT_DETAILS.Change_type_valid`, `VERSION.Lifecycle_state_valid`), and a
-//! version keeps the code and the text stated beside it. So a statement neither
-//! holds is refused: another terminology, a rubric in the place of the code, or a
-//! mapping to other codes.
+//! version keeps the code and what is stated beside it. So a statement that is no
+//! code of the group is refused: another terminology, or a rubric in the place of
+//! the code.
 //!
 //! NOTE: RM `data_types` `DV_CODED_TEXT` makes `value` the rubric of its code, so a
 //! text that is the rubric of another code of the group contradicts the code and is
 //! refused (#8302 names the published CNF data that does so). Any other text, such as
-//! a translation openEHR does not publish, is kept and served as it was stated
-//! ([`Coded::text`]).
+//! a translation openEHR does not publish, is kept and served as it was stated, and
+//! so is every other attribute `DV_TEXT` and `CODE_PHRASE` admit ([`Coded::stated`]).
 
 use openehr_rm::prelude::DvCodedText;
 use openehr_term::bundle::openehr;
+use serde_json::Value;
 
 use crate::error::{ServiceError, Violation};
-use crate::versioning::audit::{OPENEHR, openehr_coded_text};
+use crate::storage::version_repo::stated::Stated;
+use crate::versioning::audit::{OPENEHR, openehr_coded_text, refuse_invalid};
 
 /// The languages the openEHR terminology is published in.
 const LANGUAGES: [&str; 5] = ["en", "es", "ja", "pt", "zh"];
@@ -53,20 +55,18 @@ impl Coded {
     /// The code `stated` states.
     ///
     /// # Errors
-    /// [`ServiceError::Unprocessable`] for a code of another terminology, one that
-    /// carries mappings, one whose text is empty or cannot stand beside it
-    /// ([`Self::contradiction`]), and the refusal of [`Self::member`].
+    /// [`ServiceError::Unprocessable`] for a code of another terminology, one whose
+    /// text is empty or cannot stand beside it ([`Self::contradiction`]), one with a character no
+    /// version can hold ([`unwritable`]), one with an attribute
+    /// that breaks its own invariant (RM `data_types` `DV_TEXT.Language_valid`,
+    /// `Encoding_valid`, `Mappings_valid`, `Formatting_valid`), and the refusal of
+    /// [`Self::member`].
     pub(crate) fn code(self, stated: &DvCodedText) -> Result<&str, ServiceError> {
         let terminology = stated.defining_code.terminology_id.name();
         if terminology != OPENEHR {
             return Err(self.refusal(format!(
                 "is coded from {terminology:?}, and only the {OPENEHR} terminology codes it"
             )));
-        }
-        // NOTE: no openEHR spec keeps a mapping of these two codes anywhere: our own design
-        // refuses one, since the version would be served without it.
-        if stated.mappings.is_some() {
-            return Err(self.refusal("carries mappings, which a version does not keep".to_owned()));
         }
         if stated.value.is_empty() {
             return Err(
@@ -76,6 +76,13 @@ impl Coded {
         let code = self.member(&stated.defining_code.code_string)?;
         match self.contradiction(code, &stated.value) {
             Some(why) => Err(self.refusal(why)),
+            None if says_more(stated) => {
+                if let Some(why) = unwritable(stated) {
+                    return Err(self.refusal(why));
+                }
+                refuse_invalid(stated, "DV_CODED_TEXT", self.path)?;
+                Ok(code)
+            }
             None => Ok(code),
         }
     }
@@ -126,11 +133,43 @@ impl Coded {
         kept.then(|| stated.to_owned())
     }
 
-    /// The `DV_CODED_TEXT` of `code`: with the `text` kept beside it, else openEHR's
-    /// English rubric.
-    pub(crate) fn served(self, code: &str, text: Option<&str>) -> DvCodedText {
-        let rubric = || openehr().rubric(self.group, code, "en").unwrap_or(code);
-        openehr_coded_text(code, text.unwrap_or_else(rubric).to_owned())
+    /// What to keep of `stated` beside `code`: its text ([`Self::text`]), and the
+    /// whole of it where it says more than a code and a text. `None` where
+    /// [`Self::served`] gives it back from the code alone.
+    pub(crate) fn stated(self, code: &str, stated: &DvCodedText) -> Option<Stated> {
+        let whole = says_more(stated).then(|| {
+            let mut whole = stated.clone();
+            code.clone_into(&mut whole.defining_code.code_string);
+            if whole.value.is_empty() {
+                self.rubric(code).clone_into(&mut whole.value);
+            }
+            Box::new(whole)
+        });
+        let text = self.text(code, &stated.value);
+        (text.is_some() || whole.is_some()).then_some(Stated { text, whole })
+    }
+
+    /// `stated` as [`Self::stated`] keeps it beside `code`.
+    pub(crate) fn kept(self, code: &str, stated: Stated) -> Option<Stated> {
+        let text = stated.text.and_then(|text| self.text(code, &text));
+        let whole = stated.whole;
+        (text.is_some() || whole.is_some()).then_some(Stated { text, whole })
+    }
+
+    /// The `DV_CODED_TEXT` of `code`: as it was `stated` where that says more than a
+    /// code and a text, else with the text kept beside it or openEHR's English
+    /// rubric.
+    pub(crate) fn served(self, code: &str, stated: Option<&Stated>) -> DvCodedText {
+        if let Some(whole) = stated.and_then(|stated| stated.whole.as_deref()) {
+            return whole.clone();
+        }
+        let text = stated.and_then(|stated| stated.text.as_deref());
+        openehr_coded_text(code, text.unwrap_or_else(|| self.rubric(code)).to_owned())
+    }
+
+    /// openEHR's English rubric of `code`.
+    fn rubric(self, code: &str) -> &str {
+        openehr().rubric(self.group, code, "en").unwrap_or(code)
     }
 
     /// `code`, once it is a code of the group.
@@ -158,11 +197,84 @@ impl Coded {
     }
 }
 
+/// What the wrapped original states beside the `code` of its lifecycle state: every
+/// attribute of it, as RM common master06 §Copying keeps a received version.
+///
+/// # Errors
+/// [`ServiceError::precondition`] when it is not a canonical `DV_CODED_TEXT`, or holds
+/// a character no version can hold ([`unwritable`]).
+pub(crate) fn received_state(ov: &Value, code: &str) -> Result<Option<Stated>, ServiceError> {
+    let Some(stated) = ov.get("lifecycle_state") else {
+        return Ok(None);
+    };
+    if stated.get("defining_code").is_none() {
+        let text = stated.get("value").and_then(Value::as_str);
+        return Ok(
+            text.and_then(|text| LIFECYCLE_STATE.kept(code, Stated::of_text(text.to_owned())))
+        );
+    }
+    let stated = openehr_its::json::from_canonical_value::<DvCodedText>(stated).map_err(|e| {
+        ServiceError::precondition(format!(
+            "imported ORIGINAL_VERSION.lifecycle_state is not a canonical DV_CODED_TEXT \
+             (RM common original_version.adoc §Attributes): {e}"
+        ))
+    })?;
+    if let Some(why) = unwritable(&stated) {
+        return Err(ServiceError::precondition(format!(
+            "imported ORIGINAL_VERSION.lifecycle_state {why}"
+        )));
+    }
+    Ok(LIFECYCLE_STATE.stated(code, &stated))
+}
+
+/// Why a version cannot hold `stated`: one of its strings has a character that
+/// XML 1.0 §2.2 does not write, NUL among them, which PostgreSQL does not store
+/// either (PostgreSQL 18 §8.14). `None` where it can.
+///
+/// No openEHR spec says which characters are the "legal characters" of `DV_TEXT`:
+/// our own design.
+pub(crate) fn unwritable(stated: &DvCodedText) -> Option<String> {
+    fn below(at: &mut Vec<String>, value: &Value) -> bool {
+        match value {
+            Value::String(text) => text.chars().any(|c| {
+                matches!(c, '\u{fffe}' | '\u{ffff}') || c < ' ' && !matches!(c, '\t' | '\n' | '\r')
+            }),
+            Value::Array(items) => items.iter().enumerate().any(|(index, item)| {
+                at.push(index.to_string());
+                below(at, item) || at.pop().is_none()
+            }),
+            Value::Object(members) => members.iter().any(|(name, member)| {
+                at.push(name.clone());
+                below(at, member) || at.pop().is_none()
+            }),
+            Value::Null | Value::Bool(_) | Value::Number(_) => false,
+        }
+    }
+    let mut at = Vec::new();
+    below(&mut at, &openehr_its::json::to_canonical_value(stated)).then(|| {
+        format!(
+            "holds a character in {} that no XML 1.0 document can carry",
+            at.join("/")
+        )
+    })
+}
+
+/// Whether `stated` says more than an openEHR code and a text.
+fn says_more(stated: &DvCodedText) -> bool {
+    stated.hyperlink.is_some()
+        || stated.formatting.is_some()
+        || stated.mappings.is_some()
+        || stated.language.is_some()
+        || stated.encoding.is_some()
+        || stated.defining_code.preferred_term.is_some()
+        || stated.defining_code.terminology_id.value != OPENEHR
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use openehr_base::containers::NonEmptyVec;
-    use openehr_rm::prelude::TermMapping;
+    use openehr_rm::prelude::{DvUri, DvUriData, TermMapping};
 
     fn refused(coded: Coded, stated: &DvCodedText) -> bool {
         matches!(
@@ -185,9 +297,11 @@ mod tests {
     #[test]
     fn a_text_is_kept_where_it_is_not_the_english_rubric() {
         for stated in ["aanmaak", "criação", "Creation", " creation"] {
-            let kept = CHANGE_TYPE.text("249", stated);
-            assert_eq!(kept.as_deref(), Some(stated));
-            assert_eq!(CHANGE_TYPE.served("249", kept.as_deref()).value, stated);
+            let kept = CHANGE_TYPE.stated("249", &openehr_coded_text("249", stated.to_owned()));
+            let kept = kept.expect("a text of its own");
+            assert_eq!(kept.text.as_deref(), Some(stated));
+            assert_eq!(kept.whole, None);
+            assert_eq!(CHANGE_TYPE.served("249", Some(&kept)).value, stated);
         }
         for (coded, code, stated) in [
             (CHANGE_TYPE, "249", "creation"),
@@ -273,6 +387,57 @@ mod tests {
         }
     }
 
+    /// A `DV_CODED_TEXT` with one attribute more than a code and a text, each.
+    fn saying_more() -> Vec<DvCodedText> {
+        let plain = openehr_coded_text("249", "aanmaak".to_owned());
+        let code = |terminology: &str, code: &str| {
+            let mut of = plain.defining_code.clone();
+            terminology.clone_into(&mut of.terminology_id.value);
+            code.clone_into(&mut of.code_string);
+            of
+        };
+        let with = |set: &dyn Fn(&mut DvCodedText)| {
+            let mut stated = plain.clone();
+            set(&mut stated);
+            stated
+        };
+        vec![
+            with(&|s| s.language = Some(Box::new(code("ISO_639-1", "nl")))),
+            with(&|s| s.encoding = Some(Box::new(code("IANA_character-sets", "UTF-8")))),
+            with(&|s| s.formatting = Some("plain".to_owned())),
+            with(&|s| {
+                s.hyperlink = Some(DvUri::DvUri(DvUriData {
+                    value: "https://example.org/249".to_owned(),
+                }));
+            }),
+            with(&|s| {
+                s.mappings = Some(NonEmptyVec::of(TermMapping {
+                    r#match: '=',
+                    purpose: None,
+                    target: code("SNOMED-CT", "0"),
+                }));
+            }),
+            with(&|s| s.defining_code.preferred_term = Some("creation".to_owned())),
+            with(&|s| "openehr(3.1.0)".clone_into(&mut s.defining_code.terminology_id.value)),
+        ]
+    }
+
+    #[test]
+    fn every_attribute_beside_the_text_is_kept_and_served() {
+        for stated in saying_more() {
+            assert_eq!(CHANGE_TYPE.code(&stated).expect("admitted"), "249");
+            let kept = CHANGE_TYPE.stated("249", &stated).expect("kept");
+            assert_eq!(kept.text.as_deref(), Some("aanmaak"));
+            assert_eq!(CHANGE_TYPE.served("249", Some(&kept)), stated);
+            let columns = Stated::columns(Some(&kept)).expect("two columns");
+            let [text, whole] = columns.as_slice() else {
+                panic!("{columns:?}")
+            };
+            let read = Stated::of_columns(text.clone(), whole.as_deref()).expect("it reads");
+            assert_eq!(read, Some(kept));
+        }
+    }
+
     #[test]
     fn an_empty_text_beside_a_code_is_refused() {
         for (coded, code) in [(CHANGE_TYPE, "249"), (LIFECYCLE_STATE, "532")] {
@@ -281,13 +446,48 @@ mod tests {
     }
 
     #[test]
-    fn a_mapped_code_is_refused() {
-        let mut stated = openehr_coded_text("249", "creation".to_owned());
-        stated.mappings = Some(NonEmptyVec::of(TermMapping {
-            r#match: '=',
-            purpose: None,
-            target: stated.defining_code.clone(),
-        }));
-        assert!(refused(CHANGE_TYPE, &stated));
+    fn a_character_no_version_can_hold_is_refused_wherever_it_stands() {
+        for character in ['\0', '\u{1}', '\u{b}', '\u{fffe}'] {
+            let bad = format!("a{character}b");
+            let mut preferred = openehr_coded_text("249", "aanmaak".to_owned());
+            preferred.defining_code.preferred_term = Some(bad.clone());
+            let mut target = openehr_coded_text("249", "aanmaak".to_owned());
+            let mut code = target.defining_code.clone();
+            code.code_string.clone_from(&bad);
+            target.mappings = Some(NonEmptyVec::of(TermMapping {
+                r#match: '=',
+                purpose: None,
+                target: code,
+            }));
+            for (stated, named) in [
+                (preferred, "defining_code/preferred_term"),
+                (target, "mappings/0/target/code_string"),
+            ] {
+                assert!(refused(CHANGE_TYPE, &stated), "{character:?} in {named}");
+                let why = unwritable(&stated).expect("a refusal");
+                assert!(why.contains(named), "{why}");
+            }
+        }
+        let mut lines = openehr_coded_text("249", "aanmaak".to_owned());
+        lines.defining_code.preferred_term = Some("one\ttwo\r\nthree".to_owned());
+        assert_eq!(CHANGE_TYPE.code(&lines).expect("admitted"), "249");
+    }
+
+    #[test]
+    fn an_attribute_that_breaks_its_invariant_is_refused() {
+        let mut stated = openehr_coded_text("249", "aanmaak".to_owned());
+        stated.formatting = Some(String::new());
+        assert!(matches!(
+            CHANGE_TYPE.code(&stated),
+            Err(ServiceError::Unprocessable { .. })
+        ));
+        let mut stated = saying_more().remove(0);
+        if let Some(language) = &mut stated.language {
+            "no such language".clone_into(&mut language.code_string);
+        }
+        assert!(matches!(
+            CHANGE_TYPE.code(&stated),
+            Err(ServiceError::Unprocessable { .. })
+        ));
     }
 }

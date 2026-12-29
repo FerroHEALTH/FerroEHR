@@ -42,8 +42,8 @@ Do these in this order, some days ahead where you can. The first three are about
 4. **If you import into existing records,** read in [Upgrades](https://ferroehr.eu/docs/dev/upgrades.html) what is refused now, and the way out of each. Your settings and rules hold for an import as for any other change (#8599).
 5. **Remove `legal_purposes` from `[authz.party_binding.patient]`.** The server does not start on it (#8421). `ferroehr config check` of the new image finds it.
 6. **With the Helm chart: plan the move to four database logins,** unless you run on `values-production.yaml` already. A values file with one Secret is refused. [The page](https://ferroehr.eu/docs/dev/installation/kubernetes.html#move-a-store-that-ran-on-one-login) has the steps; try them on a copy of your database first, and do not run them while the old server still serves (#8373).
-7. **With FerroBRIDGE from the chart:** give it the right to delete (#8568).
-   Read "Before you upgrade" on [its release page](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.47) too. One step there has to be done while the old one still runs (#8580).
+7. **With FerroBRIDGE:** give it the right to change and to delete (#8568), and move it to 0.0.48 together with FerroEHR (#8682).
+   Read "The upgrade, in one order" on [its release page](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.48) too. Three things there have to be done while the old one still runs. Up to 0.0.47 it answers `503` on FHIR `Patient` beside this release, where `annex-x` is in `[mappings] shipped` and `[cdr] demographic = true` is set. 0.0.48 does not (#8658).
 
 ### While you upgrade
 

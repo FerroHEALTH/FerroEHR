@@ -179,10 +179,12 @@ impl ReadySet<'_> {
         self.prepared.iter().map(|(ready, _, _)| &ready.committed)
     }
 
-    /// Whether a member writes rows after the statement, which a transaction
-    /// then holds with it.
+    /// Whether a member or an audit writes rows after the statement, which a
+    /// transaction then holds with it.
     pub(crate) fn needs_transaction(&self, ctx: &SigningCtx<'_>) -> bool {
         ctx.access_delay.is_some()
+            || self.set.audit.states_whole()
+            || self.audits.iter().any(AuditInput::states_whole)
             || self
                 .prepared
                 .iter()

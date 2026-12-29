@@ -9,6 +9,7 @@ use crate::config::profile::SpecProfile;
 use crate::ids::VoId;
 use crate::privacy::PrivacyPolicy;
 use crate::privacy::config::PrivacyConfig;
+use crate::storage::version_repo::stated::Stated;
 use crate::versioning::Kind;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::change::stamp_uid_value;
@@ -123,7 +124,7 @@ fn audit() -> AuditInput {
     AuditInput {
         system_id: "cdr.example".to_owned(),
         change_type: "249".to_owned(),
-        change_type_text: Some("aanmaak".to_owned()),
+        change_type_text: Some(Stated::of_text("aanmaak".to_owned())),
         description: Some(
             crate::versioning::audit::decode_description(&json!({
                 "_type": "DV_CODED_TEXT",

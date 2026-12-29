@@ -34,7 +34,7 @@ use crate::representation_http::{
 };
 
 /// A `PERSON` no EHR names.
-const NOBODY: &str = "9c3d4e5f-6a7b-4c8d-8e9f-1a2b3c4d5e6f";
+pub(crate) const NOBODY: &str = "9c3d4e5f-6a7b-4c8d-8e9f-1a2b3c4d5e6f";
 
 /// The `PERSON` the EHR of [`launched`] is about.
 const LAUNCHED: &str = "2e4f6a8b-1c3d-4e5f-8a9b-0c1d2e3f4a5b";
@@ -153,7 +153,7 @@ async fn post(
 }
 
 /// A cohort of the one subject `person`.
-fn cohort(person: &str) -> Value {
+pub(crate) fn cohort(person: &str) -> Value {
     json!({
         "q": "SELECT e/ehr_id/value FROM EHR e",
         "subjects": [{ "id": person, "namespace": "demographic" }],
@@ -162,7 +162,7 @@ fn cohort(person: &str) -> Value {
 }
 
 /// An `EXTRACT_SPEC` whose manifest names each of `subjects` by its id alone.
-fn manifest(subjects: &[&str]) -> Value {
+pub(crate) fn manifest(subjects: &[&str]) -> Value {
     let entities: Vec<Value> = subjects
         .iter()
         .map(|id| {

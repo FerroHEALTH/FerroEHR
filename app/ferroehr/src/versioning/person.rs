@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! The two rules a commit by the record's person meets (EHDS Art. 5).
+//! The rules a write by the record's person meets (EHDS Art. 5).
 //!
 //! Regulation (EU) 2025/327 Art. 5 lets a natural person or their
 //! representative insert information in their own EHR; it "shall be clearly
@@ -14,12 +14,14 @@
 //! refusals. No openEHR spec governs who may change what: our own design.
 
 use crate::versioning::body::Body;
+use openehr_base::prelude::ObjectVersionId;
 use sqlx::PgConnection;
 
 use crate::error::ServiceError;
 use crate::ids::VoId;
 use crate::versioning::Kind;
 use crate::versioning::change::Preceding;
+use crate::versioning::object_version_id::components;
 
 /// Refuses a COMPOSITION a person commits whose composer is someone else.
 ///
@@ -82,7 +84,7 @@ pub(super) async fn refuse_altering_others(
         let patient = crate::party_binding::protect::patient_person().map(|p| p.to_string());
         named.is_some() && named == patient
     } else {
-        matches!(committer.as_deref(), Some("PARTY_SELF" | "PARTY_RELATED"))
+        marks_the_person(committer.as_deref())
     };
     if inserted {
         return Ok(());
@@ -92,5 +94,49 @@ pub(super) async fn refuse_altering_others(
          alter data a health professional inserted (EHDS Art. 5)",
         preceding.tree,
         kind.as_str()
+    )))
+}
+
+/// Whether a committer of the `PARTY_PROXY` class `committer` is the record's
+/// person or their representative.
+fn marks_the_person(committer: Option<&str>) -> bool {
+    matches!(committer, Some("PARTY_SELF" | "PARTY_RELATED"))
+}
+
+/// Refuses a person's change to the item tags of a version the person did not
+/// insert: `version`, or the latest for the tags of the whole object.
+///
+/// An `ITEM_TAG` is information related to its target (EHDS Art. 5,
+/// `docs/law/eu/ehds/text.html`) and names no author (RM common
+/// `UML/classes/org.openehr.rm.common.item_tag.adoc`), so a person's beside it would
+/// not be "clearly distinguishable", and a `PUT` replaces the whole list. No openEHR spec governs who may tag what: our own design.
+///
+/// # Errors
+/// [`ServiceError::Restricted`] (`403`) when a person or their representative
+/// tags a version whose committer is neither; the storage error of the committer
+/// read, which runs for such a caller alone.
+pub(crate) async fn refuse_tagging_others(
+    pool: &sqlx::PgPool,
+    vo_id: VoId,
+    version: Option<&ObjectVersionId>,
+) -> Result<(), ServiceError> {
+    if !crate::versioning::committer::inserts_for_the_person() {
+        return Ok(());
+    }
+    let system = version.map(ObjectVersionId::creating_system_id_str);
+    let tree = match version {
+        Some(version) => components(version)?.1.columns(),
+        None => (0, 0, 0),
+    };
+    let mut conn = crate::db::acquire::acquire(pool).await?;
+    let committer =
+        crate::storage::version_repo::placement::committer_at(&mut conn, vo_id, system, tree)
+            .await?;
+    if marks_the_person(committer.as_deref()) {
+        return Ok(());
+    }
+    Err(ServiceError::not_permitted(format!(
+        "versioned object {vo_id} was not inserted by the person, who may not change the \
+         item tags of what a health professional inserted (EHDS Art. 5)"
     )))
 }

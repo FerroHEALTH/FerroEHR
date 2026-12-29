@@ -19,6 +19,18 @@ const RC16: i64 = 23;
 ///
 /// Without its door the store is the one a dump of the candidate restores.
 const ADDED_SINCE: &[&[&str]] = &[
+    &[
+        "DROP TRIGGER blob_ref_holds ON clinical.blob_ref",
+        "DROP FUNCTION clinical.blob_ref_holds(), clinical.collect_blobs(text[])",
+        "DROP TABLE clinical.blob_collected",
+    ],
+    &[
+        "DROP VIEW clinical.commit_audit",
+        "DROP FUNCTION clinical.commit_audit_change_type(uuid)",
+        "DROP TABLE clinical.commit_audit_stated",
+        "ALTER TABLE clinical.version DROP COLUMN lifecycle_state_stated",
+        "CREATE VIEW clinical.commit_audit AS SELECT f.id FROM clinical.commit_audit_facts f",
+    ],
     &["ALTER TABLE clinical.version DROP COLUMN stamp_unasked"],
     &[
         "ALTER TABLE clinical.ehr_deletion DROP COLUMN journaled",

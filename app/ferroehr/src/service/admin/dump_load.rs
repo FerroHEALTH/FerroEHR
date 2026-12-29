@@ -771,7 +771,7 @@ fn original_version_envelope(
         let commit_audit = AuditInput {
             system_id: audit.system_id.clone(),
             change_type: audit.change_type.clone(),
-            change_type_text: audit.change_type_text.clone(),
+            change_type_text: audit.stated()?,
             description: audit
                 .description
                 .as_ref()
@@ -803,6 +803,7 @@ fn original_version_envelope(
         .filter(|a| !a.at_committal)
         .map(|a| a.data.clone())
         .collect();
+    let lifecycle = v.stated()?;
     let mut ov = build_original_version(OriginalVersionParts {
         creating_system_id: &v.creating_system_id,
         vo_id: v.vo_id,
@@ -811,7 +812,7 @@ fn original_version_envelope(
         other_input_version_uids: &other_input_version_uids,
         contribution,
         commit_audit,
-        lifecycle_state: (&v.lifecycle_state, v.lifecycle_state_text.as_deref()),
+        lifecycle_state: (&v.lifecycle_state, lifecycle.as_ref()),
         data: &v.body,
         attestations: &at_committal,
         signature: signature.as_deref(),
@@ -1029,28 +1030,6 @@ fn refusals(violations: &[openehr_base::validate::InvariantViolation]) -> String
 /// # Errors
 /// The failure as a human-readable message; the caller records it in the
 /// record's [`DumpLoadFailReport`].
-fn resolve_version_documents(
-    archive: &mut ArchiveReader,
-    record: &mut EhrRecord,
-) -> Result<(), String> {
-    resolve_versions(archive, &mut record.versions)
-}
-
-/// [`resolve_version_documents`] for a demographic record.
-///
-/// # Errors
-/// As [`resolve_version_documents`].
-fn resolve_demographic_documents(
-    archive: &mut ArchiveReader,
-    record: &mut DemographicRecord,
-) -> Result<(), String> {
-    resolve_versions(archive, &mut record.versions)
-}
-
-/// The shared per-version resolution both record shapes use.
-///
-/// # Errors
-/// The failure as a human-readable message.
 fn resolve_versions(
     archive: &mut ArchiveReader,
     versions: &mut [VersionRecord],
@@ -1235,7 +1214,12 @@ impl FerroEhrService {
             for record in records {
                 let ehr_id = record.ehr.id;
                 let report = self
-                    .load_ehr_record(&mut archive, record, format, &parties)
+                    .load_ehr_record(
+                        (&mut archive, dir, &manifest.blobs),
+                        record,
+                        format,
+                        &parties,
+                    )
                     .await?;
                 if report.as_ref().is_none_or(|report| report.dump_status) {
                     self.emit_extract_audit(ehr_id, EventActionCode::Create, None)
@@ -1268,7 +1252,12 @@ impl FerroEhrService {
                 serde_json::from_slice(&bytes).map_err(|e| archive_refusal(dir, segment, e))?;
             for record in records {
                 if let Some(report) = self
-                    .load_demographic_record(&mut archive, record, format, &parties)
+                    .load_demographic_record(
+                        (&mut archive, dir, &manifest.blobs),
+                        record,
+                        format,
+                        &parties,
+                    )
                     .await?
                 {
                     reports.push(report);
@@ -1316,7 +1305,7 @@ impl FerroEhrService {
     /// The storage errors of the existence check and the load itself.
     async fn load_ehr_record(
         &self,
-        archive: &mut ArchiveReader,
+        (archive, dir, blobs): (&mut ArchiveReader, &Path, &[String]),
         mut record: EhrRecord,
         format: ExportFormat,
         archived: &BTreeSet<Uuid>,
@@ -1339,12 +1328,17 @@ impl FerroEhrService {
         // nothing (the same per-entity shape as a duplicate id),
         // instead of aborting the whole load.
         if format == ExportFormat::OpenehrCanonicalXml
-            && let Err(message) = resolve_version_documents(archive, &mut record)
+            && let Err(message) = resolve_versions(archive, &mut record.versions)
         {
             return report(format!(
                 "the archive's canonical-XML version payload is unreadable: {message}"
             ));
         }
+        #[cfg(not(feature = "multimedia"))]
+        let _: (&Path, &[String]) = (dir, blobs);
+        #[cfg(feature = "multimedia")]
+        self.import_blobs_named(archive, dir, blobs, &record.versions)
+            .await?;
         let named = references::named_parties(
             &self.grants.namespace(),
             &record.versions,
@@ -1550,6 +1544,7 @@ async fn load_versions(
             other_input_version_uids: v.other_input_version_uids.as_ref(),
             lifecycle_state: &v.lifecycle_state,
             lifecycle_state_text: v.lifecycle_state_text.as_deref(),
+            lifecycle_state_stated: v.lifecycle_state_stated.as_ref(),
             contribution_id: v.contribution_id,
             commit_audit_id: v.commit_audit_id,
             template_id: named_templates::named_template(v),

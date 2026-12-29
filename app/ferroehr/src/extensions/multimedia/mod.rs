@@ -12,6 +12,8 @@
 
 pub mod config;
 #[cfg(feature = "multimedia")]
+pub mod missing;
+#[cfg(feature = "multimedia")]
 pub mod sweep;
 
 #[cfg(feature = "multimedia")]

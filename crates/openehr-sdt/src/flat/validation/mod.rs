@@ -726,7 +726,11 @@ impl Validator {
     }
 
     /// Type conformance for the wrapper constraints the compactor hoisted away
-    /// (`ITEM_*`, `HISTORY`, single `EVENT`; master16 "Class not allowed").
+    /// (`ITEM_*`, `HISTORY`, single `EVENT`; master16 "Class not allowed"), and
+    /// the occurrences of a hoisted `EVENT` (AOM 1.4 `master04` §occurrences).
+    ///
+    /// NOTE: ADL 1.4 `master05-cadl.adoc` §Existence says "whether the whole container [...] is
+    /// mandatory or not", so an absent one is asked for none of its members.
     fn check_slots<'i, I: Instance<'i>>(
         &mut self,
         instance: I,
@@ -734,9 +738,17 @@ impl Validator {
         frame: &mut Frame<'i, I>,
     ) {
         for sg in &compiled.slots {
+            let attribute = sg.identity.attribute();
             for container in frame.containers(compiled, instance, sg.prefix) {
-                let members = Members::of(*container, sg.identity.attribute());
-                for node in sg.identity.select(&members) {
+                if !container.is_present(attribute) {
+                    continue;
+                }
+                let members = Members::of(*container, attribute);
+                let held = sg.identity.select(&members);
+                if let Some(bounds) = sg.occurrences {
+                    self.emit_occurrences(|| sg.path.as_str(), bounds, held.len());
+                }
+                for node in held {
                     let Some(it) = node.rm_type() else {
                         continue;
                     };
@@ -1784,6 +1796,7 @@ mod tests {
             path: "/content[at0001]/data[at0002]".to_owned(),
             rm_type: "ITEM_LIST".to_owned(),
             name: None,
+            occurrences: None,
         }];
         let wrong = json!({"_type": "EVALUATION", "archetype_node_id": "at0001",
             "data": {"_type": "ITEM_TREE", "archetype_node_id": "at0002", "items": []}});

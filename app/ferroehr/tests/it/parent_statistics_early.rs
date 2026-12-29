@@ -103,6 +103,32 @@ async fn a_growing_store_is_refreshed_at_each_mark() {
     }
 }
 
+/// The compositions after an import that registered more EHRs than the last mark are
+/// refreshed at the marks all the same, by a count of their own (#8471).
+#[tokio::test]
+async fn compositions_after_an_import_of_ehrs_are_refreshed_at_each_mark() {
+    let growth = Growth::new();
+    let last = GROWN_AT.last().copied().unwrap_or_default();
+    for _ in 0..=last {
+        growth.count();
+    }
+    assert!(futures::FutureExt::now_or_never(growth.grown()).is_some());
+    for mark in GROWN_AT {
+        while growth.compositions() + 1 < mark {
+            growth.count_composition();
+        }
+        assert!(
+            futures::FutureExt::now_or_never(growth.grown()).is_none(),
+            "no refresh is due before {mark} compositions"
+        );
+        growth.count_composition();
+        assert!(
+            futures::FutureExt::now_or_never(growth.grown()).is_some(),
+            "a refresh is due at {mark} compositions"
+        );
+    }
+}
+
 /// A store that starts empty has no parent statistics after the boot
 /// refresh, and has them after the next early refresh once it holds
 /// compositions.

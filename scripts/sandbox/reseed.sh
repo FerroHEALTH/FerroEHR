@@ -1115,18 +1115,12 @@ if [[ -n "$PROXY" ]]; then
       query_parameters: {ehr_id: $ehr}}' > "$WORK/q.json"
   code=$(REQ_AUTH="$PROXY:$PROXY_PASS" request "the representative's view of the access log" POST \
     "$BASE/query/aql?ehr_id=$patient_ehr" -H "$CT_JSON" --data-binary @"$WORK/q.json")
-  # NOTE: FerroEHR #8555, a Basic login of a representative holds no scope, so the server refuses
-  # this one view; the 403 is accepted until that is repaired, and no other refusal is.
-  if [[ "$code" == 403 ]] && grep -q 'the credential does not permit this request' "$BODY"; then
-    echo "==> the representative's view of the access log is refused for want of a scope (#8555)"
-  else
-    expect "the representative's view of the access log" "$code" 200
-    [[ "$(jq '.rows | length' "$BODY")" -gt 0 ]] || {
-      echo "::error::the subject view of EHR $patient_ehr's access log lists no entry" >&2
-      exit 1
-    }
-    echo "==> the subject view of a patient's access log lists $(jq '.rows | length' "$BODY") entries"
-  fi
+  expect "the representative's view of the access log" "$code" 200
+  [[ "$(jq '.rows | length' "$BODY")" -gt 0 ]] || {
+    echo "::error::the subject view of EHR $patient_ehr's access log lists no entry" >&2
+    exit 1
+  }
+  echo "==> the subject view of a patient's access log lists $(jq '.rows | length' "$BODY") entries"
 fi
 
 min_review=$(mf '.world.logs.min_review_ehrs')

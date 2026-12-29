@@ -36,7 +36,7 @@ const REQUESTS: i64 = 5;
 /// outside a connection's session setup, and the rows they returned or
 /// changed.
 #[derive(Clone, Default)]
-struct Sent(Arc<AtomicU64>, Arc<AtomicU64>);
+pub(super) struct Sent(Arc<AtomicU64>, Arc<AtomicU64>);
 
 /// The rows one `sqlx::query` event reports, returned and changed.
 #[derive(Default)]
@@ -75,7 +75,7 @@ where
 
 impl Sent {
     /// The statements and the rows counted so far.
-    fn now(&self) -> (u64, u64) {
+    pub(super) fn now(&self) -> (u64, u64) {
         (
             self.0.load(Ordering::Relaxed),
             self.1.load(Ordering::Relaxed),

@@ -21,6 +21,7 @@ use super::{
 use crate::error::ServiceError;
 use crate::ids::{AllocatedVoId, EhrId, VoId};
 use crate::storage::render::index::Rendered;
+use crate::storage::version_repo::stated::Stated;
 use crate::telemetry::stage::{self, Stage};
 use crate::versioning::body::Body;
 use crate::versioning::coded::LIFECYCLE_STATE;
@@ -43,7 +44,7 @@ pub(super) async fn resolve_delete(
     vo_id: VoId,
     kind: Kind,
     expected: Option<Expected>,
-    (signature, lifecycle_text): (Option<String>, Option<String>),
+    (signature, lifecycle_text): (Option<String>, Option<Stated>),
     attestations: Vec<attestation::AttestationInput>,
     other_input_version_uids: Vec<String>,
 ) -> Result<ResolvedWrite, ServiceError> {
@@ -72,7 +73,7 @@ pub(super) async fn resolve_delete(
         tree: next.tree,
         lifecycle: lifecycle::state::DELETED.to_owned(),
         lifecycle_text: lifecycle_text
-            .and_then(|text| LIFECYCLE_STATE.text(lifecycle::state::DELETED, &text)),
+            .and_then(|text| LIFECYCLE_STATE.kept(lifecycle::state::DELETED, text)),
         preceding_uid: Some(next.preceding_uid),
         other_input_version_uids,
         template_id: None,
@@ -112,7 +113,7 @@ pub(super) struct Content {
     pub(super) kind: Kind,
     pub(super) body: Body,
     pub(super) lifecycle_state: Option<String>,
-    pub(super) lifecycle_text: Option<String>,
+    pub(super) lifecycle_text: Option<Stated>,
     pub(super) template_id: Option<String>,
     pub(super) signature: Option<String>,
     pub(super) attestations: Vec<attestation::AttestationInput>,
@@ -151,7 +152,7 @@ struct Placed {
     ehr_id: Option<EhrId>,
     ordinal: i32,
     tree: TreeId,
-    lifecycle: (String, Option<String>),
+    lifecycle: (String, Option<Stated>),
     preceding_uid: Option<String>,
     shared_from: Option<i32>,
     preceding: Option<Box<super::Preceding>>,
@@ -234,8 +235,8 @@ pub(crate) fn canonical_text_and_digest(
 fn content_lifecycle(
     ctx: &SigningCtx<'_>,
     body: &Body,
-    (stated, text): (Option<String>, Option<String>),
-) -> Result<(String, Option<String>), ServiceError> {
+    (stated, text): (Option<String>, Option<Stated>),
+) -> Result<(String, Option<Stated>), ServiceError> {
     #[cfg(feature = "multimedia")]
     if let Some(engine) = ctx.multimedia {
         match body {
@@ -251,7 +252,7 @@ fn content_lifecycle(
     let _ = (ctx, body);
     let lifecycle = resolve_lifecycle(stated)?;
     reject_deleted_with_data(&lifecycle)?;
-    let text = text.and_then(|text| LIFECYCLE_STATE.text(&lifecycle, &text));
+    let text = text.and_then(|text| LIFECYCLE_STATE.kept(&lifecycle, text));
     Ok((lifecycle, text))
 }
 

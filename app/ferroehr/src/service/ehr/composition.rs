@@ -693,7 +693,7 @@ impl FerroEhrService {
                 Ok(Write::new(
                     Some(ehr_id),
                     Change::delete(vo_id, Kind::Composition, None)
-                        .stated(request.lifecycle_text.as_deref()),
+                        .stated(request.lifecycle_text.as_ref()),
                     audit,
                 )
                 .guarded(guard_of(&gate, target.head))
