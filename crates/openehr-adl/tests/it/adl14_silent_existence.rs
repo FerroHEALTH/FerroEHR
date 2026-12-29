@@ -5,10 +5,10 @@
 //! pack, which holds each archetype as ADL 1.4 and as AM 1.4 XML.
 //!
 //! `ADL1.4/master05-cadl.adoc` §Existence gives `{1..1}` as the default. The AM
-//! 1.4 XML has to state every existence (`Archetype.xsd` `C_ATTRIBUTE`), and it
-//! writes the reference model's, which a commit against an operational template
-//! is held to as well. `openehr-adl` states nothing, so an ADL 2 reader takes
-//! the reference model's too.
+//! 1.4 XML has to state every existence (`Archetype.xsd` `C_ATTRIBUTE`), and for a
+//! silence on an attribute the reference model makes optional it writes `0..1`,
+//! as the operational templates made of the archetypes do. `openehr-adl` states
+//! nothing, so an ADL 2 reader takes the reference model's too.
 
 #![allow(
     clippy::panic,
@@ -117,10 +117,10 @@ fn read(path: &Path) -> String {
 }
 
 #[test]
-fn a_silent_existence_is_the_reference_models_in_every_published_archetype() {
+fn no_silence_on_an_optional_attribute_is_published_as_mandatory() {
     let (mut archetypes, mut silent_on_optional, mut compared) = (0, 0, 0);
     let mut by_attribute: BTreeMap<String, usize> = BTreeMap::new();
-    let mut differing = Vec::new();
+    let mut as_mandatory = Vec::new();
     for (adl, xml) in pack() {
         // What the parser or the XML codec refuses is pinned by the pack's own gates.
         let Ok(archetype) = parse_artefact(&read(&adl), Dialect::Adl14) else {
@@ -145,8 +145,8 @@ fn a_silent_existence_is_the_reference_models_in_every_published_archetype() {
                 continue;
             };
             compared += 1;
-            if (*least >= 1) != declared.is_mandatory {
-                differing.push(attribute);
+            if *least >= 1 && !declared.is_mandatory {
+                as_mandatory.push(format!("{path} in {}", adl.display()));
             }
         }
         silent_on_optional += usize::from(!names.is_empty());
@@ -156,20 +156,16 @@ fn a_silent_existence_is_the_reference_models_in_every_published_archetype() {
     }
     println!(
         "{archetypes} archetypes, {silent_on_optional} silent on an attribute the reference \
-         model makes optional, {compared} silences compared, {} published otherwise",
-        differing.len()
+         model makes optional, {compared} silences compared, {} published as mandatory",
+        as_mandatory.len()
     );
     for (name, count) in &by_attribute {
         println!("  {name}: {count}");
     }
-    let mut others: BTreeMap<String, usize> = BTreeMap::new();
-    for name in differing {
-        *others.entry(name).or_default() += 1;
-    }
     assert!(archetypes > 1200, "{archetypes} archetypes");
     assert!(silent_on_optional > 1000, "{silent_on_optional} silent");
     assert!(compared > 10_000, "{compared} compared");
-    assert_eq!(others, BTreeMap::new(), "published otherwise");
+    assert_eq!(as_mandatory, Vec::<String>::new());
 }
 
 /// The conversion to ADL 2 leaves a silence a silence, as an archetype held

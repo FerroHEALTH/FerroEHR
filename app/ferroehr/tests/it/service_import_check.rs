@@ -316,11 +316,15 @@ async fn an_order_in_words_alone_passes_the_check_and_one_without_its_service_do
     let xml = std::fs::read_to_string(&path).expect("the vendored template");
     let opt = openehr_its::opt14::from_xml(&xml).expect("it parses");
     let wt = openehr_sdt::flat::webtemplate::builder::build_web_template(&opt).expect("it builds");
-    let order = openehr_sdt::flat::example::example_composition(
+    let mut order = openehr_sdt::flat::example::example_composition(
         &wt,
         openehr_sdt::flat::example::DetailLevel::Complete,
     )
     .expect("the example builds");
+    // The example names the referral's annotations with a plain text, which the
+    // template refuses; the whole `other_context` is optional.
+    let context = order["context"].as_object_mut().expect("a context");
+    context.remove("other_context");
     let mut in_words = order.clone();
     in_words["content"][0]
         .as_object_mut()

@@ -152,7 +152,11 @@ async fn assert_every_door(order: &Order) {
     let (status, _h, text) = send(&app, upload).await;
     assert_eq!(status, StatusCode::CREATED, "{text}");
 
-    let whole = example_composition(&wt, DetailLevel::Complete).expect("the example builds");
+    let mut whole = example_composition(&wt, DetailLevel::Complete).expect("the example builds");
+    // The example names the referral's annotations with a plain text, which the
+    // template refuses; the whole `other_context` is optional.
+    let context = whole["context"].as_object_mut().expect("a context");
+    context.remove("other_context");
     let absent = |description: &mut Value| {
         let own = description.as_object_mut().expect("a description");
         own.remove("items").expect("the example has items");
