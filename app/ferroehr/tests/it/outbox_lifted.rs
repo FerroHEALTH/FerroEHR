@@ -513,6 +513,13 @@ async fn a_lift_and_a_prune_read_no_more_as_the_feed_grows() {
         .execute(&pool)
         .await
         .expect("the statistics are those of the feed");
+    sqlx::query("CREATE EXTENSION IF NOT EXISTS pg_stat_statements")
+        .execute(&pool)
+        .await
+        .expect("pg_stat_statements: the server loads it (shared_preload_libraries)");
+    let evicted = testkit::statements::statement_window(&pool)
+        .await
+        .expect("the server counts every statement");
 
     lift(&svc, ehr, None).await;
     assert_eq!(
@@ -531,4 +538,7 @@ async fn a_lift_and_a_prune_read_no_more_as_the_feed_grows() {
             "{like}: {calls} calls read {pages} pages beside {OTHERS} events, over {FEW_PAGES} each"
         );
     }
+    testkit::statements::assert_statements_kept(&pool, evicted)
+        .await
+        .expect("no statement was evicted from the count");
 }
