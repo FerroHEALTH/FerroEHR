@@ -66,9 +66,7 @@ pub async fn run(cli: Cli) -> Result<ExitCode, Failure> {
 fn failure(error: anyhow::Error) -> Failure {
     let refused = error.chain().any(refuses_configuration);
     let blocked = error.chain().any(blocked_migration);
-    let missing = error
-        .chain()
-        .any(|cause| cause.is::<crate::db_cmd::MissingImages>());
+    let missing = error.chain().any(images_missing);
     let failure = Failure::boxed(error);
     if refused {
         failure.with_code(EXIT_CONFIG)
@@ -98,6 +96,11 @@ fn blocked_migration(cause: &(dyn Error + 'static)) -> bool {
         cause.downcast_ref(),
         Some(ferroehr::db::DbError::MigrationBlocked { .. })
     )
+}
+
+/// Whether `cause` says that a sweep found versions whose image is gone.
+fn images_missing(cause: &(dyn Error + 'static)) -> bool {
+    cause.is::<crate::db_cmd::MissingImages>()
 }
 
 #[cfg(test)]

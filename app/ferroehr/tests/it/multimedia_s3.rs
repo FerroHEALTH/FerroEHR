@@ -662,7 +662,12 @@ async fn a_photo_deleted_beside_a_commit(deleter: Deleter) {
     };
 
     // The commit is past its upload and stands at the row of its EHR.
-    let mut held = pool.begin().await.expect("a transaction");
+    let mut conn = ferroehr::db::acquire::acquire(&pool)
+        .await
+        .expect("a connection");
+    let mut held = sqlx::Connection::begin(&mut *conn)
+        .await
+        .expect("a transaction");
     sqlx::query("SELECT 1 FROM clinical.ehr WHERE id = $1 FOR UPDATE")
         .bind(other)
         .execute(&mut *held)
@@ -681,7 +686,8 @@ async fn a_photo_deleted_beside_a_commit(deleter: Deleter) {
             }
             Deleter::Sweep => {
                 let sweep = Sweep::new(sw.engine().store().clone(), &pools, Duration::ZERO);
-                assert_eq!(sweep.run().await.expect("the sweep").deleted, 1);
+                let swept = sweep.run().await.expect("the sweep").deleted;
+                assert_eq!(swept, 1, "nobody names the photo");
             }
         }
         let there = sw.engine().store().exists(&key).await;
@@ -698,8 +704,9 @@ async fn a_photo_deleted_beside_a_commit(deleter: Deleter) {
     send().await.expect("sent again it is stored");
     let stored = svc.ehr_object(other, EhrObject::Status, None).await;
     let body = stored.map(|r| r.body).expect("the status");
-    assert_eq!(blob_key(&body), key);
-    assert_eq!(1400, stored_bytes(sw.engine().store(), &key).await.len());
+    assert_eq!(blob_key(&body), key, "the version names the photo");
+    let bytes = stored_bytes(sw.engine().store(), &key).await;
+    assert_eq!(1400, bytes.len(), "the photo is there");
 }
 
 #[tokio::test]
@@ -732,7 +739,12 @@ async fn a_photo_a_commit_named_first_outlives_the_erasure_of_its_other_owner() 
     let other = crate::fixtures::create_ehr(&svc).await;
     let key = BlobKey::of(&[0x42u8; 1500]);
 
-    let mut commit = pool.begin().await.expect("a transaction");
+    let mut conn = ferroehr::db::acquire::acquire(&pool)
+        .await
+        .expect("a connection");
+    let mut commit = sqlx::Connection::begin(&mut *conn)
+        .await
+        .expect("a transaction");
     sqlx::query(
         "INSERT INTO clinical.blob_ref (vo_id, sys_version, uri) \
          SELECT vo_id, sys_version, $2 FROM clinical.version \
