@@ -96,6 +96,11 @@ impl Planned {
         self.0.len()
     }
 
+    /// The key of each blob left to upload.
+    pub fn keys(&self) -> impl Iterator<Item = BlobKey> {
+        self.0.iter().map(|pending| pending.key)
+    }
+
     /// Whether no blob is left to upload.
     #[must_use]
     pub fn is_empty(&self) -> bool {

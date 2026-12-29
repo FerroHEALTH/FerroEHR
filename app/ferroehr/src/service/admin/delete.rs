@@ -22,12 +22,20 @@
     )
 )]
 
+#[cfg(feature = "multimedia")]
+use ferroehr_ext::multimedia::blob::BlobKey;
 use sqlx::PgConnection;
+#[cfg(feature = "multimedia")]
+use tracing::Instrument as _;
 
 use crate::error::ServiceError;
 use crate::error::refusal::{Clash, Missing, Refusal};
+#[cfg(feature = "multimedia")]
+use crate::extensions::multimedia::sweep;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
+#[cfg(feature = "multimedia")]
+use crate::storage::blob_ref;
 use crate::storage::error::StorageError;
 use crate::storage::{erasure, template_repo, version_repo};
 use crate::system_log::event::EventActionCode;
@@ -159,6 +167,7 @@ impl FerroEhrService {
             ));
         }
         self.commit_act_recorded(tx, Vec::new()).await?;
+        drop(conn);
 
         // The EHR and its versions are gone; GC any blob this EHR referenced
         // that no *surviving* version still references (content-addressed dedup
@@ -207,6 +216,7 @@ impl FerroEhrService {
                 })
                 .collect();
             self.commit_act_recorded(tx, records).await?;
+            drop(conn);
             #[expect(
                 clippy::as_conversions,
                 reason = "the removed-row count widens exactly: usize is at most 64 bits \
@@ -221,8 +231,8 @@ impl FerroEhrService {
 
     /// Erase `ehr_ids` on `tx`, record the ones that existed in the deletion
     /// register under the request's id, and return them with the URIs of the
-    /// externalized blobs their versions referenced, read once no commit on them is
-    /// under way.
+    /// blobs of this store their versions referenced, read once no commit on them is
+    /// under way and written as wanted.
     ///
     /// # Errors
     /// [`ServiceError::Conflict`] naming what holds the EHR back, and
@@ -247,6 +257,8 @@ impl FerroEhrService {
         erasure::delete_commit_audits(&mut *tx, &commit_audit_ids)
             .await
             .map_err(held_back)?;
+        #[cfg(feature = "multimedia")]
+        let blobs = self.want_blobs(&mut *tx, &blobs).await?;
         self.write_erase_tombstones(tx, &removed).await?;
         Ok((removed, blobs))
     }
@@ -300,48 +312,69 @@ impl FerroEhrService {
         Ok(erasure::object_blob_uris(tx, vo_ids).await?)
     }
 
-    /// Delete each candidate blob no surviving version still references.
+    /// Those of `candidates` this store minted, which `tx` writes as wanted: once it
+    /// is committed they go, by [`Self::gc_unreferenced_blobs`] or a later round.
     ///
-    /// A blob is content-addressed and may be shared by several versions and by
-    /// both pseudonymisation domains, so both domains are asked.
+    /// A URI another store minted names someone else's bytes, which stay. Our own
+    /// extension: no openEHR spec governs multimedia offload.
     ///
-    /// A blob-store failure is logged, not fatal: the delete has committed, and
-    /// an orphaned blob is a storage cost rather than a correctness problem. A
-    /// failed reference read keeps every candidate, so the collector never
-    /// deletes on incomplete information.
-    ///
-    /// Our own extension — no openEHR spec governs multimedia offload.
+    /// # Errors
+    /// [`ServiceError::Storage`] when the write fails.
     #[cfg(feature = "multimedia")]
-    async fn gc_unreferenced_blobs(&self, candidates: Vec<String>) {
+    async fn want_blobs(
+        &self,
+        tx: &mut PgConnection,
+        candidates: &[String],
+    ) -> Result<Vec<String>, ServiceError> {
+        let Some(engine) = &self.multimedia else {
+            return Ok(Vec::new());
+        };
+        let store = engine.store();
+        let uris: Vec<String> = candidates
+            .iter()
+            .filter(|uri| store.key_from_uri(uri).is_some())
+            .cloned()
+            .collect();
+        blob_ref::want(tx, &uris).await?;
+        Ok(uris)
+    }
+
+    /// Deletes the blob of each of `uris` no surviving version of either domain references.
+    ///
+    /// A task of its own does it, which goes on when the request is cut. A failure is
+    /// logged and not fatal: the erasure is committed, and the blobs stay wanted until
+    /// a later round has them. Our own extension: no openEHR spec governs multimedia
+    /// offload.
+    #[cfg(feature = "multimedia")]
+    async fn gc_unreferenced_blobs(&self, uris: Vec<String>) {
         let Some(engine) = &self.multimedia else {
             return;
         };
-        if candidates.is_empty() {
+        let store = engine.store().clone();
+        let keys: Vec<BlobKey> = uris
+            .iter()
+            .filter_map(|uri| store.key_from_uri(uri))
+            .collect();
+        if keys.is_empty() {
             return;
         }
-        let mut still_referenced: Vec<String> = Vec::new();
-        for domain in [&self.pool, &self.demographic_pool] {
-            match erasure::referenced_blob_uris(domain, &candidates).await {
-                Ok(rows) => still_referenced.extend(rows),
-                Err(e) => {
-                    tracing::warn!(error = %e, "multimedia blob GC reference read failed; keeping all candidates");
-                    return;
-                }
+        let (clinical, party) = (self.pool.clone(), self.demographic_pool.clone());
+        let collection = async move {
+            if let Err(error) = sweep::delete_unreferenced(&store, (&clinical, &party), &keys).await
+            {
+                tracing::warn!(
+                    error = %crate::error::ErrorChain::new(&error),
+                    "images of an erased record are still in the object store; tried again later"
+                );
             }
-        }
-        for uri in &candidates {
-            if still_referenced.contains(uri) {
-                continue;
-            }
-            // A URI this store did not mint names someone else's bytes; the
-            // index records it (it is in a stored body) and the collector
-            // leaves it alone.
-            let Some(key) = engine.store().key_from_uri(uri) else {
-                continue;
-            };
-            if let Err(e) = engine.store().delete(&key).await {
-                tracing::warn!(blob = %key, error = %e, "multimedia blob GC delete failed");
-            }
+        };
+        let collection = tokio::spawn(collection.in_current_span());
+        if let Err(error) = crate::db::acquire::awaiting(collection).await {
+            let error: &(dyn std::error::Error + 'static) = &error;
+            tracing::error!(
+                error,
+                "the collection of an erased record's images ended early"
+            );
         }
     }
 
@@ -403,6 +436,8 @@ impl FerroEhrService {
         // delete — a blob is content.
         #[cfg(feature = "multimedia")]
         let candidate_blobs = self.party_blob_uris(&mut tx, &vo_ids).await?;
+        #[cfg(feature = "multimedia")]
+        let candidate_blobs = self.want_blobs(&mut tx, &candidate_blobs).await?;
         // Externalization is compiled out of this build, so no stored node
         // references a blob and there is nothing to collect.
         #[cfg(not(feature = "multimedia"))]
@@ -433,6 +468,7 @@ impl FerroEhrService {
             .await?;
 
         self.commit_act_recorded(tx, Vec::new()).await?;
+        drop(conn);
         self.erase_fences(&vo_ids).await;
 
         // The erased PERSON's care goes from the clinical care projection in

@@ -271,7 +271,7 @@ impl FerroEhrService {
         }
         self.validate_for_commit(Kind::EhrAccess, &access, false)
             .await?;
-        self.externalize(&mut access).await?;
+        self.externalize(Kind::EhrAccess, &mut access).await?;
         let access = crate::versioning::body::decoded(Kind::EhrAccess, access, false)?;
         let audit = self.audit(change_type::MODIFICATION, description);
         let committed = self
