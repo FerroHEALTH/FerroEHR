@@ -168,7 +168,8 @@ async fn erased_beside_a_commit(what: Written, erasure_first: bool) {
     let left = naming(&pool, "party", &["Written Late".to_owned()]).await;
     assert!(left.is_empty(), "what the commit wrote is left in {left:?}");
     let left = naming(&pool, "party", &[from, related.to_string()]).await;
-    let more: Vec<_> = left.difference(&listed(KEPT_OF_A_PERSON)).collect();
+    let kept = listed(KEPT_OF_A_PERSON);
+    let more: Vec<_> = left.difference(&kept).collect();
     assert!(more.is_empty(), "the PERSON is still named by {more:?}");
 }
 
