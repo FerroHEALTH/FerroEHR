@@ -2157,3 +2157,10 @@ Read on `main` at `f946c52d9c`, before the candidate was cut. What changes after
 - The [control matrix](control-matrix.md) lists access logging for reads and queries as shipped (#3156), without the limit of the access log, since its rows are made from the tracker.
 - The viewer's own page of the access log says "Every access to every record", without that limit.
 - The performance verdict of a release candidate is advisory.
+
+### Added on 2026-12-29, for 6.0.0-rc19
+
+- **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), [upgrades](../upgrades.md), the chart README and [verifying releases](../verifying-releases.md) name image 6.0.0-rc19.
+- **Read, changed lines alone:** what the security repairs of this release changed in the pages on access control, SMART scopes, messages, the patient index, upgrades and the administration of the store, after the commit named above. What these pages say of a rule on data, that it holds for each version, was not so for every version until 6.0.0-rc18, and the [advisory](https://github.com/FerroHEALTH/FerroEHR/security/advisories/GHSA-4jfr-xcw5-q2j3) says where.
+- **Not read:** what else changed after that commit.
+- The public sandbox serves 6.0.0-rc18 until this candidate is rolled onto it by hand after its release (`deploy/hosted/README.md`, #6717).
