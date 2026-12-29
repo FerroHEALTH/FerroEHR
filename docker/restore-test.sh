@@ -306,7 +306,7 @@ choose() {
   current="$(settings_of "$1")"
   jq -nc --arg ehr "$1" --argjson current "$current" --argjson settings "$2" \
     '{ehr_id: $ehr, preceding_version_uid: $current, settings: $settings}' \
-    | curl -fsS -o /dev/null -u ferroehr:ferroehr -H 'Content-Type: application/json' --data-binary @- "$EXT/admin/ehr-access"
+    | curl -sS --fail-with-body -o "$ANSWER" -u ferroehr:ferroehr -H 'Content-Type: application/json' --data-binary @- "$EXT/admin/ehr-access"
 }
 # The lines of the journal of the clinical store.
 journal_lines() {
@@ -330,6 +330,9 @@ follow "$START" start
 FERROEHR_JOURNAL_DIR="$JOURNAL"
 follow "$BACKUP" journal
 unset FERROEHR_JOURNAL_DIR
+# An opt-out is from the access services (EHDS Art. 10), so this hospital has them.
+sed -i.page 's/^\( *\)FERROEHR__RECOVERY__KEEP_DAYS: .*/&\
+\1FERROEHR__AUTHZ__GRANTS__ALLOWED: "commit_composition,scim_provision,hold_scopes,access_service"/' docker-compose.override.yml
 follow "$BACKUP" journal-owner
 docker compose up --wait
 follow "$START" template
