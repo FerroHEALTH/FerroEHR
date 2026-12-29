@@ -296,3 +296,55 @@ async fn a_refused_reveal_answers_no_identifier_and_the_failure() {
     answer.assert_json_path("identifier", Option::<String>::None);
     answer.assert_json_path("failure.status", 404);
 }
+
+/// The relationships the CDR stores on their own count beside those a party
+/// holds, each once at either end, and a refused count is no zero (#8120).
+#[tokio::test]
+async fn the_list_counts_the_relationships_stored_on_their_own() {
+    const WARD: &str = "1f00aa00-0000-4000-8000-000000000002";
+    let rows = |end: &str, party: &str| {
+        format!(
+            r#"{{"rows":[["6f00ff00-0000-4000-8000-00000000000{end}::example.cdr::1","{party}"],
+            ["6f00ff00-0000-4000-8000-000000000009::example.cdr::1","{party}"]]}}"#
+        )
+    };
+    for refused in [false, true] {
+        let viewer = Viewer::start().await.expect("the viewer starts");
+        let (session, _) = viewer.sign_in().await.expect("the user signs in");
+        let page = fixture("parties.json").expect("a fixture");
+        let beside = held_by_id("roles.json").expect("the roles");
+        serves(&viewer, &Narrowing::default(), (0, 25), page, beside).await;
+        for (end, number) in [("source", "1"), ("target", "2")] {
+            let answer = if refused {
+                ResponseTemplate::new(403)
+            } else {
+                ResponseTemplate::new(200).set_body_raw(rows(number, WARD), "application/json")
+            };
+            Mock::given(method("POST"))
+                .and(path(AQL))
+                .and(body_string_contains(format!(
+                    "SELECT DISTINCT r/uid/value, r/{end}/id/value"
+                )))
+                .and(body_string_contains(WARD))
+                .respond_with(answer)
+                .mount(&viewer.cdr)
+                .await;
+        }
+        let page = viewer
+            .app
+            .get("/parties")
+            .cookie(SESSION_COOKIE, &session)
+            .await;
+        page.assert_ok();
+        let page = page.assert_inertia();
+        page.equals("parties.listing.state", "read")
+            .equals("parties.listing.value.rows.1.relationships", 4);
+        if refused {
+            page.equals("parties.listing.value.apart.state", "failed")
+                .equals("parties.listing.value.apart.failure.status", 403);
+        } else {
+            page.equals("parties.listing.value.apart.state", "read")
+                .equals(&format!("parties.listing.value.apart.value.{WARD}"), 3);
+        }
+    }
+}

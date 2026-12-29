@@ -42,6 +42,7 @@ import { SaveQueryDialog } from '@/components/SaveQueryDialog';
 import { useViewerMessages } from '@/lang';
 import { checkAql } from '@/lib/aql';
 import {
+    canBeBound,
     blankOn,
     compose,
     handedOver,
@@ -362,7 +363,7 @@ function Form({ built, spec, onChange }: Readonly<{ built: Built; spec: Spec; on
     const unused = points.find((point) => !spec.points.includes(point.key));
     const first = points[0];
     const values = [...spec.conditions, ...spec.groups.flatMap((group) => group.conditions)];
-    const magnitudes = values.some(({ key }) => points.find((point) => point.key === key)?.compared === 'magnitude');
+    const bounded = values.some(({ key }) => points.some((point) => point.key === key && canBeBound(point)));
     const leftOut = Object.entries(built.leftOut);
     const left = leftOut.reduce((sum, [, count]) => sum + (count ?? 0), 0);
     return (
@@ -471,7 +472,7 @@ function Form({ built, spec, onChange }: Readonly<{ built: Built; spec: Spec; on
                 ))}
                 {values.length > 0 ? (
                     <FieldDescription>
-                        {[t.valueHint, magnitudes ? t.boundHint : ''].filter(Boolean).join(' ')}
+                        {[t.valueHint, bounded ? t.boundHint : ''].filter(Boolean).join(' ')}
                     </FieldDescription>
                 ) : null}
             </Conditions>

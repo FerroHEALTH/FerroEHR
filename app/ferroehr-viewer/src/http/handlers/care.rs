@@ -23,7 +23,6 @@ use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use laravel::validation::{Sometimes, invalid};
 use openehr_base::v1_3::base_types::identification::party_ref::PartyRef;
-use openehr_rm::v1_2::demographic::party_relationship::PartyRelationship;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -40,7 +39,7 @@ use crate::http::handlers::record::header_beside;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::http::middleware::readable_record::turned_from;
 use crate::terminology::Terminology;
-use crate::views::care::{Row, Span, State};
+use crate::views::care::{Judged, Outlasts, Row, Span, State};
 use crate::views::part::Part;
 use crate::views::user::Signed;
 
@@ -70,23 +69,38 @@ fn key(reference: &PartyRef) -> (String, String) {
     )
 }
 
-/// Whether `care` holds on the day `on` and the access policy counts it. How
-/// long the policy lets access go on after an end, the list does not say.
-fn is_live(care: &Care, on: Date) -> bool {
-    care.counts && Span::of(&care.relationship, on).state == State::Live
-}
-
-/// The rows of `relationships` on the day `on`, each carer read once by its
-/// class and id.
-async fn rows(
+/// What `listed` are judged by on the day `on`. The access policy is read only
+/// when one that counts has ended, since it alone says how long access goes on
+/// after an end.
+pub(crate) async fn judged(
     cdr: &Cdr,
     credential: &Credential,
-    relationships: &[PartyRelationship],
+    listed: &[Care],
     on: Date,
-) -> Vec<Row> {
-    let targets: BTreeMap<_, &PartyRef> = relationships
+) -> Judged {
+    let ended = |care: &Care| care.counts && Span::of(&care.relationship, on).state == State::Ended;
+    let outlasts = if listed.iter().any(ended) {
+        match cdr.care_grace(credential).await {
+            Ok(grace) => Outlasts::By(grace),
+            Err(error) => {
+                let failure = error.failure();
+                tracing::warn!(read = "access policy", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
+                Outlasts::Unread
+            }
+        }
+    } else {
+        Outlasts::By(None)
+    };
+    Judged { on, outlasts }
+}
+
+/// The rows of `listed` as they are `judged`, each carer read once by its class
+/// and id.
+async fn rows(cdr: &Cdr, credential: &Credential, listed: &[&Care], judged: &Judged) -> Vec<Row> {
+    let targets: BTreeMap<_, &PartyRef> = listed
         .iter()
-        .map(|relationship| (key(&relationship.target), &relationship.target))
+        .map(|care| &care.relationship.target)
+        .map(|target| (key(target), target))
         .collect();
     let names: BTreeMap<_, Part<String>> =
         futures::future::join_all(targets.into_iter().map(|(target, reference)| async move {
@@ -99,11 +113,11 @@ async fn rows(
         .await
         .into_iter()
         .collect();
-    relationships
+    listed
         .iter()
-        .filter_map(|relationship| {
-            let carer = names.get(&key(&relationship.target))?.clone();
-            Some(Row::of(relationship, carer, on))
+        .filter_map(|care| {
+            let carer = names.get(&key(&care.relationship.target))?.clone();
+            Some(Row::of(care, carer, judged))
         })
         .collect()
 }
@@ -140,15 +154,19 @@ pub async fn index(
         Ok(None) => Ok(None),
         Err(error) => Err(error),
     };
+    let mut unsure = false;
     let care = match read {
         Ok(Some(all)) => {
-            let shown: Vec<PartyRelationship> = all
-                .into_iter()
-                .filter(|care| query.all || is_live(care, on))
-                .map(|care| care.relationship)
+            let judged = judged(&cdr, &credential, &all, on).await;
+            unsure = all.iter().any(|care| judged.unsure(care));
+            let shown: Vec<&Care> = all
+                .iter()
+                .filter(|care| {
+                    query.all || matches!(judged.stands(care).0, State::Live | State::Grace)
+                })
                 .collect();
             Part::Read {
-                value: Some(rows(&cdr, &credential, &shown, on).await),
+                value: Some(rows(&cdr, &credential, &shown, &judged).await),
             }
         }
         other => Part::of("care relationships", other, |_none| None),
@@ -159,6 +177,7 @@ pub async fn index(
             ehrId => ehr_id,
             record => record,
             care => care,
+            unsure => unsure,
             at => on.to_string(),
             today => today.to_string(),
             all => query.all,

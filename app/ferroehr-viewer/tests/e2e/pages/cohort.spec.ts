@@ -28,6 +28,7 @@ test('a cohort is counted criterion by criterion', async ({ page }) => {
     // The number of the whole cohort and the one of its last step.
     await expect(page.getByText('withheld', { exact: true })).toHaveCount(2);
     await expect(page.getByText('The CDR withholds a count when too few records match.')).toBeVisible();
+    await expect(page.getByText(/^A result with a bound counts only where it is certain/)).toBeVisible();
     await expect(page.getByText(/^Not in any count or in the total: records that are not queryable/)).toBeVisible();
     await page.getByRole('button', { name: 'Show the AQL' }).click();
     await expect(page.getByRole('region', { name: 'AQL' })).toContainText('COUNT(DISTINCT e/ehr_id/value)');

@@ -20,7 +20,7 @@ export const versions = {
     between: 'v{from} to v{to}',
     changes: 'Changes from v{from} to v{to}',
     tally: '{added} added, {removed} removed',
-    first: 'Version 1 is the base: it has no version before it.',
+    first: 'This version is the base: it has no version before it.',
     envelope: 'Version {number} envelope',
     received: 'Received from',
     committedThere: 'Committed there',

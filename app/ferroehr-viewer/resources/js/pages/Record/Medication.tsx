@@ -11,6 +11,7 @@ import { DraftNote } from '@/components/DraftNote';
 import { EmptyList } from '@/components/ArchivedNote';
 import { FailureNote } from '@/components/FailureNote';
 import { FiledUnder } from '@/components/FiledUnder';
+import { ListLacks } from '@/components/LeftOutNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
 import { orderStatus } from '@/lib/clinical';
@@ -18,12 +19,13 @@ import { compositionHref, recordHref } from '@/lib/ehr';
 import { counted, fill } from '@/lib/format';
 import { useRecorded } from '@/lib/use-recorded';
 import type { FrameProps } from '@/types/global';
-import type { Order, Part, PatientRow } from '@/types/view';
+import type { Lacking, Order, Part, PatientRow } from '@/types/view';
 
 /** The page's props (`handlers::record::medication`). */
 type Props = {
     ehrId: string;
     record: Part<PatientRow>;
+    leftOut: Part<Lacking>;
     orders: Part<Order[]>;
     unnamed: number;
     cut: boolean;
@@ -36,7 +38,7 @@ type Props = {
  * stopped order keeps its row. Each row opens the
  * composition that holds it.
  */
-export default function RecordMedication({ ehrId, record, cut, orders, unnamed, now }: Readonly<Props>) {
+export default function RecordMedication({ ehrId, record, leftOut, cut, orders, unnamed, now }: Readonly<Props>) {
     const t = useViewerMessages().medication;
     const { number } = useFormat();
     const { day: written } = useRecorded();
@@ -121,6 +123,7 @@ export default function RecordMedication({ ehrId, record, cut, orders, unnamed, 
             <Head title={t.title} />
             <div className="flex flex-col gap-6">
                 <RecordHeader ehrId={ehrId} record={record} active="medication" now={now} />
+                <ListLacks ehrId={ehrId} leftOut={leftOut} />
                 {orders.state === 'failed' ? (
                     <FailureNote failure={orders.failure} />
                 ) : (

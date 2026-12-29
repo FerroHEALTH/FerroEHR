@@ -32,6 +32,8 @@ export const cohort = {
     withheldLine: 'The CDR withholds a count when too few records match.',
     leftOut:
         'Not in any count or in the total: records that are not queryable, are restricted or have an objection to research, and records you may not read.',
+    certain:
+        'A result with a bound counts only where it is certain: "< 150" does not count as above 100, and "> 100" does.',
     problem: 'Problem is {code}',
     problemSubtypes: 'Problem is {code} or a subtype',
     result: '{analyte} above {above} {unit} in the last {days} days',

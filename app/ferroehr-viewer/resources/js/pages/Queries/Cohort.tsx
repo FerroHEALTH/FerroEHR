@@ -270,6 +270,7 @@ function Counts({ criteria, counted, steps, total }: Readonly<Omit<Props, 'aql'>
                 <div className="text-muted-foreground flex flex-col gap-1 text-xs">
                     <p>{t.small}</p>
                     {withheld ? <p>{t.withheldLine}</p> : null}
+                    {criteria.some((criterion) => criterion.kind === 'result') ? <p>{t.certain}</p> : null}
                     <p>{t.leftOut}</p>
                 </div>
             </CardContent>

@@ -10,7 +10,7 @@ export const retention = {
     rulesDescription: 'The retention register. The longest matching period wins.',
     dueTitle: 'Due for disposal',
     dueLine: 'EHRs past their period, no hold',
-    dueDescription: 'EHRs whose period has run and that carry no EHR-wide hold, oldest first.',
+    dueDescription: 'Each period that has run, of EHRs without an EHR-wide hold, oldest first.',
     jurisdiction: 'Jurisdiction',
     appliesTo: 'Applies to',
     keeps: 'Keeps',

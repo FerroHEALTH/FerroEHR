@@ -203,6 +203,88 @@ async fn a_list_without_a_day_shows_the_live_ones_today() {
         .equals("all", false);
 }
 
+/// The care page of `query` over the relationships of
+/// `care-relationships-judged.json`, the last of them stored as inactive,
+/// while the access policy answers `policy`.
+async fn judged(query: &str, policy: ResponseTemplate) -> laravel::testing::TestResponse {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_status(&viewer).await;
+    let mut held: Vec<(Value, &str)> = document("care-relationships-judged.json")
+        .as_array()
+        .expect("a list")
+        .iter()
+        .map(|one| (one.clone(), "532"))
+        .collect();
+    let unused = document("care-relationships.json")[0].take();
+    held.push((unused, "800"));
+    serve_held(&viewer, &held).await;
+    Mock::given(method("GET"))
+        .and(path("/ferroehr/rest/extensions/v1/admin/access_policy"))
+        .respond_with(policy)
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    viewer
+        .app
+        .get(format!("/patients/{EHR}/care?{query}"))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+}
+
+/// An access policy that lets access outlast a relationship by fourteen days.
+fn fourteen_days() -> ResponseTemplate {
+    ResponseTemplate::new(200).set_body_json(json!({
+        "relationship_grace": { "_type": "DV_DURATION", "value": "P14D" }
+    }))
+}
+
+#[tokio::test]
+async fn a_relationship_stands_where_the_cdr_judges_it() {
+    let page = judged("at=2026-12-18&all=true", fourteen_days()).await;
+    page.assert_ok();
+    page.assert_inertia()
+        .has_count("care.value", 6)
+        // It ended on 10 December and the policy adds fourteen days, the 24th the last one.
+        .equals("care.value.0.state", "grace")
+        .equals("care.value.0.accessUntil", "2026-12-24")
+        .equals("care.value.0.episode.issuer", "example.episodes")
+        .equals("care.value.0.episode.id", "E-2026-118")
+        .equals("care.value.1.state", "ended")
+        .equals("care.value.1.accessUntil", Option::<String>::None)
+        .equals("care.value.1.episode", Option::<String>::None)
+        // A month holds from its first day to its last, and stands as it is stored.
+        .equals("care.value.2.state", "live")
+        .equals("care.value.2.from", "2026-05")
+        .equals("care.value.2.until", "2026-12")
+        .equals("care.value.3.state", "unreadable")
+        // A last day its period leaves out is the first one it no longer holds.
+        .equals("care.value.4.state", "grace")
+        .equals("care.value.4.accessUntil", "2026-12-31")
+        // The access policy counts no inactive one.
+        .equals("care.value.5.state", "uncounted")
+        .equals("unsure", false);
+}
+
+/// The last day of the grace still gives access, and the day after does not.
+#[tokio::test]
+async fn the_list_of_a_day_holds_those_in_their_grace() {
+    for (day, listed) in [("2026-12-24", 3), ("2026-12-25", 2)] {
+        let page = judged(&format!("at={day}"), fourteen_days()).await;
+        page.assert_ok();
+        page.assert_inertia().has_count("care.value", listed);
+    }
+}
+
+#[tokio::test]
+async fn a_policy_the_user_may_not_read_leaves_the_grace_open() {
+    let page = judged("at=2026-12-18&all=true", ResponseTemplate::new(403)).await;
+    page.assert_ok();
+    page.assert_inertia()
+        .equals("care.value.0.state", "ended")
+        .equals("unsure", true);
+}
+
 #[tokio::test]
 async fn a_subject_nobody_at_the_cdr_is_has_no_relationship() {
     let viewer = Viewer::start().await.expect("the viewer starts");

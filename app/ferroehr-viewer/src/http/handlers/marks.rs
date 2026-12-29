@@ -20,14 +20,14 @@ use laravel::validation::{Sometimes, invalid};
 use uuid::Uuid;
 
 use crate::cdr::marks::{
-    Anchored, Delays, DisposalHolds, Grain, Hold, Object, Objection, Register, Restrict,
-    Restrictions, Write,
+    Anchored, Delays, DisposalHolds, Grain, Hold, MOST_NAMED, Object, Objection, Register,
+    Restrict, Restrictions, Write,
 };
 use crate::cdr::{Cdr, CdrError};
 use crate::config::Site;
 use crate::http::handlers::record::header_beside;
 use crate::http::middleware::handle_inertia_requests::NOTICE;
-use crate::views::marks::{Choice, Names, ObjectionView, delays, restrictions, retention};
+use crate::views::marks::{Choice, Choices, Names, ObjectionView, delays, restrictions, retention};
 use crate::views::part::Part;
 use crate::views::user::Signed;
 
@@ -73,18 +73,16 @@ pub async fn show(
         cdr.legal_register::<DisposalHolds>(&credential, Register::DisposalHolds, ehr_id),
     );
     let record = header_beside(head, restricted.is_ok())?;
-    // NOTE: a failed list only leaves each mark's object unnamed and the dialogs without a
-    // composition to choose; every register still draws, and the failure is logged.
-    let named = match named {
-        Ok(named) => named,
-        Err(error) => {
-            let failure = error.failure();
-            tracing::warn!(read = "compositions", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
-            Vec::new()
-        }
-    };
-    let choices: Vec<Choice> = named.iter().map(Choice::from).collect();
-    let by_object: Names = named.into_iter().map(|one| (one.vo_id, one)).collect();
+    let by_object: Names = named
+        .iter()
+        .flatten()
+        .map(|one| (one.vo_id, one.clone()))
+        .collect();
+    let choices = Part::of("compositions", named, |named| Choices {
+        capped: named.len() >= MOST_NAMED,
+        rows: named.iter().map(Choice::from).collect(),
+    });
+    let now = jiff::Timestamp::now();
     let retained = anchor.and_then(|anchor| holds.map(|holds| retention(anchor, &holds)));
     Ok(inertia::render(
         "Record/LegalMarks",
@@ -93,10 +91,10 @@ pub async fn show(
             record => record,
             restrictions => Part::of("restrictions", restricted, |read| restrictions(read, &by_object)),
             objection => Part::of("objection", objection, ObjectionView::from),
-            delays => Part::of("access delays", delayed, |read| delays(read, &by_object)),
+            delays => Part::of("access delays", delayed, |read| delays(read, &by_object, now)),
             retention => Part::of("retention", retained, std::convert::identity),
             compositions => choices,
-            now => jiff::Timestamp::now().to_string(),
+            now => now.to_string(),
         },
     ))
 }

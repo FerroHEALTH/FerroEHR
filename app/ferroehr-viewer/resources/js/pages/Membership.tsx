@@ -58,7 +58,7 @@ type MembershipDetail = {
     until: string | null;
     fromDay: string | null;
     untilDay: string | null;
-    state: 'live' | 'planned' | 'ended';
+    state: 'live' | 'planned' | 'ended' | 'unreadable';
     provisioned: boolean;
 };
 
@@ -70,7 +70,12 @@ type Props = {
 };
 
 /** The tone each state of a membership takes. */
-const tones: Record<MembershipDetail['state'], Tone> = { live: 'ok', planned: 'info', ended: 'neutral' };
+const tones: Record<MembershipDetail['state'], Tone> = {
+    live: 'ok',
+    planned: 'info',
+    ended: 'neutral',
+    unreadable: 'warn',
+};
 
 /** The stored role as the picker takes one, `null` for none and for a role without a code. */
 function storedRole({ role, terminology }: MembershipDetail): CareRole | null {

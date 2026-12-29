@@ -22,7 +22,7 @@ export const versions: typeof en.versions = {
     between: 'v{from} naar v{to}',
     changes: 'Wijzigingen van v{from} naar v{to}',
     tally: '{added} toegevoegd, {removed} verwijderd',
-    first: 'Versie 1 is de basis: er is geen eerdere versie.',
+    first: 'Deze versie is de basis: er is geen eerdere versie.',
     envelope: 'Envelop van versie {number}',
     received: 'Ontvangen van',
     committedThere: 'Daar vastgelegd',
