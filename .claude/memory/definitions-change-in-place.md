@@ -15,5 +15,7 @@ the definition; fold any such version back into v1.0.0. Owner, 2026-11-14:
 **Why:** nothing is in production ([[ferrohealth-not-in-production]]).
 
 **How to apply:** tell every worker that changes a definition to change it in
-place. Once a production release exists, the never-change-under-its-id guard
-applies again.
+place. The notes of a release name each definition whose text changed since the
+release before it (`scripts/release/changed-definitions.sh`), so a product that
+ships a copy hears of it. Once a production release exists, the
+never-change-under-its-id guard applies again.
