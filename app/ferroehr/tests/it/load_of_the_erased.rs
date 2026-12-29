@@ -114,7 +114,7 @@ async fn an_erased_ehr_does_not_come_back_without_its_access_record() {
         "CREATE FUNCTION audit.refused() RETURNS trigger LANGUAGE plpgsql AS \
          'BEGIN RAISE EXCEPTION ''no room for the record''; END'",
         "CREATE TRIGGER refused BEFORE INSERT ON audit.audit_event FOR EACH ROW \
-         WHEN (NEW::text LIKE '%erased-record-loaded%') EXECUTE FUNCTION audit.refused()",
+         EXECUTE FUNCTION audit.refused()",
     ] {
         sqlx::query(statement)
             .execute(&pool)
@@ -127,8 +127,8 @@ async fn an_erased_ehr_does_not_come_back_without_its_access_record() {
         .fetch_one(&pool)
         .await
         .expect("the EHR");
+    assert!(!back, "the EHR is back without its record: {loaded:?}");
     loaded.expect_err("the load stops");
-    assert!(!back, "the EHR is not back");
     drained(svc, trail).await;
     std::fs::remove_dir_all(&dir).expect("the archive is removed");
 }
