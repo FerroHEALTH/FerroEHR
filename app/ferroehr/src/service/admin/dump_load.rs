@@ -83,9 +83,8 @@ use crate::error::ServiceError;
 use crate::error::refusal::{ArchiveDefect, Clash, Malformed, Refusal};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
-use crate::service::admin::dump_load::prepared_load::{
-    BROUGHT_BACK, Loaded, PreparedLoad, left_out,
-};
+use crate::service::admin::dump_load::prepared_load::{Loaded, PreparedLoad};
+use crate::service::admin::dump_load::waves::Wave;
 use crate::service::admin::types::{
     CompressionFormat, DumpLoadFailReport, ExportFormat, ExportSpec,
 };
@@ -95,8 +94,7 @@ use crate::storage::dump_repo::{
     NoticeRow, Scope, VersionRecord,
 };
 use crate::storage::error::StorageError;
-use crate::storage::{erasure, node_write, version_repo};
-use crate::system_log::event::EventActionCode;
+use crate::storage::{node_write, version_repo};
 use crate::versioning::Kind;
 use crate::versioning::audit::AuditInput;
 use crate::versioning::object_version_id::{TreeId, object_version_id};
@@ -1129,11 +1127,9 @@ impl FerroEhrService {
             bring_back,
         } = prepared;
         let dir = dir.as_path();
-        let mut done = ArchiveProgress {
-            ehrs_total: u64::try_from(manifest.ehr_count).ok(),
-            ..ArchiveProgress::default()
-        };
-        on_progress(done);
+        let mut done = Loaded::default();
+        done.progress.ehrs_total = u64::try_from(manifest.ehr_count).ok();
+        on_progress(done.progress);
 
         // Settings that do not parse would hold their EHR closed once stored, and a
         // directive naming no party held would hold for nobody, so the archive is
@@ -1160,97 +1156,18 @@ impl FerroEhrService {
         }
 
         let parties = references::archived_parties(&mut archive, dir, &manifest)?;
-        let mut reports = Vec::new();
-        let mut erased = Vec::new();
-        let mut loaded = Vec::new();
-        for segment in &manifest.segments {
-            let bytes = archive.read(segment)?;
-            let records: Vec<EhrRecord> =
-                serde_json::from_slice(&bytes).map_err(|e| archive_refusal(dir, segment, e))?;
-            let ids: Vec<EhrId> = records.iter().map(|record| record.ehr.id).collect();
-            let erased_here = erasure::erased_ehrs(&self.pool, &ids).await?;
-            for record in records {
-                let ehr_id = record.ehr.id;
-                let erased_at = erased_here.get(&ehr_id.0);
-                if let Some(at) = erased_at.filter(|_| !bring_back.contains(&ehr_id.0)) {
-                    erased.push(left_out("EHR", ehr_id.0, *at));
-                    done.ehrs += 1;
-                    on_progress(done);
-                    continue;
-                }
-                let report = self
-                    .load_ehr_record(&mut archive, record, format, &parties)
-                    .await?;
-                if report.as_ref().is_none_or(|report| report.dump_status) {
-                    self.emit_extract_audit(ehr_id, EventActionCode::Create, None)
-                        .await?;
-                    if erased_at.is_some() {
-                        let action = EventActionCode::Create;
-                        self.emit_mark_access(action, ehr_id, None, BROUGHT_BACK)
-                            .await?;
-                    }
-                    loaded.push(ehr_id);
-                }
-                reports.extend(report);
-                done.ehrs += 1;
-                on_progress(done);
-            }
-        }
-
-        // The demographic wave (absent in pre-wave archives): the shared
-        // contribution commons first, then each ehr-less container. Duplicate
-        // container ids are per-entity reports, never fatal — the same shape
-        // as duplicate EHR ids.
-        let mut commons = None;
-        if let Some(commons_entry) = &manifest.demographic_commons {
-            let bytes = archive.read(commons_entry)?;
-            let rows: DemographicCommons = serde_json::from_slice(&bytes)
-                .map_err(|e| archive_refusal(dir, commons_entry, e))?;
-            self.load_demographic_commons(&rows).await?;
-            commons = Some(rows);
-        }
-        let ehrs_left_out = erased.len();
-        // The care relationships the wave lands are judged against the policy
-        // confirmed here, before any of its connections is taken (#6123).
-        self.confirm_policy(false, !manifest.demographic_segments.is_empty())
-            .await?;
-        for segment in &manifest.demographic_segments {
-            let bytes = archive.read(segment)?;
-            let records: Vec<DemographicRecord> =
-                serde_json::from_slice(&bytes).map_err(|e| archive_refusal(dir, segment, e))?;
-            let ids: Vec<VoId> = records.iter().map(|record| record.vo_id).collect();
-            let erased_here = erasure::erased_parties(&self.demographic_pool, &ids).await?;
-            for record in records {
-                let id = record.vo_id.0;
-                let erased_at = erased_here.get(&id);
-                if let Some(at) = erased_at.filter(|_| !bring_back.contains(&id)) {
-                    erased.push(left_out(&record.kind, id, *at));
-                } else {
-                    let report = self
-                        .load_demographic_record(
-                            &mut archive,
-                            (record, erased_at.is_some()),
-                            format,
-                            &parties,
-                        )
-                        .await?;
-                    reports.extend(report);
-                }
-                done.parties += 1;
-                on_progress(done);
-            }
-        }
-        // NOTE: our own design (#7192), an archive written before holds memberships in their
-        // member's version, so the load stores them as relationships of their own.
-        if !manifest.demographic_segments.is_empty() {
-            self.store_loaded_memberships_apart().await?;
-        }
-        // What the archive holds for all its records in common is not kept of one left out.
-        if let Some(commons) = commons.filter(|_| erased.len() > ehrs_left_out) {
-            self.drop_unused_commons(&commons).await?;
-        }
+        let wave = Wave {
+            dir,
+            manifest: &manifest,
+            format,
+            parties: &parties,
+            bring_back: &bring_back,
+            on_progress,
+        };
+        let loaded = self.load_ehrs_of(&mut archive, &wave, &mut done).await?;
+        self.load_parties_of(&mut archive, &wave, &mut done).await?;
         #[cfg(feature = "multimedia")]
-        if !erased.is_empty() {
+        if !done.erased.is_empty() {
             self.drop_unused_blobs(&manifest.blobs).await;
         }
         // A load writes whole stores at once, so every table's statistics are
@@ -1262,12 +1179,9 @@ impl FerroEhrService {
         ] {
             parent_statistics::report(&parent_statistics::refresh_loaded_store(pool, store).await);
         }
-        reports.extend(self.archived_code_remarks(&named, &loaded).await);
-        Ok(Loaded {
-            progress: done,
-            reports,
-            erased,
-        })
+        done.reports
+            .extend(self.archived_code_remarks(&named, &loaded).await);
+        Ok(done)
     }
 
     /// Loads one archived EHR record, returning the per-entity failure report
@@ -1581,3 +1495,4 @@ pub mod prepared_load;
 mod references;
 #[cfg(test)]
 mod tests;
+mod waves;

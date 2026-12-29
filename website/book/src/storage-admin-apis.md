@@ -339,7 +339,8 @@ ferroehr load /srv/ferroehr/dump-2026-12-23 --operator j.doe \
   --bring-back 7d44b88c-4199-4bad-97dc-d78268e01398
 ```
 
-Repeat `--bring-back` for each id. A party and each of its relationships have an id of
+Repeat `--bring-back` for each id. An id that the archive does not hold, or that was not
+erased here, is named at the end and the command exits non-zero. A party and each of its relationships have an id of
 their own.
 
 > [!WARNING]
