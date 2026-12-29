@@ -77,7 +77,6 @@ use crate::service::ehr::scope::ScopeJudge;
 use crate::service::message::import_check::Imported;
 use crate::service::message::import_containers::push_version;
 use crate::storage::ehr_repo;
-use crate::storage::version_repo::stated::Stated;
 use crate::versioning::Kind;
 use crate::versioning::audit::{change_type, change_type_code};
 use crate::versioning::coded::{CHANGE_TYPE, Coded, LIFECYCLE_STATE};
@@ -91,7 +90,6 @@ use crate::versioning::object_version_id::{
 };
 use openehr_base::prelude::ObjectRef;
 use openehr_rm::v1_2::common::generic::audit_details::AuditDetails;
-use openehr_rm::v1_2::data_types::text::dv_coded_text::DvCodedText;
 use openehr_rm::v1_2::ehr_extract::common::extract::Extract;
 use openehr_rm::v1_2::ehr_extract::common::extract_chapter::ExtractChapter;
 
@@ -745,21 +743,7 @@ fn parse_imported_version(ov: &Value) -> Result<(VoId, ImportVersion), ServiceEr
         ))
     })?;
     storable_text(LIFECYCLE_STATE, lifecycle_text.unwrap_or_default())?;
-    let lifecycle_state_text = match ov.get("lifecycle_state") {
-        Some(stated) if stated.get("defining_code").is_some() => {
-            let stated =
-                openehr_its::json::from_canonical_value::<DvCodedText>(stated).map_err(|e| {
-                    ServiceError::precondition(format!(
-                        "imported ORIGINAL_VERSION.lifecycle_state is not a canonical \
-                         DV_CODED_TEXT (RM common original_version.adoc §Attributes): {e}"
-                    ))
-                })?;
-            LIFECYCLE_STATE.stated(&lifecycle_state, &stated)
-        }
-        _ => lifecycle_text.and_then(|text| {
-            LIFECYCLE_STATE.kept(&lifecycle_state, Stated::of_text(text.to_owned()))
-        }),
-    };
+    let lifecycle_state_text = crate::versioning::coded::received_state(ov, &lifecycle_state)?;
 
     // data: Void (absent/null) exactly for a 523|deleted| version (master06
     // §Logical Deletion).

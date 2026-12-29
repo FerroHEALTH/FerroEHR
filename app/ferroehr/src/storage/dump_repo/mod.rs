@@ -21,6 +21,8 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::ids::{EhrId, VoId};
+use crate::storage::error::StorageError;
+use crate::storage::version_repo::stated::Stated;
 
 pub mod read;
 pub mod write;
@@ -82,6 +84,32 @@ pub struct AuditRow {
     /// round-trips the concrete audit class.
     #[serde(deserialize_with = "Option::deserialize")]
     pub attestation: Option<Value>,
+}
+
+impl AuditRow {
+    /// What the committer stated beside the change type.
+    ///
+    /// # Errors
+    /// As [`Stated::of_archive`].
+    pub(crate) fn stated(&self) -> Result<Option<Stated>, StorageError> {
+        Stated::of_archive(
+            self.change_type_text.clone(),
+            self.change_type_stated.as_ref(),
+        )
+    }
+}
+
+impl VersionRecord {
+    /// What the committer stated beside the lifecycle state.
+    ///
+    /// # Errors
+    /// As [`Stated::of_archive`].
+    pub(crate) fn stated(&self) -> Result<Option<Stated>, StorageError> {
+        Stated::of_archive(
+            self.lifecycle_state_text.clone(),
+            self.lifecycle_state_stated.as_ref(),
+        )
+    }
 }
 
 /// One archived `contribution` row.

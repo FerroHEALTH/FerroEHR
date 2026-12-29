@@ -17,6 +17,7 @@
 
 use openehr_rm::prelude::DvCodedText;
 use openehr_term::bundle::openehr;
+use serde_json::Value;
 
 use crate::error::{ServiceError, Violation};
 use crate::storage::version_repo::stated::Stated;
@@ -192,6 +193,30 @@ impl Coded {
                 .with_invariant(self.invariant),
         )
     }
+}
+
+/// What the wrapped original states beside the `code` of its lifecycle state: every
+/// attribute of it, as RM common master06 §Copying keeps a received version.
+///
+/// # Errors
+/// [`ServiceError::precondition`] when it is not a canonical `DV_CODED_TEXT`.
+pub(crate) fn received_state(ov: &Value, code: &str) -> Result<Option<Stated>, ServiceError> {
+    let Some(stated) = ov.get("lifecycle_state") else {
+        return Ok(None);
+    };
+    if stated.get("defining_code").is_none() {
+        let text = stated.get("value").and_then(Value::as_str);
+        return Ok(
+            text.and_then(|text| LIFECYCLE_STATE.kept(code, Stated::of_text(text.to_owned())))
+        );
+    }
+    let stated = openehr_its::json::from_canonical_value::<DvCodedText>(stated).map_err(|e| {
+        ServiceError::precondition(format!(
+            "imported ORIGINAL_VERSION.lifecycle_state is not a canonical DV_CODED_TEXT \
+             (RM common original_version.adoc §Attributes): {e}"
+        ))
+    })?;
+    Ok(LIFECYCLE_STATE.stated(code, &stated))
 }
 
 /// Whether `stated` says more than an openEHR code and a text.

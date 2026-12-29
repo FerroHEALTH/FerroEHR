@@ -92,7 +92,6 @@ use crate::storage::dump_repo::{
     NoticeRow, Scope, VersionRecord,
 };
 use crate::storage::error::StorageError;
-use crate::storage::version_repo::stated::Stated;
 use crate::storage::{node_write, version_repo};
 use crate::system_log::event::EventActionCode;
 use crate::versioning::Kind;
@@ -771,10 +770,7 @@ fn original_version_envelope(
         let commit_audit = AuditInput {
             system_id: audit.system_id.clone(),
             change_type: audit.change_type.clone(),
-            change_type_text: Stated::of_archive(
-                audit.change_type_text.clone(),
-                audit.change_type_stated.as_ref(),
-            )?,
+            change_type_text: audit.stated()?,
             description: audit
                 .description
                 .as_ref()
@@ -806,10 +802,7 @@ fn original_version_envelope(
         .filter(|a| !a.at_committal)
         .map(|a| a.data.clone())
         .collect();
-    let lifecycle = Stated::of_archive(
-        v.lifecycle_state_text.clone(),
-        v.lifecycle_state_stated.as_ref(),
-    )?;
+    let lifecycle = v.stated()?;
     let mut ov = build_original_version(OriginalVersionParts {
         creating_system_id: &v.creating_system_id,
         vo_id: v.vo_id,
