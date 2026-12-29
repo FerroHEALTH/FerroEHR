@@ -123,6 +123,8 @@ COMPOSE_PROJECT="ferroehr-probe-k8s"
 . scripts/deploy-probes/kubernetes_backup.sh
 # shellcheck source=scripts/deploy-probes/kubernetes_ca_trust.sh
 . scripts/deploy-probes/kubernetes_ca_trust.sh
+# shellcheck source=scripts/deploy-probes/kubernetes_recovery.sh
+. scripts/deploy-probes/kubernetes_recovery.sh
 
 # ── The production overlay against three database clusters ────────────────────
 # deploy/helm/ci/boot-check.sh has the server judge values-production.yaml from
@@ -538,6 +540,7 @@ probes_k8s_production() {
   # old login, and the four Secrets then name the four logins.
   probe "P-K8S-PROD-LOGINS" "working" "chart" "#8373" \
     "a store that one login made moves to the four logins, and the release serves it on one cluster with the serving logins unable to change a schema or reach the other domain"
+  local separated=0
   if ! k8s_prod_separate; then
     probe_fail "ferroehr-db-logins on the clinical cluster" "$(tail -3 "$PROBE_TMP/prod-logins.log")"
     probe_done
@@ -572,8 +575,14 @@ ferroehr_party|SELECT count(*) FROM clinical.ehr
 ferroehr_verifier|SELECT count(*) FROM clinical.ehr
 ferroehr_verifier|DELETE FROM clinical._sqlx_migrations
 SQL
+    separated=1
   fi
   probe_done
+  if [[ "$separated" -eq 1 ]]; then
+    probes_k8s_recovery "${helm_args[@]}"
+  else
+    uncovered "P-K8S-PROD-JOURNAL" "the release on the four logins it starts from does not stand"
+  fi
 }
 
 # --render-check: the production install above, rendered rather than installed.
