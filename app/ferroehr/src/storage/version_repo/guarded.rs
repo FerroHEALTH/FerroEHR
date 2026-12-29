@@ -345,7 +345,7 @@ pub struct SetHead<'a> {
 /// every member's head and mark are unchanged, the revisions are those judged
 /// on and no head is later than the set's instant. The members' blob
 /// references and what an audit states beside its code and text
-/// ([`stated::keep`]) follow in the caller's transaction.
+/// (`stated::keep`) follow in the caller's transaction.
 ///
 /// # Errors
 /// [`StorageError::GuardMoved`] when a requirement did not hold,

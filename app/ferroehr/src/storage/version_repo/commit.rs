@@ -50,7 +50,7 @@ pub struct AuditRow<'a> {
     /// The numeric `audit_change_type` group code.
     pub change_type: &'a str,
     /// What is stated beside the code: its text on the audit's own row, the whole
-    /// of it by [`stated::keep`] in the caller's transaction.
+    /// of it by `stated::keep` in the caller's transaction.
     pub change_type_text: Option<&'a Stated>,
     /// The canonical `DV_TEXT` JSON text of a description the shared part
     /// does not hold.
