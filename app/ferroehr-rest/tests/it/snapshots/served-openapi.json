@@ -4842,7 +4842,7 @@
                   "solution": "FerroEHR",
                   "solution_version": "3.11.0",
                   "vendor": "Cadasto B.V.",
-                  "restapi_specs_version": "1.1.0",
+                  "restapi_specs_version": "1.2.0",
                   "endpoints": [
                     "/ehr",
                     "/demographic",
@@ -4881,7 +4881,7 @@
           {
             "name": "ehr_id",
             "in": "query",
-            "description": "The EHR ids (UUIDs) to delete — \"An optional parameter to perform the operation on a subset of EHRs\" (`parameters/query/ehr_id_Admin.yaml`). OPTIONAL: an absent or empty list deletes ALL EHRs. Both the exploded/repeated form (`?ehr_id=a&ehr_id=b`, which is what the released `style: form` + `explode: true` means) and a comma-separated single value (`?ehr_id=a,b`) are accepted; blank entries are dropped.",
+            "description": "The EHR ids (UUIDs) to delete — \"An optional parameter to perform the operation on a subset of EHRs\" (`parameters/query/ehr_id_Admin.yaml`). OPTIONAL: leaving it out deletes ALL EHRs. Both the exploded/repeated form (`?ehr_id=a&ehr_id=b`, which is what the released `style: form` + `explode: true` means) and a comma-separated single value (`?ehr_id=a,b`) are accepted; a blank entry is refused.",
             "required": false,
             "schema": {
               "type": "array",
@@ -4900,7 +4900,7 @@
             "description": "\"`204 No Content` is returned when the requested operation succeeded and the resource(s) identified by the request parameters has been physically deleted (i.e. hard-delete).\" (`responses/204_deleted_hard.yaml`) — synchronous and bodyless. No response header: the released response file declares none, the deleted EHRs have no surviving version to tag, and §\"Deprecated headers\" deprecates `Location` on `DELETE`."
           },
           "400": {
-            "description": "An `ehr_id` in the list is not a well-formed UUID. The whole bulk request is rejected BEFORE any deletion runs (nothing is deleted). The released operation declares no `400`, so the ground is the overview status table's `400` row — \"malformed request syntax, syntactically invalid content\" (`Requests_and_responses.md` §\"HTTP status codes\").",
+            "description": "An `ehr_id` in the list is blank or not a well-formed UUID, or the query string holds another parameter. The whole bulk request is rejected BEFORE any deletion runs (nothing is deleted). The released operation declares no `400`, so the ground is the overview status table's `400` row — \"malformed request syntax, syntactically invalid content\" (`Requests_and_responses.md` §\"HTTP status codes\").",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -21765,7 +21765,7 @@
                   "id": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
                   "meta": {
                     "_type": "RESULTSET",
-                    "_schema_version": "1.1.0",
+                    "_schema_version": "1.2.0",
                     "_created": "2026-07-26T09:12:44.512331Z",
                     "_executed_aql": "SELECT e/ehr_id/value, o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude AS temperature, o/name FROM EHR e CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.body_temperature.v2] WHERE o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude > 38.5"
                   },
@@ -21957,7 +21957,7 @@
                   "id": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
                   "meta": {
                     "_type": "RESULTSET",
-                    "_schema_version": "1.1.0",
+                    "_schema_version": "1.2.0",
                     "_created": "2026-07-26T09:12:44.512331Z",
                     "_executed_aql": "SELECT e/ehr_id/value, o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude AS temperature, o/name FROM EHR e CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.body_temperature.v2] WHERE o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude > 38.5 ORDER BY o/data[at0002]/events[at0003]/data[at0001]/items[at0004]/value/magnitude DESC"
                   },
@@ -22154,7 +22154,7 @@
                   "id": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
                   "meta": {
                     "_type": "RESULTSET",
-                    "_schema_version": "1.1.0",
+                    "_schema_version": "1.2.0",
                     "_created": "2026-07-26T09:12:44.512331Z",
                     "_executed_aql": "SELECT e/ehr_id/value, c/context/start_time/value AS startTime, c/uid/value FROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] WHERE c/context/start_time/value >= '2026-01-01'"
                   },
@@ -22344,7 +22344,7 @@
                   "id": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
                   "meta": {
                     "_type": "RESULTSET",
-                    "_schema_version": "1.1.0",
+                    "_schema_version": "1.2.0",
                     "_created": "2026-07-26T09:12:44.512331Z",
                     "_executed_aql": "SELECT e/ehr_id/value, o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude AS systolic, o/name FROM EHR e CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v1] WHERE o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude >= 36 AND o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/units = 'Cel'"
                   },
@@ -22544,7 +22544,7 @@
                   "id": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
                   "meta": {
                     "_type": "RESULTSET",
-                    "_schema_version": "1.1.0",
+                    "_schema_version": "1.2.0",
                     "_created": "2026-07-26T09:12:44.512331Z",
                     "_executed_aql": "SELECT e/ehr_id/value, c/context/start_time/value AS startTime, c/uid/value FROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] WHERE c/context/start_time/value >= '2026-01-01'"
                   },
@@ -22744,7 +22744,7 @@
                   "id": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
                   "meta": {
                     "_type": "RESULTSET",
-                    "_schema_version": "1.1.0",
+                    "_schema_version": "1.2.0",
                     "_created": "2026-07-26T09:12:44.512331Z",
                     "_executed_aql": "SELECT e/ehr_id/value, o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude AS systolic, o/name FROM EHR e CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v1] WHERE o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude >= 36 AND o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/units = 'Cel'"
                   },
@@ -23708,7 +23708,7 @@
           "solution": "FerroEHR",
           "solution_version": "3.11.0",
           "vendor": "Cadasto B.V.",
-          "restapi_specs_version": "1.1.0",
+          "restapi_specs_version": "1.2.0",
           "endpoints": [
             "/ehr",
             "/demographic",
@@ -24001,8 +24001,8 @@
     }
   ],
   "externalDocs": {
-    "url": "https://specifications.openehr.org/releases/ITS-REST/Release-1.1.0",
-    "description": "The openEHR ITS-REST Release-1.1.0 specification this server's standardised groups implement. The extension groups documented here are outside it — our own design."
+    "url": "https://specifications.openehr.org/releases/ITS-REST/development",
+    "description": "The openEHR ITS-REST 1.2.0 specification (development, unreleased) this server's standardised groups implement. The extension groups documented here are outside it — our own design."
   },
-  "x-openehr-its-rest": "1.1.0"
+  "x-openehr-its-rest": "1.2.0"
 }

@@ -14,6 +14,7 @@
 //! classifies a child's declared parent for it.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use openehr_am::v2_4::aom2::archetype::archetype::Archetype;
 use openehr_am::v2_4::aom2::archetype::archetype_hrid::ArchetypeHrid;
@@ -35,10 +36,11 @@ use crate::source::ArtefactKind;
 /// `artefact_identification` `master07-referencing.adoc` §Referencing makes
 /// two major versions of one archetype "different logical archetypes", and a
 /// namespace is "never a wildcard". Every release of one key is kept, and a
-/// reference resolves within its key by [`ArchetypeRepository::resolve`].
+/// reference resolves within its key by [`ArchetypeRepository::resolve`]. A clone
+/// shares the artefacts, so a working copy costs their keys alone.
 #[derive(Debug, Default, Clone)]
 pub struct ArchetypeRepository {
-    by_key: BTreeMap<ArtefactKey, Vec<Archetype>>,
+    by_key: BTreeMap<ArtefactKey, Vec<Arc<Archetype>>>,
 }
 
 /// The identity a reference matches before its version is read: namespace,
@@ -90,8 +92,8 @@ impl ArchetypeRepository {
             .iter()
             .position(|a| same_version(view(a).archetype_id, hrid));
         match same.and_then(|i| held.get_mut(i)) {
-            Some(slot) => *slot = archetype,
-            None => held.push(archetype),
+            Some(slot) => *slot = Arc::new(archetype),
+            None => held.push(Arc::new(archetype)),
         }
     }
 
@@ -109,12 +111,19 @@ impl ArchetypeRepository {
     pub fn resolve(&self, reference: &str, referrer_namespace: Option<&str>) -> Option<&Archetype> {
         let query = Query::of(reference, referrer_namespace)?;
         let held: Vec<&Archetype> = match query.key() {
-            Some(key) => self.by_key.get(&key).into_iter().flatten().collect(),
+            Some(key) => self
+                .by_key
+                .get(&key)
+                .into_iter()
+                .flatten()
+                .map(Arc::as_ref)
+                .collect(),
             None => self
                 .by_key
                 .iter()
                 .filter(|(key, _)| query.admits(key))
                 .flat_map(|(_, held)| held)
+                .map(Arc::as_ref)
                 .collect(),
         };
         query.best(held, |a| view(a).archetype_id)

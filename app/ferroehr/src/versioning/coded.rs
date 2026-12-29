@@ -54,7 +54,7 @@ impl Coded {
     ///
     /// # Errors
     /// [`ServiceError::Unprocessable`] for a code of another terminology, one that
-    /// carries mappings, one whose text cannot stand beside it
+    /// carries mappings, one whose text is empty or cannot stand beside it
     /// ([`Self::contradiction`]), and the refusal of [`Self::member`].
     pub(crate) fn code(self, stated: &DvCodedText) -> Result<&str, ServiceError> {
         let terminology = stated.defining_code.terminology_id.name();
@@ -67,6 +67,11 @@ impl Coded {
         // refuses one, since the version would be served without it.
         if stated.mappings.is_some() {
             return Err(self.refusal("carries mappings, which a version does not keep".to_owned()));
+        }
+        if stated.value.is_empty() {
+            return Err(
+                self.refusal("has an empty value, which breaks DV_TEXT.Valid_value".to_owned())
+            );
         }
         let code = self.member(&stated.defining_code.code_string)?;
         match self.contradiction(code, &stated.value) {
@@ -265,6 +270,13 @@ mod tests {
         ] {
             let stated = openehr_coded_text(code, String::from("a rubric"));
             assert!(refused(coded, &stated), "{} {code:?}", coded.path);
+        }
+    }
+
+    #[test]
+    fn an_empty_text_beside_a_code_is_refused() {
+        for (coded, code) in [(CHANGE_TYPE, "249"), (LIFECYCLE_STATE, "532")] {
+            assert!(refused(coded, &openehr_coded_text(code, String::new())));
         }
     }
 

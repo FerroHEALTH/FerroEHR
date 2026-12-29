@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use openehr_am::v2_4::aom2::constraint_model::c_complex_object::CComplexObject;
 use openehr_am::v2_4::aom2::constraint_model::c_object::CObject;
 use openehr_am::v2_4::aom2::constraint_model::c_primitive_object::CPrimitiveObject;
+use openehr_base::language::in_language;
 use openehr_base::v1_3::base_types::definitions::definitions_impl::LOCAL_TERMINOLOGY_ID;
 
 use super::ValidationIssue;
@@ -304,7 +305,7 @@ fn check_declared_languages(
     issues: &mut Vec<ValidationIssue>,
 ) {
     for l in languages(v) {
-        if !term.term_definitions.contains_key(&l) {
+        if in_language(&term.term_definitions, &l).is_none() {
             issues.push(ValidationIssue::new(
                 ValidationCode::Votm,
                 format!("language {l:?} has no term_definitions"),

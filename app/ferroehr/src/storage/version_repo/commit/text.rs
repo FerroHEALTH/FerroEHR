@@ -4,8 +4,10 @@
 //! The version, head and node CTEs every folded commit statement carries.
 //! No openEHR spec governs the SQL: our own design.
 
+use super::FoldedVersion;
 use crate::storage::sql_text::{SqlText, Token};
 use crate::storage::version_repo::head_upsert::{HeadEpisodes, HeadUpsert, Placement};
+use crate::storage::withdrawal_note;
 
 /// The columns a version insert names, in the order every folded statement
 /// binds them.
@@ -94,4 +96,17 @@ pub(in crate::storage::version_repo) fn version_ctes(
     sql.push(" AS ( ");
     crate::storage::node_write::node_insert_cte(sql, [p(0), p(2), ehr], version, nodes);
     sql.push(" )");
+}
+
+/// The texts of `version`: the second of `texts` when it leaves a note for the
+/// journal of withdrawals ([`withdrawal_note::cte`]), else the first.
+pub(super) fn noted<T>(
+    [plain, noting]: &'static [T; 2],
+    version: &FoldedVersion<'_>,
+) -> &'static T {
+    if withdrawal_note::withdraws(version.ehr_id, version.sys_version, version.keeps_access) {
+        noting
+    } else {
+        plain
+    }
 }

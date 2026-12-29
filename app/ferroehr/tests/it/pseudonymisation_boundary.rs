@@ -738,12 +738,24 @@ async fn the_party_door_holds_its_one_function_and_nothing_else() {
 
 /// The one door the party roles may pass into the clinical domain (#6320):
 /// the party role may run `clinical_door.policy_revisions()` and
-/// `clinical_door.raise_fences(bytea[], bigint[], xid8[], bigint, bigint)` and reads no clinical table,
-/// and the boot gate refuses anything else in the door's schema, a third
-/// function included, and either function once it stops running as its owner
-/// with a fixed `search_path`.
+/// `clinical_door.raise_fences(bytea[], bigint[], xid8[], bigint, bigint)`, may read the view
+/// `clinical_door.policy_revisions` (#8562) and reads no clinical table.
+///
+/// The boot gate refuses anything else in the door's schema, a third function
+/// or a second view included, either function once it stops running as its
+/// owner with a fixed `search_path`, and the view once it shows another column
+/// or reads with the caller's rights.
 #[tokio::test]
-async fn the_clinical_door_holds_its_two_functions_and_nothing_else() {
+async fn the_clinical_door_holds_its_two_functions_its_view_and_nothing_else() {
+    // A view gives up a column only when it is made anew.
+    const VIEW_AGAIN: &str = "DO $$ BEGIN \
+         DROP VIEW clinical_door.policy_revisions; \
+         CREATE VIEW clinical_door.policy_revisions AS \
+         SELECT (SELECT p.revision FROM clinical.policy_revision p WHERE p.singleton) AS policy, \
+                (SELECT d.revision FROM clinical.definition_revision d WHERE d.singleton) \
+                    AS definitions; \
+         GRANT SELECT ON clinical_door.policy_revisions TO ferroehr_party, ferroehr_party_reader; \
+         END $$";
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
     let gate = || async {
@@ -777,6 +789,43 @@ async fn the_clinical_door_holds_its_two_functions_and_nothing_else() {
             "CREATE TABLE clinical_door.smuggled (id int)",
             "DROP TABLE clinical_door.smuggled",
             "is a relation",
+        ),
+        (
+            "CREATE VIEW clinical_door.smuggled AS \
+             SELECT policy, definitions FROM clinical_door.policy_revisions",
+            "DROP VIEW clinical_door.smuggled",
+            "is a relation",
+        ),
+        (
+            "CREATE OR REPLACE VIEW clinical_door.policy_revisions AS \
+             SELECT (SELECT p.revision FROM clinical.policy_revision p WHERE p.singleton) AS policy, \
+                    (SELECT d.revision FROM clinical.definition_revision d WHERE d.singleton) \
+                        AS definitions, \
+                    (SELECT count(*) FROM clinical.ehr) AS ehrs",
+            VIEW_AGAIN,
+            "is a relation",
+        ),
+        (
+            "ALTER VIEW clinical_door.policy_revisions SET (security_invoker = on)",
+            "ALTER VIEW clinical_door.policy_revisions SET (security_invoker = false)",
+            "does not read as its owner",
+        ),
+        (
+            "CREATE OR REPLACE VIEW clinical_door.policy_revisions AS \
+             SELECT (SELECT count(*) FROM clinical.ehr) AS policy, \
+                    (SELECT d.revision FROM clinical.definition_revision d WHERE d.singleton) \
+                        AS definitions",
+            VIEW_AGAIN,
+            "reads something else than its counters",
+        ),
+        (
+            "CREATE OR REPLACE VIEW clinical_door.policy_revisions AS \
+             SELECT (SELECT extract(epoch FROM p.revised_at)::bigint \
+                     FROM clinical.policy_revision p WHERE p.singleton) AS policy, \
+                    (SELECT d.revision FROM clinical.definition_revision d WHERE d.singleton) \
+                        AS definitions",
+            VIEW_AGAIN,
+            "reads something else than its counters",
         ),
         (
             "CREATE TYPE clinical_door.smuggled AS ENUM ('kept')",
@@ -837,4 +886,276 @@ async fn the_clinical_door_holds_its_two_functions_and_nothing_else() {
             .expect("close it again");
         gate().await.expect("the mended door passes the boot gate");
     }
+}
+
+/// What the role `$1` may do in the clinical domain and its door, a line for
+/// each relation it may read, each it may change, and each function it may run.
+const REACH_IN_CLINICAL: &str = "SELECT o.line FROM ( \
+     SELECT 'read ' || n.nspname || '.' || c.relname AS line \
+     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+     WHERE n.nspname IN ('clinical', 'clinical_door') AND c.relkind IN ('r', 'p', 'v', 'm', 'f') \
+       AND has_schema_privilege($1, n.oid, 'USAGE') \
+       AND has_any_column_privilege($1, c.oid, 'SELECT') \
+     UNION ALL \
+     SELECT 'change ' || n.nspname || '.' || c.relname \
+     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+     WHERE n.nspname IN ('clinical', 'clinical_door') AND c.relkind IN ('r', 'p', 'v', 'm', 'f') \
+       AND has_schema_privilege($1, n.oid, 'USAGE') \
+       AND (has_any_column_privilege($1, c.oid, 'INSERT,UPDATE,REFERENCES') \
+            OR has_table_privilege($1, c.oid, 'DELETE,TRUNCATE,TRIGGER')) \
+     UNION ALL \
+     SELECT 'run ' || p.oid::regprocedure::text \
+     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace \
+     WHERE n.nspname IN ('clinical', 'clinical_door') \
+       AND has_schema_privilege($1, n.oid, 'USAGE') \
+       AND has_function_privilege($1, p.oid, 'EXECUTE')) o \
+     ORDER BY o.line COLLATE \"C\"";
+
+/// What the view `clinical_door.policy_revisions` changes for each role
+/// (#8562): the two party roles gain `SELECT` on it and nothing more, and no
+/// other role gains or loses anything.
+#[tokio::test]
+async fn the_revisions_view_opens_nothing_else_to_any_role() {
+    const FUNCTION: &str = "run clinical_door.policy_revisions()";
+    const FENCES: &str = "run clinical_door.raise_fences(bytea[],bigint[],xid8[],bigint,bigint)";
+    const VIEW: &str = "read clinical_door.policy_revisions";
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let reach = async |role: &'static str| -> Vec<String> {
+        sqlx::query_scalar(REACH_IN_CLINICAL)
+            .bind(role)
+            .fetch_all(&pool)
+            .await
+            .expect("what the role reaches")
+    };
+
+    // The store as the release before left it, then the migration once more.
+    for undo in [
+        "DROP VIEW clinical_door.policy_revisions",
+        "DELETE FROM clinical._sqlx_migrations WHERE version = 36",
+    ] {
+        sqlx::query(undo)
+            .execute(&pool)
+            .await
+            .expect("the store goes back");
+    }
+    let roles = [
+        "ferroehr_party",
+        "ferroehr_party_reader",
+        "ferroehr_clinical",
+        "ferroehr_clinical_reader",
+        "ferroehr_verifier",
+        "public",
+    ];
+    let mut before = Vec::new();
+    for role in roles {
+        before.push(reach(role).await);
+    }
+    ferroehr::db::run_migrations(&pool)
+        .await
+        .expect("the migration applies");
+
+    for (role, before) in roles.into_iter().zip(before) {
+        let after = reach(role).await;
+        match role {
+            "ferroehr_party" => {
+                assert_eq!(before, [FUNCTION, FENCES], "{role} before");
+                assert_eq!(after, [VIEW, FUNCTION, FENCES], "{role} after");
+            }
+            "ferroehr_party_reader" => {
+                assert_eq!(before, [FUNCTION], "{role} before");
+                assert_eq!(after, [VIEW, FUNCTION], "{role} after");
+            }
+            _ => {
+                assert!(
+                    !after.iter().any(|line| line.contains("clinical_door")),
+                    "{role}: {after:?}"
+                );
+                assert_eq!(before, after, "{role} reaches what it reached");
+            }
+        }
+    }
+}
+
+/// What a session of each party role gets from the clinical domain (#8562):
+/// the two counters of the view, which are those of the tables, and a refusal
+/// for the view as a target of a write and for every relation behind it.
+#[tokio::test]
+async fn a_party_session_reads_two_counters_and_nothing_behind_them() {
+    const DENIED: &str = "42501";
+    // PostgreSQL refuses a write to a view that reads no table directly before it checks a right.
+    const NOT_UPDATABLE: &str = "55000";
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    sqlx::query("UPDATE clinical.policy_revision SET revision = 41")
+        .execute(&pool)
+        .await
+        .expect("a policy revision of its own");
+    sqlx::query("UPDATE clinical.definition_revision SET revision = 17")
+        .execute(&pool)
+        .await
+        .expect("a definition revision of its own");
+    for role in ["ferroehr_party", "ferroehr_party_reader"] {
+        let mut conn = ferroehr::db::acquire::acquire(&pool)
+            .await
+            .expect("a connection");
+        sqlx::query(sqlx::AssertSqlSafe(format!("SET ROLE {role}")))
+            .execute(&mut *conn)
+            .await
+            .expect("take the role");
+        let seen: Vec<(i64, i64)> =
+            sqlx::query_as("SELECT policy, definitions FROM clinical_door.policy_revisions")
+                .fetch_all(&mut *conn)
+                .await
+                .expect("the two counters");
+        assert_eq!(seen, [(41, 17)], "{role}: one row, as the tables hold it");
+        for (refused, code) in [
+            ("SELECT revision FROM clinical.policy_revision", DENIED),
+            ("SELECT revised_at FROM clinical.policy_revision", DENIED),
+            ("SELECT revision FROM clinical.definition_revision", DENIED),
+            ("SELECT policy FROM clinical.request_revisions", DENIED),
+            ("SELECT id FROM clinical.ehr", DENIED),
+            (
+                "UPDATE clinical_door.policy_revisions SET policy = 0",
+                NOT_UPDATABLE,
+            ),
+            (
+                "INSERT INTO clinical_door.policy_revisions VALUES (0, 0)",
+                NOT_UPDATABLE,
+            ),
+            ("DELETE FROM clinical_door.policy_revisions", NOT_UPDATABLE),
+            (
+                "DO $$ BEGIN LOCK TABLE clinical_door.policy_revisions IN SHARE MODE; END $$",
+                DENIED,
+            ),
+            (
+                "SELECT policy FROM clinical_door.policy_revisions FOR UPDATE",
+                DENIED,
+            ),
+            ("CREATE VIEW clinical_door.wider AS SELECT 1 AS one", DENIED),
+            (
+                "CREATE OR REPLACE VIEW clinical_door.policy_revisions AS \
+             SELECT 0::bigint AS policy, 0::bigint AS definitions",
+                DENIED,
+            ),
+        ] {
+            let error = sqlx::query(refused)
+                .execute(&mut *conn)
+                .await
+                .expect_err(refused);
+            assert_eq!(
+                error
+                    .as_database_error()
+                    .and_then(sqlx::error::DatabaseError::code)
+                    .as_deref(),
+                Some(code),
+                "{role}: {refused}: {error}"
+            );
+        }
+        sqlx::query("RESET ROLE")
+            .execute(&mut *conn)
+            .await
+            .expect("give the role back");
+    }
+}
+
+/// A party session learns nothing more from the plan of a read of the view, nor
+/// from a cheap function of its own in the condition (#8562): the plan names the
+/// two tables of the counters, and the function is given the two counters.
+#[tokio::test]
+async fn a_plan_and_a_function_of_the_party_role_show_the_two_counters_alone() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    for revision in [
+        "UPDATE clinical.policy_revision SET revision = 41",
+        "UPDATE clinical.definition_revision SET revision = 17",
+    ] {
+        sqlx::query(revision)
+            .execute(&pool)
+            .await
+            .expect("a revision of its own");
+    }
+    let mut conn = ferroehr::db::acquire::acquire(&pool)
+        .await
+        .expect("a connection");
+    for step in [
+        "SET ROLE ferroehr_party",
+        "CREATE TEMP TABLE seen (given bigint)",
+        "CREATE FUNCTION pg_temp.leak(given bigint) RETURNS boolean LANGUAGE plpgsql COST 0.0001 \
+         AS $$ BEGIN INSERT INTO pg_temp.seen VALUES (given); RETURN true; END $$",
+    ] {
+        sqlx::query(step)
+            .execute(&mut *conn)
+            .await
+            .expect("the party role prepares its own function");
+    }
+    let plan: Vec<String> = sqlx::query_scalar(
+        "EXPLAIN (ANALYZE, VERBOSE, BUFFERS) \
+         SELECT policy, definitions FROM clinical_door.policy_revisions \
+         WHERE pg_temp.leak(policy) AND pg_temp.leak(definitions)",
+    )
+    .fetch_all(&mut *conn)
+    .await
+    .expect("the plan");
+    let named: std::collections::BTreeSet<&str> = plan
+        .iter()
+        .flat_map(|line| line.split([' ', '(', ')', ',']))
+        .filter(|word| word.starts_with("clinical."))
+        .collect();
+    assert_eq!(
+        named.into_iter().collect::<Vec<_>>(),
+        ["clinical.definition_revision", "clinical.policy_revision"],
+        "{plan:?}"
+    );
+    let seen: Vec<i64> =
+        sqlx::query_scalar("SELECT DISTINCT given FROM pg_temp.seen ORDER BY given")
+            .fetch_all(&mut *conn)
+            .await
+            .expect("what the function was given");
+    assert_eq!(seen, [17, 41]);
+    sqlx::query("RESET ROLE")
+        .execute(&mut *conn)
+        .await
+        .expect("give the role back");
+}
+
+/// Where the domains share a database and `ferroehr_party` may not read the
+/// view, the server starts and says what that costs (#8562). The clinical login,
+/// which may not enter the door, runs the gate as a deployment of separate logins does.
+#[tokio::test]
+async fn a_party_role_without_the_view_is_told_at_the_start() {
+    use tracing_subscriber::layer::SubscriberExt as _;
+    const TOLD: &str = "may not read clinical_door.policy_revisions";
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let clinical =
+        PgPool::connect(&crate::fixtures::dsn_as(&db, "gate", "ferroehr_clinical").await)
+            .await
+            .expect("the clinical login connects");
+    let started = async || {
+        let captured = crate::privacy_leak::CapturedTraces::default();
+        let subscriber = tracing_subscriber::registry().with(
+            tracing_subscriber::fmt::layer()
+                .with_ansi(false)
+                .with_writer(captured.clone()),
+        );
+        let guard = tracing::subscriber::set_default(subscriber);
+        ferroehr::db::verify_domain_isolation(
+            &crate::fixtures::shared_pools(&clinical),
+            &crate::fixtures::shared_layout(),
+            ferroehr::config::deployment::DeploymentProfile::Sandbox,
+        )
+        .await
+        .expect("the boot gate passes");
+        drop(guard);
+        captured.text()
+    };
+    let whole = started().await;
+    assert!(!whole.contains(TOLD), "{whole}");
+    sqlx::query("REVOKE SELECT ON clinical_door.policy_revisions FROM ferroehr_party")
+        .execute(&pool)
+        .await
+        .expect("take the right away");
+    let lacking = started().await;
+    assert!(lacking.contains(TOLD), "{lacking}");
 }

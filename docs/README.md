@@ -1,6 +1,6 @@
 # docs/ — map of the documentation tree
 
-A pure-Rust, openEHR-spec-conformant CDR (ITS-REST 1.1.0 + AQL 1.1) with
+A pure-Rust, openEHR-spec-conformant CDR (ITS-REST 1.2.0 + AQL 1.2) with
 greenfield internals on PostgreSQL 18 and 19. This file says what lives where and which
 document is authoritative for what. When two docs disagree, the **newer
 decision wins**. The vendored specs are the only doc oracle; live behaviour

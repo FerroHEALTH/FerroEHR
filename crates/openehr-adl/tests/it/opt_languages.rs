@@ -204,3 +204,15 @@ fn a_language_the_parent_lacks_is_discarded() {
     let opt = operational(&["en", "fi"]);
     assert_eq!(every_language(&opt), [["en"], ["en"]]);
 }
+
+/// Tags are case-insensitive (TERM `languages`), so a template in `pt-BR` keeps
+/// the terms its archetypes define in `pt-br`, under its own spelling.
+#[test]
+fn a_language_the_parent_spells_otherwise_is_kept() {
+    let opt = operational(&["en", "pt-BR"]);
+    assert_eq!(every_language(&opt), [["en", "pt-BR"], ["en", "pt-BR"]]);
+    let terms = &opt.terminology.term_definitions["pt-BR"];
+    assert_eq!(terms["id1"].text, "id1 pt-br");
+    assert_eq!(terms["id1.1"].text, "id1.1 pt-BR");
+    assert_eq!(errors(opt), Vec::<String>::new());
+}

@@ -35,7 +35,7 @@ docker compose up --wait
 ```
 
 `latest` is the newest full release. For a release candidate, write its tag in
-the address: `releases/download/v6.0.0-rc18/docker-compose.yml`.
+the address: `releases/download/v6.0.0-rc19/docker-compose.yml`.
 
 This pulls and starts the server (`ferroehr`) on port **8080**, a preconfigured
 **PostgreSQL 19** database, and the patient index

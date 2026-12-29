@@ -95,7 +95,7 @@ const PARTY_HERE: [&str; 2] = [
 ];
 /// The policy and definition revisions through the clinical door.
 const POLICY_THROUGH_DOOR: &str =
-    "(SELECT ROW(cr.policy, cr.definitions) FROM clinical_door.policy_revisions() cr)";
+    "(SELECT ROW(cr.policy, cr.definitions) FROM clinical_door.policy_revisions cr)";
 
 /// The `(vo_id, sys_version)` column pairs that name the versions a row
 /// served: the hidden version locators, then the first two locator columns

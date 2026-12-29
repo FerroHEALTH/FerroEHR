@@ -26,6 +26,7 @@ use crate::storage::error::StorageError;
 use crate::storage::gzip::deflate;
 use crate::storage::stored_text::{bind_body, body_of, is_clinical};
 use crate::storage::version_repo::optional_json_array;
+use crate::storage::withdrawal_note;
 use crate::versioning::latest::{Stored, added_last};
 use crate::versioning::object_version_id::TreeId;
 
@@ -152,7 +153,8 @@ pub async fn insert_imported_vo_version(
             "CONTRIBUTION or commit audit",
         ));
     }
-    Ok(())
+    let noted = (row.vo_id, row.ehr_id, row.sys_version);
+    withdrawal_note::note(tx, std::iter::once(noted)).await
 }
 
 /// One `version` row to re-persist **verbatim** during an archive load.
@@ -320,7 +322,8 @@ pub async fn insert_versions_verbatim(
             "CONTRIBUTION or commit audit",
         ));
     }
-    Ok(())
+    let noted = rows.iter().map(|r| (r.vo_id, r.ehr_id, r.sys_version));
+    withdrawal_note::note(tx, noted).await
 }
 
 /// The version insert of [`insert_versions_verbatim`] for the body array

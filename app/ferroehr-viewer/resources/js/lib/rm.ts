@@ -263,6 +263,7 @@ export type EntryWords = Readonly<
         | 'order'
         | 'narrative'
         | 'expiry'
+        | 'asserted'
         | 'timing'
         | 'linked'
         | 'source'
@@ -579,6 +580,10 @@ function headLines(here: Node, how: ReadingWords): Line[] {
             [words.expiry, timeText(here.expiry_time, how), at(here.expiry_time, 'value') ?? undefined],
             [words.workflow, valueText(here.wf_definition, how.by)],
         ]);
+    if ('time_asserted' in here)
+        return told([
+            [words.asserted, timeText(here.time_asserted, how), at(here.time_asserted, 'value') ?? undefined],
+        ]);
     if ('action_archetype_id' in here) return told([[words.timing, valueText(here.timing, how.by)]]);
     if ('events' in here || 'origin' in here) return historyLines(here, how);
     if ('data' in here && 'time' in here) return eventLines(here, how);
@@ -599,7 +604,7 @@ function entryLines(entry: Node, language: string | null, how: ReadingWords): Li
         ...told([
             [words.guideline, reference(entry.guideline_id)],
             [words.workflow, reference(entry.workflow_id)],
-            [words.entryLanguage, own === language ? null : own],
+            [words.entryLanguage, own?.toLowerCase() === language?.toLowerCase() ? null : own],
         ]),
     ];
 }

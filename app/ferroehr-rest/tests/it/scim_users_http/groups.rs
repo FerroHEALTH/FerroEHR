@@ -301,6 +301,19 @@ async fn the_rfc_group_and_member_examples_answer_as_documented() {
 /// Group and deleting it each leave the `GROUP` versions and the membership
 /// relationships described, version no member's `PERSON`, and mint no
 /// `ROLE` beyond the Users' own.
+/// No text holds the character (`crate::nul_character_http`).
+#[tokio::test]
+async fn a_group_with_the_character_nul_is_refused() {
+    let (_db, app) = app().await;
+    let named = json!({
+        "schemas": ["urn:ietf:params:scim:schemas:core:2.0:Group"],
+        "displayName": "Ward\u{0}3",
+    });
+    let (status, _, body) = call(&app, "POST", "/Groups", CLIENT, Some(&named), &[]).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["scimType"], "invalidSyntax", "{body}");
+}
+
 #[tokio::test]
 async fn each_step_leaves_its_versions_with_the_memberships_and_no_role() {
     let (_db, pool, app) = app_auditing(false).await;

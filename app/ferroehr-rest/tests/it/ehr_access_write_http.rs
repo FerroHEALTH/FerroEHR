@@ -354,3 +354,22 @@ async fn the_answer_of_a_commit_follows_the_preference() {
         assert!(said.is_empty() || said.contains(&uid), "{prefer}: {said}");
     }
 }
+
+/// Our own design (#8361): an opt-out that the journal of withdrawals cannot
+/// take is not committed, and the answer says so.
+#[tokio::test]
+async fn settings_the_journal_cannot_take_are_answered_503() {
+    let (_db, pool, _svc, app) = Box::pin(app()).await;
+    let (ehr, vo) = new_ehr(&app).await;
+    sqlx::query("UPDATE clinical.withdrawal_head SET kept = true, refusing = true")
+        .execute(&pool)
+        .await
+        .expect("the store notes it");
+    let root = common::basic_person(&pool, "root").await;
+    let settings = common::access_settings("open", &[root]);
+    let (status, headers, answer) = commit(&app, &ehr, "root", &version(&vo, 1), &settings).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{answer}");
+    assert!(headers.contains_key(header::RETRY_AFTER));
+    assert!(answer.contains("nothing was changed"), "{answer}");
+    assert_eq!(versions(&app, &ehr).await, 1);
+}
