@@ -41,12 +41,12 @@ async fn commit(svc: &FerroEhrService, ehr: ferroehr::ids::EhrId, start: Option<
         .version_uid()
 }
 
-/// Copies the one composition `vo` `copies` times, a minute apart each, with ids
-/// that start with `series`.
+/// Copies the one composition `vo` `copies` times with ids that start with `series`,
+/// in an order that is not that of their start times, as records are committed.
 async fn more(pool: &PgPool, vo: &str, series: &str, copies: u32) {
     let of = format!("b.vo_id = '{vo}'");
     let id = format!("('{series}-0000-7000-a000-' || lpad(to_hex(i), 12, '0'))::uuid");
-    let start = "b.context_start + make_interval(mins => i)";
+    let start = "b.context_start + make_interval(mins => (i * 7919) % 10007)";
     for table in ["version", "vo_head"] {
         grow(pool, (table, copies), &of, &[("vo_id", &id)]).await;
     }
