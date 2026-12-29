@@ -545,3 +545,21 @@ pub(super) async fn stored(
         (template, body.0)
     }))
 }
+
+/// Whether the `PERSON` of one of the identities `same`, or of one that stands merged
+/// into one of them, was erased here.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub(super) async fn erased(conn: &mut PgConnection, same: &[&str]) -> Result<bool, StorageError> {
+    Ok(sqlx::query_scalar(
+        "WITH RECURSIVE line (pix) AS ( \
+             SELECT unnest($1::text[]) \
+             UNION SELECT i.pix_id FROM pmir_identity i JOIN line l ON i.merged_into = l.pix) \
+         SELECT EXISTS (SELECT 1 FROM pmir_identity i JOIN line l ON i.pix_id = l.pix \
+                         WHERE i.erased_at IS NOT NULL)",
+    )
+    .bind(same)
+    .fetch_one(&mut *conn)
+    .await?)
+}

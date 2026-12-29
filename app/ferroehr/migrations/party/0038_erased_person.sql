@@ -126,13 +126,22 @@ CREATE FUNCTION pmir_forget(p_persons uuid[]) RETURNS void
     AS $$
 DECLARE
     known text[];
+    naming text[];
 BEGIN
     -- Their identities: the ones bound to them, and one bound to nobody that a
-    -- waiting message gives an identifier or a record subject of theirs.
-    SELECT coalesce(array_agg(DISTINCT o.pix), '{}') INTO known FROM (
-        SELECT i.pix_id AS pix FROM pmir_identity i WHERE i.person_id = ANY (p_persons)
+    -- waiting message gives a record subject of theirs. One it gives a mere
+    -- identifier of theirs may be another patient, whose event goes and who is
+    -- not marked.
+    SELECT coalesce(array_agg(DISTINCT o.pix) FILTER (WHERE o.theirs), '{}'),
+           coalesce(array_agg(DISTINCT o.pix), '{}')
+      INTO known, naming FROM (
+        SELECT i.pix_id AS pix, true AS theirs FROM pmir_identity i
+         WHERE i.person_id = ANY (p_persons)
         UNION ALL
-        SELECT e.event ->> 'id'
+        SELECT e.event ->> 'id',
+               EXISTS (SELECT FROM binding_record_subject b
+                        WHERE b.holder_id = ANY (p_persons) AND b.namespace = s.stated ->> 'system'
+                          AND lower(b.subject_id) = lower(s.stated ->> 'value'))
           FROM pmir_message m
                CROSS JOIN LATERAL jsonb_array_elements(m.events) e (event)
                CROSS JOIN LATERAL jsonb_array_elements(coalesce(e.event -> 'identifiers', '[]')
@@ -157,8 +166,8 @@ BEGIN
     UPDATE pmir_message m
        SET events = (SELECT coalesce(jsonb_agg(e.event ORDER BY e.at), '[]')
                        FROM jsonb_array_elements(m.events) WITH ORDINALITY e (event, at)
-                      WHERE e.event ->> 'id' <> ALL (known))
-     WHERE m.events IS NOT NULL AND m.identities && known;
+                      WHERE e.event ->> 'id' <> ALL (naming))
+     WHERE m.events IS NOT NULL AND m.identities && naming;
     DELETE FROM pmir_suppression WHERE holder_id = ANY (p_persons);
 
     -- A merge keeps the record subjects another PERSON declares by now, which
