@@ -28,7 +28,7 @@ pub(crate) fn refuse_in_uri(uri: &Uri) -> Result<(), Box<Response>> {
         .path_and_query()
         .is_some_and(|sent| sent.as_str().contains("%00"))
     {
-        return Err(refusal("the request address"));
+        return Err(Box::new(refusal("the request address")));
     }
     Ok(())
 }
@@ -43,8 +43,7 @@ pub(crate) fn refuse_in_body(headers: &HeaderMap, body: &[u8]) -> Result<(), Box
         .get(header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.split(';').next())
-        .map(|value| value.trim().to_ascii_lowercase())
-        .unwrap_or_default();
+        .map_or_else(String::new, |value| value.trim().to_ascii_lowercase());
     let json = media.ends_with("json");
     let form = media == "application/x-www-form-urlencoded";
     let text = json || form || media.ends_with("xml") || media.starts_with("text/");
@@ -52,7 +51,7 @@ pub(crate) fn refuse_in_body(headers: &HeaderMap, body: &[u8]) -> Result<(), Box
         || (json && escaped_in(body))
         || (form && body.windows(3).any(|three| three == b"%00"))
     {
-        return Err(refusal("the request body"));
+        return Err(Box::new(refusal("the request body")));
     }
     Ok(())
 }
@@ -76,11 +75,11 @@ pub(crate) fn escaped_in(body: &[u8]) -> bool {
 
 /// The `400` of `place`, which holds the character. It repeats nothing of what was
 /// sent.
-fn refusal(place: &str) -> Box<Response> {
-    Box::new(status_error_response(
+fn refusal(place: &str) -> Response {
+    status_error_response(
         StatusCode::BAD_REQUEST,
         &format!("{place} holds the character U+0000, which no text can hold"),
-    ))
+    )
 }
 
 #[cfg(test)]
