@@ -9,6 +9,8 @@
 //! Collapsed Wrapper Types"), so a FLAT or STRUCTURED body never names it and
 //! the server makes it.
 
+use std::sync::Arc;
+
 use axum::Router;
 use ferroehr::service::ehr::scope::Unscoped;
 use http::{StatusCode, header};
@@ -40,6 +42,22 @@ fn with_events(wt: &WebTemplate, count: usize) -> Value {
     let events = events_of(&mut record);
     let event = events.first().cloned().expect("the example holds an event");
     *events = vec![event; count];
+    record
+}
+
+/// The example with a `HISTORY.summary` in the place of its event, which the
+/// reference model allows (`HISTORY` invariant `Events_valid`).
+fn with_a_summary(wt: &WebTemplate) -> Value {
+    let mut record = with_events(wt, 1);
+    let summary = events_of(&mut record)[0]["data"].clone();
+    events_of(&mut record).clear();
+    let history = record["content"]
+        .as_array_mut()
+        .expect("content")
+        .iter_mut()
+        .find_map(|entry| entry.get_mut("data").filter(|d| d.get("events").is_some()))
+        .expect("a history");
+    history["summary"] = summary;
     record
 }
 
@@ -121,6 +139,12 @@ async fn a_commit_is_held_to_the_occurrences_of_a_single_event() {
     let rows = [
         ("canonical, one event", CANONICAL, one, 201),
         ("canonical, no event", CANONICAL, none, 422),
+        (
+            "canonical, a summary and no event",
+            CANONICAL,
+            with_a_summary(&wt),
+            422,
+        ),
         ("canonical, two events", CANONICAL, two, 422),
         ("FLAT, the event's content", FLAT, json!(flat), 201),
         ("FLAT, no time stated", FLAT, without_times(&flat), 201),
@@ -182,7 +206,7 @@ fn find_uid(value: &Value) -> Option<String> {
 async fn a_version_stored_with_no_or_two_events_is_read_exported_and_corrected() {
     let wt = web_template();
     let (_source_db, source) = common::test_service().await;
-    let source_app = common::router_with(common::api_config(false), source.clone()).await;
+    let source_app = common::router_with(common::api_config(false), Arc::clone(&source)).await;
     let ehr = prepared(&source_app).await;
     let whole = with_events(&wt, 1);
     let (status, text) = commit(&source_app, &ehr, CANONICAL, &wt, &whole).await;
@@ -192,7 +216,7 @@ async fn a_version_stored_with_no_or_two_events_is_read_exported_and_corrected()
 
     for count in [0, 2] {
         let (_db, target) = common::test_service().await;
-        let app = common::router_with(common::api_config(false), target.clone()).await;
+        let app = common::router_with(common::api_config(false), Arc::clone(&target)).await;
         prepared(&app).await;
         let mut extract = exported.clone();
         set_events(&mut extract, count);
