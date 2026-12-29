@@ -31,6 +31,21 @@ pub async fn all_ehr_ids(pool: &PgPool) -> Result<Vec<EhrId>, StorageError> {
         .await?)
 }
 
+/// Locks the rows of `ehr_ids` until the erasure ends, in one order. Every
+/// CONTRIBUTION holds the row of its EHR until it is committed (PostgreSQL,
+/// "Row-Level Locks": a foreign key takes `FOR KEY SHARE`), so a commit under way
+/// ends first and the statements after this one see what it wrote.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn lock_ehrs(tx: &mut PgConnection, ehr_ids: &[EhrId]) -> Result<(), StorageError> {
+    sqlx::query("SELECT 1 FROM ehr WHERE id = ANY($1) ORDER BY id FOR UPDATE")
+        .bind(ehr_ids)
+        .execute(tx)
+        .await?;
+    Ok(())
+}
+
 /// The commit-audit ids the versions and contributions of `ehr_ids`
 /// reference, over both storage tiers, read before the cascade removes the
 /// rows that name them (nothing references `ehr` from `commit_audit`).
@@ -56,8 +71,10 @@ pub async fn ehr_commit_audit_ids(
 /// The statement of [`delete_ehrs`]: the node rows and the notices have no foreign
 /// key into `version` (#5969), so it deletes them through the versions the cascade
 /// removes, each version's rows by their primary key, and the events withheld from
-/// a feed reader by their EHR. The decisions on an undone merge have none into
-/// `ehr`, whose cascade is one more statement for every EHR. It records each
+/// a feed reader by their EHR. The attestations go in it too: the cascade reaches the
+/// CONTRIBUTIONs before the versions, and an attestation holds its CONTRIBUTION. The
+/// decisions on an undone merge have no foreign key into `ehr`, whose cascade is one
+/// more statement for every EHR; one that moves a document names two. It records each
 /// deleted EHR in the deletion register in the same statement, whose new row is also
 /// the note for the journal of withdrawals, and reads whether that can be written.
 macro_rules! delete_ehrs {
@@ -67,13 +84,17 @@ macro_rules! delete_ehrs {
               n AS (DELETE FROM node n USING version v, e \
                  WHERE v.ehr_id = e.id AND n.tier = v.tier AND n.vo_id = v.vo_id \
                  AND n.sys_version = v.sys_version), \
+              t AS (DELETE FROM vo_attestation t USING version v, e \
+                 WHERE v.ehr_id = e.id AND t.tier = v.tier AND t.vo_id = v.vo_id \
+                 AND t.sys_version = v.sys_version), \
               q AS (DELETE FROM version_notice q USING version v, e \
                  WHERE v.ehr_id = e.id AND q.vo_id = v.vo_id \
                  AND q.sys_version = v.sys_version), \
               l AS (DELETE FROM version_without_template l USING vo_head h, e \
                  WHERE h.ehr_id = e.id AND l.vo_id = h.vo_id), \
               w AS (DELETE FROM event_outbox_withheld w USING e WHERE w.ehr_id = e.id), \
-              u AS (DELETE FROM undone_merge_decision u USING e WHERE u.ehr_id = e.id), \
+              u AS (DELETE FROM undone_merge_decision u USING e \
+                 WHERE u.ehr_id = e.id OR u.to_ehr_id = e.id), \
               x AS (DELETE FROM ehr x USING e WHERE x.id = e.id RETURNING x.id), \
               d AS (INSERT INTO ehr_deletion (ehr_id, request_id, journaled) \
                  SELECT x.id, $2::text, NOT h.kept FROM x CROSS JOIN withdrawal_head h \
@@ -356,8 +377,8 @@ pub async fn delete_orphan_commit_audits(
 }
 
 /// Delete the reverse-relationship index rows naming any of `vo_ids` at
-/// either end, and the head rows of `vo_ids`, which carry their archive
-/// marker among the rest of their state.
+/// either end, the item tags on them, and their head rows, which carry their
+/// archive marker among the rest of their state.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -366,16 +387,14 @@ pub async fn delete_object_index_rows(
     vo_ids: &[VoId],
 ) -> Result<(), StorageError> {
     sqlx::query(
-        "DELETE FROM party_relationship_target \
-         WHERE source_vo_id = ANY($1) OR target_party_id = ANY($1)",
+        "WITH r AS (DELETE FROM party_relationship_target \
+             WHERE source_vo_id = ANY($1) OR target_party_id = ANY($1)), \
+              i AS (DELETE FROM item_tag WHERE target_vo_id = ANY($1)) \
+         DELETE FROM vo_head WHERE vo_id = ANY($1)",
     )
     .bind(vo_ids)
-    .execute(&mut *tx)
+    .execute(tx)
     .await?;
-    sqlx::query("DELETE FROM vo_head WHERE vo_id = ANY($1)")
-        .bind(vo_ids)
-        .execute(&mut *tx)
-        .await?;
     Ok(())
 }
 

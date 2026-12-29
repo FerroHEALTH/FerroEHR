@@ -25,11 +25,50 @@
 use sqlx::PgConnection;
 
 use crate::error::ServiceError;
-use crate::error::refusal::Missing;
+use crate::error::refusal::{Clash, Missing, Refusal};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
+use crate::storage::error::StorageError;
 use crate::storage::{erasure, template_repo, version_repo};
 use crate::system_log::event::EventActionCode;
+
+/// What an erasure `error` stopped answers: where a stored row still names what
+/// was to go, which one, by its table alone. The erasure is one transaction, so
+/// nothing of the record went.
+///
+/// NOTE: our own design; GDPR Art. 12(4) has the controller say why a request is not
+/// acted on, so the operator is told, and a constraint stays in the log.
+fn held_back(error: StorageError) -> ServiceError {
+    let holder = match &error {
+        StorageError::Database(sqlx::Error::Database(refused))
+            if matches!(refused.code().as_deref(), Some("23503" | "23001")) =>
+        {
+            tracing::error!(
+                constraint = ?refused.constraint(),
+                table = ?refused.table(),
+                "a stored row holds an erasure back"
+            );
+            refused
+                .table()
+                .map(|table| format!("a row of the table {table}"))
+        }
+        StorageError::DanglingReference(what) => {
+            tracing::error!(what, "a stored row holds an erasure back");
+            Some(format!(
+                "a version or CONTRIBUTION that stays and names the same {what}"
+            ))
+        }
+        _ => None,
+    };
+    let Some(holder) = holder else {
+        return error.into();
+    };
+    let message = format!(
+        "the erasure was rolled back and removed nothing: {holder} still refers to what it was to \
+         remove; this is a fault of the server, so report it with this message"
+    );
+    ServiceError::Conflict(Refusal::new(Clash::State, message).with_source(error))
+}
 
 impl FerroEhrService {
     /// Physically delete
@@ -198,16 +237,22 @@ impl FerroEhrService {
     /// register under the request's id, and return them.
     ///
     /// # Errors
+    /// [`ServiceError::Conflict`] naming what holds the EHR back, and
     /// [`ServiceError::Storage`] when a statement fails.
     async fn erase_ehrs(
         &self,
         tx: &mut PgConnection,
         ehr_ids: &[EhrId],
     ) -> Result<Vec<EhrId>, ServiceError> {
+        erasure::lock_ehrs(&mut *tx, ehr_ids).await?;
         let commit_audit_ids = erasure::ehr_commit_audit_ids(&mut *tx, ehr_ids).await?;
         let origin = crate::system_log::access_context::current_origin();
-        let removed = erasure::delete_ehrs(&mut *tx, ehr_ids, origin.request_id.as_deref()).await?;
-        erasure::delete_commit_audits(&mut *tx, &commit_audit_ids).await?;
+        let removed = erasure::delete_ehrs(&mut *tx, ehr_ids, origin.request_id.as_deref())
+            .await
+            .map_err(held_back)?;
+        erasure::delete_commit_audits(&mut *tx, &commit_audit_ids)
+            .await
+            .map_err(held_back)?;
         self.write_erase_tombstones(tx, &removed).await?;
         Ok(removed)
     }
@@ -365,17 +410,23 @@ impl FerroEhrService {
 
         // Delete the versioned objects — cascades node + vo_attestation, over
         // both tier partitions of the one `version` relation.
-        erasure::delete_object_versions(&mut tx, &vo_ids).await?;
+        erasure::delete_object_versions(&mut tx, &vo_ids)
+            .await
+            .map_err(held_back)?;
 
         // Orphaned CONTRIBUTIONs and audit rows (guarded: keep any still
         // referenced by a surviving version, attestation or contribution).
-        erasure::delete_orphan_contributions(&mut tx, &contribution_ids).await?;
+        erasure::delete_orphan_contributions(&mut tx, &contribution_ids)
+            .await
+            .map_err(held_back)?;
         erasure::delete_orphan_commit_audits(&mut tx, &commit_audit_ids).await?;
 
         // The reverse-relationship index rows that name the erased objects, at
-        // either end (an erased party is neither a source nor a target), and
-        // their head rows, which carry the archive marker.
-        erasure::delete_object_index_rows(&mut tx, &vo_ids).await?;
+        // either end (an erased party is neither a source nor a target), the
+        // item tags on them, and their head rows, which carry the archive marker.
+        erasure::delete_object_index_rows(&mut tx, &vo_ids)
+            .await
+            .map_err(held_back)?;
         crate::party_binding::store::erase(&mut tx, &vo_ids).await?;
 
         self.write_party_erase_tombstone(&mut tx, party_id, kind.as_deref(), &vo_ids)
