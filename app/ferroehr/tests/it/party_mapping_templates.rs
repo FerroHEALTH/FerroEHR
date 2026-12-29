@@ -370,7 +370,7 @@ async fn identifiers_at_one_path_are_told_apart_by_type_and_issuer() {
 #[tokio::test]
 async fn a_new_party_of_no_stated_release_states_the_profiles() {
     use ferroehr::config::profile::SpecProfile;
-    use ferroehr::party_binding::grants::bootstrap::ClientGrant;
+    use ferroehr::party_binding::grants::bootstrap::{ClientGrant, GrantElement};
     use ferroehr::party_binding::grants::operation::{GrantCeiling, Operation};
     for (profile, release) in [
         (SpecProfile::Stable, "1.1.0"),
@@ -396,12 +396,16 @@ async fn a_new_party_of_no_stated_release_states_the_profiles() {
             issuer: "https://as.example".to_owned(),
             client_id: "provisioning".to_owned(),
             operation: Operation::ScimProvision,
-            elements: Vec::new(),
+            elements: vec![GrantElement::Text {
+                code: "binding_issuer".to_owned(),
+                text: "urn:example:login".to_owned(),
+            }],
         })
         .await
         .expect("the grant commits");
         let stated: Vec<Option<String>> = sqlx::query_scalar(
-            "SELECT DISTINCT rm_version FROM party.node WHERE rm_type IN ('AGENT', 'ROLE')",
+            "SELECT DISTINCT COALESCE(rm_version, data #>> '{archetype_details,rm_version}') \
+             FROM party.node WHERE rm_type IN ('AGENT', 'ROLE')",
         )
         .fetch_all(&db.pool())
         .await
