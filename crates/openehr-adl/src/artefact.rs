@@ -78,13 +78,14 @@ impl ArchetypeRepository {
     /// Register a parsed archetype under its namespace, family and major
     /// version, replacing an artefact of the same full version.
     ///
-    /// An ADL 1.4 artefact enters with each slot that has only an `include` or
-    /// only an `exclude` list given the open opposite list, the ADL 2 form of
-    /// the binding 1.4 reading (`ADL2/master04.3` §Formal Semantics of include
-    /// and exclude Constraints).
+    /// An ADL 1.4 artefact enters with its 1.4 defaults stated in ADL 2's form:
+    /// `{1..1}` where a container child names no occurrences
+    /// (`ADL1.4/master05-cadl.adoc` §Occurrences), and the open opposite list
+    /// where a slot has only an `include` or only an `exclude` list
+    /// (`ADL2/master04.3` §Formal Semantics of include and exclude Constraints).
     pub fn insert(&mut self, mut archetype: Archetype) {
         if crate::adl14::authored_flat::is_adl14(&view(&archetype)) {
-            crate::adl14::slots::bind_lone_lists(&mut archetype);
+            crate::adl14::as_adl2::state_defaults(&mut archetype);
         }
         let hrid = view(&archetype).archetype_id;
         let held = self.by_key.entry(ArtefactKey::of(hrid)).or_default();
