@@ -159,7 +159,6 @@ async fn the_answer_is_the_same_whatever_the_planner_knows() {
         // the statement enters by the value: `None` where no statistics, or those of
         // another store, decide it.
         let guessed = |entered| (known != Known::Nothing).then_some(entered);
-        let current = |entered| (known == Known::Current).then_some(entered);
         for (filter, kept, entered) in [
             (format!("{MAGNITUDE} = 7"), 7..8, guessed(true)),
             (format!("{MAGNITUDE} = 5000"), 0..0, guessed(true)),
@@ -169,7 +168,7 @@ async fn the_answer_is_the_same_whatever_the_planner_knows() {
             // One of the archetype, and every one of the others.
             (format!("{MAGNITUDE} >= 59"), 59..60, Some(false)),
             // Nearly every reading of the archetype alone.
-            (format!("{MAGNITUDE} < 55"), 0..55, current(false)),
+            (format!("{MAGNITUDE} < 55"), 0..55, Some(false)),
         ] {
             let expected = &named[kept];
             let [page, count] = queries(&filter);
@@ -207,6 +206,36 @@ async fn the_answer_is_the_same_whatever_the_planner_knows() {
                 [format!("[{}]", expected.len())],
                 "{known:?}: {count}"
             );
+        }
+    }
+}
+
+/// Statistics of a time when every reading was of the named archetype expect it
+/// everywhere. A range that holds half of its rows is then few to the planner, and
+/// the look still finds that the archetype has too few rows for it.
+#[tokio::test]
+async fn old_statistics_make_no_rare_archetype_frequent() {
+    let (db, svc) = crate::fixtures::service().await;
+    let pool = db.pool();
+    without_autovacuum(&pool).await;
+    let ehr = create_ehr(&svc).await;
+    for magnitude in 0..OF_NAMED {
+        committed(&svc, ehr, &reading(NAMED, magnitude)).await;
+    }
+    take_statistics(&pool).await;
+    for index in 0..OF_NAMED * 6 {
+        committed(&svc, ehr, &reading(OTHER, FROM_OTHER + index)).await;
+    }
+    for (kept, entered) in [(30, false), (16, false), (15, true), (1, true)] {
+        for aql in queries(&format!("{MAGNITUDE} < {kept}")) {
+            let statements = Statements::of(&aql);
+            let looked = statements.looked(&pool).await;
+            assert_eq!(
+                looked.len(),
+                2,
+                "{aql}: the planner expects few rows of the range, so both are read"
+            );
+            assert_eq!(statements.entered(&pool).await, entered, "{aql}");
         }
     }
 }

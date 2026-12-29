@@ -14,11 +14,13 @@
 //! ([`build_entered`], #8473). A look first asks the planner how many rows it expects of
 //! each. That of the archetype it knows well, and a range it expects past the quarter
 //! already is not read; any other is read up to its bound, since the planner takes the
-//! node id and the class of a row for independent and expects too few. No openEHR spec
-//! governs access paths: our own design.
+//! node id and the class of a row for independent and expects too few. Statistics older
+//! than the store may expect far more of the archetype than it has, so a range that
+//! holds few rows is held against the index entries of the archetype last. No openEHR
+//! spec governs access paths: our own design.
 
 use openehr_query::lexer::CompOp;
-use sea_query::{Expr, ExprTrait, PostgresQueryBuilder, Query, SelectStatement, UnionType};
+use sea_query::{Expr, ExprTrait, Order, PostgresQueryBuilder, Query, SelectStatement, UnionType};
 use sea_query_sqlx::{SqlxBinder as _, SqlxValues};
 use serde::Deserialize;
 
@@ -34,8 +36,17 @@ use super::expr::{binoper, col, hot, iden, type_cond};
 use super::head::is_root_only;
 use super::{Builder, PreparedQuery, SqlCtx, stored_time, stream};
 
-/// The most rows of the archetype a look goes by, four times the most rows of
-/// the range it reads.
+/// How many rows of the archetype outweigh one row of the range.
+///
+/// A statement entered by the range reads up to three times the pages for each row
+/// it keeps that one entered by the archetype reads for each of its rows: 46 against
+/// 15 for an ordered page and 32 against 14 for a count, over 600,000 compositions
+/// (#8473). The look adds one page of the range and the index entries of the
+/// archetype. Four is the first whole number above that sum.
+const OUTWEIGHS: u64 = 4;
+
+/// The most rows of the archetype a look goes by, [`OUTWEIGHS`] times the most rows
+/// of the range it reads.
 ///
 /// It bounds the look where the statement reads less than the whole archetype,
 /// as an access condition may make it. No openEHR spec governs it: our own
@@ -141,29 +152,49 @@ impl Look {
         (format!("{READ_MARK}EXPLAIN (FORMAT JSON) {sql}"), values)
     }
 
-    /// The statement that answers, in one Boolean, whether the range holds at
-    /// most a quarter of the rows `expected` of the archetype, or `None` where the
-    /// planner expects more of it, or no plan was given.
+    /// The statement that counts the rows of the range, or answers `NULL` past a
+    /// quarter of the rows `expected` of the archetype ([`OUTWEIGHS`]). `None` where
+    /// the planner expects more of the range already, or no plan was given.
     ///
-    /// Statistics older than the store may expect more of the archetype than it has.
-    /// The statement then visits at most a quarter of what they expect.
-    ///
-    /// It keeps one row past the quarter at most. A quarter leaves a margin: a
-    /// statement entered by a range reads the version, the root and the
-    /// archetype's row for each version the range keeps, about two thirds of what
-    /// one entered by the archetype reads for each of its rows (#7554).
+    /// It keeps one row past the quarter at most.
     #[must_use]
     pub fn few(&self, expected: &Estimate) -> Option<(String, SqlxValues)> {
         let (held, kept) = expected.rows()?;
-        let quarter = held.div_euclid(4);
-        if quarter == 0 || kept > quarter {
+        let most = held.div_euclid(OUTWEIGHS);
+        if most == 0 || kept > most {
             return None;
         }
         let mut kept = self.kept.clone();
-        kept.limit(quarter.saturating_add(1));
+        kept.limit(most.saturating_add(1));
         let mut look = Query::select();
-        look.expr(Expr::cust(format!("count(*) <= {quarter}")))
-            .from_subquery(kept, iden("few"));
+        look.expr(Expr::cust(format!(
+            "CASE WHEN count(*) <= {most} THEN count(*) END"
+        )))
+        .from_subquery(kept, iden("few"));
+        let (sql, values) = look.build_sqlx(PostgresQueryBuilder);
+        Some((format!("{READ_MARK}{sql}"), values))
+    }
+
+    /// The statement that answers, in one Boolean, whether the archetype has the
+    /// rows that outweigh `kept` rows of the range, or `None` for an empty range,
+    /// which any archetype outweighs.
+    ///
+    /// It reads the index entries of the archetype until it has seen enough, so a
+    /// frequent archetype ends it early, and a rare one costs it at most the entries
+    /// the statement itself would enter by. The order is that of the index: without
+    /// it, statistics that expect the archetype everywhere choose a walk of the table.
+    #[must_use]
+    pub fn outweighed(&self, kept: u64) -> Option<(String, SqlxValues)> {
+        if kept == 0 {
+            return None;
+        }
+        let enough = kept.saturating_mul(OUTWEIGHS);
+        let mut held = self.held.clone();
+        held.order_by((iden("a"), Node::EhrId), Order::Asc)
+            .limit(enough);
+        let mut look = Query::select();
+        look.expr(Expr::cust(format!("count(*) >= {enough}")))
+            .from_subquery(held, iden("held"));
         let (sql, values) = look.build_sqlx(PostgresQueryBuilder);
         Some((format!("{READ_MARK}{sql}"), values))
     }

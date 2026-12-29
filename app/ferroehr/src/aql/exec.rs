@@ -281,7 +281,7 @@ pub async fn few_beside(
         let Some((sql, values)) = look.few(&estimate) else {
             continue;
         };
-        let few: bool = lease
+        let kept: Option<i64> = lease
             .run(|conn| {
                 sqlx::query_scalar_with(sqlx::AssertSqlSafe(sql), values)
                     .persistent(false)
@@ -289,6 +289,20 @@ pub async fn few_beside(
             })
             .await
             .map_err(ExecError::from)?;
+        let Some(kept) = kept else {
+            continue;
+        };
+        let few = match look.outweighed(kept.unsigned_abs()) {
+            Some((sql, values)) => lease
+                .run(|conn| {
+                    sqlx::query_scalar_with(sqlx::AssertSqlSafe(sql), values)
+                        .persistent(false)
+                        .fetch_one(conn)
+                })
+                .await
+                .map_err(ExecError::from)?,
+            None => true,
+        };
         if few {
             return Ok(Some(look.leaf));
         }

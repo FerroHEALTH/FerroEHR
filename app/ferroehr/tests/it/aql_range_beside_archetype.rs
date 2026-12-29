@@ -82,7 +82,16 @@ impl Statements {
                     .fetch_one(pool)
                     .await
                     .expect("the planner estimates both sides");
-            run.extend(look.few(&estimate));
+            let Some((sql, values)) = look.few(&estimate) else {
+                continue;
+            };
+            run.push((sql.clone(), values.clone()));
+            let kept: Option<i64> = sqlx::query_scalar_with(sqlx::AssertSqlSafe(sql), values)
+                .persistent(false)
+                .fetch_one(pool)
+                .await
+                .expect("the look counts the range");
+            run.extend(kept.and_then(|kept| look.outweighed(kept.unsigned_abs())));
         }
         run
     }
