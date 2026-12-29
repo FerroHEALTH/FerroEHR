@@ -276,7 +276,7 @@ export default function RetentionPage({ retention }: Readonly<{ retention: Reten
                                                     { label: t.ground, value: rule.source },
                                                 ]}
                                             >
-                                                <span className="wrap-break-word">
+                                                <span className="wrap-break-word max-sm:wrap-anywhere">
                                                     <KeyText text={appliesTo(rule)} />
                                                 </span>
                                             </TableCell>

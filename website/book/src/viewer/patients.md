@@ -454,7 +454,7 @@ laboratory gave. A value the tab cannot write reads "In the composition".
 A composition's name in the list opens that version at
 `/patients/{ehr_id}/compositions/{version_uid}`, beside the record's twelve
 latest compositions by month. Its line names the template, the category,
-the start time and "Version 2 of 3". **Reading** shows the context (setting,
+the start time and "Version 2, the newest is 3". **Reading** shows the context (setting,
 facility, location, composer, start and end time, language, territory,
 participations and other context) and each entry with the values it
 records, labelled by the names that lead to them. An entry stands under the

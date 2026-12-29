@@ -30,7 +30,11 @@ export function CareStanding({ state, accessUntil }: Readonly<{ state: CareState
     return (
         <span className="inline-flex flex-col items-start gap-1">
             <StatusBadge tone={tones[state]}>{t.states[state] ?? ''}</StatusBadge>
-            {accessUntil ? <span className="text-xs">{fill(t.graceUntil, { date: day(accessUntil) })}</span> : null}
+            {accessUntil ? (
+                <span className="text-xs max-sm:whitespace-normal">
+                    {fill(t.graceUntil, { date: day(accessUntil) })}
+                </span>
+            ) : null}
         </span>
     );
 }

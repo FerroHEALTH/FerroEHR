@@ -187,7 +187,9 @@ export default function RecordComposition({
         reading?.facts.template ? fill(t.templateLine, { template: reading.facts.template }) : null,
         reading?.facts.category,
         reading?.facts.start ? written(reading.facts.start) : null,
-        shown?.tree && latest?.tree ? fill(t.versionOf, { number: shown.tree, latest: latest.tree }) : null,
+        shown?.tree && latest?.tree
+            ? fill(shown.tree === latest.tree ? t.newest : t.older, { number: shown.tree, latest: latest.tree })
+            : null,
     ].filter(Boolean);
     const said = (words: string, commit: Commit) =>
         fill(words, { time: moment(commit.committed), by: committerOf(commit) });

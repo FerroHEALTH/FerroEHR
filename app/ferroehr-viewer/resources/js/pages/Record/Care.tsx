@@ -96,6 +96,7 @@ export default function RecordCare({ ehrId, record, care, at, today, all, unsure
         {
             id: 'role',
             header: t.role,
+            meta: { phone: 'under' },
             cell: ({ row }) =>
                 row.original.role || row.original.episode ? (
                     <span className="flex min-w-0 flex-col">
