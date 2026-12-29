@@ -168,6 +168,7 @@ pub async fn run(
     let config = ferroehr::config::load(file, sets)?;
     config.validate()?;
     let pools = crate::pools::connect(&config, crate::pools::Opening::OneShot).await?;
+    let journals = crate::withdrawals::even(&config, &pools).await?;
     let (sender, handle) =
         crate::start_audit(&config.audit_section(), &pools.clinical, &pools.audit).await?;
     let mut service = FerroEhrService::new(&pools)
@@ -177,6 +178,7 @@ pub async fn run(
         service = service.with_audit(sender);
     }
     let answer = Box::pin(act(&service, cmd)).await;
+    crate::withdrawals::copied(journals.as_ref()).await;
     drop(service);
     if let Some(handle) = handle {
         handle.shutdown(crate::AUDIT_STOP_TIMEOUT).await;

@@ -225,13 +225,20 @@ pub async fn insert_contributions(
 
 /// Insert the archived `ehr` root row verbatim.
 ///
+/// One that was erased here is in use again by a person's word, so it is noted for the
+/// journal of withdrawals: its newest line would erase it once more after a restore.
+///
 /// # Errors
 /// [`StorageError::SubjectInUse`] when another EHR already holds the row's
 /// subject (`uq_ehr_subject`); [`StorageError::Database`] on any other
 /// failure.
 pub async fn insert_ehr(tx: &mut PgConnection, ehr: &EhrRow) -> Result<(), StorageError> {
     sqlx::query(
-        "INSERT INTO ehr (id, system_id, time_created, subject_id, subject_namespace) \
+        "WITH noted AS (INSERT INTO withdrawal_note (object_id) \
+             SELECT $1::uuid FROM withdrawal_head h WHERE h.kept \
+                AND (EXISTS (SELECT 1 FROM withdrawal w WHERE w.object_id = $1) \
+                     OR EXISTS (SELECT 1 FROM ehr_deletion d WHERE d.ehr_id = $1))) \
+         INSERT INTO ehr (id, system_id, time_created, subject_id, subject_namespace) \
          VALUES ($1, $2, $3::timestamptz, $4, $5)",
     )
     .bind(ehr.id)

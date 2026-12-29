@@ -151,6 +151,7 @@ mod management_flamegraph_signing;
 mod message_extension_http;
 #[cfg(feature = "multimedia")]
 mod multimedia_spool_http;
+mod nul_character_http;
 mod object_kind_http;
 mod other_records_http;
 mod outbox_http;
@@ -211,5 +212,6 @@ mod trace_shape;
 mod unread_write_http;
 mod version_id_argument_http;
 mod warm_start;
+mod withdrawal_journal_http;
 mod xml_commit_keeps_text_http;
 mod xml_document_roots_http;

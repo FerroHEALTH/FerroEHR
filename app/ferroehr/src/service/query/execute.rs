@@ -671,14 +671,14 @@ fn map_exec_error(e: AqlError) -> ServiceError {
         // A data-exception the DRIVER raises here is a value of the query (a
         // literal or a bound `query_parameters` value) failing a text→type
         // cast (22007 / 22008 / 22P02), a number no `numeric` holds (22003) or a
-        // text with a NUL (22021; PostgreSQL Appendix A, errcodes): a 400
+        // text with a NUL (22021, 22P05; PostgreSQL Appendix A): a 400
         // naming the defect class, never an opaque 500.
         AqlError::Exec(ExecError::Database(db))
             if matches!(
                 db.as_database_error()
                     .and_then(sqlx::error::DatabaseError::code)
                     .as_deref(),
-                Some("22003" | "22007" | "22008" | "22021" | "22P02")
+                Some("22003" | "22007" | "22008" | "22021" | "22P02" | "22P05")
             ) =>
         {
             ServiceError::bad_request(CAST_REFUSAL, db)

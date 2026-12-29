@@ -150,6 +150,9 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "version_without_template",
             "vo_attestation",
             "vo_head",
+            "withdrawal",
+            "withdrawal_head",
+            "withdrawal_note",
         ]
     );
     assert_eq!(
@@ -200,6 +203,9 @@ async fn migrations_apply_cleanly_and_idempotently() {
             "version",
             "vo_attestation",
             "vo_head",
+            "withdrawal",
+            "withdrawal_head",
+            "withdrawal_note",
         ]
     );
 

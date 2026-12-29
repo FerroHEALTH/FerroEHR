@@ -14,6 +14,14 @@ the same configuration (`ferroehr definitions load`).
 - name: FERROEHR__AUTH__TLS__{{ include "ferroehr.trustRootsKey" .Values.auth.caRevocation }}
   value: /etc/ferroehr-issuer-ca/ca.crt
 {{- end }}
+{{- if .Values.recovery.journalExistingClaim }}
+{{- include "ferroehr.recoveryRequired" . }}
+# The journal of withdrawals, on a volume that is not the database's.
+- name: FERROEHR__RECOVERY__JOURNAL_DIR
+  value: /var/lib/ferroehr-journal
+- name: FERROEHR__RECOVERY__KEY_FILE
+  value: /etc/ferroehr-journal-key/journal-key
+{{- end }}
 {{- if or .Values.database.existingSecret .Values.database.url }}
 {{- /* The DSN is the credential that reaches patient data, so it is a
        mounted file and only its PATH is environment: an env VALUE is
@@ -118,6 +126,13 @@ the same configuration (`ferroehr definitions load`).
 {{- if .Values.auth.caExistingSecret }}
 - name: issuer-ca
   mountPath: /etc/ferroehr-issuer-ca
+  readOnly: true
+{{- end }}
+{{- if .Values.recovery.journalExistingClaim }}
+- name: journal
+  mountPath: /var/lib/ferroehr-journal
+- name: journal-key
+  mountPath: /etc/ferroehr-journal-key
   readOnly: true
 {{- end }}
 {{- with .Values.extraVolumeMounts }}

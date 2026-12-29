@@ -39,6 +39,7 @@ pub mod domain;
 mod door;
 pub mod erase_fence;
 pub mod iden;
+pub mod lock_wait;
 pub mod parent_statistics;
 pub mod pool;
 pub mod pool_name;
@@ -58,6 +59,7 @@ use sqlx::{Connection, PgConnection, PgPool};
 use crate::config::deployment::DeploymentProfile;
 use crate::db::acquire::acquire;
 use crate::db::domain::{Domain, DomainDsn, DomainLayout, DomainPools};
+use crate::db::lock_wait::LockWaits;
 use ferrohealth_config::units;
 use ferrohealth_secret::secret_url::SecretUrl;
 
@@ -287,6 +289,22 @@ pub enum DbError {
     /// A schema migration failed to apply; the migrator's error is the source.
     #[error("applying the schema migrations failed")]
     Migrate(#[from] sqlx::migrate::MigrateError),
+
+    /// A migration could not have a lock another session holds, and gave up
+    /// after minutes; the last refusal is the source.
+    #[error(
+        "migration `{migration}` could not have its lock and was not applied: {waited}. Nothing of \
+         it was written. End that transaction or let it end, then start again"
+    )]
+    MigrationBlocked {
+        /// The migration that waits, as `<schema>/<number>`, or the schema
+        /// alone when the lock was not one of a migration file.
+        migration: String,
+        /// Whom it waited for.
+        waited: lock_wait::Waited,
+        /// The refusal of the last attempt.
+        source: sqlx::migrate::MigrateError,
+    },
 
     /// The database does not carry exactly this build's migrations, and
     /// [`MigrationMode::Verify`] forbids applying them; the divergence found is
@@ -771,7 +789,7 @@ pub fn migration_fingerprint() -> String {
 /// source.
 pub async fn run_migrations(pool: &PgPool) -> Result<(), DbError> {
     let mut conn = acquire(pool).await?.detach();
-    let outcome = apply_migrations(&mut conn, &Domain::ALL).await;
+    let outcome = apply_migrations(&mut conn, &pool.connect_options(), &Domain::ALL).await;
     close_quietly(conn).await;
     outcome
 }
@@ -952,8 +970,9 @@ async fn preparation_plan(settings: &DbConfig) -> Result<Vec<PreparationGroup>, 
 /// one fails checksum validation.
 pub async fn apply_schema(settings: &DbConfig) -> Result<(), DbError> {
     for group in preparation_plan(settings).await? {
+        let options: PgConnectOptions = group.dsn.parse()?;
         let mut conn = migration_connection(&group.dsn).await?;
-        let outcome = apply_migrations(&mut conn, &group.domains).await;
+        let outcome = apply_migrations(&mut conn, &options, &group.domains).await;
         close_quietly(conn).await;
         outcome?;
     }
@@ -1554,10 +1573,21 @@ const PREPARATION_LOCK: &str = "SELECT pg_advisory_lock(hashtext('ferroehr:schem
 /// so replicas that boot together prepare one at a time and the later ones
 /// find every set applied. The lock ends with the session, and both callers
 /// close the connection afterwards, so an early return releases it too.
-async fn apply_migrations(conn: &mut PgConnection, domains: &[Domain]) -> Result<(), DbError> {
+async fn apply_migrations(
+    conn: &mut PgConnection,
+    options: &PgConnectOptions,
+    domains: &[Domain],
+) -> Result<(), DbError> {
+    // Another replica may prepare for minutes, and nothing queues behind this lock.
+    sqlx::query("SET lock_timeout = 0")
+        .execute(&mut *conn)
+        .await?;
     // NOTE: our own design (#6744): two sessions running `CREATE SCHEMA IF NOT EXISTS`
     // at once collide on `pg_namespace_nspname_index`, before sqlx's own migration lock.
     sqlx::query(PREPARATION_LOCK).execute(&mut *conn).await?;
+    sqlx::query("RESET lock_timeout")
+        .execute(&mut *conn)
+        .await?;
     if server_version::FindOrStore::of(conn) == server_version::FindOrStore::InsertThenRead {
         // NOTE: PostgreSQL 18 docs, check_function_bodies: audit 0001 and 0011 write PL/pgSQL
         // bodies with ON CONFLICT DO SELECT, which 18 cannot parse; audit 0012 replaces them.
@@ -1583,7 +1613,8 @@ async fn apply_migrations(conn: &mut PgConnection, domains: &[Domain]) -> Result
     sqlx::query("SET search_path TO ext")
         .execute(&mut *conn)
         .await?;
-    EXT_MIGRATOR.run(&mut *conn).await?;
+    let waits = LockWaits::default();
+    lock_wait::run_set(&mut *conn, options, "ext", &EXT_MIGRATOR, waits).await?;
 
     for domain in domains {
         let (schema, migrator) = domain_migrator(*domain);
@@ -1593,7 +1624,7 @@ async fn apply_migrations(conn: &mut PgConnection, domains: &[Domain]) -> Result
         sqlx::query(sqlx::AssertSqlSafe(search_path))
             .execute(&mut *conn)
             .await?;
-        migrator.run(&mut *conn).await?;
+        lock_wait::run_set(&mut *conn, options, schema, migrator, waits).await?;
         if *domain == Domain::Party {
             // NOTE: our own design (#6851), the party store holds its fence key before any party
             // commit raises a fence through the clinical door.

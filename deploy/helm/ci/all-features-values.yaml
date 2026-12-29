@@ -47,7 +47,15 @@ migrations:
   job:
     existingSecret: ferroehr-db-migrate
 
+# The journal of withdrawals, on a claim of its own.
+recovery:
+  journalExistingClaim: ferroehr-journal
+  journalShared: true
+  keyExistingSecret: ferroehr-journal-key
+
 config:
+  recovery:
+    keep_days: 90
   # The chart has no default posture and refuses to render without one.
   deployment:
     profile: sandbox
@@ -250,6 +258,12 @@ networkPolicy:
             protocol: TCP
           - port: 6514
             protocol: TCP
+
+# A rollout check of ours takes a claim for one that a single node mounts, so this
+# overlay replaces its pods in place of rolling them.
+strategy:
+  type: Recreate
+  rollingUpdate: null
 
 autoscaling:
   enabled: true
