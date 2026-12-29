@@ -33,6 +33,7 @@ use crate::error::refusal::Missing;
 use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
 use crate::storage::version_repo::content::ServedContent;
+use crate::storage::version_repo::stated::Stated;
 use crate::versioning::attestation::{AttestationInput, PendingAttest};
 use crate::versioning::audit::{AuditInput, change_type, plain_audit, validate_commit_audit};
 use crate::versioning::change::Change;
@@ -247,7 +248,7 @@ pub(crate) struct PlannedVersion {
     pub(crate) lifecycle_state: String,
     /// The text the member states beside that code, where it is not openEHR's
     /// rubric.
-    pub(crate) lifecycle_text: Option<String>,
+    pub(crate) lifecycle_text: Option<Stated>,
     pub(crate) incomplete: bool,
     pub(crate) signature: Option<String>,
     /// `UPDATE_VERSION.attestations`: committed WITH the new version on a
@@ -473,7 +474,7 @@ pub(crate) fn plan_version<D: Into<MemberData>>(
         .code(&stated)
         .map_err(|e| e.for_member(index))?
         .to_owned();
-    let lifecycle_text = LIFECYCLE_STATE.text(&lifecycle_state, &stated.value);
+    let lifecycle_text = LIFECYCLE_STATE.stated(&lifecycle_state, &stated);
     if action == Action::Attest && !other_input_version_uids.is_empty() {
         return Err(ServiceError::content_invalid(
             Violation::new("names merge inputs, but a 666|attestation| member commits no version")

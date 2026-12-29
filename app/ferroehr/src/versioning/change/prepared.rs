@@ -127,7 +127,7 @@ impl Prepared {
             branch_number,
             branch_version,
             lifecycle_state: &r.lifecycle,
-            lifecycle_state_text: r.lifecycle_text.as_deref(),
+            lifecycle_state_text: r.lifecycle_text.as_ref(),
             creating_system_id: &self.committed.creating_system_id,
             preceding_version_uid: r.preceding_uid.as_deref(),
             other_input_version_uids: &r.other_input_version_uids,

@@ -33,6 +33,7 @@ use openehr_term::bundle::openehr;
 use serde_json::Value;
 
 use crate::error::{ServiceError, Violation};
+use crate::storage::version_repo::stated::Stated;
 use crate::versioning::attestation::AttestationParts;
 use crate::versioning::coded::CHANGE_TYPE;
 
@@ -185,7 +186,7 @@ pub(crate) struct AuditInput {
     /// a rubric string (`AUDIT_DETAILS.Change_type_valid`).
     pub(crate) change_type: String,
     /// The text stated beside it, where it is not openEHR's rubric.
-    pub(crate) change_type_text: Option<String>,
+    pub(crate) change_type_text: Option<Stated>,
     /// `AUDIT_DETAILS.description` (0..1) as its RM value — whole, because the
     /// attribute's `DV_CODED_TEXT` subtype carries a `defining_code` a bare
     /// string would discard (RM common
@@ -254,7 +255,7 @@ impl AuditInput {
             .cloned();
         Ok(Self {
             system_id,
-            change_type_text: CHANGE_TYPE.text(&change_type, &base.change_type.value),
+            change_type_text: CHANGE_TYPE.stated(&change_type, &base.change_type),
             change_type,
             server_description: stated.is_none(),
             // The wire types `description` as `DV_TEXT`
@@ -292,7 +293,7 @@ impl AuditInput {
                 .system_id
                 .clone()
                 .unwrap_or_else(|| default_system_id.to_owned()),
-            change_type_text: CHANGE_TYPE.text(&change_type, &update.change_type.value),
+            change_type_text: CHANGE_TYPE.stated(&change_type, &update.change_type),
             change_type,
             description: update.description.clone(),
             server_description: false,
@@ -356,7 +357,7 @@ impl AuditInput {
                 shared_description,
             ),
             change_type: &self.change_type,
-            change_type_text: self.change_type_text.as_deref(),
+            change_type_text: self.change_type_text.as_ref(),
             description,
             committer,
             attestation: self.attestation.as_ref().map(|parts| parts.fragment()),
@@ -373,7 +374,7 @@ impl AuditInput {
     pub(crate) fn typed(&self, time_committed: &jiff::Timestamp) -> AuditDetails {
         let system_id = self.system_id.clone();
         let time_committed = dv_date_time(time_committed);
-        let change_type = CHANGE_TYPE.served(&self.change_type, self.change_type_text.as_deref());
+        let change_type = CHANGE_TYPE.served(&self.change_type, self.change_type_text.as_ref());
         let description = self.description.clone();
         let committer = self.committer.clone();
         match &self.attestation {
@@ -416,7 +417,7 @@ pub(crate) struct StoredAudit {
     /// The numeric `audit_change_type` group code.
     pub(crate) change_type: String,
     /// The text stated beside it, where it is not openEHR's rubric.
-    pub(crate) change_type_text: Option<String>,
+    pub(crate) change_type_text: Option<Stated>,
     /// The canonical `DV_TEXT` fragment of the description, when one was given.
     pub(crate) description: Option<Value>,
     /// The canonical `PARTY_PROXY` of the committer.
@@ -447,7 +448,7 @@ impl StoredAudit {
 /// The commit audit the stored audit columns hold.
 fn decoded(
     system_id: &str,
-    (change_type, change_type_text): (&str, Option<&String>),
+    (change_type, change_type_text): (&str, Option<&Stated>),
     description: Option<&Value>,
     committer: &Value,
     attestation: Option<&Value>,
@@ -662,17 +663,7 @@ pub(crate) fn check_committer(committer: &PartyProxy) -> Result<PartyProxy, Serv
 /// # Errors
 /// [`ServiceError::Unprocessable`] carrying the dispatcher's violations.
 pub(crate) fn validate_committer(committer: &PartyProxy) -> Result<(), ServiceError> {
-    let mut violations = openehr_rm::v1_2::validate::tree::validate_node(committer);
-    violations.extend(
-        openehr_rm::v1_2::validate::tree::validate_below(committer)
-            .into_iter()
-            .map(|below| {
-                openehr_base::validate::InvariantViolation::at(
-                    below.path.trim_start_matches('/'),
-                    below.message,
-                )
-            }),
-    );
+    let violations = rm_violations(committer);
     if violations.is_empty() {
         return Ok(());
     }
@@ -684,6 +675,26 @@ pub(crate) fn validate_committer(committer: &PartyProxy) -> Result<(), ServiceEr
             .with_causes(violations),
     ))
 }
+
+/// What `value` and everything it holds break of the RM's own invariants, each
+/// under its path from `value`.
+pub(crate) fn rm_violations<T: openehr_rm::v1_2::validate::tree::Walk + ?Sized>(
+    value: &T,
+) -> Vec<openehr_base::validate::InvariantViolation> {
+    let mut violations = openehr_rm::v1_2::validate::tree::validate_node(value);
+    violations.extend(
+        openehr_rm::v1_2::validate::tree::validate_below(value)
+            .into_iter()
+            .map(|below| {
+                openehr_base::validate::InvariantViolation::at(
+                    below.path.trim_start_matches('/'),
+                    below.message,
+                )
+            }),
+    );
+    violations
+}
+
 /// The `UPDATE_AUDIT`-declared attributes of a commit audit, whichever
 /// concrete form the wire carried.
 #[derive(Debug)]

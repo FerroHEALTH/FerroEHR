@@ -506,7 +506,7 @@ fn audit_cte(
 ) {
     sql.token(name).push(
         " AS ( INSERT INTO commit_audit_facts (shared, change_type, description, committer, \
-         attestation, change_type_text, time_committed) SELECT ",
+         attestation, change_type_text, change_type_stated, time_committed) SELECT ",
     );
     shared_value(sql, shared, first);
     sql.push(", ")
@@ -517,9 +517,11 @@ fn audit_cte(
         .param(first + 3)
         .push("::jsonb, ")
         .param(first + 4)
-        .push(", ")
+        .push(", (")
         .param(first + 5)
-        .push(", ")
+        .push("::text[])[1], (")
+        .param(first + 5)
+        .push("::text[])[2]::jsonb, ")
         .token(time)
         .push("::timestamptz FROM ")
         .token(from)

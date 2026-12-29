@@ -13,7 +13,7 @@ const VERSION_COLUMNS: &str = "vo_id, kind, ehr_id, sys_version, trunk_version, 
      branch_version, lifecycle_state, creating_system_id, preceding_version_uid, contribution_id, \
      commit_audit_id, template_id, signature, signature_client_supplied, stable_compatible, body, \
      origins, committed_at, other_input_version_uids, content_digest, content_sys_version, \
-     lifecycle_state_text";
+     lifecycle_state_text, lifecycle_state_stated";
 
 /// Writes to `sql` the version-row, head-upsert and node CTEs of one
 /// version, named `v`, `h` and `n` with the index `suffix`: the version's
@@ -74,7 +74,12 @@ pub(in crate::storage::version_repo) fn version_ctes(
         .push(", ");
     list(sql, &[9, 10, 11, 12, 13, 15]);
     sql.push(", ").token(p(14)).push("::timestamptz, ");
-    list(sql, &[16, 17, 18, 20]);
+    list(sql, &[16, 17, 18]);
+    sql.push(", (")
+        .token(p(20))
+        .push("::text[])[1], (")
+        .token(p(20))
+        .push("::text[])[2]::jsonb");
     sql.push(" FROM ")
         .token(from)
         .push(" RETURNING content_key ), ");

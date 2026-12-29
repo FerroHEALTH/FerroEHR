@@ -29,6 +29,7 @@ use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
 use crate::storage::sql_text::{SqlText, Token};
 use crate::storage::stored_text::bind_body;
+use crate::storage::version_repo::stated::Stated;
 
 pub(super) mod text;
 
@@ -49,7 +50,7 @@ pub struct AuditRow<'a> {
     /// The numeric `audit_change_type` group code.
     pub change_type: &'a str,
     /// The text stated beside the code, where it is not openEHR's rubric.
-    pub change_type_text: Option<&'a str>,
+    pub change_type_text: Option<&'a Stated>,
     /// The canonical `DV_TEXT` JSON text of a description the shared part
     /// does not hold.
     pub description: Option<String>,
@@ -78,7 +79,7 @@ pub(super) fn bind_audit<'q>(
         .bind(&audit.description)
         .bind(&audit.committer)
         .bind(&audit.attestation)
-        .bind(audit.change_type_text)
+        .bind(Stated::columns(audit.change_type_text))
 }
 
 /// Takes the per-vo transaction advisory lock that serializes concurrent
@@ -129,7 +130,7 @@ pub struct FoldedVersion<'a> {
     /// The `version_lifecycle_state` numeric code.
     pub lifecycle_state: &'a str,
     /// The text stated beside the code, where it is not openEHR's rubric.
-    pub lifecycle_state_text: Option<&'a str>,
+    pub lifecycle_state_text: Option<&'a Stated>,
     /// The version's immutable `creating_system_id`.
     pub creating_system_id: &'a str,
     /// `ORIGINAL_VERSION.preceding_version_uid`; `None` for a first version.
@@ -276,14 +277,14 @@ fn folded_statement(shape: Shape, placement: Placement, plan: &SharedPlan) -> St
     }
     sql.push(
         " a AS ( INSERT INTO commit_audit_facts (shared, change_type, description, committer, \
-         attestation, change_type_text",
+         attestation, change_type_text, change_type_stated",
     );
     if version {
         sql.push(", time_committed");
     }
     sql.push(") VALUES (");
     shared_value(&mut sql, plan.audit(0), 1);
-    sql.push(", $2, $3::jsonb, $4::jsonb, $5, $6");
+    sql.push(", $2, $3::jsonb, $4::jsonb, $5, ($6::text[])[1], ($6::text[])[2]::jsonb");
     if version {
         sql.push(", $23::timestamptz");
     }
@@ -358,7 +359,7 @@ pub(super) fn bind_version<'q>(
         .bind(v.content_digest)
         .bind(v.content_sys_version)
         .bind(v.root_archetype)
-        .bind(v.lifecycle_state_text)
+        .bind(Stated::columns(v.lifecycle_state_text))
 }
 
 /// Bind the episodes of a placed `v` as one `bytea[]`, the parameter

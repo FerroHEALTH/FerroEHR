@@ -302,7 +302,7 @@ impl FerroEhrService {
                     Ok(Write::new(
                         Some(ehr_id),
                         Change::delete(target.vo_id, Kind::Folder, None)
-                            .stated(request.lifecycle_text.as_deref()),
+                            .stated(request.lifecycle_text.as_ref()),
                         audit,
                     )
                     .guarded(Guard {

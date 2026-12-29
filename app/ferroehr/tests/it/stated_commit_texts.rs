@@ -19,6 +19,7 @@ use ferroehr::service::admin::types::ExportSpec;
 use ferroehr::service::ehr::object::EhrObject;
 use ferroehr::service::ehr::scope::Unscoped;
 use ferroehr::service::version_update::{WriteRequest, change_type_coded};
+use ferroehr::storage::version_repo::stated::Stated;
 use ferroehr::versioning::signature::config::{Mode, SigningConfig, VerifyOnRead};
 use ferroehr::versioning::signature::signer::Signer;
 use openehr_its::rest::generated::common::UpdateAudit;
@@ -270,7 +271,7 @@ async fn a_direct_write_and_a_delete_keep_the_texts() {
     };
     let mut write: WriteRequest<_> = uv(&composition("c"), "249", None);
     write.audit = audit("249", "Creation");
-    write.lifecycle_text = Some("COMPLETE".to_owned());
+    write.lifecycle_text = Some(Stated::of_text("COMPLETE".to_owned()));
     let first = svc
         .create_composition(ehr, write)
         .await
@@ -285,7 +286,7 @@ async fn a_direct_write_and_a_delete_keep_the_texts() {
     let preceding: openehr_base::prelude::ObjectVersionId = first.parse().expect("a version uid");
     let mut delete = WriteRequest::new(());
     delete.audit = audit("523", "verwijdering");
-    delete.lifecycle_text = Some("verwijderd".to_owned());
+    delete.lifecycle_text = Some(Stated::of_text("verwijderd".to_owned()));
     svc.delete_composition(ehr, &preceding, delete, &Unscoped)
         .await
         .expect("the delete commits");
@@ -420,8 +421,10 @@ async fn before_the_migration(pool: &PgPool, schema: &str) {
         schema,
         &format!(
             "DROP VIEW commit_audit; \
-             ALTER TABLE commit_audit_facts DROP COLUMN change_type_text; \
-             ALTER TABLE version DROP COLUMN lifecycle_state_text; \
+             ALTER TABLE commit_audit_facts DROP COLUMN change_type_text, \
+               DROP COLUMN change_type_stated; \
+             ALTER TABLE version DROP COLUMN lifecycle_state_text, \
+               DROP COLUMN lifecycle_state_stated; \
              CREATE VIEW commit_audit AS {view};"
         ),
     )
@@ -468,19 +471,27 @@ async fn a_store_from_before_the_migration_reads_as_it_did() {
         .await
         .expect("a version of the candidate");
     let old = format!("{}::{}::{}", old.vo_id, old.creating_system_id, old.tree);
-    for (schema, migration) in [
+    for (schema, migrations) in [
         (
             "clinical",
-            include_str!("../../migrations/clinical/0033_stated_commit_texts.sql"),
+            [
+                include_str!("../../migrations/clinical/0033_stated_commit_texts.sql"),
+                include_str!("../../migrations/clinical/0036_stated_commit_attributes.sql"),
+            ],
         ),
         (
             "party",
-            include_str!("../../migrations/party/0033_stated_commit_texts.sql"),
+            [
+                include_str!("../../migrations/party/0033_stated_commit_texts.sql"),
+                include_str!("../../migrations/party/0034_stated_commit_attributes.sql"),
+            ],
         ),
     ] {
         before_the_migration(&pool, schema).await;
         let held = files(&pool, schema).await;
-        in_schema(&pool, schema, migration).await;
+        for migration in migrations {
+            in_schema(&pool, schema, migration).await;
+        }
         assert_eq!(files(&pool, schema).await, held, "{schema}");
     }
 
@@ -538,7 +549,7 @@ async fn the_migration_gives_way_to_a_running_transaction() {
     migration.await.expect("the migration ends");
 }
 
-/// An ordinary commit, under openEHR's own rubrics, stores neither text.
+/// An ordinary commit, under openEHR's own rubrics, stores nothing beside its codes.
 #[tokio::test]
 async fn the_rubric_itself_is_not_stored() {
     let (_db, pool, svc) = repository().await;
@@ -549,6 +560,8 @@ async fn the_rubric_itself_is_not_stored() {
     for held in [
         "SELECT count(*) FROM version WHERE lifecycle_state_text IS NOT NULL",
         "SELECT count(*) FROM commit_audit_facts WHERE change_type_text IS NOT NULL",
+        "SELECT count(*) FROM version WHERE lifecycle_state_stated IS NOT NULL",
+        "SELECT count(*) FROM commit_audit_facts WHERE change_type_stated IS NOT NULL",
     ] {
         let held: i64 = sqlx::query_scalar(held)
             .fetch_one(&pool)

@@ -68,6 +68,10 @@ pub struct AuditRow {
     /// without one leaves the member out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub change_type_text: Option<String>,
+    /// The whole `DV_CODED_TEXT` it was stated as, where that says more than a
+    /// code and a text; a record without one leaves the member out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change_type_stated: Option<Value>,
     /// The canonical `DV_TEXT` fragment of `AUDIT_DETAILS.description` (0..1).
     #[serde(deserialize_with = "Option::deserialize")]
     pub description: Option<Value>,
@@ -122,6 +126,10 @@ pub struct VersionRecord {
     /// without one leaves the member out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lifecycle_state_text: Option<String>,
+    /// The whole `DV_CODED_TEXT` it was stated as, as
+    /// [`AuditRow::change_type_stated`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle_state_stated: Option<Value>,
     /// The committing contribution.
     pub contribution_id: Uuid,
     /// The commit audit.

@@ -122,7 +122,7 @@ fn audit() -> AuditInput {
     AuditInput {
         system_id: "cdr.example".to_owned(),
         change_type: "249".to_owned(),
-        change_type_text: Some("aanmaak".to_owned()),
+        change_type_text: Some(Stated::of_text("aanmaak".to_owned())),
         description: Some(
             crate::versioning::audit::decode_description(&json!({
                 "_type": "DV_CODED_TEXT",

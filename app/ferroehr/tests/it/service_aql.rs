@@ -921,6 +921,7 @@ async fn all_versions_includes_a_branch_row() {
             other_input_version_uids: None,
             lifecycle_state: "532",
             lifecycle_state_text: None,
+            lifecycle_state_stated: None,
             contribution_id,
             commit_audit_id,
             template_id: None,
