@@ -206,8 +206,8 @@ async fn a_page_without_an_order_reads_until_it_is_full() {
         for (limit, offset, expected) in [
             (1, 0, &whole[..1]),
             (1, 1, &whole[1..]),
-            (2, 0, &whole[..]),
-            (10, 0, &whole[..]),
+            (2, 0, whole.as_slice()),
+            (10, 0, whole.as_slice()),
             (2, 5, &whole[2..]),
         ] {
             let query = page(cells, limit, offset);
