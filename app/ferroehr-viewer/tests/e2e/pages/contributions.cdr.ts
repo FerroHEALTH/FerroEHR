@@ -55,7 +55,7 @@ export const answers: Answer[] = [
     get(/openehr\/v1\/ehr\/[0-9a-f-]+\/contribution\/(.+)/, ({ parts }) => json(contribution(parts[0]))),
     aql(
         'of the names a contribution committed',
-        (q) => q.startsWith('SELECT v/uid/value, c/name/value FROM'),
+        (q) => q.startsWith('SELECT v/uid/value, c/name/value FROM') && q.includes('$from'),
         fixture('contribution-names.json'),
     ),
 ];

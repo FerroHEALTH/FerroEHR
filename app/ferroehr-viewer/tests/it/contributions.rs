@@ -8,7 +8,7 @@
 use app::cdr::contributions::{COMMITTED_SINCE, NAMES_SINCE};
 use laravel::testing::MakesHttpRequests as _;
 use serde::Serialize;
-use wiremock::matchers::{body_partial_json, method, path};
+use wiremock::matchers::{body_partial_json, body_string_contains, method, path};
 use wiremock::{Mock, ResponseTemplate};
 
 use crate::support::{SESSION_COOKIE, Viewer, fixture};
@@ -186,4 +186,60 @@ async fn a_list_the_cdr_refuses_is_drawn_as_its_failure() {
     page.assert_inertia()
         .equals("contributions.state", "failed")
         .equals("contributions.failure.kind", "forbidden");
+}
+
+/// An import commits several versions of one composition at once. AQL 1.1,
+/// "Version predicate": the superseded ones are read under `ALL_VERSIONS`
+/// alone.
+#[tokio::test]
+async fn each_version_of_one_composition_has_its_name() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    let object = "8f1c2d3e-0a4b-4c5d-8e6f-7a8b9c0d1e2f";
+    let reference = |version: u32| {
+        format!(
+            r#"{{"_type": "OBJECT_REF", "namespace": "local", "type": "VERSIONED_COMPOSITION",
+                "id": {{"_type": "OBJECT_VERSION_ID", "value": "{object}::remote.example::{version}"}}}}"#
+        )
+    };
+    let import = format!(
+        r#"{{"_type": "CONTRIBUTION", "versions": [{}, {}],
+            "audit": {{"_type": "AUDIT_DETAILS", "change_type": {{"_type": "DV_CODED_TEXT", "value": "creation"}}}}}}"#,
+        reference(1),
+        reference(2)
+    );
+    let names = format!(
+        r#"{{"q": "", "rows": [["{object}::remote.example::1", "Referral, draft"],
+            ["{object}::remote.example::2", "Referral"]]}}"#
+    );
+    Mock::given(method("GET"))
+        .and(path(format!(
+            "/ferroehr/rest/openehr/v1/ehr/{EHR}/contribution/c7e2d1f0-4a5b-4c6d-8e7f-90a1b2c3a4b1"
+        )))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(import, "application/json"))
+        .mount(&viewer.cdr)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/ferroehr/rest/openehr/v1/query/aql"))
+        .and(body_string_contains("CONTAINS VERSION v[ALL_VERSIONS]"))
+        .and(body_string_contains("c/name/value"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(names, "application/json"))
+        .expect(1)
+        .mount(&viewer.cdr)
+        .await;
+    serve_contributions(&viewer).await;
+    viewer
+        .app
+        .get(format!("/patients/{EHR}/contributions"))
+        .cookie(SESSION_COOKIE, &session)
+        .await
+        .assert_inertia()
+        .equals(
+            "contributions.value.rows.0.versions.value.0.name",
+            "Referral, draft",
+        )
+        .equals(
+            "contributions.value.rows.0.versions.value.1.name",
+            "Referral",
+        );
 }

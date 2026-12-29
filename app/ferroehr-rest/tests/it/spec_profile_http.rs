@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-//! End-to-end HTTP tests of the `spec_profile` read-time refusal, driven
+//! End-to-end HTTP tests of what `spec_profile` refuses to store and to read, driven
 //! through the assembled router over a real `FerroEhrService` on a real
 //! `PostgreSQL` 18 (auth disabled).
 //!
@@ -372,6 +372,113 @@ async fn a_draft_that_only_lacks_a_value_is_served_under_the_stable_profile() {
             let answer: Value = serde_json::from_str(&said).expect("a RESULT_SET");
             assert_eq!(answer["rows"].as_array().map(Vec::len), Some(1), "{said}");
         }
+    }
+}
+
+/// A COMPOSITION with an EVALUATION that states `time_asserted`, an attribute RM
+/// 1.2.0 adds (SPECRM-121).
+fn evaluation_with_its_time() -> Value {
+    let code = |terminology: &str, code: &str| {
+        json!({ "_type": "CODE_PHRASE", "code_string": code,
+            "terminology_id": { "_type": "TERMINOLOGY_ID", "value": terminology } })
+    };
+    let mut composition = development_only_composition();
+    composition["content"] = json!([{
+        "_type": "EVALUATION",
+        "name": { "_type": "DV_TEXT", "value": "problem" },
+        "archetype_node_id": "openEHR-EHR-EVALUATION.problem.v1",
+        "archetype_details": { "_type": "ARCHETYPED",
+            "archetype_id": { "_type": "ARCHETYPE_ID",
+                              "value": "openEHR-EHR-EVALUATION.problem.v1" },
+            "rm_version": "1.2.0" },
+        "language": code("ISO_639-1", "en"),
+        "encoding": code("IANA_character-sets", "UTF-8"),
+        "subject": { "_type": "PARTY_SELF" },
+        "time_asserted": { "_type": "DV_DATE_TIME", "value": "2026-12-28T10:00:00Z" },
+        "data": { "_type": "ITEM_TREE",
+            "name": { "_type": "DV_TEXT", "value": "Tree" },
+            "archetype_node_id": "at0001" }
+    }]);
+    composition
+}
+
+/// The CONTRIBUTION that creates `data` in the lifecycle state `state`.
+fn contribution(data: &Value, state: &str) -> Value {
+    let coded = |code: &str, value: &str| {
+        json!({ "_type": "DV_CODED_TEXT", "value": value,
+            "defining_code": { "_type": "CODE_PHRASE", "code_string": code,
+                "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" } } })
+    };
+    let audit = json!({ "change_type": coded("249", "creation"),
+        "committer": { "_type": "PARTY_IDENTIFIED", "name": "conformance tester" } });
+    json!({ "_type": "CONTRIBUTION", "audit": audit,
+        "versions": [{ "_type": "ORIGINAL_VERSION", "commit_audit": audit,
+            "lifecycle_state": coded(state, "state"), "data": data }] })
+}
+
+/// The `stable` profile refuses to store what RM 1.1.0 does not define, whole or
+/// a draft, by each door, with `422` naming it (ITS-REST `responses/422.yaml`).
+/// The same content without it is stored, as are the `EHR_STATUS` and
+/// `EHR_ACCESS` the server makes itself and a FOLDER.
+#[tokio::test]
+async fn the_stable_profile_stores_released_content_alone() {
+    let db = common::test_db().await;
+    let stable = common::router_for_profile(SpecProfile::Stable, &db.pool()).await;
+    let ehr = common::create_ehr(&stable).await;
+    let compositions = format!("{BASE}/ehr/{ehr}/composition");
+    let contributions = format!("{BASE}/ehr/{ehr}/contribution");
+    let post = |to: &str, state: &str, body: &Value| {
+        let mut request = common::req("POST", to);
+        if !to.ends_with("/contribution") {
+            let stated = format!("lifecycle_state.code_string=\"{state}\"");
+            request = request.header("openehr-version", stated);
+        }
+        request.json(body.to_string()).build()
+    };
+    let drafted = |mut body: Value| {
+        body.as_object_mut().expect("an object").remove("composer");
+        body
+    };
+
+    for (later, named) in [
+        (development_only_composition(), "data"),
+        (evaluation_with_its_time(), "time_asserted"),
+    ] {
+        for (state, body) in [("532", later.clone()), ("553", drafted(later))] {
+            let member = contribution(&body, state);
+            for (to, body) in [(&compositions, &body), (&contributions, &member)] {
+                let (status, said) = send_body(&stable, post(to, state, body)).await;
+                assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{to}: {said}");
+                for part in [named, "spec_profile", "RM 1.1.0"] {
+                    assert!(said.contains(part), "{part}: {said}");
+                }
+            }
+        }
+    }
+    let count = common::req("POST", format!("{BASE}/query/aql"))
+        .json(json!({ "q": "SELECT c/name/value FROM EHR e CONTAINS COMPOSITION c" }).to_string())
+        .build();
+    let (status, answer) = common::send_json(&stable, count).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(answer["rows"], json!([]), "nothing refused is stored");
+
+    let mut released = evaluation_with_its_time();
+    let entry = released["content"][0].as_object_mut().expect("an object");
+    entry.remove("time_asserted");
+    let folder = json!({ "_type": "FOLDER", "name": { "_type": "DV_TEXT", "value": "root" },
+        "archetype_node_id": "openEHR-EHR-FOLDER.generic.v1",
+        "archetype_details": { "_type": "ARCHETYPED",
+            "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-FOLDER.generic.v1" },
+            "rm_version": "1.1.0" } });
+    let directory = format!("{BASE}/ehr/{ehr}/directory");
+    for (to, state, body) in [
+        (&compositions, "532", released.clone()),
+        (&contributions, "532", contribution(&released, "532")),
+        (&compositions, "553", drafted(released)),
+        (&directory, "532", folder),
+    ] {
+        let (status, said) = send_body(&stable, post(to, state, &body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{to} {state}: {said}");
     }
 }
 

@@ -92,6 +92,8 @@ mod marks;
 #[cfg(test)]
 mod membership;
 #[cfg(test)]
+mod other_records;
+#[cfg(test)]
 mod parties;
 #[cfg(test)]
 mod party;

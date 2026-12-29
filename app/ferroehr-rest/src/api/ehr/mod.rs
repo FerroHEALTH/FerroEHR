@@ -381,9 +381,13 @@ mod pool_tests {
     async fn a_32_mib_commit_body_decodes_without_holding_small_requests() {
         let (headers, body) = large_commit();
         let (delay, took) = small_delay_beside(async move {
-            decoded_on_the_pool(headers, body)
-                .await
-                .expect("the body should decode");
+            decoded_on_the_pool(
+                headers,
+                body,
+                ferroehr::config::profile::SpecProfile::Development,
+            )
+            .await
+            .expect("the body should decode");
         })
         .await
         .expect("the probe should finish");

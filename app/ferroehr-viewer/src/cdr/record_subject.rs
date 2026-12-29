@@ -8,8 +8,9 @@
 //! and the `PERSON` the subject is holds the name, the date of birth and the sex,
 //! read with AQL as the patient list reads them. A header of the status says what
 //! holds of the whole record: since when it is archived, and since when a merge of
-//! its patient is undone while nobody has decided whose its documents are. The CDR
-//! writes both reads to its access log.
+//! its patient is undone while nobody has decided whose its documents are. A person
+//! can have another record, as after a merge, which a third read finds.
+//! The CDR writes each read to its access log.
 //!
 //! An administrator also opens pages of a record they
 //! may not read, its legal marks and its access log among them. Of such a
@@ -22,11 +23,12 @@ use std::fmt;
 
 use http::{Method, StatusCode};
 use openehr_its::rest::client::{Answer, Request};
-use serde::Deserialize;
+use openehr_rm::v1_2::demographic::party::Party;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::cdr::marks::{Register, Restrictions};
-use crate::cdr::patients::{NameUnknown, PartySelf};
+use crate::cdr::patients::{NameUnknown, PartySelf, Subject};
 use crate::cdr::{Cdr, CdrError, Credential, decode};
 
 /// The header in which the CDR says what holds of the whole record, its own
@@ -77,6 +79,21 @@ pub struct RecordSubject {
     /// Since when a merge of the subject with another patient is undone while
     /// nobody has decided whose the documents written meanwhile are.
     pub undone_merge_since: Option<String>,
+    /// The other records of the same person the user may read, newest first.
+    pub others: Vec<OtherRecord>,
+    /// Whether another record of the person that is archived or not queryable
+    /// is left out of `others` without a word of the CDR.
+    pub others_untold: bool,
+}
+
+/// Another record of the person a record is about.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OtherRecord {
+    /// The EHR id.
+    pub ehr_id: Uuid,
+    /// When the EHR was created.
+    pub created: String,
 }
 
 impl fmt::Debug for RecordSubject {
@@ -92,7 +109,7 @@ impl fmt::Debug for RecordSubject {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Apart {
     /// The user may read whom the record is about.
-    Known(RecordSubject),
+    Known(Box<RecordSubject>),
     /// The CDR holds the record and does not tell the user whom it is about.
     Unnamed,
     /// The CDR holds no such record for the user.
@@ -111,6 +128,31 @@ impl Cdr {
         credential: &Credential,
         ehr_id: Uuid,
     ) -> Result<Option<RecordSubject>, CdrError> {
+        let Some((about, person)) = self.whom(credential, ehr_id).await? else {
+            return Ok(None);
+        };
+        let (others, others_untold) = match &person {
+            Some((person, subject)) => self.others_of(credential, ehr_id, person, subject).await?,
+            None => (Vec::new(), false),
+        };
+        Ok(Some(RecordSubject {
+            others,
+            others_untold,
+            ..about
+        }))
+    }
+
+    /// Reads whom the EHR `ehr_id` is about and nothing of their other records,
+    /// with the `PERSON` that says so and the subject that names it, `None` as
+    /// [`Cdr::record`].
+    ///
+    /// # Errors
+    /// As [`Cdr::record`].
+    pub(in crate::cdr) async fn whom(
+        &self,
+        credential: &Credential,
+        ehr_id: Uuid,
+    ) -> Result<Option<(RecordSubject, Option<(Party, Subject)>)>, CdrError> {
         let request = Request::new(Method::GET, format!("/ehr/{ehr_id}/ehr_status"));
         let answer = match self
             .answer(&self.api, request, credential, StatusCode::OK)
@@ -126,12 +168,13 @@ impl Cdr {
             status.is_queryable.unwrap_or(true),
             status.is_modifiable.unwrap_or(true),
         );
-        let about = self.named(credential, ehr_id, flags, subject).await?;
-        Ok(Some(RecordSubject {
+        let (about, person) = self.named(credential, ehr_id, flags, subject).await?;
+        let about = RecordSubject {
             archived_at: since(&answer, "archived"),
             undone_merge_since: since(&answer, "undone-merge"),
             ..about
-        }))
+        };
+        Ok(Some((about, person)))
     }
 
     /// Reads whom the EHR `ehr_id` is about for a page an administrator opens
@@ -147,7 +190,7 @@ impl Cdr {
     ) -> Result<Apart, CdrError> {
         let forbidden = |error: &CdrError| error.refused() == Some(StatusCode::FORBIDDEN);
         let refused = match self.record(credential, ehr_id).await {
-            Ok(Some(about)) => return Ok(Apart::Known(about)),
+            Ok(Some(about)) => return Ok(Apart::Known(Box::new(about))),
             Ok(None) => None,
             Err(error) if forbidden(&error) => Some(error),
             Err(error) => return Err(error),

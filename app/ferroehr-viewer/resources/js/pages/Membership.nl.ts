@@ -21,7 +21,12 @@ export const membership: typeof en.membership = {
     ownerCdr: 'Het CDR',
     ownerProvider: 'De identiteitsprovider',
     owned: 'De identiteitsprovider beheert dit lidmaatschap. Wijzig het daar: een wijziging hier zou niet blijven staan.',
-    states: { live: 'Van kracht', planned: 'Nog niet begonnen', ended: 'Beëindigd' } as Record<string, string>,
+    states: {
+        live: 'Van kracht',
+        planned: 'Nog niet begonnen',
+        ended: 'Beëindigd',
+        unreadable: 'Geeft geen toegang',
+    } as Record<string, string>,
     created: 'Toegevoegd',
     logged: 'Dat u dit lidmaatschap bekijkt, wordt gelogd.',
     add: 'Lidmaatschap toevoegen',

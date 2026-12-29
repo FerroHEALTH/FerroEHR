@@ -169,6 +169,9 @@ FerroEHR implements exactly that:
 - **The wrapped original's signature rides inside `item` untouched.** It
   belongs to the source system's key, which this server does not hold, so it
   is served verbatim and never verified.
+  It covers the text its maker signed. An object that named no class in that text
+  gets its `_type` written on import, so such a signature does not verify over the
+  document this server serves until you take those names out again.
 
 Reading such a version verifies the wrapper and leaves the wrapped
 signature alone. Reading the same version as an `ORIGINAL_VERSION` (the form

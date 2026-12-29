@@ -137,6 +137,17 @@ administrator's role
 A record that is archived says so on every page, and so does one that was joined with
 another patient's while nobody has decided whose the documents of that time are
 ([what holds of the whole record](../using-the-api/resources.md#what-holds-of-the-whole-record)).
+
+A patient can have more than one record, as after a merge in the patient index.
+Every page of such a record then says *This patient has another record* and links
+to each one you may read, and an empty list adds that the other record may hold
+something. Where the subject is a pseudonym that the patient's `PERSON` declares, the
+CDR names the others itself
+([the other records of a person](../using-the-api/resources.md#the-other-records-of-a-person)).
+Elsewhere the viewer finds them with AQL, which leaves out an archived or not
+queryable record, and a line under the tabs says so. A subject id that is no pseudonym is never
+put in a request line.
+
 Where the CDR holds no name for the subject, the header says *Name not known
 here* and why, and keeps the namespace and the last characters of the subject
 id. A person with several names of whom the CDR cannot tell the legal one is
@@ -445,7 +456,7 @@ laboratory gave. A value the tab cannot write reads "In the composition".
 A composition's name in the list opens that version at
 `/patients/{ehr_id}/compositions/{version_uid}`, beside the record's twelve
 latest compositions by month. Its line names the template, the category,
-the start time and "Version 2 of 3". **Reading** shows the context (setting,
+the start time and "Version 2, the newest is 3". **Reading** shows the context (setting,
 facility, location, composer, start and end time, language, territory,
 participations and other context) and each entry with the values it
 records, labelled by the names that lead to them. An entry stands under the
@@ -472,6 +483,14 @@ the same in the envelope.
 version's commit time, committer and change type. Pick a version to see its
 values beside the version before it, with what was added and removed, and
 its envelope: signature, lifecycle state, change and attestations.
+
+A version of a received composition that is changed here gets a number on a
+branch, such as v1.1.1 (BASE 1.2.0, `VERSION_TREE_ID`), and is compared with the
+version it was made from. When a later version is received, it is the newest one
+and may lack that change. The composition's page then says so and opens the
+change, until a version names it as the one it was made from. The summary, the problems,
+the medication, the results and the list of compositions say it too, since each
+reads the newest version alone.
 
 **Edit as a new version** on the latest version opens the form of the
 composition's template at `.../{version_uid}/edit`, filled from the
@@ -795,8 +814,15 @@ subject has none, and neither has one whose subject is no `PERSON` you may read.
 The list is AQL over the relationships of that `PERSON`
 (`FROM VERSION v CONTAINS PARTY_RELATIONSHIP r WHERE r/source/id/value = $person`),
 and each carer's name comes from the Demographic API. The subject id stays on the
-server. Without **Ended ones too** the list leaves out one that has ended, also
-while the time the access policy allows after an end still runs.
+server.
+
+A relationship past its end can still give access, for as long as the access
+policy's `relationship_grace` says. The list keeps such a relationship and marks
+it *Ended*, with *Access until* and the last day. When you may not read the policy, it
+reads *Ended* and the page says that it cannot tell. A relationship that names an
+episode of care reaches only that episode's data, and the page names the episode.
+An end that is only a month or a year counts to its last day, as in the CDR. One
+whose period is no date, or that is stored as out of use, gives no access.
 
 ![The Care tab: two live care relationships with their carer, care role, period, path and state](img/record-care.png)
 
@@ -866,10 +892,12 @@ The lists of a record are AQL, and AQL does not read archived content
 archived record says that it is archived, since when, and which command restores it**. An empty list
 says that archived content is not shown. No page counts what it cannot list, and
 a composition the **Directory** or the **Legal marks** cannot name says that the
-record is archived. A write to an archived record brings
-part of it back. The notice then stays until the record is restored, because
-its lists look complete and are not. Everyone who may read the record sees the
-notice, with no administrator's role.
+record is archived, with its id. The record reads *Archived* among its badges,
+and *Queryable* and *Modifiable* are left out, since no query finds the archived
+content; *Not queryable* and *Not modifiable* stay. A write to an archived record
+brings part of it back, which the notice says. The notice then stays until the
+record is restored, because its lists look complete and are not. Everyone who may
+read the record sees the notice, with no administrator's role.
 
 ## Access log
 
@@ -880,7 +908,9 @@ access reached and its outcome, marked **Justified** or **Emergency** when it
 stood on an access justification or emergency access. Narrow the list by
 **Action**, **Outcome**, **Accessor** and **Ground** in your browser, so no
 name reaches an address. The person's own reads of their log are left out
-until you switch on **Include the person's own reads**. An entry whose
+until you switch on **Include the person's own reads**; the line under the list
+says how many of the accesses it shows, and an empty list says whether the
+filters or the person's own reads are the reason. An entry whose
 retention ended shows as removed, with the date. **Open** shows one entry:
 what happened, with the purpose, the ground, the operation, the client and
 the request id, and the items it reached with their template and version.
@@ -938,9 +968,10 @@ administrator can lift the restriction (GDPR Art. 18(3)).
 [The same page in the dark theme](img/record-legal-marks-dark.png)
 
 - **Restriction of processing** (GDPR Art. 18) lists every request, newest
-  first, with its ground, what it covers (the whole EHR or one composition),
-  when it was placed and when it was lifted. A lift keeps the request in the
-  register. **Place a restriction** asks for what it covers, the ground (one
+  first, with its ground, whether a note was recorded, what it covers (the
+  whole EHR or one composition), when it was placed and when it was lifted. The
+  page does not show the note's text, which can hold what the person said in
+  confidence. A lift keeps the request in the register. **Place a restriction** asks for what it covers, the ground (one
   of the four points of Art. 18(1) or a member-state rule) and an optional
   note (`POST /admin/restriction`); **Lift** in an open request's row menu
   ends it (`POST /admin/restriction/lift`).
@@ -950,8 +981,10 @@ administrator can lift the restriction (GDPR Art. 18(3)).
   (`POST /admin/research-objection`), and the record leaves population
   queries, Extracts and the event stream; reads for care are unaffected.
 - **Access delay** (EHDS Art. 3(3)) lists the compositions held from the
-  person's own access, with the basis, the end and **Release…**
-  (`POST /admin/access-delay/release`). **Hold a composition** asks for the
+  person's own access, with the basis, since when, the end and **Release…**
+  (`POST /admin/access-delay/release`); one past its end reads *Ended*. The page
+  names and offers the newest 200 compositions, and says so when the record may
+  hold more, or when the CDR did not list them. **Hold a composition** asks for the
   composition, the basis the register shows and optionally the last day of
   the hold; the hold ends when that day ends in the site's time zone, and
   without one the CDR's limit (`access_delay.hours`) decides
@@ -959,6 +992,12 @@ administrator can lift the restriction (GDPR Art. 18(3)).
 - **Retention** shows the jurisdiction and anchor the retention period runs
   from, any EHR-wide hold and how many objects are held from disposal
   (`GET /admin/retention/anchor` and `GET /admin/retention/hold`).
+
+A composition stands in both registers by its name, its day and the start of its
+id, so two of one name are told apart. One the page cannot name, as in an
+archived record, stands by its whole id, which opens its newest version. The
+question before a lift or a release names the composition, its id and what the
+register holds of the mark. The registers do not hold who placed a mark.
 
 ![Place a restriction: what it covers, the ground and a note](img/record-legal-marks-restrict.png)
 

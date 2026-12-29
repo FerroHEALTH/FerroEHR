@@ -202,7 +202,9 @@ async fn an_import_and_a_load_of_an_undeclared_episode_are_refused() {
         .export_ehr(ehr_id, &Unscoped)
         .await
         .expect("the extract");
-    let extract = openehr_its::json::from_canonical_value(&exported).expect("the typed extract");
+    let extract =
+        openehr_its::json::from_canonical_value::<openehr_rm::prelude::Extract>(&exported)
+            .expect("the typed extract");
     let (_target_db, target) = crate::fixtures::service().await;
     let refused = target
         .import_ehr(None, extract, &Unscoped)

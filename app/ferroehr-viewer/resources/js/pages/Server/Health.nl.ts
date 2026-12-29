@@ -14,8 +14,6 @@ export const serverHealth: typeof en.serverHealth = {
     silent: 'Het CDR antwoordt niet',
     refuses: 'Het CDR antwoordt {status}',
     unreadable: 'Het antwoord is niet te lezen',
-    ready: 'Gereed',
-    notReady: 'Niet gereed',
     passing: (up: number, degraded: number, of: number) =>
         up === of
             ? `Alle ${String(of)} controles slagen`

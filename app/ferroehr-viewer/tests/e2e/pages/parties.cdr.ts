@@ -128,6 +128,22 @@ export const answers: Answer[] = [
             });
         },
     ),
+    // A DISTINCT query serves no care relationship, and the fixture holds none.
+    aql(
+        'of the relationships stored on their own of the parties of a page',
+        (q) => q.startsWith('SELECT DISTINCT r/uid/value, r/'),
+        ({ aql: asked }) => {
+            const parties = Object.values(asked?.parameters ?? {});
+            const end = asked?.q.includes(' r/source/id/value matches ') ? 'source' : 'target';
+            const held = read<(Apart & { uid: { value: string } })[]>('relationships-apart.json');
+            return json({
+                columns: [],
+                rows: held
+                    .filter((one) => parties.includes(one[end].id.value))
+                    .map((one) => [one.uid.value, one[end].id.value]),
+            });
+        },
+    ),
     get(/openehr\/v1\/demographic\/(person|organisation|group|agent|role)\/(?!3c00cc00-)([0-9a-f-]+)/, ({ parts }) => {
         const party = demographicParty(parts[0] ?? '', parts[1] ?? '');
         return party ? json(party) : json({ message: 'the stub CDR holds no such party' }, 404);

@@ -13,6 +13,8 @@ export const parties = {
     identifier: 'Identifier',
     roles: 'Roles',
     relationships: 'Relationships',
+    relationshipsFailed: 'The relationships could not be counted ({status}).',
+    relationshipsLine: 'Not counted: care relationships, and those only another party holds.',
     clearFilter: 'Clear filter',
     kinds: {
         PERSON: 'Person',

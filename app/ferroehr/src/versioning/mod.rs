@@ -58,6 +58,7 @@ pub(crate) mod party_refs;
 pub(crate) mod person;
 pub(crate) mod profile;
 pub(crate) mod read;
+pub mod released;
 pub(crate) mod restriction;
 pub mod signature;
 pub(crate) mod stated;
@@ -178,11 +179,10 @@ pub(crate) struct SigningCtx<'a> {
     /// identifier entropy — our own design.
     pub(crate) stamp: &'a crate::licence::stamp::StampKey,
     /// The ACTIVE openEHR specification generation set. The commit path asks
-    /// the RELEASED generation's reader whether it could express the accepted
-    /// body and stores the answer (`version.stable_compatible`), so a
-    /// deployment later configured to the `stable` profile can refuse rather
-    /// than silently serve or down-convert
-    /// ([`crate::versioning::profile`]).
+    /// whether the RELEASED generation could express the accepted body: `stable`
+    /// refuses one it cannot, and `development` stores the answer
+    /// (`version.stable_compatible`) for a later `stable` deployment to refuse
+    /// by ([`crate::versioning::profile`]).
     pub(crate) spec_profile: crate::config::profile::SpecProfile,
     /// The optional `DV_MULTIMEDIA` externalization engine (no openEHR spec
     /// governs media externalization — our own extension). When set, the commit

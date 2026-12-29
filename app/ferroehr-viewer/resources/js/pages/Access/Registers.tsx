@@ -71,9 +71,7 @@ export default function Registers({ registers }: Readonly<Props>) {
                                                 ? [
                                                       {
                                                           label: t.changed,
-                                                          value: held.value.changed
-                                                              ? moment(held.value.changed)
-                                                              : t.never,
+                                                          value: `${t.changed}: ${held.value.changed ? moment(held.value.changed) : t.never}`,
                                                       },
                                                   ]
                                                 : []),
@@ -108,7 +106,7 @@ export default function Registers({ registers }: Readonly<Props>) {
                 </Card>
                 <p className="text-muted-foreground text-sm">
                     {t.registersNote}{' '}
-                    <Link href="/parties" className="text-foreground font-medium underline-offset-4 hover:underline">
+                    <Link href="/parties" className="text-foreground font-medium underline underline-offset-4">
                         {t.openParties}
                     </Link>
                 </p>

@@ -420,7 +420,9 @@ impl FerroEhrService {
         let row = row.ok_or_else(|| {
             ServiceError::not_found(Missing::VersionedObject, format!("no undone merge {id}"))
         })?;
-        self.reviewed(row).await
+        let mut review = self.reviewed(row).await?;
+        self.bar_another_release(&mut review.documents).await?;
+        Ok(review)
     }
 
     /// Leaves the documents `objects` of the undone merge `id` where they stand,

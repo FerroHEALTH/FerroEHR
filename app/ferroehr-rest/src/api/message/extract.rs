@@ -35,6 +35,7 @@ use openehr_rm::v1_2::ehr_extract::common::extract::Extract;
 use openehr_rm::v1_2::ehr_extract::common::extract_spec::ExtractSpec;
 
 use ferroehr::ids::EhrId;
+use ferroehr::service::message::received::Received;
 
 use crate::api::refusals::NoCredential;
 use crate::api::{RequestParts, guarded_handler};
@@ -453,11 +454,30 @@ pub(crate) async fn import_ehr_extract(
 
 /// Decode the request body as a canonical `EXTRACT` (JSON or XML, per the
 /// shared RM body negotiation).
-fn read_extract(parts: &RequestParts) -> Result<Extract, RestError> {
-    Ok(negotiate::decode::rm_value::<Extract>(
-        &parts.headers,
-        &parts.body,
-    )?)
+///
+/// One whose COMPOSITIONs are of the released RM generation is read too
+/// ([`Received`]).
+fn read_extract(parts: &RequestParts) -> Result<Received, RestError> {
+    let (h, body) = (&parts.headers, &parts.body);
+    let refused = match negotiate::decode::rm_value::<Extract>(h, body) {
+        Ok(extract) => return Ok(extract.into()),
+        Err(refused) => refused,
+    };
+    let received = match (negotiate::content_type_format(h), &refused) {
+        (Some(negotiate::WireFormat::CanonicalJson), _) => {
+            negotiate::decode::refuse_repeated_names(body)
+                .and_then(|()| negotiate::decode::json_value(h, body))
+                .ok()
+                .and_then(Received::with_released)
+        }
+        (Some(negotiate::WireFormat::CanonicalXml), ApiError::BadRequest(_)) => {
+            std::str::from_utf8(body)
+                .ok()
+                .and_then(Received::with_released_xml)
+        }
+        _ => None,
+    };
+    received.ok_or_else(|| refused.into())
 }
 
 /// The OPTIONAL `ehr_id` query parameter of `import_ehr`.
