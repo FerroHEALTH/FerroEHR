@@ -4,7 +4,7 @@
 //! A migration beside a transaction that holds its table, against a real
 //! `PostgreSQL`. Each case waits for a state it reads, never for a time.
 
-use sqlx::{Connection as _, PgPool, Postgres, Transaction};
+use sqlx::{Connection as _, PgPool};
 use tokio::task::LocalSet;
 
 use super::*;
@@ -29,19 +29,36 @@ async fn behind() -> (testkit::TestDb, PgPool) {
     (db, pool)
 }
 
+/// A session of its own beside the pool.
+async fn session(pool: &PgPool) -> PgConnection {
+    PgConnection::connect_with(&pool.connect_options())
+        .await
+        .expect("a connection")
+}
+
 /// A transaction that has read `clinical.ehr` and stays open, as a report or a
 /// dump does.
-async fn reader(pool: &PgPool) -> Transaction<'static, Postgres> {
-    let mut tx = pool.begin().await.expect("a transaction");
-    sqlx::query("SELECT set_config('application_name', 'yearly-report', true)")
-        .execute(&mut *tx)
+async fn reader(pool: &PgPool) -> PgConnection {
+    let mut conn = session(pool).await;
+    for statement in [
+        "SET application_name = 'yearly-report'",
+        "BEGIN",
+        "SELECT count(*) FROM clinical.ehr",
+    ] {
+        sqlx::query(statement)
+            .execute(&mut conn)
+            .await
+            .expect("the read takes its lock");
+    }
+    conn
+}
+
+/// Ends the transaction of a [`reader`].
+async fn ends(mut held: PgConnection) {
+    sqlx::query("ROLLBACK")
+        .execute(&mut held)
         .await
-        .expect("the application names itself");
-    sqlx::query("SELECT count(*) FROM clinical.ehr")
-        .execute(&mut *tx)
-        .await
-        .expect("the read takes its lock");
-    tx
+        .expect("the report ends");
 }
 
 /// Whether the store has `clinical/0032`: its line and its column.
@@ -109,9 +126,9 @@ async fn reads_and_writes_pass_a_migration_that_waits() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
 
-        let mut serving = pool.acquire().await.expect("a connection");
+        let mut serving = session(&pool).await;
         sqlx::query("SET statement_timeout = '60s'")
-            .execute(&mut *serving)
+            .execute(&mut serving)
             .await
             .expect("the bound");
         for statement in [
@@ -119,13 +136,13 @@ async fn reads_and_writes_pass_a_migration_that_waits() {
             "UPDATE clinical.ehr SET archived_at = NULL WHERE archived_at IS NOT NULL",
         ] {
             sqlx::query(statement)
-                .execute(&mut *serving)
+                .execute(&mut serving)
                 .await
                 .expect("the server that runs goes on");
         }
         assert_eq!(applied(&pool).await, (false, false));
 
-        held.rollback().await.expect("the report ends");
+        ends(held).await;
         migrating
             .await
             .expect("the task ends")
@@ -150,7 +167,7 @@ async fn a_migration_that_gives_up_leaves_nothing() {
     );
     assert_eq!(applied(&pool).await, (false, false));
 
-    held.rollback().await.expect("the report ends");
+    ends(held).await;
     let (outcome, setting) = once(options, Duration::from_millis(50)).await;
     outcome.expect("the next start applies it");
     assert_eq!(applied(&pool).await, (true, true));
@@ -171,7 +188,7 @@ async fn the_lock_timeout_of_the_operator_stays() {
         "{outcome:?}"
     );
     assert_eq!(setting, "40ms");
-    held.rollback().await.expect("the report ends");
+    ends(held).await;
 }
 
 /// The operator reads the table, the application and the age of the
@@ -181,10 +198,10 @@ async fn whom_a_migration_waits_for_is_named() {
     let (_db, pool) = behind().await;
     let mut held = reader(&pool).await;
     let holder: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
-        .fetch_one(&mut *held)
+        .fetch_one(&mut held)
         .await
         .expect("the reader's pid");
-    let mut waiter = pool.acquire().await.expect("a connection").detach();
+    let mut waiter = session(&pool).await;
     let waiting: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
         .fetch_one(&mut waiter)
         .await
@@ -194,7 +211,7 @@ async fn whom_a_migration_waits_for_is_named() {
             .execute(&mut waiter)
             .await
     });
-    let mut conn = pool.acquire().await.expect("a connection");
+    let mut conn = session(&pool).await;
     let blocker = loop {
         if let Some(blocker) = blocker_of(&mut conn, waiting).await.expect("the locks") {
             break blocker;
@@ -209,7 +226,7 @@ async fn whom_a_migration_waits_for_is_named() {
     let told = Waited(Some(Box::new(blocker))).to_string();
     assert!(told.contains("`clinical.ehr`") && told.contains("`yearly-report`"));
     assert!(!told.to_lowercase().contains("select"), "{told}");
-    held.rollback().await.expect("the report ends");
+    ends(held).await;
     locking
         .await
         .expect("the task ends")
@@ -221,7 +238,7 @@ async fn whom_a_migration_waits_for_is_named() {
 #[tokio::test]
 async fn a_replica_outwaits_the_lock_timeout_behind_another() {
     let (_db, pool) = behind().await;
-    let mut other = pool.acquire().await.expect("a connection").detach();
+    let mut other = session(&pool).await;
     sqlx::query(PREPARATION_LOCK)
         .execute(&mut other)
         .await
