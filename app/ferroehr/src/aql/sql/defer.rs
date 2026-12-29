@@ -21,7 +21,7 @@ use std::collections::BTreeSet;
 use sea_query::{Asterisk, Expr, ExprTrait as _, JoinType, Order, Query, SelectStatement};
 
 use crate::aql::error::{AqlError, SqlError};
-use crate::aql::ir::{Coercion, LeafPath, PathTarget, StructureStep};
+use crate::aql::ir::{Coercion, LeafPath, PathTarget, SelectValue, StructureStep};
 use crate::db::iden::Node;
 
 use super::expr::{col, derived_col, iden, type_cond};
@@ -174,7 +174,7 @@ impl Builder<'_> {
     ///
     /// Only a streaming statement with a sort and a `LIMIT`, no `DISTINCT` and
     /// no aggregate binds after its page. A prefix binds after it when every
-    /// leaf through it is a SELECT data leaf, neither a whole object nor
+    /// leaf through it is a data leaf a SELECT column is, neither a whole object nor
     /// guarded by a root predicate, whose steps are all single-valued and which
     /// crosses no list, whose elements are rows of the page; a WHERE
     /// leaf, or a sort key that does not read a promoted column, keeps every
@@ -201,9 +201,12 @@ impl Builder<'_> {
                 .collect::<Vec<_>>()
         };
         for column in &ir.select {
+            // A function is a cell of the page, so what it reads binds in the page.
+            let after = matches!(column.value, SelectValue::Path(_));
             column.value.for_each_path(&mut |target| match target {
                 PathTarget::Data(leaf)
-                    if !leaf.is_whole_object()
+                    if after
+                        && !leaf.is_whole_object()
                         && leaf.root_predicate.is_none()
                         && !leaf.fragment_multi_valued()
                         && leaf.anchor.iter().all(|s| !s.multi_valued) =>
