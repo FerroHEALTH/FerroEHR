@@ -97,8 +97,8 @@ How to move a running deployment to a new release, and how long a release is sup
   In a rolling upgrade, restart one replica once the last old one has stopped,
   since an old replica still writes the head of the trunk.
 - **An index over the times of the day is built.** The release candidate after
-  v6.0.0-rc19 brings it, with the clinical migration `0037` and the party migration
-  `0034`. Each reads the node table once, the largest table of a store, and indexes
+  v6.0.0-rc19 brings it, with the clinical migration `0038` and the party migration
+  `0035`. Each reads the node table once, the largest table of a store, and indexes
   the `DV_TIME` values alone. Commits wait until it is built and reads go on.
   A server answers once its migrations have run, so with one server the time below
   is added to its start. In a rolling upgrade the replicas on the earlier release
