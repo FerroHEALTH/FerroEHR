@@ -464,10 +464,12 @@ The Job mounts the second and applies the schema in that database. The server mo
 third and checks it there. The server refuses to start when the DSNs of one domain reach
 different databases.
 
-Give the migrator DSN a short `lock_timeout`
-(`?options=-c%20lock_timeout%3D5s`) so DDL blocked behind live traffic fails
-fast instead of queueing; `migrations.job.activeDeadlineSeconds` is the hard
-ceiling on the step either way.
+A migration that finds its table held by another transaction waits two seconds, lets the
+reads and writes behind it pass and tries again, for five minutes; then the Job's pod ends
+with exit status `75` and names the transaction in its log
+([Upgrades](../upgrades.md)). `migrations.job.activeDeadlineSeconds` is the hard ceiling on
+the step either way. A `lock_timeout` on the migrator DSN
+(`?options=-c%20lock_timeout%3D5s`) takes the place of the two seconds.
 
 You can check the posture from outside the cluster at any time: `ferroehr db
 verify` exits 0 only when the database carries exactly that build's migrations,

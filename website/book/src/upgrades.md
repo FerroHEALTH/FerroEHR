@@ -53,13 +53,19 @@ How to move a running deployment to a new release, and how long a release is sup
   cannot answer in 30 seconds ends with its error page, where it had 60, and
   the limit is no setting any more: the viewer refuses a file that names
   `[server] request_timeout`.
-- **A migration runs without a time limit.** The server applies its migrations
-  over a connection of its own when it starts. That connection has neither the
-  `[database] statement_timeout` nor a `lock_timeout`, so a long migration is
-  not cut off halfway, and one that waits behind a long transaction waits as
-  long as that transaction lasts. Set `lock_timeout` on the migrator role if
-  you need the wait bounded. Each migration file is one transaction, which
-  keeps its locks to its end.
+- **A migration runs without a time limit, and steps back from a lock it cannot have.**
+  The server applies its migrations over a connection of its own when it starts, without
+  the `[database] statement_timeout`, so a long migration is not cut off halfway. Each
+  migration file is one transaction, which keeps its locks to its end. When a
+  transaction of another session holds a table that a migration alters, the migration
+  waits two seconds, steps back so that the reads and writes behind it go on, and tries
+  again after a pause of 2 to 15 seconds. The log names the table, and the process id,
+  the application and the age of that transaction; the age needs `pg_read_all_stats` on
+  the migrator role. After five minutes the start ends with exit status `75` and nothing
+  of that file is applied: end the transaction or wait for it, and start again. The
+  servers of the earlier release serve in the meantime. A `lock_timeout` you set on the
+  migrator role or its DSN takes the place of the two seconds, and `0` waits without
+  a limit.
 - **Plan for the migrations of v6.0.0-rc16.** Its first start builds four
   indexes on the commit audits (clinical migration `0020`), three of them over
   every audit in the store. Until the migration ends, every commit to an EHR
