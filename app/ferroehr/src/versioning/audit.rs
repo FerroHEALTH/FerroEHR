@@ -33,6 +33,7 @@ use openehr_term::bundle::openehr;
 use serde_json::Value;
 
 use crate::error::{ServiceError, Violation};
+use crate::storage::version_repo::audit_shared::{AuditShares, SharedPart};
 use crate::storage::version_repo::stated::Stated;
 use crate::versioning::attestation::AttestationParts;
 use crate::versioning::coded::CHANGE_TYPE;
@@ -196,8 +197,7 @@ pub(crate) struct AuditInput {
     pub(crate) server_description: bool,
     /// The committer (`AUDIT_DETAILS.committer`, 1..1).
     pub(crate) committer: PartyProxy,
-    /// Whether [`Self::committer`] is one the server wrote. One a client states can be
-    /// the record subject or a relative, so it is not stored in the shared part (#8692).
+    /// Whether the server wrote it; one a client states can be the record subject (#8692).
     pub(crate) server_committer: bool,
     /// The `ATTESTATION`-declared attributes
     /// ([`crate::versioning::attestation::AttestationParts`]) when this commit
@@ -335,14 +335,12 @@ impl AuditInput {
     }
 
     /// The storage row this audit persists as, the jsonb members encoded
-    /// once here: the system id, a server-written description and the
-    /// server-written committer of a caller outside a patient context go to the
-    /// shared part, which names no record subject; what a client states and a
-    /// person's committer stay on the audit's own row, which an erasure deletes
-    /// (#6395, #8692, GDPR Art. 17).
+    /// once here. What names no record subject goes to the shared part; what a client
+    /// states and a person's committer stay on the audit's own row, which an erasure
+    /// deletes (#6395, #8692, GDPR Art. 17).
     pub(crate) fn row<'a>(
         &'a self,
-        shares: &'a crate::storage::version_repo::audit_shared::AuditShares,
+        shares: &'a AuditShares,
     ) -> crate::storage::version_repo::commit::AuditRow<'a> {
         let description = self
             .description
@@ -364,11 +362,7 @@ impl AuditInput {
         };
         crate::storage::version_repo::commit::AuditRow {
             shares,
-            shared: crate::storage::version_repo::audit_shared::SharedPart::new(
-                &self.system_id,
-                shared_committer,
-                shared_description,
-            ),
+            shared: SharedPart::new(&self.system_id, shared_committer, shared_description),
             change_type: &self.change_type,
             change_type_text: self.change_type_text.as_ref(),
             description,
