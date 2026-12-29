@@ -524,20 +524,14 @@ async fn a_repeated_hold_ends_with_the_first() {
     assert_eq!(read(&app, &ehr, &vo, &person).await, StatusCode::OK);
 }
 
-/// An amendment is new data to explain, so a professional may hold it for a period of
-/// its own once the first version's has passed.
-#[tokio::test]
-async fn an_amendment_has_a_period_of_its_own() {
-    let (_db, pool, _svc, app) = app(true).await;
-    let (ehr, vo) = record(&app, &pool).await;
-    let person = patient(&ehr);
-    aged(&pool, &vo, 80).await;
+/// Commits an amendment of the first version of `vo` as the professional.
+async fn amend(app: &Router, pool: &PgPool, ehr: &str, vo: &str) {
     let latest: String = sqlx::query_scalar(
         "SELECT vo_id::text || '::' || creating_system_id || '::1' FROM clinical.version \
          WHERE vo_id = $1::uuid",
     )
-    .bind(&vo)
-    .fetch_one(&pool)
+    .bind(vo)
+    .fetch_one(pool)
     .await
     .expect("the latest version");
     let mut body = common::ips_canonical_composition();
@@ -549,13 +543,57 @@ async fn an_amendment_has_a_period_of_its_own() {
         .if_match(format!("\"{latest}\""))
         .json(body.to_string())
         .build();
-    let (status, answer) = common::send_body(&app, request).await;
+    let (status, answer) = common::send_body(app, request).await;
     assert!(status.is_success(), "{status}: {answer}");
+}
+
+/// An amendment is new data to explain, so a professional may hold it for a period of
+/// its own once the first version's has passed.
+#[tokio::test]
+async fn an_amendment_has_a_period_of_its_own() {
+    let (_db, pool, _svc, app) = app(true).await;
+    let (ehr, vo) = record(&app, &pool).await;
+    let person = patient(&ehr);
+    aged(&pool, &vo, 80).await;
+    amend(&app, &pool, &ehr, &vo).await;
     assert_eq!(read(&app, &ehr, &vo, &person).await, StatusCode::OK);
 
     let hold = json!({ "ehr_id": ehr, "vo_id": vo, "note": "to discuss" });
     let (status, answer) = admin(&app, "access-delay", &hold).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{answer}");
+    assert_eq!(read(&app, &ehr, &vo, &person).await, StatusCode::NOT_FOUND);
+}
+
+/// An amendment committed while its composition is held may be held for the register's
+/// limit from its own commit, and no longer.
+#[tokio::test]
+async fn an_amendment_during_a_hold_is_held_from_its_own_commit() {
+    let (_db, pool, _svc, app) = app(true).await;
+    let (ehr, vo) = record(&app, &pool).await;
+    let person = patient(&ehr);
+    aged(&pool, &vo, 40).await;
+    let first = last_end(&pool, &vo).await;
+    amend(&app, &pool, &ehr, &vo).await;
+    assert_eq!(last_end(&pool, &vo).await, first, "it moves no hold");
+    assert_eq!(read(&app, &ehr, &vo, &person).await, StatusCode::NOT_FOUND);
+
+    let committed: jiff_sqlx::Timestamp =
+        sqlx::query_scalar("SELECT max(committed_at) FROM clinical.version WHERE vo_id = $1::uuid")
+            .bind(&vo)
+            .fetch_one(&pool)
+            .await
+            .expect("the amendment");
+    let limit = committed.to_jiff() + jiff::SignedDuration::from_hours(72);
+    let mut hold = json!({ "ehr_id": ehr, "vo_id": vo, "note": "to discuss" });
+    hold["until"] = json!((limit + jiff::SignedDuration::from_mins(1)).to_string());
+    let (status, answer) = admin(&app, "access-delay", &hold).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "past the limit: {answer}");
+    for _ in 0..2 {
+        hold["until"] = Value::Null;
+        let (status, answer) = admin(&app, "access-delay", &hold).await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{answer}");
+        assert_eq!(last_end(&pool, &vo).await, limit);
+    }
     assert_eq!(read(&app, &ehr, &vo, &person).await, StatusCode::NOT_FOUND);
 }
 
