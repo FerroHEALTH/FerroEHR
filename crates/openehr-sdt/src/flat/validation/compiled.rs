@@ -230,6 +230,23 @@ impl Selector {
         }
     }
 
+    /// The identity of a wrapper the Web Template hoisted away.
+    ///
+    /// Its bounds hold for every node under its id, whatever the runtime name (RM
+    /// common `locatable.adoc`), unless a sibling of `names` shares the id.
+    fn wrapper(seg: &PathSegment, names: &SiblingNameIndex) -> Self {
+        let shared = seg
+            .predicate
+            .archetype_node_id
+            .as_ref()
+            .is_some_and(|id| names.contains_key(&(seg.attribute.clone(), id.clone())));
+        let mut own = seg.clone();
+        if !shared {
+            own.predicate.name_value = None;
+        }
+        Self::identity(&own, names)
+    }
+
     fn with_fallback(seg: &PathSegment, allow: bool, excluded: Vec<String>) -> Self {
         let fallback = (allow && seg.predicate.name_value.is_some()).then(|| {
             let mut id_only = seg.predicate.clone();
@@ -334,6 +351,9 @@ pub(crate) struct SlotPlan {
     pub(crate) allowed: Vec<String>,
     /// The absolute slot path, which the refusal names.
     pub(crate) path: String,
+    /// The least and most members a container may hold for the whole group;
+    /// `None` where the attribute's existence bounds them.
+    pub(crate) occurrences: Option<(i32, i32)>,
 }
 
 /// A closed attribute compiled.
@@ -437,12 +457,16 @@ impl<'a> Compiler<'a> {
     /// Compiles one child group over `segs` under the sibling index `names`, its
     /// template nodes the `members` of `children`. The walk skips a group with
     /// no `segs`.
+    ///
+    /// A `wrapped` group is an attribute of a hoisted wrapper, whose own plan
+    /// counts the wrapper: an optional event that is left out owes no `offset`.
     pub(crate) fn group(
         &mut self,
         segs: &'a [PathSegment],
         names: &SiblingNameIndex,
         members: &[usize],
         children: &[WebTemplateNode],
+        wrapped: bool,
     ) {
         let plan = (!segs.is_empty()).then(|| {
             let (first, others) = members.split_first()?;
@@ -474,6 +498,7 @@ impl<'a> Compiler<'a> {
                 Selector::identity(&stripped, names)
             };
             let apply = locatable
+                && !wrapped
                 && selector.has_id()
                 && !members.iter().any(|c| c.in_context == Some(true));
             Some(GroupPlan {
@@ -493,18 +518,21 @@ impl<'a> Compiler<'a> {
     }
 
     /// Compiles one slot group over `segs` under the sibling index `names`: the
-    /// `allowed` types at `path`. The walk skips a group with no `segs`.
+    /// `allowed` types and the `occurrences` at `path`. The walk skips a group with
+    /// no `segs`.
     pub(crate) fn slot(
         &mut self,
         segs: &'a [PathSegment],
         names: &SiblingNameIndex,
         allowed: Vec<String>,
         path: &str,
+        occurrences: Option<(i32, i32)>,
     ) {
         let plan = self.constraint(segs).map(|(prefix, last)| SlotPlan {
             prefix,
-            identity: Selector::identity(last, names),
+            identity: Selector::wrapper(last, names),
             allowed,
+            occurrences,
             path: path.to_owned(),
         });
         self.out.slots.extend(plan);

@@ -12,7 +12,7 @@ export const importExtract = {
     importNothing: 'Import',
     cancel: 'Cancel',
     how: 'How the import runs',
-    held: 'The CDR already holds this EHR or an EHR for its subject.',
+    held: 'This EHR id cannot be used, or the CDR already holds an EHR for its subject.',
     steps: {
         choose: 'Choose a file',
         chooseLine: 'XML or JSON EHR Extract.',

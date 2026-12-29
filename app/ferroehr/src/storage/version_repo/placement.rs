@@ -239,6 +239,41 @@ pub async fn committer_of(
     .await?)
 }
 
+/// The `_type` of the committer of one version of `vo_id`, `None` when it has none such.
+///
+/// The version is the one `system` created with the trunk and branch numbers `tree`, or
+/// with no `system` the latest trunk version.
+///
+/// No openEHR spec governs the SQL: our own design, as for [`committer_of`].
+///
+/// # Errors
+/// Returns [`StorageError::Database`] on a driver failure.
+pub async fn committer_at(
+    conn: &mut PgConnection,
+    vo_id: VoId,
+    system: Option<&str>,
+    tree: (i32, i32, i32),
+) -> Result<Option<String>, StorageError> {
+    let found: Option<Option<String>> = sqlx::query_scalar(
+        "SELECT a.committer ->> '_type' \
+         FROM vo_head h \
+         JOIN version v ON v.vo_id = h.vo_id \
+         JOIN commit_audit a ON a.id = v.commit_audit_id \
+         WHERE h.vo_id = $1 \
+           AND (($2::text IS NULL AND v.sys_version = h.trunk_head_sys_version) \
+                OR (v.creating_system_id = $2 AND v.trunk_version = $3 \
+                    AND v.branch_number = $4 AND v.branch_version = $5))",
+    )
+    .bind(vo_id)
+    .bind(system)
+    .bind(tree.0)
+    .bind(tree.1)
+    .bind(tree.2)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(found.flatten())
+}
+
 /// The `composer` of the COMPOSITION version of `vo_id` at the ordinal
 /// `sys_version`, as the canonical JSON text of its stored body, or `None` when no
 /// such version holds one.

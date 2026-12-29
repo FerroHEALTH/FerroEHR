@@ -234,6 +234,22 @@ async fn erased(
         .collect())
 }
 
+/// Whether the EHR of `ehr_id` was erased here and what has the id now, if anything, was
+/// created since. A record that is back has the time it was first created.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn erased_id(conn: &mut PgConnection, ehr_id: EhrId) -> Result<bool, StorageError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM ehr_deletion d WHERE d.ehr_id = $1 \
+         AND NOT EXISTS (SELECT 1 FROM ehr e WHERE e.id = d.ehr_id \
+         AND e.time_created < d.deleted_at))",
+    )
+    .bind(ehr_id)
+    .fetch_one(conn)
+    .await?)
+}
+
 /// When the EHR `ehr_id` was created; `None` when the store holds none.
 ///
 /// # Errors

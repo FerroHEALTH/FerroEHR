@@ -641,7 +641,7 @@ impl FerroEhrService {
 }
 
 /// The name the access record gives an override of the opt-out.
-const OPT_OUT_OVERRIDE: &str = "access-opt-out-override";
+pub(in crate::service) const OPT_OUT_OVERRIDE: &str = "access-opt-out-override";
 
 impl FerroEhrService {
     /// Record that the running request reached each EHR among `ehr_ids` under

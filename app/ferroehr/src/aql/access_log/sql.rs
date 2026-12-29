@@ -26,7 +26,7 @@ use super::elements::{self, Opened};
 use super::part::Part;
 use super::path::{Leaf, LogPath};
 use super::{LogCondition, LogPlan, LogQueryError, LogValue, feature};
-use crate::access_log::view::{LogReader, Restrictions, subject_withholds};
+use crate::access_log::view::{LogReader, Restrictions};
 use crate::aql::error::AqlError;
 use crate::aql::ir::{ParamValue, Params};
 use crate::aql::sql::expr::aql_like_to_sql;
@@ -321,7 +321,7 @@ impl Builder<'_> {
     /// Where `path` is read for this reader.
     fn reach(&self, path: &LogPath) -> Reach {
         let names = path.names();
-        if self.reader == LogReader::Person && subject_withholds(&names, self.restrictions) {
+        if self.reader.is_denied(&names, self.restrictions) {
             return Reach::Withheld;
         }
         // A column holds the value whatever a predicate on the way to it says.

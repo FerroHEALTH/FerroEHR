@@ -10,7 +10,7 @@ use uuid::Uuid;
 use super::super::composition_reads::CompositionReads;
 use super::super::own_records::OwnRecords;
 use super::super::readers::{CareRelationships, EhrAccessReaders, PolicyParties};
-use super::super::{EhrScopeKind, SqlCtx};
+use super::super::{EhrScopeKind, SqlCtx, own_numbers};
 use crate::access_eval::caseload::Caseload;
 use crate::access_eval::condition::care::Care;
 use crate::access_eval::condition::{AccessCondition, ConditionGroups};
@@ -49,7 +49,7 @@ impl Ambient {
 pub(super) struct Key {
     params: Vec<Keyed>,
     ehr_scope: Option<EhrScopeKind>,
-    limit: Option<bool>,
+    limit: Option<Limit>,
     offset: bool,
     lineage: Arc<ArchetypeLineage>,
     policy_parties: PolicyParties,
@@ -60,6 +60,17 @@ pub(super) struct Key {
     caseload: Option<Arc<Caseload>>,
     care_relationships: CareRelationships,
     composition_reads: CompositionReads,
+}
+
+/// What a `LIMIT` decides of the text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Limit {
+    /// A negative bound, which the statement leaves out.
+    Absent,
+    /// A bound value.
+    Bound,
+    /// A number the text states ([`own_numbers::page`]).
+    Stated(u64),
 }
 
 /// One parameter of the plan, in [`QueryIr::params`] order.
@@ -87,7 +98,7 @@ impl Key {
                 .map(|name| keyed(live_params, name, params))
                 .collect(),
             ehr_scope: ehr_scope(ctx),
-            limit: limit(ctx),
+            limit: limit(ir, ctx),
             offset: offset(ctx),
             lineage: Arc::clone(&ctx.archetype_lineage),
             policy_parties: ctx.policy_parties,
@@ -113,7 +124,7 @@ impl Key {
     ) -> bool {
         self.ambient == ambient
             && self.ehr_scope == ehr_scope(ctx)
-            && self.limit == limit(ctx)
+            && self.limit == limit(ir, ctx)
             && self.offset == offset(ctx)
             && self.policy_parties == ctx.policy_parties
             && Arc::ptr_eq(&self.lineage, &ctx.archetype_lineage)
@@ -180,9 +191,14 @@ fn ehr_scope(ctx: &SqlCtx) -> Option<EhrScopeKind> {
     (!ctx.ehr_ids.is_empty()).then_some(ctx.ehr_scope_kind)
 }
 
-/// Whether the statement carries a `LIMIT`, by the bound's presence.
-fn limit(ctx: &SqlCtx) -> Option<bool> {
-    ctx.limit.map(|limit| limit >= 0)
+/// What the `LIMIT` of the statement decides of its text.
+fn limit(ir: &QueryIr, ctx: &SqlCtx) -> Option<Limit> {
+    let limit = ctx.limit?;
+    Some(match own_numbers::page(ir, ctx) {
+        Some(size) => Limit::Stated(size),
+        None if limit < 0 => Limit::Absent,
+        None => Limit::Bound,
+    })
 }
 
 /// Whether the statement carries an `OFFSET`.

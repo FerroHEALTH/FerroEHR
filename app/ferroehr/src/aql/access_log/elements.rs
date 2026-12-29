@@ -18,7 +18,7 @@ use sea_query::{Alias, Expr, Func, JoinType, Query, SelectStatement};
 
 use super::path::{LogList, LogPath, list_at};
 use super::{LogCell, LogCondition, LogPlan};
-use crate::access_log::view::{LogReader, Restrictions, subject_withholds};
+use crate::access_log::view::{LogReader, Restrictions};
 
 /// A list opened, and the alias its element is read under.
 #[derive(Debug, Clone, PartialEq)]
@@ -45,7 +45,7 @@ pub fn selected(plan: &LogPlan, reader: LogReader, restrictions: &Restrictions) 
         let LogCell::Path(path) = &column.value else {
             continue;
         };
-        if reader == LogReader::Person && subject_withholds(&path.names(), restrictions) {
+        if reader.is_denied(&path.names(), restrictions) {
             continue;
         }
         for list in path.crossed() {

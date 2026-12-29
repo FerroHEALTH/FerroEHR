@@ -425,10 +425,12 @@ Unlike the admin routes, these are **not** admin-gated; see
   `{"uid": "<ehr_id>"}`, so a caller that supplied no id still learns what was
   created. The extract must carry an `EHR_STATUS` (**400**), and the target
   must not already exist: **409**, which also covers an imported `EHR_STATUS`
-  naming a subject another EHR already holds. An extract that carries a party that
-  was physically deleted here is refused with **409** too, also into an existing EHR:
-  the message names the party and not the reason, which the server's log says, and
-  without it the rest of the extract is imported.
+  naming a subject another EHR already holds. The id of an EHR that was physically
+  deleted here is refused with the same **409**, whether the extract or `ehr_id` names
+  it: see [an erased EHR and its extract](#an-erased-ehr-and-its-extract).
+  An extract that carries a party that was physically deleted here is refused with
+  **409** too, also into an existing EHR: see
+  [an erased party in an extract](#an-erased-party-in-an-extract).
 - `POST {ext}/message/import/{ehr_id}` with an `EXTRACT` body: add the
   extract's content to an **existing** EHR as new versions. **204**. **404**
   if the EHR does not exist; **403** if the EHR holds a marking or exclusions
@@ -482,3 +484,31 @@ other `Content-Type` is **415**.
 > openEHR conformance claim; see [Conformance](conformance.md). For the
 > workflow-level view (what an extract is good for and how to drive an
 > import) see [EHR Extract & messaging](beyond-core/messaging.md).
+
+### An erased EHR and its extract
+
+An extract does not bring back an EHR that was
+[physically deleted](operations-admin-apis.md) here. `POST {ext}/message/import` and its
+dry run answer **409** for its id. `PUT /ehr/{ehr_id}` may use the id again, as ITS-REST
+has it, and `POST {ext}/message/import/{ehr_id}` then answers **409** for that new EHR.
+Under another `ehr_id` the extract is imported as a new EHR.
+
+The answer is the one for an id that is in use, because who was erased is for the
+controller alone. The server's log and an access record `erased-ehr-id` say it, and an
+administrator can ask the [existence check](operations-admin-apis.md#the-ehr-existence-check).
+No openEHR specification governs an import after a physical deletion: this is our own
+design. It holds for a deleted test record as well, and for a record that moved to
+another system and is to come back.
+
+### An erased party in an extract
+
+An extract does not bring back a party that was physically deleted here either. An import
+of a new EHR, one into an existing EHR and the dry run answer **409**, name each such
+party and store nothing. Take those parties out of the extract and send it again. The
+rest is then judged as any other extract: settings in its `EHR_ACCESS` that name such a
+party still refuse it.
+
+This `409` has no other cause, so a caller who may import parties and sends the record of
+one learns that it was erased here. The server's log and an access record
+`erased-party-id` for each party say so too. To load a party on purpose, use an archive
+and [`--bring-back`](#ferroehr-load).

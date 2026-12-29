@@ -2,12 +2,16 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! The versions of an EHR Extract gathered by the object they are of, each
-//! object of one kind.
+//! object of one kind, and the EHR a clone of it makes.
 
 use std::collections::BTreeMap;
 
+use openehr_rm::v1_2::ehr_extract::common::extract::Extract;
+use openehr_rm::v1_2::ehr_extract::common::extract_chapter::ExtractChapter;
+
 use crate::error::ServiceError;
-use crate::ids::VoId;
+use crate::ids::{EhrId, VoId};
+use crate::service::message::received::Received;
 use crate::versioning::Kind;
 use crate::versioning::import::{ImportContainer, ImportVersion};
 
@@ -36,4 +40,53 @@ pub(super) fn push_version(
     }
     container.versions.push(version);
     Ok(())
+}
+
+/// The id of the EHR an import of `received` makes: `an_ehr_id`, or the source's own.
+///
+/// # Errors
+/// As [`source_ehr_id`], when `an_ehr_id` is `None`.
+pub(super) fn clone_target(
+    an_ehr_id: Option<EhrId>,
+    received: &Received,
+) -> Result<EhrId, ServiceError> {
+    an_ehr_id.map_or_else(|| source_ehr_id(received.extract()), Ok)
+}
+
+/// The source EHR id an `import_ehr` clone reuses when no fixed id is given:
+/// the `ehr_id` of the manifest entity the extract's entity chapter is keyed
+/// by, or of the manifest's one entity when the content sits in a plain
+/// chapter (master06 §Copying Case 1; `extract_entity_chapter.adoc`).
+fn source_ehr_id(extract: &Extract) -> Result<EhrId, ServiceError> {
+    let entities = extract
+        .specification
+        .as_ref()
+        .map_or(&[][..], |s| &*s.manifest.entities);
+    let key = extract
+        .chapters
+        .iter()
+        .flatten()
+        .find_map(|chapter| match chapter {
+            ExtractChapter::ExtractEntityChapter(entity) => Some(&entity.extract_id_key),
+            ExtractChapter::ExtractChapter(_) => None,
+        });
+    let entity = match (key, entities) {
+        (Some(key), _) => entities.iter().find(|e| &e.extract_id_key == key),
+        (None, [only]) => Some(only),
+        (None, _) => None,
+    };
+    let raw = entity.and_then(|e| e.ehr_id.as_deref()).ok_or_else(|| {
+        ServiceError::precondition(
+            "import_ehr without a fixed ehr_id requires the extract's EXTRACT_SPEC manifest \
+             to name the source EHR id of its entity chapter",
+        )
+    })?;
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the mapped error already echoes the rejected token; the \
+                  discarded `uuid::Error` adds only its own wording, which \
+                  is not part of the wire contract"
+    )]
+    raw.parse()
+        .map_err(|_| ServiceError::precondition(format!("source ehr_id {raw:?} is not a UUID")))
 }

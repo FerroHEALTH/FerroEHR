@@ -571,6 +571,25 @@ pub(crate) fn basic_users(config: &mut AppConfig, users: &[(&str, &[&str])]) {
         .map(|(user, _)| (*user).to_owned());
 }
 
+/// Adds to the Basic users of `config` the user `user`, with the password
+/// `pw`, bound to the `PERSON` carrying the key `key` under the identifier
+/// issuer `issuer`, which a test commits itself.
+pub(crate) fn portal_basic_user(config: &mut AppConfig, user: &str, (issuer, key): (&str, &str)) {
+    let hash = hash_password("pw");
+    let added = basic_section(&[(user, hash.as_str())]).users;
+    let basic = config.auth.shared.basic.as_mut();
+    basic
+        .expect("Basic authentication is on")
+        .users
+        .extend(added);
+    let mapped = ferroehr::config::binding::BasicUserKey {
+        user: user.to_owned(),
+        key_issuer: issuer.to_owned(),
+        key: key.to_owned(),
+    };
+    config.party_binding.basic_user.push(mapped);
+}
+
 /// Commits the `PERSON` of each Basic user `(user, roles)` of
 /// [`basic_users`] into `pool`, with a `ROLE` granting it [`FULL_SCOPES`] and
 /// its roles, and lets `service` honour both grants; the server never

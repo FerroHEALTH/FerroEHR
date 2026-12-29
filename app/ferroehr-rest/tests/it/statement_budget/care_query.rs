@@ -37,20 +37,20 @@ const REQUESTS: i64 = 5;
 /// outside a connection's session setup, each by its text, which holds a
 /// parameter in the place of every value, and the rows they returned or changed.
 #[derive(Clone, Default)]
-struct Sent(Arc<Mutex<Counts>>);
+pub(super) struct Sent(Arc<Mutex<Counts>>);
 
 /// What [`Sent`] counts.
 #[derive(Clone, Default)]
-struct Counts {
+pub(super) struct Counts {
     /// The calls of each statement.
     calls: BTreeMap<String, u64>,
     /// The rows of all of them.
-    rows: u64,
+    pub(super) rows: u64,
 }
 
 impl Counts {
     /// What was counted since `before`.
-    fn since(mut self, before: &Self) -> Self {
+    pub(super) fn since(mut self, before: &Self) -> Self {
         for (statement, calls) in &before.calls {
             if let Some(now) = self.calls.get_mut(statement) {
                 *now -= calls;
@@ -62,7 +62,7 @@ impl Counts {
     }
 
     /// The calls of every statement together.
-    fn total(&self) -> u64 {
+    pub(super) fn total(&self) -> u64 {
         self.calls.values().sum()
     }
 
@@ -132,7 +132,7 @@ where
 
 impl Sent {
     /// The statements and the rows counted so far.
-    fn now(&self) -> Counts {
+    pub(super) fn now(&self) -> Counts {
         self.0
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
