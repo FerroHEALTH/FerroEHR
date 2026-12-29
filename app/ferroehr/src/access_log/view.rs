@@ -108,7 +108,8 @@ pub struct OwnLog {
 }
 
 impl LogStanding {
-    /// The standing of the person of `ehrs` and `person`, whose grants are not confined to a launch context.
+    /// The standing of the person of `ehrs` and `person`, whose grants are not
+    /// confined to a launch context.
     #[must_use]
     pub fn person(ehrs: Vec<EhrId>, person: Option<uuid::Uuid>) -> Self {
         Self::Person(std::sync::Arc::new(OwnLog {
@@ -120,9 +121,11 @@ impl LogStanding {
     }
 }
 
-/// `record` as `reader` reads it: the full ITS-JSON record for a reviewer,
-/// the subject view of an entry under `restrictions` for the person, that view without the grounds for
-/// their representative, and `None` for a tombstone, which neither is served.
+/// `record` as `reader` reads it, `None` when it is not served to them.
+///
+/// A reviewer reads the full ITS-JSON record, the person the subject view of an entry
+/// under `restrictions`, and their representative that view without the grounds; a
+/// tombstone is served to the reviewer alone.
 ///
 /// # Errors
 /// The serialisation error when the record has no JSON form.

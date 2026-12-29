@@ -239,9 +239,10 @@ pub async fn committer_of(
     .await?)
 }
 
-/// The `_type` of the committer of the version of `vo_id` that `named` names, by its
-/// creating system and its trunk and branch numbers, or of its latest trunk version with none; `None` when there is no
-/// such version.
+/// The `_type` of the committer of one version of `vo_id`, `None` when it has none such.
+///
+/// The version is the one `system` created with the trunk and branch numbers `tree`, or
+/// with no `system` the latest trunk version.
 ///
 /// No openEHR spec governs the SQL: our own design, as for [`committer_of`].
 ///
@@ -250,10 +251,9 @@ pub async fn committer_of(
 pub async fn committer_at(
     conn: &mut PgConnection,
     vo_id: VoId,
-    named: Option<(&str, (i32, i32, i32))>,
+    system: Option<&str>,
+    tree: (i32, i32, i32),
 ) -> Result<Option<String>, StorageError> {
-    let (system, tree) = named.unzip();
-    let tree = tree.unwrap_or_default();
     let found: Option<Option<String>> = sqlx::query_scalar(
         "SELECT a.committer ->> '_type' \
          FROM vo_head h \

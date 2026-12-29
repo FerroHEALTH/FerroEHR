@@ -14,12 +14,14 @@
 //! refusals. No openEHR spec governs who may change what: our own design.
 
 use crate::versioning::body::Body;
+use openehr_base::prelude::ObjectVersionId;
 use sqlx::PgConnection;
 
 use crate::error::ServiceError;
 use crate::ids::VoId;
 use crate::versioning::Kind;
 use crate::versioning::change::Preceding;
+use crate::versioning::object_version_id::components;
 
 /// Refuses a COMPOSITION a person commits whose composer is someone else.
 ///
@@ -102,7 +104,7 @@ fn marks_the_person(committer: Option<&str>) -> bool {
 }
 
 /// Refuses a person's change to the item tags of a version the person did not
-/// insert: the one `named` names, or the latest for the tags of the whole object.
+/// insert: `version`, or the latest for the tags of the whole object.
 ///
 /// An `ITEM_TAG` is information related to its target (EHDS Art. 5,
 /// `docs/law/eu/ehds/text.html`) and names no author (RM common
@@ -116,14 +118,20 @@ fn marks_the_person(committer: Option<&str>) -> bool {
 pub(crate) async fn refuse_tagging_others(
     pool: &sqlx::PgPool,
     vo_id: VoId,
-    named: Option<(&str, (i32, i32, i32))>,
+    version: Option<&ObjectVersionId>,
 ) -> Result<(), ServiceError> {
     if !crate::versioning::committer::inserts_for_the_person() {
         return Ok(());
     }
+    let system = version.map(ObjectVersionId::creating_system_id_str);
+    let tree = match version {
+        Some(version) => components(version)?.1.columns(),
+        None => (0, 0, 0),
+    };
     let mut conn = crate::db::acquire::acquire(pool).await?;
     let committer =
-        crate::storage::version_repo::placement::committer_at(&mut conn, vo_id, named).await?;
+        crate::storage::version_repo::placement::committer_at(&mut conn, vo_id, system, tree)
+            .await?;
     if marks_the_person(committer.as_deref()) {
         return Ok(());
     }

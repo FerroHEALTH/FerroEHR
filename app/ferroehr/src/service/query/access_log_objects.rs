@@ -14,6 +14,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
 use openehr_base::v1_3::base_types::identification::object_id::ObjectId;
 use openehr_base::v1_3::base_types::identification::object_ref::ObjectRef;
 use openehr_rm::draft::access_control::terminology::Term as _;
@@ -160,7 +161,7 @@ impl FerroEhrService {
 
 /// What the items of `entry` name.
 fn named(entry: &AccessLogEntry) -> Vec<Named> {
-    let ehr = entry.ehr_id.as_ref().map(|ehr| ehr.value());
+    let ehr = entry.ehr_id.as_ref().map(HierObjectId::value);
     entry
         .items
         .as_deref()
@@ -206,7 +207,6 @@ fn named_by(item: &AccessedItem, ehr: Option<&str>) -> Named {
 
 #[cfg(test)]
 mod tests {
-    use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
     use openehr_rm::draft::access_control::terminology::Term;
     use serde_json::json;
 

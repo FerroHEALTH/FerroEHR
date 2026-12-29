@@ -182,12 +182,7 @@ impl FerroEhrService {
         let target_version = self
             .ensure_tag_target(ehr_id, target_vo_id, target_version, target_type)
             .await?;
-        refuse_tagging_others(
-            &self.pool,
-            target_vo_id,
-            named_version(target_version.as_ref())?,
-        )
-        .await?;
+        refuse_tagging_others(&self.pool, target_vo_id, target_version.as_ref()).await?;
         let target_version = target_version.as_ref();
         let new_tags = accepted_tags(
             tags,
@@ -370,12 +365,7 @@ impl FerroEhrService {
         let target_version = self
             .ensure_tag_target(ehr_id, target_vo_id, target_version, target_type)
             .await?;
-        refuse_tagging_others(
-            &self.pool,
-            target_vo_id,
-            named_version(target_version.as_ref())?,
-        )
-        .await?;
+        refuse_tagging_others(&self.pool, target_vo_id, target_version.as_ref()).await?;
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await?;
         let deleted = crate::storage::tag_repo::delete_tag(
@@ -611,21 +601,6 @@ pub fn refuse_repeated_tag(tags: &[UpdateItemTag]) -> Result<(), ServiceError> {
         }
     }
     Ok(())
-}
-
-/// The creating system and the trunk and branch numbers of `version`; `None` for a
-/// container target.
-///
-/// # Errors
-/// [`VersionIdError`] for an id outside its form.
-fn named_version(
-    version: Option<&ObjectVersionId>,
-) -> Result<Option<(&str, (i32, i32, i32))>, VersionIdError> {
-    version
-        .map(|version| {
-            components(version).map(|(_, tree)| (version.creating_system_id_str(), tree.columns()))
-        })
-        .transpose()
 }
 
 /// The version `addressed` names of the object `vo_id`, under the identifier it
