@@ -219,9 +219,10 @@ pub async fn register(pool: &PgPool, ehr_id: EhrId) -> Result<Vec<AccessDelayRow
     rows.iter().map(row_of).collect()
 }
 
-/// Every hold of the EHRs `ehr_ids`, oldest hold first, so a replay of them
-/// in order ends in the state each object is in now, each with the
-/// CONTRIBUTIONs that committed or attested a version of its object while the
+/// Every hold of the EHRs `ehr_ids`, oldest hold first.
+///
+/// A replay of them in order ends in the state each object is in now. Each is
+/// answered with the CONTRIBUTIONs that committed or attested a version of its object while the
 /// hold is in force at `now`.
 ///
 /// # Errors

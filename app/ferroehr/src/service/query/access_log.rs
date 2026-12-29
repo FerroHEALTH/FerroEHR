@@ -101,14 +101,9 @@ impl FerroEhrService {
         let standing = self
             .known_standing(&request.log_standing, request.log_alone)
             .await?;
-        let (reader, OwnLog { ehrs, person, .. }) = reader_of(&standing, &request.ehr_ids)?;
-        // NOTE: EHDS Art. 3(3), decided by the register and never by a hold, whose begin and end a
-        // change of what the person is shown would tell.
-        let reader = if reader == LogReader::Person && self.access_delay_enabled() {
-            LogReader::DelayedPerson
-        } else {
-            reader
-        };
+        let delayed = self.access_delay_enabled();
+        let (reader, OwnLog { ehrs, person, .. }) =
+            reader_of(&standing, &request.ehr_ids, delayed)?;
         let log = self.access_log_store().map_err(Failure::analysis)?;
         if reader == LogReader::Reviewer {
             self.check_ehr_ids(&ehrs).await?;
@@ -268,19 +263,27 @@ impl FerroEhrService {
 
 /// The reader `standing` makes the caller, and whose log they read: for a
 /// reviewer the EHRs `scope` names, with none every entry, and for the person
-/// their own, or of it the EHRs named.
+/// their own, or of it the EHRs named. The deployment may delay the person's access
+/// when `delayed`.
 ///
 /// # Errors
 /// A `403` for a refused caller and for a person of whom neither an EHR nor a
 /// `PERSON` is known, and a `404` for the person scoping an EHR other than
 /// their own.
-fn reader_of(standing: &LogStanding, scope: &[EhrId]) -> Result<(LogReader, OwnLog), Failure> {
+fn reader_of(
+    standing: &LogStanding,
+    scope: &[EhrId],
+    delayed: bool,
+) -> Result<(LogReader, OwnLog), Failure> {
     let named = || OwnLog {
         ehrs: scope.to_vec(),
         ..OwnLog::default()
     };
     let reader = match standing {
         LogStanding::Person(own) if own.represented => LogReader::Representative,
+        // NOTE: EHDS Art. 3(3), decided by the register and never by a hold, whose begin and end a
+        // change of what the person is shown would tell.
+        _ if delayed => LogReader::DelayedPerson,
         _ => LogReader::Person,
     };
     match standing {
