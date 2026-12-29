@@ -125,10 +125,14 @@ How to move a running deployment to a new release, and how long a release is sup
   disk, or add `withdrawals_not_kept` to `deployment.accepts` to run as before. `ferroehr
   config check` of the new release reads the table before you switch. The clinical migration
   `0036` and the party migration `0034` add empty tables, some triggers and a column with a
-  constant, drop an index of the party store that nothing reads, and rewrite no row. They hold back commits for a moment, and reads go on.
+  constant, drop an index of the party store that nothing reads, and rewrite no row.
+  They hold back commits for a moment, and reads go on.
 
   The journal begins at the first start with `[recovery]`. For a backup from before that
   moment it says from when to when it knows nothing, so make a new backup right after it.
+- **A bulk delete names its EHRs, or none.** `DELETE {base}/admin/ehr/all` answers `400`
+  to a blank entry in `ehr_id`, a trailing comma included, and to any other query
+  parameter. Leave `ehr_id` out to delete every EHR.
 - **Take `legal_purposes` out of `[authz.party_binding.patient]`.** The key said
   which of a person's names `GET {extensions}/ehr/{ehr_id}/subject` showed, and both
   are gone. The books of v6.0.0-rc17 and v6.0.0-rc18 printed the whole section, so a
