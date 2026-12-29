@@ -38863,7 +38863,7 @@ const _: () = {
                 contacts: __s7,
                 details: __s8.flatten(),
                 relationships: __s9,
-                languages: ::openehr_base::serde_support::refuse_empty_list(__s10, "languages")?,
+                languages: __s10,
                 roles: __s11,
             })
         }
@@ -54408,7 +54408,7 @@ const _: () = {
                 archetype_details: __s4.flatten(),
                 feeder_audit: __s5.flatten(),
                 items: __s6,
-                folders: ::openehr_base::serde_support::refuse_empty_list(__s7, "folders")?,
+                folders: __s7,
                 details: __s8.flatten(),
             })
         }
@@ -55503,7 +55503,7 @@ const _: () = {
                 contacts: __s7,
                 details: __s8.flatten(),
                 relationships: __s9,
-                languages: ::openehr_base::serde_support::refuse_empty_list(__s10, "languages")?,
+                languages: __s10,
                 roles: __s11,
             })
         }
@@ -55823,7 +55823,7 @@ const _: () = {
                 period: __s7.flatten(),
                 duration: __s8.flatten(),
                 summary: __s9.flatten(),
-                events: ::openehr_base::serde_support::refuse_empty_list(__s10, "events")?,
+                events: __s10,
             })
         }
     }
@@ -62714,7 +62714,7 @@ const _: () = {
                 contacts: __s7,
                 details: __s8.flatten(),
                 relationships: __s9,
-                languages: ::openehr_base::serde_support::refuse_empty_list(__s10, "languages")?,
+                languages: __s10,
                 roles: __s11,
             })
         }
@@ -65983,7 +65983,7 @@ const _: () = {
                 contacts: __s7,
                 details: __s8.flatten(),
                 relationships: __s9,
-                languages: ::openehr_base::serde_support::refuse_empty_list(__s10, "languages")?,
+                languages: __s10,
                 roles: __s11,
             })
         }

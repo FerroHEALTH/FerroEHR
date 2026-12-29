@@ -265,6 +265,7 @@ fn prepare_body(
     tree: TreeId,
     mut body: Body,
 ) -> Result<Prepared, ServiceError> {
+    profile::refuse_empty_lists(ctx.spec_profile, &body)?;
     body.stamp_uid(&version_uid(&object_version_id(
         vo_id,
         &ctx.system_id,

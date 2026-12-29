@@ -19,7 +19,7 @@ test('an AQL query is checked as it is written and runs with its parameters', as
             'WHERE c/context/start_time/value >= $since',
         ].join('\n'),
     );
-    await expect(page.getByText('Valid AQL 1.1. One parameter: $since.')).toBeVisible();
+    await expect(page.getByText('Valid AQL 1.2. One parameter: $since.')).toBeVisible();
     await page.getByRole('textbox', { name: 'Value of $since' }).fill('2026-11-01');
     await page.getByRole('button', { name: 'Run', exact: true }).click();
     await expect(page.getByRole('cell', { name: /72\.4/ })).toBeVisible();
@@ -47,7 +47,7 @@ test('an AQL query is checked as it is written and runs with its parameters', as
 
 test('an AQL query is saved to the CDR as a stored query', async ({ page }) => {
     await page.goto('/queries/aql?from=org.example.vitals::latest_blood_pressure');
-    await expect(page.getByText('Valid AQL 1.1. 2 parameters: $ehr_id, $since.')).toBeVisible();
+    await expect(page.getByText('Valid AQL 1.2. 2 parameters: $ehr_id, $since.')).toBeVisible();
     await page.getByRole('button', { name: 'Save to the CDR' }).click();
     const dialog = page.getByRole('dialog', { name: 'Save to the CDR as a stored query' });
     await dialog.getByRole('textbox', { name: 'Namespace', exact: true }).fill('org.example.vitals');
@@ -71,7 +71,7 @@ test('a value alone in its series has a mark in the chart', async ({ page }) => 
                 '  CONTAINS (OBSERVATION p[openEHR-EHR-OBSERVATION.pulse.v2] OR OBSERVATION w[openEHR-EHR-OBSERVATION.body_weight.v2])',
             ].join('\n'),
         );
-    await expect(page.getByText(/^Valid AQL 1\.1\./)).toBeVisible();
+    await expect(page.getByText(/^Valid AQL 1\.2\./)).toBeVisible();
     await page.getByRole('button', { name: 'Run', exact: true }).click();
     await page.getByRole('radio', { name: 'Chart' }).click();
     await expect(page.locator('.recharts-line-dot')).toHaveCount(4);
@@ -83,7 +83,7 @@ test('the pages of a result stay pages of the query that ran', async ({ page }) 
     const editor = page.getByRole('textbox', { name: 'AQL', exact: true });
     const first = 'SELECT c/name/value AS name, c/name/value AS name FROM EHR e CONTAINS COMPOSITION c';
     await editor.fill(first);
-    await expect(page.getByText(/^Valid AQL 1\.1\./)).toBeVisible();
+    await expect(page.getByText(/^Valid AQL 1\.2\./)).toBeVisible();
     await page.getByRole('button', { name: 'Run', exact: true }).click();
     await expect(page.getByRole('cell', { name: 'first query 1', exact: true })).toBeVisible();
     // An absent value is not the text "-", and each column of one name keeps its own values.

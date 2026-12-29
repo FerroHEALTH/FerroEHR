@@ -84,5 +84,7 @@ pub mod wire_validate;
 #[cfg(feature = "xml")]
 pub mod xml;
 
-/// The openEHR specification version this crate implements.
-pub const SPEC_VERSION: &str = "1.1.0";
+/// The ITS-REST version this crate implements: that of the development text the
+/// vendored contract is taken from, which the text's own amendment record calls
+/// `Release-1.2.0`.
+pub const SPEC_VERSION: &str = "1.2.0";

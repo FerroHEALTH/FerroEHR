@@ -88,7 +88,7 @@ and AQL can query across version history; see
 
 ## AQL: querying by meaning, not by table
 
-The **Archetype Query Language (AQL 1.1)** is how you get data back out. Instead
+The **Archetype Query Language (AQL 1.2, development)** is how you get data back out. Instead
 of SQL over hidden tables, you query against the clinical model using archetype
 and template paths. A query names the RM types and archetypes it wants, uses
 `CONTAINS` to express structural nesting, and selects values by their path

@@ -270,8 +270,9 @@ pub struct WebTemplateNode {
     /// interface form.
     #[serde(skip)]
     pub archetype_ref: Option<String>,
-    /// On an OPT2 root, the template's `rm_release`, recorded as
-    /// `ARCHETYPED.rm_version`.
+    /// On the root, the RM release what is built from the template states as
+    /// `ARCHETYPED.rm_version`: an OPT2's own `rm_release`, and for an OPT 1.4,
+    /// which names none, the one its caller sets.
     #[serde(skip)]
     pub rm_release: Option<String>,
     /// What the operational template states about this node that the

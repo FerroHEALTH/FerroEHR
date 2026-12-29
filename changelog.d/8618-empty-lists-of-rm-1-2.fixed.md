@@ -1,0 +1,1 @@
+- **An empty list RM 1.2.0 allows is accepted.** Under the default `development` profile an empty `FOLDER.folders` or `ACTOR.languages`, and an empty `HISTORY.events` beside a `summary`, is taken and read back as no member, where it answered `400` by the JSON schema of RM 1.1.0. A `HISTORY` with neither an event nor a summary answers `422`. The `stable` profile is unchanged.

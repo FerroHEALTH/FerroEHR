@@ -12,7 +12,7 @@ pub(super) fn compositions() -> Value {
         "id": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
         "meta": {
             "_type": "RESULTSET",
-            "_schema_version": "1.1.0",
+            "_schema_version": "1.2.0",
             "_created": "2026-07-26T09:12:44.512331Z",
             "_executed_aql": "SELECT e/ehr_id/value, c/context/start_time/value AS startTime, c/uid/value FROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] WHERE c/context/start_time/value >= '2026-01-01'"
         },
@@ -37,7 +37,7 @@ pub(super) fn blood_pressures() -> Value {
         "id": "0826851c-c4c2-4d61-92b9-410fb8275ff0",
         "meta": {
             "_type": "RESULTSET",
-            "_schema_version": "1.1.0",
+            "_schema_version": "1.2.0",
             "_created": "2026-07-26T09:12:44.512331Z",
             "_executed_aql": "SELECT e/ehr_id/value, o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude AS systolic, o/name FROM EHR e CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v1] WHERE o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude >= 36 AND o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/units = 'Cel'"
         },
