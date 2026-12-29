@@ -454,6 +454,24 @@ async fn a_professional_holds_a_composition_within_the_limit() {
     assert_eq!(bases, ["professional", "category"], "newest hold first");
 }
 
+/// The record of a release that the caller's scopes do not cover names the composition,
+/// so it is found by its id and waits with it.
+#[tokio::test]
+async fn a_refused_release_is_recorded_by_the_composition() {
+    let (_db, pool, _svc, app) = app(true).await;
+    let (ehr, vo) = record(&app, &pool).await;
+    let reads = common::bearer(
+        &json!({ "sub": PROFESSIONAL, "iss": ISSUER, "aud": AUDIENCE,
+        "exp": jiff::Timestamp::now().as_second() + 3600,
+        "scope": "user/composition-*.r" }),
+    );
+    let release = format!("{EXT}/ehr/{ehr}/versioned_composition/{vo}/access-delay/release");
+    let (status, body) = send(&app, "POST", &release, &reads, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    let principal = recorded(&pool, &vo).await;
+    assert_eq!(principal.as_deref(), Some(PROFESSIONAL));
+}
+
 /// The treating professional releases a held composition from a clinical
 /// route on the EHR (the owner's ruling of 2026-10-31), and the person's token
 /// neither reads it while held nor releases it, whether it carries `patient/`

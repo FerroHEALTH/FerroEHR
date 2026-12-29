@@ -41,7 +41,7 @@ const PATIENT: &str = "patient-7";
 
 /// A deployment that holds patient summaries for 72 hours, audits to the
 /// local store with every EHR resolving to [`PATIENT`], and gates by role:
-/// `dr` a professional, `reader` one who may not write, `root` the controller, `portal` the person's portal
+/// `dr` a professional, `root` the controller, `portal` the person's portal
 /// holding a `read_subject_audit` grant in the CDR.
 async fn app() -> (testkit::TestDb, PgPool, Router) {
     let (db, pool) = common::migrated_pool().await;
@@ -83,7 +83,6 @@ async fn app() -> (testkit::TestDb, PgPool, Router) {
             ("dr", &["USER"]),
             ("root", &["ADMIN"]),
             ("portal", &["PORTAL"]),
-            ("reader", &["READONLY"]),
         ],
     )
     .await;
@@ -411,7 +410,7 @@ async fn the_record_of_a_contribution_with_an_open_document_never_changes() {
     let (_db, pool, app) = Box::pin(app()).await;
     let ehr = ehr(&app).await;
     let uri = format!("{BASE}/ehr/{ehr}/contribution");
-    let set = two_compositions(&common::api_config(true).api.system_id(), "dr");
+    let set = two_compositions(common::binding_service(&pool).basic_issuer(), "dr");
     let json = Some(("application/json", set.to_string()));
     let (status, body) = send(&app, "POST", &uri, json).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
@@ -437,21 +436,15 @@ async fn the_record_of_a_contribution_with_an_open_document_never_changes() {
     assert!(!shown[0][0].contains("\"ehds-category\""), "{shown:?}");
 }
 
-/// A refused release, a change of the tags and a read of the register of holds are in
-/// the controller's trail, which names the composition, and not in the person's while
-/// it is held; released and held again, nothing of the first hold is.
+/// A change of the tags and a read of the register of holds are in the controller's
+/// trail and not in the person's while a composition is held; released and held again,
+/// nothing of the first hold and its release is.
 #[tokio::test]
 async fn no_act_during_a_hold_is_told_to_the_person() {
     let (_db, pool, app) = Box::pin(app()).await;
     let ehr = ehr(&app).await;
     let vo = commit(&app, &pool, &ehr).await;
     let release = format!("{EXT}/ehr/{ehr}/versioned_composition/{vo}/access-delay/release");
-    let request = Request::post(&release)
-        .header(header::AUTHORIZATION, common::basic_credential("reader"))
-        .body(Body::empty())
-        .unwrap();
-    let (status, body) = common::send_body(&app, request).await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     let tags = serde_json::json!([{ "key": "follow-up", "value": "ward 3" }]).to_string();
     let uri = format!("{BASE}/ehr/{ehr}/composition/{vo}/tags");
     let (status, body) = send(&app, "PUT", &uri, Some(("application/json", tags))).await;
@@ -464,27 +457,27 @@ async fn no_act_during_a_hold_is_told_to_the_person() {
     assert_eq!(status, StatusCode::OK, "{body}");
     stored(&pool, "access-delay:ehr-wide").await;
 
-    let release_op = "composition_access_delay_update";
-    let told = [release_op, "composition_tags_update", "access-delay"];
-    for act in told {
+    for act in ["composition_tags_update", "access-delay"] {
         told_to_the_controller(&app, act).await;
         assert_eq!(about(&app, "portal", act).await, Vec::<String>::new());
     }
+
+    let (status, body) = send(&app, "POST", &release, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "release: {body}");
+    let release_op = "composition_access_delay_update";
+    told_to_the_controller(&app, release_op).await;
     for act in [release_op, "composition_tags_update"] {
         for record in about(&app, "root", act).await {
             assert!(record.contains(&vo), "{act} names it: {record}");
         }
     }
-
-    let (status, body) = send(&app, "POST", &release, None).await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "release: {body}");
     let register = "access-delay:ehr-wide";
     assert_eq!(about(&app, "portal", register).await, Vec::<String>::new());
     let named = format!("access-delay:{vo}");
     assert!(!about(&app, "portal", &named).await.is_empty(), "released");
     let hold = serde_json::json!({ "ehr_id": ehr, "vo_id": vo, "note": "to discuss" });
     act(&app, &pool, "access-delay", &hold, &named).await;
-    for act in told {
+    for act in [release_op, "composition_tags_update", "access-delay"] {
         assert_eq!(
             about(&app, "portal", act).await,
             Vec::<String>::new(),
