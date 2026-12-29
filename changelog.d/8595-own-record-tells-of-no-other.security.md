@@ -1,4 +1,4 @@
-- **A person and their representative learn nothing of other records and change nothing others share, whatever scope their token carries.**
+- **A person and their representative learn nothing of other records and change nothing others share, whatever scope their token carries.** (GHSA-m242-78qh-g42r)
   - `POST /query/cohort` answers `403` to them, and to a token confined to one patient's EHR.
   - `POST /message/export` with a `subject_id` in its manifest finds the EHRs `GET /ehr?subject_id=` finds for the caller. Any other subject answers `404` as an unknown one does. That holds for every caller. A professional whom a rule refuses the record for its confidentiality, or its `EHR_STATUS`, gets that `404` too. Before, the answer was `403`, or an extract of what the professional may read. Name the EHR by its `ehr_id` for that answer.
   - An upload of a template or an archetype and a store of a query answer `403` to them, with the role gate on or off. `GET /access/reach` says `definitions: false`.
