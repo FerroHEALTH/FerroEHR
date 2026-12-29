@@ -127,19 +127,25 @@ async fn store_query(fx: &Fixture) {
     assert_eq!(status, StatusCode::OK, "{body}");
 }
 
-/// Asserts that `user` neither reads nor writes a shared definition: a stored
-/// query is refused for want of a scope, with the header that names `ehr`, and
-/// a template with `template`.
+/// Asserts that `user` neither reads nor writes a shared definition: a write is
+/// refused for want of a role and a read for want of a scope, with the header that
+/// names `ehr`; a template, whose route names no EHR, with `template` where the
+/// binding refuses first.
 async fn assert_no_definition(fx: &Fixture, user: &str, ehr: &str, template: &str) {
     let query = format!("{BASE}/definition/query/{STORED}");
     let templates = format!("{BASE}/definition/template/adl1.4");
     let version = format!("{query}/1.0.0");
     let text = || ("text/plain", RECORDS.to_owned());
     let opt = || ("application/xml", common::demo_vitals_opt_xml());
+    let written = if template == NO_SCOPE {
+        NO_ROLE
+    } else {
+        template
+    };
     for (method, uri, body, code) in [
         ("PUT", &query, text(), NO_ROLE),
         ("GET", &version, text(), NO_SCOPE),
-        ("POST", &templates, opt(), template),
+        ("POST", &templates, opt(), written),
         ("GET", &templates, opt(), template),
     ] {
         let answer = sent(fx, (method, uri), user, Some(ehr), body).await;
