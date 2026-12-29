@@ -372,8 +372,9 @@ Unlike the admin routes, these are **not** admin-gated; see
   extract-content-type codes the openEHR Reference Model names
   (`openehr-ehr`, `openehr-demographic`, `openehr-synchronisation`,
   `openehr-generic`, `generic-emr`) or the catch-all `other`; anything else
-  is **400**, as is a selection this service does not support (search
-  criteria, an unsupported commit-time interval). This route is classified as
+  is **400**, as is a selection this service does not support (a criterion that is
+  not AQL, an unsupported commit-time interval). To export the whole record, leave
+  `item_list` and `criteria` out: an empty list is **400**, since it names nothing. This route is classified as
   a **read**: it selects over held versions and commits nothing, exactly like
   the ad-hoc AQL `POST`.
 - Both exports put the parties the content references in the demographics chapter

@@ -112,7 +112,7 @@ impl Plan {
                         row.try_get(first_col(spec, at)?).map_err(ExecError::from)?;
                     v.as_ref().map_or_else(Cell::null, Cell::of_value)
                 }
-                CellKind::WholeObject => Cell::null(),
+                CellKind::WholeObject | CellKind::DistinctObject => Cell::null(),
                 CellKind::Literal(lit) => cell::literal(lit),
                 CellKind::Column(ColumnRender::Typed) => {
                     let ty = typed.ok_or_else(|| missing(spec, 0))?;
