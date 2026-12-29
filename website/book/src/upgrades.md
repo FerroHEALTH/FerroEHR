@@ -4,7 +4,7 @@ How to move a running deployment to a new release, and how long a release is sup
 
 <!-- toc -->
 
-- **Before you upgrade to v6.0.0-rc20, save your ADL 1.4 sources.** From that release on
+- **Before you upgrade to v6.0.0-rc21, save your ADL 1.4 sources.** From that release on
   no address answers the source of a stored ADL 1.4 archetype. While the old release still
   runs, `GET {extensions}/definition/archetype/adl1.4` lists them and `GET
   {extensions}/definition/archetype/adl1.4/{archetype_id}` answers one. Save each that you
@@ -309,7 +309,7 @@ How to move a running deployment to a new release, and how long a release is sup
     is counted as `not-checked`.
   - whether the import would be refused for another reason. It says so when it runs, and
     then stores nothing.
-- **No operation lists archetypes or answers their source from v6.0.0-rc20 on.** An
+- **No operation lists archetypes or answers their source from v6.0.0-rc21 on.** An
   application reads templates, with `GET /definition/template/adl1.4` and `/adl2`, and a
   template names the archetypes it uses. `ferroehr definitions load` stores an ADL 2
   archetype, and so does `POST /definition/template/adl2`; `GET
