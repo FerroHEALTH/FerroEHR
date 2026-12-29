@@ -1,0 +1,1 @@
+- The viewer's contributions page names every composition version a contribution commits. It named the latest version of each composition alone, so an earlier one of the same thirty days, or one of several an import brought, stood there without its name.

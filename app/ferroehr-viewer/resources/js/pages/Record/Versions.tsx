@@ -48,12 +48,13 @@ type Props = {
 /** The changes of the version shown against the one before it, line by line. */
 function Changes({ version, previous }: Readonly<{ version: ShownVersion; previous: Part<ShownVersion> | null }>) {
     const t = useViewerMessages().versions;
-    const number = version.number ?? 0;
     const how = useReadingWords();
-    if (number <= 1 || previous === null) return <p className="text-muted-foreground text-sm">{t.first}</p>;
+    if (previous === null) return <p className="text-muted-foreground text-sm">{t.first}</p>;
     if (previous.state === 'failed') return <FailureNote failure={previous.failure} />;
     const before = previous.value.document ? readComposition(previous.value.document, how) : null;
     const after = version.document ? readComposition(version.document, how) : null;
+    const from = previous.value.tree ?? '';
+    const to = version.tree ?? '';
     const changes = after ? compare(before, after) : [];
     const changed = changes.filter((change) => change.before !== change.after);
     const added = changed.filter((change) => change.after !== null).length;
@@ -61,7 +62,7 @@ function Changes({ version, previous }: Readonly<{ version: ShownVersion; previo
     return (
         <Card className="min-w-0">
             <CardHeader>
-                <CardTitle>{fill(t.changes, { from: number - 1, to: number })}</CardTitle>
+                <CardTitle>{fill(t.changes, { from, to })}</CardTitle>
                 <CardDescription>{fill(t.tally, { added, removed })}</CardDescription>
             </CardHeader>
             <CardContent>
@@ -71,8 +72,8 @@ function Changes({ version, previous }: Readonly<{ version: ShownVersion; previo
                     <Table>
                         <TableHeader>
                             <TableRow>
-                                <TableHead>{`v${number - 1}`}</TableHead>
-                                <TableHead>{`v${number}`}</TableHead>
+                                <TableHead>{`v${from}`}</TableHead>
+                                <TableHead>{`v${to}`}</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -129,7 +130,6 @@ export default function RecordVersions({ ehrId, uid, record, revisions, version,
     const list = revisions.state === 'read' ? revisions.value : [];
     const latest = list[0];
     const name = shown?.name ?? '';
-    const versionsHref = `${compositionHref(ehrId, uid)}/versions`;
     return (
         <>
             <Head title={fill(t.title, { name })} />
@@ -173,8 +173,7 @@ export default function RecordVersions({ ehrId, uid, record, revisions, version,
                                 </TableHeader>
                                 <TableBody>
                                     {list.map((revision) => {
-                                        const n = revision.number ?? 0;
-                                        const current = shown?.number === n;
+                                        const current = uid === revision.uid;
                                         return (
                                             <TableRow key={revision.uid} data-state={current ? 'selected' : undefined}>
                                                 <TableCell
@@ -195,7 +194,7 @@ export default function RecordVersions({ ehrId, uid, record, revisions, version,
                                                         href={compositionHref(ehrId, revision.uid)}
                                                         className="hover:underline"
                                                     >
-                                                        v{n}
+                                                        v{revision.tree ?? ''}
                                                     </Link>
                                                 </TableCell>
                                                 <TableCell phone="under" oneLine>
@@ -206,16 +205,19 @@ export default function RecordVersions({ ehrId, uid, record, revisions, version,
                                                 </TableCell>
                                                 <TableCell phone="hide">{revision.commit?.change ?? ''}</TableCell>
                                                 <TableCell oneLine>
-                                                    {n <= 1 ? (
+                                                    {revision.before === null ? (
                                                         <span className="text-muted-foreground">{t.base}</span>
                                                     ) : current ? (
                                                         <span className="font-medium">{t.shown}</span>
                                                     ) : (
                                                         <Link
-                                                            href={`${versionsHref}?version=${n}`}
+                                                            href={`${compositionHref(ehrId, revision.uid)}/versions`}
                                                             className="hover:underline"
                                                         >
-                                                            {fill(t.between, { from: n - 1, to: n })}
+                                                            {fill(t.between, {
+                                                                from: revision.before,
+                                                                to: revision.tree ?? '',
+                                                            })}
                                                         </Link>
                                                     )}
                                                 </TableCell>
@@ -234,7 +236,7 @@ export default function RecordVersions({ ehrId, uid, record, revisions, version,
                         <Changes version={version.value} previous={previous} />
                         <Card className="self-start">
                             <CardHeader>
-                                <CardTitle>{fill(t.envelope, { number: version.value.number ?? '' })}</CardTitle>
+                                <CardTitle>{fill(t.envelope, { number: version.value.tree ?? '' })}</CardTitle>
                             </CardHeader>
                             <CardContent>
                                 <DefinitionList

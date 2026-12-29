@@ -32,6 +32,8 @@ pub enum Covers {
         name: Option<String>,
         /// Its current version's id, when the record lists it.
         uid: Option<String>,
+        /// The start of its context, when the record lists it.
+        start: Option<String>,
     },
 }
 
@@ -53,6 +55,7 @@ impl Covers {
                 vo_id,
                 name: named.map(|named| named.name.clone()),
                 uid: named.map(|named| named.uid.clone()),
+                start: named.and_then(|named| named.start.clone()),
             }
         })
     }
@@ -66,6 +69,9 @@ pub struct RestrictionRow {
     pub covers: Covers,
     /// Its ground, `gdpr-18-1-a` to `-d` or `national`.
     pub ground: String,
+    /// Whether a note was recorded with it. Its text stays on the server: it can
+    /// hold what the person said in confidence.
+    pub noted: bool,
     /// When it was placed.
     pub placed: String,
     /// When it was lifted.
@@ -88,6 +94,7 @@ pub fn restrictions(read: Restrictions, names: &Names) -> Vec<RestrictionRow> {
         .map(|row| RestrictionRow {
             covers: Covers::of(row.vo_id, names),
             ground: row.ground,
+            noted: row.note.is_some(),
             placed: row.requested_at,
             lifted: row.lifted_at,
         })
@@ -126,8 +133,12 @@ pub struct DelayRow {
     pub basis: String,
     /// The professional's note.
     pub note: Option<String>,
+    /// When the hold began.
+    pub held: String,
     /// When the hold ends by itself.
     pub ends: String,
+    /// Whether that moment has passed.
+    pub ended: bool,
     /// When a professional released it.
     pub released: Option<String>,
 }
@@ -140,15 +151,23 @@ impl fmt::Debug for DelayRow {
     }
 }
 
-/// The access-delay register as the page draws it, newest hold first.
+/// The access-delay register as the page draws it at `now`, newest hold
+/// first.
 #[must_use]
-pub fn delays(read: Delays, names: &Names) -> Vec<DelayRow> {
+pub fn delays(read: Delays, names: &Names, now: jiff::Timestamp) -> Vec<DelayRow> {
     read.access_delays
         .into_iter()
         .map(|row| DelayRow {
             covers: Covers::of(Some(row.vo_id), names),
             basis: row.basis,
             note: row.note,
+            held: row.withheld_at,
+            // NOTE: an instant that does not read is not taken for a past one, so the hold keeps
+            // its release.
+            ended: row
+                .withheld_until
+                .parse::<jiff::Timestamp>()
+                .is_ok_and(|ends| ends <= now),
             ends: row.withheld_until,
             released: row.released_at,
         })
@@ -184,6 +203,16 @@ pub fn retention(anchored: Anchored, holds: &DisposalHolds) -> Retention {
         hold_ground: anchor.and_then(|anchor| anchor.hold_ground),
         objects_held: holds.holds.len(),
     }
+}
+
+/// The compositions the page names a mark by and the dialogs offer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Choices {
+    /// The compositions, newest first.
+    pub rows: Vec<Choice>,
+    /// Whether the record may hold older ones the page did not read.
+    pub capped: bool,
 }
 
 /// A composition a dialog offers.

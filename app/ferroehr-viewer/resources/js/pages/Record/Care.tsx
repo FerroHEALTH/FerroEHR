@@ -1,21 +1,12 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: BUSL-1.1
 
-import {
-    Badge,
-    DataTable,
-    Input,
-    Label,
-    StatusBadge,
-    Switch,
-    type DataTableColumn,
-    type PageSize,
-    type Tone,
-} from '@ferrohealth/ui';
+import { Badge, DataTable, Input, Label, Switch, type DataTableColumn, type PageSize } from '@ferrohealth/ui';
 import { Head, Link, router } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 
 import { AddCare } from '@/components/AddCare';
+import { CareStanding, Episode, type CareEpisode, type CareState } from '@/components/CareStanding';
 import { FailureNote } from '@/components/FailureNote';
 import { RecordHeader } from '@/components/RecordHeader';
 import { useViewerMessages } from '@/lang';
@@ -34,7 +25,9 @@ type CareRow = {
     from: string | null;
     until: string | null;
     path: 'direct' | 'team';
-    state: 'live' | 'planned' | 'ended';
+    state: CareState;
+    accessUntil: string | null;
+    episode: CareEpisode | null;
 };
 
 /** The page's props (`handlers::care::index`). */
@@ -46,6 +39,8 @@ type Props = {
     /** Today in the site's time zone, where a new relationship starts. */
     today: string;
     all: boolean;
+    /** Whether a relationship that ended may still give access, since the access policy was not read. */
+    unsure: boolean;
     now: string;
 };
 
@@ -66,14 +61,11 @@ function CareLink({
     );
 }
 
-/** The tone each state of a relationship takes. */
-const tones: Record<CareRow['state'], Tone> = { live: 'ok', planned: 'info', ended: 'neutral' };
-
 /**
  * A record's care relationships: each carer with the care role, the period, the path the carer
  * holds it by and its state on the day, read for a day or with the ended ones too.
  */
-export default function RecordCare({ ehrId, record, care, at, today, all, now }: Readonly<Props>) {
+export default function RecordCare({ ehrId, record, care, at, today, all, unsure, now }: Readonly<Props>) {
     const t = useViewerMessages().care;
     const { day: written } = useRecorded();
     const [page, setPage] = useState<{ index: number; size: PageSize }>({ index: 0, size: 25 });
@@ -104,14 +96,24 @@ export default function RecordCare({ ehrId, record, care, at, today, all, now }:
         {
             id: 'role',
             header: t.role,
+            meta: { phone: 'under' },
             cell: ({ row }) =>
-                row.original.role ? (
-                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        {row.original.role.text}
-                        {row.original.role.code ? (
-                            <Badge variant="outline" className="font-mono">
-                                {row.original.role.code}
-                            </Badge>
+                row.original.role || row.original.episode ? (
+                    <span className="flex min-w-0 flex-col">
+                        {row.original.role ? (
+                            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                {row.original.role.text}
+                                {row.original.role.code ? (
+                                    <Badge variant="outline" className="font-mono">
+                                        {row.original.role.code}
+                                    </Badge>
+                                ) : null}
+                            </span>
+                        ) : null}
+                        {row.original.episode ? (
+                            <span className="text-muted-foreground text-xs">
+                                {t.episode} <Episode of={row.original.episode} />
+                            </span>
                         ) : null}
                     </span>
                 ) : null,
@@ -121,19 +123,19 @@ export default function RecordCare({ ehrId, record, care, at, today, all, now }:
             header: t.period,
             meta: { oneLine: true, phone: 'under' },
             cell: ({ row }) =>
-                fill(t.span, {
-                    from: row.original.from === null ? t.open : written(row.original.from),
-                    until: day(row.original.until),
-                }),
+                row.original.state === 'unreadable'
+                    ? t.periodUnread
+                    : fill(t.span, {
+                          from: row.original.from === null ? t.open : written(row.original.from),
+                          until: day(row.original.until),
+                      }),
         },
         { id: 'path', header: t.path, meta: { phone: 'under' }, cell: ({ row }) => t.paths[row.original.path] },
         {
             id: 'state',
             header: t.state,
             meta: { oneLine: true },
-            cell: ({ row }) => (
-                <StatusBadge tone={tones[row.original.state]}>{t.states[row.original.state] ?? ''}</StatusBadge>
-            ),
+            cell: ({ row }) => <CareStanding state={row.original.state} accessUntil={row.original.accessUntil} />,
         },
     ];
     const rows = care.state === 'read' ? (care.value ?? []) : [];
@@ -197,6 +199,7 @@ export default function RecordCare({ ehrId, record, care, at, today, all, now }:
                             }
                             empty={<p className="text-muted-foreground text-sm">{all ? t.noneAtAll : t.none}</p>}
                         />
+                        {unsure ? <p className="text-sm">{t.unsure}</p> : null}
                         <p className="text-muted-foreground text-sm">{t.roles}</p>
                     </div>
                 )}
