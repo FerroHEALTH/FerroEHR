@@ -279,9 +279,9 @@ fn a_renamed_element_is_found_at_each_of_two_places() {
     }
 }
 
-/// [`repeated`] with its entry named "Seated" beside an open slot that takes the
-/// same archetype.
-fn seated_beside_a_slot() -> WebTemplate {
+/// [`repeated`] with its entry named "Seated", `least` to `most` of it, beside an
+/// open slot that takes the same archetype.
+fn seated_beside_a_slot(least: i32, most: Option<i32>) -> WebTemplate {
     let mut opt = opt14::from_xml(REPEATED).unwrap_or_else(|e| panic!("parse: {e}"));
     let content = opt.definition.attributes.iter_mut().find_map(|a| match a {
         CAttribute::CMultipleAttribute(a) if a.rm_attribute_name == "content" => Some(a),
@@ -303,7 +303,7 @@ fn seated_beside_a_slot() -> WebTemplate {
     };
     let name = name_of(&baseline(&mut events.clone()).attributes);
     root.attributes.push(naming(name, &["Seated"]));
-    root.occurrences = bounds(0, Some(1));
+    root.occurrences = bounds(least, most);
     content.children.push(CObject::ArchetypeSlot(ArchetypeSlot {
         rm_type_name: "OBSERVATION".to_owned(),
         occurrences: bounds(0, None),
@@ -337,7 +337,7 @@ fn with_named_entries(wt: &WebTemplate, names: &[&str]) -> Value {
 /// 1.4 `c_attribute.adoc`), so a second one under another name fills the slot.
 #[test]
 fn a_renamed_second_entry_fills_the_slot_beside_the_named_one() {
-    let wt = seated_beside_a_slot();
+    let wt = seated_beside_a_slot(0, Some(1));
     let record = with_named_entries(&wt, &["Seated", "Standing"]);
     assert_eq!(kinds(&record, &wt), []);
 }
@@ -346,7 +346,7 @@ fn a_renamed_second_entry_fills_the_slot_beside_the_named_one() {
 /// named entry beside the slot is absent.
 #[test]
 fn an_entry_in_a_slot_is_not_written_as_the_named_one_beside_it() {
-    let wt = seated_beside_a_slot();
+    let wt = seated_beside_a_slot(0, Some(1));
     let read = |names: &[&str]| composition_to_flat(&with_named_entries(&wt, names), &wt);
     assert!(read(&["Seated"]).is_ok(), "the named entry is read");
     for names in [&["Standing"][..], &["Seated", "Standing"]] {
@@ -363,24 +363,63 @@ fn an_entry_in_a_slot_is_not_written_as_the_named_one_beside_it() {
     }
 }
 
+/// How many instances of "Seated" a record of `wt` with the entries `names` holds.
+fn seated_among(wt: &WebTemplate, names: &[&str]) -> usize {
+    let record = with_named_entries(wt, names);
+    let id = record
+        .pointer("/content/0/archetype_node_id")
+        .and_then(Value::as_str)
+        .unwrap_or_else(|| panic!("the example holds an entry"));
+    let path = format!("/content[{id},'Seated']");
+    let path = path
+        .parse::<RmPath>()
+        .unwrap_or_else(|e| panic!("{path}: {e}"));
+    Navigator::new(wt).instances(&record, &path).len()
+}
+
 /// An entry in the slot is no instance of the named entry beside it.
 #[test]
 fn an_entry_in_a_slot_is_no_instance_of_the_named_one_beside_it() {
-    let wt = seated_beside_a_slot();
-    let count = |names: &[&str]| {
+    let wt = seated_beside_a_slot(0, Some(1));
+    assert_eq!(seated_among(&wt, &["Seated"]), 1);
+    assert_eq!(seated_among(&wt, &["Seated", "Standing"]), 1);
+    assert_eq!(seated_among(&wt, &["Standing"]), 0);
+}
+
+/// A composition holds the entry its template demands (AOM 1.4
+/// `master04-constraint_model_package.adoc` §occurrences), so as many renamed
+/// ones as it demands are that entry, and with one more nothing says which of them
+/// fills the slot.
+#[test]
+fn a_renamed_entry_the_template_demands_is_read_beside_a_slot() {
+    for (least, most, names, held) in [
+        (1, Some(1), &["Standing"][..], 1),
+        (1, Some(1), &["Standing", "Lying"], 0),
+        (1, None, &["Standing"], 1),
+        (1, None, &["Standing", "Lying"], 0),
+        (2, None, &["Standing", "Lying"], 2),
+        (2, None, &["Standing", "Lying", "Supine"], 0),
+    ] {
+        let what = format!("{least}..{most:?}, {names:?}");
+        let wt = seated_beside_a_slot(least, most);
+        assert_eq!(seated_among(&wt, names), held, "{what}");
         let record = with_named_entries(&wt, names);
-        let id = record["content"][0]["archetype_node_id"]
-            .as_str()
-            .unwrap_or_else(|| panic!("the example holds an entry"));
-        let path = format!("/content[{id},'Seated']");
-        let path = path
-            .parse::<RmPath>()
-            .unwrap_or_else(|e| panic!("{path}: {e}"));
-        Navigator::new(&wt).instances(&record, &path).len()
-    };
-    assert_eq!(count(&["Seated"]), 1);
-    assert_eq!(count(&["Seated", "Standing"]), 1);
-    assert_eq!(count(&["Standing"]), 0);
+        let flat = composition_to_flat(&record, &wt);
+        let structured = composition_to_structured(&record, &wt);
+        if held == 0 {
+            assert!(
+                matches!(flat, Err(FlatError::ContentWithoutPath { .. })),
+                "{what}: {flat:?}"
+            );
+            assert!(
+                matches!(structured, Err(FlatError::ContentWithoutPath { .. })),
+                "{what}: {structured:?}"
+            );
+        } else {
+            assert!(flat.is_ok(), "{what}: {flat:?}");
+            assert!(structured.is_ok(), "{what}: {structured:?}");
+        }
+    }
 }
 
 // ── siblings the Web Template cannot tell apart ─────────────────────────────
