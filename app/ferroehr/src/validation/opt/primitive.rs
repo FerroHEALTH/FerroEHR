@@ -18,6 +18,7 @@ use openehr_base::prelude::CodePhrase;
 use openehr_its::opt14::types::{
     CBoolean, CDvOrdinal, CDvQuantity, CDvScale, CInteger, CPrimitive, CReal, CString,
 };
+use openehr_term::code_identity::same_code;
 
 use super::RuleViolation;
 use super::interval::{int_in_range, real_in_range};
