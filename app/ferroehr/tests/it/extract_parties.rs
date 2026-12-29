@@ -422,7 +422,8 @@ async fn an_import_brings_no_erased_party_back() {
             matches!(&refused, Some(ServiceError::Conflict(_))),
             "{refused:?}"
         );
-        let message = refused.expect("a refusal").message().to_owned();
+        let refused = refused.expect("a refusal");
+        let message = refused.message();
         assert!(message.contains(&gone.to_string()), "{message}");
         assert!(!message.contains(&here.to_string()), "{message}");
     }
