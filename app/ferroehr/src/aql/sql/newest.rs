@@ -68,11 +68,13 @@ pub(super) fn walked(ir: &QueryIr, ctx: &SqlCtx, plan: &StreamPlan) -> Option<Or
         return None;
     };
     let column = promoted_column(ir, leaf, ValueMode::Value(key.path.coercion()))?;
-    (leaf.source.0 == plan.root() && column == Node::ContextStart).then_some(if key.ascending {
-        Order::Asc
-    } else {
-        Order::Desc
-    })
+    (leaf.source.0 == plan.root() && matches!(column, Node::ContextStart)).then_some(
+        if key.ascending {
+            Order::Asc
+        } else {
+            Order::Desc
+        },
+    )
 }
 
 impl Builder<'_> {
