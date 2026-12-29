@@ -175,10 +175,15 @@ pub(crate) type ClaimedNames = Vec<Vec<String>>;
 
 /// The [`ClaimedNames`] of every path of `children`, index-aligned: two steps
 /// are siblings when the steps before them, their attribute and their
-/// `archetype_node_id` are equal.
-pub(crate) fn claimed_names(children: &[Vec<PathSegment>]) -> Vec<ClaimedNames> {
+/// `archetype_node_id` are equal. The paths `beside` them claim names too, those of
+/// siblings the Web Template has no node for.
+pub(crate) fn claimed_names<'a>(
+    children: &'a [Vec<PathSegment>],
+    beside: impl Iterator<Item = &'a Vec<PathSegment>>,
+) -> Vec<ClaimedNames> {
     let named: Vec<(&[PathSegment], &PathSegment, &String)> = children
         .iter()
+        .chain(beside)
         .flat_map(|segs| {
             segs.iter().enumerate().filter_map(|(i, seg)| {
                 let name = seg.predicate.name_value.as_ref()?;

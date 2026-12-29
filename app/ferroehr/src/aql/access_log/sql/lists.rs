@@ -9,6 +9,7 @@ use sea_query::{Alias, Expr, ExprTrait as _, Query, SelectStatement};
 
 use super::elements::{self, Opened};
 use super::{Builder, Reach, column, element, truth, unopened};
+use crate::access_log::view::OBJECT_CLASSES;
 use crate::aql::access_log::LogCondition;
 use crate::aql::access_log::part::Part;
 use crate::aql::access_log::path::{LogList, LogPath};
@@ -64,6 +65,13 @@ impl Builder<'_> {
                     Some(self.clause(predicate, &within, &format!("{alias}_"))?)
                 }
                 None => None,
+            };
+            let steps: Vec<&str> = list.steps.iter().map(String::as_str).collect();
+            let kept = if self.reader.opens_by_entry(&steps) {
+                let named = names_objects();
+                Some(kept.map_or(named.clone(), |kept| kept.and(named)))
+            } else {
+                kept
             };
             let outer = elements::innermost(&opened, &list.steps, &list.predicates);
             let (data, rest) = if let Some((outer, rest)) = outer {
@@ -141,4 +149,22 @@ fn one_row() -> SelectStatement {
         .expr(Expr::val(1))
         .from_subquery(one, Alias::new("one"));
     select
+}
+
+/// Whether the entry a row reads names its objects, as
+/// [`view::names_objects`](crate::access_log::view::names_objects) says of it.
+fn names_objects() -> Expr {
+    let classes: Vec<String> = OBJECT_CLASSES
+        .iter()
+        .map(|class| format!("@.object.type == \"{class}\""))
+        .collect();
+    let summed = format!(
+        "$.items[*] ? (!(exists(@.version_id) || {}))",
+        classes.join(" || ")
+    );
+    let document = Part::of(Some("items")).sql();
+    Expr::cust_with_values(
+        format!("NOT jsonb_path_exists({document}, ($1)::jsonpath)"),
+        [summed],
+    )
 }

@@ -14,6 +14,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use ehds_logging::withheld::Holds;
+use jiff::Timestamp;
 use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
 use openehr_base::v1_3::base_types::identification::object_id::ObjectId;
 use openehr_base::v1_3::base_types::identification::object_ref::ObjectRef;
@@ -89,13 +91,14 @@ impl Readable {
 impl FerroEhrService {
     /// What of the objects `entries` name, of the records `ehrs`, the running
     /// request may read, in one statement per kind of thing whatever the
-    /// number of entries.
+    /// number of entries. A CONTRIBUTION is read when one of its objects is, and
+    /// none that `holds` withholds from the person at `now` (EHDS Art. 3(3)) is.
     ///
     /// # Errors
     /// As [`Self::ehr_verdict`], and the storage faults of the reads.
     pub(super) async fn readable_of_log(
         &self,
-        ehrs: &[EhrId],
+        (ehrs, holds, now): (&[EhrId], Option<&Holds>, Timestamp),
         entries: impl Iterator<Item = &AccessLogEntry> + Send,
     ) -> Result<Readable, ServiceError> {
         let mut objects = BTreeSet::new();
@@ -115,9 +118,8 @@ impl FerroEhrService {
                 Named::NoObject | Named::Settings | Named::Unknown => {}
             }
         }
-        if objects.is_empty() && contributions.is_empty() {
-            return Ok(Readable::default());
-        }
+        // NOTE: our own design, the statements run whatever the entries name, so the time of an
+        // answer does not tell an entry that is left out from none.
         self.judge_request_ehrs(ehrs).await?;
         let mut conn = acquire(&self.pool).await?;
         let settings = settings_objects(&mut conn, ehrs).await?;
@@ -126,16 +128,16 @@ impl FerroEhrService {
                 && !settings.contains(&facts.vo_id)
                 && facts.admitted()
         };
-        let mut readable = Readable::default();
-        if !objects.is_empty() {
-            let objects: Vec<VoId> = objects.into_iter().collect();
-            readable.objects = of_objects(&mut conn, &objects)
+        let objects: Vec<VoId> = objects.into_iter().collect();
+        let mut readable = Readable {
+            objects: of_objects(&mut conn, &objects)
                 .await?
                 .iter()
                 .filter(|facts| reads(facts))
                 .map(|facts| facts.vo_id)
-                .collect();
-        }
+                .collect(),
+            ..Readable::default()
+        };
         if ehrs.iter().any(|ehr_id| judges_each_version(Some(*ehr_id))) {
             versioned.retain(|vo_id| readable.objects.contains(vo_id));
             if !versioned.is_empty() {
@@ -143,18 +145,17 @@ impl FerroEhrService {
                 readable.refused = refused_versions(&mut conn, &versioned).await?;
             }
         }
-        if !contributions.is_empty() {
-            let contributions: Vec<Uuid> = contributions.into_iter().collect();
-            // A version is read when what it states and what the latest one states both admit it.
-            let mut members: BTreeMap<(Uuid, VoId), bool> = BTreeMap::new();
-            for (id, facts) in of_contributions(&mut conn, &contributions).await? {
-                *members.entry((id, facts.vo_id)).or_insert(true) &= reads(&facts);
-            }
-            readable.contributions = members
-                .into_iter()
-                .filter_map(|((id, _), read)| read.then_some(id))
-                .collect();
+        let contributions: Vec<Uuid> = contributions.into_iter().collect();
+        // A version is read when what it states and what the latest one states both admit it.
+        let mut members: BTreeMap<(Uuid, VoId), bool> = BTreeMap::new();
+        for (id, facts) in of_contributions(&mut conn, &contributions).await? {
+            *members.entry((id, facts.vo_id)).or_insert(true) &= reads(&facts)
+                && !holds.is_some_and(|holds| holds.withholds(&facts.vo_id.to_string(), now));
         }
+        readable.contributions = members
+            .into_iter()
+            .filter_map(|((id, _), read)| read.then_some(id))
+            .collect();
         Ok(readable)
     }
 }
