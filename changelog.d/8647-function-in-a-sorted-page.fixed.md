@@ -1,0 +1,1 @@
+- A function over a value below a source, such as `LENGTH(o/data[at0001]/name/value)`, answers in a query of one EHR with `ORDER BY` and `LIMIT` too. The server answered `500` (#8647).
