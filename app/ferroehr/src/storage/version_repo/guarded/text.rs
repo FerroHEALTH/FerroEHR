@@ -32,6 +32,8 @@ enum Lead {
     Create {
         /// The parameter of the system id.
         first: usize,
+        /// Who chose the id.
+        id: ehr_create::IdOrigin,
     },
     /// Nothing of an EHR, which the party domain does not hold; the commit
     /// side of the key-space fill gate when `$gate` holds
@@ -256,8 +258,8 @@ fn guard_ctes(
             .push("::bigint");
     }
     sql.push(" AS definitions_now");
-    if let Lead::Create { first } = lead {
-        ehr_create::free(sql, ehr, first);
+    if let Lead::Create { first, id } = lead {
+        ehr_create::free(sql, ehr, (first, id));
     }
     sql.push(" ), g AS ( SELECT 1 AS held FROM k")
         .push(gated)
@@ -265,7 +267,7 @@ fn guard_ctes(
             " WHERE k.ehr_held AND k.tip_held AND k.mark_held AND k.policy_held AND k.order_held \
              AND k.fence_held AND k.unread_held",
         );
-    if let Lead::Create { first } = lead {
+    if let Lead::Create { first, .. } = lead {
         sql.push(ehr_create::FREE_HELD).push(" )");
         ehr_create::insert(sql, ehr, first, time);
     } else {
@@ -653,22 +655,26 @@ const MEMBER_SCALARS: usize = 28;
 /// version, expected head and node arrays in turn. Each member repeats the
 /// single write's audit, version, head-upsert and node CTEs under its own
 /// names. The members whose placement writes their episodes bind them next,
-/// in member order, and last, when `create`, the row of
+/// in member order, and last, for a `create`, the row of
 /// [`ehr_create::NewEhr`], which every write reads from; when `fence`,
 /// the fence placeholders of [`fence::held`] lead ([`fence::PARAMS`]).
 pub(super) fn set_statement(
     members: &[SetMember<'_>],
     plan: &SharedPlan,
-    (fence, create, intake): (bool, bool, Option<BesideForm>),
+    (fence, create, intake): (bool, Option<ehr_create::IdOrigin>, Option<BesideForm>),
 ) -> String {
     let n = members.len();
     let stride = MEMBER_SCALARS + crate::storage::node_write::node_array_count();
     let base = |i: usize| 14 + i * stride;
     let mut next_episodes = base(n);
-    let (lead, from) = match create.then(|| ehr_create::first(members, base(n))) {
-        Some(first) => (Lead::Create { first }, "ne"),
+    let (lead, from) = match create {
+        Some(id) => {
+            let first = ehr_create::first(members, base(n));
+            (Lead::Create { first, id }, "ne")
+        }
         None => (Lead::Content, "g"),
     };
+    let create = create.is_some();
     let targets: Vec<(Token, Token)> = (0..n)
         .filter(|_| !create)
         .map(|i| (Token::Param(base(i) + 6), Token::Param(base(i) + 27)))

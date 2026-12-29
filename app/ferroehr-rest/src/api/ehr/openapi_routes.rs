@@ -390,7 +390,9 @@ guarded_handler! {
                                           codes\", the `400` row: \"malformed request \
                                           syntax, syntactically invalid content\")."),
             answers::EhrNotAcceptable,
-            (status = 409, description = "An EHR already exists with this `ehr_id` \
+            (status = 409, description = "This `ehr_id` cannot be used for a new \
+                                          EHR: one has it, or had it before it was \
+                                          physically deleted, which is our own design \
                                           (§\"HTTP status codes\", the `409` row: the \
                                           request \"might generate a duplicate or a \
                                           conflict\"). Also returned when the supplied \

@@ -249,8 +249,8 @@ guarded_handler! {
                                           and the caller may not write the \
                                           DEMOGRAPHIC API, or one of them there.",
              body = serde_json::Value),
-            (status = 409, description = "An EHR with the target id already \
-                                          exists or was erased here, or the imported \
+            (status = 409, description = "The target id cannot be used for a \
+                                          new EHR here, or the imported \
                                           `EHR_STATUS` names a subject another EHR \
                                           already holds (one EHR per subject, RM \
                                           ehr `master04` §EHR Status).",

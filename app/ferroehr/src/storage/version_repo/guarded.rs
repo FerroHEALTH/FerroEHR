@@ -388,7 +388,7 @@ pub async fn commit_set(
     plan.store_new(conn).await?;
     let flags = (
         guard.fence.is_some(),
-        guard.ehr.is_some(),
+        guard.ehr.as_ref().map(|new| new.id),
         guard.intake_form(conn),
     );
     let query = guard

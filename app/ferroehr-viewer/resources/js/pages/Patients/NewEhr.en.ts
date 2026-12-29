@@ -22,7 +22,7 @@ export const newEhr = {
     cancel: 'Cancel',
     subjectErrors: {
         both: 'Give both the subject namespace and the subject id, or neither.',
-        held: 'The CDR already holds an EHR for this subject or with this EHR id.',
+        held: 'The CDR already holds an EHR for this subject, or this EHR id cannot be used.',
     } as Record<string, string>,
 };
 

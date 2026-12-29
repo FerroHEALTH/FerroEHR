@@ -61,6 +61,20 @@ UUID; anything else is a **422** naming the RM path and never echoing the value.
 Left undeclared, that rule is out of force and whatever you send is stored. See
 [Privacy & data minimisation](../installation/config-privacy.md).
 
+#### An EHR id is used once
+
+The id of an EHR that was [physically deleted](../operations-admin-apis.md) here stays
+taken. `PUT /ehr/{ehr_id}`, `POST {ext}/message/import` and its dry run answer **409**
+for it, so no erased record comes back unnoticed. The answer is the one for an EHR that
+exists, because who was erased is for the controller alone: the server's log and an
+access record `erased-ehr-id` say it, and the
+[existence check](../operations-admin-apis.md#the-ehr-existence-check) answers it to an
+administrator. This is our own design. ITS-REST names only an existing EHR for this
+**409**, and RM EHR calls the EHR id globally unique.
+
+It holds for a test record as well, and for a record that moved to another system, was
+deleted here and is to come back: give a test record a new id each time.
+
 ### Retrieve an EHR
 
 ```shell

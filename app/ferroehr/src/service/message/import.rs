@@ -73,6 +73,7 @@ use crate::ids::{EhrId, VoId};
 use crate::party_binding::grants::operation::Operation;
 use crate::service::FerroEhrService;
 use crate::service::ehr::access_settings::check_written_settings;
+use crate::service::ehr::create_commit::id_taken;
 use crate::service::ehr::scope::ScopeJudge;
 use crate::service::message::import_check::Imported;
 use crate::service::message::import_containers::push_version;
@@ -113,8 +114,7 @@ impl FerroEhrService {
     ///   source EHR id when `an_ehr_id` is absent, or any content item /
     ///   `ORIGINAL_VERSION` is malformed (see the parse errors in this module).
     /// - `ehr_create_fail_duplicate_id` — an EHR with the target id already
-    ///   exists (`import_ehr` requires an empty target).
-    /// - `Conflict` (`409`) — the EHR of the target id was erased here.
+    ///   exists (`import_ehr` requires an empty target), or was erased here.
     /// - `Conflict` (`409`) — the imported `EHR_STATUS` names a subject another
     ///   EHR in this repository already holds (one EHR per subject — RM ehr
     ///   master04 §EHR Status).
@@ -130,8 +130,28 @@ impl FerroEhrService {
         scope: &dyn ScopeJudge,
     ) -> Result<Imported, ServiceError> {
         let an_extract: Received = an_extract.into();
+        let named = an_ehr_id.or_else(|| source_ehr_id(an_extract.extract()).ok());
+        match (
+            Box::pin(self.cloned_ehr(an_ehr_id, &an_extract, scope)).await,
+            named,
+        ) {
+            (Err(refused), Some(ehr_id)) => Err(self.id_refused(ehr_id, refused).await),
+            (answered, _) => answered,
+        }
+    }
+
+    /// Imports the EHR of `an_extract` for [`Self::import_ehr`].
+    ///
+    /// # Errors
+    /// As [`Self::import_ehr`].
+    async fn cloned_ehr(
+        &self,
+        an_ehr_id: Option<EhrId>,
+        an_extract: &Received,
+        scope: &dyn ScopeJudge,
+    ) -> Result<Imported, ServiceError> {
         let (containers, parties) = self
-            .admitted(&an_extract, Operation::ImportEhr, scope)
+            .admitted(an_extract, Operation::ImportEhr, scope)
             .await?;
         self.check_imported_episodes(&containers, &parties, None)
             .await?;
@@ -163,7 +183,7 @@ impl FerroEhrService {
         // clone-target EHR row is inserted here (master06 §Copying Case-1)
         // rather than through the EHR create, which would mint a fresh EHR_STATUS.
         if !ehr_repo::insert_bare_ehr(&mut tx, ehr_id, &self.effective_system_id()).await? {
-            return Err(super::import_policy::duplicate_target(ehr_id));
+            return Err(id_taken(ehr_id));
         }
         super::import_policy::never_erased(&mut tx, ehr_id).await?;
         let touches_ehr_access = containers.iter().any(|c| c.kind == Kind::EhrAccess);

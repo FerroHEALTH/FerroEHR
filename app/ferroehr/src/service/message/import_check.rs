@@ -180,7 +180,10 @@ impl FerroEhrService {
                 .map_err(ServiceError::flattened)?;
         }
         let mut conn = crate::db::acquire::acquire(&self.pool).await?;
-        super::import_policy::free_target(&mut conn, ehr_id).await?;
+        if let Err(refused) = super::import_policy::free_target(&mut conn, ehr_id).await {
+            drop(conn);
+            return Err(self.id_refused(ehr_id, refused).await);
+        }
         if let Some((subject_id, namespace)) = imported_subject(&containers)
             && ehr_repo::ehr_id_by_subject(&mut *conn, subject_id, namespace)
                 .await?

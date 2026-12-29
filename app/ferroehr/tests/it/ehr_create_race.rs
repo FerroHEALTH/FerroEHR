@@ -96,7 +96,10 @@ async fn a_create_whose_id_commits_under_its_statement_answers_409() {
     else {
         panic!("the create answers 409 for the taken id, got {answer:?}");
     };
-    assert_eq!(message, &format!("EHR {id} already exists"));
+    assert_eq!(
+        message,
+        &format!("the EHR id {id} cannot be used for a new EHR here")
+    );
     assert_eq!(versions(&db, id).await, 0, "the create wrote no version");
 }
 
