@@ -197,7 +197,7 @@ pub enum CellKind {
     WholeObject,
     /// A whole object of a `SELECT DISTINCT` that can stand below the root of its
     /// version, with the locator columns of [`Self::WholeObject`]: they name the first
-    /// of the places where the object is the same ([`content`]).
+    /// of the places where the object is the same (`content.rs`).
     DistinctObject,
     /// A data leaf read in Rust off the stored columns of a node row
     /// ([`NodeGroup`]): the fragment rebuilt and its path evaluated

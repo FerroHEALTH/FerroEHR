@@ -14,22 +14,84 @@
 //! same object without a `_type` its slot implies is another value. The root of a version
 //! needs none of this, since its `uid` tells it from every other.
 //!
-//! What is compared is the SHA-256 of that value ([`digest`]), 32 bytes for an object
+//! What is compared is the SHA-256 of that value (`digest!`), 32 bytes for an object
 //! of any size. Two objects that differ would be one value only where their digests
 //! collide, and no collision of SHA-256 is known (FIPS 180-4).
 
-use sea_query::{Expr, ExprTrait as _, Iden as _};
+use sea_query::{Expr, ExprTrait as _};
 
 use crate::aql::ir::{LeafPath, Source};
 use crate::db::iden::Node;
 
 use super::Builder;
-use super::expr::{col, resolved_data};
+use super::expr::{call, col, resolved_data};
 use super::folder_refs::{FolderRefs, readable};
 use super::from::is_vo_root_type;
 
 /// The alias of a node row of the object.
 const ROW: &str = "content_n";
+
+/// The SHA-256 of a text.
+macro_rules! digest {
+    ($value:expr) => {
+        concat!("sha256(convert_to(", $value, ", 'UTF8'))")
+    };
+}
+
+/// The text of a `jsonb` value with each number in its shortest form, so two
+/// texts are the same where the values are equal: `120.0` is `120`, and a string is
+/// left as it is. `jsonb` writes the rest of a value in one way (PostgreSQL 18
+/// §8.14).
+macro_rules! by_value {
+    ($body:literal) => {
+        concat!(
+            "CASE WHEN ",
+            $body,
+            " LIKE '%.%' AND ",
+            $body,
+            " ~ '\\.[0-9]*0[],}]' THEN regexp_replace(",
+            $body,
+            ", '(\"(?:[^\"\\\\]|\\\\.)*\")|(\\.[0-9]*[1-9])0+(?=[],}])|\\.0+(?=[],}])', \
+             '\\1\\2', 'g') ELSE ",
+            $body,
+            " END"
+        )
+    };
+}
+
+/// The value of the object over the nodes `$5` to `$6` of the rows `$4` of `$3`, whose
+/// fragments are `$1` and whose other columns are `$2`.
+const CONTENT: &str = concat!(
+    "(WITH RECURSIVE \"content_o\" AS MATERIALIZED ( \
+         SELECT content_n.num, content_n.parent_num, content_n.path, \
+                COALESCE($1, '{}'::jsonb)::text AS data, \
+                $2::text AS held \
+         FROM node content_n \
+         WHERE content_n.tier = 'hot' AND content_n.vo_id = $3 \
+           AND content_n.sys_version = $4 AND content_n.num >= $5 \
+           AND content_n.num <= $6), \
+     \"content_s\" (num, place, data, held) AS ( \
+         SELECT num, ''::text COLLATE \"C\", data, held \
+         FROM content_o WHERE num = $7 \
+         UNION ALL \
+         SELECT below.num, content_s.place || below.path, below.data, below.held \
+         FROM content_s JOIN content_o below \
+           ON below.parent_num = content_s.num AND below.num > content_s.num) \
+      SELECT ",
+    digest!(concat!(
+        "string_agg(ROW(place, ",
+        by_value!("data"),
+        ", held)::text, ',' ORDER BY place)"
+    )),
+    " FROM content_s)"
+);
+
+/// The value of the fragment `$1`.
+const FRAGMENT: &str = concat!(
+    "(SELECT ",
+    digest!(by_value!("body")),
+    " FROM (SELECT ($1)::text AS body OFFSET 0) content_o)"
+);
 
 /// The content of the object over the nodes `num` to `num_cap` of the rows
 /// `content_key` of `vo_id`, `NULL` where there is none; `refs` withholds references of a
@@ -50,37 +112,15 @@ fn content(
     let data = resolved_data(ROW);
     let data = refs.map_or(data.clone(), |refs| readable(ROW, &data, refs));
     Expr::cust_with_exprs(
-        format!(
-            "(WITH RECURSIVE \"content_o\" AS MATERIALIZED ( \
-                 SELECT content_n.num, content_n.parent_num, content_n.path, \
-                        COALESCE($1, '{{}}'::jsonb)::text AS data, \
-                        ROW({}, trim_scale(content_n.value_num))::text AS held \
-                 FROM node content_n \
-                 WHERE content_n.tier = 'hot' AND content_n.vo_id = $2 \
-                   AND content_n.sys_version = $3 AND content_n.num >= $4 \
-                   AND content_n.num <= $5), \
-             \"content_s\" (num, place, data, held) AS ( \
-                 SELECT num, ''::text COLLATE \"C\", data, held \
-                 FROM content_o WHERE num = $6 \
-                 UNION ALL \
-                 SELECT below.num, content_s.place || below.path, below.data, below.held \
-                 FROM content_s JOIN content_o below \
-                   ON below.parent_num = content_s.num AND below.num > content_s.num) \
-              SELECT {} FROM content_s)",
-            held(),
-            digest(&format!(
-                "string_agg(ROW(place, {}, held)::text, ',' ORDER BY place)",
-                by_value("data")
-            ))
-        ),
-        [data, vo_id, content_key, num.clone(), num_cap, num],
+        CONTENT,
+        [data, held(), vo_id, content_key, num.clone(), num_cap, num],
     )
 }
 
-/// The columns of [`ROW`] that hold a part of its fragment, but for its number: what
-/// `ext.node_fragment` puts back below the root of a version.
-fn held() -> String {
-    [
+/// The columns of [`ROW`] that hold a part of its fragment, as one row value: what
+/// `ext.node_fragment` puts back below the root of a version, its number by value.
+fn held() -> Expr {
+    let mut columns: Vec<Expr> = [
         Node::RmType,
         Node::Archetype,
         Node::Name,
@@ -97,25 +137,11 @@ fn held() -> String {
         Node::TimeCompact,
         Node::PartySelf,
     ]
-    .map(|column| format!("{ROW}.{}", column.unquoted()))
-    .join(", ")
-}
-
-/// The SHA-256 of the text `value`.
-fn digest(value: &str) -> String {
-    format!("sha256(convert_to({value}, 'UTF8'))")
-}
-
-/// The text `body` of a `jsonb` value with each number in its shortest form, so two
-/// texts are the same where the values are equal: `120.0` is `120`, and a string is
-/// left as it is. `jsonb` writes the rest of a value in one way (PostgreSQL 18
-/// §8.14).
-fn by_value(body: &str) -> String {
-    format!(
-        "CASE WHEN {body} LIKE '%.%' AND {body} ~ '\\.[0-9]*0[],}}]' THEN regexp_replace({body}, \
-         '(\"(?:[^\"\\\\]|\\\\.)*\")|(\\.[0-9]*[1-9])0+(?=[],}}])|\\.0+(?=[],}}])', \
-         '\\1\\2', 'g') ELSE {body} END"
-    )
+    .into_iter()
+    .map(|column| col(ROW, column))
+    .collect();
+    columns.push(call("trim_scale", vec![col(ROW, Node::ValueNum)]));
+    call("ROW", columns)
 }
 
 /// What the read of a whole object answers for the expression that holds it.
@@ -169,13 +195,7 @@ impl Builder<'_> {
     /// its `uid`, and for a row with nothing below it.
     fn counted_content(&self, at: &str, own: Expr) -> Expr {
         let num = || col(at, Node::Num);
-        let own = Expr::cust_with_exprs(
-            format!(
-                "(SELECT {} FROM (SELECT ($1)::text AS body OFFSET 0) content_o)",
-                digest(&by_value("body"))
-            ),
-            [own],
-        );
+        let own = Expr::cust_with_exprs(FRAGMENT, [own]);
         let compared: Expr = sea_query::CaseStatement::new()
             .case(num().eq(0).or(num().eq(col(at, Node::NumCap))), own)
             .finally(content(

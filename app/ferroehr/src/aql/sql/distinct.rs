@@ -20,7 +20,7 @@
 //! columns, however many tables it is read from.
 //!
 //! A whole object that can stand below the root of its version is equal to
-//! another by its content ([`super::content`]), and its cell is the place it is
+//! another by its content (`content.rs`), and its cell is the place it is
 //! read from. So a statement with one numbers the distinct places in a window of
 //! the rows whose content is the same, read once for each, and keeps the first:
 //!
@@ -31,7 +31,7 @@
 //! FOLLOWING)) AS "dc" WHERE "place" = 1`.
 //!
 //! The version of every row of the window goes with the one kept, for the access
-//! record ([`super::served`]), those of the plain values beside an object too. One
+//! record (`served.rs`), those of the plain values beside an object too. One
 //! window with one frame is one sort, and its arrays are gathered once. A page that no
 //! order asks for reads the first of the distinct places alone while that fills it
 //! ([`first_reads`]). No openEHR spec governs the SQL shape: our own design.

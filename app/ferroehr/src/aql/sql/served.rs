@@ -20,7 +20,7 @@ use sea_query::{Asterisk, Expr, PostgresQueryBuilder, Query, Value, Values};
 use sea_query_sqlx::{SqlxBinder as _, SqlxValues};
 
 use super::POLICY_REVISION_COL;
-use super::expr::{col, iden};
+use super::expr::{call, col, derived_col, iden};
 use super::head::head_alias;
 use super::{Builder, CellKind, ColumnSpec, DEFINITION_REVISION_COL, PARTY_REVISIONS_COL};
 use crate::aql::error::SqlError;
@@ -108,14 +108,17 @@ pub(super) enum Locator {
 }
 
 impl Locator {
-    /// The versions this names in the rows of `q`.
+    /// The versions this names in the rows of `q`. The two arrays of a pair are of one
+    /// length, and one `SELECT` list expands them together (PostgreSQL 18 §36.5.9).
     fn select(&self) -> String {
         match self {
             Self::One(vo, sv) => format!("SELECT q.\"{vo}\", q.\"{sv}\" FROM q"),
-            Self::All(vo, sv) => format!(
-                "SELECT DISTINCT f.vo_id, f.sys_version \
-                 FROM q, unnest(q.\"{vo}\", q.\"{sv}\") AS f(vo_id, sys_version)"
-            ),
+            Self::All(vo, sv) => Query::select()
+                .distinct()
+                .expr(call("unnest", vec![derived_col("q", vo)]))
+                .expr(call("unnest", vec![derived_col("q", sv)]))
+                .from("q")
+                .to_string(PostgresQueryBuilder),
         }
     }
 }
