@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 //! What a sender stated beside the openEHR code of a `change_type` or a
-//! `lifecycle_state`: its text and, where it says more, the whole of it. A version
-//! holds both in its own columns. An audit's row holds the text, and
+//! `lifecycle_state`: its text and, where it says more, the whole of it.
+//!
+//! A version holds both in its own columns. An audit's row holds the text, and
 //! `commit_audit_stated` the whole.
 //!
 //! No openEHR spec governs the storage: our own design.
