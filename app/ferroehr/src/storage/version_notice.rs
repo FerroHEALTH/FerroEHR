@@ -88,8 +88,11 @@ pub(crate) async fn record_imported(
     Ok(())
 }
 
-/// The notices of the version of `vo_id` at `(trunk_version, branch_number,
-/// branch_version)`, none for a version without a row.
+/// The notices of the version of `vo_id` that `system` created at `(trunk_version,
+/// branch_number, branch_version)`, none for a version without a row.
+///
+/// Two systems may each hold a branch version of one number (RM common master06
+/// §Distributed Versioning).
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure or a row that does not read.
@@ -97,17 +100,19 @@ pub async fn of_version(
     pool: &PgPool,
     vo_id: VoId,
     (trunk, branch_number, branch_version): (i32, i32, i32),
+    system: &str,
 ) -> Result<Vec<Notice>, StorageError> {
     let row: Option<Json<Vec<Notice>>> = sqlx::query_scalar(
         "SELECT n.notices FROM version v \
          JOIN version_notice n ON n.vo_id = v.vo_id AND n.sys_version = v.sys_version \
          WHERE v.vo_id = $1 AND v.trunk_version = $2 AND v.branch_number = $3 \
-             AND v.branch_version = $4",
+             AND v.branch_version = $4 AND lower(v.creating_system_id) = lower($5)",
     )
     .bind(vo_id)
     .bind(trunk)
     .bind(branch_number)
     .bind(branch_version)
+    .bind(system)
     .fetch_optional(&mut *acquire(pool).await?)
     .await?;
     Ok(row.map_or_default(|Json(notices)| notices))

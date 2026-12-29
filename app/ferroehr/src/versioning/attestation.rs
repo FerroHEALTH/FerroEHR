@@ -41,6 +41,7 @@ use uuid::Uuid;
 use crate::error::refusal::Missing;
 use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
+use crate::storage::access_facts::refuses_version;
 use crate::versioning::Kind;
 use crate::versioning::audit::{
     OPENEHR, change_type, check_committer, dv_date_time, refuse_invalid,
@@ -74,9 +75,9 @@ pub(crate) struct PendingAttest {
 ///
 /// # Errors
 /// [`ServiceError::NotFound`] when the target `(vo_id, tree, kind)` does not
-/// exist, was created by another system than the one named, or does not belong
-/// to `ehr_id`; the storage errors of the target
-/// lookup / attestation insert.
+/// exist, was created by another system than the one named, does not belong
+/// to `ehr_id`, or is one the running request may not read; the storage errors of
+/// the target lookup and the attestation insert.
 #[expect(
     clippy::too_many_arguments,
     reason = "the parts of an attestation act plus its commit instant; a \
@@ -102,7 +103,15 @@ pub(crate) async fn attest(
         kind.as_str(),
     )
     .await?;
-    let Some(target) = target.filter(|t| t.ehr_id == ehr_id) else {
+    let mut target = target.filter(|t| t.ehr_id == ehr_id);
+    // NOTE: our own design, the caller is judged on the latest version before this, and a read
+    // judges an earlier one by itself too, so a version not read is one not attested.
+    if let Some(found) = &target
+        && refuses_version(tx, ehr_id, (vo_id, found.sys_version)).await?
+    {
+        target = None;
+    }
+    let Some(target) = target else {
         return Err(ServiceError::not_found(
             Missing::ObjectVersion,
             format!("{} version {vo_id}::{}", kind.as_str(), expected.tree),

@@ -1,0 +1,1 @@
+- **A caller confined to one record reads no other person in a query.** The person themself, a representative and an app launched for one patient query the one EHR they name, and a query over parties, which are in no EHR, is refused to them. An `ehr_id` that is no EHR id, an empty `openehr-ehr-id` header among them, is a `400` for them.

@@ -32,6 +32,7 @@
 mod aql_named_statements;
 mod aql_render_differential;
 mod attested_care_http;
+mod attested_versions_http;
 mod booting;
 mod canonical_json_literals;
 mod cold_start_burst;
@@ -154,6 +155,7 @@ mod outbox_http;
 mod overload_http;
 mod own_access_http;
 mod own_person_http;
+mod own_person_query_http;
 mod own_reach_http;
 mod party_binding_http;
 mod party_key_space_replicas;
