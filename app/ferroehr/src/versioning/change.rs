@@ -312,8 +312,7 @@ pub(crate) struct WriteEnvelope {
     pub(crate) lifecycle_state: Option<String>,
     /// The text stated beside that code.
     pub(crate) lifecycle_text: Option<Stated>,
-    /// A client-supplied `VERSION.signature`, stored verbatim (master06
-    /// §Digital Signature).
+    /// The client's `VERSION.signature`, stored verbatim (master06 §Digital Signature).
     pub(crate) signature: Option<String>,
     /// `UPDATE_VERSION.attestations` committed with the version.
     pub(crate) attestations: Vec<attestation::AttestationInput>,

@@ -130,7 +130,7 @@ How to move a running deployment to a new release, and how long a release is sup
   control character in any of them. A terminology id that names a release, such as
   `openehr(3.1.0)`, is kept too: a query on `.../defining_code/terminology_id/value`
   answers it, where it always answered `openehr`. For the versions already stored they are gone.
-  The clinical migration `0038` and the party migration `0035` add an empty column to the
+  The clinical migration `0039` and the party migration `0036` add an empty column to the
   versions and an empty table beside the commit audits each, and rewrite no row. Move all
   replicas together: an older one serves such a version without the attributes, and with
   signing on it cannot verify it.

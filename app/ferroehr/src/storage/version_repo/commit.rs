@@ -676,7 +676,7 @@ async fn fetch_beside<'q>(
         )
         .fetch_one(&mut *tx)
         .await
-        .map_err(|e| subject_in_use(e, status))?,
+        .map_err(|e| super::guarded::subject_in_use(e, status))?,
         (None, None) => match guard.and_then(|guard| guard.directory) {
             Some(slot) => {
                 bind_episodes(
@@ -706,23 +706,6 @@ pub(super) fn uid_in_use(error: StorageError, id: Uuid) -> StorageError {
             StorageError::ContributionUidInUse(Some(id))
         }
         _ => error,
-    }
-}
-
-/// `error` as [`StorageError::SubjectInUse`] when `uq_ehr_subject` refused
-/// the subject `status` names (ITS-REST EHR API `409_EHR`).
-fn subject_in_use(error: sqlx::Error, status: &super::guarded::StatusSync) -> StorageError {
-    match &error {
-        sqlx::Error::Database(db) if db.constraint() == Some("uq_ehr_subject") => {
-            StorageError::SubjectInUse(
-                status.subject_id.clone().unwrap_or_else(|| "?".to_owned()),
-                status
-                    .subject_namespace
-                    .clone()
-                    .unwrap_or_else(|| "?".to_owned()),
-            )
-        }
-        _ => StorageError::Database(error),
     }
 }
 

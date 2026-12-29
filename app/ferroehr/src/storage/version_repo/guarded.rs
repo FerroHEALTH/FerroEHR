@@ -311,6 +311,23 @@ impl GuardFlags {
     }
 }
 
+/// `error` as [`StorageError::SubjectInUse`] when `uq_ehr_subject` refused
+/// the subject `status` names (ITS-REST EHR API `409_EHR`).
+pub(super) fn subject_in_use(error: sqlx::Error, status: &StatusSync) -> StorageError {
+    match &error {
+        sqlx::Error::Database(db) if db.constraint() == Some("uq_ehr_subject") => {
+            StorageError::SubjectInUse(
+                status.subject_id.clone().unwrap_or_else(|| "?".to_owned()),
+                status
+                    .subject_namespace
+                    .clone()
+                    .unwrap_or_else(|| "?".to_owned()),
+            )
+        }
+        _ => StorageError::Database(error),
+    }
+}
+
 /// The class of the advisory lock the writes of the `/directory` endpoint
 /// take on their EHR, distinct from every other advisory lock class.
 pub const DIRECTORY_SLOT_LOCK: i32 = 0x0D1E_C7A1;
