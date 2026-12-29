@@ -444,8 +444,11 @@ pub async fn acknowledge(
 /// has acknowledged, in the domain `pool`'s own outbox. Returns the number
 /// pruned.
 ///
-/// The outbox's `pruned_through` rises to the highest `seq` removed. The floor is the lowest cursor among the active readers, read in the same
-/// statement; with none the window alone decides.
+/// The outbox's `pruned_through` rises to the highest `seq` removed. The floor is
+/// the lowest cursor among the active readers, read in the same statement; with
+/// none the window alone decides. The rows are read by `seq` up to the first one
+/// within the window, so an older row behind it, as a clock set back leaves one,
+/// waits until that one is past the window too.
 ///
 /// # Errors
 ///
@@ -457,6 +460,10 @@ pub async fn prune(pool: &PgPool, retention: Duration) -> Result<u64, OutboxErro
         "WITH pruned AS ( \
              DELETE FROM event_outbox \
              WHERE committed_at < now() - $1::interval \
+               AND seq < COALESCE( \
+                     (SELECT o.seq FROM event_outbox o \
+                       WHERE o.committed_at >= now() - $1::interval \
+                       ORDER BY o.seq LIMIT 1), 9223372036854775807) \
                AND seq <= COALESCE( \
                      (SELECT min(last_seq) FROM event_outbox_reader WHERE active), seq) \
              RETURNING seq), \

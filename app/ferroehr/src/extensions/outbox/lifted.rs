@@ -305,16 +305,24 @@ async fn commits(
 /// refused its content since (#8517).
 ///
 /// Only one that every reader still has before it, or has recorded as withheld,
-/// counts. The first event of a commit never does, since a reader can have read
-/// it before the mark.
+/// counts, so the rows past the furthest reader and those recorded as withheld
+/// are read, each by its key. The first event of a commit never counts, since a
+/// reader can have read it before the mark.
 async fn held(
     conn: &mut PgConnection,
     ehr_id: EhrId,
     since: Option<jiff::Timestamp>,
 ) -> Result<Held, StorageError> {
     let rows: Vec<(Uuid, i64)> = sqlx::query_as(
-        "SELECT o.contribution_id, hashtextextended(o.envelope::text, 0) \
-         FROM event_outbox o \
+        "WITH read AS (SELECT COALESCE(max(last_seq), 0) AS through FROM event_outbox_reader), \
+         kept AS ( \
+             SELECT o.* FROM event_outbox o WHERE o.seq > (SELECT through FROM read) \
+             UNION ALL \
+             SELECT o.* FROM event_outbox o \
+              WHERE o.seq = ANY(ARRAY(SELECT p.seq FROM event_outbox_withheld p WHERE p.ehr_id = $1)) \
+                AND o.seq <= (SELECT through FROM read)) \
+         SELECT o.contribution_id, hashtextextended(o.envelope::text, 0) \
+         FROM kept o \
          WHERE o.ehr_id = $1 AND o.reader IS NULL AND o.contribution_id IS NOT NULL \
            AND o.committed_at > $2::timestamptz \
            AND o.committed_at > (o.envelope ->> 'committed_at')::timestamptz \

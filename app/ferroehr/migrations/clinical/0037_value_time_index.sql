@@ -31,3 +31,10 @@ CREATE INDEX idx_node_hot_value_time
       AND COALESCE(value_type, data -> 'value' ->> '_type') = 'DV_TIME';
 CREATE STATISTICS st_node_hot_value_time
     ON (COALESCE(value_type, data -> 'value' ->> '_type')) FROM node_hot;
+
+-- The index on the commit time of an outbox row goes, so a commit that writes
+-- one writes as many index entries as before. The retention prune, its reader,
+-- takes the oldest rows by the primary key: a row's seq follows its time but
+-- for commits of the same moment. Dropping an index locks the table until the
+-- file ends, so it comes last.
+DROP INDEX idx_event_outbox_committed;

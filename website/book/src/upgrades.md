@@ -118,6 +118,8 @@ How to move a running deployment to a new release, and how long a release is sup
 
   After that a commit writes one index entry for each `DV_TIME` it holds, 60 to 110
   bytes of write-ahead log in the same measurement, and none for any other value.
+  The same migrations drop the index on the commit time of the change feed's outbox,
+  so on a server that serves a change feed each commit writes one entry fewer.
 - **The first start of v6.0.0-rc18 fills the archetype of loaded records.** An
   archive load of an earlier candidate left it out of the row that names the
   latest version, and an access rule on an archetype, or on a category that is

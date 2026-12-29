@@ -22,6 +22,7 @@ const ADDED_SINCE: &[&[&str]] = &[
     &[
         "DROP STATISTICS clinical.st_node_hot_value_time",
         "DROP INDEX clinical.idx_node_hot_value_time",
+        "CREATE INDEX idx_event_outbox_committed ON clinical.event_outbox (committed_at)",
     ],
     &["DROP VIEW clinical_door.policy_revisions"],
     &["DELETE FROM clinical.version_without_template"],
