@@ -158,7 +158,7 @@ const FORGET: Duration = Duration::from_secs(3600);
 
 /// How often every line is read, so that a damaged one is found while the other
 /// copies of the journal are still there.
-const VERIFIED: Duration = Duration::from_secs(24 * 3600);
+const VERIFIED: Duration = Duration::from_hours(24);
 
 /// What a running server knows of its journal.
 #[derive(Debug)]
