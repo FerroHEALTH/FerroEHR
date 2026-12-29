@@ -125,10 +125,10 @@ fn head_cond(h: &str, version_alias: &str, read: &Read, gates: super::gates::Gat
 /// What the head row `h` has to meet for its object to be served: no restriction
 /// of processing, and every gate of the statement.
 fn head_gates(h: &str, read: &Read, gates: super::gates::Gates<'_>) -> Expr {
-    gates
-        .on_head(h, read)
-        .into_iter()
-        .fold(col(h, VoHead::RestrictedAt).is_null(), ExprTrait::and)
+    gates.on_head(h, read).into_iter().fold(
+        col(h, VoHead::RestrictedAt).is_null(),
+        sea_query::ExprTrait::and,
+    )
 }
 
 /// The column a node row's `sys_version` joins for the version row `voa`
@@ -215,7 +215,7 @@ impl Builder<'_> {
             self.streaming,
             self.joined_heads.contains(&*head_alias(voa)),
         ) {
-            _ if self.newest.is_some() => HeadPlacement::Keyed,
+            (_, true) if self.newest.is_some() => HeadPlacement::Keyed,
             (_, true) => HeadPlacement::Joined,
             (true, false) => HeadPlacement::Join,
             (false, false) => HeadPlacement::From,
