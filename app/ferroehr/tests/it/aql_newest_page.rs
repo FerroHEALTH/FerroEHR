@@ -246,15 +246,21 @@ async fn a_newest_page_is_planned_once_a_connection() {
         .expect("a version uid names its object");
     more(&pool, vo, "00000001", LARGE).await;
     pool.execute("ANALYZE").await.expect("take the statistics");
+    let pools = ferroehr::db::domain::DomainPools::from_shared(&pool);
+    let mut conn = ferroehr::db::acquire::acquire(&pools.clinical)
+        .await
+        .expect("a clinical connection");
     let mut unsettled = Vec::new();
     for (page, limit) in [(PAGE, 10), (UNNAMED, 10), (PAGE, 50), (PAGE, 500)] {
         let aql = format!("{page} ORDER BY c/context/start_time/value DESC");
-        let mut conn = pool.acquire().await.expect("a connection").detach();
+        sqlx::Connection::clear_cached_statements(&mut *conn)
+            .await
+            .expect("no statement is prepared yet");
         for _ in 0..RUNS {
             let prepared = aql_sql_with(&aql, &Params::default(), Vec::new(), Some(limit));
             sqlx::query_with(sqlx::AssertSqlSafe(prepared.sql), prepared.values)
                 .persistent(true)
-                .fetch_all(&mut conn)
+                .fetch_all(&mut *conn)
                 .await
                 .expect("the page");
         }
@@ -263,7 +269,7 @@ async fn a_newest_page_is_planned_once_a_connection() {
              WHERE strpos(statement, 'context_start') > 0 AND strpos(statement, $1) = 0",
         )
         .bind("pg_prepared_statements")
-        .fetch_all(&mut conn)
+        .fetch_all(&mut *conn)
         .await
         .expect("the prepared statements read");
         if !matches!(plans.as_slice(), [(5, 15)]) {

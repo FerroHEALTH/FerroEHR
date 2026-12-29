@@ -282,7 +282,7 @@ fn wrap(
 /// served facts (`served`, its locators and sort keys), wrapped by [`wrap`],
 /// with the CTEs hoisted beside `q` when the spine reads the version rows of
 /// named EHRs once ([`Reads::versions`]), so the served versions read them in
-/// memory. A statement with `numbers` states its own ([`with`]).
+/// memory. `numbers` writes a statement that states numbers of its own ([`with`]).
 ///
 /// # Errors
 /// [`SqlError::Unsupported`] when the hoisted text lacks its `q`, which the
@@ -291,7 +291,7 @@ pub(super) fn render(
     ctes: Vec<sea_query::CommonTableExpression>,
     statement: sea_query::SelectStatement,
     (served, reads): (Option<Served<'_>>, &Reads<'_>),
-    numbers: Option<Option<u64>>,
+    numbers: Option<Numbered>,
 ) -> Result<(String, SqlxValues), SqlError> {
     let Some(Served { locators, keys }) = served else {
         return Ok(with(ctes, statement, numbers));
@@ -309,15 +309,14 @@ pub(super) fn render(
     wrap(&sql, values, locators, keys, &unread)
 }
 
-/// `statement` after `ctes`, rendered; with `numbers`, the page size it states if
-/// any, it states the numbers of our own ([`Numbered`]).
+/// `statement` after `ctes`, rendered through `numbers` when it states numbers of
+/// its own, and with every value bound otherwise.
 fn with(
     ctes: Vec<sea_query::CommonTableExpression>,
     statement: sea_query::SelectStatement,
-    numbers: Option<Option<u64>>,
+    numbers: Option<Numbered>,
 ) -> (String, SqlxValues) {
-    if let Some(page) = numbers {
-        let mut written = Numbered::new(page);
+    if let Some(mut written) = numbers {
         if ctes.is_empty() {
             statement.build_collect_into(PostgresQueryBuilder, &mut written);
         } else {
