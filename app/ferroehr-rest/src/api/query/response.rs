@@ -358,7 +358,7 @@ pub(super) fn merge_body_and_url_i64(
 
 /// Merges the body `query_parameters` object with the URL's named `$parameter`
 /// binds, the same named-binding law the GETs follow (`Request.md` §Query
-/// parameters).
+/// parameters): a `$` before a name is stripped in both.
 ///
 /// A parameter carried in both places must agree; a conflict is a `400`.
 pub(super) fn merge_body_and_url_parameters(
@@ -369,9 +369,10 @@ pub(super) fn merge_body_and_url_parameters(
         query,
         crate::params::QUERY_RESERVED_KEYS,
     )?))?;
+    let mut merged = crate::params::body_binds(body)?;
     // A disagreement between the two carriers is loud, never silently won.
     for (key, url_value) in &url_only {
-        if let Some(body_value) = body.get(key)
+        if let Some(body_value) = merged.get(key)
             && body_value != url_value
         {
             return Err(RestError::from(ApiError::BadRequest(format!(
@@ -379,7 +380,6 @@ pub(super) fn merge_body_and_url_parameters(
             ))));
         }
     }
-    let mut merged = body;
     for (key, url_value) in url_only {
         merged.insert(key, url_value);
     }

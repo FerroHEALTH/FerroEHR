@@ -245,6 +245,26 @@ async fn a_bound_deployment_serves_a_cohort() {
         "no predicate value reaches the wire: {text}"
     );
 
+    // A parameter binds with and without its `$`, and is given once.
+    let named_once = |parameters: Value| {
+        let mut asked: Value = serde_json::from_str(&body("city", "Groningen")).expect("a body");
+        asked["q"] =
+            json!("SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c WHERE c/name/value = $n");
+        asked["query_parameters"] = parameters;
+        common::post_json(&format!("{}/query/cohort", common::EXT), &asked.to_string())
+    };
+    for (parameters, want) in [
+        (json!({ "n": "none" }), StatusCode::OK),
+        (json!({ "$n": "none" }), StatusCode::OK),
+        (
+            json!({ "n": "none", "$n": "none" }),
+            StatusCode::BAD_REQUEST,
+        ),
+    ] {
+        let (status, text) = common::send_body(&app, named_once(parameters)).await;
+        assert_eq!(status, want, "{text}");
+    }
+
     // One EHR beside a cohort contradicts it, so the request is refused in both forms.
     let named = "7d44b88c-4199-4bad-97dc-d78268e01398";
     let cohort = format!("{}/query/cohort", common::EXT);

@@ -355,6 +355,9 @@ async fn an_ehr_id_the_query_does_not_read_is_bad_request() {
         serde_json::json!({ "q": POPULATION_AQL, "query_parameters": { "ehr_id": a } }).to_string();
     store_query(&w.app).await;
     let stored = serde_json::json!({ "query_parameters": { "ehr_id": a } }).to_string();
+    let dollar = serde_json::json!({ "q": POPULATION_AQL, "query_parameters": { "$ehr_id": a } })
+        .to_string();
+    let stored_dollar = serde_json::json!({ "query_parameters": { "$ehr_id": a } }).to_string();
     let object = urlencoding::encode(&serde_json::json!({ "ehr_id": a }).to_string()).into_owned();
     let adhoc = format!("{BASE}/query/aql");
     let named = format!("{BASE}/query/{STORED_NAME}");
@@ -373,24 +376,38 @@ async fn an_ehr_id_the_query_does_not_read_is_bad_request() {
             None,
             None,
         ),
+        ("POST", adhoc.clone(), None, Some(dollar.as_str())),
         ("POST", named.clone(), None, Some(stored.as_str())),
+        ("POST", named.clone(), None, Some(stored_dollar.as_str())),
         ("GET", format!("{named}?$ehr_id={a}"), None, None),
     ] {
         let (status, out) = send_body(&w.app, execute(method, uri.clone(), header, body)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{method} {uri}: {out}");
     }
 
-    let read = serde_json::json!({
-        "q": "SELECT c/uid/value FROM EHR e[ehr_id/value=$ehr_id] CONTAINS COMPOSITION c",
-        "query_parameters": { "ehr_id": a }
-    })
-    .to_string();
-    for (header, body) in [(None, read.as_str()), (Some(a.as_str()), unread.as_str())] {
+    let reads = |parameters: serde_json::Value| {
+        serde_json::json!({
+            "q": "SELECT c/uid/value FROM EHR e[ehr_id/value=$ehr_id] CONTAINS COMPOSITION c",
+            "query_parameters": parameters
+        })
+        .to_string()
+    };
+    let read = reads(serde_json::json!({ "ehr_id": a }));
+    let read_dollar = reads(serde_json::json!({ "$ehr_id": a }));
+    for (header, body) in [
+        (None, read.as_str()),
+        (None, read_dollar.as_str()),
+        (Some(a.as_str()), unread.as_str()),
+        (Some(a.as_str()), dollar.as_str()),
+    ] {
         let (status, out) =
             send_body(&w.app, execute("POST", adhoc.clone(), header, Some(body))).await;
         assert_eq!(status, StatusCode::OK, "{out}");
         assert_eq!(uids(&out), vec![w.uid_a.clone()]);
     }
+    let twice = reads(serde_json::json!({ "ehr_id": a, "$ehr_id": a }));
+    let (status, out) = send_body(&w.app, execute("POST", adhoc, None, Some(&twice))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{out}");
 }
 
 /// An `openehr-ehr-id` is "an EHR identifier taken from `EHR.ehr_id.value`"

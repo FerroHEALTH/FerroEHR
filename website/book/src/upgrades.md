@@ -127,17 +127,24 @@ How to move a running deployment to a new release, and how long a release is sup
     with spaces around it. Send the code and its text.
   - an attestation whose `reason` or `description` is empty, whose coded `reason` is not
     of the openEHR terminology, or whose `attested_view` or `items` breaks the rules of
-    its class.
+    its class. The answer names the rule: correct that part, or leave `description`,
+    `attested_view` or `items` out.
   - an empty `description` in a commit audit. Leave it out.
   - an empty `openehr-ehr-id` header, or `ehr_id` as a member of a query body. Give the
-    id in the header or as the query parameter. An `ehr_id` in `query_parameters` that the query does not read as
-    `$ehr_id` is refused as well, and so is a cohort query that names one EHR.
+    id in the header or as the query parameter. An `ehr_id` (or `$ehr_id`) in
+    `query_parameters` that the query does not read as `$ehr_id` is refused as well: send it
+    as the query parameter `ehr_id` or in the header. So is a cohort query that names one EHR.
   - two `openehr-template-id` headers that name different templates, the older
     `openEHR-TEMPLATE_ID` included.
-  - a `query_type` with a version that is no version, such as `AQL::`.
+  - a `query_type` with a version that is no version, such as `AQL::`. Send `AQL` or `AQL::1`.
   - a URL parameter that is not percent-encoded UTF-8, or that has a value and no name.
   - an AQL comparison of a date-time with a day or an hour that does not exist, such as
-    `'2026-02-30'`. It kept no row before.
+    `'2026-02-30'` or `'2026-06-01T24:30'`. It kept no row before. Send a day and a time that exist.
+  - a query parameter given twice in one body, as `x` and as `$x`. Send it once.
+
+  One answer changes with no refusal: `SUBSTRING` with a position below 1, and `SUBSTRING`
+  or `ROUND` with a fraction where AQL takes an Integer, answer `null`. Send an Integer, and
+  a position from 1.
 - **A bulk delete names its EHRs, or none.** `DELETE {base}/admin/ehr/all` answers `400`
   to a blank entry in `ehr_id`, a trailing comma included, and to any other query
   parameter. Leave `ehr_id` out to delete every EHR.

@@ -96,12 +96,24 @@ fn days(text: &str) -> Option<(Day, Day)> {
 
 /// Whether `text` is a time of the day, or a date or a date-time of the
 /// calendar, reduced precision included: `2026-02-30` and `2026-06-01T25:00`
-/// have the shape of one and name none.
+/// have the shape of one and name none. That a comparison with one is refused is our
+/// own design; the text does not say what it answers.
 pub(super) fn names_moment(text: &str) -> bool {
-    let time = |text: &str| temporal_kinds(text) == Some(TemporalKinds::Time);
+    let time =
+        |text: &str| temporal_kinds(text) == Some(TemporalKinds::Time) && !past_midnight(text);
     time(text)
         || calendar_day(text)
             .is_some_and(|(_, clock)| clock.is_empty() || time(&format!("T{clock}")))
+}
+
+/// Whether the time `text` is later than `24:00`, the end of its day, which has the
+/// shape of a time and is none (BASE `foundation_types.time`, `valid_hour`).
+fn past_midnight(text: &str) -> bool {
+    let clock = text.split(['Z', 'z', '+', '-']).next().unwrap_or(text);
+    let digits: String = clock.chars().filter(char::is_ascii_digit).collect();
+    digits
+        .strip_prefix("24")
+        .is_some_and(|rest| rest.contains(|digit| digit != '0'))
 }
 
 /// The day of the date or date-time `text`, the first one of a month or a year,
@@ -213,6 +225,8 @@ mod tests {
             "2026-06-01 10:30",
             "10:30",
             "T1030",
+            "2026-06-01T24:00:00.0Z",
+            "24:00",
         ] {
             assert!(names_moment(text), "{text}");
         }
@@ -222,6 +236,11 @@ mod tests {
             "2026-02-29",
             "2026-06-01T25:00",
             "2026-06-01T10:60",
+            "2026-06-01T10:59:60",
+            "2026-06-01T24:30",
+            "2026-06-01T2400:01",
+            "2026-06-01T24:00:00.5+02:00",
+            "24:30",
             "104500",
             "alpha",
             "",

@@ -177,17 +177,42 @@ fn insert_bind(
     key: &str,
     value: Value,
 ) -> Result<(), ApiError> {
+    let value = match value {
+        Value::Array(_) | Value::Object(_) => Value::String(value.to_string()),
+        scalar => scalar,
+    };
+    insert_once(binds, bind_name(key)?, value)
+}
+
+/// The members of a request body's `query_parameters`, each under its name
+/// without the `$` a client may write (ITS-REST `docs/query/Request.md` §Query
+/// parameters), its JSON value as it is.
+///
+/// # Errors
+/// [`ApiError::BadRequest`] when a parameter is given twice, as `x` and `$x`,
+/// or has no name.
+pub(crate) fn body_binds(
+    members: BTreeMap<String, Value>,
+) -> Result<BTreeMap<String, Value>, ApiError> {
+    let mut binds = BTreeMap::new();
+    for (key, value) in members {
+        insert_once(&mut binds, bind_name(&key)?, value)?;
+    }
+    Ok(binds)
+}
+
+/// The name of the parameter written as `key`, without its `$`.
+///
+/// # Errors
+/// [`ApiError::BadRequest`] when nothing is left.
+fn bind_name(key: &str) -> Result<String, ApiError> {
     let name = key.strip_prefix('$').unwrap_or(key);
     if name.is_empty() {
         return Err(ApiError::BadRequest(
             "a query parameter has a value and no name".to_owned(),
         ));
     }
-    let value = match value {
-        Value::Array(_) | Value::Object(_) => Value::String(value.to_string()),
-        scalar => scalar,
-    };
-    insert_once(binds, name.to_owned(), value)
+    Ok(name.to_owned())
 }
 
 #[cfg(test)]

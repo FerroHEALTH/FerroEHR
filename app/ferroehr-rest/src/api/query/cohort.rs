@@ -141,7 +141,7 @@ pub(super) async fn execute(
         )?,
         offset: body.offset,
         fetch: body.fetch,
-        parameters: body.query_parameters.unwrap_or_default(),
+        parameters: crate::params::body_binds(body.query_parameters.unwrap_or_default())?,
         ..Default::default()
     });
     let request = CohortQueryRequest {

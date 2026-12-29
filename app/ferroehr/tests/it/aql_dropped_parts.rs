@@ -512,7 +512,13 @@ fn a_date_time_is_compared_with_a_day_of_the_calendar() {
     ] {
         let of =
             |condition: &str| statement(&format!("SELECT c/uid/value {FROM} WHERE {condition}"));
-        for literal in ["2026-02-30", "2026-13-01", "2026-06-01T25:00:00", "104500"] {
+        for literal in [
+            "2026-02-30",
+            "2026-13-01",
+            "2026-06-01T25:00:00",
+            "2026-06-01T24:30",
+            "104500",
+        ] {
             for condition in [
                 format!("{path} > '{literal}'"),
                 format!("{path} matches {{'2026-06-01', '{literal}'}}"),
