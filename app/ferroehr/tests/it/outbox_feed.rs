@@ -217,6 +217,24 @@ async fn an_old_row_behind_a_fresh_one_goes_with_it() {
     assert_eq!(seqs(&pool).await, Vec::<i64>::new());
 }
 
+/// A row dated ahead, as a clock that ran wrong leaves one, stays until its time has passed
+/// and holds back no old row behind it.
+#[tokio::test]
+async fn a_row_dated_ahead_holds_no_old_row_back() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let seeded = seed_aged_rows(&pool).await;
+    sqlx::query(
+        "UPDATE clinical.event_outbox SET committed_at = now() + interval '9 years' WHERE seq = $1",
+    )
+    .bind(seeded[1])
+    .execute(&pool)
+    .await
+    .expect("one row is dated ahead");
+    assert_eq!(prune(&pool, SEVEN_DAYS).await.expect("prune"), 4);
+    assert_eq!(seqs(&pool).await, [seeded[1]]);
+}
+
 #[tokio::test]
 async fn an_acknowledgement_moves_forward_and_never_past_the_tail() {
     let db = testkit::db().await.expect("testkit database");

@@ -29,10 +29,14 @@ use ferroehr::service::version_update::WriteRequest;
 use serde_json::{Value, json};
 use sqlx::Executor as _;
 
+use crate::aql_entry_by_estimate::buffers;
 use crate::aql_range_anchor::{
-    FROM_OBSERVATION, date_time, event_holding, lowered, rows, rows_fetched, timed_composition,
+    FROM_ANY_OBSERVATION, FROM_OBSERVATION, date_time, event_holding, lowered, rows, rows_fetched,
+    timed_composition,
 };
+use crate::aql_range_beside_archetype::answers;
 use crate::fixtures::{create_ehr, uv};
+use crate::latest_head_fan_out::grow;
 use crate::service_aql_value_edges::dates;
 use crate::storage_plans::{aql_sql_with, assert_lookup_through, explain_aql, render, scans};
 use crate::typed_body::typed;
@@ -59,7 +63,8 @@ fn anchors(sql: &str) -> usize {
 /// per format for a day; four digits that are no time of the day (`1299`) are a
 /// year, and `2026-05` is a month. A text that is no date enters by itself. One that
 /// may be a time, the year `2026` included, also enters by the times alone, since no range
-/// holds the texts of a time at every offset (#8488, #8510).
+/// holds the texts of a time at every offset (#8488, #8510), and beside an archetype it has
+/// no entry.
 #[test]
 fn a_date_enters_by_the_texts_of_its_instant() {
     let value = format!("{ELEMENT}/value/value");
@@ -81,24 +86,66 @@ fn a_date_enters_by_the_texts_of_its_instant() {
         ("matches {'1930-01-01', '1970-01-01', '2010-01-01'}", 6, 1),
     ] {
         let filter = format!("{value} {test}");
-        let sql = lowered(
-            &format!("SELECT c/uid/value {FROM_OBSERVATION} WHERE {filter}"),
-            &params(),
-        );
-        assert_eq!(anchors(&sql), entries, "{filter}: the entry\n{sql}");
-        assert_eq!(
-            sql.matches(r#""data") >= "#).count(),
-            ranges,
-            "{filter}: the ranges\n{sql}"
-        );
         let timed = ["12'", "10:30", "2026'", "123456"]
             .iter()
             .any(|text| test.contains(text));
-        assert_eq!(
-            sql.contains("= 'DV_TIME'"),
-            timed,
-            "{filter}: the entry by the times\n{sql}"
-        );
+        for from in [FROM_ANY_OBSERVATION, FROM_OBSERVATION] {
+            let sql = lowered(
+                &format!("SELECT c/uid/value {from} WHERE {filter}"),
+                &params(),
+            );
+            let enters = !timed || from == FROM_ANY_OBSERVATION;
+            let expected = if enters { (entries, ranges) } else { (0, 0) };
+            assert_eq!(
+                (anchors(&sql), sql.matches(r#""data") >= "#).count()),
+                expected,
+                "{from} {filter}: the entry and its ranges\n{sql}"
+            );
+            assert_eq!(
+                sql.contains("= 'DV_TIME'"),
+                timed && enters,
+                "{from} {filter}: the entry by the times\n{sql}"
+            );
+        }
+    }
+}
+
+/// The entry by the times reads every stored time of the node, so a statement has it only
+/// where nothing else narrows what it reads: no EHR, no archetype, no condition on another
+/// source and no other entry (#8510).
+#[test]
+fn a_text_that_may_be_a_time_enters_only_where_nothing_else_does() {
+    let ehr = "7d44b88c-4199-4bad-97dc-d78268e01398";
+    let time = format!("{ELEMENT}/value/value = '10:45'");
+    let enters = |from: &str, filter: &str, ehrs: Vec<ferroehr::ids::EhrId>, limit| {
+        let aql = format!("SELECT c/uid/value {from} WHERE {filter}");
+        aql_sql_with(&aql, &params(), ehrs, limit)
+            .sql
+            .contains("= 'DV_TIME'")
+    };
+    let any = FROM_ANY_OBSERVATION;
+    let in_archetype = "FROM EHR e CONTAINS COMPOSITION c[openEHR-EHR-COMPOSITION.encounter.v1] CONTAINS OBSERVATION o";
+    let in_ehr =
+        format!("FROM EHR e[ehr_id/value='{ehr}'] CONTAINS COMPOSITION c CONTAINS OBSERVATION o");
+    for limit in [None, Some(50)] {
+        assert!(enters(any, &time, Vec::new(), limit), "{limit:?}");
+        let named = vec![ferroehr::ids::EhrId(ehr.parse().expect("an EHR id"))];
+        assert!(!enters(any, &time, named, limit), "{limit:?}: one EHR");
+        for (from, beside) in [
+            (in_archetype, String::new()),
+            (FROM_OBSERVATION, String::new()),
+            (in_ehr.as_str(), String::new()),
+            (any, format!(" AND e/ehr_id/value = '{ehr}'")),
+            (any, " AND c/name/value = 'visit'".to_owned()),
+            (any, format!(" AND {ELEMENT}/value/units = 'kPa'")),
+            (any, format!(" AND {ELEMENT}/value/magnitude > 140")),
+        ] {
+            let filter = format!("{time}{beside}");
+            assert!(
+                !enters(from, &filter, Vec::new(), limit),
+                "{limit:?}: {from} {filter}"
+            );
+        }
     }
 }
 
@@ -344,11 +391,13 @@ async fn an_anchored_value_list_answers_the_rows_the_unanchored_one_does() {
         )
         .await
         .len();
-        for list in lists {
+        for (list, from) in lists
+            .into_iter()
+            .flat_map(|list| [(list, FROM_OBSERVATION), (list, FROM_ANY_OBSERVATION)])
+        {
             let test = format!("{leaf} matches {list}");
-            let anchored = format!("SELECT c/uid/value, {leaf} {FROM_OBSERVATION} WHERE {test}");
-            let plain =
-                format!("SELECT c/uid/value, {leaf} {FROM_OBSERVATION} WHERE {test} OR {test}");
+            let anchored = format!("SELECT c/uid/value, {leaf} {from} WHERE {test}");
+            let plain = format!("SELECT c/uid/value, {leaf} {from} WHERE {test} OR {test}");
             assert_eq!(anchors(&lowered(&plain, &params())), 0, "{plain}");
             let with = rows(&svc, &anchored, bound.clone()).await;
             let without = rows(&svc, &plain, bound.clone()).await;
@@ -359,7 +408,7 @@ async fn an_anchored_value_list_answers_the_rows_the_unanchored_one_does() {
         }
     }
     assert!(
-        partial >= 15,
+        partial >= 30,
         "the lists split the store: {partial} partial answers"
     );
 }
@@ -588,7 +637,7 @@ async fn a_text_that_may_be_a_time_reads_the_times_alone() {
     crate::storage_plans::analyze_as_autovacuum(&pool).await;
 
     let test = format!("{ELEMENT}/value/value = '12:45:00+02:00'");
-    let query = |filter: &str| format!("SELECT c/uid/value {FROM_OBSERVATION} WHERE {filter}");
+    let query = |filter: &str| format!("SELECT c/uid/value {FROM_ANY_OBSERVATION} WHERE {filter}");
     for (name, limit) in [
         ("the equality", None),
         ("the equality with a limit", Some(100)),
@@ -607,6 +656,81 @@ async fn a_text_that_may_be_a_time_reads_the_times_alone() {
     let plain = rows(&svc, &query(&format!("{test} OR {test}")), BTreeMap::new()).await;
     assert_eq!(entered.len(), 1, "the time of that instant: {entered:?}");
     assert_eq!(entered, plain, "the entry changes no row");
+}
+
+/// Beside one EHR, or an archetype few records hold, a text that may be a time reads those
+/// records and not the times of the store (#8510).
+#[tokio::test]
+async fn a_text_that_may_be_a_time_reads_the_few_records_a_query_names() {
+    const RARE: &str = "openEHR-EHR-OBSERVATION.rare.v1";
+    const TIMES: u32 = 6_000;
+    /// What three records may read, where the times of the store fill far more.
+    const BUFFERS: f64 = 300.0;
+    let (db, svc) = crate::fixtures::service().await;
+    let pool = db.pool();
+    let (few, many) = (create_ehr(&svc).await, create_ehr(&svc).await);
+    let at = "2026-03-01T10:00:00Z";
+    let holding = |time: &str| {
+        let value = json!({ "_type": "DV_TIME", "value": time });
+        timed_composition(
+            "a time",
+            &date_time(at, false),
+            &[event_holding(at, false, false, &value)],
+        )
+    };
+    let mut rare = holding("10:45:00Z");
+    rare["content"][0]["archetype_node_id"] = json!(RARE);
+    rare["content"][0]["archetype_details"]["archetype_id"]["value"] = json!(RARE);
+    let asked = holding("10:45:00Z");
+    for (ehr, body) in [
+        (few, &asked),
+        (few, &asked),
+        (few, &asked),
+        (many, &rare),
+        (many, &rare),
+    ] {
+        svc.create_composition(ehr, uv(body, "249", None))
+            .await
+            .expect("commit a time");
+    }
+    let copied = svc
+        .create_composition(many, uv(&holding("11:00:00Z"), "249", None))
+        .await
+        .expect("commit the time that is copied");
+    let of = format!("b.vo_id = '{}'", copied.vo_id);
+    let id = "('00000000-0000-4000-d000-' || lpad(to_hex(i), 12, '0'))::uuid";
+    for table in ["version", "vo_head", "node"] {
+        grow(&pool, (table, TIMES), &of, &[("vo_id", id)]).await;
+    }
+    crate::storage_plans::analyze_as_autovacuum(&pool).await;
+
+    let time = format!("{ELEMENT}/value/value = '12:45:00+02:00'");
+    let from_rare =
+        FROM_ANY_OBSERVATION.replace("OBSERVATION o", &format!("OBSERVATION o[{RARE}]"));
+    let pinned = format!("e/ehr_id/value = '{}' AND ", few.0);
+    let any = FROM_ANY_OBSERVATION;
+    let mut read = Vec::new();
+    for limit in [None, Some(50)] {
+        for (what, from, pin, ehrs, kept) in [
+            ("one EHR", any, "", vec![few], 3),
+            ("an EHR the query names", any, pinned.as_str(), vec![], 3),
+            ("a rare archetype", from_rare.as_str(), "", vec![], 2),
+        ] {
+            let made = |filter: &str| {
+                let aql = format!("SELECT c/uid/value {from} WHERE {pin}{filter}");
+                aql_sql_with(&aql, &Params::default(), ehrs.clone(), limit)
+            };
+            let found = answers(&pool, made(&time)).await;
+            assert_eq!(found.len(), kept, "{what}, {limit:?}: {found:?}");
+            let plain = answers(&pool, made(&format!("({time} OR {time})"))).await;
+            assert_eq!(found, plain, "{what}, {limit:?}");
+            read.push((what, limit, buffers(&pool, made(&time)).await));
+        }
+    }
+    assert!(
+        read.iter().all(|(_, _, buffers)| *buffers <= BUFFERS),
+        "over {BUFFERS} beside {TIMES} other times: {read:?}"
+    );
 }
 
 /// The lookup of Cadasto/FerroHEALTH-backlog#51 by its exact list,

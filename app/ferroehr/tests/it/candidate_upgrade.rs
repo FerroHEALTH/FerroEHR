@@ -111,6 +111,60 @@ async fn back_to_the_candidate(pool: &PgPool) {
     );
 }
 
+/// A commit names the outbox and the node table in one statement, and reaches the
+/// partition of the node rows last. So no migration holds that partition while it waits for
+/// the outbox: a commit under way beside it finishes, and the migration after it (#8510).
+#[tokio::test]
+async fn a_commit_under_way_finishes_beside_the_index_of_the_times() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    for (schema, first) in [("clinical", 40_i64), ("party", 37)] {
+        for statement in [
+            format!("DROP STATISTICS {schema}.st_node_hot_value_time"),
+            format!("DROP INDEX {schema}.idx_node_hot_value_time"),
+            format!(
+                "CREATE INDEX idx_event_outbox_committed ON {schema}.event_outbox (committed_at)"
+            ),
+            format!("DELETE FROM {schema}._sqlx_migrations WHERE version >= {first}"),
+        ] {
+            sqlx::query(sqlx::AssertSqlSafe(statement))
+                .execute(&pool)
+                .await
+                .expect("the store goes back to before the index");
+        }
+        let lock = |table: &str, how: &str| {
+            sqlx::AssertSqlSafe(format!(
+                "LOCK TABLE {schema}.{table} IN ROW EXCLUSIVE MODE {how}"
+            ))
+        };
+        let mut commit = pool.begin().await.expect("a commit begins");
+        sqlx::query(lock("event_outbox", ""))
+            .execute(&mut *commit)
+            .await
+            .expect("the commit holds the outbox");
+        let (migrated, ()) = tokio::join!(ferroehr::db::run_migrations(&pool), async {
+            testkit::lock_waits::queued(&pool, 1)
+                .await
+                .expect("a migration waits for the outbox");
+            sqlx::query(lock("node_hot", "NOWAIT"))
+                .execute(&mut *commit)
+                .await
+                .expect("the commit reaches the node rows");
+            commit.commit().await.expect("the commit ends");
+        });
+        migrated.expect("the migrations apply");
+        let indexes: Vec<String> = sqlx::query_scalar(
+            "SELECT indexname::text FROM pg_indexes WHERE schemaname = $1 \
+             AND indexname IN ('idx_event_outbox_committed', 'idx_node_hot_value_time')",
+        )
+        .bind(schema)
+        .fetch_all(&pool)
+        .await
+        .expect("the indexes read");
+        assert_eq!(indexes, ["idx_node_hot_value_time"], "{schema}");
+    }
+}
+
 #[tokio::test]
 async fn a_store_of_the_last_candidate_takes_the_later_migrations() {
     let (db, svc) = crate::fixtures::service().await;

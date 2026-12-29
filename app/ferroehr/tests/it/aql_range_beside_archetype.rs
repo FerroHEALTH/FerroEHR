@@ -239,12 +239,19 @@ fn a_look_is_taken_where_every_match_is_read() {
             String::new(),
             0,
         ),
-        // A text that may be a time enters by the times, so no look is needed.
+        // An equality of texts is no range.
         (
             kept,
             format!("{value} matches {{'10:30', 'x'}}"),
             String::new(),
             0,
+        ),
+        // Beside an archetype a text that may be a time is no entry, so the range may be.
+        (
+            kept,
+            format!("{over} AND {value} = '10:30'"),
+            String::new(),
+            1,
         ),
         (
             kept,

@@ -109,7 +109,7 @@ fn queries(filter: &str) -> [String; 2] {
 }
 
 /// The buffers a statement reads, its second run.
-async fn buffers(pool: &PgPool, prepared: PreparedQuery) -> f64 {
+pub(crate) async fn buffers(pool: &PgPool, prepared: PreparedQuery) -> f64 {
     explained(pool, &prepared.sql, prepared.values.clone()).await;
     let plan = explained(pool, &prepared.sql, prepared.values).await;
     ["/0/Plan/Shared Hit Blocks", "/0/Plan/Shared Read Blocks"]

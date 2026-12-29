@@ -542,3 +542,55 @@ async fn a_lift_and_a_prune_read_no_more_as_the_feed_grows() {
         .await
         .expect("no statement was evicted from the count");
 }
+
+/// Beside a reader far behind, a prune reads what may go and not the events that
+/// wait for the reader.
+#[tokio::test]
+async fn a_prune_beside_a_slow_reader_reads_none_of_its_backlog() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (svc, _) = granted_feed(&pool).await;
+    let system = Reader::new(CallerKind::System, None);
+    let ehr = crate::fixtures::create_ehr(&svc).await;
+    committed(&svc, &pool, ehr, "read").await;
+    read_and_acknowledge(&svc, &pool, &system).await;
+    sqlx::query("UPDATE clinical.event_outbox SET committed_at = now() - interval '30 days'")
+        .execute(&pool)
+        .await
+        .expect("what the reader has read is old");
+    sqlx::query(
+        "INSERT INTO clinical.event_outbox (ehr_id, envelope, committed_at) \
+         SELECT uuidv7(), jsonb_build_object('event', 'erase'), now() - interval '30 days' \
+           FROM generate_series(1, $1::bigint)",
+    )
+    .bind(OTHERS)
+    .execute(&pool)
+    .await
+    .expect("the backlog grows");
+    let window = Duration::from_hours(24);
+    assert!(
+        prune(&pool, window).await.expect("prune") > 0,
+        "what the reader has read goes"
+    );
+    sqlx::query("VACUUM ANALYZE clinical.event_outbox")
+        .execute(&pool)
+        .await
+        .expect("the statistics are those of the backlog");
+    sqlx::query("CREATE EXTENSION IF NOT EXISTS pg_stat_statements")
+        .execute(&pool)
+        .await
+        .expect("pg_stat_statements: the server loads it (shared_preload_libraries)");
+    let evicted = testkit::statements::statement_window(&pool)
+        .await
+        .expect("the server counts every statement");
+    assert_eq!(prune(&pool, window).await.expect("prune"), 0);
+    let (pages, calls) = pages_of(&pool, "%WITH pruned AS%").await;
+    assert!(calls > 0, "the prune ran");
+    assert!(
+        pages <= FEW_PAGES * calls,
+        "{calls} calls read {pages} pages beside a backlog of {OTHERS}, over {FEW_PAGES} each"
+    );
+    testkit::statements::assert_statements_kept(&pool, evicted)
+        .await
+        .expect("no statement was evicted from the count");
+}
