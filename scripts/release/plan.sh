@@ -18,6 +18,12 @@
 #       Prints the release tag before <tag> by version order, read from
 #       `git ls-remote` of origin: a pushed tag counts whether or not its
 #       release published, and ancestry plays no part.
+#   plan.sh definitions-tag <tag>
+#       Prints the release whose shipped definitions the notes of <tag> are
+#       compared with, nothing when no release before it recorded them. A
+#       pre-release follows the nearest tag below it, candidates included; a
+#       stable release follows the last stable one, or the nearest candidate
+#       where that one has no record.
 #   plan.sh published-tag <tag>
 #       Prints the newest stable release tag below <tag> whose GitHub release
 #       is published, skipping a pushed tag whose release never published,
@@ -42,7 +48,7 @@
 #   plan.sh support-end <YYYY-MM-DD>
 #       Prints the month the support period of a release of that date ends.
 #   plan.sh --self-test
-#       Proves prev-tag's and published-tag's ordering, the pre-release rule, the support
+#       Proves the ordering of prev-tag, published-tag and definitions-tag, the pre-release rule, the support
 #       statement and support-end's arithmetic offline.
 #
 # The milestone check reads the tracker through gh (GH_TOKEN in CI, the
@@ -59,7 +65,7 @@ readonly NOTES_SECTION_MAX=90000
 readonly NOTES_MAX=110000
 
 usage() {
-  echo "usage: plan.sh checks <tag> [--notes <file>] | prev-tag <tag> | published-tag <tag> | notes <tag> <file> | fragments <tag> | release-date <tag> | support-end <YYYY-MM-DD> | --self-test" >&2
+  echo "usage: plan.sh checks <tag> [--notes <file>] | prev-tag <tag> | definitions-tag <tag> | published-tag <tag> | notes <tag> <file> | fragments <tag> | release-date <tag> | support-end <YYYY-MM-DD> | --self-test" >&2
   exit 2
 }
 
@@ -89,6 +95,31 @@ prev_tag() {
     return 1
   }
   printf '%s\n' "$prev"
+}
+
+# order_before TAG: reads tag names on stdin and prints the release tag directly
+# below TAG, pre-releases included. `sort -V` puts v6.0.0 before v6.0.0-rc1 and
+# a `~` before the end of a name, so the suffix is written with one.
+order_before() {
+  local tag="$1"
+  { grep -E "$TAG_RE" || true; } | { cat; echo "$tag"; } | sed 's/-/~/' | sort -V |
+    sed 's/~/-/' | awk -v t="$tag" '$0==t{print p; exit} {p=$0}'
+}
+
+# definitions_tag TAG: the release the shipped definitions of TAG follow.
+definitions_tag() {
+  local tag="$1" tags stable="" prev
+  tags="$(git ls-remote --tags --refs origin 'v*' | sed 's#.*refs/tags/##')" || return 1
+  prerelease "${tag#v}" || stable="$(order_prev "$tag" <<<"$tags")"
+  for prev in "$stable" "$(order_before "$tag" <<<"$tags")"; do
+    [[ -n "$prev" ]] || continue
+    # A tag that cannot be fetched is a failure, and never one without a record.
+    fetch_tag "$prev" >&2 || return 1
+    if git cat-file -e "$prev:deploy/definitions/published.sha256" 2>/dev/null; then
+      printf '%s\n' "$prev"
+      return 0
+    fi
+  done
 }
 
 # keep_published PUBLISHED: reads tag names on stdin and keeps those PUBLISHED
@@ -411,9 +442,9 @@ check_change_control() {
 check_notes() {
   local prev changed
   notes "$TAG" "$NOTES"
-  prev="$(prev_tag "$TAG")"
-  fetch_tag "$prev"
-  changed="$(bash scripts/release/changed-definitions.sh section "$prev" "$TAG")"
+  prev="$(definitions_tag "$TAG")"
+  changed=""
+  [[ -z "$prev" ]] || changed="$(bash scripts/release/changed-definitions.sh section "$prev" "$TAG")"
   [[ -z "$changed" ]] || printf '\n%s\n' "$changed" >>"$NOTES"
   echo "Release notes for $VERSION:"
   cat "$NOTES"
@@ -443,8 +474,11 @@ check_notes_content() {
 # copy of it (#8658).
 check_notes_definitions() {
   local prev
-  prev="$(prev_tag "$TAG")"
-  fetch_tag "$prev"
+  prev="$(definitions_tag "$TAG")"
+  if [[ -z "$prev" ]]; then
+    echo "no release before $TAG recorded its definitions, so there is none to compare with"
+    return 0
+  fi
   bash scripts/release/changed-definitions.sh check "$NOTES" "$prev"
 }
 
@@ -643,6 +677,7 @@ self_test() {
   expect "an empty date" "$(support_end "" || echo "$refused")" "$refused"
   expect "a month out of range" "$(support_end 2026-13-01 || echo "$refused")" "$refused"
   expect "a day out of range" "$(support_end 2026-04-31 || echo "$refused")" "$refused"
+  definitions_self_test
   fragments_self_test
   notes_self_test
   bash scripts/perf/logging-record.sh --self-test >/dev/null || fails=$((fails + 1))
@@ -652,6 +687,38 @@ self_test() {
     exit 1
   fi
   echo "plan.sh self-test OK"
+}
+
+# definitions_self_test: over a stub repository that is its own origin, whose
+# releases from v6.0.0-rc2 on record their definitions, each tag follows the
+# release it should.
+definitions_self_test() {
+  local stub
+  stub="$(mktemp -d)"
+  stub_git() {
+    git -C "$stub" -c user.name=self-test -c user.email=self-test@example.org \
+      -c commit.gpgsign=false -c tag.gpgsign=false -c core.hooksPath=/dev/null "$@"
+  }
+  stub_git init -q -b main
+  stub_git remote add origin "$stub"
+  stub_git commit -q --allow-empty -m "no record"
+  stub_git tag v5.7.0
+  stub_git tag v6.0.0-rc1
+  mkdir -p "$stub/deploy/definitions"
+  echo "aaa  P.patient.v3.0.0.adls" >"$stub/deploy/definitions/published.sha256"
+  stub_git add deploy/definitions/published.sha256
+  stub_git commit -q -m "a record"
+  local tag
+  for tag in v6.0.0-rc2 v6.0.0-rc9 v6.0.0-rc19; do stub_git tag "$tag"; done
+  expect "the first candidate with a record follows none" "$(cd "$stub" && definitions_tag v6.0.0-rc2)" ""
+  expect "a candidate follows the candidate before it" "$(cd "$stub" && definitions_tag v6.0.0-rc20)" "v6.0.0-rc19"
+  expect "candidates order by number" "$(cd "$stub" && definitions_tag v6.0.0-rc10)" "v6.0.0-rc9"
+  expect "a stable release after one with no record follows its candidate" "$(cd "$stub" && definitions_tag v6.0.0)" "v6.0.0-rc19"
+  for tag in v6.0.0 v6.0.1-rc1 v6.0.1 v6.1.0-rc1; do stub_git tag "$tag"; done
+  expect "a patch follows the stable release" "$(cd "$stub" && definitions_tag v6.0.1)" "v6.0.0"
+  expect "the first candidate of a patch follows the stable release" "$(cd "$stub" && definitions_tag v6.0.1-rc1)" "v6.0.0"
+  expect "a minor release follows the last stable one" "$(cd "$stub" && definitions_tag v6.1.0)" "v6.0.1"
+  rm -rf "${stub:?}"
 }
 
 # notes_self_test: a section over NOTES_SECTION_MAX is summarised to its
@@ -778,6 +845,12 @@ main() {
     [[ "$#" -eq 2 ]] || usage
     valid_tag "$tag"
     prev_tag "$tag"
+    ;;
+  definitions-tag)
+    local tag="${2:-}"
+    [[ "$#" -eq 2 ]] || usage
+    valid_tag "$tag"
+    definitions_tag "$tag"
     ;;
   published-tag)
     local tag="${2:-}"
