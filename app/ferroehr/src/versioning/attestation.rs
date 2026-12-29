@@ -44,7 +44,9 @@ use crate::ids::{EhrId, VoId};
 use crate::storage::access_facts::refuses_version;
 use crate::storage::version_repo::stated::Stated;
 use crate::versioning::Kind;
-use crate::versioning::audit::{change_type, check_committer, dv_date_time};
+use crate::versioning::audit::{
+    OPENEHR, change_type, check_committer, dv_date_time, refuse_invalid,
+};
 use crate::versioning::change::Committed;
 use crate::versioning::change::precondition::Expected;
 use crate::versioning::coded::CHANGE_TYPE;
@@ -407,7 +409,8 @@ impl AttestationInput {
     /// present-but-empty `items` list (`ATTESTATION.Items_valid`) — RM common
     /// `UML/classes/org.openehr.rm.common.attestation.adoc` §Invariants —, an
     /// empty stated `system_id` (`AUDIT_DETAILS.System_id_valid`), or a
-    /// committer breaking its own `PARTY_PROXY` invariants.
+    /// committer, `reason`, `description`, `attested_view` or item breaking the
+    /// invariants of its own class ([`refuse_invalid`]).
     pub(crate) fn from_update(
         update: &openehr_its::rest::generated::common::UpdateAttestation,
     ) -> Result<Self, ServiceError> {
@@ -421,8 +424,18 @@ impl AttestationInput {
             ));
         }
         reason_valid(&update.reason)?;
+        refuse_invalid(&update.reason, "DV_TEXT", "ATTESTATION.reason")?;
+        if let Some(description) = &update.description {
+            refuse_invalid(description, "DV_TEXT", "ATTESTATION.description")?;
+        }
+        if let Some(view) = &update.attested_view {
+            refuse_invalid(view, "DV_MULTIMEDIA", "ATTESTATION.attested_view")?;
+        }
         if update.items.as_ref().is_some_and(Vec::is_empty) {
             return Err(items_valid_violation());
+        }
+        for item in update.items.iter().flatten() {
+            refuse_invalid(item, "DV_EHR_URI", "ATTESTATION.items")?;
         }
         // `UpdateAudit.yaml`: a supplied `system_id` "will be validated".
         if update.system_id.as_deref() == Some("") {
@@ -509,15 +522,29 @@ fn reason_code_valid(code: &str) -> Result<(), ServiceError> {
     ))
 }
 
-/// [`reason_code_valid`] for an already-typed `reason`; a plain `DV_TEXT`
-/// carries no `defining_code` and so cannot break the invariant.
+/// [`reason_code_valid`] for a `reason` a caller sends, whose code is then of the
+/// openEHR terminology as well; a plain `DV_TEXT` carries no `defining_code` and
+/// so cannot break the invariant.
 ///
 /// # Errors
-/// [`ServiceError::Unprocessable`] when the coded reason is out of group.
+/// [`ServiceError::Unprocessable`] when the coded reason is of another
+/// terminology or out of group.
 fn reason_valid(reason: &DvText) -> Result<(), ServiceError> {
     match reason {
         DvText::DvText(_) => Ok(()),
-        DvText::DvCodedText(coded) => reason_code_valid(&coded.defining_code.code_string),
+        DvText::DvCodedText(coded) => {
+            let terminology = coded.defining_code.terminology_id.name();
+            if terminology != OPENEHR {
+                return Err(ServiceError::content_invalid(
+                    Violation::new(format!(
+                        "is coded from {terminology:?}, and only the {OPENEHR} terminology codes it"
+                    ))
+                    .with_path("ATTESTATION.reason.defining_code")
+                    .with_invariant("ATTESTATION.Reason_valid"),
+                ));
+            }
+            reason_code_valid(&coded.defining_code.code_string)
+        }
     }
 }
 

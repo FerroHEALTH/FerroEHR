@@ -81,6 +81,10 @@ How to move a running deployment to a new release, and how long a release is sup
   The times grow with the number of versions, and your disks and data differ.
   Restore a backup into a copy of the database, start the new release against
   the copy, time it, and choose a quiet moment by what you find.
+- **The server reports ITS-REST `1.2.0` after v6.0.0-rc19.** `OPTIONS /`, the
+  status, the OpenAPI document and `_schema_version` of a query's result said
+  `1.1.0`. It is the development text, which openEHR has not released; no request
+  is answered differently. Change a client that compares the value with `1.1.0`.
 - **The latest version can be a branch from v6.0.0-rc18 on.** A composition, an
   `EHR_STATUS` or a directory that was received from another system and changed
   here is read as changed. The clinical migration `0028` and the party migration
@@ -130,6 +134,33 @@ How to move a running deployment to a new release, and how long a release is sup
   Move all replicas together. One of v6.0.0-rc18 keeps the code alone and serves
   the English word for a new commit too. With signing on it refuses to read a
   signed version that carries another text, since the signature covers that text.
+- **Some writes and queries that were taken are refused after v6.0.0-rc19.** Nothing stored
+  changes: every version reads, exports and imports as before. Check what your
+  applications send:
+  - a member of a CONTRIBUTION that updates a COMPOSITION and holds the `uid` of another
+    one. Send the `uid` you read, or none.
+  - a `change_type` or `lifecycle_state` with an empty text, and a `change_type` code
+    with spaces around it. Send the code and its text.
+  - an attestation whose `reason` or `description` is empty, whose coded `reason` is not
+    of the openEHR terminology, or whose `attested_view` or `items` breaks the rules of
+    its class. The answer names the rule: correct that part, or leave `description`,
+    `attested_view` or `items` out.
+  - an empty `description` in a commit audit. Leave it out.
+  - an empty `openehr-ehr-id` header, or `ehr_id` as a member of a query body. Give the
+    id in the header or as the query parameter. An `ehr_id` (or `$ehr_id`) in
+    `query_parameters` that the query does not read as `$ehr_id` is refused as well: send it
+    as the query parameter `ehr_id` or in the header. So is a cohort query that names one EHR.
+  - two `openehr-template-id` headers that name different templates, the older
+    `openEHR-TEMPLATE_ID` included.
+  - a `query_type` with a version that is no version, such as `AQL::`. Send `AQL` or `AQL::1`.
+  - a URL parameter that is not percent-encoded UTF-8, or that has a value and no name.
+  - an AQL comparison of a date-time with a day or an hour that does not exist, such as
+    `'2026-02-30'` or `'2026-06-01T24:30'`. It kept no row before. Send a day and a time that exist.
+  - a query parameter given twice in one body, as `x` and as `$x`. Send it once.
+
+  One answer changes with no refusal: `SUBSTRING` with a position below 1, and `SUBSTRING`
+  or `ROUND` with a fraction where AQL takes an Integer, answer `null`. Send an Integer, and
+  a position from 1.
 - **The way back over the view of the policy revisions.** The clinical migration `0036`
   adds the view `clinical_door.policy_revisions` and changes no row. To go back to the
   release before, restore the backup you took before the upgrade. Where `0036` is the only
@@ -542,7 +573,7 @@ Preview an upgrade against what you have installed with
 `helm diff`, or render the new chart version and read it:
 
 ```shell
-helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc19 \
+helm template ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr --version 45.0.0-rc20 \
   -n ferroehr -f my-values.yaml | less
 ```
 
@@ -596,7 +627,7 @@ name and an OID has to wait when that OID is not registered in time.
 
    ```shell
    helm upgrade ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
-     --version 45.0.0-rc19 -n ferroehr -f my-values.yaml \
+     --version 45.0.0-rc20 -n ferroehr -f my-values.yaml \
      --set bridge.replicaCount=1 \
      --set ferropix.image.digest=sha256:40c8835cac888e6f70ae731d96a3bd8e1a69ea546377a09e4101a4f0a14a4322
    ```

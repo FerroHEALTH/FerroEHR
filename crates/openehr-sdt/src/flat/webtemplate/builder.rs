@@ -19,9 +19,10 @@
               (#1694)"
 )]
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use indexmap::IndexMap;
+use openehr_base::language::{in_language, same_language};
 use openehr_its::opt14::types::{
     ArchetypeTerm, Assertion, CArchetypeRoot, CObject, CPrimitive, Cardinality,
     Constraintbindingset, ExprItem, Intervalofinteger, OperationalTemplate, OperatorKind,
@@ -50,7 +51,7 @@ struct Rubric {
 }
 
 /// Ontology: `archetype_id → language → code → rubric`.
-type Ontology = HashMap<String, HashMap<String, HashMap<String, Rubric>>>;
+type Ontology = HashMap<String, BTreeMap<String, HashMap<String, Rubric>>>;
 
 /// External term bindings per archetype, keyed by `archetype_id`: the archetype
 /// root's `term_bindings`. A node inherits its owning archetype root's bindings.
@@ -88,10 +89,10 @@ impl Ctx {
     fn rubric<'s>(&'s self, scope: Scope<'s>, lang: &str, code: &str) -> Option<&'s Rubric> {
         self.ontology
             .get(scope.archetype_id)
-            .and_then(|langs| langs.get(lang))
+            .and_then(|langs| in_language(langs, lang))
             .and_then(|codes| codes.get(code))
             .or_else(|| {
-                (lang == self.default_language)
+                same_language(lang, &self.default_language)
                     .then(|| scope.inline.get(code))
                     .flatten()
             })
@@ -1081,7 +1082,7 @@ fn collect_languages(opt: &OperationalTemplate, default_language: &str) -> Vec<S
     let mut langs = vec![default_language.to_owned()];
     let mut push = |flat: &openehr_its::opt14::types::FlatArchetypeOntology| {
         for set in &flat.term_definitions {
-            if !langs.contains(&set.language) {
+            if !langs.iter().any(|held| same_language(held, &set.language)) {
                 langs.push(set.language.clone());
             }
         }

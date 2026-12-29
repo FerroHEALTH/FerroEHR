@@ -114,11 +114,10 @@ pub(crate) fn change_type_code(token: &str) -> Option<String> {
 /// mismatch, not content validation — the same split the CONTRIBUTION path
 /// draws).
 fn merged_change_type(supplied: &str, operation: &str) -> Result<String, ServiceError> {
-    let token = supplied.trim();
-    if token.is_empty() || token == operation {
+    if supplied.is_empty() || supplied == operation {
         return Ok(operation.to_owned());
     }
-    let code = CHANGE_TYPE.member(token)?;
+    let code = CHANGE_TYPE.member(supplied)?;
     if matches!(
         code,
         change_type::SYNTHESIS
@@ -629,6 +628,9 @@ pub(crate) fn validate_system_id(system_id: &str) -> Result<(), ServiceError> {
 ///   audit committer is stored verbatim, so it is checked here.
 pub(crate) fn validate_commit_audit(audit: &mut AuditInput) -> Result<(), ServiceError> {
     validate_system_id(&audit.system_id)?;
+    if let Some(description) = &audit.description {
+        refuse_invalid(description, "DV_TEXT", "AUDIT_DETAILS.description")?;
+    }
     audit.committer = check_committer(&audit.committer)?;
     Ok(())
 }
@@ -653,34 +655,29 @@ pub(crate) fn check_committer(committer: &PartyProxy) -> Result<PartyProxy, Serv
 /// (`…org.openehr.rm.common.party_related.adoc` §Invariants), and the
 /// structural conformance of the concrete `PARTY_PROXY` subtype.
 ///
-/// The typed committer goes through
-/// [`openehr_rm::v1_2::validate::tree::validate_node`] (#6038) and what it
-/// holds through [`openehr_rm::v1_2::validate::tree::validate_below`] (#6044),
-/// each violation under its path from the committer. A commit audit is written
-/// to its own row and never walked by the content pass, so without this call
-/// the committer would reach storage unvalidated.
-///
 /// # Errors
 /// [`ServiceError::Unprocessable`] carrying the dispatcher's violations.
 pub(crate) fn validate_committer(committer: &PartyProxy) -> Result<(), ServiceError> {
-    let violations = rm_violations(committer);
-    if violations.is_empty() {
-        return Ok(());
-    }
-    // The dispatcher's own `InvariantViolation`s travel on as DATA — the
-    // service never flattens them into a sentence here.
-    Err(ServiceError::content_invalid(
-        Violation::new("is not a valid PARTY_PROXY")
-            .with_path("AUDIT_DETAILS.committer")
-            .with_causes(violations),
-    ))
+    refuse_invalid(committer, "PARTY_PROXY", "AUDIT_DETAILS.committer")
 }
 
-/// What `value` and everything it holds break of the RM's own invariants, each
-/// under its path from `value`.
-pub(crate) fn rm_violations<T: openehr_rm::v1_2::validate::tree::Walk + ?Sized>(
+/// Refuses an attribute of a commit audit, `value` at `path`, that breaks an
+/// invariant of its class `rm_type` or of what it holds.
+///
+/// The typed value goes through
+/// [`openehr_rm::v1_2::validate::tree::validate_node`] (#6038) and what it
+/// holds through [`openehr_rm::v1_2::validate::tree::validate_below`] (#6044),
+/// each violation under its path from `value`. A commit audit is written
+/// to its own row and never walked by the content pass, so without this call
+/// the attribute would reach storage unvalidated.
+///
+/// # Errors
+/// [`ServiceError::Unprocessable`] carrying the dispatcher's violations.
+pub(crate) fn refuse_invalid<T: openehr_rm::v1_2::validate::tree::Walk>(
     value: &T,
-) -> Vec<openehr_base::validate::InvariantViolation> {
+    rm_type: &str,
+    path: &'static str,
+) -> Result<(), ServiceError> {
     let mut violations = openehr_rm::v1_2::validate::tree::validate_node(value);
     violations.extend(
         openehr_rm::v1_2::validate::tree::validate_below(value)
@@ -692,7 +689,16 @@ pub(crate) fn rm_violations<T: openehr_rm::v1_2::validate::tree::Walk + ?Sized>(
                 )
             }),
     );
-    violations
+    if violations.is_empty() {
+        return Ok(());
+    }
+    // The dispatcher's own `InvariantViolation`s travel on as DATA — the
+    // service never flattens them into a sentence here.
+    Err(ServiceError::content_invalid(
+        Violation::new(format!("is not a valid {rm_type}"))
+            .with_path(path)
+            .with_causes(violations),
+    ))
 }
 
 /// The `UPDATE_AUDIT`-declared attributes of a commit audit, whichever

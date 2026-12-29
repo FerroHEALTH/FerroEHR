@@ -363,12 +363,16 @@ mod tests {
 
     /// The default `EHR_STATUS`, as the canonical value these validators read.
     fn initial_ehr_status() -> Value {
-        openehr_its::json::to_canonical_value(&crate::service::ehr::service::initial_ehr_status())
+        openehr_its::json::to_canonical_value(&crate::service::ehr::service::initial_ehr_status(
+            openehr_rm::Generation::default(),
+        ))
     }
 
     /// The default `EHR_ACCESS`, as the canonical value these validators read.
     fn initial_ehr_access() -> Value {
-        openehr_its::json::to_canonical_value(&crate::service::ehr::access::initial_ehr_access())
+        openehr_its::json::to_canonical_value(&crate::service::ehr::access::initial_ehr_access(
+            openehr_rm::Generation::default(),
+        ))
     }
 
     /// `EHR_STATUS.other_details` must be a concrete `ITEM_STRUCTURE`

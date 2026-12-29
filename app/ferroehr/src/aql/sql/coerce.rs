@@ -15,7 +15,7 @@ use crate::aql::ir::Coercion;
 use super::ValueMode;
 use super::class::{self, Stored, TemporalKinds, moment};
 use super::expr::{as_text, call, cast};
-use super::partner::temporal_kinds;
+use super::instants::names_moment;
 
 /// Apply the value coercion to a jsonb extraction base (QUERY master03
 /// §Comparison operators; `DV_ORDERED` ordered-magnitude via `ext.openehr_magnitude`).
@@ -96,9 +96,9 @@ pub(super) fn written(extreme: Expr) -> Expr {
 ///
 /// A temporal bound routes through the same total `ext.openehr_timestamp` the
 /// leaf side uses (floor completion for reduced precision), after a plan-time
-/// shape check: a bound that is no ISO-8601 date/time at all is the CALLER's
-/// defect and refuses as a typed error — never a silent empty result and
-/// never a driver error surfacing as a 500.
+/// check: a bound that is no ISO-8601 date, time or date-time, or that names a
+/// day the calendar lacks, is the CALLER's defect and refuses as a typed error,
+/// never a silent empty result and never a driver error surfacing as a 500.
 ///
 /// # Errors
 /// [`SqlError::UncoercibleTemporal`] when a temporal bound is not a string
@@ -132,7 +132,7 @@ pub(super) fn coerce_rhs(value: sea_query::Value, coercion: Coercion) -> Result<
             // NOTE: QUERY master03 §Dates and Times reads a date/time as a string literal and
             // §Literals, §Comparison operators give `NULL` no comparison meaning (presence is
             // §EXISTS), so only an ISO 8601 string bounds a temporal comparison.
-            if !matches!(&value, sea_query::Value::String(Some(s)) if temporal_kinds(s).is_some()) {
+            if !matches!(&value, sea_query::Value::String(Some(s)) if names_moment(s)) {
                 return Err(SqlError::UncoercibleTemporal.into());
             }
             moment(TemporalKinds::Date, cast(Expr::val(value), "text"))

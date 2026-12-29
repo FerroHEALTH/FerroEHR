@@ -130,6 +130,7 @@ fn run_integrity_checks(
     annotations::check_annotations(v, issues);
     annotations::check_rm_overlay(v, issues);
     identification::check_resource_description_languages(v, issues); // VRDLA
+    identification::check_language_keys(v, issues); // VOKU (language tags)
     if let Some((src, text)) = source {
         source_level::check_object_key_unique(src, issues); // VOKU (source-level)
         source_level::check_rule_paths(v, src, text, issues); // VRRLP (raw rules text)

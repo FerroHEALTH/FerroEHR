@@ -63,7 +63,7 @@ FLAT + STRUCTURED data instances and the Web Template model. This is the ITS-RES
   `flat::instance::Instance` (typed RM, or the canonical-JSON value a
   `553|incomplete|` commit keeps), so a commit and a read take no
   canonical-JSON hop; the canonical-JSON entry points of `flat::convert` are
-  the unchecked projections of the same conversions (#6003). `openehr_sdt::SPEC_VERSION` is the ITS-REST release (1.1.0) the
+  the unchecked projections of the same conversions (#6003). `openehr_sdt::SPEC_VERSION` is the ITS-REST version (1.2.0) the
   Simplified Formats specification belongs to; no
   separate pin.
 

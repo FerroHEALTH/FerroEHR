@@ -40,7 +40,7 @@ use crate::system_log::event::{
 };
 
 use super::budget::{apply_result_ceiling, compose_paging};
-use super::execute::{Failure, accessed_content};
+use super::execute::{Failure, accessed_content, refuse_unread_ehr_id};
 use super::result_set::{result_set_json, substitute_params};
 
 /// The two halves of a joined query, lowered.
@@ -108,6 +108,10 @@ impl FerroEhrService {
                 QueryDomain::Clinical,
             )?,
         };
+        refuse_unread_ehr_id(
+            &[&halves.party.params, &halves.clinical.params],
+            job.request,
+        )?;
         self.within_budget(self.run_joined(job, &halves, (bounds.limit, offset)))
             .await?
     }

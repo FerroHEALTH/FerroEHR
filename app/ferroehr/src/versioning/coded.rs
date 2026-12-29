@@ -21,7 +21,7 @@ use serde_json::Value;
 
 use crate::error::{ServiceError, Violation};
 use crate::storage::version_repo::stated::Stated;
-use crate::versioning::audit::{OPENEHR, openehr_coded_text, rm_violations};
+use crate::versioning::audit::{OPENEHR, openehr_coded_text, refuse_invalid};
 
 /// The languages the openEHR terminology is published in.
 const LANGUAGES: [&str; 5] = ["en", "es", "ja", "pt", "zh"];
@@ -56,7 +56,7 @@ impl Coded {
     ///
     /// # Errors
     /// [`ServiceError::Unprocessable`] for a code of another terminology, one whose
-    /// text cannot stand beside it ([`Self::contradiction`]), one with a character no
+    /// text is empty or cannot stand beside it ([`Self::contradiction`]), one with a character no
     /// version can hold ([`unwritable`]), one with an attribute
     /// that breaks its own invariant (RM `data_types` `DV_TEXT.Language_valid`,
     /// `Encoding_valid`, `Mappings_valid`, `Formatting_valid`), and the refusal of
@@ -68,6 +68,11 @@ impl Coded {
                 "is coded from {terminology:?}, and only the {OPENEHR} terminology codes it"
             )));
         }
+        if stated.value.is_empty() {
+            return Err(
+                self.refusal("has an empty value, which breaks DV_TEXT.Valid_value".to_owned())
+            );
+        }
         let code = self.member(&stated.defining_code.code_string)?;
         match self.contradiction(code, &stated.value) {
             Some(why) => Err(self.refusal(why)),
@@ -75,15 +80,8 @@ impl Coded {
                 if let Some(why) = unwritable(stated) {
                     return Err(self.refusal(why));
                 }
-                let causes = rm_violations(stated);
-                if causes.is_empty() {
-                    return Ok(code);
-                }
-                Err(ServiceError::content_invalid(
-                    Violation::new("is not a valid DV_CODED_TEXT")
-                        .with_path(self.path)
-                        .with_causes(causes),
-                ))
+                refuse_invalid(stated, "DV_CODED_TEXT", self.path)?;
+                Ok(code)
             }
             None => Ok(code),
         }
@@ -437,6 +435,13 @@ mod tests {
             };
             let read = Stated::of_columns(text.clone(), whole.as_deref()).expect("it reads");
             assert_eq!(read, Some(kept));
+        }
+    }
+
+    #[test]
+    fn an_empty_text_beside_a_code_is_refused() {
+        for (coded, code) in [(CHANGE_TYPE, "249"), (LIFECYCLE_STATE, "532")] {
+            assert!(refused(coded, &openehr_coded_text(code, String::new())));
         }
     }
 

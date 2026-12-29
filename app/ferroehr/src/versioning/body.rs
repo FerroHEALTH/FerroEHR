@@ -216,6 +216,15 @@ impl Body {
         }
     }
 
+    /// The root `uid` a COMPOSITION body states.
+    pub(crate) fn composition_uid(&self) -> Option<&str> {
+        match self {
+            Body::Composition(rm) => rm.uid.as_ref().map(UidBasedId::value),
+            Body::Canonical(view) => view.pointer("/uid/value").and_then(Value::as_str),
+            _ => None,
+        }
+    }
+
     /// The code string of a COMPOSITION's `category`.
     pub(crate) fn category_code(&self) -> Option<&str> {
         match self {

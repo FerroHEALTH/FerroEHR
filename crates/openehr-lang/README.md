@@ -82,6 +82,6 @@ Versions up to 0.14.1 were published under Apache-2.0 and keep it.
 ## Part of FerroEHR
 
 This crate is the meta-model layer of [FerroEHR](https://github.com/FerroHEALTH/FerroEHR), a pure-Rust,
-openEHR-spec-conformant Clinical Data Repository (ITS-REST 1.1.0 + AQL 1.1 on
+openEHR-spec-conformant Clinical Data Repository (ITS-REST 1.2.0 + AQL 1.2 on
 PostgreSQL 18). The crates are usable standalone; FerroEHR is the reference
 consumer.

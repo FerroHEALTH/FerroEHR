@@ -1438,8 +1438,8 @@ async fn the_document_declares_its_own_identity() {
     let external = doc["externalDocs"]["url"].as_str().unwrap_or_default();
     assert!(
         external.contains("specifications.openehr.org")
-            && external.contains("ITS-REST/Release-1.1.0"),
-        "externalDocs must point at the implemented released ITS-REST spec; has: {external}"
+            && external.contains("ITS-REST/development"),
+        "externalDocs must point at the implemented ITS-REST spec; has: {external}"
     );
 
     let declared: std::collections::BTreeSet<String> =

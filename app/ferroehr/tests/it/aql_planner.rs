@@ -2385,25 +2385,28 @@ fn like_and_matches_lower_existentially_on_anchored_leaves() {
     );
 }
 
-/// The stable-profile AQL gate: refusal machinery + the no-false-positive
-/// property.
+/// The stable-profile AQL gate: an attribute RM 1.2.0 adds is refused by the
+/// profile's name, and planning refuses nothing else the development profile
+/// takes.
 ///
-/// The ENTIRE RM 1.1.0 → 1.2.0 model delta is `EHR.tags` (verified first-hand
-/// against the vendored BMMs, 2026-08-05: no 1.2.0-only classes, one
-/// 1.2.0-only attribute), and `EHR` paths resolve through the fixed
-/// [`EhrField`] set that does not include `tags` — so no CURRENTLY-plannable
-/// query diverges between the profiles. The gate is the safety net that
-/// makes that stay true by construction when the envelope grows: it is
-/// pinned here at the membership level, plus the property that stable
-/// planning refuses nothing development accepts today.
+/// `EHR.tags` and `EVALUATION.time_asserted` (SPECRM-121) are the attributes
+/// content or an EHR gains; the first is no path of an `EHR` a query reads
+/// (the fixed [`EhrField`] set).
 #[test]
 fn stable_profile_gate_matches_the_released_model() {
     use ferroehr::config::profile::SpecProfile;
 
-    // The one model-level delta, straight from the generated v1_1 model:
-    // EHR.tags exists in 1.2.0, not in 1.1.0.
-    assert!(openehr_rm::v1_2::model::attribute("EHR", "tags").is_some());
-    assert!(openehr_rm::v1_1::model::attribute("EHR", "tags").is_none());
+    for (class, attribute) in [("EHR", "tags"), ("EVALUATION", "time_asserted")] {
+        assert!(openehr_rm::v1_2::model::attribute(class, attribute).is_some());
+        assert!(openehr_rm::v1_1::model::attribute(class, attribute).is_none());
+    }
+    let added = "SELECT v/time_asserted/value FROM EHR e CONTAINS EVALUATION v";
+    let ast = parse_str(added).expect("parses");
+    assert!(plan(&ast, &Params::default(), SpecProfile::Development).is_ok());
+    let refused = plan(&ast, &Params::default(), SpecProfile::Stable)
+        .expect_err("RM 1.1.0 has no EVALUATION.time_asserted")
+        .to_string();
+    assert!(refused.contains("time_asserted"), "{refused}");
 
     // No false positives: every query in this suite's envelope plans the
     // same under both profiles.

@@ -374,3 +374,70 @@ async fn a_draft_that_only_lacks_a_value_is_served_under_the_stable_profile() {
         }
     }
 }
+
+/// RM common `archetyped.adoc`: `rm_version` is the "version of the openEHR
+/// reference model used to create this object". What the server creates, or
+/// builds from a template that names no release, states the release of its
+/// profile.
+#[tokio::test]
+async fn what_the_server_creates_states_the_release_of_its_profile() {
+    const TEMPLATE: &str = "minimal_evaluation.en.v1";
+    let flat = "application/openehr.wt.flat+json";
+    for (profile, release) in [
+        (SpecProfile::Stable, "1.1.0"),
+        (SpecProfile::Development, "1.2.0"),
+    ] {
+        let db = common::test_db().await;
+        let app = common::router_for_profile(profile, &db.pool()).await;
+        let ehr = common::create_ehr(&app).await;
+        let release_of = |body: &str| {
+            let body: Value = serde_json::from_str(body).expect("a JSON document");
+            body["archetype_details"]["rm_version"].clone()
+        };
+        let status_of = common::req("GET", format!("{BASE}/ehr/{ehr}/ehr_status")).build();
+        let (status, said) = send_body(&app, status_of).await;
+        assert_eq!(status, StatusCode::OK, "{said}");
+        assert_eq!(release_of(&said), release, "the EHR_STATUS of a new EHR");
+        let member: Vec<u8> = sqlx::query_scalar(
+            "SELECT body FROM version WHERE kind = 'EHR_ACCESS' AND ehr_id = $1::uuid",
+        )
+        .bind(&ehr)
+        .fetch_one(&db.pool())
+        .await
+        .expect("the EHR_ACCESS of the EHR reads");
+        let access = ferroehr::storage::gzip::inflate(&member).expect("the body inflates");
+        let access = String::from_utf8(access).expect("the body is text");
+        assert_eq!(release_of(&access), release, "the EHR_ACCESS of a new EHR");
+
+        let templates = format!("{BASE}/definition/template/adl1.4");
+        let upload = common::req("POST", &templates)
+            .header(header::CONTENT_TYPE, "application/xml")
+            .body(include_str!(
+                "../../../../corpus/fixtures/service/knowledge/opt/minimal_evaluation.opt"
+            ));
+        let (status, said) = send_body(&app, upload.build()).await;
+        assert_eq!(status, StatusCode::CREATED, "{said}");
+        let example = |media_type: &str| {
+            common::req("GET", format!("{templates}/{TEMPLATE}/example"))
+                .accept(media_type)
+                .build()
+        };
+        let (status, said) = send_body(&app, example("application/json")).await;
+        assert_eq!(status, StatusCode::OK, "{said}");
+        assert_eq!(release_of(&said), release, "the example of a template");
+
+        let (status, document) = send_body(&app, example(flat)).await;
+        assert_eq!(status, StatusCode::OK, "{document}");
+        let post = common::req("POST", format!("{BASE}/ehr/{ehr}/composition"))
+            .header(header::CONTENT_TYPE, flat)
+            .header("openehr-template-id", TEMPLATE)
+            .body(document);
+        let (status, headers, said) = common::send(&app, post.build()).await;
+        assert_eq!(status, StatusCode::CREATED, "{said}");
+        let uid = common::etag_uid(&headers);
+        let read = common::req("GET", format!("{BASE}/ehr/{ehr}/composition/{uid}")).build();
+        let (status, said) = send_body(&app, read).await;
+        assert_eq!(status, StatusCode::OK, "{said}");
+        assert_eq!(release_of(&said), release, "a COMPOSITION from FLAT");
+    }
+}
