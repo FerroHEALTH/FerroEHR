@@ -113,8 +113,8 @@ async fn an_erased_ehr_does_not_come_back_without_its_access_record() {
     for statement in [
         "CREATE FUNCTION audit.refused() RETURNS trigger LANGUAGE plpgsql AS \
          'BEGIN RAISE EXCEPTION ''no room for the record''; END'",
-        "CREATE TRIGGER refused BEFORE INSERT ON audit.audit_event FOR EACH ROW \
-         EXECUTE FUNCTION audit.refused()",
+        "CREATE TRIGGER refused BEFORE INSERT ON audit.access_log_entry \
+         FOR EACH ROW EXECUTE FUNCTION audit.refused()",
     ] {
         sqlx::query(statement)
             .execute(&pool)
@@ -128,7 +128,11 @@ async fn an_erased_ehr_does_not_come_back_without_its_access_record() {
         .await
         .expect("the EHR");
     assert!(!back, "the EHR is back without its record: {loaded:?}");
-    loaded.expect_err("the load stops");
+    let refused = loaded.expect_err("the load stops");
+    assert!(
+        matches!(refused, ferroehr::error::ServiceError::Unrecorded(_)),
+        "{refused:?}"
+    );
     drained(svc, trail).await;
     std::fs::remove_dir_all(&dir).expect("the archive is removed");
 }
