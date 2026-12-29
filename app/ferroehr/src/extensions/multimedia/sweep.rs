@@ -17,7 +17,7 @@
 //! by the sweep and after an erasure (#8703).
 
 use std::collections::BTreeSet;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ferroehr_ext::multimedia::blob::{BlobError, BlobKey, BlobStore, older_than};
 use sqlx::PgPool;
@@ -30,6 +30,10 @@ use crate::storage::{blob_ref, erasure};
 /// How many URIs one reference query asks about.
 const REFERENCE_BATCH: usize = 1000;
 
+/// How old a note may be when the store is asked to delete: a request and its retries
+/// then end within the ten minutes the note holds (#8703).
+const NOTE_FRESH: Duration = Duration::from_mins(5);
+
 /// Why a sweep stopped.
 #[derive(Debug, thiserror::Error)]
 pub enum SweepError {
@@ -40,6 +44,10 @@ pub enum SweepError {
     /// information.
     #[error("the blob references could not be read; nothing was deleted")]
     References(#[from] StorageError),
+    /// The domains took so long to answer that a note may stop holding before the
+    /// delete has ended, so the blob is kept for a later sweep.
+    #[error("the blob was kept: its references took too long to read")]
+    Late,
 }
 
 /// What a sweep found and, when it ran, deleted.
@@ -69,14 +77,15 @@ pub struct SweepReport {
 /// that names it either stands already, and the blob is kept, or is refused.
 ///
 /// # Errors
-/// [`SweepError`] when a domain cannot be asked or the store fails; a delete whose
-/// end is unknown leaves the notes, which hold for ten minutes.
+/// [`SweepError`] when a domain cannot be asked or not in time, or the store fails; a
+/// delete whose end is unknown leaves the notes, which hold for ten minutes.
 pub async fn delete_unreferenced(
     store: &BlobStore,
     (clinical, party): (&PgPool, &PgPool),
     key: &BlobKey,
 ) -> Result<bool, SweepError> {
     let uri = store.uri_for(key);
+    let started = Instant::now();
     let Some(noted) = blob_ref::collect(clinical, &uri).await? else {
         return Ok(false);
     };
@@ -84,6 +93,9 @@ pub async fn delete_unreferenced(
         blob_ref::uploaded(clinical, &[noted]).await?;
         return Ok(false);
     };
+    if started.elapsed() > NOTE_FRESH {
+        return Err(SweepError::Late);
+    }
     store.delete(key).await?;
     blob_ref::gone(clinical, noted).await?;
     blob_ref::gone(party, noted_in_party).await?;

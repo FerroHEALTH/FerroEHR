@@ -758,6 +758,33 @@ async fn a_photo_a_commit_named_first_outlives_the_erasure_of_its_other_owner() 
     );
 }
 
+/// The note on a deleted photo goes after a day in both domains, and a younger one stays.
+#[tokio::test]
+async fn the_note_on_a_deleted_photo_goes_after_a_day() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
+    for domain in ["clinical", "party"] {
+        let notes = format!(
+            "INSERT INTO {domain}.blob_collected (uri, at, gone) VALUES \
+             ('s3://b/old', now() - interval '25 hours', true), \
+             ('s3://b/young', now() - interval '23 hours', true)"
+        );
+        sqlx::query(sqlx::AssertSqlSafe(notes))
+            .execute(&pool)
+            .await
+            .expect("two notes");
+    }
+    assert_eq!(2, svc.expire_collected_blobs().await.expect("the expiry"));
+    let left: Vec<String> = sqlx::query_scalar(
+        "SELECT uri FROM clinical.blob_collected UNION ALL SELECT uri FROM party.blob_collected",
+    )
+    .fetch_all(&pool)
+    .await
+    .expect("the notes left");
+    assert_eq!(left, ["s3://b/young", "s3://b/young"]);
+}
+
 /// #5957: the sweep deletes a blob no version references once it is older than
 /// the grace period, and keeps every blob `blob_ref` names in either domain and
 /// every blob still inside the grace period, which is what a commit in flight

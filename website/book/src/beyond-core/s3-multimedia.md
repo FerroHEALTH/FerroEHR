@@ -73,8 +73,9 @@ of one of them deletes it while a commit for the other is under way, that commit
 is refused with `503` and nothing of it is stored. Send the request again with
 the content in it: the blob is uploaded again and the version is stored with it.
 A commit that ended first keeps the blob. The server keeps the digest of a
-deleted blob for this, in the table `blob_collected`, and removes the ones older
-than a day at the next deletion.
+deleted blob for this, in the table `blob_collected`, and removes it after a
+day. A server that stops in the middle of such a deletion can leave the blob refused for
+ten minutes: until then every commit that names it gets the `503`.
 
 ## Blobs nothing references
 

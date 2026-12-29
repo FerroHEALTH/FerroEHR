@@ -22,18 +22,33 @@
 )]
 
 use serde_json::Value;
-#[cfg(feature = "multimedia")]
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
-#[cfg(feature = "multimedia")]
 use crate::storage::blob_ref;
 use crate::versioning::Kind;
 use crate::versioning::body::Body;
 use crate::versioning::change::Change;
 
 impl FerroEhrService {
+    /// Removes, in both domains, the notes on deleted blobs that are older than a day
+    /// (GDPR Art. 5(1)(e)), and answers how many (#8703).
+    ///
+    /// # Errors
+    /// [`ServiceError::Storage`] when a domain cannot be written.
+    pub async fn expire_collected_blobs(&self) -> Result<u64, ServiceError> {
+        let clinical = blob_ref::expire(&self.pool).await?;
+        Ok(clinical + blob_ref::expire(&self.demographic_pool).await?)
+    }
+
+    /// Runs [`Self::expire_collected_blobs`] at once and then every `every`, whether or
+    /// not this server still externalizes.
+    pub fn spawn_collected_blob_expiry(self: &Arc<Self>, every: Duration) {
+        tokio::spawn(expiry(Arc::clone(self), every));
+    }
+
     /// A reader that spools the large multimedia data of a canonical JSON
     /// COMPOSITION body of `content_length` bytes as it streams in, for the
     /// commit's externalization to take (#5955); `None` without a multimedia
@@ -296,6 +311,26 @@ impl FerroEhrService {
     )]
     pub async fn expand_multimedia(&self, body: Value) -> Result<Value, ServiceError> {
         Ok(body)
+    }
+}
+
+/// The detached loop behind [`FerroEhrService::spawn_collected_blob_expiry`].
+#[expect(
+    clippy::infinite_loop,
+    reason = "a detached background task with no shutdown channel; it ends when the \
+              runtime drops it, and `-> !` cannot be spawned on stable"
+)]
+async fn expiry(service: Arc<FerroEhrService>, every: Duration) {
+    let mut ticks = tokio::time::interval(every);
+    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        ticks.tick().await;
+        if let Err(error) = service.expire_collected_blobs().await {
+            tracing::warn!(
+                error = %crate::error::ErrorChain::new(&error),
+                "removing the notes on deleted images failed; retried next tick"
+            );
+        }
     }
 }
 

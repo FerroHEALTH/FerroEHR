@@ -111,6 +111,20 @@ pub async fn gone(pool: &PgPool, note: Uuid) -> Result<(), StorageError> {
     Ok(())
 }
 
+/// Removes the notes older than a day, and answers how many: a note names the digest
+/// of an erased person's image, and no commit under way is that old.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn expire(pool: &PgPool) -> Result<u64, StorageError> {
+    Ok(
+        sqlx::query("DELETE FROM blob_collected WHERE at < clock_timestamp() - interval '1 day'")
+            .execute(&mut *acquire(pool).await?)
+            .await?
+            .rows_affected(),
+    )
+}
+
 /// Insert one `blob_ref` row per index of the three aligned columns, with no
 /// statement when they are empty.
 async fn insert(

@@ -18,9 +18,12 @@ use ferroehr_ext::multimedia::MultimediaEngine;
 use ferroehr_ext::multimedia::blob::BlobStore;
 use http::{StatusCode, header};
 use serde_json::{Value, json};
+use tracing::Instrument as _;
+use tracing_subscriber::layer::SubscriberExt as _;
 
 use crate::common;
 use crate::common::BASE;
+use crate::statement_budget::{REQUEST_SPAN, RoundTrips};
 
 /// The template whose ACTION holds an ELEMENT that admits `application/pdf`.
 const TEMPLATE_ID: &str = "obs_act.en.v1";
@@ -209,6 +212,9 @@ async fn a_body_the_decode_refuses_is_refused_as_without_offload() {
 
 #[tokio::test]
 async fn data_the_spool_gives_back_or_a_uri_keeps_is_stored_as_without_offload() {
+    let round_trips = RoundTrips::default();
+    let _counting =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(round_trips.clone()));
     let (_db, app, inline, _engine, ehr_id) = routers().await;
     let text = STANDARD.encode(raw(THRESHOLD * 2));
     let mut referenced = media(&text);
@@ -289,4 +295,36 @@ async fn a_party_write_that_cannot_be_read_back_is_answered_as_stored() {
     let (status, _, said) = common::send(&offloading, update(&damaged)).await;
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{said}");
     assert_eq!(versions().await, before, "nothing is stored");
+}
+
+/// A commit with a large medium sends two statements more than the same commit kept
+/// inline, whatever the number of media: the notes on deleted blobs, read before the
+/// upload (#8703), and the index of what the version references.
+#[tokio::test]
+async fn a_commit_with_a_large_medium_sends_two_statements_more() {
+    let round_trips = RoundTrips::default();
+    let _counting =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(round_trips.clone()));
+    let (_db, app, inline, _engine, ehr_id) = routers().await;
+    let text = STANDARD.encode(raw(THRESHOLD * 2));
+    let sent = composition_with(&app, &media(&text)).await.to_string();
+    for router in [&app, &inline] {
+        let (status, _, body) = commit(router, &ehr_id, &sent).await;
+        assert_eq!(status, StatusCode::CREATED, "the first commit: {body}");
+    }
+
+    let mut counts = Vec::new();
+    for router in [&app, &inline] {
+        let before = round_trips.sent();
+        let (status, _, body) = commit(router, &ehr_id, &sent)
+            .instrument(tracing::info_span!(REQUEST_SPAN))
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "commit: {body}");
+        counts.push(round_trips.sent() - before);
+    }
+    let [offloaded, kept] = counts[..] else {
+        panic!("two commits: {counts:?}");
+    };
+    assert!(kept > 0, "the statements are counted");
+    assert_eq!(offloaded, kept + 2, "offloaded {offloaded}, inline {kept}");
 }

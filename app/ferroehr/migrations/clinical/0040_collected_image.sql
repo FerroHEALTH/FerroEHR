@@ -12,8 +12,8 @@
 -- stands. An upload that began after the image was gone lifts the note.
 --
 -- The object store is never waited for under the lock. A note whose deletion has
--- no known end holds for ten minutes, longer than a request to the store takes,
--- and none is kept for more than a day: the digest is of an erased person's
+-- no known end holds for ten minutes, longer than a request to the store takes.
+-- The server removes each note after a day: the digest is of an erased person's
 -- image (GDPR Art. 5(1)(e)). No openEHR spec governs where an image is kept:
 -- our own design.
 --
@@ -28,7 +28,7 @@ CREATE TABLE blob_collected (
     gone boolean NOT NULL DEFAULT false,
     CONSTRAINT pk_blob_collected PRIMARY KEY (uri)
 );
-COMMENT ON TABLE blob_collected IS 'The externalized images the collector takes out of the object store, by URI, for a day at most: no version may name one until it is uploaded again. Our own design (#8703).';
+COMMENT ON TABLE blob_collected IS 'The externalized images the collector takes out of the object store, by URI, removed after a day: no version may name one until it is uploaded again. Our own design (#8703).';
 
 -- VOLATILE, so each statement of the body reads what was committed before the
 -- lock was granted (PostgreSQL 18, "Function Volatility Categories").
@@ -40,7 +40,6 @@ DECLARE
     note uuid;
 BEGIN
     PERFORM pg_advisory_xact_lock(hashtext('clinical.blob_ref'), hashtext(named));
-    DELETE FROM blob_collected WHERE at < clock_timestamp() - interval '1 day';
     IF EXISTS (SELECT FROM blob_ref r WHERE r.uri = named)
        OR EXISTS (SELECT FROM blob_collected c WHERE c.uri = named AND NOT c.gone
                      AND c.at > clock_timestamp() - interval '10 minutes') THEN
