@@ -58,7 +58,8 @@ pub async fn ehr_commit_audit_ids(
 /// removes, each version's rows by their primary key, and the events withheld from
 /// a feed reader by their EHR. The decisions on an undone merge have none into
 /// `ehr`, whose cascade is one more statement for every EHR. It records each
-/// deleted EHR in the deletion register in the same statement.
+/// deleted EHR in the deletion register in the same statement, whose new row is also
+/// the note for the journal of withdrawals, and reads whether that can be written.
 macro_rules! delete_ehrs {
     () => {
         "WITH e AS (SELECT t.id FROM (SELECT $1::uuid[] AS ids OFFSET 0) a \
@@ -76,8 +77,8 @@ macro_rules! delete_ehrs {
               x AS (DELETE FROM ehr x USING e WHERE x.id = e.id RETURNING x.id), \
               d AS (INSERT INTO ehr_deletion (ehr_id, request_id) SELECT id, $2::text FROM x \
                  ON CONFLICT (ehr_id) DO UPDATE SET deleted_at = now(), \
-                 request_id = EXCLUDED.request_id) \
-         SELECT id FROM x"
+                 request_id = EXCLUDED.request_id, journaled = false) \
+         SELECT x.id, h.refusing FROM x CROSS JOIN withdrawal_head h"
     };
 }
 
@@ -86,17 +87,27 @@ macro_rules! delete_ehrs {
 /// request `request_id`, and return the ids that existed.
 ///
 /// # Errors
-/// [`StorageError::Database`] on a driver failure.
+/// [`StorageError::JournalRefuses`] while the journal of withdrawals cannot be
+/// written, whose transaction the caller drops, and [`StorageError::Database`] on a
+/// driver failure.
 pub async fn delete_ehrs(
     tx: &mut PgConnection,
     ehr_ids: &[EhrId],
     request_id: Option<&str>,
 ) -> Result<Vec<EhrId>, StorageError> {
-    Ok(sqlx::query_scalar(delete_ehrs!())
+    let rows = sqlx::query(delete_ehrs!())
         .bind(ehr_ids)
         .bind(request_id)
         .fetch_all(tx)
-        .await?)
+        .await?;
+    let mut removed = Vec::with_capacity(rows.len());
+    for row in &rows {
+        if row.try_get(1)? {
+            return Err(StorageError::JournalRefuses);
+        }
+        removed.push(row.try_get(0)?);
+    }
+    Ok(removed)
 }
 
 /// One EHR id as the existence check reads it: whether an `ehr` row holds it,

@@ -6,9 +6,8 @@
 -- A restore brings back what was withdrawn after its backup. GDPR Art. 5(2),
 -- 17, 18 and 21 and Regulation (EU) 2025/327 Art. 8 and 10 do not end with a
 -- restore, and Art. 32(1)(c) asks that access to the data comes back whole.
--- A trigger notes each such act in its own transaction, whatever route it came
--- by, and the server copies the notes to the journal ([recovery] journal_dir).
--- A note holds ids alone.
+-- Each such act is noted in its own transaction, and the server copies the notes
+-- to the journal ([recovery] journal_dir). A note holds ids alone.
 --
 -- No openEHR spec governs a restore: our own design.
 --
@@ -54,42 +53,41 @@ CREATE TABLE withdrawal_head (
 INSERT INTO withdrawal_head (singleton) VALUES (true);
 COMMENT ON TABLE withdrawal_head IS 'The newest line of the journal this store knows, whose row lock keeps the lines of every server process in one order, and whether the journal can be written. Our own design (#8361).';
 
--- Notes the act. It never refuses one: an access that is ended has to end at
--- once, also while the journal cannot be written.
+-- What waits to be taken up in withdrawal: a row for each act, written by the
+-- statement that does it, so an act runs no statement more. The server that
+-- copies empties it within a second, so it needs no key and no index. It never
+-- refuses an act: an access that is ended has to end at once, also while the
+-- journal cannot be written.
+CREATE TABLE withdrawal_note (
+    made_at   timestamptz NOT NULL DEFAULT clock_timestamp(),
+    -- What will name the act in withdrawal and in the journal.
+    id        uuid NOT NULL DEFAULT gen_random_uuid(),
+    object_id uuid NOT NULL,
+    -- The state of the version that was written (RM common master06 §Version
+    -- Lifecycle); NULL where the party was erased.
+    lifecycle_state text
+);
+COMMENT ON TABLE withdrawal_note IS 'The parties that were erased, deleted, set inactive or changed since the server last took such acts up in withdrawal, by ids alone. Our own design (#8361).';
+
+-- The commit of a version that may end an access writes its note itself. A party
+-- that is erased leaves no version, so its head notes it, once for a statement.
 CREATE FUNCTION withdrawal_noted() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = party, pg_catalog
     AS $$
-DECLARE
-    act text := 'party_erased';
-    party uuid;
-    woken text;
 BEGIN
-    IF TG_OP = 'DELETE' THEN
-        party := OLD.vo_id;
-    ELSE
-        party := NEW.vo_id;
-        act := CASE NEW.lifecycle_state WHEN '523' THEN 'party_deleted'
-                   WHEN '800' THEN 'party_inactive' WHEN '801' THEN 'party_inactive'
-                   ELSE 'party_changed' END;
-    END IF;
-    -- One statement notes it and wakes the server that copies, once this is committed.
-    INSERT INTO withdrawal (kind, object_id) VALUES (act, party)
-    RETURNING pg_notify('ferroehr_withdrawal', '')::text INTO woken;
+    INSERT INTO withdrawal_note (object_id) SELECT vo_id FROM gone;
     RETURN NULL;
 END;
 $$;
 -- PUBLIC holds EXECUTE by default, which would reach across the domains.
 REVOKE ALL ON FUNCTION withdrawal_noted() FROM PUBLIC;
-COMMENT ON FUNCTION withdrawal_noted() IS 'Notes in withdrawal that a party was erased, deleted, set inactive or changed. Our own design (#8361).';
-
+COMMENT ON FUNCTION withdrawal_noted() IS 'Notes in withdrawal_note the parties a statement erased. Our own design (#8361).';
 CREATE TRIGGER vo_head_withdrawn AFTER DELETE ON vo_head
-    FOR EACH ROW EXECUTE FUNCTION withdrawal_noted();
--- A PERSON, an AGENT and an ORGANISATION are noted when they are deleted or set
--- inactive (RM common master06 §Version Lifecycle); a change of a ROLE, a GROUP
--- or a PARTY_RELATIONSHIP may end an access, so each is noted.
-CREATE TRIGGER version_withdrawn AFTER INSERT ON version
-    FOR EACH ROW WHEN (NEW.sys_version > 1 AND NEW.tier = 'hot'
-        AND (NEW.kind IN ('ROLE', 'GROUP', 'PARTY_RELATIONSHIP')
-             OR NEW.lifecycle_state IN ('523', '800', '801')))
-    EXECUTE FUNCTION withdrawal_noted();
+    REFERENCING OLD TABLE AS gone
+    FOR EACH STATEMENT EXECUTE FUNCTION withdrawal_noted();
+
+-- The party domain holds no EHR, so every entry of this index had the one key
+-- NULL, and nothing reads a party contribution by it. A commit writes one index
+-- entry fewer. Dropping it locks the table until the file ends.
+DROP INDEX idx_contribution_ehr_id;

@@ -29,6 +29,7 @@ use crate::ids::{EhrId, VoId};
 use crate::storage::error::StorageError;
 use crate::storage::sql_text::{SqlText, Token};
 use crate::storage::stored_text::bind_body;
+use crate::storage::withdrawal_note;
 
 pub(super) mod text;
 
@@ -266,7 +267,12 @@ enum Shape {
 /// audit, `$7` the CONTRIBUTION uid, `$8` the owning EHR, `$9` to `$29` the
 /// version, `$30` on the node arrays and then a placed version's episodes, so
 /// one binder serves all three.
-fn folded_statement(shape: Shape, placement: Placement, plan: &SharedPlan) -> String {
+fn folded_statement(
+    shape: Shape,
+    placement: Placement,
+    plan: &SharedPlan,
+    withdraws: bool,
+) -> String {
     let contribution = matches!(shape, Shape::Contribution | Shape::Standalone);
     let version = matches!(shape, Shape::Standalone | Shape::Into);
     let mut sql = SqlText::new();
@@ -316,6 +322,9 @@ fn folded_statement(shape: Shape, placement: Placement, plan: &SharedPlan) -> St
             9,
             (30, placement, after_nodes, false),
         );
+        if withdraws {
+            withdrawal_note::cte(&mut sql, Token::Param(9), Token::Param(15));
+        }
     }
     if contribution {
         sql.push(" SELECT a.id AS commit_audit_id, a.time_committed, c.id AS contribution_id");
@@ -418,10 +427,21 @@ fn guarded_both(beside: super::guarded::Beside, unread: bool) -> ByFence {
     [false, true].map(|fence| INTAKES.map(|intake| guarded_texts(beside, (fence, intake, unread))))
 }
 
-/// The texts of one folded shape, by part and placement.
-fn folded_texts(shape: Shape) -> ByPart<[String; 3]> {
-    SinglePart::ALL
-        .map(|part| Placement::ALL.map(|p| folded_statement(shape, p, &SharedPlan::single(part))))
+/// The texts of one folded shape, in [`text::noted`]'s order, by part and placement.
+fn folded_texts(shape: Shape) -> [ByPart<[String; 3]>; 2] {
+    [false, true].map(|withdraws| {
+        SinglePart::ALL.map(|part| {
+            Placement::ALL.map(|p| folded_statement(shape, p, &SharedPlan::single(part), withdraws))
+        })
+    })
+}
+
+/// The guarded texts of a party version, in [`text::noted`]'s order.
+fn party_texts(door: bool) -> [ByPart<[String; 3]>; 2] {
+    [false, true].map(|withdraws| {
+        let beside = super::guarded::Beside::Party { door, withdraws };
+        guarded_texts(beside, (false, None, false))
+    })
 }
 
 /// The statement text `folded` runs: its shape, what it writes beside the
@@ -435,20 +455,19 @@ fn folded_text(folded: &Folded<'_>, part: SinglePart, intake: Option<BesideForm>
                 Shape::Contribution,
                 Placement::Untouched,
                 &SharedPlan::single(part),
+                false,
             )
         })
     });
-    static STANDALONE: LazyLock<ByPart<[String; 3]>> =
+    static STANDALONE: LazyLock<[ByPart<[String; 3]>; 2]> =
         LazyLock::new(|| folded_texts(Shape::Standalone));
-    static INTO: LazyLock<ByPart<[String; 3]>> = LazyLock::new(|| folded_texts(Shape::Into));
+    static INTO: LazyLock<[ByPart<[String; 3]>; 2]> = LazyLock::new(|| folded_texts(Shape::Into));
     static GUARDED: LazyLock<ByFence> = LazyLock::new(|| guarded_both(Beside::Nothing, false));
     static UNREAD: LazyLock<ByFence> = LazyLock::new(|| guarded_both(Beside::Nothing, true));
     static STATUS: LazyLock<ByFence> = LazyLock::new(|| guarded_both(Beside::Status, false));
     static FOLDER: LazyLock<ByFence> = LazyLock::new(|| guarded_both(Beside::Folder, false));
-    static PARTY: LazyLock<ByPart<[String; 3]>> =
-        LazyLock::new(|| guarded_texts(Beside::Party { door: false }, (false, None, false)));
-    static PARTY_DOOR: LazyLock<ByPart<[String; 3]>> =
-        LazyLock::new(|| guarded_texts(Beside::Party { door: true }, (false, None, false)));
+    static PARTY: LazyLock<[ByPart<[String; 3]>; 2]> = LazyLock::new(|| party_texts(false));
+    static PARTY_DOOR: LazyLock<[ByPart<[String; 3]>; 2]> = LazyLock::new(|| party_texts(true));
     let pick = |both: &'static ByFence, guard: &super::guarded::Guard| {
         let [plain, fenced] = both;
         let [none, lean, select, insert] = if guard.fence.is_some() { fenced } else { plain };
@@ -461,8 +480,8 @@ fn folded_text(folded: &Folded<'_>, part: SinglePart, intake: Option<BesideForm>
     };
     let (texts, version): (&'static ByPart<[String; 3]>, _) = match folded {
         Folded::Contribution { .. } => return part.pick(&CONTRIBUTION).as_str(),
-        Folded::Standalone { version, .. } => (&*STANDALONE, version),
-        Folded::Into { version, .. } => (&*INTO, version),
+        Folded::Standalone { version, .. } => (text::noted(&STANDALONE, version), version),
+        Folded::Into { version, .. } => (text::noted(&INTO, version), version),
         Folded::Guarded { version, guard, .. } if guard.status.is_some() => {
             (pick(&STATUS, guard), version)
         }
@@ -473,7 +492,8 @@ fn folded_text(folded: &Folded<'_>, part: SinglePart, intake: Option<BesideForm>
             // NOTE: our own design (#6252), a party gate read returns the revisions only through
             // the clinical door, so only then does its statement require them unchanged.
             let door = guard.policy.is_some() && guard.definitions.is_some();
-            (if door { &*PARTY_DOOR } else { &*PARTY }, version)
+            let texts = if door { &PARTY_DOOR } else { &PARTY };
+            (text::noted(texts, version), version)
         }
         Folded::Guarded { version, guard, .. } if guard.unread.is_some() => {
             (pick(&UNREAD, guard), version)

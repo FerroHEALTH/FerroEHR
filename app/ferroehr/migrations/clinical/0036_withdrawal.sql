@@ -6,9 +6,11 @@
 -- A restore brings back what was withdrawn after its backup. GDPR Art. 5(2),
 -- 17, 18 and 21 and Regulation (EU) 2025/327 Art. 8 and 10 do not end with a
 -- restore, and Art. 32(1)(c) asks that access to the data comes back whole.
--- A trigger notes each such act in its own transaction, whatever route it came
--- by, and the server copies the notes to the journal ([recovery] journal_dir).
--- A note holds ids alone.
+-- Each such act is noted in its own transaction, whatever route it came by, and
+-- the server copies the notes to the journal ([recovery] journal_dir). A note
+-- holds ids alone. An erased EHR is noted by its row in ehr_deletion, changed
+-- access settings by the trigger that announces them, so neither runs a
+-- statement more; a trigger of its own notes each other act.
 --
 -- No openEHR spec governs a restore: our own design.
 --
@@ -63,15 +65,12 @@ CREATE FUNCTION withdrawal_noted() RETURNS trigger
     AS $$
 DECLARE
     r jsonb := to_jsonb(NEW);
-    woken text;
 BEGIN
-    -- One statement notes it and wakes the server that copies, once this is committed.
     INSERT INTO withdrawal (kind, ehr_id, object_id)
     SELECT TG_ARGV[0],
            CASE WHEN TG_ARGV[1] <> '' THEN (r ->> TG_ARGV[1])::uuid END,
            CASE WHEN TG_ARGV[2] <> '' THEN (r ->> TG_ARGV[2])::uuid END
-      FROM withdrawal_head h WHERE NOT h.refusing
-    RETURNING pg_notify('ferroehr_withdrawal', '')::text INTO woken;
+      FROM withdrawal_head h WHERE NOT h.refusing;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'the journal of withdrawals cannot be written, so nothing was changed'
             USING ERRCODE = 'FE361';
@@ -83,8 +82,6 @@ $$;
 REVOKE ALL ON FUNCTION withdrawal_noted() FROM PUBLIC;
 COMMENT ON FUNCTION withdrawal_noted() IS 'Notes an act in withdrawal: its kind and the columns that hold the EHR and the object; refuses it while the journal cannot be written. Our own design (#8361).';
 
-CREATE TRIGGER ehr_deletion_withdrawn AFTER INSERT OR UPDATE ON ehr_deletion
-    FOR EACH ROW EXECUTE FUNCTION withdrawal_noted('ehr_erased', 'ehr_id', '');
 CREATE TRIGGER restriction_withdrawn AFTER INSERT OR UPDATE ON restriction
     FOR EACH ROW EXECUTE FUNCTION withdrawal_noted('restriction', 'ehr_id', 'id');
 CREATE TRIGGER ehr_objection_withdrawn
@@ -98,13 +95,56 @@ CREATE TRIGGER ehr_flags_withdrawn AFTER UPDATE OF is_queryable, is_modifiable O
     FOR EACH ROW WHEN (OLD.is_queryable <> NEW.is_queryable
         OR OLD.is_modifiable <> NEW.is_modifiable)
     EXECUTE FUNCTION withdrawal_noted('ehr_flags', 'id', '');
--- The first version comes with its EHR and withdraws nothing. An object that is
--- brought back from the archive fires it as well, which notes the settings in
--- force once more.
-CREATE TRIGGER version_access_withdrawn AFTER INSERT ON version
-    FOR EACH ROW WHEN (NEW.kind = 'EHR_ACCESS' AND NEW.sys_version > 1 AND NEW.tier = 'hot')
-    EXECUTE FUNCTION withdrawal_noted('access_settings', 'ehr_id', 'vo_id');
 CREATE TRIGGER policy_register_withdrawn AFTER INSERT OR UPDATE ON policy_register
     FOR EACH ROW EXECUTE FUNCTION withdrawal_noted('access_policy', '', '');
 CREATE TRIGGER access_policy_version_withdrawn AFTER INSERT ON access_policy_version
     FOR EACH ROW EXECUTE FUNCTION withdrawal_noted('access_policy', '', '');
+
+-- The register of deleted EHRs is the note of an erasure: the statement that
+-- deletes an EHR writes its row, and the server that copies takes the row up in
+-- withdrawal. A deletion of before this migration is no act to copy, and the
+-- constant default rewrites no row (PostgreSQL ALTER TABLE, ADD COLUMN).
+ALTER TABLE ehr_deletion ADD COLUMN journaled boolean NOT NULL DEFAULT true;
+ALTER TABLE ehr_deletion ALTER COLUMN journaled SET DEFAULT false;
+COMMENT ON COLUMN ehr_deletion.journaled IS 'Whether the erasure is taken up in withdrawal, from which the journal outside the database is written (#8361).';
+
+-- A change to an EHR's settings row notifies every replica at commit, as before,
+-- and is noted by the same statement. The first version of an EHR_ACCESS comes
+-- with its EHR and withdraws nothing, and a row that goes counts
+-- only when a newer version stands: not in a refill, nor with an erased EHR.
+CREATE OR REPLACE FUNCTION access_settings_notify() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path = clinical, pg_catalog
+    AS $$
+DECLARE
+    r access_settings;
+    changed boolean := true;
+    refused boolean;
+    told text;
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        r := OLD;
+    ELSE
+        r := NEW;
+        changed := NEW.sys_version > 1
+            AND (OLD.vo_id, OLD.sys_version) IS DISTINCT FROM (NEW.vo_id, NEW.sys_version);
+    END IF;
+    WITH act AS MATERIALIZED (
+        SELECT h.refusing, changed AND (TG_OP <> 'DELETE' OR EXISTS (
+                   SELECT FROM vo_head v
+                    WHERE v.vo_id = r.vo_id AND v.head_sys_version > r.sys_version)) AS withdraws
+          FROM withdrawal_head h),
+    noted AS (
+        INSERT INTO withdrawal (kind, ehr_id, object_id)
+        SELECT 'access_settings', r.ehr_id, r.vo_id FROM act
+         WHERE act.withdraws AND NOT act.refusing)
+    SELECT act.withdraws AND act.refusing, pg_notify('ferroehr_ehr_access', r.ehr_id::text)::text
+      INTO refused, told FROM act;
+    IF refused THEN
+        RAISE EXCEPTION 'the journal of withdrawals cannot be written, so nothing was changed'
+            USING ERRCODE = 'FE361';
+    END IF;
+    RETURN NULL;
+END;
+$$;
+COMMENT ON FUNCTION access_settings_notify() IS 'Notifies every replica of a changed settings row and notes the change in withdrawal; refuses it while the journal cannot be written (#8361).';

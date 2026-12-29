@@ -101,6 +101,10 @@ pub enum StorageError {
         count: usize,
     },
 
+    /// The journal of withdrawals cannot be written, so the act is not done (#8361).
+    #[error("the journal of withdrawals cannot be written")]
+    JournalRefuses,
+
     /// A driver/pool/query error from `sqlx`, carried as the source and kept
     /// out of this variant's own message.
     #[error("database operation failed")]
@@ -158,6 +162,7 @@ pub(crate) fn classify_storage(e: StorageError) -> ServiceError {
         StorageError::Database(db) => classify_sqlx(db),
         // Nothing ran: a temporary unavailability whatever the driver error.
         StorageError::Acquire(acquire) => classify_acquire(acquire),
+        StorageError::JournalRefuses => ServiceError::overloaded(JOURNAL_MESSAGE, e),
         // Two conflicts with content this repository already holds →
         // `409`: a client-supplied CONTRIBUTION uid already in use
         // (normally intercepted at the versioning call site; this is the

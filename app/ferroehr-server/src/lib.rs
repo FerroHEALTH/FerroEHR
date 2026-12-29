@@ -910,8 +910,8 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     let upkeep = service.spawn_upkeep();
     let fence_copier = service.spawn_fence_copier();
     pmir::start(&service, &config, &mut indicators).context("starting the PMIR consumer")?;
-    let heard = withdrawals::heard(withdrawals.as_ref(), &mut indicators);
-    let listener_sessions = policy::listen(&service, &config, config.pix.is_some(), heard).await?;
+    indicators.extend(withdrawals.as_ref().map(withdrawals::health));
+    let listener_sessions = policy::listen(&service, &config, config.pix.is_some()).await?;
     tracing::info!(
         budget = config.database.connection_budget,
         listener_sessions,

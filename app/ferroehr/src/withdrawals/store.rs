@@ -22,8 +22,27 @@ use crate::db::acquire::acquire;
 use crate::storage::error::StorageError;
 use crate::storage::stored_text::body_of;
 
-/// The channel a withdrawal notifies when it is committed.
-pub const CHANNEL: &str = "ferroehr_withdrawal";
+/// Takes the erasures of the clinical store up in `withdrawal`: the row a deletion
+/// leaves in `ehr_deletion` is its note. The id is a digest of that row, so a
+/// restored store that takes it up again names the act as the journal does.
+const TAKE_UP_CLINICAL: &str = "WITH d AS (UPDATE ehr_deletion SET journaled = true \
+     WHERE NOT journaled RETURNING ehr_id, deleted_at) \
+     INSERT INTO withdrawal (id, made_at, kind, ehr_id) \
+     SELECT md5(ehr_id::text || extract(epoch FROM deleted_at)::text)::uuid, deleted_at, \
+            'ehr_erased', ehr_id FROM d ORDER BY deleted_at \
+     ON CONFLICT (id) DO NOTHING";
+
+/// Takes the acts on parties up in `withdrawal`, out of `withdrawal_note`: an
+/// erasure, and a version by its state (RM common master06 §Version Lifecycle).
+const TAKE_UP_PARTY: &str = "WITH n AS (DELETE FROM withdrawal_note \
+     RETURNING id, made_at, object_id, lifecycle_state) \
+     INSERT INTO withdrawal (id, made_at, kind, object_id) \
+     SELECT id, made_at, CASE WHEN lifecycle_state IS NULL THEN 'party_erased' \
+                              WHEN lifecycle_state = '523' THEN 'party_deleted' \
+                              WHEN lifecycle_state IN ('800', '801') THEN 'party_inactive' \
+                              ELSE 'party_changed' END, object_id \
+       FROM n ORDER BY made_at \
+     ON CONFLICT (id) DO NOTHING";
 
 /// The most acts one transaction copies.
 const BATCH: i64 = 200;
@@ -274,6 +293,29 @@ impl Store {
         Ok(())
     }
 
+    /// Whether the store is the clinical one.
+    fn clinical(&self) -> bool {
+        self.name() == "clinical"
+    }
+
+    /// Whether an act waits to be copied. It reads the store alone, so a server
+    /// asks it often.
+    ///
+    /// # Errors
+    /// The statement fails.
+    pub async fn waits(&self) -> Result<bool, CopyError> {
+        let waits = if self.clinical() {
+            "SELECT EXISTS (SELECT 1 FROM withdrawal WHERE number IS NULL) \
+                 OR EXISTS (SELECT 1 FROM ehr_deletion WHERE NOT journaled)"
+        } else {
+            "SELECT EXISTS (SELECT 1 FROM withdrawal WHERE number IS NULL) \
+                 OR EXISTS (SELECT 1 FROM withdrawal_note)"
+        };
+        Ok(sqlx::query_scalar(waits)
+            .fetch_one(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)
+            .await?)
+    }
+
     /// Copies every act that waits to the journal, in the order they were
     /// done, and returns how many.
     ///
@@ -281,6 +323,15 @@ impl Store {
     /// The store or the journal fails, or the two are not of one history. What
     /// was not copied waits.
     pub async fn copy(&self) -> Result<u64, CopyError> {
+        let taken_up = if self.clinical() {
+            TAKE_UP_CLINICAL
+        } else {
+            TAKE_UP_PARTY
+        };
+        // Committed on its own, so an act keeps its id whatever becomes of the copy.
+        sqlx::query(taken_up)
+            .execute(&mut *acquire(&self.pool).await.map_err(StorageError::from)?)
+            .await?;
         let mut copied = 0_u64;
         loop {
             let batch = self.copy_batch(false).await?;

@@ -14,17 +14,20 @@ use std::time::Duration;
 
 use anyhow::Context as _;
 use ferroehr::config::FerroEhrConfig;
-use ferroehr::db::domain::{Domain, DomainPools};
-use ferroehr::policy_register::listen::Listened;
+use ferroehr::db::domain::DomainPools;
 use ferroehr::telemetry::indicators::WithdrawalJournalHealth;
 use ferroehr::withdrawals::journal::Journal;
-use ferroehr::withdrawals::store::{CHANNEL, CopyError, Standing, Store};
+use ferroehr::withdrawals::store::{CopyError, Standing, Store};
 use ferrohealth_health::registry::HealthIndicator;
 use tokio::task::JoinHandle;
 
-/// How long the copier waits for a store to wake it. It looks at the journal then
-/// as well, and copies what a lost notification left.
-const EVERY: Duration = Duration::from_secs(5);
+/// How often the copier asks a store whether an act waits: one read of two tables
+/// that are empty but for what waits. An act notifies nobody, so it costs nothing.
+const ASKED: Duration = Duration::from_secs(1);
+
+/// After how many times it looks at the journal as well, and how long a journal
+/// that takes no act is left alone.
+const LOOKED: u32 = 5;
 
 /// The clinical and the party store with their journals; `None` without
 /// `[recovery]`.
@@ -77,19 +80,10 @@ pub async fn admitted(
     Ok(Some(Watched::new(stores, recovery.keep_days.get())))
 }
 
-/// The channels the server listens on for `watched`, whose health it adds to
-/// `indicators`.
+/// The health of the journal of `watched`.
 #[must_use]
-pub fn heard(
-    watched: Option<&Watched>,
-    indicators: &mut Vec<Arc<dyn HealthIndicator>>,
-) -> Vec<Arc<Listened>> {
-    let Some(watched) = watched else {
-        return Vec::new();
-    };
-    let behind = Arc::clone(&watched.behind);
-    indicators.push(Arc::new(WithdrawalJournalHealth::new(behind)));
-    watched.heard.to_vec()
+pub fn health(watched: &Watched) -> Arc<dyn HealthIndicator> {
+    Arc::new(WithdrawalJournalHealth::new(Arc::clone(&watched.behind)))
 }
 
 /// Runs `serving` to its end, or until a store of `watched` is found restored.
@@ -106,10 +100,17 @@ where
     let Some(watched) = watched else {
         return serving.await.map_err(Into::into);
     };
+    let stores = watched.stores.clone();
     let mut watch = watched.spawn();
     tokio::select! {
         served = serving => {
             watch.abort();
+            // What was done in the last second is copied before the server ends.
+            for store in &stores {
+                if let Err(error) = store.copy().await {
+                    tracing::error!(error = %error, "the last withdrawals wait for the next start");
+                }
+            }
             served.map_err(Into::into)
         }
         apart = &mut watch => {
@@ -125,8 +126,6 @@ const FORGET: Duration = Duration::from_secs(3600);
 #[derive(Debug)]
 pub struct Watched {
     stores: [Store; 2],
-    /// The wake of each store: a withdrawal notifies it when it is committed.
-    heard: [Arc<Listened>; 2],
     /// Whether an act waits that the journal does not take.
     behind: Arc<AtomicBool>,
     keep_days: u16,
@@ -137,22 +136,18 @@ impl Watched {
     fn new(stores: [Store; 2], keep_days: u16) -> Self {
         Self {
             stores,
-            heard: [Domain::Clinical, Domain::Party]
-                .map(|domain| Arc::new(Listened::new(CHANNEL, domain))),
             behind: Arc::default(),
             keep_days,
         }
     }
 
-    /// Copies each withdrawal as soon as it is committed. While the journal
+    /// Copies each withdrawal within a second of its commit. While the journal
     /// cannot be written the clinical store refuses a new one; a store found
     /// restored under the running server ends the task with what to do.
     fn spawn(self) -> JoinHandle<String> {
         tokio::spawn(async move {
             let mut forgot: Option<tokio::time::Instant> = None;
             loop {
-                let [clinical, party] = &self.heard;
-                let seen = (clinical.notifications(), party.notifications());
                 let mut behind = false;
                 for store in &self.stores {
                     match look(store).await {
@@ -169,12 +164,25 @@ impl Watched {
                     self.forget().await;
                     forgot = Some(tokio::time::Instant::now());
                 }
-                tokio::select! {
-                    _ = clinical.notified_after(seen.0, EVERY) => {}
-                    _ = party.notified_after(seen.1, EVERY) => {}
+                for _ in 0..LOOKED {
+                    tokio::time::sleep(ASKED).await;
+                    if !behind && self.waits().await {
+                        break;
+                    }
                 }
             }
         })
+    }
+
+    /// Whether an act waits in a store; also when a store does not answer, which
+    /// [`look`] then says.
+    async fn waits(&self) -> bool {
+        for store in &self.stores {
+            if store.waits().await.unwrap_or(true) {
+                return true;
+            }
+        }
+        false
     }
 
     /// Removes the lines that are older than every backup.

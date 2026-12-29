@@ -8,6 +8,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use ferroehr::ids::EhrId;
+use ferroehr::service::demographic::types::PartyKind;
+use ferroehr::storage::erasure::delete_ehrs;
+use ferroehr::storage::error::StorageError;
 use ferroehr::withdrawals::journal::Journal;
 use ferroehr::withdrawals::store::{CopyError, Standing, Store};
 use sqlx::PgPool;
@@ -36,13 +40,18 @@ fn journal(place: &Path) -> Arc<Journal> {
     Arc::new(Journal::open(place, "clinical", KEY).expect("the journal opens"))
 }
 
-/// Notes the erasure of an EHR as the statement that deletes one does.
-async fn erase(pool: &PgPool) -> Result<Uuid, sqlx::Error> {
-    sqlx::query_scalar(
-        "INSERT INTO clinical.ehr_deletion (ehr_id) VALUES (gen_random_uuid()) RETURNING ehr_id",
-    )
-    .fetch_one(pool)
-    .await
+/// Erases an EHR with the statement the server deletes one with.
+async fn erase(pool: &PgPool) -> Result<Uuid, StorageError> {
+    let ehr = EhrId(Uuid::now_v7());
+    sqlx::query("INSERT INTO clinical.ehr (id, system_id) VALUES ($1, 'test.system')")
+        .bind(ehr)
+        .execute(pool)
+        .await?;
+    let mut tx = pool.begin().await?;
+    let erased = delete_ehrs(&mut tx, &[ehr], None).await?;
+    assert_eq!(erased, [ehr], "it was there");
+    tx.commit().await?;
+    Ok(ehr.0)
 }
 
 /// Puts the store back to where line `number` with `digest` was its newest, as
@@ -192,17 +201,105 @@ async fn an_act_is_refused_before_it_is_done_while_the_journal_cannot_be_written
     let store = begun(&pool, &place.0).await;
     store.set_refusing(true).await.expect("noted");
     let refused = erase(&pool).await.expect_err("refused");
+    assert!(matches!(refused, StorageError::JournalRefuses), "{refused}");
+    let left: (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM clinical.ehr_deletion), (SELECT count(*) FROM clinical.ehr)",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("a count");
+    assert_eq!(left, (0, 1), "nothing of it was committed");
+    // Every other act is refused by the trigger that would note it.
+    let refused = sqlx::query(
+        "UPDATE clinical.ehr SET research_objected_at = now(), \
+         research_objection_ground = 'gdpr-21-6'",
+    )
+    .execute(&pool)
+    .await
+    .expect_err("refused");
     let code = refused
         .as_database_error()
         .and_then(|error| error.code().map(|c| c.to_string()));
     assert_eq!(code.as_deref(), Some("FE361"));
-    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM clinical.ehr_deletion")
-        .fetch_one(&pool)
-        .await
-        .expect("a count");
-    assert_eq!(left, 0, "nothing of it was committed");
     store.set_refusing(false).await.expect("noted");
     erase(&pool)
         .await
         .expect("the journal can be written again");
+}
+
+/// The kinds of the lines after the first, oldest first.
+fn kinds(journal: &Journal) -> Vec<String> {
+    let lines = journal.read(2).expect("the journal reads");
+    let sealed = lines.into_iter().filter_map(|line| line.sealed);
+    sealed.map(|sealed| sealed.kind).collect()
+}
+
+/// The first version comes with the EHR and withdraws nothing, and a row that
+/// goes with an erased EHR is part of the erasure.
+#[tokio::test]
+async fn each_change_of_the_access_settings_is_one_line() {
+    let (_db, pool, svc) = crate::admin_fixture::repository().await;
+    let place = Place::new();
+    let store = begun(&pool, &place.0).await;
+    let ehr = crate::fixtures::create_ehr(&svc).await;
+    assert_eq!(store.copy().await.expect("copied"), 0);
+    let restricted = crate::admin_existence::restricted();
+    crate::outbox_access::commit_settings(&svc, ehr, restricted.clone()).await;
+    assert_eq!(store.copy().await.expect("copied"), 1);
+    crate::outbox_access::commit_settings(&svc, ehr, restricted).await;
+    assert_eq!(store.copy().await.expect("copied"), 1);
+    assert_eq!(kinds(&journal(&place.0)).last().unwrap(), "access_settings");
+
+    let mut tx = pool.begin().await.expect("a transaction");
+    delete_ehrs(&mut tx, &[ehr], None).await.expect("erased");
+    tx.commit().await.expect("committed");
+    assert!(store.waits().await.expect("it answers"));
+    assert_eq!(store.copy().await.expect("copied"), 1);
+    assert!(!store.waits().await.expect("it answers"));
+    assert_eq!(kinds(&journal(&place.0)), ["ehr_erased"]);
+}
+
+#[tokio::test]
+async fn an_erased_party_is_a_line_and_a_new_one_is_none() {
+    let (_db, shared, svc) = crate::admin_fixture::repository().await;
+    let place = Place::new();
+    let pool = ferroehr::db::domain::DomainPools::from_shared(&shared).party;
+    let journal = Arc::new(Journal::open(&place.0, "party", KEY).expect("the journal opens"));
+    let store = Store::new(pool, Arc::clone(&journal));
+    store.begin().await.expect("the journal begins");
+    store.copy().await.expect("the first line is copied");
+    let person = crate::access_eval_examples::person("Dr Nobody", &[]);
+    let (person, _) = crate::policy_fixtures::create(&svc, PartyKind::Person, &person)
+        .await
+        .expect("the person commits");
+    assert!(!store.waits().await.expect("it answers"), "nothing ended");
+    svc.physical_party_delete(person).await.expect("erased");
+    assert!(store.waits().await.expect("it answers"));
+    assert_eq!(store.copy().await.expect("copied"), 1);
+    assert_eq!(kinds(&journal), ["party_erased"]);
+}
+
+/// A party's version is noted by what writes it, so each statement that writes
+/// a version stands in a file that writes the note.
+#[test]
+fn every_statement_that_writes_a_version_is_known_to_note_it() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let (mut folders, mut writers) = (vec![source.clone()], Vec::new());
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).expect("the folder reads") {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|kind| kind == "rs") {
+                let text = std::fs::read_to_string(&path).expect("the file reads");
+                if text.contains("INSERT INTO version ") {
+                    assert!(text.contains("withdrawal_note::"), "{}", path.display());
+                    writers.push(path.strip_prefix(&source).expect("inside").to_owned());
+                }
+            }
+        }
+    }
+    writers.sort();
+    let known = ["commit/text.rs", "import.rs"].map(|f| Path::new("storage/version_repo").join(f));
+    assert_eq!(writers, known, "a new writer notes its party versions too");
 }
