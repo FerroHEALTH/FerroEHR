@@ -153,7 +153,9 @@ pub(crate) async fn composition_from_simplified(
     body: &Bytes,
     structured: bool,
 ) -> Result<Content<Composition>, RestError> {
-    use openehr_sdt::flat::convert::{submitted_composition_from_tree, submitted_rm_from_tree};
+    use openehr_sdt::flat::convert::{
+        submitted_composition_from_tree, submitted_released_from_tree, submitted_rm_from_tree,
+    };
     use openehr_sdt::flat::sim::{flat::parse_flat_text, structured::parse_structured_text};
     let template_id = header_template_id(headers).ok_or_else(missing_template_id)?;
     let (conversion, form) = if structured {
@@ -181,7 +183,7 @@ pub(crate) async fn composition_from_simplified(
                 .map_err(|e| flat_input_err(&e))
         }
         Err(e) if state.config().spec_profile == SpecProfile::Stable => {
-            submitted_composition_from_tree(&tree, &wt, &now)
+            submitted_released_from_tree(&tree, &wt, &now)
                 .ok()
                 .and_then(|value| {
                     openehr_its::json::from_canonical_value::<
