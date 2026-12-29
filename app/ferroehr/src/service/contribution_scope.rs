@@ -84,8 +84,8 @@ pub(super) fn check_written(change: &Change, scope: &dyn ScopeJudge) -> Result<(
 fn doing(member: &PlannedVersion) -> Doing {
     let settings = |rm_type: &str| rm_type == Kind::EhrAccess.as_str();
     match member.action {
-        // NOTE: our own design, the settings of an EHR have one route, whose every write is an
-        // update.
+        // NOTE: our own design, every EHR has settings from its creation on, so each write of
+        // them is an update.
         Action::Create if member.data.as_ref().is_some_and(|d| settings(&d.rm_type)) => {
             Doing::Updating
         }

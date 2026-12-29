@@ -18,8 +18,8 @@ use sqlx::PgPool;
 use crate::fixtures::{change_type, composition};
 use crate::operator_acts::{drained, recording};
 use crate::service_ehr_access::{
-    Caller, access_contribution, administrator, as_caller, kept, professional, representative,
-    setup, subject, write,
+    Caller, access_contribution, administrator, as_caller, kept, marked, professional,
+    representative, setup, subject, write,
 };
 
 /// The act the access log names for a commit of the settings.
@@ -251,4 +251,58 @@ async fn the_settings_and_their_record_are_stored_together_or_not_at_all() {
         drained(svc, handle).await;
         assert_eq!(acts(&pool).await, Vec::new(), "{refused_at}");
     }
+}
+
+/// The level each record of the act names in the access log, oldest first.
+async fn levels(pool: &PgPool) -> Vec<Option<String>> {
+    let documents: Vec<String> = sqlx::query_scalar(
+        "SELECT audit.access_log_document(r.content, sh.content, r.record_type, r.uid, \
+         r.time_recorded, r.ehr_id, r.request_id, r.resource_id)::text \
+         FROM audit.access_log_record r \
+         LEFT JOIN audit.access_log_shared sh ON sh.digest = r.shared ORDER BY r.chain_seq",
+    )
+    .fetch_all(pool)
+    .await
+    .expect("the access log reads");
+    documents
+        .iter()
+        .map(|document| crate::fixtures::canonical_entry(document))
+        .filter(|entry| entry.contains(ACT))
+        .map(|entry| {
+            let entry: Value = serde_json::from_str(&entry).expect("an entry");
+            entry["security_labels"][0]["defining_code"]["code_string"]
+                .as_str()
+                .map(str::to_owned)
+        })
+        .collect()
+}
+
+/// A controller's CONTRIBUTION that sets a marking is recorded with the level
+/// it sets, and one that clears it, by `N` or by leaving it out, with the level
+/// it clears (draft access control, Refusals). A representative's commit
+/// carries a marking they are not shown, and its record names no level.
+#[tokio::test]
+async fn a_marking_is_recorded_with_its_level() {
+    let (db, svc, ehr, guardian) = setup().await;
+    let pool = db.pool();
+    let (svc, handle) = recording(svc, &pool).await;
+    let open = kept(guardian);
+    let mut recorded = Vec::new();
+    for (preceding, (caller, settings, level)) in (1..).zip([
+        (administrator(), open.clone(), None),
+        (administrator(), marked(open.clone(), "R"), Some("R")),
+        (representative(guardian), open.clone(), None),
+        (administrator(), marked(open.clone(), "V"), Some("V")),
+        (administrator(), marked(open.clone(), "N"), Some("V")),
+        (administrator(), marked(open.clone(), "R"), Some("R")),
+        (administrator(), open.clone(), Some("R")),
+        (administrator(), open.clone(), None),
+    ]) {
+        write(&svc, ehr, &caller, preceding, &settings)
+            .await
+            .unwrap_or_else(|refused| panic!("over version {preceding}: {refused:?}"));
+        recorded.push(level.map(str::to_owned));
+    }
+    drained(svc, handle).await;
+    assert_eq!(levels(&pool).await, recorded);
 }
