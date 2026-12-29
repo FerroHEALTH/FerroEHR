@@ -17,8 +17,8 @@
 //! read by itself ([`Cdr::record`]).
 //!
 //! No name, date of birth or subject id is in a query's text or a request
-//! line, but for a pseudonym ([`Cdr::others_of`]). The CDR writes every read to its
-//! access log.
+//! line, but for the pseudonym a person's other records are looked up by. The CDR
+//! writes every read to its access log.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};

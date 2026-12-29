@@ -143,7 +143,7 @@ something. Where the subject is a pseudonym that the patient's `PERSON` declares
 CDR names the others itself
 ([the other records of a person](../using-the-api/resources.md#the-other-records-of-a-person)).
 Elsewhere the viewer finds them with AQL, which leaves out an archived or not
-queryable record, and the page says so. A subject id that is no pseudonym is never
+queryable record, and a line under the tabs says so. A subject id that is no pseudonym is never
 put in a request line.
 
 Where the CDR holds no name for the subject, the header says *Name not known

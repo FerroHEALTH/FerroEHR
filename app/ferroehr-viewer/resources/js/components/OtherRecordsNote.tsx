@@ -10,14 +10,11 @@ import { recordHref } from '@/lib/ehr';
 import { fill } from '@/lib/format';
 import type { OtherRecord } from '@/types/view';
 
-/**
- * Says, on every page of a record, that the same patient has another one, and opens it. Where the
- * CDR does not tell of an archived one (`untold`), it says that too, and otherwise nothing.
- */
-export function OtherRecordsNote({ others, untold }: Readonly<{ others: OtherRecord[]; untold: boolean }>) {
+/** Says, on every page of a record, that the same patient has another one, and opens it; nothing without one. */
+export function OtherRecordsNote({ others }: Readonly<{ others: OtherRecord[] }>) {
     const t = useViewerMessages().record;
     const { date } = useFormat();
-    if (others.length === 0) return untold ? <p className="text-muted-foreground text-sm">{t.othersUntold}</p> : null;
+    if (others.length === 0) return null;
     return (
         <Alert>
             <FilesIcon aria-hidden="true" />
@@ -29,7 +26,6 @@ export function OtherRecordsNote({ others, untold }: Readonly<{ others: OtherRec
                         {fill(t.openOther, { date: date(created), ehr: ehrId.slice(0, 8) })}
                     </Link>
                 ))}
-                {untold ? <span>{t.othersUntold}</span> : null}
             </AlertDescription>
         </Alert>
     );

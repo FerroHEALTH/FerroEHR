@@ -16,7 +16,7 @@ test('the care relationships of a record', async ({ page }) => {
     await page.getByRole('switch', { name: 'Ended ones too' }).click();
     await expect(page.getByText('Ended', { exact: true }).filter({ visible: true }).first()).toBeVisible();
     // It ended on 10 December, and the policy's fourteen days still give access.
-    await expect(page.getByText(/^Ended, access until .*24/).filter({ visible: true })).toHaveCount(1);
+    await expect(page.getByText(/^Access until .*24/).filter({ visible: true })).toHaveCount(1);
     await expect(page.getByText('No valid period').filter({ visible: true })).toHaveCount(1);
     await expect(page.getByText('example.episodes / E-2026-118').filter({ visible: true })).toBeVisible();
     await capture(page, 'record-care-ended');

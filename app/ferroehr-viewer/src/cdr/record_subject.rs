@@ -9,8 +9,8 @@
 //! read with AQL as the patient list reads them. A header of the status says what
 //! holds of the whole record: since when it is archived, and since when a merge of
 //! its patient is undone while nobody has decided whose its documents are. A person
-//! can have another record, as after a merge, which a third read finds
-//! ([`Cdr::others_of`]). The CDR writes each read to its access log.
+//! can have another record, as after a merge, which a third read finds.
+//! The CDR writes each read to its access log.
 //!
 //! An administrator also opens pages of a record they
 //! may not read, its legal marks and its access log among them. Of such a

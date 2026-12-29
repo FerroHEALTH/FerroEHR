@@ -70,7 +70,7 @@ type Subject =
     | { state: 'unlisted' }
     | { state: 'unread' };
 
-/** One EHR whose period has run (`views::retention::DueRecord`). */
+/** One period of an EHR that has run (`views::retention::DueRecord`). */
 type DueRecord = {
     ehrId: string;
     subject: Subject;
@@ -216,7 +216,7 @@ export default function RetentionPage({ retention }: Readonly<{ retention: Reten
                   {
                       id: 'due',
                       label: t.dueTitle,
-                      value: due.value.more ? `${number(due.value.rows.length)}+` : number(due.value.rows.length),
+                      value: `${number(new Set(due.value.rows.map((row) => row.ehrId)).size)}${due.value.more ? '+' : ''}`,
                       line: t.dueLine,
                   },
               ]

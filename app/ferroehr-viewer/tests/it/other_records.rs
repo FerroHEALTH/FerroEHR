@@ -105,6 +105,10 @@ async fn serve_pseudonym(viewer: &Viewer, answer: ResponseTemplate) {
     viewer
         .serve_queried(&["SELECT p FROM PERSON p"], persons)
         .await;
+    // A subject id that is a UUID could be a party's own id too.
+    viewer
+        .serve_queried(&["SELECT p FROM PARTY p"], r#"{"rows":[]}"#)
+        .await;
     Mock::given(method("GET"))
         .and(path("/ferroehr/rest/openehr/v1/ehr"))
         .and(query_param("subject_id", PSEUDONYM))

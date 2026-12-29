@@ -28,9 +28,10 @@ export function CareStanding({ state, accessUntil }: Readonly<{ state: CareState
     const t = useViewerMessages().care;
     const day = useRecorded().day;
     return (
-        <StatusBadge tone={tones[state]}>
-            {accessUntil ? fill(t.graceUntil, { date: day(accessUntil) }) : (t.states[state] ?? '')}
-        </StatusBadge>
+        <span className="inline-flex flex-col items-start gap-1">
+            <StatusBadge tone={tones[state]}>{t.states[state] ?? ''}</StatusBadge>
+            {accessUntil ? <span className="text-xs">{fill(t.graceUntil, { date: day(accessUntil) })}</span> : null}
+        </span>
     );
 }
 

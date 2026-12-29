@@ -327,6 +327,16 @@ export default function RecordLegalMarks({
     const groundOf = (row: RestrictionRow) => t.grounds[row.ground] ?? row.ground;
     const basisOf = (row: DelayRow) => (row.basis === 'category' ? t.byCategory : (row.note ?? t.none));
     const grain = (covers: MarkCovers) => (covers.kind === 'whole' ? '' : covers.voId);
+    // On a phone the day stands under the first column, so it says which day it is; the table names
+    // the column for a screen reader itself.
+    const dated = (label: string, at: string) => (
+        <>
+            <span aria-hidden="true" className="sm:hidden">
+                {label}{' '}
+            </span>
+            {date(at)}
+        </>
+    );
     const restrictionColumns: DataTableColumn<RestrictionRow>[] = [
         {
             id: 'ground',
@@ -342,7 +352,7 @@ export default function RecordLegalMarks({
         {
             id: 'placed',
             header: t.placed,
-            cell: ({ row }) => date(row.original.placed),
+            cell: ({ row }) => dated(t.placed, row.original.placed),
             meta: { oneLine: true, phone: 'under' },
         },
         {
@@ -374,7 +384,7 @@ export default function RecordLegalMarks({
         {
             id: 'ends',
             header: t.ends,
-            cell: ({ row }) => date(row.original.ends),
+            cell: ({ row }) => dated(t.ends, row.original.ends),
             meta: { oneLine: true, phone: 'under' },
         },
         {

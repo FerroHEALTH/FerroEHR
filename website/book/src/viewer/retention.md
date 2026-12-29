@@ -15,8 +15,8 @@ the CDR's admin role you meet the no-access page.
   commit, the subject's death or coming of age) and the legal ground it
   rests on. This is the register GDPR Art. 30(1)(f) and EHDS Annex II 3.4
   are answered from.
-- **Due for disposal** lists the EHRs whose period has run and that carry no
-  EHR-wide hold, oldest first, with the content the period covers (its kind, and
+- **Due for disposal** lists each period that has run, of the EHRs that carry no
+  EHR-wide hold, oldest first. The number above it counts the EHRs. A row has the content the period covers (its kind, and
   the priority category and origin it is keyed on), how many objects are due and
   how many a per-object hold keeps. Each patient is shown by name, sex, date of birth
   and the last characters of the subject id, read by

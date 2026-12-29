@@ -15,6 +15,9 @@ test('retention', async ({ page }) => {
     await expect(page.getByRole('link', { name: 'Robin Example' }).first()).toBeVisible();
     // Two periods of one record and one kind are two rows, told apart by what they are keyed on.
     await expect(page.getByText(/Laboratory-Reports · example\.registry/).filter({ visible: true })).toHaveCount(1);
+    // Four periods of two records: the number counts the records.
+    const due = page.locator('[data-slot="card"]').filter({ hasText: 'EHRs past their period, no hold' });
+    await expect(due.getByText('2', { exact: true })).toBeVisible();
     await capture(page, 'retention');
 });
 

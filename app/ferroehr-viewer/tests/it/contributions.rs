@@ -203,7 +203,8 @@ async fn each_version_of_one_composition_has_its_name() {
         )
     };
     let import = format!(
-        r#"{{"_type": "CONTRIBUTION", "versions": [{}, {}]}}"#,
+        r#"{{"_type": "CONTRIBUTION", "versions": [{}, {}],
+            "audit": {{"_type": "AUDIT_DETAILS", "change_type": {{"_type": "DV_CODED_TEXT", "value": "creation"}}}}}}"#,
         reference(1),
         reference(2)
     );

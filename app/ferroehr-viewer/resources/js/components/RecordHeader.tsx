@@ -107,6 +107,7 @@ export function RecordHeader({
     const [processing, setProcessing] = useState(false);
     const [exportFailure, setExportFailure] = useState<Failure | null>(null);
     const archived = record === null ? null : archivedSince(record);
+    const othersUntold = record?.state === 'read' && record.value.othersUntold;
     const save = () => {
         setExportFailure(null);
         void saveExtract(ehrId).then(setExportFailure);
@@ -130,7 +131,9 @@ export function RecordHeader({
                     isActive: active === tab.key,
                 }))}
             />
-            <p className="text-muted-foreground text-xs">{t.readable}</p>
+            <p className="text-muted-foreground text-xs">
+                {othersUntold ? `${t.readable} ${t.othersUntold}` : t.readable}
+            </p>
         </>
     );
     if (record === null) {
@@ -195,7 +198,7 @@ export function RecordHeader({
                 </div>
             </PageHeader>
             {tabs}
-            <OtherRecordsNote others={patient.others} untold={patient.othersUntold} />
+            <OtherRecordsNote others={patient.others} />
             {archived === null ? null : <ArchivedNote since={archived} />}
             {patient.undoneMergeSince === null ? null : <UndoneMergeNote since={patient.undoneMergeSince} />}
             <ConfirmDialog

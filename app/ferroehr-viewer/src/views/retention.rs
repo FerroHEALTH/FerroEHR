@@ -62,7 +62,7 @@ impl From<Declared> for Rule {
     }
 }
 
-/// One EHR whose period has run.
+/// One period of an EHR that has run. An EHR has a row for each.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DueRecord {

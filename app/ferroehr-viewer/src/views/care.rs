@@ -243,7 +243,8 @@ pub struct Span {
     pub from: Option<String>,
     /// The last day, `None` while it is open.
     pub until: Option<String>,
-    /// The first day it no longer holds, `None` while it is open.
+    /// The first day it no longer holds, `None` while it is open and for one that
+    /// held no day.
     pub closes: Option<Date>,
     /// Whether it holds.
     pub state: State,
@@ -281,7 +282,10 @@ impl Span {
         let closes = closes
             .flatten()
             .map(|day| after(day, validity.is_some_and(|held| held.upper_included)));
+        // One that ended on the day it began holds no day, so no grace follows it either.
+        let none = opens.is_some() && opens == closes;
         let state = match (opens, closes) {
+            (Some(day), _) if none && day <= on => State::Ended,
             (Some(opens), Some(closes)) if opens >= closes => State::Unreadable,
             (Some(opens), _) if opens > on => State::Planned,
             (_, Some(closes)) if closes <= on => State::Ended,
@@ -290,7 +294,7 @@ impl Span {
         Self {
             from,
             until,
-            closes,
+            closes: closes.filter(|_| !none),
             state,
         }
     }
