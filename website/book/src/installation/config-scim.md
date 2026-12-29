@@ -116,7 +116,9 @@ its relationships is refused `422`. This is FerroEHR's own design. The client se
   binding key in `loginIdentifier`; `externalId` and every mapped attribute
   are optional. A version that fits its template in full is `complete`, and
   one that fits only with every lower limit at zero is `incomplete`, which the
-  User's `lifecycleState` and `missingPaths` name. A User created with
+  User's `lifecycleState` and `missingPaths` name. A mandatory element is
+  asked for where the container that holds it is there, so a template that needs a
+  name states `items existence matches {1..1}` as well. A User created with
   `active = false` is **400** `invalidValue`.
 - `GET /scim/v2/Users/{id}` answers the User with its `ETag`, the weak tag of
   its version, and **304** to an `If-None-Match` naming that version.

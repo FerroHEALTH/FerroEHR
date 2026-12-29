@@ -38,7 +38,7 @@ impl FerroEhrService {
     ) -> Result<Result<Vec<Notice>, ServiceError>, ServiceError> {
         let validated = self.validate_body(kind, body, incomplete).await;
         if validated.is_ok() {
-            self.externalize_body(body).await?;
+            self.externalize_body(kind, body).await?;
         }
         Ok(validated)
     }

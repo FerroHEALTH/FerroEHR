@@ -52,6 +52,23 @@ How to move a running deployment to a new release, and how long a release is sup
   be absent. FLAT and STRUCTURED input works as before: the server makes the event. A
   stored version stays readable and exportable, an import keeps what it received, and a
   new version of it has to meet the template (#8677).
+- **An order that names no medicine can be stored.** A commit asks for a template's
+  mandatory nodes only where the container that holds them is there. Where the template
+  lets the container be absent (existence `0..1`), as most do for `ITEM_TREE.items` and
+  `INSTRUCTION.activities`, a composition without it was refused with `422` and is stored
+  from now on. An order with only its narrative is one case. An order whose description
+  has no items at all is another, also where the template makes the medicine mandatory; a
+  description that holds another item and no medicine is still refused. If you relied on
+  the refusal, check it in the application that sends the orders. A template whose
+  existence for the container is `1..1` has the server refuse it. The same holds for a
+  party of a mapped template: a `PERSON` whose identity details hold no item is
+  `complete` now, also over SCIM, unless the template states that `items` has to be
+  there (`items existence matches {1..1}` in ADL 2) (#8687).
+- **A second node under another name counts.** Where a template allows a node at most once
+  and no sibling shares its node id, two of it are refused with `422` whatever their
+  names, and the content of each is checked. A second one under another name was stored
+  unchecked before. Stored versions stay readable, and a new version of one has to meet
+  the template (#8688).
 - **The viewer of v6.0.0-rc16 takes no `[cdr] timeout` of 30 seconds or more.** An
   earlier viewer had 30 seconds as its own default, so a file may name
   `timeout = "30s"`. Lower it or take the line out, or the viewer does not
@@ -107,6 +124,18 @@ How to move a running deployment to a new release, and how long a release is sup
   The times grow with the number of versions, and your disks and data differ.
   Restore a backup into a copy of the database, start the new release against
   the copy, time it, and choose a quiet moment by what you find.
+- **Look once for lost images if you keep them in an object store.** Up to v6.0.0-rc19
+  the erasure of an EHR or a party could delete an image that a commit for another
+  patient was reusing at the same moment. That document was stored without its image,
+  and nobody was told. You can be hit if `[record.multimedia]` was on, you erased a
+  record, and the same image is in more than one record. Run
+  `ferroehr db sweep-blobs` once after the upgrade: it counts them, `--list` names them in
+  a file, and the book says [what to do](beyond-core/s3-multimedia.md#find-versions-whose-blob-is-gone).
+  From the release after v6.0.0-rc19 on, such a commit is refused with `503` and stored
+  when it is sent again. The clinical migration `0040` and the party migration `0037`
+  bring one small table each. In a rolling upgrade, erase no EHR and delete no party until the
+  last old replica has stopped, and stop every scheduled `sweep-blobs --apply` until it
+  runs the new image: an old one still deletes without looking.
 - **The server reports ITS-REST `1.2.0` after v6.0.0-rc19.** `OPTIONS /`, the
   status, the OpenAPI document and `_schema_version` of a query's result said
   `1.1.0`. It is the development text, which openEHR has not released; no request
