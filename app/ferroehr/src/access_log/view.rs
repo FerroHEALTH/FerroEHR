@@ -54,6 +54,10 @@ const OUTCOME_WITHHELD: [&str; 2] = ["reason", "description"];
 const QUERY_WITHHELD: [&str; 2] = ["text", "text_digest"];
 /// The members of each item's `ACCESS_ORIGIN` the subject view leaves out.
 const ORIGIN_WITHHELD: [&str; 1] = ["endpoint"];
+/// The members of the entry a representative is not shown beside those: a ground
+/// names the `EHR_ACCESS` version and the directive an access rested on, which are
+/// the person's own choices.
+const REPRESENTATIVE_WITHHELD: [&str; 1] = ["authorisations"];
 
 /// The refusal of a caller who is neither the person nor a reviewer.
 pub const LOG_REFUSED: &str = "the access log is read by its subject, their representative, or a \
@@ -62,8 +66,10 @@ pub const LOG_REFUSED: &str = "the access log is read by its subject, their repr
 /// Who reads an EHR's access log, which decides what of it they read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LogReader {
-    /// The subject of care or their representative, under EHDS Art. 9(2).
+    /// The subject of care, under EHDS Art. 9(2).
     Person,
+    /// Who reads it for the subject of care, under EHDS Art. 4(2) and 9(2).
+    Representative,
     /// A reviewer of the log (EHDS Annex II 3.3).
     Reviewer,
 }
@@ -97,24 +103,26 @@ pub struct OwnLog {
     /// reach an EHR only through the launch context (SMART on openEHR
     /// `master08` §Resource Scopes).
     pub launch_only: bool,
+    /// Whether the caller reads it for that person, as their representative.
+    pub represented: bool,
 }
 
 impl LogStanding {
-    /// The standing of the person of `ehrs` and `person`, or of who acts for
-    /// them, whose grants are not confined to a launch context.
+    /// The standing of the person of `ehrs` and `person`, whose grants are not confined to a launch context.
     #[must_use]
     pub fn person(ehrs: Vec<EhrId>, person: Option<uuid::Uuid>) -> Self {
         Self::Person(std::sync::Arc::new(OwnLog {
             ehrs,
             person,
             launch_only: false,
+            represented: false,
         }))
     }
 }
 
 /// `record` as `reader` reads it: the full ITS-JSON record for a reviewer,
-/// the subject view of an entry under `restrictions` for the person, and `None` for a tombstone the
-/// person is never served.
+/// the subject view of an entry under `restrictions` for the person, that view without the grounds for
+/// their representative, and `None` for a tombstone, which neither is served.
 ///
 /// # Errors
 /// The serialisation error when the record has no JSON form.
@@ -128,7 +136,38 @@ pub fn view_of(
         (AccessLogRecord::AccessLogEntry(entry), LogReader::Person) => {
             subject_view(entry, restrictions).map(Some)
         }
-        (AccessLogRecord::AccessLogTombstone(_), LogReader::Person) => Ok(None),
+        (AccessLogRecord::AccessLogEntry(entry), LogReader::Representative) => {
+            let mut view = subject_view(entry, restrictions)?;
+            remove(&mut view, &REPRESENTATIVE_WITHHELD);
+            Ok(Some(view))
+        }
+        (AccessLogRecord::AccessLogTombstone(_), _) => Ok(None),
+    }
+}
+
+impl LogReader {
+    /// Whether what this reader is shown under `restrictions` may leave out what
+    /// the attribute path `path` of an entry reaches ([`subject_withholds`]).
+    #[must_use]
+    pub fn is_denied(self, path: &[&str], restrictions: &Restrictions) -> bool {
+        let of_grounds = path
+            .first()
+            .is_some_and(|member| REPRESENTATIVE_WITHHELD.contains(member));
+        match self {
+            Self::Reviewer => false,
+            Self::Person => subject_withholds(path, restrictions),
+            Self::Representative => of_grounds || subject_withholds(path, restrictions),
+        }
+    }
+
+    /// The members of the entry left out for this reader beside those of the
+    /// subject view ([`subject_removals`]).
+    #[must_use]
+    pub const fn left_out(self) -> &'static [&'static str] {
+        match self {
+            Self::Reviewer | Self::Person => &[],
+            Self::Representative => &REPRESENTATIVE_WITHHELD,
+        }
     }
 }
 

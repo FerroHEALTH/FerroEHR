@@ -9,12 +9,14 @@
 //! representative read the entries of the EHR they are confined to and those
 //! that name their `PERSON`, which a person without an EHR reads alone, in the
 //! subject view, without those about data held from them under EHDS Art. 3(3)
-//! (`docs/law/eu/ehds/text.html`); any other caller is refused. The log's
+//! (`docs/law/eu/ehds/text.html`), and a representative without those about
+//! what they may not read (`super::access_log_objects`); any other caller is refused. The log's
 //! access control is its own, so no clinical grant reaches it (the draft's
 //! recording rule 8). No openEHR spec governs AQL over the access log: our own
 //! design.
 
 use std::borrow::Cow;
+use std::sync::Arc;
 
 use jiff::Timestamp;
 
@@ -80,7 +82,7 @@ impl FerroEhrService {
         let bounds = apply_result_ceiling(limit, self.query_result_ceiling)?;
         let limit = bounds.limit;
         let now = Timestamp::now();
-        let holds = if reader == LogReader::Person && !ehrs.is_empty() {
+        let holds = if reader != LogReader::Reviewer && !ehrs.is_empty() {
             let own: Vec<String> = ehrs.iter().map(EhrId::to_string).collect();
             self.person_holds(&own, now)
                 .await
@@ -88,9 +90,10 @@ impl FerroEhrService {
         } else {
             None
         };
-        // NOTE: EHDS Art. 3(3), while a hold of the person is in force every entry the
-        // query selects is read, so the page is cut from what the person is shown.
-        let window = if holds.is_some() {
+        // NOTE: EHDS Art. 3(3) and 4(2), while a hold is in force and for a representative every entry
+        // the query selects is read, so the page is cut from what the reader is shown.
+        let cut_later = holds.is_some() || reader == LogReader::Representative;
+        let window = if cut_later {
             (None, None)
         } else {
             (limit, offset)
@@ -112,7 +115,7 @@ impl FerroEhrService {
             .within_budget(run)
             .await?
             .map_err(|error| Failure::analysis(ServiceError::internal(LOG_STORE, error)))?;
-        if holds.is_none() {
+        if !cut_later {
             bounds.refuse_past_ceiling(records.len())?;
         }
         let mut entries: Vec<(AccessLogRecord, Vec<Option<i64>>)> = records
@@ -124,6 +127,22 @@ impl FerroEhrService {
                 AccessLogRecord::AccessLogEntry(entry) => !withheld(entry, holds, now),
                 AccessLogRecord::AccessLogTombstone(_) => false,
             });
+        }
+        if reader == LogReader::Representative {
+            let named = entries.iter().filter_map(|(record, _)| match record {
+                AccessLogRecord::AccessLogEntry(entry) => Some(entry),
+                AccessLogRecord::AccessLogTombstone(_) => None,
+            });
+            let readable = self
+                .readable_of_log(&ehrs, named)
+                .await
+                .map_err(Failure::analysis)?;
+            entries.retain(|(record, _)| match record {
+                AccessLogRecord::AccessLogEntry(entry) => readable.shows(entry),
+                AccessLogRecord::AccessLogTombstone(_) => false,
+            });
+        }
+        if cut_later {
             let skip = offset.and_then(|o| usize::try_from(o).ok()).unwrap_or(0);
             let take = limit
                 .and_then(|l| usize::try_from(l).ok())
@@ -183,7 +202,10 @@ impl FerroEhrService {
         if (own.launch_only || log_alone) && !ehrs.is_empty() {
             return Ok(Cow::Owned(LogStanding::Refused));
         }
-        Ok(Cow::Owned(LogStanding::person(ehrs, Some(person))))
+        Ok(Cow::Owned(LogStanding::Person(Arc::new(OwnLog {
+            ehrs,
+            ..OwnLog::clone(own)
+        }))))
     }
 }
 
@@ -200,6 +222,10 @@ fn reader_of(standing: &LogStanding, scope: &[EhrId]) -> Result<(LogReader, OwnL
         ehrs: scope.to_vec(),
         ..OwnLog::default()
     };
+    let reader = match standing {
+        LogStanding::Person(own) if own.represented => LogReader::Representative,
+        _ => LogReader::Person,
+    };
     match standing {
         // NOTE: our own design, a scope that names nothing reads every entry, so a person of whom
         // nothing is known is refused here and never reaches a statement.
@@ -213,8 +239,8 @@ fn reader_of(standing: &LogStanding, scope: &[EhrId]) -> Result<(LogReader, OwnL
                 Missing::Ehr,
                 format!("no EHR with id {other}"),
             ))),
-            None if scope.is_empty() => Ok((LogReader::Person, OwnLog::clone(own))),
-            None => Ok((LogReader::Person, named())),
+            None if scope.is_empty() => Ok((reader, OwnLog::clone(own))),
+            None => Ok((reader, named())),
         },
         LogStanding::Reviewer => Ok((LogReader::Reviewer, named())),
     }

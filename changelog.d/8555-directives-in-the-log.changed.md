@@ -1,0 +1,1 @@
+- **The directives of a record hold in its access log as in every other read.** A representative reads no entry about an object they may not read, about the `EHR_ACCESS`, or about an access that was not granted and names no object, and no entry shows them its `authorisations`. The person, and a reviewer, read the whole log.

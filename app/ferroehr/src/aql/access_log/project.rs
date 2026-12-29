@@ -35,8 +35,9 @@ pub enum Shown {
     /// The whole record, to a reviewer.
     Whole,
     /// The subject view of an entry, its accessor without the members the
-    /// restrictions name for its kind.
-    Subject(Vec<&'static str>),
+    /// restrictions name for its kind and the entry without the members its
+    /// reader is not shown ([`LogReader::left_out`]).
+    Subject(Vec<&'static str>, &'static [&'static str]),
     /// Nothing: a tombstone, which the person is never served.
     Nothing,
 }
@@ -47,10 +48,11 @@ impl Shown {
     pub fn of(record: &AccessLogRecord, reader: LogReader, restrictions: &Restrictions) -> Self {
         match (record, reader) {
             (_, LogReader::Reviewer) => Self::Whole,
-            (AccessLogRecord::AccessLogEntry(entry), LogReader::Person) => {
-                Self::Subject(restrictions.members(&entry.accessor.kind).collect())
-            }
-            (AccessLogRecord::AccessLogTombstone(_), LogReader::Person) => Self::Nothing,
+            (AccessLogRecord::AccessLogEntry(entry), reader) => Self::Subject(
+                restrictions.members(&entry.accessor.kind).collect(),
+                reader.left_out(),
+            ),
+            (AccessLogRecord::AccessLogTombstone(_), _) => Self::Nothing,
         }
     }
 }
@@ -150,9 +152,13 @@ impl Reach<'_> {
     /// subject view removes them; empty for the whole record.
     fn removals(&self) -> Vec<&str> {
         match self.shown {
-            Shown::Subject(restricted) => {
+            Shown::Subject(restricted, left_out) => {
                 let at: Vec<&str> = self.at.iter().map(AsRef::as_ref).collect();
-                subject_removals(&at, restricted)
+                let mut removals = subject_removals(&at, restricted);
+                if at.is_empty() {
+                    removals.extend_from_slice(left_out);
+                }
+                removals
             }
             Shown::Whole | Shown::Nothing => Vec::new(),
         }
