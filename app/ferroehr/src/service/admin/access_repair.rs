@@ -142,7 +142,7 @@ impl FerroEhrService {
             .and_then(marked_level)
             .or_else(|| stored_level(&current.canonical));
         let mut record = self.mark_record(EventActionCode::Update, ehr_id, None, SETTINGS);
-        record.decided = level.map(decided_at);
+        record.decided = level.map(decided_at).map(Box::new);
         let replacing = self.replace_ehr_access_settings(
             ehr_id,
             (vo_id, tip, current.canonical),
@@ -205,7 +205,7 @@ impl FerroEhrService {
                 .map_err(|e| ServiceError::internal("read a stored EHR_ACCESS body", e))?;
             level = stored_level(&stored);
         }
-        act.decided = level.map(decided_at);
+        act.decided = level.map(decided_at).map(Box::new);
         Ok(())
     }
 
@@ -346,13 +346,13 @@ impl FerroEhrService {
 }
 
 /// What the record of a change of a marking of `level` names.
-fn decided_at(level: Confidentiality) -> Box<Decision> {
+fn decided_at(level: Confidentiality) -> Decision {
     // NOTE: draft access control, Refusals: setting or clearing a marking is an entry
     // naming the level, the one set or, for a clearing, the one cleared (#6057).
-    Box::new(Decision {
+    Decision {
         confidentiality: Some(level),
         ..Decision::default()
-    })
+    }
 }
 
 /// The level of the marking a version of the `EHR_ACCESS` in `changes` sets,
