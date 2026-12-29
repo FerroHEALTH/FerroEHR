@@ -82,6 +82,11 @@ that such a blob is deleted, a commit that names it can get the `503` for up to
 ten minutes. The server removes the note on a deleted blob, which holds its digest,
 after a day.
 
+While the store refuses to delete, for example because the server's key may not (`403`),
+the blob stays there. The server tries again every five minutes and logs the warning
+`images of erased records are still in the object store` each time: watch for it, because
+the erasure is not finished until it stops.
+
 If your bucket keeps old versions of its objects, a deleted blob stays there as an
 old version. Set a lifecycle rule that removes those.
 

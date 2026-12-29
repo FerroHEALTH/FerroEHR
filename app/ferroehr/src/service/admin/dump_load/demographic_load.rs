@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use super::{
     ArchiveReader, DemographicCommons, DemographicRecord, load_versions, references, refusals,
-    resolve_demographic_documents,
+    resolve_versions,
 };
 use crate::error::ServiceError;
 use crate::party_binding::store::reindex_loaded;
@@ -60,7 +60,7 @@ impl FerroEhrService {
             return report(&record.kind, error.to_owned());
         }
         if format == ExportFormat::OpenehrCanonicalXml
-            && let Err(message) = resolve_demographic_documents(archive, &mut record)
+            && let Err(message) = resolve_versions(archive, &mut record.versions)
         {
             return report(
                 &record.kind,

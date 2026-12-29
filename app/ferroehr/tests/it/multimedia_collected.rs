@@ -220,7 +220,7 @@ async fn the_images_of_an_erasure_go_though_its_request_is_cut() {
 
 /// What a server left when it stopped, or a database that did not answer, is finished
 /// by the next round: a wanted image, and one whose deletion has no recorded end. One
-/// that a version of the other domain names stays, and is wanted no more.
+/// that a version of the other domain names stays, and its note goes.
 #[tokio::test]
 async fn a_later_round_finishes_what_an_erasure_left() {
     let db = testkit::db().await.expect("testkit database");
@@ -229,11 +229,13 @@ async fn a_later_round_finishes_what_an_erasure_left() {
     let (wanted, cut) = (put(&store, 1400).await, put(&store, 1500).await);
     let running = put(&store, 1600).await;
     ehr_with_photo(&svc, 1700).await;
-    let named = photo(1700);
+    ehr_with_photo(&svc, 1800).await;
+    let (named, brought) = (photo(1700), photo(1800));
     note(&pool, "clinical", &store.uri_for(&wanted), "wanted", 0).await;
     note(&pool, "clinical", &store.uri_for(&cut), "noted", 11).await;
     note(&pool, "clinical", &store.uri_for(&running), "noted", 1).await;
     note(&pool, "party", &store.uri_for(&named), "wanted", 0).await;
+    note(&pool, "party", &store.uri_for(&brought), "noted", 11).await;
 
     assert_eq!(svc.finish_collections().await.expect("a round"), 2);
     for (key, stays) in [
@@ -241,6 +243,7 @@ async fn a_later_round_finishes_what_an_erasure_left() {
         (cut, false),
         (running, true),
         (named, true),
+        (brought, true),
     ] {
         assert_eq!(there(&store, &key).await, stays, "{key}");
     }

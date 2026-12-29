@@ -83,7 +83,7 @@ pub async fn want(tx: &mut PgConnection, uris: &[String]) -> Result<(), StorageE
 /// The notes on those of `uris` whose deletion has ended: the object store said so,
 /// or ten minutes have passed, which no request to it takes.
 ///
-/// Read before an upload; [`lift`] lifts them after it, and no later one.
+/// Read before an upload; [`settle`] lifts them after it, and no later one.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -97,53 +97,38 @@ pub async fn collected(pool: &PgPool, uris: &[String]) -> Result<Vec<Uuid>, Stor
     .await?)
 }
 
-/// Lifts `notes`: the object store holds their blobs, or none was asked for.
+/// How a collection ended for a blob.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    /// The object store has deleted it.
+    Gone,
+    /// The object store holds it, for a version that names it or will.
+    Kept,
+    /// Nothing was deleted, and a later collection tries again; until then it refuses
+    /// no commit.
+    Wanted,
+}
+
+/// Records `outcome` for the blobs of `notes`, and sends nothing when there are none.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-pub async fn lift(pool: &PgPool, notes: &[Uuid]) -> Result<(), StorageError> {
-    settle(pool, "DELETE FROM blob_collected WHERE id = ANY($1)", notes).await
-}
-
-/// Records that the object store has deleted the blobs of `notes`.
-///
-/// # Errors
-/// [`StorageError::Database`] on a driver failure.
-pub async fn gone(pool: &PgPool, notes: &[Uuid]) -> Result<(), StorageError> {
-    settle(
-        pool,
-        "UPDATE blob_collected SET state = 'gone' WHERE id = ANY($1)",
-        notes,
-    )
-    .await
-}
-
-/// Makes the blobs of `notes` wanted again, which refuses no commit: nothing was
-/// deleted, and a later collection tries once more.
-///
-/// # Errors
-/// [`StorageError::Database`] on a driver failure.
-pub async fn postpone(pool: &PgPool, notes: &[Uuid]) -> Result<(), StorageError> {
-    settle(
-        pool,
-        "UPDATE blob_collected SET state = 'wanted', at = clock_timestamp() WHERE id = ANY($1)",
-        notes,
-    )
-    .await
-}
-
-/// Runs `statement` over `notes`, and nothing when there are none.
-async fn settle(
-    pool: &PgPool,
-    statement: &'static str,
-    notes: &[Uuid],
-) -> Result<(), StorageError> {
-    if !notes.is_empty() {
-        sqlx::query(statement)
-            .bind(notes)
-            .execute(&mut *acquire(pool).await?)
-            .await?;
+pub async fn settle(pool: &PgPool, outcome: Outcome, notes: &[Uuid]) -> Result<(), StorageError> {
+    if notes.is_empty() {
+        return Ok(());
     }
+    let statement = match outcome {
+        Outcome::Gone => "UPDATE blob_collected SET state = 'gone' WHERE id = ANY($1)",
+        Outcome::Kept => "DELETE FROM blob_collected WHERE id = ANY($1)",
+        Outcome::Wanted => {
+            "UPDATE blob_collected SET state = 'wanted', at = clock_timestamp() \
+             WHERE id = ANY($1)"
+        }
+    };
+    sqlx::query(statement)
+        .bind(notes)
+        .execute(&mut *acquire(pool).await?)
+        .await?;
     Ok(())
 }
 
@@ -176,16 +161,21 @@ pub async fn collect(pool: &PgPool, uris: &[String]) -> Result<Vec<Asked>, Stora
     )
 }
 
-/// Forgets that `uris` were wanted, which versions of the other domain name.
+/// Forgets that `uris` were to go, which versions of the other domain name: the wanted
+/// ones, and those noted more than ten minutes ago, whose blob an upload has brought
+/// back since.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn forget(pool: &PgPool, uris: &[String]) -> Result<(), StorageError> {
     if !uris.is_empty() {
-        sqlx::query("DELETE FROM blob_collected WHERE uri = ANY($1) AND state = 'wanted'")
-            .bind(uris)
-            .execute(&mut *acquire(pool).await?)
-            .await?;
+        sqlx::query(
+            "DELETE FROM blob_collected WHERE uri = ANY($1) AND (state = 'wanted' \
+                 OR state = 'noted' AND at <= clock_timestamp() - interval '10 minutes')",
+        )
+        .bind(uris)
+        .execute(&mut *acquire(pool).await?)
+        .await?;
     }
     Ok(())
 }

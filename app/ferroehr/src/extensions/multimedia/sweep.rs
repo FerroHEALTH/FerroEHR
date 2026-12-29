@@ -25,6 +25,7 @@ use uuid::Uuid;
 
 use super::missing::{MissingBlob, missing_in};
 use crate::db::domain::DomainPools;
+use crate::storage::blob_ref::Outcome;
 use crate::storage::error::StorageError;
 use crate::storage::{blob_ref, erasure};
 
@@ -118,12 +119,12 @@ pub async fn delete_unreferenced(
         let of = |notes: &[Noted], pick: fn(&Noted) -> Uuid| notes.iter().map(pick).collect();
         let (clinical_ended, party_ended): (Vec<Uuid>, Vec<Uuid>) =
             (of(&ended, |n| n.clinical), of(&ended, |n| n.party));
-        blob_ref::gone(clinical, &clinical_ended).await?;
-        blob_ref::gone(party, &party_ended).await?;
+        blob_ref::settle(clinical, Outcome::Gone, &clinical_ended).await?;
+        blob_ref::settle(party, Outcome::Gone, &party_ended).await?;
         let (clinical_later, party_later): (Vec<Uuid>, Vec<Uuid>) =
             (of(&postponed, |n| n.clinical), of(&postponed, |n| n.party));
-        blob_ref::postpone(clinical, &clinical_later).await?;
-        blob_ref::lift(party, &party_later).await?;
+        blob_ref::settle(clinical, Outcome::Wanted, &clinical_later).await?;
+        blob_ref::settle(party, Outcome::Kept, &party_later).await?;
         if let Some(error) = failed {
             return Err(error.into());
         }
@@ -166,7 +167,7 @@ async fn noted_in_both(
         Ok(asked) => asked,
         Err(error) => {
             let notes: Vec<Uuid> = notes.into_values().collect();
-            blob_ref::postpone(clinical, &notes).await?;
+            blob_ref::settle(clinical, Outcome::Wanted, &notes).await?;
             return Err(error.into());
         }
     };
@@ -185,8 +186,8 @@ async fn noted_in_both(
             _ => busy.push(clinical),
         }
     }
-    blob_ref::lift(clinical, &kept).await?;
-    blob_ref::postpone(clinical, &busy).await?;
+    blob_ref::settle(clinical, Outcome::Kept, &kept).await?;
+    blob_ref::settle(clinical, Outcome::Wanted, &busy).await?;
     Ok(both)
 }
 

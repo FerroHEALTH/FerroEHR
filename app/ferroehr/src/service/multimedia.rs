@@ -30,6 +30,8 @@ use crate::error::ServiceError;
 use crate::extensions::multimedia::sweep;
 use crate::service::FerroEhrService;
 use crate::storage::blob_ref;
+#[cfg(feature = "multimedia")]
+use crate::storage::blob_ref::Outcome;
 use crate::versioning::Kind;
 use crate::versioning::body::Body;
 use crate::versioning::change::Change;
@@ -237,7 +239,7 @@ impl FerroEhrService {
         crate::db::acquire::awaiting(engine.write(planned))
             .await
             .map_err(|e| ServiceError::internal("externalize multimedia", e))?;
-        Ok(blob_ref::lift(pool, &collected).await?)
+        Ok(blob_ref::settle(pool, Outcome::Kept, &collected).await?)
     }
 
     /// The slim twin: externalization is compiled out.

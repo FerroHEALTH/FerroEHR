@@ -25,6 +25,7 @@ use super::{
 use crate::error::ServiceError;
 use crate::ids::VoId;
 use crate::service::FerroEhrService;
+use crate::storage::blob_ref::Outcome;
 use crate::storage::dump_repo::VersionRecord;
 use crate::storage::render::named_blobs;
 use crate::storage::{blob_ref, dump_repo};
@@ -302,7 +303,7 @@ impl FerroEhrService {
             }
         }
         for (pool, notes) in pools.into_iter().zip(&collected) {
-            blob_ref::lift(pool, notes).await?;
+            blob_ref::settle(pool, Outcome::Kept, notes).await?;
         }
         Ok(())
     }

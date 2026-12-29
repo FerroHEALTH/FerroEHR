@@ -1030,28 +1030,6 @@ fn refusals(violations: &[openehr_base::validate::InvariantViolation]) -> String
 /// # Errors
 /// The failure as a human-readable message; the caller records it in the
 /// record's [`DumpLoadFailReport`].
-fn resolve_version_documents(
-    archive: &mut ArchiveReader,
-    record: &mut EhrRecord,
-) -> Result<(), String> {
-    resolve_versions(archive, &mut record.versions)
-}
-
-/// [`resolve_version_documents`] for a demographic record.
-///
-/// # Errors
-/// As [`resolve_version_documents`].
-fn resolve_demographic_documents(
-    archive: &mut ArchiveReader,
-    record: &mut DemographicRecord,
-) -> Result<(), String> {
-    resolve_versions(archive, &mut record.versions)
-}
-
-/// The shared per-version resolution both record shapes use.
-///
-/// # Errors
-/// The failure as a human-readable message.
 fn resolve_versions(
     archive: &mut ArchiveReader,
     versions: &mut [VersionRecord],
@@ -1350,7 +1328,7 @@ impl FerroEhrService {
         // nothing (the same per-entity shape as a duplicate id),
         // instead of aborting the whole load.
         if format == ExportFormat::OpenehrCanonicalXml
-            && let Err(message) = resolve_version_documents(archive, &mut record)
+            && let Err(message) = resolve_versions(archive, &mut record.versions)
         {
             return report(format!(
                 "the archive's canonical-XML version payload is unreadable: {message}"

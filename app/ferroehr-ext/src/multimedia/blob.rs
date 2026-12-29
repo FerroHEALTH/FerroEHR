@@ -174,15 +174,13 @@ impl BlobError {
     }
 
     /// Whether the backend answered that it did not do what it was asked, which a
-    /// timeout or a lost connection does not say.
+    /// timeout or a lost connection does not say. Nor does a rate limit: it can answer
+    /// a retry whose first try is still on its way.
     #[must_use]
     pub fn is_refused(&self) -> bool {
         matches!(
             self.source.kind(),
-            ErrorKind::PermissionDenied
-                | ErrorKind::Unsupported
-                | ErrorKind::ConfigInvalid
-                | ErrorKind::RateLimited
+            ErrorKind::PermissionDenied | ErrorKind::Unsupported | ErrorKind::ConfigInvalid
         )
     }
 }
