@@ -1,2 +1,4 @@
 - The erasure of one patient no longer takes an image away from another patient whose document was being committed at that moment. That commit is refused with `503`, nothing of it is stored, and it is stored with its image when it is sent again.
-- `ferroehr db sweep-blobs` also names each stored version whose image the object store does not hold, and ends with exit status `3` when there is one. It changes nothing about them.
+- The images of an erased record go though the request was cut, the object store did not answer or the server stopped: each server goes on with them every five minutes.
+- `ferroehr dump` archives: a load puts the images of each record back just before it stores the record, so one deleted during a long load is not lost.
+- `ferroehr db sweep-blobs` also says how many places in stored versions name an image the object store does not hold. With `--list <FILE>` it writes them to a new file and ends with exit status `3` when there is one. It changes nothing about them.

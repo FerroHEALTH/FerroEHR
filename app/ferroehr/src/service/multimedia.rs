@@ -26,6 +26,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::error::ServiceError;
+#[cfg(feature = "multimedia")]
+use crate::extensions::multimedia::sweep;
 use crate::service::FerroEhrService;
 use crate::storage::blob_ref;
 use crate::versioning::Kind;
@@ -43,10 +45,23 @@ impl FerroEhrService {
         Ok(clinical + blob_ref::expire(&self.demographic_pool).await?)
     }
 
-    /// Runs [`Self::expire_collected_blobs`] at once and then every `every`, whether or
-    /// not this server still externalizes.
-    pub fn spawn_collected_blob_expiry(self: &Arc<Self>, every: Duration) {
-        tokio::spawn(expiry(Arc::clone(self), every));
+    /// Goes on with the collections of blobs nobody finished ([`sweep::unfinished`]), and
+    /// answers how many blobs went; none without an object store.
+    ///
+    /// # Errors
+    /// [`SweepError`](sweep::SweepError) when a domain or the store fails.
+    #[cfg(feature = "multimedia")]
+    pub async fn finish_collections(&self) -> Result<usize, sweep::SweepError> {
+        let Some(engine) = &self.multimedia else {
+            return Ok(0);
+        };
+        sweep::unfinished(engine.store(), (&self.pool, &self.demographic_pool)).await
+    }
+
+    /// Runs [`Self::expire_collected_blobs`], and goes on with the unfinished collections,
+    /// at once and then every `every`, whether or not this server still externalizes.
+    pub fn spawn_collected_blobs(self: &Arc<Self>, every: Duration) {
+        tokio::spawn(collected_blobs(Arc::clone(self), every));
     }
 
     /// A reader that spools the large multimedia data of a canonical JSON
@@ -222,7 +237,7 @@ impl FerroEhrService {
         crate::db::acquire::awaiting(engine.write(planned))
             .await
             .map_err(|e| ServiceError::internal("externalize multimedia", e))?;
-        Ok(blob_ref::uploaded(pool, &collected).await?)
+        Ok(blob_ref::lift(pool, &collected).await?)
     }
 
     /// The slim twin: externalization is compiled out.
@@ -314,13 +329,13 @@ impl FerroEhrService {
     }
 }
 
-/// The detached loop behind [`FerroEhrService::spawn_collected_blob_expiry`].
+/// The detached loop behind [`FerroEhrService::spawn_collected_blobs`].
 #[expect(
     clippy::infinite_loop,
     reason = "a detached background task with no shutdown channel; it ends when the \
               runtime drops it, and `-> !` cannot be spawned on stable"
 )]
-async fn expiry(service: Arc<FerroEhrService>, every: Duration) {
+async fn collected_blobs(service: Arc<FerroEhrService>, every: Duration) {
     let mut ticks = tokio::time::interval(every);
     ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
@@ -329,6 +344,13 @@ async fn expiry(service: Arc<FerroEhrService>, every: Duration) {
             tracing::warn!(
                 error = %crate::error::ErrorChain::new(&error),
                 "removing the notes on deleted images failed; retried next tick"
+            );
+        }
+        #[cfg(feature = "multimedia")]
+        if let Err(error) = service.finish_collections().await {
+            tracing::warn!(
+                error = %crate::error::ErrorChain::new(&error),
+                "images of erased records are still in the object store; retried next tick"
             );
         }
     }

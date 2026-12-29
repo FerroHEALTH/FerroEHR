@@ -21,7 +21,7 @@ const RC16: i64 = 23;
 const ADDED_SINCE: &[&[&str]] = &[
     &[
         "DROP TRIGGER blob_ref_holds ON clinical.blob_ref",
-        "DROP FUNCTION clinical.blob_ref_holds(), clinical.collect_blob(text)",
+        "DROP FUNCTION clinical.blob_ref_holds(), clinical.collect_blobs(text[])",
         "DROP TABLE clinical.blob_collected",
     ],
     &[

@@ -57,28 +57,89 @@ pub async fn record_uris(
     insert(tx, &vo_ids, &sys_versions, &uris).await
 }
 
-/// The notes on those of `uris` that were deleted from the object store.
+/// Writes `uris`, whose last versions `tx` erases, as wanted: the collector takes
+/// them out of the object store once `tx` is committed, though the server stops.
 ///
-/// Read before an upload; [`uploaded`] lifts them after it, and no later one.
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn want(tx: &mut PgConnection, uris: &[String]) -> Result<(), StorageError> {
+    if uris.is_empty() {
+        return Ok(());
+    }
+    // NOTE: our own design (#8703), the new id keeps the wish of a second erasure from a
+    // collection that read the first one's.
+    sqlx::query(
+        "INSERT INTO blob_collected AS c (uri, state) \
+         SELECT DISTINCT n, 'wanted' FROM unnest($1::text[]) AS n ORDER BY n \
+         ON CONFLICT (uri) DO UPDATE SET id = gen_random_uuid(), at = clock_timestamp() \
+         WHERE c.state = 'wanted'",
+    )
+    .bind(uris)
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
+/// The notes on those of `uris` whose deletion has ended: the object store said so,
+/// or ten minutes have passed, which no request to it takes.
+///
+/// Read before an upload; [`lift`] lifts them after it, and no later one.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn collected(pool: &PgPool, uris: &[String]) -> Result<Vec<Uuid>, StorageError> {
-    Ok(
-        sqlx::query_scalar("SELECT id FROM blob_collected WHERE gone AND uri = ANY($1)")
-            .bind(uris)
-            .fetch_all(&mut *acquire(pool).await?)
-            .await?,
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM blob_collected WHERE uri = ANY($1) AND (state = 'gone' \
+             OR state = 'noted' AND at <= clock_timestamp() - interval '10 minutes')",
     )
+    .bind(uris)
+    .fetch_all(&mut *acquire(pool).await?)
+    .await?)
 }
 
-/// Lifts `notes`, whose blobs the object store holds again.
+/// Lifts `notes`: the object store holds their blobs, or none was asked for.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-pub async fn uploaded(pool: &PgPool, notes: &[Uuid]) -> Result<(), StorageError> {
+pub async fn lift(pool: &PgPool, notes: &[Uuid]) -> Result<(), StorageError> {
+    settle(pool, "DELETE FROM blob_collected WHERE id = ANY($1)", notes).await
+}
+
+/// Records that the object store has deleted the blobs of `notes`.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn gone(pool: &PgPool, notes: &[Uuid]) -> Result<(), StorageError> {
+    settle(
+        pool,
+        "UPDATE blob_collected SET state = 'gone' WHERE id = ANY($1)",
+        notes,
+    )
+    .await
+}
+
+/// Makes the blobs of `notes` wanted again, which refuses no commit: nothing was
+/// deleted, and a later collection tries once more.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn postpone(pool: &PgPool, notes: &[Uuid]) -> Result<(), StorageError> {
+    settle(
+        pool,
+        "UPDATE blob_collected SET state = 'wanted', at = clock_timestamp() WHERE id = ANY($1)",
+        notes,
+    )
+    .await
+}
+
+/// Runs `statement` over `notes`, and nothing when there are none.
+async fn settle(
+    pool: &PgPool,
+    statement: &'static str,
+    notes: &[Uuid],
+) -> Result<(), StorageError> {
     if !notes.is_empty() {
-        sqlx::query("DELETE FROM blob_collected WHERE id = ANY($1)")
+        sqlx::query(statement)
             .bind(notes)
             .execute(&mut *acquire(pool).await?)
             .await?;
@@ -86,43 +147,78 @@ pub async fn uploaded(pool: &PgPool, notes: &[Uuid]) -> Result<(), StorageError>
     Ok(())
 }
 
-/// Notes the blob `uri` as collected in one domain, once no commit naming it is
-/// under way; `None` while a version of the domain names it, or another
-/// collection of it runs.
-///
-/// # Errors
-/// [`StorageError::Database`] on a driver failure.
-pub async fn collect(pool: &PgPool, uri: &str) -> Result<Option<Uuid>, StorageError> {
-    Ok(sqlx::query_scalar("SELECT collect_blob($1)")
-        .bind(uri)
-        .fetch_one(&mut *acquire(pool).await?)
-        .await?)
+/// What a domain answers about one blob a collection asks for.
+#[derive(Debug, sqlx::FromRow)]
+pub struct Asked {
+    /// The blob's URI.
+    #[sqlx(rename = "blob")]
+    pub uri: String,
+    /// The note, once the caller may delete the blob.
+    pub note: Option<Uuid>,
+    /// Whether a version of the domain names it, so it stays. Without a note
+    /// either, a commit or another collection is at it.
+    pub held: bool,
 }
 
-/// Records that the object store has deleted the blob of `note`.
+/// Notes those of `uris` no version of the domain names as collected.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
-pub async fn gone(pool: &PgPool, note: Uuid) -> Result<(), StorageError> {
-    sqlx::query("UPDATE blob_collected SET gone = true WHERE id = $1")
-        .bind(note)
-        .execute(&mut *acquire(pool).await?)
-        .await?;
+pub async fn collect(pool: &PgPool, uris: &[String]) -> Result<Vec<Asked>, StorageError> {
+    if uris.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(
+        sqlx::query_as("SELECT blob, note, held FROM collect_blobs($1)")
+            .bind(uris)
+            .fetch_all(&mut *acquire(pool).await?)
+            .await?,
+    )
+}
+
+/// Forgets that `uris` were wanted, which versions of the other domain name.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn forget(pool: &PgPool, uris: &[String]) -> Result<(), StorageError> {
+    if !uris.is_empty() {
+        sqlx::query("DELETE FROM blob_collected WHERE uri = ANY($1) AND state = 'wanted'")
+            .bind(uris)
+            .execute(&mut *acquire(pool).await?)
+            .await?;
+    }
     Ok(())
 }
 
-/// Removes the notes older than a day, and answers how many: a note names the digest
-/// of an erased person's image, and no commit under way is that old.
+/// At most `most` blobs whose collection is not finished, the oldest first: the wanted
+/// ones, and those whose deletion ended with nobody to record it.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn unfinished(pool: &PgPool, most: i64) -> Result<Vec<String>, StorageError> {
+    Ok(sqlx::query_scalar(
+        "SELECT uri FROM blob_collected WHERE state = 'wanted' \
+             OR state = 'noted' AND at <= clock_timestamp() - interval '10 minutes' \
+         ORDER BY at LIMIT $1",
+    )
+    .bind(most)
+    .fetch_all(&mut *acquire(pool).await?)
+    .await?)
+}
+
+/// Removes the notes of deletions that ended more than a day ago, and answers how many:
+/// each names the digest of an erased person's image.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn expire(pool: &PgPool) -> Result<u64, StorageError> {
-    Ok(
-        sqlx::query("DELETE FROM blob_collected WHERE at < clock_timestamp() - interval '1 day'")
-            .execute(&mut *acquire(pool).await?)
-            .await?
-            .rows_affected(),
+    Ok(sqlx::query(
+        "DELETE FROM blob_collected \
+         WHERE state = 'gone' AND at < clock_timestamp() - interval '1 day'",
     )
+    .execute(&mut *acquire(pool).await?)
+    .await?
+    .rows_affected())
 }
 
 /// Insert one `blob_ref` row per index of the three aligned columns, with no

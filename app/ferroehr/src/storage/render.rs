@@ -104,6 +104,16 @@ pub fn fed_origins(body: &Rendered) -> BTreeSet<String> {
         .collect()
 }
 
+/// [`blob_uris`] of `body`, rendered here.
+///
+/// # Errors
+/// [`StorageError::BodyEncode`] when `body` does not serialize.
+#[cfg(feature = "multimedia")]
+pub fn named_blobs<T: Serialize + ?Sized>(body: &T) -> Result<Vec<String>, StorageError> {
+    let rendered = index::render(body).map_err(StorageError::BodyEncode)?;
+    Ok(blob_uris(&rendered))
+}
+
 /// The external blob URIs `body` references, each once and sorted.
 #[must_use]
 pub fn blob_uris(body: &Rendered) -> Vec<String> {

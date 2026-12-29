@@ -172,6 +172,19 @@ impl BlobError {
     pub fn is_not_found(&self) -> bool {
         self.source.kind() == ErrorKind::NotFound
     }
+
+    /// Whether the backend answered that it did not do what it was asked, which a
+    /// timeout or a lost connection does not say.
+    #[must_use]
+    pub fn is_refused(&self) -> bool {
+        matches!(
+            self.source.kind(),
+            ErrorKind::PermissionDenied
+                | ErrorKind::Unsupported
+                | ErrorKind::ConfigInvalid
+                | ErrorKind::RateLimited
+        )
+    }
 }
 
 /// How hard the store may drive its backend.
@@ -387,7 +400,7 @@ impl BlobStore {
     where
         I: IntoIterator<Item = Result<Bytes, MultimediaError>>,
     {
-        if self.fresh(key).await? {
+        if self.is_fresh(key).await? {
             return Ok(());
         }
         let span = self.span(BlobOp::Write, Some(key));
@@ -402,8 +415,12 @@ impl BlobStore {
     }
 
     /// Whether a blob exists under `key` and was written within
-    /// [`Limits::refresh_after`] (or its backend records no write time).
-    async fn fresh(&self, key: &BlobKey) -> Result<bool, BlobError> {
+    /// [`Limits::refresh_after`] (or its backend records no write time), so that
+    /// [`Self::write_if_absent`] would leave it.
+    ///
+    /// # Errors
+    /// [`BlobError`] when the backend cannot answer.
+    pub async fn is_fresh(&self, key: &BlobKey) -> Result<bool, BlobError> {
         let span = self.span(BlobOp::Exists, Some(key));
         let started = Instant::now();
         let stat = self

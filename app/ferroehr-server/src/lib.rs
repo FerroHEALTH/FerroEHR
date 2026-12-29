@@ -906,8 +906,9 @@ async fn serve(config_path: Option<&Path>, overrides: &[(String, String)]) -> an
     if let Some(scim) = &config.auth.scim {
         service.spawn_contact_erasure(scim.erasure_minutes(), Duration::from_secs(60));
     }
-    // NOTE: GDPR Art. 5(1)(e), the digest of an erased person's image is kept for a day.
-    service.spawn_collected_blob_expiry(Duration::from_hours(1));
+    // NOTE: GDPR Art. 17(1) and 5(1)(e), an erased person's images go though the server that
+    // erased the record stopped, and their digests a day later.
+    service.spawn_collected_blobs(Duration::from_mins(5));
     service.report_unplaced_archetypes().await;
     indicators.push(Arc::new(ArchetypeLineageHealth::new(Arc::clone(&service))));
     let upkeep = service.spawn_upkeep();

@@ -157,7 +157,7 @@ async fn probe_object_write(endpoint: &str, bucket: &str) {
 // ── fixtures ───────────────────────────────────────────────────────────────
 
 /// A canonical `DV_MULTIMEDIA` node with `n` bytes of inline data.
-fn multimedia(n: usize) -> Value {
+pub(crate) fn multimedia(n: usize) -> Value {
     let payload = vec![0x42u8; n];
     json!({
         "_type": "DV_MULTIMEDIA",
@@ -242,7 +242,7 @@ fn party_blob_key(person: &Value) -> BlobKey {
     reason = "the helper takes an owned Value so call sites can pass a json! \
               literal directly"
 )]
-fn status_with_media(media: Value) -> openehr_rm::prelude::EhrStatus {
+pub(crate) fn status_with_media(media: Value) -> openehr_rm::prelude::EhrStatus {
     openehr_its::json::from_canonical_value(&status_with_media_value(&media))
         .expect("the fixture EHR_STATUS decodes")
 }
@@ -587,7 +587,7 @@ async fn gc_removes_unreferenced_but_keeps_shared_blobs() {
 }
 
 /// Whether a session comes to wait for a lock of `kind` before a minute is over.
-async fn waits(pool: &sqlx::PgPool, kind: &str) -> bool {
+pub(crate) async fn waits(pool: &sqlx::PgPool, kind: &str) -> bool {
     for _ in 0..1_200 {
         let waiting: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT FROM pg_locks l JOIN pg_stat_activity a USING (pid) \
@@ -725,79 +725,6 @@ async fn a_photo_a_party_deletion_deletes_beside_a_commit_refuses_it_until_it_is
 #[tokio::test]
 async fn a_photo_the_sweep_deletes_beside_a_commit_refuses_it_until_it_is_sent_again() {
     Box::pin(a_photo_deleted_beside_a_commit(Deleter::Sweep)).await;
-}
-
-/// A version that names the photo and is not committed yet when the erasure of the
-/// photo's first owner looks for one: the erasure waits for it, and the photo stays.
-#[tokio::test]
-async fn a_photo_a_commit_named_first_outlives_the_erasure_of_its_other_owner() {
-    let db = testkit::db().await.expect("testkit database");
-    let sw = Seaweed::start().await;
-    let pool = db.pool();
-    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool))
-        .with_multimedia(sw.engine());
-    let with_photo = Some(status_with_media(multimedia(1500)));
-    let made = Box::pin(svc.create_ehr_meta(WriteRequest::new(with_photo))).await;
-    let owner = made.expect("the first owner").0;
-    let other = crate::fixtures::create_ehr(&svc).await;
-    let key = BlobKey::of(&[0x42u8; 1500]);
-
-    let mut conn = ferroehr::db::acquire::acquire(&pool)
-        .await
-        .expect("a connection");
-    let mut commit = sqlx::Connection::begin(&mut *conn)
-        .await
-        .expect("a transaction");
-    sqlx::query(
-        "INSERT INTO clinical.blob_ref (vo_id, sys_version, uri) \
-         SELECT vo_id, sys_version, $2 FROM clinical.version \
-         WHERE ehr_id = $1 AND kind = 'EHR_STATUS'",
-    )
-    .bind(other)
-    .bind(sw.engine().store().uri_for(&key))
-    .execute(&mut *commit)
-    .await
-    .expect("a version names the photo");
-    let ended = async {
-        let waited = waits(&pool, "advisory").await;
-        commit.commit().await.expect("committed");
-        waited
-    };
-    let (erased, waited) = tokio::join!(svc.admin_ehr_delete(owner), ended);
-    erased.expect("erased");
-    assert!(waited, "the erasure waits for the commit");
-    let there = sw.engine().store().exists(&key).await;
-    assert!(
-        there.expect("the store"),
-        "the other patient's photo is gone"
-    );
-}
-
-/// The note on a deleted photo goes after a day in both domains, and a younger one stays.
-#[tokio::test]
-async fn the_note_on_a_deleted_photo_goes_after_a_day() {
-    let db = testkit::db().await.expect("testkit database");
-    let pool = db.pool();
-    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
-    for domain in ["clinical", "party"] {
-        let notes = format!(
-            "INSERT INTO {domain}.blob_collected (uri, at, gone) VALUES \
-             ('s3://b/old', now() - interval '25 hours', true), \
-             ('s3://b/young', now() - interval '23 hours', true)"
-        );
-        sqlx::query(sqlx::AssertSqlSafe(notes))
-            .execute(&pool)
-            .await
-            .expect("two notes");
-    }
-    assert_eq!(2, svc.expire_collected_blobs().await.expect("the expiry"));
-    let left: Vec<String> = sqlx::query_scalar(
-        "SELECT uri FROM clinical.blob_collected UNION ALL SELECT uri FROM party.blob_collected",
-    )
-    .fetch_all(&pool)
-    .await
-    .expect("the notes left");
-    assert_eq!(left, ["s3://b/young", "s3://b/young"]);
 }
 
 /// #5957: the sweep deletes a blob no version references once it is older than

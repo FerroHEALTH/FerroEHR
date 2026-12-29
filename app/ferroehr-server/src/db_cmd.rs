@@ -4,7 +4,7 @@
 //! `ferroehr db …`: the schema steps a least-privilege deployment runs out of
 //! band, and the erasure of the instance.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
 use clap::Subcommand;
@@ -46,12 +46,17 @@ pub enum DbCmd {
     /// It can run while servers serve: a blob younger than the grace period is
     /// always kept.
     ///
-    /// It also prints each stored version that names a blob the store does not
-    /// hold, changes nothing about it, and exits 3 when there is one.
+    /// It also counts the places in stored versions that name a blob the store
+    /// does not hold, and changes nothing about them. With `--list` it writes them
+    /// to a file and exits 3 when there is one.
     SweepBlobs {
         /// Delete the orphans instead of listing them.
         #[arg(long)]
         apply: bool,
+        /// Write each stored version whose blob is gone, with its EHR and the place
+        /// in the document, to this new file. It names records: keep it as you keep them.
+        #[arg(long, value_name = "FILE")]
+        list: Option<PathBuf>,
     },
 }
 
@@ -109,7 +114,7 @@ pub async fn run(
             .context("applying migrations"),
         DbCmd::Verify => crate::verify_schema_and_isolation(&config).await,
         DbCmd::Erase { confirm } => erase_instance(&config, confirm.as_deref()).await,
-        DbCmd::SweepBlobs { apply } => sweep_blobs(&config, *apply).await,
+        DbCmd::SweepBlobs { apply, list } => sweep_blobs(&config, *apply, list.as_deref()).await,
     };
     telemetry.shutdown().await;
     outcome
@@ -201,19 +206,28 @@ fn schema_list(schemas: &[&str]) -> String {
 /// stored version references.
 ///
 /// # Errors
-/// No blob store configured, a database or blob store failure.
+/// No blob store configured, a database or blob store failure, a list that cannot be
+/// written, and [`MissingImages`] when the list names a version.
 #[cfg(feature = "multimedia")]
 #[expect(
     clippy::print_stdout,
     reason = "the db sweep-blobs subcommand's PURPOSE is console output \
               (.claude/rules/reliability.md §tools)"
 )]
-async fn sweep_blobs(config: &ferroehr::config::FerroEhrConfig, apply: bool) -> anyhow::Result<()> {
+async fn sweep_blobs(
+    config: &ferroehr::config::FerroEhrConfig,
+    apply: bool,
+    list: Option<&Path>,
+) -> anyhow::Result<()> {
     use ferroehr::extensions::multimedia::sweep::Sweep;
 
     let engine = ferroehr::extensions::multimedia::engine_from_config(&config.record.multimedia)
         .context("building the multimedia blob store")?
         .context("[record.multimedia] names no blob store, so there is nothing to sweep")?;
+    // Before the sweep, so a list that cannot be written deletes nothing.
+    let list = list
+        .map(|path| new_private_file(path).with_context(|| format!("creating {}", path.display())))
+        .transpose()?;
     let pools = db::connect_domains(&config.database)
         .await
         .context("connecting to PostgreSQL")?;
@@ -247,20 +261,70 @@ async fn sweep_blobs(config: &ferroehr::config::FerroEhrConfig, apply: bool) -> 
             println!("to delete them, run: ferroehr db sweep-blobs --apply");
         }
     }
+    for line in remarks(&report, engine.store().bucket()) {
+        println!("{line}");
+    }
+    let Some(mut list) = list else {
+        return Ok(());
+    };
+    write_missing(&mut list, &report.missing).context("writing the list")?;
     if report.missing.is_empty() {
         return Ok(());
     }
-    println!("images that stored versions name and the bucket does not hold:");
-    for gone in &report.missing {
+    Err(MissingImages(report.missing.len()).into())
+}
+
+/// A file that did not exist, which only its owner reads.
+#[cfg(feature = "multimedia")]
+fn new_private_file(path: &Path) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)
+}
+
+/// What a sweep of `bucket` says about the images versions name: counts, and no record,
+/// since a scheduled run's output is a log.
+#[cfg(feature = "multimedia")]
+fn remarks(
+    report: &ferroehr::extensions::multimedia::sweep::SweepReport,
+    bucket: &str,
+) -> Vec<String> {
+    let mut said = vec![format!(
+        "{} place(s) in stored versions name a blob that the bucket does not hold",
+        report.missing.len()
+    )];
+    if !report.missing.is_empty() {
+        said.push("to see which, run: ferroehr db sweep-blobs --list <FILE>".to_owned());
+    }
+    if report.elsewhere > 0 {
+        said.push(format!(
+            "{} blob(s) that versions name are in another bucket than `{bucket}`, and nobody \
+             looked for them",
+            report.elsewhere
+        ));
+    }
+    said
+}
+
+/// Writes one line for each place in `missing` to `list`.
+#[cfg(feature = "multimedia")]
+fn write_missing(
+    list: &mut impl std::io::Write,
+    missing: &[ferroehr::extensions::multimedia::missing::MissingBlob],
+) -> std::io::Result<()> {
+    for gone in missing {
         let record = gone
             .ehr_id
             .map_or_else(|| "a party".to_owned(), |ehr_id| format!("EHR {ehr_id}"));
-        println!(
-            "  {record}, version {}, {}: {}",
+        writeln!(
+            list,
+            "{record}, version {}, {}: {}",
             gone.version_uid, gone.path, gone.key
-        );
+        )?;
     }
-    Err(MissingImages(report.missing.len()).into())
+    list.flush()
 }
 
 /// A build without the `multimedia` feature stores no blob to sweep.
@@ -275,8 +339,54 @@ async fn sweep_blobs(config: &ferroehr::config::FerroEhrConfig, apply: bool) -> 
 async fn sweep_blobs(
     _config: &ferroehr::config::FerroEhrConfig,
     _apply: bool,
+    _list: Option<&Path>,
 ) -> anyhow::Result<()> {
     anyhow::bail!(
         "this binary was built without the `multimedia` feature, so it stores no blob to sweep"
     )
+}
+
+#[cfg(all(test, feature = "multimedia"))]
+mod tests {
+    use ferroehr::extensions::multimedia::missing::MissingBlob;
+    use ferroehr::extensions::multimedia::sweep::SweepReport;
+
+    use super::{new_private_file, remarks, write_missing};
+
+    /// A scheduled sweep's output is a log, so it counts and names no record; the
+    /// list names it, in a file that did not exist.
+    #[test]
+    fn a_sweep_names_a_record_in_its_list_and_nowhere_else() -> std::io::Result<()> {
+        let gone = MissingBlob {
+            ehr_id: Some(uuid::Uuid::now_v7()),
+            version_uid: "8849182c-82ad-4088-a07f-48ead4180515::cdr.example.com::1".to_owned(),
+            path: "/content[at0001]/value".to_owned(),
+            key: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+                .parse()
+                .expect("a key"),
+        };
+        let report = SweepReport {
+            missing: vec![gone.clone()],
+            elsewhere: 2,
+            ..SweepReport::default()
+        };
+        let ehr = gone.ehr_id.map(|id| id.to_string()).unwrap_or_default();
+        let said = remarks(&report, "media").join("\n");
+        assert!(said.starts_with("1 place(s)"), "{said}");
+        assert!(said.contains("2 blob(s) that versions name are in another bucket"));
+        for hidden in [&ehr, &gone.version_uid, &gone.key.to_string()] {
+            assert!(!said.contains(hidden.as_str()), "{said}");
+        }
+
+        let place = std::env::temp_dir().join(format!("sweep-list-{}", uuid::Uuid::now_v7()));
+        write_missing(&mut new_private_file(&place)?, &report.missing)?;
+        assert!(new_private_file(&place).is_err(), "no file is overwritten");
+        let listed = std::fs::read_to_string(&place)?;
+        std::fs::remove_file(&place)?;
+        assert!(
+            listed.contains(&ehr) && listed.contains(&gone.version_uid),
+            "{listed}"
+        );
+        Ok(())
+    }
 }

@@ -43,6 +43,15 @@ pub struct MissingBlob {
     pub key: BlobKey,
 }
 
+/// What [`missing_in`] found in one domain.
+#[derive(Debug, Default)]
+pub(super) struct Found {
+    /// The versions that name a blob the store does not hold.
+    pub(super) missing: Vec<MissingBlob>,
+    /// How many URIs name another bucket.
+    pub(super) elsewhere: usize,
+}
+
 /// The versions of `pool`'s domain that name a blob of `store` which is not among
 /// the `held` ones, in the order of their URIs.
 ///
@@ -55,8 +64,8 @@ pub(super) async fn missing_in(
     store: &BlobStore,
     pool: &PgPool,
     held: &BTreeSet<BlobKey>,
-) -> Result<Vec<MissingBlob>, SweepError> {
-    let mut missing = Vec::new();
+) -> Result<Found, SweepError> {
+    let mut found = Found::default();
     let mut after = String::new();
     loop {
         let uris: Vec<String> = sqlx::query_scalar(
@@ -68,16 +77,17 @@ pub(super) async fn missing_in(
         .await
         .map_err(StorageError::from)?;
         let Some(last) = uris.last() else {
-            return Ok(missing);
+            return Ok(found);
         };
         after.clone_from(last);
         for uri in &uris {
-            // NOTE: a URI this store did not mint names bytes it never held.
+            // NOTE: a URI of another bucket names bytes this store never held.
             let Some(key) = store.key_from_uri(uri) else {
+                found.elsewhere += 1;
                 continue;
             };
             if !held.contains(&key) && !store.exists(&key).await? {
-                missing.extend(naming(pool, uri, key).await?);
+                found.missing.extend(naming(pool, uri, key).await?);
             }
         }
     }

@@ -1236,7 +1236,12 @@ impl FerroEhrService {
             for record in records {
                 let ehr_id = record.ehr.id;
                 let report = self
-                    .load_ehr_record(&mut archive, record, format, &parties)
+                    .load_ehr_record(
+                        (&mut archive, dir, &manifest.blobs),
+                        record,
+                        format,
+                        &parties,
+                    )
                     .await?;
                 if report.as_ref().is_none_or(|report| report.dump_status) {
                     self.emit_extract_audit(ehr_id, EventActionCode::Create, None)
@@ -1269,7 +1274,12 @@ impl FerroEhrService {
                 serde_json::from_slice(&bytes).map_err(|e| archive_refusal(dir, segment, e))?;
             for record in records {
                 if let Some(report) = self
-                    .load_demographic_record(&mut archive, record, format, &parties)
+                    .load_demographic_record(
+                        (&mut archive, dir, &manifest.blobs),
+                        record,
+                        format,
+                        &parties,
+                    )
                     .await?
                 {
                     reports.push(report);
@@ -1317,7 +1327,7 @@ impl FerroEhrService {
     /// The storage errors of the existence check and the load itself.
     async fn load_ehr_record(
         &self,
-        archive: &mut ArchiveReader,
+        (archive, dir, blobs): (&mut ArchiveReader, &Path, &[String]),
         mut record: EhrRecord,
         format: ExportFormat,
         archived: &BTreeSet<Uuid>,
@@ -1346,6 +1356,11 @@ impl FerroEhrService {
                 "the archive's canonical-XML version payload is unreadable: {message}"
             ));
         }
+        #[cfg(not(feature = "multimedia"))]
+        let _: (&Path, &[String]) = (dir, blobs);
+        #[cfg(feature = "multimedia")]
+        self.import_blobs_named(archive, dir, blobs, &record.versions)
+            .await?;
         let named = references::named_parties(
             &self.grants.namespace(),
             &record.versions,

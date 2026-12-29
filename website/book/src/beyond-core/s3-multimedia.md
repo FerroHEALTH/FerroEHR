@@ -72,12 +72,21 @@ A blob is stored once, so two patients can have the same one. When the erasure
 of one of them deletes it while a commit for the other is under way, that commit
 is refused with `503` and nothing of it is stored. Send the request again with
 the content in it: the blob is uploaded again and the version is stored with it.
-A commit that ended first keeps the blob. The server keeps the digest of a
-deleted blob for this, in the table `blob_collected`, and removes it after a
-day. A server that stops in the middle of such a deletion can leave the blob refused for
-ten minutes: until then every commit that names it gets the `503`.
+A commit that ended first keeps the blob.
+
+The erasure notes in its own transaction which blobs have to go, in the table
+`blob_collected`, and they go before it answers. When the request is cut, the
+object store does not answer or the server stops, each server goes on with them
+every five minutes, so an erasure is finished without you. Until the store has said
+that such a blob is deleted, a commit that names it can get the `503` for up to
+ten minutes. The server removes the note on a deleted blob, which holds its digest,
+after a day.
+
+If your bucket keeps old versions of its objects, a deleted blob stays there as an
+old version. Set a lifecycle rule that removes those.
 
 ## Blobs nothing references
+
 
 A commit uploads its blobs before it writes the version that references
 them. A commit that fails after the upload leaves its blob in the bucket
@@ -109,15 +118,23 @@ and configuration.
 
 ## Find versions whose blob is gone
 
-`ferroehr db sweep-blobs` compares the other way round too. It prints each stored
-version that names a blob the bucket does not hold, with its EHR, its version id and
-the place in the document, and ends with exit status `3`. It changes nothing about
-them. The list goes to your terminal and to no log: it names records. Run it without
-`--apply` to look only.
+`ferroehr db sweep-blobs` compares the other way round too. It says how many places in
+stored versions name a blob the bucket does not hold, and how many blobs are named in
+another bucket, for example after you renamed it: it looks in the configured one only.
+It changes nothing about them, and its exit status stays `0`.
+
+To see which versions they are, run it once by hand with `--list`:
+
+```sh
+ferroehr db sweep-blobs --list missing-images.txt
+```
+
+It writes one line for each place to that file, which must not exist yet and which only
+you can read, and ends with exit status `3` when there is one. The lines name records,
+so keep the file as you keep them, and leave `--list` out of a scheduled job:
 
 ```text
-images that stored versions name and the bucket does not hold:
-  EHR 7d44b88c-4199-4bad-97dc-d78268e01398, version 0826851c-c4c2-4d61-92b9-410fb8275ff0::cdr.example.com::1, /content[openEHR-EHR-OBSERVATION.imaging_exam_result.v1]/data/items[at0005]/value: 9f86d081…
+EHR 7d44b88c-4199-4bad-97dc-d78268e01398, version 0826851c-c4c2-4d61-92b9-410fb8275ff0::cdr.example.com::1, /content[openEHR-EHR-OBSERVATION.imaging_exam_result.v1]/data/items[at0005]/value: 9f86d081…
 ```
 
 FerroEHR up to v6.0.0-rc19 could cause this: the erasure of one patient deleted a blob
@@ -127,7 +144,7 @@ deleted in the bucket shows up in the same way. To repair it:
 - **From the sender.** The system that sent the image often still has it. Have it send
   the document again as a new version. The bytes are stored under the same key, so
   every version that names the blob has it again.
-- **From a backup of the bucket.** Copy the object back under the key the list ends
+- **From a backup of the bucket.** Copy the object back under the key its line ends
   with. Copy only the keys the list names, because a backup also holds the images of
   patients you erased since.
 
