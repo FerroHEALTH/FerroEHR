@@ -457,12 +457,16 @@ impl<'a> Compiler<'a> {
     /// Compiles one child group over `segs` under the sibling index `names`, its
     /// template nodes the `members` of `children`. The walk skips a group with
     /// no `segs`.
+    ///
+    /// A `wrapped` group is an attribute of a hoisted wrapper, whose own plan
+    /// counts the wrapper: an optional event that is left out owes no `offset`.
     pub(crate) fn group(
         &mut self,
         segs: &'a [PathSegment],
         names: &SiblingNameIndex,
         members: &[usize],
         children: &[WebTemplateNode],
+        wrapped: bool,
     ) {
         let plan = (!segs.is_empty()).then(|| {
             let (first, others) = members.split_first()?;
@@ -494,6 +498,7 @@ impl<'a> Compiler<'a> {
                 Selector::identity(&stripped, names)
             };
             let apply = locatable
+                && !wrapped
                 && selector.has_id()
                 && !members.iter().any(|c| c.in_context == Some(true));
             Some(GroupPlan {

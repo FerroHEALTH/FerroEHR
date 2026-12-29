@@ -149,6 +149,19 @@ struct SlotGroup<'a> {
     segments: Vec<PathSegment>,
 }
 
+impl SlotGroup<'_> {
+    /// Whether the last object `segments` identify is this hoisted wrapper, as for
+    /// `events[at0002]/offset`, an attribute of the wrapper's own.
+    fn wraps(&self, segments: &[PathSegment]) -> bool {
+        !self.segments.is_empty()
+            && segments
+                .strip_prefix(self.segments.as_slice())
+                .is_some_and(|own| {
+                    !own.is_empty() && own.iter().all(|step| step.predicate.is_empty())
+                })
+    }
+}
+
 impl NodeWalk {
     /// Build the walk plan for `node` from its (final, post-compaction) constraint
     /// vectors and children. Parses each constraint path once.
@@ -197,7 +210,14 @@ impl NodeWalk {
 
         let mut paths = Compiler::new(&name_fallback);
         for group in &child_groups {
-            paths.group(&group.segments, &names, &group.members, &node.children);
+            let wrapped = slot_groups.iter().any(|slot| slot.wraps(&group.segments));
+            paths.group(
+                &group.segments,
+                &names,
+                &group.members,
+                &node.children,
+                wrapped,
+            );
         }
         for group in &slot_groups {
             paths.slot(

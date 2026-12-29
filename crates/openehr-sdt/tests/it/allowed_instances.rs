@@ -238,6 +238,35 @@ fn a_baseline_and_its_follow_ups_pass_through_flat() {
     }
 }
 
+/// The Apgar score of a newborn, whose five timed events are each `0..1` and fix
+/// their `EVENT.offset`.
+const APGAR: &str = include_str!("../fixtures/better/Apgar_1.opt");
+
+/// Every attribute of an event is asked of an event that is there (AOM 1.4
+/// `master04` §existence), so a score taken once owes no later one.
+#[test]
+fn an_apgar_score_at_one_minute_owes_none_of_the_later_ones() {
+    let opt = opt14::from_xml(APGAR).unwrap_or_else(|e| panic!("parse: {e}"));
+    let wt = build_web_template(&opt).unwrap_or_else(|e| panic!("build: {e}"));
+    let mut record = example_composition(&wt, DetailLevel::Complete)
+        .unwrap_or_else(|e| panic!("the example builds: {e}"));
+    assert_eq!(validate_archetype_conformance(&record, &wt), []);
+    let events = record
+        .get_mut("content")
+        .and_then(Value::as_array_mut)
+        .and_then(|content| {
+            content
+                .iter_mut()
+                .find_map(|entry| entry.pointer_mut("/data/events"))
+        })
+        .and_then(Value::as_array_mut)
+        .unwrap_or_else(|| panic!("the example holds events"));
+    assert!(events.len() > 1, "{} events", events.len());
+    events.retain(|event| carries(event, "at0003"));
+    assert_eq!(events.len(), 1, "the score at one minute");
+    assert_eq!(validate_archetype_conformance(&record, &wt), []);
+}
+
 // ── a container that is not there ───────────────────────────────────────────
 
 /// Existence says "whether the whole container [...] is mandatory or not" (ADL
@@ -450,6 +479,36 @@ fn leave_out(
     }
 }
 
+/// Leaves out each member its occurrences and the cardinality let go.
+fn thin_out(
+    holder: &mut Value,
+    container: &CMultipleAttribute,
+    path: &str,
+    changed: &mut BTreeSet<String>,
+) {
+    let Some(members) = holder
+        .get_mut(&container.rm_attribute_name)
+        .and_then(Value::as_array_mut)
+    else {
+        return;
+    };
+    let least = usize::try_from(container.cardinality.interval.lower.unwrap_or(0)).unwrap_or(0);
+    for (index, child) in container.children.iter().enumerate() {
+        let (Some(own), Some(is_own)) = (object(child), stands_for(&container.children, index))
+        else {
+            continue;
+        };
+        let held = members.iter().filter(|m| is_own(m)).count();
+        if own.occurrences.lower.unwrap_or(0) == 0
+            && held > 0
+            && members.len() - held >= least.max(1)
+        {
+            members.retain(|m| !is_own(m));
+            changed.insert(format!("{path}[{},{:?}]", own.id, own.name));
+        }
+    }
+}
+
 /// Whether `bounds` allow `count`.
 fn allows(bounds: &Intervalofinteger, count: usize) -> bool {
     bounds.upper_unbounded
@@ -557,6 +616,14 @@ fn assert_allowed(change: Change) -> (usize, usize) {
 #[test]
 fn every_optional_container_of_every_vendored_template_may_be_left_out() {
     let (templates, places) = assert_allowed(leave_out);
+    println!("{templates} templates, {places} places changed");
+    assert!(templates > 300, "{templates} templates");
+    assert!(places > 1000, "{places} places changed");
+}
+
+#[test]
+fn every_optional_node_of_every_vendored_template_may_be_left_out() {
+    let (templates, places) = assert_allowed(thin_out);
     println!("{templates} templates, {places} places changed");
     assert!(templates > 300, "{templates} templates");
     assert!(places > 1000, "{places} places changed");
