@@ -79,6 +79,7 @@ mod aql_dropped_parts;
 mod aql_event_time_order;
 mod aql_first_row_revisions;
 mod aql_matches_anchor;
+mod aql_newest_page;
 mod aql_or_condition;
 mod aql_party_anchor;
 mod aql_people_pages;

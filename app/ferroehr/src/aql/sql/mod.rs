@@ -54,6 +54,7 @@ mod instants;
 pub(crate) mod jsonpath;
 mod late;
 mod listed;
+mod newest;
 pub(crate) mod one_ehr;
 mod or_exists;
 pub mod own_records;
@@ -508,6 +509,8 @@ struct Builder<'a> {
     /// The head aliases joined ahead of their version row, whose scope adds
     /// only its predicates (`head::HeadPlacement::Joined`).
     joined_heads: BTreeSet<String>,
+    /// Whether the statement is a page that walks the start times ([`newest`]).
+    newest: bool,
     /// Node aliases that root a VO group (targets of the REST `ehr_id` filter).
     group_roots: Vec<String>,
     /// The subset of `group_roots` whose rows are join-linked to a bound EHR
@@ -583,6 +586,7 @@ impl<'a> Builder<'a> {
             vo_alias: BTreeMap::new(),
             version_vo: BTreeMap::new(),
             joined_heads: BTreeSet::new(),
+            newest: false,
             group_roots: Vec::new(),
             roots_linked_to_ehr: BTreeMap::new(),
             group_vos: Vec::new(),
@@ -700,6 +704,7 @@ impl Builder<'_> {
             stream::streaming_eligible(ir, ctx)
                 || ctx.names_ehrs()
                 || (ctx.ehr_ids.is_empty() && (plan.counts_roots(ir) || plan.pins_one_ehr(ir)))
+                || newest::walked(ir, ctx, plan).is_some()
         });
         match plan {
             Some(plan) => {

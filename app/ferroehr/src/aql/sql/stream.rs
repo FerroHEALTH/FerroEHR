@@ -23,6 +23,7 @@ use super::expr::{col, hot, hot_unaliased, iden, type_cond};
 use super::from::{ExistsAnchor, is_vo_root_type, referenced_sources, strict_descendant};
 use super::head::{head_alias, node_key};
 use super::late::Late;
+use super::newest;
 use super::value::version_template_leaf;
 use super::{Builder, SqlCtx};
 
@@ -426,8 +427,13 @@ impl Builder<'_> {
         } else {
             None
         };
-        let (heads, late) = self.spine_reads(plan, &root, &v, &anchors, entry.as_ref());
-        let entry = self.stream_spine(&v, &root.scope, anchors, entry, heads, late);
+        let entry = if let Some(order) = newest::walked(self.ir, self.ctx, plan) {
+            self.walk_newest((&format!("n{}", plan.root), &root), &v, order)?;
+            None
+        } else {
+            let (heads, late) = self.spine_reads(plan, &root, &v, &anchors, entry.as_ref());
+            self.stream_spine(&v, &root.scope, anchors, entry, heads, late)
+        };
         if !self.named.spine {
             self.q.and_where(hot(&v, VersionRow::Tier));
         }
@@ -721,6 +727,13 @@ impl Builder<'_> {
             return Ok(v.to_owned());
         }
         let root_alias = format!("n{}", plan.root);
+        if self.newest {
+            self.node_alias.insert(plan.root, root_alias.clone());
+            for cond in self.source_conds(&root_alias, root)? {
+                self.q.and_where(cond);
+            }
+            return Ok(root_alias);
+        }
         let named = if self.named.spine {
             self.named_table(Node::Table, Node::EhrId, true, Some(&root.rm_type))
         } else {
@@ -768,6 +781,10 @@ impl Builder<'_> {
     /// EHRs the statement names, read once ([`Builder::named_table`]), or the
     /// table.
     fn join_ehr(&mut self, e: &str, v: &str) {
+        if self.newest {
+            self.join_walked_ehr(e, v);
+            return;
+        }
         let link = col(e, Ehr::Id).eq(col(v, VersionRow::EhrId));
         match self.named_table(Ehr::Table, Ehr::Id, false, None) {
             Some(rows) => {

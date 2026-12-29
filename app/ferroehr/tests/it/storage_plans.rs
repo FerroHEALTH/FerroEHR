@@ -1247,7 +1247,7 @@ const NEWEST_AQL: &str = "SELECT c/uid/value, c/context/start_time/value \
 const DATED_COMPOSITIONS: u32 = 120;
 
 /// A composition named `name` whose `EVENT_CONTEXT` starts at `start`.
-fn dated_composition(name: &str, start: &str) -> Value {
+pub(crate) fn dated_composition(name: &str, start: &str) -> Value {
     let mut c = composition(name);
     c["context"] = json!({
         "_type": "EVENT_CONTEXT",
