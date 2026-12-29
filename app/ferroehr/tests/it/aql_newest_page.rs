@@ -28,6 +28,11 @@ const LARGE: u32 = 10_000;
 /// of the five indexes that find the three rows and the step of ten roots.
 const DEEPER: f64 = 50.0;
 
+/// The most pages the page of ten may read: for each root the row, its head, its
+/// version, its EHR and its context, through an index of at most four levels, and
+/// the revisions of the policy beside them.
+const MOST: f64 = 300.0;
+
 /// Commits a composition of `ehr` that starts at `start`, or one with no
 /// context, and returns its version uid.
 async fn commit(svc: &FerroEhrService, ehr: ferroehr::ids::EhrId, start: Option<&str>) -> String {
@@ -55,7 +60,7 @@ async fn more(pool: &PgPool, vo: &str, series: &str, copies: u32) {
 }
 
 /// The rows the planner expects below the `LIMIT` that ends the walk of the start
-/// times in `plan`; `None` where no `LIMIT` stands over that index.
+/// times in `plan`; `None` where no such walk is in it.
 fn page_of(plan: &Value) -> Option<f64> {
     let below = plan["Plans"].as_array()?;
     if plan["Node Type"] == "Limit" && plan.to_string().contains("idx_node_hot_composition_start") {
@@ -85,7 +90,7 @@ async fn buffers(pool: &PgPool, direction: &str, mode: &str) -> (f64, String, f6
     tx.rollback().await.expect("roll the explain back");
     let root = &plan[0]["Plan"];
     assert_eq!(root["Actual Rows"].as_f64(), Some(10.0), "a full page");
-    let expected = page_of(root).expect("a limit over the walk of the start times");
+    let expected = page_of(root).unwrap_or_default();
     let touched = |member: &str| root[member].as_f64().unwrap_or_default();
     (
         touched("Shared Hit Blocks") + touched("Shared Read Blocks"),
@@ -135,6 +140,11 @@ async fn a_newest_page_costs_the_same_in_a_larger_store() {
                     expected >= 100.0,
                     "{direction}, {mode}, statistics {statistics}: {expected} rows expected of \
                      {LARGE} compositions:\n{read}"
+                );
+                assert!(
+                    touched <= MOST,
+                    "{direction}, {mode}, statistics {statistics}: {touched} buffers for ten \
+                     rows:\n{read}"
                 );
                 assert!(
                     touched <= few + DEEPER,
