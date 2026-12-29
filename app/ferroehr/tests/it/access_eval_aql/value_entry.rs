@@ -108,7 +108,7 @@ async fn a_rule_holds_in_a_statement_entered_by_a_value() {
         .settings(1, &settings("open", &[restricted], &[]))
         .await;
     let archetype =
-        json!({ "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-COMPOSITION.encounter.v1" });
+        json!({ "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-COMPOSITION.minimal.v1" });
     let by_archetype = directive(
         "restriction",
         "deny",

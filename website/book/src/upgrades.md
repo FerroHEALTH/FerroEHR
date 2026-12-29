@@ -92,11 +92,25 @@ How to move a running deployment to a new release, and how long a release is sup
   transaction, and logs how many moved. An object without a branch is not touched.
   In a rolling upgrade, restart one replica once the last old one has stopped,
   since an old replica still writes the head of the trunk.
-- **An index over the times of the day is built.** The clinical migration `0036` and
-  the party migration `0034` read the node table once, the largest table of a store,
-  and index the `DV_TIME` values alone. Commits wait until it is built and reads go
-  on, so choose a quiet moment for a large store and time it on a copy first. After
-  that a commit writes one index entry for each `DV_TIME` it holds.
+- **An index over the times of the day is built.** The release candidate after
+  v6.0.0-rc19 brings it, with the clinical migration `0036` and the party migration
+  `0034`. Each reads the node table once, the largest table of a store, and indexes
+  the `DV_TIME` values alone. Commits wait until it is built and reads go on.
+
+  Measured on a GitHub Actions runner with the store in memory and PostgreSQL not
+  waiting for the disk, one value in ten a `DV_TIME`, three builds each:
+
+  | Compositions | Rows of the node table | Its size | Took | The index |
+  |---|---|---|---|---|
+  | 60,000 | 0.44 million | 0.19 GB | 0.07 to 0.12 seconds | 64 kB |
+  | 600,000 | 4.4 million | 1.85 GB | 0.5 to 0.6 seconds | 0.45 MB |
+
+  The time follows the size of the node table. A store that does not fit in memory
+  is read from its disk, which was not measured: time the start on a restored copy
+  and choose a quiet moment by what you find.
+
+  After that a commit writes one index entry for each `DV_TIME` it holds, 60 to 110
+  bytes of write-ahead log in the same measurement, and none for any other value.
 - **The first start of v6.0.0-rc18 fills the archetype of loaded records.** An
   archive load of an earlier candidate left it out of the row that names the
   latest version, and an access rule on an archetype, or on a category that is

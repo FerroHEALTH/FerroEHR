@@ -145,6 +145,9 @@ impl Look {
     /// most a quarter of the rows `expected` of the archetype, or `None` where the
     /// planner expects more of it, or no plan was given.
     ///
+    /// Statistics older than the store may expect more of the archetype than it has.
+    /// The statement then visits at most a quarter of what they expect.
+    ///
     /// It keeps one row past the quarter at most. A quarter leaves a margin: a
     /// statement entered by a range reads the version, the root and the
     /// archetype's row for each version the range keeps, about two thirds of what

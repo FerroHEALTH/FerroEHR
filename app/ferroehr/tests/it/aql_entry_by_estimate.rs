@@ -6,14 +6,14 @@
 //!
 //! The look asks the planner for its estimate, so statistics that are missing or
 //! old may give it a wrong one. The tests hold that the rows are then still those
-//! of the statement entered by the archetype, and that a condition that keeps most
-//! rows is not entered by. AQL QUERY master03 §Containment and §Comparison
+//! of the statement entered by the archetype, and that the entry taken reads no more
+//! than the archetype would. AQL QUERY master03 §Containment and §Comparison
 //! operators govern the answers; no openEHR spec governs access paths: our own
 //! design.
 
 use std::collections::BTreeMap;
 
-use ferroehr::aql::sql::EhrScopeKind;
+use ferroehr::aql::sql::{EhrScopeKind, PreparedQuery};
 use ferroehr::db::domain::DomainPools;
 use ferroehr::ids::EhrId;
 use ferroehr::service::query::request::AqlQueryRequest;
@@ -23,7 +23,7 @@ use sqlx::{Executor as _, PgPool};
 
 use crate::aql_range_anchor::{date_time, event_holding, rows, timed_composition};
 use crate::aql_range_beside_archetype::{
-    MAGNITUDE, NAMED, OTHER, Statements, answers, entry, quantity,
+    MAGNITUDE, NAMED, OTHER, Statements, answers, entry, explained, quantity,
 };
 use crate::fixtures::{create_ehr, deleting, set_not_queryable, uv};
 use crate::storage_plans::analyze_as_autovacuum;
@@ -108,9 +108,23 @@ fn queries(filter: &str) -> [String; 2] {
     ]
 }
 
+/// The buffers a statement reads, its second run.
+async fn buffers(pool: &PgPool, prepared: PreparedQuery) -> f64 {
+    explained(pool, &prepared.sql, prepared.values.clone()).await;
+    let plan = explained(pool, &prepared.sql, prepared.values).await;
+    ["/0/Plan/Shared Hit Blocks", "/0/Plan/Shared Read Blocks"]
+        .into_iter()
+        .map(|member| {
+            plan.pointer(member)
+                .and_then(Value::as_f64)
+                .expect("the plan reports its buffers")
+        })
+        .sum()
+}
+
 /// Whatever the statistics say, the executor answers the readings the condition
-/// keeps, both entries answer the same, and a condition that nearly every row meets
-/// is not entered by.
+/// keeps, both entries answer the same, the entry it takes reads no more than the
+/// archetype, and a range that holds more rows than the archetype is not entered by.
 #[tokio::test]
 async fn the_answer_is_the_same_whatever_the_planner_knows() {
     for known in [Known::Nothing, Known::Old, Known::Current] {
@@ -141,8 +155,10 @@ async fn the_answer_is_the_same_whatever_the_planner_knows() {
         assert_eq!(taken == 0, known == Known::Nothing, "{known:?}: {taken}");
 
         // The condition, the magnitudes of the named archetype it keeps, and whether
-        // the statement enters by the value: `None` where a guess decides it.
+        // the statement enters by the value: `None` where no statistics, or those of
+        // another store, decide it.
         let guessed = |entered| (known != Known::Nothing).then_some(entered);
+        let current = |entered| (known == Known::Current).then_some(entered);
         for (filter, kept, entered) in [
             (format!("{MAGNITUDE} = 7"), 7..8, guessed(true)),
             (format!("{MAGNITUDE} = 5000"), 0..0, guessed(true)),
@@ -152,7 +168,7 @@ async fn the_answer_is_the_same_whatever_the_planner_knows() {
             // One of the archetype, and every one of the others.
             (format!("{MAGNITUDE} >= 59"), 59..60, Some(false)),
             // Nearly every reading of the archetype alone.
-            (format!("{MAGNITUDE} < 55"), 0..55, Some(false)),
+            (format!("{MAGNITUDE} < 55"), 0..55, current(false)),
         ] {
             let expected = &named[kept];
             let [page, count] = queries(&filter);
@@ -163,6 +179,16 @@ async fn the_answer_is_the_same_whatever_the_planner_knows() {
                 if let Some(entered) = entered {
                     assert_eq!(chosen, entered, "{known:?}: {aql}");
                 }
+                let plain = buffers(&pool, statements.by_archetype()).await;
+                let taken = if chosen {
+                    buffers(&pool, statements.by_value()).await
+                } else {
+                    plain
+                };
+                assert!(
+                    taken <= plain * 1.1,
+                    "{known:?}: {aql} reads {taken} buffers, {plain} by the archetype"
+                );
                 assert_eq!(
                     answers(&pool, statements.by_value()).await,
                     answers(&pool, statements.by_archetype()).await,
