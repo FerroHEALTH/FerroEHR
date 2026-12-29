@@ -175,7 +175,6 @@ async fn assert_every_door(order: &Order) {
     for (what, body, expected) in rows {
         for (route, form, body) in bodies(&body, &wt) {
             let (status, text) = commit(&app, &ehr, route, form, &wt, body).await;
-            println!("{what}, {route} as {form}: {status}");
             let named = status != StatusCode::UNPROCESSABLE_ENTITY
                 || (text.contains(&format!("/items[{}", order.mandatory))
                     && text.contains("mandatory node is missing (occurrences 1..)"));

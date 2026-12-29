@@ -162,7 +162,10 @@ fn set_elements(record: &mut Value, held: &[(&str, i64)]) {
         .and_then(Value::as_array_mut)
         .unwrap_or_else(|| panic!("the example holds events"));
     for event in events {
-        event["data"]["items"] = held.iter().copied().map(element).collect();
+        let items = event
+            .pointer_mut("/data/items")
+            .unwrap_or_else(|| panic!("the example's event holds items"));
+        *items = held.iter().copied().map(element).collect();
     }
 }
 

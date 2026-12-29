@@ -309,7 +309,6 @@ fn a_mandatory_event_is_not_asked_of_an_absent_optional_container() {
 
 /// What the case reads of one object constraint.
 struct Object<'a> {
-    rm_type: &'a str,
     id: &'a str,
     name: Option<&'a str>,
     attributes: &'a [CAttribute],
@@ -320,14 +319,12 @@ struct Object<'a> {
 fn object(constraint: &CObject) -> Option<Object<'_>> {
     match constraint {
         CObject::CArchetypeRoot(root) => Some(Object {
-            rm_type: &root.rm_type_name,
             id: &root.archetype_id.value,
             name: fixed_name(&root.attributes),
             attributes: &root.attributes,
             occurrences: &root.occurrences,
         }),
         CObject::CComplexObject(node) => Some(Object {
-            rm_type: &node.rm_type_name,
             id: &node.node_id,
             name: fixed_name(&node.attributes),
             attributes: &node.attributes,

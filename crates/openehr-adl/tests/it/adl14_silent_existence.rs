@@ -44,7 +44,7 @@ fn silent_attributes(archetype: &Archetype) -> BTreeMap<String, Silent> {
             AuthoredArchetype::Template(t) => &t.definition,
             AuthoredArchetype::OperationalTemplate(o) => &o.definition,
         },
-        _ => return out,
+        Archetype::TemplateOverlay(_) => return out,
     };
     collect(definition, "", &mut out);
     out
@@ -136,16 +136,16 @@ fn a_silent_existence_is_the_reference_models_in_every_published_archetype() {
             let Some(declared) = model::attribute(&silent.class, &silent.attribute) else {
                 continue;
             };
-            let named = format!("{}.{}", silent.class, silent.attribute);
-            if !declared.is_mandatory && !names.contains(&named) {
-                names.push(named.clone());
+            let attribute = format!("{}.{}", silent.class, silent.attribute);
+            if !declared.is_mandatory && !names.contains(&attribute) {
+                names.push(attribute.clone());
             }
             let Some(least) = stated.get(&path) else {
                 continue;
             };
             compared += 1;
             if (*least >= 1) != declared.is_mandatory {
-                differing.push(named);
+                differing.push(attribute);
             }
         }
         silent_on_optional += usize::from(!names.is_empty());
