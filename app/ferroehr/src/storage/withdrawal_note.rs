@@ -125,33 +125,28 @@ pub(in crate::storage) async fn note(
 
 #[cfg(test)]
 mod tests {
-    use serde_json::{Value, json};
-
     use super::*;
 
-    fn unchanged(before: &Value, after: &Value) -> bool {
-        let after = crate::storage::render::index::render(after).expect("rendered");
-        only_named_anew(&before.to_string(), &after)
+    const ONE: &str = r#"{"uid":"a::1","name":"one","roles":[]}"#;
+
+    fn unchanged(before: &str, after: &str) -> bool {
+        let after: &RawValue = serde_json::from_str(after).expect("JSON");
+        let after: std::collections::BTreeMap<&str, &RawValue> =
+            serde_json::from_str(after.get()).expect("an object");
+        let after = crate::storage::render::index::render(&after).expect("rendered");
+        only_named_anew(before, &after)
     }
 
     #[test]
     fn only_a_plain_name_and_the_uid_pass_unread() {
-        let named = |name: Value, roles: Value| json!({ "_type": "PERSON", "uid": { "value": name }, "name": name, "roles": roles });
-        let one = named(json!({ "value": "one" }), json!([]));
-        assert!(unchanged(
-            &one,
-            &named(json!({ "value": "two" }), json!([]))
-        ));
-        assert!(!unchanged(
-            &one,
-            &named(json!({ "value": "two" }), json!([1]))
-        ));
-        assert!(!unchanged(
-            &one,
-            &named(json!({ "value": TERMINOLOGY }), json!([]))
-        ));
-        let mut more = one.clone();
-        more["details"] = json!({});
-        assert!(!unchanged(&one, &more) && !unchanged(&more, &one));
+        assert!(unchanged(ONE, r#"{"uid":"a::2","name":"two","roles":[]}"#));
+        for changed in [
+            r#"{"uid":"a::2","name":"two","roles":[1]}"#,
+            r#"{"uid":"a::2","name":"openehr_access","roles":[]}"#,
+            r#"{"uid":"a::2","name":"one"}"#,
+            r#"{"uid":"a::2","name":"one","roles":[],"details":{}}"#,
+        ] {
+            assert!(!unchanged(ONE, changed), "{changed}");
+        }
     }
 }
