@@ -385,7 +385,7 @@ async fn an_ehr_id_the_query_does_not_read_is_bad_request() {
         assert_eq!(status, StatusCode::BAD_REQUEST, "{method} {uri}: {out}");
     }
 
-    let reads = |parameters: serde_json::Value| {
+    let reads = |parameters: Value| {
         serde_json::json!({
             "q": "SELECT c/uid/value FROM EHR e[ehr_id/value=$ehr_id] CONTAINS COMPOSITION c",
             "query_parameters": parameters
