@@ -747,7 +747,6 @@ impl Builder<'_> {
         let mut visible = (served_facts && b.named.versions.is_none() && !ir.distinct)
             .then(|| b.held_facts())
             .flatten();
-        let held = visible.is_some();
         let statement = match b.deferred.take() {
             Some(deferred) => {
                 if let Some(columns) = visible.as_mut() {
@@ -762,7 +761,7 @@ impl Builder<'_> {
             .into_iter()
             .chain(named.ctes)
             .collect();
-        let visible = visible.or(folded);
+        let (held, visible) = (visible.is_some(), visible.or(folded));
         let served = served_facts.then_some(served::Served {
             locators: &locators,
             keys: &keys,
