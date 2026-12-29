@@ -438,7 +438,7 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   reservation and the reverse-relationship index. There is no EHR guard:
   the version keys and the tip arbitrate, and a moved tip is judged again.
   Where the party domain shares the clinical database, the gate read selects
-  the policy and definition revisions through `clinical_door.policy_revisions()`
+  the policy and definition revisions from the view `clinical_door.policy_revisions`
   and the guarded statement requires them unchanged (#6252). The side-table settle follows in the same transaction as ordered
   statements (`party_binding::store::settle`): one statement deletes and
   retires every grant, caller fact, record subject, patient identifier,
@@ -2354,12 +2354,15 @@ records, and elsewhere the search reads them in a statement of their own. A part
 demographic query run on the party pool, whose schema holds no policy: where
 the two domains share one database, the party read's version read and the
 demographic query's read of the versions it served select the revisions
-through `clinical_door.policy_revisions()`, a `SECURITY DEFINER` function
-owned by the clinical schema's owner in a schema that holds nothing else,
-which returns the two counters and which the party roles may run; they still
-read no clinical table, and the boot gate refuses anything else in that
-schema and the function once it runs on the caller's `search_path` or as the
-caller. Where the party domain lives in a database of its own, such a read
+from `clinical_door.policy_revisions`, a view that reads with the rights of
+the clinical schema's owner (#8562), so the planner expands it and no
+statement runs nested, as it does in a `SECURITY DEFINER` function. It shows
+the two counters and nothing else, and the party roles hold `SELECT` on it;
+they still read no clinical table. The boot gate refuses any other relation
+in that schema, the view once it shows another column or reads anything but
+the two counters, and the view with `security_invoker`. The function
+`clinical_door.policy_revisions()` returns the same two counters and serves a
+replica of 6.0.0-rc18 or 6.0.0-rc19 during a rolling upgrade. Where the party domain lives in a database of its own, such a read
 reads them once after it ran. **Our own design**, the mirror of the party
 door below.
 
