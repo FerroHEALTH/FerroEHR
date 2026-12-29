@@ -36,6 +36,7 @@ use crate::storage::access_facts::{
 use crate::storage::ehr_repo::RecordNotices;
 use crate::storage::error::StorageError;
 use crate::storage::stored_text::{StoredText, body_of};
+use crate::storage::version_repo::stated::Stated;
 use crate::versioning::object_version_id::TreeId;
 
 /// A loaded `version`⋈`audit` row plus its reassembled content and
@@ -68,7 +69,7 @@ pub struct StoredVersion {
     /// The `version_lifecycle_state` numeric code.
     pub lifecycle_state: String,
     /// The text stated beside it, where it is not openEHR's rubric.
-    pub lifecycle_state_text: Option<String>,
+    pub lifecycle_state_text: Option<Stated>,
     /// The version's immutable `creating_system_id`.
     pub creating_system_id: String,
     /// The CONTRIBUTION this version was committed in — on an imported row the
@@ -79,7 +80,7 @@ pub struct StoredVersion {
     /// The version audit's numeric `audit_change_type` group code.
     pub audit_change_type: String,
     /// The text stated beside it, where it is not openEHR's rubric.
-    pub audit_change_type_text: Option<String>,
+    pub audit_change_type_text: Option<Stated>,
     /// The canonical `DV_TEXT` fragment of the version audit's description,
     /// when the committer supplied one.
     pub audit_description: Option<Value>,
@@ -291,16 +292,6 @@ pub(super) fn stored_version_raw(vo_id: VoId, row: PgRow) -> Result<StoredVersio
     Ok(stored)
 }
 
-/// The code and the text stated beside it that a `coded_column!` `column` of
-/// `row` holds. A code is digits, so the first space ends it.
-pub(super) fn coded(row: &PgRow, column: &str) -> Result<(String, Option<String>), StorageError> {
-    let code: String = row.try_get(column)?;
-    Ok(match code.split_once(' ') {
-        Some((code, text)) => (code.to_owned(), Some(text.to_owned())),
-        None => (code, None),
-    })
-}
-
 /// The shared `version`⋈`audit` field mapping of [`stored_version`] /
 /// [`stored_version_raw`] — everything except the body representation, which
 /// the two builders extract each their own way.
@@ -339,8 +330,10 @@ fn stored_version_fields(
     };
     let attestations_at_committal = attestation_list("attestations_at_committal")?;
     let attestations_after_committal = attestation_list("attestations_after_committal")?;
-    let (lifecycle_state, lifecycle_state_text) = coded(row, "lifecycle_state")?;
-    let (audit_change_type, audit_change_type_text) = coded(row, "change_type")?;
+    let (lifecycle_state, lifecycle_state_text) =
+        Stated::of_coded(row.try_get("lifecycle_state")?)?;
+    let (audit_change_type, audit_change_type_text) =
+        Stated::of_coded(row.try_get("change_type")?)?;
     Ok(StoredVersion {
         vo_id,
         kind: row.try_get("kind")?,
@@ -402,7 +395,7 @@ pub struct ProfileGateCandidate {
     /// The `version.kind` discriminator text.
     pub kind: String,
     /// The stored stamp: `Some(false)` (the released generations cannot express
-    /// the body) or `None` (nothing stamped the row).
+    /// the body) or `None` (nobody asked).
     pub stable_compatible: Option<bool>,
     /// The version's immutable `creating_system_id`.
     pub creating_system_id: String,
@@ -440,16 +433,19 @@ pub async fn read_profile_gate_candidates(
     }
     let vo_ids: Vec<Uuid> = versions.iter().map(|(vo_id, _)| vo_id.0).collect();
     let sys_versions: Vec<i32> = versions.iter().map(|(_, sv)| *sv).collect();
-    let rows = sqlx::query(
-        "SELECT v.vo_id, v.sys_version, v.kind, v.stable_compatible, v.creating_system_id, \
-                v.trunk_version, v.branch_number, v.branch_version, \
-                r.num AS root_num, r.num_cap AS root_num_cap \
+    let rows = sqlx::query(concat!(
+        "SELECT v.vo_id, v.sys_version, v.kind, ",
+        stable_stamp!(),
+        " AS stable_compatible, v.creating_system_id, \
+         v.trunk_version, v.branch_number, v.branch_version, \
+         r.num AS root_num, r.num_cap AS root_num_cap \
          FROM unnest($1::uuid[], $2::int[]) AS a(vo_id, sys_version) \
          JOIN version v ON v.vo_id = a.vo_id AND v.sys_version = a.sys_version \
          LEFT JOIN node r ON r.vo_id = v.vo_id AND r.sys_version = v.content_key AND r.num = 0 \
-         WHERE v.stable_compatible IS NOT TRUE \
-         ORDER BY v.vo_id, v.sys_version",
-    )
+         WHERE ",
+        stable_stamp!(),
+        " IS NOT TRUE ORDER BY v.vo_id, v.sys_version",
+    ))
     .bind(&vo_ids)
     .bind(&sys_versions)
     .fetch_all(&mut *acquire(pool).await?)

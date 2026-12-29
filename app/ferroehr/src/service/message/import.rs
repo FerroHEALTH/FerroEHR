@@ -76,10 +76,11 @@ use crate::service::ehr::access_settings::check_written_settings;
 use crate::service::ehr::scope::ScopeJudge;
 use crate::service::message::import_check::Imported;
 use crate::service::message::import_containers::push_version;
+use crate::service::message::received::Received;
 use crate::storage::ehr_repo;
 use crate::versioning::Kind;
 use crate::versioning::audit::{change_type, change_type_code};
-use crate::versioning::coded::{CHANGE_TYPE, Coded, LIFECYCLE_STATE};
+use crate::versioning::coded::{CHANGE_TYPE, Coded, LIFECYCLE_STATE, unwritable};
 use crate::versioning::import::{ImportContainer, ImportVersion, commit_import};
 use crate::versioning::import_parties::commit_demographic_import;
 use crate::versioning::lifecycle;
@@ -124,9 +125,10 @@ impl FerroEhrService {
     pub async fn import_ehr(
         &self,
         an_ehr_id: Option<EhrId>,
-        an_extract: Extract,
+        an_extract: impl Into<Received> + Send,
         scope: &dyn ScopeJudge,
     ) -> Result<Imported, ServiceError> {
+        let an_extract: Received = an_extract.into();
         let (containers, parties) = self
             .admitted(&an_extract, Operation::ImportEhr, scope)
             .await?;
@@ -136,7 +138,7 @@ impl FerroEhrService {
 
         let ehr_id = match an_ehr_id {
             Some(id) => id,
-            None => source_ehr_id(&an_extract)?,
+            None => source_ehr_id(an_extract.extract())?,
         };
         let checking = self.check_beside(&containers).await?;
 
@@ -228,9 +230,10 @@ impl FerroEhrService {
     pub async fn import_ehr_extract(
         &self,
         an_ehr_id: EhrId,
-        an_extract: Extract,
+        an_extract: impl Into<Received> + Send,
         scope: &dyn ScopeJudge,
     ) -> Result<ImportNotices, ServiceError> {
+        let an_extract: Received = an_extract.into();
         self.admit_import_target(an_ehr_id).await?;
         let (containers, parties) = self
             .admitted(&an_extract, Operation::ImportEhrExtract, scope)
@@ -404,9 +407,10 @@ pub(super) fn source_ehr_id(extract: &Extract) -> Result<EhrId, ServiceError> {
 /// An import lands in one EHR, so an extract carrying the chapters of more
 /// than one entity (`master04-common_package.adoc` §The Manifest) is refused.
 pub(super) fn parse_import_containers(
-    extract: &Extract,
+    received: &Received,
 ) -> Result<(Vec<ImportContainer>, Vec<ImportContainer>), ServiceError> {
-    let entity_chapters = extract
+    let entity_chapters = received
+        .extract()
         .chapters
         .iter()
         .flatten()
@@ -417,7 +421,7 @@ pub(super) fn parse_import_containers(
             "an import lands in one EHR; the extract carries {entity_chapters} entity chapters"
         )));
     }
-    let value = openehr_its::json::to_canonical_value(extract);
+    let value = received.canonical();
     let empty: Vec<Value> = Vec::new();
     let mut by_container: BTreeMap<VoId, ImportContainer> = BTreeMap::new();
     let mut parties: BTreeMap<VoId, ImportContainer> = BTreeMap::new();
@@ -649,6 +653,11 @@ fn parse_wrapped_commit_audit(ov: &Value) -> Result<Value, ServiceError> {
         )));
     }
     storable_text(CHANGE_TYPE, &change_type.value)?;
+    if let Some(why) = unwritable(change_type) {
+        return Err(ServiceError::precondition(format!(
+            "imported commit_audit.change_type {why}"
+        )));
+    }
     #[expect(
         clippy::map_err_ignore,
         reason = "the mapped error already echoes the rejected token; the \
@@ -743,6 +752,7 @@ fn parse_imported_version(ov: &Value) -> Result<(VoId, ImportVersion), ServiceEr
         ))
     })?;
     storable_text(LIFECYCLE_STATE, lifecycle_text.unwrap_or_default())?;
+    let lifecycle_state_text = crate::versioning::coded::received_state(ov, &lifecycle_state)?;
 
     // data: Void (absent/null) exactly for a 523|deleted| version (master06
     // §Logical Deletion).
@@ -780,8 +790,7 @@ fn parse_imported_version(ov: &Value) -> Result<(VoId, ImportVersion), ServiceEr
             creating_system_id,
             preceding_version_uid,
             other_input_version_uids,
-            lifecycle_state_text: lifecycle_text
-                .and_then(|text| LIFECYCLE_STATE.text(&lifecycle_state, text)),
+            lifecycle_state_text,
             lifecycle_state,
             contribution,
             commit_audit,

@@ -20,8 +20,9 @@ use sea_query::{Asterisk, Expr, PostgresQueryBuilder, Query, Value, Values};
 use sea_query_sqlx::{SqlxBinder as _, SqlxValues};
 
 use super::POLICY_REVISION_COL;
-use super::expr::{col, iden};
+use super::expr::{call, col, derived_col, iden};
 use super::head::head_alias;
+use super::own_numbers::Numbered;
 use super::{Builder, CellKind, ColumnSpec, DEFINITION_REVISION_COL, PARTY_REVISIONS_COL};
 use crate::aql::error::SqlError;
 use crate::db::iden::{VersionRow, VoHead};
@@ -97,21 +98,76 @@ const PARTY_HERE: [&str; 2] = [
 const POLICY_THROUGH_DOOR: &str =
     "(SELECT ROW(cr.policy, cr.definitions) FROM clinical_door.policy_revisions cr)";
 
-/// The `(vo_id, sys_version)` column pairs that name the versions a row
-/// served: the hidden version locators, then the first two locator columns
-/// of each whole-object cell.
-pub(super) fn locators(
+/// The columns of a row that name versions it served.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Locator {
+    /// One version: its `vo_id` and its `sys_version`.
+    One(String, String),
+    /// Every version a [`CellKind::DistinctObject`] stands for: the array of their
+    /// `vo_id` and, in the same order, of their `sys_version` ([`folded`]).
+    All(String, String),
+}
+
+impl Locator {
+    /// The versions this names in the rows of `q`. The two arrays of a pair are of one
+    /// length, and one `SELECT` list expands them together (PostgreSQL 18 §36.5.9).
+    fn select(&self) -> String {
+        match self {
+            Self::One(vo, sv) => format!("SELECT q.\"{vo}\", q.\"{sv}\" FROM q"),
+            Self::All(vo, sv) => Query::select()
+                .distinct()
+                .expr(call("unnest", vec![derived_col("q", vo)]))
+                .expr(call("unnest", vec![derived_col("q", sv)]))
+                .from("q")
+                .to_string(PostgresQueryBuilder),
+        }
+    }
+}
+
+/// The hidden column that holds the values of the locator column `place` in every
+/// row a `DISTINCT` folded into one.
+pub(super) fn folded(place: &str) -> String {
+    format!("{place}_all")
+}
+
+/// The columns that name the versions a row served: the hidden version locators
+/// `version_cols`, those of each whole object, then those of the values beside one
+/// (`beside`), which a `DISTINCT` folds.
+fn locators(
     version_cols: &[(String, String)],
     columns: &[ColumnSpec],
-) -> Vec<(String, String)> {
+    beside: &[(String, String)],
+) -> Vec<Locator> {
     let whole = columns
         .iter()
-        .filter(|spec| spec.kind == CellKind::WholeObject)
-        .filter_map(|spec| match spec.sql_cols.as_slice() {
-            [vo, sv, ..] => Some((vo.clone(), sv.clone())),
+        .filter_map(|spec| match (&spec.kind, spec.sql_cols.as_slice()) {
+            (CellKind::WholeObject, [vo, sv, ..]) => Some(Locator::One(vo.clone(), sv.clone())),
+            (CellKind::DistinctObject, [vo, sv, ..]) => Some(Locator::All(folded(vo), folded(sv))),
             _ => None,
         });
-    version_cols.iter().cloned().chain(whole).collect()
+    version_cols
+        .iter()
+        .map(|(vo, sv)| Locator::One(vo.clone(), sv.clone()))
+        .chain(whole)
+        .chain(
+            beside
+                .iter()
+                .map(|(vo, sv)| Locator::All(folded(vo), folded(sv))),
+        )
+        .collect()
+}
+
+impl Builder<'_> {
+    /// [`locators`] of the statement, and the columns of the values beside a whole object
+    /// among them ([`Self::versions_beside_objects`]).
+    pub(super) fn locators(
+        &mut self,
+        version_cols: &[(String, String)],
+        columns: &[ColumnSpec],
+    ) -> (Vec<Locator>, Vec<(String, String)>) {
+        let beside = self.versions_beside_objects(columns);
+        (locators(version_cols, columns, &beside), beside)
+    }
 }
 
 /// One row per distinct version the locator pairs of `q` name, with what
@@ -187,17 +243,17 @@ const HELD: [&str; 8] = [
 fn wrap(
     inner: &str,
     values: SqlxValues,
-    locators: &[(String, String)],
+    locators: &[Locator],
     keys: &[(String, bool)],
     reads: &Reads<'_>,
 ) -> Result<(String, SqlxValues), SqlError> {
     let mut bound: Vec<Value> = values.0.0;
     let held = bound.len().saturating_add(1);
     let union = match locators {
-        [(vo, sv)] => format!("SELECT q.\"{vo}\", q.\"{sv}\" FROM q"),
+        [one] => one.select(),
         _ => locators
             .iter()
-            .map(|(vo, sv)| format!("SELECT q.\"{vo}\", q.\"{sv}\" FROM q"))
+            .map(Locator::select)
             .collect::<Vec<_>>()
             .join(" UNION "),
     };
@@ -229,7 +285,7 @@ fn wrap(
     } else {
         format!(" ORDER BY {order}")
     };
-    let [served_head, served_tail] = if reads.visible.is_some() {
+    let [served_head, served_tail] = if reads.held {
         HELD_VERSIONS
     } else {
         SERVED_VERSIONS
@@ -241,6 +297,7 @@ fn wrap(
             .sum::<usize>()
             .saturating_add(HOISTED_TEXT),
     );
+    let columns = visible(reads.visible);
     if let Some(versions) = reads.versions {
         let ctes = inner.strip_suffix(HOISTED_TAIL).ok_or_else(|| {
             SqlError::Unsupported("a served statement rendered without its `q`".to_owned())
@@ -248,38 +305,40 @@ fn wrap(
         let served = read_served(&union, versions, reads.roots);
         let _ = write!(
             sql,
-            "{ctes}, \"served_s\" AS ({served}) SELECT \"q\".*{selected} FROM \"q\"{tail}"
-        );
-    } else if let Some(visible) = reads.visible {
-        // NOTE: our own design (#7554), the held facts stay in `q`: the rows name its own columns.
-        let mut columns = String::with_capacity(SELECTED_TEXT);
-        for (at, name) in visible.iter().enumerate() {
-            let _ = write!(
-                columns,
-                "{}\"q\".\"{name}\"",
-                if at == 0 { "" } else { ", " }
-            );
-        }
-        let _ = write!(
-            sql,
-            "WITH \"q\" AS MATERIALIZED ({inner}), \"served_s\" AS ({served_head}{union}{served_tail}) \
-             SELECT {columns}{selected} FROM \"q\"{tail}"
+            "{ctes}, \"served_s\" AS ({served}) SELECT {columns}{selected} FROM \"q\"{tail}"
         );
     } else {
         let _ = write!(
             sql,
             "WITH \"q\" AS MATERIALIZED ({inner}), \"served_s\" AS ({served_head}{union}{served_tail}) \
-             SELECT \"q\".*{selected} FROM \"q\"{tail}"
+             SELECT {columns}{selected} FROM \"q\"{tail}"
         );
     }
     Ok((sql, SqlxValues(Values(bound))))
+}
+
+/// The columns of `q` its rows return: those `named`, or every one.
+fn visible(named: Option<&[Cow<'static, str>]>) -> String {
+    let Some(named) = named else {
+        return "\"q\".*".to_owned();
+    };
+    // NOTE: our own design (#7554), what `q` holds for the access record alone stays in it.
+    let mut columns = String::with_capacity(SELECTED_TEXT);
+    for (at, name) in named.iter().enumerate() {
+        let _ = write!(
+            columns,
+            "{}\"q\".\"{name}\"",
+            if at == 0 { "" } else { ", " }
+        );
+    }
+    columns
 }
 
 /// The text and values of `statement` after `ctes`; when it selects its
 /// served facts (`served`, its locators and sort keys), wrapped by [`wrap`],
 /// with the CTEs hoisted beside `q` when the spine reads the version rows of
 /// named EHRs once ([`Reads::versions`]), so the served versions read them in
-/// memory.
+/// memory. `numbers` writes a statement that states numbers of its own ([`with`]).
 ///
 /// # Errors
 /// [`SqlError::Unsupported`] when the hoisted text lacks its `q`, which the
@@ -287,45 +346,65 @@ fn wrap(
 pub(super) fn render(
     ctes: Vec<sea_query::CommonTableExpression>,
     statement: sea_query::SelectStatement,
-    served: Option<Served<'_>>,
-    reads: &Reads<'_>,
+    (served, reads): (Option<Served<'_>>, &Reads<'_>),
+    numbers: Option<Numbered>,
 ) -> Result<(String, SqlxValues), SqlError> {
     let Some(Served { locators, keys }) = served else {
-        return Ok(with(ctes, statement));
+        return Ok(with(ctes, statement, numbers));
     };
     if reads.versions.is_some() {
         let (sql, values) = hoisted(ctes, statement);
         return wrap(&sql, values, locators, keys, reads);
     }
-    let (sql, values) = with(ctes, statement);
+    let (sql, values) = with(ctes, statement, numbers);
     let unread = Reads {
         versions: None,
         roots: None,
         visible: reads.visible,
+        held: reads.held,
     };
     wrap(&sql, values, locators, keys, &unread)
 }
 
-/// `statement` after `ctes`, rendered.
+/// `statement` after `ctes`, rendered through `numbers` when it states numbers of
+/// its own, and with every value bound otherwise.
 fn with(
     ctes: Vec<sea_query::CommonTableExpression>,
     statement: sea_query::SelectStatement,
+    numbers: Option<Numbered>,
 ) -> (String, SqlxValues) {
+    if let Some(mut written) = numbers {
+        if ctes.is_empty() {
+            statement.build_collect_into(PostgresQueryBuilder, &mut written);
+        } else {
+            after(ctes, statement).build_collect_into(PostgresQueryBuilder, &mut written);
+        }
+        let (sql, values) = written.into_parts();
+        return (sql, SqlxValues(values));
+    }
     if ctes.is_empty() {
         return statement.build_sqlx(PostgresQueryBuilder);
     }
+    after(ctes, statement).build_sqlx(PostgresQueryBuilder)
+}
+
+/// `statement` after `ctes`.
+fn after(
+    ctes: Vec<sea_query::CommonTableExpression>,
+    statement: sea_query::SelectStatement,
+) -> sea_query::WithQuery {
     let mut with = sea_query::WithClause::new();
     for cte in ctes {
         with.cte(cte);
     }
-    statement.with(with).build_sqlx(PostgresQueryBuilder)
+    statement.with(with)
 }
 
 /// What a statement that selects its served facts names of its rows.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Served<'a> {
-    /// The `(vo_id, sys_version)` column pairs of the versions a row served.
-    pub(super) locators: &'a [(String, String)],
+    /// The columns that name the versions a row served.
+    pub(super) locators: &'a [Locator],
     /// The hidden sort keys, each with whether it ascends.
     pub(super) keys: &'a [(String, bool)],
 }
@@ -338,9 +417,12 @@ pub(super) struct Reads<'a> {
     pub(super) versions: Option<&'a str>,
     /// The CTE of the root node rows the spine joins.
     pub(super) roots: Option<&'a str>,
-    /// The columns of `q` its rows return, when `q` also carries the served
-    /// facts of its first root's versions ([`Builder::held_facts`]).
+    /// The columns of `q` its rows return, when `q` carries others for the
+    /// access record alone; `None` when they return every one.
     pub(super) visible: Option<&'a [Cow<'static, str>]>,
+    /// Whether `q` carries the served facts of its first root's versions
+    /// ([`Builder::held_facts`]).
+    pub(super) held: bool,
 }
 
 /// The main query [`hoisted`] renders after its CTEs, which [`wrap`] replaces.

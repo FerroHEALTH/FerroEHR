@@ -98,7 +98,7 @@ where
             }
             let typed: T = match openehr_its::json::from_canonical_value(value) {
                 Ok(t) => t,
-                Err(e) => return no_xml_form(value, root_tag, &e),
+                Err(e) => return released_xml(headers, status, value, (root_tag, &e)),
             };
             respond_xml(headers, status, &typed, root_tag)
         }
@@ -174,7 +174,7 @@ where
                 Ok(typed) => respond_xml(headers, status, &typed, root_tag),
                 Err(e) => {
                     let stored = serde_json::from_slice(bytes).unwrap_or_default();
-                    no_xml_form(&stored, root_tag, &e)
+                    released_xml(headers, status, &stored, (root_tag, &e))
                 }
             }
         }
@@ -263,6 +263,32 @@ impl IntoErrorResponse for ApiError {
     fn into_response_body(self) -> Response {
         crate::overview::error::RestError::from(self).into_response()
     }
+}
+
+/// The XML of `stored`, which the current class under `root_tag` refuses with
+/// `error`, by the classes of the released RM generation.
+///
+/// Only a COMPOSITION has such a form: `GENERIC_ENTRY.data` is the one
+/// attribute whose type differs (RM integration, SPECRM-18).
+fn released_xml(
+    headers: &HeaderMap,
+    status: StatusCode,
+    stored: &serde_json::Value,
+    (root_tag, error): (&str, &openehr_its::json::JsonParseError),
+) -> Response {
+    use openehr_rm::v1_1::common::change_control::version::Version;
+    use openehr_rm::v1_1::composition::composition::Composition;
+    let class = stored.get("_type").and_then(serde_json::Value::as_str);
+    if class == Some("COMPOSITION") {
+        if let Ok(typed) = openehr_its::json::from_canonical_value::<Composition>(stored) {
+            return respond_xml(headers, status, &typed, root_tag);
+        }
+    } else if let Ok(typed) =
+        openehr_its::json::from_canonical_value::<Version<Composition>>(stored)
+    {
+        return respond_xml(headers, status, &typed, root_tag);
+    }
+    no_xml_form(stored, root_tag, error)
 }
 
 /// The answer to a request for the XML of `stored`, which its RM type `error`

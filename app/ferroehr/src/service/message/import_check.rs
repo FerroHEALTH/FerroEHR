@@ -28,7 +28,8 @@ use crate::ids::EhrId;
 use crate::party_binding::grants::operation::Operation;
 use crate::service::FerroEhrService;
 use crate::service::ehr::scope::ScopeJudge;
-use crate::service::ehr::validation::Submitted;
+use crate::service::ehr::validation::{Submitted, later_than_profile};
+use crate::service::message::received::Received;
 use crate::storage::ehr_repo;
 use crate::versioning::Kind;
 use crate::versioning::import::{ImportContainer, ImportVersion};
@@ -36,7 +37,6 @@ use crate::versioning::lifecycle::state;
 use crate::versioning::notice::ImportNotices;
 use crate::versioning::stated::stated_template;
 use openehr_base::validate::InvariantViolation;
-use openehr_rm::v1_2::ehr_extract::common::extract::Extract;
 
 /// What an import of a whole EHR stored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,9 +97,10 @@ impl FerroEhrService {
     pub async fn check_import(
         &self,
         an_ehr_id: Option<EhrId>,
-        an_extract: Extract,
+        an_extract: impl Into<Received> + Send,
         scope: &dyn ScopeJudge,
     ) -> Result<ImportCheck, ServiceError> {
+        let an_extract: Received = an_extract.into();
         let containers = match super::import::parse_import_containers(&an_extract) {
             Ok((containers, _)) => containers,
             Err(refusal) => {
@@ -112,7 +113,7 @@ impl FerroEhrService {
         };
         let ehr_id = match an_ehr_id {
             Some(id) => Some(id),
-            None => super::import::source_ehr_id(&an_extract).ok(),
+            None => super::import::source_ehr_id(an_extract.extract()).ok(),
         };
         let refusal = self.import_refusal(an_ehr_id, &an_extract, scope).await?;
         let compositions = self.composition_checks(&containers).await?;
@@ -135,7 +136,7 @@ impl FerroEhrService {
     async fn import_refusal(
         &self,
         an_ehr_id: Option<EhrId>,
-        an_extract: &Extract,
+        an_extract: &Received,
         scope: &dyn ScopeJudge,
     ) -> Result<Option<ServiceError>, ServiceError> {
         let found = self.import_admission(an_ehr_id, an_extract, scope).await;
@@ -158,7 +159,7 @@ impl FerroEhrService {
     async fn import_admission(
         &self,
         an_ehr_id: Option<EhrId>,
-        an_extract: &Extract,
+        an_extract: &Received,
         scope: &dyn ScopeJudge,
     ) -> Result<(), ServiceError> {
         let (containers, parties) = self
@@ -169,7 +170,7 @@ impl FerroEhrService {
         super::import_policy::require_ehr_status(&containers)?;
         let ehr_id = match an_ehr_id {
             Some(id) => id,
-            None => super::import::source_ehr_id(an_extract)?,
+            None => super::import::source_ehr_id(an_extract.extract())?,
         };
         if !parties.is_empty() {
             let signing = self.signing_ctx();
@@ -245,7 +246,10 @@ impl FerroEhrService {
             .validate_composition_for_commit(Submitted::Canonical(data), incomplete, false)
             .await;
         match checked {
-            Ok(_unchecked) => Ok(CompositionOutcome::Valid),
+            Ok(_unchecked) => Ok(later_than_profile(self.spec_profile, data)
+                .map_or(CompositionOutcome::Valid, |later| {
+                    CompositionOutcome::Invalid(vec![later])
+                })),
             Err(ServiceError::ValidationFailed(violations)) => {
                 Ok(CompositionOutcome::Invalid(violations))
             }

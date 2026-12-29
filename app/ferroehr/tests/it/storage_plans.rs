@@ -1184,6 +1184,47 @@ async fn a_population_count_of_whole_objects_reads_no_node() {
     }
 }
 
+/// A `DISTINCT` over an object reads all it holds by the key of `node`, in
+/// one range of its version, and nothing of another version (#8637).
+#[tokio::test]
+async fn a_distinct_object_reads_its_own_rows_by_key() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool));
+    seed(&svc, &pool).await;
+
+    for columns in ["COUNT(DISTINCT o)", "DISTINCT o"] {
+        let aql =
+            format!("SELECT {columns} FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o");
+        let plan = explain_aql(&pool, aql_sql(&aql, Vec::new())).await;
+        let scans = scans(&plan);
+        assert_eq!(partitions(&scans, "node"), vec!["node_hot"], "{aql}");
+        let below: Vec<&Scan> = scans
+            .iter()
+            .filter(|scan| {
+                scan.index_cond
+                    .as_deref()
+                    .is_some_and(|cond| cond.contains("_cap)"))
+            })
+            .collect();
+        assert!(
+            !below.is_empty()
+                && below
+                    .iter()
+                    .all(|scan| scan.index.as_deref() == Some("node_hot_pkey")
+                        && scan
+                            .index_cond
+                            .as_deref()
+                            .is_some_and(|cond| cond.contains("num >=")
+                                && cond.contains("num <=")
+                                && cond.contains("vo_id = ")
+                                && cond.contains("sys_version = "))),
+            "{aql} reads an object by the key of node:\n{}",
+            render(&scans)
+        );
+    }
+}
+
 /// The `LATEST_VERSION` binding under `CONTAINS` costs one key probe per
 /// object, not a walk of its trunk (#3453).
 fn assert_head_join_by_key(scans: &[Scan]) {
@@ -1247,7 +1288,7 @@ const NEWEST_AQL: &str = "SELECT c/uid/value, c/context/start_time/value \
 const DATED_COMPOSITIONS: u32 = 120;
 
 /// A composition named `name` whose `EVENT_CONTEXT` starts at `start`.
-fn dated_composition(name: &str, start: &str) -> Value {
+pub(crate) fn dated_composition(name: &str, start: &str) -> Value {
     let mut c = composition(name);
     c["context"] = json!({
         "_type": "EVENT_CONTEXT",
@@ -1380,7 +1421,7 @@ async fn a_store_that_just_grew_reads_the_newest_page_off_the_start_time_index()
     }
 
     let pools = ferroehr::db::domain::DomainPools::from_shared(&pool);
-    let grown = ferroehr::db::parent_statistics::refresh_grown(&pools)
+    let grown = ferroehr::db::parent_statistics::refresh_grown(&pools, 0)
         .await
         .expect("refresh the stores that grew");
     for table in ["clinical.node", "clinical.node_hot"] {
@@ -1391,7 +1432,7 @@ async fn a_store_that_just_grew_reads_the_newest_page_off_the_start_time_index()
     }
     assert_page_off_the_start_time_index(&pool, NEWEST_AQL).await;
 
-    let again = ferroehr::db::parent_statistics::refresh_grown(&pools)
+    let again = ferroehr::db::parent_statistics::refresh_grown(&pools, 0)
         .await
         .expect("refresh the stores again");
     assert!(

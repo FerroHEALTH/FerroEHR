@@ -18,6 +18,7 @@ use crate::storage::error::StorageError;
 use crate::storage::version_repo::ehr_create::NewEhr;
 use crate::storage::version_repo::gate::{self, Ask, Shape};
 use crate::storage::version_repo::guarded::Guard;
+use crate::storage::version_repo::stated::Stated;
 use crate::system_log::recorder::WriteFacts;
 use crate::system_log::reservation::Created;
 use crate::system_log::sender::ResolvedSubject;
@@ -45,7 +46,7 @@ pub(super) struct Creating<'a> {
 
 /// The `EHR_STATUS` body of a create, the lifecycle state its request states and
 /// the text beside that code.
-pub(super) type StatedStatus = (Body, Option<String>, Option<String>);
+pub(super) type StatedStatus = (Body, Option<String>, Option<Stated>);
 
 impl FerroEhrService {
     /// Commit the create `creating`, at most [`ATTEMPTS`] times.

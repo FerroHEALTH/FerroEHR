@@ -309,7 +309,7 @@ impl FerroEhrService {
         an_ehr_id: EhrId,
         request: WriteRequest<Content<Folder>>,
     ) -> Result<ResourceMeta, ServiceError> {
-        let request = request.into_body(Kind::Folder)?;
+        let request = request.into_body(Kind::Folder, self.spec_profile)?;
         super::committed_meta(
             self.commit_new_directory(an_ehr_id, request)
                 .await
@@ -381,7 +381,7 @@ impl FerroEhrService {
         an_ehr_id: EhrId,
         request: WriteRequest<Content<Folder>>,
     ) -> Result<ResourceMeta, ServiceError> {
-        let request = request.into_body(Kind::Folder)?;
+        let request = request.into_body(Kind::Folder, self.spec_profile)?;
         super::committed_meta(
             self.commit_directory_update(an_ehr_id, request)
                 .await

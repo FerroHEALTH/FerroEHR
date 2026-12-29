@@ -63,7 +63,7 @@ use ferroehr::versioning::signature::signer::Signer;
 /// (the wire shape the import calls receive).
 async fn export_one(svc: &FerroEhrService, ehr: ferroehr::ids::EhrId) -> Extract {
     let exported = svc.export_ehr(ehr, &Unscoped).await.expect("export_ehrs");
-    openehr_its::json::from_canonical_value(&exported)
+    openehr_its::json::from_canonical_value::<Extract>(&exported)
         .expect("EXTRACT deserializes into the typed RM model")
 }
 
@@ -90,7 +90,7 @@ fn without_ehr_access(extract: &Value) -> Extract {
         .cloned()
         .collect();
     raw["chapters"][0]["items"] = Value::Array(items);
-    openehr_its::json::from_canonical_value(&raw).expect("EXTRACT without EHR_ACCESS")
+    openehr_its::json::from_canonical_value::<Extract>(&raw).expect("EXTRACT without EHR_ACCESS")
 }
 
 /// [`status_for_subject`] with an explicit namespace (the extract rewrite
@@ -416,7 +416,7 @@ async fn import_ehr_refuses_access_settings_that_do_not_parse() {
                 }
             }
         }
-        openehr_its::json::from_canonical_value(&raw).expect("EXTRACT with settings")
+        openehr_its::json::from_canonical_value::<Extract>(&raw).expect("EXTRACT with settings")
     };
 
     let refused = svc
@@ -464,7 +464,8 @@ async fn import_ehr_refuses_a_deleted_mandatory_object() {
                 head.as_object_mut().expect("a version").remove("data");
             }
         }
-        let extract = openehr_its::json::from_canonical_value(&raw).expect("EXTRACT decodes");
+        let extract =
+            openehr_its::json::from_canonical_value::<Extract>(&raw).expect("EXTRACT decodes");
         let refused = svc
             .import_ehr(
                 Some(ferroehr::ids::EhrId(uuid::Uuid::now_v7())),
@@ -574,7 +575,7 @@ async fn import_ehr_refuses_a_head_directive_naming_an_unknown_party() {
             "the extract carries EHR_ACCESS version {trunk}: {}",
             raw["chapters"][0]["items"]
         );
-        openehr_its::json::from_canonical_value(&raw).expect("EXTRACT with a directive")
+        openehr_its::json::from_canonical_value::<Extract>(&raw).expect("EXTRACT with a directive")
     };
 
     let refused = svc
@@ -1355,7 +1356,7 @@ fn retree_status_version(extract: &Value, from: &str, to: &str) -> Extract {
         }
     }
     assert!(hit, "fixture: no status version with tree '{from}' found");
-    openehr_its::json::from_canonical_value(&raw).expect("re-treed EXTRACT decodes")
+    openehr_its::json::from_canonical_value::<Extract>(&raw).expect("re-treed EXTRACT decodes")
 }
 
 /// The copy closure, refusal twin (a): RM common master06 §Copying — branch
@@ -1400,7 +1401,7 @@ async fn import_refuses_a_branch_version_without_its_branch_predecessor() {
     let ehr_id = target
         .import_ehr(
             None,
-            openehr_its::json::from_canonical_value(&exported).expect("EXTRACT decodes"),
+            openehr_its::json::from_canonical_value::<Extract>(&exported).expect("EXTRACT decodes"),
             &Unscoped,
         )
         .await
@@ -1443,7 +1444,7 @@ async fn import_accepts_a_branch_version_whose_closure_is_already_stored() {
     let ehr_id = target
         .import_ehr(
             None,
-            openehr_its::json::from_canonical_value(&exported).expect("EXTRACT decodes"),
+            openehr_its::json::from_canonical_value::<Extract>(&exported).expect("EXTRACT decodes"),
             &Unscoped,
         )
         .await
@@ -1490,7 +1491,7 @@ async fn import_advances_an_open_branch_lineage_and_rejects_a_stale_branch_versi
     let ehr_id = target
         .import_ehr(
             None,
-            openehr_its::json::from_canonical_value(&exported).expect("EXTRACT decodes"),
+            openehr_its::json::from_canonical_value::<Extract>(&exported).expect("EXTRACT decodes"),
             &Unscoped,
         )
         .await
@@ -1737,7 +1738,7 @@ async fn import_ehr_refuses_a_head_directive_naming_a_role_outside_its_value_set
                 }
             }
         }
-        openehr_its::json::from_canonical_value(&raw).expect("EXTRACT with settings")
+        openehr_its::json::from_canonical_value::<Extract>(&raw).expect("EXTRACT with settings")
     };
     let fresh = || Some(ferroehr::ids::EhrId(uuid::Uuid::now_v7()));
     for (settings, attribute) in [
@@ -1807,7 +1808,8 @@ async fn an_import_checks_the_settings_it_puts_in_force() {
             let second = after(format!("{line}::2"), trunk.clone());
             *versions = vec![first.clone(), branched, second];
         }
-        openehr_its::json::from_canonical_value(&raw).expect("EXTRACT with three versions")
+        openehr_its::json::from_canonical_value::<Extract>(&raw)
+            .expect("EXTRACT with three versions")
     };
     let (earlier, later) = ("2026-02-01T10:00:00Z", "2026-03-01T10:00:00Z");
     for (refused, imported) in [

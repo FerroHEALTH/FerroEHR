@@ -33,6 +33,7 @@ use crate::storage::access_facts::refuses_version;
 use crate::storage::render::index::Rendered;
 use crate::storage::version_repo::commit::{Folded, FoldedRows, commit_folded, outbox_envelope};
 use crate::storage::version_repo::guarded::Guard;
+use crate::storage::version_repo::stated::Stated;
 use crate::versioning::attestation::{self, PendingAttest};
 use crate::versioning::audit::AuditInput;
 use crate::versioning::body::Body;
@@ -201,7 +202,7 @@ impl Committed {
 /// stores (`AUDIT_DETAILS.Change_type_valid`, RM common master04 §Audit
 /// Details), so the series survives terminology display-text changes.
 pub(crate) fn meter_committed(committed: &Committed) {
-    crate::db::parent_statistics::COMMITTED.count();
+    crate::db::parent_statistics::COMMITTED.count_of(committed.kind);
     if committed.kind == Kind::Composition {
         crate::telemetry::metrics::metrics()
             .compositions_committed
@@ -238,7 +239,7 @@ pub(crate) enum Change {
         signature: Option<String>,
         lifecycle_state: Option<String>,
         /// The text stated beside that code.
-        lifecycle_text: Option<String>,
+        lifecycle_text: Option<Stated>,
         /// Wire `UPDATE_VERSION.attestations` committed with this version
         /// (master06 §Attestation "Signing content at committal").
         attestations: Vec<attestation::AttestationInput>,
@@ -257,7 +258,7 @@ pub(crate) enum Change {
         signature: Option<String>,
         lifecycle_state: Option<String>,
         /// The text stated beside that code.
-        lifecycle_text: Option<String>,
+        lifecycle_text: Option<Stated>,
         attestations: Vec<attestation::AttestationInput>,
         notices: Vec<Notice>,
         other_input_version_uids: Vec<String>,
@@ -270,7 +271,7 @@ pub(crate) enum Change {
         expected: Option<Expected>,
         signature: Option<String>,
         /// The text stated beside `523|deleted|`.
-        lifecycle_text: Option<String>,
+        lifecycle_text: Option<Stated>,
         /// As on a [`Change::Create`]: a deletion is committed "in the normal
         /// way" (master06 §Logical Deletion).
         attestations: Vec<attestation::AttestationInput>,
@@ -310,9 +311,8 @@ pub(crate) struct WriteEnvelope {
     /// `UPDATE_VERSION.lifecycle_state` (None → 532|complete|).
     pub(crate) lifecycle_state: Option<String>,
     /// The text stated beside that code.
-    pub(crate) lifecycle_text: Option<String>,
-    /// A client-supplied `VERSION.signature`, stored verbatim (master06
-    /// §Digital Signature).
+    pub(crate) lifecycle_text: Option<Stated>,
+    /// The client's `VERSION.signature`, stored verbatim (master06 §Digital Signature).
     pub(crate) signature: Option<String>,
     /// `UPDATE_VERSION.attestations` committed with the version.
     pub(crate) attestations: Vec<attestation::AttestationInput>,
@@ -582,7 +582,7 @@ struct ResolvedWrite {
     /// The `version_lifecycle_state` code (master06 §Version Lifecycle).
     lifecycle: String,
     /// The text stated beside it, where it is not openEHR's rubric.
-    lifecycle_text: Option<String>,
+    lifecycle_text: Option<Stated>,
     /// `ORIGINAL_VERSION.preceding_version_uid` (`None` for a first version).
     preceding_uid: Option<String>,
     /// `ORIGINAL_VERSION.other_input_version_uids` (empty when not a merge).
@@ -600,7 +600,7 @@ struct ResolvedWrite {
     rendered: Option<Rendered>,
     /// Whether the RELEASED generation set can express this body — the
     /// commit-time `version.stable_compatible` stamp
-    /// ([`crate::versioning::profile::stable_compatible`]).
+    /// ([`crate::versioning::profile::stamp`]).
     stable_compatible: bool,
     /// The distinct origins of the body, derived at commit
     /// ([`crate::versioning::origins`]); empty on a logical delete.

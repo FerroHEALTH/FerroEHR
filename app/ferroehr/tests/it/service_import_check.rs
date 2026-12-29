@@ -44,7 +44,7 @@ pub(crate) async fn exported_with_a_composition(
 
 /// `exported` as the typed `EXTRACT` the import reads.
 pub(crate) fn extract_of(exported: &Value) -> Extract {
-    openehr_its::json::from_canonical_value(exported).expect("an EXTRACT")
+    openehr_its::json::from_canonical_value::<Extract>(exported).expect("an EXTRACT")
 }
 
 /// `exported` with every composition version's data changed by `change`.

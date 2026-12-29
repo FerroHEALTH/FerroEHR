@@ -562,6 +562,11 @@ impl XmlAny {
         &self.content
     }
 
+    /// The element's content nodes, for a caller that takes a part out of it.
+    pub fn content_mut(&mut self) -> &mut Vec<XmlAnyNode> {
+        &mut self.content
+    }
+
     /// The child elements, as `(name, subtree)` pairs in document order.
     pub fn children(&self) -> impl Iterator<Item = (&str, &XmlAny)> {
         self.content.iter().filter_map(|n| match n {

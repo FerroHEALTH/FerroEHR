@@ -16,7 +16,6 @@ use std::collections::HashMap;
 
 use openehr_base::prelude::HierObjectId;
 use openehr_its::rest::generated::common::{UpdateAudit, UpdateVersion};
-use openehr_rm::v1_2::validate::incomplete::name_classes;
 use uuid::Uuid;
 
 use crate::db::acquire::acquire;
@@ -45,6 +44,7 @@ use crate::versioning::contribution::{
 };
 use crate::versioning::envelope::MemberData;
 use crate::versioning::notice::Notice;
+use crate::versioning::released::name_classes;
 
 /// The pool the pseudonymisation domain this CONTRIBUTION belongs to is served
 /// by: the demographic one for a party-only set, the clinical one otherwise.
@@ -616,9 +616,10 @@ async fn accept_content(
     } else {
         let mut data = data.into_value().map_err(|e| e.for_member(index))?;
         if incomplete && !signed {
-            name_classes(&mut data, kind.as_str());
+            name_classes(cx.spec_profile, kind, &mut data);
         }
-        let typed = decode_member(kind, &data, incomplete).map_err(|e| e.for_member(index))?;
+        let typed = decode_member(kind, &data, incomplete, cx.spec_profile)
+            .map_err(|e| e.for_member(index))?;
         let checked = match (container, &typed) {
             (container, Some(typed)) => check_typed(cx, kind, container, typed).await,
             (Some(container), None) if kind.is_party() => cx

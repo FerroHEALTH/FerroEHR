@@ -42,6 +42,7 @@ use crate::error::refusal::Missing;
 use crate::error::{ServiceError, Violation};
 use crate::ids::{EhrId, VoId};
 use crate::storage::access_facts::refuses_version;
+use crate::storage::version_repo::stated::Stated;
 use crate::versioning::Kind;
 use crate::versioning::audit::{
     OPENEHR, change_type, check_committer, dv_date_time, refuse_invalid,
@@ -383,7 +384,7 @@ pub(crate) struct AttestationInput {
     /// The `ATTESTATION`-declared attributes.
     pub(crate) parts: AttestationParts,
     /// The text stated beside `666`, where it is not openEHR's rubric.
-    pub(crate) change_type_text: Option<String>,
+    pub(crate) change_type_text: Option<Stated>,
     /// The inherited `AUDIT_DETAILS.committer` the client stated.
     pub(crate) committer: PartyProxy,
     /// The inherited `AUDIT_DETAILS.description` (0..1).
@@ -454,7 +455,7 @@ impl AttestationInput {
                 reason: update.reason.clone(),
                 is_pending: update.is_pending,
             },
-            change_type_text: CHANGE_TYPE.text(change_type::ATTESTATION, &update.change_type.value),
+            change_type_text: CHANGE_TYPE.stated(change_type::ATTESTATION, &update.change_type),
             committer,
             // The inherited `UPDATE_AUDIT.description`, kept WHOLE: the wire
             // types it `DV_TEXT` (`schemas/common/UpdateAudit.yaml`), whose
@@ -487,10 +488,8 @@ pub(crate) fn complete_attestation(
             .clone()
             .unwrap_or_else(|| default_system_id.to_owned()),
         time_committed: dv_date_time(&now),
-        change_type: CHANGE_TYPE.served(
-            change_type::ATTESTATION,
-            partial.change_type_text.as_deref(),
-        ),
+        change_type: CHANGE_TYPE
+            .served(change_type::ATTESTATION, partial.change_type_text.as_ref()),
         description: partial.description.clone().map(Box::new),
         committer: Box::new(partial.committer.clone()),
         attested_view: partial.parts.attested_view.clone().map(Box::new),
