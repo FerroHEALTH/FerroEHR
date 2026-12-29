@@ -156,6 +156,23 @@ async fn a_single_dsn_deployment_prepares_the_schema_as_before() {
         .expect("`apply` prepares the schema on the one DSN");
 }
 
+/// One login that prepares and serves every domain, as the quickstart has it,
+/// passes the boot gate without the superuser attribute (#8562).
+#[tokio::test]
+async fn one_login_without_the_superuser_attribute_passes_the_boot_gate() {
+    let db = testkit::db().await.expect("testkit database");
+    let settings = DbConfig {
+        migrations: MigrationMode::Verify,
+        ..DbConfig::new(migrator_dsn(&db).await)
+    };
+    let pools = ferroehr::db::connect_domains(&settings)
+        .await
+        .expect("the pools connect");
+    ferroehr::db::prepare(&settings, &pools, DeploymentProfile::Sandbox)
+        .await
+        .expect("the boot gate passes on the one login");
+}
+
 /// A credential that cannot read a migration set is told which schema and
 /// which role, not handed a bare 42501 about a table it has never heard of.
 #[tokio::test]
