@@ -391,3 +391,42 @@ async fn an_administrator_without_the_grant_imports_nothing() {
     );
     assert_eq!(stored(&db).await, before, "nothing is stored");
 }
+
+/// An extract brings back no party that was erased here (GDPR Art. 17): an import, a
+/// dry run and an import into an EHR are refused and store nothing. A party that is
+/// here is skipped as before. No openEHR spec governs a physical deletion: our own
+/// design.
+#[tokio::test]
+async fn an_import_brings_no_erased_party_back() {
+    let (db, svc) = service().await;
+    let (gone, here) = (Uuid::now_v7(), Uuid::now_v7());
+    let parties = [party(gone, &anyone()), party(here, &anyone())];
+    imported(&svc, &parties).await.expect("the first import");
+    svc.physical_party_delete(VoId(gone)).await.expect("erased");
+    let ehr = crate::fixtures::create_ehr(&svc).await;
+    let before = stored(&db).await;
+
+    let checked = Box::pin(svc.check_import(None, extract(&parties), &Unscoped))
+        .await
+        .expect("the dry run answers");
+    let clone = imported(&svc, &parties).await;
+    let into = extract_of(&parties);
+    let into = Box::pin(svc.import_ehr_extract(ehr, into, &Unscoped)).await;
+    assert_eq!(
+        stored(&db).await,
+        before,
+        "nothing is stored: {clone:?}, {into:?}"
+    );
+    for refused in [checked.refusal, clone.err(), into.err()] {
+        assert!(
+            matches!(&refused, Some(ServiceError::Conflict(_))),
+            "{refused:?}"
+        );
+        let message = refused.expect("a refusal").message().to_owned();
+        assert!(message.contains(&gone.to_string()), "{message}");
+        assert!(!message.contains(&here.to_string()), "{message}");
+    }
+    imported(&svc, &parties[1..])
+        .await
+        .expect("without the erased one");
+}
