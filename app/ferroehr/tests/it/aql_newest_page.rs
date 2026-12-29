@@ -141,7 +141,9 @@ async fn rows(svc: &FerroEhrService, aql: &str, (fetch, offset): (i64, i64)) -> 
         .execute_aql(aql, None, &request)
         .await
         .unwrap_or_else(|e| panic!("{aql}: {e:?}"))
-        .result_set;
+        .result_set
+        .to_value()
+        .expect("the result set renders");
     result["rows"].as_array().expect("rows").clone()
 }
 
