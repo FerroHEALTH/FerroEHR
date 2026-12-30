@@ -259,6 +259,12 @@ mod tests {
             Some(Unread::EhrData),
             &[
                 "SELECT e/ehr_status/is_queryable FROM EHR e CONTAINS COMPOSITION c",
+                "SELECT MAX(e/ehr_status/subject/external_ref/id/value) \
+                 FROM EHR e CONTAINS COMPOSITION c",
+                "SELECT CONCAT(e/ehr_status/subject/external_ref/id/value, '-') \
+                 FROM EHR e CONTAINS COMPOSITION c",
+                "SELECT DISTINCT e/ehr_status/subject/external_ref/namespace \
+                 FROM EHR e CONTAINS COMPOSITION c",
                 "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c \
                  WHERE e/ehr_status/is_queryable = true",
                 "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c \
