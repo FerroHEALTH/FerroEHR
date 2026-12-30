@@ -130,20 +130,20 @@ pub const STEPS: &str = "SELECT a/instruction_details/instruction_id/id/value, \
      AND a/ism_transition/current_state/defining_code/code_string \
      matches {'245', '526', '529'})) \
      AND (EXISTS a/instruction_details/instruction_id/id/value \
-     OR a/archetype_details/archetype_id/value = 'openEHR-EHR-ACTION.medication.v1') \
+     OR a/archetype_details/archetype_id/value matches {'openEHR-EHR-ACTION.medication.v0', 'openEHR-EHR-ACTION.medication.v1'}) \
      ORDER BY a/time/value DESC LIMIT 1001";
 
 /// A vital sign the summary's strip shows, each read as its latest reading.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Vital {
-    /// Systolic over diastolic (`openEHR-EHR-OBSERVATION.blood_pressure.v2`).
+    /// Systolic over diastolic (`openEHR-EHR-OBSERVATION.blood_pressure`).
     BloodPressure,
-    /// The pulse rate (`openEHR-EHR-OBSERVATION.pulse.v2`).
+    /// The pulse rate (`openEHR-EHR-OBSERVATION.pulse`).
     Pulse,
-    /// The body temperature (`openEHR-EHR-OBSERVATION.body_temperature.v2`).
+    /// The body temperature (`openEHR-EHR-OBSERVATION.body_temperature`).
     Temperature,
-    /// The respiration rate (`openEHR-EHR-OBSERVATION.respiration.v2`).
+    /// The respiration rate (`openEHR-EHR-OBSERVATION.respiration`).
     Respiration,
     /// The oxygen saturation (`openEHR-EHR-OBSERVATION.pulse_oximetry.v1`).
     Spo2,
@@ -160,6 +160,9 @@ pub const READINGS: usize = 10;
 ///
 /// An entry about another subject than the record's is no vital sign of the
 /// patient ([`of_the_patient`]).
+///
+/// An archetype is named in each version that keeps these in the same place, so
+/// the latest reading is the latest of all of them.
 ///
 /// Each selects the event's time, the value, the normal status it carries
 /// (RM 1.2.0 `DV_ORDERED`), its units, for a blood pressure the diastolic
@@ -185,7 +188,8 @@ pub static VITALS: LazyLock<[(Vital, String); 7]> = LazyLock::new(|| {
          o/data[at0001]/events[at0006]/math_function/value, \
          o/data[at0001]/events[at0006]/width/value \
          FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c \
-         CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2] \
+         CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v1 \
+         or openEHR-EHR-OBSERVATION.blood_pressure.v2] \
          WHERE e/ehr_id/value = $ehr_id \
          AND {about} \
          ORDER BY o/data[at0001]/events[at0006]/time/value DESC LIMIT 10"
@@ -205,7 +209,9 @@ pub static VITALS: LazyLock<[(Vital, String); 7]> = LazyLock::new(|| {
          o/data[at0002]/events[at0003]/math_function/value, \
          o/data[at0002]/events[at0003]/width/value \
          FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c \
-         CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.pulse.v2] \
+         CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.pulse.v0 \
+         or openEHR-EHR-OBSERVATION.pulse.v1 \
+         or openEHR-EHR-OBSERVATION.pulse.v2] \
          WHERE e/ehr_id/value = $ehr_id \
          AND {about} \
          ORDER BY o/data[at0002]/events[at0003]/time/value DESC LIMIT 10"
@@ -225,7 +231,8 @@ pub static VITALS: LazyLock<[(Vital, String); 7]> = LazyLock::new(|| {
          o/data[at0002]/events[at0003]/math_function/value, \
          o/data[at0002]/events[at0003]/width/value \
          FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c \
-         CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.body_temperature.v2] \
+         CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.body_temperature.v1 \
+         or openEHR-EHR-OBSERVATION.body_temperature.v2] \
          WHERE e/ehr_id/value = $ehr_id \
          AND {about} \
          ORDER BY o/data[at0002]/events[at0003]/time/value DESC LIMIT 10"
@@ -245,7 +252,8 @@ pub static VITALS: LazyLock<[(Vital, String); 7]> = LazyLock::new(|| {
          o/data[at0001]/events[at0002]/math_function/value, \
          o/data[at0001]/events[at0002]/width/value \
          FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c \
-         CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.respiration.v2] \
+         CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.respiration.v1 \
+         or openEHR-EHR-OBSERVATION.respiration.v2] \
          WHERE e/ehr_id/value = $ehr_id \
          AND {about} \
          ORDER BY o/data[at0001]/events[at0002]/time/value DESC LIMIT 10"

@@ -223,9 +223,9 @@ page then says so; a site with such a policy sets `cdr.purpose_of_use`.
 
 On the **Summary**, **Vital signs** leads with the latest reading of each vital sign of the
 patient, each read by AQL ordered by its event time:
-blood pressure (`openEHR-EHR-OBSERVATION.blood_pressure.v2`, `at0004` over
-`at0005`), pulse (`pulse.v2`, `at0004`), temperature (`body_temperature.v2`,
-`at0004`), respiration (`respiration.v2`, `at0004`), SpO₂
+blood pressure (`openEHR-EHR-OBSERVATION.blood_pressure`, `at0004` over
+`at0005`), pulse (`pulse`, `at0004`), temperature (`body_temperature`,
+`at0004`), respiration (`respiration`, `at0004`), SpO₂
 (`pulse_oximetry.v1`, `at0006`) and consciousness (`acvpu.v1`, `at0004`),
 with the time of the latest reading and the NEWS2 total score
 (`news2.v1`, `at0028`) when the record holds one. A value is flagged
@@ -256,13 +256,30 @@ first, so they are in sight when the record opens:
 
 - **Problems:** `openEHR-EHR-EVALUATION.problem_diagnosis.v1`, the name
   (`at0002`) and the onset (`at0077`).
-- **Medication:** `openEHR-EHR-INSTRUCTION.medication_order.v3`, the
+- **Medication:** `openEHR-EHR-INSTRUCTION.medication_order`, the
   medication item (`at0070`), the directions (`at0009`) and the route
   (`at0091`).
 - **Allergies and intolerances:**
   `openEHR-EHR-EVALUATION.adverse_reaction_risk` in version 1 or 2, the
   substance (`at0002`), the manifestation of a reaction and the status
   (`at0063`, and `at0130` of version 2).
+
+An entry is read in these major versions of its archetype. Each keeps the values the
+page shows under the same node ids, but for the allergies as told above:
+
+| Archetype | Versions read |
+|---|---|
+| `INSTRUCTION.medication_order` | 0, 1, 2 and 3 |
+| `ACTION.medication` | 0 and 1 |
+| `EVALUATION.adverse_reaction_risk` | 1 and 2 |
+| `EVALUATION.problem_diagnosis` | 1 |
+| `OBSERVATION.blood_pressure`, `body_temperature`, `respiration` | 1 and 2 |
+| `OBSERVATION.pulse` | 0, 1 and 2 |
+| `OBSERVATION.pulse_oximetry`, `acvpu`, `news2`, `laboratory_test_result` | 1 |
+
+The drafts `problem_diagnosis.v0` and `laboratory_test_result.v0` are not read, though
+published templates use them, and neither is the older `EVALUATION.adverse_reaction.v1`.
+A composition with such an entry is in the composition list, and its own page shows it.
 
 A problem's onset reads "Since" with its day, month or year. A list the CDR
 refuses shows its status beside the others. **All** beside the recent
@@ -382,7 +399,7 @@ In "Past History of Illnesses". The words of a heading alone decide nothing:
 "Current & Past Medical History" holds both, so you judge it yourself.
 
 The **Medication** tab lists every medication order
-(`openEHR-EHR-INSTRUCTION.medication_order.v3`) with its dose and timing,
+(`openEHR-EHR-INSTRUCTION.medication_order`) with its dose and timing,
 route, period and prescriber, and where it stands. That is what the latest
 `ACTION` on it says (RM 1.2.0 `ISM_TRANSITION.current_state`): cancelled,
 aborted, completed, expired, postponed or suspended, with its careflow step and

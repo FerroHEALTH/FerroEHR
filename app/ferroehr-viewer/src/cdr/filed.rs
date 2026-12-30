@@ -85,14 +85,15 @@ listed!(
     /// The record's medication orders, newest first.
     ///
     /// Each comes with its directions, route, start and stop and the composer
-    /// who ordered it (`openEHR-EHR-INSTRUCTION.medication_order.v3`: `at0070`,
+    /// who ordered it (`openEHR-EHR-INSTRUCTION.medication_order`: `at0070`,
     /// `at0009`, `at0091`, and `at0012` and `at0013` of the order details
     /// `at0113`). Its name, its `INSTRUCTION.expiry_time` and its
     /// `INSTRUCTION.narrative` close the row (RM 1.2.0 `ehr`, Entry package).
+    /// Versions 0 to 3 of the archetype keep each of them in the same place.
     MEDICATION,
     MEDICATION_SECTIONS,
     "i",
-    "INSTRUCTION i[openEHR-EHR-INSTRUCTION.medication_order.v3]",
+    "INSTRUCTION i[openEHR-EHR-INSTRUCTION.medication_order.v0 or openEHR-EHR-INSTRUCTION.medication_order.v1 or openEHR-EHR-INSTRUCTION.medication_order.v2 or openEHR-EHR-INSTRUCTION.medication_order.v3]",
     [
         "i/activities[at0001]/description[at0002]/items[at0070]/value/value",
         "i/activities[at0001]/description[at0002]/items[at0009]/value/value",
