@@ -60,3 +60,31 @@ test('a file that is no extract passes no check', async ({ page }) => {
     await expect(page.getByRole('button', { name: 'Import', exact: true })).toBeDisabled();
     await capture(page, 'import-check-refused');
 });
+
+test.describe('in Dutch', () => {
+    test.use({ locale: 'nl-NL' });
+
+    test('the EHR Extract import says what it found', async ({ page }) => {
+        await page.goto('/patients/import');
+        await page.getByLabel('EHR Extract-bestand').setInputFiles({
+            name: 'extract-missing.json',
+            mimeType: 'application/json',
+            buffer: Buffer.from(EXTRACT.replace('Example laboratory report.v2', 'Invented.Absent.v1')),
+        });
+        await page.getByRole('button', { name: 'Controleren', exact: true }).click();
+        await expect(page.getByText('2 van 3 geslaagd')).toBeVisible();
+        await expect(page.getByText('Invented.Absent.v1 ontbreekt')).toBeVisible();
+        await expect(page.getByRole('button', { name: '3 compositieversies importeren' })).toBeDisabled();
+        await capture(page, 'import-check-failed-nl');
+        await page.getByLabel('EHR Extract-bestand').setInputFiles({
+            name: 'extract.json',
+            mimeType: 'application/json',
+            buffer: Buffer.from(EXTRACT),
+        });
+        await expect(page.getByText('Het bestand is gewijzigd. Controleer het opnieuw voor de import.')).toBeVisible();
+        await page.getByRole('button', { name: 'Controleren', exact: true }).click();
+        await expect(page.getByText('3 van 3 geslaagd')).toBeVisible();
+        await expect(page.getByRole('button', { name: '3 compositieversies importeren' })).toBeEnabled();
+        await capture(page, 'import-check-nl');
+    });
+});
