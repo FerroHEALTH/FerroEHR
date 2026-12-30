@@ -221,11 +221,10 @@ How to move a running deployment to a new release, and how long a release is sup
   build.
 
   Over two million versions, 12 million rows or 2.9 GB of the node table, the build took 2.0 to
-  2.4 seconds with the store in memory, and the longest wait of a commit was 38 ms. A store
-  that does not fit in memory is read from its disk twice, which was not measured. As an
-  estimate, take twice the size of `clinical.node_hot` over the read speed of the disk: 500 GB
-  at 500 MB a second is about 35 minutes. For that time `VACUUM` removes no row version that
-  became dead after the build began. Time the start on a restored copy.
+  2.4 seconds with the store in memory. A store that does not fit in memory is read from its
+  disk twice, which was not measured. As an estimate, take twice the size of
+  `clinical.node_hot` over the read speed of the disk. For that time `VACUUM` removes no row
+  version that became dead after the build began. Time the start on a restored copy.
 
   After that a commit writes one index entry for each `DV_TIME` it holds, 60 to 110 bytes of
   write-ahead log in a measurement, and none for any other value.
