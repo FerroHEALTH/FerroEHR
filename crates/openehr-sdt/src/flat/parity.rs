@@ -132,12 +132,12 @@ struct Tally {
 /// A build's typed outcome against the strict reading of its unchecked
 /// projection, each as canonical JSON or the refusal.
 fn compare_build(label: &str, doc: &SimDocument, wt: &WebTemplate, tally: &mut Tally) {
-    let options = crate::flat::build::BuildOptions::for_template(wt);
+    let options = BuildOptions::for_template(wt);
     let names = Room::of(usize::MAX);
     let typed = crate::flat::build::build_composition_with(doc, wt, NOW, &options)
         .map(|c| to_canonical_value(&c))
         .map_err(|e| e.to_string());
-    let projected = crate::flat::build::composition_tree(doc, wt, NOW, &options, &names)
+    let projected = composition_tree(doc, wt, NOW, &options, &names)
         .map_err(|e| e.to_string())
         .and_then(|tree| {
             from_canonical_value::<Composition>(&crate::flat::typed::render(&*tree))

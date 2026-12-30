@@ -53,8 +53,8 @@ fn steps_over(node: &WebTemplateNode, prefix: &str) -> usize {
 /// The entries of an example, in the order the walk writes them.
 ///
 /// It holds no more than [`MAX_ANSWER_BYTES`], no key of more than [`MAX_SEGMENTS`], and is
-/// made in at most [`MAX_STEPS`]: from the first entry over a limit on it takes none, and [`into_document`](Self::into_document)
-/// refuses the whole.
+/// made in at most [`MAX_STEPS`]: from the first entry over a limit on it takes none, and
+/// [`into_document`](Self::into_document) refuses the whole.
 pub(in crate::flat) struct Draft {
     entries: Vec<(String, Value)>,
     room: Room,
