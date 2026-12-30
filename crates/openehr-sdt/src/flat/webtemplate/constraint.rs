@@ -214,6 +214,58 @@ impl WebTemplateClosedAttribute {
     }
 }
 
+/// What the objects of one archetype take of its instances in a container, beside an
+/// open slot that takes the others.
+#[derive(Debug, Clone)]
+pub(crate) struct SlotShare {
+    /// The archetype id.
+    pub(crate) id: String,
+    /// The slots that take it, by their index in [`WebTemplateClosedAttribute::slots`].
+    pub(crate) slots: Vec<usize>,
+    /// How many instances the template demands of the objects.
+    pub(crate) least: usize,
+    /// How many they take at most; `None` for no upper limit.
+    pub(crate) most: Option<usize>,
+}
+
+impl WebTemplateClosedAttribute {
+    /// The share of each archetype the attribute constrains beside an open slot that
+    /// takes it too, with the bounds of its objects in `shared`, the one with the fewest
+    /// such slots first; none in an attribute of one value, whose objects are
+    /// alternatives.
+    pub(crate) fn slot_shares(&self, shared: &[WebTemplateSharedId]) -> Vec<SlotShare> {
+        let mut taken: Vec<SlotShare> = Vec::new();
+        for (id, rm_type) in self.allowed_ids.iter().zip(&self.allowed_rm_types) {
+            if !self.slot_takes(id) {
+                continue;
+            }
+            let objects = || {
+                let beside = |object: &&WebTemplateSharedId| object.beside_slot(self);
+                shared
+                    .iter()
+                    .filter(beside)
+                    .filter(|object| object.id == *id)
+            };
+            if objects().next().is_none() || taken.iter().any(|share| share.id == *id) {
+                continue;
+            }
+            let least = objects().map(|object| usize::try_from(object.occurrences.0).unwrap_or(0));
+            // `-1`, no upper limit, is no `usize`.
+            let most = objects().map(|object| usize::try_from(object.occurrences.1).ok());
+            let slots = self.slots.iter().enumerate();
+            let slots = slots.filter(|(_, slot)| slot.admits(rm_type, id));
+            taken.push(SlotShare {
+                id: id.clone(),
+                slots: slots.map(|(at, _)| at).collect(),
+                least: least.sum(),
+                most: most.sum(),
+            });
+        }
+        taken.sort_by_key(|share| share.slots.len());
+        taken
+    }
+}
+
 /// Keeps of `objects` those that share their id in their container with another
 /// object or an open slot of `closed`, and one that has the path of several in
 /// another container, whose bounds then hold for both.

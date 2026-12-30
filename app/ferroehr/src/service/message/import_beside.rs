@@ -94,6 +94,8 @@ impl Job {
             };
             found.extend(conformance.violations);
             notices.extend(conformance.unchecked.into_iter().map(Notice::from));
+            let of_a_slot = conformance.unasked.into_iter();
+            notices.extend(of_a_slot.map(|check| Notice::unasked(check, Unchecked::MayFillSlot)));
             let bound = conformance.bound.into_iter();
             notices.extend(bound.map(|check| Notice::unasked(check, self.unasked)));
         }
