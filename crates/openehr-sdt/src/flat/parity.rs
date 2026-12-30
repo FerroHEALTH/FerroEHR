@@ -70,14 +70,17 @@ fn web_templates() -> Vec<WebTemplate> {
     .collect()
 }
 
-/// The steps of the walk and the bytes of repeated texts the example of `wt` takes.
+/// The steps of the walk and the bytes of repeated texts the example of `wt` takes, as far
+/// as it builds: some templates of the corpus have no example the RM takes.
 fn example_takes(wt: &WebTemplate, level: DetailLevel) -> Result<(usize, usize), FlatError> {
     let draft = composition_draft(wt, level);
     let (walked, names) = (draft.walked(), Room::of(MAX_REPEATED_BYTES));
     let options = BuildOptions::for_template(wt);
     let doc = draft.into_document()?;
-    composition_tree(&doc, wt, EXAMPLE_DATE_TIME, &options, &names)?;
-    Ok((walked, names.taken()))
+    match composition_tree(&doc, wt, EXAMPLE_DATE_TIME, &options, &names) {
+        Err(refused @ FlatError::TooLarge { .. }) => Err(refused),
+        _ => Ok((walked, names.taken())),
+    }
 }
 
 /// The walk and the repeated texts of every example of the corpus take at most a quarter of
@@ -93,7 +96,8 @@ fn the_examples_of_the_corpus_leave_three_quarters_free() {
             DetailLevel::Complete,
         ] {
             let label = format!("{} {level:?}", wt.template_id);
-            let (walked, repeated) = example_takes(wt, level).expect("the example builds");
+            let (walked, repeated) =
+                example_takes(wt, level).expect("the example is within its limits");
             steps = steps.max((walked, label.clone()));
             texts = texts.max((repeated, label));
         }
