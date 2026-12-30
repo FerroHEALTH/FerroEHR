@@ -34,7 +34,8 @@ const PERFORMER: &str = "1f00aa00-0000-4000-8000-000000000001";
 const CREDENTIAL: &str = "/capabilities/0/credentials/items/0";
 
 /// The template of the role, whose credentials element asks one of two codes
-/// and which `optional` lets a role go without.
+/// and which `optional` lets a role go without. A mandatory element is in a
+/// container that is mandatory too: an absent one is asked for no node.
 fn template(optional: bool) -> String {
     let opt = fixture("role-template.opt").expect("a fixture");
     if optional {
@@ -42,10 +43,13 @@ fn template(optional: bool) -> String {
     }
     let node = opt.find("<node_id>at0031</node_id>").expect("the element");
     let (before, after) = opt.split_at(node);
-    let (outer, occurrences) = before
+    let (rest, occurrences) = before
         .rsplit_once("<lower>0</lower>")
         .expect("its occurrences");
-    format!("{outer}<lower>1</lower>{occurrences}{after}")
+    let (outer, existence) = rest
+        .rsplit_once("<lower>0</lower>")
+        .expect("the existence of its container");
+    format!("{outer}<lower>1</lower>{existence}<lower>1</lower>{occurrences}{after}")
 }
 
 /// The stored role, its level a code its template does not list.
