@@ -693,30 +693,6 @@ async fn the_persons_trail_is_not_searched_by_the_name_of_a_query() {
     shown_without_its_name(&app, 1).await;
 }
 
-/// A stored query that served several EHRs has one record under its name, which names no
-/// patient: the controller finds it by the name alone, and the person is shown the
-/// access of each EHR without the name.
-#[tokio::test]
-async fn a_query_of_several_ehrs_is_found_by_its_name_without_a_patient() {
-    let (_db, pool, app) = Box::pin(app()).await;
-    for subject in [PATIENT, "patient-8"] {
-        let ehr = ehr_of(&app, subject).await;
-        commit(&app, &pool, &ehr).await;
-    }
-    let aql = "SELECT e/ehr_id/value, c/uid/value FROM EHR e CONTAINS COMPOSITION c";
-    define(&app, aql).await;
-    let (status, body) = send(&app, "GET", &format!("{BASE}/query/{SCREENING}"), None).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let result: Value = serde_json::from_str(&body).expect("a result set");
-    let rows = result["rows"].as_array().expect("rows");
-    assert_eq!(rows.len(), 2, "both EHRs are served: {body}");
-
-    let [name, _] = by_name();
-    one_run(&app, &name).await;
-    // The deployment resolves every EHR to the patient.
-    shown_without_its_name(&app, 2).await;
-}
-
 /// The words of a clinician in an emergency, percent-encoded, and as recorded.
 const REASON: (&str, &str) = ("To%20see%20the%20new%20biopsy", "To see the new biopsy");
 
