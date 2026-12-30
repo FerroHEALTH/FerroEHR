@@ -55,7 +55,8 @@ pub(super) fn example_temporal(node: &WebTemplateNode, rm: &str) -> String {
         .inputs
         .first()
         .and_then(|i| i.validation.as_ref())
-        .and_then(|v| v.range.as_ref());
+        .and_then(|v| v.range.as_ref())
+        .or_else(|| node.time_ranges.first());
     match range {
         Some(r) if !temporal_in_range(&value, r) => {
             [(&r.min, &r.min_op, ">"), (&r.max, &r.max_op, "<")]

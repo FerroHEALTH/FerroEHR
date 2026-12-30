@@ -12,9 +12,11 @@
               (#1694)"
 )]
 
+use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
 use openehr_base::v1_3::base_types::definitions::definitions_impl::LOCAL_TERMINOLOGY_ID;
+use openehr_base::v1_3::foundation_types::time::iso8601_duration::Iso8601Duration;
 use openehr_term::code_identity::same_code;
 use serde_json::Value;
 
@@ -22,6 +24,7 @@ use super::unchecked::{Standing, same_terminology, standing};
 use super::{ValidationKind, Validator};
 use crate::flat::instance::Instance;
 use crate::flat::webtemplate::constraint::pattern_matches;
+use crate::flat::webtemplate::duration_allowed_fields;
 use crate::flat::webtemplate::model::{
     WebTemplateCodedValue, WebTemplateInput, WebTemplateInputType, WebTemplateNode,
     WebTemplateRange,
@@ -73,15 +76,58 @@ fn check_numeric_ranges<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt:
         let Some(value) = instance.attr(attr).and_then(Instance::as_f64) else {
             continue;
         };
-        let mut ranges = wt.numeric_ranges.iter().filter(|(a, _)| a == attr);
-        if !ranges.any(|(_, range)| in_range(value, range)) {
-            v.push(
-                &wt.aql_path,
-                format!("{attr} {value} is outside the constrained range"),
-                ValidationKind::RangeError,
-            );
+        let ranges = || {
+            let of_attr = wt.numeric_ranges.iter().filter(|(a, _)| a == attr);
+            of_attr.map(|(_, range)| range)
+        };
+        if !ranges().any(|range| in_range(value, range)) {
+            outside(v, wt, &format!("{attr} {value}"), ranges());
         }
     }
+}
+
+/// Reports that `what` is in none of `ranges`, and names them.
+fn outside<'a>(
+    v: &mut Validator,
+    wt: &WebTemplateNode,
+    what: &str,
+    ranges: impl IntoIterator<Item = &'a WebTemplateRange>,
+) {
+    let shown: Vec<String> = ranges.into_iter().map(shown).collect();
+    v.push(
+        &wt.aql_path,
+        format!(
+            "{what} is outside the constrained range: {}",
+            shown.join(" or ")
+        ),
+        ValidationKind::RangeError,
+    );
+}
+
+/// A range as a refusal names it, such as `>= 0 and < 1000`.
+fn shown(range: &WebTemplateRange) -> String {
+    let limit = |op: &Option<String>, bound: &Option<Value>| {
+        let bound = bound.as_ref()?;
+        let text = bound
+            .as_str()
+            .map_or_else(|| bound.to_string(), str::to_owned);
+        Some(format!("{} {text}", op.as_deref().unwrap_or_default()))
+    };
+    let limits = [
+        limit(&range.min_op, &range.min),
+        limit(&range.max_op, &range.max),
+    ];
+    limits
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" and ")
+}
+
+/// The texts of a closed list as a refusal names them.
+fn listed(input: &WebTemplateInput) -> String {
+    let texts: Vec<&str> = input.list.iter().map(|cv| cv.value.as_str()).collect();
+    texts.join(", ")
 }
 
 /// `C_INTEGER.list` / `C_REAL.list` membership on the leaf's numeric data
@@ -95,7 +141,7 @@ fn check_numeric_lists<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt: 
         if !list.iter().any(|allowed| (allowed - value).abs() < 1e-9) {
             v.push(
                 &wt.aql_path,
-                format!("{attr} {value} is not in the constrained value list"),
+                format!("{attr} {value} is not in the constrained value list {list:?}"),
                 ValidationKind::CodedValue,
             );
         }
@@ -150,6 +196,9 @@ pub(super) fn terminology_matches(constraint: Option<&str>, instance: Option<&st
 // ── coded text / code phrase / ordinal ─────────────────────────────────────────
 
 fn check_coded_text<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt: &WebTemplateNode) {
+    if let (Some(input), Some(value)) = (&wt.string_constraint, instance.str_at("value")) {
+        check_string_constraints(v, wt, input, value);
+    }
     let Some(code_input) = input_with_suffix(wt, "code") else {
         return;
     };
@@ -363,7 +412,10 @@ fn check_quantity<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt: &WebT
     {
         v.push(
             &wt.aql_path,
-            format!("unit '{u}' is not among the constrained units"),
+            format!(
+                "unit '{u}' is not among the constrained units: {}",
+                listed(ui)
+            ),
             ValidationKind::CodedValue,
         );
     }
@@ -409,11 +461,7 @@ fn check_quantity<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt: &WebT
         if let Some(range) = range
             && !in_range(mag, range)
         {
-            v.push(
-                &wt.aql_path,
-                format!("magnitude {mag} is outside the constrained range"),
-                ValidationKind::RangeError,
-            );
+            outside(v, wt, &format!("magnitude {mag}"), [range]);
         }
     }
 
@@ -427,11 +475,7 @@ fn check_quantity<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt: &WebT
         if let Some(range) = range
             && !takes_precision(prec, range)
         {
-            v.push(
-                &wt.aql_path,
-                format!("precision {prec} is outside the constrained precision range"),
-                ValidationKind::RangeError,
-            );
+            outside(v, wt, &format!("precision {prec}"), [range]);
         }
     }
 }
@@ -474,11 +518,7 @@ fn check_count<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt: &WebTemp
         .and_then(|val| val.range.as_ref())
         && !in_range(mag, range)
     {
-        v.push(
-            &wt.aql_path,
-            format!("count {mag} is outside the constrained range"),
-            ValidationKind::RangeError,
-        );
+        outside(v, wt, &format!("count {mag}"), [range]);
     }
 }
 
@@ -512,26 +552,30 @@ fn check_proportion<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt: &We
             .find_map(|i| i.validation.as_ref().and_then(|val| val.precision.as_ref()))
         && !takes_precision(prec, range)
     {
-        v.push(
-            &wt.aql_path,
-            format!("precision {prec} is outside the constrained precision range"),
-            ValidationKind::RangeError,
-        );
+        outside(v, wt, &format!("precision {prec}"), [range]);
     }
     for part in ["numerator", "denominator"] {
         let Some(value) = instance.attr(part).and_then(Instance::as_f64) else {
             continue;
         };
-        if let Some(range) = input_with_suffix(wt, part)
+        let input = input_with_suffix(wt, part);
+        // NOTE: RM `dv_proportion.adoc`, `is_integral`: "True if the `numerator` and
+        // `denominator` values are integers"; the input is one of whole numbers then.
+        if input.is_some_and(|i| i.input_type == WebTemplateInputType::Integer)
+            && value.fract() != 0.0
+        {
+            v.push(
+                &wt.aql_path,
+                format!("{part} {value} is not a whole number, as the template asks for"),
+                ValidationKind::RangeError,
+            );
+        }
+        if let Some(range) = input
             .and_then(|i| i.validation.as_ref())
             .and_then(|val| val.range.as_ref())
             && !in_range(value, range)
         {
-            v.push(
-                &wt.aql_path,
-                format!("{part} {value} is outside the constrained range"),
-                ValidationKind::RangeError,
-            );
+            outside(v, wt, &format!("{part} {value}"), [range]);
         }
     }
 }
@@ -609,12 +653,11 @@ fn check_temporal<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt: &WebT
         if let Some(range) = &validation.range
             && !temporal_in_range(value, range)
         {
-            v.push(
-                &wt.aql_path,
-                format!("temporal value '{value}' is outside the constrained range"),
-                ValidationKind::RangeError,
-            );
+            outside(v, wt, &format!("temporal value '{value}'"), [range]);
         }
+    }
+    if !wt.time_ranges.is_empty() && !wt.time_ranges.iter().any(|r| temporal_in_range(value, r)) {
+        outside(v, wt, &format!("temporal value '{value}'"), &wt.time_ranges);
     }
     check_timezone_validity(v, wt, value);
 }
@@ -651,88 +694,59 @@ fn has_timezone(value: &str) -> bool {
     time.ends_with('Z') || time.ends_with('z') || time.rfind(['+', '-']).is_some()
 }
 
-/// `DV_DURATION`: the `C_DURATION` pattern (allowed fields — encoded by the
-/// builder as which per-field inputs exist) and the ISO-8601 duration range
-/// (`WebTemplateNode::duration_range`), compared on total seconds.
+/// `DV_DURATION`: the fields the `C_DURATION` pattern allows, and the ranges
+/// ([`WebTemplateNode::time_ranges`]), compared on total seconds.
 fn check_duration<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt: &WebTemplateNode) {
     let Some(value) = instance.str_at("value") else {
         return;
     };
+    // A malformed duration is the RM-invariant pass's to refuse.
     let Some(fields) = duration_fields(value) else {
-        return; // Malformed ISO duration — the RM-invariant pass owns that.
-    };
-    check_duration_fields_allowed(v, value, &fields, wt);
-    check_duration_range(v, value, &fields, wt);
-}
-
-/// Reports every duration field the `C_DURATION` pattern does not allow; a
-/// full 7-field input set means no restriction.
-fn check_duration_fields_allowed(
-    v: &mut Validator,
-    value: &str,
-    fields: &[(&'static str, f64)],
-    wt: &WebTemplateNode,
-) {
-    let allowed: Vec<&str> = wt
-        .inputs
-        .iter()
-        .filter_map(|i| i.suffix.as_deref())
-        .collect();
-    if allowed.is_empty() || allowed.len() >= 7 {
         return;
-    }
+    };
+    let allowed = allowed_duration_fields(wt);
     for (name, _) in fields.iter().filter(|(_, n)| *n != 0.0) {
         if !allowed.contains(name) {
             v.push(
                 &wt.aql_path,
                 format!(
-                    "duration '{value}' uses the '{name}' field the C_DURATION pattern \
-                     does not allow"
+                    "duration '{value}' uses the '{name}' field the C_DURATION pattern does not \
+                     allow, only: {}",
+                    allowed.join(", ")
                 ),
                 ValidationKind::PatternError,
             );
         }
     }
-}
-
-/// Reports a duration outside the node's constrained range, honouring bound
-/// inclusivity.
-fn check_duration_range(
-    v: &mut Validator,
-    value: &str,
-    fields: &[(&'static str, f64)],
-    wt: &WebTemplateNode,
-) {
-    let Some(range) = &wt.duration_range else {
+    let Some(seconds) = duration_seconds(value).filter(|_| !wt.time_ranges.is_empty()) else {
         return;
     };
-    let secs = duration_seconds(value, fields);
-    let bound = |b: &Option<Value>| -> Option<f64> {
-        b.as_ref()
-            .and_then(Value::as_str)
-            .and_then(|s| duration_fields(s).map(|f| duration_seconds(s, &f)))
+    let admits = |range: &WebTemplateRange| {
+        within(range, |bound| {
+            seconds.partial_cmp(&duration_seconds(bound.as_str()?)?)
+        })
     };
-    let min_ok = bound(&range.min).is_none_or(|b| {
-        if range.min_op.as_deref() == Some(">") {
-            secs > b
-        } else {
-            secs >= b
-        }
-    });
-    let max_ok = bound(&range.max).is_none_or(|b| {
-        if range.max_op.as_deref() == Some("<") {
-            secs < b
-        } else {
-            secs <= b
-        }
-    });
-    if !min_ok || !max_ok {
-        v.push(
-            &wt.aql_path,
-            format!("duration '{value}' is outside the constrained range"),
-            ValidationKind::RangeError,
-        );
+    if !wt.time_ranges.iter().any(admits) {
+        outside(v, wt, &format!("duration '{value}'"), &wt.time_ranges);
     }
+}
+
+/// The fields a duration under `wt` may have: those with an input of their own, else those of
+/// the pattern on the one input an ADL 2 template gives.
+pub(crate) fn allowed_duration_fields(wt: &WebTemplateNode) -> Vec<&str> {
+    let split: Vec<&str> = wt
+        .inputs
+        .iter()
+        .filter_map(|input| input.suffix.as_deref())
+        .collect();
+    if !split.is_empty() {
+        return split;
+    }
+    let pattern = wt
+        .inputs
+        .first()
+        .and_then(|input| input.validation.as_ref()?.pattern.as_deref());
+    duration_allowed_fields(pattern)
 }
 
 /// Parse an ISO-8601 duration into its named fields (the RM `DV_DURATION` value
@@ -780,29 +794,11 @@ fn duration_field_name(designator: char, in_time: bool) -> Option<&'static str> 
     }
 }
 
-/// Total seconds of the duration `value` with its parsed `fields`, using the RM's nominal field lengths
-/// (year = 365.25 d, month = 30.4375 d — RM `DV_DURATION.magnitude` semantics). A minus sign makes it a time before an origin
-/// (BASE `master06-time_types.adoc`).
-fn duration_seconds(value: &str, fields: &[(&'static str, f64)]) -> f64 {
-    let length: f64 = fields
-        .iter()
-        .map(|(name, n)| {
-            n * match *name {
-                "year" => 31_557_600.0,
-                "month" => 2_629_800.0,
-                "week" => 604_800.0,
-                "day" => 86_400.0,
-                "hour" => 3_600.0,
-                "minute" => 60.0,
-                _ => 1.0,
-            }
-        })
-        .sum();
-    if value.starts_with('-') {
-        -length
-    } else {
-        length
-    }
+/// The signed length of a duration in seconds, a year of 365.24 and a month of 30.42 days
+/// (RM `dv_duration.adoc`, `magnitude`; BASE `time_definitions.adoc`).
+pub(crate) fn duration_seconds(value: &str) -> Option<f64> {
+    let value = value.to_owned();
+    Iso8601Duration { value }.to_seconds()
 }
 
 /// The one-line key to the temporal pattern symbols a refusal quotes (ADL 1.4
@@ -964,32 +960,27 @@ pub(crate) fn temporal_in_range(value: &str, range: &WebTemplateRange) -> bool {
         }
     };
     let val = norm(value);
-    let cmp = |bound: &str| -> std::cmp::Ordering {
+    let cmp = |bound: &str| -> Ordering {
         let b = norm(bound);
         // Truncate both to the shorter precision. ISO 8601 date/time strings
         // are ASCII, so the byte prefix is always a character boundary.
         let n = val.len().min(b.len());
         val.get(..n).unwrap_or(&val).cmp(b.get(..n).unwrap_or(&b))
     };
-    if let Some(min) = range.min.as_ref().and_then(Value::as_str) {
-        let ok = match range.min_op.as_deref() {
-            Some(">") => cmp(min) == std::cmp::Ordering::Greater,
-            _ => cmp(min) != std::cmp::Ordering::Less,
-        };
-        if !ok {
-            return false;
-        }
-    }
-    if let Some(max) = range.max.as_ref().and_then(Value::as_str) {
-        let ok = match range.max_op.as_deref() {
-            Some("<") => cmp(max) == std::cmp::Ordering::Less,
-            _ => cmp(max) != std::cmp::Ordering::Greater,
-        };
-        if !ok {
-            return false;
-        }
-    }
-    true
+    within(range, |bound| bound.as_str().map(cmp))
+}
+
+/// Whether a value lies in `range`, by how it compares to a limit; a limit that is absent or
+/// does not compare holds nothing back (BASE `interval.adoc`, `has`).
+fn within(range: &WebTemplateRange, compare: impl Fn(&Value) -> Option<Ordering>) -> bool {
+    let inside = |bound: &Option<Value>, op: &Option<String>, side: Ordering, left_out: &str| {
+        let order = bound.as_ref().and_then(&compare);
+        order.is_none_or(|order| {
+            order == side || (order == Ordering::Equal && op.as_deref() != Some(left_out))
+        })
+    };
+    inside(&range.min, &range.min_op, Ordering::Greater, ">")
+        && inside(&range.max, &range.max_op, Ordering::Less, "<")
 }
 
 /// A string datum against an enumerated value list and/or a regex pattern.
@@ -1006,7 +997,10 @@ pub(super) fn check_string_constraints(
     {
         v.push(
             &wt.aql_path,
-            format!("value '{value}' is not in the constrained value set"),
+            format!(
+                "value '{value}' is not in the constrained value set: {}",
+                listed(input)
+            ),
             ValidationKind::CodedValue,
         );
     }
@@ -1026,7 +1020,7 @@ pub(super) fn check_string_constraints(
 
 /// Whether `value` matches an archetype `C_STRING` regex, anchored at both
 /// ends. A pattern that cannot be evaluated matches no value.
-pub(super) fn matches_pattern(pattern: &str, value: &str) -> bool {
+pub(crate) fn matches_pattern(pattern: &str, value: &str) -> bool {
     pattern_matches(pattern, value) == Some(true)
 }
 
@@ -1053,19 +1047,7 @@ fn takes_precision(value: f64, range: &WebTemplateRange) -> bool {
         && bound(range.max.as_ref()).is_none_or(|max| value <= max)
 }
 
-/// Whether `value` satisfies a `WebTemplate` numeric range; missing bounds are
-/// unbounded.
-// NOTE: BASE foundation_types `interval.adoc` `Interval.has` over `minOp`/`maxOp`.
-fn in_range(value: f64, range: &WebTemplateRange) -> bool {
-    let min = range.min.as_ref().and_then(as_f64);
-    let max = range.max.as_ref().and_then(as_f64);
-    let above = min.is_none_or(|m| match range.min_op.as_deref() {
-        Some(">") => value > m,
-        _ => value >= m,
-    });
-    above
-        && max.is_none_or(|m| match range.max_op.as_deref() {
-            Some("<") => value < m,
-            _ => value <= m,
-        })
+/// Whether `value` lies in a numeric range.
+pub(crate) fn in_range(value: f64, range: &WebTemplateRange) -> bool {
+    within(range, |bound| value.partial_cmp(&bound.as_f64()?))
 }

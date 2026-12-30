@@ -442,7 +442,10 @@ pub(crate) fn check_evaluable(
         let unreadable = node
             .inputs
             .iter()
-            .filter(|input| input.input_type == super::model::WebTemplateInputType::Text)
+            .filter(|input| {
+                use super::model::WebTemplateInputType::{CodedText, Text};
+                matches!(input.input_type, Text | CodedText)
+            })
             .filter_map(|input| input.validation.as_ref()?.pattern.as_ref())
             .find(|pattern| compile(pattern).is_none());
         if let Some(pattern) = unreadable {
@@ -469,12 +472,15 @@ enum Compiled {
     Fancy(fancy_regex::Regex),
 }
 
+/// The regex of `pattern` without the delimiters around it, slashes or carets (ADL 1.4
+/// `master05-cadl.adoc` §Regular Expression).
+pub(crate) fn pattern_body(pattern: &str) -> &str {
+    let within = |mark: char| pattern.strip_prefix(mark)?.strip_suffix(mark);
+    within('/').or_else(|| within('^')).unwrap_or(pattern)
+}
+
 fn compile(pattern: &str) -> Option<Compiled> {
-    let body = pattern
-        .strip_prefix('/')
-        .and_then(|inner| inner.strip_suffix('/'))
-        .unwrap_or(pattern);
-    let anchored = format!("^(?:{body})$");
+    let anchored = format!("^(?:{})$", pattern_body(pattern));
     regex::Regex::new(&anchored)
         .map(Compiled::Plain)
         .ok()

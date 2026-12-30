@@ -33,8 +33,6 @@ use openehr_am::v2_4::aom2::constraint_model::c_object::CObject;
 use openehr_am::v2_4::aom2::constraint_model::c_primitive_object::CPrimitiveObject;
 use openehr_am::v2_4::aom2::constraint_model::c_primitive_tuple::CPrimitiveTuple;
 use openehr_am::v2_4::aom2::constraint_model::primitive::c_boolean::CBoolean;
-use openehr_am::v2_4::aom2::constraint_model::primitive::c_integer::CInteger;
-use openehr_am::v2_4::aom2::constraint_model::primitive::c_real::CReal;
 use openehr_am::v2_4::aom2::constraint_model::primitive::c_string::CString;
 use openehr_am::v2_4::aom2::constraint_model::primitive::c_terminology_code::CTerminologyCode;
 use openehr_am::v2_4::aom2::rules::expr_constraint::ExprConstraint;
@@ -42,6 +40,7 @@ use openehr_am::v2_4::aom2::terminology::archetype_terminology::ArchetypeTermino
 use openehr_am::v2_4::beom::core::assertion::Assertion;
 use openehr_am::v2_4::beom::core::expression::Expression;
 use openehr_base::language::{in_language, same_language};
+use openehr_base::prelude::Interval;
 use openehr_base::v1_3::base_types::definitions::definitions_impl::LOCAL_TERMINOLOGY_ID;
 use openehr_lang::v1_1::beom::core::operator_kind::OperatorKind;
 
@@ -53,11 +52,13 @@ use super::constraint::{
 };
 use super::facts::WebTemplateNodeFacts;
 use super::implicit;
-use super::inputs::{assumed_code, default_string};
+use super::inputs::{assumed_code, default_string, time_input};
 use super::interval_v2_4::{
-    admits, int_range, integer_default, occ, occurrences, point_f64, point_i32, point_list,
-    range_union, real_default, real_range, sole_interval,
+    admits, cinteger_under, creal_under, cstring_under, int_range, integer_default, occ,
+    occurrences, point_f64, point_i32, point_list, range_union, real_default, real_range,
+    sole_interval, times,
 };
+use super::limits;
 use super::model::{
     WebTemplate, WebTemplateCodedValue, WebTemplateInput, WebTemplateInputType, WebTemplateNode,
     WebTemplateValidation,
@@ -508,7 +509,7 @@ fn build_inputs(
     let mut proportion_types = Vec::new();
     let inputs = match base {
         "DV_TEXT" | "DV_PARAGRAPH" | "DV_URI" | "DV_EHR_URI" | "DV_MULTIMEDIA" => {
-            vec![text_input(cstring_under(co, "value"), None)]
+            vec![text_input(co, "value", None)]
         }
         "DV_CODED_TEXT" | "DV_STATE" => coded_text_inputs(ctx, term, co),
         "CODE_PHRASE" | "TERMINOLOGY_CODE" => code_phrase_inputs(ctx, term, co),
@@ -518,24 +519,36 @@ fn build_inputs(
         "DV_ORDINAL" => vec![ordinal_input(ctx, term, co, false)],
         "DV_SCALE" => vec![ordinal_input(ctx, term, co, true)],
         "DV_BOOLEAN" => vec![boolean_input(co)],
-        "DV_DATE" => vec![temporal_input(co, WebTemplateInputType::Date)],
-        "DV_DATE_TIME" => vec![temporal_input(co, WebTemplateInputType::Datetime)],
-        "DV_TIME" => vec![temporal_input(co, WebTemplateInputType::Time)],
+        "DV_DATE" => vec![time_input(
+            WebTemplateInputType::Date,
+            times(co),
+            temporal_default(co),
+        )],
+        "DV_DATE_TIME" => vec![time_input(
+            WebTemplateInputType::Datetime,
+            times(co),
+            temporal_default(co),
+        )],
+        "DV_TIME" => vec![time_input(
+            WebTemplateInputType::Time,
+            times(co),
+            temporal_default(co),
+        )],
         "DV_DURATION" => vec![duration_input(co)],
         "DV_IDENTIFIER" => ["id", "type", "issuer", "assigner"]
             .into_iter()
-            .map(|s| text_input(cstring_under(co, s), Some(s)))
+            .map(|s| text_input(co, s, Some(s)))
             .collect(),
         "DV_PARSABLE" => ["value", "formalism"]
             .into_iter()
-            .map(|s| text_input(cstring_under(co, s), Some(s)))
+            .map(|s| text_input(co, s, Some(s)))
             .collect(),
         // The three PARTY_PROXY subtype tables share these rows — master05
         // §§PARTY_SELF, PARTY_IDENTIFIED, PARTY_RELATED.
         "PARTY_PROXY" | "PARTY_IDENTIFIED" | "PARTY_RELATED" => {
             ["id", "id_scheme", "id_namespace", "name"]
                 .into_iter()
-                .map(|s| text_input(cstring_under(co, s), Some(s)))
+                .map(|s| text_input(co, s, Some(s)))
                 .collect()
         }
         _ => Vec::new(),
@@ -543,31 +556,41 @@ fn build_inputs(
     (inputs, proportion_types)
 }
 
-fn text_input(cstring: Option<&CString>, suffix: Option<&str>) -> WebTemplateInput {
-    let mut input = WebTemplateInput::new(WebTemplateInputType::Text, suffix);
-    if let Some(cs) = cstring {
-        for entry in cs.constraint.iter().flatten() {
-            if let Some(regex) = delimited_regex(entry) {
-                input.validation = Some(WebTemplateValidation {
-                    pattern: Some(regex.to_owned()),
-                    ..Default::default()
-                });
-            } else {
-                input
-                    .list
-                    .push(WebTemplateCodedValue::new(entry, Some(entry.clone())));
-            }
-        }
-        // An `/.../ ` regex or an open list leaves the list open; a closed literal
-        // list (no regex) constrains it.
-        input.list_open = Some(input.list.is_empty());
-        input.default_value = cs
-            .assumed_value
-            .as_deref()
-            .filter(|v| input.list.is_empty() || input.list.iter().any(|cv| cv.value == *v))
-            .map(default_string);
-    }
+/// The input of the string attribute `name`: one of the texts and regexes its `C_STRING`s
+/// hold (AOM2 `c_string.adoc`, `constraint`).
+fn text_input(co: &CObject, name: &str, suffix: Option<&str>) -> WebTemplateInput {
+    let Some(cs) = cstring_under(co, name) else {
+        return WebTemplateInput::new(WebTemplateInputType::Text, suffix);
+    };
+    let (list, patterns) = texts_and_patterns(&cs);
+    let assumed = cs
+        .assumed_value
+        .as_deref()
+        .filter(|v| list.is_empty() || list.iter().any(|text| text == v))
+        .map(default_string);
+    let mut input = limits::text_input(limits::any_text(list, &patterns, false), suffix);
+    input.default_value = assumed;
     input
+}
+
+/// The literal texts and the regexes of a `C_STRING`.
+fn texts_and_patterns(cs: &CString) -> (Vec<String>, Vec<&str>) {
+    let mut list = Vec::new();
+    let mut patterns = Vec::new();
+    for entry in cs.constraint.iter().flatten() {
+        match delimited_regex(entry) {
+            Some(pattern) => patterns.push(pattern),
+            None => list.push(entry.clone()),
+        }
+    }
+    (list, patterns)
+}
+
+/// The closed list or the regex on the `value` of a `DV_CODED_TEXT`, beside what the template
+/// says of its code.
+fn coded_value_constraint(co: &CObject) -> Option<Box<WebTemplateInput>> {
+    let input = text_input(co, "value", None);
+    (!input.list.is_empty() || input.validation.is_some()).then(|| Box::new(input))
 }
 
 fn coded_text_inputs(
@@ -900,38 +923,42 @@ fn quantity_inputs(ctx: &Ctx, term: &ArchetypeTerminology, co: &CObject) -> Vec<
 
     push_tuple_units(ctx, term, co, &mut units);
 
-    // The plain (non-tuple) `units`/`magnitude` attribute forms.
-    for cs in cstrings_under(co, "units") {
-        for unit in cs
-            .constraint
-            .iter()
-            .flatten()
-            .filter(|s| delimited_regex(s).is_none())
-        {
-            if !units.list.iter().any(|cv| &cv.value == unit) {
+    // The plain (non-tuple) forms, attribute by attribute.
+    let plain_units = cstring_under(co, "units");
+    if let Some(cs) = &plain_units {
+        let (texts, patterns) = texts_and_patterns(cs);
+        for unit in texts {
+            if !units.list.iter().any(|cv| cv.value == unit) {
                 units
                     .list
-                    .push(WebTemplateCodedValue::new(unit, Some(unit.clone())));
+                    .push(WebTemplateCodedValue::new(&unit, Some(unit.clone())));
             }
         }
+        if !patterns.is_empty() {
+            let listed: Vec<String> = units.list.iter().map(|cv| cv.value.clone()).collect();
+            units.list_open = (!listed.is_empty()).then_some(true);
+            units.validation =
+                limits::text_input(limits::any_text(listed, &patterns, false), None).validation;
+        }
     }
-    if let Some(cr) = creal_under(co, "magnitude")
-        && let Some(range) = sole_interval(cr.constraint.as_ref()).and_then(real_range)
-    {
-        magnitude.validation = Some(WebTemplateValidation {
-            range: Some(range),
-            ..Default::default()
-        });
-    }
+    let plain = WebTemplateValidation {
+        range: creal_under(co, "magnitude")
+            .and_then(|cr| sole_interval(cr.constraint.as_ref()).and_then(real_range)),
+        precision: cinteger_under(co, "precision")
+            .and_then(|ci| sole_interval(ci.constraint.as_ref()).and_then(int_range)),
+        ..Default::default()
+    };
+    magnitude.validation = (!plain.is_empty()).then_some(plain);
     // A single allowed unit promotes its range onto the magnitude.
     if let [only] = units.list.as_slice()
         && magnitude.validation.is_none()
     {
         magnitude.validation.clone_from(&only.validation);
     }
-    magnitude.default_value = creal_under(co, "magnitude").and_then(real_default);
-    units.default_value = cstrings_under(co, "units")
-        .find_map(|cs| cs.assumed_value.as_deref())
+    magnitude.default_value = creal_under(co, "magnitude").and_then(|cr| real_default(&cr));
+    units.default_value = plain_units
+        .as_ref()
+        .and_then(|cs| cs.assumed_value.as_deref())
         .filter(|unit| units.list.is_empty() || units.list.iter().any(|cv| cv.value == *unit))
         .map(default_string);
     vec![magnitude, units]
@@ -946,7 +973,7 @@ fn count_input(co: &CObject) -> WebTemplateInput {
                 ..Default::default()
             });
         }
-        input.default_value = integer_default(ci);
+        input.default_value = integer_default(&ci);
     }
     input
 }
@@ -1077,23 +1104,6 @@ fn boolean_input(co: &CObject) -> WebTemplateInput {
     input
 }
 
-fn temporal_input(co: &CObject, ty: WebTemplateInputType) -> WebTemplateInput {
-    let mut input = WebTemplateInput::new(ty, None);
-    let pattern = match ty {
-        WebTemplateInputType::Date => cdate_pattern(co),
-        WebTemplateInputType::Time => ctime_pattern(co),
-        _ => cdatetime_pattern(co),
-    };
-    if pattern.is_some() {
-        input.validation = Some(WebTemplateValidation {
-            pattern,
-            ..Default::default()
-        });
-    }
-    input.default_value = temporal_default(co);
-    input
-}
-
 /// The `defaultValue` of the date, time, date-time or duration constraint on
 /// `value`: its assumed value when its interval constraint admits it.
 fn temporal_default(co: &CObject) -> Option<serde_json::Value> {
@@ -1128,7 +1138,7 @@ fn temporal_default(co: &CObject) -> Option<serde_json::Value> {
 fn duration_input(co: &CObject) -> WebTemplateInput {
     // A single Duration input; the OPT-1.4 field split is not reconstructed.
     let mut input = WebTemplateInput::new(WebTemplateInputType::Duration, None);
-    if let Some(pattern) = cduration_pattern(co) {
+    if let Some(pattern) = times(co).pattern {
         input.validation = Some(WebTemplateValidation {
             pattern: Some(pattern),
             ..Default::default()
@@ -1140,11 +1150,11 @@ fn duration_input(co: &CObject) -> WebTemplateInput {
 
 fn proportion_inputs(co: &CObject, proportion_types: &mut Vec<String>) -> Vec<WebTemplateInput> {
     let type_codes: Vec<i32> = cinteger_under(co, "type").map_or_default(|ci| {
-        ci.constraint
-            .iter()
-            .flatten()
-            .filter_map(point_i32)
-            .collect()
+        let kinds = ci.constraint.iter().flatten().flat_map(|iv| match iv {
+            Interval::PointInterval(p) => p.lower.into_iter().collect::<Vec<i32>>(),
+            Interval::ProperInterval(_) => (0..5).filter(|kind| iv.has(kind)).collect(),
+        });
+        kinds.collect()
     });
     let is_integral = cboolean_under(co, "is_integral").is_some_and(|b| {
         b.constraint.as_ref().is_some_and(|c| c.contains(&true))
@@ -1173,15 +1183,17 @@ fn proportion_inputs(co: &CObject, proportion_types: &mut Vec<String>) -> Vec<We
         .into_iter()
         .map(|suffix| {
             let mut input = WebTemplateInput::new(ty, Some(suffix));
+            let mut validation = WebTemplateValidation::default();
             if let Some(cr) = creal_under(co, suffix) {
-                if let Some(range) = sole_interval(cr.constraint.as_ref()).and_then(real_range) {
-                    input.validation = Some(WebTemplateValidation {
-                        range: Some(range),
-                        ..Default::default()
-                    });
-                }
-                input.default_value = real_default(cr);
+                validation.range = sole_interval(cr.constraint.as_ref()).and_then(real_range);
+                input.default_value = real_default(&cr);
             }
+            // NOTE: RM `dv_proportion.adoc`: `precision` is that of the numerator and the
+            // denominator.
+            if let Some(ci) = cinteger_under(co, "precision") {
+                validation.precision = sole_interval(ci.constraint.as_ref()).and_then(int_range);
+            }
+            input.validation = (!validation.is_empty()).then_some(validation);
             input
         })
         .collect()
@@ -1493,34 +1505,6 @@ pub(super) fn attr_children<'a>(co: &'a CObject, name: &str) -> impl Iterator<It
         .flat_map(|a| a.children.iter().flatten())
 }
 
-pub(super) fn cstring_under<'a>(co: &'a CObject, name: &str) -> Option<&'a CString> {
-    attr_children(co, name).find_map(|c| match c {
-        CObject::CString(cs) => Some(cs),
-        _ => None,
-    })
-}
-
-fn cstrings_under<'a>(co: &'a CObject, name: &str) -> impl Iterator<Item = &'a CString> {
-    attr_children(co, name).filter_map(|c| match c {
-        CObject::CString(cs) => Some(cs),
-        _ => None,
-    })
-}
-
-fn creal_under<'a>(co: &'a CObject, name: &str) -> Option<&'a CReal> {
-    attr_children(co, name).find_map(|c| match c {
-        CObject::CReal(cr) => Some(cr),
-        _ => None,
-    })
-}
-
-fn cinteger_under<'a>(co: &'a CObject, name: &str) -> Option<&'a CInteger> {
-    attr_children(co, name).find_map(|c| match c {
-        CObject::CInteger(ci) => Some(ci),
-        _ => None,
-    })
-}
-
 fn cboolean_under<'a>(co: &'a CObject, name: &str) -> Option<&'a CBoolean> {
     attr_children(co, name).find_map(|c| match c {
         CObject::CBoolean(cb) => Some(cb),
@@ -1541,34 +1525,6 @@ fn coded_constraint<'a>(rm_type: &str, co: &'a CObject) -> Option<&'a CTerminolo
 fn terminology_code_under<'a>(co: &'a CObject, name: &str) -> Option<&'a CTerminologyCode> {
     attr_children(co, name).find_map(|c| match c {
         CObject::CTerminologyCode(ctc) => Some(ctc),
-        _ => None,
-    })
-}
-
-fn cdate_pattern(co: &CObject) -> Option<String> {
-    attr_children(co, "value").find_map(|c| match c {
-        CObject::CDate(cd) => cd.pattern_constraint.clone(),
-        _ => None,
-    })
-}
-
-fn ctime_pattern(co: &CObject) -> Option<String> {
-    attr_children(co, "value").find_map(|c| match c {
-        CObject::CTime(ct) => ct.pattern_constraint.clone(),
-        _ => None,
-    })
-}
-
-fn cdatetime_pattern(co: &CObject) -> Option<String> {
-    attr_children(co, "value").find_map(|c| match c {
-        CObject::CDateTime(cdt) => cdt.pattern_constraint.clone(),
-        _ => None,
-    })
-}
-
-fn cduration_pattern(co: &CObject) -> Option<String> {
-    attr_children(co, "value").find_map(|c| match c {
-        CObject::CDuration(cd) => cd.pattern_constraint.clone(),
         _ => None,
     })
 }
@@ -1660,7 +1616,14 @@ fn meet_single_existence(occurrences_min: Option<i32>, owner: Option<&CAttribute
 /// `master04.5-constraint_model-class_definitions.adoc` §"Conformance semantics:
 /// C_ORDERED").
 fn capture_leaf_constraints(co: &CObject, node: &mut WebTemplateNode) {
-    for datum in ["magnitude", "value", "numerator", "denominator", "size"] {
+    for datum in [
+        "magnitude",
+        "value",
+        "numerator",
+        "denominator",
+        "precision",
+        "size",
+    ] {
         let ranges = if let Some(ci) = cinteger_under(co, datum) {
             if let Some(list) = point_list(ci.constraint.as_ref()) {
                 node.numeric_lists
@@ -1682,6 +1645,14 @@ fn capture_leaf_constraints(co: &CObject, node: &mut WebTemplateNode) {
         let ranges = ranges.into_iter().flatten();
         node.numeric_ranges
             .extend(ranges.map(|range| (datum.to_owned(), range)));
+    }
+    // An input carries the one range of a date or a time.
+    let ranges = times(co).ranges;
+    if node.rm_type == "DV_DURATION" || ranges.len() > 1 {
+        node.time_ranges = ranges;
+    }
+    if node.rm_type == "DV_CODED_TEXT" {
+        node.string_constraint = coded_value_constraint(co);
     }
 }
 

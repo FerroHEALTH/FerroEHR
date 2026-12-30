@@ -554,7 +554,11 @@ fn build_children(
         node.proportion_types = ptypes;
         capture_leaf_constraints(co, node);
     }
-    node.string_constraint = inputs::string_constraint(co);
+    node.string_constraint = if node.rm_type == "DV_CODED_TEXT" {
+        inputs::coded_value_constraint(co)
+    } else {
+        inputs::string_constraint(co)
+    };
 
     node.cardinalities = cardinalities(co, &node.aql_path);
     node.card_all = all_cardinalities(co, &node.aql_path);
@@ -642,7 +646,17 @@ fn capture_leaf_constraints(co: &CObject, node: &mut WebTemplateNode) {
     // `size` covers `DV_MULTIMEDIA.size` (RM `data_types` §`DV_MULTIMEDIA`,
     // `size: Integer`), whose `C_INTEGER` list/range the `inputs` builder does
     // not model (the DV_MULTIMEDIA input is only the `value` text input).
-    for datum in ["magnitude", "value", "numerator", "denominator", "size"] {
+    for datum in [
+        "magnitude",
+        "value",
+        "numerator",
+        "denominator",
+        "precision",
+        "size",
+    ] {
+        let several = inputs::alternative_ranges(co, datum);
+        node.numeric_ranges
+            .extend(several.into_iter().map(|range| (datum.to_owned(), range)));
         match inputs::primitive_under(co, datum) {
             Some(CPrimitive::CInteger(ci)) if !ci.list.is_empty() => {
                 node.numeric_lists.push((
@@ -658,7 +672,11 @@ fn capture_leaf_constraints(co: &CObject, node: &mut WebTemplateNode) {
     }
     capture_size_range(co, node);
     capture_leaf_existence(co, node);
-    capture_duration_range(co, node);
+    // An input carries the one range of a date or a time; a duration's fields carry none.
+    let ranges = inputs::times(co).ranges;
+    if node.rm_type == "DV_DURATION" || ranges.len() > 1 {
+        node.time_ranges = ranges;
+    }
     // C_TIME/C_DATE_TIME timezone_validity (VALIDITY_KIND: OPT 1.4 XSD 1001 =
     // mandatory, 1002 = optional, 1003 = disallowed). C_DATE has no timezone.
     node.tz_validity = match inputs::primitive_under(co, "value") {
@@ -668,40 +686,6 @@ fn capture_leaf_constraints(co: &CObject, node: &mut WebTemplateNode) {
     };
     capture_quantity_property(co, node);
     capture_code_lists(co, node);
-}
-
-/// `C_DURATION.range` on `value` → [`WebTemplateNode::duration_range`] (AOM 1.4
-/// §`C_DURATION`), keeping each bound's inclusivity.
-fn capture_duration_range(co: &CObject, node: &mut WebTemplateNode) {
-    let Some(CPrimitive::CDuration(d)) = inputs::primitive_under(co, "value") else {
-        return;
-    };
-    let Some(range) = &d.range else { return };
-    let min = if range.lower_unbounded {
-        None
-    } else {
-        range.lower.clone()
-    };
-    let max = if range.upper_unbounded {
-        None
-    } else {
-        range.upper.clone()
-    };
-    if min.is_none() && max.is_none() {
-        return;
-    }
-    let min_strict = range.lower_included == Some(false);
-    let max_strict = range.upper_included == Some(false);
-    node.duration_range = Some(super::model::WebTemplateRange {
-        min_op: min
-            .as_ref()
-            .map(|_| if min_strict { ">" } else { ">=" }.to_owned()),
-        min: min.map(serde_json::Value::String),
-        max_op: max
-            .as_ref()
-            .map(|_| if max_strict { "<" } else { "<=" }.to_owned()),
-        max: max.map(serde_json::Value::String),
-    });
 }
 
 /// `C_QUANTITY.property`, so the instance's `units` can be checked against the

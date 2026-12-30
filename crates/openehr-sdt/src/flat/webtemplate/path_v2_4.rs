@@ -6,7 +6,8 @@
 
 use openehr_am::v2_4::aom2::constraint_model::c_object::CObject;
 
-use super::builder_v2_4::{attr_children, cstring_under};
+use super::builder_v2_4::attr_children;
+use super::interval_v2_4::cstring_under;
 use super::model::WebTemplateNode;
 use crate::flat::validation::is_locatable;
 

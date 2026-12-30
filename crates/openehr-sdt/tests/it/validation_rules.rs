@@ -1323,12 +1323,12 @@ fn duration_fields_and_range() {
         WebTemplateInput::new(WebTemplateInputType::Integer, Some("hour")),
         WebTemplateInput::new(WebTemplateInputType::Integer, Some("minute")),
     ];
-    dur.duration_range = Some(WebTemplateRange {
+    dur.time_ranges = vec![WebTemplateRange {
         min_op: Some(">=".to_owned()),
         min: Some(json!("PT0S")),
         max_op: Some("<=".to_owned()),
         max: Some(json!("PT1H")),
-    });
+    }];
     assert!(
         kinds(&walk_only(
             &json!({"_type": "DV_DURATION", "value": "P1Y"}),

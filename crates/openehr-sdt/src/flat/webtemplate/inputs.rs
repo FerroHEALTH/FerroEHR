@@ -20,14 +20,34 @@
 use indexmap::IndexMap;
 use openehr_base::v1_3::foundation_types::time::iso8601_duration::Iso8601Duration;
 use openehr_its::opt14::types::{
-    CAttribute, CObject, CPrimitive, Intervalofinteger, Intervalofreal, OrdinalSymbol,
+    CAttribute, CObject, CPrimitive, CString, Intervalofinteger, Intervalofreal, OrdinalSymbol,
 };
 use openehr_term::code_identity::same_code;
 
+use super::limits;
 use super::model::{
     WebTemplateBindingCodedValue, WebTemplateCodedValue, WebTemplateInput, WebTemplateInputType,
     WebTemplateRange, WebTemplateValidation,
 };
+
+/// The range of an interval of the OPT 1.4 model, by the function `$range` of [`limits`].
+macro_rules! ends {
+    ($iv:expr, $range:ident) => {{
+        let iv = $iv;
+        let lower = iv.lower.as_ref().filter(|_| !iv.lower_unbounded);
+        let upper = iv.upper.as_ref().filter(|_| !iv.upper_unbounded);
+        limits::$range(
+            (
+                lower.map(ToOwned::to_owned),
+                iv.lower_included != Some(false),
+            ),
+            (
+                upper.map(ToOwned::to_owned),
+                iv.upper_included != Some(false),
+            ),
+        )
+    }};
+}
 
 /// Resolves rubric text for a `(terminology, code)` pair (the archetype
 /// ontology, in the builder). Non-`local` terminologies and unknown codes yield
@@ -78,7 +98,7 @@ pub(crate) fn build_inputs(
     let mut proportion_types = Vec::new();
     let inputs = match base {
         "DV_TEXT" | "DV_MULTIMEDIA" | "DV_URI" | "DV_EHR_URI" => {
-            vec![text_input(primitive_under(co, "value"), None)]
+            vec![text_input(co, "value", None)]
         }
         "DV_CODED_TEXT" | "DV_STATE" | "CODE_PHRASE" => coded_text_inputs(co, labels, group),
         "DV_QUANTITY" => quantity_inputs(co, labels),
@@ -93,18 +113,18 @@ pub(crate) fn build_inputs(
         "DV_DURATION" => duration_inputs(co),
         "DV_IDENTIFIER" => ["id", "type", "issuer", "assigner"]
             .into_iter()
-            .map(|s| text_input(primitive_under(co, s), Some(s)))
+            .map(|s| text_input(co, s, Some(s)))
             .collect(),
         "DV_PARSABLE" => ["value", "formalism"]
             .into_iter()
-            .map(|s| text_input(primitive_under(co, s), Some(s)))
+            .map(|s| text_input(co, s, Some(s)))
             .collect(),
         // master05 §§PARTY_SELF, PARTY_IDENTIFIED, PARTY_RELATED; `relationship` is a
         // sub-path, not a suffix.
         "PARTY_PROXY" | "PARTY_IDENTIFIED" | "PARTY_RELATED" => {
             ["id", "id_scheme", "id_namespace", "name"]
                 .into_iter()
-                .map(|s| text_input(primitive_under(co, s), Some(s)))
+                .map(|s| text_input(co, s, Some(s)))
                 .collect()
         }
         _ => Vec::new(),
@@ -125,31 +145,58 @@ pub(crate) fn string_constraint(co: &CObject) -> Option<Box<WebTemplateInput>> {
     let CPrimitive::CString(cs) = item else {
         return None;
     };
-    (cs.pattern.is_some() || !cs.list.is_empty()).then(|| Box::new(text_input(Some(item), None)))
+    (cs.pattern.is_some() || !cs.list.is_empty())
+        .then(|| Box::new(limits::text_input(one_string(cs), None)))
 }
 
-fn text_input(cstring: Option<&CPrimitive>, suffix: Option<&str>) -> WebTemplateInput {
-    let mut input = WebTemplateInput::new(WebTemplateInputType::Text, suffix);
-    if let Some(CPrimitive::CString(cs)) = cstring {
-        if let Some(pattern) = &cs.pattern {
-            input.validation = Some(WebTemplateValidation {
-                pattern: Some(pattern.clone()),
-                ..Default::default()
-            });
-        }
-        for item in &cs.list {
-            input
-                .list
-                .push(WebTemplateCodedValue::new(item, Some(item.clone())));
-        }
-        input.list_open = Some(cs.list_open == Some(true));
-        input.default_value = cs
-            .assumed_value
-            .as_deref()
-            .filter(|v| cs.list.is_empty() || cs.list.iter().any(|item| item == v))
-            .map(|v| default_string(&v));
+/// The closed list or the pattern a template puts on the `value` of a `DV_CODED_TEXT`, beside
+/// what it says of the code (ADL 1.4 `master05-cadl.adoc` §List of Strings).
+pub(crate) fn coded_value_constraint(co: &CObject) -> Option<Box<WebTemplateInput>> {
+    let input = text_input(co, "value", None);
+    let closed = !input.list.is_empty() && input.list_open != Some(true);
+    (closed || input.validation.is_some()).then(|| Box::new(input))
+}
+
+/// What one `C_STRING` admits.
+fn one_string(cs: &CString) -> limits::Texts {
+    limits::Texts {
+        list: cs.list.clone(),
+        open: cs.list_open == Some(true),
+        pattern: cs.pattern.clone(),
     }
-    input
+}
+
+/// The input of the string attribute `name`, whose `C_STRING`s are alternatives.
+fn text_input(co: &CObject, name: &str, suffix: Option<&str>) -> WebTemplateInput {
+    let strings: Vec<&CString> = primitives_under(co, name)
+        .filter_map(|primitive| match primitive {
+            CPrimitive::CString(cs) => Some(cs),
+            _ => None,
+        })
+        .collect();
+    match strings.as_slice() {
+        [] => WebTemplateInput::new(WebTemplateInputType::Text, suffix),
+        [cs] => {
+            let mut input = limits::text_input(one_string(cs), suffix);
+            input.default_value = cs
+                .assumed_value
+                .as_deref()
+                .filter(|v| cs.list.is_empty() || cs.list.iter().any(|item| item == v))
+                .map(|v| default_string(&v));
+            input
+        }
+        several => {
+            let free = several.iter().any(|cs| {
+                cs.list_open == Some(true) || (cs.list.is_empty() && cs.pattern.is_none())
+            });
+            let list = several.iter().flat_map(|cs| cs.list.clone()).collect();
+            let patterns: Vec<&str> = several
+                .iter()
+                .filter_map(|cs| cs.pattern.as_deref())
+                .collect();
+            limits::text_input(limits::any_text(list, &patterns, free), suffix)
+        }
+    }
 }
 
 /// The `defaultValue` wire form of an assumed value: a string, as the released
@@ -379,7 +426,7 @@ fn quantity_inputs(co: &CObject, labels: &dyn Labels) -> Vec<WebTemplateInput> {
 /// The units a `DV_QUANTITY` constrained attribute by attribute takes: the closed list, or
 /// the pattern, of its `C_STRING` (ADL 1.4 `master05-cadl.adoc` §List of Strings).
 fn plain_units(co: &CObject) -> WebTemplateInput {
-    let mut units = text_input(primitive_under(co, "units"), Some("unit"));
+    let mut units = text_input(co, "units", Some("unit"));
     let open = units.list_open.take() == Some(true);
     if !units.list.is_empty() {
         units.input_type = WebTemplateInputType::CodedText;
@@ -534,34 +581,53 @@ fn boolean_input(co: &CObject) -> WebTemplateInput {
 
 // ── temporal (DATE / DATETIME / TIME) ────────────────────────────────────────
 
-fn temporal_input(co: &CObject, ty: WebTemplateInputType) -> WebTemplateInput {
-    let mut input = WebTemplateInput::new(ty, None);
-    let (pattern, range, assumed) = match primitive_under(co, "value") {
-        Some(CPrimitive::CDate(c)) => (
-            c.pattern.clone(),
-            temporal_range(c.range.as_ref().map(iv_bounds_date)),
-            c.assumed_value.as_deref(),
-        ),
-        Some(CPrimitive::CDateTime(c)) => (
-            c.pattern.clone(),
-            temporal_range(c.range.as_ref().map(iv_bounds_datetime)),
-            c.assumed_value.as_deref(),
-        ),
-        Some(CPrimitive::CTime(c)) => (
-            c.pattern.clone(),
-            temporal_range(c.range.as_ref().map(iv_bounds_time)),
-            c.assumed_value.as_deref(),
-        ),
-        _ => (None, None, None),
+/// What the dates, times or durations constrained on `value` admit.
+pub(super) fn times(co: &CObject) -> limits::Times {
+    let one = |primitive: &CPrimitive| {
+        let (pattern, range) = match primitive {
+            CPrimitive::CDate(c) => (&c.pattern, c.range.as_ref().and_then(|iv| ends!(iv, range))),
+            CPrimitive::CDateTime(c) => {
+                (&c.pattern, c.range.as_ref().and_then(|iv| ends!(iv, range)))
+            }
+            CPrimitive::CTime(c) => (&c.pattern, c.range.as_ref().and_then(|iv| ends!(iv, range))),
+            CPrimitive::CDuration(c) => {
+                (&c.pattern, c.range.as_ref().and_then(|iv| ends!(iv, range)))
+            }
+            _ => return None,
+        };
+        Some(limits::Times {
+            pattern: pattern.clone(),
+            ranges: range.into_iter().collect(),
+        })
     };
-    input.default_value = assumed.map(|v| default_string(&v));
-    if pattern.is_some() || range.is_some() {
-        input.validation = Some(WebTemplateValidation {
-            pattern,
-            range,
-            ..Default::default()
-        });
-    }
+    limits::any_time(primitives_under(co, "value").filter_map(one).collect())
+}
+
+fn temporal_input(co: &CObject, ty: WebTemplateInputType) -> WebTemplateInput {
+    let assumed = match primitive_under(co, "value") {
+        Some(CPrimitive::CDate(c)) => c.assumed_value.as_deref(),
+        Some(CPrimitive::CDateTime(c)) => c.assumed_value.as_deref(),
+        Some(CPrimitive::CTime(c)) => c.assumed_value.as_deref(),
+        _ => None,
+    };
+    time_input(ty, times(co), assumed.map(|v| default_string(&v)))
+}
+
+/// The input of a date or a time that `times` constrains. It carries one range; several are
+/// the node's `time_ranges`.
+pub(super) fn time_input(
+    ty: WebTemplateInputType,
+    mut times: limits::Times,
+    default_value: Option<serde_json::Value>,
+) -> WebTemplateInput {
+    let mut input = WebTemplateInput::new(ty, None);
+    let validation = WebTemplateValidation {
+        pattern: times.pattern,
+        range: times.ranges.pop().filter(|_| times.ranges.is_empty()),
+        ..Default::default()
+    };
+    input.validation = (!validation.is_empty()).then_some(validation);
+    input.default_value = default_value;
     input
 }
 
@@ -590,15 +656,14 @@ pub(super) fn open_duration_inputs() -> Vec<WebTemplateInput> {
 /// The per-field `DV_DURATION` inputs, each field's `defaultValue` taken from
 /// the matching component of the constraint's assumed ISO 8601 duration.
 fn duration_inputs(co: &CObject) -> Vec<WebTemplateInput> {
-    let (pattern, assumed) = match primitive_under(co, "value") {
-        Some(CPrimitive::CDuration(d)) => (
-            d.pattern.clone(),
-            d.assumed_value
-                .clone()
-                .map(|value| Iso8601Duration { value }),
-        ),
-        _ => (None, None),
+    let assumed = match primitive_under(co, "value") {
+        Some(CPrimitive::CDuration(d)) => d
+            .assumed_value
+            .clone()
+            .map(|value| Iso8601Duration { value }),
+        _ => None,
     };
+    let pattern = times(co).pattern;
     let allowed = duration_allowed_fields(pattern.as_deref());
     DURATION_FIELDS
         .iter()
@@ -630,7 +695,7 @@ fn duration_component(duration: &Iso8601Duration, field: &str) -> Option<u64> {
 
 /// The duration fields allowed by an ISO-8601 duration pattern (a `P…` string
 /// with `?`/`{n}` occurrence markers); all fields when there is no pattern.
-fn duration_allowed_fields(pattern: Option<&str>) -> Vec<&'static str> {
+pub(crate) fn duration_allowed_fields(pattern: Option<&str>) -> Vec<&'static str> {
     let Some(pattern) = pattern else {
         return DURATION_FIELDS.iter().map(|(n, _)| *n).collect();
     };
@@ -667,10 +732,18 @@ pub(crate) const PROPORTION_KINDS: [&str; 5] = [
 ];
 
 fn proportion_inputs(co: &CObject, proportion_types: &mut Vec<String>) -> Vec<WebTemplateInput> {
-    let type_codes: Vec<i32> = match primitive_under(co, "type") {
-        Some(CPrimitive::CInteger(ci)) => ci.list.clone(),
-        _ => Vec::new(),
-    };
+    let kinds: Option<Vec<i32>> = primitives_under(co, "type")
+        .map(|primitive| match primitive {
+            CPrimitive::CInteger(ci) if !ci.list.is_empty() => Some(ci.list.clone()),
+            CPrimitive::CInteger(ci) => {
+                let range = ci.range.as_ref()?;
+                Some((0..5).filter(|kind| int_admits(range, *kind)).collect())
+            }
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()
+        .map(|kinds| kinds.concat());
+    let type_codes = kinds.unwrap_or_default();
     let is_integral = matches!(primitive_under(co, "is_integral"),
         Some(CPrimitive::CBoolean(b)) if b.true_valid && !b.false_valid);
 
@@ -697,18 +770,19 @@ fn proportion_part(co: &CObject, suffix: &str, is_integral: bool) -> WebTemplate
         WebTemplateInputType::Decimal
     };
     let mut input = WebTemplateInput::new(ty, Some(suffix));
+    let mut validation = WebTemplateValidation::default();
     if let Some(CPrimitive::CReal(cr)) = primitive_under(co, suffix) {
-        if let Some(range) = cr.range.as_ref().and_then(decimal_range) {
-            input.validation = Some(WebTemplateValidation {
-                range: Some(range),
-                ..Default::default()
-            });
-        }
+        validation.range = cr.range.as_ref().and_then(decimal_range);
         input.default_value = cr
             .assumed_value
             .filter(|v| cr.range.as_ref().is_none_or(|iv| real_admits(iv, *v)))
             .map(|v| default_string(&v));
     }
+    // NOTE: RM `dv_proportion.adoc`: `precision` is that of the numerator and the denominator.
+    if let Some(CPrimitive::CInteger(ci)) = primitive_under(co, "precision") {
+        validation.precision = ci.range.as_ref().and_then(int_range);
+    }
+    input.validation = (!validation.is_empty()).then_some(validation);
     input
 }
 
@@ -744,12 +818,49 @@ pub(crate) fn attribute_children(a: &CAttribute) -> &[CObject] {
     }
 }
 
-/// The first `C_PRIMITIVE` constrained under the named attribute.
-pub(crate) fn primitive_under<'a>(co: &'a CObject, name: &str) -> Option<&'a CPrimitive> {
-    attr_children(co, name).find_map(|child| match child {
+/// The `C_PRIMITIVE`s constrained under the named attribute.
+pub(crate) fn primitives_under<'a>(
+    co: &'a CObject,
+    name: &str,
+) -> impl Iterator<Item = &'a CPrimitive> {
+    attr_children(co, name).filter_map(|child| match child {
         CObject::CPrimitiveObject(p) => p.item.as_deref(),
         _ => None,
     })
+}
+
+/// The `C_PRIMITIVE` under the named attribute when there is one alone; of several, each is
+/// an alternative, and none speaks for the attribute.
+pub(crate) fn primitive_under<'a>(co: &'a CObject, name: &str) -> Option<&'a CPrimitive> {
+    let mut all = primitives_under(co, name);
+    all.next().filter(|_| all.next().is_none())
+}
+
+/// The ranges of the numbers under the named attribute when it has several objects, a list
+/// standing as one range per number; none when one of the objects leaves the number open.
+pub(crate) fn alternative_ranges(co: &CObject, name: &str) -> Vec<WebTemplateRange> {
+    let several: Vec<&CPrimitive> = primitives_under(co, name).collect();
+    if several.len() < 2 {
+        return Vec::new();
+    }
+    let each = several.into_iter().map(|primitive| match primitive {
+        CPrimitive::CInteger(ci) if !ci.list.is_empty() => {
+            ci.list.iter().map(|n| exactly(*n)).collect()
+        }
+        CPrimitive::CReal(cr) if !cr.list.is_empty() => {
+            cr.list.iter().map(|n| exactly(*n)).collect()
+        }
+        CPrimitive::CInteger(ci) => ci.range.as_ref().and_then(int_range).map(|r| vec![r]),
+        CPrimitive::CReal(cr) => cr.range.as_ref().and_then(decimal_range).map(|r| vec![r]),
+        _ => None,
+    });
+    let ranges: Option<Vec<Vec<_>>> = each.collect();
+    ranges.unwrap_or_default().concat()
+}
+
+/// The range that holds `number` alone.
+fn exactly<T: Copy + Into<serde_json::Value>>(number: T) -> Option<WebTemplateRange> {
+    limits::range((Some(number), true), (Some(number), true))
 }
 
 /// The `C_CODE_PHRASE`/`C_CODE_REFERENCE` children under the named attribute.
@@ -760,10 +871,6 @@ fn code_phrases_under<'a>(co: &'a CObject, name: &str) -> Vec<&'a CObject> {
 }
 
 // ── range helpers ────────────────────────────────────────────────────────────
-
-fn json_f64(v: f64) -> serde_json::Value {
-    serde_json::Number::from_f64(v).map_or(serde_json::Value::Null, serde_json::Value::Number)
-}
 
 /// Whether a real interval admits `value`, as [`admits`] reads its bounds.
 fn real_admits(iv: &Intervalofreal, value: f64) -> bool {
@@ -812,112 +919,15 @@ fn admits<T: Copy + PartialOrd>(
     above && below
 }
 
-/// The least and the greatest whole number `iv` holds. A limit that is not included is no
-/// value of it (BASE `interval.adoc`), so the next number inside takes its place, and the
-/// operators are `>=` and `<=`.
+/// The range of whole numbers `iv` holds.
 fn int_range(iv: &Intervalofinteger) -> Option<WebTemplateRange> {
-    let step = |included: Option<bool>| i32::from(included == Some(false));
-    let lower = iv.lower.filter(|_| !iv.lower_unbounded);
-    let upper = iv.upper.filter(|_| !iv.upper_unbounded);
-    let min = lower.map(|l| l.saturating_add(step(iv.lower_included)));
-    let max = upper.map(|u| u.saturating_sub(step(iv.upper_included)));
-    if min.is_none() && max.is_none() {
-        return None;
-    }
-    Some(WebTemplateRange {
-        min_op: min.map(|_| ">=".to_owned()),
-        min: min.map(serde_json::Value::from),
-        max_op: max.map(|_| "<=".to_owned()),
-        max: max.map(serde_json::Value::from),
-    })
+    ends!(iv, whole_range)
 }
 
-/// `WebTemplateDecimalRange`: bounds when not unbounded; ops from inclusivity.
+/// The range of decimal numbers `iv` holds.
 fn decimal_range(iv: &Intervalofreal) -> Option<WebTemplateRange> {
-    let min = if iv.lower_unbounded { None } else { iv.lower };
-    let max = if iv.upper_unbounded { None } else { iv.upper };
-    if min.is_none() && max.is_none() {
-        return None;
-    }
-    let min_op = if iv.lower_included == Some(false) {
-        ">"
-    } else {
-        ">="
-    };
-    let max_op = if iv.upper_included == Some(false) {
-        "<"
-    } else {
-        "<="
-    };
-    Some(WebTemplateRange {
-        min_op: min.map(|_| min_op.to_owned()),
-        min: min.map(json_f64),
-        max_op: max.map(|_| max_op.to_owned()),
-        max: max.map(json_f64),
-    })
+    ends!(iv, range)
 }
-
-/// Bounds of a temporal interval as `(min, minOp, max, maxOp)` ISO strings.
-type TemporalBounds = (
-    Option<String>,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-);
-
-fn temporal_range(bounds: Option<TemporalBounds>) -> Option<WebTemplateRange> {
-    let (min, min_op, max, max_op) = bounds?;
-    if min.is_none() && max.is_none() {
-        return None;
-    }
-    Some(WebTemplateRange {
-        min_op,
-        min: min.map(serde_json::Value::String),
-        max_op,
-        max: max.map(serde_json::Value::String),
-    })
-}
-
-macro_rules! iv_bounds {
-    ($fn_name:ident, $ty:ty) => {
-        fn $fn_name(iv: &$ty) -> TemporalBounds {
-            let min = if iv.lower_unbounded {
-                None
-            } else {
-                iv.lower.clone()
-            };
-            let max = if iv.upper_unbounded {
-                None
-            } else {
-                iv.upper.clone()
-            };
-            let min_op = min.as_ref().map(|_| {
-                if iv.lower_included == Some(false) {
-                    ">"
-                } else {
-                    ">="
-                }
-                .to_owned()
-            });
-            let max_op = max.as_ref().map(|_| {
-                if iv.upper_included == Some(false) {
-                    "<"
-                } else {
-                    "<="
-                }
-                .to_owned()
-            });
-            (min, min_op, max, max_op)
-        }
-    };
-}
-
-iv_bounds!(iv_bounds_date, openehr_its::opt14::types::Intervalofdate);
-iv_bounds!(
-    iv_bounds_datetime,
-    openehr_its::opt14::types::Intervalofdatetime
-);
-iv_bounds!(iv_bounds_time, openehr_its::opt14::types::Intervaloftime);
 
 #[cfg(test)]
 mod tests;

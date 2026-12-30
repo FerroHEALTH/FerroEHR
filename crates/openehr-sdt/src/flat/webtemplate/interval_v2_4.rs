@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Cadasto B.V.
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The AOM2 `C_INTEGER`/`C_REAL` interval readings of the `v2_4` front end, and
+//! The primitive constraints under an attribute and their intervals in the `v2_4` front end, and
 //! the occurrences, existence and cardinality intervals behind a node's `min`
 //! and `max` (AOM2 `master04.5` §"Conformance semantics: C_ORDERED").
 
@@ -11,19 +11,51 @@
               Formats), so serde_json::Value is the subject matter (#1694)"
 )]
 
+use std::borrow::Cow;
+
 use openehr_am::v2_4::aom2::constraint_model::c_attribute::CAttribute;
 use openehr_am::v2_4::aom2::constraint_model::c_object::CObject;
 use openehr_am::v2_4::aom2::constraint_model::primitive::c_integer::CInteger;
 use openehr_am::v2_4::aom2::constraint_model::primitive::c_real::CReal;
+use openehr_am::v2_4::aom2::constraint_model::primitive::c_string::CString;
 use openehr_base::prelude::{Interval, MultiplicityInterval, ProperInterval};
 
+use super::builder_v2_4::attr_children;
 use super::inputs::default_string;
+use super::limits;
 use super::model::WebTemplateRange;
 use openehr_rm::v1_2::access::schema;
 
-fn json_f64(v: f64) -> serde_json::Value {
-    serde_json::Number::from_f64(v).map_or(serde_json::Value::Null, serde_json::Value::Number)
+/// A function that reads the constraints of one type under an attribute. Several of them are
+/// alternatives (AOM2 `c_attribute.adoc`, `children`) and are read as one that admits what
+/// any of them does; one that constrains nothing leaves the value open.
+macro_rules! primitive_under {
+    ($name:ident, $type:ident) => {
+        pub(super) fn $name<'a>(co: &'a CObject, name: &str) -> Option<Cow<'a, $type>> {
+            let mut all = attr_children(co, name).filter_map(|c| match c {
+                CObject::$type(held) => Some(held),
+                _ => None,
+            });
+            let first = all.next()?;
+            let mut held = Cow::Borrowed(first);
+            for other in all {
+                let joined = held.to_mut();
+                let either = joined.constraint.take().zip(other.constraint.as_ref());
+                joined.constraint = either
+                    .filter(|(one, two)| !one.is_empty() && !two.is_empty())
+                    .map(|(one, two)| [one, two.clone()].concat());
+                if joined.constraint.is_none() {
+                    break;
+                }
+            }
+            Some(held)
+        }
+    };
 }
+
+primitive_under!(cstring_under, CString);
+primitive_under!(creal_under, CReal);
+primitive_under!(cinteger_under, CInteger);
 
 /// The one interval of a constraint, which an input range can carry; never the
 /// first of several.
@@ -65,61 +97,76 @@ pub(super) fn range_union<T>(
 
 /// A `WebTemplateRange` from a `C_REAL` interval (bounds + inclusivity ops).
 pub(super) fn real_range(iv: &Interval<f64>) -> Option<WebTemplateRange> {
-    let (lo, hi, lo_inc, hi_inc, lo_unb, hi_unb) = interval_bounds(iv)?;
-    let min = if lo_unb { None } else { lo };
-    let max = if hi_unb { None } else { hi };
-    if min.is_none() && max.is_none() {
-        return None;
-    }
-    Some(WebTemplateRange {
-        min_op: min.map(|_| if lo_inc { ">=" } else { ">" }.to_owned()),
-        min: min.map(json_f64),
-        max_op: max.map(|_| if hi_inc { "<=" } else { "<" }.to_owned()),
-        max: max.map(json_f64),
-    })
+    let (lower, upper) = ends(iv)?;
+    limits::range(lower, upper)
 }
 
 /// A `WebTemplateRange` from a `C_INTEGER` interval (used for count/precision).
 pub(super) fn int_range(iv: &Interval<i32>) -> Option<WebTemplateRange> {
-    let (lo, hi, lo_inc, hi_inc, lo_unb, hi_unb) = interval_bounds(iv)?;
-    let min = if lo_unb { None } else { lo }.map(|v| if lo_inc { v } else { v + 1 });
-    let max = if hi_unb { None } else { hi }.map(|v| if hi_inc { v } else { v - 1 });
-    if min.is_none() && max.is_none() {
-        return None;
-    }
-    Some(WebTemplateRange {
-        min_op: min.map(|_| ">=".to_owned()),
-        min: min.map(serde_json::Value::from),
-        max_op: max.map(|_| "<=".to_owned()),
-        max: max.map(serde_json::Value::from),
-    })
+    let (lower, upper) = ends(iv)?;
+    limits::whole_range(lower, upper)
 }
 
-/// `(lower, upper, lower_included, upper_included, lower_unbounded,
-/// upper_unbounded)` of an `Interval<T>` — both the point and proper forms.
-#[expect(
-    clippy::type_complexity,
-    reason = "the six-element tuple IS the interval-bounds result named in the doc comment; a struct would only wrap it for one call site"
-)]
-fn interval_bounds<T: Clone>(
-    iv: &Interval<T>,
-) -> Option<(Option<T>, Option<T>, bool, bool, bool, bool)> {
+/// The ranges of a constraint on a date, a time or a duration, each limit written by `text`;
+/// none when one of its intervals is open at both ends.
+fn time_ranges<T: Clone>(
+    constraint: Option<&Vec<Interval<T>>>,
+    text: fn(T) -> String,
+) -> Vec<WebTemplateRange> {
+    let range = |iv: &Interval<T>| {
+        let ((lower, from), (upper, to)) = ends(iv)?;
+        limits::range((lower.map(text), from), (upper.map(text), to))
+    };
+    let ranges: Option<Vec<_>> = constraint.into_iter().flatten().map(range).collect();
+    ranges.unwrap_or_default()
+}
+
+/// What the dates, times or durations constrained on `value` admit.
+pub(super) fn times(co: &CObject) -> limits::Times {
+    let one = |child: &CObject| {
+        let (pattern, ranges) = match child {
+            CObject::CDate(c) => (
+                &c.pattern_constraint,
+                time_ranges(c.constraint.as_ref(), |v| v.value),
+            ),
+            CObject::CDateTime(c) => (
+                &c.pattern_constraint,
+                time_ranges(c.constraint.as_ref(), |v| v.value),
+            ),
+            CObject::CTime(c) => (
+                &c.pattern_constraint,
+                time_ranges(c.constraint.as_ref(), |v| v.value),
+            ),
+            CObject::CDuration(c) => (
+                &c.pattern_constraint,
+                time_ranges(c.constraint.as_ref(), |v| v.value),
+            ),
+            _ => return None,
+        };
+        Some(limits::Times {
+            pattern: pattern.clone(),
+            ranges,
+        })
+    };
+    limits::any_time(attr_children(co, "value").filter_map(one).collect())
+}
+
+/// The two ends of an interval, `None` for a multiplicity, which constrains no value.
+fn ends<T: Clone>(iv: &Interval<T>) -> Option<(limits::End<T>, limits::End<T>)> {
     match iv {
-        Interval::PointInterval(p) => Some((
-            p.lower.clone(),
-            p.lower.clone(),
-            true,
-            true,
-            p.lower_unbounded,
-            p.lower_unbounded,
-        )),
+        Interval::PointInterval(p) => {
+            let point = p.lower.clone().filter(|_| !p.lower_unbounded);
+            Some(((point.clone(), true), (point, true)))
+        }
         Interval::ProperInterval(ProperInterval::ProperInterval(p)) => Some((
-            p.lower.clone(),
-            p.upper.clone(),
-            p.lower_included,
-            p.upper_included,
-            p.lower_unbounded,
-            p.upper_unbounded,
+            (
+                p.lower.clone().filter(|_| !p.lower_unbounded),
+                p.lower_included,
+            ),
+            (
+                p.upper.clone().filter(|_| !p.upper_unbounded),
+                p.upper_included,
+            ),
         )),
         Interval::ProperInterval(ProperInterval::MultiplicityInterval(_)) => None,
     }
