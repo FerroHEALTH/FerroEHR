@@ -11,7 +11,7 @@
 #   2. it is backed up, thrown away and restored;
 #   3. a volume with its secrets is lost, which the start says, and it gets new ones;
 #   4. a new installation starts with the shipped configuration;
-#   5. the databases of 6.0.0-rc17, rc18 and rc19 move, and a store made without
+#   5. the databases of 6.0.0-rc17 to rc20 move, and a store made without
 #      the roles is refused, unchanged, until it has its rights.
 #
 # Each time PostgreSQL has to refuse the logins of the server what they may not
@@ -319,7 +319,7 @@ throw_away
 mkdir "$WORK/stores"
 cd "$WORK/stores"
 cp "$ATTACHED/separate-logins.sql" .
-for older in 6.0.0-rc17 6.0.0-rc18 6.0.0-rc19; do
+for older in 6.0.0-rc17 6.0.0-rc18 6.0.0-rc19 6.0.0-rc20; do
   echo "==> The database of $older moves"
   store "ghcr.io/ferrohealth/ferroehr-postgres:$older"
   server_in_store "ghcr.io/ferrohealth/ferroehr:$older" migrate "FERROEHR__DATABASE__URL=postgres://ferroehr:ferroehr@127.0.0.1:5432/ferroehr"
