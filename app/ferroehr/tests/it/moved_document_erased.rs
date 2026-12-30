@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use sqlx::{Connection as _, PgPool};
 use uuid::Uuid;
 
-use crate::erasure_of_an_archive::{archive_buffers, archive_of_others};
+use crate::erasure_of_an_archive::{ARCHIVE, archive_of_others, buffers_of};
 use crate::fixtures::{commit_audit, composition, lifecycle};
 use crate::pmir_no_holder::announced;
 use crate::pmir_refusals::consumer;
@@ -331,7 +331,7 @@ async fn an_erasure_reads_no_archive_of_others() {
 
     let mut conn = acquire(&pool).await.expect("a connection");
     let mut tx = conn.begin().await.expect("a transaction");
-    let (before, pages) = archive_buffers(&mut tx).await;
+    let (before, pages) = buffers_of(&mut tx, ARCHIVE).await;
     sqlx::query(
         "UPDATE clinical.undone_merge_decision \
          SET decision = 'leave', to_ehr_id = NULL, moved_to = NULL",
@@ -339,7 +339,7 @@ async fn an_erasure_reads_no_archive_of_others() {
     .execute(&mut *tx)
     .await
     .expect("the moves are settled");
-    let read = archive_buffers(&mut tx).await.0 - before;
+    let read = buffers_of(&mut tx, ARCHIVE).await.0 - before;
     tx.commit().await.expect("the commit");
     assert_eq!(
         committers(&pool, theirs[0]).await,

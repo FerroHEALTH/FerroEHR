@@ -134,8 +134,8 @@ own rotation, not by this call.
 Three more things stay after an erasure, and each can hold a name:
 
 - **The decision to move a document** after an undone merge stays with the other record: the
-  reason a person typed, who decided and when. The review of that merge shows it. Write no
-  name in such a reason.
+  reason a person typed, who decided and when, and the name of the connected system that wrote
+  the document. The review of that merge shows it. Write no name of a person in such a reason.
 - **A professional who wrote in a record stays its author** when their own `PERSON` is
   deleted. The record of care has to say who wrote it, and Art. 17(3)(b) and (c) withhold
   erasure where a legal obligation or public health needs the data.
