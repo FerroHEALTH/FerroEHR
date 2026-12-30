@@ -1,0 +1,1 @@
+- **The example of a template holds the empty SECTIONs the template demands,** also where the COMPOSITION has no other content. They were left out, so such an example did not follow its own template.

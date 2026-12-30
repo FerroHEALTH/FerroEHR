@@ -74,12 +74,12 @@ fn insert_missing_occurrences(
     }
     stamp_archetype_details(&mut *instance, node, false, "", rm_version)?;
     for_each_in_tree(composition, owner, &mut |obj| {
-        let Some(items) = obj.items(&last.attribute) else {
-            return Ok(());
-        };
-        let present = items
-            .filter(|item| matches(&last.predicate, typed::view(*item)))
-            .count();
+        // An owner under construction gives no members for a container nothing was put in.
+        let present = obj.items(&last.attribute).map_or(0, |items| {
+            items
+                .filter(|item| matches(&last.predicate, typed::view(*item)))
+                .count()
+        });
         if !room.take(min.saturating_sub(present)) {
             return Err(FlatError::ExampleTooLarge {
                 path: node.aql_path.clone(),

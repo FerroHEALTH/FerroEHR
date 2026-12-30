@@ -369,20 +369,23 @@ mod tests {
         const REASON: &str = "To see the new biopsy";
         const POLICY: &str = "2c3d4e5f-6a7b-4c8d-9e0f-a1b2c3d4e5f7::example.cdr::1";
         let policy = policy();
-        for (object, named) in [
-            (ObjectClass::Composition, true),
-            (ObjectClass::Contribution, false),
-            (ObjectClass::Extract, false),
-            (ObjectClass::Query, false),
+        let category = policy
+            .categories
+            .classify(&AccessedContent::Objects(Vec::new()), false);
+        for (object, named, category) in [
+            (ObjectClass::Composition, true, Some(&category)),
+            (ObjectClass::Contribution, false, Some(&category)),
+            (ObjectClass::Extract, false, Some(&category)),
+            (ObjectClass::Query, false, Some(&category)),
+            (ObjectClass::Composition, true, None),
+            (ObjectClass::Contribution, false, None),
+            (ObjectClass::Extract, false, None),
+            (ObjectClass::Query, false, None),
         ] {
             let mut event = AuditEvent::new(EventActionCode::Read, object, EventOutcome::Success);
             event.object_id = Some(OBJECT.to_owned());
             event.user_id = "alice".to_owned();
-            event.category = Some(
-                policy
-                    .categories
-                    .classify(&AccessedContent::Objects(Vec::new()), false),
-            );
+            event.category = category.cloned();
             event.purpose = Some("ETREAT".to_owned());
             event.justification = Some(Box::new(Justification {
                 emergency: true,

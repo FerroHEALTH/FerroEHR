@@ -12,6 +12,7 @@
 //! No specification sets one: our own design. The cases compare the least limits that
 //! small templates are built with.
 
+use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::fs;
 use std::path::Path;
@@ -20,6 +21,7 @@ use openehr_adl::artefact::ArchetypeRepository;
 use openehr_adl::assemble::parse_artefact;
 use openehr_adl::opt::{RawOpt, create_opt};
 use openehr_adl::parse::Dialect;
+use openehr_am::v2_4::aom2::archetype::archetype::Archetype;
 use openehr_sdt::flat::error::FlatError;
 use openehr_sdt::flat::example::{DetailLevel, example_composition};
 use openehr_sdt::flat::room::MAX_TEMPLATE_BYTES;
@@ -50,8 +52,8 @@ fn least(build: impl Fn(usize) -> Result<WebTemplate, FlatError>) -> usize {
     taken
 }
 
-/// The operational template of a COMPOSITION with `content`, whose root has the text `text`.
-fn operational(content: &str, text: &str) -> RawOpt {
+/// A COMPOSITION with `content`, whose root has the text `text`.
+fn composition(content: &str, text: &str) -> Archetype {
     let source = format!(
         "archetype (adl_version=2.0.6; rm_release=1.1.0)\n    \
          openEHR-EHR-COMPOSITION.size.v1.0.0\n\n\
@@ -61,8 +63,12 @@ fn operational(content: &str, text: &str) -> RawOpt {
          terminology\n    term_definitions = <\n        [\"en\"] = <\n            \
          [\"id1\"] = <text = <\"{text}\"> description = <\"Root\">>\n        >\n    >\n"
     );
-    let archetype = parse_artefact(&source, Dialect::Adl2).expect("the archetype parses");
-    create_opt(&archetype, &ArchetypeRepository::default())
+    parse_artefact(&source, Dialect::Adl2).expect("the archetype parses")
+}
+
+/// The operational template of [`composition`].
+fn operational(content: &str, text: &str) -> RawOpt {
+    create_opt(&composition(content, text), &ArchetypeRepository::default())
         .expect("the operational template builds")
 }
 
@@ -158,8 +164,10 @@ fn a_text_of_an_opt_1_4_counts_in_the_ids_below_it() {
     );
 }
 
-/// The templates of the corpus that the reader takes, the largest known one among them, take less than a quarter of either limit: of the
-/// Web Template, and of the copies with every archetype counted each time it fills a node.
+/// The templates of the corpus that the reader takes, the largest known one among them,
+/// take less than a quarter of either limit: of the Web Template, and of the copies with
+/// every archetype counted each time it fills a node. The converter gives an archetype
+/// once for each node it fills.
 #[test]
 fn the_templates_of_the_corpus_leave_three_quarters_free() {
     let (mut read, mut filled) = (0_usize, 0_usize);
@@ -184,18 +192,14 @@ fn the_templates_of_the_corpus_leave_three_quarters_free() {
         else {
             continue;
         };
+        filled += converted.structure.len();
         let copied: usize = converted
             .roots
             .iter()
             .filter_map(|root| {
                 let archetype = parse_artefact(&root.adl2, Dialect::Adl2).ok()?;
                 let bytes = serde_json::to_vec(&archetype).ok()?.len();
-                let fills = converted.structure.iter();
-                let times = fills
-                    .filter(|fill| fill.child_archetype_id == root.archetype_id)
-                    .count();
-                filled += times;
-                Some(bytes * times.max(1))
+                Some(bytes)
             })
             .sum();
         assert!(
@@ -209,6 +213,46 @@ fn the_templates_of_the_corpus_leave_three_quarters_free() {
         filled > read,
         "the archetypes that fill a node were found: {filled}"
     );
+}
+
+/// A template that fills as many nodes with the archetypes of a large template of the corpus
+/// as that one does, one of them 68 times, compiles with a quarter of the limit: the compiler
+/// counts an archetype once for each node it fills.
+#[test]
+fn the_archetypes_of_a_large_template_compile_within_a_quarter() {
+    let path = opt_dirs()
+        .iter()
+        .flat_map(|dir| opt_files(dir))
+        .find(|path| path.ends_with("clinical-summary-events.opt"))
+        .expect("the corpus holds clinical-summary-events.opt");
+    let xml = fs::read_to_string(path).expect("a readable template");
+    let opt = openehr_its::opt14::from_xml(&xml).expect("a template that parses");
+    let converted = openehr_adl::adl14::opt::convert_opt_to_adl2(&opt, jiff::Timestamp::UNIX_EPOCH)
+        .expect("the template converts");
+    // Of the forms an archetype has in the template, the longest stands for all.
+    let mut longest: BTreeMap<&str, &str> = BTreeMap::new();
+    for root in &converted.roots {
+        let held = longest.entry(&root.archetype_id).or_default();
+        if root.adl2.len() > held.len() {
+            *held = &root.adl2;
+        }
+    }
+    let mut repo = ArchetypeRepository::default().with_max_copied_bytes(COPIES_QUARTER);
+    for source in longest.into_values() {
+        repo.insert(parse_artefact(source, Dialect::Adl2).expect("a converted root parses"));
+    }
+    let mut content = String::new();
+    for (at, fill) in converted.structure.iter().enumerate() {
+        let id = &fill.child_archetype_id;
+        let class = id.split(['-', '.']).nth(2);
+        let class = class.expect("an archetype id names its class");
+        write!(content, "use_archetype {class}[id{}, {id}] ", at + 2).expect("a String write");
+    }
+    assert!(
+        converted.structure.len() > 150,
+        "the template fills many nodes"
+    );
+    create_opt(&composition(&content, "Root"), &repo).expect("the operational template builds");
 }
 
 /// An operational template of 1 000 nodes with a text and a description for each in 30
@@ -251,8 +295,13 @@ fn a_template_in_thirty_languages_leaves_three_quarters_free() {
         WEB_TEMPLATE_QUARTER,
     )
     .expect("the web template builds");
-    let heading = wt.tree.children.first().expect("a heading");
-    assert_eq!(heading.localized_names.len(), languages.len());
+    let children = wt.tree.children.iter();
+    let headings: Vec<_> = children.filter(|node| node.rm_type == "SECTION").collect();
+    assert_eq!(headings.len(), 1_000);
+    for heading in headings {
+        assert_eq!(heading.localized_names.len(), languages.len());
+        assert_eq!(heading.localized_descriptions.len(), languages.len());
+    }
 }
 
 /// `f` on a thread with a stack of `mebibytes`.

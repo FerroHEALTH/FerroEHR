@@ -164,6 +164,17 @@ fn unconstrained_structural_attribute_keeps_the_any_placeholder() {
 /// `master04-constraint_model_package.adoc` §cardinality, §occurrences).
 const CONTRADICTORY_FIXTURES: &[(&str, Option<DetailLevel>)] = &[("section_cardinality.opt", None)];
 
+/// A COMPOSITION with nothing else in it is given the empty SECTIONs its template demands:
+/// one of each of two and three of each of two others.
+#[test]
+fn an_example_holds_the_empty_sections_its_template_demands() {
+    let wt = web_template("../../../openehr-its/tests/fixtures/sdk/section_cardinality.opt");
+    let example = example_composition(&wt, DetailLevel::Required).expect("the example builds");
+    let content = example["content"].as_array().expect("the content");
+    assert_eq!(content.len(), 8, "{example}");
+    assert!(content.iter().all(|item| item["_type"] == "SECTION"));
+}
+
 /// An example is given a limited number of empty SECTIONs, and a template that demands
 /// more is refused before one of them is made. No specification sets a limit.
 #[test]
