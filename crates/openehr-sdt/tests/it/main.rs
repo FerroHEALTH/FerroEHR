@@ -60,6 +60,7 @@ mod string_pattern;
 mod structured;
 mod structured_text;
 mod template_navigation;
+mod third_name;
 mod typed_conformance_parity;
 mod typed_validation_parity;
 mod untagged_nodes;

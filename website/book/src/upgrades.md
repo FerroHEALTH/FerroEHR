@@ -112,6 +112,17 @@ How to move a running deployment to a new release, and how long a release is sup
   where a code in them has the new reason `may-fill-slot`, and a `ferroehr dump` of that
   release stops at the EHR that holds it. The version itself is read as before. Replace the old
   replicas, and dump with the new release.
+- **A node is refused under a name none of its siblings has.** Where a template gives two or
+  more nodes of one id a fixed name each, a node of that id under any other name was stored
+  unchecked. It is refused with `422` now, in a draft too, and the answer names the node id,
+  the place and the names the template gives. An entry that an open slot beside them takes
+  goes to the slot. A name with a number behind it, as "X #2" beside "X", is another name and
+  is refused too. Where the template names the node by a term of its archetype, a coded
+  name with that code is accepted in any words. A template with names in plain text admits
+  those texts only, so an application that translates them needs a template in that language.
+  Stored versions stay readable, and a new version of one is refused in the same words until
+  the name is right. [Find them](#find-the-nodes-under-a-name-the-template-does-not-give)
+  before the application does (#8757).
 - **The viewer of v6.0.0-rc16 takes no `[cdr] timeout` of 30 seconds or more.** An
   earlier viewer had 30 seconds as its own default, so a file may name
   `timeout = "30s"`. Lower it or take the line out, or the viewer does not
@@ -279,6 +290,31 @@ How to move a running deployment to a new release, and how long a release is sup
   The Helm overlay `values-production.yaml` does not decide this for you: the chart renders under
   `production` once your values name `recovery.journalExistingClaim`, or `withdrawals_not_kept`
   in `config.deployment.accepts`.
+- **Give an application that queries a scope to read compositions, before v6.0.0-rc21.**
+  A query of which the caller's scopes can admit no row answered `200` with no rows, which
+  reads as "this patient has no documents". It answers `403` now, a stored query and a cohort
+  that have run for a long time included. Look at each client, user and person that holds an
+  `aql-` scope:
+  - one that queries compositions, or anything inside them, needs `composition-<template>`
+    with `r` for the templates it reads, in the same compartment: `patient/`, `user/` or
+    `system/`.
+  - one that queries the EHR's own data (`EHR` alone, `EHR_STATUS`, `FOLDER` or
+    `EHR_ACCESS`), one with a path below `e/ehr_status`, and one that joins a party to its
+    EHR (`FROM PERSON p CONTAINS EHR e`) needs `composition-*` with `r`.
+  - one that finds a patient's compositions by number, `WHERE
+    e/ehr_status/subject/external_ref/id/value = `, needs `composition-*` with `r`
+    too, for that path. An application with scopes on some templates asks `GET
+    /ehr?subject_id=…&subject_namespace=…` for the EHR, under a credential that may, and
+    queries that `ehr_id`.
+  - one that reads the [access log](access-log.md#reading-the-access-log-over-its-rest) alone needs nothing more.
+
+  A cohort query that is no AQL the server runs answers `400` also when its cohort is empty,
+  which answered `200` before.
+
+  With a token, give the scope at the authorization server. With HTTP Basic, give it in the
+  `hold_scopes` grant of the caller's `PERSON`
+  ([Operational policy](operational-policy.md#what-the-grants-decide)). A caller that holds
+  `composition-*` with `r` notices nothing.
 - **Some writes and queries that were taken are refused after v6.0.0-rc19.** Nothing stored
   changes: every version reads, exports and imports as before. Check what your
   applications send:
@@ -767,6 +803,30 @@ This one is AQL. For another type of value, select these in place of the last th
 
 A record that does not meet the template stays readable. Correct it with the next version of
 the composition.
+### Find the nodes under a name the template does not give
+
+A template can give several nodes of one id a fixed name each, as "Street address" and
+"Landmark". From the release after 6.0.0-rc20 a new version that holds a node of that id
+under another name is refused.
+
+Take the id and the names from the template, and run this for each such id. It answers the
+latest version of each composition that holds such a node, and the name. Replace `ELEMENT`
+by the class of the node.
+
+```sql
+SELECT e/ehr_id/value, c/uid/value, n/name/value
+FROM EHR e CONTAINS COMPOSITION c CONTAINS ELEMENT n
+WHERE c/archetype_details/template_id/value = 'your template id'
+  AND n/archetype_node_id = 'at0004'
+  AND NOT n/name/value matches {'Street address', 'Landmark'}
+```
+
+The query finds more than is refused: a node whose coded name states the right term of its
+archetype in other words is accepted, and so is an entry that stands in an open slot.
+
+An id is unique within one archetype only. Where the template uses several archetypes, name
+the one that holds the node: `CONTAINS CLUSTER a[openEHR-EHR-CLUSTER.example.v1] CONTAINS
+ELEMENT n`.
 
 ### Find the compositions a FLAT read will refuse
 

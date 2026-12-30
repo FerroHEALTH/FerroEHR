@@ -47,8 +47,9 @@ use openehr_lang::v1_1::beom::core::operator_kind::OperatorKind;
 use super::binding_v2_4::{bound_codes, split_operational, term_bindings_of};
 use super::cardinality_v2_4::{all_cardinalities, cardinalities};
 use super::constraint::{
-    self, SlotAssertion, SlotSemantics, WebTemplateArchetypeSlot, WebTemplateClosedAttribute,
-    WebTemplateExistence, WebTemplateSharedId, WebTemplateStructuralStub,
+    self, ContainedObject, FixedName, SlotAssertion, SlotSemantics, WebTemplateArchetypeSlot,
+    WebTemplateClosedAttribute, WebTemplateExistence, WebTemplateSharedId,
+    WebTemplateStructuralStub,
 };
 use super::facts::WebTemplateNodeFacts;
 use super::implicit;
@@ -65,6 +66,7 @@ use super::model::{
 };
 use super::path_v2_4::{build_path, name_constraint, object_path, prohibited_under};
 use super::shape;
+use crate::flat::validation::is_locatable;
 
 /// Build a [`WebTemplate`] from a parsed `v2_4` operational template (OPT2).
 ///
@@ -1286,7 +1288,8 @@ fn closed_attributes(
     out
 }
 
-/// The objects of each container of `co`, the constraint of `node`, by path.
+/// The objects of each container of `co`, the constraint of `node`, and the alternatives
+/// of its other attributes, by path.
 ///
 /// Nodes that redefine a parent node of at most one are alternatives, of which
 /// "only one can be applied at runtime" (AOM2 `master04.5` §VSONCO), and a flat
@@ -1308,14 +1311,22 @@ fn shared_ids(
             &id,
             name.as_deref(),
         );
-        (id, path, (least.unwrap_or(0).max(0), most))
+        ContainedObject {
+            id,
+            path,
+            occurrences: (least.unwrap_or(0).max(0), most),
+            alternative: !attribute.is_multiple,
+            name: name.map(|text| FixedName { text, code: None }),
+        }
     };
     co_attributes(co)
         .iter()
-        .filter(|attribute| attribute.is_multiple)
         .flat_map(|attribute| {
             let objects = attribute.children.iter().flatten();
-            let filled = objects.filter(|child| !is_leaf_ignored(child));
+            let filled = objects.filter(|child| {
+                !is_leaf_ignored(child)
+                    && (attribute.is_multiple || is_locatable(object_rm_type(child)))
+            });
             let objects = filled.map(|child| object(attribute, child)).collect();
             constraint::shared_ids(objects, i32::max)
         })

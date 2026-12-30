@@ -37,7 +37,7 @@ use uuid::Uuid;
 
 use self::revisions::{HeldGrants, Revisions, grants_proven};
 use crate::db::acquire::acquire;
-use crate::db::snapshot::Snapshot;
+use crate::db::snapshot::{BEGIN_SNAPSHOT, Snapshot};
 use crate::party_binding::grants::admission::Admission;
 use crate::party_binding::grants::agreement::{Accessor, Agreement};
 use crate::party_binding::grants::caller::care_of::ProviderKey;
@@ -782,10 +782,7 @@ async fn read_facts(
     conn: &mut sqlx::PgConnection,
     since: Option<&Snapshot>,
 ) -> Result<Changed, StorageError> {
-    let mut tx = sqlx::Connection::begin(&mut *conn).await?;
-    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        .execute(&mut *tx)
-        .await?;
+    let mut tx = sqlx::Connection::begin_with(&mut *conn, BEGIN_SNAPSHOT).await?;
     let changed = caller::store::load(&mut tx, since).await?;
     // NOTE: our own design (#5762), a read-only snapshot that writes nothing.
     tx.commit().await?;

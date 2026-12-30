@@ -281,7 +281,15 @@ async fn the_query_family_needs_an_aql_grant() {
     let (status, body) =
         send_body(&app, query(&token(&uri, "user/template-*.r", &json!({})))).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
-    let (status, body) = send_body(&app, query(&token(&uri, "user/aql-*.s", &json!({})))).await;
+    let (status, body) = send_body(
+        &app,
+        query(&token(
+            &uri,
+            "user/aql-*.s user/composition-*.r",
+            &json!({}),
+        )),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
 }
 
@@ -312,7 +320,8 @@ async fn a_patient_query_grant_runs_within_the_launch_context_ehr_alone() {
     let (pg, app) = common::app(config(&uri, false)).await;
     let launched = "3fa85f64-5717-4562-b3fc-2c963f66afa6";
     seed_ehr(&pg, OTHER_EHR).await;
-    let credential = token(&uri, "patient/aql-*.s", &json!({ "ehrId": launched }));
+    let scopes = "patient/aql-*.s patient/composition-*.r";
+    let credential = token(&uri, scopes, &json!({ "ehrId": launched }));
     let query = |ehr: Option<&str>| {
         let q = "SELECT%20e/ehr_id/value%20FROM%20EHR%20e";
         let uri = ehr.map_or_else(

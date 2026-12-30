@@ -489,6 +489,101 @@ fn renamed_entries_are_shared_among_all_slots_that_take_them() {
     }
 }
 
+/// An entry the template gives no name takes as many as it allows whatever they are
+/// named, and the slot beside it the others.
+#[test]
+fn entries_are_shared_between_one_without_a_name_and_the_slot() {
+    use ValidationKind::{Occurrences, Required};
+    let any = (0, None);
+    let some = (1, None);
+    let one = (1, Some(1));
+    let none_or_one = (0, Some(1));
+    for (own, slotted, names, expected) in [
+        (none_or_one, any, &["Standing", "Lying"][..], &[][..]),
+        (one, any, &["Standing", "Standing"], &[]),
+        (none_or_one, none_or_one, &["Standing", "Lying"], &[]),
+        (
+            none_or_one,
+            none_or_one,
+            &["Standing", "Lying", "Supine"],
+            &[Occurrences],
+        ),
+        (none_or_one, some, &["Standing"], &[]),
+        (one, some, &["Standing"], &[Required]),
+        (one, some, &["Standing", "Lying"], &[]),
+        ((2, None), any, &["Standing"], &[Occurrences]),
+    ] {
+        let wt = content_changed(|content| {
+            entry_of(content).occurrences = bounds(own.0, own.1);
+            push_slots(content, "OBSERVATION", &[slotted]);
+        });
+        let found = kinds(&with_named_entries(&wt, names), &wt);
+        assert_eq!(found, expected, "{own:?}, {slotted:?}, {names:?}");
+    }
+}
+
+/// Each slot is an object with occurrences of its own (AOM 1.4 `c_attribute.adoc`),
+/// so its fillers are refused only where no way to put them into the slots holds.
+#[test]
+fn fillers_go_to_the_slots_that_have_room_for_them() {
+    use ValidationKind::{Occurrences, Required};
+    let (entry, observation) = ("CARE_ENTRY", "OBSERVATION");
+    let any = (0, None);
+    let some = (1, None);
+    let none_or_one = (0, Some(1));
+    let two = &["OBSERVATION", "OBSERVATION"][..];
+    let one_of_each = &["OBSERVATION", "EVALUATION"][..];
+    for (first, second, fillers, expected) in [
+        ((observation, none_or_one), any, two, &[][..]),
+        ((observation, any), some, two, &[]),
+        ((observation, some), some, &two[..1], &[Required]),
+        ((observation, none_or_one), none_or_one, two, &[]),
+        ((entry, none_or_one), none_or_one, one_of_each, &[]),
+        ((entry, some), some, one_of_each, &[]),
+        ((entry, any), some, &one_of_each[1..], &[Required]),
+        (
+            (entry, none_or_one),
+            none_or_one,
+            &["OBSERVATION", "OBSERVATION", "EVALUATION"],
+            &[Occurrences],
+        ),
+    ] {
+        let wt = content_changed(|content| {
+            entry_of(content).occurrences = bounds(0, Some(1));
+            push_slots(content, first.0, &[first.1]);
+            push_slots(content, observation, &[second]);
+        });
+        let mut record = with_named_entries(&wt, fillers);
+        let entries = record.pointer_mut("/content").and_then(Value::as_array_mut);
+        for (entry, rm_type) in entries.into_iter().flatten().zip(fillers) {
+            entry["_type"] = json!(rm_type);
+            entry["archetype_node_id"] = json!(format!("openEHR-EHR-{rm_type}.filler.v1"));
+        }
+        let found = kinds(&record, &wt);
+        assert_eq!(found, expected, "{first:?}, {second:?}, {fillers:?}");
+    }
+}
+
+/// A filler that two slots take makes room in the first for one that no other takes,
+/// beside an entry the named one leaves to the slots.
+#[test]
+fn a_filler_makes_room_for_one_that_only_its_slot_takes() {
+    let wt = content_changed(|content| {
+        seat(content, 1, Some(1));
+        content.children.pop();
+        push_slots(content, "CARE_ENTRY", &[(0, Some(1))]);
+        push_slots(content, "OBSERVATION", &[(1, Some(2))]);
+    });
+    let mut record = with_named_entries(&wt, &["Seated", "Standing", "Other", "Another"]);
+    let entries = record.pointer_mut("/content").and_then(Value::as_array_mut);
+    let others = entries.into_iter().flatten().skip(2);
+    for (entry, rm_type) in others.zip(["OBSERVATION", "EVALUATION"]) {
+        entry["_type"] = json!(rm_type);
+        entry["archetype_node_id"] = json!(format!("openEHR-EHR-{rm_type}.filler.v1"));
+    }
+    assert_eq!(kinds(&record, &wt), []);
+}
+
 /// "Seated" `least` to one times with a "Baseline" event, beside an open slot.
 fn seated_with_a_baseline(least: i32) -> WebTemplate {
     content_changed(|content| {

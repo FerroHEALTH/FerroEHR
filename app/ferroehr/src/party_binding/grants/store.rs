@@ -25,6 +25,7 @@ use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 
 use crate::db::acquire::acquire;
+use crate::db::snapshot::BEGIN_SNAPSHOT;
 use crate::party_binding::derive::{Facts, container};
 use crate::party_binding::grants::derive::{Bound, GrantFacts};
 use crate::party_binding::grants::operation::Operation;
@@ -713,10 +714,7 @@ pub(crate) async fn load(
     conn: &mut PgConnection,
     held: Option<&crate::db::snapshot::Snapshot>,
 ) -> Result<Load, StorageError> {
-    let mut tx = sqlx::Connection::begin(&mut *conn).await?;
-    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        .execute(&mut *tx)
-        .await?;
+    let mut tx = sqlx::Connection::begin_with(&mut *conn, BEGIN_SNAPSHOT).await?;
     // NOTE: PostgreSQL 19 "Transaction Isolation", every statement of a repeatable-read
     // transaction sees the snapshot its first statement took, which this one returns.
     let (unseen, read): (bool, String) = sqlx::query_as(
