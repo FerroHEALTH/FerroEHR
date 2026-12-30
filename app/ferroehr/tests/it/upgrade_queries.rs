@@ -12,6 +12,9 @@ use ferroehr::service::query::request::AqlQueryRequest;
 use crate::fixtures::uv;
 
 const TEMPLATE_ID: &str = "minimal_evaluation.en.v1";
+/// An archetype with a coded text and no other type the ADL 2 query asks for.
+const CODED: &str =
+    "corpus/archetypes/adl2/ckm-2013-12-09/cluster/openEHR-EHR-CLUSTER.asa_status.v1.0.0.adls";
 
 fn read(relative: &str) -> String {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -98,12 +101,32 @@ async fn the_upgrade_queries_find_a_value_the_template_refuses() {
         .await
         .expect("the ADL 1.4 query runs");
     assert_eq!(named, [(TEMPLATE_ID.to_owned(), true, false, false, true)]);
+    let source = read(CODED);
+    let code = "defining_code matches {[ac1]}";
+    assert!(source.contains(code), "the archetype constrains the code");
+    for (hrid, constraint) in [
+        ("the code alone", code.to_owned()),
+        (
+            "a list",
+            format!("{code}\nvalue matches {{\"Normal\", \"Severe\"}}"),
+        ),
+        ("a regex", format!("value matches {{/Norm.*/}}\n{code}")),
+    ] {
+        sqlx::query(
+            "INSERT INTO clinical.adl2_artefact (hrid, kind, adl) VALUES ($1, 'archetype', $2)",
+        )
+        .bind(hrid)
+        .bind(source.replace(code, &constraint))
+        .execute(&db.pool())
+        .await
+        .expect("the archetype is stored");
+    }
     let adl2 = printed("adl2-templates");
     let named: Vec<(String,)> = sqlx::query_as(sqlx::AssertSqlSafe(adl2))
         .fetch_all(&db.pool())
         .await
         .expect("the ADL 2 query runs");
-    assert_eq!(named, []);
+    assert_eq!(named, [("a list".to_owned(),), ("a regex".to_owned(),)]);
 
     let values = printed("values")
         .replace("your template id", TEMPLATE_ID)

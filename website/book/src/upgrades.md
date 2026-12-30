@@ -70,8 +70,8 @@ How to move a running deployment to a new release, and how long a release is sup
   - An ADL 1.4 template that lists the units of a quantity as plain text, or gives its
     magnitude or precision a plain range, had no effect. Most tools write the other form,
     `C_DV_QUANTITY`, which was checked before (#8776).
-  - A closed list of texts that an ADL 1.4 template gives for the `value` of a coded text had
-    no effect (#8776).
+  - A closed list of texts that a template gives for the `value` of a coded text, and in
+    ADL 2 a regular expression on it, had no effect (#8776).
   - A lower limit that an ADL 1.4 template leaves out of a range of whole numbers, as in
     `|>0..100|`, was accepted as a value itself (#8777).
   - A negative duration counted as a positive one in a range. `-P1Y` is refused where the
@@ -764,7 +764,7 @@ The `jq` line stays the same. The name the template gives is the one that came.
 From the release after 6.0.0-rc20 the server checks more constraints on a quantity, a
 proportion, a count, a date, a time, a duration and a coded text. Run these on the clinical
 database before the upgrade. They answer the templates that can hold such a constraint, and
-more than those: a template they do not name changes nothing for you.
+more than those. An ADL 1.4 template that the first does not name changes nothing for you.
 
 <!-- upgrade-query: adl14-templates -->
 ```sql
@@ -785,8 +785,14 @@ ORDER BY template_id;
 SELECT hrid
 FROM clinical.adl2_artefact
 WHERE adl ~ 'DV_(QUANTITY|PROPORTION|DATE|TIME|DATE_TIME|DURATION)\['
+   OR (adl ~ 'DV_CODED_TEXT\['
+       AND adl ~ '[^/]\mvalue\s+(existence\s+\S+\s*\{[^}]*\}\s+)?(matches|is_in|∈)\s*\{\s*["/^]')
 ORDER BY hrid;
 ```
+
+The second query also names archetypes: look at each template that uses one. It does not find
+a constraint that a specialised archetype or a template writes with a path in place of the
+type, as in `/data[id2]/value[id3]/units matches {"kg"}`.
 
 In each template, look for the `ELEMENT` whose value has such a constraint. Take the template
 id and the node id of that `ELEMENT`, and compare what this answers with what the template
