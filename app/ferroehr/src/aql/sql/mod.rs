@@ -78,6 +78,7 @@ mod standard;
 mod stated;
 mod stored_time;
 mod stream;
+mod streamed;
 mod value;
 mod version_source;
 mod versioned_branch;
@@ -692,9 +693,9 @@ impl Builder<'_> {
         let (ir, ctx) = (b.ir, b.ctx);
         from::refuse_negated_reads(ir)?;
         care::refuse_unread(&ctx.ehr_access)?;
-        match stream::statement_plan(ir, ctx) {
+        match streamed::statement_plan(ir, ctx) {
             Some(plan) => {
-                b.range_entry = if stream::streaming_eligible(ir, ctx) && !plan.pins_one_ehr(ir) {
+                b.range_entry = if streamed::streaming_eligible(ir, ctx) && !plan.pins_one_ehr(ir) {
                     anchor::RangeEntry::Leading
                 } else {
                     anchor::RangeEntry::Off

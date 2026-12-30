@@ -34,7 +34,7 @@ use super::anchorable::{Anchorable, Bound};
 use super::entry::ehr_type_indexed;
 use super::expr::{binoper, col, hot, iden, type_cond};
 use super::head::is_root_only;
-use super::{Builder, PreparedQuery, SqlCtx, stored_time, stream};
+use super::{Builder, PreparedQuery, SqlCtx, stored_time, streamed};
 
 /// How many rows of the archetype outweigh one row of the range.
 ///
@@ -153,7 +153,7 @@ impl Look {
     }
 
     /// The statement that counts the rows of the range, or answers `NULL` past a
-    /// quarter of the rows `expected` of the archetype ([`OUTWEIGHS`]). `None` where
+    /// quarter of the rows `expected` of the archetype (`OUTWEIGHS`). `None` where
     /// the planner expects more of the range already, or no plan was given.
     ///
     /// It keeps one row past the quarter at most.
@@ -216,7 +216,7 @@ pub fn looks(ir: &QueryIr, params: &Params, ctx: &SqlCtx) -> Result<Vec<Look>, A
     let Some(filter) = ir.filter.as_ref() else {
         return Ok(Vec::new());
     };
-    if stream::statement_plan(ir, ctx).is_some() {
+    if streamed::statement_plan(ir, ctx).is_some() {
         return Ok(Vec::new());
     }
     let mut builder = Builder::new(ir, params, ctx);
