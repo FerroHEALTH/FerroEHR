@@ -227,6 +227,30 @@ test.describe('signed out', () => {
         await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
     });
 
+    test('an account that may not use the viewer is told so', async ({ page }) => {
+        await page.goto('/sign-in');
+        await page.getByLabel('Username').fill('synthetic-representative');
+        await page.getByLabel('Password').fill('synthetic-password');
+        await page.getByRole('button', { name: /Sign in/ }).click();
+        await expect(page.getByText('The CDR accepted this account, but it may not use this viewer.')).toBeVisible();
+        await capture(page, 'sign-in-forbidden');
+    });
+
+    test.describe('in Dutch', () => {
+        test.use({ locale: 'nl-NL' });
+
+        test('an account that may not use the viewer is told so', async ({ page }) => {
+            await page.goto('/sign-in');
+            await page.getByLabel('Gebruikersnaam').fill('synthetic-representative');
+            await page.getByLabel('Wachtwoord').fill('synthetic-password');
+            await page.getByRole('button', { name: /Aanmelden/ }).click();
+            await expect(
+                page.getByText('Het CDR accepteerde dit account, maar het mag deze viewer niet gebruiken.'),
+            ).toBeVisible();
+            await capture(page, 'sign-in-forbidden-nl');
+        });
+    });
+
     test('a stopped sign-in says why', async ({ page }) => {
         await page.goto('/auth/callback?code=synthetic-code&state=synthetic-state');
         await capture(page, 'sign-in-stopped');

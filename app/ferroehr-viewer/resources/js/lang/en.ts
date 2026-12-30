@@ -30,6 +30,7 @@ const shell = {
     },
     account: {
         account: 'The CDR did not accept this user name and password.',
+        forbidden: 'The CDR accepted this account, but it may not use this viewer.',
         unavailable: 'The CDR could not check the account. Try again in a moment.',
         username: 'Enter the user name of your CDR account.',
         password: 'Enter the password of your CDR account.',

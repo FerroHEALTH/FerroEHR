@@ -67,6 +67,11 @@ export function changeErrors(errors: Partial<Record<string, string>>, index: num
     );
 }
 
+/** Whether the CDR refused the change with the errors `errors`, by itself or by a value its template does not allow. */
+export function isRefused(errors: Partial<Record<string, string>>): boolean {
+    return errors.refused !== undefined || Object.values(errors).includes('unlisted');
+}
+
 /** The openEHR code of the change type a staged change is committed with. */
 export function changeCode(change: StagedChange): string {
     if (change.kind === 'creation') return '249';

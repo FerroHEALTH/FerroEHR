@@ -29,6 +29,7 @@ const shell: ShellWords = {
     },
     account: {
         account: 'Het CDR accepteerde deze gebruikersnaam en dit wachtwoord niet.',
+        forbidden: 'Het CDR accepteerde dit account, maar het mag deze viewer niet gebruiken.',
         unavailable: 'Het CDR kon het account niet controleren. Probeer het zo opnieuw.',
         username: 'Vul de gebruikersnaam van uw CDR-account in.',
         password: 'Vul het wachtwoord van uw CDR-account in.',

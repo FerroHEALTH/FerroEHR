@@ -20,6 +20,7 @@ import {
 import { Head, Link, useForm } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
 
+import { CodeSelect } from '@/components/CodeSelect';
 import { FailureNote } from '@/components/FailureNote';
 import { PartyPicker } from '@/components/PartyPicker';
 import { RefusalAlert } from '@/components/RefusalAlert';
@@ -35,6 +36,17 @@ import type { LifecycleStates, Part, PartyRow } from '@/types/view';
 /** A party's kind. */
 type Kind = NonNullable<PartyRow['kind']>;
 
+/** A coded value of the stored party its template does not allow (`views::party_refused::RefusedPart`). */
+type RefusedPart = {
+    /** The JSON pointer of its element in the stored version. */
+    key: string;
+    /** The names of the nodes it stands in and its own. */
+    names: string[];
+    held: string;
+    offers: { value: string; label: string }[];
+    clearable: boolean;
+};
+
 /** What the form shows of a stored party (`views::party_form::Draft`). */
 type Draft = {
     kind: Kind;
@@ -49,6 +61,8 @@ type Draft = {
     partOfName: string | null;
     /** The parts the party holds in a shape the form cannot carry. */
     fixed: ('name' | 'kindText' | 'identifier' | 'address')[];
+    /** The coded values its template does not allow. */
+    refused: RefusedPart[];
     version: string;
     next: number | null;
 };
@@ -67,6 +81,72 @@ const KINDS: Kind[] = ['PERSON', 'ORGANISATION', 'GROUP', 'ROLE', 'AGENT'];
 
 /** The value of "no party" in the choice of "part of" (`handlers::party_form::NOBODY`). */
 const NONE = 'none';
+
+/** The choice of a refused part that leaves its stored value, and the one that leaves the part out. */
+const KEEP = 'keep';
+const CLEAR = 'clear';
+
+/** The prefix of a choice that names a code, which keeps it apart from the two above. */
+const CODE = 'code:';
+
+/** What the form posts for the refused parts, from the choice of each. */
+function repairsOf(choices: Record<string, string>): { replaced: Record<string, string>; cleared: string[] } {
+    const made = Object.entries(choices);
+    return {
+        replaced: Object.fromEntries(
+            made
+                .filter(([, choice]) => choice.startsWith(CODE))
+                .map(([key, choice]) => [key, choice.slice(CODE.length)]),
+        ),
+        cleared: made.filter(([, choice]) => choice === CLEAR).map(([key]) => key),
+    };
+}
+
+/** The stored values the template does not allow, each kept until the person picks another one or none. */
+function RefusedParts({
+    parts,
+    choices,
+    errors,
+    onChoose,
+}: Readonly<{
+    parts: RefusedPart[];
+    choices: Record<string, string>;
+    errors: Partial<Record<string, string>>;
+    onChoose: (key: string, choice: string) => void;
+}>) {
+    const t = useViewerMessages().partyForm;
+    if (parts.length === 0) return null;
+    return (
+        <FieldSet className="min-w-0">
+            <FieldLegend>{t.refusedParts}</FieldLegend>
+            <FieldDescription>{t.refusedPartsLine}</FieldDescription>
+            {parts.map((part) => {
+                const words = Object.fromEntries([
+                    [KEEP, fill(t.keepValue, { value: part.held })],
+                    ...part.offers.map((offer) => [CODE + offer.value, offer.label] as const),
+                    [CLEAR, t.clearValue],
+                ]) as Record<string, string>;
+                return (
+                    <CodeSelect
+                        key={part.key}
+                        id={`refused-${part.key}`}
+                        label={part.names.join(' › ')}
+                        description={part.offers.length === 0 && !part.clearable ? t.noOffer : undefined}
+                        codes={[
+                            KEEP,
+                            ...part.offers.map((offer) => CODE + offer.value),
+                            ...(part.clearable ? [CLEAR] : []),
+                        ]}
+                        words={words}
+                        value={choices[part.key] ?? KEEP}
+                        error={errors[`refused.${part.key}`] ? t.errors.refusedPart : undefined}
+                        onChange={(choice) => onChoose(part.key, choice)}
+                    />
+                );
+            })}
+        </FieldSet>
+    );
+}
 
 /** The fields of the form. */
 function Fields({
@@ -98,8 +178,10 @@ function Fields({
         setChosen(party);
         form.setData((data) => ({ ...data, partOf: party?.uid ?? NONE, partOfKind: party?.kind ?? '' }));
     };
+    const [choices, setChoices] = useState<Record<string, string>>({});
     const submit = (event: FormEvent) => {
         event.preventDefault();
+        form.transform((data) => ({ ...data, ...repairsOf(choices) }));
         if (uid) form.put(partyHref(uid));
         else form.post('/parties/new');
     };
@@ -132,6 +214,22 @@ function Fields({
         <form onSubmit={submit} noValidate>
             <FieldGroup>
                 <RefusalAlert code={errors.cdr} />
+                {errors.places ? (
+                    <div className="flex flex-col gap-1">
+                        <FieldError>{t.places}</FieldError>
+                        <ul className="list-disc pl-5 text-sm break-words">
+                            {errors.places.split('\n').map((place) => (
+                                <li key={place}>{place}</li>
+                            ))}
+                        </ul>
+                    </div>
+                ) : null}
+                <RefusedParts
+                    parts={draft?.refused ?? []}
+                    choices={choices}
+                    errors={errors}
+                    onChoose={(key, choice) => setChoices((made) => ({ ...made, [key]: choice }))}
+                />
                 {errors.version ? <FieldError>{t.errors[errors.version]}</FieldError> : null}
                 {uid ? (
                     <Field className="sm:max-w-[calc(50%-0.5rem)]">
