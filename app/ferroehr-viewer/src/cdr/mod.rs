@@ -33,6 +33,7 @@ pub mod directory;
 pub mod drafts;
 pub mod ehrs;
 pub mod extract;
+pub mod faults;
 pub mod filed;
 pub mod give;
 pub mod grants;
@@ -382,27 +383,10 @@ impl CdrError {
         }
     }
 
-    /// Whether the CDR refused the content sent to it for the node at `path`,
-    /// as the `errors` member of its problem body names each violation.
+    /// Whether the CDR refused the content sent to it for the node at `path`.
     #[must_use]
     pub fn refuses(&self, path: &str) -> bool {
-        /// The member of the CDR's problem body that lists the violations.
-        #[derive(Deserialize)]
-        struct Violations {
-            errors: Vec<Violation>,
-        }
-        /// One violation, by the path of its node.
-        #[derive(Deserialize)]
-        struct Violation {
-            path: String,
-        }
-        let Self::Status { body, .. } = self else {
-            return false;
-        };
-        // NOTE: RFC 9457 §3.2: an extension member may be absent, and a body without one names
-        // no node.
-        serde_json::from_slice::<Violations>(body.raw())
-            .is_ok_and(|found| found.errors.iter().any(|violation| violation.path == path))
+        self.faults().iter().any(|fault| fault.path == path)
     }
 
     /// Whether a management endpoint answered that it is off: the CDR mounts
@@ -442,26 +426,12 @@ impl CdrError {
     /// record is never drawn from here.
     #[must_use]
     pub fn said(&self) -> Option<String> {
-        /// The violations of the CDR's problem body.
-        #[derive(Deserialize)]
-        struct Violations {
-            errors: Vec<Violation>,
-        }
-        /// One of them.
-        #[derive(Deserialize)]
-        struct Violation {
-            detail: String,
-        }
         let Self::Status { body, .. } = self else {
             return None;
         };
         let detail = body.problem()?.detail()?.to_owned();
-        let mut said = Vec::new();
-        // NOTE: RFC 9457 §3.2: an extension member may be absent, and a refusal without
-        // violations is said by its detail alone.
-        if let Ok(violations) = serde_json::from_slice::<Violations>(body.raw()) {
-            said.extend(violations.errors.into_iter().take(3).map(|one| one.detail));
-        }
+        let faults = self.faults().into_iter().take(3);
+        let mut said: Vec<String> = faults.map(|fault| fault.detail).collect();
         said.push(detail);
         Some(said.join("\n").chars().take(SAID).collect())
     }

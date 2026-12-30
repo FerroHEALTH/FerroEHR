@@ -716,7 +716,9 @@ Give a description and the change type for the audit, and commit. The
 description is written to the contribution's audit and to each version's. When
 a newer version of one of them was saved since you staged it, the CDR
 refuses the contribution with a `412`. This and every other refusal commits
-nothing and keeps every staged change.
+nothing and keeps every staged change. When the CDR refuses one of the changes,
+the page says which one, with the names of the nodes the refusal is about, and
+marks each field whose stored value the template does not allow.
 
 The write is ITS-REST 1.1.0's `POST /ehr/{ehr_id}/contribution`. Each new
 version names the version it replaces. The committer the viewer states is your
@@ -987,7 +989,7 @@ administrator can lift the restriction (GDPR Art. 18(3)).
   hold more, or when the CDR did not list them. **Hold a composition** asks for the
   composition, the basis the register shows and optionally the last day of
   the hold; the hold ends when that day ends in the site's time zone, and
-  without one the CDR's limit (`access_delay.hours`) decides
+  without one the CDR's limit (the access-delay register's `max_delay`) decides
   (`POST /admin/access-delay`, which needs `[privacy.access_delay]` on).
 - **Retention** shows the jurisdiction and anchor the retention period runs
   from, any EHR-wide hold and how many objects are held from disposal

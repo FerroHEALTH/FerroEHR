@@ -14,10 +14,14 @@
 
 use http::{HeaderValue, Method, StatusCode};
 use openehr_adl::adl14::opt::convert_opt_to_adl2;
+use openehr_am::v2_4::aom2::archetype::operational_template::OperationalTemplate;
+use openehr_its::json::from_canonical_slice;
 use openehr_its::rest::client::{ClientError, Request, path_segment};
 use openehr_its::rest::generated::definition::TemplateIdentifier;
+use openehr_sdt::flat::webtemplate::builder_v2_4::build_web_template_v2_4;
 use serde::Deserialize;
 
+use crate::cdr::compose::TemplateError;
 use crate::cdr::dashboard::Adl;
 use crate::cdr::{Cdr, CdrError, Credential, decode, text};
 
@@ -178,6 +182,36 @@ impl Cdr {
             credential,
         )
         .await
+    }
+
+    /// Builds the Web Template of the template `template_id`, whichever
+    /// formalism the CDR holds it in: an ADL 1.4 one from its OPT, an ADL 2 one
+    /// from its operational template
+    /// (`GET {api}definition/template/adl2/{id}` as `application/json`).
+    ///
+    /// # Errors
+    /// Returns the errors of [`Cdr::web_template`], the `404` of a template the
+    /// CDR holds in neither among them, and [`CdrError::Shape`] for a body that
+    /// is no operational template.
+    pub async fn web_template_of_either(
+        &self,
+        credential: &Credential,
+        template_id: &str,
+    ) -> Result<openehr_sdt::flat::webtemplate::model::WebTemplate, CdrError> {
+        match self.web_template(credential, template_id).await {
+            Err(error) if error.refused() == Some(StatusCode::NOT_FOUND) => {}
+            answer => return answer,
+        }
+        let request = accepting(template_path(Adl::Adl2, template_id), "application/json")?;
+        let answer = self
+            .answer(&self.api, request, credential, StatusCode::OK)
+            .await?;
+        let opt: OperationalTemplate =
+            from_canonical_slice(answer.body()).map_err(|_no_template| CdrError::Shape)?;
+        // The attributes a template prohibits are not in its JSON; they bear on no value the viewer reads here.
+        build_web_template_v2_4(&opt, &[]).map_err(|source| CdrError::Template {
+            source: TemplateError::WebTemplate(source),
+        })
     }
 
     /// Reads the source of the template `template_id` of `adl` in

@@ -114,6 +114,7 @@ mod demographic_aql_access_http;
 mod demographic_contribution_answer_http;
 mod demographic_ehr_join_http;
 mod demographic_http;
+mod demographic_party_writers_http;
 mod demographic_refusals_http;
 mod demographic_tags_http;
 mod demographic_template_http;

@@ -38,7 +38,12 @@ pub struct AccessDelayRegister {
     pub categories: Vec<String>,
     /// How long a hold lasts at most, a whole number of hours from `"1h"` to
     /// [`MAX_HOURS`] hours: the length of a hold placed at creation and the
-    /// latest end a professional may give one. Required while enabled.
+    /// latest end a professional may give one, counted from the first hold of
+    /// the composition's latest version however often it is repeated.
+    ///
+    /// Required while enabled, with no default: Art. 3(3) limits the delay to the
+    /// time a health professional needs to explain the data and names no figure, so
+    /// the period is the Member State's to set.
     pub max_delay: Option<Duration>,
 }
 
