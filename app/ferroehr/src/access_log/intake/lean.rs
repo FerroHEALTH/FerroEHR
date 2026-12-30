@@ -8,10 +8,11 @@
 //! and a coding the store holds already. [`LEAN`] writes such entries without the
 //! parts of [`PLAIN`](super::PLAIN) that store new ones. It checks every row an
 //! entry names and refuses what the store does not hold, as `PLAIN` does; the writer
-//! then forgets what it learned and runs `PLAIN`. The rows are the same. No
-//! specification governs it: our own design.
+//! then forgets what it learned and runs `PLAIN`. The rows are the same.
+//! [`LEAN_GROUPED`] and [`LEAN_PARTIES`] do so for the record of a query over a few EHRs
+//! or parties, with its members. No specification governs it: our own design.
 
-use super::IntakeEntry;
+use super::{IntakeEntry, Members};
 
 /// The most entries [`LEAN`] writes, whose positions it lists.
 ///
@@ -19,6 +20,12 @@ use super::IntakeEntry;
 /// so its cost grows with the square of the batch where
 /// [`PLAIN`](super::PLAIN)'s grows with the batch (#7154).
 pub const LEAN_MAX: usize = 8;
+
+/// The most members of a batch [`LEAN_GROUPED`] writes, whose positions it counts.
+///
+/// The reason is that of [`LEAN_MAX`]: the texts of 32 members are 128, and a page of a
+/// query seldom reaches more EHRs. A larger group takes [`GROUPED`](super::GROUPED).
+pub const LEAN_MEMBERS_MAX: usize = 32;
 
 /// The common table expressions of [`LEAN`], `$gate` closing the entries'
 /// source as in `intake_ctes`. The parameters are those of `intake_ctes`, of
@@ -28,8 +35,26 @@ pub const LEAN_MAX: usize = 8;
 /// `unnest` of `$2`: a generic plan takes an array it does not know for ten
 /// rows, so it looked dearer than the plan of each batch and the statement
 /// was planned at every write (`PostgreSQL` 18, "PREPARE", Notes).
+///
+/// `grouped` and `parties` add the members of the batch's groups, `$9` to `$14`,
+/// and with `parties` `$15` (`super::Members`).
 macro_rules! lean_ctes {
     ($gate:expr) => {
+        lean_ctes!(@ $gate, "", "", ")", "")
+    };
+    ($gate:expr, grouped) => {
+        lean_ctes!($gate, members "NULL::text")
+    };
+    ($gate:expr, parties) => {
+        lean_ctes!($gate, members "($15::text[])[s.n]")
+    };
+    ($gate:expr, members $class:expr) => {
+        lean_ctes!(@ $gate, lean_members_cte!($class),
+            " OR EXISTS (SELECT FROM mm WHERE mm.known IS NOT NULL)",
+            members_returning!(),
+            members_insert!("pg_catalog.array_sort(mm.known)", ""))
+    };
+    (@ $gate:expr, $mm:expr, $indexed:expr, $returning:expr, $insert:expr) => {
         concat!(
             "own_xid AS MATERIALIZED (SELECT pg_catalog.pg_current_xact_id() AS taken), \
      u AS MATERIALIZED ( \
@@ -61,17 +86,21 @@ macro_rules! lean_ctes {
                  FROM (VALUES (1), (2), (3), (4), (5), (6), (7), (8)) AS s (n) \
                 WHERE s.n <= cardinality($2::smallint[])) o",
             $gate,
-            "), \
-     lk AS MATERIALIZED ( \
+            "), ",
+            $mm,
+            "     lk AS MATERIALIZED ( \
        SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtext('audit.audit_search_token'), 0) \
-        WHERE EXISTS (SELECT FROM u WHERE u.tokens IS NOT NULL)), \
+        WHERE EXISTS (SELECT FROM u WHERE u.tokens IS NOT NULL)",
+            $indexed,
+            "), \
      tg AS MATERIALIZED ( \
        SELECT ",
             crate::search_token_epoch::token_epoch!(),
             " AS generation FROM lk), \
      gcheck AS MATERIALIZED ( \
-       SELECT CASE WHEN EXISTS (SELECT FROM u WHERE u.tokens IS NOT NULL) \
-                    AND (SELECT tg.generation FROM tg) IS DISTINCT FROM $8::bigint \
+       SELECT CASE WHEN (EXISTS (SELECT FROM u WHERE u.tokens IS NOT NULL)",
+            $indexed,
+            ") AND (SELECT tg.generation FROM tg) IS DISTINCT FROM $8::bigint \
                    THEN audit.access_log_intake_unknown('search token generation', \
                             $8::bigint::text, false) END AS refused), \
      written AS ( \
@@ -106,7 +135,29 @@ macro_rules! lean_ctes {
               CASE WHEN u.render_policy IS NOT NULL \
                    THEN coalesce(pg_catalog.array_sort(u.tokens), '{}') END \
          FROM own_xid CROSS JOIN gcheck CROSS JOIN u \
-        ORDER BY u.n)"
+        ORDER BY u.n ",
+            $returning,
+            $insert
+        )
+    };
+}
+
+/// The members of a grouped batch as `members_cte` reads them, each off its position
+/// in a list of [`LEAN_MEMBERS_MAX`] numbers, `$class` its party's class.
+macro_rules! lean_members_cte {
+    ($class:expr) => {
+        concat!(
+            "mm AS MATERIALIZED ( \
+       SELECT s.n AS k, ($9::uuid[])[s.n] AS grp, ($10::uuid[])[s.n] AS target, ",
+            $class,
+            " AS class, ($11::text[])[(s.n - 1) * 4 + 1] AS subject, \
+              ($11::text[])[(s.n - 1) * 4 + 2] AS ns, \
+              ($11::text[])[(s.n - 1) * 4 + 3]::integer[] AS known, \
+              ($11::text[])[(s.n - 1) * 4 + 4] AS categories, \
+              ($12::boolean[])[s.n] AS failed, ($13::bytea[])[s.n] AS digest, \
+              ($14::bigint[])[s.n] AS served \
+         FROM generate_series(1, 32) AS s (n) \
+        WHERE s.n <= cardinality($9::uuid[])), "
         )
     };
 }
@@ -119,6 +170,23 @@ macro_rules! lean_ctes {
 pub const LEAN: &str = concat!(
     "WITH ",
     lean_ctes!(""),
+    " SELECT NULL::integer, NULL::integer[], NULL::bigint WHERE false"
+);
+
+/// [`LEAN`] for a batch that holds a grouped entry, with at most [`LEAN_MEMBERS_MAX`]
+/// members, whose search tokens the writers know too. It binds what
+/// [`GROUPED`](super::GROUPED) binds.
+pub const LEAN_GROUPED: &str = concat!(
+    "WITH ",
+    lean_ctes!("", grouped),
+    " SELECT NULL::integer, NULL::integer[], NULL::bigint WHERE false"
+);
+
+/// [`LEAN_GROUPED`] for a batch in which a member names a party, whose class it
+/// reads from `$15`.
+pub const LEAN_PARTIES: &str = concat!(
+    "WITH ",
+    lean_ctes!("", parties),
     " SELECT NULL::integer, NULL::integer[], NULL::bigint WHERE false"
 );
 
@@ -177,8 +245,30 @@ impl IntakeEntry {
 /// tokens and codings are `settled` ([`super::tokens::Batch`]) and which
 /// sends `parts` shared parts, none.
 pub(super) fn takes(entries: &[IntakeEntry], settled: bool, parts: usize) -> bool {
-    settled
-        && parts == 0
-        && entries.len() <= LEAN_MAX
-        && entries.iter().all(|entry| entry.members.is_empty())
+    small(entries, settled, parts) && entries.iter().all(|entry| entry.members.is_empty())
+}
+
+/// The lean statement that writes `entries` with `members`, those of all their groups,
+/// or `None` when the whole one must: [`LEAN`] as [`takes`] says, and for a few members
+/// [`LEAN_GROUPED`] or [`LEAN_PARTIES`].
+pub(super) fn statement_of(
+    entries: &[IntakeEntry],
+    members: &Members<'_>,
+    settled: bool,
+    parts: usize,
+) -> Option<&'static str> {
+    if !small(entries, settled, parts) {
+        return None;
+    }
+    match members.groups.len() {
+        0 => Some(LEAN),
+        1..=LEAN_MEMBERS_MAX if members.names_party() => Some(LEAN_PARTIES),
+        1..=LEAN_MEMBERS_MAX => Some(LEAN_GROUPED),
+        _ => None,
+    }
+}
+
+/// Whether `entries` are few and bring nothing new.
+const fn small(entries: &[IntakeEntry], settled: bool, parts: usize) -> bool {
+    settled && parts == 0 && entries.len() <= LEAN_MAX
 }

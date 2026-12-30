@@ -8,10 +8,13 @@ use std::collections::BTreeSet;
 
 use super::super::gather::{Known, write_jobs, write_known};
 use super::super::gathering::Gathering;
-use super::super::lean::{LEAN_MAX, takes};
+use super::super::lean::{
+    LEAN, LEAN_GROUPED, LEAN_MAX, LEAN_MEMBERS_MAX, LEAN_PARTIES, statement_of, takes,
+};
 use super::super::tokens::KnownTokens;
-use super::super::{GroupWriter, IntakeEntry, take_in};
+use super::super::{EntryToken, GroupWriter, IntakeEntry, IntakeMember, columns_of, take_in};
 use super::{indexed, job, keyed_entry, policy, tokens_of, writer};
+use crate::access_log::member::{Member, PartyClass, Target};
 use crate::system_log::event::AuditEvent;
 use crate::system_log::render::CompiledPolicy;
 use crate::system_log::store::entries::{entry_tokens, index_row};
@@ -111,6 +114,189 @@ async fn a_lean_write_stores_the_row_a_whole_write_stores() {
             .expect("the lean write");
     }
     assert_eq!(rows(&mut conn, &uids).await, whole);
+}
+
+/// The lean statement the writers of `known` send `entries` in, with their members.
+fn lean_statement(known: &Known, entries: &[IntakeEntry]) -> Option<&'static str> {
+    let mut batch = known.tokens.batch(entries).expect("a batch");
+    let ids = std::mem::take(&mut batch.known);
+    let stored = known.parts.stored(entries, jiff::civil::date(2026, 1, 1));
+    let (columns, sent, _) = columns_of(entries, &ids, &stored);
+    statement_of(entries, &columns.members, batch.settled, sent.len())
+}
+
+/// The members of a group that reached `targets`: with and without a subject, a
+/// namespace, a count and categories, one whose lookup failed and one with no token.
+fn members_of(targets: &[Target]) -> Vec<IntakeMember> {
+    let token = |parameter, code: String, shared| EntryToken {
+        parameter,
+        system: None,
+        code: Some(code.into()),
+        shared,
+    };
+    targets
+        .iter()
+        .enumerate()
+        .map(|(position, target)| {
+            let full = position % 3 == 0;
+            let person = matches!(
+                target,
+                Target::Ehr(_) | Target::Party(_, PartyClass::Person)
+            );
+            IntakeMember {
+                member: Member {
+                    target: *target,
+                    subject: (full && person).then(|| format!("subject-{position}")),
+                    namespace: (full && person).then(|| "example".to_owned()),
+                    lookup_failed: position % 3 == 1 && matches!(target, Target::Ehr(_)),
+                    result_count: (position % 2 == 0).then_some(7),
+                    categories: full.then(|| r#"{"templates":["t"]}"#.to_owned()),
+                },
+                tokens: if position % 5 == 4 {
+                    Vec::new().into()
+                } else {
+                    vec![
+                        token("type", "rest".to_owned(), true),
+                        // The ids follow the digests, so a lean write has to order them.
+                        token("entity", format!("z{}", 9 - position % 5), false),
+                        token("entity", target.id().to_string(), false),
+                    ]
+                    .into()
+                },
+            }
+        })
+        .collect()
+}
+
+/// The members of the groups `uids` as the store keeps them, in the order written,
+/// without the ids drawn.
+async fn member_rows(conn: &mut sqlx::PgConnection, uids: &[uuid::Uuid]) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT (to_jsonb(m) - 'id' - 'entry_id' || jsonb_build_object('group', e.uid))::text \
+           FROM audit.access_log_member m JOIN audit.access_log_entry e ON e.id = m.entry_id \
+          WHERE e.uid = ANY ($1) ORDER BY m.id",
+    )
+    .bind(uids)
+    .fetch_all(conn)
+    .await
+    .expect("the members read")
+}
+
+/// The record of a query over several EHRs or parties goes in by the lean statement
+/// with the entry and the members the whole one gives it, every column but the ids
+/// drawn; one member past its size, and one whose token is new, go in whole.
+#[tokio::test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test writes each group in a transaction it rolls back, outside any request"
+)]
+async fn a_lean_write_stores_the_members_a_whole_write_stores() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (digest, known, mut conn) = writer(&pool).await;
+    let compiled = crate::access_log::projection::tests::policy();
+    let (_, event, subject) = crate::access_log::projection::tests::events(&compiled)
+        .into_iter()
+        .find(|(_, event, _)| event.query.is_some())
+        .expect("the record of a query");
+    let id = |n: usize| uuid::Uuid::from_u128(0x7d44_b88c + u128::try_from(n).expect("an id"));
+    let ehrs = |count: usize| (0..count).map(|n| Target::Ehr(id(n))).collect::<Vec<_>>();
+    let parties = vec![
+        Target::Party(id(101), PartyClass::Person),
+        Target::Ehr(id(102)),
+        Target::Party(id(103), PartyClass::Role),
+    ];
+    let under = (digest.as_slice(), &compiled);
+    let group = |targets: &[Target]| {
+        twice(&event, subject, under)
+            .expect("an entry")
+            .map(|entry| entry.with_members(members_of(targets)))
+    };
+    for (what, targets, statement) in [
+        ("one EHR", ehrs(1), Some(LEAN_GROUPED)),
+        ("five EHRs", ehrs(5), Some(LEAN_GROUPED)),
+        ("the most", ehrs(LEAN_MEMBERS_MAX), Some(LEAN_GROUPED)),
+        ("one past it", ehrs(LEAN_MEMBERS_MAX + 1), None),
+        ("parties", parties, Some(LEAN_PARTIES)),
+    ] {
+        let [first, _] = group(&targets);
+        let first = [first];
+        assert_eq!(lean_statement(&known, &first), None, "{what}: a new token");
+        write_known(&mut conn, &known, &first, None)
+            .await
+            .unwrap_or_else(|error| panic!("{what}: the first write: {error:?}"));
+        let [one, other] = group(&targets);
+        let uids = [one.uid()];
+        let mut tx = pool.begin().await.expect("begin");
+        take_in(
+            &mut tx,
+            &[one],
+            None,
+            &BTreeSet::new(),
+            &KnownTokens::default(),
+        )
+        .await
+        .unwrap_or_else(|error| panic!("{what}: the whole write: {error:?}"));
+        let whole = (
+            rows(&mut tx, &uids).await,
+            member_rows(&mut tx, &uids).await,
+        );
+        tx.rollback().await.expect("the whole write is undone");
+        assert_eq!(whole.1.len(), targets.len(), "{what}: each member once");
+        let other = [other];
+        assert_eq!(lean_statement(&known, &other), statement, "{what}");
+        write_known(&mut conn, &known, &other, None)
+            .await
+            .unwrap_or_else(|error| panic!("{what}: the second write: {error:?}"));
+        let written = (
+            rows(&mut conn, &uids).await,
+            member_rows(&mut conn, &uids).await,
+        );
+        assert_eq!(written, whole, "{what}");
+    }
+
+    // Two groups and an entry with no member in one statement, each member under its own.
+    let [one, _] = group(&ehrs(3));
+    let [two, _] = group(&ehrs(5));
+    let [alone, _] = twice(&event, subject, under).expect("an entry");
+    let uids = [one.uid(), alone.uid(), two.uid()];
+    let batch = [one, alone, two];
+    assert_eq!(lean_statement(&known, &batch), Some(LEAN_GROUPED));
+    assert_eq!(lean_statement(&known, &batch[1..2]), Some(LEAN));
+    write_known(&mut conn, &known, &batch, None)
+        .await
+        .expect("the lean write of two groups");
+    for (uid, members) in uids.into_iter().zip([3, 0, 5]) {
+        assert_eq!(member_rows(&mut conn, &[uid]).await.len(), members);
+    }
+}
+
+/// A lean group whose tokens retention deleted is refused and goes in whole.
+#[tokio::test]
+async fn a_lean_group_of_lost_tokens_goes_in_whole() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (policy, known, mut conn) = writer(&pool).await;
+    let targets = [Target::Ehr(uuid::Uuid::from_u128(7))];
+    let group = |n| [indexed(&ehr(n), &policy, "nurse").with_members(members_of(&targets))];
+    write_known(&mut conn, &known, &group(0), None)
+        .await
+        .expect("the first write");
+    sqlx::query("SELECT pg_catalog.nextval('audit.audit_search_token_epoch')")
+        .execute(&mut *conn)
+        .await
+        .expect("retention deleted a token");
+    let second = group(1);
+    let uids = [second[0].uid()];
+    assert_eq!(lean_statement(&known, &second), Some(LEAN_GROUPED));
+    write_known(&mut conn, &known, &second, None)
+        .await
+        .expect("the write, refused once and sent again whole");
+    assert_eq!(
+        member_rows(&mut conn, &uids).await.len(),
+        1,
+        "one member, once"
+    );
 }
 
 /// A batch past the lean statement's size, and one that brings a token the

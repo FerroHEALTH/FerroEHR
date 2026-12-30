@@ -31,9 +31,9 @@ macro_rules! intake_ctes {
             " UNION ALL \
                SELECT cardinality($2::smallint[]) + mm.k, k.id \
                  FROM mm CROSS JOIN unnest(mm.known) AS k(id)",
-            "RETURNING id, uid, time_recorded, render_policy_id, request_id, resource_id, \
-                 principal, party_id)",
-            members_insert!())
+            members_returning!(),
+            members_insert!("et.tokens", "LEFT JOIN etok et \
+                ON et.record = cardinality($2::smallint[]) + mm.k"))
     };
     (@ $tokens:expr, $gate:expr, $mm:expr, $locks:expr, $indexed:expr, $known:expr,
      $returning:expr, $insert:expr) => {
@@ -200,13 +200,22 @@ macro_rules! members_cte {
     };
 }
 
+/// What the write of the entries answers for the write of their members.
+macro_rules! members_returning {
+    () => {
+        "RETURNING id, uid, time_recorded, render_policy_id, request_id, resource_id, \
+             principal, party_id)"
+    };
+}
+
 /// The write of each member after its group's entry, at its group's time,
 /// with the count and categories of what it served, keyed for the ITI-81
 /// search by its own tokens, its group's request id, principal and party,
-/// and its EHR or party as the resource it read.
+/// and its EHR or party as the resource it read. `$tokens` are the ids of the
+/// member's tokens in order, which `$joined` joins to it.
 macro_rules! members_insert {
-    () => {
-        ", \
+    ($tokens:expr, $joined:expr) => {
+        concat!(", \
      member AS ( \
        INSERT INTO audit.access_log_member (entry_id, time_recorded, ehr_id, party_id, \
          party_class, subject, \
@@ -216,11 +225,10 @@ macro_rules! members_insert {
               CASE WHEN mm.class IS NOT NULL THEN mm.target END, mm.class, mm.subject, mm.ns, mm.failed, mm.digest, mm.served, \
               mm.categories, \
               CASE WHEN w.render_policy_id IS NOT NULL \
-                   THEN audit.record_keys(coalesce(et.tokens, '{}'), w.request_id, mm.target::text, \
+                   THEN audit.record_keys(coalesce(", $tokens, ", '{}'), w.request_id, mm.target::text, \
                                           w.principal, w.party_id) END \
-         FROM own_xid CROSS JOIN mm JOIN written w ON w.uid = mm.grp \
-         LEFT JOIN etok et ON et.record = cardinality($2::smallint[]) + mm.k \
-        ORDER BY mm.k)"
+         FROM own_xid CROSS JOIN mm JOIN written w ON w.uid = mm.grp ", $joined, " \
+        ORDER BY mm.k)")
     };
 }
 
