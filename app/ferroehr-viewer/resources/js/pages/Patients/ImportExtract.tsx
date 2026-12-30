@@ -197,7 +197,12 @@ export default function ImportExtract({ check }: Readonly<{ check?: Check }>) {
                                                 <TableRow key={row.id}>
                                                     <TableCell>{row.check}</TableCell>
                                                     <TableCell>
-                                                        <StatusBadge tone={tones[row.end]}>{row.said}</StatusBadge>
+                                                        <StatusBadge
+                                                            tone={tones[row.end]}
+                                                            className="h-auto py-px wrap-anywhere whitespace-normal"
+                                                        >
+                                                            {row.said}
+                                                        </StatusBadge>
                                                     </TableCell>
                                                 </TableRow>
                                             ))}

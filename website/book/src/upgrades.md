@@ -74,6 +74,21 @@ How to move a running deployment to a new release, and how long a release is sup
   names, and the content of each is checked. A second one under another name was stored
   unchecked before. Stored versions stay readable, and a new version of one has to meet
   the template (#8688).
+- **An open slot beside a named entry has its limit.** Where a template names an entry and
+  has an open slot with a limit beside it that takes the same archetype, more entries of
+  that archetype than both allow together are refused with `422`, also where the named entry
+  is there and only the slot is over its limit. As many as the slot has no room for have to
+  meet the rules of the named entry, whatever they are called. Nobody checked either
+  before where the named entry was there. Stored versions stay readable, and a new version
+  of one has to meet the template (#8738).
+  Where the template lets the named entry repeat, a filler of the slot that meets its rules may
+  be either, so a code in it that only a terminology server can judge is now listed in the
+  notices of the version with the reason `may-fill-slot`. Nothing was listed for it before.
+  In a rolling upgrade, a replica of v6.0.0-rc20 or earlier answers the
+  [notices](using-the-api/resources.md#codes-nobody-could-check) of a version with an error
+  where a code in them has the new reason `may-fill-slot`, and a `ferroehr dump` of that
+  release stops at the EHR that holds it. The version itself is read as before. Replace the old
+  replicas, and dump with the new release.
 - **The viewer of v6.0.0-rc16 takes no `[cdr] timeout` of 30 seconds or more.** An
   earlier viewer had 30 seconds as its own default, so a file may name
   `timeout = "30s"`. Lower it or take the line out, or the viewer does not

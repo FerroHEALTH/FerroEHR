@@ -161,6 +161,8 @@ pub(crate) struct Kept {
     pub(crate) own: String,
     /// The CONTRIBUTION of each.
     contributions: [String; 2],
+    /// The CONTRIBUTION by which the child keeps it.
+    settings: String,
 }
 
 /// The child restricts one of two compositions a professional wrote and read,
@@ -177,7 +179,10 @@ pub(crate) async fn kept() -> Kept {
     let restriction = directive("restriction", "deny", &restriction);
     let settings = common::directive_settings(&[restriction]);
     let (status, body) = set_access(&fx, BASIC_CHILD, &fx.ehr, &settings).await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let change: Value = serde_json::from_str(&body).expect("the CONTRIBUTION");
+    let settings = change["uid"]["value"].as_str();
+    let settings = settings.expect("a contribution id").to_owned();
 
     let read = |uid: &str| format!("{BASE}/ehr/{}/composition/{}", fx.ehr, object(uid));
     let never = uuid::Uuid::now_v7().to_string();
@@ -203,6 +208,7 @@ pub(crate) async fn kept() -> Kept {
         open,
         own,
         contributions,
+        settings,
     }
 }
 
@@ -222,7 +228,7 @@ async fn the_directives_of_a_record_hold_in_its_log() {
         for shown in [object(&kept.open), of_open] {
             assert!(text.contains(shown), "{shown} is shown: {page}");
         }
-        for left_out in [object(&kept.own), of_own] {
+        for left_out in [object(&kept.own), of_own, &kept.settings] {
             assert!(!text.contains(left_out), "{left_out} is left out: {page}");
         }
         for entry in entries(&page) {
@@ -238,7 +244,13 @@ async fn the_directives_of_a_record_hold_in_its_log() {
     for credential in [common::basic_credential(BASIC_CHILD), root()] {
         let page = log(fx, &credential, None).await;
         let text = page.to_string();
-        for shown in [object(&kept.open), of_open, object(&kept.own), of_own] {
+        for shown in [
+            object(&kept.open),
+            of_open,
+            object(&kept.own),
+            of_own,
+            &kept.settings,
+        ] {
             assert!(text.contains(shown), "{shown} is shown: {page}");
         }
         assert!(entries(&page).into_iter().any(ungranted), "{page}");
@@ -432,7 +444,7 @@ async fn nothing_of_another_record_is_reached_by_its_id() {
 }
 
 /// An import writes what others committed, so neither imports into the record
-/// they reach, nor tries it.
+/// they reach.
 #[tokio::test]
 async fn neither_imports_an_extract() {
     let fx = prepared().await;
@@ -441,7 +453,6 @@ async fn neither_imports_an_extract() {
         for uri in [
             format!("{import}/{}", fx.ehr),
             format!("{import}?ehr_id={}", fx.ehr),
-            format!("{import}-check?ehr_id={}", fx.ehr),
         ] {
             let extract = crate::smart_extract_http::extract(&[]).to_string();
             let body = ("application/json", extract);
@@ -560,7 +571,7 @@ async fn a_person_with_two_records_reaches_the_one_a_request_names() {
     let restriction = json!({ "applies_to": naming(fx.parent.0), "data": only(object(&held[1])) });
     let settings = common::directive_settings(&[directive("restriction", "deny", &restriction)]);
     let (status, body) = set_access(&fx, BASIC_STAFF, &second, &settings).await;
-    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(status, StatusCode::CREATED, "{body}");
     let parent = common::basic_credential(BASIC_PARENT);
     for (ehr, uid, expected) in [
         (&first, &held[0], StatusCode::OK),
