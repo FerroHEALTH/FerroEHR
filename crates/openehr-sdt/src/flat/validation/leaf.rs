@@ -12,14 +12,13 @@
               (#1694)"
 )]
 
-use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
 use openehr_base::v1_3::base_types::definitions::definitions_impl::LOCAL_TERMINOLOGY_ID;
-use openehr_base::v1_3::foundation_types::time::iso8601_duration::Iso8601Duration;
 use openehr_term::code_identity::same_code;
 use serde_json::Value;
 
+use super::order::{duration_fields, duration_in_range, in_range, temporal_in_range};
 use super::unchecked::{Standing, same_terminology, standing};
 use super::{ValidationKind, Validator};
 use crate::flat::instance::Instance;
@@ -27,7 +26,7 @@ use crate::flat::webtemplate::constraint::pattern_matches;
 use crate::flat::webtemplate::duration_allowed_fields;
 use crate::flat::webtemplate::model::{
     WebTemplateCodedValue, WebTemplateInput, WebTemplateInputType, WebTemplateNode,
-    WebTemplateRange,
+    WebTemplateRange, WebTemplateTimes,
 };
 
 pub(super) fn check_inputs<'i, I: Instance<'i>>(
@@ -651,15 +650,48 @@ fn check_temporal<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt: &WebT
             );
         }
         if let Some(range) = &validation.range
-            && !temporal_in_range(value, range)
+            && !temporal_in_range(&wt.rm_type, value, range)
         {
             outside(v, wt, &format!("temporal value '{value}'"), [range]);
         }
     }
-    if !wt.time_ranges.is_empty() && !wt.time_ranges.iter().any(|r| temporal_in_range(value, r)) {
-        outside(v, wt, &format!("temporal value '{value}'"), &wt.time_ranges);
-    }
+    let meets = |pattern: &str| temporal_pattern_breach(pattern, value).is_none();
+    let in_range = |range: &WebTemplateRange| temporal_in_range(&wt.rm_type, value, range);
+    check_times(v, wt, &format!("temporal value '{value}'"), meets, in_range);
     check_timezone_validity(v, wt, value);
+}
+
+/// Holds a value to [`WebTemplateNode::times`], of which it has to meet one whole.
+fn check_times(
+    v: &mut Validator,
+    wt: &WebTemplateNode,
+    what: &str,
+    meets: impl Fn(&str) -> bool,
+    in_range: impl Fn(&WebTemplateRange) -> bool,
+) {
+    let admits = |one: &WebTemplateTimes| {
+        one.pattern.as_deref().is_none_or(&meets)
+            && (one.ranges.is_empty() || one.ranges.iter().any(&in_range))
+    };
+    if wt.times.is_empty() || wt.times.iter().any(admits) {
+        return;
+    }
+    let pattern = |one: &WebTemplateTimes| Some(format!("the pattern {}", one.pattern.as_ref()?));
+    let named = wt.times.iter().map(|one| {
+        let ranges: Vec<String> = one.ranges.iter().map(shown).collect();
+        let ranges = (!ranges.is_empty()).then(|| ranges.join(" or "));
+        let both: Vec<String> = pattern(one).into_iter().chain(ranges).collect();
+        both.join(" with ")
+    });
+    let named: Vec<String> = named.collect();
+    v.push(
+        &wt.aql_path,
+        format!(
+            "{what} is outside what the template allows: {}",
+            named.join(", or ")
+        ),
+        ValidationKind::RangeError,
+    );
 }
 
 /// `C_TIME`/`C_DATE_TIME` `timezone_validity`: `1001` requires a timezone
@@ -695,7 +727,7 @@ fn has_timezone(value: &str) -> bool {
 }
 
 /// `DV_DURATION`: the fields the `C_DURATION` pattern allows, and the ranges
-/// ([`WebTemplateNode::time_ranges`]), compared on total seconds.
+/// ([`WebTemplateNode::times`]).
 fn check_duration<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt: &WebTemplateNode) {
     let Some(value) = instance.str_at("value") else {
         return;
@@ -718,17 +750,14 @@ fn check_duration<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt: &WebT
             );
         }
     }
-    let Some(seconds) = duration_seconds(value).filter(|_| !wt.time_ranges.is_empty()) else {
-        return;
+    let meets = |pattern: &str| {
+        let allowed = duration_allowed_fields(Some(pattern));
+        fields
+            .iter()
+            .all(|(name, n)| *n == 0.0 || allowed.contains(name))
     };
-    let admits = |range: &WebTemplateRange| {
-        within(range, |bound| {
-            seconds.partial_cmp(&duration_seconds(bound.as_str()?)?)
-        })
-    };
-    if !wt.time_ranges.iter().any(admits) {
-        outside(v, wt, &format!("duration '{value}'"), &wt.time_ranges);
-    }
+    let in_range = |range: &WebTemplateRange| duration_in_range(value, range);
+    check_times(v, wt, &format!("duration '{value}'"), meets, in_range);
 }
 
 /// The fields a duration under `wt` may have: those with an input of their own, else those of
@@ -747,58 +776,6 @@ pub(crate) fn allowed_duration_fields(wt: &WebTemplateNode) -> Vec<&str> {
         .first()
         .and_then(|input| input.validation.as_ref()?.pattern.as_deref());
     duration_allowed_fields(pattern)
-}
-
-/// Parse an ISO-8601 duration into its named fields (the RM `DV_DURATION` value
-/// syntax); `None` when the string is not a duration.
-fn duration_fields(value: &str) -> Option<Vec<(&'static str, f64)>> {
-    let rest = value.strip_prefix('-').unwrap_or(value);
-    let rest = rest.strip_prefix('P')?;
-    let (date_part, time_part) = match rest.split_once('T') {
-        Some((d, t)) => (d, t),
-        None => (rest, ""),
-    };
-    let mut out = Vec::new();
-    push_duration_part(date_part, false, &mut out)?;
-    push_duration_part(time_part, true, &mut out)?;
-    Some(out)
-}
-
-/// Appends one half of an ISO-8601 duration to `out`; `in_time` reads `M` as
-/// minutes. [`None`] on an unparseable half.
-fn push_duration_part(part: &str, in_time: bool, out: &mut Vec<(&'static str, f64)>) -> Option<()> {
-    let mut num = String::new();
-    for ch in part.chars() {
-        if ch.is_ascii_digit() || ch == '.' || ch == ',' {
-            num.push(if ch == ',' { '.' } else { ch });
-            continue;
-        }
-        let n: f64 = num.parse().ok()?;
-        num.clear();
-        out.push((duration_field_name(ch, in_time)?, n));
-    }
-    if num.is_empty() { Some(()) } else { None }
-}
-
-/// The `DV_DURATION` field one ISO-8601 designator names, if it names one.
-fn duration_field_name(designator: char, in_time: bool) -> Option<&'static str> {
-    match (designator, in_time) {
-        ('Y', false) => Some("year"),
-        ('M', false) => Some("month"),
-        ('W', false) => Some("week"),
-        ('D', false) => Some("day"),
-        ('H', true) => Some("hour"),
-        ('M', true) => Some("minute"),
-        ('S', true) => Some("second"),
-        _ => None,
-    }
-}
-
-/// The signed length of a duration in seconds, a year of 365.24 and a month of 30.42 days
-/// (RM `dv_duration.adoc`, `magnitude`; BASE `time_definitions.adoc`).
-pub(crate) fn duration_seconds(value: &str) -> Option<f64> {
-    let value = value.to_owned();
-    Iso8601Duration { value }.to_seconds()
 }
 
 /// The one-line key to the temporal pattern symbols a refusal quotes (ADL 1.4
@@ -822,7 +799,8 @@ impl PatternBreach {
     /// Explains the breach in plain words.
     fn explain(&self, pattern: &str) -> String {
         let mut parts = Vec::new();
-        let (pat_date, pat_time) = split_date_time(pattern);
+        let pattern = canonical_pattern(pattern);
+        let (pat_date, pat_time) = split_date_time(&pattern);
         let time_disallowed = !pat_time.is_empty() && pat_time.split(':').all(|seg| seg == "XX");
         if time_disallowed && self.not_allowed.iter().any(|f| TIME_FIELDS.contains(f)) {
             if pat_date.is_empty() {
@@ -869,7 +847,8 @@ fn fields_phrase(fields: &[&str]) -> String {
 /// How a temporal value breaks an AOM 1.4 pattern (`??` optional, `XX` not
 /// allowed), or `None`. Only field presence is judged.
 fn temporal_pattern_breach(pattern: &str, value: &str) -> Option<PatternBreach> {
-    let (pat_date, pat_time) = split_date_time(pattern);
+    let pattern = canonical_pattern(pattern);
+    let (pat_date, pat_time) = split_date_time(&pattern);
     let (val_date, val_time) = split_date_time(value);
     // An hour-only time ("10") against a pure-time pattern is a time (ADL 1.4
     // `master05-cadl.adoc` §"Date, Time and Date/Time").
@@ -891,6 +870,22 @@ fn temporal_pattern_breach(pattern: &str, value: &str) -> Option<PatternBreach> 
     (breach != PatternBreach::default()).then_some(breach)
 }
 
+/// A temporal pattern in capitals with a `T` before its time; ADL 2 writes `xx` and
+/// `yyyy-mm-dd hh:mm:XX` too (AM `ADL2/master04.5-cadl_primitive_types.adoc`).
+pub(crate) fn canonical_pattern(pattern: &str) -> String {
+    pattern.to_ascii_uppercase().replacen(' ', "T", 1)
+}
+
+/// The number of fields one temporal half has; the compact form gives each two digits and the
+/// year four.
+fn field_count(half: &str, sep: char) -> usize {
+    if half.is_empty() || half.contains(sep) {
+        return half.split_terminator(sep).count();
+    }
+    let digits = half.chars().take_while(char::is_ascii_digit).count();
+    digits.div_ceil(2) - usize::from(sep == '-' && digits > 2)
+}
+
 /// Records which fields of one temporal half break its pattern half (ADL 1.4
 /// `master05-cadl.adoc` §"Date, Time and Date/Time"); `skip` drops the year.
 fn judge_segments(
@@ -904,11 +899,7 @@ fn judge_segments(
     if pattern.is_empty() {
         return;
     }
-    let val_count = if value.is_empty() {
-        0
-    } else {
-        value.splitn(3, sep).count()
-    };
+    let val_count = field_count(value, sep);
     for (i, (seg, field)) in pattern
         .splitn(3, sep)
         .zip(fields.iter().copied())
@@ -943,44 +934,6 @@ fn trim_timezone(t: &str) -> &str {
         Some(core) => core,
         None => t,
     }
-}
-
-/// Whether a temporal value lies within an ISO-string range, compared
-/// lexicographically at the shorter precision; a mixed-precision prefix match
-/// is in range.
-pub(crate) fn temporal_in_range(value: &str, range: &WebTemplateRange) -> bool {
-    let norm = |s: &str| -> String {
-        let (d, t) = split_date_time(s);
-        if t.is_empty() {
-            d.to_owned()
-        } else if d.is_empty() {
-            t.to_owned()
-        } else {
-            format!("{d}T{t}")
-        }
-    };
-    let val = norm(value);
-    let cmp = |bound: &str| -> Ordering {
-        let b = norm(bound);
-        // Truncate both to the shorter precision. ISO 8601 date/time strings
-        // are ASCII, so the byte prefix is always a character boundary.
-        let n = val.len().min(b.len());
-        val.get(..n).unwrap_or(&val).cmp(b.get(..n).unwrap_or(&b))
-    };
-    within(range, |bound| bound.as_str().map(cmp))
-}
-
-/// Whether a value lies in `range`, by how it compares to a limit; a limit that is absent or
-/// does not compare holds nothing back (BASE `interval.adoc`, `has`).
-fn within(range: &WebTemplateRange, compare: impl Fn(&Value) -> Option<Ordering>) -> bool {
-    let inside = |bound: &Option<Value>, op: &Option<String>, side: Ordering, left_out: &str| {
-        let order = bound.as_ref().and_then(&compare);
-        order.is_none_or(|order| {
-            order == side || (order == Ordering::Equal && op.as_deref() != Some(left_out))
-        })
-    };
-    inside(&range.min, &range.min_op, Ordering::Greater, ">")
-        && inside(&range.max, &range.max_op, Ordering::Less, "<")
 }
 
 /// A string datum against an enumerated value list and/or a regex pattern.
@@ -1045,9 +998,4 @@ fn takes_precision(value: f64, range: &WebTemplateRange) -> bool {
     let bound = |bound: Option<&Value>| bound.and_then(as_f64).filter(|bound| *bound >= 0.0);
     bound(range.min.as_ref()).is_none_or(|min| value >= min)
         && bound(range.max.as_ref()).is_none_or(|max| value <= max)
-}
-
-/// Whether `value` lies in a numeric range.
-pub(crate) fn in_range(value: f64, range: &WebTemplateRange) -> bool {
-    within(range, |bound| value.partial_cmp(&bound.as_f64()?))
 }

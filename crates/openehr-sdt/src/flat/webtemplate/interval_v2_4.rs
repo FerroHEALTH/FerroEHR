@@ -23,7 +23,7 @@ use openehr_base::prelude::{Interval, MultiplicityInterval, ProperInterval};
 use super::builder_v2_4::attr_children;
 use super::inputs::default_string;
 use super::limits;
-use super::model::WebTemplateRange;
+use super::model::{WebTemplateRange, WebTemplateTimes};
 use openehr_rm::v1_2::access::schema;
 
 /// A function that reads the constraints of one type under an attribute. Several of them are
@@ -122,7 +122,7 @@ fn time_ranges<T: Clone>(
 }
 
 /// What the dates, times or durations constrained on `value` admit.
-pub(super) fn times(co: &CObject) -> limits::Times {
+pub(super) fn times(co: &CObject) -> Vec<WebTemplateTimes> {
     let one = |child: &CObject| {
         let (pattern, ranges) = match child {
             CObject::CDate(c) => (
@@ -143,7 +143,7 @@ pub(super) fn times(co: &CObject) -> limits::Times {
             ),
             _ => return None,
         };
-        Some(limits::Times {
+        Some(WebTemplateTimes {
             pattern: pattern.clone(),
             ranges,
         })

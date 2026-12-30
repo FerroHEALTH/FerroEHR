@@ -27,7 +27,7 @@ use openehr_term::code_identity::same_code;
 use super::limits;
 use super::model::{
     WebTemplateBindingCodedValue, WebTemplateCodedValue, WebTemplateInput, WebTemplateInputType,
-    WebTemplateRange, WebTemplateValidation,
+    WebTemplateRange, WebTemplateTimes, WebTemplateValidation,
 };
 
 /// The range of an interval of the OPT 1.4 model, by the function `$range` of [`limits`].
@@ -582,7 +582,7 @@ fn boolean_input(co: &CObject) -> WebTemplateInput {
 // ── temporal (DATE / DATETIME / TIME) ────────────────────────────────────────
 
 /// What the dates, times or durations constrained on `value` admit.
-pub(super) fn times(co: &CObject) -> limits::Times {
+pub(super) fn times(co: &CObject) -> Vec<WebTemplateTimes> {
     let one = |primitive: &CPrimitive| {
         let (pattern, range) = match primitive {
             CPrimitive::CDate(c) => (&c.pattern, c.range.as_ref().and_then(|iv| ends!(iv, range))),
@@ -595,7 +595,7 @@ pub(super) fn times(co: &CObject) -> limits::Times {
             }
             _ => return None,
         };
-        Some(limits::Times {
+        Some(WebTemplateTimes {
             pattern: pattern.clone(),
             ranges: range.into_iter().collect(),
         })
@@ -613,17 +613,20 @@ fn temporal_input(co: &CObject, ty: WebTemplateInputType) -> WebTemplateInput {
     time_input(ty, times(co), assumed.map(|v| default_string(&v)))
 }
 
-/// The input of a date or a time that `times` constrains. It carries one range; several are
-/// the node's `time_ranges`.
+/// The input of a date or a time that `times` constrains. It carries one constraint of one
+/// range; any others are the node's `times`.
 pub(super) fn time_input(
     ty: WebTemplateInputType,
-    mut times: limits::Times,
+    times: Vec<WebTemplateTimes>,
     default_value: Option<serde_json::Value>,
 ) -> WebTemplateInput {
     let mut input = WebTemplateInput::new(ty, None);
     let validation = WebTemplateValidation {
-        pattern: times.pattern,
-        range: times.ranges.pop().filter(|_| times.ranges.is_empty()),
+        pattern: limits::sole_pattern(&times),
+        range: match times.as_slice() {
+            [only] if only.ranges.len() == 1 => only.ranges.first().cloned(),
+            _ => None,
+        },
         ..Default::default()
     };
     input.validation = (!validation.is_empty()).then_some(validation);
@@ -663,7 +666,7 @@ fn duration_inputs(co: &CObject) -> Vec<WebTemplateInput> {
             .map(|value| Iso8601Duration { value }),
         _ => None,
     };
-    let pattern = times(co).pattern;
+    let pattern = limits::sole_pattern(&times(co));
     let allowed = duration_allowed_fields(pattern.as_deref());
     DURATION_FIELDS
         .iter()
@@ -694,7 +697,8 @@ fn duration_component(duration: &Iso8601Duration, field: &str) -> Option<u64> {
 }
 
 /// The duration fields allowed by an ISO-8601 duration pattern (a `P…` string
-/// with `?`/`{n}` occurrence markers); all fields when there is no pattern.
+/// with `?`/`{n}` occurrence markers); all fields when there is no pattern. ADL 2 writes the
+/// fields in either case (`Pwd`, AM `ADL2/master04.5-cadl_primitive_types.adoc`).
 pub(crate) fn duration_allowed_fields(pattern: Option<&str>) -> Vec<&'static str> {
     let Some(pattern) = pattern else {
         return DURATION_FIELDS.iter().map(|(n, _)| *n).collect();
@@ -703,7 +707,7 @@ pub(crate) fn duration_allowed_fields(pattern: Option<&str>) -> Vec<&'static str
     let mut in_time = false;
     let mut allowed = Vec::new();
     for ch in pattern.chars() {
-        match ch {
+        match ch.to_ascii_uppercase() {
             'T' => in_time = true,
             'Y' => allowed.push("year"),
             'M' => allowed.push(if in_time { "minute" } else { "month" }),

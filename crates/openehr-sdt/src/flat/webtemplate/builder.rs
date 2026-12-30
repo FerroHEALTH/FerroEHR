@@ -37,6 +37,7 @@ use super::constraint::{
 use super::existence::{existence_constraints, prohibited_attributes};
 use super::implicit::{self, attribute_existence};
 use super::inputs::{self, Labels};
+use super::limits;
 use super::model::{
     CodedName, WebTemplate, WebTemplateBindingCodedValue, WebTemplateCardinality, WebTemplateNode,
 };
@@ -672,11 +673,7 @@ fn capture_leaf_constraints(co: &CObject, node: &mut WebTemplateNode) {
     }
     capture_size_range(co, node);
     capture_leaf_existence(co, node);
-    // An input carries the one range of a date or a time; a duration's fields carry none.
-    let ranges = inputs::times(co).ranges;
-    if node.rm_type == "DV_DURATION" || ranges.len() > 1 {
-        node.time_ranges = ranges;
-    }
+    node.times = limits::beside_inputs(inputs::times(co), &node.rm_type);
     // C_TIME/C_DATE_TIME timezone_validity (VALIDITY_KIND: OPT 1.4 XSD 1001 =
     // mandatory, 1002 = optional, 1003 = disallowed). C_DATE has no timezone.
     node.tz_validity = match inputs::primitive_under(co, "value") {

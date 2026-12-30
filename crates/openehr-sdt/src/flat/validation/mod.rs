@@ -27,6 +27,7 @@ mod fillers;
 pub(crate) mod leaf;
 mod name_type;
 pub(crate) mod node_ids;
+pub(crate) mod order;
 pub(crate) mod plan;
 mod presence;
 mod siblings;
@@ -1225,7 +1226,7 @@ mod tests {
     };
     use crate::flat::webtemplate::model::{
         WebTemplateCardinality, WebTemplateCodedValue, WebTemplateInput, WebTemplateInputType,
-        WebTemplateRange, WebTemplateValidation,
+        WebTemplateRange, WebTemplateTimes, WebTemplateValidation,
     };
 
     fn node(rm: &str, path: &str) -> WebTemplateNode {
@@ -2085,11 +2086,14 @@ mod tests {
             WebTemplateInput::new(WebTemplateInputType::Integer, Some("hour")),
             WebTemplateInput::new(WebTemplateInputType::Integer, Some("minute")),
         ];
-        dur.time_ranges = vec![WebTemplateRange {
-            min_op: Some(">=".to_owned()),
-            min: Some(json!("PT0S")),
-            max_op: Some("<=".to_owned()),
-            max: Some(json!("PT1H")),
+        dur.times = vec![WebTemplateTimes {
+            pattern: None,
+            ranges: vec![WebTemplateRange {
+                min_op: Some(">=".to_owned()),
+                min: Some(json!("PT0S")),
+                max_op: Some("<=".to_owned()),
+                max: Some(json!("PT1H")),
+            }],
         }];
         assert!(
             kinds(&walk_only(

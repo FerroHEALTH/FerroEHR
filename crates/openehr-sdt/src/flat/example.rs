@@ -30,10 +30,10 @@ use crate::flat::identity::{recorded_archetype_id, stamp_archetype_details};
 use crate::flat::instance::matches;
 use crate::flat::typed::{self, Build, Obj};
 use crate::flat::uid::deterministic_uuid;
-use crate::flat::validation::leaf::{
-    allowed_duration_fields, duration_seconds, in_range, matches_pattern,
-};
+use crate::flat::validation::leaf::{allowed_duration_fields, matches_pattern};
+use crate::flat::validation::order::{in_range, mean_seconds};
 use crate::flat::webtemplate::constraint::{WebTemplateStructuralStub, pattern_body};
+use crate::flat::webtemplate::duration_allowed_fields;
 use crate::flat::webtemplate::model::{
     WebTemplate, WebTemplateInput, WebTemplateInputType, WebTemplateNode, WebTemplateRange,
 };
@@ -1350,7 +1350,11 @@ fn example_duration(node: &WebTemplateNode) -> String {
         ("minute", true, 'M'),
         ("second", true, 'S'),
     ];
-    let allowed = allowed_duration_fields(node);
+    let first = node.times.first();
+    let allowed = match first.and_then(|times| times.pattern.as_deref()) {
+        Some(pattern) => duration_allowed_fields(Some(pattern)),
+        None => allowed_duration_fields(node),
+    };
     let usable: Vec<&(&str, bool, char)> = ISO.iter().filter(|f| allowed.contains(&f.0)).collect();
     // A whole count `n` of `field` (kept as f64 to avoid a lossy float→int cast;
     // printed with no fractional digits).
@@ -1360,7 +1364,7 @@ fn example_duration(node: &WebTemplateNode) -> String {
         format!("{sign}P{time}{:.0}{letter}", n.abs())
     };
     // Unconstrained: one unit of the coarsest usable field (the historic default).
-    let Some(range) = node.time_ranges.first() else {
+    let Some(range) = first.and_then(|times| times.ranges.first()) else {
         return usable
             .first()
             .map_or_else(|| EXAMPLE_DURATION.to_owned(), |field| fmt(field, 1.0));
@@ -1369,8 +1373,8 @@ fn example_duration(node: &WebTemplateNode) -> String {
     // granularity) inside [min, max] honouring the AOM interval inclusivity
     // (`minOp`/`maxOp` `>`/`<` = excluded bound; BASE foundation_types Interval).
     let field = usable.last().copied().unwrap_or(&("hour", true, 'H'));
-    let unit = duration_seconds(&fmt(field, 1.0)).unwrap_or(1.0);
-    let seconds = |bound: &Option<Value>| bound.as_ref()?.as_str().and_then(duration_seconds);
+    let unit = mean_seconds(&fmt(field, 1.0)).unwrap_or(1.0);
+    let seconds = |bound: &Option<Value>| bound.as_ref()?.as_str().and_then(mean_seconds);
     let min_secs = seconds(&range.min);
     let max_secs = seconds(&range.max);
     let min_excl = range.min_op.as_deref() == Some(">");

@@ -170,11 +170,11 @@ pub struct WebTemplateNode {
     #[serde(skip)]
     pub numeric_ranges: Vec<(String, WebTemplateRange)>,
 
-    /// The ranges on the `value` of a date, a time or a duration that the `inputs` do not
-    /// carry; a value has to meet one. The inputs of a duration are its fields and carry no
-    /// range, and those of a date or a time carry one alone.
+    /// What the `inputs` do not carry of the constraints on the `value` of a date, a time or a
+    /// duration; a value has to meet one whole. The inputs carry the pattern of one constraint
+    /// alone, and the range of a date or a time where it has one.
     #[serde(skip)]
-    pub time_ranges: Vec<WebTemplateRange>,
+    pub times: Vec<WebTemplateTimes>,
 
     /// `C_TIME`/`C_DATE_TIME.timezone_validity` on a temporal leaf's `value`
     /// (`org.openehr.am.aom14.c_time.adoc`; OPT 1.4 encodes `1001` mandatory,
@@ -321,7 +321,7 @@ impl WebTemplateNode {
             implicit: false,
             numeric_lists: Vec::new(),
             numeric_ranges: Vec::new(),
-            time_ranges: Vec::new(),
+            times: Vec::new(),
             tz_validity: None,
             quantity_property: None,
             coded_terminologies: None,
@@ -553,6 +553,15 @@ pub struct WebTemplateRange {
     /// The upper bound — a number or an ISO 8601 string.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max: Option<serde_json::Value>,
+}
+
+/// What one constraint on a date, a time or a duration admits.
+#[derive(Debug, Clone, Default)]
+pub struct WebTemplateTimes {
+    /// The fields that have to be there, may be there or may not.
+    pub pattern: Option<String>,
+    /// The ranges, of which a value has to meet one; none leaves the value open.
+    pub ranges: Vec<WebTemplateRange>,
 }
 
 /// A container cardinality: `{min, max, ids}`. `path` is build-time scratch used

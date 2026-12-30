@@ -18,7 +18,7 @@ use serde_json::Value;
 use super::constraint::pattern_body;
 use super::model::{
     WebTemplateCodedValue, WebTemplateInput, WebTemplateInputType, WebTemplateRange,
-    WebTemplateValidation,
+    WebTemplateTimes, WebTemplateValidation,
 };
 
 /// One end of an interval: its limit, if it has one, and whether the limit is itself a value
@@ -56,34 +56,37 @@ pub(super) fn whole_range(
     range((lower, true), (upper, true))
 }
 
-/// What a constraint on a date, a time or a duration admits.
-#[derive(Default)]
-pub(super) struct Times {
-    /// The fields that have to be there, may be there or may not.
-    pub(super) pattern: Option<String>,
-    /// The ranges, of which a value has to meet one; none leaves the value open.
-    pub(super) ranges: Vec<WebTemplateRange>,
+/// The constraints on a date, a time or a duration, of which a value has to meet one; none
+/// when one of them holds nothing back.
+pub(super) fn any_time(alternatives: Vec<WebTemplateTimes>) -> Vec<WebTemplateTimes> {
+    let open = |one: &WebTemplateTimes| one.pattern.is_none() && one.ranges.is_empty();
+    if alternatives.iter().any(open) {
+        return Vec::new();
+    }
+    alternatives
 }
 
-/// What `alternatives` admit together. Patterns of several alternatives are not joined: they
-/// leave the value open.
-pub(super) fn any_time(mut alternatives: Vec<Times>) -> Times {
-    if alternatives.len() < 2 {
-        return alternatives.pop().unwrap_or_default();
+/// The pattern an input can carry: that of one constraint alone.
+pub(super) fn sole_pattern(times: &[WebTemplateTimes]) -> Option<String> {
+    match times {
+        [only] => only.pattern.clone(),
+        _ => None,
     }
-    if alternatives
-        .iter()
-        .any(|one| one.pattern.is_some() || one.ranges.is_empty())
-    {
-        return Times::default();
+}
+
+/// What the inputs of a leaf of `rm_type` do not carry of `times`: those of a duration are its
+/// fields and carry no range, and that of a date or a time carries one.
+pub(super) fn beside_inputs(
+    mut times: Vec<WebTemplateTimes>,
+    rm_type: &str,
+) -> Vec<WebTemplateTimes> {
+    if let [only] = times.as_mut_slice() {
+        only.pattern = None;
+        if only.ranges.len() <= usize::from(rm_type != "DV_DURATION") {
+            return Vec::new();
+        }
     }
-    Times {
-        pattern: None,
-        ranges: alternatives
-            .into_iter()
-            .flat_map(|one| one.ranges)
-            .collect(),
-    }
+    times
 }
 
 /// What the constraint on a string admits: the texts of `list`, others too when it is `open`,

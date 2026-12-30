@@ -1138,7 +1138,7 @@ fn temporal_default(co: &CObject) -> Option<serde_json::Value> {
 fn duration_input(co: &CObject) -> WebTemplateInput {
     // A single Duration input; the OPT-1.4 field split is not reconstructed.
     let mut input = WebTemplateInput::new(WebTemplateInputType::Duration, None);
-    if let Some(pattern) = times(co).pattern {
+    if let Some(pattern) = limits::sole_pattern(&times(co)) {
         input.validation = Some(WebTemplateValidation {
             pattern: Some(pattern),
             ..Default::default()
@@ -1646,11 +1646,7 @@ fn capture_leaf_constraints(co: &CObject, node: &mut WebTemplateNode) {
         node.numeric_ranges
             .extend(ranges.map(|range| (datum.to_owned(), range)));
     }
-    // An input carries the one range of a date or a time.
-    let ranges = times(co).ranges;
-    if node.rm_type == "DV_DURATION" || ranges.len() > 1 {
-        node.time_ranges = ranges;
-    }
+    node.times = limits::beside_inputs(times(co), &node.rm_type);
     if node.rm_type == "DV_CODED_TEXT" {
         node.string_constraint = coded_value_constraint(co);
     }
