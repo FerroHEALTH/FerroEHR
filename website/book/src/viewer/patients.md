@@ -260,9 +260,9 @@ first, so they are in sight when the record opens:
   medication item (`at0070`), the directions (`at0009`) and the route
   (`at0091`).
 - **Allergies and intolerances:**
-  `openEHR-EHR-EVALUATION.adverse_reaction_risk.v1`, the substance
-  (`at0002`), the manifestation of a reaction (`at0011`) and the status
-  (`at0063`).
+  `openEHR-EHR-EVALUATION.adverse_reaction_risk` in version 1 or 2, the
+  substance (`at0002`), the manifestation of a reaction and the status
+  (`at0063`, and `at0130` of version 2).
 
 A problem's onset reads "Since" with its day, month or year. A list the CDR
 refuses shows its status beside the others. **All** beside the recent
