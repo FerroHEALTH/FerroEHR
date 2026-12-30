@@ -63,6 +63,7 @@ mod interval;
 mod leaf;
 mod path;
 mod redefine;
+pub mod references;
 mod slot;
 
 use std::collections::BTreeMap;
@@ -301,6 +302,14 @@ pub enum WriteError {
         path: String,
         /// How many nodes the path matched.
         found: usize,
+    },
+    /// The internal references copy more nodes than one definition may hold.
+    #[error("the internal references of {archetype_id} copy more than {limit} nodes")]
+    TooManyCopies {
+        /// The archetype whose reference goes over the limit.
+        archetype_id: String,
+        /// The most nodes that may be copied.
+        limit: usize,
     },
     /// A slot fill names a node that is not an `ARCHETYPE_SLOT`.
     #[error("{path:?} in {archetype_id} is not an archetype slot")]

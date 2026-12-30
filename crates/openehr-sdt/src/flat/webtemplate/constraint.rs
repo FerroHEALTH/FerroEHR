@@ -149,14 +149,35 @@ pub(crate) struct WebTemplateSharedId {
     pub(crate) occurrences: (i32, i32),
     /// Whether more than one object stands at the path.
     pub(crate) several: bool,
-    /// Whether they are the alternatives of an attribute of one value, which its other
-    /// constraints count.
-    alternative: bool,
+    /// How they stand in their attribute.
+    pub(crate) place: Place,
     /// Whether another object of the container has their id, at this path or under
     /// another name.
     beside: bool,
     /// The name the template fixes for them.
     pub(crate) name: Option<FixedName>,
+}
+
+/// How an object stands in its attribute.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Place {
+    /// Among the nodes of a container.
+    Container,
+    /// As the one object of an attribute of one value, or in a container that states no
+    /// cardinality. The other constraints of the attribute count it.
+    Single,
+    /// As one of several objects of an attribute of one value: "alternatives in the case
+    /// of singular attributes" (AOM 1.4 `c_attribute.adoc`, `children`). None of them has
+    /// to be there.
+    Alternative,
+}
+
+/// Takes the lower limit of `slots`, which stand among the alternatives of an attribute of
+/// one value ([`Place::Alternative`]): none of them has to be filled.
+pub(super) fn alternatives(slots: &mut [WebTemplateArchetypeSlot]) {
+    for slot in slots {
+        slot.min = 0;
+    }
 }
 
 /// The terminology id of an archetype's own terms, as in `[local::at0001]` (ADL 1.4
@@ -177,9 +198,7 @@ pub(super) struct ContainedObject {
     pub(super) id: String,
     pub(super) path: String,
     pub(super) occurrences: (i32, i32),
-    /// Whether the attribute holds one value, so that its objects are alternatives
-    /// (AOM 1.4 `c_attribute.adoc`, `children`).
-    pub(super) alternative: bool,
+    pub(super) place: Place,
     pub(super) name: Option<FixedName>,
 }
 
@@ -196,7 +215,7 @@ pub(super) fn shared_ids(
             id,
             path,
             occurrences,
-            alternative,
+            place,
             name,
         } = object;
         if let Some(held) = out.iter_mut().find(|held| held.path == path) {
@@ -207,7 +226,7 @@ pub(super) fn shared_ids(
                 own.1.saturating_add(other.1)
             };
             held.occurrences = (least(own.0, other.0), most);
-            held.several = !alternative;
+            held.several = place == Place::Container;
         } else {
             let beside = ids.iter().filter(|other| **other == id).count() > 1;
             out.push(WebTemplateSharedId {
@@ -215,7 +234,7 @@ pub(super) fn shared_ids(
                 path,
                 occurrences,
                 several: false,
-                alternative,
+                place,
                 beside,
                 name,
             });
@@ -244,7 +263,7 @@ impl WebTemplateSharedId {
     /// their id as well.
     fn beside_slot(&self, closed: &WebTemplateClosedAttribute) -> bool {
         let below = self.path.strip_prefix(closed.path.as_str());
-        !self.alternative
+        self.place == Place::Container
             && below.is_some_and(|step| step.starts_with('['))
             && closed.slot_takes(&self.id)
     }
@@ -351,8 +370,9 @@ impl WebTemplateClosedAttribute {
 }
 
 /// Keeps of `objects` those that share their id in their container with another
-/// object or an open slot of `closed`, and one that has the path of several in
-/// another container, whose bounds then hold for both.
+/// object or an open slot of `closed`, one that has the path of several in another
+/// container, whose bounds then hold for both, and an alternative with a lower limit, which
+/// does not hold for it.
 pub(super) fn keep_shared(
     objects: &mut Vec<WebTemplateSharedId>,
     closed: &[WebTemplateClosedAttribute],
@@ -364,6 +384,7 @@ pub(super) fn keep_shared(
         .collect();
     objects.retain(|object| {
         object.beside
+            || (object.place == Place::Alternative && object.occurrences.0 > 0)
             || several.contains(&object.path)
             || closed.iter().any(|closed| object.beside_slot(closed))
     });

@@ -47,9 +47,9 @@ use openehr_lang::v1_1::beom::core::operator_kind::OperatorKind;
 use super::binding_v2_4::{bound_codes, split_operational, term_bindings_of};
 use super::cardinality_v2_4::{all_cardinalities, cardinalities};
 use super::constraint::{
-    self, ContainedObject, FixedName, SlotAssertion, SlotSemantics, WebTemplateArchetypeSlot,
-    WebTemplateClosedAttribute, WebTemplateExistence, WebTemplateSharedId,
-    WebTemplateStructuralStub,
+    self, ContainedObject, FixedName, Place, SlotAssertion, SlotSemantics,
+    WebTemplateArchetypeSlot, WebTemplateClosedAttribute, WebTemplateExistence,
+    WebTemplateSharedId, WebTemplateStructuralStub,
 };
 use super::facts::WebTemplateNodeFacts;
 use super::implicit;
@@ -1273,9 +1273,12 @@ fn closed_attributes(
         {
             continue;
         }
-        let (allowed, slots) = admissible_children(attr, object_rm_type(co), overlay_parents);
+        let (allowed, mut slots) = admissible_children(attr, object_rm_type(co), overlay_parents);
         if allowed.is_empty() && slots.is_empty() {
             continue; // Open attribute (no node-id alternatives, no slot).
+        }
+        if holds_one_of_several(attr, object_rm_type(co)) {
+            constraint::alternatives(&mut slots);
         }
         let (allowed_ids, allowed_rm_types) = allowed.into_iter().unzip();
         out.push(WebTemplateClosedAttribute {
@@ -1286,6 +1289,16 @@ fn closed_attributes(
         });
     }
     out
+}
+
+/// Whether `attribute` of the class `rm_type` holds one value in the RM and has several
+/// objects, its alternatives (AOM 2 `c_attribute.adoc`, `children`). A container without
+/// a stated cardinality holds more than one.
+fn holds_one_of_several(attribute: &CAttribute, rm_type: &str) -> bool {
+    let class = rm_type.split('<').next().unwrap_or(rm_type);
+    let own = openehr_rm::v1_2::model::attribute(class, &attribute.rm_attribute_name);
+    own.is_some_and(|own| own.container == openehr_rm::v1_2::model::Container::None)
+        && attribute.children.iter().flatten().nth(1).is_some()
 }
 
 /// The objects of each container of `co`, the constraint of `node`, and the alternatives
@@ -1315,7 +1328,13 @@ fn shared_ids(
             id,
             path,
             occurrences: (least.unwrap_or(0).max(0), most),
-            alternative: !attribute.is_multiple,
+            place: if attribute.is_multiple {
+                Place::Container
+            } else if holds_one_of_several(attribute, &node.rm_type) {
+                Place::Alternative
+            } else {
+                Place::Single
+            },
             name: name.map(|text| FixedName { text, code: None }),
         }
     };

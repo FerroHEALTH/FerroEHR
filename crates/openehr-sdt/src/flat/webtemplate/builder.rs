@@ -28,11 +28,13 @@ use openehr_its::opt14::types::{
     Constraintbindingset, ExprItem, Intervalofinteger, OperationalTemplate, OperatorKind,
     TermBindingItem, Termbindingset, ValidityKindAom14,
 };
+use openehr_its::opt14_writer::references::inline_internal_references;
 
 use super::constraint::{
-    self, ContainedObject, FixedName, SlotAssertion, SlotSemantics, WebTemplateArchetypeSlot,
-    WebTemplateClosedAttribute, WebTemplateCodeList, WebTemplateConstraintBinding,
-    WebTemplateExistence, WebTemplateSharedId, WebTemplateStructuralStub,
+    self, ContainedObject, FixedName, Place, SlotAssertion, SlotSemantics,
+    WebTemplateArchetypeSlot, WebTemplateClosedAttribute, WebTemplateCodeList,
+    WebTemplateConstraintBinding, WebTemplateExistence, WebTemplateSharedId,
+    WebTemplateStructuralStub,
 };
 use super::existence::{existence_constraints, prohibited_attributes};
 use super::implicit::{self, attribute_existence};
@@ -267,7 +269,9 @@ pub fn build_web_template(
         default_language,
     };
 
-    let root_co = CObject::CArchetypeRoot(opt.definition.clone());
+    let mut definition = opt.definition.clone();
+    inline_internal_references(&mut definition)?;
+    let root_co = CObject::CArchetypeRoot(definition);
     let no_inline = HashMap::new();
     let outer = Scope {
         archetype_id: opt.definition.archetype_id.value.as_str(),
@@ -852,7 +856,13 @@ fn shared_ids(
             id,
             path,
             occurrences: (least.unwrap_or(0).max(0), most),
-            alternative: is_single(attribute),
+            place: if !is_single(attribute) {
+                Place::Container
+            } else if holds_one_of_several(attribute) {
+                Place::Alternative
+            } else {
+                Place::Single
+            },
             name: name.map(|text| FixedName {
                 text,
                 code: coded.map(|coded| coded.code),
@@ -874,9 +884,14 @@ fn shared_ids(
         .collect()
 }
 
+/// Whether `attribute` holds one value and has several objects, its alternatives (AOM 1.4
+/// `c_attribute.adoc`, `children`).
+fn holds_one_of_several(attribute: &openehr_its::opt14::types::CAttribute) -> bool {
+    is_single(attribute) && inputs::attribute_children(attribute).len() > 1
+}
+
 /// The closure record for one constraint attribute, or [`None`] when it stays
-/// open: the predicate-matched `name`, an unresolved reference, or no
-/// node-id alternative and no slot.
+/// open: the predicate-matched `name`, or no node-id alternative and no slot.
 fn closed_attribute(
     attr: &openehr_its::opt14::types::CAttribute,
     node_path: &str,
@@ -885,17 +900,12 @@ fn closed_attribute(
     if attr_name == "name" {
         return None;
     }
-    if inputs::attribute_children(attr).iter().any(|c| {
-        matches!(
-            c,
-            CObject::ArchetypeInternalRef(_) | CObject::ConstraintRef(_)
-        )
-    }) {
-        return None;
-    }
-    let (allowed, slots) = admissible_children(attr);
+    let (allowed, mut slots) = admissible_children(attr);
     if allowed.is_empty() && slots.is_empty() {
         return None;
+    }
+    if holds_one_of_several(attr) {
+        constraint::alternatives(&mut slots);
     }
     let (allowed_ids, allowed_rm_types) = allowed.into_iter().unzip();
     Some(WebTemplateClosedAttribute {
@@ -952,14 +962,9 @@ fn structural_stubs(
             continue;
         }
         for child in inputs::attribute_children(attr) {
-            // An unresolved slot / reference gives no concrete identity to stamp;
+            // An unresolved slot or set of codes gives no concrete identity to stamp;
             // leave the attribute to the spec-legal "Any" placeholder.
-            if matches!(
-                child,
-                CObject::ArchetypeSlot(_)
-                    | CObject::ConstraintRef(_)
-                    | CObject::ArchetypeInternalRef(_)
-            ) {
+            if matches!(child, CObject::ArchetypeSlot(_) | CObject::ConstraintRef(_)) {
                 continue;
             }
             let node_id = object_archetype_node_id(child);
