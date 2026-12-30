@@ -1,0 +1,1 @@
+- A template that gives several alternatives for an attribute of one value, each of them required, such as two elements for the item of an `ITEM_SINGLE`, takes a record with one of them. Before, each such record was refused with `422`, because the other alternative counted as missing.

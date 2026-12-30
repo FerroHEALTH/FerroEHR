@@ -15,7 +15,7 @@ use openehr_rm::v1_2::paths::PathSegment;
 use super::compiled::Selector;
 use crate::flat::instance::{Instance, at};
 use crate::flat::rmpath;
-use crate::flat::webtemplate::constraint::{OWN_TERMS, WebTemplateClosedAttribute};
+use crate::flat::webtemplate::constraint::{OWN_TERMS, Place, WebTemplateClosedAttribute};
 use crate::flat::webtemplate::model::WebTemplateNode;
 
 /// The objects of one container at one path relative to the Web Template node.
@@ -24,6 +24,7 @@ pub(super) struct Shared {
     bounds: (i32, i32),
     /// Whether they are several.
     several: bool,
+    place: Place,
     /// The term of the archetype itself the template names them by.
     code: Option<String>,
 }
@@ -39,6 +40,7 @@ pub(super) fn shared(node: &WebTemplateNode) -> Vec<Shared> {
             path: relative(&object.path),
             bounds: object.occurrences,
             several: object.several,
+            place: object.place,
             code: object.name.as_ref().and_then(|name| name.code.clone()),
         })
         .collect()
@@ -174,21 +176,24 @@ impl Siblings<'_> {
     }
 
     /// The least and most nodes a container holds of the objects at `path`; `None`
-    /// when no container has several there.
+    /// when no container has several there and none of them is an alternative. No
+    /// alternative has to be there: `existence` says whether one of them has.
     ///
     /// Two events folded away under one path leave a container each, which no path
     /// tells apart, so the loosest bounds hold.
     pub(super) fn bounds(&self, path: &[PathSegment]) -> Option<(i32, i32)> {
         let here = || self.shared.iter().filter(|object| object.path == path);
-        if !here().any(|object| object.several) {
+        let alternative = here().any(|object| object.place == Place::Alternative);
+        if !alternative && !here().any(|object| object.several) {
             return None;
         }
-        here()
-            .map(|object| object.bounds)
-            .reduce(|(least, most), (other_least, other_most)| {
+        let (least, most) = here().map(|object| object.bounds).reduce(
+            |(least, most), (other_least, other_most)| {
                 let unlimited = most == -1 || other_most == -1;
                 let most = if unlimited { -1 } else { most.max(other_most) };
                 (least.min(other_least), most)
-            })
+            },
+        )?;
+        Some((if alternative { 0 } else { least }, most))
     }
 }
