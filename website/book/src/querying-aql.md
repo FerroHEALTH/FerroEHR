@@ -416,6 +416,22 @@ The id must exist: a **malformed** id is a **400**, and a well-formed id that
 matches **no EHR** is an honest **404 Not Found** rather than an empty result
 set, so a typo cannot masquerade as "no data".
 
+### What your scopes leave out
+
+A caller with SMART scopes needs an `aql-` scope to run a query and a `composition-`
+scope with read permission for the templates it reads.
+
+- **A query that reads what your scopes do not cover answers `403`** and names the scope
+  that is missing.
+- **A `200` holds the compositions of the templates you may read, and nothing in it says
+  that others were left out.** No rows, or a `COUNT` of 0, means: none that you may read.
+  Never show it as "no documents". To know what you miss, compare the `composition-`
+  scopes you were granted, the `scope` of the token response, with the templates your
+  application needs.
+
+Which query needs which scope is on [SMART App
+Launch](smart-app-launch.md#what-a-query-returns).
+
 ## The result set
 
 A query returns a `RESULT_SET`: a description of the columns and an array of row
@@ -853,7 +869,8 @@ is a party row together with a clinical row of an EHR that party is the subject
 of, so a party with no EHR, and an EHR whose subject has no party, answer no
 row. FerroEHR runs the query as three statements, each on one database
 credential: the party half, the EHRs whose subject names those parties, and
-the clinical half scoped to those EHRs. It
+the clinical half scoped to those EHRs. With SMART scopes the join needs `composition-*` with
+read permission, since it reads the subject of the `EHR_STATUS`. It
 then joins, orders and pages the rows. The rules that follow:
 
 - each column, each `WHERE` condition joined by `AND`, and each `ORDER BY` key

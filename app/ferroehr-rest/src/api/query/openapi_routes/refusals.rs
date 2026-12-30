@@ -27,6 +27,32 @@
 )]
 pub(super) struct SpecProfileConflict;
 
+/// A query that reads what the caller's scopes do not cover.
+#[derive(utoipa::IntoResponses)]
+#[response(
+    status = 403,
+    description = "The query reads what the caller's scopes \
+                  do not cover. A query of a patient's record needs a \
+                  `composition-` scope with read \
+                  permission beside its `aql-` scope, for \
+                  the template it asks for when it names \
+                  one. A query of the EHR's own data \
+                  (`EHR` alone, `EHR_STATUS`, `FOLDER`, \
+                  `EHR_ACCESS`), one with a path below \
+                  `ehr_status` of an `EHR`, and one that \
+                  joins a party to its EHR need it over \
+                  every template. The scopes and the query \
+                  with its parameters alone decide it, \
+                  before the record is read, so it tells \
+                  nothing of the record. SMART on openEHR \
+                  is silent on how a scope bounds a query \
+                  (master08 §Resource Scopes): our own \
+                  design. Or the access evaluator refuses \
+                  the caller, naming its `refused-*` code, \
+                  or the role or `aql-` scope layer does."
+)]
+pub(super) struct QueryRefused;
+
 /// A query stopped by the configured execution budget.
 #[derive(utoipa::IntoResponses)]
 #[response(

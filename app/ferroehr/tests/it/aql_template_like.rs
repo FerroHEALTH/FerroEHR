@@ -43,7 +43,7 @@ fn fixture_as(relative: &str, template_id: &str) -> String {
 }
 
 /// Uploads the `minimal_event` OPT as `template_id`.
-async fn upload(svc: &FerroEhrService, template_id: &str) {
+pub(crate) async fn upload(svc: &FerroEhrService, template_id: &str) {
     svc.template_adl14_upload(&fixture_as("templates/minimal_event.opt", template_id))
         .await
         .unwrap_or_else(|e| panic!("upload {template_id}: {e:?}"));
@@ -51,7 +51,7 @@ async fn upload(svc: &FerroEhrService, template_id: &str) {
 
 /// Commits the `minimal_event` composition of `template_id` into `ehr`,
 /// returning its `OBJECT_VERSION_ID`.
-async fn commit(svc: &FerroEhrService, ehr: &str, template_id: &str) -> String {
+pub(crate) async fn commit(svc: &FerroEhrService, ehr: &str, template_id: &str) -> String {
     let body: Value = serde_json::from_str(&fixture_as(
         "fixtures/composition/minimal_event.v1.json",
         template_id,

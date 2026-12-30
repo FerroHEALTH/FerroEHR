@@ -28,6 +28,7 @@ mod read;
 pub mod redact;
 pub mod sql;
 pub mod terminology;
+pub mod unread;
 mod version_path;
 
 use std::collections::BTreeSet;
