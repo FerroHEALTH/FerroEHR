@@ -30,7 +30,10 @@ use crate::flat::identity::{recorded_archetype_id, stamp_archetype_details};
 use crate::flat::instance::matches;
 use crate::flat::typed::{self, Build, Obj};
 use crate::flat::uid::deterministic_uuid;
-use crate::flat::webtemplate::constraint::WebTemplateStructuralStub;
+use crate::flat::validation::leaf::{allowed_duration_fields, matches_pattern};
+use crate::flat::validation::order::{in_range, mean_seconds};
+use crate::flat::webtemplate::constraint::{WebTemplateStructuralStub, pattern_body};
+use crate::flat::webtemplate::duration_allowed_fields;
 use crate::flat::webtemplate::model::{
     WebTemplate, WebTemplateInput, WebTemplateInputType, WebTemplateNode, WebTemplateRange,
 };
@@ -1020,20 +1023,10 @@ fn put(out: &mut Map<String, Value>, base: &str, suffix: &str, value: Value) {
 /// A deterministic text value: the first enumerated value (a non-open string
 /// list), else the node's rubric name, else a generic placeholder.
 fn example_text(node: &WebTemplateNode) -> String {
-    if let Some(input) = first_input(node)
-        && input.input_type == WebTemplateInputType::Text
-        && input.list_open != Some(true)
-        && let Some(cv) = input.list.first()
-    {
-        return cv.value.clone();
-    }
-    // Honour a C_STRING value pattern when one constrains the free text
-    // (AOM 1.4 `C_STRING.valid_value`).
-    if let Some(value) = first_input(node)
-        .and_then(|i| i.validation.as_ref())
-        .and_then(|v| v.pattern.as_deref())
-        .and_then(example_for_pattern)
-    {
+    let constrained = first_input(node)
+        .filter(|input| input.input_type == WebTemplateInputType::Text)
+        .and_then(constrained_string_example);
+    if let Some(value) = constrained {
         return value;
     }
     node.name
@@ -1052,10 +1045,7 @@ fn example_for_pattern(pattern: &str) -> Option<String> {
     const META: &[char] = &[
         '.', '^', '$', '*', '+', '?', '(', ')', '[', ']', '{', '}', '|', '\\',
     ];
-    let body = pattern
-        .strip_prefix('/')
-        .and_then(|p| p.strip_suffix('/'))
-        .unwrap_or(pattern);
+    let body = pattern_body(pattern);
     // A metacharacter escaped with a backslash stands for itself: `a\.b` names `a.b`.
     let mut literal = String::with_capacity(body.len());
     let mut chars = body.chars();
@@ -1070,7 +1060,7 @@ fn example_for_pattern(pattern: &str) -> Option<String> {
         return None;
     }
     // A literal pattern matches its own text; confirm before committing to it.
-    pattern_matches(body, &literal).then_some(literal)
+    matches_pattern(body, &literal).then_some(literal)
 }
 
 /// A deterministic value satisfying a leaf sub-attribute's `C_STRING` constraint
@@ -1082,34 +1072,23 @@ fn example_for_pattern(pattern: &str) -> Option<String> {
 /// where `.` matches the literal dot) — a conforming instance even when the
 /// pattern carries regex metacharacters that [`example_for_pattern`] declines.
 fn constrained_string_example(input: &WebTemplateInput) -> Option<String> {
-    if input.list_open != Some(true)
-        && let Some(cv) = input.list.first()
-    {
+    let pattern = input
+        .validation
+        .as_ref()
+        .and_then(|held| held.pattern.as_deref());
+    // An open list with no pattern asks for nothing.
+    let listed = input
+        .list
+        .iter()
+        .filter(|_| input.list_open != Some(true) || pattern.is_some())
+        .find(|cv| pattern.is_none_or(|p| matches_pattern(p, &cv.value)));
+    if let Some(cv) = listed {
         return Some(cv.value.clone());
     }
-    let pattern = input.validation.as_ref()?.pattern.as_deref()?;
-    example_for_pattern(pattern).or_else(|| {
-        let body = pattern
-            .strip_prefix('/')
-            .and_then(|p| p.strip_suffix('/'))
-            .unwrap_or(pattern);
-        (!body.is_empty() && pattern_matches(pattern, body)).then(|| body.to_owned())
+    example_for_pattern(pattern?).or_else(|| {
+        let body = pattern_body(pattern?);
+        (!body.is_empty() && matches_pattern(body, body)).then(|| body.to_owned())
     })
-}
-
-/// Whether `value` satisfies an ADL `C_STRING` regex `pattern` (`/`-delimited,
-/// anchored full-match — mirroring the leaf validator's `matches_pattern`). An
-/// uninterpretable pattern is treated as matching (it cannot be evaluated, so it
-/// does not over-constrain the example).
-fn pattern_matches(pattern: &str, value: &str) -> bool {
-    let body = pattern
-        .strip_prefix('/')
-        .and_then(|p| p.strip_suffix('/'))
-        .unwrap_or(pattern);
-    match regex::Regex::new(&format!("^(?:{body})$")) {
-        Ok(re) => re.is_match(value),
-        Err(_) => true,
-    }
 }
 
 /// The C_STRING value pattern constraining a leaf, if any.
@@ -1133,7 +1112,7 @@ fn ehr_uri_example(node: &WebTemplateNode) -> String {
     let Some(pattern) = value_pattern(node) else {
         return EHR_URI_DEFAULT.to_owned();
     };
-    if pattern_matches(pattern, EHR_URI_DEFAULT) {
+    if matches_pattern(pattern, EHR_URI_DEFAULT) {
         return EHR_URI_DEFAULT.to_owned();
     }
     // A literal pattern instance that is itself an `ehr:` URI satisfies both.
@@ -1154,12 +1133,25 @@ fn is_unsatisfiable_leaf(node: &WebTemplateNode) -> bool {
     if rm != "DV_EHR_URI" {
         return false;
     }
-    value_pattern(node).is_some_and(|p| !pattern_matches(p, &ehr_uri_example(node)))
+    value_pattern(node).is_some_and(|p| !matches_pattern(p, &ehr_uri_example(node)))
 }
 
 fn emit_coded_text(node: &WebTemplateNode, base: &str, out: &mut Map<String, Value>) {
     let input = input_with_suffix(node, "code").or_else(|| first_input(node));
     let (code, value, terminology) = coded_example(input);
+    // A template that lists the texts too: the code whose text is in the list, where there is one.
+    let texts = node.string_constraint.as_deref();
+    let both = input.zip(texts).and_then(|(codes, texts)| {
+        let listed = |label: &String| texts.list.iter().any(|text| text.value == *label);
+        codes
+            .list
+            .iter()
+            .find_map(|cv| Some((cv.value.clone(), cv.label.clone().filter(listed)?)))
+    });
+    let (code, value) = both.unwrap_or_else(|| {
+        let text = texts.and_then(constrained_string_example);
+        (code, text.unwrap_or(value))
+    });
     put(out, base, "code", json!(code));
     put(out, base, "value", json!(value));
     put(out, base, "terminology", json!(terminology));
@@ -1199,11 +1191,42 @@ fn coded_example(input: Option<&WebTemplateInput>) -> (String, String, String) {
     }
 }
 
+/// Whether the pattern of `input`, if it has one, takes `text`.
+fn takes_text(input: &WebTemplateInput, text: &str) -> bool {
+    let validation = input.validation.as_ref();
+    let pattern = validation.and_then(|held| held.pattern.as_deref());
+    pattern.is_none_or(|pattern| matches_pattern(pattern, text))
+}
+
+/// Units that the pattern of `input` takes: the first of openEHR's table of units that does,
+/// else a text that does.
+fn unit_for_pattern(input: &WebTemplateInput) -> Option<String> {
+    input.validation.as_ref()?.pattern.as_ref()?;
+    let table = openehr_term::bundle::openehr().property_units();
+    let of_table = table.units.iter().filter_map(|unit| unit.ucum.as_deref());
+    of_table
+        .chain(input.list.iter().map(|listed| listed.value.as_str()))
+        .find(|unit| takes_text(input, unit))
+        .map(str::to_owned)
+        .or_else(|| constrained_string_example(input))
+}
+
+/// The range a leaf's number `attr` has to be in: that of its input, else the first of several.
+fn number_range<'a>(node: &'a WebTemplateNode, attr: &str) -> Option<&'a WebTemplateRange> {
+    let input = input_with_suffix(node, attr).or_else(|| first_input(node));
+    input.and_then(input_range).or_else(|| {
+        let mut ranges = node.numeric_ranges.iter();
+        ranges.find_map(|(of, range)| (of == attr).then_some(range))
+    })
+}
+
 fn emit_quantity(node: &WebTemplateNode, base: &str, out: &mut Map<String, Value>) {
     let unit_input = input_with_suffix(node, "unit");
     let unit = unit_input
         .and_then(|i| i.list.first())
         .map(|cv| cv.value.clone())
+        .filter(|unit| unit_input.is_none_or(|input| takes_text(input, unit)))
+        .or_else(|| unit_input.and_then(unit_for_pattern))
         .or_else(|| {
             // No enumerated C_QUANTITY_ITEM unit list: if the constraint fixes a
             // measurement `property`, emit a valid unit for it (the primary/base
@@ -1221,14 +1244,12 @@ fn emit_quantity(node: &WebTemplateNode, base: &str, out: &mut Map<String, Value
         })
         .unwrap_or_else(|| "1".to_owned());
     // Prefer the magnitude input's own range, else the range scoped to the unit.
-    let range = input_with_suffix(node, "magnitude")
-        .and_then(input_range)
-        .or_else(|| {
-            unit_input
-                .and_then(|i| i.list.first())
-                .and_then(|cv| cv.validation.as_ref())
-                .and_then(|v| v.range.as_ref())
-        });
+    let range = number_range(node, "magnitude").or_else(|| {
+        unit_input
+            .and_then(|i| i.list.first())
+            .and_then(|cv| cv.validation.as_ref())
+            .and_then(|v| v.range.as_ref())
+    });
     put(out, base, "magnitude", json!(pick_decimal(range)));
     put(out, base, "units", json!(unit));
 }
@@ -1257,11 +1278,11 @@ fn emit_proportion(node: &WebTemplateNode, base: &str, out: &mut Map<String, Val
     let integral = matches!(type_code, 3 | 4)
         || num_input.is_some_and(|i| i.input_type == WebTemplateInputType::Integer)
         || den_input.is_some_and(|i| i.input_type == WebTemplateInputType::Integer);
-    let numerator = pick_proportion_part(num_input.and_then(input_range), integral, false);
+    let numerator = pick_proportion_part(number_range(node, "numerator"), integral, false);
     let denominator = match type_code {
         1 => 1.0,   // Unitary_validity: denominator = 1
         2 => 100.0, // Percent_validity: denominator = 100
-        _ => pick_proportion_part(den_input.and_then(input_range), integral, true),
+        _ => pick_proportion_part(number_range(node, "denominator"), integral, true),
     };
     put(out, base, "numerator", json!(numerator));
     put(out, base, "denominator", json!(denominator));
@@ -1279,38 +1300,11 @@ fn pick_proportion_part(range: Option<&WebTemplateRange>, integral: bool, avoid_
         return v;
     }
     for cand in [v.round(), v.floor(), v.ceil()] {
-        if in_decimal_range(cand, range) && !(avoid_zero && cand == 0.0) {
+        if range.is_none_or(|range| in_range(cand, range)) && !(avoid_zero && cand == 0.0) {
             return cand;
         }
     }
     v
-}
-
-/// Whether `v` satisfies a `WebTemplateRange` (honouring `minOp`/`maxOp`; missing
-/// bounds are unbounded) — mirrors the leaf validator's `in_range`.
-fn in_decimal_range(v: f64, range: Option<&WebTemplateRange>) -> bool {
-    let Some(r) = range else { return true };
-    if let Some(min) = r.min.as_ref().and_then(Value::as_f64) {
-        let ok = if r.min_op.as_deref() == Some(">") {
-            v > min
-        } else {
-            v >= min
-        };
-        if !ok {
-            return false;
-        }
-    }
-    if let Some(max) = r.max.as_ref().and_then(Value::as_f64) {
-        let ok = if r.max_op.as_deref() == Some("<") {
-            v < max
-        } else {
-            v <= max
-        };
-        if !ok {
-            return false;
-        }
-    }
-    true
 }
 
 fn emit_ordinal(node: &WebTemplateNode, base: &str, out: &mut Map<String, Value>, scale: bool) {
@@ -1346,42 +1340,31 @@ fn emit_ordinal(node: &WebTemplateNode, base: &str, out: &mut Map<String, Value>
 /// the validator) and the ISO duration range: the range minimum when one is
 /// declared, else one unit of the first allowed field, else `PT1H`.
 fn example_duration(node: &WebTemplateNode) -> String {
-    // ISO-8601 duration fields, coarsest → finest, with the RM's nominal field
-    // lengths in seconds (matching the leaf validator's `duration_seconds`, so a
-    // picked value agrees with the range check byte-for-byte): year = 365.25 d,
-    // month = 30.4375 d (RM data_types §DV_DURATION magnitude semantics).
-    const ISO: &[(&str, bool, char, f64)] = &[
-        ("year", false, 'Y', 31_557_600.0),
-        ("month", false, 'M', 2_629_800.0),
-        ("week", false, 'W', 604_800.0),
-        ("day", false, 'D', 86_400.0),
-        ("hour", true, 'H', 3_600.0),
-        ("minute", true, 'M', 60.0),
-        ("second", true, 'S', 1.0),
+    // The fields a duration may have, coarsest to finest.
+    const ISO: &[(&str, bool, char)] = &[
+        ("year", false, 'Y'),
+        ("month", false, 'M'),
+        ("week", false, 'W'),
+        ("day", false, 'D'),
+        ("hour", true, 'H'),
+        ("minute", true, 'M'),
+        ("second", true, 'S'),
     ];
-    let allowed: Vec<&str> = node
-        .inputs
-        .iter()
-        .filter_map(|i| i.suffix.as_deref())
-        .collect();
-    // The fields the C_DURATION pattern permits (all when the node lists none or
-    // the full seven), coarsest → finest.
-    let usable: Vec<&(&str, bool, char, f64)> = ISO
-        .iter()
-        .filter(|f| allowed.is_empty() || allowed.len() >= 7 || allowed.contains(&f.0))
-        .collect();
+    let first = node.times.first();
+    let allowed = match first.and_then(|times| times.pattern.as_deref()) {
+        Some(pattern) => duration_allowed_fields(Some(pattern)),
+        None => allowed_duration_fields(node),
+    };
+    let usable: Vec<&(&str, bool, char)> = ISO.iter().filter(|f| allowed.contains(&f.0)).collect();
     // A whole count `n` of `field` (kept as f64 to avoid a lossy float→int cast;
     // printed with no fractional digits).
-    let fmt = |field: &(&str, bool, char, f64), n: f64| -> String {
-        let (_, is_time, letter, _) = *field;
-        if is_time {
-            format!("PT{n:.0}{letter}")
-        } else {
-            format!("P{n:.0}{letter}")
-        }
+    let fmt = |(_, is_time, letter): &(&str, bool, char), n: f64| -> String {
+        let sign = if n < 0.0 { "-" } else { "" };
+        let time = if *is_time { "T" } else { "" };
+        format!("{sign}P{time}{:.0}{letter}", n.abs())
     };
     // Unconstrained: one unit of the coarsest usable field (the historic default).
-    let Some(range) = node.duration_range.as_ref() else {
+    let Some(range) = first.and_then(|times| times.ranges.first()) else {
         return usable
             .first()
             .map_or_else(|| EXAMPLE_DURATION.to_owned(), |field| fmt(field, 1.0));
@@ -1389,28 +1372,27 @@ fn example_duration(node: &WebTemplateNode) -> String {
     // Ranged: express a whole count of the FINEST usable field (maximal
     // granularity) inside [min, max] honouring the AOM interval inclusivity
     // (`minOp`/`maxOp` `>`/`<` = excluded bound; BASE foundation_types Interval).
-    let field = usable
-        .last()
-        .copied()
-        .unwrap_or(&("hour", true, 'H', 3_600.0));
-    let unit = field.3;
-    let min_secs = range.min.as_ref().and_then(Value::as_str).map(iso_seconds);
-    let max_secs = range.max.as_ref().and_then(Value::as_str).map(iso_seconds);
+    let field = usable.last().copied().unwrap_or(&("hour", true, 'H'));
+    let unit = mean_seconds(&fmt(field, 1.0)).unwrap_or(1.0);
+    let seconds = |bound: &Option<Value>| bound.as_ref()?.as_str().and_then(mean_seconds);
+    let min_secs = seconds(&range.min);
+    let max_secs = seconds(&range.max);
     let min_excl = range.min_op.as_deref() == Some(">");
     let max_excl = range.max_op.as_deref() == Some("<");
     // The whole-count bounds (in field units) satisfying the second bounds,
     // kept in f64 to avoid a lossy float→int cast.
-    let n_lo = match min_secs {
-        Some(m) if min_excl => (m / unit).floor() + 1.0,
-        Some(m) => (m / unit).ceil(),
-        None => 0.0,
-    }
-    .max(0.0);
     let n_hi = match max_secs {
         Some(m) if max_excl => (m / unit).ceil() - 1.0,
         Some(m) => (m / unit).floor(),
         None => f64::INFINITY,
     };
+    let n_lo = match min_secs {
+        Some(m) if min_excl => (m / unit).floor() + 1.0,
+        Some(m) => (m / unit).ceil(),
+        None => f64::NEG_INFINITY,
+    };
+    // A negative length only where the range holds no other.
+    let n_lo = if n_hi < 0.0 { n_lo } else { n_lo.max(0.0) };
     if n_lo > n_hi {
         // Contradictory bounds for this field — no in-range whole count exists.
         // Best effort: the literal minimum bound (or one unit).
@@ -1422,61 +1404,13 @@ fn example_duration(node: &WebTemplateNode) -> String {
     }
     // Target: the midpoint when bounded above, else just above the minimum.
     let target = match max_secs {
-        Some(mx) => f64::midpoint(min_secs.unwrap_or(0.0), mx),
+        Some(mx) => f64::midpoint(min_secs.unwrap_or(mx.min(0.0)), mx),
         None => min_secs.unwrap_or(0.0) + unit,
     };
     let n = (target / unit).round().max(n_lo).min(n_hi);
     fmt(field, n)
 }
 
-/// Total seconds of an ISO-8601 duration string, using the RM's nominal field
-/// lengths (the same constants the leaf validator's `duration_seconds` uses, so a
-/// picked example duration and the range check agree). A part that does not parse
-/// contributes nothing (the RM-invariant pass owns well-formedness).
-fn iso_seconds(value: &str) -> f64 {
-    let rest = value.strip_prefix('-').unwrap_or(value);
-    let Some(rest) = rest.strip_prefix('P') else {
-        return 0.0;
-    };
-    let (date_part, time_part) = rest.split_once('T').unwrap_or((rest, ""));
-    iso_part_seconds(date_part, false) + iso_part_seconds(time_part, true)
-}
-
-/// Total seconds of one half of an ISO-8601 duration string.
-///
-/// `in_time` selects the time-half reading of the ambiguous `M` designator
-/// (minutes rather than months).
-fn iso_part_seconds(part: &str, in_time: bool) -> f64 {
-    let mut total = 0.0;
-    let mut num = String::new();
-    for ch in part.chars() {
-        if ch.is_ascii_digit() || ch == '.' || ch == ',' {
-            num.push(if ch == ',' { '.' } else { ch });
-            continue;
-        }
-        let n: f64 = num.parse().unwrap_or(0.0);
-        num.clear();
-        total += n * iso_designator_seconds(ch, in_time);
-    }
-    total
-}
-
-/// The RM's nominal length in seconds of one ISO-8601 duration designator.
-fn iso_designator_seconds(designator: char, in_time: bool) -> f64 {
-    match (designator, in_time) {
-        ('Y', false) => 31_557_600.0,
-        ('M', false) => 2_629_800.0,
-        ('W', false) => 604_800.0,
-        ('D', false) => 86_400.0,
-        ('H', true) => 3_600.0,
-        ('M', true) => 60.0,
-        ('S', true) => 1.0,
-        _ => 0.0,
-    }
-}
-
-/// A deterministic boolean example: `false` when the archetype allows only
-/// `false`, else `true`.
 fn example_boolean(node: &WebTemplateNode) -> bool {
     let only_false = first_input(node).is_some_and(|i| {
         i.list.iter().any(|c| c.value == "false") && !i.list.iter().any(|c| c.value == "true")

@@ -69,6 +69,34 @@ How to move a running deployment to a new release, and how long a release is sup
   party of a mapped template: a `PERSON` whose identity details hold no item is
   `complete` now, also over SCIM, unless the template states that `items` has to be
   there (`items existence matches {1..1}` in ADL 2) (#8687).
+- **More constraints on a value are checked.** A value outside them is refused with `422`
+  now, and the refusal names what the template allows. Stored versions stay readable, and a
+  new version of one has to meet the template.
+  - An ADL 1.4 template that lists the units of a quantity as plain text, or gives its
+    magnitude or precision a plain range, had no effect. Most tools write the other form,
+    `C_DV_QUANTITY`, which was checked before (#8776).
+  - A closed list of texts that a template gives for the `value` of a coded text, and in
+    ADL 2 a regular expression on it, had no effect (#8776).
+  - A lower limit that an ADL 1.4 template leaves out of a range of whole numbers, as in
+    `|>0..100|`, was accepted as a value itself (#8777).
+  - A negative duration counted as a positive one in a range. `-P1Y` is refused where the
+    range starts at `P0D`, and `-P3M` is accepted where it starts at `-P1Y`. In ADL 2, the
+    range and the pattern of a duration, and the range of a date or a time, had no effect
+    (#8778).
+  - A date, a time or a duration is refused only where it is certainly outside. `P12M`
+    meets a range that starts at `P1Y`. Between months and days the length of a month is an
+    average, and a difference within its rounding is accepted: `P1461D` meets `<=P4Y`. A
+    date and time counts by its instant, so `2005-05-20T00:30:00+01:00` is the day before in
+    UTC. A partial date is accepted when some day in it lies in the range, and so is a time
+    in another zone than the limit, or with a zone where the limit has none. A part of a
+    second counts: `17:00:00.5` does not meet `<=17:00:00` (#8778).
+  - Where an ADL 1.4 template gives a date, a time or a duration several constraints, a
+    value has to meet one of them, its pattern and its range (#8778).
+  - The precision of a proportion was not held to its range, and a proportion of whole
+    numbers (`is_integral`) took others. A template that sets `is_integral` to false refuses
+    nothing by it (#8779).
+  - [Find the templates and the records](#find-the-values-a-template-no-longer-admits)
+    before the upgrade.
 - **A second node under another name counts.** Where a template allows a node at most once
   and no sibling shares its node id, two of it are refused with `422` whatever their
   names, and the content of each is checked. A second one under another name was stored
@@ -100,6 +128,15 @@ How to move a running deployment to a new release, and how long a release is sup
   Stored versions stay readable, and a new version of one is refused in the same words until
   the name is right. [Find them](#find-the-nodes-under-a-name-the-template-does-not-give)
   before the application does (#8757).
+- **An internal reference in an ADL 1.4 template is read.** A template can point to a node
+  elsewhere in the same archetype in place of repeating it. The server now checks such a
+  node like the one it points to, and refuses a node the template has no place for beside
+  it. Before, that whole attribute was stored unchecked. A template whose reference names
+  no single node, or whose references together copy more than 20,000 nodes, is refused at
+  upload. One that is stored already stays, but a commit under it, a FLAT or STRUCTURED read
+  and its Web Template are answered with `422`; its records stay readable as canonical JSON
+  and XML. Most tools write no such reference.
+  [Look for them](#find-the-templates-with-an-internal-reference) first (#8763).
 - **The viewer of v6.0.0-rc16 takes no `[cdr] timeout` of 30 seconds or more.** An
   earlier viewer had 30 seconds as its own default, so a file may name
   `timeout = "30s"`. Lower it or take the line out, or the viewer does not
@@ -856,6 +893,66 @@ To find these versions, run the query with the class in the place of `EVENT`, fo
 example `OBSERVATION` or `CLUSTER`, and the archetype id in the place of `at0002`.
 The `jq` line stays the same. The name the template gives is the one that came.
 
+### Find the values a template no longer admits
+
+From the release after 6.0.0-rc20 the server checks more constraints on a quantity, a
+proportion, a count, a date, a time, a duration and a coded text. Run these on the clinical
+database before the upgrade. They answer the templates that can hold such a constraint, and
+more than those. An ADL 1.4 template that the first does not name changes nothing for you.
+
+<!-- upgrade-query: adl14-templates -->
+```sql
+SELECT template_id,
+       content ~ 'rm_attribute_name>units<' AS units,
+       content ~ 'rm_attribute_name>(magnitude|precision|is_integral)<' AS numbers,
+       content ~ '"[a-zA-Z0-9:]*C_(DURATION|DATE|TIME|DATE_TIME)"' AS times,
+       content ~ '>DV_CODED_TEXT<' AND content ~ '"[a-zA-Z0-9:]*C_STRING"' AS texts
+FROM clinical.template_store
+WHERE content ~ 'rm_attribute_name>(units|magnitude|precision|is_integral)<'
+   OR content ~ '"[a-zA-Z0-9:]*C_(DURATION|DATE|TIME|DATE_TIME)"'
+   OR (content ~ '>DV_CODED_TEXT<' AND content ~ '"[a-zA-Z0-9:]*C_STRING"')
+ORDER BY template_id;
+```
+
+<!-- upgrade-query: adl2-templates -->
+```sql
+SELECT hrid
+FROM clinical.adl2_artefact
+WHERE adl ~ 'DV_(QUANTITY|PROPORTION|DATE|TIME|DATE_TIME|DURATION)\['
+   OR (adl ~ 'DV_CODED_TEXT\['
+       AND adl ~ '[^/]\mvalue\s+(existence\s+\S+\s*\{[^}]*\}\s+)?(matches|is_in|∈)\s*\{\s*["/^]')
+ORDER BY hrid;
+```
+
+The second query also names archetypes: look at each template that uses one. It does not find
+a constraint that a specialised archetype or a template writes with a path in place of the
+type, as in `/data[id2]/value[id3]/units matches {"kg"}`.
+
+In each template, look for the `ELEMENT` whose value has such a constraint. Take the template
+id and the node id of that `ELEMENT`, and compare what this answers with what the template
+allows:
+
+<!-- upgrade-query: values -->
+```sql
+SELECT e/ehr_id/value, c/uid/value, n/value/magnitude, n/value/units, n/value/precision
+FROM EHR e CONTAINS COMPOSITION c CONTAINS ELEMENT n
+WHERE c/archetype_details/template_id/value = 'your template id'
+  AND n/archetype_node_id = 'at0004'
+ORDER BY c/uid/value
+```
+
+This one is AQL. For another type of value, select these in place of the last three:
+
+| Value | Select |
+|---|---|
+| a date, a time, a duration or a coded text | `n/value/value` |
+| a proportion | `n/value/numerator, n/value/denominator, n/value/precision` |
+| an interval of quantities or counts | `n/value/lower/magnitude, n/value/lower/units, n/value/upper/magnitude, n/value/upper/units` |
+| an interval of dates, times or durations | `n/value/lower/value, n/value/upper/value` |
+
+A record that does not meet the template stays readable. Correct it with the next version of
+the composition.
+
 ### Find the nodes under a name the template does not give
 
 A template can give several nodes of one id a fixed name each, as "Street address" and
@@ -880,6 +977,24 @@ archetype in other words is accepted, and so is an entry that stands in an open 
 An id is unique within one archetype only. Where the template uses several archetypes, name
 the one that holds the node: `CONTAINS CLUSTER a[openEHR-EHR-CLUSTER.example.v1] CONTAINS
 ELEMENT n`.
+
+### Find the templates with an internal reference
+
+From the release after 6.0.0-rc20 the server reads the internal references of an ADL 1.4
+template. Run this on the clinical database before the upgrade. It answers the templates
+that hold one, and no answer means that nothing changes for you:
+
+```sql
+SELECT template_id FROM clinical.template_store WHERE content LIKE '%ARCHETYPE_INTERNAL_REF%';
+```
+
+For each of them, upload the template to an installation of the new release, a test
+installation for instance. If it is accepted, the reference is right, and only the records
+that do not meet it are refused. If it is refused, the answer names the reference. Then
+export the template again from your modelling tool with the node itself in place of the
+reference, upload it under an id of its own, and have the application name that id in what
+it writes from then on. A template that no version uses can be taken away with
+`ferroehr definitions delete-template` and uploaded again under its own id.
 
 ### Find the compositions a FLAT read will refuse
 

@@ -16,9 +16,10 @@ mod implicit;
 mod in_context;
 mod inputs;
 mod interval_v2_4;
+mod limits;
 pub mod model;
 mod path_v2_4;
 mod root;
 mod shape;
 
-pub(crate) use inputs::PROPORTION_KINDS;
+pub(crate) use inputs::{PROPORTION_KINDS, duration_allowed_fields};

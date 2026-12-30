@@ -28,15 +28,18 @@ use openehr_its::opt14::types::{
     Constraintbindingset, ExprItem, Intervalofinteger, OperationalTemplate, OperatorKind,
     TermBindingItem, Termbindingset, ValidityKindAom14,
 };
+use openehr_its::opt14_writer::references::inline_internal_references;
 
 use super::constraint::{
-    self, ContainedObject, FixedName, SlotAssertion, SlotSemantics, WebTemplateArchetypeSlot,
-    WebTemplateClosedAttribute, WebTemplateCodeList, WebTemplateConstraintBinding,
-    WebTemplateExistence, WebTemplateSharedId, WebTemplateStructuralStub,
+    self, ContainedObject, FixedName, Place, SlotAssertion, SlotSemantics,
+    WebTemplateArchetypeSlot, WebTemplateClosedAttribute, WebTemplateCodeList,
+    WebTemplateConstraintBinding, WebTemplateExistence, WebTemplateSharedId,
+    WebTemplateStructuralStub,
 };
 use super::existence::{existence_constraints, prohibited_attributes};
 use super::implicit::{self, attribute_existence};
 use super::inputs::{self, Labels};
+use super::limits;
 use super::model::{
     CodedName, WebTemplate, WebTemplateBindingCodedValue, WebTemplateCardinality, WebTemplateNode,
 };
@@ -266,7 +269,10 @@ pub fn build_web_template(
         default_language,
     };
 
-    let root_co = CObject::CArchetypeRoot(opt.definition.clone());
+    let mut definition = opt.definition.clone();
+    inline_internal_references(&mut definition)
+        .map_err(|e| crate::flat::error::FlatError::InternalReference(Box::new(e)))?;
+    let root_co = CObject::CArchetypeRoot(definition);
     let no_inline = HashMap::new();
     let outer = Scope {
         archetype_id: opt.definition.archetype_id.value.as_str(),
@@ -554,7 +560,11 @@ fn build_children(
         node.proportion_types = ptypes;
         capture_leaf_constraints(co, node);
     }
-    node.string_constraint = inputs::string_constraint(co);
+    node.string_constraint = if node.rm_type == "DV_CODED_TEXT" {
+        inputs::coded_value_constraint(co)
+    } else {
+        inputs::string_constraint(co)
+    };
 
     node.cardinalities = cardinalities(co, &node.aql_path);
     node.card_all = all_cardinalities(co, &node.aql_path);
@@ -642,7 +652,17 @@ fn capture_leaf_constraints(co: &CObject, node: &mut WebTemplateNode) {
     // `size` covers `DV_MULTIMEDIA.size` (RM `data_types` §`DV_MULTIMEDIA`,
     // `size: Integer`), whose `C_INTEGER` list/range the `inputs` builder does
     // not model (the DV_MULTIMEDIA input is only the `value` text input).
-    for datum in ["magnitude", "value", "numerator", "denominator", "size"] {
+    for datum in [
+        "magnitude",
+        "value",
+        "numerator",
+        "denominator",
+        "precision",
+        "size",
+    ] {
+        let several = inputs::alternative_ranges(co, datum);
+        node.numeric_ranges
+            .extend(several.into_iter().map(|range| (datum.to_owned(), range)));
         match inputs::primitive_under(co, datum) {
             Some(CPrimitive::CInteger(ci)) if !ci.list.is_empty() => {
                 node.numeric_lists.push((
@@ -658,7 +678,7 @@ fn capture_leaf_constraints(co: &CObject, node: &mut WebTemplateNode) {
     }
     capture_size_range(co, node);
     capture_leaf_existence(co, node);
-    capture_duration_range(co, node);
+    node.times = limits::beside_inputs(inputs::times(co), &node.rm_type);
     // C_TIME/C_DATE_TIME timezone_validity (VALIDITY_KIND: OPT 1.4 XSD 1001 =
     // mandatory, 1002 = optional, 1003 = disallowed). C_DATE has no timezone.
     node.tz_validity = match inputs::primitive_under(co, "value") {
@@ -668,40 +688,6 @@ fn capture_leaf_constraints(co: &CObject, node: &mut WebTemplateNode) {
     };
     capture_quantity_property(co, node);
     capture_code_lists(co, node);
-}
-
-/// `C_DURATION.range` on `value` → [`WebTemplateNode::duration_range`] (AOM 1.4
-/// §`C_DURATION`), keeping each bound's inclusivity.
-fn capture_duration_range(co: &CObject, node: &mut WebTemplateNode) {
-    let Some(CPrimitive::CDuration(d)) = inputs::primitive_under(co, "value") else {
-        return;
-    };
-    let Some(range) = &d.range else { return };
-    let min = if range.lower_unbounded {
-        None
-    } else {
-        range.lower.clone()
-    };
-    let max = if range.upper_unbounded {
-        None
-    } else {
-        range.upper.clone()
-    };
-    if min.is_none() && max.is_none() {
-        return;
-    }
-    let min_strict = range.lower_included == Some(false);
-    let max_strict = range.upper_included == Some(false);
-    node.duration_range = Some(super::model::WebTemplateRange {
-        min_op: min
-            .as_ref()
-            .map(|_| if min_strict { ">" } else { ">=" }.to_owned()),
-        min: min.map(serde_json::Value::String),
-        max_op: max
-            .as_ref()
-            .map(|_| if max_strict { "<" } else { "<=" }.to_owned()),
-        max: max.map(serde_json::Value::String),
-    });
 }
 
 /// `C_QUANTITY.property`, so the instance's `units` can be checked against the
@@ -871,7 +857,13 @@ fn shared_ids(
             id,
             path,
             occurrences: (least.unwrap_or(0).max(0), most),
-            alternative: is_single(attribute),
+            place: if !is_single(attribute) {
+                Place::Container
+            } else if holds_one_of_several(attribute) {
+                Place::Alternative
+            } else {
+                Place::Single
+            },
             name: name.map(|text| FixedName {
                 text,
                 code: coded.map(|coded| coded.code),
@@ -893,9 +885,14 @@ fn shared_ids(
         .collect()
 }
 
+/// Whether `attribute` holds one value and has several objects, its alternatives (AOM 1.4
+/// `c_attribute.adoc`, `children`).
+fn holds_one_of_several(attribute: &openehr_its::opt14::types::CAttribute) -> bool {
+    is_single(attribute) && inputs::attribute_children(attribute).len() > 1
+}
+
 /// The closure record for one constraint attribute, or [`None`] when it stays
-/// open: the predicate-matched `name`, an unresolved reference, or no
-/// node-id alternative and no slot.
+/// open: the predicate-matched `name`, or no node-id alternative and no slot.
 fn closed_attribute(
     attr: &openehr_its::opt14::types::CAttribute,
     node_path: &str,
@@ -904,17 +901,12 @@ fn closed_attribute(
     if attr_name == "name" {
         return None;
     }
-    if inputs::attribute_children(attr).iter().any(|c| {
-        matches!(
-            c,
-            CObject::ArchetypeInternalRef(_) | CObject::ConstraintRef(_)
-        )
-    }) {
-        return None;
-    }
-    let (allowed, slots) = admissible_children(attr);
+    let (allowed, mut slots) = admissible_children(attr);
     if allowed.is_empty() && slots.is_empty() {
         return None;
+    }
+    if holds_one_of_several(attr) {
+        constraint::alternatives(&mut slots);
     }
     let (allowed_ids, allowed_rm_types) = allowed.into_iter().unzip();
     Some(WebTemplateClosedAttribute {
@@ -971,14 +963,9 @@ fn structural_stubs(
             continue;
         }
         for child in inputs::attribute_children(attr) {
-            // An unresolved slot / reference gives no concrete identity to stamp;
+            // An unresolved slot or set of codes gives no concrete identity to stamp;
             // leave the attribute to the spec-legal "Any" placeholder.
-            if matches!(
-                child,
-                CObject::ArchetypeSlot(_)
-                    | CObject::ConstraintRef(_)
-                    | CObject::ArchetypeInternalRef(_)
-            ) {
+            if matches!(child, CObject::ArchetypeSlot(_) | CObject::ConstraintRef(_)) {
                 continue;
             }
             let node_id = object_archetype_node_id(child);

@@ -12,7 +12,8 @@
 
 use serde_json::Value;
 
-use crate::flat::validation::leaf::temporal_in_range;
+use crate::flat::validation::leaf::{canonical_pattern, split_date_time};
+use crate::flat::validation::order::temporal_in_range;
 use crate::flat::webtemplate::model::WebTemplateNode;
 
 /// A deterministic temporal example honouring the leaf's AOM 1.4 pattern (`XX`
@@ -22,16 +23,10 @@ pub(super) fn example_temporal(node: &WebTemplateNode, rm: &str) -> String {
         .inputs
         .first()
         .and_then(|i| i.validation.as_ref())
-        .and_then(|v| v.pattern.as_deref());
-    let (pat_date, pat_time) = match pattern {
-        Some(p) if p.contains('T') => {
-            let (d, t) = p.split_once('T').unwrap_or((p, ""));
-            (d, t)
-        }
-        Some(p) if p.contains(':') => ("", p),
-        Some(p) => (p, ""),
-        None => ("", ""),
-    };
+        .and_then(|v| v.pattern.as_ref())
+        .or_else(|| node.times.first()?.pattern.as_ref())
+        .map(|p| canonical_pattern(p));
+    let (pat_date, pat_time) = split_date_time(pattern.as_deref().unwrap_or_default());
     let tz = if node.tz_validity == Some(1003) {
         ""
     } else {
@@ -55,9 +50,10 @@ pub(super) fn example_temporal(node: &WebTemplateNode, rm: &str) -> String {
         .inputs
         .first()
         .and_then(|i| i.validation.as_ref())
-        .and_then(|v| v.range.as_ref());
+        .and_then(|v| v.range.as_ref())
+        .or_else(|| node.times.first()?.ranges.first());
     match range {
-        Some(r) if !temporal_in_range(&value, r) => {
+        Some(r) if !temporal_in_range(rm, &value, r) => {
             [(&r.min, &r.min_op, ">"), (&r.max, &r.max_op, "<")]
                 .into_iter()
                 .find_map(|(b, op, open)| {

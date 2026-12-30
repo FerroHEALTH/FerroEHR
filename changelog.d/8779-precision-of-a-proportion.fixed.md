@@ -1,0 +1,1 @@
+- A proportion whose precision is outside the range the template gives, or that is no pair of whole numbers where the template asks for `is_integral`, is refused with `422`. Before, it was stored without a word. The Web Template shows the range of the precision. A template that sets `is_integral` to false refuses nothing by it.
