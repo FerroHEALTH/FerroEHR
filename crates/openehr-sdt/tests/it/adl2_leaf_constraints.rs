@@ -255,3 +255,24 @@ fn a_pattern_in_small_letters_is_read_as_one_in_capitals() {
     holds_texts("DV_DURATION", "PYm", &["P2M", "P2Y"], &["P3D"]);
     holds_texts("DV_DATE", "yyyy-mm-xx", &["2020-06"], &["2020-06-01"]);
 }
+
+/// A zone after a pattern is `Z`, `+`, `-` or `±` with its fields, and is no part of the
+/// seconds (AM `ADL2/master04.5-cadl_primitive_types.adoc`, the timezone table).
+#[test]
+fn a_zone_after_a_pattern_leaves_its_seconds_as_they_are() {
+    let (with, without) = ("09:30:00+02", "09:30+02");
+    holds_texts("DV_TIME", "hh:mm:XX±hh", &[without], &[with]);
+    holds_texts(
+        "DV_TIME",
+        "hh:mm:??±hh:mm",
+        &["09:30+02:00", "09:30:00+02:00"],
+        &[],
+    );
+    holds_texts("DV_TIME", "hh:mm:ss±hh", &[with], &[without]);
+    holds_texts(
+        "DV_DATE_TIME",
+        "yyyy-mm-ddThh:mm:XX±hh",
+        &["2020-06-01T09:30+02"],
+        &["2020-06-01T09:30:00+02"],
+    );
+}
