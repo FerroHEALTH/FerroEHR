@@ -473,17 +473,10 @@ pub(crate) async fn contribution_from_simplified(
             .and_then(|tree| canonical_from_tree(&tree, &wt, &now, profile, &names))
             .map_err(|e| flat_input_err(&e))?;
     }
-    // The data moves into the encoded envelope: a copy of it would take as much again.
-    let versions = envelope.versions.iter_mut();
-    let built: Vec<_> = versions.map(|v| v.data.take()).collect();
-    let mut encoded = serde_json::to_value(&envelope).map_err(internal)?;
-    let versions = encoded.get_mut("versions").and_then(Value::as_array_mut);
-    for (version, data) in versions.into_iter().flatten().zip(built) {
-        if let (Some(version), Some(data)) = (version.as_object_mut(), data) {
-            version.insert("data".to_owned(), data);
-        }
-    }
-    Ok(encoded)
+    crate::formats::envelope::encoded(envelope).map_err(|e| {
+        let context = "encode the envelope of a CONTRIBUTION";
+        RestError::from(crate::overview::error::internal_fault_caused(context, &e))
+    })
 }
 
 /// Render a stored CONTRIBUTION body in a simplified `format`: the envelope
