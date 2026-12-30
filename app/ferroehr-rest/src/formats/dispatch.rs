@@ -456,10 +456,7 @@ pub(crate) async fn contribution_from_simplified(
     let now = now();
     let profile = state.config().spec_profile;
     let (nodes, names) = (Room::of(MAX_NODES), Room::of(MAX_REPEATED_BYTES));
-    for version in &mut envelope.versions {
-        let Some(data) = version.data.as_mut() else {
-            continue;
-        };
+    for data in envelope.versions.iter_mut().filter_map(|v| v.data.as_mut()) {
         let tree = match format {
             WireFormat::Flat => {
                 let map = data.as_object().ok_or_else(|| {
@@ -470,21 +467,23 @@ pub(crate) async fn contribution_from_simplified(
                 parse_flat_within(map, &nodes)
             }
             WireFormat::Structured => parse_structured_within(&*data, &nodes),
-            _ => {
-                return Err(internal(
-                    "non-simplified format routed to CONTRIBUTION converter",
-                ));
-            }
+            _ => return Err(internal("a canonical format in the CONTRIBUTION converter")),
         };
         *data = tree
             .and_then(|tree| canonical_from_tree(&tree, &wt, &now, profile, &names))
             .map_err(|e| flat_input_err(&e))?;
     }
-    serde_json::to_value(&envelope).map_err(|e| {
-        internal(format!(
-            "the canonical CONTRIBUTION envelope does not encode: {e}"
-        ))
-    })
+    // The data moves into the encoded envelope: a copy of it would take as much again.
+    let versions = envelope.versions.iter_mut();
+    let built: Vec<_> = versions.map(|v| v.data.take()).collect();
+    let mut encoded = serde_json::to_value(&envelope).map_err(internal)?;
+    let versions = encoded.get_mut("versions").and_then(Value::as_array_mut);
+    for (version, data) in versions.into_iter().flatten().zip(built) {
+        if let (Some(version), Some(data)) = (version.as_object_mut(), data) {
+            version.insert("data".to_owned(), data);
+        }
+    }
+    Ok(encoded)
 }
 
 /// Render a stored CONTRIBUTION body in a simplified `format`: the envelope

@@ -225,7 +225,7 @@ Two rules to know when committing a composition in a simplified format:
   Over it, the answer is **400** and names the key.
 - **What a document copies has a largest size too:** the names and labels its
   template states for every instance of a node, and what `ctx/` states for every
-  entry, take at most 64 MiB together. Over it, the answer is **400** and names
+  entry, take at most 16 MiB together. Over it, the answer is **400** and names
   the limit.
 - There is **no `?format=` query parameter**: format selection is done
   exclusively through the standard `Accept` and `Content-Type` headers.

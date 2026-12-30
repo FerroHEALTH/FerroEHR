@@ -26,7 +26,8 @@ const STEP_BYTES: usize = 1024;
 /// The steps of one walk over the children of `node`, whose key is `prefix`.
 ///
 /// Each child is read once, and again for each cardinality and each attribute with an
-/// existence; in an interval each child also looks at its siblings and their units.
+/// existence; in an interval each child also looks at its siblings and their units. The build
+/// that follows reads each structural stub once for each instance.
 fn steps_over(node: &WebTemplateNode, prefix: &str) -> usize {
     let (mut read, mut units) = (1_usize, 0);
     for child in &node.children {
@@ -48,6 +49,7 @@ fn steps_over(node: &WebTemplateNode, prefix: &str) -> usize {
     read.saturating_mul(1 + node.cardinalities.len() + node.existence.len())
         .saturating_add(siblings)
         .saturating_add(node.null_constraints.len())
+        .saturating_add(node.structural_stubs.len())
 }
 
 /// The entries of an example, in the order the walk writes them.

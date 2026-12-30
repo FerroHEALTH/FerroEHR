@@ -218,15 +218,16 @@ fn apply_history_defaults(
     history: &mut dyn RmObject,
     defaults: &NodeDefaults<'_>,
 ) -> Result<(), FlatError> {
-    let origin = defaults
-        .values
-        .history_origin
-        .clone()
-        .or_else(|| earliest_event_time(history))
-        .unwrap_or_else(|| defaults.values.time.clone());
-    history.or_put("origin", || {
-        Ok(o(typed::dv_date_time(defaults.text(&origin)?)?))
-    })?;
+    if !history.is_set("origin") {
+        let values = defaults.values;
+        let origin = values
+            .history_origin
+            .as_deref()
+            .or_else(|| earliest_event_time(history))
+            .unwrap_or(&values.time);
+        let origin = typed::dv_date_time(defaults.text(origin)?)?;
+        history.put("origin", o(origin))?;
+    }
     let Some(RmRef::Object(origin_now)) = history.attribute("origin") else {
         return Ok(());
     };
@@ -242,13 +243,13 @@ fn apply_history_defaults(
 
 /// The earliest event time of `history` as written, compared as instants;
 /// `None` when none reads.
-fn earliest_event_time(history: &dyn RmObject) -> Option<String> {
+fn earliest_event_time(history: &dyn RmObject) -> Option<&str> {
     history
         .items("events")?
         .filter_map(|event| typed::str_at(event, &["time", "value"]))
         .filter_map(|time| super::instant::instant(time).map(|at| (at, time)))
         .min_by_key(|(at, _)| *at)
-        .map(|(_, time)| time.to_owned())
+        .map(|(_, time)| time)
 }
 
 /// The ACTION defaults: the action time and the ISM transition's current

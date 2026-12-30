@@ -422,8 +422,8 @@ fn note_cache_event(event: &'static str) {
         .add(1, &[opentelemetry::KeyValue::new("event", event)]);
 }
 
-/// Held by the one example that waits for the turn of the engine or has it, so a compile
-/// waits for no more than one of them.
+/// Held by the one example that waits for the turn of the engine or has it. An example whose
+/// request is gone keeps its turn, so a compile waits for two of them at most.
 static EXAMPLE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
 
 /// The example instance of `wt` at `level`, or the refusal the example

@@ -27,7 +27,7 @@ pub const MAX_ANSWER_BYTES: usize = 64 * 1024 * 1024;
 
 /// The most bytes one build of a simplified document copies: the names, ids and labels its
 /// template states once for all instances of a node, and what `ctx/` states for all of them.
-pub const MAX_REPEATED_BYTES: usize = 64 * 1024 * 1024;
+pub const MAX_REPEATED_BYTES: usize = 16 * 1024 * 1024;
 
 /// How often a node holds its own path: in itself and among its siblings.
 const PATHS_OF_A_NODE: usize = 4;
