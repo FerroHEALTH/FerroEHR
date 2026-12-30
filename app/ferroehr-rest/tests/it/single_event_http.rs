@@ -390,17 +390,16 @@ fn find_version(value: &Value) -> Option<String> {
     }
 }
 
-/// The query of the upgrade notes ("An event that changed its name") answers
-/// the names of the events of each version, so two versions of a composition
-/// whose event was renamed between them stand beside each other.
-#[tokio::test]
-async fn the_versions_of_a_renamed_event_are_found() {
+/// The query of the upgrade notes ("An event that changed its name")
+/// answers the names of the nodes of a `class` in each version, so two versions of a
+/// composition whose `node` was renamed between them stand beside each other.
+async fn assert_versions_found(class: &str, node: impl Fn(&mut Value) -> &mut Value) {
     let (_db, app) = common::app(common::api_config(false)).await;
     let ehr = prepared(&app).await;
     let wt = web_template();
     let named = |name: &str| {
         let mut record = with_events(&wt, 1);
-        events_of(&mut record)[0]["name"] = json!({ "_type": "DV_TEXT", "value": name });
+        node(&mut record)["name"] = json!({ "_type": "DV_TEXT", "value": name });
         record
     };
     let (status, text) = commit(&app, &ehr, CANONICAL, &wt, &named("Follow up")).await;
@@ -418,14 +417,14 @@ async fn the_versions_of_a_renamed_event_are_found() {
     assert_eq!(status, StatusCode::OK, "{text}");
     let second: Value = serde_json::from_str(&text).expect("a COMPOSITION");
 
-    let node = events_of(&mut with_events(&wt, 1))[0]["archetype_node_id"].clone();
+    let id = node(&mut with_events(&wt, 1))["archetype_node_id"].clone();
     let aql = format!(
         "SELECT e/ehr_id/value, v/uid/value, n/name/value \
-         FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c CONTAINS EVENT n \
+         FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c CONTAINS {class} n \
          WHERE c/archetype_details/template_id/value = '{}' AND n/archetype_node_id = '{}' \
          ORDER BY v/uid/value",
         wt.template_id,
-        node.as_str().expect("a node id"),
+        id.as_str().expect("a node id"),
     );
     let query = req("POST", format!("{BASE}/query/aql"))
         .json(json!({ "q": aql }).to_string())
@@ -443,4 +442,21 @@ async fn the_versions_of_a_renamed_event_are_found() {
         ],
         "{text}"
     );
+}
+
+#[tokio::test]
+async fn the_versions_of_a_renamed_event_are_found() {
+    assert_versions_found("EVENT", |record| &mut events_of(record)[0]).await;
+}
+
+#[tokio::test]
+async fn the_versions_of_a_renamed_entry_are_found() {
+    assert_versions_found("OBSERVATION", |record| {
+        let entries = record["content"].as_array_mut().expect("content");
+        let mut entries = entries.iter_mut();
+        entries
+            .find(|entry| entry["_type"] == "OBSERVATION")
+            .expect("an OBSERVATION")
+    })
+    .await;
 }
