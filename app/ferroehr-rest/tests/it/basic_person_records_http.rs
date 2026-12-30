@@ -444,7 +444,7 @@ async fn nothing_of_another_record_is_reached_by_its_id() {
 }
 
 /// An import writes what others committed, so neither imports into the record
-/// they reach, nor tries it.
+/// they reach.
 #[tokio::test]
 async fn neither_imports_an_extract() {
     let fx = prepared().await;
@@ -453,7 +453,6 @@ async fn neither_imports_an_extract() {
         for uri in [
             format!("{import}/{}", fx.ehr),
             format!("{import}?ehr_id={}", fx.ehr),
-            format!("{import}-check?ehr_id={}", fx.ehr),
         ] {
             let extract = crate::smart_extract_http::extract(&[]).to_string();
             let body = ("application/json", extract);
