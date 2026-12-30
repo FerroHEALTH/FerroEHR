@@ -13,11 +13,13 @@ use std::time::Duration;
 
 use ferrohealth_smart::party::PartyRef;
 use ferrohealth_smart::party::source::Lookup;
+use sqlx::Connection as _;
 
 use crate::party_binding_source::{
     GROUPS, GUID, LOGIN, NAMESPACE, OTHER_TEMPLATE, PERSON_TEMPLATE, TODAY, create, delete,
     identities, key, mapping, person, professional, update,
 };
+use ferroehr::db::acquire::acquire;
 use ferroehr::db::domain::DomainPools;
 use ferroehr::ids::VoId;
 use ferroehr::party_binding::live::tracking;
@@ -580,4 +582,129 @@ async fn a_bound_person_version_stamps_its_party_and_notifies_nothing() {
         Vec::<String>::new(),
         "and nothing notifies"
     );
+}
+
+/// Takes what `party/0040` makes out of the store, for [`erased_person`] to make again.
+/// `binding_changed` stays, which the file replaces.
+async fn before_erased_person(pool: &sqlx::PgPool) {
+    let mut conn = acquire(pool).await.expect("a connection");
+    sqlx::raw_sql(
+        "DROP TRIGGER head_follows_a_version ON party.vo_head; \
+         DROP FUNCTION party.head_follows_a_version(), party.pmir_forget(uuid[]), \
+           party.binding_key_number(text, text, text); \
+         ALTER TABLE party.pmir_identity DROP COLUMN erased_at",
+    )
+    .execute(&mut *conn)
+    .await
+    .expect("the store goes back");
+}
+
+/// Runs the migration `party/0040` over a store without it, as its one transaction.
+async fn erased_person(pool: &sqlx::PgPool) -> Result<(), sqlx::Error> {
+    let mut conn = acquire(pool).await.expect("a connection");
+    let mut tx = conn.begin().await?;
+    let sql = format!(
+        "SET LOCAL search_path = party, ext, public; {}",
+        include_str!("../../migrations/party/0040_erased_person.sql")
+    );
+    sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await
+}
+
+/// The stamps that name a login key by its text, and those that name no row.
+async fn old_and_nameless(pool: &sqlx::PgPool) -> (i64, i64) {
+    let mut conn = acquire(pool).await.expect("a connection");
+    sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE jsonb_typeof(change -> 'k') = 'array'), \
+                count(*) FILTER (WHERE change = '\"*\"') FROM party.binding_stamp",
+    )
+    .fetch_one(&mut *conn)
+    .await
+    .expect("the stamps read")
+}
+
+/// The stamp of the login `value` as the last candidate wrote it.
+fn old_stamp(value: &str) -> String {
+    format!(
+        "INSERT INTO party.binding_stamp (change, stamped_xid) \
+         VALUES (jsonb_build_object('k', jsonb_build_array('{LOGIN}', '{GUID}', '{value}')), \
+                 pg_current_xact_id())"
+    )
+}
+
+/// A store that holds the stamp of a login key loses it to `party/0040`, and a replica
+/// that holds a lookup reads it again. A store without one gets no stamp, and the held
+/// lookup stands (#8686).
+#[tokio::test]
+async fn the_migration_takes_the_old_stamps_and_drops_the_lookups_only_then() {
+    for held in [true, false] {
+        let (db, first, second) = replicas().await;
+        let pool = db.pool();
+        let value = "718293a4-b5c6-4d7e-8f9a-0b1c2d3e4f5a";
+        let (vo, _) = professional(&first, value).await;
+        before_erased_person(&pool).await;
+        // The commit above stamped the key by its number.
+        unheard(
+            &db,
+            "DELETE FROM party.binding_stamp WHERE change ? 'k' OR change = '\"*\"'",
+        )
+        .await;
+        if held {
+            unheard(&db, &old_stamp(value)).await;
+        }
+        assert_eq!(parties(&lookup(&second, value).await), [person_ref(vo)]);
+        assert_eq!(old_and_nameless(&pool).await, (i64::from(held), 0));
+        unheard(
+            &db,
+            "UPDATE party.binding_identifier SET value = 'elsewhere' WHERE selector = 'key'",
+        )
+        .await;
+
+        erased_person(&pool).await.expect("the migration runs");
+
+        assert_eq!(old_and_nameless(&pool).await, (0, i64::from(held)));
+        let stands = if held { vec![] } else { vec![person_ref(vo)] };
+        assert_eq!(parties(&lookup(&second, value).await), stands, "{held}");
+    }
+}
+
+/// A commit of a replica of the last candidate that runs beside `party/0040` ends first,
+/// so the stamp it writes is not left behind. The file steps back meanwhile (#8686).
+#[tokio::test]
+async fn a_stamp_written_beside_the_migration_does_not_stay() {
+    let (db, first, _second) = replicas().await;
+    let pool = db.pool();
+    let value = "8293a4b5-c6d7-4e8f-9a0b-1c2d3e4f5a6b";
+    professional(&first, value).await;
+    before_erased_person(&pool).await;
+
+    let mut conn = acquire(&pool).await.expect("a connection");
+    let mut running = conn.begin().await.expect("a transaction");
+    sqlx::query("UPDATE party.binding_identifier SET retired_at = NULL WHERE selector = 'key'")
+        .execute(&mut *running)
+        .await
+        .expect("the identifier is written");
+    sqlx::query(sqlx::AssertSqlSafe(old_stamp(value)))
+        .execute(&mut *running)
+        .await
+        .expect("the stamp is written");
+
+    let refused = erased_person(&pool).await.expect_err("the file steps back");
+    assert_eq!(
+        refused
+            .as_database_error()
+            .and_then(sqlx::error::DatabaseError::code)
+            .as_deref(),
+        Some("55P03"),
+        "{refused}"
+    );
+    running.commit().await.expect("the commit");
+    assert_eq!(old_and_nameless(&pool).await.0, 1);
+
+    erased_person(&pool)
+        .await
+        .expect("the migration runs after it");
+    assert_eq!(old_and_nameless(&pool).await, (0, 1));
 }
