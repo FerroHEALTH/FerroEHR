@@ -31,7 +31,7 @@ ARG RUST_VERSION=1.100.1
 # ── bundle: the pages' Vite bundle ─────────────────────────────────────────────
 # Digest-pinned node:26.15.0-trixie-slim, the version
 # app/ferroehr-viewer/.node-version names, resolved 2026-12-19.
-FROM --platform=$BUILDPLATFORM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS bundle
+FROM --platform=$BUILDPLATFORM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS bundle
 WORKDIR /viewer
 COPY app/ferroehr-viewer/package.json app/ferroehr-viewer/package-lock.json ./
 # `--ignore-scripts`: no dependency runs code at install, as in the CI job.
