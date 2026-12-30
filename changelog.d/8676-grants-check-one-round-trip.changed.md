@@ -1,0 +1,1 @@
+- Each check of the server's copy of the access grants costs one round trip to the database less.

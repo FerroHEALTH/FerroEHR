@@ -8,7 +8,8 @@
 //! `PERSON`s, so a request whose caller is held reads neither (#5771). Each
 //! change of the side table stamps the parties, the keys and the group issuers
 //! of the rows it wrote with its transaction id (`binding_stamp`,
-//! `migrations/party/0013_binding_stamps.sql`, #6875). The copy holds the
+//! `migrations/party/0013_binding_stamps.sql`, #6875), a key by the number many keys
+//! share (#8686), so a stamp tells no login. The copy holds the
 //! snapshot it was confirmed at, and every lookup it holds reflects each
 //! change that snapshot saw. The request's read of the store's revisions
 //! proves it current by a newest stamp below that snapshot's xmin, or reads
@@ -34,6 +35,7 @@ use ferrohealth_smart::party::source::{Lookup, PartyRecord};
 use ferrohealth_smart::party::{Membership, PartyRef, Represented};
 use moka::future::Cache;
 use opentelemetry::KeyValue;
+use sha2::{Digest as _, Sha256};
 use uuid::Uuid;
 
 use crate::db::snapshot::Snapshot;
@@ -180,9 +182,26 @@ impl Taken {
     }
 }
 
-/// A held lookup with the parties it rests on, sorted.
+/// The number, 0 to 4095, a stamp names a login key by, as
+/// `party.binding_key_number` makes it: the first twelve bits of the SHA-256 of its
+/// issuer, type and value with a zero byte between (#8686).
+fn key_number(key: &LookupKey) -> u16 {
+    let digest = Sha256::new()
+        .chain_update(&key.issuer)
+        .chain_update([0])
+        .chain_update(&key.identifier_type)
+        .chain_update([0])
+        .chain_update(&key.value)
+        .finalize();
+    digest
+        .first_chunk()
+        .map_or_default(|first| u16::from_be_bytes(*first) >> 4)
+}
+
+/// A held lookup with the parties it rests on, sorted, and the number of its key.
 #[derive(Debug)]
 struct Kept {
+    number: u16,
     lookup: Lookup,
     parties: Box<[Uuid]>,
 }
@@ -204,10 +223,10 @@ pub enum Change {
         /// The party.
         p: Uuid,
     },
-    /// The key rows of a login key changed: its issuer, type and value.
+    /// The key rows of a login key changed.
     Key {
-        /// The issuer, the type and the value.
-        k: (String, String, String),
+        /// The number of the key, which other keys share.
+        k: u16,
     },
     /// A group's `externalId` row under an issuer changed, the only
     /// identifier row a lookup reads under its group issuer (#6974).
@@ -224,13 +243,7 @@ impl Change {
     fn reaches(&self, key: &LookupKey, kept: &Kept) -> bool {
         match self {
             Self::Party { p } => kept.parties.binary_search(p).is_ok(),
-            Self::Key {
-                k: (issuer, identifier_type, value),
-            } => {
-                key.issuer == *issuer
-                    && key.identifier_type == *identifier_type
-                    && key.value == *value
-            }
+            Self::Key { k } => kept.number == *k,
             Self::Groups { g } => key.group_issuer.as_deref() == Some(g.as_str()),
             Self::Every(_) => true,
         }
@@ -588,6 +601,7 @@ impl LiveBindings {
         parties.dedup();
         crate::party_binding::request::consulted_all(parties.iter().copied());
         let kept = Arc::new(Kept {
+            number: key_number(&key),
             lookup: lookup.clone(),
             parties: parties.into_boxed_slice(),
         });

@@ -13,7 +13,7 @@
 
 use openehr_its::opt14::types::{
     ArchetypeSlot, CAttribute, CComplexObject, CInteger, CMultipleAttribute, CObject, CPrimitive,
-    CPrimitiveObject, CSingleAttribute, Intervalofinteger,
+    CPrimitiveObject, CSingleAttribute, CString, Intervalofinteger,
 };
 use openehr_rm::v1_2::paths::RmPath;
 use openehr_sdt::flat::convert::composition_to_flat;
@@ -52,12 +52,19 @@ pub(super) fn name_of(attributes: &[CAttribute]) -> CAttribute {
 /// `name`, a constraint of the fixture on `LOCATABLE.name`, with `texts` as the
 /// texts it allows.
 pub(super) fn naming(mut name: CAttribute, texts: &[&str]) -> CAttribute {
-    let list = match &mut name {
+    text_of(&mut name).list = texts.iter().map(|text| (*text).to_owned()).collect();
+    name
+}
+
+/// The constraint of the text in `name`, a constraint of the fixture on
+/// `LOCATABLE.name`.
+pub(super) fn text_of(name: &mut CAttribute) -> &mut CString {
+    let text = match name {
         CAttribute::CSingleAttribute(name) => match name.children.first_mut() {
             Some(CObject::CComplexObject(text)) => match text.attributes.first_mut() {
                 Some(CAttribute::CSingleAttribute(value)) => match value.children.first_mut() {
                     Some(CObject::CPrimitiveObject(p)) => match p.item.as_deref_mut() {
-                        Some(CPrimitive::CString(string)) => Some(&mut string.list),
+                        Some(CPrimitive::CString(string)) => Some(string),
                         _ => None,
                     },
                     _ => None,
@@ -68,9 +75,7 @@ pub(super) fn naming(mut name: CAttribute, texts: &[&str]) -> CAttribute {
         },
         CAttribute::CMultipleAttribute(_) => None,
     };
-    *list.unwrap_or_else(|| panic!("the fixture fixes a text")) =
-        texts.iter().map(|text| (*text).to_owned()).collect();
-    name
+    text.unwrap_or_else(|| panic!("the fixture fixes a text"))
 }
 
 /// Constrains the name of `node` to `texts`, in place of what it had.
@@ -80,13 +85,18 @@ fn rename(node: &mut CComplexObject, name: &CAttribute, texts: &[&str]) {
     node.attributes.push(naming(name.clone(), texts));
 }
 
-/// The `items` constraint of the `ITEM_TREE` under the event `event`.
-fn items(event: &mut CComplexObject) -> &mut CMultipleAttribute {
-    let tree = event.attributes.iter_mut().find_map(|a| match a {
-        CAttribute::CSingleAttribute(a) if a.rm_attribute_name == "data" => a.children.first_mut(),
+/// The alternatives the event `event` has for its data.
+pub(super) fn data(event: &mut CComplexObject) -> &mut Vec<CObject> {
+    let data = event.attributes.iter_mut().find_map(|a| match a {
+        CAttribute::CSingleAttribute(a) if a.rm_attribute_name == "data" => Some(&mut a.children),
         _ => None,
     });
-    let Some(CObject::CComplexObject(tree)) = tree else {
+    data.unwrap_or_else(|| panic!("the fixture constrains the event's data"))
+}
+
+/// The `items` constraint of the `ITEM_TREE` under the event `event`.
+pub(super) fn items(event: &mut CComplexObject) -> &mut CMultipleAttribute {
+    let Some(CObject::CComplexObject(tree)) = data(event).first_mut() else {
         panic!("the fixture constrains the event's data");
     };
     match tree.attributes.first_mut() {
@@ -135,17 +145,27 @@ pub(super) fn count_element(
 
 /// A Web Template with one event, whose items are the elements `texts` name,
 /// each under its `occurrences`.
-fn elements(rows: &[(&[&str], Intervalofinteger)]) -> WebTemplate {
+pub(super) fn elements(rows: &[(&[&str], Intervalofinteger)]) -> WebTemplate {
+    elements_changed(rows, |_| ())
+}
+
+/// [`elements`] with their constraints changed by `edit`.
+pub(super) fn elements_changed(
+    rows: &[(&[&str], Intervalofinteger)],
+    edit: impl FnOnce(&mut Vec<CObject>),
+) -> WebTemplate {
     repeated(|events| {
         events.children.truncate(1);
         let event = baseline(events);
         let name = name_of(&event.attributes);
-        items(event).children = rows
+        let elements = &mut items(event).children;
+        *elements = rows
             .iter()
             .map(|(texts, occurrences)| {
                 CObject::CComplexObject(count_element(&name, texts, occurrences.clone()))
             })
             .collect();
+        edit(elements);
     })
 }
 
@@ -168,7 +188,7 @@ fn keep_one_entry(record: &mut Value) {
 
 /// Gives each event of `record` the elements `held`, and leaves the example one
 /// entry.
-fn set_elements(record: &mut Value, held: &[(&str, i64)]) {
+pub(super) fn set_elements(record: &mut Value, held: &[(&str, i64)]) {
     keep_one_entry(record);
     let events = record
         .pointer_mut("/content/0/data/events")
@@ -183,7 +203,7 @@ fn set_elements(record: &mut Value, held: &[(&str, i64)]) {
 }
 
 /// The kinds of finding `wt` has on an example whose one event holds `held`.
-fn found(wt: &WebTemplate, held: &[(&str, i64)]) -> Vec<ValidationKind> {
+pub(super) fn found(wt: &WebTemplate, held: &[(&str, i64)]) -> Vec<ValidationKind> {
     let mut record = with_named_events(wt, &["Baseline"]);
     set_elements(&mut record, held);
     kinds(&record, wt)

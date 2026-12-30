@@ -4521,6 +4521,16 @@
               }
             }
           },
+          "403": {
+            "description": "The query reads what the caller's scopes do not cover. A query of a patient's record needs a `composition-` scope with read permission beside its `aql-` scope, for the template it asks for when it names one. A query of the EHR's own data (`EHR` alone, `EHR_STATUS`, `FOLDER`, `EHR_ACCESS`), one with a path below `ehr_status` of an `EHR`, and one that joins a party to its EHR need it over every template. The scopes and the query with its parameters alone decide it, before the record is read, so it tells nothing of the record. SMART on openEHR is silent on how a scope bounds a query (master08 §Resource Scopes): our own design. Or the access evaluator refuses the caller, naming its `refused-*` code, or the role or `aql-` scope layer does.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "The deployment binds no cohort predicate (`[privacy.cohort.predicates]` is empty) and leaves `[privacy.cohort] subjects` off, so the surface serves nothing. With authentication enabled, an unauthenticated request is answered `401` first — the gate sits behind authentication.",
             "content": {
@@ -21826,6 +21836,16 @@
               }
             }
           },
+          "403": {
+            "description": "The query reads what the caller's scopes do not cover. A query of a patient's record needs a `composition-` scope with read permission beside its `aql-` scope, for the template it asks for when it names one. A query of the EHR's own data (`EHR` alone, `EHR_STATUS`, `FOLDER`, `EHR_ACCESS`), one with a path below `ehr_status` of an `EHR`, and one that joins a party to its EHR need it over every template. The scopes and the query with its parameters alone decide it, before the record is read, so it tells nothing of the record. SMART on openEHR is silent on how a scope bounds a query (master08 §Resource Scopes): our own design. Or the access evaluator refuses the caller, naming its `refused-*` code, or the role or `aql-` scope layer does.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "A well-formed `ehr_id` scope names no existing EHR. This branch is OUR OWN assignment: the released ad-hoc operations declare no `404` at all; this server answers `404 Not Found`, so a client is told its scope is wrong instead of reading an empty result as \"no matching data\". A malformed (non-UUID) `ehr_id` is a `400`, and an EXISTING EHR with no matching data is `200` with `rows: []`.",
             "content": {
@@ -22010,6 +22030,16 @@
           },
           "400": {
             "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the server was unable to execute the query due to invalid input, e.g. a required parameter is missing, or at least one of the parameters has an invalid syntax\" (ITS-REST `specifications/responses/400_Query.yaml`). Here: the body is not parseable JSON or is not an `AdhocQueryExecute`; `q` is missing (the released \"required parameter is missing\" case); the AQL does not parse, uses an unsupported construct, or fails path/type analysis; a referenced `$parameter` is unbound; `ehr_id` is not a UUID; `offset`/`fetch` are not non-negative integers; `fetch` is combined with the deprecated AQL `TOP`; the `ehr_id` query parameter and the `openehr-ehr-id` header name different EHRs; or the URL and the body carry CONFLICTING values for the same `offset`/`fetch`/named parameter (OUR OWN handling of the unassigned precedence — equal values are accepted).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The query reads what the caller's scopes do not cover. A query of a patient's record needs a `composition-` scope with read permission beside its `aql-` scope, for the template it asks for when it names one. A query of the EHR's own data (`EHR` alone, `EHR_STATUS`, `FOLDER`, `EHR_ACCESS`), one with a path below `ehr_status` of an `EHR`, and one that joins a party to its EHR need it over every template. The scopes and the query with its parameters alone decide it, before the record is read, so it tells nothing of the record. SMART on openEHR is silent on how a scope bounds a query (master08 §Resource Scopes): our own design. Or the access evaluator refuses the caller, naming its `refused-*` code, or the role or `aql-` scope layer does.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -22205,6 +22235,16 @@
               }
             }
           },
+          "403": {
+            "description": "The query reads what the caller's scopes do not cover. A query of a patient's record needs a `composition-` scope with read permission beside its `aql-` scope, for the template it asks for when it names one. A query of the EHR's own data (`EHR` alone, `EHR_STATUS`, `FOLDER`, `EHR_ACCESS`), one with a path below `ehr_status` of an `EHR`, and one that joins a party to its EHR need it over every template. The scopes and the query with its parameters alone decide it, before the record is read, so it tells nothing of the record. SMART on openEHR is silent on how a scope bounds a query (master08 §Resource Scopes): our own design. Or the access evaluator refuses the caller, naming its `refused-*` code, or the role or `aql-` scope layer does.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "The released trigger, verbatim: `404 Not Found` \"is returned when a stored query with `qualified_query_name` does not exist\" (ITS-REST `specifications/responses/404_Query.yaml`) — resolution being name-bound here, since this route carries no `{version}`. A name whose `query-name` is the reserved `aql` always lands here: such a name cannot be stored (`Qualified_query_name.md`), so it can never resolve. This server ALSO answers `404` when a well-formed `ehr_id` scope names no existing EHR — OUR OWN assignment (no released query operation declares a `404`); a malformed `ehr_id` is a `400`, and an existing EHR with no matching data is `200` with `rows: []`.",
             "content": {
@@ -22390,6 +22430,16 @@
           },
           "400": {
             "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the server was unable to execute the query due to invalid input, e.g. a required parameter is missing, or at least one of the parameters has an invalid syntax\" (ITS-REST `specifications/responses/400_Query.yaml`). Here: the body is not parseable JSON or is not a `Query`; the STORED AQL fails path/type analysis or uses an unsupported construct; a `$parameter` the stored query references is unbound; `ehr_id` is not a UUID; `offset`/`fetch` are not non-negative integers; `fetch` is combined with the deprecated AQL `TOP`; the `ehr_id` query parameter and the `openehr-ehr-id` header name different EHRs; or the URL and the body carry CONFLICTING values for the same `offset`/`fetch`/named parameter (OUR OWN handling of the unassigned precedence — equal values are accepted). An EMPTY body `{}` is NOT an error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The query reads what the caller's scopes do not cover. A query of a patient's record needs a `composition-` scope with read permission beside its `aql-` scope, for the template it asks for when it names one. A query of the EHR's own data (`EHR` alone, `EHR_STATUS`, `FOLDER`, `EHR_ACCESS`), one with a path below `ehr_status` of an `EHR`, and one that joins a party to its EHR need it over every template. The scopes and the query with its parameters alone decide it, before the record is read, so it tells nothing of the record. SMART on openEHR is silent on how a scope bounds a query (master08 §Resource Scopes): our own design. Or the access evaluator refuses the caller, naming its `refused-*` code, or the role or `aql-` scope layer does.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -22595,6 +22645,16 @@
               }
             }
           },
+          "403": {
+            "description": "The query reads what the caller's scopes do not cover. A query of a patient's record needs a `composition-` scope with read permission beside its `aql-` scope, for the template it asks for when it names one. A query of the EHR's own data (`EHR` alone, `EHR_STATUS`, `FOLDER`, `EHR_ACCESS`), one with a path below `ehr_status` of an `EHR`, and one that joins a party to its EHR need it over every template. The scopes and the query with its parameters alone decide it, before the record is read, so it tells nothing of the record. SMART on openEHR is silent on how a scope bounds a query (master08 §Resource Scopes): our own design. Or the access evaluator refuses the caller, naming its `refused-*` code, or the role or `aql-` scope layer does.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "404": {
             "description": "The released trigger, verbatim: `404 Not Found` \"is returned when a stored query with `qualified_query_name` and `version` does not exist\" (ITS-REST `specifications/responses/404_Query_version.yaml`) — the identity is name AND version together: an existing name with no version matching the exact value or the `{major}`/`{major}.{minor}` prefix is this branch, as is a `query-name` of the reserved `aql` (such a name cannot be stored); a malformed `{version}` is the `400`. This server ALSO answers `404` when a well-formed `ehr_id` scope names no existing EHR — OUR OWN assignment (no released query operation declares a `404`); a malformed `ehr_id` is a `400`, and an existing EHR with no matching data is `200` with `rows: []`.",
             "content": {
@@ -22790,6 +22850,16 @@
           },
           "400": {
             "description": "The released trigger, verbatim: `400 Bad Request` \"is returned when the server was unable to execute the query due to invalid input, e.g. a required parameter is missing, or at least one of the parameters has an invalid syntax\" (ITS-REST `specifications/responses/400_Query.yaml`). Here: the body is not parseable JSON or is not a `Query`; the STORED AQL fails path/type analysis or uses an unsupported construct; a `$parameter` the stored query references is unbound; `ehr_id` is not a UUID; `offset`/`fetch` are not non-negative integers; `fetch` is combined with the deprecated AQL `TOP`; the `ehr_id` query parameter and the `openehr-ehr-id` header name different EHRs; or the URL and the body carry CONFLICTING values for the same `offset`/`fetch`/named parameter (OUR OWN handling of the unassigned precedence — equal values are accepted); or `{version}` is no SEMVER version or `{major}[.{minor}]` prefix. An EMPTY body `{}` is NOT an error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The query reads what the caller's scopes do not cover. A query of a patient's record needs a `composition-` scope with read permission beside its `aql-` scope, for the template it asks for when it names one. A query of the EHR's own data (`EHR` alone, `EHR_STATUS`, `FOLDER`, `EHR_ACCESS`), one with a path below `ehr_status` of an `EHR`, and one that joins a party to its EHR need it over every template. The scopes and the query with its parameters alone decide it, before the record is read, so it tells nothing of the record. SMART on openEHR is silent on how a scope bounds a query (master08 §Resource Scopes): our own design. Or the access evaluator refuses the caller, naming its `refused-*` code, or the role or `aql-` scope layer does.",
             "content": {
               "application/problem+json": {
                 "schema": {

@@ -86,6 +86,8 @@ pub const ATNA_AUDIT_PARKED: &str = "atna_audit_parked";
 pub const ATNA_AUDIT_REFUSALS_UNWRITTEN: &str = "atna_audit_refusals_unwritten";
 /// Refused ITI-93 messages still to retry or settle, sampled as a gauge.
 pub const PMIR_MESSAGES_REFUSED: &str = "pmir_messages_refused";
+/// Announcements the PMIR feed made no `PERSON` for, since theirs was erased here.
+pub const PMIR_PERSONS_NOT_MADE: &str = "pmir_persons_not_made";
 /// Undone merges a person still has to look at, sampled as a gauge.
 pub const PMIR_UNDONE_MERGES_OPEN: &str = "pmir_undone_merges_open";
 /// For how long the PMIR feed may have missed changes, 0 while it is whole,
@@ -205,6 +207,8 @@ pub struct Metrics {
     pub atna_audit_refusals_unwritten: Counter<u64>,
     /// Refused ITI-93 messages still to retry or settle.
     pub pmir_messages_refused: Gauge<u64>,
+    /// Announcements the PMIR feed made no `PERSON` for, since theirs was erased here.
+    pub pmir_persons_not_made: Counter<u64>,
     /// Undone merges a person still has to look at.
     pub pmir_undone_merges_open: Gauge<u64>,
     /// For how long the PMIR feed may have missed changes, 0 while it is whole.
@@ -341,6 +345,10 @@ impl Metrics {
                 .u64_gauge(PMIR_MESSAGES_REFUSED)
                 .with_description("Refused ITI-93 messages still to retry or settle")
                 .build(),
+            pmir_persons_not_made: meter
+                .u64_counter(PMIR_PERSONS_NOT_MADE)
+                .with_description("Announcements of a patient whose PERSON was erased")
+                .build(),
             pmir_undone_merges_open: meter
                 .u64_gauge(PMIR_UNDONE_MERGES_OPEN)
                 .with_description("Undone merges a person still has to look at")
@@ -444,6 +452,7 @@ mod tests {
             ATNA_AUDIT_SENT,
             ATNA_AUDIT_REFUSALS_UNWRITTEN,
             PMIR_MESSAGES_REFUSED,
+            PMIR_PERSONS_NOT_MADE,
             PMIR_UNDONE_MERGES_OPEN,
             PMIR_FEED_BEHIND,
             PROCESS_START_TIME,

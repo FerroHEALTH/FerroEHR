@@ -306,6 +306,13 @@ client, and records it in the access log as `pmir-message:<id>`. A
 redelivered message changes nothing. The Registry's client needs the
 `write_care_relationship` grant, which a record subject takes.
 
+**A person you erased does not come back.** When you physically delete the `PERSON` of
+a patient, FerroEHR keeps the Registry's own id
+of the patient and nothing else, and makes no `PERSON` for them again from the feed.
+Register them yourself and the feed binds that `PERSON`. This holds for a patient the
+feed had bound to the `PERSON`. For any other one, erase the patient at the Registry
+first: FerroEHR cannot tell that a later message is about them.
+
 **What was decided last holds, not what arrives last.** PMIR orders the messages
 of one subscription and nothing beyond it. Where two subscriptions lead to one
 address and the second is behind, its copy of a merge arrives after the undoing.
@@ -590,6 +597,11 @@ principal and the operating-system account that ran it, its effective user as
 While refused messages wait, the `pmir_messages_refused` gauge counts them,
 and the `pmir_refused_messages` health indicator reads `DEGRADED` from
 `pix.refused_degraded_at` of them on. It never withdraws readiness.
+
+A patient whose `PERSON` was physically deleted here gets none from the feed again,
+under their identity or one the Registry merges it into. The `pmir_persons_not_made`
+counter counts the announcements this holds for, and the log names no patient. A
+`PERSON` somebody registers is bound as any other.
 
 | Key | Type | Default | Description |
 |---|---|---|---|

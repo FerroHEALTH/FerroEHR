@@ -52,7 +52,7 @@ const UNKNOWN_EHR: &str = "66666666-7777-4888-9999-000000000000";
 
 /// The `persons` issuer of the medic, the one caller the policy's emergency
 /// justification names.
-const MEDICS: &str = "https://medics.example";
+pub(crate) const MEDICS: &str = "https://medics.example";
 
 /// The credential of `name`: the medic's token of [`MEDICS`], or a Basic
 /// user's.

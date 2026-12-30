@@ -395,7 +395,7 @@ impl FerroEhrService {
 
     /// The record of one act on the party domain, as
     /// [`Self::record_party_access`] writes it.
-    pub(in crate::service::demographic) fn party_record(
+    pub(in crate::service) fn party_record(
         &self,
         action: EventActionCode,
         object_id: String,

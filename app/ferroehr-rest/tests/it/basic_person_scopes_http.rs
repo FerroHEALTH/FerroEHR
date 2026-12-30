@@ -664,6 +664,27 @@ async fn a_representative_reads_the_represented_log_and_no_other() {
     }
 }
 
+/// A representative whose scope is for queries alone reads the represented log,
+/// and is refused a query of the record itself: no rows would read as a record
+/// that holds nothing (#8752). With a read scope beside it the query answers.
+#[tokio::test]
+async fn a_representative_with_a_query_scope_alone_is_refused_the_record() {
+    let fx = fixture().await;
+    let credential = common::basic_credential(BASIC_PARENT);
+    let records = urlencoding::encode("SELECT COUNT(*) FROM EHR e").into_owned();
+    let record = format!("{BASE}/query/aql?q={records}&ehr_id={}", fx.ehr);
+    hold(&fx, fx.parent, QUERY, None).await;
+    let (status, page) = get(&fx.app, &log_of(&fx.ehr, None), &credential).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert!(!entries(&page).is_empty(), "{page}");
+    let answer = asked(&fx, &record, BASIC_PARENT).await;
+    assert_refused(&answer, "`composition-` scope", "the record");
+    hold(&fx, fx.parent, READ, None).await;
+    let (status, page) = get(&fx.app, &record, &credential).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["rows"], json!([[1]]), "{page}");
+}
+
 /// A representative who names their own record reads it as the person
 /// themself, and reaches no shared definition through it.
 #[tokio::test]

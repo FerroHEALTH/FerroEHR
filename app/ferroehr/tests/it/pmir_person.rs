@@ -66,7 +66,7 @@ impl Patient {
 
 /// The Registry stating that the identity `pix` carries `nationals` and
 /// `pseudonyms`.
-fn states(pix: &str, nationals: &[&str], pseudonyms: &[&str]) -> Notice {
+pub(crate) fn states(pix: &str, nationals: &[&str], pseudonyms: &[&str]) -> Notice {
     let identifiers: Vec<(&str, &str)> = nationals
         .iter()
         .map(|value| (NATIONAL, *value))
@@ -76,7 +76,7 @@ fn states(pix: &str, nationals: &[&str], pseudonyms: &[&str]) -> Notice {
 }
 
 /// The pseudonyms each `PERSON` declares, in the order it declares them.
-async fn declared(db: &testkit::TestDb) -> Vec<Vec<String>> {
+pub(crate) async fn declared(db: &testkit::TestDb) -> Vec<Vec<String>> {
     let rows: Vec<(Uuid, String)> = sqlx::query_as(
         "SELECT holder_id, subject_id FROM party.binding_record_subject \
          ORDER BY holder_id, ordinal",

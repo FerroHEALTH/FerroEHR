@@ -130,8 +130,21 @@ async fn serve_under(
     terminology: Option<FhirTerminologyProvider>,
     terms: Terms,
 ) -> (testkit::TestDb, PgPool, Arc<FerroEhrService>, Router) {
+    let (served, _audit) = serve_until_stopped(restricted, terminology, terms).await;
+    served
+}
+
+/// [`serve_under`], with the handle that stops the tasks of the access log.
+async fn serve_until_stopped(
+    restricted: bool,
+    terminology: Option<FhirTerminologyProvider>,
+    terms: Terms,
+) -> (
+    (testkit::TestDb, PgPool, Arc<FerroEhrService>, Router),
+    AuditHandle,
+) {
     let (db, pool) = common::migrated_pool().await;
-    let (sender, _handle): (_, AuditHandle) = start(common::local_audit(), None, pool.clone())
+    let (sender, audit): (_, AuditHandle) = start(common::local_audit(), None, pool.clone())
         .await
         .expect("the audit sender");
     let mut svc = FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool))
@@ -191,7 +204,7 @@ async fn serve_under(
         Observability::default(),
     )
     .await;
-    (db, pool, svc, app)
+    ((db, pool, svc, app), audit)
 }
 
 /// The container of the agreement `ROLE` the partner's grant is held in.
@@ -801,11 +814,16 @@ async fn decided(base: &str, on_error: OnError) -> [StatusCode; 4] {
     ];
     for (slot, (effect, named)) in decided.iter_mut().zip(rules) {
         let terminology = terminology_at(base, on_error);
-        let (_db, pool, svc, app) = Box::pin(serve_asking(false, Some(terminology))).await;
+        let ((_db, pool, svc, app), audit) =
+            Box::pin(serve_until_stopped(false, Some(terminology), agreement())).await;
         let target = patient_ehr(&svc, PATIENT).await;
         let role = agreement_role(&pool).await;
         commit_while_known(&pool, &svc, &bound_policy(&role, effect, named)).await;
         *slot = read(&app, &target, &attending(&target)).await;
+        // NOTE: our own design (#8676), a case that takes many clones ends the sessions of each,
+        // since the shared test server counts one pool for each test process.
+        audit.shutdown(std::time::Duration::from_secs(5)).await;
+        pool.close().await;
     }
     decided
 }

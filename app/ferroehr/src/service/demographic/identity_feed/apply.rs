@@ -49,7 +49,7 @@ const IDLE: Duration = Duration::from_secs(10);
 
 /// The transaction-level advisory lock an apply holds, and an operator's
 /// retry takes, so the two never interleave ("pmia" in ASCII).
-pub(super) const APPLY_LOCK: i64 = 0x706d_6961;
+pub(crate) const APPLY_LOCK: i64 = 0x706d_6961;
 
 /// What one turn of the applier did.
 #[derive(Debug, Clone, PartialEq, Eq)]

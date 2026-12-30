@@ -216,6 +216,7 @@ mod stored_query_definition_http;
 mod subject_query_privacy;
 mod system_grants;
 mod template_adl14_http;
+mod third_name_http;
 mod trace_shape;
 mod unread_write_http;
 mod version_id_argument_http;

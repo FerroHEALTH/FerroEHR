@@ -74,11 +74,12 @@ scopes and the access evaluator together decide which rows it returns.** A
 query returns a composition only when a `composition-` scope with read
 permission covers its template and the evaluator admits it. Both go into the
 query's one SQL statement, so `COUNT`, `LIMIT` and paging see only those
-rows. A token with `user/aql-*.s` and no `composition-` read scope runs a
-query and gets no compositions. The EHR's own data in a query, an
-`EHR_STATUS`, a `DIRECTORY` folder, an `EHR_ACCESS` or an `EHR` row no
-contained composition decides, needs `composition-*` (or `**`) read, as its
-routes do. The details are on [SMART App
+rows. The EHR's own data in a query, an `EHR_STATUS`, a `DIRECTORY`
+folder, an `EHR_ACCESS` or an `EHR` row no contained composition decides,
+needs `composition-*` (or `**`) read, as its routes do. A query of which the
+scopes can admit no row, such as one with `user/aql-*.s` and no
+`composition-` read scope, answers `403` and names the missing scope: no rows
+would read as a record that holds nothing. The details are on [SMART App
 Launch](../smart-app-launch.md#what-a-query-returns).
 
 ## What the compartment means

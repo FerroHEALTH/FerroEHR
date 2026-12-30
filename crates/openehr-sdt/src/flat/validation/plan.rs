@@ -199,7 +199,7 @@ impl NodeWalk {
         // A hoisted event may share its id with one that stays a node, or with one
         // the tree dropped, so the names are told apart over all of them.
         let paths: Vec<_> = constrained()
-            .chain(shared.iter().map(|(path, ..)| path.as_slice()))
+            .chain(shared.iter().map(|object| object.path.as_slice()))
             .collect();
         let mut name_fallback = rmpath::name_fallback_from_segments(paths.iter().copied());
 
@@ -259,7 +259,8 @@ impl NodeWalk {
             .iter()
             .map(|c| rmpath::relative(aql, &c.aql_path))
             .collect();
-        let claimed_names = rmpath::claimed_names(&child_segments, shared.iter().map(|(p, ..)| p));
+        let claimed_names =
+            rmpath::claimed_names(&child_segments, shared.iter().map(|object| &object.path));
         Self {
             claimed_names,
             name_fallback,

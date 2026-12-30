@@ -79,7 +79,7 @@ const NOT_OF_AN_EHR: &[(&str, &str)] = &[
 ];
 
 /// The clinical tables that name an erased EHR, by its id alone.
-const KEPT_OF_AN_EHR: &[(&str, &str)] = &[
+pub(crate) const KEPT_OF_AN_EHR: &[(&str, &str)] = &[
     ("ehr_deletion", "that and when it was erased"),
     ("event_outbox", "the notice to each reader (GDPR Art. 19)"),
     (
@@ -111,16 +111,10 @@ const NOT_OF_A_PERSON: &[(&str, &str)] = &[
     ("scim_deactivation", "a count"),
     ("scim_group", "a GROUP"),
     ("withdrawal_head", "a position"),
-    // TODO(#8686): the register of the identity feed names an erased PERSON.
-    ("pmir_identity", "the register of the identity feed"),
-    ("pmir_merge", "the register of the identity feed"),
-    ("pmir_message", "the register of the identity feed"),
-    ("pmir_suppression", "the register of the identity feed"),
 ];
 
 /// The party tables that name an erased PERSON.
 pub(crate) const KEPT_OF_A_PERSON: &[(&str, &str)] = &[
-    // TODO(#8686): the stamp of a login key holds the key's value too.
     (
         "binding_stamp",
         "tells the other replicas that the party changed",
@@ -130,6 +124,7 @@ pub(crate) const KEPT_OF_A_PERSON: &[(&str, &str)] = &[
         "tells the other replicas that the party changed",
     ),
     ("event_outbox", "the notice to each reader (GDPR Art. 19)"),
+    ("party_deletion", "that and when it was erased"),
     (
         "withdrawal",
         "the journal repeats the erasure after a restore",
@@ -161,7 +156,11 @@ const OF_THE_EHR: &[&str] = &[
      FROM clinical.vo_head WHERE ehr_id = $1 AND kind = 'EHR_ACCESS' ON CONFLICT DO NOTHING",
 ];
 
-/// A row of the PERSON `$1` in each table only a deployment's party mapping fills.
+/// The values [`OF_THE_PERSON`] writes that name the PERSON to somebody.
+const VALUES_OF_THE_PERSON: &[&str] = &["login-of-8686", "number-of-8686", "subject-of-8686"];
+
+/// A row of the PERSON `$1` in each table only a deployment's party mapping or the
+/// identity feed fills.
 const OF_THE_PERSON: &[&str] = &[
     "INSERT INTO party.blob_ref (tier, vo_id, sys_version, uri) \
      SELECT tier, vo_id, sys_version, 's3://blobs/cafe' FROM party.version WHERE vo_id = $1",
@@ -185,20 +184,33 @@ const OF_THE_PERSON: &[&str] = &[
      VALUES ($1, 'https://issuer.example', 'a client', '532')",
     "INSERT INTO party.binding_identifier (party_id, selector, issuer, identifier_type, value, \
          lifecycle_state, folded) \
-     VALUES ($1, 'user_name', 'https://issuer.example', 'login', 'nobody', '532', 'nobody')",
+     VALUES ($1, 'key', 'https://issuer.example', 'login', 'login-of-8686', '532', \
+         'login-of-8686')",
     "INSERT INTO party.binding_membership (group_id, member_id) VALUES (gen_random_uuid(), $1)",
     "INSERT INTO party.binding_patient_identifier (holder_id, ordinal, issuer, identifier_type, \
          value, lifecycle_state) \
-     VALUES ($1, 900, 'urn:example', 'number', 'one', '532')",
+     VALUES ($1, 900, 'urn:example', 'number', 'number-of-8686', '532')",
     "INSERT INTO party.binding_provider (party_id, issuer, id) VALUES ($1, 'urn:example', 'two')",
     "INSERT INTO party.binding_record_subject (holder_id, ordinal, namespace, subject_id, \
          lifecycle_state) \
-     VALUES ($1, 900, 'patients', 'three', '532')",
+     VALUES ($1, 900, 'patients', 'subject-of-8686', '532')",
     "INSERT INTO party.binding_representation (representative_id, subject_id, validity, \
          relationship_id, basis_terminology, basis_code, provider_issuer, provider_id) \
      VALUES ($1, gen_random_uuid(), '{(,)}', gen_random_uuid(), 'local', 'parent', \
          'urn:example', 'two')",
     "INSERT INTO party.scim_contact_erasure (party_id, erased_at) VALUES ($1, now())",
+    "INSERT INTO party.pmir_identity (pix_id, person_id) VALUES ('theirs', $1), ('another', NULL)",
+    "INSERT INTO party.pmir_message (message_id, issuer, client_id, state, reason, identities, events) \
+     SELECT 'refused', 'an issuer', 'a client', 'refused', 'contested', '{theirs}', \
+         jsonb_build_array(jsonb_build_object('kind', 'update', 'id', 'theirs', 'identifiers', \
+             jsonb_build_array(jsonb_build_object('system', 'urn:example', 'value', \
+                 'number-of-8686')), 'person', $1::text))",
+    "INSERT INTO party.pmir_merge (id, message_id, merged_pix, survivor_pix, merged_person, \
+         subjects, survivor_subjects) \
+     VALUES (gen_random_uuid(), 'refused', 'theirs', 'another', $1, \
+         '[[\"patients\", \"subject-of-8686\"]]', '[]')",
+    "INSERT INTO party.pmir_suppression (message_id, holder_id, kind, namespace, value) \
+     VALUES ('refused', $1, 'identifier', 'urn:example', 'number-of-8686')",
     "INSERT INTO party.access_fence_party (party_id, revision, xact) \
      VALUES ($1, 1, pg_current_xact_id()) ON CONFLICT DO NOTHING",
 ];
@@ -330,7 +342,7 @@ fn attested(name: &str) -> Value {
 }
 
 /// A CONTRIBUTION that attests the version `uid` later.
-fn attesting(uid: &str) -> Value {
+pub(crate) fn attesting(uid: &str) -> Value {
     json!({
         "versions": [{
             "preceding_version_uid": { "value": uid },
@@ -626,10 +638,12 @@ async fn an_erased_person_leaves_nothing_in_the_party_domain() {
 
     let own = [erased.to_string(), related.to_string()];
     let mut ids = parts(&pool, "party", &[erased, related.0]).await;
+    ids.extend(VALUES_OF_THE_PERSON.iter().map(|value| (*value).to_owned()));
     let held = naming(&pool, "party", &ids).await;
     let mut expected = tables(&pool, "party").await;
     for (table, _) in NOT_OF_A_PERSON {
         assert!(expected.remove(*table), "no table {table}");
+        assert!(!held.contains(*table), "{table} holds a part of a PERSON");
     }
     for (table, _) in KEPT_OF_A_PERSON {
         assert!(expected.remove(*table), "no table {table}");

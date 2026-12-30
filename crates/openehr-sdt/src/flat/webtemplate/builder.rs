@@ -30,9 +30,9 @@ use openehr_its::opt14::types::{
 };
 
 use super::constraint::{
-    self, SlotAssertion, SlotSemantics, WebTemplateArchetypeSlot, WebTemplateClosedAttribute,
-    WebTemplateCodeList, WebTemplateConstraintBinding, WebTemplateExistence, WebTemplateSharedId,
-    WebTemplateStructuralStub,
+    self, ContainedObject, FixedName, SlotAssertion, SlotSemantics, WebTemplateArchetypeSlot,
+    WebTemplateClosedAttribute, WebTemplateCodeList, WebTemplateConstraintBinding,
+    WebTemplateExistence, WebTemplateSharedId, WebTemplateStructuralStub,
 };
 use super::existence::{existence_constraints, prohibited_attributes};
 use super::implicit::{self, attribute_existence};
@@ -310,21 +310,23 @@ fn build_node(
     group: Option<&str>,
     identity: shape::Identity,
 ) -> WebTemplateNode {
-    // A C_ARCHETYPE_ROOT switches the ontology scope to its own instance.
-    let inline;
-    let scope = match co {
-        CObject::CArchetypeRoot(r) => {
-            inline = inline_rubrics(r);
-            Scope {
-                archetype_id: r.archetype_id.value.as_str(),
-                inline: &inline,
-            }
-        }
-        _ => parent_scope,
+    in_scope_of(co, parent_scope, |scope| {
+        let mut node = create_node(ctx, owner, co, parent_path, scope, identity);
+        build_children(ctx, co, &mut node, scope, group);
+        node
+    })
+}
+
+/// What `read` finds in the ontology scope of `co`: a `C_ARCHETYPE_ROOT` has its own,
+/// any other object that of its parent.
+fn in_scope_of<T>(co: &CObject, parent_scope: Scope<'_>, read: impl FnOnce(Scope<'_>) -> T) -> T {
+    let CObject::CArchetypeRoot(root) = co else {
+        return read(parent_scope);
     };
-    let mut node = create_node(ctx, owner, co, parent_path, scope, identity);
-    build_children(ctx, co, &mut node, scope, group);
-    node
+    read(Scope {
+        archetype_id: root.archetype_id.value.as_str(),
+        inline: &inline_rubrics(root),
+    })
 }
 
 fn create_node(
@@ -359,7 +361,8 @@ fn create_node(
     } else {
         ""
     };
-    let path = build_path(parent_path, attr_name, path_id, name_constraint.as_deref());
+    let fixed_name = name_constraint.as_deref().filter(|_| fixes_name(co));
+    let path = build_path(parent_path, attr_name, path_id, fixed_name);
     let mut node = WebTemplateNode::new(rm_type, path);
     node.node_id = (!arch_node_id.is_empty()).then_some(arch_node_id);
     node.facts = super::facts::WebTemplateNodeFacts::of_v1_4(co);
@@ -384,10 +387,7 @@ fn create_node(
                 .find(|i| i.suffix.as_deref() == Some("code"))
         })
         .map(Box::new);
-    let single = matches!(
-        owner,
-        Some(openehr_its::opt14::types::CAttribute::CSingleAttribute(_))
-    );
+    let single = owner.is_some_and(is_single);
     if shape::is_named_by_attribute(&node.rm_type, single) {
         node.name_code = (!name_code.is_empty()).then(|| name_code.to_owned());
     } else {
@@ -564,7 +564,7 @@ fn build_children(
     if recurse_attrs {
         node.existence = existence_constraints(co, &node.aql_path);
         node.closed_attributes = closed_attributes(co, &node.aql_path);
-        node.shared_ids = shared_ids(co, &node.aql_path);
+        node.shared_ids = shared_ids(co, &node.aql_path, ctx, scope);
         node.prohibited_attributes = prohibited_attributes(co);
         node.structural_stubs = structural_stubs(ctx, co, scope, &node.aql_path);
     }
@@ -846,27 +846,48 @@ fn closed_attributes(co: &CObject, node_path: &str) -> Vec<WebTemplateClosedAttr
         .collect()
 }
 
-/// The objects of each container of `co`, by path. Those of one path are each
-/// asked for, so their lower bounds are added.
-fn shared_ids(co: &CObject, node_path: &str) -> Vec<WebTemplateSharedId> {
-    let object = |attribute: &str, child: &CObject| {
+/// The objects of each container of `co` and the alternatives of its other attributes,
+/// by path. Those of one path in a container are each asked for, so their lower bounds
+/// are added.
+fn shared_ids(
+    co: &CObject,
+    node_path: &str,
+    ctx: &Ctx,
+    scope: Scope<'_>,
+) -> Vec<WebTemplateSharedId> {
+    let object = |attribute: &openehr_its::opt14::types::CAttribute, child: &CObject| {
         let id = object_archetype_node_id(child);
         let (least, most) = occurrences(object_occurrences(child));
-        let name = name_constraint(child);
-        let path = build_path(node_path, Some(attribute), &id, name.as_deref());
-        (id, path, (least.unwrap_or(0).max(0), most))
+        let name = name_constraint(child).filter(|_| fixes_name(child));
+        let attribute_name = inputs::attribute_name(attribute);
+        let path = build_path(node_path, Some(attribute_name), &id, name.as_deref());
+        let coded = in_scope_of(child, scope, |scope| {
+            coded_name_constraint(child, ctx, scope, name.as_deref())
+        });
+        let coded = coded.map(|(_, coded)| coded);
+        let coded =
+            coded.filter(|coded| coded.terminology == constraint::OWN_TERMS && !coded.incoherent);
+        ContainedObject {
+            id,
+            path,
+            occurrences: (least.unwrap_or(0).max(0), most),
+            alternative: is_single(attribute),
+            name: name.map(|text| FixedName {
+                text,
+                code: coded.map(|coded| coded.code),
+            }),
+        }
     };
     inputs::attributes(co)
         .iter()
-        .filter_map(|attribute| match attribute {
-            openehr_its::opt14::types::CAttribute::CMultipleAttribute(a) => Some(a),
-            openehr_its::opt14::types::CAttribute::CSingleAttribute(_) => None,
-        })
-        .flat_map(|a| {
-            let objects = a.children.iter().filter(|child| {
-                !matches!(child, CObject::ArchetypeSlot(_) | CObject::ConstraintRef(_))
-            });
-            let objects = objects.map(|c| object(&a.rm_attribute_name, c)).collect();
+        .flat_map(|attribute| {
+            let objects = inputs::attribute_children(attribute)
+                .iter()
+                .filter(|child| {
+                    !matches!(child, CObject::ArchetypeSlot(_) | CObject::ConstraintRef(_))
+                        && (!is_single(attribute) || is_locatable(object_rm_type(child)))
+                });
+            let objects = objects.map(|child| object(attribute, child)).collect();
             constraint::shared_ids(objects, i32::saturating_add)
         })
         .collect()
@@ -1352,6 +1373,17 @@ fn name_constraint(co: &CObject) -> Option<String> {
     None
 }
 
+/// Whether the name [`name_constraint`] finds is the only one `co` admits: a list left
+/// open "is not considered exhaustive" (AOM 1.4 `c_string.adoc`, `list_open`).
+fn fixes_name(co: &CObject) -> bool {
+    !inputs::attr_children(co, "name").any(|name| {
+        matches!(
+            inputs::primitive_under(name, "value"),
+            Some(CPrimitive::CString(text)) if text.list_open == Some(true)
+        )
+    })
+}
+
 /// The `DV_CODED_TEXT` name constraint on `co`'s `name` attribute: display
 /// value plus `defining_code`, or `None` for an unconstrained or plain name (RM
 /// common `master03-archetyped_package.adoc` §"The `LOCATABLE` class").
@@ -1403,6 +1435,15 @@ fn coded_name_constraint(
             incoherent,
         },
     ))
+}
+
+/// Whether `attribute` holds one value, so that its objects are alternatives (AOM 1.4
+/// `c_attribute.adoc`, `children`).
+fn is_single(attribute: &openehr_its::opt14::types::CAttribute) -> bool {
+    matches!(
+        attribute,
+        openehr_its::opt14::types::CAttribute::CSingleAttribute(_)
+    )
 }
 
 fn build_path(

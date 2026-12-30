@@ -10,8 +10,7 @@
 
 use std::time::Duration;
 
-use ferroehr::db::acquire::acquire;
-use ferroehr::db::domain::{Domain, DomainPools};
+use ferroehr::db::domain::DomainPools;
 use ferroehr::extensions::outbox::{
     Acknowledged, After, Events, Horizon, OutboxDomain, Reconciled, acknowledge, horizon, prune,
     read, reconcile,
@@ -653,25 +652,16 @@ const EMPTY_READS: i64 = 10;
 /// two writes, `COMMIT`) is not among them.
 const EMPTY_READ_STATEMENTS: i64 = 10;
 
-/// Opens connections of `pool` until it holds a few that rest. A connection goes
-/// back to its pool beside the call that used it, so the next call can come first
-/// and open another, whose session set-up a count would hold.
-async fn at_rest(pool: &PgPool) {
-    const RESTING: usize = 3;
-    let mut held = Vec::new();
-    for _ in 0..RESTING {
-        held.push(acquire(pool).await.expect("a connection"));
-    }
-    drop(held);
-    let resting = async {
-        while pool.num_idle() < RESTING {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-    };
-    tokio::time::timeout(Duration::from_secs(30), resting)
-        .await
-        .expect("the connections are back");
-}
+/// The statements a new connection runs before its first query, each by its name.
+/// They are the pool's work and no part of a read: the pool opens a connection when
+/// another call has not given its own back yet, which a loaded machine makes likely.
+const SESSION_SET_UP: [&str; 5] = [
+    "SET search_path TO %",
+    "SET client_connection_check_interval = %",
+    "SET statement_timeout = %",
+    "SET idle_in_transaction_session_timeout = %",
+    "SET jit = %",
+];
 
 /// A read with nothing new, under grants that did not move since the
 /// registry was reconciled, writes no registry and stays within
@@ -689,9 +679,6 @@ async fn an_empty_read_under_unmoved_grants_writes_no_registry() {
         .execute(&pool)
         .await
         .expect("pg_stat_statements: the server loads it (shared_preload_libraries)");
-    for domain in [Domain::Clinical, Domain::Party] {
-        at_rest(pools.get(domain)).await;
-    }
     let evicted = testkit::statements::statement_window(&pool)
         .await
         .expect("the statement counts reset");
@@ -705,7 +692,16 @@ async fn an_empty_read_under_unmoved_grants_writes_no_registry() {
     }
     let registry_writes = statements_like(&pool, "%INSERT INTO event_outbox_reader%").await
         + statements_like(&pool, "%UPDATE event_outbox_reader%").await;
-    let ran = statements_like(&pool, "%").await;
+    // One read of the counts: a connection opened between two would be in the second alone.
+    let ran: i64 = sqlx::query_scalar(
+        "SELECT coalesce(sum(calls), 0)::bigint FROM pg_stat_statements \
+         WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database()) \
+         AND toplevel AND query NOT LIKE '%pg_stat_statements%' AND query NOT LIKE ALL($1)",
+    )
+    .bind(SESSION_SET_UP.as_slice())
+    .fetch_one(&pool)
+    .await
+    .expect("pg_stat_statements reads");
     let listed: Vec<(i64, String)> = sqlx::query_as(
         "SELECT calls, left(query, 120) FROM pg_stat_statements \
          WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database()) \
