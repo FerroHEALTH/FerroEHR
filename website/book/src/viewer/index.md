@@ -205,8 +205,9 @@ The sign-in page, `/sign-in`, offers what the configuration turns on:
   It authenticates to the provider with a client secret or, with
   `oidc.private_key_file`, with `private_key_jwt`.
 - **A CDR account**, with `[sign_in] basic = true`: the user name and
-  password of a CDR Basic user. The viewer checks them by reading the CDR
-  with them, and keeps them in the server-side session for the CDR calls
+  password of a CDR Basic user. The viewer checks them by reading the list
+  of templates of the CDR with them, so an account that may not read it, such
+  as a patient's representative, may not use the viewer. It keeps them in the server-side session for the CDR calls
   that follow.
 
 A public demo can show the account to sign in with. Write it in

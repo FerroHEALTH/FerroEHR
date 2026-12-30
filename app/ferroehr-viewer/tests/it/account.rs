@@ -122,6 +122,29 @@ async fn an_account_the_cdr_refuses_goes_back_with_the_account_error() {
     );
 }
 
+/// RFC 9110 §15.5.4: a `403` is an answer about this account, so the page does not ask to
+/// try again (#8749).
+#[tokio::test]
+async fn an_account_the_cdr_accepts_and_refuses_the_read_goes_back_with_the_forbidden_error() {
+    let viewer = Viewer::offering(true).await.expect("the viewer starts");
+    Mock::given(method("GET"))
+        .and(path("/ferroehr/rest/openehr/v1/definition/template/adl1.4"))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(&viewer.cdr)
+        .await;
+    let refused = viewer
+        .app
+        .post("/sign-in")
+        .header("referer", "http://localhost/sign-in")
+        .form(form(PASSWORD))
+        .await;
+    refused.assert_invalid_messages(&[("account", "forbidden")]);
+    assert!(
+        refused.cookie(SESSION_COOKIE).is_none(),
+        "a refused account began a session"
+    );
+}
+
 #[tokio::test]
 async fn an_account_the_cdr_cannot_check_goes_back_with_the_unavailable_error() {
     let viewer = Viewer::offering(true).await.expect("the viewer starts");
