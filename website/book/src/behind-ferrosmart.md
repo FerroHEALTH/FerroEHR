@@ -109,12 +109,14 @@ as a check, never as a grant:
 
 - FerroEHR looks the token's login up in FerroSMART's party table,
   as it does for any person. The login has to bind a `PERSON` with no
-  professional `ROLE` and no representation. That `PERSON` decides what the
+  professional `ROLE`. That `PERSON` decides what the
   caller reaches, exactly as for an openEHR launch.
 - A login that binds no `PERSON` is refused `403` with `refused-unbound`, or
   `refused-key-claim-missing` when the token lacks `sub`.
-- A login bound to a professional's or a representative's `PERSON` is
-  refused `403` with `refused-wrong-marker`.
+- A patient who also represents somebody reaches their own record with it, and
+  only that one. They reach the other person's record as a representative.
+- A login bound to a professional's `PERSON` is refused `403` with
+  `refused-wrong-marker`.
 - A token whose `ehrId` names an EHR whose `EHR_STATUS.subject` is not the
   bound `PERSON` is refused `403` with `refused-representation-unrecorded`.
   The same check holds for every caller bound as the person themself.
