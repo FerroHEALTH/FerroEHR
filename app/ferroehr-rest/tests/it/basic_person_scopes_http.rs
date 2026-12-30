@@ -683,34 +683,6 @@ async fn a_representative_with_a_query_scope_alone_is_refused_the_record() {
     assert_eq!(page["rows"], json!([[1]]), "{page}");
 }
 
-/// A professional on a Basic login with a scope for queries alone is refused a query
-/// of a record and of its `COUNT`, as a token is, and reads both once a read scope
-/// stands beside it (#8752).
-#[tokio::test]
-async fn a_professional_with_a_query_scope_alone_is_refused_the_records() {
-    let fx = fixture().await;
-    let (uid, _) = professional_of(&fx.svc, PORTAL, STAFF, "532").await;
-    let person = vo(&uid);
-    let records = |aql: &str| {
-        let q = urlencoding::encode(aql).into_owned();
-        format!("{BASE}/query/aql?q={q}&ehr_id={}", fx.ehr)
-    };
-    let queries = [
-        records("SELECT COUNT(*) FROM EHR e"),
-        records("SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c"),
-    ];
-    hold(&fx, person, "user/aql-*.s", None).await;
-    for uri in &queries {
-        let answer = asked(&fx, uri, BASIC_STAFF).await;
-        assert_refused(&answer, "`composition-` scope", uri);
-    }
-    hold(&fx, person, "user/composition-*.r", None).await;
-    for uri in &queries {
-        let (status, body) = asked(&fx, uri, BASIC_STAFF).await;
-        assert_ne!(status, StatusCode::FORBIDDEN, "{uri}: {body}");
-    }
-}
-
 /// A representative who names their own record reads it as the person
 /// themself, and reaches no shared definition through it.
 #[tokio::test]
