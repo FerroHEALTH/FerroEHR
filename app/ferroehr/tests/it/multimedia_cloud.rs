@@ -31,8 +31,8 @@ const AZURITE_IMAGE: &str = "mcr.microsoft.com/azure-storage/azurite";
 const AZURITE_TAG: &str =
     "3.38.0@sha256:c26024d62bf4a5b88a40968afd217234c00e1fc9a4790dc6105d1ca7979f6eec";
 const AZURITE_PORT: u16 = 10000;
-/// fake-gcs-server, by release tag and index digest.
-const FAKE_GCS_IMAGE: &str = "fsouza/fake-gcs-server";
+/// fake-gcs-server, by release tag and index digest, from the mirror of Docker Hub.
+const FAKE_GCS_IMAGE: &str = "mirror.gcr.io/fsouza/fake-gcs-server";
 const FAKE_GCS_TAG: &str =
     "1.56.1@sha256:797ce226d62f947c009dc40246b30cfb456b8473d8241407f9d6f2c04e4d69ef";
 const FAKE_GCS_PORT: u16 = 4443;

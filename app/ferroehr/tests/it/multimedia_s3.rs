@@ -39,6 +39,10 @@ use ferroehr_ext::multimedia::blob::backend::{BackendSettings, S3Settings};
 use ferroehr_ext::multimedia::blob::{BlobKey, BlobStore, BlobStoreParams, Limits};
 
 const BUCKET: &str = "openehr-multimedia";
+/// `SeaweedFS`, by release tag and index digest, from the mirror of Docker Hub.
+const SEAWEED_IMAGE: &str = "mirror.gcr.io/chrislusf/seaweedfs";
+const SEAWEED_TAG: &str =
+    "4.40@sha256:52194fba4fecd0083c842158b3a902ba6e04a63619b2b0efcd08007bdb6a4602";
 /// S3-gateway port `SeaweedFS` listens on.
 const S3_PORT: u16 = 8333;
 
@@ -55,7 +59,7 @@ impl Seaweed {
         // `http` wait is feature-gated, so readiness is gated by the
         // bucket-create retry loop below (it polls until the S3 gateway answers)
         // rather than a WaitFor.
-        let container = GenericImage::new("chrislusf/seaweedfs", "latest")
+        let container = GenericImage::new(SEAWEED_IMAGE, SEAWEED_TAG)
             .with_exposed_port(S3_PORT.tcp())
             .with_cmd(["server", "-s3", "-dir=/data"])
             .with_startup_timeout(Duration::from_secs(90))
