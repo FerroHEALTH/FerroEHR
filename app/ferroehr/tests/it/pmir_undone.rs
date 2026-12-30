@@ -267,7 +267,7 @@ async fn a_document_from_another_system_names_it_and_its_subject() {
 }
 
 /// Moves `objects` into the other patient's record, as the operator.
-async fn relocate(
+pub(crate) async fn relocate(
     svc: &FerroEhrService,
     review: &Review,
     objects: &[Uuid],
@@ -358,6 +358,35 @@ async fn a_moved_document_stands_in_the_other_record_and_is_deleted_here() {
     }
     let again = relocate(&svc, &open, &[document(&written)], false).await;
     assert!(matches!(again, Err(ServiceError::Conflict(_))), "{again:?}");
+}
+
+/// A finished move stays decided once the record it went to is erased, and one that
+/// stopped half way is decided on again: its document still stands here.
+#[tokio::test]
+async fn a_move_into_an_erased_record_is_not_asked_about_again() {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let both = announced(&svc).await;
+    let [a, b] = &both;
+    merge(&svc, &both).await;
+    let written = write(&svc, b.ehr, "of A").await;
+    undo(&svc, &both).await;
+    let open = review(&svc).await;
+    let done = relocate(&svc, &open, &[document(&written)], false)
+        .await
+        .expect("it is moved");
+    assert_eq!(done.state, State::Decided);
+
+    svc.admin_ehr_delete(a.ehr).await.expect("erased");
+    let after = review(&svc).await;
+    assert_eq!(after.state, State::Decided, "nobody is asked again");
+    let decided = after.documents[0].decided.as_ref().expect("a decision");
+    assert_eq!(decided.by, operator().subject, "who decided is kept");
+    assert_eq!((decided.to_ehr_id, &decided.moved_to), (None, &None));
+    assert!(!decided.unfinished);
+    assert_eq!(svc.undone_merges_open().await.expect("they are counted"), 0);
+    let told = record_notices(&svc, b.ehr).await;
+    assert_eq!(told.undone_merge_since, None, "nothing waits");
 }
 
 /// RM integration, SPECRM-18: `development` writes no COMPOSITION whose

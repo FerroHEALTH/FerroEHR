@@ -2164,3 +2164,28 @@ Read on `main` at `f946c52d9c`, before the candidate was cut. What changes after
 - **Read, changed lines alone:** what the security repairs of this release changed in the pages on access control, SMART scopes, messages, the patient index, upgrades and the administration of the store, after the commit named above. What these pages say of a rule on data, that it holds for each version, was not so for every version until 6.0.0-rc18, and the [advisory](https://github.com/FerroHEALTH/FerroEHR/security/advisories/GHSA-4jfr-xcw5-q2j3) says where.
 - **Not read:** what else changed after that commit.
 - The public sandbox serves 6.0.0-rc18 until this candidate is rolled onto it by hand after its release (`deploy/hosted/README.md`, #6717).
+
+## The review of 2026-12-29, for 6.0.0-rc20
+
+**Extent:** partial. Not every text in scope was read for this release.
+
+- **Read, changed lines alone, since 6.0.0-rc19:** the page on upgrades.
+- **Searched:** the earlier version numbers.
+- **Not read:** the other changed pages, the unchanged rest of this book, the `README.md`, `SECURITY.md`, the landing page, the READMEs of the `openehr-*` crates, the viewer's About section and footer, the labels of the images, the Helm chart's description and the pages of the public sandbox.
+
+Read on the release branch of the FerroEHR release candidate 6.0.0-rc20.
+
+### Changed on 2026-12-29, for 6.0.0-rc20
+
+- **The installation pins:** the [Kubernetes installation](../installation/kubernetes.md), [upgrades](../upgrades.md), the chart README and [verifying releases](../verifying-releases.md) name image 6.0.0-rc20.
+
+### Read and kept on 2026-12-29, for 6.0.0-rc20
+
+- What the page on upgrades says of the journal of withdrawals: that a `production` server names it or accepts the gap, and that a journal begun on a store with records knows nothing of what came before.
+
+### Left open on 2026-12-29, for 6.0.0-rc20
+
+- The [control matrix](control-matrix.md) lists access logging for reads and queries as shipped (#3156), without the limit of the access log, since its rows are made from the tracker.
+- The texts named above as not read, and the pages of the FerroHEALTH book about the EHR system.
+- The public sandbox serves 6.0.0-rc19 until this candidate is rolled onto it by hand after its release (`deploy/hosted/README.md`, #6717).
+- The performance verdict of a release candidate is advisory.

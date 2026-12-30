@@ -14,7 +14,7 @@ export const importExtract: typeof en.importExtract = {
     importNothing: 'Importeren',
     cancel: 'Annuleren',
     how: 'Zo verloopt de import',
-    held: 'Het CDR heeft dit EHR of een EHR voor deze persoon al.',
+    held: 'Dit EHR-id kan niet worden gebruikt, of het CDR heeft al een EHR voor deze persoon.',
     steps: {
         choose: 'Kies een bestand',
         chooseLine: 'XML of JSON EHR Extract.',

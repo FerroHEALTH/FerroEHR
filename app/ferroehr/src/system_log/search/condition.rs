@@ -5,6 +5,8 @@
 //! or on the search tokens and record columns it resolved to.
 
 use crate::system_log::search::TokenMatch;
+#[cfg(feature = "fhir")]
+use crate::system_log::store::TrailReader;
 use crate::system_log::store::{AuditCriterion, AuditSearchFilter};
 
 /// The `WHERE` condition for the ITI-81 filter: the date window, and each
@@ -38,6 +40,13 @@ pub(crate) fn search_condition(
         } else {
             Expr::col(Alias::new("recorded_at")).lt(bound)
         });
+    }
+    #[cfg(feature = "fhir")]
+    if filter.reader != TrailReader::Controller {
+        cond = cond.add(Expr::cust_with_values(
+            "resource_id IS DISTINCT FROM $1",
+            [crate::access_log::view::HOLDS_READ],
+        ));
     }
     for (index, criterion) in filter.criteria.iter().enumerate() {
         let condition = match resolved.get(index).and_then(Option::as_ref) {

@@ -160,6 +160,51 @@ fn an_order_without_its_medicine_is_refused_over_archetypes_as_published() {
     assert!(found.iter().any(|f| f.starts_with("Required")), "{found:?}");
 }
 
+/// Takes the attribute `name` out of every object of class `rm_type` under
+/// `value`, and returns how many it took.
+fn take_attribute(value: &mut Value, rm_type: &str, name: &str) -> usize {
+    let own = value
+        .as_object_mut()
+        .filter(|object| object.get("_type").and_then(Value::as_str) == Some(rm_type))
+        .and_then(|object| object.remove(name))
+        .map_or(0, |_| 1);
+    own + match value {
+        Value::Array(members) => members
+            .iter_mut()
+            .map(|m| take_attribute(m, rm_type, name))
+            .sum::<usize>(),
+        Value::Object(members) => members
+            .values_mut()
+            .map(|m| take_attribute(m, rm_type, name))
+            .sum(),
+        _ => 0,
+    }
+}
+
+/// An order in words alone is allowed, and so is a description without items:
+/// the archetype states no existence for either container, and the reference
+/// model lets both be absent, which its operational templates write out.
+#[test]
+fn an_order_without_an_optional_container_is_accepted() {
+    for converted in [true, false] {
+        let wt = order_template(converted);
+        for (rm_type, attribute) in [("INSTRUCTION", "activities"), ("ITEM_TREE", "items")] {
+            let mut order = example_composition(&wt, DetailLevel::Complete)
+                .unwrap_or_else(|e| panic!("the example builds: {e}"));
+            assert_eq!(validate_archetype_conformance(&order, &wt), []);
+            assert!(
+                take_attribute(&mut order, rm_type, attribute) > 0,
+                "the example holds {attribute}"
+            );
+            assert_eq!(
+                validate_archetype_conformance(&order, &wt),
+                [],
+                "{rm_type}.{attribute}, converted: {converted}"
+            );
+        }
+    }
+}
+
 // ── every mandatory node of every vendored OPT 1.4 ──────────────────────────
 
 /// The `archetype_node_id` an instance of `object` carries, with its attributes

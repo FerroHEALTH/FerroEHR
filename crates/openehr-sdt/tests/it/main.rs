@@ -46,6 +46,7 @@ mod party_build;
 mod prohibited_context;
 mod raw_attributes;
 mod read_once;
+mod renamed_nodes;
 mod shape_tolerance;
 mod slot_admission;
 mod slot_rule_agreement;

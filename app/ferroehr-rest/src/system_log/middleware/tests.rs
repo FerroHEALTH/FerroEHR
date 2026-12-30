@@ -182,3 +182,42 @@ fn object_id_from_demographic_paths() {
         None
     );
 }
+
+/// The object is named as the store writes it, however the path spells it.
+#[test]
+fn object_id_from_clinical_paths() {
+    let id = "0b2c5f1e-8d4a-4c6b-9e7f-3a1d2c4b5e6f";
+    let version = format!("{id}::cdr.example.org::2");
+    let upper = id.to_uppercase();
+    let named = |op: &str, path: &str| object_id_from_path(op, path);
+    for (op, path, expected) in [
+        ("composition_get", format!("composition/{upper}"), id),
+        (
+            "composition_tags_update",
+            format!("composition/{upper}%3A%3Acdr.example.org%3A%3A2/tags"),
+            version.as_str(),
+        ),
+        (
+            "composition_tags_delete",
+            format!("composition/{id}/tags/k"),
+            id,
+        ),
+        (
+            "composition_access_delay_update",
+            format!("versioned_composition/{id}/access-delay/release"),
+            id,
+        ),
+        (
+            "versioned_composition_version_get_by_id",
+            format!("versioned_composition/{id}/version/{version}"),
+            id,
+        ),
+        ("contribution_get", format!("contribution/{id}"), id),
+    ] {
+        let path = format!("/x/ehr/e-1/{path}");
+        assert_eq!(named(op, &path).as_deref(), Some(expected), "{op}");
+    }
+    // A create has no id segment, and a segment that is no uid names nothing.
+    assert_eq!(named("composition_create", "/x/ehr/e-1/composition"), None);
+    assert_eq!(named("composition_get", "/x/ehr/e-1/composition/abc"), None);
+}

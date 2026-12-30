@@ -26,7 +26,7 @@ use serde::Serialize;
 
 use super::constraint::{
     WebTemplateClosedAttribute, WebTemplateCodeList, WebTemplateConstraintBinding,
-    WebTemplateExistence, WebTemplateSlot, WebTemplateStructuralStub,
+    WebTemplateExistence, WebTemplateSharedId, WebTemplateSlot, WebTemplateStructuralStub,
 };
 
 /// A single Web Template metadata document (master04 §"Web Template Metadata").
@@ -211,6 +211,11 @@ pub struct WebTemplateNode {
     #[serde(skip)]
     pub closed_attributes: Vec<WebTemplateClosedAttribute>,
 
+    /// The objects that share their container and their id with another, by path,
+    /// re-homed on the parent when a wrapper is hoisted.
+    #[serde(skip)]
+    pub(crate) shared_ids: Vec<WebTemplateSharedId>,
+
     /// The RM attributes of this node the template prohibits (existence `0..0`, or
     /// every constraint object at occurrences `0..0`; AOM 1.4 §existence).
     #[serde(skip)]
@@ -322,6 +327,7 @@ impl WebTemplateNode {
             code_lists: Vec::new(),
             constraint_bindings: Vec::new(),
             closed_attributes: Vec::new(),
+            shared_ids: Vec::new(),
             prohibited_attributes: Vec::new(),
             structural_stubs: Vec::new(),
             alternatives: Vec::new(),

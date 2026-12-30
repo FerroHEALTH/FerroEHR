@@ -4744,7 +4744,7 @@
             }
           },
           "409": {
-            "description": "An EHR with the target id already exists, or the imported `EHR_STATUS` names a subject another EHR already holds (one EHR per subject, RM ehr `master04` §EHR Status).",
+            "description": "The target id cannot be used for an import here, or the imported `EHR_STATUS` names a subject another EHR already holds (one EHR per subject, RM ehr `master04` §EHR Status).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4850,7 +4850,7 @@
             }
           },
           "409": {
-            "description": "The EHR already holds an `EHR_STATUS`/`EHR_ACCESS` under a different object id, or the imported status names a subject another EHR holds, or the EHR is not modifiable and the extract writes content without an `EHR_STATUS` that makes it so.",
+            "description": "The EHR already holds an `EHR_STATUS`/`EHR_ACCESS` under a different object id, or the imported status names a subject another EHR holds, or the EHR is not modifiable and the extract writes content without an `EHR_STATUS` that makes it so, or the EHR was created under an id that cannot be used for an import here.",
             "content": {
               "application/problem+json": {
                 "schema": {

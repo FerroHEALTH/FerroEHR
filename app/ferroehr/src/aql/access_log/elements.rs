@@ -45,7 +45,7 @@ pub fn selected(plan: &LogPlan, reader: LogReader, restrictions: &Restrictions) 
         let LogCell::Path(path) = &column.value else {
             continue;
         };
-        if reader.is_denied(&path.names(), restrictions) {
+        if reader.is_unselected(&path.names(), restrictions) {
             continue;
         }
         for list in path.crossed() {

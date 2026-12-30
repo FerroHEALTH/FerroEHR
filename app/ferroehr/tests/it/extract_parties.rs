@@ -80,7 +80,7 @@ pub(crate) fn party(vo: Uuid, data: &Value) -> Value {
 }
 
 /// The EXTRACT of a new EHR and `parties`.
-fn extract(parties: &[Value]) -> Extract {
+pub(crate) fn extract(parties: &[Value]) -> Extract {
     let status = json!({
         "_type": "EHR_STATUS", "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",
         "archetype_details": { "_type": "ARCHETYPED", "rm_version": "1.1.0",

@@ -245,8 +245,8 @@ guarded_handler! {
                                           and the caller may not write the \
                                           DEMOGRAPHIC API, or one of them there.",
              body = serde_json::Value),
-            (status = 409, description = "An EHR with the target id already \
-                                          exists, or the imported \
+            (status = 409, description = "The target id cannot be used for an \
+                                          import here, or the imported \
                                           `EHR_STATUS` names a subject another EHR \
                                           already holds (one EHR per subject, RM \
                                           ehr `master04` §EHR Status).",
@@ -327,7 +327,9 @@ guarded_handler! {
                                           status names a subject another EHR \
                                           holds, or the EHR is not modifiable and \
                                           the extract writes content without an \
-                                          `EHR_STATUS` that makes it so.",
+                                          `EHR_STATUS` that makes it so, or the EHR was \
+                                          created under an id that cannot be used \
+                                          for an import here.",
              body = serde_json::Value),
             (status = 415, description = "The request `Content-Type` is neither \
                                           `application/json` nor `application/xml`.",
