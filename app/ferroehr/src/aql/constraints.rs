@@ -20,7 +20,7 @@ use openehr_query::lexer::CompOp;
 
 use super::ir::{
     ArchetypeConstraint, Bind, ContainsTree, Expr, LeafPath, Link, NodeConstraint, Operand,
-    ParamValue, Params, PathTarget, QueryIr, SelectValue, Source, StdPredicate, TypedLit,
+    ParamValue, Params, PathTarget, QueryIr, SelectValue, Source, StdPredicate, TypeSet, TypedLit,
 };
 use crate::system_log::categories::{QueryConstraints, ResourceKind};
 
@@ -34,6 +34,16 @@ const NO_CATEGORY_TYPES: [(&str, ResourceKind); 3] = [
     ("EHR_ACCESS", ResourceKind::EhrAccess),
     ("FOLDER", ResourceKind::Folder),
 ];
+
+/// Whether every class in `types` is the EHR's own data, which is of no template:
+/// an operand of one binds no COMPOSITION.
+pub(crate) fn holds_no_content(types: &TypeSet) -> bool {
+    !types.is_empty()
+        && types
+            .names()
+            .iter()
+            .all(|name| NO_CATEGORY_TYPES.iter().any(|(rm_name, _)| rm_name == name))
+}
 
 /// The positive constraints of `ir` with `params` bound.
 #[must_use]

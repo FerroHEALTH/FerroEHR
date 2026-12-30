@@ -20,8 +20,11 @@
               (#1694)"
 )]
 
+mod beside_slot;
+mod closure;
 mod compiled;
 mod declared;
+mod fillers;
 pub(crate) mod leaf;
 mod name_type;
 pub(crate) mod node_ids;
@@ -42,8 +45,10 @@ use crate::rm_instance::{ValidationKind, ValidationMessage};
 use crate::flat::path;
 use crate::flat::sim::{SimDocument, SimNode, is_present};
 use crate::flat::webtemplate::model::{WebTemplate, WebTemplateNode};
-use compiled::{ClosedPlan, Compiled, Frame, GroupPlan, Members, Selector, mark};
+use beside_slot::Shared;
+use compiled::{Compiled, Frame, GroupPlan, Members, Selector};
 use declared::rm_declares_attribute;
+use fillers::Sharing;
 use plan::NodeWalk;
 use unchecked::UncheckedCode;
 
@@ -57,15 +62,22 @@ pub struct Conformance {
     /// The codes whose value set only a terminology server knows, for the caller
     /// that has one to ask.
     pub bound: Vec<ConstraintBindingCheck>,
+    /// The codes of such a value set where nothing says whether the entry is the one
+    /// the template names or fills the open slot beside it, which refuse nothing.
+    pub unasked: Vec<ConstraintBindingCheck>,
 }
 
 impl Conformance {
     /// What `v` found, as the pass leaves it.
     fn of(v: Validator) -> Self {
+        let (unasked, bound): (Vec<Question>, Vec<Question>) =
+            v.bindings.into_iter().partition(|one| one.may_fill_slot);
+        let checks = |of: Vec<Question>| of.into_iter().map(|one| one.check).collect();
         Self {
             violations: v.out,
             unchecked: v.unchecked,
-            bound: v.bindings,
+            bound: checks(bound),
+            unasked: checks(unasked),
         }
     }
 }
@@ -170,6 +182,15 @@ pub struct ConstraintBindingCheck {
     /// The instance code (`CODE_PHRASE.code_string`) whose membership is in
     /// question.
     pub instance_code: String,
+}
+
+/// A terminology question the walk raised.
+struct Question {
+    /// What is asked.
+    check: ConstraintBindingCheck,
+    /// Whether the entry that holds the code may fill an open slot, of which the
+    /// template says nothing.
+    may_fill_slot: bool,
 }
 
 /// Validate the `|other` open-value-set rules on a FLAT input map, before
@@ -405,7 +426,7 @@ struct Validator {
     /// common master06 §"Incomplete Content").
     relax_lower_bounds: bool,
     /// The codes whose value set only a terminology server knows.
-    bindings: Vec<ConstraintBindingCheck>,
+    bindings: Vec<Question>,
     /// The codes nobody can judge by the names of their terminologies.
     unchecked: Vec<UncheckedCode>,
 }
@@ -524,13 +545,16 @@ impl Validator {
                 .attr("terminology_id")
                 .and_then(|t| t.str_at("value"))
                 .unwrap_or_default();
-            self.bindings.push(ConstraintBindingCheck {
-                path: wt.aql_path.clone(),
-                ac_code: binding.ac_code.clone(),
-                binding_terminology: binding.terminology.clone(),
-                query_uri: binding.query_uri.clone(),
-                instance_terminology: instance_terminology.to_owned(),
-                instance_code: code.to_owned(),
+            self.bindings.push(Question {
+                check: ConstraintBindingCheck {
+                    path: wt.aql_path.clone(),
+                    ac_code: binding.ac_code.clone(),
+                    binding_terminology: binding.terminology.clone(),
+                    query_uri: binding.query_uri.clone(),
+                    instance_terminology: instance_terminology.to_owned(),
+                    instance_code: code.to_owned(),
+                },
+                may_fill_slot: false,
             });
         }
     }
@@ -614,80 +638,39 @@ impl Validator {
         compiled: &Compiled,
         frame: &mut Frame<'i, I>,
     ) {
-        for (ca, closed) in wt.closed_attributes.iter().zip(&compiled.closed) {
+        let mut shared = std::mem::take(&mut frame.shared);
+        let attributes = wt.closed_attributes.iter().zip(&compiled.closed);
+        for (at, (ca, closed)) in attributes.enumerate() {
             let Some(closed) = closed else {
                 continue;
             };
-            for container in frame.containers(compiled, instance, closed.prefix) {
+            let containers = frame.containers(compiled, instance, closed.prefix);
+            for (index, container) in containers.iter().enumerate() {
                 if !container.is_present(&closed.attribute) {
                     continue;
                 }
-                let slot_counts = self.match_closed_children(*container, ca, closed);
-                self.check_slot_occurrences(ca, &closed.attribute, &slot_counts);
-            }
-        }
-    }
-
-    /// Matches every child under one closed attribute against its sibling
-    /// alternatives and slots, and returns the per-slot filler counts.
-    #[expect(
-        clippy::indexing_slicing,
-        reason = "`counts` is sized `ca.slots.len()` and the index is a `position` over those same slots, so it is in bounds by construction"
-    )]
-    fn match_closed_children<'i, I: Instance<'i>>(
-        &mut self,
-        container: I,
-        ca: &crate::flat::webtemplate::constraint::WebTemplateClosedAttribute,
-        closed: &ClosedPlan,
-    ) -> Vec<usize> {
-        let attribute = &*closed.attribute;
-        let mut counts = vec![0usize; ca.slots.len()];
-        for child in container.objects(attribute) {
-            let Some(nid) = child.str_at("archetype_node_id").filter(|s| !s.is_empty()) else {
-                continue;
-            };
-            let ct = child.rm_type().unwrap_or("");
-            let marked = mark(nid);
-            let id_types = || {
-                closed
-                    .allowed
-                    .iter()
-                    .zip(&ca.allowed_rm_types)
-                    .filter(move |(a, _)| a.is(Some(nid), marked))
-                    .map(|(_, t)| t.as_str())
-            };
-            if id_types().next().is_some() {
-                // NOTE: AOM 1.4 `c_object.adoc` `rm_type_name`, "Reference model type that this
-                // node corresponds to": a child the id matches must conform to that type too.
-                if !ct.is_empty() && !id_types().any(|t| subtype::conforms(ct, t)) {
-                    self.push(
-                        &ca.path,
-                        format!(
-                            "node '{nid}' under '{attribute}' is a {ct}, which conforms to \
-                             none of the RM types the template allows there [{}]",
-                            id_types().collect::<Vec<_>>().join(", ")
-                        ),
-                        ValidationKind::WrongType,
-                    );
+                let mut counts = self.match_closed_children(*container, ca, closed);
+                let filled = beside_slot::share_out(*container, ca, closed, &mut counts);
+                let found = self.out.len();
+                self.check_slot_occurrences(ca, &closed.attribute, &counts, &filled);
+                // A slot takes the first entries it may, and another way may hold.
+                if ca.slots.len() > 1
+                    && self.out.len() > found
+                    && Sharing::of(*container, ca, closed, self.relax_lower_bounds).holds([])
+                {
+                    self.out.truncate(found);
                 }
-                continue; // Matches a fixed sibling alternative.
-            }
-            match ca.slots.iter().position(|s| s.admits(ct, nid)) {
-                Some(i) => counts[i] += 1,
-                None => self.push(
-                    &ca.path,
-                    format!(
-                        "unexpected node '{nid}' under '{attribute}': no matching archetype \
-                         constraint or slot"
-                    ),
-                    ValidationKind::Unexpected,
-                ),
+                let here = |one: &mut Shared| (one.closed, one.container) == (at, index);
+                let here: Vec<Shared> = shared.extract_if(.., here).collect();
+                if !here.is_empty() {
+                    self.settle_shared(*container, ca, closed, here);
+                }
             }
         }
-        counts
     }
 
-    /// Checks each slot's occurrences against the fillers matched to it.
+    /// Checks each slot's occurrences against the fillers matched to it, those in
+    /// `filled` having one the count leaves to a named sibling.
     #[expect(
         clippy::indexing_slicing,
         reason = "`counts` is sized `ca.slots.len()` and the index is the `enumerate` index over those same slots, so it is in bounds by construction"
@@ -697,11 +680,12 @@ impl Validator {
         ca: &crate::flat::webtemplate::constraint::WebTemplateClosedAttribute,
         attribute: &str,
         counts: &[usize],
+        filled: &[usize],
     ) {
         for (i, slot) in ca.slots.iter().enumerate() {
             let count = i32::try_from(counts[i]).unwrap_or(i32::MAX);
             if counts[i] == 0 {
-                if slot.min >= 1 && !self.relax_lower_bounds {
+                if slot.min >= 1 && !filled.contains(&i) && !self.relax_lower_bounds {
                     self.push(
                         &ca.path,
                         format!(
@@ -817,16 +801,39 @@ impl Validator {
         frame: &mut Frame<'i, I>,
         compiled: &Compiled,
     ) {
-        for container_members in frame.members(compiled, parent, group.source) {
+        let mut held_back = Vec::new();
+        let containers = frame.members(compiled, parent, group.source);
+        for (container, container_members) in containers.iter().enumerate() {
             if !container_members.is_present() {
                 continue;
             }
-            let matched = group.identity.select(container_members);
-            if let Some(bounds) = group.occurrences {
+            let mut matched = group.identity.select(container_members);
+            // What may fill the slot beside as well, and how many of the group may not.
+            let mut either = None;
+            if let Some((least, most)) = group.occurrences {
                 let path = || wt_parent.children[group.first].aql_path.as_str();
-                self.emit_occurrences(path, bounds, matched.len());
+                let mut count = matched.len();
+                // `-1`, no upper limit, is no `usize`.
+                let limit = usize::try_from(most).ok();
+                let renamed = matched.iter().any(|node| group.identity.renamed(*node));
+                if let Some(limit) = limit
+                    && renamed
+                    && count > limit
+                    && let Some(share) = compiled.share_of(group)
+                {
+                    // The slot takes the others, counted in `check_closure`.
+                    count = limit;
+                    either = Some((share, std::mem::take(&mut matched), 0));
+                } else if !renamed && limit.is_none_or(|limit| count < limit) {
+                    let entries = group.identity.passed_over(container_members);
+                    if !entries.is_empty() {
+                        let share = compiled.share_of(group);
+                        either = share.map(|share| (share, entries, count));
+                    }
+                }
+                self.emit_occurrences(path, (least, most), count);
             }
-            if matched.is_empty() {
+            if matched.is_empty() && either.is_none() {
                 continue;
             }
             let first = &wt_parent.children[group.first];
@@ -839,15 +846,37 @@ impl Validator {
                 &several
             };
             for node in matched {
-                self.walk_group_targets(node, &group.trailing, members);
-                if group.is_value {
-                    for member in members {
-                        self.check_null_constraints(node, &member.null_constraints);
-                        self.check_element_existence(node, member);
-                        if let Some(element_path) = member.aql_path.strip_suffix("/value") {
-                            self.check_name_type(node, member, element_path);
-                        }
-                    }
+                self.walk_matched(node, group, members);
+            }
+            if let Some(((closed, share), entries, named)) = either {
+                let (sound, others) = self.walk_shared(entries, group, members);
+                held_back.push(Shared {
+                    closed,
+                    container,
+                    share,
+                    named,
+                    sound,
+                    others,
+                });
+            }
+        }
+        frame.shared.append(&mut held_back);
+    }
+
+    /// Checks `node`, matched to the `members` of `group`, and what is below it.
+    fn walk_matched<'i, I: Instance<'i>>(
+        &mut self,
+        node: I,
+        group: &GroupPlan,
+        members: &[&WebTemplateNode],
+    ) {
+        self.walk_group_targets(node, &group.trailing, members);
+        if group.is_value {
+            for member in members {
+                self.check_null_constraints(node, &member.null_constraints);
+                self.check_element_existence(node, member);
+                if let Some(element_path) = member.aql_path.strip_suffix("/value") {
+                    self.check_name_type(node, member, element_path);
                 }
             }
         }
@@ -975,27 +1004,21 @@ impl Validator {
         // An alternative that judges every code wins over one that cannot.
         let mut unjudged = None;
         for alt in &conforming {
-            let mark = (self.out.len(), self.bindings.len(), self.unchecked.len());
+            let mark = self.said();
             self.walk_node(target, alt);
             if (self.out.len(), self.unchecked.len()) == (mark.0, mark.2) {
                 return;
             }
-            let found = (
-                self.out.split_off(mark.0),
-                self.bindings.split_off(mark.1),
-                self.unchecked.split_off(mark.2),
-            );
-            if found.0.is_empty() {
+            let found = self.take_after(mark);
+            if found.refused.is_empty() {
                 unjudged.get_or_insert(found);
             } else {
                 refusals.push(found);
             }
         }
         let only = (refusals.len() == 1).then(|| refusals.pop()).flatten();
-        if let Some((mut findings, mut bindings, mut unchecked)) = unjudged.or(only) {
-            self.out.append(&mut findings);
-            self.bindings.append(&mut bindings);
-            self.unchecked.append(&mut unchecked);
+        if let Some(found) = unjudged.or(only) {
+            self.put_back(found);
             return;
         }
         self.push(
@@ -1006,8 +1029,8 @@ impl Validator {
             ),
             ValidationKind::WrongType,
         );
-        for (alt, (findings, ..)) in conforming.iter().zip(refusals) {
-            for finding in findings {
+        for (alt, found) in conforming.iter().zip(refusals) {
+            for finding in found.refused {
                 self.push(
                     finding.path,
                     format!("alternative {}: {}", alt.rm_type, finding.message),

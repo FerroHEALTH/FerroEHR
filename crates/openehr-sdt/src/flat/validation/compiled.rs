@@ -8,12 +8,16 @@
 
 use openehr_rm::v1_2::paths::{PathSegment, Predicate};
 
+use super::beside_slot::Shared;
+use super::closure::Told;
 use super::declared::rm_declares_attribute;
-use super::siblings::Siblings;
+use super::siblings::{Siblings, Terms};
 use super::{group_occurrences, is_locatable};
 use crate::flat::instance::{Instance, matches};
 use crate::flat::rmpath::{NameFallback, fallback_most};
-use crate::flat::webtemplate::constraint::{WebTemplateClosedAttribute, WebTemplateExistence};
+use crate::flat::webtemplate::constraint::{
+    SlotShare, WebTemplateClosedAttribute, WebTemplateExistence, WebTemplateSharedId,
+};
 use crate::flat::webtemplate::model::WebTemplateNode;
 
 /// The bytes of an id a [`mark`] holds.
@@ -40,7 +44,7 @@ pub(crate) struct Id {
 }
 
 impl Id {
-    fn new(text: &str) -> Self {
+    pub(super) fn new(text: &str) -> Self {
         Self {
             mark: mark(text),
             text: text.into(),
@@ -61,6 +65,7 @@ struct Filter {
     id: Option<Id>,
     /// The conjuncts besides the id and the position, when there are any.
     rest: Option<Box<Predicate>>,
+    terms: Option<Box<Terms>>,
 }
 
 impl Filter {
@@ -72,7 +77,14 @@ impl Filter {
             position: predicate.position,
             id,
             rest: (!rest.is_empty()).then(|| Box::new(rest)),
+            terms: None,
         }
+    }
+
+    /// Whether `node` meets what is asked besides the id and the position.
+    fn names<'i, I: Instance<'i>>(&self, node: I) -> bool {
+        let stated = self.terms.as_ref().and_then(|terms| terms.names(node));
+        stated.unwrap_or_else(|| self.rest.as_ref().is_none_or(|rest| matches(rest, node)))
     }
 
     fn admits<'i, I: Instance<'i>>(&self, member: &Member<'i, I>) -> bool {
@@ -81,9 +93,7 @@ impl Filter {
         {
             return false;
         }
-        self.rest
-            .as_ref()
-            .is_none_or(|rest| matches(rest, member.node))
+        self.names(member.node)
     }
 
     /// Appends what [`crate::flat::instance::select_children`] selects with
@@ -210,6 +220,9 @@ pub(crate) struct Selector {
     /// The id-only retry when the primary filter selects nothing and the
     /// step's name is redundant ([`fallback_most`]).
     fallback: Option<Box<Filter>>,
+    /// Whether something beside it takes a node of its id too, so that the id alone does
+    /// not say the node is this one.
+    beside: bool,
     /// The names a same-id sibling claims, which this one leaves out.
     excluded: Box<[String]>,
 }
@@ -222,8 +235,8 @@ impl Selector {
         Self::with_fallback(seg, allow, Vec::new())
     }
 
-    /// The nodes `seg` takes, with the id-only retry when `allow`, without those
-    /// that carry a name of `excluded`.
+    /// The nodes `seg` takes, with the id-only retry of a named one when `allow`, without
+    /// those that carry a name of `excluded`.
     pub(super) fn with_fallback(seg: &PathSegment, allow: bool, excluded: Vec<String>) -> Self {
         let fallback = (allow && seg.predicate.name_value.is_some()).then(|| {
             let mut id_only = seg.predicate.clone();
@@ -234,8 +247,15 @@ impl Selector {
             attribute: seg.attribute.clone(),
             primary: Filter::new(&seg.predicate),
             fallback,
+            beside: allow,
             excluded: excluded.into_boxed_slice(),
         }
+    }
+
+    /// This selector, with a name that states one of `terms` judged by its code.
+    pub(super) fn told_by(mut self, terms: Option<Terms>) -> Self {
+        self.primary.terms = terms.map(Box::new);
+        self
     }
 
     /// The attribute the selector reads.
@@ -246,6 +266,23 @@ impl Selector {
     /// Whether the selector names an `archetype_node_id`.
     fn has_id(&self) -> bool {
         self.primary.id.is_some()
+    }
+
+    /// Whether the selector took `node` by its id only, beside a slot that takes it as
+    /// well: under a name the template does not give it, or where it gives none.
+    pub(crate) fn renamed<'i, I: Instance<'i>>(&self, node: I) -> bool {
+        self.beside && (self.primary.rest.is_none() || !self.primary.names(node))
+    }
+
+    /// The values under the selector's id that [`Self::select`] leaves out beside one
+    /// under its own name, though it may take them too.
+    pub(crate) fn passed_over<'i, I: Instance<'i>>(&self, members: &Members<'i, I>) -> Vec<I> {
+        let mut out = Vec::new();
+        if let Some(fallback) = &self.fallback {
+            fallback.pick(members, &mut out);
+            out.retain(|node| self.renamed(*node));
+        }
+        out
     }
 
     /// The values the selector takes from `members`, in document order.
@@ -343,6 +380,10 @@ pub(crate) struct ClosedPlan {
     /// [`WebTemplateClosedAttribute::allowed_ids`], side by side so that a
     /// child is told from its siblings with no read of their texts.
     pub(crate) allowed: Box<[Id]>,
+    /// What those with an open slot beside them take of the instances.
+    pub(crate) shares: Vec<SlotShare>,
+    /// Those of one id that only their names tell apart.
+    pub(super) told: Vec<Told>,
 }
 
 /// A node's constraint paths compiled. A constraint vector is index-aligned
@@ -365,6 +406,24 @@ pub(crate) struct Compiled {
     pub(crate) cardinalities: Vec<Option<(usize, PathSegment)>>,
     /// Per closed attribute, its plan.
     pub(crate) closed: Vec<Option<ClosedPlan>>,
+}
+
+impl Compiled {
+    /// Where the objects of `group` share their archetype with an open slot: the closed
+    /// attribute and the share, by their indices.
+    pub(crate) fn share_of(&self, group: &GroupPlan) -> Option<(usize, usize)> {
+        let (prefix, attribute) = self.sources.get(group.source)?;
+        let id = &group.identity.primary.id.as_ref()?.text;
+        let closed = self.closed.iter().enumerate();
+        let mut shares = closed.filter_map(|(at, closed)| {
+            let closed = closed.as_ref()?;
+            let here = closed.prefix == *prefix && *closed.attribute == **attribute;
+            let mut shares = closed.shares.iter();
+            let share = shares.position(|share| here && *share.id == **id)?;
+            Some((at, share))
+        });
+        shares.next()
+    }
 }
 
 /// Builds [`Compiled`], deduplicating the prefixes and member sources.
@@ -391,7 +450,12 @@ impl<'a> Compiler<'a> {
             return i;
         }
         self.keys.push(segs);
-        self.out.prefixes.push(steps(segs, self.table));
+        let step = |(at, seg)| {
+            let before = segs.get(..at).unwrap_or_default();
+            Selector::step(seg, self.table).told_by(self.siblings.terms(before, seg))
+        };
+        let steps = segs.iter().enumerate().map(step).collect();
+        self.out.prefixes.push(steps);
         self.keys.len() - 1
     }
 
@@ -424,11 +488,18 @@ impl<'a> Compiler<'a> {
     }
 
     /// Compiles the closed attribute `ca` at `segs`, as [`Self::existence`].
-    pub(crate) fn closed(&mut self, ca: &WebTemplateClosedAttribute, segs: &'a [PathSegment]) {
+    pub(crate) fn closed(
+        &mut self,
+        ca: &WebTemplateClosedAttribute,
+        segs: &'a [PathSegment],
+        shared: &[WebTemplateSharedId],
+    ) {
         let plan = self.constraint(segs).map(|(prefix, last)| ClosedPlan {
             prefix,
             attribute: last.attribute.as_str().into(),
             allowed: ca.allowed_ids.iter().map(|id| Id::new(id)).collect(),
+            shares: ca.slot_shares(shared),
+            told: Told::of(ca, shared),
         });
         self.out.closed.push(plan);
     }
@@ -532,6 +603,8 @@ impl<'a> Compiler<'a> {
 pub(crate) struct Frame<'i, I> {
     containers: Vec<Option<Vec<I>>>,
     members: Vec<Option<Vec<Members<'i, I>>>>,
+    /// The entries that the closed attributes settle ([`Shared`]).
+    pub(super) shared: Vec<Shared>,
 }
 
 impl<'i, I: Instance<'i>> Frame<'i, I> {
@@ -543,6 +616,7 @@ impl<'i, I: Instance<'i>> Frame<'i, I> {
             members: std::iter::repeat_with(|| None)
                 .take(compiled.sources.len())
                 .collect(),
+            shared: Vec::new(),
         }
     }
 

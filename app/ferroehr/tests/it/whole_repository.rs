@@ -9,6 +9,7 @@
 
 use ferroehr::error::ServiceError;
 use ferroehr::service::FerroEhrService;
+use ferroehr::service::admin::dump_load::prepared_load::Loaded;
 use ferroehr::service::admin::integrity::{StorageParityEvent, StorageParityMismatch};
 use ferroehr::service::admin::types::{DumpLoadFailReport, ExportSpec};
 use ferroehr::storage::integrity::StorageParityScope;
@@ -43,6 +44,13 @@ pub(crate) trait WholeRepository {
     /// Loads the archive at the location; the entities it reports.
     async fn load_ehrs(&self, location: String) -> Result<Vec<DumpLoadFailReport>, ServiceError>;
 
+    /// Loads the archive at the location with the erased records `bring_back` names.
+    async fn load_bringing_back(
+        &self,
+        location: &str,
+        bring_back: &[uuid::Uuid],
+    ) -> Result<Loaded, ServiceError>;
+
     /// Compares the two copies of every version in the scope.
     async fn verify_storage_parity(&self, scope: StorageParityScope)
     -> Result<Swept, ServiceError>;
@@ -60,8 +68,16 @@ impl WholeRepository for FerroEhrService {
     }
 
     async fn load_ehrs(&self, location: String) -> Result<Vec<DumpLoadFailReport>, ServiceError> {
-        let prepared = Self::prepare_load(&location)?;
-        Ok(self.run_load(prepared, &|_| {}).await?.reports)
+        Ok(self.load_bringing_back(&location, &[]).await?.reports)
+    }
+
+    async fn load_bringing_back(
+        &self,
+        location: &str,
+        bring_back: &[uuid::Uuid],
+    ) -> Result<Loaded, ServiceError> {
+        let prepared = Self::prepare_load(location)?.bringing_back(bring_back.iter().copied());
+        self.run_load(prepared, &|_| {}).await
     }
 
     async fn verify_storage_parity(

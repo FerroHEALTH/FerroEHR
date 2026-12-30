@@ -33,6 +33,7 @@ use openehr_its::rest::runtime::ApiError;
 use openehr_query::lexer::LexError;
 use openehr_query::parser::ParseError;
 
+use crate::extensions::access::authn::gates::ScopeRefused;
 use crate::overview::problem::{Detail, Kind, Position, Refused, Violation};
 
 /// A response-rendering wrapper over the contract's [`ApiError`], with the
@@ -44,6 +45,8 @@ pub struct RestError {
     kind: Option<Kind>,
     details: Vec<Detail>,
     hint: Option<&'static str>,
+    /// Whether the caller's SMART scopes refused ([`ServiceError::ScopeRefused`]).
+    of_scopes: bool,
 }
 
 impl RestError {
@@ -75,6 +78,12 @@ impl RestError {
         self.details
             .iter()
             .any(|detail| matches!(detail, Detail::Refusal(_)))
+    }
+
+    /// Whether the caller's SMART scopes refused.
+    #[must_use]
+    pub(crate) fn is_the_scopes(&self) -> bool {
+        self.of_scopes
     }
 
     /// This refusal as a problem of `kind`.
@@ -120,6 +129,7 @@ impl RestError {
                     kind: None,
                     details: self.details,
                     hint: Some(VALIDATION_HINT),
+                    of_scopes: false,
                 };
                 refused.with_detail(Detail::Errors(violations))
             }
@@ -214,6 +224,7 @@ impl From<ApiError> for RestError {
             kind: None,
             details: Vec::new(),
             hint: None,
+            of_scopes: false,
         }
     }
 }
@@ -247,7 +258,11 @@ impl From<ServiceError> for RestError {
             ServiceError::Forbidden(err) => err.kind.clone(),
             _ => None,
         };
-        let refused = Self::from(crate::overview::service_error::api_error(e));
+        let of_scopes = matches!(&e, ServiceError::ScopeRefused(_));
+        let refused = Self {
+            of_scopes,
+            ..Self::from(crate::overview::service_error::api_error(e))
+        };
         let refused = match aql {
             Some(cause) => refused.with_aql_cause(&cause),
             None => refused,
@@ -393,6 +408,9 @@ impl IntoResponse for RestError {
             refused = refused.with_detail(detail);
         }
         let mut resp = refused.into_response();
+        if self.of_scopes {
+            resp.extensions_mut().insert(ScopeRefused);
+        }
         // A `503` condition is transient by definition (RFC 9110 §15.6.4), so
         // every one carries a `Retry-After` hint.
         if status == StatusCode::SERVICE_UNAVAILABLE {

@@ -24,6 +24,7 @@ use ferroehr_rest::config::AppConfig;
 
 use crate::common::{self, BASE};
 use crate::demographic_http::person_body;
+use crate::smart_http::{config, issuer, token};
 
 /// The router over a service on the local EHR index posture with no pseudonym
 /// namespace declared, the posture the report ran.
@@ -170,4 +171,38 @@ async fn a_person_joins_to_the_ehr_its_subject_names_over_the_wire() {
     )
     .await;
     assert_eq!(rows, vec![json!([ehr_id])], "the full versioned uid joins");
+}
+
+/// A query that joins a party to its EHR reads the subject of the `EHR_STATUS`, so
+/// it needs a read grant on every template; one over parties alone needs no
+/// `composition-` grant (SMART on openEHR master08 §Resource Scopes; #8752, our own
+/// design).
+#[tokio::test]
+async fn a_join_of_a_party_to_its_ehr_needs_a_read_grant_on_every_template() {
+    let issuer = issuer().await;
+    let uri = issuer.uri();
+    let (_db, app) = common::app(config(&uri, false)).await;
+    let joined = "SELECT p/uid/value, c/uid/value \
+                  FROM PERSON p CONTAINS EHR e CONTAINS COMPOSITION c";
+    for (compositions, aql, expected) in [
+        ("", joined, StatusCode::FORBIDDEN),
+        ("user/composition-a.v1.r", joined, StatusCode::FORBIDDEN),
+        ("user/composition-*.r", joined, StatusCode::OK),
+        ("", "SELECT p/uid/value FROM PERSON p", StatusCode::OK),
+    ] {
+        let scope = format!("user/aql-*.s __ferroehr.platform {compositions}");
+        let request = common::req("POST", format!("{BASE}/query/aql"))
+            .auth(&token(&uri, scope.trim(), &json!({})))
+            .json(json!({ "q": aql }).to_string())
+            .build();
+        let (status, body) = common::send_json(&app, request).await;
+        assert_eq!(status, expected, "{scope}: {aql}: {body}");
+        assert_eq!(
+            expected == StatusCode::FORBIDDEN,
+            body["detail"]
+                .as_str()
+                .is_some_and(|detail| detail.contains("`composition-")),
+            "{scope}: {aql}: {body}"
+        );
+    }
 }

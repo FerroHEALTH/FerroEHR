@@ -99,6 +99,10 @@ pub enum Unchecked {
     /// The terminology server does not know the value set or the code's
     /// terminology; the answer does not say which.
     UnknownToServer,
+    /// Its value set is a terminology server's, and the entry that holds it is the one
+    /// the template names or fills the open slot beside it (AOM 1.4
+    /// `c_attribute.adoc`); nothing says which.
+    MayFillSlot,
 }
 
 impl Unchecked {
@@ -111,6 +115,7 @@ impl Unchecked {
             Self::NoTerminologyServer => "no-terminology-server",
             Self::Unreachable => "unreachable",
             Self::UnknownToServer => "unknown-to-server",
+            Self::MayFillSlot => "may-fill-slot",
         }
     }
 }

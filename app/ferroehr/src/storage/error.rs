@@ -359,7 +359,8 @@ fn verdict(e: &sqlx::Error) -> Verdict {
                     );
                     Verdict::Overloaded(COLLECTED_MESSAGE)
                 }
-                "40001" | "40P01" => {
+                // `head_follows_a_version` refuses a version of a party erased beside it (#8691).
+                "40001" | "40P01" | "FE691" => {
                     tracing::warn!(
                         sqlstate,
                         constraint = ?constraint,

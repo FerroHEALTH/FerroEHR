@@ -159,7 +159,7 @@ CAPACITY_FRESH=1 CAPACITY_REPEAT=3 CAPACITY_CARE_WEIGHT=1 CAPACITY_SLO_MS=30 \
 bash scripts/perf/capacity.sh summary
 ```
 
-The plans these queries take at 100, 1 600 and 50 000 patients per caseload
+The plans these queries take at 100, 1 600, 3 200 and 50 000 patients per caseload
 are held by the integration test `care_caseload_plans`; its figures are on
 [Care relationships and episodes of care](care-relationships.md#what-it-costs).
 

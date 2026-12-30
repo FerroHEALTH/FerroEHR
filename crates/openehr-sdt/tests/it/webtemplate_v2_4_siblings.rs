@@ -365,6 +365,7 @@ fn a_renamed_section_beside_the_slot_is_the_named_one_only_where_demanded() {
         ("0..2", &["Medication summary", "Another"], 1),
         ("1..2", &["Another"], 1),
         ("1..2", &["Another", "A third"], 0),
+        ("0..2", &["Another", "A third", "A fourth"], 0),
     ] {
         let what = format!("{occurrences}, {names:?}");
         let wt = one(occurrences);
@@ -377,6 +378,11 @@ fn a_renamed_section_beside_the_slot_is_the_named_one_only_where_demanded() {
         assert_eq!(slots, 1, "{what}: the slot stays");
         let sections: Vec<Value> = names.iter().copied().map(section).collect();
         let record = composition(&sections);
+        assert_eq!(
+            occurrence_errors(&record, &wt),
+            Vec::<String>::new(),
+            "{what}"
+        );
         let path = "/content[openEHR-EHR-SECTION.adhoc.v1,'Medication summary']";
         let path = path.parse::<RmPath>().expect("a path");
         let found = Navigator::new(&wt).instances(&record, &path).len();

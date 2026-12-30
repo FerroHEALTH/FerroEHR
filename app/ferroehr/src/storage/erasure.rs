@@ -13,6 +13,8 @@
 //! No openEHR spec governs the cascade or the foreign-key graph: our own
 //! design over the greenfield schema.
 
+use std::collections::BTreeMap;
+
 use sqlx::{PgConnection, PgPool, Row as _};
 use uuid::Uuid;
 
@@ -47,18 +49,24 @@ pub async fn lock_ehrs(tx: &mut PgConnection, ehr_ids: &[EhrId]) -> Result<(), S
     Ok(())
 }
 
-/// Locks the head rows of `vo_ids` until the erasure ends, in one order.
+/// Locks the head rows and the versions of `vo_ids` until the erasure ends, in one
+/// order, and no row of another object.
 ///
-/// Every commit of a version holds the head row of its object until it ends, so one
-/// under way ends first and the statements after this one see what it wrote.
+/// Every commit of a version holds the head row of its object until it ends, and
+/// every attestation the version it is of, so one under way ends first and the
+/// statements after this one see what it wrote. A version that comes later finds no
+/// head to follow and is refused (`head_follows_a_version`, #8691); an attestation
+/// finds no version.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn lock_objects(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), StorageError> {
-    sqlx::query("SELECT 1 FROM vo_head WHERE vo_id = ANY($1) ORDER BY vo_id FOR UPDATE")
-        .bind(vo_ids)
-        .execute(tx)
-        .await?;
+    for sql in [
+        "SELECT 1 FROM vo_head WHERE vo_id = ANY($1) ORDER BY vo_id FOR UPDATE",
+        "SELECT 1 FROM version WHERE vo_id = ANY($1) ORDER BY vo_id, sys_version FOR UPDATE",
+    ] {
+        sqlx::query(sql).bind(vo_ids).execute(&mut *tx).await?;
+    }
     Ok(())
 }
 
@@ -171,6 +179,28 @@ pub async fn existence(
     .await?)
 }
 
+/// Those of `vo_ids`, parties and relationships, that were erased here and are not in
+/// the store, with when.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn erased_parties(
+    conn: &mut PgConnection,
+    vo_ids: &[VoId],
+) -> Result<BTreeMap<Uuid, jiff::Timestamp>, StorageError> {
+    let rows: Vec<(Uuid, jiff_sqlx::Timestamp)> = sqlx::query_as(
+        "SELECT d.vo_id, d.deleted_at FROM party_deletion d WHERE d.vo_id = ANY($1) \
+         AND NOT EXISTS (SELECT 1 FROM vo_head h WHERE h.vo_id = d.vo_id)",
+    )
+    .bind(vo_ids)
+    .fetch_all(conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, at)| (id, at.to_jiff()))
+        .collect())
+}
+
 /// Whether the EHR of `ehr_id` was erased here and what has the id now, if anything, was
 /// created since. A record that is back has the time it was first created.
 ///
@@ -183,6 +213,24 @@ pub async fn erased_id(conn: &mut PgConnection, ehr_id: EhrId) -> Result<bool, S
          AND e.time_created < d.deleted_at))",
     )
     .bind(ehr_id)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Whether the store holds the party or the relationship `vo_id`, and when it was erased
+/// here, if it was.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn party_existence(
+    conn: &mut PgConnection,
+    vo_id: VoId,
+) -> Result<(bool, Option<jiff_sqlx::Timestamp>), StorageError> {
+    Ok(sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM version WHERE vo_id = $1 AND ehr_id IS NULL), \
+                (SELECT d.deleted_at FROM party_deletion d WHERE d.vo_id = $1)",
+    )
+    .bind(vo_id)
     .fetch_one(conn)
     .await?)
 }

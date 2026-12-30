@@ -3490,7 +3490,9 @@ guarded_handler! {
                                           `unknown-to-server` when it knows not the value set or \
                                           the terminology. Of an imported version \
                                           `server-not-asked` marks one: an import does not ask \
-                                          the server. An imported version can also carry `template-missing`, with the \
+                                          the server. `may-fill-slot` marks a code of an entry that is \
+                                          the one the template names or fills the open slot \
+                                          beside it, and nothing says which. An imported version can also carry `template-missing`, with the \
                                           `template_id` this server holds no operational \
                                           template for, and `template-refused`, with the \
                                           `violations` a commit would refuse it for.",

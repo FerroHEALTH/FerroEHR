@@ -1,7 +1,7 @@
 # Care caseload record
 
 `app/ferroehr/tests/it/care_caseload_plans.rs` holds the plan shapes of the
-care projection at 100, 1,600 and 50,000 patients per caseload and prints the
+care projection at 100, 1,600, 3,200 and 50,000 patients per caseload and prints the
 time of the check of one EHR, a caseload page of 50 and a `COUNT` of the
 caseload's compositions, with relationships scoped to no episode and then to
 one. `record.json` holds one run of it, with the commit and the host it was

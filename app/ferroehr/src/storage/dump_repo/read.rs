@@ -238,22 +238,6 @@ pub async fn demographic_containers_among(
     .await?)
 }
 
-/// Whether an ehr-less demographic container with `vo_id` already exists.
-///
-/// # Errors
-/// [`StorageError::Database`] on a driver failure.
-pub async fn demographic_container_exists(
-    pool: &PgPool,
-    vo_id: VoId,
-) -> Result<bool, StorageError> {
-    Ok(sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM version WHERE vo_id = $1 AND ehr_id IS NULL)",
-    )
-    .bind(vo_id)
-    .fetch_one(&mut *acquire(pool).await?)
-    .await?)
-}
-
 /// Every commit audit `scope` references (an EHR's contributions and
 /// versions, a container's versions), in id order.
 ///
