@@ -44,8 +44,10 @@ use crate::rm_instance::{ValidationKind, ValidationMessage};
 use crate::flat::path;
 use crate::flat::sim::{SimDocument, SimNode, is_present};
 use crate::flat::webtemplate::model::{WebTemplate, WebTemplateNode};
+use beside_slot::Shared;
 use compiled::{ClosedPlan, Compiled, Frame, GroupPlan, Members, Selector, mark};
 use declared::rm_declares_attribute;
+use fillers::Sharing;
 use plan::NodeWalk;
 use unchecked::UncheckedCode;
 
@@ -635,11 +637,14 @@ impl Validator {
         compiled: &Compiled,
         frame: &mut Frame<'i, I>,
     ) {
-        for (ca, closed) in wt.closed_attributes.iter().zip(&compiled.closed) {
+        let mut shared = std::mem::take(&mut frame.shared);
+        let attributes = wt.closed_attributes.iter().zip(&compiled.closed);
+        for (at, (ca, closed)) in attributes.enumerate() {
             let Some(closed) = closed else {
                 continue;
             };
-            for container in frame.containers(compiled, instance, closed.prefix) {
+            let containers = frame.containers(compiled, instance, closed.prefix);
+            for (index, container) in containers.iter().enumerate() {
                 if !container.is_present(&closed.attribute) {
                     continue;
                 }
@@ -650,9 +655,14 @@ impl Validator {
                 // A slot takes the first entries it may, and another way may hold.
                 if ca.slots.len() > 1
                     && self.out.len() > found
-                    && fillers::fit(*container, ca, closed, self.relax_lower_bounds)
+                    && Sharing::of(*container, ca, closed, self.relax_lower_bounds).holds([])
                 {
                     self.out.truncate(found);
+                }
+                let here = |one: &mut Shared| (one.closed, one.container) == (at, index);
+                let here: Vec<Shared> = shared.extract_if(.., here).collect();
+                if !here.is_empty() {
+                    self.settle_shared(*container, ca, closed, here);
                 }
             }
         }
@@ -849,26 +859,39 @@ impl Validator {
         frame: &mut Frame<'i, I>,
         compiled: &Compiled,
     ) {
-        for container_members in frame.members(compiled, parent, group.source) {
+        let mut held_back = Vec::new();
+        let containers = frame.members(compiled, parent, group.source);
+        for (container, container_members) in containers.iter().enumerate() {
             if !container_members.is_present() {
                 continue;
             }
-            let matched = group.identity.select(container_members);
-            let mut demanded = None;
+            let mut matched = group.identity.select(container_members);
+            // What may fill the slot beside as well, and how many of the group may not.
+            let mut either = None;
             if let Some((least, most)) = group.occurrences {
                 let path = || wt_parent.children[group.first].aql_path.as_str();
                 let mut count = matched.len();
-                // The slot beside takes the others, counted in `check_closure`.
-                if let Ok(most) = usize::try_from(most)
-                    && count > most
-                    && matched.iter().any(|node| group.identity.renamed(*node))
+                // `-1`, no upper limit, is no `usize`.
+                let limit = usize::try_from(most).ok();
+                let renamed = matched.iter().any(|node| group.identity.renamed(*node));
+                if let Some(limit) = limit
+                    && renamed
+                    && count > limit
+                    && let Some(share) = compiled.share_of(group)
                 {
-                    count = most;
-                    demanded = Some(usize::try_from(least).unwrap_or(0));
+                    // The slot takes the others, counted in `check_closure`.
+                    count = limit;
+                    either = Some((share, std::mem::take(&mut matched), 0));
+                } else if !renamed && limit.is_none_or(|limit| count < limit) {
+                    let entries = group.identity.passed_over(container_members);
+                    if !entries.is_empty() {
+                        let share = compiled.share_of(group);
+                        either = share.map(|share| (share, entries, count));
+                    }
                 }
                 self.emit_occurrences(path, (least, most), count);
             }
-            if matched.is_empty() {
+            if matched.is_empty() && either.is_none() {
                 continue;
             }
             let first = &wt_parent.children[group.first];
@@ -880,16 +903,22 @@ impl Validator {
                 several = std::iter::once(first).chain(others).collect();
                 &several
             };
-            // Nothing says which of them fill the slot, and a draft may lack any.
-            if let Some(least) = demanded {
-                let least = if self.relax_lower_bounds { 0 } else { least };
-                self.walk_shared(matched, least, group, members);
-                continue;
-            }
             for node in matched {
                 self.walk_matched(node, group, members);
             }
+            if let Some(((closed, share), entries, named)) = either {
+                let (sound, others) = self.walk_shared(entries, group, members);
+                held_back.push(Shared {
+                    closed,
+                    container,
+                    share,
+                    named,
+                    sound,
+                    others,
+                });
+            }
         }
+        frame.shared.append(&mut held_back);
     }
 
     /// Checks `node`, matched to the `members` of `group`, and what is below it.

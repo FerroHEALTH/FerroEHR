@@ -297,10 +297,11 @@ names the value set in `constrained_to`, and the `reason` is `no-terminology-ser
 **422** under either setting.
 
 A template can name an entry and have an open slot beside it that takes the same archetype.
-Where a composition has more such entries under another name than the template allows of the
-named one, and more of them meet its rules than the template demands, nothing says which of
-them the value set is for. Their codes are stored without asking, under either
-setting, and the list gives them the `reason` `may-fill-slot`.
+An entry of that archetype under another name can be the named one or fill the slot. As many
+as the template demands, or as no slot has room for, are the named one, and their codes
+are asked. Where more of them meet its rules, nothing says which of them the value set is for: their codes are
+stored without asking, under either setting, and the list gives them the `reason`
+`may-fill-slot`.
 
 In an ADL 2 template a value set marked `extensible`, `preferred` or `example`
 admits any code, so nothing is refused or reported there.

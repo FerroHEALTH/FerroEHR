@@ -52,6 +52,7 @@ mod shape_tolerance;
 mod slot_admission;
 mod slot_rule_agreement;
 mod slot_semantics_by_origin;
+mod slot_without_room;
 mod spec_vectors;
 mod string_pattern;
 mod structured;

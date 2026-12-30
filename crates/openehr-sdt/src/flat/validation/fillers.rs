@@ -15,6 +15,7 @@ use crate::flat::instance::Instance;
 use crate::flat::webtemplate::constraint::WebTemplateClosedAttribute;
 
 /// An open slot, or the objects of one archetype beside slots that take it too.
+#[derive(Clone)]
 struct Place {
     least: usize,
     /// `None` for no upper limit.
@@ -22,6 +23,7 @@ struct Place {
 }
 
 /// Entries that the same places take.
+#[derive(Clone)]
 struct Kind {
     /// How many of them each of those places holds.
     held: BTreeMap<usize, usize>,
@@ -38,7 +40,10 @@ impl Kind {
 }
 
 /// The entries of one container on their way into its places.
-struct Sharing {
+#[derive(Clone)]
+pub(super) struct Sharing {
+    /// How many of the places are slots; the shares of the attribute follow them.
+    slots: usize,
     places: Vec<Place>,
     kinds: Vec<Kind>,
 }
@@ -113,11 +118,26 @@ impl Sharing {
         false
     }
 
-    /// Whether every place gets as many as it needs and every entry a place.
+    /// Whether every place gets as many as it needs and every entry a place, with the
+    /// objects of the share `at` taking at most `most` for each `(at, most)` of `limits`.
     ///
     /// No step takes an entry from a place without giving it another, so what the
     /// first loop fills stays filled.
-    fn holds(mut self) -> bool {
+    pub(super) fn holds(&self, limits: impl IntoIterator<Item = (usize, usize)>) -> bool {
+        let mut trial = self.clone();
+        for (at, limit) in limits {
+            if let Some(place) = trial.places.get_mut(self.slots.saturating_add(at)) {
+                place.most = Some(place.most.map_or(limit, |most| most.min(limit)));
+            }
+        }
+        trial.fill()
+    }
+
+    fn fill(&mut self) -> bool {
+        let short = |place: &Place| place.most.is_some_and(|most| most < place.least);
+        if self.places.iter().any(short) {
+            return false;
+        }
         for place in 0..self.places.len() {
             let least = self.places.get(place).map_or(0, |place| place.least);
             for _ in 0..least {
@@ -136,57 +156,58 @@ impl Sharing {
         }
         true
     }
-}
 
-/// Whether some way to put the entries of `container` into the slots of `ca`, and those
-/// of `closed.shares` into their own objects too, keeps each within its occurrences.
-/// Nothing has to be filled in a `draft`.
-pub(super) fn fit<'i, I: Instance<'i>>(
-    container: I,
-    ca: &WebTemplateClosedAttribute,
-    closed: &ClosedPlan,
-    draft: bool,
-) -> bool {
-    let slots = ca.slots.iter().map(|slot| Place {
-        least: usize::from(slot.min >= 1 && !draft),
-        // `-1`, no upper limit, is no `usize`.
-        most: usize::try_from(slot.max).ok(),
-    });
-    let named = closed.shares.iter().map(|share| Place {
-        least: if draft { 0 } else { share.least },
-        most: share.most,
-    });
-    let places = slots.chain(named).collect();
-    let mut entries: BTreeMap<Vec<usize>, usize> = BTreeMap::new();
-    for child in container.objects(&closed.attribute) {
-        let Some(id) = child
-            .str_at("archetype_node_id")
-            .filter(|id| !id.is_empty())
-        else {
-            continue;
-        };
-        let share = closed.shares.iter().zip(ca.slots.len()..);
-        let mut shares = share.filter(|(share, _)| share.id == id);
-        let takers = if let Some((share, own)) = shares.next() {
-            let slots = share.slots.iter().copied();
-            slots.chain([own]).collect()
-        } else if ca.allowed_ids.iter().any(|own| own == id) {
-            continue;
-        } else {
-            let rm_type = child.rm_type().unwrap_or("");
-            let slots = ca.slots.iter().enumerate();
-            let takers = slots.filter(|(_, slot)| slot.admits(rm_type, id));
-            takers.map(|(at, _)| at).collect::<Vec<_>>()
-        };
-        // One that no slot takes is refused on its own.
-        if !takers.is_empty() {
-            *entries.entry(takers).or_default() += 1;
+    /// The entries of `container` under the closed attribute `ca`, none in a place yet.
+    /// Nothing has to be filled in a `draft`.
+    pub(super) fn of<'i, I: Instance<'i>>(
+        container: I,
+        ca: &WebTemplateClosedAttribute,
+        closed: &ClosedPlan,
+        draft: bool,
+    ) -> Self {
+        let slots = ca.slots.iter().map(|slot| Place {
+            least: usize::from(slot.min >= 1 && !draft),
+            // `-1`, no upper limit, is no `usize`.
+            most: usize::try_from(slot.max).ok(),
+        });
+        let named = closed.shares.iter().map(|share| Place {
+            least: if draft { 0 } else { share.least },
+            most: share.most,
+        });
+        let places = slots.chain(named).collect();
+        let mut entries: BTreeMap<Vec<usize>, usize> = BTreeMap::new();
+        for child in container.objects(&closed.attribute) {
+            let Some(id) = child
+                .str_at("archetype_node_id")
+                .filter(|id| !id.is_empty())
+            else {
+                continue;
+            };
+            let mut shares = closed.shares.iter().zip(ca.slots.len()..);
+            let takers = if let Some((share, own)) = shares.find(|(share, _)| share.id == id) {
+                let slots = share.slots.iter().copied();
+                slots.chain([own]).collect()
+            } else if ca.allowed_ids.iter().any(|own| own == id) {
+                continue;
+            } else {
+                let rm_type = child.rm_type().unwrap_or("");
+                let slots = ca.slots.iter().enumerate();
+                let takers = slots.filter(|(_, slot)| slot.admits(rm_type, id));
+                takers.map(|(at, _)| at).collect::<Vec<_>>()
+            };
+            // One that no slot takes is refused on its own.
+            if !takers.is_empty() {
+                *entries.entry(takers).or_default() += 1;
+            }
+        }
+        let kinds = entries.into_iter().map(|(places, loose)| Kind {
+            held: places.into_iter().map(|place| (place, 0)).collect(),
+            loose,
+        });
+        Self {
+            slots: ca.slots.len(),
+            places,
+            kinds: kinds.collect(),
         }
     }
-    let kinds = entries.into_iter().map(|(places, loose)| Kind {
-        held: places.into_iter().map(|place| (place, 0)).collect(),
-        loose,
-    });
-    let kinds = kinds.collect();
-    Sharing { places, kinds }.holds()
 }
