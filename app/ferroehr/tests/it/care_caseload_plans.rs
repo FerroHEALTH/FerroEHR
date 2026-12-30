@@ -3,8 +3,8 @@
 
 //! The plans of the care projection at the scale a GP practice and a ward
 //! produce (#6074), against a real `PostgreSQL` 18 (shared testkit harness):
-//! three principal sets of 100, 1 600 and 50 000 patients in a store of
-//! 151 700 EHRs, each with two compositions cloned from one committed
+//! four principal sets of 100, 1 600, 3 200 and 50 000 patients in a store of
+//! 154 900 EHRs, each with two compositions cloned from one committed
 //! through the service (its version row and its root node, which a
 //! population query over compositions reads).
 //!
@@ -41,7 +41,12 @@ use openehr_rm::draft::access_control::terminology::{AccessDefault, CallerKind, 
 use crate::fixtures::{composition, create_ehr, uv};
 
 /// The principal sets, each a care team, with the patients in its care.
-const SCALES: [(&str, i64); 3] = [("practice-a", 100), ("ward", 1_600), ("practice-c", 50_000)];
+const SCALES: [(&str, i64); 4] = [
+    ("practice-a", 100),
+    ("ward", 1_600),
+    ("ward-b", 3_200),
+    ("practice-c", 50_000),
+];
 /// The EHRs in the care of other teams, spread over [`OTHER_TEAMS`].
 const OTHERS: i64 = 100_000;
 /// The teams the other EHRs are spread over.
@@ -49,7 +54,7 @@ const OTHER_TEAMS: i64 = 500;
 /// The compositions of each EHR.
 const COMPOSITIONS: i64 = 2;
 /// The scale up to which a query must start from the caller's caseload.
-const CASELOAD_LED: i64 = 1_600;
+const CASELOAD_LED: i64 = 3_200;
 /// The provider every relationship is in the care of.
 const PROVIDER: (&str, &str) = ("urn:example:providers", "hospital");
 /// The day every seeded relationship holds on.
@@ -480,7 +485,7 @@ fn reads(node: &Value, out: &mut Vec<String>) {
 }
 
 /// The check of one EHR, the caseload page and the population query hold
-/// their plans at 100, 1 600 and 50 000 patients per principal set, and
+/// their plans at 100, 1 600, 3 200 and 50 000 patients per principal set, and
 /// answer exactly the caseload.
 #[tokio::test]
 async fn the_caseload_plans_hold_at_practice_scale() {
@@ -579,7 +584,7 @@ async fn the_caseload_plans_hold_at_practice_scale() {
     }
 }
 
-/// Scopes every relationship of the three principal sets to one episode,
+/// Scopes every relationship of the four principal sets to one episode,
 /// rewrites the projection and takes its statistics again.
 async fn scoped_to_an_episode(pool: &PgPool) {
     let teams: Vec<uuid::Uuid> = SCALES.iter().map(|(team, _)| id(team)).collect();
