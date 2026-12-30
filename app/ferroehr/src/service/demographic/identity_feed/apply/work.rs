@@ -182,7 +182,8 @@ impl Work<'_> {
             "INSERT INTO pmir_identity (pix_id, person_id, merged_into) VALUES ($1, $2, $3) \
              ON CONFLICT (pix_id) DO UPDATE SET \
                person_id = COALESCE(EXCLUDED.person_id, pmir_identity.person_id), \
-               merged_into = EXCLUDED.merged_into, updated_at = now()",
+               merged_into = EXCLUDED.merged_into, updated_at = now(), \
+               erased_at = CASE WHEN EXCLUDED.person_id IS NULL THEN pmir_identity.erased_at END",
         )
         .bind(pix)
         .bind(person)
@@ -416,11 +417,12 @@ impl Work<'_> {
             let announced = Announced::by(event, &self.message.events, &self.message.holders);
             owner::resolve(tx, announced, known.as_ref(), None).await?
         } else {
-            Some(self.holder(tx, event, None).await?)
+            self.holder(tx, event, None).await?
         };
         let Some(holder) = holder else {
             if event.kind != ChangeKind::Delete {
                 self.withdraw(tx, event).await?;
+                self.disown(tx, event).await?;
             }
             Self::bind(tx, &event.id, None, None).await?;
             return Ok(());

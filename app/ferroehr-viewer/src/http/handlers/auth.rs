@@ -52,8 +52,9 @@ impl std::fmt::Debug for AccountInput {
 ///
 /// # Errors
 /// Answers `404` when the viewer offers no account form, goes back with the
-/// error `account` when the CDR refuses the account and `unavailable` when it
-/// cannot be asked, and fails with a `500` when the session cannot be kept.
+/// error `account` when the CDR does not accept the user name and password, `forbidden`
+/// when it accepts them and refuses the read, and `unavailable` when it cannot be
+/// asked, and fails with a `500` when the session cannot be kept.
 pub async fn basic(
     offer: Inject<Offer>,
     cdr: Inject<Cdr>,
@@ -74,8 +75,11 @@ pub async fn basic(
     if let Err(error) = cdr.check(&credential).await {
         let failure = error.failure();
         tracing::info!(kind = ?failure.kind, status = ?failure.status, "a CDR account sign-in was refused");
-        let refused = error.refused() == Some(StatusCode::UNAUTHORIZED);
-        laravel::validation::invalid!(account => if refused { "account" } else { "unavailable" });
+        laravel::validation::invalid!(account => match error.refused() {
+            Some(StatusCode::UNAUTHORIZED) => "account",
+            Some(StatusCode::FORBIDDEN) => "forbidden",
+            _ => "unavailable",
+        });
     }
     let cookie = sessions
         .establish(

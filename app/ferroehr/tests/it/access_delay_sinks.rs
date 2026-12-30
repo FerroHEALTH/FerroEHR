@@ -101,7 +101,7 @@ async fn held(svc: &FerroEhrService) -> (String, String) {
         .create_composition(ehr, uv(&composition("held"), "249", None))
         .await
         .expect("commit the composition");
-    svc.delay_person_access(ehr, committed.vo_id, None, None)
+    svc.delay_person_access(ehr, committed.vo_id, None, Some("to discuss"))
         .await
         .expect("hold the composition");
     (ehr.to_string(), committed.vo_id.to_string())

@@ -92,7 +92,7 @@ fn behind(changes: &str, xmax: u64, generation: u64) -> BindingsRead {
 
 /// The stamp of the key of the `n`th login.
 fn key_change(n: usize) -> String {
-    format!(r#"{{"k": ["https://idp.example", "sub", "login-{n}"]}}"#)
+    format!(r#"{{"k": {}}}"#, super::key_number(&key(n)))
 }
 
 #[tokio::test]
@@ -623,6 +623,7 @@ fn a_taken_lookup_is_reached_only_by_the_changes_it_rests_on() {
     let taken = super::Taken {
         key: key(2),
         kept: Arc::new(super::Kept {
+            number: super::key_number(&key(2)),
             lookup: found(2),
             parties: Box::new([party_of(2)]),
         }),

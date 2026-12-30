@@ -70,7 +70,7 @@ indexed statement on its own connection:
   the instance's copies have not seen. Every change of a grant stamps the
   parties whose grants it changed (`binding_grant_stamp`), and every change of
   a login's key, a membership, a representation or a key space's state stamps
-  the parties, keys and group issuers it changed (`binding_stamp`), one row
+  the parties, login keys (by a number many share) and group issuers it changed (`binding_stamp`), one row
   each, so changes about different people never wait on each other. A held
   lookup is taken only when no stamp that reaches it is unseen, and the grants
   and the caller facts are read again when a stamp is unseen;

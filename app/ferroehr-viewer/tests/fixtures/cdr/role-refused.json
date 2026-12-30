@@ -1,0 +1,147 @@
+{
+  "_type": "ROLE",
+  "uid": {
+    "_type": "OBJECT_VERSION_ID",
+    "value": "1f00aa00-0000-4000-8000-000000000071::example.cdr::3"
+  },
+  "archetype_node_id": "openEHR-DEMOGRAPHIC-ROLE.example_role.v1",
+  "archetype_details": {
+    "_type": "ARCHETYPED",
+    "archetype_id": {
+      "_type": "ARCHETYPE_ID",
+      "value": "openEHR-DEMOGRAPHIC-ROLE.example_role.v1"
+    },
+    "rm_version": "1.1.0",
+    "template_id": {
+      "_type": "TEMPLATE_ID",
+      "value": "Example role.v1"
+    }
+  },
+  "name": {
+    "_type": "DV_TEXT",
+    "value": "Triage nurse"
+  },
+  "identities": [
+    {
+      "_type": "PARTY_IDENTITY",
+      "archetype_node_id": "at0001",
+      "name": {
+        "_type": "DV_TEXT",
+        "value": "Identity"
+      },
+      "details": {
+        "_type": "ITEM_TREE",
+        "archetype_node_id": "at0002",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "Name"
+        },
+        "items": [
+          {
+            "_type": "ELEMENT",
+            "archetype_node_id": "at0010",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "Name"
+            },
+            "value": {
+              "_type": "DV_TEXT",
+              "value": "Triage nurse"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "contacts": [
+    {
+      "_type": "CONTACT",
+      "archetype_node_id": "at0200",
+      "name": {
+        "_type": "DV_TEXT",
+        "value": "Contact"
+      },
+      "addresses": [
+        {
+          "_type": "ADDRESS",
+          "archetype_node_id": "at0201",
+          "name": {
+            "_type": "DV_TEXT",
+            "value": "Location"
+          },
+          "details": {
+            "_type": "ITEM_TREE",
+            "archetype_node_id": "at0202",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "Details"
+            },
+            "items": [
+              {
+                "_type": "ELEMENT",
+                "archetype_node_id": "at0203",
+                "name": {
+                  "_type": "DV_TEXT",
+                  "value": "Address"
+                },
+                "value": {
+                  "_type": "DV_TEXT",
+                  "value": "Building B"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "capabilities": [
+    {
+      "_type": "CAPABILITY",
+      "archetype_node_id": "at0003",
+      "name": {
+        "_type": "DV_TEXT",
+        "value": "Qualification"
+      },
+      "credentials": {
+        "_type": "ITEM_TREE",
+        "archetype_node_id": "at0030",
+        "name": {
+          "_type": "DV_TEXT",
+          "value": "Credentials"
+        },
+        "items": [
+          {
+            "_type": "ELEMENT",
+            "archetype_node_id": "at0031",
+            "name": {
+              "_type": "DV_TEXT",
+              "value": "Level"
+            },
+            "value": {
+              "_type": "DV_CODED_TEXT",
+              "value": "Retired level",
+              "defining_code": {
+                "_type": "CODE_PHRASE",
+                "terminology_id": {
+                  "_type": "TERMINOLOGY_ID",
+                  "value": "local"
+                },
+                "code_string": "at0099"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "performer": {
+    "_type": "PARTY_REF",
+    "id": {
+      "_type": "HIER_OBJECT_ID",
+      "value": "1f00aa00-0000-4000-8000-000000000001"
+    },
+    "namespace": "demographic",
+    "type": "ORGANISATION"
+  }
+}

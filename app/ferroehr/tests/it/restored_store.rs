@@ -111,7 +111,10 @@ async fn an_erased_record_that_was_loaded_again_is_erased_no_more() {
         let newest = crate::journal_replay::newest(&place, store.name());
         assert_eq!(newest.state, State::Erased);
     }
-    let loaded = svc.load_ehrs(archive).await.expect("loaded");
+    let loaded = svc
+        .load_bringing_back(&archive, &[ehr.0, person.0])
+        .await
+        .expect("loaded");
     for (store, object) in stores.iter().zip([ehr.0, person.0]) {
         store.copy().await.expect("copied");
         let newest = crate::journal_replay::newest(&place, store.name());
@@ -144,7 +147,7 @@ async fn a_hold_on_a_result_is_in_force_again_and_a_released_one_is_not() {
     .await
     .expect("the delay is on");
     let store = begun(&pool, &place, "clinical").await;
-    svc.delay_person_access(ehr, results[1], None, None)
+    svc.delay_person_access(ehr, results[1], None, Some("to discuss"))
         .await
         .expect("held");
     assert_eq!(store.copy().await.expect("copied"), 1, "a hold is a line");

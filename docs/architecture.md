@@ -2063,7 +2063,8 @@ markers, groups and represented subjects, under the date its states were
 judged on) and each bound `PERSON`'s name, read on a miss. Each transaction that changes a key row, a
 membership, a representation or a key space's state stamps each change of its
 change set in `binding_stamp` with its transaction id (#6875): the parties of
-the rows it wrote, the key of each key row and the issuer of each group
+the rows it wrote, a number many login keys share for each key row it did not
+delete, so no stamp tells a login (#8686), and the issuer of each group
 `externalId` row, the only identifier rows a lookup reads (#6974), or `*`
 for a key space's state, one row per change, so commits about different
 parties never queue on one row. The lookup copy
@@ -2627,7 +2628,10 @@ the feed's client (its committer and its policy grants, so the commit checks
 hold it to what it may write), records the merges (`pmir_merge`, with the
 record subjects moved) and the bindings (`pmir_identity`), lifts the splits,
 marks the message applied and clears its identifiers, and writes the access
-record naming `pmir-message:<id>`. A merge moves the merged `PERSON`'s
+record naming `pmir-message:<id>`. The physical deletion of a `PERSON` takes it, its
+identifiers and its record subjects out of this register and marks its identities
+`erased_at`: the feed makes no `PERSON` for one again, and binds it to one somebody
+registers (#8686). A merge moves the merged `PERSON`'s
 record subjects onto the survivor's; an unmerge, read from `active` true with
 no `replaced-by` link, moves the recorded ones back from the `PERSON` that
 holds them by then, through every merge that followed; an update makes the
