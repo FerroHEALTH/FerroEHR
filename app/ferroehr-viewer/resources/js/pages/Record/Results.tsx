@@ -183,7 +183,7 @@ function AnalyteResults({ ehrId, series }: Readonly<{ ehrId: string; series: Ser
         <section className="flex min-w-0 flex-col gap-4" aria-labelledby="analyte">
             <div className="flex flex-wrap items-start gap-3">
                 <div className="mr-auto flex min-w-0 flex-col gap-1">
-                    <h2 id="analyte" tabIndex={-1} className="text-lg font-semibold">
+                    <h2 id="analyte" tabIndex={-1} className="scroll-mt-20 text-lg font-semibold">
                         {series.name}
                     </h2>
                     <AboutNote about={series.about} />
@@ -302,9 +302,14 @@ export default function RecordResults({ ehrId, record, leftOut, cut, results, no
     const back = useRef<HTMLButtonElement>(null);
     const pick = (key: string) => {
         flushSync(() => setPicked(key));
-        // The way back is drawn only where the result stands below the list, out of sight.
-        if (!back.current?.offsetParent) return;
-        document.getElementById('analyte')?.focus({ preventScroll: true });
+        const heading = document.getElementById('analyte');
+        // The way back is drawn only where the result stands below the list. Beside the list the page moves
+        // only when the heading is scrolled out of sight, and the focus stays on the row.
+        if (!back.current?.offsetParent) {
+            heading?.scrollIntoView({ block: 'nearest' });
+            return;
+        }
+        heading?.focus({ preventScroll: true });
         back.current.scrollIntoView({ block: 'start' });
     };
     const toList = () => {
@@ -361,7 +366,7 @@ export default function RecordResults({ ehrId, record, leftOut, cut, results, no
                                     );
                                 })}
                             </nav>
-                            <div className="flex min-w-0 flex-col gap-4 @min-[776px]:flex-[4_1_560px]">
+                            <div className="flex min-w-0 flex-col gap-4 @min-[776px]:sticky @min-[776px]:top-20 @min-[776px]:flex-[4_1_560px]">
                                 <Button
                                     ref={back}
                                     type="button"

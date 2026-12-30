@@ -120,16 +120,25 @@ test('a picked laboratory result comes into view, and the list is one press away
     const back = page.getByRole('button', { name: 'Back to the list' });
     const ferritin = page.getByRole('button', { name: /Ferritin/ });
     const heading = page.getByRole('heading', { level: 2, name: 'Ferritin' });
-    await ferritin.scrollIntoViewIfNeeded();
-    const before = await page.evaluate(() => window.scrollY);
-    await ferritin.click();
-    await expect(heading).toBeInViewport({ ratio: 1 });
     if (info.project.name !== 'phone') {
+        // Both are in sight: the page stands still.
+        const potassium = page.getByRole('button', { name: /Potassium/ });
+        await potassium.click();
+        await expect(page.getByRole('heading', { level: 2, name: 'Potassium' })).toBeInViewport({ ratio: 1 });
+        await expect(potassium).toBeFocused();
+        expect(await page.evaluate(() => window.scrollY), 'the page stands still').toBe(0);
+        // The heading is scrolled out of sight: it comes back, and the row stays in sight.
+        await ferritin.scrollIntoViewIfNeeded();
+        await ferritin.click();
+        await expect(heading).toBeInViewport({ ratio: 1 });
         await expect(back).toBeHidden();
         await expect(ferritin).toBeFocused();
-        expect(await page.evaluate(() => window.scrollY), 'the page stands still').toBe(before);
+        await expect(ferritin).toBeInViewport({ ratio: 1 });
         return;
     }
+    await ferritin.scrollIntoViewIfNeeded();
+    await ferritin.click();
+    await expect(heading).toBeInViewport({ ratio: 1 });
     await expect(heading).toBeFocused();
     await capture(page, 'record-results-picked', { fullPage: false });
     await back.click();
