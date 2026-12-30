@@ -3,8 +3,8 @@
 
 //! The plans of the care projection at the scale a GP practice and a ward
 //! produce (#6074), against a real `PostgreSQL` 18 (shared testkit harness):
-//! three principal sets of 100, 1 600 and 50 000 patients in a store of
-//! 151 700 EHRs, each with two compositions cloned from one committed
+//! four principal sets of 100, 1 600, 3 200 and 50 000 patients in a store of
+//! 154 900 EHRs, each with two compositions cloned from one committed
 //! through the service (its version row and its root node, which a
 //! population query over compositions reads).
 //!
@@ -41,7 +41,12 @@ use openehr_rm::draft::access_control::terminology::{AccessDefault, CallerKind, 
 use crate::fixtures::{composition, create_ehr, uv};
 
 /// The principal sets, each a care team, with the patients in its care.
-const SCALES: [(&str, i64); 3] = [("practice-a", 100), ("ward", 1_600), ("practice-c", 50_000)];
+const SCALES: [(&str, i64); 4] = [
+    ("practice-a", 100),
+    ("ward", 1_600),
+    ("ward-b", 3_200),
+    ("practice-c", 50_000),
+];
 /// The EHRs in the care of other teams, spread over [`OTHER_TEAMS`].
 const OTHERS: i64 = 100_000;
 /// The teams the other EHRs are spread over.
@@ -49,7 +54,7 @@ const OTHER_TEAMS: i64 = 500;
 /// The compositions of each EHR.
 const COMPOSITIONS: i64 = 2;
 /// The scale up to which a query must start from the caller's caseload.
-const CASELOAD_LED: i64 = 1_600;
+const CASELOAD_LED: i64 = 3_200;
 /// The provider every relationship is in the care of.
 const PROVIDER: (&str, &str) = ("urn:example:providers", "hospital");
 /// The day every seeded relationship holds on.
@@ -62,6 +67,12 @@ const POPULATION: &str = "SELECT COUNT(c/uid/value) FROM EHR e CONTAINS COMPOSIT
 /// A population query over every version of the caseload's compositions.
 const EVERY_VERSION: &str = "SELECT COUNT(c/uid/value) FROM EHR e \
      CONTAINS VERSION v[all_versions] CONTAINS COMPOSITION c";
+/// [`EVERY_VERSION`] beside another branch, so each version is bound in a subquery of
+/// its own.
+const EVERY_VERSION_OR: &str = "SELECT COUNT(c/uid/value) FROM EHR e \
+     CONTAINS ((VERSION v[all_versions] CONTAINS COMPOSITION c) OR FOLDER f)";
+/// The latest versions beside another branch.
+const LATEST_OR: &str = "SELECT COUNT(c/uid/value) FROM EHR e CONTAINS (COMPOSITION c OR FOLDER f)";
 
 /// The relations whose sequential scans the queries are held to.
 const SCANNED: &str = "SELECT relname, seq_scan FROM pg_stat_user_tables \
@@ -72,6 +83,10 @@ const SCANNED: &str = "SELECT relname, seq_scan FROM pg_stat_user_tables \
 const PROBED: &str = "SELECT indexrelname, idx_scan FROM pg_stat_user_indexes \
      WHERE schemaname = 'clinical' \
      AND indexrelname IN ('ix_access_care_caseload', 'ix_access_care_subject')";
+/// The blocks read of every table and index, in memory or not.
+const BLOCKS: &str = "SELECT 'blocks', sum(coalesce(heap_blks_hit, 0) + coalesce(heap_blks_read, 0) \
+     + coalesce(idx_blks_hit, 0) + coalesce(idx_blks_read, 0))::bigint \
+     FROM pg_statio_user_tables WHERE schemaname = 'clinical'";
 
 /// The container UUID the seed names `label` by.
 fn id(label: &str) -> uuid::Uuid {
@@ -381,7 +396,7 @@ async fn counters(pool: &PgPool) -> BTreeMap<String, i64> {
         .await
         .expect("publish the connection's counters");
     let mut read: BTreeMap<String, i64> = BTreeMap::new();
-    for statement in [SCANNED, PROBED] {
+    for statement in [SCANNED, PROBED, BLOCKS] {
         let rows: Vec<(String, i64)> = sqlx::query_as(statement)
             .fetch_all(&mut *conn)
             .await
@@ -438,6 +453,26 @@ fn assert_shape(what: &str, patients: i64, scans: &BTreeMap<String, i64>) {
     }
 }
 
+/// The patients and the blocks each query was last read over.
+type Grown = BTreeMap<&'static str, (i64, i64)>;
+
+/// A query reads at most twice as many blocks for each patient as over the caseload
+/// before it: its work grows with the patients, not with their square (#8767).
+fn assert_linear(
+    grown: &mut Grown,
+    what: &'static str,
+    patients: i64,
+    scans: &BTreeMap<String, i64>,
+) {
+    let blocks = scans["blocks"];
+    if let Some((fewer, least)) = grown.insert(what, (patients, blocks)) {
+        assert!(
+            least > 0 && blocks * fewer <= 2 * least * patients,
+            "{what} reads {blocks} blocks over {patients} patients, and {least} over {fewer}"
+        );
+    }
+}
+
 /// The plan of the projection's check of the EHR of patient `n` for `team`,
 /// as a query's probe reads it.
 async fn check_plan(pool: &PgPool, n: i64, team: uuid::Uuid) -> Value {
@@ -479,8 +514,59 @@ fn reads(node: &Value, out: &mut Vec<String>) {
     }
 }
 
+/// Every version of the caseload of `team` under a rule on what each states, beside
+/// another branch too, and of the one EHR of patient `n`, which costs no scan.
+#[expect(clippy::print_stderr, reason = "a test prints what each query took")]
+async fn under_a_rule(
+    svc: &FerroEhrService,
+    pool: &PgPool,
+    (team, patients): (uuid::Uuid, i64),
+    n: i64,
+    grown: &mut Grown,
+) {
+    let policy = refusing_a_template();
+    let left = &Cared::Left;
+    for (what, aql) in [
+        ("every version under a rule", EVERY_VERSION),
+        ("every version or a folder under a rule", EVERY_VERSION_OR),
+    ] {
+        let run = query_under(svc, (team, left), &policy, (aql, None));
+        let (scans, rows, took) = scans_of(pool, run).await;
+        eprintln!("{what} over {patients} patients: {took:.2} ms, {scans:?}");
+        assert_shape(what, patients, &scans);
+        assert_linear(grown, what, patients, &scans);
+        assert_eq!(
+            rows.first().and_then(|row| row[0].as_i64()),
+            Some(patients * COMPOSITIONS),
+            "{what} counts every version of the caseload's compositions"
+        );
+    }
+
+    let ehr: uuid::Uuid = sqlx::query_scalar("SELECT md5('ehr-' || $1)::uuid")
+        .bind(n)
+        .fetch_one(pool)
+        .await
+        .expect("the EHR of the patient");
+    let one = EVERY_VERSION.replacen("EHR e", &format!("EHR e[ehr_id/value='{ehr}']"), 1);
+    let run = query_under(svc, (team, left), &policy, (&one, None));
+    let (scans, rows, took) = scans_of(pool, run).await;
+    eprintln!("every version of one EHR of {patients} under a rule: {took:.2} ms");
+    assert_eq!(
+        rows.first().and_then(|row| row[0].as_i64()),
+        Some(COMPOSITIONS),
+        "every version of one EHR of {patients}"
+    );
+    for relation in ["access_care", "ehr", "vo_head", "version_hot", "node_hot"] {
+        assert_eq!(
+            scans.get(relation),
+            Some(&0),
+            "every version of one EHR of {patients} scans {relation} whole: {scans:?}"
+        );
+    }
+}
+
 /// The check of one EHR, the caseload page and the population query hold
-/// their plans at 100, 1 600 and 50 000 patients per principal set, and
+/// their plans at 100, 1 600, 3 200 and 50 000 patients per principal set, and
 /// answer exactly the caseload.
 #[tokio::test]
 async fn the_caseload_plans_hold_at_practice_scale() {
@@ -498,6 +584,7 @@ async fn the_caseload_plans_hold_at_practice_scale() {
         ..shared
     });
     Box::pin(seed(&svc, &pool)).await;
+    let mut grown = Grown::new();
     let mut first = 1_i64;
     for (team, patients) in SCALES {
         let team = id(team);
@@ -543,17 +630,24 @@ async fn the_caseload_plans_hold_at_practice_scale() {
             Some(patients * COMPOSITIONS),
             "the population query counts the caseload's compositions"
         );
-
-        let policy = refusing_a_template();
-        let run = query_under(&svc, (team, left), &policy, (EVERY_VERSION, None));
-        let (scans, rows, took) = scans_of(&pool, run).await;
-        eprintln!("every version under a rule over {patients} patients: {took:.2} ms");
-        assert_shape("every version under a rule", patients, &scans);
+        let what = "a composition or a folder";
+        let (scans, rows, took) = scans_of(&pool, query(&svc, (team, left), LATEST_OR, None)).await;
+        eprintln!("{what} over {patients} patients: {took:.2} ms, {scans:?}");
+        assert_shape(what, patients, &scans);
+        assert_linear(&mut grown, what, patients, &scans);
         assert_eq!(
             rows.first().and_then(|row| row[0].as_i64()),
             Some(patients * COMPOSITIONS),
-            "the query counts every version of the caseload's compositions"
+            "{what} counts the caseload's compositions"
         );
+        Box::pin(under_a_rule(
+            &svc,
+            &pool,
+            (team, patients),
+            first - patients,
+            &mut grown,
+        ))
+        .await;
     }
     scoped_to_an_episode(&pool).await;
     for (team, patients) in SCALES {
@@ -579,7 +673,7 @@ async fn the_caseload_plans_hold_at_practice_scale() {
     }
 }
 
-/// Scopes every relationship of the three principal sets to one episode,
+/// Scopes every relationship of the four principal sets to one episode,
 /// rewrites the projection and takes its statistics again.
 async fn scoped_to_an_episode(pool: &PgPool) {
     let teams: Vec<uuid::Uuid> = SCALES.iter().map(|(team, _)| id(team)).collect();

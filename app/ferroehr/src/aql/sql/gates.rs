@@ -42,7 +42,7 @@ use super::composition_reads::CompositionReads;
 use super::expr::col;
 use super::own_records::OwnRecords;
 use super::readers::{CareRelationships, EhrAccessReaders, PolicyParties};
-use super::stated::Read;
+use super::stated::{ContentRow, Read};
 use crate::access_eval::caseload::Caseload;
 use crate::access_eval::condition::AccessCondition;
 use crate::aql::ir::QueryDomain;
@@ -84,6 +84,9 @@ pub(super) struct Gates<'a> {
     /// reads ([`super::Builder::named_table`]), so a pinned access condition
     /// states the EHR on the statement's `EHR` row alone (#7607).
     named: bool,
+    /// Whether the head rows are those of one branch of an `OR` or a `NOT CONTAINS`,
+    /// where the verdict alone refuses an EHR outside the caller's care.
+    branch: bool,
 }
 
 impl<'a> Gates<'a> {
@@ -116,6 +119,7 @@ impl<'a> Gates<'a> {
             care: None,
             composition_reads: None,
             named: false,
+            branch: false,
         }
     }
 
@@ -152,6 +156,27 @@ impl<'a> Gates<'a> {
         }
     }
 
+    /// These gates over the head rows of a branch of an `OR` or a `NOT CONTAINS`,
+    /// read for one row of the statement at a time.
+    #[must_use]
+    pub(super) fn of_branch(self) -> Self {
+        Self {
+            branch: true,
+            ..self
+        }
+    }
+
+    /// The row of the content the predicates of [`Self::on_head`] read beside the
+    /// head row `h`, for the statement to bind; `None` when they read none.
+    pub(super) fn content_beside(self, h: &str, read: &Read) -> Option<ContentRow> {
+        let by_content = self.composition_reads.is_some_and(|reads| !reads.every())
+            || self.access.is_some_and(AccessCondition::reads_content)
+            || self
+                .caseload
+                .is_some_and(|caseload| caseload.within.is_some());
+        by_content.then(|| read.content(h)).flatten()
+    }
+
     /// The predicates on the head row `h` of one versioned object, of which the
     /// query reads the version `read` names.
     pub(super) fn on_head(self, h: &str, read: &Read) -> Vec<Expr> {
@@ -180,28 +205,26 @@ impl<'a> Gates<'a> {
         }
         // NOTE: our own design (#5513), a row the access evaluator does not admit contributes none.
         if let Some(access) = self.access {
+            // NOTE: our own design (#6074, #7607), the EHRs the condition bounds stay a
+            // plain condition, which the planner finds the head rows by.
+            let by_content = access.reads_content();
+            let apart = self.branch || (by_content && !self.named && !matches!(read, Read::Latest));
+            if self.branch {
+                predicates.extend(super::access::confining(access, h));
+            } else if apart {
+                predicates.extend(super::access::bounding(access, h));
+            }
             let on_head = |h: &str| {
-                if self.named {
+                if apart {
+                    super::access::verdict_on_head(access, h)
+                } else if self.named {
                     super::access::on_named_head(access, h)
                 } else {
                     super::access::on_head(access, h)
                 }
             };
-            if access.reads_content() {
-                // NOTE: our own design (#6074, #7607), the EHRs the condition bounds stay a
-                // plain condition, which the planner finds the head rows by.
-                let apart = !self.named && !matches!(read, Read::Latest);
-                if apart {
-                    predicates.extend(super::access::bounding(access, h));
-                }
-                predicates.push(read.judged(h, &|h| {
-                    if apart {
-                        super::access::verdict_on_head(access, h)
-                    } else {
-                        on_head(h)
-                    }
-                    .unwrap_or_else(|| Expr::val(true))
-                }));
+            if by_content {
+                predicates.push(read.judged(h, &|h| on_head(h).unwrap_or_else(|| Expr::val(true))));
             } else {
                 predicates.extend(on_head(h));
             }
