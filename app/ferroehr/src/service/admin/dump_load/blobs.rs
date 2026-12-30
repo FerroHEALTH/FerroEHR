@@ -22,6 +22,7 @@ use super::{
     ArchiveReader, ArchiveWriter, BLOB_PREFIX, archive_refusal, file_not_writable, sevenz_fault,
     zip_fault,
 };
+use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::ids::VoId;
 use crate::service::FerroEhrService;
@@ -211,6 +212,31 @@ impl FerroEhrService {
             return Ok(Vec::new());
         }
         Ok(dump_repo::read::version_blob_uris(pool, &vo_ids, &sys_versions).await?)
+    }
+
+    /// Deletes those of the archived `blobs` that no stored version names, which are
+    /// of the records left out.
+    ///
+    /// # Errors
+    /// The storage errors of writing them as wanted.
+    pub(super) async fn drop_unused_blobs(&self, blobs: &[String]) -> Result<(), ServiceError> {
+        let Some(engine) = &self.multimedia else {
+            return Ok(());
+        };
+        let uris: Vec<String> = blobs
+            .iter()
+            .filter_map(|name| name.parse().ok())
+            .map(|key: BlobKey| engine.store().uri_for(&key))
+            .collect();
+        let mut conn = acquire(&self.pool).await?;
+        let mut tx = sqlx::Connection::begin(&mut *conn).await?;
+        let uris = self.want_blobs(&mut tx, &uris).await?;
+        // NOTE: our own design (#5762), a load is no request; this notes digests of images alone,
+        // and the record of the load covers it.
+        tx.commit().await?;
+        drop(conn);
+        self.gc_unreferenced_blobs(uris).await;
+        Ok(())
     }
 
     /// Puts the archived blobs the bodies of `versions` name back into the store, just

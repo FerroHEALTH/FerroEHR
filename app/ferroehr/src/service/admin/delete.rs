@@ -34,9 +34,11 @@ use crate::error::refusal::{Clash, Missing, Refusal};
 use crate::extensions::multimedia::sweep;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
+use crate::service::demographic::identity_feed::apply::APPLY_LOCK;
 #[cfg(feature = "multimedia")]
 use crate::storage::blob_ref;
 use crate::storage::error::StorageError;
+use crate::storage::version_repo::commit::advisory_lock;
 use crate::storage::{erasure, template_repo, version_repo};
 use crate::system_log::event::EventActionCode;
 
@@ -321,7 +323,7 @@ impl FerroEhrService {
     /// # Errors
     /// [`ServiceError::Storage`] when the write fails.
     #[cfg(feature = "multimedia")]
-    async fn want_blobs(
+    pub(super) async fn want_blobs(
         &self,
         tx: &mut PgConnection,
         candidates: &[String],
@@ -346,7 +348,7 @@ impl FerroEhrService {
     /// a later round has them. Our own extension: no openEHR spec governs multimedia
     /// offload.
     #[cfg(feature = "multimedia")]
-    async fn gc_unreferenced_blobs(&self, uris: Vec<String>) {
+    pub(super) async fn gc_unreferenced_blobs(&self, uris: Vec<String>) {
         let Some(engine) = &self.multimedia else {
             return;
         };
@@ -385,7 +387,7 @@ impl FerroEhrService {
         clippy::unused_async,
         reason = "the multimedia twin awaits; callers await unconditionally"
     )]
-    async fn gc_unreferenced_blobs(&self, _candidates: Vec<String>) {}
+    pub(super) async fn gc_unreferenced_blobs(&self, _candidates: Vec<String>) {}
 
     /// Physically delete a
     /// PARTY "along with related Party relationships", in one transaction —
@@ -405,6 +407,13 @@ impl FerroEhrService {
         let mut conn = self.recorded_conn(&self.demographic_pool).await?;
         let mut tx = conn.begin().await?;
 
+        // The locks a commit takes, in its order: that of an applied message of the
+        // identity feed, that of each object, and its head.
+        sqlx::query("SELECT pg_advisory_xact_lock($1)")
+            .bind(APPLY_LOCK)
+            .execute(&mut *tx)
+            .await?;
+        advisory_lock(&mut tx, party_id).await?;
         erasure::lock_objects(&mut tx, &[party_id]).await?;
         // The target must be a demographic PARTY (ehr-less; any version exists),
         // in either storage tier — an archived party is still deletable.
@@ -420,6 +429,10 @@ impl FerroEhrService {
         // Every PARTY_RELATIONSHIP VO referencing the party as source/target, in
         // ANY version, goes with it.
         let mut vo_ids = erasure::relationships_naming(&mut tx, party_id).await?;
+        vo_ids.sort_unstable();
+        for relationship in &vo_ids {
+            advisory_lock(&mut tx, *relationship).await?;
+        }
         erasure::lock_objects(&mut tx, &vo_ids).await?;
         vo_ids.push(party_id);
 
@@ -462,6 +475,11 @@ impl FerroEhrService {
         erasure::delete_object_index_rows(&mut tx, &vo_ids)
             .await
             .map_err(held_back)?;
+        // Before the binding rows go, which say whose an identifier was.
+        sqlx::query("SELECT pmir_forget($1)")
+            .bind(&vo_ids)
+            .execute(&mut *tx)
+            .await?;
         crate::party_binding::store::erase(&mut tx, &vo_ids).await?;
 
         self.write_party_erase_tombstone(&mut tx, party_id, kind.as_deref(), &vo_ids)

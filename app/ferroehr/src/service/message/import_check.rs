@@ -24,7 +24,7 @@
 use serde_json::Value;
 
 use crate::error::ServiceError;
-use crate::ids::EhrId;
+use crate::ids::{EhrId, VoId};
 use crate::party_binding::grants::operation::Operation;
 use crate::service::FerroEhrService;
 use crate::service::ehr::scope::ScopeJudge;
@@ -170,9 +170,14 @@ impl FerroEhrService {
         if !parties.is_empty() {
             let signing = self.signing_ctx();
             let mut conn = crate::db::acquire::acquire(&self.demographic_pool).await?;
-            crate::versioning::import_parties::judge_parties(&mut conn, &signing, &parties)
-                .await
-                .map_err(ServiceError::flattened)?;
+            let judged =
+                crate::versioning::import_parties::judge_parties(&mut conn, &signing, &parties)
+                    .await;
+            drop(conn);
+            if let Err(refused) = judged {
+                let named: Vec<VoId> = parties.iter().map(|party| party.vo_id).collect();
+                return Err(self.party_refused(&named, refused).await.flattened());
+            }
         }
         let mut conn = crate::db::acquire::acquire(&self.pool).await?;
         if let Err(refused) = super::import_erased::free_target(&mut conn, ehr_id).await {

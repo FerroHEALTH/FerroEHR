@@ -89,7 +89,8 @@ impl Work<'_> {
     /// The unmerge of `pix`: the record subjects its standing merge moved go
     /// back to its `PERSON` from wherever later merges took them, and it stands
     /// unmerged. A subject that merges into `pix` brought stays with it. A
-    /// survivor that had no `PERSON` but that of `pix` has none again.
+    /// survivor that had no `PERSON` but that of `pix` has none again. Where the
+    /// `PERSON` of `pix` was erased, the subjects go from there for nobody (#8686).
     ///
     /// # Errors
     /// [`Refusal::MergedStateMissing`] when no merge of it stands, and
@@ -111,6 +112,12 @@ impl Work<'_> {
             }
             let line = Self::line(tx, &merge.survivor_pix).await?;
             self.freed.insert(pix.to_owned(), line);
+            if plan::identity(tx, pix)
+                .await?
+                .is_some_and(|known| known.erased)
+            {
+                self.let_go(tx, &merge).await?;
+            }
         }
         if let Some(to) = merge.merged_person {
             let trail = plan::trail(tx, &merge).await?;
@@ -159,6 +166,32 @@ impl Work<'_> {
         .bind(pix)
         .execute(&mut *tx)
         .await?;
+        Ok(())
+    }
+
+    /// Takes the record subjects `merge` moved, whose `PERSON` was erased since, off
+    /// whoever holds them, and out of every merge that names them.
+    async fn let_go(
+        &mut self,
+        tx: &mut PgConnection,
+        merge: &plan::StandingMerge,
+    ) -> Result<(), ApplyError> {
+        let trail = plan::trail(tx, merge).await?;
+        for (from, subjects) in &trail.homes {
+            self.take_off(*from, subjects).await?;
+        }
+        for moved in std::iter::once(merge).chain(&trail.onward) {
+            let left: Vec<&SubjectRef> = moved
+                .subjects
+                .iter()
+                .filter(|subject| !named(&merge.subjects, subject))
+                .collect();
+            sqlx::query("UPDATE pmir_merge SET subjects = $2 WHERE id = $1")
+                .bind(moved.id)
+                .bind(sqlx::types::Json(left))
+                .execute(&mut *tx)
+                .await?;
+        }
         Ok(())
     }
 

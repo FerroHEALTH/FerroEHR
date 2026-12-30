@@ -153,7 +153,9 @@ async fn an_ehr_that_was_loaded_again_takes_an_extract() {
     let dumped = svc.export_ehrs(dir.clone(), ExportSpec::canonical_json(1));
     dumped.await.expect("dumped");
     svc.admin_ehr_delete(ehr).await.expect("erased");
-    svc.load_ehrs(dir.clone()).await.expect("loaded");
+    svc.load_bringing_back(&dir, &[ehr.0])
+        .await
+        .expect("loaded");
     assert!(is_held(&svc, ehr).await, "the EHR is back");
     let before = stored(&db).await;
     let carried = extract_of(&[party(Uuid::now_v7(), &anyone())]);

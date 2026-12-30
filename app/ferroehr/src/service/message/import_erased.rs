@@ -3,7 +3,7 @@
 
 //! An EHR that was physically deleted here (GDPR Art. 17) does not come back with an
 //! EHR Extract: an import under its id is refused, also into an EHR that was created
-//! under that id since.
+//! under that id since. Nor does a party ([`crate::versioning::import_parties`]).
 //!
 //! The answer is the one for an id that is in use, because who was erased is for the
 //! controller alone ([`crate::service::admin::existence`]); the server's log and an
@@ -16,13 +16,16 @@ use sqlx::PgConnection;
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
 use crate::error::refusal::{Clash, Refusal};
-use crate::ids::EhrId;
+use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::storage::erasure;
 use crate::system_log::event::{EventActionCode, EventOutcome};
 
 /// The register the access record of a refused import under the id of an erased EHR names.
 const ERASED_ID: &str = "erased-ehr-id";
+
+/// The register the access record of a refused import of an erased party names.
+const ERASED_PARTY: &str = "erased-party-id";
 
 /// The `409` of an import under an id another EHR has, or an erased one had.
 pub(super) fn id_taken(ehr_id: EhrId) -> ServiceError {
@@ -106,5 +109,46 @@ impl FerroEhrService {
         record.result_count = None;
         crate::system_log::stamp_origin(&mut record);
         Box::pin(self.record_access(record)).await
+    }
+
+    /// `refused`, the refusal of an import that brings `parties`. When one of them was
+    /// erased and is not here, the server's log and the access log say so.
+    ///
+    /// The failure to read the register or to write the record is answered in its place.
+    pub(super) async fn party_refused(
+        &self,
+        parties: &[VoId],
+        refused: ServiceError,
+    ) -> ServiceError {
+        if !matches!(refused, ServiceError::Conflict(_)) {
+            return refused;
+        }
+        match self.erased_parties_noted(parties).await {
+            Ok(()) => refused,
+            Err(error) => error,
+        }
+    }
+
+    /// Notes for each of `parties` that was erased and is not here that its import was
+    /// refused.
+    ///
+    /// # Errors
+    /// A failure of the store, and [`ServiceError::Unrecorded`].
+    async fn erased_parties_noted(&self, parties: &[VoId]) -> Result<(), ServiceError> {
+        let erased = {
+            let mut conn = acquire(&self.demographic_pool).await?;
+            erasure::erased_parties(&mut conn, parties).await?
+        };
+        for party in erased.into_keys() {
+            tracing::warn!(%party, "an import was refused: this party was erased here");
+            if self.audit_enabled() {
+                let object = format!("{ERASED_PARTY}:{party}");
+                let mut record = self.party_record(EventActionCode::Create, object, None);
+                record.outcome = EventOutcome::MinorFailure;
+                crate::system_log::stamp_origin(&mut record);
+                Box::pin(self.record_access(record)).await?;
+            }
+        }
+        Ok(())
     }
 }
