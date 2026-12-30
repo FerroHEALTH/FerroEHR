@@ -92,16 +92,18 @@ surviving version still references are removed from the object store.
 **A document that was moved into the EHR** after an undone merge of two patients is
 erased where it came from too. The other record keeps the place of each version as a
 deleted one, and its audit says when the content was erased. It names neither the
-erased record nor who wrote the document when a sender stated that. Where the document
-came with others in one import, the audit is that of the whole import and stays as it
-is: the deletion that follows the versions says that the content was erased.
+erased record nor who wrote, sent or moved the document. An audit that also stands for a
+document of the other patient stays as it is, with the committer and the description a
+sender stated: that of a CONTRIBUTION which brought documents of both, and the one audit an
+import has for all its versions. After an import, the deletion that follows the versions says
+that the content was erased.
 
 **A committer that a sender stated** is erased with the commit. FerroEHR 6.0.0-rc20
-and earlier candidates kept it in a table that many commits share, which no erasure
-reaches, when the server did not know the caller: an integration engine or a Basic
-account that names a patient or a relative. If you have such a sender, look after an
-erasure for names that no commit uses any more, and delete those rows while the
-servers are stopped:
+and earlier candidates kept it in a table that many commits share when the server did not
+know the caller: an integration engine or a Basic account that names a patient or a
+relative. An erasure takes the commits that point there and leaves the row. If you have such
+a sender, look after an erasure for names that no commit uses any more, and delete those
+rows while the servers are stopped:
 
 ```sql
 SELECT s.id, s.committer FROM clinical.commit_audit_shared s
@@ -126,6 +128,21 @@ withholds erasure where processing is necessary for compliance with a legal
 obligation, and the national access-logging periods are that obligation. Data
 outside the running database (backups, replicas, exports) is reached by your
 own rotation, not by this call.
+
+Three more things stay after an erasure, and each can hold a name:
+
+- **The decision to move a document** after an undone merge stays with the other record: the
+  reason a person typed, who decided and when. The review of that merge shows it. Write no
+  name in such a reason.
+- **A professional who wrote in a record stays its author** when their own `PERSON` is
+  deleted. The record of care has to say who wrote it, and Art. 17(3)(b) and (c) withhold
+  erasure where a legal obligation or public health needs the data.
+- **An audit that also stands for a document of another patient**, as above: the committer
+  and the description a sender stated for the whole CONTRIBUTION or import.
+
+The erasure does not find the first record in four cases: a backup from before the move was
+restored, the document was moved twice, its move stopped half way, or the repository was
+loaded from a dump. Look at the record a document was moved from by hand then.
 
 Details that decide behaviour:
 

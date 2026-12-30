@@ -302,7 +302,8 @@ pub async fn ehr_blob_uris(
              AND v.sys_version = b.sys_version \
          WHERE v.ehr_id = ANY($1) \
          UNION \
-         SELECT b.uri FROM blob_ref b JOIN undone_merge_decision u ON u.vo_id = b.vo_id \
+         SELECT b.uri FROM undone_merge_decision u JOIN vo_head h ON h.vo_id = u.vo_id \
+         JOIN blob_ref b ON b.tier = h.tier AND b.vo_id = h.vo_id \
          WHERE u.to_ehr_id = ANY($1) AND u.done_at IS NOT NULL",
     )
     .bind(ehr_ids)

@@ -457,6 +457,11 @@ How to move a running deployment to a new release, and how long a release is sup
   It takes the references to its images and cannot reach the bucket: the
   [sweep](beyond-core/s3-multimedia.md#blobs-nothing-references) deletes the images no
   version references.
+  In a rolling upgrade, a replica on v6.0.0-rc20 that erases an EHR empties such a document
+  too and leaves its images: run the sweep once the last old replica has stopped. One on
+  v6.0.0-rc19 or earlier leaves the content, so erase no EHR through it. Until it stops, an
+  old replica also stores a committer that a sender states in the shared table:
+  [look there](operations-admin-apis.md#physical-deletion) after the next erasure.
 - **Run no `pg_dump` while the server upgrades.** A dump holds a lock on every table
   until it ends, so a migration that alters one does not get its lock, and after five
   minutes the start ends with `75`. The clinical migrations `0020` and `0028` and the

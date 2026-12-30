@@ -391,8 +391,7 @@ async fn a_move_into_an_erased_record_is_not_asked_about_again() {
 }
 
 /// The erasure of the record a document was moved into takes its content out of the
-/// record it was written in, whose history says so (#8693, GDPR Art. 17), whether the
-/// erasure is made now or was made before a store knew of it.
+/// record it was written in, whose history says so (#8693, GDPR Art. 17), in either storage tier.
 #[tokio::test]
 async fn an_erased_record_leaves_no_content_where_its_document_came_from() {
     Box::pin(erased_where_it_came_from(false)).await;
