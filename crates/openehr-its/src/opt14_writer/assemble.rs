@@ -10,7 +10,7 @@ use openehr_base::v1_3::base_types::terminology::code_phrase::CodePhrase;
 
 use super::path::{self, Step, Unresolved};
 use super::redefine::{self, Site};
-use super::references::{Inlining, inline_internal_refs};
+use super::references::{Copies, Inlining, MAX_COPIED_NODES, inline_internal_refs};
 use super::{ArchetypeLibrary, ArchetypeUse, Narrowing, NodeClone, SlotFill, WriteError};
 use super::{interval, slot};
 use crate::opt14::types::{
@@ -84,7 +84,7 @@ impl Flattener<'_> {
             },
             &[],
             &[],
-            &mut Vec::new(),
+            &mut Copies::up_to(MAX_COPIED_NODES),
         )?;
         self.apply(
             &mut attributes,

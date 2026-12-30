@@ -2,13 +2,18 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 #![expect(clippy::panic, reason = "test assertions/diagnostics/fixtures")]
-//! `ITEM_SINGLE.item` with two elements as its alternatives.
+//! An attribute of one value with several objects or slots as its alternatives.
 //!
 //! The children of an attribute of one value are alternatives (AOM 1.4
 //! `c_attribute.adoc`, `children`), so a record holds one of them, whatever the lower
 //! limit of each.
 
-use openehr_its::opt14::types::{CAttribute, CObject, CSingleAttribute};
+use openehr_adl::artefact::ArchetypeRepository;
+use openehr_adl::assemble::parse_artefact;
+use openehr_adl::opt::create_opt;
+use openehr_adl::parse::Dialect;
+use openehr_its::opt14::types::{ArchetypeSlot, CAttribute, CObject, CSingleAttribute};
+use openehr_sdt::flat::webtemplate::builder_v2_4::build_web_template_v2_4;
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
 use openehr_sdt::rm_instance::ValidationKind;
 use serde_json::{Value, json};
@@ -87,5 +92,184 @@ fn the_alternative_that_is_there_is_checked() {
 /// One of them has to be there where the attribute has to exist.
 #[test]
 fn none_of_the_alternatives_is_refused() {
-    assert_ne!(found_in(&either("at0005"), None), []);
+    assert_eq!(
+        found_in(&either("at0005"), None),
+        [ValidationKind::Required]
+    );
+}
+
+/// An open slot of `rm_type` that is to be filled once.
+fn slot(rm_type: &str) -> CObject {
+    CObject::ArchetypeSlot(ArchetypeSlot {
+        rm_type_name: rm_type.to_owned(),
+        occurrences: bounds(1, Some(1)),
+        node_id: "at0009".to_owned(),
+        includes: Vec::new(),
+        excludes: Vec::new(),
+    })
+}
+
+/// An event whose data has to be there and is what one of `others` admits, or, with
+/// `tree`, the tree of the fixture.
+fn data_of(tree: bool, others: &[&str]) -> WebTemplate {
+    repeated(|events| {
+        events.children.truncate(1);
+        let event = baseline(events);
+        for attribute in &mut event.attributes {
+            if let CAttribute::CSingleAttribute(data) = attribute
+                && data.rm_attribute_name == "data"
+            {
+                data.existence = bounds(1, Some(1));
+            }
+        }
+        let objects = data(event);
+        objects.retain(|_| tree);
+        objects.extend(others.iter().map(|rm_type| slot(rm_type)));
+    })
+}
+
+/// What `wt` finds in a record whose event has `held` for its data.
+fn found_as_data(wt: &WebTemplate, held: Option<Value>) -> Vec<ValidationKind> {
+    let mut record = with_named_events(&data_of(true, &[]), &["Baseline"]);
+    if let Some(entries) = record.pointer_mut("/content").and_then(Value::as_array_mut) {
+        entries.truncate(1);
+    }
+    let event = record.pointer_mut("/content/0/data/events/0");
+    let event = event.and_then(Value::as_object_mut);
+    let event = event.unwrap_or_else(|| panic!("the example holds an event"));
+    match held {
+        Some(held) => event.insert("data".to_owned(), held),
+        None => event.remove("data"),
+    };
+    kinds(&record, wt)
+}
+
+/// A structure of `rm_type` that is an archetype of its own.
+fn filler(rm_type: &str) -> Value {
+    let id = format!("openEHR-EHR-{rm_type}.other.v1");
+    json!({
+        "_type": rm_type,
+        "archetype_node_id": id,
+        "name": { "_type": "DV_TEXT", "value": "Other" },
+        "archetype_details": {
+            "_type": "ARCHETYPED",
+            "archetype_id": { "_type": "ARCHETYPE_ID", "value": id },
+            "rm_version": "1.1.0"
+        }
+    })
+}
+
+/// A slot beside an object is an alternative as well: neither is asked for where the
+/// other is there.
+#[test]
+fn a_required_slot_beside_an_object_is_an_alternative() {
+    let wt = data_of(true, &["ITEM_LIST"]);
+    let tree = json!({
+        "_type": "ITEM_TREE",
+        "archetype_node_id": "at0003",
+        "name": { "_type": "DV_TEXT", "value": "Tree" }
+    });
+    let of_the_object = found_as_data(&data_of(true, &[]), Some(tree.clone()));
+    assert_eq!(found_as_data(&wt, Some(tree)), of_the_object);
+    assert_eq!(found_as_data(&wt, Some(filler("ITEM_LIST"))), []);
+    assert_eq!(
+        found_as_data(&wt, Some(filler("ITEM_TABLE"))),
+        [ValidationKind::Unexpected]
+    );
+    assert_eq!(found_as_data(&wt, None), [ValidationKind::Required]);
+}
+
+/// One of two slots is enough, and one alone has to be filled.
+#[test]
+fn one_of_two_required_slots_is_enough() {
+    let wt = data_of(false, &["ITEM_LIST", "ITEM_TABLE"]);
+    for rm_type in ["ITEM_LIST", "ITEM_TABLE"] {
+        assert_eq!(found_as_data(&wt, Some(filler(rm_type))), [], "{rm_type}");
+    }
+    assert_eq!(found_as_data(&wt, None), [ValidationKind::Required]);
+    let alone = data_of(false, &["ITEM_LIST"]);
+    assert_eq!(found_as_data(&alone, Some(filler("ITEM_LIST"))), []);
+    assert_ne!(found_as_data(&alone, Some(filler("ITEM_TABLE"))), []);
+}
+
+const ADL2: &str = "\
+archetype (adl_version=2.4.0; rm_release=1.1.0)
+    openEHR-EHR-COMPOSITION.alternatives.v1.0.0
+
+language
+    original_language = <[ISO_639-1::en]>
+
+description
+    lifecycle_state = <\"unmanaged\">
+    original_author = <
+        [\"name\"] = <\"FerroEHR\">
+    >
+
+definition
+    COMPOSITION[at0000] matches {
+        content matches {
+            EVALUATION[at0001] matches {
+                data matches {
+                    ITEM_SINGLE[at0002] matches {
+                        item matches {
+                            ELEMENT[at0003] occurrences matches {1..1}
+                            ELEMENT[at0004] occurrences matches {1..1}
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+terminology
+    term_definitions = <
+        [\"en\"] = <
+            [\"at0000\"] = < text = <\"Record\"> description = <\"Record\"> >
+            [\"at0001\"] = < text = <\"Entry\"> description = <\"Entry\"> >
+            [\"at0002\"] = < text = <\"Single\"> description = <\"Single\"> >
+            [\"at0003\"] = < text = <\"X\"> description = <\"X\"> >
+            [\"at0004\"] = < text = <\"Y\"> description = <\"Y\"> >
+        >
+    >
+";
+
+/// ADL 2 goes by the same rule (AOM 2 `c_attribute.adoc`, `children`). Whether one of them
+/// has to be there is said by the RM, where `ITEM_SINGLE.item` is mandatory.
+#[test]
+fn one_of_two_required_alternatives_is_enough_in_adl2() {
+    let source = parse_artefact(ADL2, Dialect::Adl2).expect("the archetype parses");
+    let opt = create_opt(&source, &ArchetypeRepository::default()).expect("the template builds");
+    let wt = build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
+        .expect("the Web Template builds");
+    let found = |id: Option<&str>| {
+        let mut single = json!({
+            "_type": "ITEM_SINGLE",
+            "archetype_node_id": "at0002",
+            "name": { "_type": "DV_TEXT", "value": "Single" }
+        });
+        if let Some(id) = id {
+            single["item"] = json!({
+                "_type": "ELEMENT",
+                "archetype_node_id": id,
+                "name": { "_type": "DV_TEXT", "value": "Z" },
+                "value": { "_type": "DV_COUNT", "magnitude": 1 }
+            });
+        }
+        let record = json!({
+            "_type": "COMPOSITION",
+            "archetype_node_id": "openEHR-EHR-COMPOSITION.alternatives.v1",
+            "name": { "_type": "DV_TEXT", "value": "Record" },
+            "content": [{
+                "_type": "EVALUATION",
+                "archetype_node_id": "at0001",
+                "name": { "_type": "DV_TEXT", "value": "Entry" },
+                "data": single
+            }]
+        });
+        kinds(&record, &wt)
+    };
+    assert_eq!(found(Some("at0003")), []);
+    assert_eq!(found(Some("at0004")), []);
+    assert_eq!(found(Some("at0099")), [ValidationKind::Unexpected]);
+    assert_eq!(found(None), [ValidationKind::Required]);
 }

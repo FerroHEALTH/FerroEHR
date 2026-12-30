@@ -5,9 +5,9 @@
 //!
 //! A path is a sequence of `/attribute[node_id]` steps from the archetype
 //! root (`AM/docs/ADL1.4/master07-paths.adoc`). A step without a node id
-//! descends only into an attribute with exactly one child object, so a path
-//! never picks one of several siblings by position. A `C_ARCHETYPE_ROOT`
-//! child belongs to another archetype and is never matched.
+//! descends only into an attribute with exactly one child object. A step may
+//! name a child by its position: `items[1]` is the first member of `items`.
+//! A `C_ARCHETYPE_ROOT` child belongs to another archetype and is never matched.
 
 use crate::opt14::types::{CAttribute, CObject, Intervalofinteger};
 
@@ -16,7 +16,7 @@ use crate::opt14::types::{CAttribute, CObject, Intervalofinteger};
 pub(super) struct Step {
     /// The reference-model attribute name.
     pub(super) attribute: String,
-    /// The node id in the predicate, if any.
+    /// The node id or the position in the predicate, if any.
     pub(super) node_id: Option<String>,
 }
 
@@ -39,7 +39,7 @@ fn parse_step(step: &str) -> Result<Step, &'static str> {
                 return Err("a predicate ends with `]`");
             };
             if node_id.is_empty() || node_id.contains(['[', ']', ' ', '\'', '=']) {
-                return Err("a predicate is a single node id");
+                return Err("a predicate is a single node id or a position");
             }
             (attribute, Some(node_id.to_owned()))
         }
@@ -234,9 +234,17 @@ pub(super) fn existence_mut(attribute: &mut CAttribute) -> &mut Intervalofintege
 }
 
 /// Returns whether a child object is the one a step's predicate names.
-fn matches_step(object: &CObject, node_id: Option<&str>) -> bool {
-    !matches!(object, CObject::CArchetypeRoot(_))
-        && node_id.is_none_or(|id| self::node_id(object) == id)
+fn matches_step(object: &CObject, position: usize, predicate: Option<&str>) -> bool {
+    let named = |predicate: &str| {
+        // NOTE: ADL 1.4 `master07-paths.adoc`: `items[1]` is the first member; no node id is
+        // a number.
+        if predicate.bytes().all(|b| b.is_ascii_digit()) {
+            predicate.parse() == Ok(position)
+        } else {
+            node_id(object) == predicate
+        }
+    };
+    !matches!(object, CObject::CArchetypeRoot(_)) && predicate.is_none_or(named)
 }
 
 /// The indices of the children a step selects: the one its predicate names,
@@ -245,7 +253,7 @@ fn select(children: &[CObject], node_id: Option<&str>) -> Vec<usize> {
     let own: Vec<usize> = children
         .iter()
         .enumerate()
-        .filter(|(_, child)| matches_step(child, node_id))
+        .filter(|(index, child)| matches_step(child, index + 1, node_id))
         .map(|(index, _)| index)
         .collect();
     if node_id.is_none() && own.len() > 1 {

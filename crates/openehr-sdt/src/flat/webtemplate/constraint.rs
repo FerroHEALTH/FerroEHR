@@ -172,6 +172,14 @@ pub(crate) enum Place {
     Alternative,
 }
 
+/// Takes the lower limit of `slots`, which stand among the alternatives of an attribute of
+/// one value ([`Place::Alternative`]): none of them has to be filled.
+pub(super) fn alternatives(slots: &mut [WebTemplateArchetypeSlot]) {
+    for slot in slots {
+        slot.min = 0;
+    }
+}
+
 /// The terminology id of an archetype's own terms, as in `[local::at0001]` (ADL 1.4
 /// `master05-cadl.adoc`).
 pub(crate) const OWN_TERMS: &str = "local";

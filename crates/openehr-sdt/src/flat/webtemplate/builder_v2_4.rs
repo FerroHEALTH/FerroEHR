@@ -1261,9 +1261,12 @@ fn closed_attributes(
         {
             continue;
         }
-        let (allowed, slots) = admissible_children(attr, object_rm_type(co), overlay_parents);
+        let (allowed, mut slots) = admissible_children(attr, object_rm_type(co), overlay_parents);
         if allowed.is_empty() && slots.is_empty() {
             continue; // Open attribute (no node-id alternatives, no slot).
+        }
+        if holds_one_of_several(attr, object_rm_type(co)) {
+            constraint::alternatives(&mut slots);
         }
         let (allowed_ids, allowed_rm_types) = allowed.into_iter().unzip();
         out.push(WebTemplateClosedAttribute {

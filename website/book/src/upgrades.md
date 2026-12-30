@@ -95,6 +95,15 @@ How to move a running deployment to a new release, and how long a release is sup
   Stored versions stay readable, and a new version of one is refused in the same words until
   the name is right. [Find them](#find-the-nodes-under-a-name-the-template-does-not-give)
   before the application does (#8757).
+- **An internal reference in an ADL 1.4 template is read.** A template can point to a node
+  elsewhere in the same archetype in place of repeating it. The server now checks such a
+  node like the one it points to, and refuses a node the template has no place for beside
+  it. Before, that whole attribute was stored unchecked. A template whose reference names
+  no single node, or whose references together copy more than 20,000 nodes, is refused at
+  upload. One that is stored already stays, but a commit under it, a FLAT or STRUCTURED read
+  and its Web Template are answered with `422`; its records stay readable as canonical JSON
+  and XML. Most tools write no such reference.
+  [Look for them](#find-the-templates-with-an-internal-reference) first (#8763).
 - **The viewer of v6.0.0-rc16 takes no `[cdr] timeout` of 30 seconds or more.** An
   earlier viewer had 30 seconds as its own default, so a file may name
   `timeout = "30s"`. Lower it or take the line out, or the viewer does not
@@ -678,6 +687,24 @@ archetype in other words is accepted, and so is an entry that stands in an open 
 An id is unique within one archetype only. Where the template uses several archetypes, name
 the one that holds the node: `CONTAINS CLUSTER a[openEHR-EHR-CLUSTER.example.v1] CONTAINS
 ELEMENT n`.
+
+### Find the templates with an internal reference
+
+From the release after 6.0.0-rc20 the server reads the internal references of an ADL 1.4
+template. Run this on the clinical database before the upgrade. It answers the templates
+that hold one, and no answer means that nothing changes for you:
+
+```sql
+SELECT template_id FROM template_store WHERE content LIKE '%ARCHETYPE_INTERNAL_REF%';
+```
+
+For each of them, upload the template to an installation of the new release, a test
+installation for instance. If it is accepted, the reference is right, and only the records
+that do not meet it are refused. If it is refused, the answer names the reference. Then
+export the template again from your modelling tool with the node itself in place of the
+reference, upload it under an id of its own, and have the application name that id in what
+it writes from then on. A template that no version uses can be taken away with
+`ferroehr definitions delete-template` and uploaded again under its own id.
 
 ### Find the compositions a FLAT read will refuse
 

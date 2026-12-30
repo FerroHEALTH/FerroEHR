@@ -875,10 +875,12 @@ fn shared_ids(
             id,
             path,
             occurrences: (least.unwrap_or(0).max(0), most),
-            place: match (is_single(attribute), inputs::attribute_children(attribute)) {
-                (false, _) => Place::Container,
-                (true, [_, _, ..]) => Place::Alternative,
-                (true, _) => Place::Single,
+            place: if !is_single(attribute) {
+                Place::Container
+            } else if holds_one_of_several(attribute) {
+                Place::Alternative
+            } else {
+                Place::Single
             },
             name: name.map(|text| FixedName {
                 text,
@@ -901,6 +903,12 @@ fn shared_ids(
         .collect()
 }
 
+/// Whether `attribute` holds one value and has several objects, its alternatives (AOM 1.4
+/// `c_attribute.adoc`, `children`).
+fn holds_one_of_several(attribute: &openehr_its::opt14::types::CAttribute) -> bool {
+    is_single(attribute) && inputs::attribute_children(attribute).len() > 1
+}
+
 /// The closure record for one constraint attribute, or [`None`] when it stays
 /// open: the predicate-matched `name`, or no node-id alternative and no slot.
 fn closed_attribute(
@@ -911,9 +919,12 @@ fn closed_attribute(
     if attr_name == "name" {
         return None;
     }
-    let (allowed, slots) = admissible_children(attr);
+    let (allowed, mut slots) = admissible_children(attr);
     if allowed.is_empty() && slots.is_empty() {
         return None;
+    }
+    if holds_one_of_several(attr) {
+        constraint::alternatives(&mut slots);
     }
     let (allowed_ids, allowed_rm_types) = allowed.into_iter().unzip();
     Some(WebTemplateClosedAttribute {
