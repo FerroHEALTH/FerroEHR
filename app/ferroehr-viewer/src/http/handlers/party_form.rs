@@ -9,16 +9,18 @@
 //! to the form as the `cdr` error, a version that is no longer the latest as
 //! the `version` error. No identifier reaches a log line.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use axum::Extension;
 use axum::extract::Path;
 use http::StatusCode;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use laravel::validation::invalid;
+use laravel::validation::{InvalidInput, invalid};
 use openehr_base::v1_3::base_types::identification::hier_object_id::HierObjectId;
+use openehr_its::json::to_canonical_value;
 use openehr_rm::v1_2::demographic::party::Party;
+use openehr_sdt::flat::webtemplate::model::WebTemplate;
 use openehr_term::codes::{AuditChangeType, VersionLifecycleState};
 use uuid::Uuid;
 
@@ -34,6 +36,7 @@ use crate::http::middleware::handle_inertia_requests::NOTICE;
 use crate::views::lifecycle::States;
 use crate::views::part::Part;
 use crate::views::party_form::{Draft, PartyForm};
+use crate::views::party_refused::{refused_parts, repaired, told_faults};
 use crate::views::user::Signed;
 
 /// The routes of this module's pages, inside the signed-in group of [`crate::routes::web`].
@@ -78,6 +81,13 @@ pub struct PartyInput {
     /// The lifecycle state of the new version, a code of the openEHR
     /// "version lifecycle state" group; empty keeps the one it has.
     lifecycle: Option<String>,
+    /// The code chosen for a stored value its template does not allow, by the
+    /// key of its part ([`crate::views::party_refused::RefusedPart`]).
+    #[serde(default)]
+    replaced: BTreeMap<String, String>,
+    /// The keys of the parts to leave out.
+    #[serde(default)]
+    cleared: Vec<String>,
 }
 
 impl std::fmt::Debug for PartyInput {
@@ -153,11 +163,64 @@ async fn named(cdr: &Cdr, credential: &Credential, mut draft: Draft) -> Draft {
     draft
 }
 
+/// The template `party` names, `None` for a party that names none and for a
+/// template the CDR does not answer. The form then offers nothing for a refused
+/// value, and a refused save still names it.
+async fn template_of(cdr: &Cdr, credential: &Credential, party: &Party) -> Option<WebTemplate> {
+    let tree = to_canonical_value(party);
+    let id = tree
+        .pointer("/archetype_details/template_id/value")?
+        .as_str()?;
+    match cdr.web_template_of_either(credential, id).await {
+        Ok(template) => Some(template),
+        Err(error) => {
+            let failure = error.failure();
+            tracing::warn!(read = "party template", kind = ?failure.kind, status = ?failure.status, "a read of the CDR failed");
+            None
+        }
+    }
+}
+
+/// What the form shows of `party`: its fields, the name of the party it is
+/// part of, and the values its template does not allow.
+async fn drawn(cdr: &Cdr, credential: &Credential, party: &Party) -> Draft {
+    let (mut draft, template) = futures::join!(
+        named(cdr, credential, Draft::of(party)),
+        template_of(cdr, credential, party),
+    );
+    draft.refused = template.map_or_else(Vec::new, |template| refused_parts(party, &template));
+    draft
+}
+
+/// `stored` with the changes `input` asks of its refused parts, each named by
+/// its place in that version, the one the form was drawn from.
+///
+/// # Errors
+/// Fails validation with `refused.{key}` for a part or a value the template
+/// does not allow a change of.
+async fn repair(
+    cdr: &Cdr,
+    credential: &Credential,
+    stored: Party,
+    input: &PartyInput,
+) -> laravel::Result<Party> {
+    if input.replaced.is_empty() && input.cleared.is_empty() {
+        return Ok(stored);
+    }
+    let Some(template) = template_of(cdr, credential, &stored).await else {
+        invalid!(cdr => "unreadable");
+    };
+    match repaired(&stored, &template, &input.replaced, &input.cleared) {
+        Ok(party) => Ok(party),
+        Err(key) => invalid!(format!("refused.{key}") => "refused"),
+    }
+}
+
 /// `GET /parties/{uid}/edit`: the form of the party's next version.
 pub async fn edit(cdr: Inject<Cdr>, Signed(credential): Signed, Path(uid): Path<Uuid>) -> Page {
     let draft = match read(&cdr, &credential, uid).await {
         Ok(party) => Part::Read {
-            value: named(&cdr, &credential, Draft::of(&party)).await,
+            value: drawn(&cdr, &credential, &party).await,
         },
         Err(failure) => Part::Failed { failure },
     };
@@ -203,7 +266,7 @@ pub async fn create(
     };
     let created = match cdr.create_party(&credential, kind, &party).await {
         Ok(created) => created,
-        Err(error) => return refused(&error, "create a party"),
+        Err(error) => return refused_party(&error, &party, "create a party"),
     };
     let version = parts(&created)
         .uid
@@ -243,7 +306,9 @@ pub async fn create(
 /// # Errors
 /// Fails validation with `version` when a newer version was saved since the
 /// form was drawn, with `lifecycle` for a state the new version cannot have,
-/// with `partOf` for a role that names no actor, and with `cdr` for any other refusal or failure of the CDR.
+/// with `partOf` for a role that names no actor, with `refused.{key}` for a change of a
+/// refused part its template does not allow, with each field that shows a node the CDR
+/// refuses, and with `cdr` for any other refusal or failure of the CDR.
 pub async fn update(
     cdr: Inject<Cdr>,
     (Signed(credential), Extension(held), provider): Writer,
@@ -264,6 +329,7 @@ pub async fn update(
     let Some(shown) = shown.content else {
         invalid!(version => "stale");
     };
+    let shown = repair(&cdr, &credential, shown, &input).await?;
     let written = input.written(Draft::of(&shown).part_of.as_deref())?;
     let kind = parts(&shown).class;
     let source = Referred {
@@ -283,7 +349,7 @@ pub async fn update(
     let sent = InState::sent(&party, state);
     match replace(&cdr, &credential, (kind, &version), &attempt, &sent).await {
         Ok(()) => Ok(Redirect::to(format!("/parties/{uid}")).with(NOTICE, "partySaved")),
-        Err(error) => refused(&error, "save a party"),
+        Err(error) => refused_party(&error, sent.content(), "save a party"),
     }
 }
 
@@ -333,6 +399,30 @@ fn unwritable<T>(error: Unwritable) -> laravel::Result<T> {
         Unwritable::Fixed(Field::Identifier) => invalid!(identifier => "fixed"),
         Unwritable::Fixed(Field::Address) => invalid!(address => "fixed"),
     }
+}
+
+/// The form errors for `party`, which the CDR refused: with the nodes it
+/// refused the content of, each at the field that shows it and all of them
+/// under `places`, one a line, and else those of [`refused`].
+///
+/// # Errors
+/// Fails validation, always.
+fn refused_party<T>(error: &CdrError, party: &Party, write: &'static str) -> laravel::Result<T> {
+    let faults = error.faults();
+    if faults.is_empty() {
+        return refused(error, write);
+    }
+    let failure = error.failure();
+    tracing::warn!(write, status = ?failure.status, faults = faults.len(), "the CDR refused the content of a party");
+    let told = told_faults(party, &faults);
+    let mut errors = InvalidInput::new().with("cdr", failure.to_string());
+    for field in told.fields {
+        errors.add(field, "refused");
+    }
+    if !told.places.is_empty() {
+        errors.add("places", told.places.join("\n"));
+    }
+    Err(errors.into())
 }
 
 /// The form error for a write the CDR refused: a `412` is a newer version

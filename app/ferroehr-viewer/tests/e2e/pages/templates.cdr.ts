@@ -14,8 +14,12 @@ const PRESCRIPTION = new URL('../../../../../corpus/templates/ckm/eprescription-
 /** The International Patient Summary, whose sections hold several entries each; any template named for a summary. */
 const SUMMARY = new URL('../../../../../corpus/templates/ckm/international-patient-summary.opt', import.meta.url);
 
+/** The invented template of the role whose stored code it refuses (`role-refused.json`). */
+const ROLE = new URL('../../fixtures/cdr/role-template.opt', import.meta.url);
+
 /** The operational template the ADL 1.4 template `id` stands for. */
 function source(id: string): URL {
+    if (id === 'Example role.v1') return ROLE;
     if (id.toLowerCase().includes('summary')) return SUMMARY;
     return id.includes('prescription') ? PRESCRIPTION : VITAL_SIGNS;
 }

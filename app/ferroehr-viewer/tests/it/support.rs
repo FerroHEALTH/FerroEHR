@@ -392,6 +392,24 @@ impl Viewer {
         Self::on(config, provider, cdr, None).await
     }
 
+    /// A viewer with no `[oidc]` section, which offers the account form alone.
+    pub(crate) async fn without_provider() -> Result<Self, Box<dyn Error>> {
+        let cdr = MockServer::start().await;
+        let config = Config {
+            cdr: app::config::Cdr {
+                base_url: format!("{}/ferroehr/rest/", cdr.uri()),
+                ..app::config::Cdr::default()
+            },
+            sign_in: form(true),
+            session: SessionSection {
+                secure_cookie: false,
+                ..SessionSection::default()
+            },
+            ..Config::default()
+        };
+        Self::on(config, Provider::start().await?, cdr, None).await
+    }
+
     /// The viewer of `config`, its CDR answering what every record page asks
     /// first.
     async fn on(
