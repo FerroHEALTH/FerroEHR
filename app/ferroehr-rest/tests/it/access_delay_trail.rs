@@ -586,58 +586,118 @@ async fn queries(app: &Router, user: &str) -> Vec<String> {
 /// The stored query of the case below, whose name says what it looks for.
 const SCREENING: &str = "org.example::hiv_screening";
 
-/// How many records of [`PATIENT`] the search with `criterion` finds for `user`.
-async fn found(app: &Router, user: &str, criterion: &str) -> usize {
-    let uri = format!("/fhir/r4/AuditEvent?date=ge2020-01-01&patient={PATIENT}&{criterion}");
+/// The operation that runs [`SCREENING`].
+const RUN: &str = "query_execute_stored_query";
+
+/// Stores `aql` as [`SCREENING`].
+async fn define(app: &Router, aql: &str) {
+    let definition = format!("{BASE}/definition/query/{SCREENING}/1.0.0");
+    let text = Some(("text/plain", aql.to_owned()));
+    let (status, body) = send(app, "PUT", &definition, text).await;
+    assert_eq!(status, StatusCode::OK, "the definition: {body}");
+}
+
+/// The records of [`RUN`] the search with `criteria` finds for `user`, each as text.
+async fn runs(app: &Router, user: &str, criteria: &str) -> Vec<String> {
+    let uri = format!("/fhir/r4/AuditEvent?date=ge2020-01-01&_count=1000&{criteria}");
     let req = Request::get(common::full(&uri))
         .header(header::AUTHORIZATION, common::basic_credential(user))
         .body(Body::empty())
         .unwrap();
     let (status, body) = common::send_body(app, req).await;
-    assert_eq!(status, StatusCode::OK, "{user}: {criterion}: {body}");
+    assert_eq!(status, StatusCode::OK, "{user}: {criteria}: {body}");
     let bundle: Value = serde_json::from_str(&body).expect("searchset");
-    bundle["entry"].as_array().map_or(0, Vec::len)
+    let entries = bundle["entry"].as_array().into_iter().flatten();
+    entries
+        .map(|entry| entry["resource"].to_string())
+        .filter(|record| record.contains(RUN))
+        .collect()
 }
 
-/// A record of a query stands in the person's trail because a row of theirs matched, so
-/// where the delay may hold no search of theirs finds one by the name of the stored
-/// query, while the controller's does and the records themselves are shown.
+/// Waits until the search with `criteria` finds the controller one record of [`RUN`].
+async fn one_run(app: &Router, criteria: &str) {
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let found = runs(app, "root", criteria).await;
+        if found.len() == 1 {
+            return;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "{criteria}: one record for the controller, not {found:?} of {:?}",
+            about(app, "root", RUN).await
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// The two searches by the name of [`SCREENING`].
+fn by_name() -> [String; 2] {
+    let name = urlencoding::encode(SCREENING);
+    [
+        format!("entity={name}"),
+        format!("entity.identifier={name}"),
+    ]
+}
+
+/// The person finds no record of [`PATIENT`] by the name of [`SCREENING`], and is shown
+/// its `accesses` without that name.
+async fn shown_without_its_name(app: &Router, accesses: usize) {
+    for criterion in by_name() {
+        let found = runs(app, "portal", &format!("patient={PATIENT}&{criterion}")).await;
+        assert_eq!(found, Vec::<String>::new(), "{criterion}");
+    }
+    let shown = about(app, "portal", RUN).await;
+    assert_eq!(shown.len(), accesses, "the access is shown: {shown:?}");
+    let named = about(app, "portal", SCREENING).await;
+    assert_eq!(named, Vec::<String>::new(), "no record names the query");
+}
+
+/// The record of a stored query over the log of one EHR holds the query's name and the
+/// patient, so the controller finds it by both, and where the delay may hold the person
+/// does not and reads no name in it.
 #[tokio::test]
 async fn the_persons_trail_is_not_searched_by_the_name_of_a_query() {
     let (_db, pool, app) = Box::pin(app()).await;
-    // A query that served several EHRs writes one record, under its own name. The deployment
-    // resolves every EHR to the patient.
+    let ehr = ehr(&app).await;
+    commit(&app, &pool, &ehr).await;
+    define(&app, "SELECT l/uid/value FROM ACCESS_LOG_ENTRY l").await;
+    let run = Request::get(format!("{BASE}/query/{SCREENING}?ehr_id={ehr}"))
+        .header(header::AUTHORIZATION, common::basic_credential("root"))
+        .body(Body::empty())
+        .unwrap();
+    let (status, body) = common::send_body(&app, run).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    for criterion in by_name() {
+        one_run(&app, &format!("patient={PATIENT}&{criterion}")).await;
+    }
+    shown_without_its_name(&app, 1).await;
+}
+
+/// A stored query that served several EHRs has one record under its name, which names no
+/// patient: the controller finds it by the name alone, and the person is shown the
+/// access of each EHR without the name.
+#[tokio::test]
+async fn a_query_of_several_ehrs_is_found_by_its_name_without_a_patient() {
+    let (_db, pool, app) = Box::pin(app()).await;
     for subject in [PATIENT, "patient-8"] {
         let ehr = ehr_of(&app, subject).await;
         commit(&app, &pool, &ehr).await;
     }
     let aql = "SELECT e/ehr_id/value, c/uid/value FROM EHR e CONTAINS COMPOSITION c";
-    let definition = format!("{BASE}/definition/query/{SCREENING}/1.0.0");
-    let text = Some(("text/plain", aql.to_owned()));
-    let (status, body) = send(&app, "PUT", &definition, text).await;
-    assert_eq!(status, StatusCode::OK, "the definition: {body}");
-    let run = format!("{BASE}/query/{SCREENING}");
-    let (status, body) = send(&app, "GET", &run, None).await;
+    define(&app, aql).await;
+    let (status, body) = send(&app, "GET", &format!("{BASE}/query/{SCREENING}"), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    let result: Value = serde_json::from_str(&body).expect("a result set");
+    let rows = result["rows"].as_array().expect("rows");
+    assert_eq!(rows.len(), 2, "both EHRs are served: {body}");
 
-    let name = urlencoding::encode(SCREENING);
-    let by_name = format!("entity={name}");
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    while found(&app, "root", &by_name).await != 1 {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the controller finds the record by the name: {:?}",
-            about(&app, "root", "query_execute_stored_query").await
-        );
-        tokio::time::sleep(Duration::from_millis(50)).await;
+    for criterion in by_name() {
+        one_run(&app, &criterion).await;
     }
-    for criterion in [by_name, format!("entity.identifier={name}")] {
-        assert_eq!(found(&app, "portal", &criterion).await, 0, "{criterion}");
-    }
-    let shown = about(&app, "portal", "query_execute_stored_query").await;
-    assert_eq!(shown.len(), 1, "the access is shown: {shown:?}");
-    let named = about(&app, "portal", SCREENING).await;
-    assert_eq!(named, Vec::<String>::new(), "no record names the query");
+    // The deployment resolves every EHR to the patient.
+    shown_without_its_name(&app, 2).await;
 }
 
 /// The words of a clinician in an emergency, percent-encoded, and as recorded.
