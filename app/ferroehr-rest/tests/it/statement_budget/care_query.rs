@@ -140,11 +140,36 @@ impl Sent {
     }
 }
 
+/// Waits until every transaction older than the newest stamp of the grants and the
+/// bindings has ended, and has the grants copy read again. Until then no snapshot
+/// proves a copy current, and each request reads the stamps themselves; the
+/// transactions are those of every database of the server (PostgreSQL 19,
+/// "Transaction ID and Snapshot Information Functions").
+async fn proven(world: &World) {
+    const PROVEN: &str = "SELECT /* statement_budget_own */ \
+         pg_snapshot_xmin(pg_current_snapshot())::text::bigint \
+             > greatest(party.binding_grant_newest(), party.binding_newest())";
+    let ended = async {
+        while !sqlx::query_scalar::<_, bool>(PROVEN)
+            .fetch_one(&world.pool)
+            .await
+            .expect("the stamps and the oldest transaction")
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(120), ended)
+        .await
+        .expect("the older transactions of the server end");
+    world.svc.grants().refresh().await.expect("the grants read");
+}
+
 /// Dr Jansen's query of every `PARTY_RELATIONSHIP`, declaring treatment:
 /// the statements and the rows of [`REQUESTS`] of them, after one more
 /// sent outside the count. The changes the writes before it announced have
 /// reached the server's copies when that one is sent, so what they made stale
-/// is read again there and in no counted request (#8676).
+/// is read again there and in no counted request, and that one moves the copy of the
+/// bindings to a snapshot that proves it (#8676).
 async fn measured(world: &World, barrier: &Listened, sent: &Sent) -> Counts {
     let body = json!({ "q": "SELECT r/uid/value FROM PARTY_RELATIONSHIP r" }).to_string();
     let body = &body;
@@ -169,6 +194,7 @@ async fn measured(world: &World, barrier: &Listened, sent: &Sent) -> Counts {
         super::settled(&world.pool, barrier, &world.svc).await;
     };
     super::settled(&world.pool, barrier, &world.svc).await;
+    proven(world).await;
     query(false).await;
     let before = sent.now();
     for _ in 0..REQUESTS {
