@@ -12,7 +12,9 @@ use openehr_adl::artefact::ArchetypeRepository;
 use openehr_adl::assemble::parse_artefact;
 use openehr_adl::opt::create_opt;
 use openehr_adl::parse::Dialect;
+use openehr_its::json::from_canonical_value;
 use openehr_its::opt14::types::{ArchetypeSlot, CAttribute, CObject, CSingleAttribute};
+use openehr_rm::v1_2::data_structures::item_structure::item_single::ItemSingle;
 use openehr_sdt::flat::webtemplate::builder_v2_4::build_web_template_v2_4;
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
 use openehr_sdt::rm_instance::ValidationKind;
@@ -233,43 +235,69 @@ terminology
     >
 ";
 
-/// ADL 2 goes by the same rule (AOM 2 `c_attribute.adoc`, `children`). Whether one of them
-/// has to be there is said by the RM, where `ITEM_SINGLE.item` is mandatory.
+/// The Web Template of the ADL 2 archetype `source`.
+fn adl2(source: &str) -> WebTemplate {
+    let source = parse_artefact(source, Dialect::Adl2).unwrap_or_else(|e| panic!("parse: {e:?}"));
+    let opt = create_opt(&source, &ArchetypeRepository::default())
+        .unwrap_or_else(|e| panic!("the operational template: {e}"));
+    build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
+        .unwrap_or_else(|e| panic!("the Web Template: {e}"))
+}
+
+/// A record of [`ADL2`] whose `ITEM_SINGLE` holds an element under `id`, or nothing.
+fn holding(id: Option<&str>) -> Value {
+    let mut single = json!({
+        "_type": "ITEM_SINGLE",
+        "archetype_node_id": "at0002",
+        "name": { "_type": "DV_TEXT", "value": "Single" }
+    });
+    if let (Some(id), Some(held)) = (id, single.as_object_mut()) {
+        let element = json!({
+            "_type": "ELEMENT",
+            "archetype_node_id": id,
+            "name": { "_type": "DV_TEXT", "value": "Z" },
+            "value": { "_type": "DV_COUNT", "magnitude": 1 }
+        });
+        held.insert("item".to_owned(), element);
+    }
+    json!({
+        "_type": "COMPOSITION",
+        "archetype_node_id": "openEHR-EHR-COMPOSITION.alternatives.v1",
+        "name": { "_type": "DV_TEXT", "value": "Record" },
+        "content": [{
+            "_type": "EVALUATION",
+            "archetype_node_id": "at0001",
+            "name": { "_type": "DV_TEXT", "value": "Entry" },
+            "data": single
+        }]
+    })
+}
+
+/// ADL 2 goes by the same rule (AOM 2 `c_attribute.adoc`, `children`).
 #[test]
 fn one_of_two_required_alternatives_is_enough_in_adl2() {
-    let source = parse_artefact(ADL2, Dialect::Adl2).expect("the archetype parses");
-    let opt = create_opt(&source, &ArchetypeRepository::default()).expect("the template builds");
-    let wt = build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
-        .expect("the Web Template builds");
-    let found = |id: Option<&str>| {
-        let mut single = json!({
-            "_type": "ITEM_SINGLE",
-            "archetype_node_id": "at0002",
-            "name": { "_type": "DV_TEXT", "value": "Single" }
-        });
-        if let Some(id) = id {
-            single["item"] = json!({
-                "_type": "ELEMENT",
-                "archetype_node_id": id,
-                "name": { "_type": "DV_TEXT", "value": "Z" },
-                "value": { "_type": "DV_COUNT", "magnitude": 1 }
-            });
-        }
-        let record = json!({
-            "_type": "COMPOSITION",
-            "archetype_node_id": "openEHR-EHR-COMPOSITION.alternatives.v1",
-            "name": { "_type": "DV_TEXT", "value": "Record" },
-            "content": [{
-                "_type": "EVALUATION",
-                "archetype_node_id": "at0001",
-                "name": { "_type": "DV_TEXT", "value": "Entry" },
-                "data": single
-            }]
-        });
-        kinds(&record, &wt)
+    let wt = adl2(ADL2);
+    assert_eq!(kinds(&holding(Some("at0003")), &wt), []);
+    assert_eq!(kinds(&holding(Some("at0004")), &wt), []);
+    assert_eq!(
+        kinds(&holding(Some("at0099")), &wt),
+        [ValidationKind::Unexpected]
+    );
+}
+
+/// Whether one has to be there is said by the existence the template states, and by the
+/// RM where it states none: `ITEM_SINGLE.item` is mandatory (RM `item_single.adoc`).
+#[test]
+fn none_of_the_alternatives_is_refused_in_adl2() {
+    let none = holding(None);
+    let stated = ADL2.replace("item matches {", "item existence matches {1..1} matches {");
+    assert_ne!(stated, ADL2);
+    assert_eq!(kinds(&none, &adl2(&stated)), [ValidationKind::Required]);
+    assert_eq!(kinds(&none, &adl2(ADL2)), []);
+    let read = |record: &Value| {
+        let single = record.pointer("/content/0/data");
+        single.is_some_and(|single| from_canonical_value::<ItemSingle>(single).is_ok())
     };
-    assert_eq!(found(Some("at0003")), []);
-    assert_eq!(found(Some("at0004")), []);
-    assert_eq!(found(Some("at0099")), [ValidationKind::Unexpected]);
-    assert_eq!(found(None), [ValidationKind::Required]);
+    assert!(read(&holding(Some("at0003"))));
+    assert!(!read(&none), "the RM demands the item");
 }
