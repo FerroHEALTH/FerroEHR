@@ -1,0 +1,1 @@
+- The access record of an AQL query over several EHRs or parties takes a shorter statement in the audit store when nothing in the record is new and the statement writes at most 32 of them. The record is the same, every field of it, and a query still answers only once its record is durable (#8471).

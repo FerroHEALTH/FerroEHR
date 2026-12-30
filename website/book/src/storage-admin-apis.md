@@ -317,7 +317,7 @@ standalone demographic container that already exists, under its own kind
 (`PERSON`, `ORGANISATION`, `GROUP`, `AGENT`, `ROLE`, or `PARTY_RELATIONSHIP`) as
 the `entity_type`. A single unreadable `versions/*.xml` entry belongs to one EHR,
 so that EHR is reported and skipped whole while the rest loads. The command prints
-the reports as a JSON array and exits non-zero when an entity did not load; an
+the reports as a JSON array and exits non-zero when an entity did not load for another reason than its erasure here; an
 empty array means that everything loaded:
 
 ```json
@@ -326,6 +326,39 @@ empty array means that everything loaded:
     "dump_status": false,
     "error": "an EHR with this id already exists" } ]
 ```
+
+**What was erased here stays erased.** A dump made before an erasure still holds the
+erased record. The load leaves out every EHR, party and relationship that was
+physically deleted from this repository, with its images. It lists each one in the
+reports with the date, says at the end how many there were, and does not count them
+as failures. To load one on purpose, name it. The access log then says that an erased
+record was loaded:
+
+```bash
+ferroehr load /srv/ferroehr/dump-2026-12-23 --operator j.doe \
+  --bring-back 7d44b88c-4199-4bad-97dc-d78268e01398
+```
+
+Repeat `--bring-back` for each id. An id that the archive does not hold, or that was not
+erased here, is named at the end and the command exits non-zero. A party and each of its relationships have an id of
+their own.
+
+> [!WARNING]
+> The server knows by its id what was erased **here**. It cannot know that a dump of
+> another repository holds a person who was erased here under another id, or one who
+> was erased only there. A dump also keeps what you erase later, so delete the dumps
+> you no longer need, and ask what was erased at the source before you load one
+> (GDPR Art. 17).
+
+A party that FerroEHR 6.0.0-rc20 or an earlier candidate erased is known when a journal of withdrawals
+was kept or the notice of its erasure is still in the change feed. For any other one,
+look into the access log before you load an older dump.
+
+An EHR that comes back with `--bring-back` takes an EHR Extract as any other, when it was
+created before its erasure. One created later takes none: `POST {ext}/message/import/{ehr_id}`
+answers **409**. That is so for an EHR that was erased here, imported at another server after
+that, and loaded from an archive of that server, and for one that an earlier release
+candidate brought back by an import.
 
 An entry with `"dump_status": true` is a remark on a record that did load. Its
 `error` says what to look at:
@@ -395,6 +428,9 @@ Unlike the admin routes, these are **not** admin-gated; see
   naming a subject another EHR already holds. The id of an EHR that was physically
   deleted here is refused with the same **409**, whether the extract or `ehr_id` names
   it: see [an erased EHR and its extract](#an-erased-ehr-and-its-extract).
+  An extract that carries a party that was physically deleted here is refused with
+  **409** too, also into an existing EHR: see
+  [an erased party in an extract](#an-erased-party-in-an-extract).
 - `POST {ext}/message/import/{ehr_id}` with an `EXTRACT` body: add the
   extract's content to an **existing** EHR as new versions. **204**. **404**
   if the EHR does not exist; **403** if the EHR holds a marking or exclusions
@@ -463,3 +499,16 @@ administrator can ask the [existence check](operations-admin-apis.md#the-ehr-exi
 No openEHR specification governs an import after a physical deletion: this is our own
 design. It holds for a deleted test record as well, and for a record that moved to
 another system and is to come back.
+
+### An erased party in an extract
+
+An extract does not bring back a party that was physically deleted here either. An import
+of a new EHR, one into an existing EHR and the dry run answer **409**, name each such
+party and store nothing. Take those parties out of the extract and send it again. The
+rest is then judged as any other extract: settings in its `EHR_ACCESS` that name such a
+party still refuse it.
+
+This `409` has no other cause, so a caller who may import parties and sends the record of
+one learns that it was erased here. The server's log and an access record
+`erased-party-id` for each party say so too. To load a party on purpose, use an archive
+and [`--bring-back`](#ferroehr-load).

@@ -25,6 +25,7 @@ use testcontainers::runners::AsyncRunner;
 use testcontainers::{ContainerAsync, GenericImage, ImageExt};
 use uuid::Uuid;
 
+use crate::erasure_beside_commit::COMMIT_OF_AN_EHR;
 use crate::whole_repository::WholeRepository as _;
 use bytes::Bytes;
 use ferroehr::extensions::multimedia::config::{MultimediaConfig, S3Config};
@@ -606,9 +607,13 @@ async fn a_blob_committed_beside_the_erasure_is_collected() {
     let photo = status_with_media_value(&multimedia(1300));
     let commit =
         Box::pin(svc.replace_ehr_status(ehr, crate::fixtures::uv(&photo, "251", Some(&first))));
-    let (committed, erased) =
-        crate::erasure_beside_commit::beside(&pool, "clinical", commit, svc.admin_ehr_delete(ehr))
-            .await;
+    let (committed, erased) = crate::erasure_beside_commit::beside(
+        &pool,
+        COMMIT_OF_AN_EHR,
+        commit,
+        svc.admin_ehr_delete(ehr),
+    )
+    .await;
     committed.expect("committed before the erasure");
     erased.expect("erased");
     let left = sw.engine().store().content_listing().await;

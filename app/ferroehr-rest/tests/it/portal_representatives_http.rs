@@ -90,7 +90,7 @@ pub(crate) fn provider() -> ProviderId {
 }
 
 /// The router over `svc`.
-async fn router(svc: &Arc<FerroEhrService>) -> Router {
+pub(crate) async fn router(svc: &Arc<FerroEhrService>) -> Router {
     let source = Arc::new(svc.party_source("demographic"));
     router_with(Arc::clone(svc), config(), source).await
 }
@@ -113,7 +113,7 @@ pub(crate) fn acting(ehr: &str, login: Option<&str>) -> String {
 }
 
 /// The status and body of `GET /ehr/{ehr}` as `credential`.
-async fn read(app: &Router, ehr: &str, credential: &str) -> (StatusCode, String) {
+pub(crate) async fn read(app: &Router, ehr: &str, credential: &str) -> (StatusCode, String) {
     common::send_body(
         app,
         common::req("GET", format!("{BASE}/ehr/{ehr}"))
@@ -207,7 +207,7 @@ pub(crate) async fn representative(svc: &FerroEhrService, key: &str, relationshi
 }
 
 /// [`representative`], with the uid of each relationship's version.
-async fn representative_at(
+pub(crate) async fn representative_at(
     svc: &FerroEhrService,
     key: &str,
     relationships: Value,

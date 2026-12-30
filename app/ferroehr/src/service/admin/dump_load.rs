@@ -83,6 +83,10 @@ use crate::error::ServiceError;
 use crate::error::refusal::{ArchiveDefect, Clash, Malformed, Refusal};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
+use crate::service::admin::dump_load::prepared_load::{
+    BROUGHT_BACK, Loaded, PreparedLoad, Standing,
+};
+use crate::service::admin::dump_load::waves::Wave;
 use crate::service::admin::types::{
     CompressionFormat, DumpLoadFailReport, ExportFormat, ExportSpec,
 };
@@ -263,34 +267,6 @@ impl std::fmt::Debug for PreparedExport {
             .field("format", &self.format)
             .finish_non_exhaustive()
     }
-}
-
-/// A load whose archive is open and whose manifest this server reads, ready to
-/// run ([`FerroEhrService::run_load`]).
-pub struct PreparedLoad {
-    dir: PathBuf,
-    held: std::fs::File,
-    archive: ArchiveReader,
-    manifest: Manifest,
-    format: ExportFormat,
-}
-
-impl std::fmt::Debug for PreparedLoad {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("PreparedLoad")
-            .field("dir", &self.dir)
-            .field("manifest", &self.manifest)
-            .finish_non_exhaustive()
-    }
-}
-
-/// What a finished load did.
-#[derive(Debug, Clone, Default)]
-pub struct Loaded {
-    /// The records done.
-    pub progress: ArchiveProgress,
-    /// One report for each entity that did not load.
-    pub reports: Vec<DumpLoadFailReport>,
 }
 
 /// The wire message of every filesystem-access failure of these operations.
@@ -1090,52 +1066,6 @@ impl FerroEhrService {
         })
     }
 
-    /// Opens the archive of a load and reads its manifest.
-    ///
-    /// # Errors
-    /// - `file_not_writable` — `file_sys_loc` holds no archive container, or
-    ///   the server's filesystem refuses a read of it.
-    /// - [`ServiceError::BadRequest`] of [`Malformed::Archive`] (`400`) — the
-    ///   container or the manifest is truncated or does not parse, or it
-    ///   declares a logical format that names no `EXPORT_FORMAT` member.
-    /// - `precondition_violation` (`400`) — the archive is of a version before
-    ///   6 (an `archive_version` below the floor this server reads).
-    pub fn prepare_load(file_sys_loc: &str) -> Result<PreparedLoad, ServiceError> {
-        let dir = PathBuf::from(file_sys_loc);
-        // The caller names no format, so the container is detected from what the
-        // location holds (module docs).
-        let mut archive = ArchiveReader::open(&dir)?;
-        let held = one_at_a_time::hold_archive(&match &archive {
-            ArchiveReader::Directory { dir } => dir.join(MANIFEST_ENTRY),
-            ArchiveReader::Zip { path, .. } | ArchiveReader::SevenZip { path, .. } => path.clone(),
-        })?;
-        let manifest_bytes = archive.read(MANIFEST_ENTRY)?;
-        let unread = |e| archive_refusal(&dir, MANIFEST_ENTRY, e);
-        // The version first: an older manifest lacks members the present one has.
-        let Declared { archive_version } =
-            serde_json::from_slice(&manifest_bytes).map_err(unread)?;
-        if archive_version < ARCHIVE_VERSION_FLOOR {
-            return Err(ServiceError::precondition(format!(
-                "archive declares archive_version {archive_version}, and this server reads \
-                 {ARCHIVE_VERSION_FLOOR} and above: a FerroEHR version before 6 wrote it"
-            )));
-        }
-        let manifest: Manifest = serde_json::from_slice(&manifest_bytes).map_err(unread)?;
-
-        // The manifest's format member says which payload form the segments carry.
-        let format: ExportFormat = manifest
-            .format
-            .parse()
-            .map_err(|()| unknown_format(&dir, &manifest.format))?;
-        Ok(PreparedLoad {
-            dir,
-            held,
-            archive,
-            manifest,
-            format,
-        })
-    }
-
     /// Runs the load `prepared` opened, telling `on_progress` after each EHR
     /// and each demographic container.
     ///
@@ -1143,6 +1073,9 @@ impl FerroEhrService {
     /// version payload that does not read are reported and skipped. An EHR whose
     /// settings name a code outside its value set, or one nobody could check, is
     /// loaded and reported with `dump_status` `true`.
+    ///
+    /// A record that was erased here is left out with its images, unless
+    /// [`PreparedLoad::bringing_back`] names it.
     ///
     /// An EHR's access record is written once the EHR is stored, before the
     /// next one is read, so a run that stops has a record of every EHR it stored.
@@ -1172,13 +1105,12 @@ impl FerroEhrService {
             mut archive,
             manifest,
             format,
+            bring_back,
         } = prepared;
         let dir = dir.as_path();
-        let mut done = ArchiveProgress {
-            ehrs_total: u64::try_from(manifest.ehr_count).ok(),
-            ..ArchiveProgress::default()
-        };
-        on_progress(done);
+        let mut done = Loaded::default();
+        done.progress.ehrs_total = u64::try_from(manifest.ehr_count).ok();
+        on_progress(done.progress);
 
         // Settings that do not parse would hold their EHR closed once stored, and a
         // directive naming no party held would hold for nobody, so the archive is
@@ -1205,71 +1137,19 @@ impl FerroEhrService {
         }
 
         let parties = references::archived_parties(&mut archive, dir, &manifest)?;
-        let mut reports = Vec::new();
-        let mut loaded = Vec::new();
-        for segment in &manifest.segments {
-            let bytes = archive.read(segment)?;
-            let records: Vec<EhrRecord> =
-                serde_json::from_slice(&bytes).map_err(|e| archive_refusal(dir, segment, e))?;
-            for record in records {
-                let ehr_id = record.ehr.id;
-                let report = self
-                    .load_ehr_record(
-                        (&mut archive, dir, &manifest.blobs),
-                        record,
-                        format,
-                        &parties,
-                    )
-                    .await?;
-                if report.as_ref().is_none_or(|report| report.dump_status) {
-                    self.emit_extract_audit(ehr_id, EventActionCode::Create, None)
-                        .await?;
-                    loaded.push(ehr_id);
-                }
-                reports.extend(report);
-                done.ehrs += 1;
-                on_progress(done);
-            }
-        }
-
-        // The demographic wave (absent in pre-wave archives): the shared
-        // contribution commons first, then each ehr-less container. Duplicate
-        // container ids are per-entity reports, never fatal — the same shape
-        // as duplicate EHR ids.
-        if let Some(commons_entry) = &manifest.demographic_commons {
-            let bytes = archive.read(commons_entry)?;
-            let commons: DemographicCommons = serde_json::from_slice(&bytes)
-                .map_err(|e| archive_refusal(dir, commons_entry, e))?;
-            self.load_demographic_commons(&commons).await?;
-        }
-        // The care relationships the wave lands are judged against the policy
-        // confirmed here, before any of its connections is taken (#6123).
-        self.confirm_policy(false, !manifest.demographic_segments.is_empty())
-            .await?;
-        for segment in &manifest.demographic_segments {
-            let bytes = archive.read(segment)?;
-            let records: Vec<DemographicRecord> =
-                serde_json::from_slice(&bytes).map_err(|e| archive_refusal(dir, segment, e))?;
-            for record in records {
-                if let Some(report) = self
-                    .load_demographic_record(
-                        (&mut archive, dir, &manifest.blobs),
-                        record,
-                        format,
-                        &parties,
-                    )
-                    .await?
-                {
-                    reports.push(report);
-                }
-                done.parties += 1;
-                on_progress(done);
-            }
-        }
-        // NOTE: our own design (#7192), an archive written before holds memberships in their
-        // member's version, so the load stores them as relationships of their own.
-        if !manifest.demographic_segments.is_empty() {
-            self.store_loaded_memberships_apart().await?;
+        let wave = Wave {
+            dir,
+            manifest: &manifest,
+            format,
+            parties: &parties,
+            bring_back: &bring_back,
+            on_progress,
+        };
+        let loaded = self.load_ehrs_of(&mut archive, &wave, &mut done).await?;
+        self.load_parties_of(&mut archive, &wave, &mut done).await?;
+        #[cfg(feature = "multimedia")]
+        if !done.erased.is_empty() {
+            self.drop_unused_blobs(&manifest.blobs).await?;
         }
         // A load writes whole stores at once, so every table's statistics are
         // taken again; a failed refresh leaves the loaded data as it is and is
@@ -1280,18 +1160,17 @@ impl FerroEhrService {
         ] {
             parent_statistics::report(&parent_statistics::refresh_loaded_store(pool, store).await);
         }
-        reports.extend(self.archived_code_remarks(&named, &loaded).await);
-        Ok(Loaded {
-            progress: done,
-            reports,
-        })
+        done.reports
+            .extend(self.archived_code_remarks(&named, &loaded).await);
+        Ok(done)
     }
 
     /// Loads one archived EHR record, returning the per-entity failure report
     /// where the record is skipped rather than loaded.
     ///
     /// A loaded one is reported too when it names a party that nobody holds;
-    /// `archived` are the parties of the archive.
+    /// `archived` are the parties of the archive. One erased here is brought back, which
+    /// its access record says.
     ///
     /// A record is skipped — reported, never fatal, so the rest of the archive
     /// still loads — when its EHR id is already taken ("import EHRs with
@@ -1302,11 +1181,11 @@ impl FerroEhrService {
     /// and its transaction is rolled back).
     ///
     /// # Errors
-    /// The storage errors of the existence check and the load itself.
+    /// The storage errors of the load itself.
     async fn load_ehr_record(
         &self,
         (archive, dir, blobs): (&mut ArchiveReader, &Path, &[String]),
-        mut record: EhrRecord,
+        (mut record, standing): (EhrRecord, Standing),
         format: ExportFormat,
         archived: &BTreeSet<Uuid>,
     ) -> Result<Option<DumpLoadFailReport>, ServiceError> {
@@ -1319,7 +1198,7 @@ impl FerroEhrService {
                 error: Some(error),
             }))
         };
-        if crate::storage::ehr_repo::ehr_exists(&mut *acquire(&self.pool).await?, ehr_id).await? {
+        if standing == Standing::Held {
             return report("an EHR with this id already exists".to_owned());
         }
         // `openehr_canonical_xml`: pull each version's payload out of its
@@ -1345,7 +1224,8 @@ impl FerroEhrService {
             &record.audits,
             &record.attestations,
         );
-        match self.load_one_ehr(record).await {
+        let brought_back = matches!(standing, Standing::Erased(_));
+        match self.load_one_ehr(record, brought_back).await {
             Ok(()) => {
                 self.missing_parties(("EHR", ehr_id.0), &named, archived)
                     .await
@@ -1399,7 +1279,11 @@ impl FerroEhrService {
     /// versions of one lineage two CONTRIBUTIONs committed at one instant is
     /// [`ServiceError::Unprocessable`]; a storage failure is
     /// [`ServiceError::Storage`].
-    async fn load_one_ehr(&self, record: EhrRecord) -> Result<(), ServiceError> {
+    async fn load_one_ehr(
+        &self,
+        record: EhrRecord,
+        brought_back: bool,
+    ) -> Result<(), ServiceError> {
         let mut conn = self.recorded_conn(&self.pool).await?;
         let mut tx = conn.begin().await?;
         let ehr_id = record.ehr.id;
@@ -1473,7 +1357,13 @@ impl FerroEhrService {
         dump_repo::write::restore_archives(&mut tx, &record.archives).await?;
         version_repo::tier::mark_ehr(&mut tx, ehr_id).await?;
         crate::service::ehr::access_projection::project_current(&mut tx, ehr_id).await?;
-        self.commit_act_recorded(tx, Vec::new()).await?;
+        let mut records = Vec::new();
+        if brought_back {
+            let mut event = self.mark_record(EventActionCode::Create, ehr_id, None, BROUGHT_BACK);
+            crate::system_log::stamp_origin(&mut event);
+            records.push(event);
+        }
+        self.commit_act_recorded(tx, records).await?;
         self.invalidate_ehr_access(ehr_id).await;
         Ok(())
     }
@@ -1599,6 +1489,8 @@ mod export;
 mod heads;
 mod named_templates;
 mod one_at_a_time;
+pub mod prepared_load;
 mod references;
 #[cfg(test)]
 mod tests;
+mod waves;

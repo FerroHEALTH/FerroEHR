@@ -12,6 +12,7 @@ use std::path::Path;
 
 use uuid::Uuid;
 
+use super::prepared_load::{BROUGHT_BACK, Standing};
 use super::{
     ArchiveReader, DemographicCommons, DemographicRecord, load_versions, references, refusals,
     resolve_versions,
@@ -22,14 +23,16 @@ use crate::service::FerroEhrService;
 use crate::service::admin::types::{DumpLoadFailReport, ExportFormat};
 use crate::storage::dump_repo;
 use crate::storage::dump_repo::write::StoredAudit;
-use crate::storage::withdrawal_note;
+use crate::storage::{erasure, withdrawal_note};
+use crate::system_log::event::EventActionCode;
 
 impl FerroEhrService {
     /// Loads one archived demographic record, returning the per-entity failure
     /// report where the record is skipped rather than loaded.
     ///
     /// A loaded one is reported too when it names a party that nobody holds;
-    /// `archived` are the parties of the archive.
+    /// `archived` are the parties of the archive. One erased here is brought back, which
+    /// its access record says.
     ///
     /// A duplicate container id, an unreadable canonical-XML payload and a
     /// care relationship the access policy's bounds refuse are per-entity
@@ -40,7 +43,7 @@ impl FerroEhrService {
     pub(super) async fn load_demographic_record(
         &self,
         (archive, dir, blobs): (&mut ArchiveReader, &Path, &[String]),
-        mut record: DemographicRecord,
+        (mut record, standing): (DemographicRecord, Standing),
         format: ExportFormat,
         archived: &BTreeSet<Uuid>,
     ) -> Result<Option<DumpLoadFailReport>, ServiceError> {
@@ -53,9 +56,7 @@ impl FerroEhrService {
                 error: Some(error),
             }))
         };
-        if dump_repo::read::demographic_container_exists(&self.demographic_pool, record.vo_id)
-            .await?
-        {
+        if standing == Standing::Held {
             let error = "a demographic container with this id already exists";
             return report(&record.kind, error.to_owned());
         }
@@ -79,7 +80,8 @@ impl FerroEhrService {
             &record.audits,
             &record.attestations,
         );
-        match self.load_one_demographic(record).await {
+        let brought_back = matches!(standing, Standing::Erased(_));
+        match self.load_one_demographic(record, brought_back).await {
             Ok(()) => {
                 self.missing_parties((&kind, record_id.0), &named, archived)
                     .await
@@ -114,7 +116,11 @@ impl FerroEhrService {
     ///
     /// # Errors
     /// The storage errors of the load itself.
-    async fn load_one_demographic(&self, record: DemographicRecord) -> Result<(), ServiceError> {
+    async fn load_one_demographic(
+        &self,
+        record: DemographicRecord,
+        brought_back: bool,
+    ) -> Result<(), ServiceError> {
         let mut conn = self.recorded_conn(&self.demographic_pool).await?;
         let mut tx = conn.begin().await?;
         dump_repo::write::insert_audits(&mut tx, &record.audits, StoredAudit::Keep).await?;
@@ -126,6 +132,32 @@ impl FerroEhrService {
         // The archive carries no index row: each is rebuilt from the loaded head.
         let policy = self.access_policy.in_force();
         reindex_loaded(&mut tx, &self.binding, &policy, &record.kind, record.vo_id).await?;
+        let mut records = Vec::new();
+        if brought_back {
+            let object = format!("{BROUGHT_BACK}:{}", record.vo_id);
+            let mut event = self.party_record(EventActionCode::Create, object, None);
+            crate::system_log::stamp_origin(&mut event);
+            records.push(event);
+        }
+        self.commit_act_recorded(tx, records).await?;
+        Ok(())
+    }
+
+    /// Deletes those of `commons` that no loaded record names, which are of the
+    /// records left out.
+    ///
+    /// # Errors
+    /// The storage errors of the deletion.
+    pub(super) async fn drop_unused_commons(
+        &self,
+        commons: &DemographicCommons,
+    ) -> Result<(), ServiceError> {
+        let contributions: Vec<Uuid> = commons.contributions.iter().map(|c| c.id).collect();
+        let audits: Vec<Uuid> = commons.audits.iter().map(|audit| audit.id).collect();
+        let mut conn = self.recorded_conn(&self.demographic_pool).await?;
+        let mut tx = conn.begin().await?;
+        erasure::delete_orphan_contributions(&mut tx, &contributions).await?;
+        erasure::delete_orphan_commit_audits(&mut tx, &audits).await?;
         self.commit_act_recorded(tx, Vec::new()).await?;
         Ok(())
     }
