@@ -248,6 +248,9 @@ How to move a running deployment to a new release, and how long a release is sup
     `EHR_ACCESS`) needs `composition-*` with `r`.
   - one that reads the [access log](access-log.md#reading-the-access-log-over-its-rest) alone needs nothing more.
 
+  A cohort query that is no AQL the server runs answers `400` also when its cohort is empty,
+  which answered `200` before.
+
   With a token, give the scope at the authorization server. With HTTP Basic, give it in the
   `hold_scopes` grant of the caller's `PERSON`
   ([Operational policy](operational-policy.md#what-the-grants-decide)). A caller that holds

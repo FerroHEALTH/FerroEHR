@@ -34,20 +34,17 @@ impl Planned {
 }
 
 impl FerroEhrService {
-    /// Refuses `aql` when the scopes of `request` admit no row of it, for a
-    /// caller that reads something of the store before it runs the query.
+    /// Refuses `aql` when it does not plan or the scopes of `request` admit no row
+    /// of it, for a caller that reads something of the store before it runs the
+    /// query.
     ///
     /// # Errors
-    /// [`ServiceError::ScopeRefused`], and for a caller whose scopes do not cover
-    /// every template the refusal of a query that does not plan.
+    /// [`ServiceError::ScopeRefused`], and the refusal of a query that does not plan.
     pub(in crate::service) async fn refuse_unread(
         &self,
         aql: &str,
         request: &AqlQueryRequest,
     ) -> Result<(), ServiceError> {
-        if request.composition_reads.every() {
-            return Ok(());
-        }
         let planned = self.plan_query(aql, &build_params(request)).await;
         match planned.map(|planned| planned.refused(request)) {
             Ok(None) => Ok(()),

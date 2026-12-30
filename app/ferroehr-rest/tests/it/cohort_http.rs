@@ -321,6 +321,25 @@ async fn a_cohort_query_the_scopes_admit_no_row_of_is_refused() {
     assert_eq!(served["rows"].as_array().map(Vec::len), Some(1), "{served}");
 }
 
+/// A query that cannot run says so whatever the cohort holds (#8752, our own design).
+#[tokio::test]
+async fn a_query_that_does_not_parse_is_refused_over_an_empty_cohort() {
+    let (_db, pool) = common::migrated_pool().await;
+    let service = Arc::new(
+        FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool))
+            .with_cohort(bound_config()),
+    );
+    let app = common::router_with(common::api_config(false), service).await;
+    let mut asked: Value = serde_json::from_str(&body("city", "Nowhere")).expect("a body");
+    asked["q"] = json!("SELECT FROM EHR e");
+    let (status, text) = common::send_body(
+        &app,
+        common::post_json(&format!("{}/query/cohort", common::EXT), &asked.to_string()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");
+}
+
 /// A predicate the deployment did not bind is a `400` in the openEHR error
 /// shape, naming the predicate so a client can fix its request.
 #[tokio::test]

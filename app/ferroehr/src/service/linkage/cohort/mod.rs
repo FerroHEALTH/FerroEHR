@@ -294,7 +294,7 @@ impl FerroEhrService {
         if !request.query.ehr_ids.is_empty() {
             return Err(CohortError::ScopeNotAllowed);
         }
-        // The scopes are judged before the cohort is, so the refusal tells nothing of it.
+        // The query is judged before the cohort is resolved, so a refusal tells nothing of it.
         self.refuse_unread(&request.aql, &request.query)
             .await
             .map_err(CohortError::Query)?;
