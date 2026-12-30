@@ -25,11 +25,13 @@ pub(super) enum Anchorable<'q> {
         leaf: &'q LeafPath,
         texts: Vec<&'q str>,
     },
-    /// The range comparisons of one leaf and what each keeps.
+    /// The range comparisons of one leaf, what each keeps, and beside an
+    /// archetype the texts of each equality with the units of the same step.
     Range {
         leaf: &'q LeafPath,
         ranged: Ranged,
         bounds: Vec<Bound<'q>>,
+        units: Vec<Vec<&'q str>>,
     },
     /// An `EXISTS` of a path whose last node step binds only types
     /// `idx_node_hot_ehr_entry` holds, in a clinical statement that streams
@@ -68,6 +70,11 @@ impl Anchorable<'_> {
 fn of_a_time(leaf: &LeafPath, texts: &[&str]) -> bool {
     text_leaf(&leaf.fragment) == Some(TextLeaf::Value)
         && texts.iter().any(|text| instants::may_be_a_time(text))
+}
+
+/// Whether two leaves read the node of one step.
+fn of_one_step(one: &LeafPath, other: &LeafPath) -> bool {
+    one.source == other.source && one.anchor == other.anchor
 }
 
 impl<'a> Builder<'a> {
@@ -136,6 +143,7 @@ impl<'a> Builder<'a> {
                             leaf,
                             ranged: reads,
                             bounds: vec![bound],
+                            units: Vec::new(),
                         }),
                     }
                 }
@@ -150,9 +158,52 @@ impl<'a> Builder<'a> {
                 _ => {}
             }
         }
+        let mut found = self.units_with_their_range(found);
         // The times of a node are read whole, so any other entry reads less.
         if !found.iter().all(Anchorable::reads_the_times) {
             found.retain(|conjunct| !conjunct.reads_the_times());
+        }
+        found
+    }
+
+    /// `found` with each equality of the units moved to the range beside an
+    /// archetype that reads the magnitude of the same step.
+    ///
+    /// Identical steps of a WHERE clause bind one node (`super::condition`), so the
+    /// row that holds the magnitude holds the units, and one entry tests both.
+    fn units_with_their_range<'q>(&self, found: Vec<Anchorable<'q>>) -> Vec<Anchorable<'q>> {
+        let beside: Vec<&LeafPath> = found
+            .iter()
+            .filter_map(|conjunct| match conjunct {
+                Anchorable::Range {
+                    leaf,
+                    ranged: Ranged::Magnitude,
+                    ..
+                } if self.archetype_leads(leaf) => Some(*leaf),
+                _ => None,
+            })
+            .collect();
+        let (equalities, mut found): (Vec<_>, Vec<_>) = found.into_iter().partition(|conjunct| {
+            matches!(conjunct, Anchorable::Equality { leaf, .. }
+                    if text_leaf(&leaf.fragment) == Some(TextLeaf::Search)
+                        && beside.iter().any(|range| of_one_step(range, leaf)))
+        });
+        for equality in equalities {
+            let Anchorable::Equality { leaf, texts } = equality else {
+                continue;
+            };
+            let of_range = found.iter_mut().find_map(|conjunct| match conjunct {
+                Anchorable::Range {
+                    leaf: range,
+                    ranged: Ranged::Magnitude,
+                    units,
+                    ..
+                } if of_one_step(range, leaf) => Some(units),
+                _ => None,
+            });
+            if let Some(units) = of_range {
+                units.push(texts);
+            }
         }
         found
     }

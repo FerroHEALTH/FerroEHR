@@ -322,30 +322,46 @@ fn every_migration_is_one_transaction_or_one_concurrent_build() {
 async fn before_the_build() -> (testkit::TestDb, PgPool, PgConnection) {
     let db = testkit::db().await.expect("testkit database");
     let pool = db.pool();
-    let mut commit = session(&pool).await;
     for statement in [
         "DROP INDEX clinical.idx_node_hot_value_time",
         "DELETE FROM clinical._sqlx_migrations WHERE version = 43",
+    ] {
+        sqlx::query(statement)
+            .execute(&pool)
+            .await
+            .expect("the store goes back");
+    }
+    let commit = commit_under_way(&pool).await;
+    (db, pool, commit)
+}
+
+/// A transaction that wrote node rows and has not ended.
+async fn commit_under_way(pool: &PgPool) -> PgConnection {
+    let mut commit = session(pool).await;
+    for statement in [
         "BEGIN",
         "LOCK TABLE clinical.node_hot IN ROW EXCLUSIVE MODE",
     ] {
         sqlx::query(statement)
             .execute(&mut commit)
             .await
-            .expect("the store goes back, and the commit begins");
+            .expect("the commit begins");
     }
-    (db, pool, commit)
+    commit
 }
 
 /// Whether the index of `clinical/0043` is valid; `None` without an index.
 async fn built(pool: &PgPool) -> Option<bool> {
-    sqlx::query_scalar(
-        "SELECT indisvalid FROM pg_index \
-         WHERE indexrelid = to_regclass('clinical.idx_node_hot_value_time')",
-    )
-    .fetch_optional(pool)
-    .await
-    .expect("the catalog")
+    valid(pool, "clinical.idx_node_hot_value_time").await
+}
+
+/// Whether the index `name` is valid; `None` without an index.
+async fn valid(pool: &PgPool, name: &str) -> Option<bool> {
+    sqlx::query_scalar("SELECT indisvalid FROM pg_index WHERE indexrelid = to_regclass($1)")
+        .bind(name)
+        .fetch_optional(pool)
+        .await
+        .expect("the catalog")
 }
 
 /// A build that gives up leaves an index no statement uses, and the next start
@@ -408,6 +424,135 @@ async fn a_replica_that_waits_does_not_stop_a_build() {
     };
     beside.run_until(starting).await;
     assert_eq!(built(&pool).await, Some(true));
+}
+
+/// The build drops what is left of its own index and of no other one: the comment of
+/// `clinical/0043` names an index that an operator may be about to drop.
+#[tokio::test]
+async fn an_index_the_comment_names_is_left_alone() {
+    const NAMED: &str = "clinical.idx_node_hot_value_search";
+    let (_db, pool, commit) = before_the_build().await;
+    ends(commit).await;
+    let file = CLINICAL_MIGRATOR
+        .iter()
+        .find(|file| file.version == 43)
+        .expect("clinical/0043");
+    assert_eq!(
+        built_index(file.sql.as_str()),
+        Some("idx_node_hot_value_time")
+    );
+    assert!(file.sql.as_str().contains("idx_node_hot_value_search"));
+
+    let mut operator = session(&pool).await;
+    sqlx::query("DROP INDEX clinical.idx_node_hot_value_search")
+        .execute(&mut operator)
+        .await
+        .expect("the index goes");
+    let commit = commit_under_way(&pool).await;
+    sqlx::query("SET lock_timeout = '40ms'")
+        .execute(&mut operator)
+        .await
+        .expect("the bound");
+    sqlx::query(
+        "CREATE INDEX CONCURRENTLY idx_node_hot_value_search ON clinical.node_hot (value_text)",
+    )
+    .execute(&mut operator)
+    .await
+    .expect_err("a commit is under way");
+    ends(commit).await;
+    assert_eq!(valid(&pool, NAMED).await, Some(false));
+
+    run_migrations(&pool).await.expect("the build runs");
+    assert_eq!(built(&pool).await, Some(true));
+    assert_eq!(valid(&pool, NAMED).await, Some(false));
+}
+
+/// A replica of v6.0.0-rc20 waits for its turn inside the lock function and holds a
+/// snapshot, so a build under way ends in a deadlock. It is tried again, and succeeds
+/// once that replica is stopped.
+#[tokio::test]
+async fn a_build_outlives_a_replica_of_the_last_candidate() {
+    let (_db, pool, commit) = before_the_build().await;
+    let beside = LocalSet::new();
+    let build = beside.spawn_local({
+        let pool = pool.clone();
+        async move { run_migrations(&pool).await }
+    });
+    let starting = async {
+        testkit::lock_waits::queued(&pool, 1)
+            .await
+            .expect("the build waits for the commit");
+        let mut earlier = session(&pool).await;
+        let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+            .fetch_one(&mut earlier)
+            .await
+            .expect("the replica's pid");
+        // The build is the one that looks for the deadlock.
+        sqlx::query("SET deadlock_timeout = '1h'")
+            .execute(&mut earlier)
+            .await
+            .expect("the setting");
+        let earlier = tokio::spawn(async move {
+            sqlx::query("SELECT pg_advisory_lock(hashtext('ferroehr:schema-preparation'))")
+                .execute(&mut earlier)
+                .await
+        });
+        testkit::lock_waits::queued(&pool, 2)
+            .await
+            .expect("the replica waits for its turn");
+        ends(commit).await;
+        loop {
+            // The migrator holds the lock and runs nothing: it was refused and pauses.
+            let refused: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM pg_locks l \
+                            JOIN pg_stat_activity a ON a.pid = l.pid \
+                            WHERE a.datname = current_database() AND l.granted \
+                              AND l.locktype = 'advisory' AND a.state = 'idle')",
+            )
+            .fetch_one(&pool)
+            .await
+            .expect("the sessions");
+            if refused && built(&pool).await == Some(false) {
+                break;
+            }
+            assert!(!build.is_finished(), "the build meets the replica");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        sqlx::query("SELECT pg_terminate_backend($1)")
+            .bind(pid)
+            .execute(&pool)
+            .await
+            .expect("the replica is stopped");
+        earlier
+            .await
+            .expect("the task ends")
+            .expect_err("the replica was stopped while it waited");
+        build.await.expect("the task ends").expect("the build runs");
+    };
+    beside.run_until(starting).await;
+    assert_eq!(built(&pool).await, Some(true));
+}
+
+/// A build gives up when it waited its patience for a transaction, and not when a
+/// deadlock ends it, however long it had built by then.
+#[test]
+fn the_time_a_build_takes_is_no_wait() {
+    let waits = LockWaits::default();
+    let (timeout, deadlock) = (Some("55P03"), Some("40P01"));
+    for (patient, state, since, spent) in [
+        (true, timeout, Duration::ZERO, true),
+        (true, deadlock, Duration::ZERO, false),
+        (true, deadlock, waits.patience, true),
+        (false, timeout, Duration::ZERO, false),
+        (false, timeout, waits.patience, true),
+        (false, deadlock, Duration::ZERO, false),
+    ] {
+        assert_eq!(
+            waits.spent(patient, state, since),
+            spent,
+            "{patient} {state:?} {since:?}"
+        );
+    }
 }
 
 /// The pause grows and has an end.

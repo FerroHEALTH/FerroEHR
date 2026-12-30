@@ -16,8 +16,10 @@
 //! already is not read; any other is read up to its bound, since the planner takes the
 //! node id and the class of a row for independent and expects too few. Statistics older
 //! than the store may expect far more of the archetype than it has, so a range that
-//! holds few rows is held against the index entries of the archetype last. No openEHR
-//! spec governs access paths: our own design.
+//! holds few rows is held against the index entries of the archetype last. A look counts
+//! what the entry visits, the rows of the at-code in the range, and none is taken for a
+//! step that names no at-code, whose rows no range index holds together. No openEHR spec
+//! governs access paths: our own design.
 
 use openehr_query::lexer::CompOp;
 use sea_query::{Expr, ExprTrait, Order, PostgresQueryBuilder, Query, SelectStatement, UnionType};
@@ -29,7 +31,7 @@ use crate::aql::exec::READ_MARK;
 use crate::aql::ir::{self, LeafPath, Params, PathTarget, QueryDomain, QueryIr};
 use crate::db::iden::Node;
 
-use super::anchor::{Ranged, ValueAnchor, leaf_step};
+use super::anchor::{Ranged, TextLeaf, ValueAnchor, leaf_step, text_test};
 use super::anchorable::{Anchorable, Bound};
 use super::entry::ehr_type_indexed;
 use super::expr::{binoper, col, hot, iden, type_cond};
@@ -72,7 +74,7 @@ pub struct Look {
     pub leaf: LeafPath,
     /// The rows of the archetype.
     held: SelectStatement,
-    /// The rows of the range.
+    /// The rows of the at-code in the range, which an entry by it visits.
     kept: SelectStatement,
 }
 
@@ -228,8 +230,9 @@ pub fn looks(ir: &QueryIr, params: &Params, ctx: &SqlCtx) -> Result<Vec<Look>, A
                 leaf,
                 ranged,
                 bounds,
+                units,
             } if builder.archetype_leads(leaf) && builder.reads_every_match(filter, leaf) => {
-                ranges.push(builder.range(leaf, ranged, bounds)?);
+                ranges.push(builder.range(leaf, ranged, bounds, units)?);
             }
             // An entry the statement has without a look.
             _ => return Ok(Vec::new()),
@@ -268,6 +271,7 @@ pub(super) struct Range<'a> {
     pub(super) leaf: &'a LeafPath,
     ranged: Ranged,
     bounds: Vec<Kept>,
+    units: Vec<Vec<&'a str>>,
 }
 
 /// The values one comparison keeps, lowered.
@@ -299,6 +303,16 @@ impl Range<'_> {
         );
         (of_type, tests)
     }
+
+    /// [`Self::conds`] with the test of the units beside it, which the same row
+    /// holds, so the planner enters by whichever of the two keeps fewer rows.
+    fn conds_in_units(&self, node: &str) -> (Expr, Expr) {
+        let (of_type, tests) = self.conds(node);
+        let tests = self.units.iter().fold(tests, |tests, units| {
+            tests.and(text_test(node, TextLeaf::Search, units))
+        });
+        (of_type, tests)
+    }
 }
 
 /// Whether `target` is a path of the source `leaf` reads.
@@ -315,7 +329,7 @@ pub(super) const fn names_archetype(constraint: Option<&ir::ArchetypeConstraint>
 }
 
 impl Builder<'_> {
-    /// The range `bounds` state on `leaf`, each bound lowered.
+    /// The range `bounds` state on `leaf` in `units`, each bound lowered.
     ///
     /// # Errors
     /// [`AqlError`] from a bound the comparison itself refuses.
@@ -324,6 +338,7 @@ impl Builder<'_> {
         leaf: &'q LeafPath,
         ranged: Ranged,
         bounds: Vec<Bound<'_>>,
+        units: Vec<Vec<&'q str>>,
     ) -> Result<Range<'q>, AqlError> {
         let bounds = bounds
             .into_iter()
@@ -342,6 +357,7 @@ impl Builder<'_> {
             leaf,
             ranged,
             bounds,
+            units,
         })
     }
 
@@ -363,16 +379,27 @@ impl Builder<'_> {
         }
         let first = first || !self.streaming;
         self.row_anchor(range.leaf, predicate, (first, true), |_, node| {
-            Ok(range.conds(node))
+            Ok(range.conds_in_units(node))
         })
     }
 
-    /// The look for `range`, or `None` when its source is no RM class.
+    /// The look for `range`, or `None` when its source is no RM class or its step
+    /// names no at-code.
+    ///
+    /// A range index leads with the node id. Without one the entry visits the values
+    /// of every node, and a name or another predicate beside it drops rows only after
+    /// they were visited, so the look counts by the at-code and the range alone.
     ///
     /// # Errors
     /// [`AqlError`] from the type, archetype and step predicate lowerings.
     fn look(&self, range: &Range<'_>) -> Result<Option<Look>, AqlError> {
         let Some(ir::Source::Rm(source)) = self.ir.sources.get(range.leaf.source.0) else {
+            return Ok(None);
+        };
+        let Some(code @ ir::ArchetypeConstraint::NodeCode(_)) = leaf_step(self.ir, range.leaf)
+            .and_then(|(_, predicate)| predicate)
+            .and_then(|predicate| predicate.archetype.as_ref())
+        else {
             return Ok(None);
         };
         let mut held = Query::select();
@@ -385,8 +412,8 @@ impl Builder<'_> {
         if let Some(archetype) = &source.constraint.archetype {
             held.and_where(self.archetype_cond("a", archetype)?);
         }
-        let predicate = leaf_step(self.ir, range.leaf).and_then(|(_, predicate)| predicate);
-        let mut kept = self.anchor_rows("r", predicate, &|_, node| Ok(range.conds(node)), false)?;
+        let mut kept = self.anchor_rows("r", None, &|_, node| Ok(range.conds(node)), false)?;
+        kept.and_where(self.archetype_cond("r", code)?);
         kept.expr(Expr::cust("1"));
         Ok(Some(Look {
             leaf: range.leaf.clone(),

@@ -201,8 +201,9 @@ impl<'a> Builder<'a> {
                     leaf,
                     ranged,
                     bounds,
+                    units,
                 } => {
-                    ranges.push(self.range(leaf, ranged, bounds)?);
+                    ranges.push(self.range(leaf, ranged, bounds, units)?);
                 }
             }
         }

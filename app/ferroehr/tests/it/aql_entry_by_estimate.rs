@@ -436,3 +436,170 @@ async fn an_entry_with_several_events_is_judged_alike() {
         }
     }
 }
+
+/// The buffers of what the executor runs for `statements` over `pool`, the looks and
+/// the statement, and those of the statement entered by the archetype.
+async fn beside_the_archetype(pool: &PgPool, statements: &Statements) -> (f64, f64) {
+    let read = |plan: &Value| -> f64 {
+        ["/0/Plan/Shared Hit Blocks", "/0/Plan/Shared Read Blocks"]
+            .into_iter()
+            .filter_map(|member| plan.pointer(member).and_then(Value::as_f64))
+            .sum()
+    };
+    let mut looks = 0.0;
+    for (sql, values) in statements.looked(pool).await {
+        looks += read(&explained(pool, &sql, values).await);
+    }
+    let (by_archetype, _) = buffers(pool, statements.by_archetype()).await;
+    let statement = if statements.entered(pool).await {
+        buffers(pool, statements.by_value()).await.0
+    } else {
+        by_archetype
+    };
+    (looks + statement, by_archetype)
+}
+
+/// Beside a rare archetype a look at an at-code that the whole store shares reads as
+/// few rows of it as the archetype allows, whatever else the step names: it counts the
+/// rows it visits, and a name no row has would keep none of them.
+#[tokio::test]
+async fn a_name_beside_the_at_code_lets_no_look_read_the_store() {
+    const RARE: i32 = 40;
+    let (db, svc) = crate::fixtures::service().await;
+    let pool = db.pool();
+    without_autovacuum(&pool).await;
+    let ehr = create_ehr(&svc).await;
+    for magnitude in 0..RARE {
+        committed(&svc, ehr, &reading(NAMED, magnitude)).await;
+    }
+    for index in 0..RARE * 20 {
+        committed(&svc, ehr, &reading(OTHER, FROM_OTHER + index)).await;
+    }
+    take_statistics(&pool).await;
+    let time = "o/data[at0001]/events[at0002]/time/value";
+    for (filter, kept) in [
+        (format!("{MAGNITUDE} > 0"), RARE - 1),
+        (
+            format!("{} > 0", MAGNITUDE.replace("at0004", "at0004, 'nobody'")),
+            0,
+        ),
+        (
+            format!("{} > 0", MAGNITUDE.replace("at0004", "at0004, 'note'")),
+            RARE - 1,
+        ),
+        (
+            format!(
+                "{} > '2026-01-01'",
+                time.replace("at0002", "at0002, 'nobody'")
+            ),
+            0,
+        ),
+    ] {
+        for aql in queries(&filter) {
+            let statements = Statements::of(&aql);
+            assert_eq!(statements.looks(), 1, "{aql}");
+            assert!(!statements.entered(&pool).await, "{aql}");
+            let (read, by_archetype) = beside_the_archetype(&pool, &statements).await;
+            assert!(
+                read <= by_archetype * 1.05,
+                "{aql} reads {read} buffers with its look, {by_archetype} by the archetype"
+            );
+        }
+        let [_, count] = queries(&filter);
+        assert_eq!(
+            rows(&svc, &count, BTreeMap::new()).await,
+            [format!("[{kept}]")],
+            "{count}"
+        );
+    }
+}
+
+/// [`reading`] of the named archetype in `units`.
+fn reading_in(magnitude: i32, units: &str) -> Value {
+    let mut body = reading(NAMED, magnitude);
+    *body
+        .pointer_mut("/content/0/data/events/0/data/items/0/value/units")
+        .expect("the reading states its units") = Value::from(units);
+    body
+}
+
+/// A magnitude in stated units, as "creatinine above 300 umol/L" is asked, enters by the
+/// value: the units are tested on the row that holds the magnitude, and a reading in
+/// other units, of another node or of another event is judged as without the entry.
+#[tokio::test]
+async fn a_magnitude_in_its_units_enters_by_the_value() {
+    let (db, svc) = crate::fixtures::service().await;
+    let pool = db.pool();
+    without_autovacuum(&pool).await;
+    let ehr = create_ehr(&svc).await;
+    for magnitude in 0..200 {
+        committed(&svc, ehr, &reading_in(magnitude, "umol/L")).await;
+    }
+    let mut high = Vec::new();
+    for magnitude in [301, 302, 303] {
+        high.push(committed(&svc, ehr, &reading_in(magnitude, "umol/L")).await);
+    }
+    let other = committed(&svc, ehr, &reading_in(400, "mg/dL")).await;
+    // One event holds the magnitude and the other the units: no single value is both.
+    let at = "2026-03-01T10:00:00Z";
+    let mut events =
+        [500, 7].map(|magnitude| event_holding(at, false, false, &quantity(magnitude)));
+    *events[1]
+        .pointer_mut("/data/items/0/value/units")
+        .expect("the event states its units") = Value::from("umol/L");
+    committed(
+        &svc,
+        ehr,
+        &timed_composition("two events", &date_time(at, false), &events),
+    )
+    .await;
+    take_statistics(&pool).await;
+
+    let units = MAGNITUDE.replace("/magnitude", "/units");
+    for (filter, expected) in [
+        (
+            format!("{MAGNITUDE} > 300 AND {units} = 'umol/L'"),
+            high.clone(),
+        ),
+        (
+            format!("{units} = 'umol/L' AND {MAGNITUDE} > 300 AND {MAGNITUDE} < 303"),
+            high[..2].to_vec(),
+        ),
+        (
+            format!("{MAGNITUDE} > 300 AND {units} matches {{'umol/L', 'mg/dL'}}"),
+            high.iter().chain([&other]).cloned().collect(),
+        ),
+        (format!("{MAGNITUDE} > 300 AND {units} = 'kPa'"), Vec::new()),
+        (
+            format!("{MAGNITUDE} > 300 AND {units} = 'umol/L' AND {units} = 'mg/dL'"),
+            Vec::new(),
+        ),
+    ] {
+        let [page, count] = queries(&filter);
+        for aql in [&page, &count] {
+            let statements = Statements::of(aql);
+            assert!(statements.entered(&pool).await, "{aql}");
+            assert_eq!(
+                answers(&pool, statements.by_value()).await,
+                answers(&pool, statements.by_archetype()).await,
+                "{aql}: the entry changes no row"
+            );
+            let (read, before) = beside_the_archetype(&pool, &statements).await;
+            // Units no reading has are an entry of their own that reads next to nothing.
+            let most = if expected.is_empty() {
+                before + 40.0
+            } else {
+                before / 2.0
+            };
+            assert!(
+                read < most,
+                "{aql} reads {read} buffers with its look, {before} without the entry"
+            );
+        }
+        assert_eq!(
+            rows(&svc, &page, BTreeMap::new()).await,
+            as_rows(&expected),
+            "{page}"
+        );
+    }
+}

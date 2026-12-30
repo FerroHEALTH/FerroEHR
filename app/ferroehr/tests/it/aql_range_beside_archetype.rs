@@ -187,8 +187,8 @@ pub(crate) fn assert_memory_bounded(what: &str, plan: &Value) {
     walk(what, &plan[0]["Plan"]);
 }
 
-/// A look is taken for each range beside an archetype of a statement that reads
-/// every match, and for none where another entry may read less or the statement
+/// A look is taken for each range on an at-code beside an archetype of a statement
+/// that reads every match, and for none where another entry may read less or the statement
 /// may stop at its LIMIT.
 #[test]
 fn a_look_is_taken_where_every_match_is_read() {
@@ -242,11 +242,39 @@ fn a_look_is_taken_where_every_match_is_read() {
             String::new(),
             0,
         ),
+        // The units of the same value are tested on the row the range finds.
         (
             kept,
             format!("{over} AND {units} = 'kPa'"),
             String::new(),
+            1,
+        ),
+        (
+            kept,
+            format!("{units} matches {{'kPa', 'mm[Hg]'}} AND {over}"),
+            String::new(),
+            1,
+        ),
+        // The units of another node, and units alone, are an entry of their own.
+        (
+            kept,
+            format!("{over} AND {} = 'kPa'", units.replace("at0004", "at0005")),
+            String::new(),
             0,
+        ),
+        (kept, format!("{units} = 'kPa'"), String::new(), 0),
+        // No range index holds the values of a step without an at-code together.
+        (
+            kept,
+            over.replace("items[at0004]", "items"),
+            String::new(),
+            0,
+        ),
+        (
+            kept,
+            over.replace("at0004", "at0004, 'note'"),
+            String::new(),
+            1,
         ),
         // An equality of texts is no range.
         (

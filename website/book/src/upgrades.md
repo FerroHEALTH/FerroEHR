@@ -164,7 +164,7 @@ How to move a running deployment to a new release, and how long a release is sup
   since an old replica still writes the head of the trunk.
 - **An index over the times of the day is built, and commits go on meanwhile.** The release
   after v6.0.0-rc20 brings it, with the clinical migration `0043` and the party migration
-  `0040`. Each reads the node table twice, the largest table of a store, and indexes the
+  `0043`. Each reads the node table twice, the largest table of a store, and indexes the
   `DV_TIME` values alone. No read and no commit waits for it.
 
   A server answers once its migrations have run, so with one server the time of the build is
@@ -175,10 +175,21 @@ How to move a running deployment to a new release, and how long a release is sup
   What the build had made is dropped at the next start, which builds it again. Let backups
   end first.
 
+  **Start no replica of v6.0.0-rc20 or earlier while the index is built**, and let nothing
+  restart one: those that already serve are no trouble, but one that starts waits for its
+  turn in a way that ends the build in a deadlock just before it is done. The server then
+  builds the index again, and gives up with exit status `75` when a deadlock still ends it
+  more than five minutes after the first. If that happens, stop the earlier replica, which
+  could not start on the newer store anyway, and start the new release again. In Kubernetes,
+  keep the old pods as they are and give the startup probe of the new one the time of the
+  build.
+
   Over two million versions, 12 million rows or 2.9 GB of the node table, the build took 2.0 to
   2.4 seconds with the store in memory, and the longest wait of a commit was 38 ms. A store
-  that does not fit in memory is read from its disk twice, which was not measured. Time the
-  start on a restored copy.
+  that does not fit in memory is read from its disk twice, which was not measured. As an
+  estimate, take twice the size of `clinical.node_hot` over the read speed of the disk: 500 GB
+  at 500 MB a second is about 35 minutes. For that time `VACUUM` removes no row version that
+  became dead after the build began. Time the start on a restored copy.
 
   After that a commit writes one index entry for each `DV_TIME` it holds, 60 to 110 bytes of
   write-ahead log in a measurement, and none for any other value.
