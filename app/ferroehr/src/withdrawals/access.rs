@@ -246,7 +246,7 @@ impl PartyContent {
         }
         serde_json::to_string(&kept)
             .map(Self::Other)
-            .map_err(StorageError::BodyDecode)
+            .map_err(StorageError::body_decode)
     }
 
     /// Lays it over `body`, the content of the same party in a restored store.
@@ -263,7 +263,7 @@ impl PartyContent {
             Self::Person(person) => person.lay_over(body, mapping),
             Self::Other(kept) => {
                 let mut kept: Value =
-                    serde_json::from_str(kept).map_err(StorageError::BodyDecode)?;
+                    serde_json::from_str(kept).map_err(StorageError::body_decode)?;
                 if let (Some(attributes), Some(held)) = (kept.as_object_mut(), body.as_object()) {
                     for name in left_out(kind.as_str()) {
                         if let Some(stays) = held.get(*name) {
@@ -333,7 +333,7 @@ impl PersonAccess {
             .filter(|one| carries_access(one, mapping))
             .map(serde_json::to_string)
             .collect::<Result<_, _>>()
-            .map_err(StorageError::BodyDecode)?;
+            .map_err(StorageError::body_decode)?;
         Ok(Self {
             template: facts.template,
             bound,
@@ -369,7 +369,7 @@ impl PersonAccess {
                 .iter()
                 .map(|one| serde_json::from_str::<Value>(one))
                 .collect::<Result<Vec<_>, _>>()
-                .map_err(StorageError::BodyDecode)?;
+                .map_err(StorageError::body_decode)?;
             if let Some(attributes) = body.as_object_mut() {
                 let all = attributes
                     .entry("relationships")

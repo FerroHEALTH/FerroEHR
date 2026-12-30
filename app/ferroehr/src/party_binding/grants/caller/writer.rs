@@ -64,7 +64,7 @@ pub(crate) async fn check_care(
     };
     let before = match body_before(tx, (judged.vo_id, judged.sys_version), prior).await? {
         Some(body) => {
-            let body: Value = serde_json::from_str(&body).map_err(StorageError::BodyDecode)?;
+            let body: Value = serde_json::from_str(&body).map_err(StorageError::body_decode)?;
             GrantFacts::of(judged.kind, &body)
         }
         None => GrantFacts::default(),

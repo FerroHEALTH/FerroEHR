@@ -17,7 +17,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use uuid::Uuid;
 
-use super::{ArchiveReader, AttestationRow, AuditRow, Manifest, VersionRecord, archive_refusal};
+use super::{ArchiveReader, AttestationRow, AuditRow, Manifest, VersionRecord, unread_entry};
 use crate::error::ServiceError;
 use crate::ids::VoId;
 use crate::party_binding::derive::container;
@@ -48,7 +48,7 @@ pub(super) fn archived_parties(
     for segment in &manifest.demographic_segments {
         let bytes = archive.read(segment)?;
         let held: Vec<Held> =
-            serde_json::from_slice(&bytes).map_err(|e| archive_refusal(dir, segment, e))?;
+            serde_json::from_slice(&bytes).map_err(|e| unread_entry(dir, segment, e))?;
         parties.extend(held.into_iter().map(|held| held.vo_id.0));
     }
     Ok(parties)

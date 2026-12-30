@@ -19,9 +19,11 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::body::Body;
+use ehds_logging::balp::EMERGENCY_ENTITY;
 use ferroehr::config::authz::AuthzConfig;
 use ferroehr::party_binding::grants::operation::{GrantCeiling, Operation};
 use ferroehr::policy_register::Register;
+use ferroehr::service::FerroEhrService;
 use ferroehr::system_log::sender::{
     AuditHandle, ResolvedSubject, SubjectLookup, SubjectResolver, start,
 };
@@ -29,7 +31,7 @@ use ferroehr::system_log::store::AuditStore;
 use ferroehr_rest::extensions::access::authz::AuthzHandle;
 use ferroehr_rest::extensions::management::Observability;
 use http::{Request, StatusCode, header};
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use crate::common;
@@ -44,6 +46,12 @@ const PATIENT: &str = "patient-7";
 /// `dr` a professional, `root` the controller, `portal` the person's portal
 /// holding a `read_subject_audit` grant in the CDR.
 async fn app() -> (testkit::TestDb, PgPool, Router) {
+    let (db, pool, app, _svc) = deployment().await;
+    (db, pool, app)
+}
+
+/// The deployment of [`app`], with the service its router calls.
+async fn deployment() -> (testkit::TestDb, PgPool, Router, Arc<FerroEhrService>) {
     let (db, pool) = common::migrated_pool().await;
     let audit = common::local_audit();
     let resolver: SubjectResolver = Arc::new(|_ehr_id| {
@@ -90,7 +98,7 @@ async fn app() -> (testkit::TestDb, PgPool, Router) {
     let mut authz = AuthzConfig::default();
     authz.rbac.enabled = true;
     let handle = AuthzHandle::build(&authz, &config.api.base_path).map(Arc::new);
-    let app = common::build_full(config, svc, handle, Observability::default()).await;
+    let app = common::build_full(config, Arc::clone(&svc), handle, Observability::default()).await;
     let (status, body) = send(
         &app,
         "POST",
@@ -99,7 +107,7 @@ async fn app() -> (testkit::TestDb, PgPool, Router) {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "OPT upload: {body}");
-    (db, pool, app)
+    (db, pool, app, svc)
 }
 
 /// Sends `method uri` as the professional `dr` with an optional body.
@@ -568,4 +576,179 @@ async fn the_record_of_a_query_shows_the_person_no_summary_of_its_answer() {
 /// text.
 async fn queries(app: &Router, user: &str) -> Vec<String> {
     about(app, user, "\"query_execute_adhoc_query").await
+}
+
+/// The stored query of the case below, whose name says what it looks for.
+const SCREENING: &str = "org.example::hiv_screening";
+
+/// How many records of [`PATIENT`] the search with `criterion` finds for `user`.
+async fn found(app: &Router, user: &str, criterion: &str) -> usize {
+    let uri = format!("/fhir/r4/AuditEvent?date=ge2020-01-01&patient={PATIENT}&{criterion}");
+    let req = Request::get(common::full(&uri))
+        .header(header::AUTHORIZATION, common::basic_credential(user))
+        .body(Body::empty())
+        .unwrap();
+    let (status, body) = common::send_body(app, req).await;
+    assert_eq!(status, StatusCode::OK, "{user}: {criterion}: {body}");
+    let bundle: Value = serde_json::from_str(&body).expect("searchset");
+    bundle["entry"].as_array().map_or(0, Vec::len)
+}
+
+/// A record of a query stands in the person's trail because a row of theirs matched, so
+/// where the delay may hold no search of theirs finds one by the name of the stored
+/// query, while the controller's does and the records themselves are shown.
+#[tokio::test]
+async fn the_persons_trail_is_not_searched_by_the_name_of_a_query() {
+    let (_db, pool, app) = Box::pin(app()).await;
+    // A query that served two records or more writes their records under its own name.
+    for _ in 0..2 {
+        let ehr = ehr(&app).await;
+        commit(&app, &pool, &ehr).await;
+    }
+    let aql = "SELECT e/ehr_id/value, c/uid/value FROM EHR e CONTAINS COMPOSITION c";
+    let definition = format!("{BASE}/definition/query/{SCREENING}/1.0.0");
+    let text = Some(("text/plain", aql.to_owned()));
+    let (status, body) = send(&app, "PUT", &definition, text).await;
+    assert_eq!(status, StatusCode::OK, "the definition: {body}");
+    let run = format!("{BASE}/query/{SCREENING}");
+    let (status, body) = send(&app, "GET", &run, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let name = urlencoding::encode(SCREENING);
+    let by_name = format!("entity={name}");
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while found(&app, "root", &by_name).await < 2 {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the controller finds no record by the name"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    for criterion in [by_name, format!("entity.identifier={name}")] {
+        assert_eq!(found(&app, "portal", &criterion).await, 0, "{criterion}");
+    }
+    let shown = about(&app, "portal", "query_execute_stored_query").await;
+    assert_eq!(shown.len(), 2, "the accesses are shown: {shown:?}");
+    let named = about(&app, "portal", SCREENING).await;
+    assert_eq!(named, Vec::<String>::new(), "no record names the query");
+}
+
+/// The words of a clinician in an emergency, percent-encoded, and as recorded.
+const REASON: (&str, &str) = ("To%20see%20the%20new%20biopsy", "To see the new biopsy");
+
+/// The professional `dr` reads `uri` in an emergency, for [`REASON`].
+async fn in_an_emergency(app: &Router, uri: &str) {
+    let req = Request::get(uri)
+        .header(header::AUTHORIZATION, common::basic_credential("dr"))
+        .header(header::ACCEPT, "application/json")
+        .header("x-purpose-of-use", "ETREAT")
+        .header(common::REASON_HEADER, REASON.0)
+        .body(Body::empty())
+        .unwrap();
+    let (status, body) = common::send_body(app, req).await;
+    assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+}
+
+/// Whether an agent of `record` names a policy.
+fn names_a_policy(record: &Value) -> bool {
+    let agents = record["agent"].as_array().into_iter().flatten();
+    agents
+        .into_iter()
+        .any(|agent| agent.get("policy").is_some())
+}
+
+/// The records of [`REASON`]'s accesses, `operations` with whether each names its
+/// document, as the person's portal reads them: the emergency is told in each, the words
+/// and the policies it rested on where the record names its document alone.
+async fn emergencies_told(app: &Router, operations: &[(&str, bool)]) -> Vec<Value> {
+    let records = trail(app, "portal").await;
+    let mut told = Vec::new();
+    for (operation, named) in operations {
+        let code = format!("\"{operation}\"");
+        let emergency = |record: &&Value| {
+            let text = record.to_string();
+            text.contains(&code) && text.contains(EMERGENCY_ENTITY)
+        };
+        let record = records.iter().find(emergency);
+        let record = record.unwrap_or_else(|| panic!("the record of {operation}: {records:?}"));
+        let text = record.to_string();
+        assert!(text.contains("ETREAT"), "{operation}: {record}");
+        assert_eq!(text.contains(REASON.1), *named, "{operation}: {record}");
+        assert_eq!(names_a_policy(record), *named, "{operation}: {record}");
+        assert!(!text.contains(SCREENING), "{operation}: {record}");
+        told.push(record.clone());
+    }
+    told
+}
+
+/// Where the delay may hold, the record of a contribution, an export or a stored query of
+/// one EHR shows the person that an emergency was stated and neither the clinician's
+/// words nor the policies it rested on, during a hold and after it; the record of a
+/// document they may read shows both.
+#[tokio::test]
+async fn the_persons_trail_shows_the_grounds_of_a_named_document_alone() {
+    let (_db, pool, app, svc) = Box::pin(deployment()).await;
+    let ehr = ehr(&app).await;
+    let open = commit(&app, &pool, &ehr).await;
+    let held = commit(&app, &pool, &ehr).await;
+    let release =
+        |vo: &str| format!("{EXT}/ehr/{ehr}/versioned_composition/{vo}/access-delay/release");
+    let (status, body) = send(&app, "POST", &release(&open), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "release: {body}");
+    let version = format!("{BASE}/ehr/{ehr}/versioned_composition/{open}/version");
+    let (status, body) = send(&app, "GET", &version, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let version: Value = serde_json::from_str(&body).expect("a version");
+    let contribution = version["contribution"]["id"]["value"].as_str();
+    let contribution = contribution.expect("a contribution id");
+    let definition = format!("{BASE}/definition/query/{SCREENING}/1.0.0");
+    let aql = "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c";
+    let text = Some(("text/plain", aql.to_owned()));
+    let (status, body) = send(&app, "PUT", &definition, text).await;
+    assert_eq!(status, StatusCode::OK, "the definition: {body}");
+
+    let emergency = common::justification(&["ETREAT"], true, &["professional"]);
+    common::commit_justified_policy(&svc, &[emergency], &json!({})).await;
+    let restriction = common::access_directive("restriction", &[&open]);
+    let settings = common::directive_settings(&[restriction]);
+    let id = ehr.parse().expect("an EHR id");
+    common::commit_access_settings(&svc, id, settings).await;
+    let operations = [
+        ("composition_get", true),
+        ("contribution_get", false),
+        ("message_export_ehrs", false),
+        ("query_execute_stored_query", false),
+    ];
+    for uri in [
+        format!("{BASE}/ehr/{ehr}/composition/{open}"),
+        format!("{BASE}/ehr/{ehr}/contribution/{contribution}"),
+        format!("{EXT}/message/export/{ehr}"),
+        format!("{BASE}/query/{SCREENING}?ehr_id={ehr}"),
+    ] {
+        in_an_emergency(&app, &uri).await;
+    }
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    for (operation, _) in operations {
+        let code = format!("\"{operation}\"");
+        loop {
+            let records = trail(&app, "root").await;
+            let whole = records.iter().any(|record| {
+                let text = record.to_string();
+                text.contains(&code) && text.contains(REASON.1) && names_a_policy(record)
+            });
+            if whole {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the controller reads the grounds of {operation}: {records:?}"
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+
+    let during = emergencies_told(&app, &operations).await;
+    let (status, body) = send(&app, "POST", &release(&held), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "release: {body}");
+    assert_eq!(emergencies_told(&app, &operations).await, during, "after");
 }

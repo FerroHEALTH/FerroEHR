@@ -14,6 +14,7 @@
 )]
 
 use crate::flat::instance::{Instance, select_children};
+use crate::flat::room::Room;
 use crate::flat::webtemplate::constraint::{WebTemplateClosedAttribute, WebTemplateSharedId};
 use openehr_rm::v1_2::paths::{PathSegment, RmPath};
 
@@ -212,10 +213,12 @@ pub(crate) type ClaimedNames = Vec<Vec<String>>;
 /// The [`ClaimedNames`] of every path of `children`, index-aligned: two steps
 /// are siblings when the steps before them, their attribute and their
 /// `archetype_node_id` are equal. The paths `beside` them claim names too, those of
-/// siblings the Web Template has no node for.
+/// siblings the Web Template has no node for. Each name a child repeats is
+/// taken from `room`.
 pub(crate) fn claimed_names<'a>(
     children: &'a [Vec<PathSegment>],
     beside: impl Iterator<Item = &'a Vec<PathSegment>>,
+    room: &Room,
 ) -> Vec<ClaimedNames> {
     let named: Vec<(&[PathSegment], &PathSegment, &String)> = children
         .iter()
@@ -238,6 +241,7 @@ pub(crate) fn claimed_names<'a>(
                 && sibling.attribute == seg.attribute
                 && sibling.predicate.archetype_node_id == seg.predicate.archetype_node_id
                 && !out.contains(name)
+                && room.take(size_of::<String>() + name.len())
             {
                 out.push((*name).clone());
             }

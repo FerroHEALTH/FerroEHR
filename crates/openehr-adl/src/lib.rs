@@ -30,6 +30,7 @@ pub mod aom;
 pub mod artefact;
 pub mod assemble;
 pub mod codes;
+pub mod copies;
 pub mod error;
 pub mod flatten;
 pub mod hrid;

@@ -130,7 +130,7 @@ catalogue (phase-1 basic integrity, reference-model conformance, and, for a
 specialised artefact whose parent is already loaded, specialisation
 conformance).
 
-Both failure modes answer **400 Bad Request**, the only refusal ITS-REST 1.1.0
+Every failure mode answers **400 Bad Request**, the only refusal ITS-REST 1.1.0
 declares for the upload besides the 409 duplicate:
 
 - **A source that does not parse** carries the ADL syntax (`S`-prefixed) error
@@ -138,6 +138,25 @@ declares for the upload besides the 409 duplicate:
 - **A source that parses but fails validation** lists the AOM2 validity
   (`V`-prefixed) rule codes in its `errors`: `VARD`, `VCORM`, `VCARM`, `VACSD`
   and friends.
+- **A template that grows too large when it is compiled** is refused by its size,
+  as the table below says.
+
+A template has a largest size once it is compiled, whatever the size of its source:
+
+| What | At most | Over it |
+|---|---|---|
+| What one ADL 2 template copies: each `use_node` reference, each archetype that fills a node and each second redefinition of a node, as canonical JSON, with the path of each node and of each removed attribute | 32 MiB | **400** at the upload of a template, **422** at the upload of an archetype and at each use of a stored template that a newer archetype made too large |
+| The Web Template of any template: its nodes, with the paths, ids and texts they repeat | 128 MiB | **400** at the upload of a template, **422** at the upload of an ADL 2 archetype and where a stored template is used |
+| Empty SECTIONs in the generated example | 1,000 | **422** |
+| The FLAT or STRUCTURED form of a stored composition, or of all the compositions of one CONTRIBUTION together | 64 MiB | **406**; canonical JSON and XML have no such limit and still serve it |
+
+By our estimate a composition with names of a usual length reaches the last limit at 30 MB or
+more of canonical JSON. Read one that is refused as canonical JSON or XML.
+
+A refusal names the limit it met. A source of kind `operational_template` holds its
+copies already, so only the last three rows apply to it.
+[Upgrades](upgrades.md#find-the-templates-that-are-too-large) says how to find a stored
+template that is over a limit.
 
 An **operational template** is accepted with and without a `specialize` clause. OPT2
 defines the form without one ("there is no specialisation statement"), although

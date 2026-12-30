@@ -19,7 +19,7 @@ use serde_json::Value;
 
 use super::heads::heads;
 use super::{
-    ArchiveReader, DemographicRecord, EhrRecord, Manifest, archive_refusal, resolve_versions,
+    ArchiveReader, DemographicRecord, EhrRecord, Manifest, resolve_versions, unread_entry,
 };
 use crate::error::ServiceError;
 use crate::ids::EhrId;
@@ -90,7 +90,7 @@ fn refuse_unreadable_access_settings(
     for segment in segments {
         let bytes = archive.read(segment)?;
         let records: Vec<EhrRecord> =
-            serde_json::from_slice(&bytes).map_err(|e| archive_refusal(dir, segment, e))?;
+            serde_json::from_slice(&bytes).map_err(|e| unread_entry(dir, segment, e))?;
         for mut record in records {
             record.versions.retain(|v| v.kind == "EHR_ACCESS");
             if format == ExportFormat::OpenehrCanonicalXml
@@ -132,7 +132,7 @@ fn archived_parties(
     for segment in segments {
         let bytes = archive.read(segment)?;
         let records: Vec<DemographicRecord> =
-            serde_json::from_slice(&bytes).map_err(|e| archive_refusal(dir, segment, e))?;
+            serde_json::from_slice(&bytes).map_err(|e| unread_entry(dir, segment, e))?;
         landing.extend(
             records
                 .into_iter()

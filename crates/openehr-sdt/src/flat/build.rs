@@ -559,6 +559,14 @@ pub(crate) struct WrapperFacts {
     name: Option<String>,
 }
 
+impl WrapperFacts {
+    /// The bytes of the type and the name.
+    pub(crate) fn length(&self) -> usize {
+        let texts = [&self.rm_type, &self.name];
+        texts.into_iter().flatten().map(String::len).sum()
+    }
+}
+
 /// What the template records about the wrapper at each relative segment of
 /// `child`, index-aligned.
 pub(crate) fn wrapper_types(

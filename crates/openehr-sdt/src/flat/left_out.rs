@@ -14,14 +14,19 @@
 use openehr_rm::v1_2::model::is_a;
 
 use crate::flat::instance::Instance;
+use crate::flat::room::Room;
 
 /// The objects a walk visited, by address and class: an object and its first
 /// field may share an address, never a class.
 ///
 /// The walk records them in its own order and they are read once it is done, so
 /// they are a list sorted at that point.
-#[derive(Debug, Default)]
-pub(crate) struct Reached<'a>(Vec<((usize, &'a str), Extent)>);
+#[derive(Debug)]
+pub(crate) struct Reached<'a> {
+    extents: Vec<((usize, &'a str), Extent)>,
+    /// What the names in the tree are taken from.
+    pub(crate) room: &'a Room,
+}
 
 /// How much of a reached object the simplified tree carries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,25 +49,33 @@ enum Judged {
 }
 
 impl<'a> Reached<'a> {
+    /// Nothing reached yet, by a walk that takes the names it writes from `room`.
+    pub(crate) fn within(room: &'a Room) -> Self {
+        Self {
+            extents: Vec::new(),
+            room,
+        }
+    }
+
     /// Records that the walk emitted `rm` to `extent`.
     pub(crate) fn mark<I: Instance<'a>>(&mut self, rm: I, extent: Extent) {
         if let Some(key) = rm.identity() {
-            self.0.push((key, extent));
+            self.extents.push((key, extent));
         }
     }
 
     fn extent<I: Instance<'a>>(&self, rm: I) -> Option<Extent> {
         let key = rm.identity()?;
         // The last of an object recorded twice stands.
-        let after = self.0.partition_point(|(reached, _)| *reached <= key);
-        let (reached, extent) = self.0.get(after.checked_sub(1)?)?;
+        let after = self.extents.partition_point(|(reached, _)| *reached <= key);
+        let (reached, extent) = self.extents.get(after.checked_sub(1)?)?;
         (*reached == key).then_some(*extent)
     }
 
     /// The RM path of each content below `rm` the walk never reached, by
     /// attribute name; an archetype no part of which was reached is one.
     pub(crate) fn left_out<I: Instance<'a>>(mut self, rm: I) -> Vec<String> {
-        self.0.sort_by_key(|(reached, _)| *reached);
+        self.extents.sort_by_key(|(reached, _)| *reached);
         let mut out = Vec::new();
         if !self.holds_all(rm) {
             self.below(rm, &mut String::new(), &mut out);
@@ -148,7 +161,9 @@ impl<'a> Reached<'a> {
         let reached = match self.judge(object) {
             Judged::Settled(reached) => return reached,
             Judged::Missing => {
-                out.push(path.clone());
+                if self.room.take(path.len()) {
+                    out.push(path.clone());
+                }
                 return false;
             }
             Judged::Open(reached) => reached,

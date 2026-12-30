@@ -10,6 +10,8 @@
 use std::path::{Path, PathBuf};
 
 use openehr_its::opt14;
+use openehr_sdt::flat::error::FlatError;
+use openehr_sdt::flat::example::sections::MAX_EMPTY_SECTIONS;
 use openehr_sdt::flat::example::{DetailLevel, example_composition};
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
 use openehr_sdt::flat::webtemplate::model::{WebTemplate, WebTemplateNode};
@@ -161,6 +163,29 @@ fn unconstrained_structural_attribute_keeps_the_any_placeholder() {
 /// SECTION occurrences summing to at least 8 (AOM 1.4
 /// `master04-constraint_model_package.adoc` §cardinality, §occurrences).
 const CONTRADICTORY_FIXTURES: &[(&str, Option<DetailLevel>)] = &[("section_cardinality.opt", None)];
+
+/// An example is given a limited number of empty SECTIONs, and a template that demands
+/// more is refused before one of them is made. No specification sets a limit.
+#[test]
+fn an_example_holds_a_limited_number_of_empty_sections() {
+    let mut wt = web_template("../../../openehr-its/tests/fixtures/sdk/section_cardinality.opt");
+    edit_tree(&mut wt.tree, &|node| {
+        if node.rm_type == "SECTION" && node.children.is_empty() {
+            node.min = Some(i32::MAX);
+        }
+    });
+    let refused = example_composition(&wt, DetailLevel::Required);
+    assert!(
+        matches!(
+            &refused,
+            Err(FlatError::ExampleTooLarge {
+                limit: MAX_EMPTY_SECTIONS,
+                ..
+            })
+        ),
+        "{refused:?}"
+    );
+}
 
 /// The `Required` and `Medium` examples of every vendored template pass
 /// [`validate_composition`] with no message; [`CONTRADICTORY_FIXTURES`] still

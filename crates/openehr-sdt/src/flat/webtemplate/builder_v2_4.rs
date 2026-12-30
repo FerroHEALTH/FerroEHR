@@ -44,7 +44,9 @@ use openehr_base::prelude::Interval;
 use openehr_base::v1_3::base_types::definitions::definitions_impl::LOCAL_TERMINOLOGY_ID;
 use openehr_lang::v1_1::beom::core::operator_kind::OperatorKind;
 
-use super::binding_v2_4::{bound_codes, split_operational, term_bindings_of};
+use super::binding_v2_4::{
+    bound_codes, length_of_terms, rubric_text, split_operational, term_bindings_of,
+};
 use super::cardinality_v2_4::{all_cardinalities, cardinalities};
 use super::constraint::{
     self, ContainedObject, FixedName, Place, SlotAssertion, SlotSemantics,
@@ -64,8 +66,9 @@ use super::model::{
     WebTemplate, WebTemplateCodedValue, WebTemplateInput, WebTemplateInputType, WebTemplateNode,
     WebTemplateValidation,
 };
-use super::path_v2_4::{build_path, name_constraint, object_path, prohibited_under};
+use super::path_v2_4::{Prohibited, build_path, name_constraint, object_path};
 use super::shape;
+use crate::flat::room::{MAX_TEMPLATE_BYTES, Room};
 use crate::flat::validation::is_locatable;
 
 /// Build a [`WebTemplate`] from a parsed `v2_4` operational template (OPT2).
@@ -77,10 +80,23 @@ use crate::flat::validation::is_locatable;
 ///
 /// # Errors
 /// [`crate::flat::error::FlatError::InvalidTemplate`] if the template lacks an
-/// archetype id.
+/// archetype id, [`crate::flat::error::FlatError::TooLarge`] if its Web Template
+/// takes more than 128 MiB with its paths, ids and texts.
 pub fn build_web_template_v2_4(
     opt: &OperationalTemplate,
     prohibited_attributes: &[String],
+) -> Result<WebTemplate, crate::flat::error::FlatError> {
+    build_web_template_v2_4_within(opt, prohibited_attributes, MAX_TEMPLATE_BYTES)
+}
+
+/// [`build_web_template_v2_4`] with a limit of `max_bytes`.
+///
+/// # Errors
+/// As [`build_web_template_v2_4`].
+pub fn build_web_template_v2_4_within(
+    opt: &OperationalTemplate,
+    prohibited_attributes: &[String],
+    max_bytes: usize,
 ) -> Result<WebTemplate, crate::flat::error::FlatError> {
     let template_id = template_id_of(&opt.archetype_id);
     if template_id.is_empty() {
@@ -94,7 +110,8 @@ pub fn build_web_template_v2_4(
         default_language,
         components: opt.component_terminologies.as_ref(),
         overlay_parents: overlay_parents(opt),
-        prohibited: prohibited_attributes,
+        prohibited: Prohibited::of(prohibited_attributes),
+        room: Room::of(max_bytes),
     };
 
     // The definition root takes its rubrics from the OPT's own terminology;
@@ -118,7 +135,7 @@ pub fn build_web_template_v2_4(
     tree.min = Some(1);
     tree.max = 1;
 
-    let tree = shape::finish(tree);
+    let tree = shape::finish(tree, &ctx.room)?;
     constraint::check_evaluable(&tree)?;
 
     Ok(WebTemplate {
@@ -132,6 +149,7 @@ pub fn build_web_template_v2_4(
         tree,
         other_details: IndexMap::new(),
         archetype_refs: Some(archetype_refs(&root_co, &ctx.overlay_parents)),
+        memory_bytes: ctx.room.taken(),
     })
 }
 
@@ -215,7 +233,8 @@ struct Ctx<'a> {
     /// `other_meta_data`.
     overlay_parents: BTreeMap<String, String>,
     /// The OPT paths of the attributes the OPT removed for `existence {0}`.
-    prohibited: &'a [String],
+    prohibited: Prohibited<'a>,
+    room: Room,
 }
 
 impl Ctx<'_> {
@@ -228,7 +247,9 @@ impl Ctx<'_> {
     fn localized(&self, term: &ArchetypeTerminology, code: &str) -> IndexMap<String, String> {
         let mut out = IndexMap::new();
         for lang in &self.languages {
-            if let Some(t) = rubric_text(term, code, lang) {
+            if let Some(t) = rubric_text(term, code, lang)
+                && self.room.take(t.len())
+            {
                 out.insert(lang.clone(), t);
             }
         }
@@ -246,21 +267,13 @@ impl Ctx<'_> {
             if let Some(d) = in_language(&term.term_definitions, lang)
                 .and_then(|m| m.get(code))
                 .map(|t| t.description.clone())
-                .filter(|s| !s.is_empty())
+                .filter(|s| !s.is_empty() && self.room.take(s.len()))
             {
                 out.insert(lang.clone(), d);
             }
         }
         out
     }
-}
-
-/// The `text` rubric for `code` in `term` at `lang`.
-fn rubric_text(term: &ArchetypeTerminology, code: &str, lang: &str) -> Option<String> {
-    in_language(&term.term_definitions, lang)?
-        .get(code)
-        .map(|t| t.text.clone())
-        .filter(|s| !s.is_empty())
 }
 
 // ── node build ───────────────────────────────────────────────────────────────
@@ -274,6 +287,9 @@ fn build_node(
     identity: shape::Identity,
     path: &str,
 ) -> WebTemplateNode {
+    if !takes_place(ctx, owner, co, parent) {
+        return WebTemplateNode::new(String::new(), String::new());
+    }
     // A `C_ARCHETYPE_ROOT` switches the scope for its children (OPT2 master03
     // §Terminology); its own rubric resolves in the outer scope first, since the
     // introducing artefact defines it (AOM2 master03 §Validity Rules).
@@ -284,15 +300,43 @@ fn build_node(
         _ => term,
     };
     let mut node = create_node(ctx, term, child_term, owner, co, parent, identity);
+    if matches!(
+        co,
+        CObject::CComplexObject(CComplexObject::CArchetypeRoot(_))
+    ) && !ctx
+        .room
+        .take(length_of_terms(child_term, &ctx.default_language))
+    {
+        return node;
+    }
     node.facts = WebTemplateNodeFacts::of_v2_4(co, child_term, &ctx.default_language);
     if let Some(name) = attr_children(co, "name").next() {
         node.name_rm_type = Some(object_rm_type(name).to_owned());
         node.name_code_input = (object_rm_type(name) == "DV_CODED_TEXT")
             .then(|| coded_text_inputs(ctx, child_term, name))
+            .filter(|inputs| ctx.room.options(inputs))
             .and_then(|inputs| code_input(inputs).map(Box::new));
     }
     build_children(ctx, child_term, co, &mut node, path);
     node
+}
+
+/// Takes the place of the node of `co` below `parent`; `false` when there is none.
+fn takes_place(
+    ctx: &Ctx,
+    owner: Option<&CAttribute>,
+    co: &CObject,
+    parent: Option<&WebTemplateNode>,
+) -> bool {
+    let id = object_archetype_node_id(co, &ctx.overlay_parents).len();
+    let reference = object_archetype_ref(co, &ctx.overlay_parents).map_or(0, str::len);
+    let step = owner.map_or(0, |attr| attr.rm_attribute_name.len())
+        + id.max(reference)
+        + name_constraint(co).map_or(0, |name| name.len());
+    let path = parent
+        .map_or(0, |node| node.aql_path.len())
+        .saturating_add(step);
+    ctx.room.node(path, co_attributes(co).len())
 }
 
 fn create_node(
@@ -332,7 +376,7 @@ fn create_node(
     let code = if archetyped { object_node_id(co) } else { "" };
     if !code.is_empty() && shape::is_named_by_attribute(&node.rm_type, owner_is_single(owner)) {
         node.name_code = Some(code.to_owned());
-        node.term_bindings = term_bindings_of(name_term, code);
+        node.term_bindings = term_bindings_of(name_term, code, &ctx.room);
     } else if !code.is_empty() {
         // The introducing artefact's scope first (AOM2 master03 §Validity Rules).
         node.name = rubric_text(name_term, code, &ctx.default_language)
@@ -347,7 +391,7 @@ fn create_node(
             node.localized_descriptions = ctx.localized_descriptions(parent_term, code);
         }
         node.name_code = Some(code.to_owned());
-        node.term_bindings = term_bindings_of(name_term, code);
+        node.term_bindings = term_bindings_of(name_term, code, &ctx.room);
     }
     node
 }
@@ -424,14 +468,14 @@ fn build_children(
         }
         let declared = children.len();
         // OPT2 drops a prohibited attribute and keeps its path (master03 §Flattening).
-        let prohibited = prohibited_under(ctx.prohibited, path);
+        let prohibited = ctx.prohibited.under(path);
         let implicit = implicit::any_element_value_v2_4(&node.rm_type, co_attributes(co))
             .into_iter()
             .chain(implicit::interval_parts_v2_4(
                 &node.rm_type,
                 co_attributes(co),
             ))
-            .filter(|attr| !prohibited.contains(&attr.rm_attribute_name));
+            .filter(|attr| !prohibited.contains(&attr.rm_attribute_name.as_str()));
         for attr in implicit {
             build_attribute_children(ctx, term, &attr, node, &mut children, path);
         }
@@ -445,7 +489,9 @@ fn build_children(
     // put the suffixes and the `/relationship` sub-path on the same node.
     if has_inputs(&node.rm_type) && (children.is_empty() || is_party(&node.rm_type)) {
         let (built, ptypes) = build_inputs(ctx, term, &node.rm_type, co);
-        node.inputs = built;
+        if ctx.room.options(&built) {
+            node.inputs = built;
+        }
         node.proportion_types = ptypes;
         node.coded_terminologies =
             coded_constraint(&node.rm_type, co).and_then(|ctc| named_terminologies(term, ctc));
@@ -461,7 +507,8 @@ fn build_children(
     // handled by `inputs` (mirrors the OPT-1.4 front end's `recurse_attrs` guard).
     if recurse_attrs {
         node.existence = existence_constraints(co, &node.aql_path);
-        node.prohibited_attributes = prohibited_under(ctx.prohibited, path);
+        let prohibited = ctx.prohibited.under(path).iter();
+        node.prohibited_attributes = prohibited.map(|&name| name.to_owned()).collect();
         node.closed_attributes = closed_attributes(co, &node.aql_path, &ctx.overlay_parents);
         node.shared_ids = shared_ids(co, node, &ctx.overlay_parents);
         node.structural_stubs = structural_stubs(ctx, term, co, &node.aql_path);
@@ -841,10 +888,12 @@ fn expand_codes(term: &ArchetypeTerminology, constraint: &str) -> Vec<String> {
 }
 
 fn coded_value(ctx: &Ctx, term: &ArchetypeTerminology, code: &str) -> WebTemplateCodedValue {
-    let label = rubric_text(term, code, &ctx.default_language).unwrap_or_else(|| code.to_owned());
+    let label = rubric_text(term, code, &ctx.default_language)
+        .filter(|text| ctx.room.take(text.len() + code.len()))
+        .unwrap_or_else(|| code.to_owned());
     let mut cv = WebTemplateCodedValue::new(code, Some(label)).with_terminology("local");
     cv.localized_labels = ctx.localized(term, code);
-    cv.term_bindings = term_bindings_of(term, code);
+    cv.term_bindings = term_bindings_of(term, code, &ctx.room);
     cv
 }
 

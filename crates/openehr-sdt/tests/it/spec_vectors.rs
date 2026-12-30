@@ -120,6 +120,7 @@ fn coded_leaf_wt(list_open: bool) -> WebTemplate {
         tree: root,
         other_details: IndexMap::new(),
         archetype_refs: None,
+        memory_bytes: 0,
     }
 }
 

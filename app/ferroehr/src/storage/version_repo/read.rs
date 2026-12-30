@@ -276,7 +276,7 @@ point_reads! {
 /// produced `row`, on whichever tier's connection ran it.
 fn stored_version(vo_id: VoId, row: &PgRow) -> Result<StoredVersion, StorageError> {
     let canonical = match body_of(row, "body")? {
-        Some(text) => serde_json::from_str(&text).map_err(StorageError::BodyDecode)?,
+        Some(text) => serde_json::from_str(&text).map_err(StorageError::body_decode)?,
         None => Value::Null,
     };
     stored_version_fields(vo_id, row, canonical, None)
@@ -752,7 +752,7 @@ pub async fn stored_body_all(
         .transpose()?
         .flatten()
     {
-        Some(text) => serde_json::from_str(&text).map_err(StorageError::BodyDecode),
+        Some(text) => serde_json::from_str(&text).map_err(StorageError::body_decode),
         None => Ok(Value::Null),
     }
 }

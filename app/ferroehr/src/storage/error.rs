@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use crate::error::ServiceError;
 use crate::error::refusal::{Clash, Refusal};
+use crate::error::unread::UnreadJson;
 
 /// Errors produced by the node-storage codec and the row repositories.
 #[derive(Debug, thiserror::Error)]
@@ -117,9 +118,9 @@ pub enum StorageError {
 
     /// A stored `version.body` text failed to parse as JSON — storage
     /// corruption, never a caller error (the column holds the canonical bytes
-    /// the commit serialized); the parser's error is the source.
+    /// the commit serialized); the place it stopped at is the source.
     #[error("stored canonical body does not parse")]
-    BodyDecode(#[source] serde_json::Error),
+    BodyDecode(#[source] UnreadJson),
 
     /// A stored `version.body` gzip member did not inflate: storage
     /// corruption, never a caller error; the reader's error is the source.
@@ -144,6 +145,14 @@ pub enum StorageError {
     /// key was drawn (#6851).
     #[error("the random source failed while the access fence key was drawn")]
     FenceRandom(#[source] rand::Error),
+}
+
+impl StorageError {
+    /// The [`Self::BodyDecode`] of a stored text the parser refused with `error`.
+    #[must_use]
+    pub fn body_decode(error: serde_json::Error) -> Self {
+        Self::BodyDecode(UnreadJson::from(error))
+    }
 }
 
 pub(crate) mod session;
@@ -692,9 +701,9 @@ pub(crate) mod tests {
 
         let parse = serde_json::from_str::<u8>("{").expect_err("not JSON");
         let parse_text = parse.to_string();
-        let error = StorageError::BodyDecode(parse);
+        let error = StorageError::body_decode(parse);
         let source = error.source().expect("the parser error is the source");
-        assert!(source.downcast_ref::<serde_json::Error>().is_some());
+        assert!(source.downcast_ref::<super::UnreadJson>().is_some());
         assert!(!error.to_string().contains(&parse_text), "{error}");
     }
 

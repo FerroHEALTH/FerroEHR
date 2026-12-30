@@ -1585,6 +1585,10 @@ async fn apply_migrations(
     options: &PgConnectOptions,
     domains: &[Domain],
 ) -> Result<(), DbError> {
+    // A migration that builds a unique key over stored values is refused with those values.
+    sqlx::query(session::CLIENT_CHECK_AND_TERSE_LOG)
+        .execute(&mut *conn)
+        .await?;
     // NOTE: our own design (#6744): two sessions running `CREATE SCHEMA IF NOT EXISTS`
     // at once collide on `pg_namespace_nspname_index`, before sqlx's own migration lock.
     while !sqlx::query_scalar::<_, bool>(PREPARATION_LOCK)

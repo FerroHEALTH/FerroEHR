@@ -8,6 +8,7 @@
               (.claude/rules/testing.md §Test-fixture construction)"
 )]
 
+mod answer_size;
 mod common;
 
 mod action_archetype_id;
@@ -62,6 +63,7 @@ mod string_pattern;
 mod structured;
 mod structured_text;
 mod template_navigation;
+mod template_size;
 mod third_name;
 mod typed_conformance_parity;
 mod typed_validation_parity;

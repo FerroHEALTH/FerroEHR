@@ -18,6 +18,7 @@ use serde_json::Value;
 
 use crate::flat::example::{DetailLevel, example_composition_flat};
 use crate::flat::flatten::flatten_instance;
+use crate::flat::room::Room;
 use crate::flat::sim::{SimDocument, flat};
 use crate::flat::typed::view;
 use crate::flat::webtemplate::model::WebTemplate;
@@ -130,16 +131,29 @@ fn compare_build(label: &str, doc: &SimDocument, wt: &WebTemplate, tally: &mut T
 /// The two flattens of one corpus COMPOSITION, the streamed FLAT text, and
 /// the build of the FLAT it flattens to.
 fn compare_composition(label: &str, value: &Value, wt: &WebTemplate, tally: &mut Tally) {
+    let room = Room::of(usize::MAX);
     if !value.is_object() {
         return;
     }
     // The walk itself, so a document that leaves content out is compared too.
-    let (from_value, left_out) = flatten_instance(value, wt);
+    let Ok((from_value, left_out)) = flatten_instance(value, wt, &room) else {
+        tally
+            .failures
+            .push(format!("{label}: too large to flatten"));
+        return;
+    };
     tally.flattened += 1;
     if let Ok(typed) = from_canonical_value::<Composition>(value) {
         let canonical = to_canonical_value(&typed);
-        let (from_canonical, canonical_left_out) = flatten_instance(&canonical, wt);
-        let (new, typed_left_out) = flatten_instance(view(as_rm_object(&typed)), wt);
+        let (Ok((from_canonical, canonical_left_out)), Ok((new, typed_left_out))) = (
+            flatten_instance(&canonical, wt, &room),
+            flatten_instance(view(as_rm_object(&typed)), wt, &room),
+        ) else {
+            tally
+                .failures
+                .push(format!("{label}: too large to flatten"));
+            return;
+        };
         if canonical_left_out != typed_left_out || left_out.is_empty() != typed_left_out.is_empty()
         {
             tally.failures.push(format!(
@@ -154,7 +168,7 @@ fn compare_composition(label: &str, value: &Value, wt: &WebTemplate, tally: &mut
                 flat::emit_flat(&new)
             ));
         }
-        let text = flat::write_flat(&new).ok();
+        let text = serde_json::to_string(&flat::FlatText(&new)).ok();
         if text != serde_json::to_string(&flat::emit_flat(&new)).ok() {
             tally
                 .failures

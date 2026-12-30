@@ -217,6 +217,12 @@ Two rules to know when committing a composition in a simplified format:
 - A FLAT/STRUCTURED payload cannot carry its own template id, so the
   **`openehr-template-id` request header is required**; the commit is rejected
   with **422** without it.
+- **A document has a largest size**, beside the [body limit](#compressed-bodies):
+  250,000 nodes, a key of 128 segments, and an instance index of 65,535. A node
+  is one occurrence of one segment, and an index leaves an empty place for each
+  occurrence before it that the document does not give, which counts as well.
+  The documents of one CONTRIBUTION count together.
+  Over it, the answer is **400** and names the key.
 - There is **no `?format=` query parameter**: format selection is done
   exclusively through the standard `Accept` and `Content-Type` headers.
 

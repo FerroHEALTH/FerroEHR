@@ -388,7 +388,9 @@ when the hold ends. The record of a contribution waits while every document in i
 held. A read of the register of holds is an act on the register and is served to the
 controller alone. While the register is on, the records this read serves carry no count
 of what an access answered, and those of a query, an export or a contribution no
-categories, origins or retention period. A holder of the `read_subject_audit` grant
+categories, origins or retention period, no reason a clinician stated and no policy the
+access decision rested on; the purpose and the mark of an emergency stay. The record of a query names the operation in
+the place of the stored query, and no search of this read finds a record by the name of one. A holder of the `read_subject_audit` grant
 reads what the person reads; the administrator reads every record in full. The person's own [access log](access-log.md) follows the same
 rule. Every other sink and stream is a feed to
 the controller's own systems and carries those records and events while the

@@ -29,6 +29,7 @@ use super::{Document, REGISTER, Review, Side, reasoned};
 use crate::config::profile::SpecProfile;
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
+use crate::error::unread::UnreadBody;
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
 use crate::service::ehr::scope::Unscoped;
@@ -38,7 +39,7 @@ use crate::storage::undone_merge::{Move, begin_move, described_version, keep_mov
 use crate::system_log::event::EventActionCode;
 use crate::versioning::Kind;
 use crate::versioning::audit::change_type;
-use crate::versioning::body::{Body, decoded};
+use crate::versioning::body::{Body, read_member};
 use crate::versioning::committer::request_committer;
 use crate::versioning::lifecycle::state;
 use crate::versioning::object_version_id::{TreeId, object_version_id};
@@ -368,11 +369,12 @@ impl FerroEhrService {
             held.remove("uid");
         }
         let incomplete = state::may_lack_values(&document.lifecycle_state);
-        let composition = if only_released(&held, incomplete).is_some() {
+        let composition = if incomplete || only_released(&held, incomplete).is_some() {
             Body::Canonical(held)
         } else {
-            decoded(Kind::Composition, held, incomplete)
-                .map_err(|error| ServiceError::internal("read the document that is moved", error))?
+            read_member(Kind::Composition, &held).map_err(|error| {
+                ServiceError::internal("read the document that is moved", UnreadBody::from(error))
+            })?
         };
         let mut request = WriteRequest::new(composition);
         request.lifecycle_state = Some(document.lifecycle_state.clone());

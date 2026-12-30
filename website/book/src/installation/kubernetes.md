@@ -28,7 +28,11 @@ authentication](kubernetes-security.md), and the optional integrations on
 > There is **no in-chart PostgreSQL**. A CDR stores PHI, so its database must be
 > an externally managed, backed-up, point-in-time-recoverable PostgreSQL 18 or 19 (a
 > managed service or an operator-run cluster). The chart carries only the
-> connection string, preferably from an existing Secret.
+> connection string, preferably from an existing Secret. Set
+> [`log_error_verbosity = terse`](config-server.md#keeping-values-out-of-postgresqls-log)
+> on it, so its log holds no value of a refused row. A `csvlog` or `jsonlog`
+> holds the values all the same. CloudNativePG fixes `csvlog`: keep the logs of
+> such a cluster under your rules for patient data.
 
 ## Installing
 

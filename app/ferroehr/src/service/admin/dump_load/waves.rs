@@ -13,7 +13,7 @@ use uuid::Uuid;
 use super::prepared_load::{Loaded, Standing, left_out};
 use super::{
     ArchiveReader, DemographicCommons, DemographicRecord, EhrRecord, Manifest, OnProgress,
-    archive_refusal,
+    unread_entry,
 };
 use crate::db::acquire::acquire;
 use crate::error::ServiceError;
@@ -50,8 +50,8 @@ impl FerroEhrService {
         let mut loaded = Vec::new();
         for segment in &wave.manifest.segments {
             let bytes = archive.read(segment)?;
-            let records: Vec<EhrRecord> = serde_json::from_slice(&bytes)
-                .map_err(|e| archive_refusal(wave.dir, segment, e))?;
+            let records: Vec<EhrRecord> =
+                serde_json::from_slice(&bytes).map_err(|e| unread_entry(wave.dir, segment, e))?;
             for record in records {
                 let ehr_id = record.ehr.id;
                 let known = erasure::existence(&mut *acquire(&self.pool).await?, &[ehr_id]).await?;
@@ -105,7 +105,7 @@ impl FerroEhrService {
         if let Some(entry) = &wave.manifest.demographic_commons {
             let bytes = archive.read(entry)?;
             let rows: DemographicCommons =
-                serde_json::from_slice(&bytes).map_err(|e| archive_refusal(dir, entry, e))?;
+                serde_json::from_slice(&bytes).map_err(|e| unread_entry(dir, entry, e))?;
             self.load_demographic_commons(&rows).await?;
             commons = Some(rows);
         }
@@ -116,7 +116,7 @@ impl FerroEhrService {
         for segment in segments {
             let bytes = archive.read(segment)?;
             let records: Vec<DemographicRecord> =
-                serde_json::from_slice(&bytes).map_err(|e| archive_refusal(dir, segment, e))?;
+                serde_json::from_slice(&bytes).map_err(|e| unread_entry(dir, segment, e))?;
             for record in records {
                 let id = record.vo_id.0;
                 let known = {

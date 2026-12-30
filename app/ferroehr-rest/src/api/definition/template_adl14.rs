@@ -207,12 +207,14 @@ pub(super) async fn example_get(
     // The four representations `Accept_LOCATABLE` enumerates; any other media
     // type is the endpoint's `406`.
     match negotiate::resolve_accept(h, EXAMPLE_FORMATS, WireFormat::CanonicalJson) {
-        Some(WireFormat::Flat) => {
-            crate::formats::dispatch::composition_flat_response(state, StatusCode::OK, &comp).await
-        }
-        Some(WireFormat::Structured) => {
-            crate::formats::dispatch::composition_structured_response(state, StatusCode::OK, &comp)
-                .await
+        Some(format @ (WireFormat::Flat | WireFormat::Structured)) => {
+            crate::formats::dispatch::composition_simplified_response(
+                state,
+                StatusCode::OK,
+                &comp,
+                format,
+            )
+            .await
         }
         // `respond_rm` re-types the value, so the generated `ToXml` runs.
         Some(WireFormat::CanonicalJson | WireFormat::CanonicalXml) => Ok(

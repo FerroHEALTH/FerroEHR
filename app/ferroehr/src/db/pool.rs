@@ -414,3 +414,74 @@ pub async fn server_slots(
     }
     Ok(over)
 }
+
+/// The domains whose `PostgreSQL` logs the values of a refused key, by what
+/// lets them through.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DetailedLogs {
+    /// The domains whose sessions run without `log_error_verbosity = terse`.
+    pub verbose: Vec<Domain>,
+    /// The domains whose server writes a `csvlog` or a `jsonlog`, which hold
+    /// the DETAIL whatever `log_error_verbosity` says.
+    pub structured: Vec<Domain>,
+}
+
+/// Whether a `log_destination` names a format that ignores
+/// `log_error_verbosity`.
+fn is_structured(log_destination: &str) -> bool {
+    log_destination.split(',').any(|destination| {
+        let destination = destination.trim();
+        destination.eq_ignore_ascii_case("csvlog") || destination.eq_ignore_ascii_case("jsonlog")
+    })
+}
+
+/// Reads which domains' `PostgreSQL` logs the values of a refused key.
+///
+/// A session of [`options`] sets `log_error_verbosity` to `terse` where its
+/// login may. Where it may not, the server's own configuration decides, and any
+/// other value writes the DETAIL of a refused key into `PostgreSQL`'s log
+/// (<https://www.postgresql.org/docs/18/runtime-config-logging.html#GUC-LOG-ERROR-VERBOSITY>).
+/// Only the plain text log obeys it: `csvlog.c` and `jsonlog.c` of
+/// `PostgreSQL` 18 and 19 write the DETAIL at every setting. No openEHR spec
+/// governs a database's log: our own design.
+///
+/// # Errors
+/// [`DbError::Acquire`] or [`DbError::Sqlx`] when a pool cannot read the
+/// settings.
+pub async fn detailed_logs(pools: &DomainPools) -> Result<DetailedLogs, DbError> {
+    let mut detailed = DetailedLogs::default();
+    for domain in Domain::ALL {
+        let (terse, destination): (bool, String) = sqlx::query_as(
+            "SELECT current_setting('log_error_verbosity') = 'terse', \
+                    current_setting('log_destination')",
+        )
+        .fetch_one(&mut *acquire(pools.get(domain)).await?)
+        .await?;
+        if !terse {
+            detailed.verbose.push(domain);
+        }
+        if is_structured(&destination) {
+            detailed.structured.push(domain);
+        }
+    }
+    Ok(detailed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_structured;
+
+    #[test]
+    fn a_csv_or_json_log_is_named_wherever_it_stands() {
+        for destination in ["csvlog", "jsonlog", "stderr,csvlog", "syslog, JSONLOG"] {
+            assert!(is_structured(destination), "{destination}");
+        }
+    }
+
+    #[test]
+    fn a_plain_text_log_is_not_named() {
+        for destination in ["stderr", "syslog", "eventlog", "stderr, syslog", ""] {
+            assert!(!is_structured(destination), "{destination}");
+        }
+    }
+}

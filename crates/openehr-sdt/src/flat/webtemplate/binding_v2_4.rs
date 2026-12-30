@@ -19,8 +19,10 @@ use std::collections::BTreeMap;
 
 use indexmap::IndexMap;
 use openehr_am::v2_4::aom2::terminology::archetype_terminology::ArchetypeTerminology;
+use openehr_base::language::in_language;
 
 use super::model::WebTemplateBindingCodedValue;
+use crate::flat::room::Room;
 
 /// The terminology an `@ttttt` operational binding names on a constraint,
 /// split from the constraint's code: `ac1@snomed_ct` reads as `ac1` and
@@ -84,6 +86,7 @@ fn bound_term_code(uri: &str) -> Option<String> {
 pub(super) fn term_bindings_of(
     term: &ArchetypeTerminology,
     code: &str,
+    room: &Room,
 ) -> IndexMap<String, WebTemplateBindingCodedValue> {
     let mut out = IndexMap::new();
     if code.is_empty() {
@@ -95,6 +98,7 @@ pub(super) fn term_bindings_of(
     for (terminology, map) in bindings {
         if let Some(uri) = map.get(code)
             && !uri.trim().is_empty()
+            && room.take(terminology.len() + uri.len())
         {
             out.insert(
                 terminology.clone(),
@@ -106,6 +110,24 @@ pub(super) fn term_bindings_of(
         }
     }
     out
+}
+
+/// The `text` rubric for `code` in `term` at `lang`.
+pub(super) fn rubric_text(term: &ArchetypeTerminology, code: &str, lang: &str) -> Option<String> {
+    in_language(&term.term_definitions, lang)?
+        .get(code)
+        .map(|t| t.text.clone())
+        .filter(|s| !s.is_empty())
+}
+
+/// The bytes of every term `term` defines in `language`.
+pub(super) fn length_of_terms(term: &ArchetypeTerminology, language: &str) -> usize {
+    let terms = in_language(&term.term_definitions, language);
+    terms
+        .into_iter()
+        .flatten()
+        .map(|(code, term)| code.len() + term.text.len() + term.description.len())
+        .sum()
 }
 
 #[cfg(test)]

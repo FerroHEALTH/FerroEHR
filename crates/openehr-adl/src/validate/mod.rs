@@ -71,6 +71,10 @@ impl ValidationIssue {
     }
 }
 
+/// The issues past which a path-anchored one is listed only while no error is among those
+/// past it (our own design): each states its path, and the first ones say what is wrong.
+const MAX_LISTED_ISSUES: usize = 10_000;
+
 /// Append a path-anchored issue to `issues` — the one construction site every
 /// walker in this module tree uses, so message + path shaping is identical
 /// across the phase-1, specialisation, reference-model and flat-form walks.
@@ -80,6 +84,12 @@ pub(super) fn push_issue(
     msg: impl Into<String>,
     path: &str,
 ) {
+    let mut past = issues.iter().skip(MAX_LISTED_ISSUES);
+    if issues.len() >= MAX_LISTED_ISSUES
+        && (code.severity() == Severity::Warning || past.any(|i| i.severity == Severity::Error))
+    {
+        return;
+    }
     issues.push(ValidationIssue::new(code, msg).at_path(path.to_owned()));
 }
 

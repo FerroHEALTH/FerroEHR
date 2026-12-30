@@ -11,6 +11,7 @@ use openehr_am::v2_4::aom2::constraint_model::c_object::CObject;
 
 use super::anchor_matches;
 use crate::aom::access::object_node_id;
+use crate::copies::{Copies, TooManyCopies};
 use crate::paths::{PathSegment, parse_path};
 
 /// Navigate `root` to the object node addressed by `path`, expanding any proxy
@@ -19,23 +20,30 @@ use crate::paths::{PathSegment, parse_path};
 /// proxy overridden through its path is expanded inline). Returns a mutable
 /// reference to the target complex object, or `None` if the path does not
 /// resolve.
+///
+/// # Errors
+/// [`TooManyCopies`] when the copies go over what `copies` has left.
 pub(super) fn resolve_object_mut<'a>(
     root: &'a mut CComplexObject,
     path: &str,
-) -> Option<&'a mut CComplexObjectData> {
+    copies: &mut Copies,
+) -> Result<Option<&'a mut CComplexObjectData>, TooManyCopies> {
     // Resolve a fresh snapshot of proxy targets before mutating (proxy expansion
     // reads the current tree).
     let snapshot = root.clone();
     match root {
-        CComplexObject::CComplexObject(d) => resolve_data_mut(d, &snapshot, path),
+        CComplexObject::CComplexObject(d) => resolve_data_mut(d, &snapshot, path, copies),
         // The flattener only navigates plain complex objects.
-        CComplexObject::CArchetypeRoot(_) => None,
+        CComplexObject::CArchetypeRoot(_) => Ok(None),
     }
 }
 
 /// Navigate from `start` to the object node addressed by `path`, expanding any
 /// proxy on the way against `snapshot` (the tree `start` belongs to, read
 /// before mutation), as [`resolve_object_mut`] does from the root.
+///
+/// # Errors
+/// [`TooManyCopies`] when the copies go over what `copies` has left.
 #[expect(
     clippy::indexing_slicing,
     reason = "`attr_pos` is an `Iterator::position` over `current.attributes` and `child_pos` a `pick_child_pos` result over that attribute's `children`, so both are in bounds by construction; a `get_mut` rewrite would split the reborrow chain this `&mut` navigation loop depends on"
@@ -44,29 +52,41 @@ pub(super) fn resolve_data_mut<'a>(
     start: &'a mut CComplexObjectData,
     snapshot: &CComplexObject,
     path: &str,
-) -> Option<&'a mut CComplexObjectData> {
+    copies: &mut Copies,
+) -> Result<Option<&'a mut CComplexObjectData>, TooManyCopies> {
     let segments = parse_path(path);
     let mut current = start;
     for seg in &segments {
-        let attr_pos = current
-            .attributes
+        let Some(attributes) = current.attributes.as_mut() else {
+            return Ok(None);
+        };
+        let Some(attr_pos) = attributes
             .iter()
-            .flatten()
-            .position(|a| a.rm_attribute_name == seg.attribute)?;
-        let attributes = current.attributes.as_mut()?;
-        let child_pos = pick_child_pos(&attributes[attr_pos], seg)?;
+            .position(|a| a.rm_attribute_name == seg.attribute)
+        else {
+            return Ok(None);
+        };
+        let Some(child_pos) = pick_child_pos(&attributes[attr_pos], seg) else {
+            return Ok(None);
+        };
         // Proxy expansion: if the picked child is a proxy, replace it inline
         // with a copy of its target structure resolved in the snapshot.
-        let children = attributes[attr_pos].children.as_mut()?;
+        let Some(children) = attributes[attr_pos].children.as_mut() else {
+            return Ok(None);
+        };
         if let CObject::CComplexObjectProxy(proxy) = &children[child_pos] {
-            children[child_pos] = expand_proxy(snapshot, proxy)?;
+            let Some(copy) = expand_proxy(snapshot, proxy) else {
+                return Ok(None);
+            };
+            copies.count(&copy)?;
+            children[child_pos] = copy;
         }
         current = match &mut children[child_pos] {
             CObject::CComplexObject(CComplexObject::CComplexObject(d)) => d,
-            _ => return None,
+            _ => return Ok(None),
         };
     }
-    Some(current)
+    Ok(Some(current))
 }
 
 /// Expand a proxy node to an inline `C_COMPLEX_OBJECT` copy of its target

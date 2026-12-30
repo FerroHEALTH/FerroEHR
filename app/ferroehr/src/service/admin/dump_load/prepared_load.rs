@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use super::{
     ARCHIVE_VERSION_FLOOR, ArchiveProgress, ArchiveReader, Declared, MANIFEST_ENTRY, Manifest,
-    archive_refusal, one_at_a_time, unknown_format,
+    one_at_a_time, unknown_format, unread_entry,
 };
 use crate::error::ServiceError;
 use crate::service::FerroEhrService;
@@ -119,7 +119,7 @@ impl FerroEhrService {
             ArchiveReader::Zip { path, .. } | ArchiveReader::SevenZip { path, .. } => path.clone(),
         })?;
         let manifest_bytes = archive.read(MANIFEST_ENTRY)?;
-        let unread = |e| archive_refusal(&dir, MANIFEST_ENTRY, e);
+        let unread = |e| unread_entry(&dir, MANIFEST_ENTRY, e);
         // The version first: an older manifest lacks members the present one has.
         let Declared { archive_version } =
             serde_json::from_slice(&manifest_bytes).map_err(unread)?;

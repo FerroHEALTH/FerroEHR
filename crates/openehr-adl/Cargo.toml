@@ -15,6 +15,7 @@ include = ["src/**", "README.md", "LICENSE", "LICENSE-APACHE", "LICENSE-MIT"]
 [dependencies]
 thiserror.workspace = true   # typed SyntaxError
 regex.workspace = true       # compile-check cADL C_STRING / slot archetype-id regexes (SCSRE; master04.5)
+serde.workspace = true       # the bound of what the copy limit counts
 serde_json.workspace = true  # default_value payloads (C_DEFINED_OBJECT.default_value: serde_json::Value)
 openehr-base = { path = "../openehr-base", version = "0.20.0" }   # VersionStatus for the parsed HRID
 openehr-am = { path = "../openehr-am", version = "0.20.0" }       # v2_4 ArchetypeHrid (the identification target type)

@@ -17,6 +17,59 @@ use crate::common::{etag_uid, ips_opt_xml, send};
 const BASE: &str = "/ferroehr/rest/openehr/v1";
 const FLAT_MIME: &str = "application/openehr.wt.flat+json";
 const STRUCTURED_MIME: &str = "application/openehr.wt.structured+json";
+/// A high index asks for every place below it, so a document that asks for more than the
+/// server makes is a `400` in each form. No openEHR specification sets a limit.
+#[tokio::test]
+async fn high_indexes_over_the_limit_are_400() {
+    let (_pg, app, ehr) = app_with_ehr().await;
+    let flat = |places: usize| -> Value {
+        let keys = (0..places).map(|n| (format!("r/a{n}:65535"), json!("synthetic")));
+        Value::Object(keys.collect())
+    };
+    let below = (0..4).map(|n| (format!("a{n}:65535"), json!(["synthetic"])));
+    let structured = json!({ "r": Value::Object(below.collect()) });
+    let coded = |code: &str, value: &str| {
+        json!({
+            "_type": "DV_CODED_TEXT",
+            "value": value,
+            "defining_code": {
+                "_type": "CODE_PHRASE",
+                "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" },
+                "code_string": code,
+            },
+        })
+    };
+    let audit = json!({
+        "change_type": coded("249", "creation"),
+        "committer": { "_type": "PARTY_IDENTIFIED", "name": "A Tester" },
+    });
+    // Each version is within the limit, and both together are not.
+    let version = json!({
+        "commit_audit": &audit,
+        "lifecycle_state": coded("532", "complete"),
+        "data": flat(2),
+    });
+    let contribution = json!({
+        "_type": "CONTRIBUTION",
+        "versions": [&version, &version],
+        "audit": &audit,
+    });
+    for (path, mime, body) in [
+        ("composition", FLAT_MIME, flat(4)),
+        ("composition", STRUCTURED_MIME, structured),
+        ("contribution", FLAT_MIME, contribution),
+    ] {
+        let req = common::req("POST", format!("{BASE}/ehr/{ehr}/{path}"))
+            .header(header::CONTENT_TYPE, mime)
+            .header(TEMPLATE_ID_HEADER, TEMPLATE_ID)
+            .body(body.to_string())
+            .build();
+        let (status, _h, body) = send(&app, req).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{path} {mime}: {body}");
+        assert!(!body.contains("synthetic"), "{body}");
+    }
+}
+
 /// The IPS template id, supplied through the `openehr-template-id` request
 /// header on a simplified commit (`Requests_and_responses` §openehr-template-id —
 /// the header, not a query parameter, is the mechanism).
@@ -193,6 +246,28 @@ async fn post_flat_without_template_id_is_400() {
         .build();
     let (status, _h, body) = send(&app, req).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+}
+
+/// A key of more segments than the server reads is a `400`, and is read once its template is known. No openEHR specification sets a limit.
+#[tokio::test]
+async fn a_key_over_the_limit_is_400() {
+    use openehr_sdt::flat::path::MAX_SEGMENTS;
+    let (_pg, app, ehr) = app_with_ehr().await;
+    let key = vec!["a"; MAX_SEGMENTS + 1].join("/");
+    let body = json!({ key: "synthetic" }).to_string();
+    for (template, expected) in [
+        (TEMPLATE_ID, StatusCode::BAD_REQUEST),
+        ("no such template", StatusCode::UNPROCESSABLE_ENTITY),
+    ] {
+        let req = common::req("POST", format!("{BASE}/ehr/{ehr}/composition"))
+            .header(header::CONTENT_TYPE, FLAT_MIME)
+            .header(TEMPLATE_ID_HEADER, template)
+            .body(body.clone())
+            .build();
+        let (status, _h, body) = send(&app, req).await;
+        assert_eq!(status, expected, "{template}: {body}");
+        assert!(!body.contains("synthetic"), "{body}");
+    }
 }
 
 /// A `|raw` value without `_type` cannot be read as an RM object (master04

@@ -438,7 +438,8 @@ fn note_cache_event(event: &'static str) {
 ///
 /// [`ServiceError::BadRequest`] (`400`) naming the root for a template rooted
 /// at neither a COMPOSITION nor a party class, or naming the class of a party
-/// template that constrains no identity; [`ServiceError::Internal`] (`500`)
+/// template that constrains no identity; [`ServiceError::Unprocessable`] (`422`)
+/// for an example over the server's limit; [`ServiceError::Internal`] (`500`)
 /// when the generated document does not build.
 pub(super) fn example_or_refusal(
     wt: &WebTemplate,
@@ -450,6 +451,9 @@ pub(super) fn example_or_refusal(
             e @ (openehr_sdt::flat::error::FlatError::NoExampleForRoot { .. }
             | openehr_sdt::flat::error::FlatError::NoExampleIdentity { .. }),
         ) => Err(ServiceError::bad_request(e.to_string(), e)),
+        Err(e @ openehr_sdt::flat::error::FlatError::ExampleTooLarge { .. }) => Err(
+            ServiceError::content_invalid(Violation::new(e.to_string()).with_source(e)),
+        ),
         Err(e) => Err(ServiceError::internal("generate the template example", e)),
     }
 }

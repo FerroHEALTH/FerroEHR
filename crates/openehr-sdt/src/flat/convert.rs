@@ -21,8 +21,9 @@ use serde_json::{Map, Value};
 use crate::flat::build::{self, BuildOptions};
 use crate::flat::error::FlatError;
 use crate::flat::flatten;
-use crate::flat::sim::flat;
-use crate::flat::sim::structured;
+use crate::flat::room::{MAX_ANSWER_BYTES, Room};
+use crate::flat::sim::flat::{self, FlatText};
+use crate::flat::sim::structured::{self, StructuredText};
 use crate::flat::typed;
 use crate::flat::webtemplate::model::WebTemplate;
 
@@ -191,10 +192,7 @@ fn require_input_valid(
         };
         return Err(FlatError::MissingContext(field));
     }
-    if let Some((path, code)) = crate::flat::validation::unresolvable_coded_leaves(tree, wt)
-        .into_iter()
-        .next()
-    {
+    if let Some((path, code)) = crate::flat::validation::unresolvable_coded_leaf(tree, wt) {
         return Err(FlatError::CodeNotInValueSet { path, code });
     }
     Ok(())
@@ -203,35 +201,41 @@ fn require_input_valid(
 /// Canonical-JSON COMPOSITION → FLAT document.
 ///
 /// # Errors
-/// [`FlatError::Conversion`] when `composition` is not a JSON object, and
-/// [`FlatError::ContentWithoutPath`] for content no path of `wt` reaches.
+/// [`FlatError::Conversion`] when `composition` is not a JSON object,
+/// [`FlatError::ContentWithoutPath`] for content no path of `wt` reaches, and
+/// [`FlatError::TooLarge`] for a text past [`MAX_ANSWER_BYTES`].
 pub fn composition_to_flat(
     composition: &Value,
     wt: &WebTemplate,
 ) -> Result<Map<String, Value>, FlatError> {
-    let tree = flatten::flatten_composition(composition, wt)?;
+    let room = Room::of(MAX_ANSWER_BYTES);
+    let tree = flatten::flatten_composition(composition, wt, &room)?;
+    room.json(&FlatText(&tree))?;
     Ok(flat::emit_flat(&tree))
 }
 
-/// Typed COMPOSITION → FLAT JSON text, the bytes `serde_json::to_string`
-/// writes for [`rm_to_flat`].
+/// Typed COMPOSITION → FLAT JSON text, the text of [`rm_to_flat`].
 ///
 /// # Errors
 /// [`FlatError::ContentWithoutPath`] for content no path of `wt` reaches, and
-/// [`FlatError::Serialize`], which a FLAT datum never raises.
+/// [`FlatError::TooLarge`] for a text past [`MAX_ANSWER_BYTES`].
 pub fn rm_to_flat_text(composition: &Composition, wt: &WebTemplate) -> Result<String, FlatError> {
-    Ok(flat::write_flat(&flatten::flatten_typed(composition, wt)?)?)
+    let room = Room::of(MAX_ANSWER_BYTES);
+    room.json(&FlatText(&flatten::flatten_typed(composition, wt, &room)?))
 }
 
 /// Typed COMPOSITION → FLAT document, read with no canonical-JSON value.
 ///
 /// # Errors
-/// [`FlatError::ContentWithoutPath`] for content no path of `wt` reaches.
+/// As [`rm_to_flat_text`].
 pub fn rm_to_flat(
     composition: &Composition,
     wt: &WebTemplate,
 ) -> Result<Map<String, Value>, FlatError> {
-    Ok(flat::emit_flat(&flatten::flatten_typed(composition, wt)?))
+    let room = Room::of(MAX_ANSWER_BYTES);
+    let tree = flatten::flatten_typed(composition, wt, &room)?;
+    room.json(&FlatText(&tree))?;
+    Ok(flat::emit_flat(&tree))
 }
 
 /// STRUCTURED document → canonical-JSON COMPOSITION.
@@ -290,13 +294,14 @@ pub fn submitted_rm_from_structured(
 /// Canonical-JSON COMPOSITION → STRUCTURED document.
 ///
 /// # Errors
-/// [`FlatError::Conversion`] when `composition` is not a JSON object, and
-/// [`FlatError::ContentWithoutPath`] for content no path of `wt` reaches.
+/// As [`composition_to_flat`].
 pub fn composition_to_structured(
     composition: &Value,
     wt: &WebTemplate,
 ) -> Result<Value, FlatError> {
-    let tree = flatten::flatten_composition(composition, wt)?;
+    let room = Room::of(MAX_ANSWER_BYTES);
+    let tree = flatten::flatten_composition(composition, wt, &room)?;
+    room.json(&StructuredText(&tree))?;
     Ok(structured::emit_structured(&tree))
 }
 
@@ -304,28 +309,28 @@ pub fn composition_to_structured(
 /// value.
 ///
 /// # Errors
-/// [`FlatError::ContentWithoutPath`] for content no path of `wt` reaches.
+/// As [`rm_to_flat_text`].
 pub fn rm_to_structured(composition: &Composition, wt: &WebTemplate) -> Result<Value, FlatError> {
-    Ok(structured::emit_structured(&flatten::flatten_typed(
-        composition,
-        wt,
-    )?))
+    let room = Room::of(MAX_ANSWER_BYTES);
+    let tree = flatten::flatten_typed(composition, wt, &room)?;
+    room.json(&StructuredText(&tree))?;
+    Ok(structured::emit_structured(&tree))
 }
 
-/// Typed COMPOSITION → STRUCTURED JSON text, the bytes
-/// `serde_json::to_string` writes for [`rm_to_structured`].
+/// Typed COMPOSITION → STRUCTURED JSON text, the text of [`rm_to_structured`].
 ///
 /// # Errors
-/// [`FlatError::ContentWithoutPath`] for content no path of `wt` reaches, and
-/// [`FlatError::Serialize`], which a STRUCTURED datum never raises.
+/// As [`rm_to_flat_text`].
 pub fn rm_to_structured_text(
     composition: &Composition,
     wt: &WebTemplate,
 ) -> Result<String, FlatError> {
-    Ok(structured::write_structured(&flatten::flatten_typed(
+    let room = Room::of(MAX_ANSWER_BYTES);
+    room.json(&StructuredText(&flatten::flatten_typed(
         composition,
         wt,
-    )?)?)
+        &room,
+    )?))
 }
 
 /// FLAT document of a party template → canonical-JSON party.
@@ -368,7 +373,9 @@ pub fn flat_to_structured(doc: &Map<String, Value>) -> Result<Value, FlatError> 
 ///
 /// # Errors
 /// [`FlatError::Conversion`]/[`FlatError::MalformedPath`] on an invalid
-/// document.
+/// document, [`FlatError::TooLarge`] for a result past [`MAX_ANSWER_BYTES`].
 pub fn structured_to_flat(doc: &Value) -> Result<Map<String, Value>, FlatError> {
-    Ok(flat::emit_flat(&structured::parse_structured(doc)?))
+    let tree = structured::parse_structured(doc)?;
+    Room::of(MAX_ANSWER_BYTES).json(&FlatText(&tree))?;
+    Ok(flat::emit_flat(&tree))
 }

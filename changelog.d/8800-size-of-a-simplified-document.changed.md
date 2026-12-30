@@ -1,0 +1,1 @@
+- A FLAT or STRUCTURED document holds at most 250,000 nodes, the empty places below an instance index included and the documents of one CONTRIBUTION together, and a key names at most 128 segments. A larger document is refused with `400`.
