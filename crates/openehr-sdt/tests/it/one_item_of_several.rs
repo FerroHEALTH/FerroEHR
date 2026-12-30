@@ -11,7 +11,7 @@
 use openehr_its::opt14::types::{CAttribute, CObject, CSingleAttribute};
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
 use openehr_sdt::rm_instance::ValidationKind;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::allowed_instances::{baseline, repeated, with_named_events};
 use super::renamed_nodes::{bounds, count_element, data, kinds, name_of};
@@ -40,10 +40,11 @@ fn either(second: &str) -> WebTemplate {
 /// What `wt` finds in a record whose event holds the element `name` under `id`.
 fn found(wt: &WebTemplate, name: &str, id: &str, magnitude: i64) -> Vec<ValidationKind> {
     let mut record = with_named_events(wt, &["Baseline"]);
-    if let Some(entries) = record["content"].as_array_mut() {
+    if let Some(entries) = record.pointer_mut("/content").and_then(Value::as_array_mut) {
         entries.truncate(1);
     }
-    record["content"][0]["data"]["events"][0]["data"] = json!({
+    let held = record.pointer_mut("/content/0/data/events/0/data");
+    *held.unwrap_or_else(|| panic!("the example holds an event")) = json!({
         "_type": "ITEM_SINGLE",
         "archetype_node_id": "at0003",
         "name": { "_type": "DV_TEXT", "value": "Tree" },
