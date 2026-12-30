@@ -22,10 +22,9 @@ use openehr_adl::opt::{RawOpt, create_opt};
 use openehr_adl::parse::Dialect;
 use openehr_sdt::flat::error::FlatError;
 use openehr_sdt::flat::example::{DetailLevel, example_composition};
+use openehr_sdt::flat::room::MAX_TEMPLATE_BYTES;
 use openehr_sdt::flat::webtemplate::builder::build_web_template_within;
-use openehr_sdt::flat::webtemplate::builder_v2_4::{
-    build_web_template_v2_4, build_web_template_v2_4_within,
-};
+use openehr_sdt::flat::webtemplate::builder_v2_4::build_web_template_v2_4;
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
 
 use super::common::{opt_dirs, opt_files};
@@ -69,7 +68,7 @@ fn operational(content: &str, text: &str) -> RawOpt {
 
 /// The least limit of the Web Template of `opt`.
 fn least_v2_4(opt: &RawOpt) -> usize {
-    least(|limit| build_web_template_v2_4_within(&opt.template, &opt.prohibited_attributes, limit))
+    least(|limit| build_web_template_v2_4(&opt.template, &opt.prohibited_attributes, limit))
 }
 
 /// A Web Template of many small nodes states more memory than its JSON text is long, and
@@ -77,8 +76,12 @@ fn least_v2_4(opt: &RawOpt) -> usize {
 #[test]
 fn many_small_nodes_weigh_more_than_their_json() {
     let opt = operational(&named_section("n", 1_000), "Root");
-    let wt = build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
-        .expect("the web template builds");
+    let wt = build_web_template_v2_4(
+        &opt.template,
+        &opt.prohibited_attributes,
+        MAX_TEMPLATE_BYTES,
+    )
+    .expect("the web template builds");
     let json = serde_json::to_string(&wt).expect("the web template is written");
     assert!(
         wt.memory_bytes > 2 * json.len(),
@@ -242,7 +245,7 @@ fn a_template_in_thirty_languages_leaves_three_quarters_free() {
     let archetype = parse_artefact(&source, Dialect::Adl2).expect("the archetype parses");
     let repo = ArchetypeRepository::default().with_max_copied_bytes(COPIES_QUARTER);
     let opt = create_opt(&archetype, &repo).expect("the operational template builds");
-    let wt = build_web_template_v2_4_within(
+    let wt = build_web_template_v2_4(
         &opt.template,
         &opt.prohibited_attributes,
         WEB_TEMPLATE_QUARTER,
@@ -281,8 +284,12 @@ fn the_deepest_template_is_served_on_the_stack_of_a_server_thread() {
         content.push_str("EVALUATION[id9000] ");
         content.push_str(&"} } ".repeat(levels));
         let opt = operational(&content, "Root");
-        build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
-            .expect("the web template builds")
+        build_web_template_v2_4(
+            &opt.template,
+            &opt.prohibited_attributes,
+            MAX_TEMPLATE_BYTES,
+        )
+        .expect("the web template builds")
     });
     on_a_stack(16, move || {
         let text = serde_json::to_string(&wt).expect("the web template is written");
@@ -309,7 +316,7 @@ fn a_refused_web_template_holds_a_bounded_amount() {
     let opt = operational(&named_section(&"n".repeat(20_000), 1_000), "Root");
     let before = peak_kib();
     let limit = 8 * 1024 * 1024;
-    let refused = build_web_template_v2_4_within(&opt.template, &opt.prohibited_attributes, limit);
+    let refused = build_web_template_v2_4(&opt.template, &opt.prohibited_attributes, limit);
     assert!(matches!(refused, Err(FlatError::TooLarge { .. })));
     if let (Some(before), Some(after)) = (before, peak_kib()) {
         assert!(after - before < 64 * 1024, "{} KiB more", after - before);

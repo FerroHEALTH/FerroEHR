@@ -68,7 +68,7 @@ use super::model::{
 };
 use super::path_v2_4::{Prohibited, build_path, name_constraint, object_path};
 use super::shape;
-use crate::flat::room::{MAX_TEMPLATE_BYTES, Room};
+use crate::flat::room::Room;
 use crate::flat::validation::is_locatable;
 
 /// Build a [`WebTemplate`] from a parsed `v2_4` operational template (OPT2).
@@ -76,24 +76,14 @@ use crate::flat::validation::is_locatable;
 /// `version` is the format version string; `semVer` carries the OPT2 release
 /// version. `prohibited_attributes` names the attributes the OPT removed for
 /// `existence matches {0}`, so a COMPOSITION that deletes `context` gets no
-/// `/context` node.
+/// `/context` node. `max_bytes` is the most the Web Template takes; a server gives
+/// [`MAX_TEMPLATE_BYTES`](crate::flat::room::MAX_TEMPLATE_BYTES).
 ///
 /// # Errors
 /// [`crate::flat::error::FlatError::InvalidTemplate`] if the template lacks an
 /// archetype id, [`crate::flat::error::FlatError::TooLarge`] if its Web Template
-/// takes more than 128 MiB with its paths, ids and texts.
+/// takes more than `max_bytes` with its paths, ids and texts.
 pub fn build_web_template_v2_4(
-    opt: &OperationalTemplate,
-    prohibited_attributes: &[String],
-) -> Result<WebTemplate, crate::flat::error::FlatError> {
-    build_web_template_v2_4_within(opt, prohibited_attributes, MAX_TEMPLATE_BYTES)
-}
-
-/// [`build_web_template_v2_4`] with a limit of `max_bytes`.
-///
-/// # Errors
-/// As [`build_web_template_v2_4`].
-pub fn build_web_template_v2_4_within(
     opt: &OperationalTemplate,
     prohibited_attributes: &[String],
     max_bytes: usize,

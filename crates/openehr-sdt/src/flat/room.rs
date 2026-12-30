@@ -16,7 +16,7 @@ use crate::flat::webtemplate::model::{WebTemplateCodedValue, WebTemplateInput, W
 
 /// The most bytes the paths, ids and repeated texts of one Web Template take, its nodes
 /// included.
-pub(crate) const MAX_TEMPLATE_BYTES: usize = 128 * 1024 * 1024;
+pub const MAX_TEMPLATE_BYTES: usize = 128 * 1024 * 1024;
 
 /// The most bytes one answer in a Simplified Format takes, the names in the tree it is
 /// written from included.

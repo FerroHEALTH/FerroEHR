@@ -29,6 +29,7 @@ use openehr_sdt::flat::error::FlatError;
 use openehr_sdt::flat::example::{
     DetailLevel, ExampleType, example_composition, example_root_instance,
 };
+use openehr_sdt::flat::room::MAX_TEMPLATE_BYTES;
 use openehr_sdt::flat::validation::validate_archetype_conformance;
 use openehr_sdt::flat::webtemplate::builder_v2_4::build_web_template_v2_4;
 use openehr_sdt::flat::webtemplate::constraint::{SlotAssertion, SlotDefect};
@@ -78,8 +79,12 @@ fn corpus_repo() -> ArchetypeRepository {
 fn web_template(rel: &str) -> WebTemplate {
     let archetype = parse_artefact(&read(rel), Dialect::Adl2).expect("parse ADL2");
     let opt = create_opt(&archetype, &corpus_repo()).expect("create_opt");
-    build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
-        .expect("build v2_4 web template")
+    build_web_template_v2_4(
+        &opt.template,
+        &opt.prohibited_attributes,
+        MAX_TEMPLATE_BYTES,
+    )
+    .expect("build v2_4 web template")
 }
 
 fn rm_types(node: &WebTemplateNode) -> Vec<String> {
@@ -543,8 +548,12 @@ fn v2_4_template_filler_subtree_reaches_the_web_template() {
     repo.insert(parse_artefact(FILLER_PARENT, Dialect::Adl2).expect("parse the template's parent"));
     let template = parse_artefact(FILLER_TEMPLATE, Dialect::Adl2).expect("parse template");
     let opt = create_opt(&template, &repo).expect("create_opt inlines the filler");
-    let wt = build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
-        .expect("build v2_4 web template");
+    let wt = build_web_template_v2_4(
+        &opt.template,
+        &opt.prohibited_attributes,
+        MAX_TEMPLATE_BYTES,
+    )
+    .expect("build v2_4 web template");
 
     let mut observations = Vec::new();
     collect_typed(&wt.tree, "OBSERVATION", &mut observations);
@@ -617,8 +626,12 @@ fn v2_4_slot_patterns_come_from_the_assertion_tree() {
     // and only a serialisation of the tree, so a probe reading the tree is
     // unaffected while a string scan goes blind.
     strip_string_expressions(&mut opt.template.definition);
-    let wt = build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
-        .expect("build v2_4 web template");
+    let wt = build_web_template_v2_4(
+        &opt.template,
+        &opt.prohibited_attributes,
+        MAX_TEMPLATE_BYTES,
+    )
+    .expect("build v2_4 web template");
 
     let includes: Vec<SlotAssertion> = wt
         .tree
@@ -692,8 +705,12 @@ fn literal_slot_opt() -> openehr_adl::opt::RawOpt {
 #[test]
 fn v2_4_literal_id_slot_assertions_match_exactly() {
     let opt = literal_slot_opt();
-    let wt = build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
-        .expect("build v2_4 web template");
+    let wt = build_web_template_v2_4(
+        &opt.template,
+        &opt.prohibited_attributes,
+        MAX_TEMPLATE_BYTES,
+    )
+    .expect("build v2_4 web template");
     let slots: Vec<_> = wt
         .tree
         .closed_attributes
@@ -720,8 +737,12 @@ fn v2_4_literal_id_slot_assertions_match_exactly() {
 fn v2_4_a_slot_assertion_of_another_form_fails_closed() {
     let mut opt = literal_slot_opt();
     rewrite_slot_operators(&mut opt.template.definition);
-    let refused = build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
-        .expect_err("an assertion that is no `matches` refuses the template");
+    let refused = build_web_template_v2_4(
+        &opt.template,
+        &opt.prohibited_attributes,
+        MAX_TEMPLATE_BYTES,
+    )
+    .expect_err("an assertion that is no `matches` refuses the template");
     let FlatError::UnevaluableSlot { defect, .. } = refused else {
         panic!("the refusal is an unevaluable slot, got {refused:?}");
     };
@@ -949,8 +970,12 @@ fn a_node_under_a_template_overlay_carries_the_parent_archetype_id() {
     );
     let template = parse_artefact(OVERLAY_TEMPLATE, Dialect::Adl2).expect("the template parses");
     let opt = create_opt(&template, &repo).expect("the operational template builds");
-    let wt = build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
-        .expect("the web template builds");
+    let wt = build_web_template_v2_4(
+        &opt.template,
+        &opt.prohibited_attributes,
+        MAX_TEMPLATE_BYTES,
+    )
+    .expect("the web template builds");
     let mut sections = Vec::new();
     collect_typed(&wt.tree, "SECTION", &mut sections);
     let [section] = sections.as_slice() else {
@@ -1115,8 +1140,12 @@ fn an_adl14_qualified_term_constraint_reads_as_its_codes() {
     let template =
         parse_artefact(ADL14_CODED_TEMPLATE, Dialect::Adl2).expect("the template parses");
     let opt = create_opt(&template, &repo).expect("the operational template builds");
-    let wt = build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
-        .expect("the web template builds");
+    let wt = build_web_template_v2_4(
+        &opt.template,
+        &opt.prohibited_attributes,
+        MAX_TEMPLATE_BYTES,
+    )
+    .expect("the web template builds");
 
     let category = find(&wt.tree, "category").expect("a category node");
     let input = category.inputs.first().expect("a code input");
@@ -1155,8 +1184,12 @@ fn an_adl14_ordinal_reads_as_its_symbols() {
     let template =
         parse_artefact(ADL14_CODED_TEMPLATE, Dialect::Adl2).expect("the template parses");
     let opt = create_opt(&template, &repo).expect("the operational template builds");
-    let wt = build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
-        .expect("the web template builds");
+    let wt = build_web_template_v2_4(
+        &opt.template,
+        &opt.prohibited_attributes,
+        MAX_TEMPLATE_BYTES,
+    )
+    .expect("the web template builds");
     let severity = find(&wt.tree, "severity").expect("a severity node");
     let input = severity.inputs.first().expect("an ordinal input");
     let symbols: Vec<(&str, Option<&str>, Option<i32>)> = input

@@ -18,6 +18,7 @@ use openehr_am::v2_4::aom2::archetype::operational_template::OperationalTemplate
 use openehr_its::json::from_canonical_slice;
 use openehr_its::rest::client::{ClientError, Request, path_segment};
 use openehr_its::rest::generated::definition::TemplateIdentifier;
+use openehr_sdt::flat::room::MAX_TEMPLATE_BYTES;
 use openehr_sdt::flat::webtemplate::builder_v2_4::build_web_template_v2_4;
 use serde::Deserialize;
 
@@ -209,8 +210,10 @@ impl Cdr {
         let opt: OperationalTemplate =
             from_canonical_slice(answer.body()).map_err(|_no_template| CdrError::Shape)?;
         // The attributes a template prohibits are not in its JSON; they bear on no value the viewer reads here.
-        build_web_template_v2_4(&opt, &[]).map_err(|source| CdrError::Template {
-            source: TemplateError::WebTemplate(source),
+        build_web_template_v2_4(&opt, &[], MAX_TEMPLATE_BYTES).map_err(|source| {
+            CdrError::Template {
+                source: TemplateError::WebTemplate(source),
+            }
         })
     }
 

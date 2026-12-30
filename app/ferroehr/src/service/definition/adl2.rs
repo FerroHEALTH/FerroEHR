@@ -25,6 +25,7 @@ use openehr_adl::validate::{validate_source, validate_source_integrity};
 use openehr_am::v2_4::aom2::archetype::archetype::Archetype;
 use openehr_base::validate::InvariantViolation;
 use openehr_sdt::flat::example::{DetailLevel, Example, ExampleType};
+use openehr_sdt::flat::room::MAX_TEMPLATE_BYTES;
 use openehr_sdt::flat::webtemplate::builder_v2_4::build_web_template_v2_4;
 
 use crate::db::acquire::{acquire, awaiting};
@@ -361,14 +362,13 @@ impl FerroEhrService {
     }
 
     /// The [`WebTemplate`] of the stored ADL2 template `template_id` resolves to, for the
-    /// example endpoint: [`web_template_adl2_cached`](Self::web_template_adl2_cached), with
-    /// an unknown template answered as a missing resource.
+    /// example endpoint: as a commit reads it, with an unknown template answered as a
+    /// missing resource.
     ///
     /// # Errors
     ///
     /// - [`ServiceError::NotFound`] (`404`) — no stored template matches.
-    /// - Every other error of
-    ///   [`web_template_adl2_cached`](Self::web_template_adl2_cached).
+    /// - Every other error the read of a stored template gives.
     pub async fn web_template_adl2(
         &self,
         template_id: &str,
@@ -425,9 +425,13 @@ impl FerroEhrService {
         let source = self.adl2_get(&hrid).await?;
         let id = template_id.to_owned();
         let built = self.adl2_compiled(&source, move |opt| {
-            build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
-                .map(Box::new)
-                .map_err(|e| not_built(&id, e))
+            build_web_template_v2_4(
+                &opt.template,
+                &opt.prohibited_attributes,
+                MAX_TEMPLATE_BYTES,
+            )
+            .map(Box::new)
+            .map_err(|e| not_built(&id, e))
         });
         let built = Box::pin(built).await?;
         generation

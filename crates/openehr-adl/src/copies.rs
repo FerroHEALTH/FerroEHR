@@ -5,7 +5,7 @@
 //!
 //! A `use_node` reference, a `use_archetype` filler and a second redefinition of one node
 //! each stand for a copy (`AM/docs/OPT2/master03-opt_raw.adoc` §Flattening;
-//! `AM/docs/ADL2/master09.05-specialisation_cadl_objects.adoc`). A copy can hold what is
+//! `AM/docs/ADL2/master09.05-spec_object_redef.adoc`). A copy can hold what is
 //! copied again, so the result has no measure in the size of its sources. The
 //! specifications set no limit: this one is our own design.
 

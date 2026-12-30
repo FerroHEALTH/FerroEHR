@@ -15,6 +15,7 @@ use openehr_adl::parse::Dialect;
 use openehr_its::json::from_canonical_value;
 use openehr_its::opt14::types::{ArchetypeSlot, CAttribute, CObject, CSingleAttribute};
 use openehr_rm::v1_2::data_structures::item_structure::item_single::ItemSingle;
+use openehr_sdt::flat::room::MAX_TEMPLATE_BYTES;
 use openehr_sdt::flat::webtemplate::builder_v2_4::build_web_template_v2_4;
 use openehr_sdt::flat::webtemplate::model::WebTemplate;
 use openehr_sdt::rm_instance::ValidationKind;
@@ -240,8 +241,12 @@ fn adl2(source: &str) -> WebTemplate {
     let source = parse_artefact(source, Dialect::Adl2).unwrap_or_else(|e| panic!("parse: {e:?}"));
     let opt = create_opt(&source, &ArchetypeRepository::default())
         .unwrap_or_else(|e| panic!("the operational template: {e}"));
-    build_web_template_v2_4(&opt.template, &opt.prohibited_attributes)
-        .unwrap_or_else(|e| panic!("the Web Template: {e}"))
+    build_web_template_v2_4(
+        &opt.template,
+        &opt.prohibited_attributes,
+        MAX_TEMPLATE_BYTES,
+    )
+    .unwrap_or_else(|e| panic!("the Web Template: {e}"))
 }
 
 /// A record of [`ADL2`] whose `ITEM_SINGLE` holds an element under `id`, or nothing.

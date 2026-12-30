@@ -437,7 +437,7 @@ fn is_structured(log_destination: &str) -> bool {
 
 /// Reads which domains' `PostgreSQL` logs the values of a refused key.
 ///
-/// A session of [`options`] sets `log_error_verbosity` to `terse` where its
+/// Each session of the pool sets `log_error_verbosity` to `terse` where its
 /// login may. Where it may not, the server's own configuration decides, and any
 /// other value writes the DETAIL of a refused key into `PostgreSQL`'s log
 /// (<https://www.postgresql.org/docs/18/runtime-config-logging.html#GUC-LOG-ERROR-VERBOSITY>).

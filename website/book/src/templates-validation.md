@@ -150,8 +150,8 @@ A template has a largest size once it is compiled, whatever the size of its sour
 | Empty SECTIONs in the generated example | 1,000 | **422** |
 | The FLAT or STRUCTURED form of a stored composition, or of all the compositions of one CONTRIBUTION together | 64 MiB | **406**; canonical JSON and XML have no such limit and still serve it |
 
-By our estimate a composition with names of a usual length reaches the last limit at 30 MB or
-more of canonical JSON. Read one that is refused as canonical JSON or XML.
+By our estimate a composition with names of a usual length reaches the last limit where its
+canonical JSON takes about half as much, or more. Read one that is refused as canonical JSON or XML.
 
 A refusal names the limit it met. A source of kind `operational_template` holds its
 copies already, so only the last three rows apply to it.

@@ -14,6 +14,7 @@ use openehr_am::v2_4::aom2::archetype::archetype::Archetype;
 use openehr_am::v2_4::aom2::archetype::authored_archetype::AuthoredArchetype;
 use openehr_base::validate::InvariantViolation;
 use openehr_sdt::flat::error::FlatError;
+use openehr_sdt::flat::room::MAX_TEMPLATE_BYTES;
 use openehr_sdt::flat::webtemplate::builder_v2_4::build_web_template_v2_4;
 
 use tokio::sync::Semaphore;
@@ -49,7 +50,11 @@ pub(super) fn within_limits(
         Err(e @ OptError::TooManyCopies(_)) => return Err(not_compiled(e)),
         Err(_) => return Ok(()),
     };
-    match build_web_template_v2_4(&opt.template, &opt.prohibited_attributes) {
+    match build_web_template_v2_4(
+        &opt.template,
+        &opt.prohibited_attributes,
+        MAX_TEMPLATE_BYTES,
+    ) {
         Err(e @ FlatError::TooLarge { .. }) => {
             Err(not_built(&summarize(archetype).archetype_id, e))
         }
