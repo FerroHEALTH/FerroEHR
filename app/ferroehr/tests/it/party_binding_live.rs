@@ -682,7 +682,7 @@ async fn a_stamp_written_beside_the_migration_does_not_stay() {
 
     let mut conn = acquire(&pool).await.expect("a connection");
     let mut running = conn.begin().await.expect("a transaction");
-    sqlx::query("UPDATE party.binding_identifier SET retired_at = NULL WHERE selector = 'key'")
+    sqlx::query("UPDATE party.binding_identifier SET value = value WHERE selector = 'key'")
         .execute(&mut *running)
         .await
         .expect("the identifier is written");
