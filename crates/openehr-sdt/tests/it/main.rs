@@ -34,6 +34,7 @@ mod flat_context_and_flags;
 mod form_fields;
 mod format_parity;
 mod generic_entry;
+mod internal_reference;
 mod list_families;
 mod mandatory_nodes;
 mod master05_tables;
