@@ -405,10 +405,11 @@ pub(crate) const TEMPERATURE_ELEMENT: &str = "/content[openEHR-EHR-OBSERVATION.b
 pub(crate) fn not_allowed(paths: &[&str]) -> ResponseTemplate {
     let errors: Vec<_> = paths
         .iter()
-        .map(|path| serde_json::json!({ "path": path, "detail": "not allowed there" }))
+        .map(|path| format!(r#"{{"path":"{path}","detail":"not allowed there"}}"#))
         .collect();
-    let problem = serde_json::json!({ "type": "about:blank", "status": 422, "errors": errors });
-    ResponseTemplate::new(422).set_body_raw(problem.to_string(), "application/problem+json")
+    let errors = errors.join(",");
+    let problem = format!(r#"{{"type":"about:blank","status":422,"errors":[{errors}]}}"#);
+    ResponseTemplate::new(422).set_body_raw(problem, "application/problem+json")
 }
 
 /// The CDR names the refused nodes by their RM path: one that leads to a field
