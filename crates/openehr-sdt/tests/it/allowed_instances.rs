@@ -72,7 +72,7 @@ pub(super) fn baseline(events: &mut CMultipleAttribute) -> &mut CComplexObject {
 }
 
 /// The baseline of `events` with its name left open.
-fn unnamed_baseline(events: &mut CMultipleAttribute) {
+pub(super) fn unnamed_baseline(events: &mut CMultipleAttribute) {
     baseline(events).attributes.retain(
         |a| !matches!(a, CAttribute::CSingleAttribute(name) if name.rm_attribute_name == "name"),
     );

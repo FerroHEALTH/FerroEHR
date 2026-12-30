@@ -389,3 +389,58 @@ fn find_version(value: &Value) -> Option<String> {
         _ => None,
     }
 }
+
+/// The query of the upgrade notes ("An event that changed its name") answers
+/// the names of the events of each version, so two versions of a composition
+/// whose event was renamed between them stand beside each other.
+#[tokio::test]
+async fn the_versions_of_a_renamed_event_are_found() {
+    let (_db, app) = common::app(common::api_config(false)).await;
+    let ehr = prepared(&app).await;
+    let wt = web_template();
+    let named = |name: &str| {
+        let mut record = with_events(&wt, 1);
+        events_of(&mut record)[0]["name"] = json!({ "_type": "DV_TEXT", "value": name });
+        record
+    };
+    let (status, text) = commit(&app, &ehr, CANONICAL, &wt, &named("Follow up")).await;
+    assert_eq!(status, StatusCode::CREATED, "{text}");
+    let first: Value = serde_json::from_str(&text).expect("a COMPOSITION");
+    let uid = first["uid"]["value"].as_str().expect("a uid").to_owned();
+    let object = uid.split("::").next().expect("a container");
+    let update = req("PUT", format!("{BASE}/ehr/{ehr}/composition/{object}"))
+        .prefer_representation()
+        .if_match(format!("\"{uid}\""))
+        .header(header::CONTENT_TYPE, CANONICAL)
+        .body(named("Baseline").to_string())
+        .build();
+    let (status, _h, text) = send(&app, update).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let second: Value = serde_json::from_str(&text).expect("a COMPOSITION");
+
+    let node = events_of(&mut with_events(&wt, 1))[0]["archetype_node_id"].clone();
+    let aql = format!(
+        "SELECT e/ehr_id/value, v/uid/value, n/name/value \
+         FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c CONTAINS EVENT n \
+         WHERE c/archetype_details/template_id/value = '{}' AND n/archetype_node_id = '{}' \
+         ORDER BY v/uid/value",
+        wt.template_id,
+        node.as_str().expect("a node id"),
+    );
+    let query = req("POST", format!("{BASE}/query/aql"))
+        .json(json!({ "q": aql }).to_string())
+        .build();
+    let (status, _h, text) = send(&app, query).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let answer: Value = serde_json::from_str(&text).expect("a RESULT_SET");
+    let mut rows = answer["rows"].as_array().expect("rows").clone();
+    rows.sort_by_key(ToString::to_string);
+    assert_eq!(
+        rows,
+        [
+            json!([ehr, uid, "Follow up"]),
+            json!([ehr, second["uid"]["value"], "Baseline"]),
+        ],
+        "{text}"
+    );
+}
