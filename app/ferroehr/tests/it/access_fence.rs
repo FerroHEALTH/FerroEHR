@@ -1648,13 +1648,10 @@ async fn a_statement_of_many_rows_of_one_party_raises_its_fence_once() {
             .expect("the party's fence");
     assert_eq!(revision, 1, "one statement raises the party's fence once");
     let (small_versions, small_blocks) = fence_work(&party, 2048).await;
-    let (large_versions, large_blocks) = fence_work(&party, 32768).await;
-    assert_eq!(
-        (small_versions, large_versions),
-        (1, 1),
-        "row versions of the fence written by 2048 and by 32768 rows of one party"
-    );
+    assert_eq!(small_versions, 1, "row versions of the fence for 2048 rows");
     assert!(small_blocks > 0, "the blocks of the fence are counted");
+    let (large_versions, large_blocks) = fence_work(&party, 32768).await;
+    assert_eq!(large_versions, 1, "row versions of the fence for 32768 rows");
     assert!(
         2 * large_blocks <= 3 * 16 * small_blocks,
         "a row reads at most 1.5 times the blocks of the fence: {large_blocks} for 32768 rows \
