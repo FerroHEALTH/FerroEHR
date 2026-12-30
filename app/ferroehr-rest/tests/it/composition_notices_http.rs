@@ -17,17 +17,19 @@ use crate::composition_validation_http::{item_narrowing_composition, item_narrow
 /// The template every case commits under.
 const TEMPLATE: &str = "notices.v1";
 
+/// The bounds of what is there exactly once.
+const ONCE: &str = "<lower_included>true</lower_included><upper_included>true</upper_included>\
+                    <lower_unbounded>false</lower_unbounded><upper_unbounded>false</upper_unbounded>\
+                    <lower>1</lower><upper>1</upper>";
+
 /// The template with an element whose code is one SNOMED CT concept.
 fn template() -> String {
-    let once = "<lower_included>true</lower_included><upper_included>true</upper_included>\
-                <lower_unbounded>false</lower_unbounded><upper_unbounded>false</upper_unbounded>\
-                <lower>1</lower><upper>1</upper>";
     let value = format!(
         r#"<node_id>at0004</node_id>
-        <attributes xsi:type="C_SINGLE_ATTRIBUTE"><rm_attribute_name>value</rm_attribute_name><existence>{once}</existence>
-          <children xsi:type="C_COMPLEX_OBJECT"><rm_type_name>DV_CODED_TEXT</rm_type_name><occurrences>{once}</occurrences><node_id />
-            <attributes xsi:type="C_SINGLE_ATTRIBUTE"><rm_attribute_name>defining_code</rm_attribute_name><existence>{once}</existence>
-              <children xsi:type="C_CODE_PHRASE"><rm_type_name>CODE_PHRASE</rm_type_name><occurrences>{once}</occurrences><node_id />
+        <attributes xsi:type="C_SINGLE_ATTRIBUTE"><rm_attribute_name>value</rm_attribute_name><existence>{ONCE}</existence>
+          <children xsi:type="C_COMPLEX_OBJECT"><rm_type_name>DV_CODED_TEXT</rm_type_name><occurrences>{ONCE}</occurrences><node_id />
+            <attributes xsi:type="C_SINGLE_ATTRIBUTE"><rm_attribute_name>defining_code</rm_attribute_name><existence>{ONCE}</existence>
+              <children xsi:type="C_CODE_PHRASE"><rm_type_name>CODE_PHRASE</rm_type_name><occurrences>{ONCE}</occurrences><node_id />
                 <terminology_id><value>SNOMED-CT</value></terminology_id><code_list>44054006</code_list></children>
             </attributes>
           </children>
@@ -388,5 +390,87 @@ async fn a_code_of_a_bound_value_set_without_a_server_is_told_with_the_commit() 
             "constrained_to": [value_set],
             "reason": "no-terminology-server",
         }])
+    );
+}
+
+/// `opt` with its entry named "First", at most one, beside an open slot that
+/// takes the same archetype.
+fn named_beside_a_slot(opt: &str) -> String {
+    let entry = "<lower>0</lower></occurrences><node_id>at0000</node_id>";
+    let last = "</term_definitions></children><cardinality>";
+    for part in [entry, last] {
+        assert_eq!(opt.matches(part).count(), 1, "one entry: {part}");
+    }
+    let named = format!(
+        r#"<node_id>at0000</node_id>
+        <attributes xsi:type="C_SINGLE_ATTRIBUTE"><rm_attribute_name>name</rm_attribute_name><existence>{ONCE}</existence>
+          <children xsi:type="C_COMPLEX_OBJECT"><rm_type_name>DV_TEXT</rm_type_name><occurrences>{ONCE}</occurrences><node_id />
+            <attributes xsi:type="C_SINGLE_ATTRIBUTE"><rm_attribute_name>value</rm_attribute_name><existence>{ONCE}</existence>
+              <children xsi:type="C_PRIMITIVE_OBJECT"><rm_type_name>STRING</rm_type_name><occurrences>{ONCE}</occurrences><node_id />
+                <item xsi:type="C_STRING"><list>First</list></item></children>
+            </attributes>
+          </children>
+        </attributes>"#
+    );
+    let unbounded = "<lower_included>true</lower_included><lower_unbounded>false</lower_unbounded>\
+                     <upper_unbounded>true</upper_unbounded><lower>0</lower>";
+    let at_most_once = ONCE.replace("<lower>1</lower>", "<lower>0</lower>");
+    let slot = format!(
+        r#"</term_definitions></children>
+        <children xsi:type="ARCHETYPE_SLOT"><rm_type_name>EVALUATION</rm_type_name><occurrences>{unbounded}</occurrences><node_id>at0009</node_id></children><cardinality>"#
+    );
+    let (before, after) = opt.split_once(entry).expect("the entry");
+    let (before, _) = before
+        .rsplit_once("<occurrences>")
+        .expect("its occurrences");
+    let after = after.replace(last, &slot);
+    format!("{before}<occurrences>{at_most_once}</occurrences>{named}{after}")
+}
+
+/// An open slot stays in the template beside what fills it (AOM 1.4
+/// `c_attribute.adoc`), so nothing says which of two renamed entries the value
+/// set is for. Both are stored, and the answer says that nobody asked.
+#[tokio::test]
+async fn a_code_that_may_fill_a_slot_is_told_with_the_commit() {
+    let (_pg, app) = common::test_router().await;
+    let ehr = ehr(&app).await;
+    let value_set = "http://example.org/ValueSet/diagnoses";
+    let upload = common::req("POST", format!("{BASE}/definition/template/adl1.4"))
+        .header(header::CONTENT_TYPE, "application/xml")
+        .body(named_beside_a_slot(&bound_template(value_set)))
+        .build();
+    let (status, _h, body) = send(&app, upload).await;
+    assert_eq!(status, StatusCode::CREATED, "OPT upload: {body}");
+
+    let mut record = composition("SNOMED-CT", "44054006");
+    let mut second = composition("SNOMED-CT", "73211009")["content"][0].take();
+    second["name"]["value"] = json!("Third");
+    record["content"][0]["name"]["value"] = json!("Second");
+    let content = record["content"].as_array_mut().expect("the entries");
+    content.push(second);
+    let commit = common::req("POST", format!("{BASE}/ehr/{ehr}/composition"))
+        .json(record.to_string())
+        .build();
+    let (status, h, body) = send(&app, commit).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let uid = etag_uid(&h);
+    assert_eq!(
+        noticed(&h),
+        (Some("not-checked=2".to_owned()), vec![link(&ehr, &uid)])
+    );
+    let told = |code: &str| {
+        json!({
+            "kind": "not-checked",
+            "counted": true,
+            "path": "/content[openEHR-EHR-EVALUATION.minimal.v1,'First']/data[at0003]/items[at0004]/value",
+            "terminology": "SNOMED-CT",
+            "code": code,
+            "constrained_to": [value_set],
+            "reason": "may-fill-slot",
+        })
+    };
+    assert_eq!(
+        listed(&app, &ehr, &uid).await,
+        json!([told("44054006"), told("73211009")])
     );
 }

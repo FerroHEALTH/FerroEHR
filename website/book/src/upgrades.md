@@ -74,6 +74,11 @@ How to move a running deployment to a new release, and how long a release is sup
   that archetype than both allow together are refused with `422`, also where the named entry
   is there and only the slot is over its limit. Nobody counted these before. Stored versions
   stay readable, and a new version of one has to meet the template (#8738).
+  In a rolling upgrade, a replica of v6.0.0-rc20 or earlier answers the
+  [notices](using-the-api/resources.md#codes-nobody-could-check) of a version with an error
+  where a code in them has the new reason `may-fill-slot`, and a `ferroehr dump` of that
+  release stops at the EHR that holds it. The version itself is read as before. Replace the old
+  replicas, and dump with the new release.
 - **The viewer of v6.0.0-rc16 takes no `[cdr] timeout` of 30 seconds or more.** An
   earlier viewer had 30 seconds as its own default, so a file may name
   `timeout = "30s"`. Lower it or take the line out, or the viewer does not
