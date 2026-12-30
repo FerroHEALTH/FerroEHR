@@ -1,0 +1,1 @@
+- A negative duration is held to the range a template gives, for ADL 1.4 and ADL 2. Its minus sign was dropped, so `-P1Y` was stored where the range starts at `P0D`, and `-P3M` refused where it starts at `-P1Y`.

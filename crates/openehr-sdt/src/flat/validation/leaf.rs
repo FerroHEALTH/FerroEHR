@@ -368,6 +368,11 @@ fn check_quantity<'i, I: Instance<'i>>(v: &mut Validator, instance: I, wt: &WebT
         );
     }
 
+    // A pattern on the units (`C_STRING.pattern`); their list is checked above.
+    if let (Some(input), Some(unit)) = (unit_input, unit) {
+        check_string_constraints(v, wt, input, unit);
+    }
+
     // NOTE: `org.openehr.am.aom14.c_quantity.adoc` gives `property` no valid_value:
     // our own check over `PropertyUnitData.xml`, refusing only a dimensional mismatch.
     if let (Some(property), Some(u)) = (&wt.quantity_property, unit)
@@ -701,11 +706,11 @@ fn check_duration_range(
     let Some(range) = &wt.duration_range else {
         return;
     };
-    let secs = duration_seconds(fields);
+    let secs = duration_seconds(value, fields);
     let bound = |b: &Option<Value>| -> Option<f64> {
         b.as_ref()
             .and_then(Value::as_str)
-            .and_then(|s| duration_fields(s).map(|f| duration_seconds(&f)))
+            .and_then(|s| duration_fields(s).map(|f| duration_seconds(s, &f)))
     };
     let min_ok = bound(&range.min).is_none_or(|b| {
         if range.min_op.as_deref() == Some(">") {
@@ -775,10 +780,11 @@ fn duration_field_name(designator: char, in_time: bool) -> Option<&'static str> 
     }
 }
 
-/// Total seconds of a parsed duration, using the RM's nominal field lengths
-/// (year = 365.25 d, month = 30.4375 d — RM `DV_DURATION.magnitude` semantics).
-fn duration_seconds(fields: &[(&'static str, f64)]) -> f64 {
-    fields
+/// Total seconds of the duration `value` with its parsed `fields`, using the RM's nominal field lengths
+/// (year = 365.25 d, month = 30.4375 d — RM `DV_DURATION.magnitude` semantics). A minus sign makes it a time before an origin
+/// (BASE `master06-time_types.adoc`).
+fn duration_seconds(value: &str, fields: &[(&'static str, f64)]) -> f64 {
+    let length: f64 = fields
         .iter()
         .map(|(name, n)| {
             n * match *name {
@@ -791,7 +797,12 @@ fn duration_seconds(fields: &[(&'static str, f64)]) -> f64 {
                 _ => 1.0,
             }
         })
-        .sum()
+        .sum();
+    if value.starts_with('-') {
+        -length
+    } else {
+        length
+    }
 }
 
 /// The one-line key to the temporal pattern symbols a refusal quotes (ADL 1.4

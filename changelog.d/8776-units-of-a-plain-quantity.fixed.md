@@ -1,0 +1,1 @@
+- The units, the magnitude and the precision of a quantity are checked where an ADL 1.4 template constrains them attribute by attribute (`C_STRING`, `C_REAL` and `C_INTEGER` in place of a `C_DV_QUANTITY`). A quantity in other units, or outside the range, is refused with `422` there; before, it was stored without a word. The Web Template shows these units and ranges.

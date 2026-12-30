@@ -1,0 +1,1 @@
+- A lower limit that an ADL 1.4 template leaves out of the range of a whole number, as in `|>0..100|`, is refused as a value, for the magnitude of a `DV_COUNT` and the precision of a `DV_QUANTITY`. Before, the limit itself was accepted. The Web Template names the smallest value the template allows.

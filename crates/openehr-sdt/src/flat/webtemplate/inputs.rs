@@ -372,9 +372,38 @@ fn quantity_inputs(co: &CObject, labels: &dyn Labels) -> Vec<WebTemplateInput> {
         }
         vec![magnitude, units]
     } else {
-        let units = WebTemplateInput::new(WebTemplateInputType::Text, Some("unit"));
-        vec![magnitude, units]
+        vec![plain_magnitude(co, magnitude), plain_units(co)]
     }
+}
+
+/// The units a `DV_QUANTITY` constrained attribute by attribute takes: the closed list, or
+/// the pattern, of its `C_STRING` (ADL 1.4 `master05-cadl.adoc` §List of Strings).
+fn plain_units(co: &CObject) -> WebTemplateInput {
+    let mut units = text_input(primitive_under(co, "units"), Some("unit"));
+    let open = units.list_open.take() == Some(true);
+    if !units.list.is_empty() {
+        units.input_type = WebTemplateInputType::CodedText;
+        units.list_open = open.then_some(true);
+    }
+    units
+}
+
+/// `magnitude` with the ranges a `DV_QUANTITY` constrained attribute by attribute gives its
+/// magnitude and its precision.
+fn plain_magnitude(co: &CObject, mut magnitude: WebTemplateInput) -> WebTemplateInput {
+    let mut validation = WebTemplateValidation::default();
+    if let Some(CPrimitive::CReal(real)) = primitive_under(co, "magnitude") {
+        validation.range = real.range.as_ref().and_then(decimal_range);
+        magnitude.default_value = real
+            .assumed_value
+            .filter(|v| real.range.as_ref().is_none_or(|iv| real_admits(iv, *v)))
+            .map(|v| default_string(&v));
+    }
+    if let Some(CPrimitive::CInteger(whole)) = primitive_under(co, "precision") {
+        validation.precision = whole.range.as_ref().and_then(int_range);
+    }
+    magnitude.validation = (!validation.is_empty()).then_some(validation);
+    magnitude
 }
 
 // ── DV_COUNT ─────────────────────────────────────────────────────────────────
@@ -783,21 +812,15 @@ fn admits<T: Copy + PartialOrd>(
     above && below
 }
 
-/// `WebTemplateValidationIntegerRange`: min via lower, max via upper (minus one
-/// when the upper is excluded); ops fixed to `>=`/`<=`.
+/// The least and the greatest whole number `iv` holds. A limit that is not included is no
+/// value of it (BASE `interval.adoc`), so the next number inside takes its place, and the
+/// operators are `>=` and `<=`.
 fn int_range(iv: &Intervalofinteger) -> Option<WebTemplateRange> {
-    let min = if iv.lower_unbounded { None } else { iv.lower };
-    let max = if iv.upper_unbounded {
-        None
-    } else {
-        iv.upper.map(|u| {
-            if iv.upper_included == Some(false) {
-                u - 1
-            } else {
-                u
-            }
-        })
-    };
+    let step = |included: Option<bool>| i32::from(included == Some(false));
+    let lower = iv.lower.filter(|_| !iv.lower_unbounded);
+    let upper = iv.upper.filter(|_| !iv.upper_unbounded);
+    let min = lower.map(|l| l.saturating_add(step(iv.lower_included)));
+    let max = upper.map(|u| u.saturating_sub(step(iv.upper_included)));
     if min.is_none() && max.is_none() {
         return None;
     }
