@@ -158,6 +158,7 @@ async fn an_update_with_a_node_under_a_third_name_is_refused() {
     for state in ["532", "553"] {
         let update = common::req("PUT", format!("{BASE}/ehr/{ehr}/composition/{object}"))
             .header(header::IF_MATCH, format!("\"{version}\""))
+            .header("prefer", "return=representation")
             .header(
                 "openehr-version",
                 format!("lifecycle_state.code_string=\"{state}\""),

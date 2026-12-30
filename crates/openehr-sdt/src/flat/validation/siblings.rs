@@ -46,23 +46,29 @@ pub(super) fn shared(node: &WebTemplateNode) -> Vec<Shared> {
 
 /// The terms of the archetype itself that a template names siblings of one id by.
 ///
-/// A name that states one of them is judged by its code: its words may be those of
-/// another language (RM common `master03-archetyped_package.adoc` §"The `LOCATABLE`
-/// class").
+/// A name with the text of a sibling is that sibling's, whatever its code. Another that
+/// states one of the terms is judged by the code: its words may be those of another
+/// language (RM common `master03-archetyped_package.adoc` §"The `LOCATABLE` class").
 #[derive(Debug, Clone, Default)]
 pub(super) struct Terms {
     /// The one of the object asked for, where it is named by one.
     own: Option<String>,
     all: Vec<String>,
+    /// The names of all of them.
+    texts: Vec<String>,
 }
 
 impl Terms {
     /// Whether `node` states the term of the object asked for; `None` where its name
-    /// states none of the terms.
+    /// states none of the terms, or has the text of one of them.
     pub(super) fn names<'i, I: Instance<'i>>(&self, node: I) -> Option<bool> {
         let code = own_term(node)?;
         let stated = self.all.iter().any(|term| term == code);
-        stated.then(|| self.own.as_deref() == Some(code))
+        let text = node.attr("name").and_then(|name| name.str_at("value"));
+        if !stated || self.texts.iter().any(|own| Some(own.as_str()) == text) {
+            return None;
+        }
+        Some(self.own.as_deref() == Some(code))
     }
 }
 
@@ -149,11 +155,15 @@ impl Siblings<'_> {
             let Some((last, container)) = object.path.split_last() else {
                 continue;
             };
-            let (Some(code), true) = (&object.code, container == before) else {
-                continue;
-            };
             let (own, of) = (&seg.predicate, &last.predicate);
-            if last.attribute == seg.attribute && of.archetype_node_id == own.archetype_node_id {
+            if container != before
+                || last.attribute != seg.attribute
+                || of.archetype_node_id != own.archetype_node_id
+            {
+                continue;
+            }
+            terms.texts.extend(of.name_value.clone());
+            if let Some(code) = &object.code {
                 if of.name_value == own.name_value {
                     terms.own = Some(code.clone());
                 }

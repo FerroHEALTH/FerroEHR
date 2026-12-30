@@ -296,37 +296,49 @@ fn the_name_of_a_root_is_judged_by_its_own_terms() {
             })
             .into();
     });
-    let named = |words: &str, code: &str| {
+    let named = |names: &[(&str, &str)]| {
         let mut record = with_named_events(&wt, &["Baseline"]);
         set_elements(&mut record, &[("X", 1)]);
-        let item = record.pointer_mut("/content/0/data/events/0/data/items/0");
-        let item = item.unwrap_or_else(|| panic!("the event holds an item"));
-        let element = item.take();
-        *item = json!({
-            "_type": "CLUSTER",
-            "archetype_node_id": ID,
-            "archetype_details": {
-                "_type": "ARCHETYPED",
-                "archetype_id": { "_type": "ARCHETYPE_ID", "value": ID },
-                "rm_version": "1.1.0"
-            },
-            "name": {
-                "_type": "DV_CODED_TEXT",
-                "value": words,
-                "defining_code": {
-                    "_type": "CODE_PHRASE",
-                    "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "local" },
-                    "code_string": code
-                }
-            },
-            "items": [element]
-        });
+        let items = record.pointer_mut("/content/0/data/events/0/data/items");
+        let items = items.unwrap_or_else(|| panic!("the event holds items"));
+        let element = items[0].clone();
+        *items = names
+            .iter()
+            .map(|(words, code)| {
+                json!({
+                    "_type": "CLUSTER",
+                    "archetype_node_id": ID,
+                    "archetype_details": {
+                        "_type": "ARCHETYPED",
+                        "archetype_id": { "_type": "ARCHETYPE_ID", "value": ID },
+                        "rm_version": "1.1.0"
+                    },
+                    "name": {
+                        "_type": "DV_CODED_TEXT",
+                        "value": words,
+                        "defining_code": {
+                            "_type": "CODE_PHRASE",
+                            "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "local" },
+                            "code_string": code
+                        }
+                    },
+                    "items": [element]
+                })
+            })
+            .collect();
         kinds(&record, &wt)
     };
-    assert_eq!(named("Heart", "at0001"), []);
-    assert_eq!(named("Herz", "at0001"), []);
-    assert_eq!(named("Lunge", "at0002"), []);
-    assert_eq!(named("Leber", "at0003"), [ValidationKind::Unexpected]);
+    assert_eq!(named(&[("Heart", "at0001"), ("Lung", "at0002")]), []);
+    assert_eq!(named(&[("Herz", "at0001"), ("Lunge", "at0002")]), []);
+    let third = named(&[("Leber", "at0003")]);
+    assert_eq!(third, [ValidationKind::Unexpected]);
+    let twice = [ValidationKind::Occurrences];
+    assert_eq!(named(&[("Heart", "at0001"), ("Herz", "at0001")]), twice);
+    assert_eq!(
+        named(&[("Heart", "at0001"), ("Heart", "at0002")]),
+        twice,
+        "the text of a sibling is its name, whatever the code"
+    );
 }
 
 /// A container sent whole in FLAT brings its own names (ITS-REST simplified formats

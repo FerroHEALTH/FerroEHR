@@ -1304,11 +1304,7 @@ fn shared_ids(
             path,
             occurrences: (least.unwrap_or(0).max(0), most),
             alternative: !attribute.is_multiple,
-            name: name.map(|text| FixedName {
-                text,
-                code: None,
-                any_code: false,
-            }),
+            name: name.map(|text| FixedName { text, code: None }),
         }
     };
     co_attributes(co)

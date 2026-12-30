@@ -170,9 +170,6 @@ pub(crate) struct FixedName {
     /// The term of the archetype itself that names it, where that tells it from its
     /// siblings.
     pub(crate) code: Option<String>,
-    /// Whether the template names it by one of several terms and none of them has its
-    /// text, so that a term of the list may stand for it.
-    pub(super) any_code: bool,
 }
 
 /// One object of an attribute: its id, its path with its name, and its occurrences.
@@ -224,20 +221,18 @@ pub(super) fn shared_ids(
             });
         }
     }
-    let codes: Vec<(String, Option<String>, bool)> = out
+    let codes: Vec<(String, Option<String>)> = out
         .iter()
-        .filter_map(|object| {
-            let name = object.name.as_ref()?;
-            Some((object.id.clone(), name.code.clone(), name.any_code))
-        })
+        .filter_map(|object| Some((object.id.clone(), object.name.as_ref()?.code.clone())))
         .collect();
     for object in &mut out {
         let Some(name) = object.name.as_mut() else {
             continue;
         };
-        let siblings = codes.iter().filter(|(id, ..)| *id == object.id);
-        let any_code = siblings.clone().any(|(.., any_code)| *any_code);
-        if any_code || siblings.filter(|(_, code, _)| *code == name.code).count() > 1 {
+        let same = codes
+            .iter()
+            .filter(|(id, code)| *id == object.id && *code == name.code);
+        if same.count() > 1 {
             name.code = None;
         }
     }

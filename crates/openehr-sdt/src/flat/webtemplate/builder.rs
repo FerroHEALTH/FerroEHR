@@ -865,8 +865,8 @@ fn shared_ids(
             coded_name_constraint(child, ctx, scope, name.as_deref())
         });
         let coded = coded.map(|(_, coded)| coded);
-        let coded = coded.filter(|coded| coded.terminology == constraint::OWN_TERMS);
-        let any_code = coded.as_ref().is_some_and(|coded| coded.incoherent);
+        let coded =
+            coded.filter(|coded| coded.terminology == constraint::OWN_TERMS && !coded.incoherent);
         ContainedObject {
             id,
             path,
@@ -874,8 +874,7 @@ fn shared_ids(
             alternative: is_single(attribute),
             name: name.map(|text| FixedName {
                 text,
-                code: coded.filter(|_| !any_code).map(|coded| coded.code),
-                any_code,
+                code: coded.map(|coded| coded.code),
             }),
         }
     };
