@@ -3,8 +3,8 @@
   "@id": "https://ferroehr.eu/vex/postgres-os-packages",
   "author": "Cadasto B.V.",
   "role": "vendor",
-  "timestamp": "2026-12-29T00:00:00Z",
-  "version": 34,
+  "timestamp": "2026-12-30T00:00:00Z",
+  "version": 35,
   "tooling": "hand-authored; see security/vex/README.md",
   "statements": [
     {
@@ -4515,6 +4515,102 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
       "impact_statement": "Debian security tracker, https://security-tracker.debian.org/tracker/CVE-2026-161339: SQLite through 3.55.0 contains a use-after-free in the FTS5 extension, because fts5TripCursors() does not reseek the cursor that ORDER BY rank queries use. Whoever can execute SQL can read freed heap memory or crash the process (trixie 3.46.1-7+deb13u2: unfixed). In the image built from main (sha256:862383fd56d9d8be8f6f35ef7711c697a9dec4e4b3f697a3e604115ca9a76d93, both architectures) every layer that installs a package is the one of the image read on 2026-12-26 (sha256:f239174d1d4402d8baf6f2ad19a129cc98773b155f374a9d7534ee11444a9172), compared by digest on 2026-12-29, and the layer that purges gpg removes the same files. The only library naming libsqlite3.so.0 there is liblastlog2, and the only program naming liblastlog2 is lslogins; gpg and keyboxd, which name it in the base image, are purged. Nothing in the image runs lslogins, login, su or lastlog2: the entrypoint starts PostgreSQL through gosu, and PostgreSQL does not link SQLite. SQLite never opens a database or parses SQL text in this image, so the defective code never runs."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-72896"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libssl3t64"
+            },
+            {
+              "@id": "pkg:deb/debian/openssl"
+            },
+            {
+              "@id": "pkg:deb/debian/openssl-provider-legacy"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The ferroehr-postgres image is the official postgres image on Debian trixie (postgres:18.6 in the published 5.7.0 release, postgres:19.0 in the image built from main) with Debian's security updates applied, the build-time GnuPG toolchain purged and gosu replaced by a POSIX-sh wrapper; its processes are the PostgreSQL server and its children, started by the upstream docker-entrypoint.sh. The server maps libssl.so.3 and libcrypto.so.3 from libssl3t64 for TLS on client connections, for SCRAM-SHA-256 and for its own hashing and random numbers. The flaw is in the CCM ciphers of OpenSSL 3.5 before 3.5.11 (AES, ARIA and SM4 in the default provider): a program that installs the key first and sets the IV length, the tag length or L afterwards has its nonce cut short without an error; the TLS implementation sets them before the key and does not reach it (OpenSSL security advisory of 2026-12-29, severity Low). No file imports a CCM cipher (EVP_aes_*_ccm, EVP_aria_*_ccm, EVP_sm4_ccm), and a cipher is fetched by name only by /usr/bin/openssl, OpenSSL's own libssl.so.3, loader_attic.so and legacy.so and, in the image built from main, libsystemd-shared-257.so, the library of the systemd tools (nm -D over every ELF file of the image built from main on 2026-12-30 (sha256:49676609, 992 files on amd64 and 991 on arm64) and of the published 5.7.0 image (sha256:3b7dbfce, 897 and 896)); the container runs neither openssl nor a systemd tool. pgcrypto, the one part of PostgreSQL that encrypts data with a cipher of OpenSSL's, takes ECB, CBC and CFB modes alone (contrib/pgcrypto/openssl.c, 19 and 18 alike), and FerroEHR creates no extension. https://security-tracker.debian.org/tracker/CVE-2026-72896: trixie is listed vulnerable in 3.5.10-1~deb13u1 and Debian has no fixed package yet (read on 2026-12-30); the image's security-upgrade layer installs the fix on the first build after Debian publishes it."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-107495"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libssl3t64"
+            },
+            {
+              "@id": "pkg:deb/debian/openssl"
+            },
+            {
+              "@id": "pkg:deb/debian/openssl-provider-legacy"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The ferroehr-postgres image is the official postgres image on Debian trixie (postgres:18.6 in the published 5.7.0 release, postgres:19.0 in the image built from main) with Debian's security updates applied, the build-time GnuPG toolchain purged and gosu replaced by a POSIX-sh wrapper; its processes are the PostgreSQL server and its children, started by the upstream docker-entrypoint.sh. The server maps libssl.so.3 and libcrypto.so.3 from libssl3t64 for TLS on client connections, for SCRAM-SHA-256 and for its own hashing and random numbers. The flaw is in the CCM ciphers of OpenSSL 3.5 before 3.5.11: a program that gives the associated data in more than one EVP_EncryptUpdate or EVP_DecryptUpdate call has the last part alone authenticated; the TLS, QUIC and CMS implementations give it in one call and are not affected (OpenSSL security advisory of 2026-12-29, severity Low). No file imports a CCM cipher (EVP_aes_*_ccm, EVP_aria_*_ccm, EVP_sm4_ccm), and a cipher is fetched by name only by /usr/bin/openssl, OpenSSL's own libssl.so.3, loader_attic.so and legacy.so and, in the image built from main, libsystemd-shared-257.so, the library of the systemd tools (nm -D over every ELF file of the image built from main on 2026-12-30 (sha256:49676609, 992 files on amd64 and 991 on arm64) and of the published 5.7.0 image (sha256:3b7dbfce, 897 and 896)); the container runs neither openssl nor a systemd tool. pgcrypto, the one part of PostgreSQL that encrypts data with a cipher of OpenSSL's, takes ECB, CBC and CFB modes alone (contrib/pgcrypto/openssl.c, 19 and 18 alike), and FerroEHR creates no extension. https://security-tracker.debian.org/tracker/CVE-2026-107495: trixie is listed vulnerable in 3.5.10-1~deb13u1 and Debian has no fixed package yet (read on 2026-12-30); the image's security-upgrade layer installs the fix on the first build after Debian publishes it."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-133887"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libssl3t64"
+            },
+            {
+              "@id": "pkg:deb/debian/openssl"
+            },
+            {
+              "@id": "pkg:deb/debian/openssl-provider-legacy"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The ferroehr-postgres image is the official postgres image on Debian trixie (postgres:18.6 in the published 5.7.0 release, postgres:19.0 in the image built from main) with Debian's security updates applied, the build-time GnuPG toolchain purged and gosu replaced by a POSIX-sh wrapper; its processes are the PostgreSQL server and its children, started by the upstream docker-entrypoint.sh. The server maps libssl.so.3 and libcrypto.so.3 from libssl3t64 for TLS on client connections, for SCRAM-SHA-256 and for its own hashing and random numbers. The flaw is in the verification of an RSA signature with X9.31 padding in OpenSSL 3.5 before 3.5.11, which reads through a NULL pointer when the RSA result is zero; only a program that selects X9.31 padding itself is exposed, and the TLS, QUIC and CMS implementations do not select it by default (OpenSSL security advisory of 2026-12-29, severity Low). The functions that select an RSA padding (EVP_PKEY_CTX_set_rsa_padding and the EVP_PKEY_CTX_ctrl and _set_params calls) are imported only by /usr/bin/openssl, by libssl.so.3 for TLS itself and, in the image built from main, by libsystemd-shared-257.so, the library of the systemd tools, and RSA_public_decrypt by no file (nm -D over every ELF file of the image built from main on 2026-12-30 (sha256:49676609, 992 files on amd64 and 991 on arm64) and of the published 5.7.0 image (sha256:3b7dbfce, 897 and 896)); the container runs neither openssl nor a systemd tool. The server, libpq, libldap and pgcrypto import none of them. https://security-tracker.debian.org/tracker/CVE-2026-133887: trixie is listed vulnerable in 3.5.10-1~deb13u1 and Debian has no fixed package yet (read on 2026-12-30); the image's security-upgrade layer installs the fix on the first build after Debian publishes it."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-136763"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/ferroehr-postgres",
+          "subcomponents": [
+            {
+              "@id": "pkg:deb/debian/libssl3t64"
+            },
+            {
+              "@id": "pkg:deb/debian/openssl"
+            },
+            {
+              "@id": "pkg:deb/debian/openssl-provider-legacy"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The ferroehr-postgres image is the official postgres image on Debian trixie (postgres:18.6 in the published 5.7.0 release, postgres:19.0 in the image built from main) with Debian's security updates applied, the build-time GnuPG toolchain purged and gosu replaced by a POSIX-sh wrapper; its processes are the PostgreSQL server and its children, started by the upstream docker-entrypoint.sh. The server maps libssl.so.3 and libcrypto.so.3 from libssl3t64 for TLS on client connections, for SCRAM-SHA-256 and for its own hashing and random numbers. The flaw is in the TLS server of OpenSSL 3.5 before 3.5.11: after a GOST key exchange a renegotiation of TLS 1.2 or earlier can end without the client's CertificateVerify message; a server reaches it only when it loads the GOST engine, configures GOST cipher suites and asks for a client certificate (OpenSSL security advisory of 2026-12-29, severity Low). The image holds no GOST engine: its engines are afalg, loader_attic and, on amd64, padlock, and its openssl.cnf names none. The PostgreSQL server imports no ENGINE function (nm -D over every ELF file of the image built from main on 2026-12-30 (sha256:49676609, 992 files on amd64 and 991 on arm64) and of the published 5.7.0 image (sha256:3b7dbfce, 897 and 896)), so it loads none, and it switches renegotiation off for every connection (SSL_OP_NO_RENEGOTIATION in be-secure-openssl.c, 19 and 18 alike), so the second handshake the flaw needs does not take place. https://security-tracker.debian.org/tracker/CVE-2026-136763: trixie is listed vulnerable in 3.5.10-1~deb13u1 and Debian has no fixed package yet (read on 2026-12-30); the image's security-upgrade layer installs the fix on the first build after Debian publishes it."
     }
   ]
 }
