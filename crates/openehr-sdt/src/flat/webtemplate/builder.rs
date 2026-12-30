@@ -270,7 +270,8 @@ pub fn build_web_template(
     };
 
     let mut definition = opt.definition.clone();
-    inline_internal_references(&mut definition)?;
+    inline_internal_references(&mut definition)
+        .map_err(|e| FlatError::InternalReference(Box::new(e)))?;
     let root_co = CObject::CArchetypeRoot(definition);
     let no_inline = HashMap::new();
     let outer = Scope {

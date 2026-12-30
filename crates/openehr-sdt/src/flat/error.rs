@@ -15,7 +15,7 @@ pub enum FlatError {
     /// An internal reference of the operational template names no single node
     /// of its archetype (AOM 1.4 `archetype_internal_ref.adoc`).
     #[error("an internal reference of the operational template does not resolve")]
-    InternalReference(#[from] openehr_its::opt14_writer::WriteError),
+    InternalReference(#[source] Box<openehr_its::opt14_writer::WriteError>),
 
     /// A `C_STRING` pattern that compiles in no regex engine (ADL 1.4
     /// `master05-cadl.adoc` §Regular Expression).
