@@ -175,7 +175,10 @@ How to move a running deployment to a new release, and how long a release is sup
   What the build had made is dropped at the next start, which builds it again. Let backups
   end first.
 
-  MEASURED
+  Over two million versions, 12 million rows or 2.9 GB of the node table, the build took 2.0 to
+  2.4 seconds with the store in memory, and the longest wait of a commit was 38 ms. A store
+  that does not fit in memory is read from its disk twice, which was not measured. Time the
+  start on a restored copy.
 
   After that a commit writes one index entry for each `DV_TIME` it holds, 60 to 110 bytes of
   write-ahead log in a measurement, and none for any other value.
