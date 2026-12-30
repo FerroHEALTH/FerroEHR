@@ -59,14 +59,8 @@ fn holds(leaf: &str, accepted: &[Value], refused: &[Value]) {
     let expected = accepted.iter().map(|value| (value, 0));
     for (value, count) in expected.chain(refused.iter().map(|value| (value, 1))) {
         let mut record = example.clone();
-        let rm_type = value
-            .pointer("/_type")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
-        let content = record.pointer_mut("/content");
-        *content
-            .and_then(|content| first(content, rm_type))
-            .unwrap_or_else(|| panic!("{leaf}: no such value")) = value.clone();
+        let element = first(&mut record, "ELEMENT");
+        element.unwrap_or_else(|| panic!("{leaf}: no such element"))["value"] = value.clone();
         let found = validate_archetype_conformance(&record, &wt);
         assert_eq!(found.len(), count, "{leaf} with {value}: {found:?}");
     }
