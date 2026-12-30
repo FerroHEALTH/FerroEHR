@@ -42,6 +42,9 @@ async fn in_care(world: &World, aql: &str) -> BTreeSet<String> {
         .collect()
 }
 
+/// What a query answers for the EHR of this index alone.
+type Answer<'a> = &'a dyn Fn(usize) -> BTreeSet<String>;
+
 /// Two EHRs, each with a directory that refers to its first composition: with both in
 /// care each query answers for both, and with one in care for that one alone.
 #[tokio::test]
@@ -59,7 +62,7 @@ async fn a_branch_answers_for_the_ehrs_in_care_alone() {
     let referred = |index: usize| BTreeSet::from([world.ehrs[index].2[0].clone()]);
     let every = |index: usize| world.ehrs[index].2.iter().cloned().collect();
     let itself = |index: usize| BTreeSet::from([world.ehrs[index].0.0.to_string()]);
-    let cases: [(&str, &dyn Fn(usize) -> BTreeSet<String>); 5] = [
+    let cases: [(&str, Answer<'_>); 5] = [
         (
             "SELECT c/uid/value FROM FOLDER f CONTAINS (COMPOSITION c OR FOLDER g)",
             &referred,
