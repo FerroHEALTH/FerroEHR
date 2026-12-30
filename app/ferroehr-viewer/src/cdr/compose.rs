@@ -183,8 +183,12 @@ impl Cdr {
             .and_then(|()| request.header(AUDIT_DETAILS, audit))
             .and_then(|()| request.json_body(composition, None))
             .map_err(|source: ClientError| CdrError::Call { source })?;
-        self.commit(credential, request, &[StatusCode::OK, StatusCode::NO_CONTENT])
-            .await
+        self.commit(
+            credential,
+            request,
+            &[StatusCode::OK, StatusCode::NO_CONTENT],
+        )
+        .await
     }
 
     /// Sends the commit `request` and reads the committed version's id from
