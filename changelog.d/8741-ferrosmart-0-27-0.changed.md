@@ -1,0 +1,2 @@
+- **The FerroSMART overlays run FerroSMART 0.27.0 with its console** in place of 0.26.1, pinned by tag and image-index digest. It repairs [a fault in the token exchange](https://github.com/FerroHEALTH/FerroSMART/security/advisories/GHSA-85x8-pfpr-jf27) (#8741).
+  - From 0.26.1, take the new files and start the stack again: the database stays as it is and nobody signs in again. From an earlier release, [the update needs a stop](https://ferroehr.eu/docs/dev/installation/compose.html#update-ferrosmart).
