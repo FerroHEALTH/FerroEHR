@@ -384,8 +384,13 @@ deployment probe runs on these files once per upstream
 ### Update FerroSMART
 
 An update keeps FerroSMART's database: the clients, the consents people
-remembered and the access log. FerroSMART 0.26.1 ends every running access once,
-so everybody signs in again. When your stack runs an earlier FerroSMART:
+remembered and the access log.
+
+From FerroSMART 0.26.1, take the new files and start the stack as above. The
+database stays as it is and nobody signs in again.
+
+An update from a FerroSMART before 0.26.1 ends every running access once, so
+everybody signs in again:
 
 1. Stop it, with the `-f` files you started it with:
    `docker compose … stop ferrosmart ferrosmart-console ferrosmart-console-ssr`.
@@ -397,7 +402,7 @@ so everybody signs in again. When your stack runs an earlier FerroSMART:
    of release 0.16.0 or later when it starts.
 
 With a configuration of your own (`FERROSMART_CONFIG_FILE`), first read what
-[FerroSMART's release page](https://github.com/FerroHEALTH/FerroSMART/releases/tag/ferrosmart-v0.26.1)
+[FerroSMART's release page of 0.26.1](https://github.com/FerroHEALTH/FerroSMART/releases/tag/ferrosmart-v0.26.1)
 asks of it. With more than one provider, each role names the providers it counts
 from.
 

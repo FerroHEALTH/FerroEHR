@@ -116,13 +116,32 @@ pub struct WebTemplateClosedAttribute {
     pub slots: Vec<WebTemplateArchetypeSlot>,
 }
 
-/// The objects a container attribute constrains at one archetype path.
+impl WebTemplateClosedAttribute {
+    /// Whether an open slot of the attribute takes an instance of the archetype
+    /// `id`, which the attribute constrains by name or by identity too.
+    pub(crate) fn slot_takes(&self, id: &str) -> bool {
+        // A slot is filled by an archetype, whose id has dashes and an at-code none.
+        id.contains('-')
+            && self
+                .allowed_ids
+                .iter()
+                .zip(&self.allowed_rm_types)
+                .any(|(own, rm_type)| {
+                    own == id && self.slots.iter().any(|slot| slot.admits(rm_type, id))
+                })
+    }
+}
+
+/// The objects a container attribute constrains at one archetype path, kept where
+/// something beside them in the container has their id too.
 ///
 /// Each object keeps its own occurrences (AOM 1.4
 /// `master04-constraint_model_package.adoc` §occurrences), also one the Web
 /// Template has no node for.
 #[derive(Debug, Clone)]
 pub(crate) struct WebTemplateSharedId {
+    /// Their `archetype_node_id`.
+    id: String,
     /// Their absolute archetype path, with the name where the template fixes one.
     pub(crate) path: String,
     /// The least and most instances of them a container may hold, `-1` for no
@@ -155,26 +174,63 @@ pub(super) fn shared_ids(
             held.occurrences = (least(own.0, other.0), most);
             held.several = true;
         } else {
+            let beside = ids.iter().filter(|other| **other == id).count() > 1;
             out.push(WebTemplateSharedId {
+                id,
                 path,
                 occurrences,
                 several: false,
-                beside: ids.iter().filter(|other| **other == id).count() > 1,
+                beside,
             });
         }
     }
     out
 }
 
-/// Keeps of `objects` those that share their id in their container, and one that
-/// has the path of several in another container, whose bounds then hold for both.
-pub(super) fn keep_shared(objects: &mut Vec<WebTemplateSharedId>) {
+impl WebTemplateSharedId {
+    /// Whether they stand in the container `closed` beside an open slot that takes
+    /// their id as well.
+    fn beside_slot(&self, closed: &WebTemplateClosedAttribute) -> bool {
+        let below = self.path.strip_prefix(closed.path.as_str());
+        below.is_some_and(|step| step.starts_with('[')) && closed.slot_takes(&self.id)
+    }
+}
+
+impl WebTemplateClosedAttribute {
+    /// How many instances of the archetype `id` stand for its objects here,
+    /// whatever they are named: every one without an open slot that takes `id`
+    /// too, and beside one as many as the template demands of them in `shared`. One
+    /// more may be the filler of the slot (AOM 1.4 `c_attribute.adoc`).
+    pub(crate) fn under_any_name(&self, id: &str, shared: &[WebTemplateSharedId]) -> usize {
+        if !self.slot_takes(id) {
+            return usize::MAX;
+        }
+        shared
+            .iter()
+            .filter(|object| object.id == id && object.beside_slot(self))
+            .map(|object| usize::try_from(object.occurrences.0).unwrap_or(0))
+            .min()
+            .unwrap_or(0)
+    }
+}
+
+/// Keeps of `objects` those that share their id in their container with another
+/// object or an open slot of `closed`, and one that has the path of several in
+/// another container, whose bounds then hold for both.
+pub(super) fn keep_shared(
+    objects: &mut Vec<WebTemplateSharedId>,
+    closed: &[WebTemplateClosedAttribute],
+) {
     let several: BTreeSet<String> = objects
         .iter()
         .filter(|object| object.several)
         .map(|object| object.path.clone())
         .collect();
-    objects.retain(|object| object.beside || several.contains(&object.path));
+    objects.retain(|object| {
+        object.beside
+            || several.contains(&object.path)
+            || closed.iter().any(|closed| object.beside_slot(closed))
+    });
 }
 
 /// The language whose slot semantics decide a [`WebTemplateArchetypeSlot`]:
