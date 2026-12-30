@@ -927,13 +927,10 @@ fn split_date_time(s: &str) -> (&str, &str) {
     }
 }
 
-/// Strip a timezone designator from a time part (`Z`, `+hh:mm`, `-hh:mm`).
+/// Strip the timezone from the time part of a value (`Z`, `+hh:mm`, `-hh:mm`) or of a pattern,
+/// which also writes `±hh` (AM `ADL2/master04.5-cadl_primitive_types.adoc`, the timezone table).
 fn trim_timezone(t: &str) -> &str {
-    let t = t.strip_suffix('Z').unwrap_or(t);
-    match t.rfind(['+', '-']).and_then(|i| t.get(..i)) {
-        Some(core) => core,
-        None => t,
-    }
+    t.split(['+', '-', '±', 'Z']).next().unwrap_or(t)
 }
 
 /// A string datum against an enumerated value list and/or a regex pattern.
