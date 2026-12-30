@@ -266,3 +266,37 @@ fn a_negative_duration_is_held_to_its_range() {
         assert_eq!(found, expected, "{value} in {lower}..{upper}");
     }
 }
+
+/// Two objects on a duration are alternatives, each with its own pattern and range (AOM 1.4
+/// `c_attribute.adoc`, `children`).
+#[test]
+fn a_duration_meets_one_whole_of_two_objects() {
+    let start = DURATION
+        .split_once("<item xsi:type=\"C_DURATION\">")
+        .and_then(|(before, _)| before.rfind("<children xsi:type=\"C_PRIMITIVE_OBJECT\">"))
+        .unwrap_or_else(|| panic!("the fixture constrains a duration"));
+    let (before, rest) = DURATION.split_at(start);
+    let (object, after) = rest
+        .split_once("</children>")
+        .unwrap_or_else(|| panic!("the fixture closes its object"));
+    let (head, _) = object
+        .split_once("<item")
+        .unwrap_or_else(|| panic!("the object has an item"));
+    let with = |item: &str| format!("{head}<item xsi:type=\"C_DURATION\">{item}</item></children>");
+    let range = "<range><lower_included>true</lower_included>\
+                 <upper_included>true</upper_included><lower_unbounded>false</lower_unbounded>\
+                 <upper_unbounded>false</upper_unbounded><lower>P0D</lower><upper>P10D</upper>\
+                 </range>";
+    let patterned = with("<pattern>PYM</pattern>");
+    let source = format!("{before}{patterned}{}{after}", with(range));
+    for (value, expected) in [
+        ("P2Y", &[][..]),
+        ("P1M", &[]),
+        ("P5D", &[]),
+        ("P11D", &[ValidationKind::RangeError]),
+        ("-P1D", &[ValidationKind::RangeError]),
+    ] {
+        let record = json!({ "_type": "DV_DURATION", "value": value });
+        assert_eq!(found(&source, &record), expected, "{value}");
+    }
+}
