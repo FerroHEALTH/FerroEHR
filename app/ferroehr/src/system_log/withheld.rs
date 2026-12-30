@@ -169,9 +169,9 @@ pub(crate) fn names_query(id: &str) -> bool {
 /// its objects, the grounds the access decision gave it; whether it names them, as
 /// [`leave_summaries_out`] then takes it.
 ///
-/// The rendering of a query then names the operation, as that of an ad hoc query does. A
-/// directive or rule an emergency lifted is a ground where its data was reached, so it
-/// tells of what kind the data is.
+/// The rendering of a query with categories then names the operation, and one without
+/// them names nothing. A directive or rule an emergency lifted is a ground where its
+/// data was reached, so it tells of what kind the data is.
 pub(crate) fn leave_grounds_out(event: &mut AuditEvent) -> bool {
     if event.object == ObjectClass::Query {
         event.object_id = None;
@@ -308,10 +308,11 @@ mod tests {
         assert_eq!(filter.criteria, entity(&[OBJECT]).criteria);
     }
 
-    /// The record of a stored query names its operation in the place of the query, and
-    /// that of any other access keeps its object.
+    /// The record of a stored query names its operation in the place of the query, or no
+    /// query where the access has no categories, and that of any other access keeps its object.
     #[test]
     fn a_record_without_its_query_is_rendered_by_its_operation() {
+        use crate::system_log::categories::{AccessedContent, QueryConstraints};
         use base64::Engine as _;
         use base64::engine::general_purpose::STANDARD;
         let policy = policy();
@@ -330,14 +331,23 @@ mod tests {
             "query_execute_stored_query",
         ));
         event.object_id = Some(SCREENING.to_owned());
-        assert!(rendered(&event).contains(&STANDARD.encode(SCREENING)));
-        assert!(!leave_grounds_out(&mut event), "a query names no document");
-        let shown = rendered(&event);
-        assert!(!shown.contains(&STANDARD.encode(SCREENING)), "{shown}");
-        assert!(
-            shown.contains(&STANDARD.encode("query_execute_stored_query")),
-            "{shown}"
-        );
+        let content = AccessedContent::Query(QueryConstraints::default());
+        for (category, instead) in [
+            (
+                Some(policy.categories.classify(&content, false)),
+                "query_execute_stored_query",
+            ),
+            (None, "UNKNOWN"),
+        ] {
+            let mut event = event.clone();
+            event.category = category;
+            assert!(rendered(&event).contains(&STANDARD.encode(SCREENING)));
+            assert!(!leave_grounds_out(&mut event), "a query names no document");
+            let shown = rendered(&event);
+            assert!(!shown.contains(&STANDARD.encode(SCREENING)), "{shown}");
+            assert!(!shown.contains(SCREENING), "{shown}");
+            assert!(shown.contains(&STANDARD.encode(instead)), "{shown}");
+        }
 
         let mut read = AuditEvent::new(
             EventActionCode::Read,
@@ -355,6 +365,7 @@ mod tests {
     fn a_record_that_names_no_document_shows_no_ground() {
         use crate::access_eval::justification::{Justification, Reason};
         use crate::access_eval::record::Decision;
+        use crate::system_log::categories::AccessedContent;
         const REASON: &str = "To see the new biopsy";
         const POLICY: &str = "2c3d4e5f-6a7b-4c8d-9e0f-a1b2c3d4e5f7::example.cdr::1";
         let policy = policy();
@@ -366,6 +377,12 @@ mod tests {
         ] {
             let mut event = AuditEvent::new(EventActionCode::Read, object, EventOutcome::Success);
             event.object_id = Some(OBJECT.to_owned());
+            event.user_id = "alice".to_owned();
+            event.category = Some(
+                policy
+                    .categories
+                    .classify(&AccessedContent::Objects(Vec::new()), false),
+            );
             event.purpose = Some("ETREAT".to_owned());
             event.justification = Some(Box::new(Justification {
                 emergency: true,
