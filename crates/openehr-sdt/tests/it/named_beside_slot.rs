@@ -36,7 +36,7 @@ use super::allowed_instances::{REPEATED, baseline, with_named_events};
 use super::renamed_nodes::{bounds, count_element, kinds, name_of, naming};
 
 /// The Web Template of the fixture with its `content` constraint changed by `edit`.
-fn content_changed(edit: impl FnOnce(&mut CMultipleAttribute)) -> WebTemplate {
+pub(super) fn content_changed(edit: impl FnOnce(&mut CMultipleAttribute)) -> WebTemplate {
     let mut opt = opt14::from_xml(REPEATED).unwrap_or_else(|e| panic!("parse: {e}"));
     let content = opt.definition.attributes.iter_mut().find_map(|a| match a {
         CAttribute::CMultipleAttribute(a) if a.rm_attribute_name == "content" => Some(a),
@@ -47,7 +47,7 @@ fn content_changed(edit: impl FnOnce(&mut CMultipleAttribute)) -> WebTemplate {
 }
 
 /// The one entry of `content`.
-fn entry_of(content: &mut CMultipleAttribute) -> &mut CArchetypeRoot {
+pub(super) fn entry_of(content: &mut CMultipleAttribute) -> &mut CArchetypeRoot {
     match content.children.first_mut() {
         Some(CObject::CArchetypeRoot(root)) => root,
         _ => panic!("the fixture constrains an entry"),
@@ -55,7 +55,7 @@ fn entry_of(content: &mut CMultipleAttribute) -> &mut CArchetypeRoot {
 }
 
 /// The `events` constraint of `entry`.
-fn events_of(entry: &mut CArchetypeRoot) -> &mut CMultipleAttribute {
+pub(super) fn events_of(entry: &mut CArchetypeRoot) -> &mut CMultipleAttribute {
     let history = match entry.attributes.first_mut() {
         Some(CAttribute::CSingleAttribute(data)) => data.children.first_mut(),
         _ => None,
@@ -83,7 +83,7 @@ fn open_slot(rm_type: &str) -> CObject {
 
 /// Names the entry of `content` "Seated", `least` to `most` of it, and puts an open
 /// slot that takes the same archetype beside it.
-fn seat(content: &mut CMultipleAttribute, least: i32, most: Option<i32>) {
+pub(super) fn seat(content: &mut CMultipleAttribute, least: i32, most: Option<i32>) {
     let entry = entry_of(content);
     let name = name_of(&baseline(events_of(entry)).attributes);
     entry.attributes.push(naming(name, &["Seated"]));
@@ -96,7 +96,7 @@ fn seated_beside_a_slot(least: i32, most: Option<i32>) -> WebTemplate {
 }
 
 /// Puts a copy of the first of `nodes` for each of `names` in their place.
-fn name_copies(nodes: &mut Value, names: &[&str]) {
+pub(super) fn name_copies(nodes: &mut Value, names: &[&str]) {
     let Value::Array(nodes) = nodes else {
         panic!("the example holds no nodes");
     };
@@ -118,7 +118,7 @@ fn example(wt: &WebTemplate) -> Value {
 }
 
 /// An example of `wt` whose entries are named `names`.
-fn with_named_entries(wt: &WebTemplate, names: &[&str]) -> Value {
+pub(super) fn with_named_entries(wt: &WebTemplate, names: &[&str]) -> Value {
     let mut record = with_named_events(wt, &["Follow up"]);
     let content = record.get_mut("content");
     name_copies(
@@ -143,7 +143,7 @@ fn seated_among(wt: &WebTemplate, names: &[&str]) -> usize {
     held_at(wt, &record, &format!("/content[{id},'Seated']"))
 }
 
-fn archetype_at<'a>(record: &'a Value, node: &str) -> &'a str {
+pub(super) fn archetype_at<'a>(record: &'a Value, node: &str) -> &'a str {
     record
         .pointer(node)
         .and_then(|node| node["archetype_node_id"].as_str())
@@ -397,7 +397,7 @@ fn the_content_of_a_renamed_tree_beside_a_slot_is_checked() {
 }
 
 /// How often the template takes an entry.
-type Bounds = (i32, Option<i32>);
+pub(super) type Bounds = (i32, Option<i32>);
 
 /// "Seated" `named` times beside open slots, each for as many of its archetype as
 /// `slotted` says.
@@ -405,14 +405,19 @@ fn seated_beside_slots(named: Bounds, slotted: &[Bounds]) -> WebTemplate {
     content_changed(|content| {
         seat(content, named.0, named.1);
         content.children.pop();
-        for (least, most) in slotted {
-            let mut slot = open_slot("OBSERVATION");
-            if let CObject::ArchetypeSlot(slot) = &mut slot {
-                slot.occurrences = bounds(*least, *most);
-            }
-            content.children.push(slot);
-        }
+        push_slots(content, "OBSERVATION", slotted);
     })
+}
+
+/// Puts an open slot for `rm_type` into `content` for each of `slotted`.
+pub(super) fn push_slots(content: &mut CMultipleAttribute, rm_type: &str, slotted: &[Bounds]) {
+    for (least, most) in slotted {
+        let mut slot = open_slot(rm_type);
+        if let CObject::ArchetypeSlot(slot) = &mut slot {
+            slot.occurrences = bounds(*least, *most);
+        }
+        content.children.push(slot);
+    }
 }
 
 /// The slot takes what the named entry does not (AOM 1.4 `c_attribute.adoc`), each
@@ -514,11 +519,9 @@ fn an_entry_that_may_fill_the_slot_is_not_held_to_the_named_one() {
     }
 }
 
-/// What two renamed entries of [`seated_with_a_baseline`] raise where the template
-/// binds the language of "Seated" to a value set and names another terminology for it.
-fn of_a_bound_language(least: i32, whole: [bool; 2]) -> Conformance {
-    let mut wt = seated_with_a_baseline(least);
-    let record = two_renamed(&wt, whole);
+/// Binds the language of the entry of `wt` to a value set and names another
+/// terminology for it.
+pub(super) fn bind_language(wt: &mut WebTemplate) {
     let seated = wt.tree.children.iter_mut();
     let mut seated = seated.filter(|node| node.aql_path.starts_with("/content["));
     let seated = seated
@@ -541,6 +544,13 @@ fn of_a_bound_language(least: i32, whole: [bool; 2]) -> Conformance {
     seated
         .inputs
         .push(WebTemplateInput::new(WebTemplateInputType::Text, None));
+}
+
+/// What two renamed entries of [`seated_with_a_baseline`] raise with a bound language.
+fn of_a_bound_language(least: i32, whole: [bool; 2]) -> Conformance {
+    let mut wt = seated_with_a_baseline(least);
+    let record = two_renamed(&wt, whole);
+    bind_language(&mut wt);
     conformance(&record, &wt)
 }
 
