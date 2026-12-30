@@ -1,0 +1,1 @@
+- FLAT and STRUCTURED no longer show an event under the name of another one. Where a template gives one of two events of a node id no content, a record that holds only that event was written under the path of the other. The read is refused now, as for other content the template gives no path, and the canonical forms hold the whole composition.

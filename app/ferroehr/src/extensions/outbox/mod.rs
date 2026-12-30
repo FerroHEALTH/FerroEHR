@@ -444,8 +444,12 @@ pub async fn acknowledge(
 /// has acknowledged, in the domain `pool`'s own outbox. Returns the number
 /// pruned.
 ///
-/// The outbox's `pruned_through` rises to the highest `seq` removed. The floor is the lowest cursor among the active readers, read in the same
-/// statement; with none the window alone decides.
+/// The outbox's `pruned_through` rises to the highest `seq` removed. The floor is
+/// the lowest cursor among the active readers, read in the same statement; with
+/// none the window alone decides. The rows are read by `seq` up to the floor or the
+/// first one within the window, so an older row behind that one, as a clock set
+/// back leaves one, waits until it is past the window too. A row dated ahead is not
+/// within the window: it stays, and the rows behind it go.
 ///
 /// # Errors
 ///
@@ -454,11 +458,18 @@ pub async fn acknowledge(
 pub async fn prune(pool: &PgPool, retention: Duration) -> Result<u64, OutboxError> {
     let cutoff = format!("{} milliseconds", retention.as_millis());
     let pruned: i64 = sqlx::query_scalar(
-        "WITH pruned AS ( \
+        "WITH acknowledged AS ( \
+             SELECT COALESCE(min(last_seq), 9223372036854775807) AS through \
+             FROM event_outbox_reader WHERE active), \
+         pruned AS ( \
              DELETE FROM event_outbox \
              WHERE committed_at < now() - $1::interval \
-               AND seq <= COALESCE( \
-                     (SELECT min(last_seq) FROM event_outbox_reader WHERE active), seq) \
+               AND seq <= (SELECT through FROM acknowledged) \
+               AND seq < COALESCE( \
+                     (SELECT o.seq FROM event_outbox o \
+                       WHERE o.committed_at BETWEEN now() - $1::interval AND now() \
+                         AND o.seq <= (SELECT through FROM acknowledged) \
+                       ORDER BY o.seq LIMIT 1), 9223372036854775807) \
              RETURNING seq), \
          raised AS ( \
              UPDATE event_outbox_horizon h SET pruned_through = top.seq \

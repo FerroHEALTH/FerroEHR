@@ -312,7 +312,10 @@ fn name_fallback(node: &WebTemplateNode) -> Cow<'_, rmpath::NameFallback> {
         Some(plan) => Cow::Borrowed(&plan.name_fallback),
         None => Cow::Owned(rmpath::name_fallback_from_paths(
             &node.aql_path,
-            node.children.iter().map(|c| c.aql_path.as_str()),
+            node.children
+                .iter()
+                .map(|c| c.aql_path.as_str())
+                .chain(node.shared_ids.iter().map(|object| object.path.as_str())),
         )),
     }
 }
@@ -323,12 +326,14 @@ fn claimed_names(node: &WebTemplateNode) -> Cow<'_, [rmpath::ClaimedNames]> {
     if let Some(plan) = &node.walk {
         return Cow::Borrowed(&plan.claimed_names);
     }
+    let relative = |path: &str| rmpath::relative(&node.aql_path, path);
     let paths: Vec<_> = node
         .children
         .iter()
-        .map(|c| rmpath::relative(&node.aql_path, &c.aql_path))
+        .map(|c| relative(&c.aql_path))
         .collect();
-    Cow::Owned(rmpath::claimed_names(&paths))
+    let beside: Vec<_> = node.shared_ids.iter().map(|o| relative(&o.path)).collect();
+    Cow::Owned(rmpath::claimed_names(&paths, beside.iter()))
 }
 
 /// The name rules of one child's path: the id-only fallback of its parent,
