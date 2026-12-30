@@ -191,7 +191,7 @@ impl Cdr {
             .execute(Request::new(Method::GET, String::from("/readiness")))
             .await
         {
-            Ok(answer) => decode(&answered(answer, StatusCode::OK)?),
+            Ok(answer) => decode(&answered(answer, &[StatusCode::OK])?),
             Err(ClientError::ServiceFailure { status, body, .. })
                 if status == StatusCode::SERVICE_UNAVAILABLE =>
             {

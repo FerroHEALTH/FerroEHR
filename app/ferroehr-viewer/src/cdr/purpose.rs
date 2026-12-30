@@ -200,7 +200,7 @@ impl Cdr {
         }
         let request = Request::new(Method::GET, String::from("/access/purposes"));
         let offered: Option<Offered> = match self
-            .exchange(&self.extensions, request, credential, StatusCode::OK)
+            .exchange(&self.extensions, request, credential, &[StatusCode::OK])
             .await
         {
             Ok(answer) => Some(decode(&answer)?),

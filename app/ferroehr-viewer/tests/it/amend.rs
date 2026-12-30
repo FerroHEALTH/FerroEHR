@@ -32,7 +32,7 @@ use serde_json::{Value, json};
 use wiremock::matchers::{body_json, header, headers, method, path, path_regex};
 use wiremock::{Mock, ResponseTemplate};
 
-use crate::compose::{TEMPERATURE, UNIT, vital_signs};
+use crate::compose::{TEMPERATURE, TEMPERATURE_ELEMENT, UNIT, not_allowed, vital_signs};
 use crate::lost_answer::{USER, lose_the_answer, serve, succession};
 use crate::support::{ACCESS, SESSION_COOKIE, Viewer, fixture};
 
@@ -208,7 +208,7 @@ async fn expect_save_in(
         .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
         .and(header("if-match", format!("\"{VERSION}\"").as_str()))
         .and(header("content-type", "application/json"))
-        .and(header("prefer", "return=minimal"))
+        .and(header("prefer", "return=representation"))
         .and(header("openehr-version", state.as_str()))
         // NOTE: wiremock splits a header value at its commas, so the two pairs are matched apart.
         .and(headers(
@@ -216,7 +216,7 @@ async fn expect_save_in(
             vec![change, "description.value=\"Corrected the reading\""],
         ))
         .and(body_json(composition))
-        .respond_with(ResponseTemplate::new(204).insert_header("etag", format!("\"{SAVED}\"")))
+        .respond_with(ResponseTemplate::new(200).insert_header("etag", format!("\"{SAVED}\"")))
         .expect(1)
         .mount(&viewer.cdr)
         .await;
@@ -649,6 +649,37 @@ async fn a_version_the_template_refuses_names_the_value_it_does_not_allow() {
     save(&viewer, &session, &form)
         .await
         .assert_invalid_messages(&[("cdr", "refused:422")]);
+}
+
+/// A value the CDR refuses beside the stored one its template does not allow is
+/// marked too.
+#[tokio::test]
+async fn a_refused_version_names_the_field_the_cdr_names() {
+    let viewer = Viewer::start().await.expect("the viewer starts");
+    let (session, _) = viewer.sign_in().await.expect("the user signs in");
+    serve_version(&viewer).await;
+    let magnitude = format!("{TEMPERATURE_ELEMENT}/value/magnitude");
+    Mock::given(method("PUT"))
+        .and(path_regex(r"/ehr/[0-9a-f-]+/composition/[0-9a-f-]+$"))
+        .and(header("prefer", "return=representation"))
+        .respond_with(not_allowed(&[magnitude.as_str()]))
+        .mount(&viewer.cdr)
+        .await;
+    let mut form = posted();
+    let height = form
+        .values
+        .iter()
+        .find_map(|(key, text)| (text == "[ft_i]").then(|| key.clone()))
+        .expect("the height's unit");
+    let (field, unlisted) = (format!("values.{TEMPERATURE}"), format!("values.{height}"));
+    save(&viewer, &session, &form)
+        .await
+        .assert_invalid_messages(&[(field.as_str(), "refused"), (unlisted.as_str(), "unlisted")]);
+
+    form.values.insert(height, String::from("cm"));
+    save(&viewer, &session, &form)
+        .await
+        .assert_invalid_messages(&[(field.as_str(), "refused")]);
 }
 
 /// A new version names each value its form refuses, one that is typed wrong and

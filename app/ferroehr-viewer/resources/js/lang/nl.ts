@@ -108,6 +108,7 @@ const shell: ShellWords = {
         refusedWrite: 'Het CDR weigerde deze wijziging.',
         unconfirmedWrite:
             'Het CDR heeft deze wijziging niet bevestigd. Ze is misschien opgeslagen: kijk voordat u ze opnieuw verstuurt.',
+        refusedAt: 'Wat het niet toestaat, staat bij: {where}.',
     } as Record<string, string>,
     upload: {
         limit: 'hoogstens {size} MB',
@@ -358,6 +359,7 @@ const shell: ShellWords = {
             dateTime: 'Vul een datum en tijd in zoals 2026-12-23T14:30.',
             choice: 'Kies een waarde uit de lijst.',
             unlisted: 'Het CDR heeft de compositie niet opgeslagen. Het template staat deze waarde niet toe.',
+            refused: 'Het CDR heeft de compositie niet opgeslagen. Het staat deze waarde niet toe.',
             locked: 'Het formulier kan deze waarde niet schrijven.',
             required: 'Deze waarde kan niet leeg blijven.',
             taken: 'Een element heeft één soort waarde. Maak eerst de andere leeg.',

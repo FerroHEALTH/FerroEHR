@@ -80,8 +80,11 @@ test('a composition the template refuses keeps its input', async ({ page }) => {
     await page.getByRole('button', { name: 'Body temperature', exact: true }).click();
     await page.getByRole('textbox', { name: /^Temperature/ }).fill('999');
     await page.getByRole('button', { name: 'Commit composition' }).click();
-    await expect(page.getByText('The template refuses the composition: check the fields against it.')).toBeVisible();
-    await expect(page.getByRole('textbox', { name: /^Temperature/ })).toHaveValue('999');
+    await expect(page.getByText('1 value was refused. Nothing is saved.')).toBeVisible();
+    await expect(page.getByText('What it does not allow stands at: Body temperature.')).toBeVisible();
+    const temperature = page.getByRole('textbox', { name: /^Temperature/ });
+    await expect(temperature).toHaveValue('999');
+    await expect(temperature).toHaveAttribute('aria-invalid', 'true');
     await capture(page, 'composition-new-refused');
 });
 

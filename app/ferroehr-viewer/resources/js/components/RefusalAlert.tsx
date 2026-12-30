@@ -28,16 +28,18 @@ export function writeWords({ kind, status }: Failure): string {
 
 /**
  * A write the CDR refused, in words, with its status where the CDR answered one, and what that status
- * means for this write when `explain` names it.
+ * means for this write when `explain` names it, or `where` what the CDR refused stands.
  */
 export function RefusalAlert({
     code,
     explain,
-}: Readonly<{ code: string | undefined; explain?: Record<string, string> }>) {
+    where,
+}: Readonly<{ code: string | undefined; explain?: Record<string, string>; where?: string }>) {
     const t = useViewerMessages().failure;
     if (code === undefined) return null;
     const failure = failureOf(code);
-    const meaning = failure.status === null ? undefined : explain?.[String(failure.status)];
+    const known = failure.status === null ? undefined : explain?.[String(failure.status)];
+    const meaning = where === undefined ? known : fill(t.refusedAt ?? '', { where });
     return (
         <Alert variant="destructive">
             <AlertTitle>{t[writeWords(failure)]}</AlertTitle>

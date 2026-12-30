@@ -108,6 +108,7 @@ const shell = {
         forbiddenWrite: 'The CDR refused your account for this change.',
         refusedWrite: 'The CDR refused this change.',
         unconfirmedWrite: 'The CDR did not confirm this change. It may be saved: look before you send it again.',
+        refusedAt: 'What it does not allow stands at: {where}.',
     } as Record<string, string>,
     upload: {
         limit: 'at most {size} MB',
@@ -356,6 +357,7 @@ const shell = {
             dateTime: 'Enter a date and time such as 2026-12-23T14:30.',
             choice: 'Pick a value from the list.',
             unlisted: 'The CDR did not save the composition. Its template does not allow this value.',
+            refused: 'The CDR did not save the composition. It does not allow this value.',
             locked: 'The form cannot write this value.',
             required: 'This value cannot be left empty.',
             taken: 'An element has one kind of value. Clear the other one first.',

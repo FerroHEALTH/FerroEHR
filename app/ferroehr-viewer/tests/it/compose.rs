@@ -233,7 +233,7 @@ async fn a_commit_posts_the_flat_document_with_its_template_and_opens_it() {
         .and(header("authorization", format!("Bearer {ACCESS}").as_str()))
         .and(header("content-type", "application/openehr.wt.flat+json"))
         .and(header("openehr-template-id", TEMPLATE))
-        .and(header("prefer", "return=minimal"))
+        .and(header("prefer", "return=representation"))
         .and(body_json(&expected))
         .respond_with(ResponseTemplate::new(201).insert_header("etag", format!("W/\"{CREATED}\"")))
         .expect(1)
@@ -395,6 +395,56 @@ async fn a_document_the_template_refuses_keeps_the_input_with_its_422() {
     commit(&viewer, &session, &posted())
         .await
         .assert_invalid_messages(&[("cdr", "refused:422")]);
+}
+
+/// The RM path of the temperature's element in the template.
+pub(crate) const TEMPERATURE_ELEMENT: &str = "/content[openEHR-EHR-OBSERVATION.body_temperature.v2]/data[at0002]\
+    /events[at0003]/data[at0001]/items[at0004]";
+
+/// The CDR's `422` that names each of `paths`.
+pub(crate) fn not_allowed(paths: &[&str]) -> ResponseTemplate {
+    let errors: Vec<_> = paths
+        .iter()
+        .map(|path| serde_json::json!({ "path": path, "detail": "not allowed there" }))
+        .collect();
+    let problem = serde_json::json!({ "type": "about:blank", "status": 422, "errors": errors });
+    ResponseTemplate::new(422).set_body_raw(problem.to_string(), "application/problem+json")
+}
+
+/// The CDR names the refused nodes by their RM path: one that leads to a field
+/// is told there, one that does not by its names.
+#[tokio::test]
+async fn a_refused_document_names_the_field_the_cdr_names() {
+    let magnitude = format!("{TEMPERATURE_ELEMENT}/value/magnitude");
+    let entry = "/content[openEHR-EHR-OBSERVATION.body_temperature.v2]/protocol[at0020]";
+    let field = format!("values.{TEMPERATURE}");
+    let at_the_field = (field.as_str(), "refused");
+    let named = [("cdr", "refused:422"), ("refused", "Body temperature")];
+    for (paths, messages) in [
+        (vec![magnitude.as_str()], vec![at_the_field]),
+        (vec![TEMPERATURE_ELEMENT], vec![at_the_field]),
+        (vec![entry], named.to_vec()),
+        (
+            vec![magnitude.as_str(), entry],
+            [vec![at_the_field], named.to_vec()].concat(),
+        ),
+        (vec!["/nowhere"], vec![("cdr", "refused:422")]),
+    ] {
+        let viewer = Viewer::start().await.expect("the viewer starts");
+        let (session, _) = viewer.sign_in().await.expect("the user signs in");
+        serve_form(&viewer).await;
+        Mock::given(method("POST"))
+            .and(path(format!(
+                "/ferroehr/rest/openehr/v1/ehr/{EHR}/composition"
+            )))
+            .and(header("prefer", "return=representation"))
+            .respond_with(not_allowed(&paths))
+            .mount(&viewer.cdr)
+            .await;
+        commit(&viewer, &session, &posted())
+            .await
+            .assert_invalid_messages(&messages);
+    }
 }
 
 #[tokio::test]

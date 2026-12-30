@@ -157,7 +157,7 @@ function Compose({
                             { id: 'language', label: t.language, value: language ?? templateForm.language },
                         ]}
                     />
-                    <RefusalAlert code={errors.cdr} explain={t.refusals} />
+                    <RefusalAlert code={errors.cdr} explain={t.refusals} where={errors.refused} />
                     {contextError ? <FieldError>{contextError}</FieldError> : null}
                     <p className="text-muted-foreground text-sm">{t.note}</p>
                     <div className="flex flex-wrap gap-2">

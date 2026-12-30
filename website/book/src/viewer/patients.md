@@ -345,7 +345,8 @@ a coded list and a field the template does not have before the CDR is asked,
 and writes no composition at a site without a territory. A refusal from the
 CDR keeps your input and shows its status: `400` for a document it cannot
 read, `403` for a write the access policy does not let you make, `409` for a
-conflict and `422` for a composition the template refuses.
+conflict and `422` for a composition the template refuses. For a `422` the form
+marks each value the CDR names, and names a refused place it has no field for.
 
 ![The new composition form, built from the vital signs template](img/composition-new.png)
 
