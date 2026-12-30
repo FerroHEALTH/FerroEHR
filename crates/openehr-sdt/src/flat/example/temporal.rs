@@ -12,7 +12,7 @@
 
 use serde_json::Value;
 
-use crate::flat::validation::leaf::canonical_pattern;
+use crate::flat::validation::leaf::{canonical_pattern, split_date_time};
 use crate::flat::validation::order::temporal_in_range;
 use crate::flat::webtemplate::model::WebTemplateNode;
 
@@ -26,16 +26,7 @@ pub(super) fn example_temporal(node: &WebTemplateNode, rm: &str) -> String {
         .and_then(|v| v.pattern.as_ref())
         .or_else(|| node.times.first()?.pattern.as_ref())
         .map(|p| canonical_pattern(p));
-    let pattern = pattern.as_deref();
-    let (pat_date, pat_time) = match pattern {
-        Some(p) if p.contains('T') => {
-            let (d, t) = p.split_once('T').unwrap_or((p, ""));
-            (d, t)
-        }
-        Some(p) if p.contains(':') => ("", p),
-        Some(p) => (p, ""),
-        None => ("", ""),
-    };
+    let (pat_date, pat_time) = split_date_time(pattern.as_deref().unwrap_or_default());
     let tz = if node.tz_validity == Some(1003) {
         ""
     } else {

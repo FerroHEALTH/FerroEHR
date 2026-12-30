@@ -917,7 +917,7 @@ fn judge_segments(
 
 /// Split a temporal string/pattern into its date and time parts. A value with
 /// no `T` that contains `:` is a pure time (`HH:MM:SS`); otherwise a pure date.
-fn split_date_time(s: &str) -> (&str, &str) {
+pub(crate) fn split_date_time(s: &str) -> (&str, &str) {
     if let Some((d, t)) = s.split_once('T') {
         (d, trim_timezone(t))
     } else if s.contains(':') {
