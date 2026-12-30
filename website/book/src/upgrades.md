@@ -896,13 +896,30 @@ your release runs FerroBRIDGE or FerroPIX with real data, take the order of
 | 1 | FerroEHR | 6.0.0-rc19 or later, with every FerroBRIDGE stopped |
 | 2 | FerroTERM | 0.8.6 |
 | 3 | FerroBRIDGE | 0.0.49, with every earlier one stopped |
-| 4 | FerroPIX | 0.0.76, with every earlier one stopped |
+| 4 | FerroPIX | 0.0.77, with every earlier one stopped |
 
 From 0.0.74 on, FerroPIX can answer two pseudonyms for a merged patient. FerroBRIDGE up to
 0.0.43 and FerroEHR up to 6.0.0-rc16 then do not find that patient. No FerroPIX
-of an earlier version may run once 0.0.76 has started, since its first start
-rewrites the matching fields of every record and an earlier one cannot read them. A
+of an earlier version may run once 0.0.77 has started. From 0.0.74 or earlier its first start
+rewrites the matching fields of every record, which an earlier one cannot read. A
 migration container does that before the server starts, and takes longer on a large store.
+
+**Before 31 December ends, look at the numbers whose last day it is,** such as insurance
+numbers. In FerroPIX 0.0.77 a last day that was sent once stands until a message states
+another period. From the day after it the number no longer finds the patient, and a message
+without a period that changes the name, the birth date or the sex begins a second patient.
+FerroPIX 0.0.76 and later keep that last day, and earlier ones do not:
+
+- If you run 0.0.76, list those numbers before the update with the first query of
+  [FerroPIX's upgrade page](https://ferropix.eu/docs/operate/upgrades.html).
+- From an earlier FerroPIX that query does not run, since the store holds no last day. Ask the source
+  which numbers end, and whether it sends the expiry date of a card as a last day. Run the
+  query after the update.
+
+Where a last day is no real end, have the source send the patient unchanged with the first
+day of the number and no last day, once 0.0.76 or later runs, and then leave the expiry date out.
+This concerns the numbers of an authoritative domain, not your own patient numbers in a
+`local` one.
 
 FerroBRIDGE 0.0.49 does not run beside an earlier one either: the old replica
 cannot read what the new one keeps of an allergy or a laboratory result, and does
@@ -982,10 +999,13 @@ In the days after, read FerroBRIDGE's failures queue: `clinician-not-named` says
 the grant or the key of a sender is missing. For FerroPIX, have your sources send three groups
 of patients again, since what an earlier release left out is not in its store: those whose
 number has an end, newborns of a multiple birth, and patients who are not of normal
-confidentiality. FerroPIX 0.0.76 also answers a success with a warning where it left something
+confidentiality. From 0.0.76 on, FerroPIX also answers a success with a warning where it left something
 out: an interface engine that takes any `ERR` segment for a refusal has to read MSA-1 or ERR-4.
-[Its release page](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.76) has the rest,
-with the faults it knows of.
+A number that was given to another patient before 0.0.77 is not protected from a late message
+about the first one: FerroPIX's upgrade page has the queries that find such patients. The release
+pages of [0.0.76](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.76) and
+[0.0.77](https://github.com/FerroHEALTH/FerroPIX/releases/tag/v0.0.77) have the rest,
+with the faults they know of.
 
 What FerroBRIDGE asks of its own configuration stands on the release pages of
 [0.0.44](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.44), such as

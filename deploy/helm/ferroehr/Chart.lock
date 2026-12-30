@@ -1,6 +1,6 @@
 dependencies:
 - name: ferropix
   repository: oci://ghcr.io/ferrohealth/charts
-  version: 0.6.15
-digest: sha256:58a156085a792f971004b35e1c5375ad6413df1d115223920cb815d6a7d37631
-generated: "2026-12-30T05:21:16.861819+01:00"
+  version: 0.6.16
+digest: sha256:af791c9430a54df6a910676589baa6464fa6b4af8f4c9d259d5d18ddc772eba4
+generated: "2026-12-30T09:57:27.894688+01:00"
