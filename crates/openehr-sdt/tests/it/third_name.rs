@@ -11,8 +11,8 @@
 use openehr_base::v1_3::base_types::identification::archetype_id::ArchetypeId;
 use openehr_its::opt14;
 use openehr_its::opt14::types::{
-    ArchetypeTerm, CArchetypeRoot, CAttribute, CCodePhrase, CComplexObject, CObject,
-    CSingleAttribute, Intervalofinteger,
+    ArchetypeTerm, CArchetypeRoot, CAttribute, CCodePhrase, CComplexObject, CMultipleAttribute,
+    CObject, CSingleAttribute, Cardinality, Intervalofinteger,
 };
 use openehr_sdt::flat::convert::{composition_from_flat, composition_to_flat};
 use openehr_sdt::flat::validation::{
@@ -247,6 +247,20 @@ fn containers_under_one_path_give_each_name_once() {
     }
 }
 
+/// The `items` of a container that holds `element`.
+fn one_item(element: CComplexObject) -> CAttribute {
+    CAttribute::CMultipleAttribute(CMultipleAttribute {
+        rm_attribute_name: "items".to_owned(),
+        existence: bounds(1, Some(1)),
+        children: vec![CObject::CComplexObject(element)],
+        cardinality: Cardinality {
+            is_ordered: false,
+            is_unique: false,
+            interval: bounds(1, None),
+        },
+    })
+}
+
 /// The terms a template names an archetype's root by are those of that archetype.
 #[test]
 fn the_name_of_a_root_is_judged_by_its_own_terms() {
@@ -287,7 +301,7 @@ fn the_name_of_a_root_is_judged_by_its_own_terms() {
                     rm_type_name: "CLUSTER".to_owned(),
                     occurrences: once(),
                     node_id: "at0000".to_owned(),
-                    attributes: vec![name],
+                    attributes: vec![name, one_item(element.clone())],
                     archetype_id: ArchetypeId {
                         value: ID.to_owned(),
                     },
