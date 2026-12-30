@@ -15,8 +15,9 @@
 -- in one transaction; crate::extensions::outbox::lifted, which writes events of
 -- earlier commits, holds the CONTRIBUTIONs itself.
 --
--- The ids are a parameter of an EXECUTE, so PostgreSQL plans with their number and
--- looks each event up in a hash of them (PostgreSQL 18, "Executing Dynamic Commands").
+-- The IS TRUE keeps the subquery a filter of one scan of the outbox: a bare IN may become
+-- a join that reads the outbox once for each CONTRIBUTION. The statement has no parameter,
+-- so a session plans it once.
 --
 -- Both tables are locked in the order a commit writes them, for a change of the
 -- catalog alone.
@@ -35,12 +36,10 @@ CREATE FUNCTION contribution_events_deleted() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = party, pg_catalog
     AS $$
-DECLARE
-    ids uuid[];
 BEGIN
-    SELECT array_agg(g.id) INTO ids FROM gone g;
-    IF ids IS NOT NULL THEN
-        EXECUTE 'DELETE FROM event_outbox WHERE contribution_id = ANY ($1)' USING ids;
+    IF EXISTS (SELECT FROM gone) THEN
+        DELETE FROM event_outbox o
+         WHERE (o.contribution_id IN (SELECT g.id FROM gone g)) IS TRUE;
     END IF;
     RETURN NULL;
 END;
