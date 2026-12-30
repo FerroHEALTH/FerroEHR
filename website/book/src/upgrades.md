@@ -64,6 +64,16 @@ How to move a running deployment to a new release, and how long a release is sup
   party of a mapped template: a `PERSON` whose identity details hold no item is
   `complete` now, also over SCIM, unless the template states that `items` has to be
   there (`items existence matches {1..1}` in ADL 2) (#8687).
+- **Three constraints on a value are checked that were passed over.** A value outside them is
+  refused with `422` now. Stored versions stay readable, and a new version of one has to
+  meet the template.
+  - An ADL 1.4 template that lists the units of a quantity as plain text, or gives its
+    magnitude or precision a plain range, had no effect. Most tools write the other form,
+    `C_DV_QUANTITY`, which was checked before (#8776).
+  - A lower limit that an ADL 1.4 template leaves out of a range of whole numbers, as in
+    `|>0..100|`, was accepted as a value itself (#8777).
+  - A negative duration counted as a positive one in a range. `-P1Y` is refused where the
+    range starts at `P0D`, and `-P3M` is accepted where it starts at `-P1Y` (#8778).
 - **A second node under another name counts.** Where a template allows a node at most once
   and no sibling shares its node id, two of it are refused with `422` whatever their
   names, and the content of each is checked. A second one under another name was stored
