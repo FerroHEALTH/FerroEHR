@@ -21,6 +21,10 @@ use sqlx::{PgConnection, Postgres};
 
 use crate::storage::error::StorageError;
 
+/// Opens a transaction whose every statement reads the snapshot its first one takes,
+/// and that writes nothing (PostgreSQL 19, "Transaction Isolation").
+pub(crate) const BEGIN_SNAPSHOT: &str = "BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY";
+
 /// A snapshot read with `pg_current_snapshot()::text`: `xmin:xmax:xip_list`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Snapshot {

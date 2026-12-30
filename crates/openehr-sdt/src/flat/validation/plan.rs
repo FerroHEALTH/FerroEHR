@@ -243,7 +243,7 @@ impl NodeWalk {
             paths.cardinality(segs);
         }
         for (ca, segs) in node.closed_attributes.iter().zip(&closed) {
-            paths.closed(ca, segs);
+            paths.closed(ca, segs, &node.shared_ids);
         }
         let compiled = paths.finish();
         // The conformance walk checks what stands beside a slot under any name; only

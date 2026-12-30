@@ -8,12 +8,15 @@
 
 use openehr_rm::v1_2::paths::{PathSegment, Predicate};
 
+use super::beside_slot::Shared;
 use super::declared::rm_declares_attribute;
 use super::siblings::Siblings;
 use super::{group_occurrences, is_locatable};
 use crate::flat::instance::{Instance, matches};
 use crate::flat::rmpath::{NameFallback, fallback_most};
-use crate::flat::webtemplate::constraint::{WebTemplateClosedAttribute, WebTemplateExistence};
+use crate::flat::webtemplate::constraint::{
+    SlotShare, WebTemplateClosedAttribute, WebTemplateExistence, WebTemplateSharedId,
+};
 use crate::flat::webtemplate::model::WebTemplateNode;
 
 /// The bytes of an id a [`mark`] holds.
@@ -248,6 +251,28 @@ impl Selector {
         self.primary.id.is_some()
     }
 
+    /// Whether the selector took `node` by its id only, under a name the template
+    /// does not give it, beside a slot that takes it as well.
+    pub(crate) fn renamed<'i, I: Instance<'i>>(&self, node: I) -> bool {
+        self.fallback.is_some()
+            && self
+                .primary
+                .rest
+                .as_ref()
+                .is_some_and(|rest| !matches(rest, node))
+    }
+
+    /// The values under the selector's id that [`Self::select`] leaves out beside one
+    /// under its own name, though it may take them too.
+    pub(crate) fn passed_over<'i, I: Instance<'i>>(&self, members: &Members<'i, I>) -> Vec<I> {
+        let mut out = Vec::new();
+        if let Some(fallback) = &self.fallback {
+            fallback.pick(members, &mut out);
+            out.retain(|node| self.renamed(*node));
+        }
+        out
+    }
+
     /// The values the selector takes from `members`, in document order.
     pub(crate) fn select<'i, I: Instance<'i>>(&self, members: &Members<'i, I>) -> Vec<I> {
         let mut out = Vec::new();
@@ -343,6 +368,8 @@ pub(crate) struct ClosedPlan {
     /// [`WebTemplateClosedAttribute::allowed_ids`], side by side so that a
     /// child is told from its siblings with no read of their texts.
     pub(crate) allowed: Box<[Id]>,
+    /// What those with an open slot beside them take of the instances.
+    pub(crate) shares: Vec<SlotShare>,
 }
 
 /// A node's constraint paths compiled. A constraint vector is index-aligned
@@ -365,6 +392,24 @@ pub(crate) struct Compiled {
     pub(crate) cardinalities: Vec<Option<(usize, PathSegment)>>,
     /// Per closed attribute, its plan.
     pub(crate) closed: Vec<Option<ClosedPlan>>,
+}
+
+impl Compiled {
+    /// Where the objects of `group` share their archetype with an open slot: the closed
+    /// attribute and the share, by their indices.
+    pub(crate) fn share_of(&self, group: &GroupPlan) -> Option<(usize, usize)> {
+        let (prefix, attribute) = self.sources.get(group.source)?;
+        let id = &group.identity.primary.id.as_ref()?.text;
+        let closed = self.closed.iter().enumerate();
+        let mut shares = closed.filter_map(|(at, closed)| {
+            let closed = closed.as_ref()?;
+            let here = closed.prefix == *prefix && *closed.attribute == **attribute;
+            let mut shares = closed.shares.iter();
+            let share = shares.position(|share| here && *share.id == **id)?;
+            Some((at, share))
+        });
+        shares.next()
+    }
 }
 
 /// Builds [`Compiled`], deduplicating the prefixes and member sources.
@@ -424,11 +469,17 @@ impl<'a> Compiler<'a> {
     }
 
     /// Compiles the closed attribute `ca` at `segs`, as [`Self::existence`].
-    pub(crate) fn closed(&mut self, ca: &WebTemplateClosedAttribute, segs: &'a [PathSegment]) {
+    pub(crate) fn closed(
+        &mut self,
+        ca: &WebTemplateClosedAttribute,
+        segs: &'a [PathSegment],
+        shared: &[WebTemplateSharedId],
+    ) {
         let plan = self.constraint(segs).map(|(prefix, last)| ClosedPlan {
             prefix,
             attribute: last.attribute.as_str().into(),
             allowed: ca.allowed_ids.iter().map(|id| Id::new(id)).collect(),
+            shares: ca.slot_shares(shared),
         });
         self.out.closed.push(plan);
     }
@@ -532,6 +583,8 @@ impl<'a> Compiler<'a> {
 pub(crate) struct Frame<'i, I> {
     containers: Vec<Option<Vec<I>>>,
     members: Vec<Option<Vec<Members<'i, I>>>>,
+    /// The entries that the closed attributes settle ([`Shared`]).
+    pub(super) shared: Vec<Shared>,
 }
 
 impl<'i, I: Instance<'i>> Frame<'i, I> {
@@ -543,6 +596,7 @@ impl<'i, I: Instance<'i>> Frame<'i, I> {
             members: std::iter::repeat_with(|| None)
                 .take(compiled.sources.len())
                 .collect(),
+            shared: Vec::new(),
         }
     }
 

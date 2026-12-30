@@ -31,7 +31,7 @@ use crate::error::ServiceError;
 use crate::service::FerroEhrService;
 use crate::telemetry::stage::{self, Stage};
 use crate::versioning::Kind;
-use crate::versioning::notice::Notice;
+use crate::versioning::notice::{Notice, Unchecked};
 use crate::versioning::profile::read_as_released;
 use crate::versioning::released::only_released;
 use openehr_rm::prelude::Composition;
@@ -198,6 +198,8 @@ impl FerroEhrService {
             });
             messages.extend(found.violations);
             notices.extend(found.unchecked.into_iter().map(Notice::from));
+            let of_a_slot = found.unasked.into_iter();
+            notices.extend(of_a_slot.map(|check| Notice::unasked(check, Unchecked::MayFillSlot)));
             template_failures = messages.len() - rm_terminology_failures;
             // Archetype constraint bindings resolve against the routed
             // terminology servers (BASE `master12-terminology.adoc` §"Binding

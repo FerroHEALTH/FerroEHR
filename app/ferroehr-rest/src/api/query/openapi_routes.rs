@@ -329,6 +329,7 @@ guarded_handler! {
                                           `ehr_id` query parameter and the \
                                           `openehr-ehr-id` header name different \
                                           EHRs."),
+            refusals::QueryRefused,
             (status = 404, description = "A well-formed `ehr_id` scope names no \
                                           existing EHR. This branch is OUR OWN \
                                           assignment: the released ad-hoc \
@@ -580,6 +581,7 @@ guarded_handler! {
                                           `offset`/`fetch`/named parameter (OUR OWN \
                                           handling of the unassigned precedence — \
                                           equal values are accepted)."),
+            refusals::QueryRefused,
             (status = 404, description = "A well-formed `ehr_id` scope names no \
                                           existing EHR. OUR OWN assignment: the \
                                           released ad-hoc operations declare no \
@@ -780,6 +782,7 @@ guarded_handler! {
                                           or the `ehr_id` query parameter and the \
                                           `openehr-ehr-id` header name different \
                                           EHRs."),
+            refusals::QueryRefused,
             (status = 404, description = "The released trigger, verbatim: `404 Not \
                                           Found` \"is returned when a stored query \
                                           with `qualified_query_name` does not \
@@ -990,6 +993,7 @@ guarded_handler! {
                                           handling of the unassigned precedence — \
                                           equal values are accepted). An EMPTY body \
                                           `{}` is NOT an error."),
+            refusals::QueryRefused,
             (status = 404, description = "The released trigger, verbatim: `404 Not \
                                           Found` \"is returned when a stored query \
                                           with `qualified_query_name` does not \
@@ -1182,6 +1186,7 @@ guarded_handler! {
                                           `openehr-ehr-id` header name different \
                                           EHRs; or `{version}` is no SEMVER \
                                           version or `{major}[.{minor}]` prefix."),
+            refusals::QueryRefused,
             (status = 404, description = "The released trigger, verbatim: `404 Not \
                                           Found` \"is returned when a stored query \
                                           with `qualified_query_name` and `version` \
@@ -1402,6 +1407,7 @@ guarded_handler! {
                                           is no SEMVER version or \
                                           `{major}[.{minor}]` prefix. An EMPTY body \
                                           `{}` is NOT an error."),
+            refusals::QueryRefused,
             (status = 404, description = "The released trigger, verbatim: `404 Not \
                                           Found` \"is returned when a stored query \
                                           with `qualified_query_name` and `version` \
@@ -1502,6 +1508,7 @@ guarded_handler! {
                                           pre-scopes the query with `ehr_ids`, or \
                                           carries AQL that does not parse or \
                                           type-check."),
+            refusals::QueryRefused,
             (status = 404, description = "The deployment binds no cohort predicate \
                                           (`[privacy.cohort.predicates]` is empty) and \
                                           leaves `[privacy.cohort] subjects` off, so the \

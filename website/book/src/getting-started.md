@@ -92,7 +92,7 @@ three demo logins, each with the password `ferroehr`:
 |---|---|
 | `ferroehr` | the administrator, who reaches every surface, the admin API included |
 | `ferroehr-clinician` | a professional, who reads two records outside a care relationship (a justified and an emergency access, each with its reason) and attests two versions |
-| `ferroehr-proxy` | Ruud de Vries, the representative of the demo patient Isa de Vries, whose scope is for queries alone and who reads the subject view of her access log |
+| `ferroehr-proxy` | Ruud de Vries, the representative of the demo patient Isa de Vries, whose scopes are to read and query her record and who reads the subject view of her access log |
 
 The dataset holds:
 
