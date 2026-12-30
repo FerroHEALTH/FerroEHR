@@ -181,6 +181,10 @@ How to move a running deployment to a new release, and how long a release is sup
   What the build had made is dropped at the next start, which builds it again. Let backups
   end first.
 
+  A `statement_timeout` set on the migrator role or its database also ends the build when it is
+  shorter than the build takes, and then every start begins it again and ends the same way. Set
+  none there while the index is built.
+
   **Start no replica of v6.0.0-rc20 or earlier while the index is built**, and let nothing
   restart one: those that already serve are no trouble, but one that starts waits for its
   turn in a way that ends the build in a deadlock just before it is done. The server then
