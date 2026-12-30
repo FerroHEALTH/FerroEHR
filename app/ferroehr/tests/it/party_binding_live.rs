@@ -584,33 +584,35 @@ async fn a_bound_person_version_stamps_its_party_and_notifies_nothing() {
     );
 }
 
-/// Takes what `party/0040` makes out of the store, for [`erased_person`] to make again.
-/// `binding_changed` stays, which the file replaces.
-async fn before_erased_person(pool: &sqlx::PgPool) {
-    let mut conn = acquire(pool).await.expect("a connection");
-    sqlx::raw_sql(
-        "DROP TRIGGER head_follows_a_version ON party.vo_head; \
-         DROP FUNCTION party.head_follows_a_version(), party.pmir_forget(uuid[]), \
-           party.binding_key_number(text, text, text); \
-         ALTER TABLE party.pmir_identity DROP COLUMN erased_at",
-    )
-    .execute(&mut *conn)
-    .await
-    .expect("the store goes back");
-}
-
-/// Runs the migration `party/0040` over a store without it, as its one transaction.
-async fn erased_person(pool: &sqlx::PgPool) -> Result<(), sqlx::Error> {
+/// Runs `sql` as one transaction, with the search path a migration of the party store has.
+async fn in_party(pool: &sqlx::PgPool, sql: &str) -> Result<(), sqlx::Error> {
     let mut conn = acquire(pool).await.expect("a connection");
     let mut tx = conn.begin().await?;
-    let sql = format!(
-        "SET LOCAL search_path = party, ext, public; {}",
-        include_str!("../../migrations/party/0040_erased_person.sql")
-    );
+    let sql = format!("SET LOCAL search_path = party, ext, public; {sql}");
     sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
         .execute(&mut *tx)
         .await?;
     tx.commit().await
+}
+
+/// The migration under test.
+const ERASED_PERSON: &str = include_str!("../../migrations/party/0040_erased_person.sql");
+
+/// Takes what [`ERASED_PERSON`] makes out of the store, with the stamps' function as the
+/// last file before it that declares it left it.
+async fn before_erased_person(pool: &sqlx::PgPool) {
+    in_party(
+        pool,
+        concat!(
+            "DROP TRIGGER head_follows_a_version ON vo_head; \
+             DROP FUNCTION head_follows_a_version(), pmir_forget(uuid[]), \
+               binding_key_number(text, text, text); \
+             ALTER TABLE pmir_identity DROP COLUMN erased_at; ",
+            include_str!("../../migrations/party/0015_binding_group_stamps.sql")
+        ),
+    )
+    .await
+    .expect("the store goes back");
 }
 
 /// The stamps that name a login key by its text, and those that name no row.
@@ -625,15 +627,6 @@ async fn old_and_nameless(pool: &sqlx::PgPool) -> (i64, i64) {
     .expect("the stamps read")
 }
 
-/// The stamp of the login `value` as the last candidate wrote it.
-fn old_stamp(value: &str) -> String {
-    format!(
-        "INSERT INTO party.binding_stamp (change, stamped_xid) \
-         VALUES (jsonb_build_object('k', jsonb_build_array('{LOGIN}', '{GUID}', '{value}')), \
-                 pg_current_xact_id())"
-    )
-}
-
 /// A store that holds the stamp of a login key loses it to `party/0040`, and a replica
 /// that holds a lookup reads it again. A store without one gets no stamp, and the held
 /// lookup stands (#8686).
@@ -642,27 +635,27 @@ async fn the_migration_takes_the_old_stamps_and_drops_the_lookups_only_then() {
     for held in [true, false] {
         let (db, first, second) = replicas().await;
         let pool = db.pool();
+        before_erased_person(&pool).await;
         let value = "718293a4-b5c6-4d7e-8f9a-0b1c2d3e4f5a";
         let (vo, _) = professional(&first, value).await;
-        before_erased_person(&pool).await;
-        // The commit above stamped the key by its number.
-        unheard(
-            &db,
-            "DELETE FROM party.binding_stamp WHERE change ? 'k' OR change = '\"*\"'",
+        let gone = if held { "false" } else { "change ? 'k'" };
+        in_party(
+            &pool,
+            &format!("DELETE FROM binding_stamp WHERE change = '\"*\"' OR {gone}"),
         )
-        .await;
-        if held {
-            unheard(&db, &old_stamp(value)).await;
-        }
-        assert_eq!(parties(&lookup(&second, value).await), [person_ref(vo)]);
+        .await
+        .expect("the stamps of the case");
         assert_eq!(old_and_nameless(&pool).await, (i64::from(held), 0));
+        assert_eq!(parties(&lookup(&second, value).await), [person_ref(vo)]);
         unheard(
             &db,
             "UPDATE party.binding_identifier SET value = 'elsewhere' WHERE selector = 'key'",
         )
         .await;
 
-        erased_person(&pool).await.expect("the migration runs");
+        in_party(&pool, ERASED_PERSON)
+            .await
+            .expect("the migration runs");
 
         assert_eq!(old_and_nameless(&pool).await, (0, i64::from(held)));
         let stands = if held { vec![] } else { vec![person_ref(vo)] };
@@ -676,8 +669,7 @@ async fn the_migration_takes_the_old_stamps_and_drops_the_lookups_only_then() {
 async fn a_stamp_written_beside_the_migration_does_not_stay() {
     let (db, first, _second) = replicas().await;
     let pool = db.pool();
-    let value = "8293a4b5-c6d7-4e8f-9a0b-1c2d3e4f5a6b";
-    professional(&first, value).await;
+    professional(&first, "8293a4b5-c6d7-4e8f-9a0b-1c2d3e4f5a6b").await;
     before_erased_person(&pool).await;
 
     let mut conn = acquire(&pool).await.expect("a connection");
@@ -685,13 +677,11 @@ async fn a_stamp_written_beside_the_migration_does_not_stay() {
     sqlx::query("UPDATE party.binding_identifier SET value = value WHERE selector = 'key'")
         .execute(&mut *running)
         .await
-        .expect("the identifier is written");
-    sqlx::query(sqlx::AssertSqlSafe(old_stamp(value)))
-        .execute(&mut *running)
-        .await
-        .expect("the stamp is written");
+        .expect("the identifier is written, and its trigger stamps the key");
 
-    let refused = erased_person(&pool).await.expect_err("the file steps back");
+    let refused = in_party(&pool, ERASED_PERSON)
+        .await
+        .expect_err("the file steps back");
     assert_eq!(
         refused
             .as_database_error()
@@ -703,7 +693,7 @@ async fn a_stamp_written_beside_the_migration_does_not_stay() {
     running.commit().await.expect("the commit");
     assert_eq!(old_and_nameless(&pool).await.0, 1);
 
-    erased_person(&pool)
+    in_party(&pool, ERASED_PERSON)
         .await
         .expect("the migration runs after it");
     assert_eq!(old_and_nameless(&pool).await, (0, 1));
