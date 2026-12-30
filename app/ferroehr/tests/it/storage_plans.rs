@@ -1288,7 +1288,7 @@ const NEWEST_AQL: &str = "SELECT c/uid/value, c/context/start_time/value \
 const DATED_COMPOSITIONS: u32 = 120;
 
 /// A composition named `name` whose `EVENT_CONTEXT` starts at `start`.
-fn dated_composition(name: &str, start: &str) -> Value {
+pub(crate) fn dated_composition(name: &str, start: &str) -> Value {
     let mut c = composition(name);
     c["context"] = json!({
         "_type": "EVENT_CONTEXT",
@@ -1421,7 +1421,7 @@ async fn a_store_that_just_grew_reads_the_newest_page_off_the_start_time_index()
     }
 
     let pools = ferroehr::db::domain::DomainPools::from_shared(&pool);
-    let grown = ferroehr::db::parent_statistics::refresh_grown(&pools)
+    let grown = ferroehr::db::parent_statistics::refresh_grown(&pools, 0)
         .await
         .expect("refresh the stores that grew");
     for table in ["clinical.node", "clinical.node_hot"] {
@@ -1432,7 +1432,7 @@ async fn a_store_that_just_grew_reads_the_newest_page_off_the_start_time_index()
     }
     assert_page_off_the_start_time_index(&pool, NEWEST_AQL).await;
 
-    let again = ferroehr::db::parent_statistics::refresh_grown(&pools)
+    let again = ferroehr::db::parent_statistics::refresh_grown(&pools, 0)
         .await
         .expect("refresh the stores again");
     assert!(

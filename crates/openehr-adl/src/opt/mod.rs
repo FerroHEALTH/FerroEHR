@@ -119,6 +119,8 @@ pub struct RawOpt {
 /// The root's `template_overlay` blocks resolve as local constituents (master10).
 /// An ADL 1.4 constituent keeps its node codes, with each term constraint
 /// rewritten to the ADL2 form (`ADL2/master04.5` §Formal Terminology Constraint).
+/// Its defaults are stated too: `{1..1}` where it names no occurrences
+/// (`ADL1.4/master05-cadl.adoc` §Occurrences).
 ///
 /// # Errors
 /// [`OptError::Flatten`] if the lineage cannot be flattened,
@@ -142,14 +144,14 @@ pub fn create_opt(root: &Archetype, repo: &ArchetypeRepository) -> Result<RawOpt
         work.insert(Archetype::TemplateOverlay(Box::new(overlay)));
     }
 
-    // An ADL 1.4 root enters the ADL 2 model with its lone slot lists bound, as
+    // An ADL 1.4 root enters the ADL 2 model with its 1.4 defaults stated, as
     // a 1.4 artefact held in the repository does.
-    let bound_root;
+    let stated_root;
     let root = if crate::adl14::authored_flat::is_adl14(&root_view) {
         let mut copy = root.clone();
-        crate::adl14::slots::bind_lone_lists(&mut copy);
-        bound_root = copy;
-        &bound_root
+        crate::adl14::as_adl2::state_defaults(&mut copy);
+        stated_root = copy;
+        &stated_root
     } else {
         root
     };

@@ -2,7 +2,7 @@
 
 Pure-Rust, openEHR-conformant clinical data repository (ITS-REST 1.2.0 + AQL 1.2, development, unreleased). A single static binary that runs as a non-root, read-only-rootfs workload and connects to an EXTERNAL PostgreSQL 18 or 19 on separate logins: the clinical record, the identities and the migrations each on their own, so the login that serves requests can change no schema. The default NetworkPolicy narrows ingress to the serving ports but admits every source until networkPolicy.ingressFrom is set, and the default-deny egress policy is off (networkPolicy.egress.enabled). The chart refuses to render until config.deployment.profile names the posture: sandbox, which must not hold real patient data, or production (start from values-production.yaml).
 
-![Version: 45.0.0-rc20](https://img.shields.io/badge/Version-45.0.0--rc20-informational?style=flat-square&logo=helm) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square&logo=helm) ![AppVersion: 6.0.0-rc19](https://img.shields.io/badge/AppVersion-6.0.0--rc19-informational?style=flat-square&logo=helm)
+![Version: 45.0.0-rc20](https://img.shields.io/badge/Version-45.0.0--rc20-informational?style=flat-square&logo=helm) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square&logo=helm) ![AppVersion: 6.0.0-rc20](https://img.shields.io/badge/AppVersion-6.0.0--rc20-informational?style=flat-square&logo=helm)
 
 FerroEHR is a pure-Rust openEHR Clinical Data Repository: ITS-REST 1.2.0 at the
 API, AQL 1.2 as the query language (both development, unreleased), PostgreSQL 18 and 19 storage, shipped as a
@@ -50,7 +50,7 @@ helm install ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
   --set database.party.existingSecret=ferroehr-db-party \
   --set database.verifyExistingSecret=ferroehr-db-verify \
   --set migrations.job.existingSecret=ferroehr-db-migrate \
---set image.tag=6.0.0-rc19
+--set image.tag=6.0.0-rc20
 ```
 
 The database has four logins, each with a Secret of its own, and the render is
@@ -72,7 +72,7 @@ They are independent SemVer lines and they move independently:
 | What | Set with | This release |
 |---|---|---|
 | the **chart** (templates, defaults, this document) | `--version` | `45.0.0-rc20` |
-| the **server image** | `image.tag` | `6.0.0-rc19` |
+| the **server image** | `image.tag` | `6.0.0-rc20` |
 
 `appVersion` is the image the chart defaults to; pinning `image.tag` explicitly
 is what keeps an upgrade of one from silently moving the other.
@@ -93,7 +93,7 @@ A **SLSA build provenance attestation:** what source it was built from, and how:
 ```console
 gh attestation verify oci://ghcr.io/ferrohealth/charts/ferroehr:45.0.0-rc20 \
   -R FerroHEALTH/FerroEHR
-gh attestation verify oci://ghcr.io/ferrohealth/ferroehr:6.0.0-rc19 \
+gh attestation verify oci://ghcr.io/ferrohealth/ferroehr:6.0.0-rc20 \
   -R FerroHEALTH/FerroEHR
 ```
 
@@ -349,7 +349,7 @@ each one holds.
 | bridge.hl7v2.service.type | string | `"ClusterIP"` | Service type: `ClusterIP` for senders inside the cluster, `LoadBalancer` or `NodePort` for senders outside it. |
 | bridge.hl7v2.tls.existingSecret | string | `""` | Name of an EXISTING Secret with the listener's certificate chain (`tls.crt`), its private key (`tls.key`) and the CA the senders' client certificates chain to (`ca.crt`). With it every sender must present a client certificate. Empty, the listener speaks plain MLLP: anyone on the path can read and change the messages, and a sender is known by its network address alone. FerroBRIDGE reads a renewed certificate at its next start. |
 | bridge.hl7v2.tls.minVersion | string | `"1.3"` | The oldest TLS version the listener speaks: `1.3`, or `1.2` for a sender that cannot speak TLS 1.3. |
-| bridge.image.digest | string | `"sha256:359b2af91d2f201870e72e052db7bfba873f54e9757db9443520818e71986f0a"` | Image digest (`sha256:…`); wins over `tag`. Pinned by default, so an install runs the exact image this chart was validated against. |
+| bridge.image.digest | string | `"sha256:7a405daa1951c16dfc533bfefdcc18d7b46906565cd50059cbbbd8d949aace60"` | Image digest (`sha256:…`); wins over `tag`. Pinned by default, so an install runs the exact image this chart was validated against. |
 | bridge.image.pullPolicy | string | `"IfNotPresent"` | Pull policy. |
 | bridge.image.repository | string | `"ghcr.io/ferrohealth/ferrobridge"` | FerroBRIDGE image repository. A separate product on its own release line (https://github.com/FerroHEALTH/FerroBRIDGE), BUSL-1.1 from the same Licensor as FerroEHR. |
 | bridge.image.tag | string | `""` | Image tag. Empty falls back to the FerroBRIDGE release this chart is pinned to, never `.Chart.appVersion`, which is FerroEHR's line. A tag other than that pin is REFUSED while `digest` below is non-empty: the digest wins, so the tag would be inert. Clear `digest` to deploy a tag. |

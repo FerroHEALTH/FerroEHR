@@ -44,7 +44,7 @@ pub async fn all_ehr_ids(pool: &PgPool) -> Result<Vec<EhrId>, StorageError> {
 /// [`StorageError::Database`] on a driver failure.
 pub async fn lock_ehrs(tx: &mut PgConnection, ehr_ids: &[EhrId]) -> Result<(), StorageError> {
     sqlx::query(
-        "SELECT 1 FROM ehr WHERE id = ANY(ARRAY(SELECT unnest($1::uuid[]) UNION \
+        "SELECT FROM ehr WHERE id = ANY(ARRAY(SELECT unnest($1::uuid[]) UNION \
            SELECT u.ehr_id FROM undone_merge_decision u \
             WHERE u.to_ehr_id = ANY($1) AND u.done_at IS NOT NULL)) \
          ORDER BY id FOR UPDATE",
@@ -76,28 +76,6 @@ pub async fn lock_objects(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), 
     Ok(())
 }
 
-/// The commit-audit ids the versions and contributions of `ehr_ids`
-/// reference, over both storage tiers, read before the cascade removes the
-/// rows that name them (nothing references `ehr` from `commit_audit`).
-///
-/// # Errors
-/// [`StorageError::Database`] on a driver failure.
-pub async fn ehr_commit_audit_ids(
-    tx: &mut PgConnection,
-    ehr_ids: &[EhrId],
-) -> Result<Vec<Uuid>, StorageError> {
-    Ok(sqlx::query_scalar(
-        "WITH e AS (SELECT t.id FROM (SELECT $1::uuid[] AS ids OFFSET 0) a \
-         CROSS JOIN LATERAL unnest(a.ids) AS t (id)) \
-         SELECT v.commit_audit_id FROM version v JOIN e ON v.ehr_id = e.id \
-         UNION \
-         SELECT c.commit_audit_id FROM contribution c JOIN e ON c.ehr_id = e.id",
-    )
-    .bind(ehr_ids)
-    .fetch_all(tx)
-    .await?)
-}
-
 /// The statement of [`delete_ehrs`]: the node rows and the notices have no foreign
 /// key into `version` (#5969), so it deletes them through the versions the cascade
 /// removes, each version's rows by their primary key, and the events withheld from
@@ -109,9 +87,12 @@ pub async fn ehr_commit_audit_ids(
 /// takes the content of its document out of there (`moved_document_erased`), and
 /// one under way is decided on again, since its document still stands. It records each
 /// deleted EHR in the deletion register in the same statement, whose new row is also
-/// the note for the journal of withdrawals, and reads whether that can be written.
+/// the note for the journal of withdrawals, and reads whether that can be written. It
+/// answers the commit audits of each EHR, which name none.
 macro_rules! delete_ehrs {
     () => {
+        // NOTE: our own design (#8670), an EHR restored and erased again has its row; ON CONFLICT
+        // writes one WAL record more for every new row, and the lock on the EHR excludes a second erasure.
         "WITH e AS (SELECT t.id FROM (SELECT $1::uuid[] AS ids OFFSET 0) a \
          CROSS JOIN LATERAL unnest(a.ids) AS t (id)), \
               n AS (DELETE FROM node n USING version v, e \
@@ -132,17 +113,28 @@ macro_rules! delete_ehrs {
                  SET decision = 'leave', to_ehr_id = NULL, moved_to = NULL FROM e \
                  WHERE f.to_ehr_id = e.id AND f.done_at IS NOT NULL AND f.ehr_id <> ALL($1)), \
               x AS (DELETE FROM ehr x USING e WHERE x.id = e.id RETURNING x.id), \
+              r AS (UPDATE ehr_deletion r SET deleted_at = now(), \
+                 request_id = $2::text, journaled = NOT h.kept \
+                 FROM x CROSS JOIN withdrawal_head h WHERE r.ehr_id = x.id \
+                 RETURNING r.ehr_id), \
               d AS (INSERT INTO ehr_deletion (ehr_id, request_id, journaled) \
                  SELECT x.id, $2::text, NOT h.kept FROM x CROSS JOIN withdrawal_head h \
-                 ON CONFLICT (ehr_id) DO UPDATE SET deleted_at = now(), \
-                 request_id = EXCLUDED.request_id, journaled = EXCLUDED.journaled) \
-         SELECT x.id, h.refusing FROM x CROSS JOIN withdrawal_head h"
+                 WHERE NOT EXISTS (SELECT 1 FROM r WHERE r.ehr_id = x.id)), \
+              a AS (SELECT r.ehr_id, array_agg(r.commit_audit_id) AS ids FROM ( \
+                 SELECT v.ehr_id, v.commit_audit_id FROM version v JOIN e ON v.ehr_id = e.id \
+                 UNION \
+                 SELECT c.ehr_id, c.commit_audit_id FROM contribution c JOIN e ON c.ehr_id = e.id \
+                 ) r GROUP BY r.ehr_id) \
+         SELECT x.id, h.refusing, a.ids FROM x CROSS JOIN withdrawal_head h \
+              LEFT JOIN a ON a.ehr_id = x.id"
     };
 }
 
-/// Delete `ehr_ids`, cascading through the foreign-key graph across both tier
-/// partitions, record each deleted one in the deletion register under the
-/// request `request_id`, and return the ids that existed.
+/// Deletes `ehr_ids`, cascading through the foreign-key graph across both tier
+/// partitions, and records each in the deletion register under `request_id`.
+///
+/// It answers the ids that existed, and the commit audits their versions and
+/// CONTRIBUTIONs named, for [`delete_commit_audits`].
 ///
 /// # Errors
 /// [`StorageError::JournalRefuses`] while the journal of withdrawals cannot be
@@ -152,20 +144,22 @@ pub async fn delete_ehrs(
     tx: &mut PgConnection,
     ehr_ids: &[EhrId],
     request_id: Option<&str>,
-) -> Result<Vec<EhrId>, StorageError> {
+) -> Result<(Vec<EhrId>, Vec<Uuid>), StorageError> {
     let rows = sqlx::query(delete_ehrs!())
         .bind(ehr_ids)
         .bind(request_id)
         .fetch_all(tx)
         .await?;
     let mut removed = Vec::with_capacity(rows.len());
+    let mut commit_audits = Vec::new();
     for row in &rows {
         if row.try_get(1)? {
             return Err(StorageError::JournalRefuses);
         }
         removed.push(row.try_get(0)?);
+        commit_audits.extend(row.try_get::<Option<Vec<Uuid>>, _>(2)?.unwrap_or_default());
     }
-    Ok(removed)
+    Ok((removed, commit_audits))
 }
 
 /// One EHR id as the existence check reads it: whether an `ehr` row holds it,
@@ -192,55 +186,60 @@ pub async fn existence(
     .await?)
 }
 
-/// Those of `ehr_ids` that were erased here and are not in the store, with when.
-///
-/// # Errors
-/// [`StorageError::Database`] on a driver failure.
-pub async fn erased_ehrs(
-    pool: &PgPool,
-    ehr_ids: &[EhrId],
-) -> Result<BTreeMap<Uuid, jiff::Timestamp>, StorageError> {
-    erased(
-        pool,
-        "SELECT d.ehr_id, d.deleted_at FROM ehr_deletion d WHERE d.ehr_id = ANY($1) \
-         AND NOT EXISTS (SELECT 1 FROM ehr e WHERE e.id = d.ehr_id)",
-        ehr_ids.iter().map(|id| id.0).collect(),
-    )
-    .await
-}
-
 /// Those of `vo_ids`, parties and relationships, that were erased here and are not in
 /// the store, with when.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn erased_parties(
-    pool: &PgPool,
+    conn: &mut PgConnection,
     vo_ids: &[VoId],
 ) -> Result<BTreeMap<Uuid, jiff::Timestamp>, StorageError> {
-    erased(
-        pool,
+    let rows: Vec<(Uuid, jiff_sqlx::Timestamp)> = sqlx::query_as(
         "SELECT d.vo_id, d.deleted_at FROM party_deletion d WHERE d.vo_id = ANY($1) \
          AND NOT EXISTS (SELECT 1 FROM vo_head h WHERE h.vo_id = d.vo_id)",
-        vo_ids.iter().map(|id| id.0).collect(),
     )
-    .await
-}
-
-/// The rows of `sql` for `ids`: an id and when it was erased.
-async fn erased(
-    pool: &PgPool,
-    sql: &'static str,
-    ids: Vec<Uuid>,
-) -> Result<BTreeMap<Uuid, jiff::Timestamp>, StorageError> {
-    let rows: Vec<(Uuid, jiff_sqlx::Timestamp)> = sqlx::query_as(sql)
-        .bind(ids)
-        .fetch_all(&mut *acquire(pool).await?)
-        .await?;
+    .bind(vo_ids)
+    .fetch_all(conn)
+    .await?;
     Ok(rows
         .into_iter()
         .map(|(id, at)| (id, at.to_jiff()))
         .collect())
+}
+
+/// Whether the EHR of `ehr_id` was erased here and what has the id now, if anything, was
+/// created since. A record that is back has the time it was first created.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn erased_id(conn: &mut PgConnection, ehr_id: EhrId) -> Result<bool, StorageError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM ehr_deletion d WHERE d.ehr_id = $1 \
+         AND NOT EXISTS (SELECT 1 FROM ehr e WHERE e.id = d.ehr_id \
+         AND e.time_created < d.deleted_at))",
+    )
+    .bind(ehr_id)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Whether the store holds the party or the relationship `vo_id`, and when it was erased
+/// here, if it was.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn party_existence(
+    conn: &mut PgConnection,
+    vo_id: VoId,
+) -> Result<(bool, Option<jiff_sqlx::Timestamp>), StorageError> {
+    Ok(sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM version WHERE vo_id = $1 AND ehr_id IS NULL), \
+                (SELECT d.deleted_at FROM party_deletion d WHERE d.vo_id = $1)",
+    )
+    .bind(vo_id)
+    .fetch_one(conn)
+    .await?)
 }
 
 /// When the EHR `ehr_id` was created; `None` when the store holds none.

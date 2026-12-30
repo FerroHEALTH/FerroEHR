@@ -96,7 +96,7 @@ erased record nor who wrote the document when a sender stated that. Where the do
 came with others in one import, the audit is that of the whole import and stays as it
 is: the deletion that follows the versions says that the content was erased.
 
-**A committer that a sender stated** is erased with the commit. FerroEHR 6.0.0-rc19
+**A committer that a sender stated** is erased with the commit. FerroEHR 6.0.0-rc20
 and earlier candidates kept it in a table that many commits share, which no erasure
 reaches, when the server did not know the caller: an integration engine or a Basic
 account that names a patient or a relative. If you have such a sender, look after an

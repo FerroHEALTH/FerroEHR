@@ -18,9 +18,14 @@
 //! nodes they describe, and the `blob_ref` foreign key into `version` carries
 //! them across the archival tier move and removes them with the version, so
 //! nothing else maintains them.
+//!
+//! A row naming a blob the collector has deleted is refused by the trigger
+//! `blob_ref_holds` until the blob is uploaded again ([`collect`], #8703).
 
-use sqlx::PgConnection;
+use sqlx::{PgConnection, PgPool};
+use uuid::Uuid;
 
+use crate::db::acquire::acquire;
 use crate::ids::VoId;
 use crate::storage::error::StorageError;
 
@@ -52,11 +57,165 @@ pub async fn record_uris(
     insert(tx, &vo_ids, &sys_versions, &uris).await
 }
 
+/// Writes `uris`, whose last versions `tx` erases, as wanted: the collector takes
+/// them out of the object store once `tx` is committed, though the server stops.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn want(tx: &mut PgConnection, uris: &[String]) -> Result<(), StorageError> {
+    if uris.is_empty() {
+        return Ok(());
+    }
+    // NOTE: our own design (#8703), the new id keeps the wish of a second erasure from a
+    // collection that read the first one's.
+    sqlx::query(
+        "INSERT INTO blob_collected AS c (uri, state) \
+         SELECT DISTINCT n, 'wanted' FROM unnest($1::text[]) AS n ORDER BY n \
+         ON CONFLICT (uri) DO UPDATE SET id = gen_random_uuid(), at = clock_timestamp() \
+         WHERE c.state = 'wanted'",
+    )
+    .bind(uris)
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
+/// The notes on those of `uris` whose deletion has ended: the object store said so,
+/// or ten minutes have passed, which no request to it takes.
+///
+/// Read before an upload; [`settle`] lifts them after it, and no later one.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn collected(pool: &PgPool, uris: &[String]) -> Result<Vec<Uuid>, StorageError> {
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM blob_collected WHERE uri = ANY($1) AND (state = 'gone' \
+             OR state = 'noted' AND at <= clock_timestamp() - interval '10 minutes')",
+    )
+    .bind(uris)
+    .fetch_all(&mut *acquire(pool).await?)
+    .await?)
+}
+
+/// How a collection ended for a blob.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    /// The object store has deleted it.
+    Gone,
+    /// The object store holds it, for a version that names it or will.
+    Kept,
+    /// Nothing was deleted, and a later collection tries again; until then it refuses
+    /// no commit.
+    Wanted,
+}
+
+/// Records `outcome` for the blobs of `notes`, and sends nothing when there are none.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn settle(pool: &PgPool, outcome: Outcome, notes: &[Uuid]) -> Result<(), StorageError> {
+    if notes.is_empty() {
+        return Ok(());
+    }
+    let statement = match outcome {
+        Outcome::Gone => "UPDATE blob_collected SET state = 'gone' WHERE id = ANY($1)",
+        Outcome::Kept => "DELETE FROM blob_collected WHERE id = ANY($1)",
+        Outcome::Wanted => {
+            "UPDATE blob_collected SET state = 'wanted', at = clock_timestamp() \
+             WHERE id = ANY($1)"
+        }
+    };
+    sqlx::query(statement)
+        .bind(notes)
+        .execute(&mut *acquire(pool).await?)
+        .await?;
+    Ok(())
+}
+
+/// What a domain answers about one blob a collection asks for.
+#[derive(Debug, sqlx::FromRow)]
+pub struct Asked {
+    /// The blob's URI.
+    #[sqlx(rename = "blob")]
+    pub uri: String,
+    /// The note, once the caller may delete the blob.
+    pub note: Option<Uuid>,
+    /// Whether a version of the domain names it, so it stays. Without a note
+    /// either, a commit or another collection is at it.
+    pub held: bool,
+}
+
+/// Notes those of `uris` no version of the domain names as collected.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn collect(pool: &PgPool, uris: &[String]) -> Result<Vec<Asked>, StorageError> {
+    if uris.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(
+        sqlx::query_as("SELECT blob, note, held FROM collect_blobs($1)")
+            .bind(uris)
+            .fetch_all(&mut *acquire(pool).await?)
+            .await?,
+    )
+}
+
+/// Forgets that `uris` were to go, which versions of the other domain name: the wanted
+/// ones, and those noted more than ten minutes ago, whose blob an upload has brought
+/// back since.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn forget(pool: &PgPool, uris: &[String]) -> Result<(), StorageError> {
+    if !uris.is_empty() {
+        sqlx::query(
+            "DELETE FROM blob_collected WHERE uri = ANY($1) AND (state = 'wanted' \
+                 OR state = 'noted' AND at <= clock_timestamp() - interval '10 minutes')",
+        )
+        .bind(uris)
+        .execute(&mut *acquire(pool).await?)
+        .await?;
+    }
+    Ok(())
+}
+
+/// At most `most` blobs whose collection is not finished, the oldest first: the wanted
+/// ones, and those whose deletion ended with nobody to record it.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn unfinished(pool: &PgPool, most: i64) -> Result<Vec<String>, StorageError> {
+    Ok(sqlx::query_scalar(
+        "SELECT uri FROM blob_collected WHERE state = 'wanted' \
+             OR state = 'noted' AND at <= clock_timestamp() - interval '10 minutes' \
+         ORDER BY at LIMIT $1",
+    )
+    .bind(most)
+    .fetch_all(&mut *acquire(pool).await?)
+    .await?)
+}
+
+/// Removes the notes of deletions that ended more than a day ago, and answers how many:
+/// each names the digest of an erased person's image.
+///
+/// # Errors
+/// [`StorageError::Database`] on a driver failure.
+pub async fn expire(pool: &PgPool) -> Result<u64, StorageError> {
+    Ok(sqlx::query(
+        "DELETE FROM blob_collected \
+         WHERE state = 'gone' AND at < clock_timestamp() - interval '1 day'",
+    )
+    .execute(&mut *acquire(pool).await?)
+    .await?
+    .rows_affected())
+}
+
 /// Insert one `blob_ref` row per index of the three aligned columns, with no
 /// statement when they are empty.
 async fn insert(
     tx: &mut PgConnection,
-    vo_ids: &[uuid::Uuid],
+    vo_ids: &[Uuid],
     sys_versions: &[i32],
     uris: &[&str],
 ) -> Result<(), StorageError> {

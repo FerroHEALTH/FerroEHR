@@ -80,7 +80,7 @@ pub(crate) fn party(vo: Uuid, data: &Value) -> Value {
 }
 
 /// The EXTRACT of a new EHR and `parties`.
-fn extract(parties: &[Value]) -> Extract {
+pub(crate) fn extract(parties: &[Value]) -> Extract {
     let status = json!({
         "_type": "EHR_STATUS", "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",
         "archetype_details": { "_type": "ARCHETYPED", "rm_version": "1.1.0",
@@ -390,4 +390,55 @@ async fn an_administrator_without_the_grant_imports_nothing() {
         "into an EHR: {refused:?}"
     );
     assert_eq!(stored(&db).await, before, "nothing is stored");
+}
+
+/// An extract brings back no party that was erased here (GDPR Art. 17): an import, a
+/// dry run and an import into an EHR are refused and store nothing. A party that is
+/// here is skipped as before. The access log says each time who it was. No openEHR spec
+/// governs a physical deletion: our own design.
+#[tokio::test]
+async fn an_import_brings_no_erased_party_back() {
+    let (db, svc) = service().await;
+    let (svc, trail) = crate::operator_acts::recording(svc, &db.pool()).await;
+    let (gone, here) = (Uuid::now_v7(), Uuid::now_v7());
+    let parties = [party(gone, &anyone()), party(here, &anyone())];
+    imported(&svc, &parties).await.expect("the first import");
+    svc.physical_party_delete(VoId(gone)).await.expect("erased");
+    let ehr = crate::fixtures::create_ehr(&svc).await;
+    let before = stored(&db).await;
+
+    let clone = Some(EhrId(Uuid::now_v7()));
+    let checked = Box::pin(svc.check_import(clone, extract(&parties), &Unscoped))
+        .await
+        .expect("the dry run answers");
+    let clone = imported(&svc, &parties).await;
+    let into = extract_of(&parties);
+    let into = Box::pin(svc.import_ehr_extract(ehr, into, &Unscoped)).await;
+    assert_eq!(
+        stored(&db).await,
+        before,
+        "nothing is stored: {clone:?}, {into:?}"
+    );
+    for refused in [checked.refusal, clone.err(), into.err()] {
+        assert!(
+            matches!(&refused, Some(ServiceError::Conflict(_))),
+            "{refused:?}"
+        );
+        let refused = refused.expect("a refusal");
+        let message = refused.message();
+        assert!(message.contains(&gone.to_string()), "{message}");
+        assert!(!message.contains(&here.to_string()), "{message}");
+    }
+    imported(&svc, &parties[1..])
+        .await
+        .expect("without the erased one");
+    crate::operator_acts::drained(svc, trail).await;
+    let noted: Vec<(Option<String>, i64)> = sqlx::query_as(
+        "SELECT resource_id, count(*) FROM audit.access_trail \
+          WHERE resource_id LIKE 'erased-party-id:%' GROUP BY resource_id",
+    )
+    .fetch_all(&db.pool())
+    .await
+    .expect("the access records");
+    assert_eq!(noted, [(Some(format!("erased-party-id:{gone}")), 3)]);
 }

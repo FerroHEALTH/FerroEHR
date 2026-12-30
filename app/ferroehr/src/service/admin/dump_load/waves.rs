@@ -10,13 +10,14 @@ use std::path::Path;
 
 use uuid::Uuid;
 
-use super::prepared_load::{Loaded, left_out};
+use super::prepared_load::{Loaded, Standing, left_out};
 use super::{
     ArchiveReader, DemographicCommons, DemographicRecord, EhrRecord, Manifest, OnProgress,
     archive_refusal,
 };
+use crate::db::acquire::acquire;
 use crate::error::ServiceError;
-use crate::ids::{EhrId, VoId};
+use crate::ids::EhrId;
 use crate::service::FerroEhrService;
 use crate::service::admin::types::ExportFormat;
 use crate::storage::erasure;
@@ -51,18 +52,27 @@ impl FerroEhrService {
             let bytes = archive.read(segment)?;
             let records: Vec<EhrRecord> = serde_json::from_slice(&bytes)
                 .map_err(|e| archive_refusal(wave.dir, segment, e))?;
-            let ids: Vec<EhrId> = records.iter().map(|record| record.ehr.id).collect();
-            let erased_here = erasure::erased_ehrs(&self.pool, &ids).await?;
             for record in records {
                 let ehr_id = record.ehr.id;
-                let erased_at = erased_here.get(&ehr_id.0);
-                if let Some(at) = erased_at.filter(|_| !wave.bring_back.contains(&ehr_id.0)) {
-                    done.erased.push(left_out("EHR", ehr_id.0, *at));
+                let known = erasure::existence(&mut *acquire(&self.pool).await?, &[ehr_id]).await?;
+                let standing = known.first().map_or(Standing::Unknown, |(_, held, at, _)| {
+                    Standing::from((*held, *at))
+                });
+                let named = wave.bring_back.contains(&ehr_id.0);
+                if let (Standing::Erased(at), false) = (standing, named) {
+                    done.erased.push(left_out("EHR", ehr_id.0, at));
                 } else {
-                    done.brought_back.extend(erased_at.map(|_| ehr_id.0));
-                    let record = (record, erased_at.is_some());
+                    if matches!(standing, Standing::Erased(_)) {
+                        done.brought_back.insert(ehr_id.0);
+                    }
+                    let record = (record, standing);
                     let report = self
-                        .load_ehr_record(archive, record, wave.format, wave.parties)
+                        .load_ehr_record(
+                            (&mut *archive, wave.dir, &wave.manifest.blobs),
+                            record,
+                            wave.format,
+                            wave.parties,
+                        )
                         .await?;
                     if report.as_ref().is_none_or(|report| report.dump_status) {
                         self.emit_extract_audit(ehr_id, EventActionCode::Create, None)
@@ -107,18 +117,28 @@ impl FerroEhrService {
             let bytes = archive.read(segment)?;
             let records: Vec<DemographicRecord> =
                 serde_json::from_slice(&bytes).map_err(|e| archive_refusal(dir, segment, e))?;
-            let ids: Vec<VoId> = records.iter().map(|record| record.vo_id).collect();
-            let erased_here = erasure::erased_parties(&self.demographic_pool, &ids).await?;
             for record in records {
                 let id = record.vo_id.0;
-                let erased_at = erased_here.get(&id);
-                if let Some(at) = erased_at.filter(|_| !wave.bring_back.contains(&id)) {
-                    done.erased.push(left_out(&record.kind, id, *at));
+                let known = {
+                    let mut conn = acquire(&self.demographic_pool).await?;
+                    erasure::party_existence(&mut conn, record.vo_id).await?
+                };
+                let standing = Standing::from(known);
+                let named = wave.bring_back.contains(&id);
+                if let (Standing::Erased(at), false) = (standing, named) {
+                    done.erased.push(left_out(&record.kind, id, at));
                 } else {
-                    done.brought_back.extend(erased_at.map(|_| id));
-                    let record = (record, erased_at.is_some());
+                    if matches!(standing, Standing::Erased(_)) {
+                        done.brought_back.insert(id);
+                    }
+                    let record = (record, standing);
                     let report = self
-                        .load_demographic_record(archive, record, wave.format, wave.parties)
+                        .load_demographic_record(
+                            (&mut *archive, dir, &wave.manifest.blobs),
+                            record,
+                            wave.format,
+                            wave.parties,
+                        )
                         .await?;
                     done.reports.extend(report);
                 }

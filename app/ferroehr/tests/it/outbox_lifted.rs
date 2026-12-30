@@ -458,3 +458,139 @@ async fn a_page_held_while_an_objection_stands_again_loses_nothing() {
         "and once"
     );
 }
+
+/// The events of other records the feed holds while its cost is read.
+const OTHERS: i64 = 20_000;
+
+/// The pages a prune with nothing to take, or the look for events already told
+/// again, may read whatever the feed holds.
+const FEW_PAGES: i64 = 40;
+
+/// The pages the one statement whose text contains `like` read, and its calls.
+async fn pages_of(pool: &sqlx::PgPool, like: &str) -> (i64, i64) {
+    sqlx::query_as(
+        "SELECT coalesce(sum(shared_blks_hit + shared_blks_read), 0)::bigint, \
+                coalesce(sum(calls), 0)::bigint \
+           FROM pg_stat_statements \
+          WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database()) \
+            AND toplevel AND query NOT LIKE '%pg_stat_statements%' AND query LIKE $1",
+    )
+    .bind(like)
+    .fetch_one(pool)
+    .await
+    .expect("pg_stat_statements reads")
+}
+
+/// A lift and a prune read the events they need by their key, not the feed,
+/// which holds no index on the time an event was written (#8510).
+#[tokio::test]
+async fn a_lift_and_a_prune_read_no_more_as_the_feed_grows() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (svc, _) = granted_feed(&pool).await;
+    let system = Reader::new(CallerKind::System, None);
+    let ehr = crate::fixtures::create_ehr(&svc).await;
+    committed(&svc, &pool, ehr, "marked").await;
+    read_and_acknowledge(&svc, &pool, &system).await;
+    restrict(&svc, ehr, None).await;
+    sqlx::query(
+        "INSERT INTO clinical.event_outbox (ehr_id, envelope, committed_at) \
+         SELECT uuidv7(), jsonb_build_object('event', 'erase'), now() \
+           FROM generate_series(1, $1::bigint)",
+    )
+    .bind(OTHERS)
+    .execute(&pool)
+    .await
+    .expect("the feed grows");
+    let tail: i64 = sqlx::query_scalar("SELECT max(seq) FROM clinical.event_outbox")
+        .fetch_one(&pool)
+        .await
+        .expect("the tail");
+    svc.outbox_acknowledge(OutboxDomain::Clinical, READER, tail)
+        .await
+        .expect("the reader has read the feed");
+    sqlx::query("ANALYZE clinical.event_outbox")
+        .execute(&pool)
+        .await
+        .expect("the statistics are those of the feed");
+    sqlx::query("CREATE EXTENSION IF NOT EXISTS pg_stat_statements")
+        .execute(&pool)
+        .await
+        .expect("pg_stat_statements: the server loads it (shared_preload_libraries)");
+    let evicted = testkit::statements::statement_window(&pool)
+        .await
+        .expect("the server counts every statement");
+
+    lift(&svc, ehr, None).await;
+    assert_eq!(
+        read_and_acknowledge(&svc, &pool, &system).await,
+        commits_of(&pool, ehr).await,
+        "the reader is told what the mark hid"
+    );
+    let window = Duration::from_hours(24);
+    assert_eq!(prune(&pool, window).await.expect("prune"), 0);
+
+    for like in ["%hashtextextended(o.envelope%", "%pruned AS (%"] {
+        let (pages, calls) = pages_of(&pool, like).await;
+        assert!(calls > 0, "{like} ran");
+        assert!(
+            pages <= FEW_PAGES * calls,
+            "{like}: {calls} calls read {pages} pages beside {OTHERS} events, over {FEW_PAGES} each"
+        );
+    }
+    testkit::statements::assert_statements_kept(&pool, evicted)
+        .await
+        .expect("no statement was evicted from the count");
+}
+
+/// Beside a reader far behind, a prune reads what may go and not the events that
+/// wait for the reader.
+#[tokio::test]
+async fn a_prune_beside_a_slow_reader_reads_none_of_its_backlog() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (svc, _) = granted_feed(&pool).await;
+    let system = Reader::new(CallerKind::System, None);
+    let ehr = crate::fixtures::create_ehr(&svc).await;
+    committed(&svc, &pool, ehr, "read").await;
+    read_and_acknowledge(&svc, &pool, &system).await;
+    sqlx::query("UPDATE clinical.event_outbox SET committed_at = now() - interval '30 days'")
+        .execute(&pool)
+        .await
+        .expect("what the reader has read is old");
+    sqlx::query(
+        "INSERT INTO clinical.event_outbox (ehr_id, envelope, committed_at) \
+         SELECT uuidv7(), jsonb_build_object('event', 'erase'), now() - interval '30 days' \
+           FROM generate_series(1, $1::bigint)",
+    )
+    .bind(OTHERS)
+    .execute(&pool)
+    .await
+    .expect("the backlog grows");
+    let window = Duration::from_hours(24);
+    assert!(
+        prune(&pool, window).await.expect("prune") > 0,
+        "what the reader has read goes"
+    );
+    sqlx::query("VACUUM ANALYZE clinical.event_outbox")
+        .execute(&pool)
+        .await
+        .expect("the statistics are those of the backlog");
+    sqlx::query("CREATE EXTENSION IF NOT EXISTS pg_stat_statements")
+        .execute(&pool)
+        .await
+        .expect("pg_stat_statements: the server loads it (shared_preload_libraries)");
+    let evicted = testkit::statements::statement_window(&pool)
+        .await
+        .expect("the server counts every statement");
+    assert_eq!(prune(&pool, window).await.expect("prune"), 0);
+    let (pages, calls) = pages_of(&pool, "%pruned AS (%").await;
+    assert!(calls > 0, "the prune ran");
+    assert!(
+        pages <= FEW_PAGES * calls,
+        "{calls} calls read {pages} pages beside a backlog of {OTHERS}, over {FEW_PAGES} each"
+    );
+    testkit::statements::assert_statements_kept(&pool, evicted)
+        .await
+        .expect("no statement was evicted from the count");
+}

@@ -83,7 +83,9 @@ use crate::error::ServiceError;
 use crate::error::refusal::{ArchiveDefect, Clash, Malformed, Refusal};
 use crate::ids::{EhrId, VoId};
 use crate::service::FerroEhrService;
-use crate::service::admin::dump_load::prepared_load::{BROUGHT_BACK, Loaded, PreparedLoad};
+use crate::service::admin::dump_load::prepared_load::{
+    BROUGHT_BACK, Loaded, PreparedLoad, Standing,
+};
 use crate::service::admin::dump_load::waves::Wave;
 use crate::service::admin::types::{
     CompressionFormat, DumpLoadFailReport, ExportFormat, ExportSpec,
@@ -1005,28 +1007,6 @@ fn refusals(violations: &[openehr_base::validate::InvariantViolation]) -> String
 /// # Errors
 /// The failure as a human-readable message; the caller records it in the
 /// record's [`DumpLoadFailReport`].
-fn resolve_version_documents(
-    archive: &mut ArchiveReader,
-    record: &mut EhrRecord,
-) -> Result<(), String> {
-    resolve_versions(archive, &mut record.versions)
-}
-
-/// [`resolve_version_documents`] for a demographic record.
-///
-/// # Errors
-/// As [`resolve_version_documents`].
-fn resolve_demographic_documents(
-    archive: &mut ArchiveReader,
-    record: &mut DemographicRecord,
-) -> Result<(), String> {
-    resolve_versions(archive, &mut record.versions)
-}
-
-/// The shared per-version resolution both record shapes use.
-///
-/// # Errors
-/// The failure as a human-readable message.
 fn resolve_versions(
     archive: &mut ArchiveReader,
     versions: &mut [VersionRecord],
@@ -1170,7 +1150,7 @@ impl FerroEhrService {
         self.load_parties_of(&mut archive, &wave, &mut done).await?;
         #[cfg(feature = "multimedia")]
         if !done.erased.is_empty() {
-            self.drop_unused_blobs(&manifest.blobs).await;
+            self.drop_unused_blobs(&manifest.blobs).await?;
         }
         // A load writes whole stores at once, so every table's statistics are
         // taken again; a failed refresh leaves the loaded data as it is and is
@@ -1190,8 +1170,8 @@ impl FerroEhrService {
     /// where the record is skipped rather than loaded.
     ///
     /// A loaded one is reported too when it names a party that nobody holds;
-    /// `archived` are the parties of the archive. One that is `brought_back` was
-    /// erased here, which its access record says.
+    /// `archived` are the parties of the archive. One erased here is brought back, which
+    /// its access record says.
     ///
     /// A record is skipped — reported, never fatal, so the rest of the archive
     /// still loads — when its EHR id is already taken ("import EHRs with
@@ -1202,11 +1182,11 @@ impl FerroEhrService {
     /// and its transaction is rolled back).
     ///
     /// # Errors
-    /// The storage errors of the existence check and the load itself.
+    /// The storage errors of the load itself.
     async fn load_ehr_record(
         &self,
-        archive: &mut ArchiveReader,
-        (mut record, brought_back): (EhrRecord, bool),
+        (archive, dir, blobs): (&mut ArchiveReader, &Path, &[String]),
+        (mut record, standing): (EhrRecord, Standing),
         format: ExportFormat,
         archived: &BTreeSet<Uuid>,
     ) -> Result<Option<DumpLoadFailReport>, ServiceError> {
@@ -1219,7 +1199,7 @@ impl FerroEhrService {
                 error: Some(error),
             }))
         };
-        if crate::storage::ehr_repo::ehr_exists(&mut *acquire(&self.pool).await?, ehr_id).await? {
+        if standing == Standing::Held {
             return report("an EHR with this id already exists".to_owned());
         }
         // `openehr_canonical_xml`: pull each version's payload out of its
@@ -1228,18 +1208,24 @@ impl FerroEhrService {
         // nothing (the same per-entity shape as a duplicate id),
         // instead of aborting the whole load.
         if format == ExportFormat::OpenehrCanonicalXml
-            && let Err(message) = resolve_version_documents(archive, &mut record)
+            && let Err(message) = resolve_versions(archive, &mut record.versions)
         {
             return report(format!(
                 "the archive's canonical-XML version payload is unreadable: {message}"
             ));
         }
+        #[cfg(not(feature = "multimedia"))]
+        let _: (&Path, &[String]) = (dir, blobs);
+        #[cfg(feature = "multimedia")]
+        self.import_blobs_named(archive, dir, blobs, &record.versions)
+            .await?;
         let named = references::named_parties(
             &self.grants.namespace(),
             &record.versions,
             &record.audits,
             &record.attestations,
         );
+        let brought_back = matches!(standing, Standing::Erased(_));
         match self.load_one_ehr(record, brought_back).await {
             Ok(()) => {
                 self.missing_parties(("EHR", ehr_id.0), &named, archived)

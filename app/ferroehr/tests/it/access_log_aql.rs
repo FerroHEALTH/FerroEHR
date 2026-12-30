@@ -473,6 +473,15 @@ async fn a_predicate_on_a_step_asks_of_one_element() {
 #[tokio::test]
 async fn an_entry_about_a_held_composition_answers_no_row_of_its_items() {
     let fx = logged().await;
+    // A hold is placed and in force while the access-delay register is on.
+    fx.svc
+        .put_policy_register(
+            ferroehr::policy_register::Register::AccessDelay,
+            0,
+            r#"{"enabled": true, "categories": [], "max_delay": "72h"}"#,
+        )
+        .await
+        .expect("turn the access delay on");
     let held = uuid::Uuid::now_v7();
     let mut value = serde_json::to_value(entry(6, fx.first)).expect("the entry writes");
     let mut item = value["items"][0].clone();

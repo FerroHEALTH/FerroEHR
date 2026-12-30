@@ -52,6 +52,10 @@ const NOT_OF_AN_EHR: &[(&str, &str)] = &[
     ("adl2_artefact", "a definition"),
     ("archetype_store", "a definition"),
     ("audit_reservation", "the id of an audit event under way"),
+    (
+        "blob_collected",
+        "the digest of an erased image, until it is gone and a day after",
+    ),
     ("category_map", "a definition"),
     (
         "commit_audit_shared",
@@ -94,6 +98,10 @@ const NOT_OF_A_PERSON: &[(&str, &str)] = &[
     ("binding_key_space", "an issuer"),
     ("binding_lease", "a server process"),
     ("binding_state", "whether the binding was filled"),
+    (
+        "blob_collected",
+        "the digest of an erased image, until it is gone and a day after",
+    ),
     ("event_outbox_horizon", "a position"),
     ("event_outbox_reader", "a position"),
     ("party_pending_step", "a step of an upgrade"),

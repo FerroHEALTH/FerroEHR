@@ -43,7 +43,7 @@
 #
 # FerroSMART's configuration is docker/ferrosmart/ferrosmart.toml
 # (FERROSMART_CONFIG_FILE names another). Its own documentation is
-# https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.25.0/docs/architecture.md#13-ferrosmart-the-smart-authorization-server
+# https://github.com/FerroHEALTH/FerroSMART/blob/ferrosmart-v0.26.1/docs/architecture.md#13-ferrosmart-the-smart-authorization-server
 
 services:
   identity-issuer:
@@ -140,7 +140,7 @@ services:
       - /tmp
 
   ferrosmart:
-    image: ${FERROSMART_IMAGE:-ghcr.io/ferrohealth/ferrosmart:0.25.0@sha256:a9e91289cbaccc80598b7156ae8b70cf4388f19b6a980671b7847857457190e9}
+    image: ${FERROSMART_IMAGE:-ghcr.io/ferrohealth/ferrosmart:0.26.1@sha256:ddd9b5e46038d941b38e0ca747c52001c3e48afe7ee688f0ed1bf67f799f2154}
     network_mode: service:identity-issuer
     depends_on:
       ferrosmart-postgres:
@@ -187,7 +187,7 @@ services:
   # `[ferrosmart.interaction]`. The console calls FerroSMART as its own
   # client, with a key of its own (private_key_jwt).
   ferrosmart-console:
-    image: ${FERROSMART_CONSOLE_IMAGE:-ghcr.io/ferrohealth/ferrosmart-console:0.25.0@sha256:4bc60ae70f275809a57cac7cfa39e7119b312fa47dfda2925b41221623a1e885}
+    image: ${FERROSMART_CONSOLE_IMAGE:-ghcr.io/ferrohealth/ferrosmart-console:0.26.1@sha256:cb04c5b55e94e0e69454ded479aa48a1dee452d7ebd89364f0d610bf9c04a211}
     network_mode: service:identity-issuer
     depends_on:
       # Its client is registered, and the SSR server is up before the first page.
@@ -229,7 +229,7 @@ services:
   # each page arrives as complete HTML and a browser that runs no script can
   # still decide. The same image, running Node.
   ferrosmart-console-ssr:
-    image: ${FERROSMART_CONSOLE_IMAGE:-ghcr.io/ferrohealth/ferrosmart-console:0.25.0@sha256:4bc60ae70f275809a57cac7cfa39e7119b312fa47dfda2925b41221623a1e885}
+    image: ${FERROSMART_CONSOLE_IMAGE:-ghcr.io/ferrohealth/ferrosmart-console:0.26.1@sha256:cb04c5b55e94e0e69454ded479aa48a1dee452d7ebd89364f0d610bf9c04a211}
     network_mode: service:identity-issuer
     entrypoint: ["/usr/bin/node", "/app/bootstrap/ssr/app.js"]
     # The image's check asks for the console, which this container is not.
@@ -247,7 +247,7 @@ services:
   # (`ferrosmart client apply`, FerroSMART docs/architecture.md §13.27). A
   # client that exists is replaced.
   ferrosmart-clients:
-    image: ${FERROSMART_IMAGE:-ghcr.io/ferrohealth/ferrosmart:0.25.0@sha256:a9e91289cbaccc80598b7156ae8b70cf4388f19b6a980671b7847857457190e9}
+    image: ${FERROSMART_IMAGE:-ghcr.io/ferrohealth/ferrosmart:0.26.1@sha256:ddd9b5e46038d941b38e0ca747c52001c3e48afe7ee688f0ed1bf67f799f2154}
     network_mode: service:identity-issuer
     depends_on:
       ferrosmart:

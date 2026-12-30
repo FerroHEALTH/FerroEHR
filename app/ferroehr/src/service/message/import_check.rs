@@ -24,11 +24,12 @@
 use serde_json::Value;
 
 use crate::error::ServiceError;
-use crate::ids::EhrId;
+use crate::ids::{EhrId, VoId};
 use crate::party_binding::grants::operation::Operation;
 use crate::service::FerroEhrService;
 use crate::service::ehr::scope::ScopeJudge;
 use crate::service::ehr::validation::{Submitted, later_than_profile};
+use crate::service::message::import_containers::clone_target;
 use crate::service::message::received::Received;
 use crate::storage::ehr_repo;
 use crate::versioning::Kind;
@@ -111,10 +112,7 @@ impl FerroEhrService {
                 });
             }
         };
-        let ehr_id = match an_ehr_id {
-            Some(id) => Some(id),
-            None => super::import::source_ehr_id(an_extract.extract()).ok(),
-        };
+        let ehr_id = clone_target(an_ehr_id, &an_extract).ok();
         let refusal = self.import_refusal(an_ehr_id, &an_extract, scope).await?;
         let compositions = self.composition_checks(&containers).await?;
         Ok(ImportCheck {
@@ -155,7 +153,7 @@ impl FerroEhrService {
 
     /// The checks `import_ehr` runs before its transaction, then those it meets
     /// inside one: each new party is one the caller may write, the target id is
-    /// free and no EHR holds the subject.
+    /// free and of no erased EHR, and no EHR holds the subject.
     async fn import_admission(
         &self,
         an_ehr_id: Option<EhrId>,
@@ -168,20 +166,23 @@ impl FerroEhrService {
         self.check_imported_episodes(&containers, &parties, None)
             .await?;
         super::import_policy::require_ehr_status(&containers)?;
-        let ehr_id = match an_ehr_id {
-            Some(id) => id,
-            None => super::import::source_ehr_id(an_extract.extract())?,
-        };
+        let ehr_id = clone_target(an_ehr_id, an_extract)?;
         if !parties.is_empty() {
             let signing = self.signing_ctx();
             let mut conn = crate::db::acquire::acquire(&self.demographic_pool).await?;
-            crate::versioning::import_parties::judge_parties(&mut conn, &signing, &parties)
-                .await
-                .map_err(ServiceError::flattened)?;
+            let judged =
+                crate::versioning::import_parties::judge_parties(&mut conn, &signing, &parties)
+                    .await;
+            drop(conn);
+            if let Err(refused) = judged {
+                let named: Vec<VoId> = parties.iter().map(|party| party.vo_id).collect();
+                return Err(self.party_refused(&named, refused).await.flattened());
+            }
         }
         let mut conn = crate::db::acquire::acquire(&self.pool).await?;
-        if ehr_repo::ehr_exists(&mut *conn, ehr_id).await? {
-            return Err(super::import_policy::duplicate_target(ehr_id));
+        if let Err(refused) = super::import_erased::free_target(&mut conn, ehr_id).await {
+            drop(conn);
+            return Err(self.id_refused(ehr_id, refused).await);
         }
         if let Some((subject_id, namespace)) = imported_subject(&containers)
             && ehr_repo::ehr_id_by_subject(&mut *conn, subject_id, namespace)

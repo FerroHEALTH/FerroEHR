@@ -19,8 +19,7 @@ use serde_json::Value;
 
 use super::heads::heads;
 use super::{
-    ArchiveReader, DemographicRecord, EhrRecord, Manifest, archive_refusal,
-    resolve_version_documents,
+    ArchiveReader, DemographicRecord, EhrRecord, Manifest, archive_refusal, resolve_versions,
 };
 use crate::error::ServiceError;
 use crate::ids::EhrId;
@@ -95,7 +94,7 @@ fn refuse_unreadable_access_settings(
         for mut record in records {
             record.versions.retain(|v| v.kind == "EHR_ACCESS");
             if format == ExportFormat::OpenehrCanonicalXml
-                && resolve_version_documents(archive, &mut record).is_err()
+                && resolve_versions(archive, &mut record.versions).is_err()
             {
                 continue;
             }

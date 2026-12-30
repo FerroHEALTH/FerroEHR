@@ -45,6 +45,7 @@ mod cpu;
 mod entry;
 mod hold;
 mod intake;
+mod log_pages;
 mod on_18;
 mod paths;
 mod planning;

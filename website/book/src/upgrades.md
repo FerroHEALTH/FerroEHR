@@ -43,6 +43,32 @@ How to move a running deployment to a new release, and how long a release is sup
   the commit time of its audit, which a query on `commit_audit/time_committed`
   reads. A replica of the earlier release that imports an EHR extract or loads
   an archive after they ran stores times that can differ from the audit's.
+- **A commit is held to the occurrences of a single event.** Where a template allows an
+  event at most once, a composition with two of it is refused with `422`, where it was
+  stored before. A second event under another name counts too, unless the template tells
+  events of one node id apart by name. Where the template makes the event mandatory, a
+  history that holds other events and not that one is refused in the same way. A history
+  with a `summary` and no `events` is accepted as before, where the template lets `events`
+  be absent. FLAT and STRUCTURED input works as before: the server makes the event. A
+  stored version stays readable and exportable, an import keeps what it received, and a
+  new version of it has to meet the template (#8677).
+- **An order that names no medicine can be stored.** A commit asks for a template's
+  mandatory nodes only where the container that holds them is there. Where the template
+  lets the container be absent (existence `0..1`), as most do for `ITEM_TREE.items` and
+  `INSTRUCTION.activities`, a composition without it was refused with `422` and is stored
+  from now on. An order with only its narrative is one case. An order whose description
+  has no items at all is another, also where the template makes the medicine mandatory; a
+  description that holds another item and no medicine is still refused. If you relied on
+  the refusal, check it in the application that sends the orders. A template whose
+  existence for the container is `1..1` has the server refuse it. The same holds for a
+  party of a mapped template: a `PERSON` whose identity details hold no item is
+  `complete` now, also over SCIM, unless the template states that `items` has to be
+  there (`items existence matches {1..1}` in ADL 2) (#8687).
+- **A second node under another name counts.** Where a template allows a node at most once
+  and no sibling shares its node id, two of it are refused with `422` whatever their
+  names, and the content of each is checked. A second one under another name was stored
+  unchecked before. Stored versions stay readable, and a new version of one has to meet
+  the template (#8688).
 - **The viewer of v6.0.0-rc16 takes no `[cdr] timeout` of 30 seconds or more.** An
   earlier viewer had 30 seconds as its own default, so a file may name
   `timeout = "30s"`. Lower it or take the line out, or the viewer does not
@@ -98,6 +124,28 @@ How to move a running deployment to a new release, and how long a release is sup
   The times grow with the number of versions, and your disks and data differ.
   Restore a backup into a copy of the database, start the new release against
   the copy, time it, and choose a quiet moment by what you find.
+- **Look once for lost images if you keep them in an object store.** Up to v6.0.0-rc19
+  the erasure of an EHR or a party could delete an image that a commit for another
+  patient was reusing at the same moment. That document was stored without its image,
+  and nobody was told. You can be hit if `[record.multimedia]` was on, you erased a
+  record, and the same image is in more than one record. Run
+  `ferroehr db sweep-blobs` once after the upgrade: it counts them, `--list` names them in
+  a file, and the book says [what to do](beyond-core/s3-multimedia.md#find-versions-whose-blob-is-gone).
+  From the release after v6.0.0-rc19 on, such a commit is refused with `503` and stored
+  when it is sent again. The clinical migration `0040` and the party migration `0037`
+  bring one small table each. In a rolling upgrade, erase no EHR and delete no party until the
+  last old replica has stopped, and stop every scheduled `sweep-blobs --apply` until it
+  runs the new image: an old one still deletes without looking.
+- **The change feed's outbox loses an index after v6.0.0-rc19.** The clinical migration
+  `0041` and the party migration `0038` drop the index on the commit time, which takes a
+  moment once the commits under way have ended. In a rolling upgrade a replica on
+  v6.0.0-rc19 or earlier then reads the whole outbox each time it looks for events past
+  their retention, by default once an hour, and each time a legal mark is lifted there.
+  Where the feed keeps many events, the look for old ones can run into the
+  `statement_timeout`: it then removes nothing, logs a warning and tries again the next
+  hour. A replica on the new release removes the same events meanwhile. Nothing is lost
+  and no commit waits. Lift marks on a replica of the new release: on an old one the lift
+  can run into the same limit, it then fails, and the mark stays.
 - **The server reports ITS-REST `1.2.0` after v6.0.0-rc19.** `OPTIONS /`, the
   status, the OpenAPI document and `_schema_version` of a query's result said
   `1.1.0`. It is the development text, which openEHR has not released; no request
@@ -525,6 +573,55 @@ facility and the participations given on the first were not stored. They stand i
 no version and no query finds them; only the system that sent the document can
 have them.
 
+### An event that changed its name
+
+A template can give one of two events of a node id no content, for example a
+"Follow up" that only names its time beside a "Baseline" with values. The Web
+Template then has no node for that event. Up to 6.0.0-rc19, a FLAT or STRUCTURED
+read showed a record that holds only the follow-up under the path of the baseline.
+What was stored was right, and canonical JSON and XML showed it.
+
+A client that read such a record as FLAT or STRUCTURED, changed something and wrote
+it back sent the follow-up as "Baseline". The version before still has the right
+name.
+
+After 6.0.0-rc19 the read of such a record is answered with **406**, as the one
+of a record with a third event name beside these two is. A client reads canonical
+JSON or XML for it.
+
+**Find the versions.** Take the `archetype_node_id` the two events share, from the
+template, and run this on the release you run now or after the upgrade. It answers
+version ids and the names of the events. Page with `fetch` and `offset` until a page
+comes back short, and save the pages as `events.json`.
+
+```sql
+SELECT e/ehr_id/value, v/uid/value, n/name/value
+FROM EHR e CONTAINS VERSION v[ALL_VERSIONS] CONTAINS COMPOSITION c CONTAINS EVENT n
+WHERE c/archetype_details/template_id/value = 'your template id'
+  AND n/archetype_node_id = 'at0002'
+ORDER BY v/uid/value
+```
+
+This prints, for each version that lacks an event name the version before it has,
+the EHR, that version, the one before, the names that went and the names that came:
+
+```bash
+jq -rn --slurpfile events events.json '
+  [$events[].rows[] | {ehr: .[0], uid: .[1], name: .[2]}
+    | . + (.uid | split("::") | {object: .[0], tree: .[2]})
+    | select(.tree | test("^[0-9]+$"))]
+  | group_by(.object)[]
+  | group_by(.tree | tonumber) | map(.[0] + {names: (map(.name) | unique)})
+  | range(1; length) as $i | .[$i - 1] as $before | .[$i] as $now
+  | ($before.names - $now.names) as $gone | select($gone != [])
+  | [$now.ehr, $now.uid, $before.uid, ($gone | join(", ")),
+     ($now.names - $before.names | join(", "))] | @tsv'
+```
+
+A row where "Follow up" went and "Baseline" came is what to look for. A version that
+lost every event of the node id is not found this way. Look at each one, and put the
+name back as above.
+
 ### Find the compositions a FLAT read will refuse
 
 From 6.0.0-rc17 on, a FLAT or STRUCTURED read is answered with **406** when the
@@ -660,14 +757,14 @@ construction.
 ### Upgrade FerroPIX and FerroBRIDGE in order
 
 One `helm upgrade` replaces every pod of the release at about the same time. If
-your release runs FerroPIX with real data, take the order of
-[FerroBRIDGE's release page](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.47):
+your release runs FerroBRIDGE or FerroPIX with real data, take the order of
+[FerroBRIDGE's release page](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.48):
 
 | Order | Product | Version |
 |---|---|---|
-| 1 | FerroEHR | 6.0.0-rc17 or later |
+| 1 | FerroEHR | 6.0.0-rc19 or later, with every FerroBRIDGE stopped |
 | 2 | FerroTERM | 0.8.6 |
-| 3 | FerroBRIDGE | 0.0.47, with every earlier one stopped |
+| 3 | FerroBRIDGE | 0.0.48, with every earlier one stopped |
 | 4 | FerroPIX | 0.0.74, directly after FerroBRIDGE |
 
 FerroPIX 0.0.74 can answer two pseudonyms for a merged patient. FerroBRIDGE up to
@@ -675,28 +772,55 @@ FerroPIX 0.0.74 can answer two pseudonyms for a merged patient. FerroBRIDGE up t
 of an earlier version may run once 0.0.74 has started, since its first start
 rewrites the matching fields of every record.
 
-FerroBRIDGE 0.0.47 does not run beside an earlier one either: the old replica
-cannot read what the new one keeps of a visit or a laboratory result. Kubernetes
-starts the new pod before it stops the old one, so stop FerroBRIDGE yourself. Your
-HL7 v2 senders get no answer until the new one is ready: check first that each of
-them keeps its messages and sends them again.
+FerroBRIDGE 0.0.48 does not run beside an earlier one either: the old replica
+cannot read what the new one keeps of an allergy or a laboratory result, and does
+not find a report the new one stored. Kubernetes starts the new pod before it stops
+the old one, so stop FerroBRIDGE yourself. Your HL7 v2 senders get no answer until
+the new one is ready: check first that each of them keeps its messages and sends
+them again.
 
-The first start of 0.0.47 migrates the state store, which takes longer on a large
+FerroBRIDGE 0.0.46 and 0.0.47 answer `503` to every request about a FHIR `Patient` beside
+FerroEHR 6.0.0-rc19 or later, where `annex-x` is in `[mappings] shipped` and
+`[cdr] demographic` is on. 0.0.48 does not, so upgrade the two together.
+
+The first start of 0.0.48 migrates the state store, which takes longer on a large
 one. The chart's startup probe allows an hour. If you give Helm `--wait`, give it a
-`--timeout` as long. 0.0.46 does not start on a migrated store, so you need the
-backup of step 2 to go back.
+`--timeout` as long. An earlier release does not start on a migrated store, so you
+need the backup of step 2 to go back.
 
-Before you begin, while the old FerroBRIDGE still runs, do what
-[its upgrade page](https://ferrobridge.eu/docs/operate/upgrades.html#stop-every-older-replica-0047)
-lists for the days before. A sender whose patient numbers name an authority by a
-name and an OID has to wait when that OID is not registered in time.
+**In the days before, while the old FerroBRIDGE still runs,** do what
+[its upgrade page](https://ferrobridge.eu/docs/operate/upgrades.html#stop-every-older-replica-0048)
+lists. From 0.0.46 that includes the steps before 0.0.47, such as the OID of an authority.
+These are about FerroEHR or about your values:
 
-1. Back up the databases of FerroEHR and FerroPIX, and the Secrets with the keys of
-   all three. Let every HL7 v2 sender of FerroBRIDGE empty its queue.
-2. Scale the FerroBRIDGE Deployment to 0 and wait until its pods are gone. Then back
-   up the database of its state store.
+- **Rights.** Put `system/composition-*.crud` in `bridge.cdr.oauth.scope` when
+  FerroBRIDGE stores results, visits or allergies, and allow it at your
+  authorization server. FerroEHR answers `403` where the right to change or to
+  delete is missing.
+- **A grant with the origin `device`.** 0.0.48 stores a result, and an allergy, that names no
+  clinician under the system that sent it. FerroEHR takes that only under a
+  `commit_composition` grant with this origin and a `device_identifier_issuer`, beside
+  the grant with the origin `relay`
+  ([A system client](policy-examples.md#a-system-client)). After the grant,
+  set `device_identifier_issuer` to the same issuer in the FerroBRIDGE source of each sender that
+  can leave the clinician out. 0.0.46 refuses that key: from there, set it after
+  the start.
+- **The laboratory template.** Load `ferrobridge_laboratory_report.v1.1.0` into
+  FerroEHR with the program of 0.0.48, or let FerroBRIDGE do it: set
+  `store_templates: true` in the `mappings` table of `bridge.config`, with
+  `system/template-*.cr` in its scope. Leave `v1.0.0` in place. Until FerroEHR holds the new one, each laboratory
+  message is answered `AR`, and each FHIR read of a laboratory report `503`. If an
+  access rule of yours lists the templates FerroBRIDGE may write, add this one.
+
+**Then, at a quiet moment:**
+
+1. Let every HL7 v2 sender of FerroBRIDGE empty its queue. Scale the FerroBRIDGE
+   Deployment to 0 and wait until its pods are gone.
+2. Back up the databases of FerroEHR and FerroPIX and of FerroBRIDGE's state store,
+   and the Secrets with the keys of all three.
 3. Upgrade the release with FerroPIX held at 0.0.73 and one replica of FerroBRIDGE,
-   and wait until every pod is ready:
+   and wait until every pod is ready. If FerroPIX runs 0.0.74 already, leave the last
+   `--set` out, and skip steps 5 and 6:
 
    ```shell
    helm upgrade ferroehr oci://ghcr.io/ferrohealth/charts/ferroehr \
@@ -705,19 +829,23 @@ name and an OID has to wait when that OID is not registered in time.
      --set ferropix.image.digest=sha256:40c8835cac888e6f70ae731d96a3bd8e1a69ea546377a09e4101a4f0a14a4322
    ```
 
-4. Scale FerroBRIDGE back if Helm did not.
+4. See that `shipped_templates` in FerroBRIDGE's `/health/readiness` is not degraded,
+   and run `ferrobridge check` in its pod. Scale FerroBRIDGE back if Helm did not.
 5. Scale the FerroPIX Deployment to 0 and wait until its pods are gone.
 6. Run the same command without the `--set` lines, and scale FerroPIX back if
    Helm did not. Then run `ferropix matching unconfirmed`, which lists the
    patients a steward has to look at.
 
+In the days after, read FerroBRIDGE's failures queue: `clinician-not-named` says that
+the grant or the key of a sender is missing.
+
 What FerroBRIDGE asks of its own configuration stands on the release pages of
 [0.0.44](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.44), such as
 `patient_domains` of each HL7 v2 sender, of
-[0.0.46](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.46), such as the
-right to delete a composition when it stores laboratory results or allergies, and of
+[0.0.46](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.46), of
 [0.0.47](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.47), such as the
-new keys of a laboratory's source, which an earlier release refuses. With Docker
+new keys of a laboratory's source, and of
+[0.0.48](https://github.com/FerroHEALTH/FerroBRIDGE/releases/tag/v0.0.48). With Docker
 Compose the order is the same: stop FerroPIX and FerroBRIDGE, start the others, then
 start FerroPIX.
 
@@ -734,7 +862,7 @@ The check that closes that gap runs the image against your rendered
 configuration:
 
 ```shell
-FERROEHR_IMAGE=ghcr.io/ferrohealth/ferroehr:6.0.0-rc19 \
+FERROEHR_IMAGE=ghcr.io/ferrohealth/ferroehr:6.0.0-rc20 \
   deploy/helm/ci/boot-check.sh my-values.yaml
 ```
 

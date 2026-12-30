@@ -35,7 +35,7 @@ docker compose up --wait
 ```
 
 `latest` is the newest full release. For a release candidate, write its tag in
-the address: `releases/download/v6.0.0-rc19/docker-compose.yml`.
+the address: `releases/download/v6.0.0-rc20/docker-compose.yml`.
 
 This pulls and starts the server (`ferroehr`) on port **8080**, a preconfigured
 **PostgreSQL 19** database, and the patient index
@@ -92,7 +92,7 @@ three demo logins, each with the password `ferroehr`:
 |---|---|
 | `ferroehr` | the administrator, who reaches every surface, the admin API included |
 | `ferroehr-clinician` | a professional, who reads two records outside a care relationship (a justified and an emergency access, each with its reason) and attests two versions |
-| `ferroehr-proxy` | Ruud de Vries, the representative of the demo patient Isa de Vries. The server still refuses this login the subject view of her access log, because a Basic login of a representative holds no scope ([#8555](https://github.com/FerroHEALTH/FerroEHR/issues/8555)) |
+| `ferroehr-proxy` | Ruud de Vries, the representative of the demo patient Isa de Vries, whose scope is for queries alone and who reads the subject view of her access log |
 
 The dataset holds:
 

@@ -8,13 +8,14 @@
 //! our own design.
 
 use std::collections::BTreeSet;
+use std::path::Path;
 
 use uuid::Uuid;
 
-use super::prepared_load::BROUGHT_BACK;
+use super::prepared_load::{BROUGHT_BACK, Standing};
 use super::{
     ArchiveReader, DemographicCommons, DemographicRecord, load_versions, references, refusals,
-    resolve_demographic_documents,
+    resolve_versions,
 };
 use crate::error::ServiceError;
 use crate::party_binding::store::reindex_loaded;
@@ -23,17 +24,15 @@ use crate::service::admin::types::{DumpLoadFailReport, ExportFormat};
 use crate::storage::dump_repo;
 use crate::storage::dump_repo::write::StoredAudit;
 use crate::storage::{erasure, withdrawal_note};
-use crate::system_log::event::{
-    AccessDomain, AuditEvent, EventActionCode, EventOutcome, ObjectClass,
-};
+use crate::system_log::event::EventActionCode;
 
 impl FerroEhrService {
     /// Loads one archived demographic record, returning the per-entity failure
     /// report where the record is skipped rather than loaded.
     ///
     /// A loaded one is reported too when it names a party that nobody holds;
-    /// `archived` are the parties of the archive. One that is `brought_back` was
-    /// erased here, which its access record says.
+    /// `archived` are the parties of the archive. One erased here is brought back, which
+    /// its access record says.
     ///
     /// A duplicate container id, an unreadable canonical-XML payload and a
     /// care relationship the access policy's bounds refuse are per-entity
@@ -43,8 +42,8 @@ impl FerroEhrService {
     /// The storage errors of the existence check and the load itself.
     pub(super) async fn load_demographic_record(
         &self,
-        archive: &mut ArchiveReader,
-        (mut record, brought_back): (DemographicRecord, bool),
+        (archive, dir, blobs): (&mut ArchiveReader, &Path, &[String]),
+        (mut record, standing): (DemographicRecord, Standing),
         format: ExportFormat,
         archived: &BTreeSet<Uuid>,
     ) -> Result<Option<DumpLoadFailReport>, ServiceError> {
@@ -57,20 +56,23 @@ impl FerroEhrService {
                 error: Some(error),
             }))
         };
-        if dump_repo::read::demographic_container_exists(&self.demographic_pool, record.vo_id)
-            .await?
-        {
+        if standing == Standing::Held {
             let error = "a demographic container with this id already exists";
             return report(&record.kind, error.to_owned());
         }
         if format == ExportFormat::OpenehrCanonicalXml
-            && let Err(message) = resolve_demographic_documents(archive, &mut record)
+            && let Err(message) = resolve_versions(archive, &mut record.versions)
         {
             return report(
                 &record.kind,
                 format!("the archive's canonical-XML version payload is unreadable: {message}"),
             );
         }
+        #[cfg(not(feature = "multimedia"))]
+        let _: (&Path, &[String]) = (dir, blobs);
+        #[cfg(feature = "multimedia")]
+        self.import_blobs_named(archive, dir, blobs, &record.versions)
+            .await?;
         let kind = record.kind.clone();
         let named = references::named_parties(
             &self.grants.namespace(),
@@ -78,6 +80,7 @@ impl FerroEhrService {
             &record.audits,
             &record.attestations,
         );
+        let brought_back = matches!(standing, Standing::Erased(_));
         match self.load_one_demographic(record, brought_back).await {
             Ok(()) => {
                 self.missing_parties((&kind, record_id.0), &named, archived)
@@ -131,12 +134,9 @@ impl FerroEhrService {
         reindex_loaded(&mut tx, &self.binding, &policy, &record.kind, record.vo_id).await?;
         let mut records = Vec::new();
         if brought_back {
-            let (action, class) = (EventActionCode::Create, ObjectClass::Demographic);
-            let mut event = AuditEvent::new(action, class, EventOutcome::Success);
-            event.domain = AccessDomain::Demographic;
-            event.object_id = Some(format!("{BROUGHT_BACK}:{}", record.vo_id));
-            event.result_count = Some(1);
-            self.stamp_committer(&mut event);
+            let object = format!("{BROUGHT_BACK}:{}", record.vo_id);
+            let mut event = self.party_record(EventActionCode::Create, object, None);
+            crate::system_log::stamp_origin(&mut event);
             records.push(event);
         }
         self.commit_act_recorded(tx, records).await?;
