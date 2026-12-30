@@ -74,6 +74,12 @@ test.describe('in Dutch', () => {
         await page.getByRole('button', { name: 'Controleren', exact: true }).click();
         await expect(page.getByText('2 van 3 geslaagd')).toBeVisible();
         await expect(page.getByText('Invented.Absent.v1 ontbreekt')).toBeVisible();
+        // The name of a template is as long as its author made it, and stands whole on a phone.
+        const beyond = await page.getByRole('table').evaluate((table) => {
+            const place = table.parentElement;
+            return place ? place.scrollWidth - place.clientWidth : -1;
+        });
+        expect(beyond, 'the table is no wider than its card').toBe(0);
         await expect(page.getByRole('button', { name: '3 compositieversies importeren' })).toBeDisabled();
         await capture(page, 'import-check-failed-nl');
         await page.getByLabel('EHR Extract-bestand').setInputFiles({
