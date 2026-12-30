@@ -14,7 +14,7 @@
 //! The item is a materialized CTE, so it is read once: a generic plan would
 //! otherwise probe it once for every version of the EHR.
 //!
-//! The item keeps every row the source binds, since it states the source's own
+//! Within named EHRs the item keeps every row the source binds, since it states the source's own
 //! type and archetype conditions on the same rows, and adds none, since the
 //! source keeps all of its own conditions. The archetype's parts are keys of
 //! `idx_node_hot_ehr_entry`, so within named EHRs the range holds the EHR's
@@ -258,13 +258,15 @@ impl Builder<'_> {
         if let Some(owned) = owned {
             select.and_where(owned);
         }
-        if let Some(cond) = type_cond(&node, &r.rm_type)? {
-            select.and_where(cond);
-        }
-        if let Some(archetype) = &r.constraint.archetype {
-            select.and_where(self.archetype_cond(&node, archetype)?);
-        }
+        // The rows of a population are the source's own, which states these on them
+        // itself (`Builder::bind_entry_rows`); twice, each row is tested twice.
         if !population {
+            if let Some(cond) = type_cond(&node, &r.rm_type)? {
+                select.and_where(cond);
+            }
+            if let Some(archetype) = &r.constraint.archetype {
+                select.and_where(self.archetype_cond(&node, archetype)?);
+            }
             let Some(rows) = self.materialized(select) else {
                 return Ok(None);
             };

@@ -299,14 +299,16 @@ fresh** (the diagrammed deep-dive is the book's Storage architecture page,
   one relation, so foreign keys hold across the tier and every read path and
   every future column reaches cold without a view rebuild; and AQL excludes
   cold by writing `tier = 'hot'` as a literal, which the planner prunes at plan
-  time. The cold partitions carry the primary key alone, because archived
-  content leaves the queryable store until it is restored.
+  time. The cold partitions carry their keys and the three indexes the erasure
+  of an EHR asks (#8775), because archived content leaves the queryable store
+  until it is restored.
 - **The commit audit** is stored as its facts (`commit_audit_facts`) beside a
   shared part (`commit_audit_shared`) and read whole through the
   `commit_audit` view (#6395). The shared part holds what no record subject
-  can be named by, once per distinct content: the system id, the committer of
-  a caller outside a patient context, and a description the server wrote. A
-  person's committer and a description the client wrote stay on the audit's
+  can be named by, once per distinct content: the system id, the committer
+  the server wrote for a caller outside a patient context, and a description
+  the server wrote. A person's committer, a committer the client stated for a
+  caller the server does not know (#8692) and a description the client wrote stay on the audit's
   own row, so an EHR erasure that deletes the row leaves none of them behind
   (GDPR Art. 17). Each replica keeps the ids of the parts it has seen, so a
   commit binds the id; a commit whose part it has not seen inserts it in the
@@ -1051,10 +1053,14 @@ offset, format or precision (`aql::sql::class`), so its anchor also reads one
 range of texts per format around its day, held to the instant
 (`aql::sql::instants`, #8488); a list of more than 128 separate days joins the
 closest. The dates of a list are bound as one array and read once a statement.
-A time of day has no such anchor: a stored one may carry any offset (RM
-`data_types` master07 §General Approach), so its text may start with any hour,
-and an equality with a text that may be a time, `2026` and `12` included, is
-tested on the rows the rest of the statement keeps. In a
+A time of day has no such range: a stored one may carry any offset (RM
+`data_types` master07 §General Approach), so its text may start with any hour.
+The anchor of a text that may be a time, `2026` and `12` included, therefore also
+reads the `DV_TIME` values of the node, from an index that holds them alone
+(`idx_node_hot_value_time`), and holds them to the instant (#8510). Those are the
+times of every EHR and archetype, so it does that only in a statement nothing
+else narrows: no EHR, no archetype, no condition on another source and no other
+anchor. In a
 demographic query that reads the latest version, an equality of a party's
 `relationships/target/id/value` with a text that names a party enters
 through the open rows of `party_relationship_target`, which hold the party

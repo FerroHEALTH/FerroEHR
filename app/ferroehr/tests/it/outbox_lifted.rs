@@ -11,9 +11,11 @@
 
 use std::time::Duration;
 
+use ferroehr::db::acquire::acquire;
 use ferroehr::extensions::outbox::{After, OutboxDomain, prune};
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
+use ferroehr::storage::erasure;
 use openehr_rm::draft::access_control::terminology::CallerKind;
 use serde_json::Value;
 use sqlx::Connection as _;
@@ -296,6 +298,64 @@ async fn marks_lifted_at_once_leave_out_nothing() {
     for commit in commits_of(&pool, ehr).await {
         assert!(told.contains(&commit), "{commit} is served: {told:?}");
     }
+}
+
+/// An EHR that is erased between the reading of its commits by a lift and the writing of
+/// their events leaves none of them behind (GDPR Art. 17, #8785).
+#[tokio::test]
+async fn a_lift_beside_an_erasure_leaves_no_event() {
+    let db = testkit::db().await.expect("testkit database");
+    let pool = db.pool();
+    let (svc, _) = granted_feed(&pool).await;
+    let ehr = crate::fixtures::create_ehr(&svc).await;
+    committed(&svc, &pool, ehr, "hidden").await;
+    restrict(&svc, ehr, None).await;
+
+    // The lift has read the commits when it asks for the lock of every outbox insert.
+    let mut gate = sqlx::PgConnection::connect_with(&pool.connect_options())
+        .await
+        .expect("a connection of its own");
+    sqlx::query("SELECT pg_advisory_lock(hashtext('clinical.event_outbox'), 0)")
+        .execute(&mut gate)
+        .await
+        .expect("the outbox is held");
+    let erase = async {
+        let mut conn = acquire(&pool).await.expect("a connection");
+        let mut tx = conn.begin().await.expect("begin");
+        erasure::lock_ehrs(&mut tx, &[ehr]).await.expect("locked");
+        erasure::delete_ehrs(&mut tx, &[ehr], None)
+            .await
+            .expect("the EHR goes");
+        tx.commit().await.expect("the erasure ends");
+    };
+    // The lift of an erased EHR may be refused.
+    let (_answer, ()) = tokio::join!(svc.lift_restriction(ehr, None), async {
+        testkit::lock_waits::queued(&pool, 1)
+            .await
+            .expect("the lift waits for the outbox");
+        let mut erase = std::pin::pin!(erase);
+        // The erasure ends, or waits for the CONTRIBUTIONs where the lift holds them already.
+        let ended = tokio::select! {
+            () = erase.as_mut() => true,
+            waits = testkit::lock_waits::queued(&pool, 2) => {
+                waits.expect("the erasure waits for the lift");
+                false
+            }
+        };
+        gate.close().await.expect("the outbox is free");
+        if !ended {
+            erase.await;
+        }
+    });
+    let left: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM clinical.event_outbox \
+         WHERE ehr_id = $1 AND contribution_id IS NOT NULL",
+    )
+    .bind(ehr)
+    .fetch_one(&pool)
+    .await
+    .expect("the outbox reads");
+    assert_eq!(left, 0, "no event of the erased EHR");
 }
 
 /// Holds the rows of the restriction register of `ehr`, so a lift stops at them
@@ -593,4 +653,50 @@ async fn a_prune_beside_a_slow_reader_reads_none_of_its_backlog() {
     testkit::statements::assert_statements_kept(&pool, evicted)
         .await
         .expect("no statement was evicted from the count");
+}
+
+/// The statements that write an event of a CONTRIBUTION, by file.
+///
+/// No foreign key ties an event to its CONTRIBUTION (#8785). Each of these writes both in
+/// one transaction, holds the CONTRIBUTION, or takes the event from a row the erasure
+/// deletes. A statement joins the list once it does one of the three.
+#[test]
+fn every_statement_that_writes_an_event_of_a_contribution_is_known() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut found = Vec::new();
+    let mut folders = vec![root.clone()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).expect("the folder is readable") {
+            let path = entry.expect("the entry is readable").path();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            if path.extension().is_none_or(|extension| extension != "rs") {
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).expect("the source is readable");
+            let words: Vec<&str> = source.split_whitespace().filter(|w| *w != "\\").collect();
+            let text = words.join(" ");
+            for after in text.split("INTO event_outbox (").skip(1) {
+                let (columns, _) = after.split_once(')').expect("the column list is closed");
+                if columns.contains("contribution_id") {
+                    let file = path
+                        .strip_prefix(&root)
+                        .expect("the file is below the root");
+                    found.push(file.display().to_string());
+                }
+            }
+        }
+    }
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            "extensions/outbox/lifted.rs",
+            "extensions/outbox/withheld.rs",
+            "storage/version_repo/commit.rs",
+            "storage/version_repo/guarded/text.rs",
+        ]
+    );
 }

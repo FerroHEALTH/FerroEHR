@@ -113,7 +113,8 @@ How to move a running deployment to a new release, and how long a release is sup
 - **A migration runs without a time limit, and steps back from a lock it cannot have.**
   The server applies its migrations over a connection of its own when it starts, without
   the `[database] statement_timeout`, so a long migration is not cut off halfway. Each
-  migration file is one transaction, which keeps its locks to its end.
+  migration file is one transaction, which keeps its locks to its end. Only a file that
+  builds an index beside the commits is none, and it makes no read and no write wait.
   - **It waits for a lock.** When a transaction of another session holds a table that a
     file alters, the file waits two seconds for the lock and steps back, so that the reads
     and writes behind it go on. It tries again once that transaction has ended. The log
@@ -198,6 +199,40 @@ How to move a running deployment to a new release, and how long a release is sup
   transaction, and logs how many moved. An object without a branch is not touched.
   In a rolling upgrade, restart one replica once the last old one has stopped,
   since an old replica still writes the head of the trunk.
+- **An index over the times of the day is built, and commits go on meanwhile.** The release
+  after v6.0.0-rc20 brings it, with the clinical migration `0043` and the party migration
+  `0043`. Each reads the node table twice, the largest table of a store, and indexes the
+  `DV_TIME` values alone. No read and no commit waits for it.
+
+  A server answers once its migrations have run, so with one server the time of the build is
+  added to its start. In a rolling upgrade the replicas on the earlier release go on.
+
+  The build waits for the transactions that were open when it began. A transaction that stays
+  open for five minutes, such as a running `pg_dump`, ends the start with exit status `75`.
+  What the build had made is dropped at the next start, which builds it again. Let backups
+  end first.
+
+  A `statement_timeout` set on the migrator role or its database also ends the build when it is
+  shorter than the build takes, and then every start begins it again and ends the same way. Set
+  none there while the index is built.
+
+  **Start no replica of v6.0.0-rc20 or earlier while the index is built**, and let nothing
+  restart one: those that already serve are no trouble, but one that starts waits for its
+  turn in a way that ends the build in a deadlock just before it is done. The server then
+  builds the index again, and gives up with exit status `75` when a deadlock still ends it
+  more than five minutes after the first. If that happens, stop the earlier replica, which
+  could not start on the newer store anyway, and start the new release again. In Kubernetes,
+  keep the old pods as they are and give the startup probe of the new one the time of the
+  build.
+
+  Over two million versions, 12 million rows or 2.9 GB of the node table, the build took 2.0 to
+  2.4 seconds with the store in memory. A store that does not fit in memory is read from its
+  disk twice, which was not measured. As an estimate, take twice the size of
+  `clinical.node_hot` over the read speed of the disk. For that time `VACUUM` removes no row
+  version that became dead after the build began. Time the start on a restored copy.
+
+  After that a commit writes one index entry for each `DV_TIME` it holds, 60 to 110 bytes of
+  write-ahead log in a measurement, and none for any other value.
 - **The first start of v6.0.0-rc18 fills the archetype of loaded records.** An
   archive load of an earlier candidate left it out of the row that names the
   latest version, and an access rule on an archetype, or on a category that is
@@ -558,6 +593,43 @@ How to move a running deployment to a new release, and how long a release is sup
 - **An upload that replaces an ADL 1.4 archetype asks for `u`.** A token with
   `template-*.c` stores a new archetype and gets `403` for one whose id is stored
   already. A script that loads its archetypes again at each start needs `template-*.cu`.
+- **Run `ferroehr db sweep-blobs --apply` once after the upgrade where you offload
+  multimedia and undid a merge of two patients.** The upgrade erases what a deleted EHR
+  left of a document that had been moved into it, in the record the document came from.
+  It takes the references to its images and cannot reach the bucket: the
+  [sweep](beyond-core/s3-multimedia.md#blobs-nothing-references) deletes the images no
+  version references.
+  In a rolling upgrade, a replica on v6.0.0-rc20 that erases an EHR empties such a document
+  too and leaves its images: run the sweep once the last old replica has stopped. One on
+  v6.0.0-rc19 or earlier leaves the content, so erase no EHR through it. If one was, run
+  this as the owner of the clinical database once the last old replica has stopped, and the
+  sweep after it. It changes nothing where no such document is left:
+
+  ```sql
+  UPDATE clinical.undone_merge_decision u SET decision = 'leave', to_ehr_id = NULL, moved_to = NULL
+   WHERE u.decision = 'move' AND u.done_at IS NOT NULL
+     AND NOT EXISTS (SELECT FROM clinical.ehr e WHERE e.id = u.to_ehr_id);
+  ```
+
+  Until it stops, an old replica also stores a committer that a sender states in the shared
+  table:
+  [look there](operations-admin-apis.md#physical-deletion) after the next erasure.
+- **The erasure of an EHR no longer reads the archive of all others.** The clinical migrations
+  `0045`, `0046` and `0047` build an index each on the cold tier. They are built as the index
+  over the times of the day is, and what is said there of open transactions, a
+  `statement_timeout` and replicas that start holds for them too. Commits, archiving and
+  erasing go on meanwhile. A store without archived records builds them at once. As an
+  estimate, not a measurement, expect a few seconds per million archived versions and index
+  on local disks, so some 20 to 60 minutes for 100 million, which one server adds to its
+  start. The three take about 40 bytes for each archived version and as much for each
+  attestation, computed as some 4 GB for 100 million versions.
+- **An erasure reads the change feed's outbox once.** It read it once for each `CONTRIBUTION` of
+  the EHR. The clinical migration `0048` and the party migration `0044` put a trigger in the
+  place of a foreign key. They read no row, and commits and the readings of the feed and of
+  `CONTRIBUTION`s wait for that moment. A replica on an earlier release that erases an EHR
+  meanwhile takes its events too. **Lift no restriction or hold through a replica of
+  v6.0.0-rc20 or earlier while an EHR is erased:** it can write events of commits that are
+  gone, and the feed then serves them.
 - **Run no `pg_dump` while the server upgrades.** A dump holds a lock on every table
   until it ends, so a migration that alters one does not get its lock, and after five
   minutes the start ends with `75`. The clinical migrations `0020` and `0028` and the

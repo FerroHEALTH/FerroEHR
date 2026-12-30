@@ -655,8 +655,14 @@ fn a_folder_is_read_without_the_references_a_verdict_withholds() {
     let named = built(&asked("f/name/value", ""), None);
     assert!(!named.contains(FILTER), "no list is read: {named}");
     assert!(
-        named.contains("- 'items'"),
-        "the row handed to the executor holds no reference: {named}"
+        !named.contains("AS \"g0_0\""),
+        "a name hands no row to the executor: {named}"
+    );
+    let described = built(&asked("f/archetype_details/rm_version", ""), None);
+    assert!(!described.contains(FILTER), "no list is read: {described}");
+    assert!(
+        described.contains("AS \"g0_0\"") && described.contains("- 'items'"),
+        "the row handed to the executor holds no reference: {described}"
     );
     let other = built(PINNED, None);
     assert!(!other.contains(FILTER), "no folder is read: {other}");

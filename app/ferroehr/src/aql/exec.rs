@@ -25,8 +25,9 @@ use uuid::Uuid;
 
 use super::cell::Cell;
 use super::error::{AqlError, ExecError};
-use super::ir::{Params, QueryIr};
+use super::ir::{LeafPath, Params, QueryIr};
 use super::sql::distinct::{PageRead, ROWS_READ, build_first, first_reads};
+use super::sql::range::{self, Estimate};
 use super::sql::shape::Shapes;
 use super::sql::{CellKind, ColumnSpec, Layout, PreparedQuery, SelectedId, ServedClass, SqlCtx};
 use crate::access_log::member::PartyClass;
@@ -150,9 +151,10 @@ pub async fn execute(
     ctx: &SqlCtx,
     profile: crate::config::profile::SpecProfile,
 ) -> Result<QueryResult, AqlError> {
-    let prepared = match shapes {
-        Some(shapes) => shapes.prepare(ir, params, ctx)?,
-        None => super::sql::build_executed(ir, params, ctx)?,
+    let prepared = match (few_beside(pool, ir, params, ctx).await?, shapes) {
+        (Some(leaf), _) => range::build_entered(ir, params, ctx, leaf)?,
+        (None, Some(shapes)) => shapes.prepare(ir, params, ctx)?,
+        (None, None) => super::sql::build_executed(ir, params, ctx)?,
     };
     let (layout, rows) = match first_page(pool, &prepared.layout, ir, params, ctx).await? {
         Some(page) => page,
@@ -242,6 +244,70 @@ pub async fn execute(
         constraints: super::constraints::positive_constraints(ir, params),
         served_objects: served_objects(ir, &rows, &layout, selected)?.map(Box::new),
     })
+}
+
+/// The leaf of the first range beside an archetype that a look finds few rows for.
+///
+/// The statement then enters by it. `None` when there is none; a statement with
+/// no such range takes no look ([`range::looks`]).
+///
+/// A look goes unnamed, so PostgreSQL plans it for its bounds. No openEHR spec
+/// governs access paths: our own design (#8473).
+///
+/// # Errors
+/// [`AqlError::Sql`] if a condition cannot be lowered to SQL; [`AqlError::Exec`]
+/// if the database rejects a look.
+pub async fn few_beside(
+    pool: &PgPool,
+    ir: &QueryIr,
+    params: &Params,
+    ctx: &SqlCtx,
+) -> Result<Option<LeafPath>, AqlError> {
+    let looks = range::looks(ir, params, ctx)?;
+    if looks.is_empty() {
+        return Ok(None);
+    }
+    let mut lease = lease(pool).await.map_err(ExecError::from)?;
+    for look in looks {
+        let (sql, values) = look.estimate();
+        let sqlx::types::Json(estimate): sqlx::types::Json<Estimate> = lease
+            .run(|conn| {
+                sqlx::query_scalar_with(sqlx::AssertSqlSafe(sql), values)
+                    .persistent(false)
+                    .fetch_one(conn)
+            })
+            .await
+            .map_err(ExecError::from)?;
+        let Some((sql, values)) = look.few(&estimate) else {
+            continue;
+        };
+        let kept: Option<i64> = lease
+            .run(|conn| {
+                sqlx::query_scalar_with(sqlx::AssertSqlSafe(sql), values)
+                    .persistent(false)
+                    .fetch_one(conn)
+            })
+            .await
+            .map_err(ExecError::from)?;
+        let Some(kept) = kept else {
+            continue;
+        };
+        let few = match look.outweighed(kept.unsigned_abs()) {
+            Some((sql, values)) => lease
+                .run(|conn| {
+                    sqlx::query_scalar_with(sqlx::AssertSqlSafe(sql), values)
+                        .persistent(false)
+                        .fetch_one(conn)
+                })
+                .await
+                .map_err(ExecError::from)?,
+            None => true,
+        };
+        if few {
+            return Ok(Some(look.leaf));
+        }
+    }
+    Ok(None)
 }
 
 /// Runs `prepared` alone on a connection of its own.

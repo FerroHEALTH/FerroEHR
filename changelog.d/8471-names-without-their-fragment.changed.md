@@ -1,0 +1,1 @@
+- An AQL query that selects the name of a node (`o/name/value`, or its code) reads the name alone. Before, the database sent the whole stored part of the record the name belongs to, and the server took the name out of it. The answer is the same.

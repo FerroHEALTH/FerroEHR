@@ -48,7 +48,8 @@ pub(crate) const FROM_OBSERVATION: &str =
 
 /// `FROM` an OBSERVATION that names no archetype: a range on its leaves is the
 /// statement's entry, where an archetype would be (#7554).
-const FROM_ANY_OBSERVATION: &str = "FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o";
+pub(crate) const FROM_ANY_OBSERVATION: &str =
+    "FROM EHR e CONTAINS COMPOSITION c CONTAINS OBSERVATION o";
 
 /// The magnitude of the one ELEMENT of an event under the OBSERVATION `o`.
 const MAGNITUDE_LEAF: &str =

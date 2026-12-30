@@ -42,6 +42,12 @@ use crate::storage::version_repo::commit::advisory_lock;
 use crate::storage::{erasure, template_repo, version_repo};
 use crate::system_log::event::EventActionCode;
 
+/// What an erasure the database cancelled answers. It is one transaction, so sent again it
+/// takes as long again.
+const CANCELLED: &str = "the database cancelled the erasure, whose transaction was rolled back; \
+     where it ran longer than database.statement_timeout, raise that and server.request_timeout \
+     before it is sent again";
+
 /// What an erasure `error` stopped answers: where a stored row still names what
 /// was to go, which one, by its table alone. The erasure is one transaction, so
 /// nothing of the record went.
@@ -49,6 +55,12 @@ use crate::system_log::event::EventActionCode;
 /// NOTE: our own design; GDPR Art. 12(4) has the controller say why a request is not
 /// acted on, so the operator is told, and a constraint stays in the log.
 fn held_back(error: StorageError) -> ServiceError {
+    if let StorageError::Database(sqlx::Error::Database(refused)) = &error
+        && refused.code().as_deref() == Some("57014")
+    {
+        tracing::error!("the database cancelled an erasure");
+        return ServiceError::overloaded(CANCELLED, error);
+    }
     let holder = match &error {
         StorageError::Database(sqlx::Error::Database(refused))
             if matches!(refused.code().as_deref(), Some("23503" | "23001")) =>

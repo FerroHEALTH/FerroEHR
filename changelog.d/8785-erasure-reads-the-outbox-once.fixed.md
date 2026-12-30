@@ -1,0 +1,1 @@
+- The erasure of an EHR or a party reads the outbox of the change feed once. It read it once for each `CONTRIBUTION`, so with a change-feed reader and a long retention a request to erase an ordinary record could answer `503`.

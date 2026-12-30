@@ -44,6 +44,7 @@ mod imported_template;
 mod judged_versions;
 mod newest_page;
 mod own_party;
+mod value_entry;
 
 /// The controller the test access policy names.
 const CONTROLLER: &str = "0190b3a2-5a3e-7c1d-9e2f-3b4c5d6e7f83";

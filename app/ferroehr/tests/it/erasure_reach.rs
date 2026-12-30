@@ -102,7 +102,6 @@ const NOT_OF_A_PERSON: &[(&str, &str)] = &[
         "blob_collected",
         "the digest of an erased image, until it is gone and a day after",
     ),
-    ("commit_audit_shared", "what names no record subject"),
     ("event_outbox_horizon", "a position"),
     ("event_outbox_reader", "a position"),
     ("party_pending_step", "a step of an upgrade"),
@@ -115,6 +114,10 @@ const NOT_OF_A_PERSON: &[(&str, &str)] = &[
 
 /// The party tables that name an erased PERSON.
 pub(crate) const KEPT_OF_A_PERSON: &[(&str, &str)] = &[
+    (
+        "commit_audit_shared",
+        "a professional who wrote in a record stays its author (GDPR Art. 17(3))",
+    ),
     (
         "binding_stamp",
         "tells the other replicas that the party changed",
@@ -597,6 +600,23 @@ async fn an_erasure_that_cannot_be_done_says_what_holds_it() {
     let mut after = naming(&pool, "clinical", &record.parts).await;
     assert!(after.remove("added_later"));
     assert_eq!(after, before, "nothing of it went");
+}
+
+/// An erasure is one transaction, so one the database cancelled is not done by asking again
+/// alone, and whoever asked is told what to raise (#8775).
+#[tokio::test]
+async fn a_cancelled_erasure_says_which_limit_to_raise() {
+    let (_db, pool, svc) = repository().await;
+    let ehr = crate::fixtures::create_ehr(&svc).await;
+    let sql = "CREATE FUNCTION cancelled() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN \
+             RAISE EXCEPTION 'canceling statement' USING ERRCODE = '57014'; END $$; \
+         CREATE TRIGGER cancelled BEFORE DELETE ON ehr FOR EACH ROW EXECUTE FUNCTION cancelled()";
+    crate::stated_commit_texts::in_schema(&pool, "clinical", sql).await;
+    let refused = svc.admin_ehr_delete(ehr).await.expect_err("cancelled");
+    assert!(matches!(refused, ServiceError::Overloaded(_)), "{refused}");
+    let said = refused.message();
+    assert!(said.contains("database.statement_timeout"), "{said}");
+    assert!(!said.contains("shortly"), "{said}");
 }
 
 /// A PERSON with an attested version, a relationship, a tag and a row in every

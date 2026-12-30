@@ -435,7 +435,7 @@ async fn before_the_migration(pool: &PgPool, schema: &str) {
 }
 
 /// Runs `sql` with the search path a migration of `schema` runs with.
-async fn in_schema(pool: &PgPool, schema: &str, sql: &str) {
+pub(crate) async fn in_schema(pool: &PgPool, schema: &str, sql: &str) {
     let mut conn = acquire(pool).await.expect("a connection");
     let mut tx = conn.begin().await.expect("a transaction");
     let sql = format!("SET LOCAL search_path = {schema}, ext, public; {sql}");

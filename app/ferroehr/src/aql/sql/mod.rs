@@ -66,6 +66,7 @@ mod partner;
 mod pinned;
 mod predicate;
 mod project;
+pub mod range;
 pub mod readers;
 mod scope;
 mod select;
@@ -77,6 +78,7 @@ mod standard;
 mod stated;
 mod stored_time;
 mod stream;
+mod streamed;
 mod value;
 mod version_source;
 mod versioned_branch;
@@ -549,6 +551,8 @@ struct Builder<'a> {
     streaming: bool,
     /// How the anchor of a range comparison enters the statement.
     range_entry: anchor::RangeEntry,
+    /// Which ranges beside an archetype are an entry ([`range::looks`]).
+    beside: range::Beside,
     /// What a whole-object read has to answer for the expression being lowered.
     whole_read: content::WholeRead,
     /// What the test being lowered has to tell apart: three answers under a
@@ -604,6 +608,7 @@ impl<'a> Builder<'a> {
             sub_ctr: 0,
             streaming: false,
             range_entry: anchor::RangeEntry::default(),
+            beside: range::Beside::default(),
             whole_read: content::WholeRead::Fragment,
             truth: class::Truth::Two,
             gates: gates::Gates::current(
@@ -688,18 +693,9 @@ impl Builder<'_> {
         let (ir, ctx) = (b.ir, b.ctx);
         from::refuse_negated_reads(ir)?;
         care::refuse_unread(&ctx.ehr_access)?;
-        // A query aimed at named EHRs, or pinned to one by its own text, reads
-        // only those EHRs' versions, which the spine enters through the
-        // `ehr_id` index, so it streams whatever its clauses (#5076).
-        let plan = stream::streaming_plan(ir).filter(|plan| {
-            stream::streaming_eligible(ir, ctx)
-                || ctx.names_ehrs()
-                || (ctx.ehr_ids.is_empty() && (plan.counts_roots(ir) || plan.pins_one_ehr(ir)))
-                || newest::walked(ir, ctx, plan)
-        });
-        match plan {
+        match streamed::statement_plan(ir, ctx) {
             Some(plan) => {
-                b.range_entry = if stream::streaming_eligible(ir, ctx) && !plan.pins_one_ehr(ir) {
+                b.range_entry = if streamed::streaming_eligible(ir, ctx) && !plan.pins_one_ehr(ir) {
                     anchor::RangeEntry::Leading
                 } else {
                     anchor::RangeEntry::Off

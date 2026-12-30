@@ -11,18 +11,24 @@
 //! digits of a range stand where a stored text has digits, so the ranges hold
 //! under any collation. The rows they give are then held to the instant.
 //!
-//! A time has no such entry. A stored time may carry any offset, so it may start
+//! A time has no such range. A stored time may carry any offset, so it may start
 //! with any hour, and `2026-05:00`, a time of 20:26, lies among the days of a
-//! year. A text that may be a time, `2026` and `12` included, is compared without
-//! the index ([`enterable`]). No openEHR spec governs access paths: our own
-//! design.
+//! year. So the entry of a text that may be a time, `2026` and `12` included, is
+//! the index of the times alone (`idx_node_hot_value_time`, `at_the_times`),
+//! beside that of the texts. It gives every time of the node the path names, so
+//! only a statement nothing else narrows enters by it
+//! (`super::anchorable::Builder::times_enter`). No openEHR spec governs access
+//! paths: our own design.
 
 use std::collections::BTreeSet;
 
 use jiff::civil::Date;
 use sea_query::{Expr, ExprTrait as _};
 
+use crate::db::iden::Node;
+
 use super::class::{TemporalKinds, moment};
+use super::expr::col;
 use super::listed::{SetElement, in_hidden_set};
 use super::partner::temporal_kinds;
 
@@ -40,12 +46,38 @@ const MOST_WINDOWS: usize = 128;
 /// A calendar day as its year, month and day, which order as the day does.
 type Day = (i16, i8, i8);
 
-/// Whether an index of texts is an entry for an equality with one of `texts`:
-/// none of them may be a time of the day.
-pub(super) fn enterable(texts: &[&str]) -> bool {
-    texts
+/// Whether `text` may be a time of the day.
+pub(super) fn may_be_a_time(text: &str) -> bool {
+    matches!(
+        temporal_kinds(text),
+        Some(TemporalKinds::Time | TemporalKinds::Any)
+    )
+}
+
+/// Whether the `ELEMENT` row `node`, whose text is `search`, holds a time that
+/// equals one of `texts`; `None` when none of them may be a time.
+///
+/// The type is read as the predicate of `idx_node_hot_value_time` states it, its
+/// name a literal, which a partial index asks for (PostgreSQL 18, "Partial
+/// Indexes").
+pub(super) fn at_the_times(node: &str, search: &Expr, texts: &[&str]) -> Option<Expr> {
+    let times: Vec<&str> = texts
         .iter()
-        .all(|text| matches!(temporal_kinds(text), None | Some(TemporalKinds::Date)))
+        .copied()
+        .filter(|text| may_be_a_time(text))
+        .collect();
+    if times.is_empty() {
+        return None;
+    }
+    let is_time = Expr::cust_with_exprs(
+        "COALESCE($1, $2 -> 'value' ->> '_type') = 'DV_TIME'",
+        [col(node, Node::ValueType), col(node, Node::Data)],
+    );
+    Some(is_time.and(in_hidden_set(
+        moment(TemporalKinds::Time, search.clone()),
+        times.into_iter(),
+        SetElement::Moment(TemporalKinds::Time),
+    )))
 }
 
 /// Whether the text `search` may be a date or a date-time that equals one of
@@ -208,7 +240,9 @@ fn basic((year, month, day): Day) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{MOST_WINDOWS, basic, days, enterable, extended, names_moment, ranges};
+    use sea_query::Expr;
+
+    use super::{MOST_WINDOWS, at_the_times, basic, days, extended, names_moment, ranges};
 
     /// A date/time literal is one the calendar and the clock have (QUERY master03
     /// §Dates and Times).
@@ -284,12 +318,13 @@ mod tests {
     }
 
     /// A text that names no day has no range of days, and one that may be a time
-    /// has no entry, a year and an hour alone included.
+    /// enters by the times, a year and an hour alone included.
     #[test]
     fn a_text_that_names_no_day_has_no_range() {
         for text in ["alpha", "123456", "12345678", "2026-13-01", "10:30", "42"] {
             assert_eq!(days(text), None, "{text}");
         }
+        let timed = |text| at_the_times("n", &Expr::val("x"), &["alpha", text]).is_some();
         for text in [
             "10:30",
             "T10",
@@ -301,7 +336,7 @@ mod tests {
             "10+02:00",
             "10:45:00.5Z",
         ] {
-            assert!(!enterable(&["alpha", text]), "{text} may be a time");
+            assert!(timed(text), "{text} may be a time");
         }
         for text in [
             "42",
@@ -313,7 +348,7 @@ mod tests {
             "10:30:60",
             "20260601",
         ] {
-            assert!(enterable(&["alpha", text]), "{text} is no time");
+            assert!(!timed(text), "{text} is no time");
         }
     }
 

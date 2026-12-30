@@ -1,0 +1,1 @@
+- A committer that a sender states for a caller the server does not know, such as an integration engine that names the patient or a relative, is stored with its own commit and goes with the erasure of the EHR. It stayed in a shared table before; the page on physical deletion has a query that finds what is left there.

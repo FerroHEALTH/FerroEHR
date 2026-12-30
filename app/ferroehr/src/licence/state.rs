@@ -283,6 +283,7 @@ mod tests {
 
     use super::*;
     use crate::licence::document::{Licence, Use};
+    use crate::licence::stamp::tests::recognises;
     use crate::licence::verify::fixtures::Issuer;
 
     fn licence(licensee: &str, permitted_use: Use) -> Licence {
@@ -346,7 +347,7 @@ mod tests {
             r#"{"state":"licensed","use":"non-commercial","licensee":"Everyone, under BUSL-1.1","not_after":"2027-09-10","configured_token":"absent"}"#
         );
         assert!(StampKey::for_licence(free.id).carries(state.stamp_key().mint()));
-        assert!(!StampKey::fail_safe().carries(state.stamp_key().mint()));
+        assert!(!recognises(&StampKey::fail_safe(), &state.stamp_key()));
         assert_eq!(
             state.to_string(),
             "Everyone, under BUSL-1.1 (non-commercial, embedded) until 2027-09-10"
@@ -381,7 +382,10 @@ mod tests {
         assert_eq!(status.licensee.as_deref(), Some("Example Hospital NV"));
         assert_eq!(status.configured_token, ConfiguredToken::InForce);
         assert!(StampKey::for_licence(paid.id).carries(state.stamp_key().mint()));
-        assert!(!StampKey::for_licence(free.id).carries(state.stamp_key().mint()));
+        assert!(!recognises(
+            &StampKey::for_licence(free.id),
+            &state.stamp_key()
+        ));
         assert_eq!(
             state.to_string(),
             "Example Hospital NV (commercial, configured) until 2027-09-10"

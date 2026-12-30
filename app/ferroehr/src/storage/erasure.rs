@@ -33,7 +33,8 @@ pub async fn all_ehr_ids(pool: &PgPool) -> Result<Vec<EhrId>, StorageError> {
         .await?)
 }
 
-/// Locks the rows of `ehr_ids` until the erasure ends, in one order.
+/// Locks the rows of `ehr_ids`, and of the EHRs a document was moved into them from
+/// (`moved_document_erased`, #8693), until the erasure ends, in one order.
 ///
 /// Every CONTRIBUTION holds the row of its EHR until it is committed
 /// (PostgreSQL, "Row-Level Locks": a foreign key takes `FOR KEY SHARE`), so a commit
@@ -42,10 +43,15 @@ pub async fn all_ehr_ids(pool: &PgPool) -> Result<Vec<EhrId>, StorageError> {
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
 pub async fn lock_ehrs(tx: &mut PgConnection, ehr_ids: &[EhrId]) -> Result<(), StorageError> {
-    sqlx::query("SELECT FROM ehr WHERE id = ANY($1) ORDER BY id FOR UPDATE")
-        .bind(ehr_ids)
-        .execute(tx)
-        .await?;
+    sqlx::query(
+        "SELECT FROM ehr WHERE id = ANY(ARRAY(SELECT unnest($1::uuid[]) UNION \
+           SELECT u.ehr_id FROM undone_merge_decision u \
+            WHERE u.to_ehr_id = ANY($1) AND u.done_at IS NOT NULL)) \
+         ORDER BY id FOR UPDATE",
+    )
+    .bind(ehr_ids)
+    .execute(tx)
+    .await?;
     Ok(())
 }
 
@@ -76,9 +82,9 @@ pub async fn lock_objects(tx: &mut PgConnection, vo_ids: &[VoId]) -> Result<(), 
 /// a feed reader by their EHR. The attestations go in it too: the cascade reaches the
 /// CONTRIBUTIONs before the versions, and an attestation holds its CONTRIBUTION. The
 /// decisions on an undone merge have no foreign key into `ehr`, whose cascade is one
-/// more statement for every EHR; one that moves a document names two. A move
-/// finished into an erased EHR stays decided in the other one, without naming it, and
-/// one under way is decided on again, since its document still stands. It records each
+/// more statement for every EHR. A move finished into an erased EHR stays decided in the
+/// other one, unnamed, which empties its document there (`moved_document_erased`); one
+/// under way is decided on again, since its document still stands. It records each
 /// deleted EHR in the deletion register in the same statement, whose new row is also
 /// the note for the journal of withdrawals, and reads whether that can be written. It
 /// answers the commit audits of each EHR, which name none.
@@ -281,8 +287,8 @@ pub async fn delete_commit_audits(tx: &mut PgConnection, ids: &[Uuid]) -> Result
     Ok(())
 }
 
-/// The externalized blob URIs the versions of `ehr_ids` reference, from the
-/// `blob_ref` index the write path maintains.
+/// The externalized blob URIs the versions of `ehr_ids`, and of the documents that were
+/// moved into them, reference, from the `blob_ref` index the write path maintains.
 ///
 /// # Errors
 /// [`StorageError::Database`] on a driver failure.
@@ -294,7 +300,11 @@ pub async fn ehr_blob_uris(
         "SELECT DISTINCT b.uri FROM blob_ref b \
          JOIN version v ON v.tier = b.tier AND v.vo_id = b.vo_id \
              AND v.sys_version = b.sys_version \
-         WHERE v.ehr_id = ANY($1)",
+         WHERE v.ehr_id = ANY($1) \
+         UNION \
+         SELECT b.uri FROM undone_merge_decision u JOIN vo_head h ON h.vo_id = u.vo_id \
+         JOIN blob_ref b ON b.tier = h.tier AND b.vo_id = h.vo_id \
+         WHERE u.to_ehr_id = ANY($1) AND u.done_at IS NOT NULL",
     )
     .bind(ehr_ids)
     .fetch_all(tx)

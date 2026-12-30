@@ -5,9 +5,9 @@
 //! typed values, never a `jsonb` it builds, and the executor writes each cell
 //! once ([`crate::aql::exec`]).
 //!
-//! A data leaf returns the stored columns of the node row it reads, once per
-//! node alias however many cells read it ([`NodeGroup`]); its fragment is
-//! rebuilt and its path evaluated in Rust. A VERSION or EHR field, a function
+//! The name of a node is a column of its row and returns alone. Any other data
+//! leaf returns the stored columns of the node row it reads, once per node alias
+//! however many cells read it ([`NodeGroup`]); its fragment is rebuilt and its path evaluated in Rust. A VERSION or EHR field, a function
 //! and an aggregate return their typed value, a `timestamptz` beside its
 //! session offset; a literal returns nothing. A `SELECT DISTINCT` keeps its
 //! cells in SQL, where PostgreSQL compares them, and so do a list of
@@ -18,7 +18,9 @@
 use sea_query::Expr;
 
 use crate::aql::error::AqlError;
-use crate::aql::ir::{Coercion, EhrField, PathTarget, SelectColumn, SelectValue, VersionField};
+use crate::aql::ir::{
+    Coercion, EhrField, LeafPath, PathTarget, SelectColumn, SelectValue, VersionField,
+};
 use crate::db::iden::Node;
 
 use super::compact::root_columns;
@@ -136,6 +138,14 @@ impl Builder<'_> {
         if !rest.is_empty() {
             return Ok(None);
         }
+        if leaf.root_predicate.is_none()
+            && let Some(column) = name_column(leaf)
+        {
+            let name = format!("col{i}");
+            self.node_cell(&start, col(&start, column), &name);
+            let read = CellKind::Column(ColumnRender::Typed);
+            return Ok(Some((read, vec![name], path)));
+        }
         let mut sql_cols = Vec::new();
         let guarded = match &leaf.root_predicate {
             Some(pred) => {
@@ -231,16 +241,7 @@ impl Builder<'_> {
         }
         for (n, expr) in columns.into_iter().enumerate() {
             let name = format!("g{at}_{n}");
-            match self
-                .deferred
-                .as_mut()
-                .filter(|deferred| deferred.binds(alias))
-            {
-                Some(deferred) => deferred.cell(expr, &name),
-                None => {
-                    self.q.expr_as(expr, iden(name.as_str()));
-                }
-            }
+            self.node_cell(alias, expr, &name);
         }
         self.node_groups.push((
             alias.to_owned(),
@@ -249,5 +250,42 @@ impl Builder<'_> {
             },
         ));
         at
+    }
+
+    /// Selects `expr`, read off the node row `alias`, as `name`, after the page
+    /// when the row binds there.
+    fn node_cell(&mut self, alias: &str, expr: Expr, name: &str) {
+        match self
+            .deferred
+            .as_mut()
+            .filter(|deferred| deferred.binds(alias))
+        {
+            Some(deferred) => deferred.cell(expr, name),
+            None => {
+                self.q.expr_as(expr, iden(name));
+            }
+        }
+    }
+}
+
+/// The column of a node row that holds the string `leaf` reads, for the value
+/// and the code of the node's name.
+///
+/// Every row holds them as its fragment states them, so a cell of one needs
+/// neither the fragment nor the columns that rebuild it (#8471).
+fn name_column(leaf: &LeafPath) -> Option<Node> {
+    if leaf.fragment.iter().any(|step| step.predicate.is_some()) {
+        return None;
+    }
+    let names: Vec<&str> = leaf
+        .fragment
+        .iter()
+        .map(|step| step.name.as_str())
+        .collect();
+    match names.as_slice() {
+        ["name", "value"] => Some(Node::Name),
+        ["name", "defining_code", "code_string"] => Some(Node::NameCode),
+        ["name", "defining_code", "terminology_id", "value"] => Some(Node::NameTerminology),
+        _ => None,
     }
 }

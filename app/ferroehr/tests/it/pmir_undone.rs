@@ -18,6 +18,7 @@ use ihe_iti::pmir::server::notification::Notice;
 use serde_json::json;
 use uuid::Uuid;
 
+use crate::erasure_reach::{KEPT_OF_AN_EHR, listed, naming};
 use crate::fixtures::{composition, object, record_notices, uv};
 use crate::pmir_no_holder::{Known, announced, applied, known, receive_merge, receive_revert};
 use crate::pmir_operator::operator;
@@ -387,6 +388,69 @@ async fn a_move_into_an_erased_record_is_not_asked_about_again() {
     assert_eq!(svc.undone_merges_open().await.expect("they are counted"), 0);
     let told = record_notices(&svc, b.ehr).await;
     assert_eq!(told.undone_merge_since, None, "nothing waits");
+}
+
+/// The erasure of the record a document was moved into takes its content out of the
+/// record it was written in, whose history says so (#8693, GDPR Art. 17), in either storage tier.
+#[tokio::test]
+async fn an_erased_record_leaves_no_content_where_its_document_came_from() {
+    Box::pin(erased_where_it_came_from(false)).await;
+    Box::pin(erased_where_it_came_from(true)).await;
+}
+
+/// Moves a document of two versions, erases the record it went to, in the cold tier
+/// when `archived`, and looks for what is left of it in the other one.
+async fn erased_where_it_came_from(archived: bool) {
+    let db = testkit::db().await.expect("testkit database");
+    let svc = consumer(&db, true).await;
+    let both = announced(&svc).await;
+    let [a, b] = &both;
+    merge(&svc, &both).await;
+    let written = write(&svc, b.ehr, "Written For The Other").await;
+    revise(&svc, b.ehr, &written).await;
+    undo(&svc, &both).await;
+    let own = write(&svc, b.ehr, "Of This Patient").await;
+    let open = review(&svc).await;
+    let done = relocate(&svc, &open, &[document(&written)], false)
+        .await
+        .expect("it is moved");
+    let decided = done
+        .documents
+        .iter()
+        .find(|d| d.object_id == document(&written));
+    let decided = decided.and_then(|d| d.decided.as_ref()).expect("decided");
+    let moved = decided.moved_to.clone().expect("the new version");
+    if archived {
+        svc.archive_ehrs(&[b.ehr]).await.expect("archived");
+    }
+    svc.admin_ehr_delete(a.ehr).await.expect("erased");
+
+    let texts = ["Written For The Other", "\"revised\""].map(ToOwned::to_owned);
+    let left = naming(&db.pool(), "clinical", &texts).await;
+    assert!(left.is_empty(), "the content is left in {left:?}");
+    let left = naming(&db.pool(), "clinical", &[document(&moved).to_string()]).await;
+    let kept = listed(KEPT_OF_AN_EHR);
+    let more: Vec<_> = left.difference(&kept).collect();
+    assert!(more.is_empty(), "the copy is named in {more:?}");
+    let here = audits(&db, b.ehr).await;
+    let erased = here
+        .iter()
+        .filter(|(change, told)| {
+            change == "523" && told.starts_with("The content of this document was erased on 20")
+        })
+        .count();
+    assert_eq!(erased, 3, "both versions and the deletion say so: {here:?}");
+    let body = svc.read_composition_raw(b.ehr, object(&own), None).await;
+    let body = body
+        .expect("it reads")
+        .into_value_response()
+        .expect("a body");
+    assert_eq!(
+        body.body.pointer("/name/value"),
+        Some(&json!("Of This Patient")),
+        "this patient's own document stands"
+    );
+    assert_eq!(review(&svc).await.state, State::Decided, "nobody is asked");
 }
 
 /// RM integration, SPECRM-18: `development` writes no COMPOSITION whose
