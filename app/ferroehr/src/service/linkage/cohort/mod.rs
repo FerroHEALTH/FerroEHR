@@ -294,6 +294,10 @@ impl FerroEhrService {
         if !request.query.ehr_ids.is_empty() {
             return Err(CohortError::ScopeNotAllowed);
         }
+        // The scopes are judged before the cohort is, so the refusal tells nothing of it.
+        self.refuse_unread(&request.aql, &request.query)
+            .await
+            .map_err(CohortError::Query)?;
         let max = u64::from(self.cohort.max_cohort_size);
         let selected = match (request.predicates.is_empty(), request.subjects.is_empty()) {
             (false, true) => self.predicate_ehrs(&request.predicates, max).await?,

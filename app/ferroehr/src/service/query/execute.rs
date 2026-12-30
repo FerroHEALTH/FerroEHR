@@ -115,6 +115,7 @@ impl FerroEhrService {
             Ok(Planned::Single(_) | Planned::Joined(_)) if request.log_alone => {
                 Err(Failure::analysis(names_no_ehr()))
             }
+            Ok(planned) if let Some(refused) = planned.refused(request) => Err(refused),
             Ok(Planned::Single(plan)) => {
                 self.execute_single(&plan, aql, name, request, &params)
                     .await
@@ -347,7 +348,7 @@ impl FerroEhrService {
     /// [`Failure`] on: unparseable AQL (precondition), a terminology
     /// expansion / lowering / parameter-binding [`AqlError`] (mapped by
     /// [`map_plan_error`], labelled by [`outcome_of`]).
-    async fn plan_query(&self, aql: &str, params: &Params) -> Result<Planned, Failure> {
+    pub(super) async fn plan_query(&self, aql: &str, params: &Params) -> Result<Planned, Failure> {
         // Cache hit: the plan is request-independent, but the caller's
         // bindings still must satisfy it.
         if let Some(plan) = self.plan_cache.get(aql).await {
@@ -500,7 +501,7 @@ fn pinned_ehrs(ir: &QueryIr, params: &Params, request: &AqlQueryRequest) -> Opti
 
 /// A planned query: one statement, or the two halves of a query that joins a
 /// demographic root to its EHR.
-enum Planned {
+pub(super) enum Planned {
     /// One single-domain statement.
     Single(Arc<Plan>),
     /// The party and clinical halves of a joined query.
@@ -553,7 +554,7 @@ pub(super) fn accessed_content(
 /// counts + returns uniformly, exactly once.
 pub(super) struct Failure {
     outcome: &'static str,
-    error: Box<ServiceError>,
+    pub(super) error: Box<ServiceError>,
 }
 
 impl Failure {

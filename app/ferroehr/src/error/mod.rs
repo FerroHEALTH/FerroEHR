@@ -326,8 +326,9 @@ pub enum ServiceError {
     #[error(transparent)]
     Forbidden(Refusal<Option<refusal::Refused>>),
     /// The caller's SMART `composition-` scope does not cover the template of
-    /// the COMPOSITION the write addresses, the wire's `403` (SMART on openEHR
-    /// master08 §Resource Scopes), judged on the write's gate read (#6271).
+    /// the COMPOSITION the write addresses, judged on the write's gate read
+    /// (#6271), or admits no row of the query (#8752): the wire's `403` (SMART on
+    /// openEHR master08 §Resource Scopes).
     #[error(transparent)]
     ScopeRefused(Refusal),
     /// The query outran its execution budget, the wire's `408` (`responses/408_Query.yaml`).

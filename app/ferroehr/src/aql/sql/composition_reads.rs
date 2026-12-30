@@ -12,6 +12,9 @@
 //! admitted rows. The EHR's own data, `EHR_STATUS`, `DIRECTORY` and
 //! `EHR_ACCESS`, and an `EHR` row no composition of the query is bound under,
 //! need a grant on every template, as their routes do. Our own design (#7406).
+//!
+//! A query of which no row can pass that bound is refused before it runs
+//! ([`CompositionReads::unread`], #8752).
 
 use std::sync::Arc;
 
@@ -19,6 +22,8 @@ use sea_query::extension::postgres::PgFunc;
 use sea_query::{Expr, ExprTrait};
 
 use super::expr::col;
+use crate::aql::constraints::holds_no_content;
+use crate::aql::ir::{ContainsTree, Link, QueryDomain, QueryIr, Source};
 use crate::db::iden::VoHead;
 
 /// The templates a query's caller reads COMPOSITIONs of.
@@ -78,6 +83,34 @@ impl CompositionReads {
         matches!(self, Self::Every)
     }
 
+    /// What a caller of these reads lacks to receive any row of `ir`, whatever the
+    /// store holds; `None` when a row may pass.
+    ///
+    /// Only the reads and the text of the query decide it, so the answer tells
+    /// nothing of a record.
+    #[must_use]
+    pub fn unread(&self, ir: &QueryIr) -> Option<Unread> {
+        if ir.domain != QueryDomain::Clinical {
+            return None;
+        }
+        self.unread_ehr_data().filter(|unread| {
+            *unread == Unread::Compositions || !of_templates(&ir.contains, &ir.sources)
+        })
+    }
+
+    /// What a caller of these reads lacks to receive a row of the EHR's own data;
+    /// `None` when every template is read.
+    #[must_use]
+    pub fn unread_ehr_data(&self) -> Option<Unread> {
+        let Self::Matching(templates) = self else {
+            return None;
+        };
+        if templates.exact.is_empty() && templates.patterns.is_empty() {
+            return Some(Unread::Compositions);
+        }
+        Some(Unread::EhrData)
+    }
+
     /// The predicate on the head row `h`: a COMPOSITION of a template read,
     /// and no other kind of object; `None` when every template is read.
     pub(super) fn on_head(&self, h: &str) -> Option<Expr> {
@@ -111,6 +144,42 @@ impl CompositionReads {
     }
 }
 
+/// What a query reads that its caller's `composition-` read scopes admit nothing of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unread {
+    /// COMPOSITIONs: the caller holds no `composition-` scope with read permission.
+    Compositions,
+    /// The EHR's own data, which is of no template, so a scope on some
+    /// templates does not cover it.
+    EhrData,
+}
+
+/// Whether a row of `tree` can be decided by COMPOSITIONs alone, which a scope on
+/// some templates may admit: each operand that must be there is one, is inside
+/// one, or is the `EHR` or the `VERSION` that contains one.
+fn of_templates(tree: &ContainsTree, sources: &[Source]) -> bool {
+    match tree {
+        ContainsTree::And(left, right) => {
+            of_templates(left, sources) && of_templates(right, sources)
+        }
+        ContainsTree::Or(left, right) => {
+            of_templates(left, sources) || of_templates(right, sources)
+        }
+        ContainsTree::Operand { source, contained } => {
+            let held = contained
+                .as_deref()
+                .filter(|contained| contained.link == Link::Contains)
+                .map(|contained| &contained.tree);
+            let own = match sources.get(source.0) {
+                Some(Source::Ehr(_)) => held.is_some(),
+                Some(Source::Rm(rm)) => !holds_no_content(&rm.rm_type),
+                Some(Source::Version(_)) | None => true,
+            };
+            own && held.is_none_or(|tree| of_templates(tree, sources))
+        }
+    }
+}
+
 /// The anchored POSIX regular expression of the glob `pattern`: `**` any
 /// run, `*` a run with no `:`, every other character literal.
 fn regex_of(pattern: &str) -> String {
@@ -137,7 +206,15 @@ fn regex_of(pattern: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{CompositionReads, regex_of};
+    use super::{CompositionReads, Unread, regex_of};
+    use crate::config::profile::SpecProfile;
+
+    /// What a caller reading the templates `patterns` lacks for the query `aql`.
+    fn unread(patterns: &[&str], aql: &str) -> Option<Unread> {
+        let ast = openehr_query::parser::parse_str(aql).expect("the query parses");
+        let ir = crate::aql::lower_query(&ast, SpecProfile::default()).expect("the query plans");
+        CompositionReads::of_patterns(patterns.iter().copied()).unread(&ir)
+    }
 
     /// Whether `candidate` is read under the glob `pattern`.
     fn reads(pattern: &str, candidate: &str) -> bool {
@@ -183,6 +260,46 @@ mod tests {
         assert!(reads("org.example::**", "org.example::vitals::v1"));
         assert!(reads("**.v1", "org.example::vitals.v1"));
         assert!(!reads("**.v1", "org.example::vitals.v2"));
+    }
+
+    #[test]
+    fn a_caller_that_reads_no_template_is_refused_every_clinical_query() {
+        for aql in [
+            "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c",
+            "SELECT COUNT(*) FROM EHR e",
+            "SELECT o/uid/value FROM OBSERVATION o",
+        ] {
+            assert_eq!(unread(&[], aql), Some(Unread::Compositions), "{aql}");
+            assert_eq!(unread(&["*"], aql), None, "{aql}");
+        }
+        assert_eq!(unread(&[], "SELECT p/uid/value FROM PERSON p"), None);
+    }
+
+    #[test]
+    fn a_caller_that_reads_some_templates_is_refused_the_data_of_the_ehr() {
+        for aql in [
+            "SELECT e/ehr_id/value FROM EHR e",
+            "SELECT e/ehr_id/value FROM EHR e NOT CONTAINS COMPOSITION c",
+            "SELECT s/uid/value FROM EHR e CONTAINS EHR_STATUS s",
+            "SELECT f/uid/value FROM EHR e CONTAINS FOLDER f CONTAINS COMPOSITION c",
+            "SELECT s/uid/value FROM EHR e CONTAINS VERSION v CONTAINS EHR_STATUS s",
+            "SELECT c/uid/value FROM EHR e CONTAINS (COMPOSITION c AND EHR_STATUS s)",
+        ] {
+            assert_eq!(unread(&["a.v1"], aql), Some(Unread::EhrData), "{aql}");
+            assert_eq!(unread(&["*"], aql), None, "{aql}");
+        }
+    }
+
+    #[test]
+    fn a_caller_that_reads_some_templates_queries_what_they_may_hold() {
+        for aql in [
+            "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c",
+            "SELECT c/uid/value FROM COMPOSITION c",
+            "SELECT o/uid/value FROM EHR e CONTAINS VERSION v CONTAINS COMPOSITION c CONTAINS OBSERVATION o",
+            "SELECT e/ehr_id/value FROM EHR e CONTAINS (COMPOSITION c OR EHR_STATUS s)",
+        ] {
+            assert_eq!(unread(&["a.v1"], aql), None, "{aql}");
+        }
     }
 
     #[test]

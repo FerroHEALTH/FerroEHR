@@ -16,6 +16,7 @@
 
 use uuid::Uuid;
 
+use crate::aql::sql::composition_reads::Unread;
 use crate::error::ServiceError;
 use crate::error::refusal::Refusal;
 
@@ -79,6 +80,27 @@ pub(in crate::service) fn refused() -> ServiceError {
     ServiceError::ScopeRefused(Refusal::new(
         (),
         "the credential does not permit this request",
+    ))
+}
+
+/// The refusal of a query of which the credential reads nothing, which names the
+/// scope that is missing: the caller knows what its query names.
+pub(in crate::service) fn refused_query(unread: Unread) -> ServiceError {
+    // NOTE: our own design (#8752), master08 §Resource Scopes is silent on the rows of a query,
+    // and an answer with no rows reads as a record that holds nothing.
+    ServiceError::ScopeRefused(Refusal::new(
+        (),
+        match unread {
+            Unread::Compositions => {
+                "the credential reads no composition: the query needs a `composition-` scope \
+                 with read permission"
+            }
+            Unread::EhrData => {
+                "the query reads the data of the EHR itself, which needs a `composition-*` \
+                 scope with read permission: the credential reads the compositions of some \
+                 templates alone"
+            }
+        },
     ))
 }
 

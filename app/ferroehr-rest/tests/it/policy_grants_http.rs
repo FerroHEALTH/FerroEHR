@@ -467,7 +467,8 @@ async fn a_system_wide_aql_grant_counts_for_a_client_granted_query_system_wide()
     let (_db, pool) = common::migrated_pool().await;
     let ceiling = GrantCeiling::new([Operation::QuerySystemWide]);
     let app = Box::pin(replica(&pool, None, ceiling)).await;
-    let etl = system_with("etl", "system/aql-*.s");
+    let scopes = "system/aql-*.s system/composition-*.r";
+    let etl = system_with("etl", scopes);
     assert_eq!(
         system_wide_query(&app, &etl).await,
         StatusCode::FORBIDDEN,
@@ -476,7 +477,7 @@ async fn a_system_wide_aql_grant_counts_for_a_client_granted_query_system_wide()
     let (role_uid, party) = client_granted(&app, "etl", "query_system_wide").await;
     assert_eq!(system_wide_query(&app, &etl).await, StatusCode::OK);
     assert_eq!(
-        system_wide_query(&app, &system_with("other", "system/aql-*.s")).await,
+        system_wide_query(&app, &system_with("other", scopes)).await,
         StatusCode::FORBIDDEN,
         "another client's grant counts for no one else"
     );

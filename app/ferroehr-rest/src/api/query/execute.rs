@@ -88,10 +88,12 @@ pub(crate) async fn serve(
     };
     let outcome = match answered {
         Ok(outcome) => outcome,
-        // NOTE: our own design, the evaluator refuses a query of EHR or party data, which is no
-        // read of the log, and never the log itself.
+        // NOTE: our own design, the evaluator and the caller's scopes refuse a query of EHR or
+        // party data, which is no read of the log, and never the log itself.
         Err(refused)
-            if refused.status() == StatusCode::FORBIDDEN && !refused.is_the_evaluators() =>
+            if refused.status() == StatusCode::FORBIDDEN
+                && !refused.is_the_evaluators()
+                && !refused.is_the_scopes() =>
         {
             return Ok(refused_log_read(&parts, refused));
         }

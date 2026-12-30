@@ -22,6 +22,7 @@ use http::StatusCode;
 use serde_json::{Value, json};
 
 use crate::common;
+use crate::smart_http::{config, issuer, token};
 
 /// The address CLUSTER archetype the city predicate binds to — a CLUSTER under
 /// the party's `details`, which the node codec decomposes into its own row.
@@ -281,6 +282,43 @@ async fn a_bound_deployment_serves_a_cohort() {
         assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");
     }
     drop(db);
+}
+
+/// A caller whose scopes read no COMPOSITION is refused before the cohort is
+/// resolved, so a cohort that holds parties and one that holds none answer alike
+/// (SMART on openEHR master08 §Resource Scopes; #8752, our own design).
+#[tokio::test]
+async fn a_cohort_query_the_scopes_admit_no_row_of_is_refused() {
+    let issuer = issuer().await;
+    let uri = issuer.uri();
+    let (_db, pool) = common::migrated_pool().await;
+    let service = Arc::new(
+        FerroEhrService::new(&ferroehr::db::domain::DomainPools::from_shared(&pool))
+            .with_cohort(bound_config()),
+    );
+    let open = common::router_with(common::api_config(false), Arc::clone(&service)).await;
+    seed(&open, "Groningen", &["Ada"]).await;
+    let app = common::router_with(config(&uri, false), service).await;
+    let asked = |scope: &str, city: &str| {
+        common::req("POST", format!("{}/query/cohort", common::EXT))
+            .auth(&token(&uri, scope, &json!({})))
+            .json(body("city", city))
+            .build()
+    };
+    for city in ["Groningen", "Nowhere"] {
+        let (status, problem) = common::send_json(&app, asked("user/aql-*.s", city)).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{city}: {problem}");
+        assert!(
+            problem["detail"]
+                .as_str()
+                .is_some_and(|detail| detail.contains("`composition-` scope")),
+            "{city}: {problem}"
+        );
+    }
+    let covered = "user/aql-*.s user/composition-*.r";
+    let (status, served) = common::send_json(&app, asked(covered, "Groningen")).await;
+    assert_eq!(status, StatusCode::OK, "{served}");
+    assert_eq!(served["rows"].as_array().map(Vec::len), Some(1), "{served}");
 }
 
 /// A predicate the deployment did not bind is a `400` in the openEHR error

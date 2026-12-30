@@ -181,13 +181,20 @@ and paging see only those rows.
 - `user/aql-*.s user/composition-org.example::vitals.v1.r` returns vital signs
   compositions and nothing else. A `COUNT` over every composition counts only
   them.
-- A token with `aql-` scopes and no `composition-` read scope runs a query and
-  gets no composition rows.
+- A token with `aql-` scopes and no `composition-` read scope gets `403` for
+  every query of a patient's record, a `COUNT`, a stored query and a cohort
+  included. A query of the access log needs the `aql-` scope alone.
 - The EHR's own data needs `composition-` read over every template (`*` or
   `**`), as its routes do: an `EHR_STATUS`, a `FOLDER`, an `EHR_ACCESS`, and an
   `EHR` row that no contained composition decides, such as
   `SELECT e/ehr_id/value FROM EHR e`. In
-  `FROM EHR e CONTAINS COMPOSITION c`, the composition decides the row.
+  `FROM EHR e CONTAINS COMPOSITION c`, the composition decides the row. A
+  query that needs this data, by a token whose `composition-` read scopes name
+  some templates, gets `403`.
+- The `403` names the missing scope. The scopes and the text of the query alone
+  decide it, before the record is read, so it is the same for every patient and
+  for an EHR that is not there. What the [access evaluator](access-control.md)
+  or the patient keeps back stays out of a `200` without a word.
 - Template patterns match as in the grammar above, against the template id
   as stored, with case kept.
 - An update may name another template than the version before it. A query of
@@ -198,7 +205,7 @@ and paging see only those rows.
   `patient/` grant is also held to the launch context's EHR.
 
 SMART on openEHR is silent on how a scope bounds a query's result
-(master08 §Resource Scopes), so this rule is FerroEHR's own design: a scope
+(master08 §Resource Scopes), so these rules are FerroEHR's own design: a scope
 never widens access, through a query either.
 
 A `system/aql-*` grant "would grant access to all registered and ad-hoc AQL
