@@ -1,3 +1,8 @@
+  h_call 1 admin POST /definition/template/adl2 "@$source" "" text/plain
+  h_assert_code 201 "an ADL 2 archetype is uploaded"
+  curl -s -o "$PROBE_TMP/archetype.adls" -H "Authorization: $(h_auth admin)" -H 'Accept: text/plain' \
+    "$(h_base 1)$HB/definition/template/adl2/$archetype"
+  assert_eq yes "$(cmp -s "$source" "$PROBE_TMP/archetype.adls" && echo yes || echo no)" "the CDR answers the archetype as it was sent"
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: Cadasto B.V.
 # SPDX-License-Identifier: BUSL-1.1
@@ -2713,14 +2718,15 @@ hospital_viewer_states() {
 }
 
 # The viewer's pages over the routes FerroEHR serves beside the openEHR API,
-# below extensions/v1 (#8140): the archetypes, a template's ADL 2 form, the
-# legal marks and a record's access log. The administrator Hans opens them, and
-# the CDR is asked what each write stored. The CDR's operator deletes a template
+# below extensions/v1 (#8140): a template's ADL 2 form, the legal marks and a
+# record's access log. The administrator Hans opens them, and the CDR is asked
+# what each write stored. An ADL 2 archetype goes in and comes back by the
+# template address of ITS-REST (#8418). The CDR's operator deletes a template
 # and a stored query version with a command (#8418), and the running server
 # answers neither after it.
 hospital_viewer_extensions() {
   probe "P-HOSP-VIEWER-EXTENSIONS" "$PROBE_WORKING" "server" "#8140" \
-    "the viewer reads and writes the archetypes and the legal marks and reads the access log, and what the operator deletes is gone"
+    "the viewer reads and writes the legal marks and reads the access log, an archetype is kept as it was sent, and what the operator deletes is gone"
   local archetype="openEHR-EHR-COMPOSITION.cnf_encounter.v1.0.0" source="corpus/fixtures/adl2/archetype/cnf_encounter.adls"
   local template="IDCR - Procedures List.v1" query="org.example.probe::operator_delete" marked eva uid lab
   h_call 1 admin POST /definition/template/adl1.4 "@$H_OPTS/$template.opt" "" application/xml
@@ -2732,19 +2738,6 @@ hospital_viewer_extensions() {
     probe_done
     return 0
   fi
-
-  h_viewer_page /archetypes/upload
-  h_viewer_whole ArchetypeUpload "the upload form of an archetype"
-  h_viewer_send /archetypes/upload -F adl=2 -F "file=@$source;type=text/plain"
-  assert_eq "302 /archetypes?q=$archetype" "$H_CODE $H_TO" "the viewer uploads an archetype"
-  h_viewer_page "/archetypes?q=$archetype"
-  h_viewer_whole Archetypes "the archetypes"
-  assert_eq "$archetype" "$(h_viewer_prop '[.props.archetypes.listing.value.rows[].id] | join(" ")')" \
-    "the archetypes list the uploaded one"
-  h_viewer_page "/archetypes/$archetype"
-  h_viewer_whole Archetype "the archetype"
-  curl -s -o "$HS_JAR.adls" -c "$HS_JAR" -b "$HS_JAR" "$(h_viewer)/archetypes/$archetype/download"
-  assert_eq yes "$(cmp -s "$source" "$HS_JAR.adls" && echo yes || echo no)" "the downloaded archetype is the uploaded one"
 
   h_viewer_page /templates/upload
   h_viewer_whole TemplateUpload "the upload form of a template"
