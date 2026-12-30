@@ -11,6 +11,7 @@
 
 use std::time::Duration;
 
+use ferroehr::db::acquire::acquire;
 use ferroehr::extensions::outbox::{After, OutboxDomain, prune};
 use ferroehr::ids::{EhrId, VoId};
 use ferroehr::service::FerroEhrService;
@@ -299,8 +300,8 @@ async fn marks_lifted_at_once_leave_out_nothing() {
     }
 }
 
-/// A lift that writes what a restriction hid while the EHR is erased waits for the erasure
-/// and leaves no event of it behind (GDPR Art. 17, #8785).
+/// An EHR that is erased between the reading of its commits by a lift and the writing of
+/// their events leaves none of them behind (GDPR Art. 17, #8785).
 #[tokio::test]
 async fn a_lift_beside_an_erasure_leaves_no_event() {
     let db = testkit::db().await.expect("testkit database");
@@ -310,20 +311,41 @@ async fn a_lift_beside_an_erasure_leaves_no_event() {
     committed(&svc, &pool, ehr, "hidden").await;
     restrict(&svc, ehr, None).await;
 
-    let mut erasing = sqlx::PgConnection::connect_with(&pool.connect_options())
+    // The lift has read the commits when it asks for the lock of every outbox insert.
+    let mut gate = sqlx::PgConnection::connect_with(&pool.connect_options())
         .await
         .expect("a connection of its own");
-    let mut tx = erasing.begin().await.expect("begin");
-    erasure::lock_ehrs(&mut tx, &[ehr]).await.expect("locked");
-    erasure::delete_ehrs(&mut tx, &[ehr], None)
+    sqlx::query("SELECT pg_advisory_lock(hashtext('clinical.event_outbox'), 0)")
+        .execute(&mut gate)
         .await
-        .expect("the EHR goes");
+        .expect("the outbox is held");
+    let erase = async {
+        let mut conn = acquire(&pool).await.expect("a connection");
+        let mut tx = conn.begin().await.expect("begin");
+        erasure::lock_ehrs(&mut tx, &[ehr]).await.expect("locked");
+        erasure::delete_ehrs(&mut tx, &[ehr], None)
+            .await
+            .expect("the EHR goes");
+        tx.commit().await.expect("the erasure ends");
+    };
     // The lift of an erased EHR may be refused.
     let (_answer, ()) = tokio::join!(svc.lift_restriction(ehr, None), async {
         testkit::lock_waits::queued(&pool, 1)
             .await
-            .expect("the lift waits for the erasure");
-        tx.commit().await.expect("the erasure ends");
+            .expect("the lift waits for the outbox");
+        let mut erase = std::pin::pin!(erase);
+        // The erasure ends, or waits for the CONTRIBUTIONs where the lift holds them already.
+        let ended = tokio::select! {
+            () = erase.as_mut() => true,
+            waits = testkit::lock_waits::queued(&pool, 2) => {
+                waits.expect("the erasure waits for the lift");
+                false
+            }
+        };
+        gate.close().await.expect("the outbox is free");
+        if !ended {
+            erase.await;
+        }
     });
     let left: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM clinical.event_outbox \
