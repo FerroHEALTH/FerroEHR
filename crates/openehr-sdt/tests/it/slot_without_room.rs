@@ -110,6 +110,34 @@ fn what_no_slot_has_room_for_is_held_to_the_named_one() {
     }
 }
 
+/// So is an entry the template gives no name, whatever they are called.
+#[test]
+fn what_no_slot_has_room_for_is_held_to_the_entry_without_a_name() {
+    for (own, slotted, sound, expected) in [
+        (UP_TO_ONE, &[UP_TO_ONE][..], &[false, false][..], false),
+        (UP_TO_ONE, &[UP_TO_ONE], &[false, true], true),
+        (UP_TO_ONE, &[ANY], &[false, false], true),
+        (UP_TO_ONE, &[UP_TO_ONE, UP_TO_ONE], &[false; 3], false),
+        (UP_TO_TWO, &[UP_TO_ONE], &[true, false, false], false),
+        (UP_TO_TWO, &[UP_TO_ONE], &[true, false, true], true),
+    ] {
+        let wt = content_changed(|content| {
+            let entry = entry_of(content);
+            entry.occurrences = bounds(own.0, own.1);
+            baseline(events_of(entry)).occurrences = bounds(0, Some(1));
+            push_slots(content, "OBSERVATION", slotted);
+        });
+        let names = RENAMED.get(..sound.len());
+        let names = names.unwrap_or_else(|| panic!("a name for each entry"));
+        let record = entries(&wt, names, sound);
+        assert_eq!(
+            accepted(&record, &wt),
+            expected,
+            "{own:?}, {slotted:?}, {sound:?}"
+        );
+    }
+}
+
 /// Beside one under its own name too: where the template allows more of it than carry
 /// the name, the slots may leave it a renamed one.
 #[test]
