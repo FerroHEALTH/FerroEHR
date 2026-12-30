@@ -521,17 +521,17 @@ fn build_inputs(
         "DV_BOOLEAN" => vec![boolean_input(co)],
         "DV_DATE" => vec![time_input(
             WebTemplateInputType::Date,
-            times(co),
+            &times(co),
             temporal_default(co),
         )],
         "DV_DATE_TIME" => vec![time_input(
             WebTemplateInputType::Datetime,
-            times(co),
+            &times(co),
             temporal_default(co),
         )],
         "DV_TIME" => vec![time_input(
             WebTemplateInputType::Time,
-            times(co),
+            &times(co),
             temporal_default(co),
         )],
         "DV_DURATION" => vec![duration_input(co)],

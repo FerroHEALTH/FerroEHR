@@ -79,7 +79,7 @@ pub(crate) fn temporal_in_range(rm_type: &str, value: &str, range: &WebTemplateR
         if value.zone == bound.zone {
             stands(&value, &bound)
         } else {
-            stands(&in_utc(value), &in_utc(bound))
+            stands(&in_utc(&value), &in_utc(&bound))
         }
     })
 }
@@ -93,7 +93,7 @@ fn stands(value: &Moment, bound: &Moment) -> Option<Standing> {
 
 /// A moment by the clock of UTC. One without a zone can be in any, from 12 hours behind to 14
 /// ahead (BASE `time_definitions.adoc`, `Min_timezone_hour` and `Max_timezone_hour`).
-fn in_utc(moment: Moment) -> Moment {
+fn in_utc(moment: &Moment) -> Moment {
     let (ahead, behind) = moment.zone.map_or((14 * 60, -12 * 60), |zone| (zone, zone));
     let earlier = |(second, part): Instant, minutes: i32| (second - 60 * i64::from(minutes), part);
     Moment {

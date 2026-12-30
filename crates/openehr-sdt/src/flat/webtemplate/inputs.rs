@@ -610,20 +610,20 @@ fn temporal_input(co: &CObject, ty: WebTemplateInputType) -> WebTemplateInput {
         Some(CPrimitive::CTime(c)) => c.assumed_value.as_deref(),
         _ => None,
     };
-    time_input(ty, times(co), assumed.map(|v| default_string(&v)))
+    time_input(ty, &times(co), assumed.map(|v| default_string(&v)))
 }
 
 /// The input of a date or a time that `times` constrains. It carries one constraint of one
 /// range; any others are the node's `times`.
 pub(super) fn time_input(
     ty: WebTemplateInputType,
-    times: Vec<WebTemplateTimes>,
+    times: &[WebTemplateTimes],
     default_value: Option<serde_json::Value>,
 ) -> WebTemplateInput {
     let mut input = WebTemplateInput::new(ty, None);
     let validation = WebTemplateValidation {
-        pattern: limits::sole_pattern(&times),
-        range: match times.as_slice() {
+        pattern: limits::sole_pattern(times),
+        range: match times {
             [only] if only.ranges.len() == 1 => only.ranges.first().cloned(),
             _ => None,
         },
