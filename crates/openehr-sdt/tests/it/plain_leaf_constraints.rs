@@ -16,6 +16,7 @@ use openehr_sdt::rm_instance::ValidationKind;
 use serde_json::{Value, json};
 
 const PRESSURE: &str = include_str!("../../../../corpus/templates/blood_pressure.opt");
+const DURATION: &str = include_str!("../../../../corpus/templates/dt_duration_c_duration.opt");
 const COUNT: &str = include_str!("../../../../corpus/templates/count_range.opt");
 const UNITS: &str =
     "<item xsi:type=\"C_STRING\"><list>mm[Hg]</list><list_open>false</list_open></item>";
@@ -145,5 +146,39 @@ fn a_count_at_a_limit_that_is_left_out_is_refused() {
         (&left_out, 20, &[ValidationKind::RangeError]),
     ] {
         assert_eq!(found(source, &count(magnitude)), expected, "{magnitude}");
+    }
+}
+
+/// A minus sign counts: "'-P3M', an age of 'minus 3 months'" (BASE
+/// `master06-time_types.adoc`).
+#[test]
+fn a_negative_duration_is_held_to_its_range() {
+    let item = "<item xsi:type=\"C_DURATION\">";
+    let (before, after) = DURATION
+        .split_once(item)
+        .unwrap_or_else(|| panic!("the fixture constrains a duration"));
+    let (_, after) = after
+        .split_once("</item>")
+        .unwrap_or_else(|| panic!("the fixture closes its item"));
+    let ranged = |lower: &str, upper: &str| {
+        format!(
+            "{before}{item}<range><lower_included>true</lower_included>\
+             <upper_included>true</upper_included><lower_unbounded>false</lower_unbounded>\
+             <upper_unbounded>false</upper_unbounded><lower>{lower}</lower>\
+             <upper>{upper}</upper></range></item>{after}"
+        )
+    };
+    let refused = &[ValidationKind::RangeError][..];
+    for (lower, upper, value, expected) in [
+        ("P0D", "P10Y", "P1Y", &[][..]),
+        ("P0D", "P10Y", "P0D", &[]),
+        ("P0D", "P10Y", "-P1Y", refused),
+        ("-P1Y", "P10Y", "-P3M", &[]),
+        ("-P1Y", "P10Y", "P1D", &[]),
+        ("-P1Y", "P10Y", "-P2Y", refused),
+    ] {
+        let value = json!({ "_type": "DV_DURATION", "value": value });
+        let found = found(&ranged(lower, upper), &value);
+        assert_eq!(found, expected, "{value} in {lower}..{upper}");
     }
 }
