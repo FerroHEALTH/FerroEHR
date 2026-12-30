@@ -220,3 +220,20 @@ pub(crate) fn compositions() -> Vec<(String, String, serde_json::Value)> {
     out.sort_by(|a, b| a.0.cmp(&b.0));
     out
 }
+
+/// The first value of the RM type `rm_type` below `node`.
+pub(crate) fn first<'a>(
+    node: &'a mut serde_json::Value,
+    rm_type: &str,
+) -> Option<&'a mut serde_json::Value> {
+    if node.get("_type").and_then(serde_json::Value::as_str) == Some(rm_type) {
+        return Some(node);
+    }
+    match node {
+        serde_json::Value::Object(members) => {
+            members.values_mut().find_map(|held| first(held, rm_type))
+        }
+        serde_json::Value::Array(items) => items.iter_mut().find_map(|held| first(held, rm_type)),
+        _ => None,
+    }
+}

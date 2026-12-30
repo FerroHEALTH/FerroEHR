@@ -12,8 +12,10 @@ use openehr_its::opt14;
 use openehr_sdt::flat::example::{DetailLevel, example_composition};
 use openehr_sdt::flat::validation::validate_archetype_conformance;
 use openehr_sdt::flat::webtemplate::builder::build_web_template;
-use openehr_sdt::rm_instance::ValidationKind;
+use openehr_sdt::rm_instance::{ValidationKind, ValidationMessage};
 use serde_json::{Value, json};
+
+use crate::common::first;
 
 const PRESSURE: &str = include_str!("../../../../corpus/templates/blood_pressure.opt");
 const DURATION: &str = include_str!("../../../../corpus/templates/dt_duration_c_duration.opt");
@@ -34,29 +36,24 @@ fn attribute(name: &str, kind: &str, item: &str) -> String {
     )
 }
 
-/// The first value of the RM type `rm_type` below `node`.
-fn first<'a>(node: &'a mut Value, rm_type: &str) -> Option<&'a mut Value> {
-    if node.get("_type").and_then(Value::as_str) == Some(rm_type) {
-        return Some(node);
-    }
-    match node {
-        Value::Object(members) => members.values_mut().find_map(|held| first(held, rm_type)),
-        Value::Array(items) => items.iter_mut().find_map(|held| first(held, rm_type)),
-        _ => None,
-    }
-}
-
 /// What the template `source` finds in its example with `value` as the first value of its
-/// type.
-fn found(source: &str, value: &Value) -> Vec<ValidationKind> {
+/// type; the example itself has to be right.
+fn findings(source: &str, value: &Value) -> Vec<ValidationMessage> {
     let opt = opt14::from_xml(source).unwrap_or_else(|e| panic!("parse: {e}"));
     let wt = build_web_template(&opt).unwrap_or_else(|e| panic!("build: {e}"));
     let mut record = example_composition(&wt, DetailLevel::Complete)
         .unwrap_or_else(|e| panic!("the example builds: {e}"));
+    let own = validate_archetype_conformance(&record, &wt);
+    assert!(own.is_empty(), "the example is refused: {own:?}");
     let rm_type = value.get("_type").and_then(Value::as_str);
     let held = rm_type.and_then(|rm_type| first(&mut record, rm_type));
     *held.unwrap_or_else(|| panic!("the example holds such a value")) = value.clone();
-    let found = validate_archetype_conformance(&record, &wt);
+    validate_archetype_conformance(&record, &wt)
+}
+
+/// The kinds of [`findings`].
+fn found(source: &str, value: &Value) -> Vec<ValidationKind> {
+    let found = findings(source, value);
     found.into_iter().map(|m| m.kind).collect()
 }
 
@@ -72,6 +69,93 @@ fn units_outside_a_list_are_refused() {
         found(PRESSURE, &pressure(120.0, "kPa")),
         [ValidationKind::CodedValue]
     );
+}
+
+/// The refusal names what the template allows.
+#[test]
+fn a_refusal_names_the_units() {
+    let found = findings(PRESSURE, &pressure(16.0, "kPa"));
+    let named = |m: &ValidationMessage| m.message.contains("'kPa'") && m.message.contains("mm[Hg]");
+    assert!(found.iter().all(named), "{found:?}");
+}
+
+/// The objects of an attribute of one value are alternatives (AOM 1.4 `c_attribute.adoc`,
+/// `children`).
+#[test]
+fn a_value_that_meets_one_of_two_objects_is_accepted() {
+    let object = |kind: &str, item: &str| {
+        format!(
+            "<children xsi:type=\"C_PRIMITIVE_OBJECT\"><rm_type_name>{kind}</rm_type_name>\
+             <occurrences><lower_included>true</lower_included><upper_included>true</upper_included>\
+             <lower_unbounded>false</lower_unbounded><upper_unbounded>false</upper_unbounded>\
+             <lower>1</lower><upper>1</upper></occurrences><node_id />{item}</children>"
+        )
+    };
+    let two = |name: &str, kind: &str, one: &str, other: &str| {
+        let second = format!("{}</attributes>", object(kind, other));
+        attribute(name, kind, one).replace("</attributes>", &second)
+    };
+    let real = |lower: u32, upper: u32| {
+        format!(
+            "<item xsi:type=\"C_REAL\"><range><lower_unbounded>false</lower_unbounded>\
+             <upper_unbounded>false</upper_unbounded><lower>{lower}</lower>\
+             <upper>{upper}</upper></range></item>"
+        )
+    };
+    let units = attribute("units", "STRING", UNITS);
+    let pattern = "<item xsi:type=\"C_STRING\"><pattern>k.*</pattern></item>";
+    let both = format!(
+        "{}{}",
+        two("units", "STRING", UNITS, pattern),
+        two("magnitude", "REAL", &real(0, 10), &real(20, 30))
+    );
+    let source = PRESSURE.replace(&units, &both);
+    for (magnitude, units, expected) in [
+        (5.0, "mm[Hg]", &[][..]),
+        (25.0, "kPa", &[]),
+        (15.0, "kPa", &[ValidationKind::RangeError]),
+        (5.0, "Pa", &[ValidationKind::PatternError]),
+    ] {
+        let kinds = found(&source, &pressure(magnitude, units));
+        assert_eq!(kinds, expected, "{magnitude} {units}");
+    }
+}
+
+/// `is_integral`, and a precision "of the `numerator` and `denominator`" (RM
+/// `dv_proportion.adoc`), in place of the constraints of a quantity.
+#[test]
+fn a_proportion_is_held_to_its_precision_and_to_whole_numbers() {
+    let whole = "<item xsi:type=\"C_BOOLEAN\"><true_valid>true</true_valid>\
+                 <false_valid>false</false_valid></item>";
+    let precise = "<item xsi:type=\"C_INTEGER\"><range><lower_unbounded>false</lower_unbounded>\
+                   <upper_unbounded>false</upper_unbounded><lower>1</lower><upper>2</upper>\
+                   </range></item>";
+    let units = attribute("units", "STRING", UNITS);
+    let source = |attribute: &str| {
+        let source = PRESSURE.replace(&units, attribute);
+        source.replace(
+            "<rm_type_name>DV_QUANTITY</rm_type_name>",
+            "<rm_type_name>DV_PROPORTION</rm_type_name>",
+        )
+    };
+    let proportion = |numerator: f64, precision: Option<i64>| {
+        let mut value = json!({
+            "_type": "DV_PROPORTION", "numerator": numerator, "denominator": 4.0, "type": 0
+        });
+        if let Some(precision) = precision {
+            value["precision"] = json!(precision);
+        }
+        value
+    };
+    let refused = &[ValidationKind::RangeError][..];
+    let precise = source(&attribute("precision", "INTEGER", precise));
+    for (precision, expected) in [(None, &[][..]), (Some(1), &[]), (Some(0), refused)] {
+        let kinds = found(&precise, &proportion(1.0, precision));
+        assert_eq!(kinds, expected, "{precision:?}");
+    }
+    let whole = source(&attribute("is_integral", "BOOLEAN", whole));
+    assert_eq!(found(&whole, &proportion(3.0, None)), []);
+    assert_eq!(found(&whole, &proportion(1.5, None)), refused);
 }
 
 /// An open list is "not considered exhaustive" (AOM 1.4 `c_string.adoc`, `list_open`).
