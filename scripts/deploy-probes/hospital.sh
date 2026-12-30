@@ -2228,7 +2228,7 @@ hospital_viewer_versions() {
   assert_eq "200 read bloodPressure 123/81, pulse 67, respiration 15, temperature 36.5" \
     "$H_CODE $(h_viewer_prop '.props.summary.vitals | "\(.state) \([.value[]
       | select(.vital | IN("bloodPressure", "pulse", "temperature", "respiration"))
-      | "\(.vital) \([.value, .second // empty] | join("/"))"]
+      | "\(.vital) \([.value, .second // empty | tonumber + 0] | join("/"))"]
       | sort | join(", "))"')" "the latest vital signs, of the older versions of their archetypes"
   assert_eq "read Synthetic v0, Synthetic v1, Synthetic v2" \
     "$(h_viewer_prop '.props.summary.medication | "\(.state) \([.value[].medication] | sort | join(", "))"')" \
