@@ -15,6 +15,8 @@ use openehr_adl::artefact::ArchetypeRepository;
 use openehr_adl::assemble::parse_artefact;
 use openehr_adl::opt::create_opt;
 use openehr_adl::parse::Dialect;
+use openehr_its::json::from_canonical_value;
+use openehr_rm::prelude::Composition;
 use openehr_sdt::flat::convert::{
     composition_from_flat, composition_from_structured, composition_to_flat,
     composition_to_structured,
@@ -235,6 +237,12 @@ fn a_record_without_a_mandatory_filler_is_read_and_a_new_version_is_held_to_it()
             "template_id": { "_type": "TEMPLATE_ID", "value": "t_summary" },
             "rm_version": "1.1.0"
         },
+        "language": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_639-1" }, "code_string": "en" },
+        "territory": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "ISO_3166-1" }, "code_string": "NL" },
+        "category": {
+            "_type": "DV_CODED_TEXT", "value": "event",
+            "defining_code": { "_type": "CODE_PHRASE", "terminology_id": { "_type": "TERMINOLOGY_ID", "value": "openehr" }, "code_string": "433" }
+        },
         "composer": { "_type": "PARTY_SELF" }
     });
     let read = composition_to_flat(&stored, &wt).expect("the stored record is written as FLAT");
@@ -245,7 +253,21 @@ fn a_record_without_a_mandatory_filler_is_read_and_a_new_version_is_held_to_it()
             .filter(|m| m.kind == ValidationKind::Required)
             .count()
     };
+    // The template leaves the existence of `content` to the reference model, which
+    // lets it be absent; a container that is there needs its section.
+    assert_eq!(missing(&stored), 0, "an absent container asks for nothing");
+    stored["content"] = json!([{
+        "_type": "EVALUATION",
+        "name": { "_type": "DV_TEXT", "value": "another entry" },
+        "archetype_node_id": "openEHR-EHR-EVALUATION.other.v1"
+    }]);
     assert_eq!(missing(&stored), 1, "a new version needs its section");
+    // An empty list of a JSON value is a container that is there. A commit is read
+    // into the typed model, which takes no empty `content` at all
+    // (`COMPOSITION.Content_valid`).
+    stored["content"] = json!([]);
+    assert_eq!(missing(&stored), 1, "an empty list of a JSON value");
+    assert!(from_canonical_value::<Composition>(&stored).is_err());
     stored["content"] = json!([{
         "_type": "SECTION",
         "name": { "_type": "DV_TEXT", "value": "at0002.1" },

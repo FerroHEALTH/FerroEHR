@@ -26,7 +26,7 @@ use serde_json::Value;
 use crate::flat::rmpath::{
     NameFallback, claimed_names, fallback_allowed, name_fallback_from_segments,
 };
-use crate::flat::webtemplate::model::{WebTemplate, WebTemplateNode};
+use crate::flat::webtemplate::model::WebTemplate;
 
 /// Returns the relative path from `parent` down to `child`, `None` when `child`
 /// is not under `parent` (BASE `master11-paths.adoc` §Basic Syntax). Steps
@@ -197,7 +197,11 @@ impl Navigator {
         let mut tails: BTreeMap<String, Vec<Vec<PathSegment>>> = BTreeMap::new();
         let mut stack = vec![&template.tree];
         while let Some(node) = stack.pop() {
-            register(node, &mut tails);
+            register(&node.aql_path, &mut tails);
+            // A sibling the template has no node for claims its name as well.
+            for object in &node.shared_ids {
+                register(&object.path, &mut tails);
+            }
             stack.extend(node.children.iter().chain(&node.alternatives));
         }
         let claimed = tails
@@ -382,7 +386,7 @@ fn claims(paths: &[Vec<PathSegment>]) -> Vec<(PathSegment, Vec<String>)> {
             steps.push(vec![step.clone()]);
         }
     }
-    let names = claimed_names(&steps);
+    let names = claimed_names(&steps, std::iter::empty());
     steps
         .into_iter()
         .flatten()
@@ -391,12 +395,12 @@ fn claims(paths: &[Vec<PathSegment>]) -> Vec<(PathSegment, Vec<String>)> {
         .collect()
 }
 
-/// Files every tail of `node`'s `aqlPath` under the parent it hangs from.
-fn register(node: &WebTemplateNode, tails: &mut BTreeMap<String, Vec<Vec<PathSegment>>>) {
-    if node.aql_path.is_empty() {
+/// Files every tail of `aql_path` under the parent it hangs from.
+fn register(aql_path: &str, tails: &mut BTreeMap<String, Vec<Vec<PathSegment>>>) {
+    if aql_path.is_empty() {
         return;
     }
-    let Ok(path) = node.aql_path.parse::<RmPath>() else {
+    let Ok(path) = aql_path.parse::<RmPath>() else {
         return;
     };
     for at in 0..path.segments.len() {
@@ -417,6 +421,7 @@ fn render(segments: &[PathSegment]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flat::webtemplate::model::WebTemplateNode;
     use serde_json::json;
 
     fn template(paths: &[&str], refs: Option<BTreeMap<String, String>>) -> WebTemplate {

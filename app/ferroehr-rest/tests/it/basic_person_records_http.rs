@@ -39,7 +39,7 @@ pub(crate) fn object(uid: &str) -> &str {
 
 /// The fixture with the IPS template stored and [`PATIENT`] held by both
 /// logins.
-async fn prepared() -> Fixture {
+pub(crate) async fn prepared() -> Fixture {
     let fx = fixture().await;
     let opt = ("application/xml", common::ips_opt_xml());
     let uri = format!("{BASE}/definition/template/adl1.4");
@@ -52,7 +52,7 @@ async fn prepared() -> Fixture {
 }
 
 /// The IPS composition without its uid, composed by `composer` when given.
-fn summary(composer: Option<Value>) -> Value {
+pub(crate) fn summary(composer: Option<Value>) -> Value {
     let mut body = common::ips_canonical_composition();
     let members = body.as_object_mut().expect("a composition");
     members.remove("uid");
@@ -90,14 +90,14 @@ async fn committed(fx: &Fixture, user: &str, ehr: &str, body: &Value) -> (Status
 }
 
 /// The uid of the IPS composition the administrator commits to `ehr`.
-async fn inserted(fx: &Fixture, ehr: &str) -> String {
+pub(crate) async fn inserted(fx: &Fixture, ehr: &str) -> String {
     let (status, uid) = committed(fx, "root", ehr, &summary(None)).await;
     assert_eq!(status, StatusCode::CREATED, "{uid}");
     uid
 }
 
 /// A data scope of the composition `vo` alone.
-fn only(vo: &str) -> Value {
+pub(crate) fn only(vo: &str) -> Value {
     json!([{ "objects": [{ "_type": "OBJECT_REF", "namespace": "local",
         "type": "VERSIONED_COMPOSITION",
         "id": { "_type": "HIER_OBJECT_ID", "value": vo } }] }])
@@ -135,7 +135,7 @@ async fn contribution_read(fx: &Fixture, uid: &str) -> String {
 }
 
 /// The log of the child's EHR as `credential` reads it.
-async fn log(fx: &Fixture, credential: &str, condition: Option<&str>) -> Value {
+pub(crate) async fn log(fx: &Fixture, credential: &str, condition: Option<&str>) -> Value {
     let (status, page) = get(&fx.app, &log_of(&fx.ehr, condition), credential).await;
     assert_eq!(status, StatusCode::OK, "{page}");
     page
@@ -605,15 +605,7 @@ async fn two_records(fx: &Fixture) -> (VoId, String, String) {
 #[tokio::test]
 async fn a_delayed_composition_is_shown_to_neither() {
     let fx = prepared().await;
-    let policy = r#"{"enabled": true, "categories": ["Patient-Summaries"], "max_delay": "72h"}"#;
-    fx.svc
-        .put_policy_register(Register::AccessDelay, 0, policy)
-        .await
-        .expect("turn the access delay on");
-    fx.svc
-        .mirror_category_map()
-        .await
-        .expect("mirror the category map");
+    turn_the_delay_on(&fx).await;
     let held = inserted(&fx, &fx.ehr).await;
     let page = log(&fx, &root(), None).await.to_string();
     assert!(page.contains(object(&held)), "the commit is recorded");
@@ -631,6 +623,104 @@ async fn a_delayed_composition_is_shown_to_neither() {
             !page.to_string().contains(object(&held)),
             "{user}: the log: {page}"
         );
+    }
+}
+
+/// Turns the delay of the person's access on for patient summaries.
+async fn turn_the_delay_on(fx: &Fixture) {
+    let policy = r#"{"enabled": true, "categories": ["Patient-Summaries"], "max_delay": "72h"}"#;
+    delay_register(fx, 0, policy).await;
+}
+
+/// Writes `policy` as the version after `version` of the access-delay register.
+pub(crate) async fn delay_register(fx: &Fixture, version: i64, policy: &str) {
+    fx.svc
+        .put_policy_register(Register::AccessDelay, version, policy)
+        .await
+        .expect("write the access-delay register");
+    fx.svc
+        .mirror_category_map()
+        .await
+        .expect("mirror the category map");
+}
+
+/// The entries of `page` that record a query over the record.
+fn queries(page: &Value) -> Vec<Value> {
+    let query = |entry: &&Value| entry["action"]["value"] == json!("query");
+    entries(page).into_iter().filter(query).cloned().collect()
+}
+
+/// Whether `entry` shows how much its access answered.
+fn counts(entry: &Value) -> bool {
+    entry["query"].get("rows").is_some() || entry["outcome"].get("delivered").is_some()
+}
+
+/// The entry of a CONTRIBUTION is in the log of both once a document in it is
+/// theirs to read. Where the delay may hold, an entry that names its objects shows
+/// their categories, and one that does not shows no count and no category, whether
+/// or not a document is held (EHDS Art. 3(3) and 9(2)).
+#[tokio::test]
+async fn an_entry_of_several_documents_is_shown_the_same_whatever_is_held() {
+    let fx = prepared().await;
+    let open = inserted(&fx, &fx.ehr).await;
+    let first = contribution_read(&fx, &open).await;
+    let aql = urlencoding::encode("SELECT c FROM EHR e CONTAINS COMPOSITION c");
+    let all = format!("{BASE}/query/aql?ehr_id={}&q={aql}", fx.ehr);
+    let (status, answer) = get(&fx.app, &all, &root()).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let child = common::basic_credential(BASIC_CHILD);
+    let before = log(&fx, &child, None).await;
+    let [query] = queries(&before).try_into().expect("the one query");
+    assert!(counts(&query), "with the delay off: {query}");
+    assert!(query["items"][0].get("categories").is_some(), "{query}");
+
+    turn_the_delay_on(&fx).await;
+    let held = inserted(&fx, &fx.ehr).await;
+    let second = contribution_read(&fx, &held).await;
+    let whole = log(&fx, &root(), None).await.to_string();
+    assert!(whole.contains(&second), "the reviewer reads it: {whole}");
+
+    let users = [BASIC_CHILD, BASIC_PARENT];
+    let mut shown = Vec::new();
+    for user in users {
+        let page = log(&fx, &common::basic_credential(user), None).await;
+        let text = page.to_string();
+        assert!(!text.contains(&second), "{user}: {text}");
+        assert!(!text.contains(object(&held)), "{user}: {text}");
+        assert!(text.contains(&first), "{user}: {text}");
+        assert!(!entries(&page).into_iter().any(counts), "{user}: {text}");
+        let [query] = queries(&page).try_into().expect("the one query");
+        assert!(query["items"][0].get("categories").is_none(), "{query}");
+        shown.push(query);
+    }
+
+    let select = "SELECT l/action/value, l/items/categories/value FROM ACCESS_LOG_ENTRY l";
+    let uri = format!(
+        "{BASE}/query/aql?ehr_id={}&q={}",
+        fx.ehr,
+        urlencoding::encode(select)
+    );
+    let (status, page) = get(&fx.app, &uri, &child).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let of = |action: &str| -> Vec<Value> {
+        let rows = page["rows"].as_array().into_iter().flatten();
+        rows.filter(|row| row[0] == json!(action))
+            .map(|row| row[1].clone())
+            .collect()
+    };
+    assert_eq!(of("query"), [Value::Null], "one row, with no category");
+    assert!(of("create").iter().any(Value::is_string), "{page}");
+
+    let release = format!("{EXT}/admin/access-delay/release");
+    let body = json!({ "ehr_id": fx.ehr, "vo_id": object(&held) }).to_string();
+    let body = ("application/json", body);
+    let (status, answer) = sent(&fx, ("POST", &release), "root", None, body).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "release: {answer}");
+    for (user, query) in users.into_iter().zip(shown) {
+        let page = log(&fx, &common::basic_credential(user), None).await;
+        assert!(page.to_string().contains(&second), "{user}: {page}");
+        assert!(queries(&page).contains(&query), "{user}: {page}");
+        assert!(!entries(&page).into_iter().any(counts), "{user}: {page}");
     }
 }
 

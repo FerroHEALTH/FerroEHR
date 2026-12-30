@@ -45,9 +45,13 @@ use ferroehr::system_log::recorder::WriteRecorder;
 use ferroehr::telemetry::stage::{self, Stage};
 
 use crate::extensions::access::authn::{FreshAuthentication, Principal};
+use crate::extensions::access::delay::acts_for_the_person;
 use crate::overview::error::RestError;
 use crate::state::AppState;
 use crate::system_log::classify::audit_for;
+use crate::system_log::middleware::addressed::object_id_from_path;
+
+mod addressed;
 
 /// The matched ITS-REST operation id, inserted by the dispatch layer onto the
 /// response. Present only when a request reached the generic dispatcher.
@@ -164,22 +168,24 @@ pub(super) fn fill_access(event: &mut AuditEvent, access: &AccessContext, state:
 /// Stamp what the handler said it touched onto the operation record: the
 /// EHR, the object, the served count and origins, the query, the domain and
 /// whether the record writes an access-log entry. The route's EHR and the
-/// path's object stand in where the handler said nothing.
+/// path's object stand in where the handler said nothing, the object not on
+/// the record of what a person was refused of their own data
+/// ([`own_failure`]).
 fn fill_object(
     event: &mut AuditEvent,
     object: Option<&AuditObject>,
-    route_ehr_id: Option<&str>,
     op: &str,
-    path: &str,
+    caller: Caller<'_>,
+    facts: &RequestFacts,
 ) {
     // NOTE: EHDS Art. 9(2)(c) (`docs/law/eu/ehds/text.html`), the record names
     // whose data was accessed, so the subject-scoped ITI-81 retrieval finds it.
     event.ehr_id = object
         .and_then(|o| o.ehr_id.clone())
-        .or_else(|| route_ehr_id.map(str::to_owned));
-    event.object_id = object
-        .and_then(|o| o.uid.clone())
-        .or_else(|| object_id_from_path(op, path));
+        .or_else(|| facts.route_ehr_id.clone());
+    event.object_id = object.and_then(|o| o.uid.clone()).or_else(|| {
+        object_id_from_path(op, &facts.path).filter(|_| !own_failure(event, caller, facts))
+    });
     let Some(object) = object else {
         return;
     };
@@ -192,6 +198,24 @@ fn fill_object(
     if let Some(domain) = object.domain {
         event.domain = domain;
     }
+}
+
+/// Whether `event` records a request for a document that failed and that the
+/// caller made as the person the record is about.
+///
+/// Such a record names no document: the person is answered alike for one held
+/// from them and one that does not exist, and so is their log (EHDS Art. 3(3),
+/// `docs/law/eu/ehds/text.html`). No openEHR spec governs it: our own design.
+fn own_failure(event: &AuditEvent, caller: Caller<'_>, facts: &RequestFacts) -> bool {
+    let own_record = || {
+        let ehr_id = facts.route_ehr_id.as_deref()?.parse().ok();
+        Some(caller.access?.is_record(ehr_id))
+    };
+    matches!(
+        event.object,
+        ObjectClass::Composition | ObjectClass::Contribution
+    ) && event.outcome != EventOutcome::Success
+        && (caller.principal.is_some_and(acts_for_the_person) || own_record().unwrap_or(false))
 }
 
 /// The purpose of use the caller declared, when the deployment records it.
@@ -420,13 +444,7 @@ pub(super) fn operation_record(
         event.decision = AccessDecision::Refused;
     }
     fill_common(&mut event, caller, facts.client_ip.clone(), facts.timestamp);
-    fill_object(
-        &mut event,
-        object,
-        facts.route_ehr_id.as_deref(),
-        op,
-        &facts.path,
-    );
+    fill_object(&mut event, object, op, caller, facts);
     caller.stamp_decision(&mut event);
     // NOTE: our own design (#5606), an evaluator refusal refuses EHR data, so its record
     // writes an access-log entry whatever the operation's resource class.
@@ -676,43 +694,6 @@ async fn route_ehr_id(req: Request) -> (Request, Option<String>) {
                 .map(|(_, value)| value.to_owned())
         });
     (Request::from_parts(parts, body), ehr_id)
-}
-
-/// Derives the participant-object id from the request path for operations whose
-/// dispatch carries no `ResourceMeta`: template ids, qualified stored-query
-/// names, and demographic party uids, the physical party delete's included.
-///
-/// `None` for list-style operations and for ad-hoc queries, which have no single
-/// object.
-fn object_id_from_path(op: &str, path: &str) -> Option<String> {
-    match op {
-        _ if op.starts_with("definition_template_adl1.4") => segment_after(path, "adl1.4"),
-        _ if op.starts_with("definition_template_adl2") => segment_after(path, "adl2"),
-        // /definition/query/{name} and /query/{name} — but never /query/aql.
-        _ if op.starts_with("definition_query") => segment_after(path, "query"),
-        "query_execute_stored_query"
-        | "query_execute_stored_query_body"
-        | "query_execute_stored_query_version"
-        | "query_execute_stored_query_version_body" => segment_after(path, "query"),
-        _ if op.starts_with("agent_") => segment_after(path, "agent"),
-        _ if op.starts_with("group_") => segment_after(path, "group"),
-        _ if op.starts_with("organisation_") => segment_after(path, "organisation"),
-        _ if op.starts_with("person_") => segment_after(path, "person"),
-        _ if op.starts_with("role_") => segment_after(path, "role"),
-        _ if op.starts_with("versioned_party_") => segment_after(path, "versioned_party"),
-        _ => None,
-    }
-}
-
-/// Returns the path segment immediately following the first exact `marker`.
-fn segment_after(path: &str, marker: &str) -> Option<String> {
-    let mut segments = path.split('/').filter(|s| !s.is_empty());
-    while let Some(seg) = segments.next() {
-        if seg == marker {
-            return segments.next().filter(|s| !s.is_empty()).map(str::to_owned);
-        }
-    }
-    None
 }
 
 #[cfg(test)]

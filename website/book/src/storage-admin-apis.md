@@ -350,7 +350,7 @@ their own.
 > you no longer need, and ask what was erased at the source before you load one
 > (GDPR Art. 17).
 
-A party that FerroEHR 6.0.0-rc19 or an earlier candidate erased is known when a journal of withdrawals
+A party that FerroEHR 6.0.0-rc20 or an earlier candidate erased is known when a journal of withdrawals
 was kept or the notice of its erasure is still in the change feed. For any other one,
 look into the access log before you load an older dump.
 

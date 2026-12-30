@@ -370,7 +370,9 @@ impl AuditStore {
 
     /// The FHIR R4 `AuditEvent` of each of `rows`, an ITI-81 page in its
     /// order, which carries each shared part on the first record naming it
-    /// (`shared_digest`), so the records after it reuse that text (#6244).
+    /// (`shared_digest`), so the records after it reuse that text (#6244). With
+    /// `summaries_left_out` each is served without what sums up the objects of its
+    /// access ([`TrailReader::DelayedPerson`](super::TrailReader)).
     ///
     /// # Errors
     /// [`AuditError::Unreadable`] for a record whose shared part is on no
@@ -379,6 +381,7 @@ impl AuditStore {
     pub(super) async fn page_documents(
         &self,
         rows: &[PgRow],
+        summaries_left_out: bool,
     ) -> Result<Vec<fhir_types::r4::audit_event::AuditEvent>, AuditError> {
         let mut parts: std::collections::BTreeMap<&[u8], &str> = std::collections::BTreeMap::new();
         let mut documents = Vec::with_capacity(rows.len());
@@ -400,7 +403,13 @@ impl AuditStore {
                     Some(text)
                 }
             };
-            let mut document = self.resource(row, part).await?.into_resource();
+            let (policy, stored) = self.record_of_with(row, part).await?;
+            let named =
+                summaries_left_out.then(|| crate::access_log::entry::names_objects(&stored.event));
+            let mut document = crate::system_log::render::render(stored, &policy)?.into_resource();
+            if let Some(named) = named {
+                crate::system_log::withheld::leave_summaries_out(&mut document, named);
+            }
             document.id = Some(super::record_read::RecordId::of_row(row)?.into());
             documents.push(document);
         }

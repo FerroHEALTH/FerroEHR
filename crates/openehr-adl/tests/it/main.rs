@@ -22,6 +22,7 @@ mod adl14_conversion_metadata;
 mod adl14_custom_constraints;
 mod adl14_dadl_breadth;
 mod adl14_header_sections;
+mod adl14_silent_existence;
 mod assembly;
 mod c_string_constraint;
 mod canonical_json_keyed;
