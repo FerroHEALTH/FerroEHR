@@ -12,7 +12,7 @@ use super::declared::rm_declares_attribute;
 use super::siblings::Siblings;
 use super::{group_occurrences, is_locatable};
 use crate::flat::instance::{Instance, matches};
-use crate::flat::rmpath::{NameFallback, fallback_allowed};
+use crate::flat::rmpath::{NameFallback, fallback_most};
 use crate::flat::webtemplate::constraint::{WebTemplateClosedAttribute, WebTemplateExistence};
 use crate::flat::webtemplate::model::WebTemplateNode;
 
@@ -208,7 +208,7 @@ pub(crate) struct Selector {
     attribute: String,
     primary: Filter,
     /// The id-only retry when the primary filter selects nothing and the
-    /// step's name is redundant ([`fallback_allowed`]).
+    /// step's name is redundant ([`fallback_most`]).
     fallback: Option<Box<Filter>>,
     /// The names a same-id sibling claims, which this one leaves out.
     excluded: Box<[String]>,
@@ -218,7 +218,7 @@ impl Selector {
     /// A path step under the name fallback `table`, as
     /// [`crate::flat::rmpath::navigate_matched`] takes it.
     fn step(seg: &PathSegment, table: &NameFallback) -> Self {
-        let allow = fallback_allowed(table, seg);
+        let allow = fallback_most(table, seg) > 0;
         Self::with_fallback(seg, allow, Vec::new())
     }
 

@@ -14,7 +14,7 @@ use openehr_rm::v1_2::paths::PathSegment;
 
 use super::compiled::Selector;
 use crate::flat::rmpath;
-use crate::flat::webtemplate::constraint::{WebTemplateArchetypeSlot, WebTemplateClosedAttribute};
+use crate::flat::webtemplate::constraint::WebTemplateClosedAttribute;
 use crate::flat::webtemplate::model::WebTemplateNode;
 
 /// The objects of one container at one path relative to the Web Template node:
@@ -67,22 +67,13 @@ impl Siblings<'_> {
     /// Whether an open slot beside `seg` in the container `before` takes an
     /// instance of its archetype too.
     fn slot_takes(&self, before: &[PathSegment], seg: &PathSegment) -> bool {
-        // A slot is filled by an archetype, whose id has dashes and an at-code none.
-        let archetype = seg.predicate.archetype_node_id.as_ref();
-        let Some(id) = archetype.filter(|id| id.contains('-')) else {
+        let Some(id) = seg.predicate.archetype_node_id.as_deref() else {
             return false;
-        };
-        let takes = |slots: &[WebTemplateArchetypeSlot], rm_type: &str| {
-            slots.iter().any(|slot| slot.admits(rm_type, id))
         };
         self.closed.iter().any(|(closed, path)| {
             path.split_last().is_some_and(|(last, container)| {
                 container == before && last.attribute == seg.attribute
-            }) && closed
-                .allowed_ids
-                .iter()
-                .zip(&closed.allowed_rm_types)
-                .any(|(own, rm_type)| own == id && takes(&closed.slots, rm_type))
+            }) && closed.slot_takes(id)
         })
     }
 
