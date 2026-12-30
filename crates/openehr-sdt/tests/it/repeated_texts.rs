@@ -29,6 +29,11 @@ const NOW: &str = "2026-11-18T10:00:00Z";
 /// How long each repeated text is.
 const LONG: usize = 100_000;
 
+/// A name of [`LONG`] whose id in a key is short: no character of it stands in an id.
+fn long_name() -> String {
+    "!".repeat(LONG)
+}
+
 /// How many copies of a text of [`LONG`] go over the limit.
 const TOO_MANY: usize = MAX_REPEATED_BYTES.div_ceil(LONG) + 1;
 
@@ -66,26 +71,23 @@ const ENTRY: &str = "EVALUATION[id2] occurrences matches {0..*} matches { data m
                      ITEM_TREE[id3] matches { items matches { ELEMENT[id4] matches { value \
                      matches { DV_COUNT[id5] } } } } } }";
 
-/// The keys down to the first leaf below `node`, the index of a repeating one as `{}`.
-fn key_of_a_leaf(node: &WebTemplateNode) -> String {
+/// The key of the count of an [`ENTRY`] below `node`, the index of a repeating node as `{}`.
+fn key_of_the_count(node: &WebTemplateNode) -> Option<String> {
     let own = if node.is_repeating() {
         format!("{}:{{}}", node.id)
     } else {
         node.id.clone()
     };
-    match node
-        .children
-        .iter()
-        .find(|child| !child.id.is_empty() && child.in_context != Some(true))
-    {
-        Some(child) if node.inputs.is_empty() => format!("{own}/{}", key_of_a_leaf(child)),
-        _ => own,
+    if node.rm_type == "DV_COUNT" {
+        return Some(own);
     }
+    let below = node.children.iter().find_map(key_of_the_count)?;
+    Some(format!("{own}/{below}"))
 }
 
-/// A FLAT document of `count` instances of the one leaf of `wt`, with the context `ctx`.
+/// A FLAT document of `count` instances of the one [`ENTRY`] of `wt`, with the context `ctx`.
 fn document(wt: &WebTemplate, count: usize, ctx: &[(&str, Value)]) -> Map<String, Value> {
-    let key = key_of_a_leaf(&wt.tree);
+    let key = key_of_the_count(&wt.tree).expect("the template has a count");
     let mut flat: Map<String, Value> = (0..count)
         .map(|index| (key.replace("{}", &index.to_string()), json!(1)))
         .collect();
@@ -110,7 +112,7 @@ fn repeats_too_much<T>(result: &Result<T, FlatError>) -> bool {
 /// The name of a node stands in each of its instances, however short its id in the key is.
 #[test]
 fn the_name_of_a_node_counts_in_each_of_its_instances() {
-    let wt = web_template(ENTRY, &[("id2", &".".repeat(LONG))]);
+    let wt = web_template(ENTRY, &[("id2", &long_name())]);
     let few = submitted_composition_from_flat(&document(&wt, 2, &[]), &wt, NOW);
     let built = few.expect("two instances build");
     assert_eq!(built["content"].as_array().map(Vec::len), Some(2));
@@ -124,7 +126,7 @@ fn a_text_of_the_context_counts_in_each_entry() {
     let wt = web_template(ENTRY, &[]);
     let ctx = [("ctx/provider_name", json!("n".repeat(LONG)))];
     let tree = |count| parse_flat(&document(&wt, count, &ctx)).expect("the document parses");
-    assert!(submitted_rm_from_tree(&tree(2), &wt, NOW).is_ok());
+    submitted_rm_from_tree(&tree(2), &wt, NOW).expect("two instances build");
     let many = submitted_rm_from_tree(&tree(TOO_MANY), &wt, NOW);
     assert!(repeats_too_much(&many));
 }
@@ -132,10 +134,11 @@ fn a_text_of_the_context_counts_in_each_entry() {
 /// The documents of one CONTRIBUTION share one room.
 #[test]
 fn documents_that_share_a_room_are_limited_together() {
-    let wt = web_template(ENTRY, &[("id2", &".".repeat(LONG))]);
+    let wt = web_template(ENTRY, &[("id2", &long_name())]);
     let tree = parse_flat(&document(&wt, 2, &[])).expect("the document parses");
     let names = Room::of(3 * LONG);
-    assert!(submitted_composition_from_tree(&tree, &wt, NOW, &names).is_ok());
+    let first = submitted_composition_from_tree(&tree, &wt, NOW, &names);
+    first.expect("the first document has room");
     let second = submitted_composition_from_tree(&tree, &wt, NOW, &names);
     assert!(matches!(second, Err(FlatError::TooLarge { .. })));
 }
@@ -157,7 +160,7 @@ fn nested(levels: usize, entry: &str) -> String {
 /// An example repeats a name as often as it repeats the node.
 #[test]
 fn the_names_of_an_example_are_limited() {
-    let wt = web_template(&nested(9, ENTRY), &[("id2", &".".repeat(LONG))]);
+    let wt = web_template(&nested(9, ENTRY), &[("id2", &long_name())]);
     for level in [DetailLevel::Required, DetailLevel::Medium] {
         example_composition(&wt, level).expect("the example builds");
     }
