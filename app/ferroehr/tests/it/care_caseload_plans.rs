@@ -71,6 +71,8 @@ const EVERY_VERSION: &str = "SELECT COUNT(c/uid/value) FROM EHR e \
 /// its own.
 const EVERY_VERSION_OR: &str = "SELECT COUNT(c/uid/value) FROM EHR e \
      CONTAINS ((VERSION v[all_versions] CONTAINS COMPOSITION c) OR FOLDER f)";
+/// The latest versions beside another branch.
+const LATEST_OR: &str = "SELECT COUNT(c/uid/value) FROM EHR e CONTAINS (COMPOSITION c OR FOLDER f)";
 
 /// The relations whose sequential scans the queries are held to.
 const SCANNED: &str = "SELECT relname, seq_scan FROM pg_stat_user_tables \
@@ -81,6 +83,10 @@ const SCANNED: &str = "SELECT relname, seq_scan FROM pg_stat_user_tables \
 const PROBED: &str = "SELECT indexrelname, idx_scan FROM pg_stat_user_indexes \
      WHERE schemaname = 'clinical' \
      AND indexrelname IN ('ix_access_care_caseload', 'ix_access_care_subject')";
+/// The blocks read of every table and index, in memory or not.
+const BLOCKS: &str = "SELECT 'blocks', sum(coalesce(heap_blks_hit, 0) + coalesce(heap_blks_read, 0) \
+     + coalesce(idx_blks_hit, 0) + coalesce(idx_blks_read, 0))::bigint \
+     FROM pg_statio_user_tables WHERE schemaname = 'clinical'";
 
 /// The container UUID the seed names `label` by.
 fn id(label: &str) -> uuid::Uuid {
@@ -390,7 +396,7 @@ async fn counters(pool: &PgPool) -> BTreeMap<String, i64> {
         .await
         .expect("publish the connection's counters");
     let mut read: BTreeMap<String, i64> = BTreeMap::new();
-    for statement in [SCANNED, PROBED] {
+    for statement in [SCANNED, PROBED, BLOCKS] {
         let rows: Vec<(String, i64)> = sqlx::query_as(statement)
             .fetch_all(&mut *conn)
             .await
@@ -447,6 +453,26 @@ fn assert_shape(what: &str, patients: i64, scans: &BTreeMap<String, i64>) {
     }
 }
 
+/// The patients and the blocks each query was last read over.
+type Grown = BTreeMap<&'static str, (i64, i64)>;
+
+/// A query reads at most twice as many blocks for each patient as over the caseload
+/// before it: its work grows with the patients, not with their square (#8767).
+fn assert_linear(
+    grown: &mut Grown,
+    what: &'static str,
+    patients: i64,
+    scans: &BTreeMap<String, i64>,
+) {
+    let blocks = scans["blocks"];
+    if let Some((fewer, least)) = grown.insert(what, (patients, blocks)) {
+        assert!(
+            least > 0 && blocks * fewer <= 2 * least * patients,
+            "{what} reads {blocks} blocks over {patients} patients, and {least} over {fewer}"
+        );
+    }
+}
+
 /// The plan of the projection's check of the EHR of patient `n` for `team`,
 /// as a query's probe reads it.
 async fn check_plan(pool: &PgPool, n: i64, team: uuid::Uuid) -> Value {
@@ -496,6 +522,7 @@ async fn under_a_rule(
     pool: &PgPool,
     (team, patients): (uuid::Uuid, i64),
     n: i64,
+    grown: &mut Grown,
 ) {
     let policy = refusing_a_template();
     let left = &Cared::Left;
@@ -505,8 +532,9 @@ async fn under_a_rule(
     ] {
         let run = query_under(svc, (team, left), &policy, (aql, None));
         let (scans, rows, took) = scans_of(pool, run).await;
-        eprintln!("{what} over {patients} patients: {took:.2} ms");
+        eprintln!("{what} over {patients} patients: {took:.2} ms, {scans:?}");
         assert_shape(what, patients, &scans);
+        assert_linear(grown, what, patients, &scans);
         assert_eq!(
             rows.first().and_then(|row| row[0].as_i64()),
             Some(patients * COMPOSITIONS),
@@ -556,6 +584,7 @@ async fn the_caseload_plans_hold_at_practice_scale() {
         ..shared
     });
     Box::pin(seed(&svc, &pool)).await;
+    let mut grown = Grown::new();
     let mut first = 1_i64;
     for (team, patients) in SCALES {
         let team = id(team);
@@ -601,11 +630,22 @@ async fn the_caseload_plans_hold_at_practice_scale() {
             Some(patients * COMPOSITIONS),
             "the population query counts the caseload's compositions"
         );
+        let what = "a composition or a folder";
+        let (scans, rows, took) = scans_of(&pool, query(&svc, (team, left), LATEST_OR, None)).await;
+        eprintln!("{what} over {patients} patients: {took:.2} ms, {scans:?}");
+        assert_shape(what, patients, &scans);
+        assert_linear(&mut grown, what, patients, &scans);
+        assert_eq!(
+            rows.first().and_then(|row| row[0].as_i64()),
+            Some(patients * COMPOSITIONS),
+            "{what} counts the caseload's compositions"
+        );
         Box::pin(under_a_rule(
             &svc,
             &pool,
             (team, patients),
             first - patients,
+            &mut grown,
         ))
         .await;
     }
