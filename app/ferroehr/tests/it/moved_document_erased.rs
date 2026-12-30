@@ -265,7 +265,8 @@ async fn an_erasure_reads_no_archive_of_others() {
     let svc = consumer(&db, true).await;
     let both = announced(&svc).await;
     merge(&svc, &both).await;
-    let theirs = sent(&svc, &pool, both[1].ehr, RELATIVE, &["One", "Two"]).await;
+    let mut theirs = sent(&svc, &pool, both[1].ehr, RELATIVE, &["One"]).await;
+    theirs.extend(sent(&svc, &pool, both[1].ehr, RELATIVE, &["Two"]).await);
     undo(&svc, &both).await;
     let open = review(&svc).await;
     relocate(&svc, &open, &theirs, false).await.expect("moved");
