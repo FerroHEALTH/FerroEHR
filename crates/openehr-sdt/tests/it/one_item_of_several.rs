@@ -39,6 +39,17 @@ fn either(second: &str) -> WebTemplate {
 
 /// What `wt` finds in a record whose event holds the element `name` under `id`.
 fn found(wt: &WebTemplate, name: &str, id: &str, magnitude: i64) -> Vec<ValidationKind> {
+    let element = json!({
+        "_type": "ELEMENT",
+        "archetype_node_id": id,
+        "name": { "_type": "DV_TEXT", "value": name },
+        "value": { "_type": "DV_COUNT", "magnitude": magnitude }
+    });
+    found_in(wt, Some(element))
+}
+
+/// What `wt` finds in a record whose event has `item`.
+fn found_in(wt: &WebTemplate, item: Option<Value>) -> Vec<ValidationKind> {
     let mut record = with_named_events(wt, &["Baseline"]);
     if let Some(entries) = record.pointer_mut("/content").and_then(Value::as_array_mut) {
         entries.truncate(1);
@@ -47,14 +58,11 @@ fn found(wt: &WebTemplate, name: &str, id: &str, magnitude: i64) -> Vec<Validati
     *held.unwrap_or_else(|| panic!("the example holds an event")) = json!({
         "_type": "ITEM_SINGLE",
         "archetype_node_id": "at0003",
-        "name": { "_type": "DV_TEXT", "value": "Tree" },
-        "item": {
-            "_type": "ELEMENT",
-            "archetype_node_id": id,
-            "name": { "_type": "DV_TEXT", "value": name },
-            "value": { "_type": "DV_COUNT", "magnitude": magnitude }
-        }
+        "name": { "_type": "DV_TEXT", "value": "Tree" }
     });
+    if let (Some(item), Some(held)) = (item, record.pointer_mut("/content/0/data/events/0/data")) {
+        held["item"] = item;
+    }
     kinds(&record, wt)
 }
 
@@ -74,4 +82,10 @@ fn the_alternative_that_is_there_is_checked() {
     let wt = either("at0005");
     assert_eq!(found(&wt, "X", "at0004", 99).len(), 1);
     assert!(found(&wt, "X", "at0099", 1).contains(&ValidationKind::Unexpected));
+}
+
+/// One of them has to be there where the attribute has to exist.
+#[test]
+fn none_of_the_alternatives_is_refused() {
+    assert_ne!(found_in(&either("at0005"), None), []);
 }

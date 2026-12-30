@@ -30,9 +30,10 @@ use openehr_its::opt14::types::{
 };
 
 use super::constraint::{
-    self, ContainedObject, FixedName, SlotAssertion, SlotSemantics, WebTemplateArchetypeSlot,
-    WebTemplateClosedAttribute, WebTemplateCodeList, WebTemplateConstraintBinding,
-    WebTemplateExistence, WebTemplateSharedId, WebTemplateStructuralStub,
+    self, ContainedObject, FixedName, Place, SlotAssertion, SlotSemantics,
+    WebTemplateArchetypeSlot, WebTemplateClosedAttribute, WebTemplateCodeList,
+    WebTemplateConstraintBinding, WebTemplateExistence, WebTemplateSharedId,
+    WebTemplateStructuralStub,
 };
 use super::existence::{existence_constraints, prohibited_attributes};
 use super::implicit::{self, attribute_existence};
@@ -871,7 +872,11 @@ fn shared_ids(
             id,
             path,
             occurrences: (least.unwrap_or(0).max(0), most),
-            alternative: is_single(attribute),
+            place: match (is_single(attribute), inputs::attribute_children(attribute)) {
+                (false, _) => Place::Container,
+                (true, [_, _, ..]) => Place::Alternative,
+                (true, _) => Place::Single,
+            },
             name: name.map(|text| FixedName {
                 text,
                 code: coded.map(|coded| coded.code),
