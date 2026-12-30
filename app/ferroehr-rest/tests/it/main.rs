@@ -169,6 +169,7 @@ mod party_key_space_replicas;
 mod party_reverse_relationships_http;
 mod party_source_relationships_http;
 mod patient_data_assurance;
+mod patient_representative_http;
 mod pdf_original_http;
 mod person_log_while_held_http;
 mod pmir_feed_http;

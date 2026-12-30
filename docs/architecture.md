@@ -1349,8 +1349,10 @@ which is what makes an optional stage safe to disable:
    is a check against the binding and never a grant (#6080): its login is
    looked up as a user's through the `[auth.issuer.<name>.party]` table,
    which the shared binding never does for a `Patient` caller, and has to bind
-   a `PERSON` with neither marker, else `refused-unbound`,
-   `refused-key-claim-missing` or `refused-wrong-marker`. A caller bound as
+   a `PERSON` without the professional marker, else `refused-unbound`,
+   `refused-key-claim-missing` or `refused-wrong-marker`; whom that `PERSON`
+   represents changes nothing, since the token names their own record alone
+   (#8771). A caller bound as
    the person themself whose token names an `ehrId` whose subject is another
    `PERSON` is refused
    `refused-representation-unrecorded`. A `patient/` grant reaches only the

@@ -38,6 +38,7 @@ use serde_json::{Value, json};
 
 use crate::fixtures::{change_type, composition, create_ehr_for_party, uv};
 
+mod care_branches;
 mod distinct_objects;
 mod imported_template;
 mod judged_versions;

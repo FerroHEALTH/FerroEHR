@@ -1,0 +1,1 @@
+- A patient whose token names them as `Patient` opens their own record also when they are recorded as somebody's representative. They were refused with `403` `refused-wrong-marker` from the day the representation was recorded. The record of the person they represent stays closed to such a token: they reach it as their representative (#8771).
