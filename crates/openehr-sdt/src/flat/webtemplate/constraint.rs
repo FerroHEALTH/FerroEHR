@@ -611,6 +611,17 @@ fn compile(pattern: &str) -> Option<Compiled> {
         })
 }
 
+/// Whether `pattern` matches the whole of a value, for many values: compiled once. A pattern
+/// that cannot be evaluated matches none.
+pub(crate) fn matcher(pattern: &str) -> impl Fn(&str) -> bool {
+    let compiled = compile(pattern);
+    move |value| match &compiled {
+        Some(Compiled::Plain(re)) => re.is_match(value),
+        Some(Compiled::Fancy(re)) => re.is_match(value).unwrap_or(false),
+        None => false,
+    }
+}
+
 /// Whether `pattern` matches the whole of `value`; `None` when the pattern
 /// cannot be evaluated.
 pub(crate) fn pattern_matches(pattern: &str, value: &str) -> Option<bool> {

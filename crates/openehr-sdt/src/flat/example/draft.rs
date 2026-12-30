@@ -3,10 +3,12 @@
 
 //! The FLAT document an example is built from, while the template is walked.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 
 use serde_json::{Map, Value};
 
+use super::is_unsatisfiable_leaf;
 use crate::flat::error::FlatError;
 use crate::flat::path::{MAX_SEGMENTS, halves};
 use crate::flat::room::{MAX_ANSWER_BYTES, Room};
@@ -14,16 +16,59 @@ use crate::flat::sim::flat::parse_flat_within;
 use crate::flat::sim::{MAX_NODES, SimDocument};
 use crate::flat::webtemplate::model::WebTemplateNode;
 
+/// The most steps the walk of one example takes (no openEHR spec governs this: our own
+/// resource bound).
+pub(in crate::flat) const MAX_STEPS: usize = 4_000_000;
+
+/// How many bytes of paths and ids one step reads.
+const STEP_BYTES: usize = 1024;
+
+/// The steps of one walk over the children of `node`, whose key is `prefix`.
+///
+/// Each child is read once, and again for each cardinality and each attribute with an
+/// existence; in an interval each child also looks at its siblings and their units.
+fn steps_over(node: &WebTemplateNode, prefix: &str) -> usize {
+    let (mut read, mut units) = (1_usize, 0);
+    for child in &node.children {
+        let named = prefix.len() + child.aql_path.len() + child.id.len();
+        read += named.div_ceil(STEP_BYTES);
+        units += child
+            .inputs
+            .iter()
+            .map(|input| input.list.len())
+            .sum::<usize>();
+    }
+    let siblings = if node.rm_type.starts_with("DV_INTERVAL<") {
+        node.children
+            .len()
+            .saturating_mul(units + node.children.len())
+    } else {
+        0
+    };
+    read.saturating_mul(1 + node.cardinalities.len() + node.existence.len())
+        .saturating_add(siblings)
+        .saturating_add(node.null_constraints.len())
+}
+
 /// The entries of an example, in the order the walk writes them.
 ///
-/// It holds no more than [`MAX_ANSWER_BYTES`], and no key of more than [`MAX_SEGMENTS`]:
-/// from the first entry over a limit on it takes none, and [`into_document`](Self::into_document)
+/// It holds no more than [`MAX_ANSWER_BYTES`], no key of more than [`MAX_SEGMENTS`], and is
+/// made in at most [`MAX_STEPS`]: from the first entry over a limit on it takes none, and [`into_document`](Self::into_document)
 /// refuses the whole.
-pub(super) struct Draft {
+pub(in crate::flat) struct Draft {
     entries: Vec<(String, Value)>,
     room: Room,
     refused: Option<FlatError>,
     empty: HashSet<Visit>,
+    steps: Room,
+    leaves: HashMap<*const WebTemplateNode, Option<Leaf>>,
+    unsatisfiable: HashMap<*const WebTemplateNode, bool>,
+}
+
+/// The entries a leaf wrote first, and how much of their keys names the place.
+struct Leaf {
+    entries: Range<usize>,
+    base: usize,
 }
 
 /// One way to walk a node, by all that decides whether an entry comes of it.
@@ -50,19 +95,22 @@ impl Visit {
 }
 
 impl Draft {
-    /// A draft without an entry, with room for `bytes`.
-    pub(super) fn within(bytes: usize) -> Self {
+    /// A draft without an entry, with room for `bytes` and a walk of `steps`.
+    pub(super) fn within(bytes: usize, steps: usize) -> Self {
         Self {
             entries: Vec::new(),
             room: Room::of(bytes),
             refused: None,
             empty: HashSet::new(),
+            steps: Room::of(steps),
+            leaves: HashMap::new(),
+            unsatisfiable: HashMap::new(),
         }
     }
 
     /// A draft without an entry.
     pub(super) fn new() -> Self {
-        Self::within(MAX_ANSWER_BYTES)
+        Self::within(MAX_ANSWER_BYTES, MAX_STEPS)
     }
 
     /// Adds the entry `key`; a later one of the same key replaces it.
@@ -93,6 +141,59 @@ impl Draft {
         self.empty.insert(visit);
     }
 
+    /// Takes `steps` of the walk at `key`; `false` once it has taken more than it may.
+    pub(super) fn steps(&mut self, steps: usize, key: &str) -> bool {
+        let fits = self.steps.take(steps);
+        if !fits && self.refused.is_none() {
+            self.refused = Some(too_large(key, self.steps.limit(), "steps of its walk"));
+        }
+        fits
+    }
+
+    /// Takes the steps of a walk over the children of `node`, whose key is `prefix`.
+    pub(super) fn goes_over(&mut self, node: &WebTemplateNode, prefix: &str) -> bool {
+        self.steps(steps_over(node, prefix), prefix)
+    }
+
+    /// Writes at `base` what the leaf `node` wrote first, so that its value is made once.
+    ///
+    /// `Some(false)` for a node known to write no value of its own, `None` for one not
+    /// asked yet.
+    pub(super) fn again(&mut self, node: &WebTemplateNode, base: &str) -> Option<bool> {
+        let Some(leaf) = self.leaves.get(&std::ptr::from_ref(node))? else {
+            return Some(false);
+        };
+        let (entries, named) = (leaf.entries.clone(), leaf.base);
+        for index in entries {
+            let entry = self.entries.get(index).and_then(|(key, value)| {
+                let key = format!("{base}{}", key.get(named..)?);
+                Some((key, value.clone()))
+            });
+            if let Some((key, value)) = entry {
+                self.insert(key, value);
+            }
+        }
+        Some(true)
+    }
+
+    /// Keeps that the leaf `node` wrote at `base` what came after the first `before`
+    /// entries, or, where `wrote` is false, no value of its own.
+    pub(super) fn keep(&mut self, node: &WebTemplateNode, base: &str, before: usize, wrote: bool) {
+        let leaf = wrote.then_some(Leaf {
+            entries: before..self.entries.len(),
+            base: base.len(),
+        });
+        self.leaves.insert(std::ptr::from_ref(node), leaf);
+    }
+
+    /// Whether the leaf `node` has no value to give, found out once.
+    pub(super) fn unsatisfiable(&mut self, node: &WebTemplateNode) -> bool {
+        *self
+            .unsatisfiable
+            .entry(std::ptr::from_ref(node))
+            .or_insert_with(|| is_unsatisfiable_leaf(node))
+    }
+
     /// How many entries were written so far.
     pub(super) const fn written(&self) -> usize {
         self.entries.len()
@@ -106,11 +207,17 @@ impl Draft {
             .map(|(key, _)| key.as_str())
     }
 
+    /// The steps the walk has taken so far.
+    #[cfg(test)]
+    pub(in crate::flat) const fn walked(&self) -> usize {
+        self.steps.taken()
+    }
+
     /// The entries as a FLAT document.
     ///
     /// # Errors
     /// [`FlatError::ExampleTooLarge`] when they went over a limit.
-    pub(super) fn into_flat(self) -> Result<Map<String, Value>, FlatError> {
+    pub(in crate::flat) fn into_flat(self) -> Result<Map<String, Value>, FlatError> {
         match self.refused {
             Some(refused) => Err(refused),
             None => Ok(self.entries.into_iter().collect()),
@@ -122,7 +229,7 @@ impl Draft {
     /// # Errors
     /// [`FlatError::ExampleTooLarge`] when they went over a limit or make more than
     /// [`MAX_NODES`] nodes, and as [`parse_flat_within`] for a key that does not read.
-    pub(super) fn into_document(self) -> Result<SimDocument, FlatError> {
+    pub(in crate::flat) fn into_document(self) -> Result<SimDocument, FlatError> {
         let nodes = Room::of(MAX_NODES);
         parse_flat_within(&self.into_flat()?, &nodes).map_err(|error| match error {
             FlatError::MalformedPath { path, .. } if nodes.check().is_err() => {
@@ -134,7 +241,7 @@ impl Draft {
 }
 
 /// The refusal of an example with more than `limit` of what `of` names, at the FLAT `key`.
-fn too_large(key: &str, limit: usize, of: &'static str) -> FlatError {
+pub(super) fn too_large(key: &str, limit: usize, of: &'static str) -> FlatError {
     /// The most characters of the key the refusal states.
     const STATED: usize = 128;
     let mut path: String = key.chars().take(STATED).collect();
@@ -167,7 +274,7 @@ mod tests {
 
     #[test]
     fn a_draft_over_its_bytes_takes_no_more() {
-        let mut draft = Draft::within(200);
+        let mut draft = Draft::within(200, 1);
         draft.insert("a/b".to_owned(), json!("x"));
         draft.insert("a/c".to_owned(), json!("x".repeat(200)));
         draft.insert("a/d".to_owned(), json!("x"));

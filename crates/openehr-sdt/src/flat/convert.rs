@@ -21,7 +21,7 @@ use serde_json::{Map, Value};
 use crate::flat::build::{self, BuildOptions};
 use crate::flat::error::FlatError;
 use crate::flat::flatten;
-use crate::flat::room::{MAX_ANSWER_BYTES, Room};
+use crate::flat::room::{MAX_ANSWER_BYTES, MAX_REPEATED_BYTES, Room};
 use crate::flat::sim::flat::{self, FlatText};
 use crate::flat::sim::structured::{self, StructuredText};
 use crate::flat::typed;
@@ -38,7 +38,13 @@ pub fn composition_from_flat(
     now: &str,
 ) -> Result<Value, FlatError> {
     let tree = flat::parse_flat(doc)?;
-    let built = build::composition_tree(&tree, wt, now, &BuildOptions::for_template(wt))?;
+    let built = build::composition_tree(
+        &tree,
+        wt,
+        now,
+        &BuildOptions::for_template(wt),
+        &Room::of(MAX_REPEATED_BYTES),
+    )?;
     Ok(typed::render(&*built))
 }
 
@@ -66,12 +72,20 @@ pub fn submitted_composition_from_flat(
     wt: &WebTemplate,
     now: &str,
 ) -> Result<Value, FlatError> {
-    submitted_composition_from_tree(&flat::parse_flat(doc)?, wt, now)
+    submitted_composition_from_tree(
+        &flat::parse_flat(doc)?,
+        wt,
+        now,
+        &Room::of(MAX_REPEATED_BYTES),
+    )
 }
 
 /// A parsed FLAT or STRUCTURED document → canonical-JSON COMPOSITION for a
 /// submitted body, which may lack what the RM demands: the form of an
 /// incomplete version (RM common master06 §Incomplete Content).
+///
+/// What the build repeats of the template and of `ctx/` is taken from `names`, which the
+/// documents of one CONTRIBUTION share.
 ///
 /// # Errors
 /// As [`submitted_composition_from_flat`].
@@ -79,9 +93,12 @@ pub fn submitted_composition_from_tree(
     tree: &crate::flat::sim::SimDocument,
     wt: &WebTemplate,
     now: &str,
+    names: &Room,
 ) -> Result<Value, FlatError> {
     let options = BuildOptions::for_template(wt);
-    Ok(typed::render(&*submitted_tree(tree, wt, now, &options)?))
+    Ok(typed::render(&*submitted_tree(
+        tree, wt, now, &options, names,
+    )?))
 }
 
 /// [`submitted_composition_from_tree`] for a document of RM 1.1.0, which types
@@ -95,10 +112,11 @@ pub fn submitted_released_from_tree(
     tree: &crate::flat::sim::SimDocument,
     wt: &WebTemplate,
     now: &str,
+    names: &Room,
 ) -> Result<Value, FlatError> {
     let mut options = BuildOptions::for_template(wt);
     options.released_entries = true;
-    let mut built = typed::render(&*submitted_tree(tree, wt, now, &options)?);
+    let mut built = typed::render(&*submitted_tree(tree, wt, now, &options, names)?);
     name_released_entries(&mut built);
     Ok(built)
 }
@@ -150,6 +168,7 @@ pub fn submitted_rm_from_tree(
         wt,
         now,
         &BuildOptions::for_template(wt),
+        &Room::of(MAX_REPEATED_BYTES),
     )?)?)
 }
 
@@ -164,8 +183,9 @@ fn submitted_tree(
     wt: &WebTemplate,
     now: &str,
     options: &BuildOptions<'_>,
+    names: &Room,
 ) -> Result<typed::Obj, FlatError> {
-    match build::composition_tree(tree, wt, now, options) {
+    match build::composition_tree(tree, wt, now, options, names) {
         Ok(built) => {
             require_input_valid(tree, wt)?;
             Ok(built)
@@ -249,7 +269,13 @@ pub fn composition_from_structured(
     now: &str,
 ) -> Result<Value, FlatError> {
     let tree = structured::parse_structured(doc)?;
-    let built = build::composition_tree(&tree, wt, now, &BuildOptions::for_template(wt))?;
+    let built = build::composition_tree(
+        &tree,
+        wt,
+        now,
+        &BuildOptions::for_template(wt),
+        &Room::of(MAX_REPEATED_BYTES),
+    )?;
     Ok(typed::render(&*built))
 }
 
@@ -276,7 +302,12 @@ pub fn submitted_composition_from_structured(
     wt: &WebTemplate,
     now: &str,
 ) -> Result<Value, FlatError> {
-    submitted_composition_from_tree(&structured::parse_structured(doc)?, wt, now)
+    submitted_composition_from_tree(
+        &structured::parse_structured(doc)?,
+        wt,
+        now,
+        &Room::of(MAX_REPEATED_BYTES),
+    )
 }
 
 /// STRUCTURED document → typed COMPOSITION for a submitted body.

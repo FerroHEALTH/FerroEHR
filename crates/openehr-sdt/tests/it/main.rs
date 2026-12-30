@@ -10,6 +10,7 @@
 
 mod answer_size;
 mod common;
+mod repeated_texts;
 
 mod action_archetype_id;
 mod adl2_content_constraints;

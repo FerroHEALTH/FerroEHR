@@ -37,7 +37,7 @@ use openehr_its::rest::runtime::ApiError;
 use openehr_rm::prelude::Composition;
 use openehr_sdt::flat::error::FlatError;
 use openehr_sdt::flat::flatten::flatten_composition;
-use openehr_sdt::flat::room::{MAX_ANSWER_BYTES, Room};
+use openehr_sdt::flat::room::{MAX_ANSWER_BYTES, MAX_REPEATED_BYTES, Room};
 use openehr_sdt::flat::sim::flat::{FlatText, parse_flat_within};
 use openehr_sdt::flat::sim::structured::{StructuredText, parse_structured_within};
 use openehr_sdt::flat::sim::{MAX_NODES, SimDocument};
@@ -128,6 +128,7 @@ fn flat_input_err(e: &FlatError) -> RestError {
             | FlatError::OtherSuffixConflict(_)
             | FlatError::GivenTwice { .. }
             | FlatError::RawWithoutType { .. }
+            | FlatError::TooLarge { .. }
     );
     let msg = format!(
         "Simplified-Format conversion failed: {}",
@@ -203,20 +204,23 @@ pub(crate) async fn composition_from_simplified(
         .map_err(|e| flat_input_err(&e))?;
     let now = now();
     let profile = state.config().spec_profile;
+    let names = Room::of(MAX_REPEATED_BYTES);
     match submitted_rm_from_tree(&tree, &wt, &now) {
         Ok(built) => Ok(Content::Read(built)),
         Err(_) if crate::overview::committal::may_lack_values(headers) => {
-            canonical_from_tree(&tree, &wt, &now, profile)
+            canonical_from_tree(&tree, &wt, &now, profile, &names)
                 .map(Content::Lacking)
                 .map_err(|e| flat_input_err(&e))
         }
-        Err(e) if profile == SpecProfile::Stable => submitted_released_from_tree(&tree, &wt, &now)
-            .ok()
-            .and_then(|value| {
-                openehr_its::json::from_canonical_value::<ReleasedComposition>(&value).ok()
-            })
-            .map(|rm| Content::Released(openehr_its::json::to_canonical_value(&rm)))
-            .ok_or_else(|| flat_input_err(&e)),
+        Err(e) if profile == SpecProfile::Stable => {
+            submitted_released_from_tree(&tree, &wt, &now, &names)
+                .ok()
+                .and_then(|value| {
+                    openehr_its::json::from_canonical_value::<ReleasedComposition>(&value).ok()
+                })
+                .map(|rm| Content::Released(openehr_its::json::to_canonical_value(&rm)))
+                .ok_or_else(|| flat_input_err(&e))
+        }
         Err(e) => Err(flat_input_err(&e)),
     }
 }
@@ -232,12 +236,13 @@ fn canonical_from_tree(
     wt: &WebTemplate,
     now: &str,
     profile: SpecProfile,
+    names: &Room,
 ) -> Result<Value, FlatError> {
     use openehr_sdt::flat::convert::{
         submitted_composition_from_tree, submitted_released_from_tree,
     };
-    submitted_composition_from_tree(tree, wt, now).or_else(|refused| match profile {
-        SpecProfile::Stable => submitted_released_from_tree(tree, wt, now).or(Err(refused)),
+    submitted_composition_from_tree(tree, wt, now, names).or_else(|refused| match profile {
+        SpecProfile::Stable => submitted_released_from_tree(tree, wt, now, names).or(Err(refused)),
         SpecProfile::Development => Err(refused),
     })
 }
@@ -449,7 +454,8 @@ pub(crate) async fn contribution_from_simplified(
     })?;
     let wt = web_template(state, &template_id).await?;
     let now = now();
-    let nodes = Room::of(MAX_NODES);
+    let profile = state.config().spec_profile;
+    let (nodes, names) = (Room::of(MAX_NODES), Room::of(MAX_REPEATED_BYTES));
     for version in &mut envelope.versions {
         let Some(data) = version.data.as_mut() else {
             continue;
@@ -471,7 +477,7 @@ pub(crate) async fn contribution_from_simplified(
             }
         };
         *data = tree
-            .and_then(|tree| canonical_from_tree(&tree, &wt, &now, state.config().spec_profile))
+            .and_then(|tree| canonical_from_tree(&tree, &wt, &now, profile, &names))
             .map_err(|e| flat_input_err(&e))?;
     }
     serde_json::to_value(&envelope).map_err(|e| {

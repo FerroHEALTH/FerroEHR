@@ -19,6 +19,7 @@ use serde_json::Value;
 
 use crate::flat::ctx::CtxDefaults;
 use crate::flat::error::FlatError;
+use crate::flat::room::Room;
 use crate::flat::sim::SimNode;
 use crate::flat::typed::{self, Obj, o, s};
 
@@ -27,16 +28,20 @@ use crate::flat::typed::{self, Obj, o, s};
 pub(crate) struct RefDefaults<'a> {
     namespace: Option<&'a Value>,
     scheme: Option<&'a Value>,
+    /// The room for the copies.
+    names: Option<&'a Room>,
 }
 
 impl<'a> RefDefaults<'a> {
     /// The defaults the `ctx` node states itself. A namespace or scheme on
-    /// `<root>/composer` is the composer's own and no default.
-    pub(crate) fn of(ctx: Option<&'a SimNode>) -> Self {
+    /// `<root>/composer` is the composer's own and no default. Each copy is taken from
+    /// `names`; the caller checks it, since one that does not fit is left out.
+    pub(crate) fn of(ctx: Option<&'a SimNode>, names: &'a Room) -> Self {
         let stated = |name: &str| ctx?.child(name)?.bare();
         Self {
             namespace: stated("id_namespace"),
             scheme: stated("id_scheme"),
+            names: Some(names),
         }
     }
 
@@ -98,6 +103,11 @@ impl<'a> RefDefaults<'a> {
         completed
     }
 
+    /// Takes one copy of `value`; `false` when it does not fit.
+    fn fits(self, value: &Value) -> bool {
+        self.names.is_none_or(|names| names.take(text_len(value)))
+    }
+
     /// Whether `node` identifies something and leaves out what a default holds.
     fn missing(self, node: &SimNode, namespace: &str) -> bool {
         node.attrs.contains_key("id")
@@ -110,16 +120,33 @@ impl<'a> RefDefaults<'a> {
         if !self.missing(node, namespace) {
             return;
         }
-        if let Some(scheme) = self.scheme.filter(|_| !states_scheme(node)) {
+        if let Some(scheme) = self
+            .scheme
+            .filter(|scheme| !states_scheme(node) && self.fits(scheme))
+        {
             node.attrs.insert("id_scheme".into(), scheme.clone());
         }
         if let Some(value) = self
             .namespace
-            .filter(|_| !node.attrs.contains_key(namespace))
+            .filter(|value| !node.attrs.contains_key(namespace) && self.fits(value))
         {
             node.attrs.insert(namespace.into(), value.clone());
         }
     }
+}
+
+/// The bytes of a text, none for any other value.
+fn text_len(value: &Value) -> usize {
+    value.as_str().map_or(0, str::len)
+}
+
+/// The bytes the references of the participations in `ctx` copy of its namespace and scheme.
+pub(crate) fn participation_refs_len(ctx: Option<&SimNode>) -> usize {
+    let Some(ctx) = ctx else { return 0 };
+    let stated = |name: &str| ctx.child(name).and_then(SimNode::bare).map_or(0, text_len);
+    let ids = ctx.children.get("participation_id");
+    ids.map_or(0, |ids| ids.occurrences.len())
+        .saturating_mul(stated("id_namespace") + stated("id_scheme"))
 }
 
 /// The master05 §PARTY_IDENTIFIED suffix of a party's namespace.

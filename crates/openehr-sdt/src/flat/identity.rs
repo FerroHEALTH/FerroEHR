@@ -11,6 +11,7 @@ use openehr_rm::v1_2::access::RmObject;
 
 use crate::flat::build::is_locatable;
 use crate::flat::error::FlatError;
+use crate::flat::room::Room;
 use crate::flat::typed::{self, Build, Obj, o, s};
 use crate::flat::webtemplate::model::{CodedName, WebTemplateNode};
 
@@ -26,17 +27,29 @@ pub(crate) fn name_value(display: &str, coded: Option<&CodedName>) -> Result<Obj
     }
 }
 
+/// The bytes [`name_value`] copies of the name a template gives a node.
+pub(crate) fn name_len(display: Option<&str>, coded: Option<&CodedName>) -> usize {
+    display.map_or(0, str::len)
+        + coded.map_or(0, |coded| coded.terminology.len() + coded.code.len())
+}
+
 /// Stamp the two LOCATABLE identity members (`name`, `archetype_node_id`) on a
-/// built node — and ONLY when its class is a LOCATABLE (see [`is_locatable`]).
+/// built node — and ONLY when its class is a LOCATABLE (see [`is_locatable`]). What is copied
+/// of the template is taken from `names`.
+///
+/// # Errors
+/// [`FlatError::TooLarge`] when `names` has no place for it.
 pub(crate) fn stamp_locatable_identity(
     obj: &mut dyn RmObject,
     node: &WebTemplateNode,
     rm_type: &str,
+    names: &Room,
 ) -> Result<(), FlatError> {
     if !is_locatable(rm_type) {
         return Ok(());
     }
     obj.or_put("name", || {
+        names.fit(name_len(node.name.as_deref(), node.name_coded.as_ref()))?;
         let text = node
             .name
             .as_deref()
@@ -44,7 +57,10 @@ pub(crate) fn stamp_locatable_identity(
         Ok(o(name_value(&text, node.name_coded.as_ref())?))
     })?;
     if let Some(nid) = recorded_archetype_id(node) {
-        obj.or_put("archetype_node_id", || Ok(s(nid)))?;
+        obj.or_put("archetype_node_id", || {
+            names.fit(nid.len())?;
+            Ok(s(nid))
+        })?;
     }
     Ok(())
 }
@@ -82,6 +98,7 @@ pub(crate) fn stamp_archetype_details(
     is_root: bool,
     template_id: &str,
     rm_version: &str,
+    names: &Room,
 ) -> Result<(), FlatError> {
     let is_root_arch = node
         .node_id
@@ -91,6 +108,7 @@ pub(crate) fn stamp_archetype_details(
         return Ok(());
     }
     obj.or_put("archetype_details", || {
+        names.fit(rm_version.len() + recorded_archetype_id(node).map_or(0, str::len))?;
         let mut a = access::construct("ARCHETYPED")?;
         if let Some(id) = recorded_archetype_id(node) {
             a.put(

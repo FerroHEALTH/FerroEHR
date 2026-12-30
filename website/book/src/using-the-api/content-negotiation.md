@@ -223,6 +223,10 @@ Two rules to know when committing a composition in a simplified format:
   occurrence before it that the document does not give, which counts as well.
   The documents of one CONTRIBUTION count together.
   Over it, the answer is **400** and names the key.
+- **What a document copies has a largest size too:** the names and labels its
+  template states for every instance of a node, and what `ctx/` states for every
+  entry, take at most 64 MiB together. Over it, the answer is **400** and names
+  the limit.
 - There is **no `?format=` query parameter**: format selection is done
   exclusively through the standard `Accept` and `Content-Type` headers.
 

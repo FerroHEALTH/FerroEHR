@@ -270,6 +270,30 @@ async fn a_key_over_the_limit_is_400() {
     }
 }
 
+/// What `ctx/` states once is copied into each entry, so a small body that asks for more than
+/// the server copies is a `400`. No openEHR specification sets a limit.
+#[tokio::test]
+async fn a_text_repeated_over_the_limit_is_400() {
+    use openehr_sdt::flat::room::MAX_REPEATED_BYTES;
+    let (_pg, app, ehr) = app_with_ehr().await;
+    let wt = web_template();
+    let mut flat =
+        openehr_sdt::flat::convert::composition_to_flat(&canonical_composition(), &wt).unwrap();
+    flat.insert(
+        "ctx/provider_name".to_owned(),
+        json!("synthetic".repeat(MAX_REPEATED_BYTES.div_ceil(200))),
+    );
+    let req = common::req("POST", format!("{BASE}/ehr/{ehr}/composition"))
+        .header(header::CONTENT_TYPE, FLAT_MIME)
+        .header(TEMPLATE_ID_HEADER, TEMPLATE_ID)
+        .body(json!(flat).to_string())
+        .build();
+    let (status, _h, body) = send(&app, req).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert!(body.contains(&MAX_REPEATED_BYTES.to_string()), "{body}");
+    assert!(!body.contains("synthetic"), "{body}");
+}
+
 /// A `|raw` value without `_type` cannot be read as an RM object (master04
 /// §Raw canonical JSON: "The raw JSON value must include the `_type`
 /// property"), so the commit is syntactically invalid content, a `400`.

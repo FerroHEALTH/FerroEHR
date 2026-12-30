@@ -10,6 +10,7 @@ use openehr_rm::v1_2::access::{RmObject, RmRef};
 use crate::flat::build::is_entry_family;
 use crate::flat::ctx;
 use crate::flat::error::FlatError;
+use crate::flat::room::{Room, json_len};
 use crate::flat::typed::{self, Build, Obj, o, s};
 
 /// Apply the composition-level context (`master06`: language, territory,
@@ -74,27 +75,85 @@ pub(crate) fn apply_root_links(
     default_list(root, "links", &defaults.links)
 }
 
-/// The per-node `ctx/` defaults of [`crate::flat::build`]'s completion walk's walk: the ENTRY,
+/// The `ctx/` defaults that each node of a kind takes a copy of, the lengths of those copies
+/// and the room they share.
+pub(crate) struct NodeDefaults<'a> {
+    values: &'a ctx::CtxDefaults,
+    names: &'a Room,
+    language: usize,
+    provider: usize,
+    workflow: usize,
+    participations: usize,
+    current_state: usize,
+}
+
+impl<'a> NodeDefaults<'a> {
+    /// The defaults `values`, each copy of which is taken from `names`.
+    ///
+    /// # Errors
+    /// [`FlatError`] for a default that does not build or serialize.
+    pub(crate) fn new(values: &'a ctx::CtxDefaults, names: &'a Room) -> Result<Self, FlatError> {
+        let len = |object: Option<&Obj>| object.map_or(Ok(0), |object| json_len(&**object));
+        let mut participations = 0;
+        for participation in &values.participations {
+            participations += json_len(&**participation)?;
+        }
+        Ok(Self {
+            values,
+            names,
+            language: len(values.language_code_phrase()?.as_ref())?,
+            provider: len(values.provider.as_ref())?,
+            workflow: len(values.work_flow_id.as_ref())?,
+            participations,
+            current_state: len(values.action_ism_current_state.as_ref())?,
+        })
+    }
+
+    /// `text` as a value, its copy taken first.
+    ///
+    /// # Errors
+    /// [`FlatError::TooLarge`] when there is no room for it.
+    fn text<'t>(&self, text: &'t str) -> Result<&'t str, FlatError> {
+        self.names.fit(text.len())?;
+        Ok(text)
+    }
+
+    /// A copy of `object`, whose length is `len`.
+    ///
+    /// # Errors
+    /// [`FlatError::TooLarge`] when there is no room for it.
+    fn copy(&self, object: &Obj, len: usize) -> Result<Obj, FlatError> {
+        self.names.fit(len)?;
+        Ok(object.clone_box())
+    }
+}
+
+/// The per-node `ctx/` defaults of [`crate::flat::build`]'s completion walk: the ENTRY,
 /// OBSERVATION, ACTION, INSTRUCTION and ACTIVITY defaults of master06.
 pub(crate) fn apply_node_defaults(
     obj: &mut dyn RmObject,
-    defaults: &ctx::CtxDefaults,
+    defaults: &NodeDefaults<'_>,
 ) -> Result<(), FlatError> {
     let rm_type = obj.rm_type();
     apply_common_entry_defaults(obj, rm_type, defaults)?;
     match rm_type {
         "OBSERVATION" => apply_observation_defaults(obj, defaults),
         "ACTION" => apply_action_defaults(obj, defaults),
-        "INSTRUCTION" => match &defaults.instruction_narrative {
-            Some(narrative) => obj.or_put("narrative", || Ok(o(typed::dv_text(narrative)?))),
+        "INSTRUCTION" => match &defaults.values.instruction_narrative {
+            Some(narrative) => obj.or_put("narrative", || {
+                Ok(o(typed::dv_text(defaults.text(narrative)?)?))
+            }),
             None => Ok(()),
         },
-        "ACTIVITY" => match &defaults.activity_timing {
+        "ACTIVITY" => match &defaults.values.activity_timing {
             // The formalism of every `timing` example of master05 §§INSTRUCTION, ACTIVITY.
             Some(timing) => obj.or_put("timing", || {
                 Ok(o(typed::make(
                     "DV_PARSABLE",
-                    [("value", s(timing.as_str())), ("formalism", s("timing"))],
+                    [
+                        ("value", s(defaults.text(timing)?)),
+                        ("formalism", s("timing")),
+                    ],
                 )?))
             }),
             None => Ok(()),
@@ -108,26 +167,34 @@ pub(crate) fn apply_node_defaults(
 fn apply_common_entry_defaults(
     obj: &mut dyn RmObject,
     rm_type: &str,
-    defaults: &ctx::CtxDefaults,
+    defaults: &NodeDefaults<'_>,
 ) -> Result<(), FlatError> {
     if !is_entry_family(rm_type) {
         return Ok(());
     }
     if !obj.is_set("language")
-        && let Some(language) = defaults.language_code_phrase()?
+        && let Some(language) = defaults.values.language_code_phrase()?
     {
+        defaults.names.fit(defaults.language)?;
         obj.put("language", o(language))?;
     }
     obj.or_put("encoding", || {
         Ok(o(typed::code_phrase("IANA_character-sets", "UTF-8")?))
     })?;
-    if let Some(provider) = &defaults.provider {
-        obj.or_put("provider", || Ok(o(provider.clone_box())))?;
+    if let Some(provider) = &defaults.values.provider {
+        obj.or_put("provider", || {
+            Ok(o(defaults.copy(provider, defaults.provider)?))
+        })?;
     }
-    if let Some(wf) = &defaults.work_flow_id {
-        obj.or_put("workflow_id", || Ok(o(wf.clone_box())))?;
+    if let Some(wf) = &defaults.values.work_flow_id {
+        obj.or_put("workflow_id", || {
+            Ok(o(defaults.copy(wf, defaults.workflow)?))
+        })?;
     }
-    default_list(obj, "other_participations", &defaults.participations)
+    if !obj.is_set("other_participations") {
+        defaults.names.fit(defaults.participations)?;
+    }
+    default_list(obj, "other_participations", &defaults.values.participations)
 }
 
 /// The OBSERVATION defaults: the HISTORY origin (`ctx/history_origin`, else
@@ -136,7 +203,7 @@ fn apply_common_entry_defaults(
 /// `state`, the two histories RM `observation.adoc` gives it.
 fn apply_observation_defaults(
     obj: &mut dyn RmObject,
-    defaults: &ctx::CtxDefaults,
+    defaults: &NodeDefaults<'_>,
 ) -> Result<(), FlatError> {
     for attribute in ["data", "state"] {
         if let Some(history) = obj.object_mut(attribute) {
@@ -149,23 +216,26 @@ fn apply_observation_defaults(
 /// The origin and event times of one `HISTORY`, where the document states none.
 fn apply_history_defaults(
     history: &mut dyn RmObject,
-    defaults: &ctx::CtxDefaults,
+    defaults: &NodeDefaults<'_>,
 ) -> Result<(), FlatError> {
     let origin = defaults
+        .values
         .history_origin
         .clone()
         .or_else(|| earliest_event_time(history))
-        .unwrap_or_else(|| defaults.time.clone());
-    history.or_put("origin", || Ok(o(typed::dv_date_time(&origin)?)))?;
+        .unwrap_or_else(|| defaults.values.time.clone());
+    history.or_put("origin", || {
+        Ok(o(typed::dv_date_time(defaults.text(&origin)?)?))
+    })?;
     let Some(RmRef::Object(origin_now)) = history.attribute("origin") else {
         return Ok(());
     };
-    let origin_now = origin_now.clone_box();
+    let (origin_len, origin_now) = (json_len(origin_now)?, origin_now.clone_box());
     let Some(events) = history.items_mut("events") else {
         return Ok(());
     };
     for ev in events {
-        ev.or_put("time", || Ok(o(origin_now.clone_box())))?;
+        ev.or_put("time", || Ok(o(defaults.copy(&origin_now, origin_len)?)))?;
     }
     Ok(())
 }
@@ -185,21 +255,21 @@ fn earliest_event_time(history: &dyn RmObject) -> Option<String> {
 /// state.
 fn apply_action_defaults(
     obj: &mut dyn RmObject,
-    defaults: &ctx::CtxDefaults,
+    defaults: &NodeDefaults<'_>,
 ) -> Result<(), FlatError> {
-    let time = defaults
-        .action_time
-        .clone()
-        .unwrap_or_else(|| defaults.time.clone());
-    obj.or_put("time", || Ok(o(typed::dv_date_time(&time)?)))?;
-    let Some(state) = &defaults.action_ism_current_state else {
+    let values = defaults.values;
+    let time = values.action_time.as_ref().unwrap_or(&values.time);
+    obj.or_put("time", || Ok(o(typed::dv_date_time(defaults.text(time)?)?)))?;
+    let Some(state) = &values.action_ism_current_state else {
         return Ok(());
     };
     obj.or_put("ism_transition", || {
         Ok(o(access::construct("ISM_TRANSITION")?))
     })?;
     if let Some(ism) = obj.object_mut("ism_transition") {
-        ism.or_put("current_state", || Ok(o(state.clone_box())))?;
+        ism.or_put("current_state", || {
+            Ok(o(defaults.copy(state, defaults.current_state)?))
+        })?;
     }
     Ok(())
 }
@@ -245,6 +315,8 @@ mod tests {
             time: "2026-03-05T12:00:00Z".to_owned(),
             ..ctx::CtxDefaults::default()
         };
+        let names = Room::of(1_000);
+        let defaults = NodeDefaults::new(&defaults, &names).unwrap();
         apply_observation_defaults(&mut *obs, &defaults).unwrap();
         assert_eq!(
             typed::str_at(&*obs, &["data", "origin", "value"]),

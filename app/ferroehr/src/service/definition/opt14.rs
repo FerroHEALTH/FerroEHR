@@ -422,6 +422,10 @@ fn note_cache_event(event: &'static str) {
         .add(1, &[opentelemetry::KeyValue::new("event", event)]);
 }
 
+/// Held by the one example that waits for the turn of the engine or has it, so a compile
+/// waits for no more than one of them.
+static EXAMPLE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+
 /// The example instance of `wt` at `level`, or the refusal the example
 /// operation answers.
 ///
@@ -444,11 +448,15 @@ fn note_cache_event(event: &'static str) {
 /// for an example over a limit of the server; [`ServiceError::Internal`] (`500`)
 /// when the generated document does not build.
 ///
-/// The example is made in a turn of the template engine, off the runtime.
+/// The example is made in a turn of the template engine, off the runtime, and waits for the
+/// turn alone ([`EXAMPLE`]).
 pub(super) async fn example_or_refusal(
     wt: Arc<WebTemplate>,
     level: DetailLevel,
 ) -> Result<Example, ServiceError> {
+    let _alone = crate::db::acquire::awaiting(EXAMPLE.acquire())
+        .await
+        .map_err(|e| ServiceError::internal("waiting for the example before", e))?;
     match on_engine_stack(move || example_instance(&wt, level)).await? {
         Ok(instance) => Ok(instance),
         Err(

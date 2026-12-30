@@ -11,7 +11,10 @@
 use std::cell::Cell;
 use std::io;
 
+use openehr_rm::v1_2::access::RmObject;
+
 use crate::flat::error::FlatError;
+use crate::flat::typed::Rendered;
 use crate::flat::webtemplate::model::{WebTemplateCodedValue, WebTemplateInput, WebTemplateNode};
 
 /// The most bytes the paths, ids and repeated texts of one Web Template take, its nodes
@@ -21,6 +24,10 @@ pub const MAX_TEMPLATE_BYTES: usize = 128 * 1024 * 1024;
 /// The most bytes one answer in a Simplified Format takes, the names in the tree it is
 /// written from included.
 pub const MAX_ANSWER_BYTES: usize = 64 * 1024 * 1024;
+
+/// The most bytes one build of a simplified document copies: the names, ids and labels its
+/// template states once for all instances of a node, and what `ctx/` states for all of them.
+pub const MAX_REPEATED_BYTES: usize = 64 * 1024 * 1024;
 
 /// How often a node holds its own path: in itself and among its siblings.
 const PATHS_OF_A_NODE: usize = 4;
@@ -74,6 +81,15 @@ impl Room {
         }
     }
 
+    /// Takes `amount`, or refuses the result.
+    ///
+    /// # Errors
+    /// [`FlatError::TooLarge`] once more was asked for than there is.
+    pub(crate) fn fit(&self, amount: usize) -> Result<(), FlatError> {
+        self.take(amount);
+        self.check()
+    }
+
     /// Takes a node with a path of `path` bytes that constrains `attributes`.
     pub(crate) fn node(&self, path: usize, attributes: usize) -> bool {
         let paths = attributes
@@ -115,6 +131,30 @@ impl Room {
         String::from_utf8(text.1)
             .map_err(serde::ser::Error::custom)
             .map_err(FlatError::Serialize)
+    }
+}
+
+/// The length of `object` as canonical JSON: what one more copy of it takes.
+///
+/// # Errors
+/// [`FlatError::Serialize`] for what the serializer refuses.
+pub(crate) fn json_len(object: &dyn RmObject) -> Result<usize, FlatError> {
+    let mut length = Length(0);
+    serde_json::to_writer(&mut length, &Rendered(object))?;
+    Ok(length.0)
+}
+
+/// The bytes written to it, which it does not keep.
+struct Length(usize);
+
+impl io::Write for Length {
+    fn write(&mut self, written: &[u8]) -> io::Result<usize> {
+        self.0 = self.0.saturating_add(written.len());
+        Ok(written.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
     }
 }
 

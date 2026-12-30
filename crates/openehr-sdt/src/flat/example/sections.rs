@@ -10,7 +10,7 @@ use super::for_each_in_tree;
 use crate::flat::error::FlatError;
 use crate::flat::identity::{recorded_archetype_id, stamp_archetype_details};
 use crate::flat::instance::matches;
-use crate::flat::room::Room;
+use crate::flat::room::{Room, json_len};
 use crate::flat::typed::{self, Build as _};
 use crate::flat::webtemplate::model::WebTemplateNode;
 
@@ -19,18 +19,19 @@ use crate::flat::webtemplate::model::WebTemplateNode;
 pub const MAX_EMPTY_SECTIONS: usize = 1_000;
 
 /// Adds the occurrences a content-less mandatory SECTION is short of, up to
-/// its lower bound (`SECTION.items` is optional), `room` at most in all.
+/// its lower bound (`SECTION.items` is optional): `rooms` holds how many SECTIONs there may be
+/// in all and what their texts may take.
 pub(super) fn fill_content_less_sections(
     composition: &mut dyn RmObject,
     node: &WebTemplateNode,
     rm_version: &str,
-    room: &Room,
+    rooms: (&Room, &Room),
 ) -> Result<(), FlatError> {
     for child in &node.children {
         if child.rm_type == "SECTION" && child.children.is_empty() {
-            insert_missing_occurrences(composition, child, rm_version, room)?;
+            insert_missing_occurrences(composition, child, rm_version, rooms)?;
         }
-        fill_content_less_sections(composition, child, rm_version, room)?;
+        fill_content_less_sections(composition, child, rm_version, rooms)?;
     }
     Ok(())
 }
@@ -39,13 +40,15 @@ pub(super) fn fill_content_less_sections(
 /// until each holds the node's occurrences lower bound.
 ///
 /// # Errors
-/// [`FlatError::ExampleTooLarge`] before the first one that `room` has no place for.
+/// [`FlatError::ExampleTooLarge`] before the first one that has no place, and
+/// [`FlatError::TooLarge`] before their texts take more than they may.
 fn insert_missing_occurrences(
     composition: &mut dyn RmObject,
     node: &WebTemplateNode,
     rm_version: &str,
-    room: &Room,
+    rooms: (&Room, &Room),
 ) -> Result<(), FlatError> {
+    let (room, names) = rooms;
     let Some(min) = node
         .min
         .and_then(|m| usize::try_from(m).ok())
@@ -72,7 +75,8 @@ fn insert_missing_occurrences(
     if let Some(id) = recorded_archetype_id(node) {
         instance.put("archetype_node_id", typed::s(id))?;
     }
-    stamp_archetype_details(&mut *instance, node, false, "", rm_version)?;
+    stamp_archetype_details(&mut *instance, node, false, "", rm_version, names)?;
+    let len = json_len(&*instance)?;
     for_each_in_tree(composition, owner, &mut |obj| {
         // An owner under construction gives no members for a container nothing was put in.
         let present = obj.items(&last.attribute).map_or(0, |items| {
@@ -80,13 +84,15 @@ fn insert_missing_occurrences(
                 .filter(|item| matches(&last.predicate, typed::view(*item)))
                 .count()
         });
-        if !room.take(min.saturating_sub(present)) {
+        let missing = min.saturating_sub(present);
+        if !room.take(missing) {
             return Err(FlatError::ExampleTooLarge {
                 path: node.aql_path.clone(),
                 limit: MAX_EMPTY_SECTIONS,
                 of: "empty SECTIONs",
             });
         }
+        names.fit(len.saturating_mul(missing))?;
         for _ in present..min {
             obj.push_obj(&last.attribute, instance.clone_box())?;
         }
